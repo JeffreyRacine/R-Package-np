@@ -84,7 +84,13 @@
       if(nearest.density) {
         center[ii] <- .np_udens_nn_two_scale(plan,ones)
         original[ii] <- .np_udens_nn_two_scale(plan,ones,corrected=FALSE)
-        rows <- list(pilot=.np_udens_nn_two_scale(plan,ones,scale=1/sqrt(2),donor.rows=TRUE))
+        if (bounded.reference) {
+          # Use the exact fitted radius in the pilot's wide term. A rounded
+          # scale round-trip can include the kth donor of an open uniform kernel.
+          fine <- .np_udens_nn_two_scale(plan,ones,scale=1/sqrt(2),corrected=FALSE,donor.rows=TRUE)
+          fitted.rows <- .np_udens_nn_two_scale(plan,ones,corrected=FALSE,donor.rows=TRUE)
+          rows <- list(pilot=2*fine-fitted.rows)
+        } else rows <- list(pilot=.np_udens_nn_two_scale(plan,ones,scale=1/sqrt(2),donor.rows=TRUE))
       } else {
         center[ii] <- .np_udist_nn_pairs_value(plan,ones,observed=TRUE)
         original[ii] <- .np_udist_nn_pairs_value(plan,ones,corrected=FALSE,observed=TRUE)
