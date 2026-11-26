@@ -10,8 +10,10 @@ Selects joint-scale bias-corrected density intervals, the earlier positive-covar
 \arguments{\item{construction}{The joint-scale envelope, earlier positive-covariance construction, or existing smooth-bootstrap centering route.}}
 \details{
 For a single continuous coordinate, \code{construction="pilot-range"} supports
-experimental Gaussian bands for order-two Gaussian and Epanechnikov densities
-on known finite support with adaptive or generalized nearest neighbours.
+experimental Gaussian bands for order-two Gaussian, Epanechnikov and uniform
+densities with adaptive or generalized nearest neighbours on two-sided,
+one-sided or sample-range support. A fitted sample range is held fixed for
+smoothing. The local mass interval accounts for uncertainty at observed extrema.
 The selected integer count is held fixed, and the radii are recomputed for
 each omitted observation. Inference uses the Gaussian process of the corrected
 density, the displacement of a second pilot and a local mass interval divided
