@@ -32,8 +32,25 @@
 }
 
 .np_conditional_gnn_layer <- function(plan, donors, scale, weights = FALSE) {
-  u <- sweep(outer(donors$x, plan$gx, "-"), 2L, scale * donors$rx, "/")
-  w <- donors$counts * dnorm(u)
+  radius <- scale * donors$rx
+  if (identical(plan$conditioning.kernel, "beta")) {
+    precision <- (1/radius)^2
+    if (any(!is.finite(precision)) || any(precision <= 0))
+      stop("unrepresentable generalized-neighbour beta conditioning concentration", call. = FALSE)
+    kernel.values <- t(matrix(dbeta(rep(donors$x, each = length(radius)),
+                             1 + plan$gx*precision, 1 + (1-plan$gx)*precision),
+                        nrow = length(radius)))
+  } else {
+    delta <- outer(donors$x, plan$gx, "-")
+    if (identical(plan$conditioning.kernel, "uniform"))
+      kernel.values <- sweep(abs(delta), 2L, radius, "<") * .5
+    else {
+      u <- sweep(delta, 2L, radius, "/")
+      kernel.values <- if (identical(plan$conditioning.kernel, "epanechnikov"))
+        (.75/sqrt(5))*pmax(1 - u^2/5, 0) else dnorm(u)
+    }
+  }
+  w <- donors$counts * kernel.values
   mass <- colSums(w)
   if (any(!is.finite(mass)) || any(mass <= 0))
     stop("conditional generalized-neighbour pairs has unresolved conditioning mass", call. = FALSE)
