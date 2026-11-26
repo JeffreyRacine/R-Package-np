@@ -54,6 +54,8 @@
   mu <- .np_udist_nn_pairs_value(plan,ones,observed=TRUE)
   original <- .np_udist_nn_pairs_value(plan,ones,corrected=FALSE,observed=TRUE)
   pilot <- if (bounded) .np_udist_nn_pairs_value(plan,ones,scale=1/sqrt(2),observed=TRUE) else mu
+  if (bounded && isTRUE(state$plot.calibration %in% c("symmetric-sd","tail-envelope")))
+    return(.np_udist_bounded_nn_sd(state,plan,mu,original,pilot,space,alpha,B,bands))
   edges <- if (bounded) state$known & g %in% state$bounds else rep(FALSE,m)
   size <- length(unique(g[!edges]))
   sample <- .np_marginal_nn_pairs_sample(plan,B,alpha,mu,edges,space)
@@ -90,3 +92,65 @@
   intervals
 }
 
+# The smoothing CDF is fixed at either support face. An empirical face still
+# belongs to the population inference family and keeps its count-based limits.
+.np_udist_bounded_nn_sd <- function(state, plan, mu, original, pilot, space, alpha, B, bands) {
+  grid <- plan$grid
+  faces <- grid %in% state$bounds
+  structural <- state$known & faces
+  size <- length(unique(grid[!structural]))
+  used <- if (any(!faces)) B else 0L
+  se <- numeric(length(grid))
+  draws <- matrix(numeric(), length(grid), 0L)
+  if (used) {
+    draws <- .np_marginal_nn_pairs_draws(plan, B, space)
+    se <- apply(draws, 1L, sd)
+    if (any(!is.finite(se)) || any(se[!faces] <= 0))
+      stop("bounded nearest-neighbour CDF has unresolved interior sampling variation", call. = FALSE)
+  }
+  symmetric <- identical(state$plot.calibration, "symmetric-sd")
+  if (symmetric) {
+    process <- .np_udist_nn_symmetric_limits(mu, pilot, se, faces, alpha, bands,
+                                             draws-mu, FALSE, size)
+    critical <- process$standardized
+    raw <- process$raw
+  } else {
+    # The asymmetric reducer needs a zero maximum for an all-face grid.
+    if (!used) draws <- matrix(0, 0L, 1L)
+    process <- .np_udist_nn_sd_intervals(draws, mu, pilot, faces, alpha, bands, size)
+    critical <- process$critical
+    raw <- process$raw.critical
+  }
+  count <- findInterval(grid, plan$sorted)
+  cp <- .np_orthant_count_limits(count, state$n, alpha/2)
+  intervals <- .np_udist_scalar_empirical_limits(process$intervals, count, state$n,
+                                                  alpha, size, structural)
+  at <- which(!structural)
+  empirical.faces <- which(faces & !structural)
+  for (scope in names(intervals)) {
+    limits <- intervals[[scope]]
+    limits[at,1L,1L] <- pmin(limits[at,1L,1L], cp[at,1L])
+    limits[at,2L,1L] <- pmax(limits[at,2L,1L], cp[at,2L])
+    if (scope != "pointwise" && length(empirical.faces)) {
+      i <- empirical.faces
+      limits[i,1L,1L] <- pmin(limits[i,1L,1L], mu[i]-raw)
+      limits[i,2L,1L] <- pmax(limits[i,2L,1L], mu[i]+raw)
+    }
+    if (symmetric) {
+      half <- pmax(mu-limits[,1L,1L], limits[,2L,1L]-mu)
+      limits[,1L,1L] <- mu-half
+      limits[,2L,1L] <- mu+half
+    }
+    intervals[[scope]] <- limits
+  }
+  list(center=mu, original.center=original, se=se, intervals=intervals,
+       resolution=if (used) .np_marginal_nn_resolution(B,size,alpha,bands,"CDF"),
+       settings=list(construction="bounded nearest-neighbour CDF SD and empirical envelope",
+         corrected=TRUE, calibration=state$plot.calibration, law="inid", B=B,
+         draws=used, alpha=alpha, bwtype=state$type, stochastic.family.size=size,
+         structural.endpoints=which(structural), critical=critical,
+         critical.units=if (symmetric) "standard deviations" else "one-sided root scales",
+         raw.critical=raw, raw.critical.units="CDF", per.process.bytes=space$budget,
+         endpoint.construction="paired bootstrap SD pivots, pilot sensitivity, binomial marginal and uniform empirical CDF reference",
+         bandwidth.procedure=list(rule="fixed fitted support and rank, recomputed physical radii")))
+}

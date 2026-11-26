@@ -101,6 +101,13 @@ For adaptive and generalized neighbour bandwidths, the scalar
 finite interval, known half-line or fitted sample range. It recomputes each
 radius within its pairs draw. The fitted support and neighbour count are held
 fixed; knowing the sample extremes does not make them population bounds.
+The explicit bootstrap intervals \code{"symmetric-sd"} and
+\code{"asymmetric-sd-envelope"} use the same resampled radii and add
+marginal count limits and the uniform empirical CDF band. The former is
+symmetric around the corrected center. The latter uses separate positive
+and negative bootstrap errors. Their simultaneous family is the supplied
+grid. At an observed range endpoint a deterministic fitted CDF can still
+have a nonzero confidence interval for the population CDF.
 The integrated kernel is normalized at each donor, and its two-scale
 extrapolation is computed at each resampled radius. A zero resampled radius
 uses the limiting integrated kernel. A zero radius in the original fit
