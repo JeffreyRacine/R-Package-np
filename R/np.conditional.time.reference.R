@@ -67,7 +67,16 @@
   }
   cdf.bounds <- if (is.null(bounds)) c(-Inf,Inf) else bounds
   compact.x <- bws$cxkertype %in% c("epanechnikov","uniform")
-  x.weights <- if (compact.x) function(x,gx,h) {
+  beta.x <- identical(bws$cxkertype,"beta")
+  beta.y <- identical(bws$cykertype,"beta")
+  x.weights <- if (beta.x) function(x,gx,h) {
+    axis <- list(kernel="beta",ann=FALSE,grid=gx,bounds=c(bws$cxkerlb,bws$cxkerub))
+    weight <- t(.np_udens_joint_nn_rows(axis,x,NULL,h))
+    mass <- colSums(weight)
+    if (any(!is.finite(mass) | mass<=0))
+      stop("undefined beta conditioning mass on the fitted grid",call.=FALSE)
+    sweep(weight,2L,mass,"/")
+  } else if (compact.x) function(x,gx,h) {
     delta <- outer(x,gx,"-")/h
     weight <- if (bws$cxkertype=="uniform") 1*(abs(delta)<1) else pmax(1-delta^2/5,0)
     mass <- colSums(weight)
@@ -83,7 +92,23 @@
     at <- seq.int(first,min(m,first+tile-1L))
     gx <- unique(grid$x[at]); gy <- unique(grid$y[at])
     ix <- match(grid$x[at],gx); iy <- match(grid$y[at],gy)
-    layer <- if (cdf)
+    layer <- if (beta.y) function(sc) {
+      hy <- h[2L]*sc
+      axis <- list(kernel="beta",ann=FALSE,grid=gy,bounds=bounds)
+      if (cdf) {
+        axis$tail.pivot <- median(y)
+        responses <- .np_udist_nn_kernel_rows(axis,y,NULL,rep.int(hy,length(gy)),FALSE)
+        shift <- as.numeric(gy[iy]>axis$tail.pivot)
+      } else {
+        responses <- .np_udens_joint_nn_rows(axis,y,NULL,hy)
+        shift <- 0
+      }
+      w <- x.weights(x,gx,h[1L]*sc)
+      W <- w[,ix,drop=FALSE]
+      Y <- t(responses[iy,,drop=FALSE])
+      mu <- colSums(W*Y)
+      list(mean=mu+shift,weight=w,factor=W*sweep(Y,2L,mu,"-"))
+    } else if (cdf)
       function(sc) .np_conditional_bounded_layer(x,y,gx,gy,ix,iy,h*sc,cdf.bounds,bws$cykertype,
                                                   w=x.weights(x,gx,h[1L]*sc))
     else function(sc) .np_conditional_density_layer(x,y,gx,gy,ix,iy,h*sc,bws$cykertype,bounds,
@@ -114,6 +139,7 @@
       max.window <- update.max(max.window,windows,scale.window[at])
     }
     plan <- list(ix=ix,w=a$weight,jw=wide$weight,main=a$factor,wide=wide$factor,center=numeric(length(at)),density=!cdf)
+    check.beta <- beta.x && (any(a$weight==0) || any(wide$weight==0))
     stream <- .np_bias_stream(initial,{
       drawer <- .np_block_counts_drawer(n,B,L,selection$law)
       out <- matrix(0,length(at),B)
@@ -128,6 +154,13 @@
           # before dispatch so the same worker pool can serve subsequent calls.
           for (task in tasks) if (any(crossprod(a$weight,task$value)<=0))
             stop("ordered pairs resample has zero compact conditioning mass",call.=FALSE)
+        }
+        if (check.beta) {
+          for (task in tasks) {
+            if (any(crossprod(a$weight,task$value)<=0) ||
+                any(crossprod(wide$weight,task$value)<=0))
+              stop("ordered pairs resample has zero beta conditioning mass",call.=FALSE)
+          }
         }
         attr(tasks,"rng_final_state") <- get(".Random.seed",.GlobalEnv,inherits=FALSE)
         out[,id] <- .np_conditional_dispatch(tasks,plan,"pairs-score",length(at))
