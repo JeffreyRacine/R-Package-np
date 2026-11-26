@@ -5,14 +5,14 @@
   beta <- identical(bws$cykertype, "beta")
   bounds <- c(bws$cykerlb, bws$cykerub)
   xb <- c(bws$cxkerlb, bws$cxkerub)
-  bounded.radial <- bws$type %in% c("generalized_nn","adaptive_nn") && !gaussian &&
-    identical(calibration, "default") && identical(bws$cykertype, "gaussian") &&
-    !any(is.finite(bounds)) && bws$cxkerbound %in% c("fixed", "range") &&
-    length(xb) == 2L && !anyNA(xb) && xb[1L] < xb[2L]
-  bounded.y <- !beta && !gaussian && identical(calibration,"default") &&
-    identical(bws$cxkertype,"gaussian") && !any(is.finite(xb)) &&
-    bws$cykerbound %in% c("fixed","range") && length(bounds)==2L &&
-    !anyNA(bounds) && bounds[1L]<bounds[2L] && any(is.finite(bounds))
+  bounded.y <- !beta && !gaussian && identical(calibration, "default") &&
+    bws$cykerbound %in% c("fixed", "range") && length(bounds) == 2L &&
+    !anyNA(bounds) && bounds[1L] < bounds[2L] && any(is.finite(bounds))
+  unbounded.gaussian.y <- identical(bws$cykertype, "gaussian") && !any(is.finite(bounds))
+  bounded.radial <- bws$type %in% c("generalized_nn", "adaptive_nn") && !gaussian &&
+    identical(calibration, "default") && (unbounded.gaussian.y || bounded.y) &&
+    bws$cxkerbound %in% c("fixed", "range") && length(xb) == 2L &&
+    !anyNA(xb) && xb[1L] < xb[2L]
   x.allowed <- if (identical(bws$cxkertype, "beta"))
     identical(bws$cxkerbound, "fixed") && length(xb)==2L &&
       all(is.finite(xb)) && is.finite(diff(xb)) && diff(xb)>0
