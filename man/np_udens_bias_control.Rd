@@ -12,7 +12,9 @@ Selects joint-scale bias-corrected density intervals, the earlier positive-covar
 For a single continuous coordinate, \code{construction="pilot-range"} supports
 experimental Gaussian bands for order-two Gaussian, Epanechnikov and uniform
 densities with adaptive or generalized nearest neighbours on two-sided,
-one-sided or sample-range support. A fitted sample range is held fixed for
+one-sided or sample-range support. Adaptive nearest-neighbour fits also support
+the whole real line with these three kernels, using the same two-scale center
+as the independent pairs construction. A fitted sample range is held fixed for
 smoothing. The local mass interval accounts for uncertainty at observed extrema.
 The selected integer count is held fixed, and the radii are recomputed for
 each omitted observation. Inference uses the Gaussian process of the corrected
