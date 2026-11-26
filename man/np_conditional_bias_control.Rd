@@ -114,6 +114,13 @@ conditioning and response values. The selected counts stay fixed.
 \value{A validated control object for the \code{bias.control} argument of
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}
 \details{
+For the explicit adaptive uniform-predictor and uniform-response conditional
+CDF pairs percentile, all valid draws can coincide at zero or one on an
+observed tail. Its empirical standard error is then zero. The percentile
+band retains its positive-width donor-score and local-design reference;
+such rows are identified separately from known support endpoints.
+An undefined resampled fit still makes the request unavailable.
+
 For generalized and adaptive nearest-neighbour pairs levels the conditioning kernel may also be order-two Epanechnikov, uniform, or beta on declared finite bounds. The nearest-pairs construction recomputes the native conditioning radii on each pairs draw. Adaptive radii belong to individual donors. For compact or beta conditioning, a local-linear reference accompanies the pairs band; empty compact resamples can make the full request unavailable. An empty compact window or unrepresentable beta transformation raises an error. Coverage is experimental for each response and conditioning combination.
 
 The experimental \code{construction="stratified-pairs"} estimates a conditional

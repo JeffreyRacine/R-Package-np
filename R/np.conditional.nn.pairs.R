@@ -239,7 +239,17 @@
   ranks <- workspace$positions
   cuts <- vapply(seq_len(m), function(i) c(sort(low[i, ])[ranks[1:2]],
       sort(high[i, ])[ranks[3:4]-(B-keep)]), numeric(4L))
-  list(cuts = cuts, se = sqrt(ss/(B-1)), maxima = maxima, auxiliary = auxiliary)
+  constant <- integer()
+  if (identical(family,"nearest-pairs") && isTRUE(plan$cdf) &&
+      identical(plan$kernel,"uniform") && identical(plan$conditioning.kernel,"uniform")) {
+    # A zero sum of squares is not proof of an exactly constant draw law.
+    # The retained order statistics include both extrema of every finite row.
+    at <- which(ss == 0 & mu %in% c(0,1))
+    constant <- at[vapply(at,function(i) min(low[i,]) == mu[i] &&
+                           max(high[i,]) == mu[i], logical(1))]
+  }
+  list(cuts=cuts, se=sqrt(ss/(B-1)), maxima=maxima, auxiliary=auxiliary,
+       exact.constant=constant)
 }
 
 .np_conditional_ann_inference <- function(bws, x, y, grid, B, alpha, cdf, gaussian=FALSE, band="all", paired.sd=FALSE) {
@@ -348,7 +358,11 @@
     sample$se[edges] <- 0
     sample$cuts[,edges] <- rep(mu[edges],each=4L)
   }
-  if (any(!is.finite(sample$se)) || any(sample$se[!edges] <= 0))
+  flat <- which(!edges & sample$se == 0)
+  if (any(!is.finite(sample$se)) || any(sample$se < 0) ||
+      any(!flat %in% sample$exact.constant) ||
+      (length(flat) && any(!is.finite(score[flat,,drop=FALSE]) |
+                           (score[flat,2L] <= score[flat,1L]))))
     stop("conditional nearest-pairs has unresolved corrected sampling variation", call. = FALSE)
   ends <- .np_marginal_nn_pairs_limits(mu, pilot, sample$cuts, raw,
     c("pointwise","simultaneous","bonferroni"), alpha, score, edges)
@@ -356,7 +370,7 @@
     indicator.critical <- unname(quantile(sample$auxiliary, 1-alpha, type=1L))
     ends <- .np_conditional_indicator_hull(ends, plan, indicator.critical, alpha)
   }
-  list(center = mu, original = a$val, se = sample$se, bands = lapply(ends,
+  result <- list(center = mu, original = a$val, se = sample$se, bands = lapply(ends,
        function(v) matrix(v[, , 1L], nrow = length(mu), dimnames = list(NULL,c("lower","upper")))),
        critical = raw, critical.raw = raw, critical.units = if (cdf) "CDF" else "density",
        alpha = alpha, B = used, physical.bandwidth = h, grid = grid, law = "inid",
@@ -366,4 +380,6 @@
        scope = if (gnn) "experimental local-constant generalized-NN conditional levels on the requested finite grid" else "experimental local-constant adaptive-NN levels on the requested finite grid",
        structural.endpoints = which(edges),
        resolution.limited = count>0 && B*alpha/(2*max(1L,count))<1, estimated.numerical.bytes = space$bytes)
+  if (length(flat)) result$constant.empirical.rows <- flat
+  result
 }
