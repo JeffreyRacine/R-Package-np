@@ -69,15 +69,15 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     return(TRUE)
   }
   if (identical(control$construction,"bounded-response")) {
-    spec <- npConditionalRegEngineSpec(bws,where="bounded response CDF")
-    if (!isTRUE(cdf) || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
+    spec <- npConditionalRegEngineSpec(bws,where="bounded conditional response")
+    if (isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
         !identical(calibration,"default") || (method=="bootstrap" && !identical(law,"inid")) ||
         !identical(bws$type,"fixed") || !identical(spec$reg.engine,"lc") ||
         bws$xndim!=1L || bws$xncon!=1L || bws$yndim!=1L || bws$yncon!=1L ||
         !identical(bws$cxkertype,"gaussian") || !bws$cykertype %in% c("gaussian","epanechnikov","uniform") ||
         bws$cxkerorder!=2L || bws$cykerorder!=2L || !bws$cykerbound %in% c("fixed","range") ||
         !any(is.finite(c(bws$cykerlb,bws$cykerub))))
-      stop("bounded-response requires a fixed local-constant conditional CDF with Gaussian2 X, a bounded Gaussian2, Epanechnikov2 or uniform response, and Gaussian SD or independent pairs percentile intervals",call.=FALSE)
+      stop("bounded-response requires a fixed local-constant conditional density or CDF with Gaussian2 X, a bounded Gaussian2, Epanechnikov2 or uniform response, and Gaussian SD or independent pairs percentile intervals",call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction,"slope-score")) {
@@ -450,7 +450,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     }
     a <- .np_conditional_time_reference(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band,selection,cdf)
   } else if (identical(construction,"bounded-response")) {
-    a <- .np_conditional_bounded_response(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band,method)
+    a <- .np_conditional_bounded_response(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band,method,cdf)
   } else if (identical(construction,"slope-score")) {
     a <- .np_cdf_slope_inference(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band,pairs=identical(method,"bootstrap"))
   } else if (identical(construction, "stratified-pairs")) {

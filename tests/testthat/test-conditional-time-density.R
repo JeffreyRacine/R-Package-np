@@ -3,7 +3,7 @@ test_that("conditional ordered density uses its selected response and ordered pa
   y <- rep(c(-2, -1, 0, 1, 2), length.out = length(x))
   Y <- outer(y, c(0, 1), "-")
   for (kernel in c("gaussian", "epanechnikov", "uniform")) {
-    a <- .np_conditional_time_density_layer(x, y, 0, c(0, 1), c(1L, 1L),
+    a <- .np_conditional_density_layer(x, y, 0, c(0, 1), c(1L, 1L),
                                              1:2, c(.4, 1), kernel)
     ky <- switch(kernel, gaussian = dnorm(Y),
                  epanechnikov = .75 / sqrt(5) * pmax(1 - Y^2 / 5, 0),
