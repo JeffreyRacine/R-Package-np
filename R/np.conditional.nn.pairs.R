@@ -407,6 +407,16 @@
     result$conditioning <- "fitted empirical response support and ranks held fixed; radii recomputed on paired observations"
   if (bounded.x)
     result$conditioning <- "fitted conditioning support and ranks held fixed; query-specific normalization cancels in each local-constant ratio"
+  if (bounded.x && !cdf) {
+    reference <- .np_conditional_density_spacing(x,y,gx,gy,axes[,1L],axes[,2L],
+      c(-Inf,Inf),alpha,count,FALSE,include.ties=TRUE)$point
+    for (scope in names(result$bands)) {
+      result$bands[[scope]][,1L] <- pmin(result$bands[[scope]][,1L],reference[,1L])
+      result$bands[[scope]][,2L] <- pmax(result$bands[[scope]][,2L],reference[,2L])
+    }
+    result$endpoint.construction <- paste(result$endpoint.construction,
+      "and local conditional response spacing")
+  }
   if (length(flat)) result$constant.empirical.rows <- flat
   result
 }

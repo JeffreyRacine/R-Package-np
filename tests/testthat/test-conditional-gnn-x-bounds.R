@@ -20,10 +20,36 @@ test_that("radial generalized conditioning bounds preserve the local-constant pa
     g <- data.frame(x=c(.08,.5,.91),y=c(-.25,.3,.7))
     z <- eval(bounded,g)
     base <- eval(make.bw("generalized_nn",FALSE),g)
-    expect_identical(z$bands,base$bands)
+    if (family=="npcdistbw") {
+      expect_identical(z$bands,base$bands)
+    } else {
+      expect_match(z$endpoint.construction,"local conditional response spacing")
+      for (scope in names(z$bands)) {
+        expect_true(all(z$bands[[scope]][,1L] <= base$bands[[scope]][,1L]))
+        expect_true(all(z$bands[[scope]][,2L] >= base$bands[[scope]][,2L]))
+      }
+    }
     expect_identical(z$center,base$center)
     expect_match(z$conditioning,"normalization cancels")
     g$x[1L] <- -.1
     expect_error(eval(bounded,g),"fitted support")
   }
+})
+
+test_that("new local conditional density reference includes an entire distance tie", {
+  x <- c(-1,1,-2,2,-3,3,-4,4,-5,5,-6,6,-7,7,-8,8,-9,9,-10,10,-11,11,-12,12,-13,13,-14,14,-15,15,-16,16)
+  y <- sin(x)+x/15
+  # 32^(2/3) rounds up to 11; both donors at distance six must be included.
+  local <- y[abs(x)<=6]
+  target <- c(-.6,.35,1.2)
+  reference <- function(x,y) .np_conditional_density_spacing(x,y,0,target,rep(1L,3),1:3,
+      c(-Inf,Inf),.05,3L,FALSE,include.ties=TRUE)$point
+  a <- reference(x,y)
+  expect_identical(a,reference(rev(x),rev(y)))
+  k <- ceiling(sqrt(length(local)))
+  radius <- vapply(target,function(t)sort(abs(local-t))[k],0)
+  p <- stats::qbeta(c(.025,.975),k,length(local)-k+1L)
+  expected <- outer(1/(2*radius),p)
+  expected[target<=min(local) | target>=max(local),1] <- 0
+  expect_equal(a,expected,tolerance=1e-13)
 })

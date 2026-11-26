@@ -50,18 +50,30 @@
   list(point=point,joint=panel)
 }
 
-.np_conditional_density_spacing <- function(x,y,gx,gy,ix,iy,bounds,alpha,size,joint,estimated.hull=FALSE) {
+.np_conditional_density_spacing <- function(x,y,gx,gy,ix,iy,bounds,alpha,size,joint,estimated.hull=FALSE,include.ties=FALSE) {
   n <- length(y)
   k <- min(n,max(8L,ceiling(n^(2/3))))
   rank <- max(3L,ceiling(sqrt(k)))
-  limits <- function(t) qbeta(c(t/2,1-t/2),rank,k-rank+1L)
-  point.p <- limits(alpha)
+  limits <- function(t, rank, donors) qbeta(c(t/2,1-t/2),rank,donors-rank+1L)
+  base.point <- limits(alpha,rank,k)
   point <- panel <- matrix(0,length(ix),2L)
-  if (joint) panel.p <- limits(alpha/size)
+  if (joint) base.panel <- limits(alpha/size,rank,k)
   for (j in seq_along(gx)) {
-    local <- y[order(abs(x-gx[j]))[seq_len(k)]]
+    distance <- abs(x-gx[j])
+    ordered <- order(distance)
+    ids <- ordered[seq_len(k)]
+    rnk <- rank
+    point.p <- base.point
+    if (joint) panel.p <- base.panel
+    if (include.ties && k < n && distance[ordered[k+1L]] == distance[ordered[k]]) {
+      ids <- which(distance <= distance[ordered[k]])
+      rnk <- max(3L,ceiling(sqrt(length(ids))))
+      point.p <- limits(alpha,rnk,length(ids))
+      if (joint) panel.p <- limits(alpha/size,rnk,length(ids))
+    }
+    local <- y[ids]
     rows <- which(ix==j); target <- gy[iy[rows]]
-    radius <- vapply(target,function(z)sort(abs(local-z),partial=rank)[rank],0)
+    radius <- vapply(target,function(z)sort(abs(local-z),partial=rnk)[rnk],0)
     volume <- pmin(bounds[2L],target+radius)-pmax(bounds[1L],target-radius)
     if(any(!is.finite(volume)) || any(volume<=0))
       stop("bounded conditional density has unresolved local response spacing",call.=FALSE)
