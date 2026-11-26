@@ -7,14 +7,16 @@
     (is.null(calibration) || identical(calibration,"default"))
   symmetric <- identical(method,"bootstrap") && identical(law,"inid") &&
     identical(calibration,"symmetric-sd")
-  fixed.sd <- (gaussian || symmetric) && identical(bws$type,"fixed") && ncol(x) %in% 1:5
+  asymmetric <- identical(method,"bootstrap") && identical(law,"inid") &&
+    identical(calibration,"asymmetric-sd")
+  fixed.sd <- (gaussian || symmetric || asymmetric) && identical(bws$type,"fixed") && ncol(x) %in% 1:5
   bounded.sd <- (gaussian || (identical(method,"bootstrap") && identical(law,"inid") &&
     isTRUE(calibration %in% c("symmetric-sd","tail-envelope")))) &&
     inherits(bws,"dbandwidth") && bws$type %in% c("generalized_nn","adaptive_nn") &&
     bws$ckerbound %in% c("fixed","range") && bws$ckerorder == 2L &&
     bws$ckertype %in% c("gaussian","epanechnikov","uniform") && ncol(x)==1L
   if (!identical(center,"bias-corrected") || identical(band,"pmzsd") || !(percentile || fixed.sd || bounded.sd))
-    stop("orthant-envelope supports corrected iid percentile bands, fixed-bandwidth Gaussian or symmetric SD bands, and bounded nearest-neighbour SD envelopes",call.=FALSE)
+    stop("orthant-envelope supports corrected iid percentile bands, fixed-bandwidth Gaussian, symmetric SD or directional paired SD bands, and bounded nearest-neighbour SD envelopes",call.=FALSE)
   if (inherits(bws,"dbandwidth") && bws$type %in% c("generalized_nn","adaptive_nn")) {
     mode <- bws[["ckerbound",exact=TRUE]]
     if (identical(mode,"none") && bws$ckerorder %in% c(4L,6L,8L) &&
@@ -79,7 +81,7 @@
        known=identical(mode,"fixed"),lower=lo,upper=hi,
        numeric.coordinate=numeric.coordinate,orthant=TRUE,
        plot.law=if (gaussian) "gaussian" else "inid",
-       plot.calibration=if (fixed.sd) "symmetric-sd" else "pairs-percentile")
+       plot.calibration=if (asymmetric) "asymmetric-sd" else if (fixed.sd) "symmetric-sd" else "pairs-percentile")
 }
 
 .np_orthant_count_limits <- function(count, n, tail) {
@@ -120,6 +122,7 @@
   tile <- as.integer(min(128,m,floor((cap-base)/per.row)))
   if (!is.finite(tile) || tile<1L) stop("orthant-envelope workspace exceeds 256 MiB per process",call.=FALSE)
   symmetric <- identical(state$plot.calibration,"symmetric-sd")
+  asymmetric <- identical(state$plot.calibration,"asymmetric-sd")
   gaussian <- identical(state$plot.law,"gaussian")
   simulate <- size > 0L && (!gaussian || any(bands %in% c("simultaneous","bonferroni")))
   if (simulate) {
@@ -131,6 +134,7 @@
   cuts <- matrix(0,4L,m); maxima <- numeric(B)
   prob <- c(alpha/(2*max(1L,size)),alpha/2,1-alpha/2,1-alpha/(2*max(1L,size)))
   marginal <- adjusted <- numeric(m)
+  if (asymmetric) directions <- matrix(0,m,2L)
   sorted <- if (state$scalar) sort(x[[1L]])
   op <- rep.int("integral",ncol(x))
   for (i in seq.int(1L,m,by=tile)) {
@@ -163,7 +167,14 @@
       stream <- .np_bias_stream(start,.np_bias_process_draws(factors,B,state$plot.law,1L))
       if (!is.null(end) && !identical(end,stream$end)) stop("orthant-envelope count stream mismatch",call.=FALSE)
       end <- stream$end; Z <- stream$value
-      if (symmetric) {
+      if (asymmetric) {
+        paired <- .np_plot_ordered_pairs_sd(Z,alpha,size,TRUE,TRUE,"fixed CDF")
+        directions[at,] <- paired$scales
+        se[at] <- paired$se
+        marginal[at] <- paired$cuts[,1L]
+        adjusted[at] <- paired$cuts[,2L]
+        maxima <- pmax(maxima,paired$maximum)
+      } else if (symmetric) {
         if (!gaussian) {
           se[at] <- apply(Z,1L,sd)
           tails <- vapply(seq_along(at),function(v)
@@ -185,6 +196,30 @@
   cuts[,edges] <- rep(mu[edges],each=4L)
   raw <- unname(quantile(maxima,1-alpha,type=1L))
   cp <- .np_orthant_count_limits(counts,n,alpha/2)
+  if (asymmetric) {
+    gap <- abs(mu-pilot)
+    adj.cp <- .np_orthant_count_limits(counts,n,alpha/(2*max(1L,size)))
+    guard <- if (state$scalar) .np_udist_dkw_limits(counts,n,alpha) else adj.cp
+    lower <- directions[,1L]
+    upper <- directions[,2L]
+    point <- cbind(pmin(mu-marginal*lower-gap,cp[,1L]),pmax(mu+marginal*upper+gap,cp[,2L]))
+    joint <- cbind(pmin(point[,1L],mu-raw*lower-gap,guard[,1L]),
+                   pmax(point[,2L],mu+raw*upper+gap,guard[,2L]))
+    bonf <- cbind(pmin(joint[,1L],mu-adjusted*lower-gap,adj.cp[,1L]),
+                  pmax(joint[,2L],mu+adjusted*upper+gap,adj.cp[,2L]))
+    intervals <- lapply(list(pointwise=point,simultaneous=joint,bonferroni=bonf)[bands],function(v) {
+      v[edges,] <- mu[edges]
+      array(v,dim=c(m,2L,1L))
+    })
+    resolution <- if (simulate) .np_band_resolution(B,rep("CDF",size),alpha,rep(TRUE,size),bands)
+    return(list(center=mu,original.center=orig,se=se,intervals=intervals,resolution=resolution,
+      settings=list(construction="directional paired CDF envelope",corrected=TRUE,
+        calibration="asymmetric-sd",law=state$plot.law,B=B,draws=if (simulate) B else 0L,
+        alpha=alpha,critical=raw,critical.units="directional standard deviations",sample.size=n,
+        stochastic.family.size=size,structural.endpoints=which(edges),
+        endpoint.construction=if (state$scalar) "directional signed pairs, pilot displacement, binomial and uniform CDF limits"
+          else "directional signed pairs, pilot displacement and multiplicity-adjusted orthant count limits")))
+  }
   if (symmetric) {
     if (gaussian) {
       marginal <- qnorm(1-alpha/2)*se
