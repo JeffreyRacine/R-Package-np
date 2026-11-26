@@ -1,13 +1,15 @@
 # Ordered pairs and contiguous-time score references for a single conditional
 # density or CDF panel. A single count stream is shared by main and pilot smoothers and
 # by every target, including when the full panel requires several tiles.
-.np_conditional_time_reference <- function(bws,x,y,grid,B,alpha,band,selection,cdf=TRUE) {
+.np_conditional_time_reference <- function(bws,x,y,grid,B,alpha,band,selection,cdf=TRUE,calibration="default") {
   n <- length(y)
   m <- nrow(grid)
   if (n < 16L || B < 2L) stop("conditional block inference needs at least sixteen observations and two replicates",call.=FALSE)
   size <- nrow(unique(grid))
   h <- c(.npcdhat_physical_bandwidth(bws,"x"),.npcdhat_physical_bandwidth(bws,"y"))
   .np_conditional_pairs_kernel_guard(bws,data.frame(x),data.frame(y),data.frame(x=grid$x),data.frame(y=grid$y),h[1L],h[2L],"ordered pairs")
+  sd.band <- calibration %in% c("symmetric-sd", "asymmetric-sd")
+  asymmetric <- identical(calibration, "asymmetric-sd")
   L <- selection$length
   group <- as.integer(cut(seq_len(n),8L,labels=FALSE))
   count <- tabulate(group,8L)
@@ -20,11 +22,13 @@
   joint <- band!="pointwise"
   max.draw <- numeric(B); max.window <- numeric(length(idx)); max.sign <- numeric(nrow(signs))
   fixed <- 8*(as.double(n)*(24+6*min(B,128L))+20*m+5*as.double(B))
+  if (sd.band) fixed <- fixed + 8*(4*as.double(m)+9*as.double(B))
   per <- 8*(36*as.double(n)+10*as.double(B)+1024)
   tile <- floor(min(128L,(256*1024^2-fixed)/per))
   if (!is.finite(tile) || tile<1L)stop("conditional ordered pairs exceed the 256 MiB numerical workspace",call.=FALSE)
   center <- original <- pilot <- se <- scale.draw <- scale.window <- group.se <- numeric(m)
   cuts <- matrix(0,m,4L)
+  if (sd.band) scales <- sd.cuts <- matrix(0, m, 2L)
   local <- full <- matrix(0,m,2L)
   balanced <- function(z) {
     largest <- max(abs(z))
@@ -90,11 +94,19 @@
     if(!is.null(ending) && !identical(stream$end,ending))stop("conditional time-block streams diverged across target tiles",call.=FALSE)
     ending <- stream$end
     draws <- stream$value
-    se[at] <- apply(draws,1L,sd)
-    cuts[at,] <- t(vapply(seq_along(at),function(j)q(draws[j,],probs),numeric(4L)))
-    if(joint){
-      scale.draw[at] <- apply(draws,1L,balanced)
-      max.draw <- update.max(max.draw,draws,scale.draw[at])
+    if (sd.band) {
+      tile.sd <- .np_conditional_block_sd(draws, alpha, size, asymmetric, joint)
+      se[at] <- tile.sd$se
+      scales[at, ] <- tile.sd$scales
+      sd.cuts[at, ] <- tile.sd$cuts
+      if (joint) max.draw <- pmax(max.draw, tile.sd$maximum)
+    } else {
+      se[at] <- apply(draws,1L,sd)
+      cuts[at,] <- t(vapply(seq_along(at),function(j)q(draws[j,],probs),numeric(4L)))
+      if(joint){
+        scale.draw[at] <- apply(draws,1L,balanced)
+        max.draw <- update.max(max.draw,draws,scale.draw[at])
+      }
     }
     K <- min(n,max(14L,ceiling(n^(2/3))))
     time.group <- 1L+(seq_len(n)-1L)%/%L
@@ -130,27 +142,44 @@
   assign(".Random.seed",ending,.GlobalEnv)
   low <- pmin(center,pilot);high <- pmax(center,pilot)
   group.p <- qt(1-alpha/2,7)*group.se
-  pp <- cbind(pmin(low+pmin(0,cuts[,2L]),pilot-group.p,local[,1L]),
-              pmax(high+pmax(0,cuts[,3L]),pilot+group.p,local[,2L]))
   group.critical <- min(qt(1-tail,7),max(qt(1-alpha/2,7),q(max.sign,1-alpha)))
   critical <- q(max.draw,1-alpha)
-  wd <- critical*sqrt(scale.draw)
   ww <- q(max.window,1-alpha)*sqrt(scale.window)*sqrt(span/(n-span))
   wg <- group.critical*group.se
-  jj <- cbind(pmin(pp[,1L],low-wd,pilot-ww,pilot-wg,full[,1L]),
-              pmax(pp[,2L],high+wd,pilot+ww,pilot+wg,full[,2L]))
-  bf <- cbind(pmin(jj[,1L],center+cuts[,1L],pilot-qt(1-tail,7)*group.se),
-              pmax(jj[,2L],center+cuts[,4L],pilot+qt(1-tail,7)*group.se))
-  keep <- if(cdf) function(v)cbind(pmax(pmin(0,center),v[,1]),pmin(pmax(1,center),v[,2])) else identity
+  if (sd.band) {
+    pp <- cbind(pmin(low-sd.cuts[, 1L]*scales[, 1L], pilot-group.p, local[, 1L]),
+                pmax(high+sd.cuts[, 1L]*scales[, 2L], pilot+group.p, local[, 2L]))
+    jj <- cbind(pmin(pp[, 1L], low-critical*scales[, 1L], pilot-ww, pilot-wg, full[, 1L]),
+                pmax(pp[, 2L], high+critical*scales[, 2L], pilot+ww, pilot+wg, full[, 2L]))
+    marginal <- pmax(critical, sd.cuts[, 2L])
+    group.b <- qt(1-tail, 7)*group.se
+    bf <- cbind(pmin(jj[, 1L], center-marginal*scales[, 1L], pilot-group.b),
+                pmax(jj[, 2L], center+marginal*scales[, 2L], pilot+group.b))
+    keep <- if (!asymmetric) function(v) {
+      half <- pmax(center-v[, 1L], v[, 2L]-center)
+      cbind(center-half, center+half)
+    } else if (cdf) function(v) {
+      cbind(pmax(pmin(0, center), v[, 1L]), pmin(pmax(1, center), v[, 2L]))
+    } else identity
+  } else {
+    pp <- cbind(pmin(low+pmin(0,cuts[,2L]),pilot-group.p,local[,1L]),
+                pmax(high+pmax(0,cuts[,3L]),pilot+group.p,local[,2L]))
+    wd <- critical*sqrt(scale.draw)
+    jj <- cbind(pmin(pp[,1L],low-wd,pilot-ww,pilot-wg,full[,1L]),
+                pmax(pp[,2L],high+wd,pilot+ww,pilot+wg,full[,2L]))
+    bf <- cbind(pmin(jj[,1L],center+cuts[,1L],pilot-qt(1-tail,7)*group.se),
+                pmax(jj[,2L],center+cuts[,4L],pilot+qt(1-tail,7)*group.se))
+    keep <- if(cdf) function(v)cbind(pmax(pmin(0,center),v[,1]),pmin(pmax(1,center),v[,2])) else identity
+  }
   bands <- if (joint) lapply(list(pointwise=pp,simultaneous=jj,bonferroni=bf),keep) else list(pointwise=keep(pp))
   if(any(!is.finite(c(se,center,unlist(bands,use.names=FALSE)))))stop("nonfinite conditional time-block inference",call.=FALSE)
-  list(center=center,original=original,se=se,bands=bands,critical=critical,critical.units=if(cdf)"square root of CDF units" else "square root of density units",
+  list(center=center,original=original,se=se,bands=bands,critical=critical,critical.units=if(sd.band) "standard deviations" else if(cdf)"square root of CDF units" else "square root of density units",
        B=B,alpha=alpha,law=selection$law,grid=grid,physical.bandwidth=h,correction="block-reference",
-       block.selection=selection,calibration="pairs-percentile",estimated.numerical.bytes=fixed+tile*per,
+       block.selection=selection,calibration=if(sd.band) calibration else "pairs-percentile",estimated.numerical.bytes=fixed+tile*per,
        scope=if(cdf)"experimental finite-panel weak-dependence conditional CDF bands" else "experimental finite-panel weak-dependence conditional density bands",
-       endpoint.construction=if(cdf)"ordered pairs, consecutive windows, time-group scores and a local probability reference" else
+       endpoint.construction=if(sd.band) paste(calibration, "ordered-pairs errors, time-block and local references") else if(cdf)"ordered pairs, consecutive windows, time-group scores and a local probability reference" else
          "ordered pairs, consecutive windows, time-group scores and a local density-spacing reference",
-       resolution.limited=band %in% c("all","bonferroni") && B*tail<1)
+       resolution.limited=band %in% c("all","bonferroni") && B*(if(sd.band) alpha/size else tail)<1)
 }
 
 .np_conditional_density_layer <- function(x,y,gx,gy,ix,iy,h,kernel,bounds=NULL) {
@@ -171,4 +200,44 @@
   W <- w[,ix,drop=FALSE]; Y <- response[,iy,drop=FALSE]
   mu <- colSums(W*Y)
   list(mean=mu,weight=w,factor=W*sweep(Y,2L,mu,"-"))
+}
+
+# Each column is a complete ordered-pairs resample over the target tile.
+.np_conditional_block_sd <- function(draws, alpha, family.size, asymmetric, joint) {
+  m <- nrow(draws)
+  scales <- cuts <- matrix(0, m, 2L)
+  se <- numeric(m)
+  maximum <- if (joint) numeric(ncol(draws))
+  probabilities <- c(1-alpha, 1-alpha/family.size)
+  for (i in seq_len(m)) {
+    root <- draws[i, ]
+    largest <- max(abs(root))
+    if (!is.finite(largest))
+      stop("nonfinite conditional block bootstrap error", call. = FALSE)
+    if (largest == 0) next
+    root <- root / largest
+    se[i] <- largest * sd(root)
+    positive <- pmax(root, 0)
+    negative <- pmax(-root, 0)
+    if (asymmetric) {
+      rms <- function(v) {
+        peak <- max(v)
+        if (peak == 0) return(0)
+        peak * sqrt(2 * mean((v / peak)^2))
+      }
+      unit <- c(rms(positive), rms(negative))
+    } else {
+      unit <- rep(sd(root), 2L)
+    }
+    scales[i, ] <- largest * unit
+    if ((any(positive > 0) && scales[i, 1L] == 0) ||
+        (any(negative > 0) && scales[i, 2L] == 0))
+      stop("nonzero conditional block error with unresolved SD scale", call. = FALSE)
+    if (unit[1L] > 0) positive <- positive / unit[1L]
+    if (unit[2L] > 0) negative <- negative / unit[2L]
+    pivot <- pmax(positive, negative)
+    cuts[i, ] <- unname(quantile(pivot, probabilities, type = 1L))
+    if (joint) maximum <- pmax(maximum, pivot)
+  }
+  list(se = se, scales = scales, cuts = cuts, maximum = maximum)
 }
