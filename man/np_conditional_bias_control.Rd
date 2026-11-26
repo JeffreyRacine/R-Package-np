@@ -230,6 +230,10 @@ conditioning kernel on declared lower, upper, two-sided or fitted sample-range
 bounds. The conditioning targets must lie inside the fitted support. Each
 target has one kernel normalization shared by all observations, which cancels
 in each local-constant ratio. Adaptive fits use observation-specific radii.
+For densities, the experimental pointwise interval also includes a local
+response spacing interval based on the observations nearest the conditioning
+target. It estimates average response density in that window. Simultaneous
+and Bonferroni bands contain the resulting pointwise limits.
 For generalized and adaptive nearest-neighbour pairs levels the conditioning kernel may also be order-two Epanechnikov, uniform, or beta on declared finite bounds. The nearest-pairs construction recomputes the native conditioning radii on each pairs draw. Adaptive radii belong to individual donors. For compact or beta conditioning, a local-linear reference accompanies the pairs band; empty compact resamples can make the full request unavailable. An empty compact window or unrepresentable beta transformation raises an error. Coverage is experimental for each response and conditioning combination.
 
 The experimental \code{construction="stratified-pairs"} estimates a conditional
