@@ -2,6 +2,9 @@
 # time groups. The reference needs weak dependence and sufficiently long groups.
 .np_udist_block_reference <- function(state, grid, alpha, B, bands) {
   density <- isTRUE(state[["time.group.density", exact = TRUE]])
+  calibration <- state[["plot.calibration", exact=TRUE]]
+  sd.band <- isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
+  asymmetric <- identical(calibration,"asymmetric-sd")
   nearest <- isTRUE(state[["nn.percentile", exact = TRUE]])
   if (nearest || density) {
     if (!is.data.frame(grid) || !identical(names(grid), names(state$x)) || !nrow(grid) ||
@@ -33,6 +36,7 @@
     required <- .np_udist_bc_budget(state,m,B,25L)$bytes
     limit <- state$max.bytes
   }
+  if (sd.band) required <- required+8*(10*as.double(m)+12*as.double(B)+2*as.double(n))
   if (required+8*(32*as.double(m)+12*n+128L*25L)>limit)
     stop("CDF block reference exceeds the memory budget",call.=FALSE)
   groups <- split(seq_len(n),cut(seq_len(n),breaks=8L,labels=FALSE))
@@ -50,7 +54,11 @@
   }
   center <- original <- se <- fn <- group.mean <- group.se <- numeric(m)
   roots <- numeric(B); subset.max <- numeric(length(index)); sign.max <- numeric(nrow(sign))
-  tails <- matrix(0,m,4L); adjusted <- alpha/(2*max(1L,size))
+  adjusted <- alpha/(2*max(1L,size))
+  if (sd.band) {
+    scales <- cuts <- matrix(0,m,2L)
+    window.radius <- numeric(m)
+  } else tails <- matrix(0,m,4L)
   for (i in seq.int(1L,m,by=25L)) {
     ii <- seq.int(i,min(m,i+24L)); g <- grid[ii,,drop=FALSE]
     if (nearest) {
@@ -72,11 +80,17 @@
     } else .np_bias_stream(start,.np_bias_process_draws(rows$factor[live,,drop=FALSE],B,law,len))
     if (!is.null(end) && !identical(end,stream$end)) stop("CDF block streams diverged between tiles",call.=FALSE)
     end <- stream$end; root <- stream$value
-    se[at] <- apply(root,1L,sd)
-    roots <- pmax(roots,apply(abs(root),2L,max))
+    if (sd.band) {
+      z <- .np_plot_ordered_pairs_sd(root,alpha,size,asymmetric,TRUE,"marginal block")
+      se[at] <- z$se; scales[at,] <- z$scales; cuts[at,] <- z$cuts
+      roots <- pmax(roots,z$maximum)
+    } else {
+      se[at] <- apply(root,1L,sd)
+      roots <- pmax(roots,apply(abs(root),2L,max))
+    }
     for (j in seq_along(at)) {
       z <- at[j]
-      tails[z,] <- q(root[j,],c(adjusted,alpha/2,1-alpha/2,1-adjusted))
+      if (!sd.band) tails[z,] <- q(root[j,],c(adjusted,alpha/2,1-alpha/2,1-adjusted))
       H <- if (density) rows$pilot[live[j],] else as.integer(x<=grid.x[z])
       fn[z] <- mean(H)
       means <- vapply(groups,function(k) mean(H[k]),0.)
@@ -84,7 +98,9 @@
       group.se[z] <- sd(means)/sqrt(8.)
       cs <- c(0,cumsum(as.double(H)))
       windows <- (cs[index+span]-cs[index])/span
-      subset.max <- pmax(subset.max,abs(windows-fn[z]))
+      deviations <- abs(windows-fn[z])
+      subset.max <- pmax(subset.max,deviations)
+      if (sd.band) window.radius[z] <- q(deviations,1-alpha)*sqrt(span/(n-span))
       if (group.se[z]>0) {
         dev <- means-group.mean[z]; sq <- sum(dev^2)
         total <- drop(sign%*%dev)
@@ -104,7 +120,23 @@
   qt.point <- qt(1-alpha/2,7)
   qt.bonf <- qt(1-adjusted,7)
   qt.joint <- min(qt.bonf,max(qt.point,q(sign.max,1-alpha)))
-  if (density) {
+  if (sd.band) {
+    # The Wilson reference concerns marginal probability. n/L approximates
+    # independent blocks under weak dependence; it is not a fitted sample size.
+    neff <- n/len
+    normal <- qnorm(1-alpha/2)
+    norm <- 1+normal^2/neff
+    mid <- (fn+normal^2/(2*neff))/norm
+    rad <- normal*sqrt(fn*(1-fn)/neff+normal^2/(4*neff^2))/norm
+    point <- cbind(pmin(center-scales[,1L]*cuts[,1L],pmax(0,group.mean-qt.point*group.se),
+                        pmax(0,fn-window.radius),mid-rad),
+                   pmax(center+scales[,2L]*cuts[,1L],pmin(1,group.mean+qt.point*group.se),
+                        pmin(1,fn+window.radius),mid+rad))
+    joint <- cbind(pmin(point[,1L],center-crit*scales[,1L],pmax(0,fn-subsample),pmax(0,group.mean-qt.joint*group.se)),
+                   pmax(point[,2L],center+crit*scales[,2L],pmin(1,fn+subsample),pmin(1,group.mean+qt.joint*group.se)))
+    bonf <- cbind(pmin(joint[,1L],center-scales[,1L]*cuts[,2L],pmax(0,group.mean-qt.bonf*group.se)),
+                  pmax(joint[,2L],center+scales[,2L]*cuts[,2L],pmin(1,group.mean+qt.bonf*group.se)))
+  } else if (density) {
     dl <- pmin(0,fn-center); du <- pmax(0,fn-center)
     point <- cbind(pmin(center+pmin(0,tails[,2])+dl,group.mean-qt.point*group.se),
                    pmax(center+pmax(0,tails[,3])+du,group.mean+qt.point*group.se))
@@ -121,6 +153,10 @@
                   pmax(joint[,2],center+tails[,4],pmin(1,group.mean+qt.bonf*group.se)))
   }
   pack <- function(z) {
+    if (sd.band && !asymmetric) {
+      half <- pmax(center-z[,1L],z[,2L]-center)
+      z <- cbind(center-half,center+half)
+    }
     if (any(edge)) z[edge,] <- cbind(center[edge],center[edge])
     array(z,c(m,2L,1L),dimnames=list(NULL,c("lower","upper"),as.character(alpha)))
   }
@@ -139,6 +175,15 @@
     result$settings$construction <- "time-group pilot density and block pairs"
     result$settings$critical.units <- "density"
     result$settings$endpoint.construction <- "literal block pairs, bandwidth sensitivity, time-group t and overlapping density subsamples"
+  }
+  if (sd.band) {
+    if (size) {
+      result$resolution <- .np_band_resolution(B,rep("CDF",size),alpha,rep(TRUE,size),bands)
+      result$resolution$calibration <- calibration
+    }
+    result$settings$calibration <- calibration
+    result$settings$critical.units <- "standardized block resampling error"
+    result$settings$endpoint.construction <- "standardized ordered pairs, local block-length Wilson and overlapping-window reference"
   }
   if (nearest) result$settings$bandwidth.procedure <- list(
     rule="fitted neighbour count, physical radii recomputed on each block pairs sample")
