@@ -31,8 +31,8 @@
   lo <- bws[["ckerlb",exact=TRUE]]; hi <- bws[["ckerub",exact=TRUE]]
   lo <- lo[numeric.coordinate]; hi <- hi[numeric.coordinate]
   beta <- identical(bws$ckertype,"beta")
+  mode <- bws[["ckerbound",exact=TRUE]]
   if (scalar) {
-    mode <- bws[["ckerbound",exact=TRUE]]
     if (!mode %in% c("fixed","range","none") || length(lo)!=1L || length(hi)!=1L ||
         is.na(lo) || is.na(hi) || lo >= hi || (beta && any(!is.finite(c(lo,hi)))))
       stop("invalid scalar CDF support for the selected kernel", call.=FALSE)
@@ -41,10 +41,17 @@
       stop("one-sided fixed support is unavailable for the order-six and order-eight Gaussian scalar CDF envelope",call.=FALSE)
     if (identical(mode,"fixed") && any(x[[1L]] <= lo | x[[1L]] >= hi))
       stop("known scalar CDF bounds require continuous observations strictly inside the declared support", call.=FALSE)
-  } else if (if (beta) !identical(bws$ckerbound,"fixed") || length(lo)!=sum(numeric.coordinate) ||
-      length(hi)!=length(lo) || any(!is.finite(c(lo,hi))) || any(hi<=lo)
-      else any(is.finite(c(lo,hi))) || !identical(bws$ckerbound,"none"))
-    stop("orthant-envelope supports unbounded radial kernels or beta on known finite support",call.=FALSE)
+  } else {
+    if (!mode %in% c("none","fixed","range") || length(lo)!=sum(numeric.coordinate) ||
+        length(hi)!=length(lo) || anyNA(c(lo,hi)) || any(lo>=hi) ||
+        (beta && (!identical(mode,"fixed") || any(!is.finite(c(lo,hi))))))
+      stop("invalid joint CDF support for the selected kernel",call.=FALSE)
+    if (!beta && identical(mode,"fixed") && any(vapply(seq_along(lo),function(j) {
+      col <- x[[which(numeric.coordinate)[j]]]
+      any(col<=lo[j] | col>=hi[j])
+    },logical(1))))
+      stop("known joint CDF bounds require continuous observations strictly inside the declared support",call.=FALSE)
+  }
   h <- .np_physical_bandwidth(bws)
   make <- function(multiplier) .np_retained_uniform_constructor(kbandwidth.numeric,
     bw=h*ifelse(numeric.coordinate,sqrt(multiplier),multiplier), bwscaling=FALSE, bwtype="fixed",
@@ -54,7 +61,7 @@
   scales <- if (scalar) c(1,2,.5) else c(1,.5,.25)
   list(x=x,n=nrow(x),kernels=lapply(scales,make),scalar=scalar,
        multiplier=if (scalar) 2^(bws$ckerorder/2),
-       known=if (scalar) identical(mode,"fixed") else beta,lower=lo,upper=hi,
+       known=identical(mode,"fixed"),lower=lo,upper=hi,
        numeric.coordinate=numeric.coordinate,orthant=TRUE,
        plot.law=if (gaussian) "gaussian" else "inid",
        plot.calibration=if (joint.sd) "symmetric-sd" else "pairs-percentile")

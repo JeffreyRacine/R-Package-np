@@ -66,6 +66,11 @@ rows; iid resampling supplies the bootstrap standard deviation and absolute
 marginal quantiles. Each simultaneous family uses one standardized maximum,
 with safeguards from the observed bandwidth displacement and the empirical
 orthant counts. A bootstrap draw uses the same observations at every threshold.
+Second-order Gaussian, Epanechnikov and uniform kernels also support fixed
+one- or two-sided bounds and sample-range bounds in the joint CDF. For fixed
+radial support the continuous observations must be interior. A known lower
+face has probability zero; probability one requires every coordinate to reach
+its known upper limit. Estimated sample extrema retain sampling uncertainty.
 These experimental envelopes can be conservative for sparse orthants.
 On one continuous coordinate, the same explicit control uses the fitted
 kernel order in a bandwidth extrapolation with ratio \eqn{\sqrt{2}}.
