@@ -464,6 +464,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control[["pointwise", exact = TRUE]], "local-wilson"))
     return("pairs-local-wilson")
   construction <- control[["construction", exact = TRUE]]
+  if (identical(construction,"density-spacing") && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd")))
+    return("density-spacing-sd")
   if (identical(construction,"pairs-score") && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd")))
     return("pairs-score-sd")
   if (identical(construction, "block-reference") && calibration %in% c("symmetric-sd","asymmetric-sd"))

@@ -40,3 +40,16 @@ test_that("response density spacings refuse unsupported fits and resampling laws
   b2 <- npcdensbw(y~x,data=d,bws=c(.3,.4),cykerbound="range",bandwidth.compute=FALSE)
   expect_error(ok(b2),"density-spacing")
 })
+
+test_that("density-spacing legends identify each bootstrap maximum", {
+  ctrl <- np_conditional_bias_control("density-spacing")
+  identifier <- function(cal) .np_conditional_display_construction(ctrl,cal)
+  for (cal in c("symmetric-sd","asymmetric-sd")) {
+    labels <- .np_plot_all_band_legend_labels("bootstrap",identifier(cal))
+    expect_match(unname(labels["pointwise"]),"pairs SD")
+    expect_match(unname(labels["simultaneous"]),"raw and standardized")
+    expect_match(unname(labels["bonferroni"]),"joint envelope")
+  }
+  expect_match(unname(.np_plot_all_band_legend_labels("bootstrap",identifier("default"))["simultaneous"]),"conditioning-curve")
+  expect_match(unname(.np_plot_all_band_legend_labels("asymptotic",identifier("default"))["simultaneous"]),"Gaussian")
+})
