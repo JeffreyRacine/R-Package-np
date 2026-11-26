@@ -431,10 +431,14 @@ internal computation records, not public plot fields. The fitted object is uncha
 
 \section{Higher-order scalar nearest-neighbour CDFs}{
 With \code{construction="orthant-envelope"}, unbounded Gaussian or Epanechnikov
-orders four, six and eight admit independent-pairs percentile bands for a single
+orders four, six and eight admit independent-pairs percentile, symmetric-SD and asymmetric-SD bands for a single
 continuous coordinate. The neighbour count is held fixed and physical radii are
 recomputed in each resample. Orders four and six use the next even-order CDF at
-those radii. Order eight uses twice the original minus the order-eight CDF at
+those radii. Symmetric SD includes raw and standardized grid maxima. Directional SD
+uses separate scales for positive and negative errors. Both include marginal
+binomial and uniform empirical CDF references and compute upper-tail errors from
+the reflected integral. The signed corrected estimate may lie outside the unit
+interval. Order eight uses twice the original minus the order-eight CDF at
 radii multiplied by \eqn{2^{1/8}}. The intervals contain the corresponding
 empirical CDF binomial or simultaneous DKW reference for independent data.
 Finite-grid bootstrap roots describe the corrected smoother; a signed

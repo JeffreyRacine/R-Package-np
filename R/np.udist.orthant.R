@@ -30,7 +30,11 @@
     inherits(bws,"dbandwidth") && bws$type %in% c("generalized_nn","adaptive_nn") &&
     bws$ckerbound %in% c("fixed","range") && bws$ckerorder == 2L &&
     (bws$ckertype %in% c("gaussian","epanechnikov","uniform") || beta.range) && ncol(x)==1L
-  if (!identical(center,"bias-corrected") || identical(band,"pmzsd") || !(percentile || fixed.sd || bounded.sd))
+  higher.sd <- (symmetric || asymmetric) && inherits(bws,"dbandwidth") &&
+    bws$type %in% c("adaptive_nn","generalized_nn") && is.data.frame(x) && ncol(x)==1L &&
+    identical(bws$ckerbound,"none") && bws$ckertype %in% c("gaussian","epanechnikov") &&
+    bws$ckerorder %in% c(4L,6L,8L)
+  if (!identical(center,"bias-corrected") || identical(band,"pmzsd") || !(percentile || fixed.sd || bounded.sd || higher.sd))
     stop("orthant-envelope supports corrected iid percentile bands, fixed-bandwidth Gaussian, symmetric SD or directional paired SD bands, and bounded nearest-neighbour SD envelopes",call.=FALSE)
   if (inherits(bws,"dbandwidth") && bws$type %in% c("generalized_nn","adaptive_nn")) {
     mode <- bws[["ckerbound",exact=TRUE]]
@@ -38,6 +42,10 @@
         bws$ckertype %in% c("gaussian","epanechnikov")) {
       state <- .np_udist_nn_percentile_prepare(bws,x,higher=TRUE)
       state$kernel.order <- bws$ckerorder
+      if (higher.sd) {
+        state$plot.calibration <- calibration
+        state$known <- FALSE
+      }
       return(state)
     }
     if (!mode %in% c("fixed","range") || !(bws$ckertype %in% c("gaussian","epanechnikov","uniform") || beta.range))
