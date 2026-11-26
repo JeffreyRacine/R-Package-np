@@ -198,6 +198,13 @@ or uniform conditioning also admits an extended conditioning rank on the
 observed conditioning range. The density band adds the smaller local
 response-spacing reference at each conditioning target. Sparse tails can
 still give wide intervals or miss the underlying curve.
+For a conditional CDF, one unbounded Gaussian2 conditioning coordinate can
+be combined with a beta2 response on two finite fitted bounds. The signed
+upper-tail probability is evaluated in the fitted beta coordinates.
+At externally known support endpoints the CDF is exact. Fitted sample extrema
+remain in the uncertainty calculation. The reported grid uses the physical
+response coordinates. Both nearest-neighbour bandwidth types support this
+experimental time-block construction.
 A resampled zero conditioning radius is
 undefined and causes an explicit refusal. Each fixed-bandwidth draw recomputes both conditional ratios with
 the same time-block multiplicities. Contiguous groups and overlapping windows

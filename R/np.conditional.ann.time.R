@@ -116,7 +116,8 @@
 # Known continuous support faces have exact CDF values. Exclude them before
 # choosing the multiplicity correction or drawing any block counts.
 .np_conditional_bounded_time_cdf <- function(plan, grid, h, B, alpha, band, selection,
-                                              donor, layer, family, paired.sd, asymmetric) {
+                                              donor, layer, family, paired.sd, asymmetric,
+                                              response.bounds=plan$response.bounds) {
   plan$time.pivot <- median(plan$y)
   generalized <- identical(family,"generalized-pairs")
   if (generalized) plan$response$tail.pivot <- plan$time.pivot
@@ -126,7 +127,7 @@
     else .np_conditional_nn_time(p,g,h,B,alpha,band,selection,donor,layer,family,boundary.bytes)
   }
   calibration <- if (asymmetric) "asymmetric-sd" else if (paired.sd) "symmetric-sd" else "pairs-percentile"
-  .np_conditional_time_cdf_faces(grid,plan$response.bounds,plan$empirical.response,h,alpha,
+  .np_conditional_time_cdf_faces(grid,response.bounds,plan$empirical.response,h,alpha,
                                  band,selection,calibration,evaluate)
 }
 

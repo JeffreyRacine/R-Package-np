@@ -64,13 +64,16 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     beta.x <- nearest && identical(bws$cxkertype,"beta") &&
       identical(bws$cxkerbound,"fixed") && all(is.finite(c(bws$cxkerlb,bws$cxkerub))) &&
       identical(bws$cykertype,"gaussian") && identical(bws$cykerbound,"none")
+    beta.cdf <- cdf && nearest && identical(bws$cxkertype,"gaussian") &&
+      identical(bws$cxkerbound,"none") && identical(bws$cykertype,"beta") &&
+      bws$cykerbound %in% c("fixed","range")
     if (isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) || method!="bootstrap" ||
         !law %in% c("fixed","geom") || !calibration %in% c("default","symmetric-sd","asymmetric-sd") ||
         (!identical(bws$type,"fixed") && !nearest) || !identical(spec$reg.engine,"lc") ||
         bws$xndim!=1L || bws$xncon!=1L || bws$yndim!=1L || bws$yncon!=1L ||
-        (!identical(bws$cxkertype,"gaussian") && !compact.x && !beta.x) || !bws$cykertype %in% c("gaussian","epanechnikov","uniform") ||
+        (!identical(bws$cxkertype,"gaussian") && !compact.x && !beta.x) || (!beta.cdf && !bws$cykertype %in% c("gaussian","epanechnikov","uniform")) ||
         bws$cxkerorder!=2L || bws$cykerorder!=2L)
-      stop("block-reference requires fixed or geometric pairs percentiles or paired SD intervals for LC levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y; fixed bandwidths also support compact radial X; nearest-neighbour fits also support Epanechnikov2 or uniform X with unbounded radial Y, or known-support beta2 X with unbounded Gaussian2 Y",call.=FALSE)
+      stop("block-reference requires fixed or geometric pairs percentiles or paired SD intervals for LC levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y; fixed bandwidths also support compact radial X; nearest-neighbour fits also support Epanechnikov2 or uniform X with unbounded radial Y, or known-support beta2 X with unbounded Gaussian2 Y; nearest-neighbour CDFs also admit beta2 Y with unbounded Gaussian2 X",call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction, "density-spacing")) {
