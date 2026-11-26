@@ -1,0 +1,29 @@
+test_that("bounded nearest-neighbour CDF SD intervals distinguish fitted and known faces", {
+  d <- data.frame(x=seq(.07,.94,length.out=85L)^1.12)
+  for (mode in c("fixed","range")) for (cal in c("symmetric-sd","tail-envelope")) {
+    ar <- list(dat=d,bws=12,bwtype="generalized_nn",ckertype="epanechnikov",
+               bandwidth.compute=FALSE,ckerbound=mode)
+    if (mode=="fixed") ar <- c(ar,list(ckerlb=0,ckerub=1))
+    b <- do.call(npudistbw,ar)
+    st <- .np_udist_orthant_prepare(b,d,"bias-corrected","bootstrap","inid",cal,"all")
+    g <- data.frame(x=c(b$ckerlb,b$ckerub))
+    set.seed(199);original <- .Random.seed
+    z <- .np_udist_nn_empirical_envelope(st,g,.05,99L,c("pointwise","simultaneous","bonferroni"))
+    expect_identical(z$settings$draws,0L)
+    expect_identical(.Random.seed,original)
+    expect_identical(z$settings$calibration,cal)
+    for (v in z$intervals) {
+      if (mode=="fixed") expect_equal(unname(v[,,1]),cbind(0:1,0:1))
+      else expect_true(all(v[,2,1]>v[,1,1]))
+    }
+    g <- data.frame(x=c(b$ckerlb,.43,.65,.43,b$ckerub))
+    z <- .np_udist_nn_empirical_envelope(st,g,.05,99L,c("pointwise","simultaneous","bonferroni"))
+    expect_identical(z$settings$stochastic.family.size,if(mode=="fixed") 2L else 4L)
+    for (v in z$intervals) {
+      expect_equal(v[2L,,1L],v[4L,,1L])
+      if (cal=="symmetric-sd") expect_equal(rowMeans(v[,,1L]),z$center,tolerance=1e-13)
+    }
+    expect_error(.np_udist_orthant_prepare(b,d,"bias-corrected","bootstrap","inid",NULL,"pmzsd"),
+                 "orthant-envelope")
+  }
+})

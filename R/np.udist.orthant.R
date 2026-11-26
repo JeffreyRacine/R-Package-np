@@ -8,8 +8,13 @@
   symmetric <- identical(method,"bootstrap") && identical(law,"inid") &&
     identical(calibration,"symmetric-sd")
   joint.sd <- (gaussian || symmetric) && identical(bws$type,"fixed") && ncol(x) %in% 2:5
-  if (!identical(center,"bias-corrected") || identical(band,"pmzsd") || !(percentile || joint.sd))
-    stop("orthant-envelope requires corrected iid percentile bands or fixed joint CDF symmetric SD bands",call.=FALSE)
+  bounded.sd <- identical(method,"bootstrap") && identical(law,"inid") &&
+    isTRUE(calibration %in% c("symmetric-sd","tail-envelope")) &&
+    inherits(bws,"dbandwidth") && bws$type %in% c("generalized_nn","adaptive_nn") &&
+    bws$ckerbound %in% c("fixed","range") && bws$ckerorder == 2L &&
+    bws$ckertype %in% c("gaussian","epanechnikov","uniform") && ncol(x)==1L
+  if (!identical(center,"bias-corrected") || identical(band,"pmzsd") || !(percentile || joint.sd || bounded.sd))
+    stop("orthant-envelope requires corrected iid percentile bands or supported joint or bounded nearest-neighbour CDF SD bands",call.=FALSE)
   if (inherits(bws,"dbandwidth") && bws$type %in% c("generalized_nn","adaptive_nn")) {
     mode <- bws[["ckerbound",exact=TRUE]]
     if (identical(mode,"none") && bws$ckerorder %in% c(4L,6L,8L) &&
@@ -22,6 +27,7 @@
       stop("nearest-neighbour orthant-envelope requires a bounded second-order radial scalar CDF",call.=FALSE)
     state <- .np_udist_nn_percentile_prepare(bws,x,bounded=TRUE)
     state$bounded.nn <- TRUE
+    if (bounded.sd) state$plot.calibration <- calibration
     state$known <- identical(mode,"fixed")
     return(state)
   }
