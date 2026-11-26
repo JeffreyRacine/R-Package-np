@@ -151,12 +151,15 @@ returned panel, conditional on smoothing choices. It can produce wide bands.
 For a first derivative of a local-constant conditional CDF with respect to its
 continuous conditioning variable, \code{construction="slope-score"} uses
 \code{gradients=TRUE}, fixed unbounded Gaussian conditioning, second-order
-Epanechnikov or uniform response smoothing, and \code{errors="asymptotic"}.
+Epanechnikov or uniform response smoothing, and either asymptotic symmetric SD
+or independent pairs percentile inference.
 The conditional derivative at the fitted and widened bandwidths supplies the
 two-scale corrected center. A local quadratic derivative, its signed
 design-weight probability range and a bandwidth sensitivity comparison augment
-the pointwise limits. The simultaneous construction uses common Gaussian
-multipliers for the two derivative processes, partially studentized by the
+the pointwise limits. Independent pairs recompute both normalized derivatives
+on the same resampled rows and use signed empirical tails. The simultaneous
+construction uses the same pairs counts or Gaussian multipliers for both
+derivative processes, partially studentized by the
 square root of their respective standard errors. Coverage refers to each
 returned finite panel separately. This experimental confidence band can be
 wide at sparse conditioning values.

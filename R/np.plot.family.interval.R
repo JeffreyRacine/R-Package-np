@@ -90,7 +90,7 @@
       marginal.pairs <- TRUE
     if (marginal.pairs) calibration <- "pairs-percentile"
     available <- method == "bootstrap" && (!specialized || marginal.pairs ||
-      (family == "npcdist" && identical(bias[["construction", exact = TRUE]],"bounded-response")) ||
+      (family == "npcdist" && isTRUE(bias[["construction", exact = TRUE]] %in% c("bounded-response","slope-score"))) ||
       (family %in% c("npcdens","npcdist") && identical(bias[["construction", exact = TRUE]],"block-reference")) ||
       (family %in% c("npcdens", "npcdist") && isTRUE(bias[["construction", exact = TRUE]] %in% c("pairs-score", "nearest-pairs", "stratified-pairs"))))
   } else if (interval == "score-envelope") {

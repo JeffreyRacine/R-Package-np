@@ -83,14 +83,14 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control$construction,"slope-score")) {
     spec <- npConditionalRegEngineSpec(bws,where="conditional CDF derivative inference")
     if (!isTRUE(cdf) || !isTRUE(gradients) || length(gradient.order)!=1L || gradient.order!=1L ||
-        isTRUE(quantreg) || isTRUE(proper) || !identical(method,"asymptotic") ||
+        isTRUE(quantreg) || isTRUE(proper) || !(identical(method,"asymptotic") || (identical(method,"bootstrap") && identical(law,"inid"))) ||
         !identical(calibration,"default") || !identical(bws$type,"fixed") ||
         !identical(spec$reg.engine,"lc") || bws$xndim!=1L || bws$xncon!=1L ||
         bws$yndim!=1L || bws$yncon!=1L || !identical(bws$cxkertype,"gaussian") ||
         !bws$cykertype %in% c("epanechnikov","uniform") ||
         bws$cxkerorder!=2L || bws$cykerorder!=2L ||
         any(is.finite(c(bws$cxkerlb,bws$cxkerub,bws$cykerlb,bws$cykerub))))
-      stop("slope-score requires a first X derivative of a fixed unbounded local-constant conditional CDF, Gaussian2 X, Epanechnikov2 or uniform Y, and asymptotic SD inference",call.=FALSE)
+      stop("slope-score requires a first X derivative of a fixed unbounded local-constant conditional CDF, Gaussian2 X, Epanechnikov2 or uniform Y, and asymptotic SD or independent pairs percentile inference",call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction,"nearest-jackknife")) {
@@ -254,6 +254,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (family == "stratified-pairs") return(.np_conditional_strata_block(task,plan))
   if (family == "generalized-pairs") return(.np_conditional_gnn_block(task, plan))
   if (family == "nearest-pairs") return(.np_conditional_ann_block(task, plan))
+  if (family == "slope-pairs") return(.np_cdf_slope_pairs_block(task,plan))
   if (family == "pairs-score") return(.np_conditional_pairs_block(task, plan))
   if (family == "gaussian") return(t(plan$factor %*% task$value))
   if (family == "cdf") return(t(.np_conditional_cp_apply(plan, task$value)))
@@ -277,6 +278,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     bindings <- c(bindings, list(.np_conditional_ann_block = .np_conditional_ann_block,
       .np_conditional_ann_donors = .np_conditional_ann_donors,
       .np_conditional_ann_layer = .np_conditional_ann_layer, .np_marginal_nn_radius = .np_marginal_nn_radius))
+  if (identical(family, "slope-pairs")) bindings$.np_cdf_slope_pairs_block <- .np_cdf_slope_pairs_block
   if (identical(family, "pairs-score")) bindings$.np_conditional_pairs_block <- .np_conditional_pairs_block
   if (identical(family,"jackknife-mp1")) bindings<-c(bindings,list(
     .np_conditional_mp1_block=.np_conditional_mp1_block,
@@ -467,7 +469,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   } else if (identical(construction,"bounded-response")) {
     a <- .np_conditional_bounded_response(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band,method)
   } else if (identical(construction,"slope-score")) {
-    a <- .np_cdf_slope_inference(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band)
+    a <- .np_cdf_slope_inference(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band,pairs=identical(method,"bootstrap"))
   } else if (identical(construction, "stratified-pairs")) {
     a <- .np_conditional_strata_inference(bws,x,y,ex,ey,B,alpha,cdf)
   } else if (isTRUE(construction %in% c("nearest-pairs","nearest-jackknife"))) {

@@ -766,8 +766,8 @@
   if (identical(construction,"bounded-response"))
     candidates <- sprintf("%s %s bounded-response conditional CDF band; local probability envelope",level,band)
   if (identical(construction,"slope-score"))
-    candidates <- sprintf("%s %s conditional CDF derivative band; Gaussian and local score%s",
-      level,band,if(band %in% c("simultaneous","all")) "; finite panel" else "")
+    candidates <- sprintf("%s %s conditional CDF derivative band; %s and local score%s",
+      level,band,if(method=="bootstrap") "pairs" else "Gaussian",if(band %in% c("simultaneous","all")) "; finite panel" else "")
   if (identical(construction, "pairs-local-wilson"))
     candidates <- sprintf("%s %s local Wilson and pairs band; nested joint bounds", level, band)
   if (identical(construction, "pairs-score"))
@@ -838,7 +838,7 @@
       "nearest-pairs" = "nearest-neighbour pairs", "stratified-pairs" = "stratified pairs",
       "nearest-jackknife" = "Gaussian delete-one", "nearest-sd" = "pairs SD",
       "bounded-response" = if (method == "bootstrap") "bounded pairs" else "bounded Gaussian",
-      "block-reference" = "ordered pairs", "slope-score" = "Gaussian slope score", compact.method)
+      "block-reference" = "ordered pairs", "slope-score" = if(method=="bootstrap") "pairs slope score" else "Gaussian slope score", compact.method)
     family <- if (band %in% c("simultaneous", "bonferroni", "all") && isTRUE(per.quantile))
       "; within each quantile curve" else
       if (band %in% c("simultaneous", "all") && identical(construction, "guide-region"))
@@ -13145,6 +13145,10 @@ plotFactor <- function(f, y, ...){
     return(c(pointwise="Pointwise (bounded response and local probabilities)",
       simultaneous="Simultaneous (finite-panel maxima and local score)",
       bonferroni="Bonferroni (adjusted tails and joint envelope)"))
+  if (identical(construction,"slope-score") && method=="bootstrap")
+    return(c(pointwise="Pointwise (signed pairs percentiles and local slope score)",
+      simultaneous="Simultaneous (partially studentized pairs maximum, finite panel)",
+      bonferroni="Bonferroni (adjusted pairs tails and joint envelope)"))
   if (identical(construction,"slope-score"))
     return(c(pointwise="Pointwise (signed derivative score envelope)",
       simultaneous="Simultaneous (partially studentized maximum, finite panel)",
