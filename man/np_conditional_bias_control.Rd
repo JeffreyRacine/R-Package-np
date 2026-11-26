@@ -151,7 +151,7 @@ returned panel, conditional on smoothing choices. It can produce wide bands.
 For a first derivative of a local-constant conditional CDF with respect to its
 continuous conditioning variable, \code{construction="slope-score"} uses
 \code{gradients=TRUE}, fixed unbounded Gaussian conditioning, second-order
-Epanechnikov or uniform response smoothing, and either asymptotic symmetric SD
+Gaussian, Epanechnikov or uniform response smoothing, and either asymptotic symmetric SD
 or independent pairs percentile inference.
 The conditional derivative at the fitted and widened bandwidths supplies the
 two-scale corrected center. A local quadratic derivative, its signed

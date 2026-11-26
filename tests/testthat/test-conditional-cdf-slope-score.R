@@ -58,3 +58,20 @@ test_that("pairs derivatives recompute the resampled normalization at both scale
   expect_error(.np_cdf_slope_pairs_block(list(value=0L*counts),
     list(ix=ix,main=a,wide=b,center=mu,local=ref$factor)),"conditioning mass")
 })
+
+test_that("Gaussian response slopes evaluate each side of the response distribution", {
+  x <- seq(-1.5,1.5,length.out=59L)
+  y <- sin(x) + .2*cos(5*x)
+  gx <- c(-.7,.37); gy <- c(-1.1,.8,3.2)
+  h <- c(.28,.25); grid <- expand.grid(ix=1:2,iy=1:3)
+  a <- .np_cdf_slope_layer(x,y,gx,gy,grid$ix,grid$iy,h,"gaussian",TRUE)
+  target <- vapply(seq_len(nrow(grid)),function(j) {
+    dx <- x-gx[grid$ix[j]]
+    w <- dnorm(dx/h[1]);w <- w/sum(w)
+    z <- (gy[grid$iy[j]]-y)/h[2]
+    r <- if(gy[grid$iy[j]]>median(y)) -pnorm(z,lower.tail=FALSE) else pnorm(z)
+    sum(w*(dx-sum(w*dx))*r)/h[1]^2
+  },0)
+  expect_equal(a$slope,target,tolerance=1e-12)
+  expect_equal(colSums(a$factor),numeric(length(target)),tolerance=1e-12)
+})
