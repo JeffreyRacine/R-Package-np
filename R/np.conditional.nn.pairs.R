@@ -7,9 +7,9 @@
       !identical(bws$type, "adaptive_nn") || !identical(spec$reg.engine, "lc") ||
       bws$xndim != 1L || bws$yndim != 1L || bws$xncon != 1L || bws$yncon != 1L ||
       bws$cxkerorder != 2L || bws$cykerorder != 2L || !identical(bws$cxkertype, "gaussian") ||
-      !bws$cykertype %in% c("epanechnikov", "uniform") ||
+      !bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") ||
       any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub))))
-    stop("conditional nearest-pairs requires adaptive NN, unbounded Gaussian2 X, Epanechnikov2 or uniform Y, local-constant levels and corrected iid percentiles", call. = FALSE)
+    stop("conditional nearest-pairs requires adaptive NN, unbounded Gaussian2 X, Gaussian2, Epanechnikov2 or uniform Y, local-constant levels and corrected iid percentiles", call. = FALSE)
   TRUE
 }
 
@@ -42,7 +42,9 @@
   divisor <- ry
   divisor[zero] <- 1
   u <- distance/divisor
-  if (identical(plan$kernel, "uniform")) {
+  if (identical(plan$kernel, "gaussian")) {
+    Y <- if (plan$cdf) pnorm(u) else dnorm(u)/divisor
+  } else if (identical(plan$kernel, "uniform")) {
     Y <- if (plan$cdf) pmax(0*u, pmin(1+0*u, .5+.5*u)) else (.5/divisor)*(abs(distance)<divisor)
   } else {
     u <- u/sqrt(5)
@@ -86,9 +88,22 @@
       a <- 2*main/d$ry
       v <- wide/(sqrt(2)*d$ry)
       uniform <- identical(plan$kernel, "uniform")
-      peak <- if (uniform) .5 else .75/sqrt(5)
+      peak <- switch(plan$kernel, uniform = .5, epanechnikov = .75/sqrt(5), gaussian = dnorm(0))
       middle <- (a-v)*peak
-      side <- -v*if (uniform) peak else peak/2
+      if (identical(plan$kernel, "gaussian")) {
+        # Extremum of a*phi(u) - v*phi(u/sqrt(2)); include the origin
+        # and the zero limit separately below.
+        side <- matrix(0, nrow(a), ncol(a))
+        pos <- which(a > 0 & v > 0)
+        square <- 4*(log(a[pos])-log(v[pos])+log(2))
+        ids <- pos[square > 0]
+        z <- sqrt(square[square > 0])
+        side[ids] <- a[ids]*dnorm(z) - v[ids]*dnorm(z/sqrt(2))
+        only.wide <- which(a == 0 & v > 0)
+        side[only.wide] <- -v[only.wide]*peak
+      } else {
+        side <- -v*if (uniform) peak else peak/2
+      }
       low <- pmin(middle, side, 0)
       span <- pmax(middle, side, 0)-low
       total <- colSums(span)
