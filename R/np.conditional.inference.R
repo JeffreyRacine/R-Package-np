@@ -95,6 +95,11 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     length(bws$cxkerlb) == 1L && length(bws$cxkerub) == 1L &&
     is.finite(bws$cxkerlb) && is.finite(bws$cxkerub) && bws$cxkerlb < bws$cxkerub &&
     bws$cykerorder == 2L && (identical(bws$cykertype, "gaussian") || beta.response)
+  # Each target's Gaussian X normalization cancels in its local-constant
+  # ratio at every physical bandwidth and for each set of pairs counts.
+  bounded.x <- identical(control$construction, "pairs-score") &&
+    identical(bws$cxkertype, "gaussian") && bws$xndim == 1L && bws$xncon == 1L &&
+    bws$cykerorder == 2L && !beta.response && is.null(simultaneous) && !isTRUE(proper)
   higher.response <- identical(control$construction, "pairs-score") &&
     bws$cykertype %in% c("gaussian", "epanechnikov") && bws$cykerorder %in% c(4L, 6L, 8L)
   profiles <- identical(control$construction, "pairs-score") && bws$xndim == 2L &&
@@ -116,10 +121,10 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       (!profiles && bws$xncon != 1L) || bws$yncon != 1L || !identical(bws$type, "fixed") ||
       (!identical(bws$cxkertype, "gaussian") && !beta.conditioning && !compact.x) || (!identical(bws$cykertype, "gaussian") && !compact.response && !beta.response) ||
       bws$cxkerorder != 2L || (bws$cykerorder != 2L && !higher.response) ||
-      (!beta.conditioning && any(is.finite(c(bws$cxkerlb, bws$cxkerub)))) ||
+      (!beta.conditioning && !bounded.x && any(is.finite(c(bws$cxkerlb, bws$cxkerub)))) ||
       (!beta.response && any(is.finite(c(bws$cykerlb, bws$cykerub)))))
     stop(if (identical(control$construction, "pairs-score"))
-      "conditional CDF pairs-score requires LC, one continuous X and Y, fixed unbounded Gaussian2 X and Gaussian or Epanechnikov orders 2/4/6/8, uniform or known-support beta2 Y, or known-support beta2 X with Gaussian2 or known-support beta2 Y, or one additional Gaussian2/AA-unordered/Li-Racine-ordered X with Gaussian2 Y, or the RMS envelope with one Epanechnikov2 X and Gaussian2 Y, no gradients or quantiles; proper projection requires the unbounded Gaussian2 pair"
+      "conditional CDF pairs-score requires LC, one continuous X and Y, fixed Gaussian2 X (bounded X requires an unprojected second-order radial response) and Gaussian or Epanechnikov orders 2/4/6/8, uniform or known-support beta2 Y, or known-support beta2 X with Gaussian2 or known-support beta2 Y, or one additional Gaussian2/AA-unordered/Li-Racine-ordered X with Gaussian2 Y, or the RMS envelope with one Epanechnikov2 X and Gaussian2 Y, no gradients or quantiles; proper projection requires the unbounded Gaussian2 pair"
     else "conditional bias inference requires LC, one continuous X and Y, fixed unbounded Gaussian2 kernels, no gradients or quantiles; proper projection requires the unbounded Gaussian2 pair", call. = FALSE)
   if (identical(control$construction, "pairs-score")) {
     if (!cdf || method != "bootstrap" || !identical(law, "inid") ||
@@ -394,6 +399,10 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
                                           calibration, B, alpha, band, construction=NULL, pointwise=NULL, simultaneous=NULL, proper.control=NULL) {
   .np_plot_corrected_activity_run("Preparing conditional inference", {
   ex <- toFrame(ex); ey <- toFrame(ey)
+  if (identical(construction, "pairs-score") && ncol(x)==1L &&
+      identical(bws$cxkertype, "gaussian") && !identical(bws$cxkerbound, "none") &&
+      any(ex[[1L]] < bws$cxkerlb[1L] | ex[[1L]] > bws$cxkerub[1L]))
+    stop("conditional pairs-score targets must lie inside the fitted conditioning support", call.=FALSE)
   shape <- if (!is.null(proper.control)) .np_conditional_cdf_shape_plan(ex,ey,proper.control)
   if (identical(construction, "stratified-pairs")) {
     a <- .np_conditional_strata_inference(bws,x,y,ex,ey,B,alpha,cdf)

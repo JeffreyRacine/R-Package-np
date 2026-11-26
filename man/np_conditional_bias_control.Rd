@@ -121,6 +121,16 @@ conditioning and response values. The selected counts stay fixed.
 \value{A validated control object for the \code{bias.control} argument of
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}
 \details{
+For fixed local-constant fits with one Gaussian conditioning coordinate,
+the experimental \code{pairs-score} bootstrap also accepts finite,
+one-sided or fitted-range conditioning support on its qualified
+second-order radial response routes. At each displayed conditioning
+coordinate the same support normalization divides every donor, so it
+cancels in the fitted ratio and in each pairs resample. Hold the selected
+bandwidth and the fitted support fixed. Requests outside fitted
+conditioning support are unavailable. Response support has a different
+normalization.
+
 For the explicit adaptive uniform-predictor and uniform-response conditional
 CDF pairs percentile, all valid draws can coincide at zero or one on an
 observed tail. Its empirical standard error is then zero. The percentile
