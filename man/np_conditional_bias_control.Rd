@@ -147,6 +147,16 @@ Only known CDF endpoints have zero-width intervals by construction.
 \value{A validated control object for the \code{bias.control} argument of
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}
 \details{
+With \code{construction="block-reference"}, local-constant conditional densities
+also support a beta response on known finite or observed sample bounds, unbounded
+Gaussian conditioning, and either nearest-neighbour bandwidth type. The fitted
+response count must exceed five. The experimental fixed or geometric block
+bands recompute both radii on each draw. To prevent a support-edge fluctuation
+from imposing a common absolute width across the grid, simultaneous percentile
+bands scale by the root mean square of each coordinate's bootstrap deviations; paired
+SD bands use the chosen symmetric or directional scale. Boundary intervals
+can be very wide at narrow selected bandwidths.
+
 For time-ordered observations, \code{construction="block-reference"} offers
 fixed-block and geometric-block pairs percentile, symmetric-SD and asymmetric-SD intervals for scalar
 fixed-bandwidth local-constant conditional CDFs and densities with Gaussian2 X and Gaussian2,
