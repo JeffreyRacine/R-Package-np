@@ -1,6 +1,6 @@
 test_that("nearest conditional subtitles and legends expose their respective contracts", {
-  for (construction in c("nearest-jackknife", "nearest-sd")) {
-    method <- if (construction == "nearest-jackknife") "asymptotic" else "bootstrap"
+  for (construction in c("nearest-jackknife", "bounded-nearest-jackknife", "nearest-sd")) {
+    method <- if (construction == "nearest-sd") "bootstrap" else "asymptotic"
     for (scope in c("pointwise", "simultaneous", "bonferroni", "all")) {
       d <- .np_plot_variability_descriptor(method, scope, .05, "bias-corrected",
                                             construction = construction)
