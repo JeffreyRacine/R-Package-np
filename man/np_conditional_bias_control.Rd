@@ -155,7 +155,10 @@ generalized-neighbour bandwidths with a Gaussian conditioning kernel on an
 unbounded, known two-sided, one-sided or fitted-range support. In adaptive
 fits, each donor uses its own support mass at each resampled radius. In
 generalized fits the query-specific mass cancels in the local-constant ratio.
-The response kernel uses its unbounded support. For the
+Nearest-neighbour densities also accept known finite, one-sided and fitted-range
+response supports. Each resampled radius uses the fitted response support. The
+local count window is intersected with that support. For a fitted range, its full
+width is used for the lower density reference. For the
 nearest-neighbour SD intervals, pointwise limits invert the standardized paired
 errors. Simultaneous and Bonferroni limits also enclose the unstandardized
 finite-grid maximum. Symmetric limits use the larger half-width on both sides.

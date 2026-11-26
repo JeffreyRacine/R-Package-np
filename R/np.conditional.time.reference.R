@@ -185,7 +185,7 @@
 }
 
 .np_conditional_time_local <- function(x,y,gx,gy,ix,iy,cdf,alpha,tail,L,joint,
-                                       neighbours=NULL, include.face=FALSE) {
+                                       neighbours=NULL, include.face=FALSE, bounds=NULL, empirical=FALSE) {
   n <- length(x)
   local <- full <- matrix(0,length(ix),2L)
   K <- if (is.null(neighbours)) min(n,max(14L,ceiling(n^(2/3)))) else neighbours
@@ -214,17 +214,26 @@
         stop("conditional block density has zero or unresolved local response spacing",call.=FALSE)
       prop <- colMeans(sweep(dist,2L,radius,"<="))
       volume <- 2*radius
+      if (!is.null(bounds)) {
+        volume <- pmin(bounds[2L],target+radius)-pmax(bounds[1L],target-radius)
+        if (any(!is.finite(volume) | volume<=0))
+          stop("conditional block density has an unresolved support intersection",call.=FALSE)
+      }
     }
     wilson <- function(z){
       denom <- 1+z*z/ne
       mid <- (prop+z*z/(2*ne))/denom
       hw <- z*sqrt(prop*(1-prop)/ne+z*z/(4*ne^2))/denom
-      cbind(pmax(0,mid-hw),pmin(1,mid+hw))/volume
+      lower.volume <- if (!cdf && empirical) 2*radius else volume
+      cbind(pmax(0,mid-hw)/lower.volume,pmin(1,mid+hw)/volume)
     }
     local[ii,] <- wilson(qnorm(1-alpha/2))
     if(joint)full[ii,] <- wilson(qnorm(1-tail))
-    if (include.face && !cdf) {
-      at <- ii[target-radius<=min(y[pos]) | target+radius>=max(y[pos])]
+    if (!cdf && (include.face || !is.null(bounds))) {
+      local.range <- range(y[pos])
+      face <- if (include.face) target-radius<=local.range[1L] | target+radius>=local.range[2L]
+              else target<=local.range[1L] | target>=local.range[2L]
+      at <- ii[face]
       local[at,1L] <- 0
       if (joint) full[at,1L] <- 0
     }

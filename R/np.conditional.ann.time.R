@@ -77,7 +77,8 @@
       x <- grid$x[rows]; y <- grid$y[rows]
       gx <- unique(x); gy <- unique(y)
       .np_conditional_time_local(plan$x,plan$y,gx,gy,match(x,gx),match(y,gy),
-        plan$cdf,alpha,tail,selection$length,joint,neighbours,include.face=TRUE)
+        plan$cdf,alpha,tail,selection$length,joint,neighbours,include.face=TRUE,
+        bounds=plan$response.bounds,empirical=isTRUE(plan$empirical.response))
     }
     hull <- function(a,b) cbind(pmin(a[,1L],b[,1L]),pmax(a[,2L],b[,2L]))
   }
@@ -85,7 +86,8 @@
     i <- seq.int(first,min(m,first+63L))
     gx <- unique(grid$x[i]); gy <- unique(grid$y[i])
     v <- .np_conditional_time_local(plan$x,plan$y,gx,gy,match(grid$x[i],gx),match(grid$y[i],gy),
-                                    plan$cdf,alpha,tail,selection$length,joint)
+                                    plan$cdf,alpha,tail,selection$length,joint,
+                                    bounds=plan$response.bounds,empirical=isTRUE(plan$empirical.response))
     local[i,] <- v$point
     if (joint) full[i,] <- v$full
     if (generalized) {
