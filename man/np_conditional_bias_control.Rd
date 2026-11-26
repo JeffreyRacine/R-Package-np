@@ -201,7 +201,8 @@ For nearest-neighbour bandwidths, Epanechnikov2 and uniform conditioning
 kernels are also available with unbounded, known or fitted-range conditioning support
 and an unbounded Gaussian2, Epanechnikov2 or uniform response kernel.
 For an unbounded Gaussian2 response, these nearest-neighbour block bands
-also allow a beta2 conditioning kernel on a known finite interval. The
+also allow a beta2 conditioning kernel on a declared finite interval or the
+fitted predictor range. Both kinds of interval hold the fitted bounds fixed. The
 bootstrap holds both fitted ranks fixed and recomputes the physical
 neighbour distances on each ordered resample. Full-grid density bands
 can be wide, particularly near the conditioning limits.
