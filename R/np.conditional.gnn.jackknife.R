@@ -23,14 +23,16 @@
   evaluate <- function(layer, donors, ix, iy, row) {
     w <- layer$w[,ix]; response <- layer$y[iy,]; v <- layer$val[row]
     take <- w[donors]
-    ans <- v + (take/(1-take))*(v-response[donors])
+    ans <- numeric(length(donors))
+    regular <- take <= .5
+    ans[regular] <- v + (take[regular]/(1-take[regular]))*(v-response[donors[regular]])
     # For a dominant omitted weight, sum the remaining terms directly. This
     # uses exactly the same normalized weights and fitted response rows.
     for (j in which(take>.5)) {
       remaining <- w[-donors[j]]
       mass <- sum(remaining)
       if (!is.finite(mass) || mass<=0)
-        stop("delete-one conditional CDF has zero remaining conditioning mass",call.=FALSE)
+        stop("delete-one conditional fit has zero remaining conditioning mass",call.=FALSE)
       ans[j] <- sum((remaining/mass)*response[-donors[j]])
     }
     ans
@@ -106,6 +108,24 @@
     pmax(mu-low,high-mu)
   }
   pt <- pmax(z*se+gap,distance(z*local.sd),mu-score[,1L],score[,2L]-mu)
+  if (!plan$cdf && plan$kernel %in% c("gaussian","epanechnikov")) {
+    # The local response mass divided by its physical window length
+    # estimates an average density. Its discrepancy is a working safeguard
+    # for smooth radial responses, not an exact point-density interval.
+    for (part in plan$indicator) {
+      k <- length(part$ids)
+      q <- as.integer(min(k-1L,max(3L,round(k*plan$rank[2L]/n))))
+      target <- plan$gy[plan$index[part$rows,2L]]
+      radius <- .np_marginal_nn_radius(sort(plan$y[part$ids]),target,q)
+      width <- 2*radius*plan$physical.span
+      if (any(!is.finite(width)) || any(width<=0))
+        stop("undefined conditional density reference spacing",call.=FALSE)
+      mass <- .np_orthant_count_limits(q,k,alpha/2)
+      ids <- part$rows
+      pt[ids] <- pmax(pt[ids],mu[ids]-mass[1L]/width+part$gap,
+                       mass[2L]/width-mu[ids]+part$gap)
+    }
+  }
   jt <- pmax(pt,pmax(crit["raw"],crit["standard"]*se)+gap,
               distance(pmax(z,crit["local"])*local.sd))
   bf <- pmax(jt,qnorm(1-alpha/(2*max(1L,size)))*se+gap)
@@ -118,8 +138,10 @@
        B=if (simulate) B else 0L,physical.bandwidth=h,grid=grid,law="gaussian",
        correction="nearest-jackknife",calibration="symmetric-sd",
        conditioning="fitted ranks held fixed, physical radii recomputed for every deletion",
-       endpoint.construction="complete delete-one Gaussian process, raw and studentized finite-grid maxima, donor score and local HC3 envelope",
-       scope="experimental fixed-rank generalized-neighbour conditional CDF on the returned grid",
+       endpoint.construction=if (!plan$cdf && plan$kernel %in% c("gaussian","epanechnikov"))
+         "complete delete-one Gaussian process, donor score, local HC3 and response-spacing envelopes" else
+         "complete delete-one Gaussian process, raw and studentized finite-grid maxima, donor score and local HC3 envelope",
+       scope=if (plan$cdf) "experimental generalized-neighbour conditional CDF on the returned grid" else "experimental generalized-neighbour conditional density on the returned grid",
        structural.endpoints=as.integer(plan$edge.index),resolution.limited=FALSE,
        estimated.numerical.bytes=fixed+tile*per.target)
 }
