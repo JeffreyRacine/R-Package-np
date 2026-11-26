@@ -49,6 +49,15 @@ CDF plus or minus \eqn{\sqrt{\log(2/\alpha)/(2n)}} on the probability
 scale. This protection holds on sample-selected grids as well. An exact
 zero-width endpoint requires declared population bounds. The empirical
 sample range alone does not imply a structural endpoint.
+For adaptive and generalized neighbour bandwidths, the scalar
+\code{orthant-envelope} supports second-order radial kernels on a known
+finite interval, known half-line or fitted sample range. It recomputes each
+radius within its pairs draw. The fitted support and neighbour count are held
+fixed; knowing the sample extremes does not make them population bounds.
+The integrated kernel is normalized at each donor, and its two-scale
+extrapolation is computed at each resampled radius. A zero resampled radius
+uses the limiting integrated kernel. A zero radius in the original fit
+remains unavailable.
 The experimental \code{construction="bounded-polynomial"} uses a fixed
 second-order Gaussian, Epanechnikov or uniform bandwidth on one known finite
 support interval. It projects the empirical CDF onto local polynomials with
