@@ -10,7 +10,7 @@ inference constructions. Existing plots and methods are unchanged when this
 control is omitted.}
 \usage{
 np_conditional_bias_control(construction = c("analytic", "jackknife",
-  "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score"), pointwise = NULL, simultaneous = NULL)
+  "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response"), pointwise = NULL, simultaneous = NULL)
 }
 \arguments{
 \item{construction}{The corrected functional. Use \code{"analytic"} for
@@ -121,6 +121,20 @@ conditioning and response values. The selected counts stay fixed.
 \value{A validated control object for the \code{bias.control} argument of
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}
 \details{
+For a continuous bounded response, \code{construction="bounded-response"}
+uses a fixed-bandwidth local-constant conditional CDF with one Gaussian2 X
+and one Gaussian2, Epanechnikov2 or uniform Y. Set \code{errors="asymptotic"}
+and \code{interval="symmetric-sd"}, or use \code{errors="bootstrap"},
+\code{bootstrap="inid"} and \code{interval="percentile"}. The response may
+have a known lower or upper endpoint, two known endpoints, or fitted range
+bounds. Each observation's integrated kernel is normalized on the fitted
+response support. The Gaussian influence and complete pairs bootstrap use the
+same two-scale corrected center. Limits include estimates from two local
+conditioning neighbourhoods and a signed local-linear score for joint
+inference. Known endpoints are exact; limits at sample extrema retain
+uncertainty. This experimental construction estimates coverage on the finite
+returned panel, conditional on smoothing choices. It can produce wide bands.
+
 For a first derivative of a local-constant conditional CDF with respect to its
 continuous conditioning variable, \code{construction="slope-score"} uses
 \code{gradients=TRUE}, fixed unbounded Gaussian conditioning, second-order

@@ -221,6 +221,7 @@
       if (identical(bias.control[["pointwise", exact = TRUE]], "local-wilson")) "pairs-local-wilson"
       else if (identical(bias.control$construction,"nearest-pairs") &&
                identical(plot.errors.boot.calibration,"symmetric-sd")) "nearest-sd"
+      else if (identical(bias.control$construction,"bounded-response")) "bounded-response"
       else if (identical(bias.control$construction,"slope-score")) "slope-score"
       else if (identical(bias.control$construction,"nearest-jackknife")) "nearest-jackknife"
       else if (bias.control$construction %in% c("pairs-score", "nearest-pairs", "stratified-pairs")) "pairs-score" else "conditional-pilot"

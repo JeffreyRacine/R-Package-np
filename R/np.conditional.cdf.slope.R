@@ -55,16 +55,8 @@
     quadratic[rows] <- qr.coef(qr2,z)[2L,]/scale
     linear[rows] <- qr.coef(qr(basis[,1:2,drop=FALSE]),z)[2L,]/scale
     factor[ids,rows] <- sweep(qr.resid(qr2,z),1L,dual/remain,"*")
-    span <- sum(abs(dual)); p <- abs(dual)/span
-    # Evaluate the position in the attainable signed range using positive
-    # masses on both tails. This also gives exact zero and one for constants.
     hits <- 1*outer(y[ids],gy[cols],"<=")
-    hits[dual<0,] <- 1-hits[dual<0,,drop=FALSE]
-    lower.mass <- colSums(p*hits); upper.mass <- colSums(p*(1-hits))
-    position <- ifelse(lower.mass<=upper.mass,lower.mass,1-upper.mass)
-    cert <- list(lower=numeric(length(rows)),span=rep(1,length(rows)),
-                 q=matrix(p,k,length(rows)),qmax=rep(max(p),length(rows)))
-    limits[rows,] <- sum(pmin(dual,0))+span*.np_conditional_range_interval(position,cert,"sharp-score",alpha)
+    limits[rows,] <- .np_conditional_binary_design_limits(dual,hits,alpha)
   }
   list(factor=factor,center=quadratic,shift=quadratic-linear,limits=limits)
 }
