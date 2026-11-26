@@ -224,12 +224,13 @@ positive uncertainty. On twelve independent test series the construction was
 conservative overall. Coverage of conditional density in sparse tails remains
 experimental.
 
-For a local-constant generalized-neighbour fit with an unbounded order-two
+For a local-constant generalized- or adaptive-neighbour fit with an unbounded order-two
 Gaussian response, the explicit iid pairs percentile also supports a radial
 conditioning kernel on declared lower, upper, two-sided or fitted sample-range
-bounds. The conditioning targets must lie inside the fitted support. Each
+bounds. The conditioning targets must lie inside the fitted support. For generalized neighbours each
 target has one kernel normalization shared by all observations, which cancels
-in each local-constant ratio. Adaptive fits use observation-specific radii.
+in each local-constant ratio. For adaptive neighbours the calculation recomputes
+each donor's radius and support normalization on every resample.
 For densities, the experimental pointwise interval also includes a local
 response spacing interval based on the observations nearest the conditioning
 target. It estimates average response density in that window. Simultaneous

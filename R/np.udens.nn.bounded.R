@@ -1,3 +1,9 @@
+.np_nn_radial_support_mass <- function(kernel, bounds, owner, radius) {
+  cdf <- switch(kernel,gaussian=pnorm,epanechnikov=.np_conditional_epan_cdf,
+                uniform=function(v) pmin(1,pmax(0,.5+.5*v)))
+  cdf((bounds[2L]-owner)/radius)-cdf((bounds[1L]-owner)/radius)
+}
+
 # The fitted density's truncation normalizer follows the owner of the radius.
 .np_udens_radial_nn_weights <- function(plan, x, delta, h) {
   owner <- if (plan$ann) x else plan$grid
@@ -7,9 +13,7 @@
     gaussian = dnorm(u),
     epanechnikov = { u[] <- pmax(0,1-(u/sqrt(5))^2); .75/sqrt(5)*u },
     uniform = .5*sweep(abs(delta),dimension,h,"<"))
-  cdf <- switch(plan$kernel,gaussian=pnorm,epanechnikov=.np_conditional_epan_cdf,
-                uniform=function(v) pmin(1,pmax(0,.5+.5*v)))
-  mass <- cdf((plan$bounds[2L]-owner)/h)-cdf((plan$bounds[1L]-owner)/h)
+  mass <- .np_nn_radial_support_mass(plan$kernel,plan$bounds,owner,h)
   if (any(!is.finite(mass)) || any(mass<=0))
     stop("bounded nearest-neighbour density has unresolved kernel normalization",call.=FALSE)
   sweep(kernel,dimension,h*mass,"/")
