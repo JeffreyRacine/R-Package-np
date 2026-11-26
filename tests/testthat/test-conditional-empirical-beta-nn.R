@@ -4,7 +4,8 @@ test_that("empirical response bounds preserve uncertainty at fitted CDF extremes
   for(type in c("adaptive_nn","generalized_nn")){
     b <- npcdistbw(y~x,data=d,bws=c(17L,15L),bandwidth.compute=FALSE,bwtype=type,cykertype="beta",cykerbound="range")
     expect_true(.np_conditional_ann_admit(b,"bootstrap","inid","default",FALSE,FALSE,FALSE,cdf=TRUE))
-    expect_error(.np_conditional_ann_admit(b,"asymptotic","", "default",FALSE,FALSE,FALSE,gaussian=TRUE,cdf=TRUE),"nearest-pairs")
+    expect_true(.np_conditional_ann_admit(b,"asymptotic","", "default",FALSE,FALSE,FALSE,gaussian=TRUE,cdf=TRUE))
+    expect_error(.np_conditional_ann_admit(b,"asymptotic","", "asymmetric-sd",FALSE,FALSE,FALSE,gaussian=TRUE,cdf=TRUE),"nearest-pairs")
     expect_error(.np_conditional_ann_admit(b,"bootstrap","inid","symmetric-sd",FALSE,FALSE,FALSE,cdf=TRUE),"nearest-pairs")
     g <- data.frame(x=c(-.4,.5,0),y=c(b$cykerlb,b$cykerub,median(y)))
     z <- .np_with_seed(981L,.np_conditional_ann_inference(b,x,y,g,99L,.05,TRUE))
