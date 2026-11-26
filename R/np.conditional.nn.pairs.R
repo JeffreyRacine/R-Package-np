@@ -5,12 +5,10 @@
   beta <- identical(bws$cykertype, "beta")
   bounds <- c(bws$cykerlb, bws$cykerub)
   xb <- c(bws$cxkerlb, bws$cxkerub)
-  x.allowed <- if (identical(bws$type, "generalized_nn")) {
-    if (identical(bws$cxkertype, "beta"))
-      identical(bws$cxkerbound, "fixed") && length(xb) == 2L &&
-        all(is.finite(xb)) && is.finite(diff(xb)) && diff(xb) > 0
-    else bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") && !any(is.finite(xb))
-  } else identical(bws$cxkertype, "gaussian") && !any(is.finite(xb))
+  x.allowed <- if (identical(bws$cxkertype, "beta"))
+    identical(bws$cxkerbound, "fixed") && length(xb)==2L &&
+      all(is.finite(xb)) && is.finite(diff(xb)) && diff(xb)>0
+  else bws$cxkertype %in% c("gaussian","epanechnikov","uniform") && !any(is.finite(xb))
   paired.sd <- identical(calibration,"symmetric-sd") && identical(method,"bootstrap") &&
     identical(bws$type,"generalized_nn") && identical(bws$cxkertype,"gaussian")
   allowed.law <- if (gaussian) identical(method,"asymptotic") else
@@ -24,7 +22,7 @@
       (if (beta) !identical(bws$cykerbound, "fixed") || length(bounds)!=2L ||
         any(!is.finite(bounds)) || !is.finite(diff(bounds)) || diff(bounds)<=0
        else any(is.finite(bounds))))
-    stop("conditional nearest-pairs requires adaptive NN or generalized NN, Gaussian2 X (also Epanechnikov2, uniform or fixed-support beta2 X for generalized NN), Gaussian2, Epanechnikov2, uniform or finite-support beta2 Y, local-constant levels and corrected iid percentiles", call. = FALSE)
+    stop("conditional nearest-pairs requires adaptive NN or generalized NN, Gaussian2, Epanechnikov2, uniform or fixed-support beta2 X, Gaussian2, Epanechnikov2, uniform or finite-support beta2 Y, local-constant levels and corrected iid percentiles", call. = FALSE)
   TRUE
 }
 
@@ -46,8 +44,20 @@
 .np_conditional_ann_layer <- function(plan, donors, scale, weights = FALSE) {
   rx <- donors$rx*scale
   ry <- donors$ry*scale
-  u <- outer(donors$x, plan$gx, "-")/rx
-  W <- (donors$counts/rx)*dnorm(u)
+  if (identical(plan$conditioning.kernel,"beta")) {
+    precision <- (1/rx)^2
+    if (any(!is.finite(precision)) || any(precision<=0))
+      stop("unrepresentable adaptive beta conditioning concentration",call.=FALSE)
+    t <- matrix(plan$gx,length(rx),length(plan$gx),byrow=TRUE)
+    W <- donors$counts*matrix(dbeta(donors$x,1+t*precision,1+(1-t)*precision),length(rx))
+  } else {
+    delta <- outer(donors$x,plan$gx,"-")
+    kernel <- if (identical(plan$conditioning.kernel,"uniform")) .5*(abs(delta)<rx)
+      else if (identical(plan$conditioning.kernel,"epanechnikov"))
+        (.75/sqrt(5))*pmax(1-(delta/rx)^2/5,0)
+      else dnorm(delta/rx)
+    W <- (donors$counts/rx)*kernel
+  }
   total <- colSums(W)
   if (any(!is.finite(total)) || any(total <= 0))
     stop("conditional nearest-pairs has unresolved conditioning mass", call. = FALSE)
@@ -102,6 +112,8 @@
       .np_conditional_ann_layer(plan, d, sqrt(2))
     if (length(plan$edge.index)) out[j,plan$edge.index] <- plan$edge.value
   }
+  if (!is.null(plan$indicator))
+    return(cbind(out,.np_conditional_indicator_peak(task,plan)))
   out
 }
 
@@ -201,7 +213,7 @@
   n <- length(plan$x); m <- length(mu); keep <- workspace$keep
   low <- matrix(Inf, m, keep); high <- -low
   avg <- ss <- numeric(m)
-  indicator <- identical(family, "generalized-pairs")
+  indicator <- identical(family, "generalized-pairs") || !is.null(plan$indicator)
   auxiliary <- if (indicator) numeric(B)
   maxima <- numeric(B)
   for (first in seq.int(1L, B, by = workspace$wave)) {
@@ -278,14 +290,17 @@
   layer <- .np_conditional_ann_layer
   family <- "nearest-pairs"
   extra <- 0
+  plan$conditioning.kernel <- bws$cxkertype
+  local.reference <- gnn || !identical(plan$conditioning.kernel,"gaussian")
   if (gnn) {
-    plan$conditioning.kernel <- bws$cxkertype
     family <- "generalized-pairs"
     donor <- .np_conditional_gnn_donors
     layer <- .np_conditional_gnn_layer
     plan$response <- list(grid = gy, bounds = if (identical(plan$kernel,"beta")) c(0,1),
                           kernel = plan$kernel, ann = FALSE)
     plan$tile.label <- "Conditional generalized-NN pairs"
+  }
+  if (local.reference) {
     # Untied scalar X allows at most one additional donor at the distance boundary.
     k <- min(length(x), max(4L, ceiling(plan$rank[1L]^0.8)) + 1L)
     extra <- 8 * (8 * as.double(k) * nrow(grid) + 4 * as.double(B))
@@ -293,9 +308,12 @@
   space <- .np_conditional_ann_workspace(length(x), nrow(grid), length(gx), length(gy),
                                          B, alpha, max(1L,count), extra)
   d <- donor(plan, rep.int(1L, length(x)))
-  if (gnn && count) {
-    plan$gnn <- TRUE
-    plan$indicator <- .np_conditional_indicator_prepare(plan, if (!cdf) d$ry)
+  if (gnn) plan$gnn <- TRUE
+  if (local.reference && count) {
+    reference.radius <- if (!cdf) {
+      if (gnn) d$ry else .np_marginal_nn_radius(sort(y),gy,plan$rank[2L])
+    }
+    plan$indicator <- .np_conditional_indicator_prepare(plan, reference.radius)
   }
   a <- layer(plan, d, 1, weights = TRUE)
   wide <- layer(plan, d, sqrt(2), weights = TRUE)
@@ -334,7 +352,7 @@
     stop("conditional nearest-pairs has unresolved corrected sampling variation", call. = FALSE)
   ends <- .np_marginal_nn_pairs_limits(mu, pilot, sample$cuts, raw,
     c("pointwise","simultaneous","bonferroni"), alpha, score, edges)
-  if (gnn && count) {
+  if (local.reference && count) {
     indicator.critical <- unname(quantile(sample$auxiliary, 1-alpha, type=1L))
     ends <- .np_conditional_indicator_hull(ends, plan, indicator.critical, alpha)
   }
@@ -344,7 +362,7 @@
        alpha = alpha, B = used, physical.bandwidth = h, grid = grid, law = "inid",
        correction = "nearest-pairs", calibration = "pairs-percentile",
        conditioning = "fitted donor ranks held fixed, physical radii recomputed on paired observations",
-       endpoint.construction = if (gnn && !cdf) "signed percentiles, local-linear response density and HC3 pairs maxima" else if (gnn) "signed percentile, local-linear indicator design and pairs maxima" else "signed percentiles, conditional donor score, physical-scale sensitivity and raw maximum",
+       endpoint.construction = if (local.reference && !cdf) "signed percentiles, local-linear response density and HC3 pairs maxima" else if (local.reference) "signed percentile, local-linear indicator design and pairs maxima" else "signed percentiles, conditional donor score, physical-scale sensitivity and raw maximum",
        scope = if (gnn) "experimental local-constant generalized-NN conditional levels on the requested finite grid" else "experimental local-constant adaptive-NN levels on the requested finite grid",
        structural.endpoints = which(edges),
        resolution.limited = count>0 && B*alpha/(2*max(1L,count))<1, estimated.numerical.bytes = space$bytes)

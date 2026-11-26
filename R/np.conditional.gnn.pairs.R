@@ -135,13 +135,17 @@
       .np_conditional_gnn_layer(plan, d, sqrt(2))
     if (length(plan$edge.index)) values[j, plan$edge.index] <- plan$edge.value
   }
+  cbind(values,.np_conditional_indicator_peak(task,plan))
+}
+
+.np_conditional_indicator_peak <- function(task,plan) {
   peak <- numeric(task$bsz)
   for (part in plan$indicator) {
     if (!nrow(part$standardized)) next
     roots <- part$standardized %*% (task$value[part$ids, , drop = FALSE] - 1L)
     peak <- pmax(peak, apply(abs(roots), 2L, max))
   }
-  cbind(values, peak)
+  peak
 }
 
 .np_conditional_indicator_hull <- function(ends, plan, critical, alpha) {
