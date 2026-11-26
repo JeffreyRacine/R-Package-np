@@ -350,16 +350,19 @@
                           kernel = plan$kernel, ann = FALSE)
     plan$tile.label <- "Conditional generalized-NN pairs"
   }
-  if (!is.null(block.selection) && paired.sd)
-    return(.np_conditional_nn_time_sd(plan,grid,h,B,alpha,band,block.selection,donor,layer,family,asymmetric))
-  if (!is.null(block.selection))
-    return(.np_conditional_nn_time(plan,grid,h,B,alpha,band,block.selection,donor,layer,family))
   if (bounded.y) {
     plan$response.bounds <- c(bws$cykerlb,bws$cykerub)
     if (gnn && cdf) {
       plan$response$bounded <- TRUE
       plan$response$bounds <- plan$response.bounds
     }
+    if (!is.null(block.selection)) plan$empirical.response <- identical(bws$cykerbound,"range")
+  }
+  if (!is.null(block.selection) && paired.sd)
+    return(.np_conditional_nn_time_sd(plan,grid,h,B,alpha,band,block.selection,donor,layer,family,asymmetric))
+  if (!is.null(block.selection))
+    return(.np_conditional_nn_time(plan,grid,h,B,alpha,band,block.selection,donor,layer,family))
+  if (bounded.y) {
     if (gaussian) return(.np_conditional_bounded_gaussian(plan,grid,y,h,B,alpha,band,gnn,
       empirical=identical(bws$cykerbound,"range")))
     return(.np_conditional_range_pairs(plan,grid,y,h,B,alpha,band,gnn,
