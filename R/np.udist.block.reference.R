@@ -7,6 +7,8 @@
   bounded.reference <- density && isTRUE(state[["bounded.reference",exact=TRUE]])
   use.spacing <- density && (sd.band || bounded.reference)
   bounded.cdf <- isTRUE(state[["block.fixed.cdf",exact=TRUE]])
+  bounded.nn.cdf <- isTRUE(state[["block.nn.cdf",exact=TRUE]])
+  bounded.time <- bounded.cdf || bounded.nn.cdf
   asymmetric <- identical(calibration,"asymmetric-sd")
   nearest.density <- isTRUE(state[["time.group.nn", exact=TRUE]])
   nearest <- nearest.density || isTRUE(state[["nn.percentile", exact = TRUE]])
@@ -20,7 +22,7 @@
   if (B<2L || length(alpha)!=1L || !is.finite(alpha) || alpha<=0 || alpha>=.5)
     stop("invalid CDF block count or confidence level",call.=FALSE)
   n <- state$n; m <- nrow(grid); grid.x <- grid[[1L]]; x <- state$x[[1L]]
-  bounds <- if (bounded.cdf) {
+  bounds <- if (bounded.time) {
     if (state$known) state$bounds
   } else if (nearest) state$bounds else if (identical(state$metadata$kernel,"beta2"))
     c(state$beta$lower,state$beta$upper)
@@ -32,6 +34,11 @@
     limit <- 256*1024^2
     plan <- list(sorted=x[state$order], order=state$order, kernel=state$kernel, rank=state$rank,
                  ann=state$ann, bounds=bounds)
+    if (bounded.nn.cdf) {
+      plan$bounded <- TRUE
+      plan$bounds <- state$bounds
+      plan$tail.pivot <- median(x)
+    }
     if(nearest.density) {
       plan$density <- TRUE
       plan$two.scale <- TRUE
@@ -113,7 +120,7 @@
       roots <- pmax(roots,z$maximum)
     } else {
       se[at] <- apply(root,1L,sd)
-      if (bounded.cdf || identical(state$metadata$kernel, "beta2")) {
+      if (bounded.time || identical(state$metadata$kernel, "beta2")) {
         for (i in which(se[at] < sqrt(.Machine$double.xmin))) {
           v <- root[i, ]
           peak <- max(abs(v))
@@ -150,6 +157,11 @@
       }
     }
   }
+  if (bounded.nn.cdf) {
+    upper <- grid.x>plan$tail.pivot
+    center[upper] <- 1+center[upper]
+    original[upper] <- 1+original[upper]
+  }
   if (size) assign(".Random.seed",end,envir=.GlobalEnv)
   crit <- q(roots,1-alpha)
   subsample <- q(subset.max,1-alpha)*sqrt(span/(n-span))
@@ -157,7 +169,7 @@
   qt.point <- qt(1-alpha/2,7)
   qt.bonf <- qt(1-adjusted,7)
   qt.joint <- min(qt.bonf,max(qt.point,q(sign.max,1-alpha)))
-  if (!density && (sd.band || bounded.cdf)) {
+  if (!density && (sd.band || bounded.time)) {
     # This Wilson reference approximates independent blocks under weak dependence.
     neff <- n/len
     normal <- qnorm(1-alpha/2)
@@ -199,7 +211,7 @@
   } else {
     point <- cbind(pmin(center,center+tails[,2],pmax(0,group.mean-qt.point*group.se)),
                    pmax(center,center+tails[,3],pmin(1,group.mean+qt.point*group.se)))
-    if (bounded.cdf) {
+    if (bounded.time) {
       point[,1L] <- pmin(point[,1L],mid-rad)
       point[,2L] <- pmax(point[,2L],mid+rad)
     }
@@ -243,7 +255,7 @@
       "standardized ordered pairs, bandwidth sensitivity, density spacing and overlapping windows"
       else "standardized ordered pairs, local block-length Wilson and overlapping-window reference"
   }
-  if (bounded.cdf) {
+  if (bounded.time) {
     result$settings$center.construction <- "twice the fitted CDF minus the wider-bandwidth CDF"
     result$settings$endpoint.construction <- "ordered pairs, consecutive time groups, overlapping windows and a block-length Wilson reference"
   }

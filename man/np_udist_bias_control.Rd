@@ -43,8 +43,8 @@ CDF percentiles to \code{bootstrap="fixed"} and \code{bootstrap="geom"} on seria
 ordered observations. Select \code{interval="percentile"} and retain the selected
 or explicit block length. The smooth CDF uses its second-order kernel correction.
 Supported kernels are unbounded Gaussian, Epanechnikov and uniform, or beta on a
-known finite interval. Fixed-bandwidth radial kernels also support known finite,
-one-sided and estimated bounds. Beta kernels can use an estimated finite
+known finite interval. Fixed or nearest-neighbour radial kernels also support known finite,
+one-sided and estimated bounds. Fixed-bandwidth beta kernels can use an estimated finite
 range. On these additional routes the center equals twice the fitted CDF
 minus its value at bandwidth multiplied by the square root of two.
 Only declared population endpoints have structural probabilities. An

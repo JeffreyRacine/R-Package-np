@@ -47,17 +47,24 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
     bounded.fixed <- identical(bws$type,"fixed") && isTRUE(bws$ckerorder==2L) &&
       bws$ckerbound %in% c("fixed","range") && any(is.finite(c(bws$ckerlb,bws$ckerub))) &&
       !(identical(bws$ckertype,"beta") && identical(bws$ckerbound,"fixed"))
+    bounded.nn <- bws$type %in% c("adaptive_nn","generalized_nn") && isTRUE(bws$ckerorder==2L) &&
+      bws$ckertype %in% c("gaussian","epanechnikov","uniform") && bws$ckerbound %in% c("fixed","range")
     if (!identical(center,"bias-corrected") || !identical(method,"bootstrap") ||
         !bootstrap %in% c("fixed","geom") || (!sd.band && !identical(calibration,"pairs-percentile")) ||
         !bws$type %in% c("fixed","generalized_nn","adaptive_nn") || !is.data.frame(x) || ncol(x)!=1L || !is.numeric(x[[1L]]))
       stop("block-reference requires corrected scalar CDF paired intervals with fixed or geometric blocks",call.=FALSE)
     if (sd.band && (identical(band,"pmzsd") || bws$ckerorder!=2L ||
         !bws$ckertype %in% c("gaussian","epanechnikov","uniform","beta") ||
-        (!bounded.fixed && !identical(bws$ckerbound,if (bws$ckertype=="beta") "fixed" else "none"))))
+        (!bounded.fixed && !bounded.nn && !identical(bws$ckerbound,if (bws$ckertype=="beta") "fixed" else "none"))))
       stop("ordered CDF SD bands require a second-order unbounded kernel or known-support beta",call.=FALSE)
     state <- if (bounded.fixed) {
       z <- .np_udist_orthant_fixed_geometry(bws,x,block.cdf=TRUE)
       z$block.fixed.cdf <- TRUE
+      z
+    } else if (bounded.nn) {
+      z <- .np_udist_nn_percentile_prepare(bws,x,bounded=TRUE)
+      z$block.nn.cdf <- TRUE
+      z$known <- identical(bws$ckerbound,"fixed")
       z
     } else if (identical(bws$type, "fixed")) .np_udist_bc_prepare(bws,x,allow.compact=TRUE)
       else .np_udist_nn_percentile_prepare(bws,x)

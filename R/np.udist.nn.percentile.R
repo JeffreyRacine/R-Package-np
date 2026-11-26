@@ -133,7 +133,16 @@
   }
   if (isTRUE(plan$bounded)) {
     values[g==plan$bounds[1L],] <- 0
-    values[g==plan$bounds[2L],] <- 1
+    if (is.null(plan$tail.pivot)) values[g==plan$bounds[2L],] <- 1
+    else {
+      # The upper rows store negative survival throughout the draw.
+      upper <- g>plan$tail.pivot
+      if (any(zero)) {
+        if (plan$ann) values[upper,zero] <- values[upper,zero,drop=FALSE]-1
+        else values[upper & zero,] <- values[upper & zero,,drop=FALSE]-1
+      }
+      values[g==plan$bounds[2L],] <- 0
+    }
   }
   ans <- drop(values %*% weights) / length(sorted)
   if (any(!is.finite(ans))) stop("nonfinite nearest-neighbour CDF", call. = FALSE)
