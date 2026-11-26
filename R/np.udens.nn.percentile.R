@@ -203,7 +203,9 @@
       widths[[scope]][,2L,1L] <- pmax(widths[[scope]][,2L,1L],w[,2L],p[,2L])
     }
   }
-  resolution <- .np_marginal_nn_resolution(B, size, alpha, bands, "density")
+  resolution <- if (paired.sd)
+    .np_band_resolution(B,rep("density",size),alpha,rep(TRUE,size),bands)
+  else .np_marginal_nn_resolution(B,size,alpha,bands,"density")
   .np_band_resolution_warn(resolution)
   inference <- list(center = mu, original.center = obs, se = sample$se, bands = widths,
     resolution = resolution, settings = list(construction = paste(state$kernel, if (isTRUE(state$ann)) "adaptive-NN" else "generalized-NN","density pairs percentiles"),

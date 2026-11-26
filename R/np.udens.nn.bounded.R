@@ -92,7 +92,9 @@
     limits[[scope]][,1L,1L] <- pmin(limits[[scope]][,1L,1L],family.spacing[,1L])
     limits[[scope]][,2L,1L] <- pmax(limits[[scope]][,2L,1L],family.spacing[,2L])
   }
-  resolution <- .np_marginal_nn_resolution(B,size,alpha,bands,"density")
+  resolution <- if (paired.sd)
+    .np_band_resolution(B,rep("density",size),alpha,rep(TRUE,size),bands)
+  else .np_marginal_nn_resolution(B,size,alpha,bands,"density")
   .np_band_resolution_warn(resolution)
   result <- list(center=mu,original.center=obs,se=sample$se,bands=limits,resolution=resolution,
     settings=list(construction="bounded radial nearest-neighbour density pairs percentiles",

@@ -193,7 +193,7 @@
   list(center=mu, original.center=original, se=se, intervals=intervals,
        resolution=if (used) {
          if (gaussian) .np_band_resolution(B,rep("CDF",size),alpha,rep(TRUE,size),"simultaneous")
-         else .np_marginal_nn_resolution(B,size,alpha,bands,"CDF")
+         else .np_band_resolution(B,rep("CDF",size),alpha,rep(TRUE,size),bands)
        },
        settings=list(construction=if (!is.null(plan$kernel.order)) "higher-order nearest-neighbour CDF paired SD and empirical envelope"
          else if (directional) "nearest-neighbour directional CDF and empirical envelope"

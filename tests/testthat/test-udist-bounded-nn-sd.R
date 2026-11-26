@@ -23,6 +23,11 @@ test_that("bounded nearest-neighbour CDF SD intervals distinguish fitted and kno
     g <- data.frame(x=c(b$ckerlb,.43,.65,.43,b$ckerub))
     z <- .np_udist_nn_empirical_envelope(st,g,.05,99L,c("pointwise","simultaneous","bonferroni"))
     expect_identical(z$settings$stochastic.family.size,if(mode=="fixed") 2L else 4L)
+    family <- z$settings$stochastic.family.size
+    tails <- 99*.05/c(1,1,family)
+    expect_equal(z$resolution$nominal_tail_draws,tails)
+    expect_equal(z$resolution$order_index,ceiling(99-tails))
+    expect_identical(z$resolution$resolution_limited,tails<1)
     for (v in z$intervals) {
       expect_equal(v[2L,,1L],v[4L,,1L])
       if (cal=="symmetric-sd") expect_equal(rowMeans(v[,,1L]),z$center,tolerance=1e-13)
