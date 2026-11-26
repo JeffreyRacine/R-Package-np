@@ -218,7 +218,7 @@
       plot.errors.boot.calibration, as.character(plot.errors.boot.method)[1L],
       gradients, quantreg, proper, gradient.order)
     conditional.label <- if (new.conditional)
-      .np_conditional_display_construction(bias.control, plot.errors.boot.calibration)
+      .np_conditional_display_construction(bias.control, plot.errors.boot.calibration, bws)
     if (new.conditional) {
       if (!error.request$type %in% c("pointwise","simultaneous","bonferroni","all"))
         stop('conditional inference requires an explicit pointwise, simultaneous, bonferroni or all band',call.=FALSE)
