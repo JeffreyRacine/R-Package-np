@@ -80,7 +80,11 @@ For two coordinates, the experimental \code{construction="pilot-range"}
 can use fixed second-order smoothing for a joint density with two
 continuous variables or one continuous variable and one observed factor.
 The reference divides a local probability interval by physical window
-volume. Factor profiles also account for uncertainty in their frequencies.
+volume. The donor kernel and its pilots use the fitted physical bounds.
+A reference window that reaches the finite boundary of a half-line also
+allows a zero point density. When bounds are estimated from the sample range, the
+lower reference also accounts for the full window beyond that range.
+Factor profiles also account for uncertainty in their frequencies.
 This estimates a window-average density; the bands can be conservative
 and the finite grid need not have nominal population coverage.
 Independent pairs also support \code{interval="symmetric-sd"} and

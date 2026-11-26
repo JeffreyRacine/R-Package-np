@@ -10,9 +10,14 @@
       ncol(x)!=2L || !any(numeric.col) || anyNA(x) ||
       !all(numeric.col | vapply(x,is.factor,logical(1))) ||
       !all(vapply(x[numeric.col],function(v) all(is.finite(v)),logical(1))) ||
-      !identical(bws$ckerbound,if(beta) "fixed" else "none") || !isTRUE(bws$ckerorder==2L) ||
+      !bws$ckerbound %in% (if(beta) c("fixed","range") else c("none","fixed","range")) || !isTRUE(bws$ckerorder==2L) ||
       !bws$ckertype %in% c("gaussian","epanechnikov","uniform","beta"))
     stop("joint pilot-range requires two fixed-bandwidth coordinates, a supported second-order continuous density and corrected Gaussian or iid paired bands",call.=FALSE)
+  lower <- bws$ckerlb[numeric.col]
+  upper <- bws$ckerub[numeric.col]
+  if (length(lower)!=sum(numeric.col) || length(upper)!=sum(numeric.col) ||
+      anyNA(c(lower,upper)) || any(lower>=upper))
+    stop("invalid fitted bounds for joint density",call.=FALSE)
   h <- .np_physical_bandwidth(bws)
   if (any(!is.finite(h)) || any(h[numeric.col]<=0))
     stop("invalid joint density physical bandwidth",call.=FALSE)
@@ -25,8 +30,8 @@
     if ((!is.ordered(group) && !identical(bws$ukertype,"aitchisonaitken")) ||
         (is.ordered(group) && !identical(bws$okertype,"liracine")))
       stop("joint density profile kernel is unqualified",call.=FALSE)
-    upper <- if (is.ordered(group)) 1 else 1-1/nlevels(group)
-    near.pool <- abs(h[cat.col]-upper) <= max(npDiscUpperRelTol()*upper,16*.Machine$double.eps)
+    max.smoothing <- if (is.ordered(group)) 1 else 1-1/nlevels(group)
+    near.pool <- abs(h[cat.col]-max.smoothing) <= max(npDiscUpperRelTol()*max.smoothing,16*.Machine$double.eps)
     if (is.ordered(group) && h[cat.col] >= 1)
       stop("joint density needs a finite ordered response kernel below unit smoothing",call.=FALSE)
   }
@@ -35,7 +40,7 @@
     if (any(vapply(seq_along(limits),function(j) {
       v<-x[[which(numeric.col)[j]]]; b<-limits[[j]]
       any(!is.finite(b)) || !is.finite(diff(b)) || diff(b)<=0 || any(v<=b[1L] | v>=b[2L])
-    },logical(1)))) stop("joint beta density needs finite known bounds and interior observations",call.=FALSE)
+    },logical(1)))) stop("joint beta density needs finite fitted bounds and interior observations",call.=FALSE)
   }
   # The native near-constant owner can differ from literal matrix rows.
   # Keep that capability on the ordinary fit and decline this new construction.
@@ -54,7 +59,8 @@
     ckertype=bws$ckertype,ckerorder=2L,ckerbound=bws$ckerbound,ckerlb=bws$ckerlb,ckerub=bws$ckerub,
     ukertype=bws$ukertype,okertype=.np_density_okertype(bws$okertype),nobs=nrow(x),xdati=untangle(x),xnames=names(x))
   list(x=x,groups=groups,scales=scales,numeric.col=numeric.col,cat.col=cat.col,n=nrow(x),
-    lower=bws$ckerlb[numeric.col],upper=bws$ckerub[numeric.col],kernels=lapply(c(1,.5,.25),make),
+    lower=lower,upper=upper,half.line=xor(is.finite(lower),is.finite(upper)),
+    empirical.bounds=identical(bws$ckerbound,"range"),kernels=lapply(c(1,.5,.25),make),
     profile.density=TRUE,near.pool=near.pool,plot.control.version=3L,plot.law=if(gaussian)"gaussian" else "inid",
     plot.calibration=if(gaussian)"symmetric-sd" else calibration)
 }
@@ -88,6 +94,15 @@
       volume <- prod(pmin(state$upper,g+r*scale)-pmax(state$lower,g-r*scale))
       if(!is.finite(volume) || volume<=0)stop("undefined physical density reference volume",call.=FALSE)
       result[i,] <- prob/volume
+      if (state$empirical.bounds) {
+        full.volume <- prod(2*r*scale)
+        if (!is.finite(full.volume) || full.volume<=0)
+          stop("undefined untruncated density reference volume",call.=FALSE)
+        result[i,1L] <- prob[1L]/full.volume
+      } else if (any(state$half.line & (g-r*scale<=state$lower | g+r*scale>=state$upper))) {
+        # Window-average mass cannot establish a positive density on a support face.
+        result[i,1L] <- 0
+      }
     }
   }
   result
