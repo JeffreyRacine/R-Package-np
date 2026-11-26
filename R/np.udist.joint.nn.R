@@ -1,0 +1,151 @@
+# Fixed ranks, two marginal radii and a common resampled row index.
+.np_udist_joint_nn_prepare <- function(bws, x, calibration) {
+  ann <- identical(bws$type, "adaptive_nn")
+  if (!is.data.frame(x) || ncol(x) != 2L || nrow(x) < 3L ||
+      !all(vapply(x, function(v) is.numeric(v) && all(is.finite(v)) && !anyDuplicated(v), logical(1))) ||
+      !isTRUE(bws$ckerorder == 2L) || !bws$ckertype %in% c("gaussian","uniform","epanechnikov","beta") ||
+      !bws$ckerbound %in% c("none","fixed","range"))
+    stop("joint nearest-neighbour CDF pairs require two untied continuous coordinates and a second-order kernel", call.=FALSE)
+  lo <- bws[["ckerlb",exact=TRUE]]
+  hi <- bws[["ckerub",exact=TRUE]]
+  known <- identical(bws$ckerbound,"fixed")
+  if (length(lo)!=2L || length(hi)!=2L || anyNA(c(lo,hi)) || any(lo>=hi) ||
+      (identical(bws$ckertype,"beta") && any(!is.finite(hi-lo))) ||
+      any(vapply(1:2,function(j) any(x[[j]]<lo[j] | x[[j]]>hi[j]) ||
+        (known && any(x[[j]]==lo[j] | x[[j]]==hi[j])),logical(1))))
+    stop("invalid fitted support for a joint nearest-neighbour CDF",call.=FALSE)
+  n <- nrow(x)
+  pkg <- getNamespaceName(environment(.np_physical_bandwidth))
+  h <- .np_physical_bandwidth(bws)
+  if (length(h)!=2L) stop("joint NN CDF requires two fitted ranks",call.=FALSE)
+  rank <- vapply(h,function(b) {
+    value <- .Call("C_np_plot_ann_rank_decode",as.double(b),as.integer(n),PACKAGE=pkg)
+    if (value$extended || value$distance.scale!=1 || value$lookup<1L || value$lookup+ann>n)
+      stop("joint NN CDF requires an unscaled interior rank in both coordinates",call.=FALSE)
+    as.integer(value$lookup+ann)
+  },integer(1))
+  list(joint.nn.cdf=TRUE,x=x,n=n,rank=rank,ann=ann,kernel=bws$ckertype,
+       numeric.coordinate=c(TRUE,TRUE),lower=lo,upper=hi,known=known,
+       plot.law="inid",plot.calibration=calibration)
+}
+
+.np_udist_joint_nn_value <- function(plan, counts, scale=1, corrected=TRUE) {
+  active <- which(counts>0L)
+  weights <- counts[active]
+  layers <- vector("list",2L)
+  for (j in 1:2) {
+    axis <- plan$axis[[j]]
+    lookup <- axis$order[counts[axis$order]>0L]
+    sample <- rep.int(axis$x[lookup],counts[lookup])
+    x <- axis$x[active]
+    at <- if (axis$ann) x else axis$grid
+    h <- .np_marginal_nn_radius(sample,at,axis$rank)*scale
+    if (any(!is.finite(h)) || any(h<=0))
+      stop("zero or undefined literal joint nearest-neighbour CDF radius",call.=FALSE)
+    delta <- outer(axis$grid,x,"-")
+    main <- .np_udist_nn_kernel_rows(axis,x,delta,h,FALSE)
+    layers[[j]] <- list(main=main)
+    if (corrected) layers[[j]]$wide <- .np_udist_nn_kernel_rows(axis,x,delta,sqrt(2)*h,FALSE)
+  }
+  product <- function(which) {
+    a <- layers[[1L]][[which]][plan$axis[[1L]]$map,,drop=FALSE]
+    b <- layers[[2L]][[which]][plan$axis[[2L]]$map,,drop=FALSE]
+    # Each upper coordinate stores minus its survival. Expand the product
+    # with the known unit term removed to retain very small upper-tail errors.
+    drop((a*b+plan$upper[,1L]*b+plan$upper[,2L]*a) %*% weights)/sum(weights)
+  }
+  main <- product("main")
+  if (corrected) 2*main-product("wide") else main
+}
+
+.np_udist_joint_nn_inference <- function(state,grid,alpha,B,bands) {
+  face <- .np_udist_orthant_faces(state,grid,alpha)
+  m <- nrow(grid); n <- state$n
+  if (any(vapply(1:2,function(j) any(grid[[j]]<state$lower[j]|grid[[j]]>state$upper[j]),logical(1))))
+    stop("joint NN CDF targets must lie inside the fitted support",call.=FALSE)
+  B <- .np_plot_gaussian_integer(B,"joint NN CDF draws")
+  if (B<2L) stop("joint NN CDF needs at least two draws",call.=FALSE)
+  edge <- face$edge; take <- which(!edge); size <- nrow(unique(grid[take,,drop=FALSE]))
+  mu <- original <- as.numeric(face$one); se <- numeric(m)
+  intervals <- lapply(bands,function(b) array(rep(mu,2L),c(m,2L,1L)))
+  names(intervals) <- bands
+  crit <- 0
+  if (size) {
+    g <- grid[take,,drop=FALSE]
+    workspace <- .np_marginal_nn_workspace(n,nrow(g),B)
+    axis <- lapply(1:2,function(j) {
+      x <- state$x[[j]]; eval <- unique(g[[j]]); pivot <- median(x)
+      list(x=x,grid=eval,map=match(g[[j]],eval),order=order(x),ann=state$ann,rank=state$rank[j],
+           bounds=c(state$lower[j],state$upper[j]),bounded=TRUE,kernel=state$kernel,tail.pivot=pivot)
+    })
+    upper <- cbind(g[[1L]]>axis[[1L]]$tail.pivot,g[[2L]]>axis[[2L]]$tail.pivot)
+    offset <- as.numeric(upper[,1L]&upper[,2L])
+    plan <- list(joint.orthant=TRUE,grid=g,axis=axis,upper=upper)
+    ones <- rep.int(1L,n)
+    first <- .np_udist_joint_nn_value(plan,ones,corrected=FALSE)
+    main <- .np_udist_joint_nn_value(plan,ones)
+    pilot <- .np_udist_joint_nn_value(plan,ones,scale=1/sqrt(2))
+    original[take] <- first+offset; mu[take] <- main+offset
+    # Check native zero-radius refusals on the manager before dispatching a draw.
+    hits <- lapply(1:2,function(j) if(state$ann)seq_len(n) else which(axis[[j]]$x %in% axis[[j]]$grid))
+    draw <- function(start,end) {
+      ct <- rmultinom(end-start+1L,n,rep.int(1/n,n))
+      for (j in 1:2) if (length(hits[[j]]) && any(ct[hits[[j]],,drop=FALSE]>=state$rank[j]))
+        stop("a resampled row gives a zero literal joint nearest-neighbour CDF radius",call.=FALSE)
+      ct
+    }
+    draws <- .np_marginal_nn_pairs_draws(plan,B,workspace,block.draw=draw,n=n)
+    Z <- draws-main
+    if (any(!is.finite(c(first,main,pilot,Z))))stop("nonfinite joint NN CDF process",call.=FALSE)
+    k <- vapply(seq_len(nrow(g)),function(i) sum(state$x[[1L]]<=g[[1L]][i] & state$x[[2L]]<=g[[2L]][i]),integer(1))
+    local <- .np_orthant_count_limits(k,n,alpha/2)-offset
+    global <- .np_orthant_count_limits(k,n,alpha/(2*size))-offset
+    # At selected marginal extremes use the exact marginal order statistics.
+    # The union bound needs no independence between the two coordinates.
+    bottom <- g[[1L]]==min(state$x[[1L]]) | g[[2L]]==min(state$x[[2L]])
+    top <- g[[1L]]==max(state$x[[1L]]) & g[[2L]]==max(state$x[[2L]])
+    u <- -expm1(log(alpha/4)/n)
+    guard <- global
+    guard[bottom,1L] <- pmin(guard[bottom,1L],-offset[bottom])
+    guard[bottom,2L] <- pmax(guard[bottom,2L],u-offset[bottom])
+    guard[top,1L] <- pmin(guard[top,1L],max(0,1-2*u)-offset[top])
+    guard[top,2L] <- pmax(guard[top,2L],1-offset[top])
+    q <- function(x,p) unname(quantile(x,p,type=1L))
+    directional <- identical(state$plot.calibration,"asymmetric-sd")
+    if (identical(state$plot.calibration,"pairs-percentile")) {
+      cuts <- vapply(seq_len(nrow(g)),function(i) q(draws[i,],c(alpha/(2*size),alpha/2,1-alpha/2,1-alpha/(2*size))),numeric(4L))
+      crit <- q(apply(abs(Z),2L,max),1-alpha)
+      zz <- .np_marginal_nn_pairs_limits(main,pilot,cuts,crit,c("pointwise","simultaneous","bonferroni"),alpha,local)
+      se[take] <- apply(Z,1L,sd)
+      pts <- matrix(zz$pointwise,ncol=2L)
+      joint <- matrix(zz$simultaneous,ncol=2L)
+      bf <- matrix(zz$bonferroni,ncol=2L)
+    } else {
+      s <- .np_plot_ordered_pairs_sd(Z,alpha,size,directional,TRUE,"joint NN CDF")
+      se[take] <- s$se
+      crit <- q(s$maximum,1-alpha)
+      make <- function(critical,lo,hi) {
+        gap <- abs(main-pilot)
+        l <- pmin(main-critical*s$scales[,1L]-gap,lo)
+        h <- pmax(main+critical*s$scales[,2L]+gap,hi)
+        if (!directional) {r <- pmax(main-l,h-main);l <- main-r; h <- main+r}
+        cbind(l,h)
+      }
+      pts <- make(s$cuts[,1L],local[,1L],local[,2L])
+      joint <- make(crit,pmin(pts[,1L],guard[,1L]),pmax(pts[,2L],guard[,2L]))
+      bf <- make(s$cuts[,2L],pmin(joint[,1L],global[,1L]),pmax(joint[,2L],global[,2L]))
+    }
+    joint[,1L] <- pmin(joint[,1L],guard[,1L]); joint[,2L] <- pmax(joint[,2L],guard[,2L])
+    bf[,1L] <- pmin(joint[,1L],bf[,1L],global[,1L]);bf[,2L] <- pmax(joint[,2L],bf[,2L],global[,2L])
+    values <- list(pointwise=pts,simultaneous=joint,bonferroni=bf)
+    for(b in bands)intervals[[b]][take,,1L] <- values[[b]]+offset
+  }
+  resolution <- if(size) .np_band_resolution(B,rep("CDF",size),alpha,rep(TRUE,size),bands)
+  if (size && identical(state$plot.calibration,"pairs-percentile"))
+    resolution <- .np_marginal_nn_resolution(B,size,alpha,bands,"CDF")
+  list(center=mu,original.center=original,se=se,intervals=intervals,resolution=resolution,
+       settings=list(construction="bivariate nearest-neighbour lower-orthant envelope",
+         law="inid",calibration=state$plot.calibration,B=B,draws=if(size)B else 0L,alpha=alpha,
+         critical=crit,sample.size=n,stochastic.family.size=size,structural.endpoints=which(edge),
+         endpoint.construction="joint pairs with pilot displacement, orthant counts and marginal extreme bounds"))
+}
