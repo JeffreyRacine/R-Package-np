@@ -104,6 +104,12 @@ reference uses the signed response kernel. For a Gaussian or Epanechnikov
 response, the intervals also include a working local response probability divided
 by the physical width of its neighbourhood. This is an approximation for the
 density at the target. The family consists of the returned panel.
+With the same generalized-neighbour geometry, the explicit nearest-pairs
+construction and an iid bootstrap symmetric-sd interval use paired fitted
+densities or CDFs throughout. The pointwise and adjusted quantiles are
+computed from absolute bootstrap errors. Simultaneous limits include the
+raw and standardized maxima from the same draws. Each pair retains its
+conditioning and response values. The selected counts stay fixed.
 }
 \value{A validated control object for the \code{bias.control} argument of
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}
