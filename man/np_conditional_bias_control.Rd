@@ -158,6 +158,11 @@ generalized fits the query-specific mass cancels in the local-constant ratio.
 For nearest-neighbour bandwidths, Epanechnikov2 and uniform conditioning
 kernels are also available with unbounded, known or fitted-range conditioning support
 and an unbounded Gaussian2, Epanechnikov2 or uniform response kernel.
+For an unbounded Gaussian2 response, these nearest-neighbour block bands
+also allow a beta2 conditioning kernel on a known finite interval. The
+bootstrap holds both fitted ranks fixed and recomputes the physical
+neighbour distances on each ordered resample. Full-grid density bands
+can be wide, particularly near the conditioning limits.
 A grid point with no positive compact conditioning weight, either in a
 fitted pilot or in a required resample, cannot return this interval.
 With fixed or nearest-neighbour bandwidths, both coordinates may have known finite,
