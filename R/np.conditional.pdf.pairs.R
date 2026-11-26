@@ -11,10 +11,10 @@
       bws$xndim != 1L || bws$xncon != 1L || bws$yndim != 1L || bws$yncon != 1L ||
       !identical(bws$type, "fixed") || !identical(bws$cxkertype, "gaussian") ||
       bws$cxkerorder != 2L || bws$cykerorder != 2L ||
-      any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub))) ||
+      any(is.finite(c(bws$cykerlb, bws$cykerub))) ||
       !(identical(kernel, "epanechnikov") || (identical(kernel, "uniform") && sensitivity)))
     stop(paste0("conditional density pairs-score requires an inid percentile bootstrap, ",
-      "fixed local-constant unbounded Gaussian2 X and Epanechnikov2 Y, or uniform Y ",
+      "fixed local-constant Gaussian2 X and Epanechnikov2 Y, or uniform Y ",
       "with simultaneous='scale-sensitivity', and one continuous X and Y without gradients or projection"), call. = FALSE)
   TRUE
 }
