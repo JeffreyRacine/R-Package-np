@@ -1,10 +1,10 @@
 # Level and derivative-free point densities on a two-coordinate product grid.
-.np_udens_joint_nn_prepare <- function(bws,x,center,method,law,calibration,band) {
+.np_udens_joint_nn_prepare <- function(bws,x,center,method,law,calibration,band,blocklen=NULL,automatic=FALSE) {
   if (!inherits(bws,"bandwidth") || !bws$type %in% c("adaptive_nn","generalized_nn") ||
       !identical(center,"bias-corrected") || !identical(method,"bootstrap") ||
-      !identical(law,"inid") || !isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd")) ||
+      !isTRUE(law %in% c("inid","fixed","geom")) || !isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd")) ||
       !band %in% c("pointwise","simultaneous","bonferroni","all"))
-    stop("joint nearest-pairs density requires iid corrected percentile or paired SD bands with fitted nearest-neighbour bandwidths",call.=FALSE)
+    stop("joint nearest-pairs density requires corrected pairs percentile or paired SD bands with fitted nearest-neighbour bandwidths",call.=FALSE)
   state <- .np_udist_joint_nn_prepare(bws,x,calibration,measure="density")
   # Allow a sample-selected query and correlated marginal radii. The product
   # needs fourth marginal inverse-radius moments, eighth at a beta support face.
@@ -21,6 +21,15 @@
   if (any(!is.finite(scale) | scale<=0))
     stop("undefined coordinate scale for the local joint density reference",call.=FALSE)
   state$scales <- list(scale)
+  if (law != "inid") {
+    if (state$n < 16L)
+      stop("joint density block bands require at least sixteen ordered observations", call. = FALSE)
+    request <- .np_udens_block_request(x, law, blocklen)
+    request$length <- request$blocklen
+    state$plot.block.selection <- request
+    state$plot.block.automatic <- isTRUE(automatic) || isTRUE(request$automatic)
+    state$plot.law <- law
+  }
   state$half.line <- xor(is.finite(state$lower),is.finite(state$upper))
   state$empirical.bounds <- identical(bws$ckerbound,"range")
   state
@@ -63,8 +72,15 @@
   percentile <- identical(state$plot.calibration,"pairs-percentile")
   directional <- identical(state$plot.calibration,"asymmetric-sd")
   joint <- any(bands!="pointwise")
-  point.ref <- .np_udens_profile_window(state,grid,alpha)
-  global.ref <- if (!percentile && joint) .np_udens_profile_window(state,grid,alpha/size) else point.ref
+  ordered <- !identical(state$plot.law, "inid")
+  time <- NULL
+  if (ordered) {
+    span <- as.integer(floor(n^(2/3)))
+    time <- list(groups=split(seq_len(n),cut(seq_len(n),breaks=8L,labels=FALSE)),
+                 span=span,index=seq_len(n-span+1L))
+  }
+  point.ref <- .np_udens_profile_window(state,grid,alpha,time)
+  global.ref <- if (!ordered && !percentile && joint) .np_udens_profile_window(state,grid,alpha/size) else point.ref
   exterior <- Reduce(`|`,Map(function(g,x) g<=min(x) | g>=max(x),grid,state$x))
   point.ref[exterior,1L] <- global.ref[exterior,1L] <- 0
   original <- mu <- pilot <- se <- numeric(m)
@@ -74,10 +90,13 @@
   q <- function(v,p) quantile(v,p,type=1L,names=FALSE)
   probs <- c(alpha/(2*size),alpha/2,1-alpha/2,1-alpha/(2*size))
   start <- get(".Random.seed",envir=.GlobalEnv,inherits=FALSE)
-  .np_bias_replay_check("inid",1L,m>tile,retained=FALSE,seed=start)
+  length.block <- if (ordered) state$plot.block.selection$length else 1L
+  .np_bias_replay_check(state$plot.law,length.block,m>tile,retained=FALSE,seed=start)
   end <- NULL
   ones <- rep.int(1L,n); probability <- rep.int(1/n,n)
-  counts <- function(first,last) rmultinom(last-first+1L,n,probability)
+  counts <- if (ordered) .np_block_counts_drawer(n,B,length.block,state$plot.law)
+            else function(first,last) rmultinom(last-first+1L,n,probability)
+  raw.max <- if (ordered && !percentile && joint) numeric(B)
   for (i in seq.int(1L,m,by=tile)) {
     at <- seq.int(i,min(m,i+tile-1L))
     plan <- .np_udist_joint_nn_plan(state,grid[at,,drop=FALSE])
@@ -99,7 +118,10 @@
       se[at] <- stat$se
       cuts[at,] <- stat$cuts
       scales[at,] <- stat$scales
-      if (joint) maxima <- pmax(maxima,stat$maximum)
+      if (joint) {
+        maxima <- pmax(maxima,stat$maximum)
+        if (ordered) raw.max <- pmax(raw.max, apply(abs(root),2L,max))
+      }
     }
   }
   assign(".Random.seed",end,envir=.GlobalEnv)
@@ -116,6 +138,10 @@
     point <- bound(cuts[,1L])
     if (joint) {
       sim <- bound(critical)
+      if (ordered) {
+        raw <- q(raw.max,1-alpha)
+        sim <- cbind(pmin(sim[,1L],mu-gap-raw),pmax(sim[,2L],mu+gap+raw))
+      }
       sim <- cbind(pmin(point[,1L],sim[,1L]),pmax(point[,2L],sim[,2L]))
       bon <- bound(cuts[,2L])
       bon <- cbind(pmin(sim[,1L],bon[,1L]),pmax(sim[,2L],bon[,2L]))
@@ -133,9 +159,15 @@
   }
   resolution <- if (percentile) .np_marginal_nn_resolution(B,size,alpha,bands,"density")
                 else .np_band_resolution(B,rep("density",size),alpha,rep(TRUE,size),bands)
-  list(center=mu,original.center=original,se=se,bands=values[bands],intervals=values[bands],resolution=resolution,
+  result <- list(center=mu,original.center=original,se=se,bands=values[bands],intervals=values[bands],resolution=resolution,
        settings=list(construction="bivariate nearest-neighbour density with local probability per volume",
-         corrected=TRUE,law="inid",calibration=state$plot.calibration,B=B,draws=B,alpha=alpha,
+         corrected=TRUE,law=state$plot.law,calibration=state$plot.calibration,B=B,draws=B,alpha=alpha,
          critical=critical,critical.units=if (percentile) "density" else "standardized paired deviations",
          stochastic.family.size=size,endpoint.construction="joint pairs with pilot displacement and local rectangular probability per volume"))
+  if (ordered) {
+    result$settings$block.selection <- state$plot.block.selection
+    result$settings$endpoint.construction <- "physical pairs bands with pilot displacement and local time-block probability per volume"
+    if (!is.null(raw.max)) result$settings$raw.critical <- q(raw.max,1-alpha)
+  }
+  result
 }

@@ -9,6 +9,12 @@ Selects joint-scale bias-corrected density intervals, the earlier positive-covar
 \usage{np_udens_bias_control(construction = c("joint-scale", "positive-covariance", "legacy", "nearest-pairs", "categorical-extrapolation", "bounded-polynomial", "pilot-range"))}
 \arguments{\item{construction}{The joint-scale envelope, earlier positive-covariance construction, or existing smooth-bootstrap centering route.}}
 \details{
+For two continuous coordinates, \code{nearest-pairs} also accepts fixed and
+geometric blocks. Both coordinates use the same ordered rows in each draw.
+Pointwise bands enclose a local rectangular probability per volume based on
+eight consecutive groups and overlapping time windows. Simultaneous SD bands
+also enclose the raw bootstrap maximum. These finite-grid bands are experimental.
+
 For unbounded order-four, six and eight Gaussian or Epanechnikov densities,
 \code{construction="nearest-pairs"} also accepts generalized nearest neighbours
 with iid pairs percentiles. The query radius is recomputed on every draw. The
