@@ -182,13 +182,22 @@
        resolution.limited=band %in% c("all","bonferroni") && B*(if(sd.band) alpha/size else tail)<1)
 }
 
-.np_conditional_density_layer <- function(x,y,gx,gy,ix,iy,h,kernel,bounds=NULL) {
+.np_conditional_density_layer <- function(x,y,gx,gy,ix,iy,h,kernel,bounds=NULL,order=2L) {
   w <- .np_conditional_gaussian_x_weights(x,gx,h[1L])
-  dy <- outer(y,gy,"-")
-  u <- dy/h[2L]
-  response <- switch(kernel,gaussian=dnorm(u),
-    epanechnikov={u[] <- pmax(0,1-u*u/5); .75/sqrt(5)*u},
-    uniform=.5*(abs(dy)<h[2L]),stop("unqualified block-density response kernel",call.=FALSE))/h[2L]
+  if (order == 2L) {
+    dy <- outer(y,gy,"-")
+    u <- dy/h[2L]
+    response <- switch(kernel,gaussian=dnorm(u),
+      epanechnikov={u[] <- pmax(0,1-u*u/5); .75/sqrt(5)*u},
+      uniform=.5*(abs(dy)<h[2L]),stop("unqualified block-density response kernel",call.=FALSE))/h[2L]
+  } else {
+    pkg <- getNamespaceName(environment(.np_physical_bandwidth))
+    code <- as.integer((if (kernel == "gaussian") 0L else 4L) + order/2L - 1L)
+    terms <- .Call("C_np_plot_ann_kernel_terms", matrix(y), matrix(gy),
+      matrix(rep.int(h[2L],length(y))), code, matrix(c(-Inf,Inf)),
+      256*1024^2, PACKAGE=pkg)
+    response <- matrix(terms$weight,length(y),length(gy))
+  }
   if (!is.null(bounds)) {
     integral <- switch(kernel, gaussian=pnorm, epanechnikov=.np_conditional_epan_cdf,
                        uniform=function(u) pmax(0,pmin(1,.5+.5*u)))

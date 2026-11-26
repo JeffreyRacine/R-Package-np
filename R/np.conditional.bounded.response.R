@@ -75,20 +75,33 @@
   list(point=point,joint=panel)
 }
 
-.np_conditional_bounded_response <- function(bws,x,y,grid,B,alpha,band,method,cdf=TRUE) {
+.np_conditional_bounded_response <- function(bws,x,y,grid,B,alpha,band,method,cdf=TRUE,density.spacing=FALSE) {
   bd <- c(bws$cykerlb,bws$cykerub); m <- nrow(grid);n <- length(x)
   if(any(grid$x<bws$cxkerlb | grid$x>bws$cxkerub | grid$y<bd[1L] | grid$y>bd[2L]))
     stop("conditional targets must lie on the fitted predictor and response supports",call.=FALSE)
   h <- c(.npcdhat_physical_bandwidth(bws,"x"),.npcdhat_physical_bandwidth(bws,"y"))
-  .np_conditional_pairs_kernel_guard(bws,data.frame(x),data.frame(y),data.frame(x=grid$x),data.frame(y=grid$y),h[1L],h[2L],"bounded response")
+  guard.h <- h
+  if (density.spacing && bws$cykerorder==2L && bws$cykertype=="gaussian")
+    guard.h <- sqrt(2)*h
+  .np_conditional_pairs_kernel_guard(bws,data.frame(x),data.frame(y),data.frame(x=grid$x),data.frame(y=grid$y),guard.h[1L],guard.h[2L],if (density.spacing) "density spacing" else "bounded response")
   paired <- identical(method,"bootstrap"); joint <- band!="pointwise"; draw <- paired || joint
   edge <- cdf & identical(bws$cykerbound,"fixed") & (grid$y==bd[1L] | grid$y==bd[2L])
   active <- which(!edge); size <- nrow(unique(grid[active,,drop=FALSE]))
   if (B<2L)stop("bounded-response inference requires at least two draws",call.=FALSE)
   fixed <- 8*(as.double(n)*(14+4*min(128L,B))+12*m+3*as.double(B))
+  grouped <- density.spacing && paired && joint
+  if (grouped) {
+    curves <- unique(grid$x)
+    ncurve <- length(curves)
+    fixed <- fixed + 8*as.double(B)*(4*ncurve+8)
+  }
   per <- 8*(24*as.double(n)+if(draw) 10*as.double(B) else 0)
   tile <- floor(min(128L,(256*1024^2-fixed)/per))
   if (!is.finite(tile) || tile<1L)stop("bounded-response inference exceeds the 256 MiB numerical workspace",call.=FALSE)
+  if (grouped) {
+    curve.raw <- curve.std <- matrix(0,ncurve,B)
+    max.partial <- numeric(B)
+  }
   center <- original <- as.numeric(cdf & grid$y==bd[2L]);se <- delta <- numeric(m)
   cuts <- matrix(0,m,4L);point <- local <- matrix(0,m,2L)
   max.raw <- max.std <- numeric(if(draw)B else 1L)
@@ -102,6 +115,8 @@
     gx <- unique(grid$x[ids]);gy <- unique(grid$y[ids])
     ix <- match(grid$x[ids],gx);iy <- match(grid$y[ids],gy)
     layer <- if (cdf) function(sc) .np_conditional_bounded_layer(x,y,gx,gy,ix,iy,h*sc,bd,bws$cykertype)
+      else if (density.spacing) function(sc) .np_conditional_density_layer(
+        x,y,gx,gy,ix,iy,h*c(sc,sc^(2/bws$cykerorder)),bws$cykertype,order=bws$cykerorder)
       else function(sc) .np_conditional_density_layer(x,y,gx,gy,ix,iy,h*sc,bws$cykertype,bd)
     a <- layer(1); b <- layer(sqrt(2)); narrow <- layer(1/sqrt(2))
     original[ids] <- a$mean; center[ids] <- 2*a$mean-b$mean
@@ -125,10 +140,23 @@
         cuts[ids,] <- t(vapply(seq_along(ids),function(j)quantile(Z[j,],probs,type=1L,names=FALSE),numeric(4L)))
       }
       if(joint){
-        max.raw <- pmax(max.raw,apply(abs(Z),2L,max))
         ok <- se[ids]>0
         if(any(!ok) && any(Z[!ok,,drop=FALSE]!=0))stop("nonzero bounded-response roots at zero variance",call.=FALSE)
-        if(any(ok))max.std <- pmax(max.std,apply(abs(Z[ok,,drop=FALSE]/se[ids][ok]),2L,max))
+        if (grouped) {
+          if (any(ok)) max.partial <- pmax(max.partial,apply(
+            abs(Z[ok,,drop=FALSE]/sqrt(se[ids][ok])),2L,max))
+          ix.global <- match(grid$x[ids],curves)
+          for (j in unique(ix.global)) {
+            rows <- which(ix.global==j)
+            curve.raw[j,] <- pmax(curve.raw[j,],apply(abs(Z[rows,,drop=FALSE]),2L,max))
+            rows <- rows[ok[rows]]
+            if (length(rows)) curve.std[j,] <- pmax(curve.std[j,],
+              apply(abs(Z[rows,,drop=FALSE]/se[ids[rows]]),2L,max))
+          }
+        } else {
+          max.raw <- pmax(max.raw,apply(abs(Z),2L,max))
+          if (any(ok)) max.std <- pmax(max.std,apply(abs(Z[ok,,drop=FALSE]/se[ids][ok]),2L,max))
+        }
       }
     }
     if(!paired)cuts[ids,] <- outer(se[ids],qnorm(probs))
@@ -139,7 +167,17 @@
   }
   if(draw && length(active))assign(".Random.seed",ending,.GlobalEnv)
   cut <- function(z)quantile(z,1-alpha,type=1L,names=FALSE)
-  raw <- cut(max.raw); standard <- cut(max.std); width <- pmax(raw,standard*se)
+  if (grouped) {
+    group.cut <- function(v) unname(quantile(v,1-alpha/ncurve,type=1L))
+    ix <- match(grid$x,curves)
+    standard <- cut(max.partial)
+    raw <- NULL
+    critical <- data.frame(x=curves,raw=apply(curve.raw,1L,group.cut),
+                           standardized=apply(curve.std,1L,group.cut))
+    width <- pmax(standard*sqrt(se),critical$raw[ix],se*critical$standardized[ix])
+  } else {
+    raw <- cut(max.raw); standard <- cut(max.std); width <- pmax(raw,standard*se)
+  }
   pp <- cbind(pmin(center+pmin(0,cuts[,2L])-delta,point[,1L]),pmax(center+pmax(0,cuts[,3L])+delta,point[,2L]))
   jj <- cbind(pmin(pp[,1L],local[,1L],center-width-delta),pmax(pp[,2L],local[,2L],center+width+delta))
   bf <- cbind(pmin(jj[,1L],center+cuts[,1L]),pmax(jj[,2L],center+cuts[,4L]))
@@ -148,16 +186,19 @@
     if(any(edge))out[edge,] <- cbind(center[edge],center[edge])
     out
   }
-  finish <- if (cdf) bounds else identity
+  finish <- if (cdf) bounds else if (density.spacing && !paired) function(v) {
+    radius <- pmax(center-v[,1L],v[,2L]-center)
+    cbind(center-radius,center+radius)
+  } else identity
   bands <- list(pointwise=finish(pp))
   if (joint) {
     bands$simultaneous <- finish(jj)
     bands$bonferroni <- finish(bf)
   }
   if(any(!is.finite(c(center,se,unlist(bands,use.names=FALSE)))))stop("nonfinite bounded-response inference",call.=FALSE)
-  list(center=center,original=original,se=se,bands=bands,critical=standard,critical.raw=raw,alpha=alpha,
+  ans <- list(center=center,original=original,se=se,bands=bands,critical=standard,critical.raw=raw,alpha=alpha,
        B=if(draw && size)B else 0L,physical.bandwidth=h,grid=grid,law=if(paired)"inid" else "gaussian",
-       correction="bounded-response",calibration=if(paired)"pairs-percentile" else "symmetric-sd",
+       correction=if (density.spacing) "density-spacing" else "bounded-response",calibration=if(paired)"pairs-percentile" else "symmetric-sd",
        critical.units="standard deviations",structural.endpoints=which(edge),
        endpoint.construction=if(cdf)"signed two-scale CDF on fitted support with a local probability envelope" else
          "query-normalized density with local response-spacing limits and a finite-panel maximum",
@@ -165,5 +206,20 @@
        scope=if(cdf)"experimental bounded conditional CDF on the returned finite panel" else
          "experimental bounded conditional density on the returned finite panel",
        estimated.numerical.bytes=fixed+tile*per,resolution.limited=paired && band %in% c("all","bonferroni") && size>0L && B*alpha/(2*size)<1)
+  if (density.spacing) {
+    ans$scope <- "experimental conditional density on the returned finite panel"
+    ans$conditioning <- "fitted fixed bandwidths and kernel orders"
+    ans$endpoint.construction <- if (paired)
+      "complete iid pairs, local response spacing and conditioning-curve maxima"
+      else "equal-sided Gaussian influence band with local response spacing"
+    if (grouped) {
+      ans$critical.units <- "square root of density units"
+      ans$resolution <- list(conditioning.curves=ncurve, family.size=size,
+        expected.curve.exceedances=B*alpha/ncurve,
+        curve.order.index=ceiling(B*(1-alpha/ncurve)), curve.critical=critical)
+      ans$resolution.limited <- ans$resolution.limited || B*alpha/ncurve < 1
+    }
+  }
+  ans
 }
 

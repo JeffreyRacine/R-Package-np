@@ -1,5 +1,5 @@
 # Explicit experimental conditional inference; incumbent NULL controls are unchanged.
-np_conditional_bias_control <- function(construction = c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response", "block-reference"),
+np_conditional_bias_control <- function(construction = c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response", "block-reference", "density-spacing"),
                                         pointwise = NULL, simultaneous = NULL) {
   construction <- match.arg(construction)
   if (!is.null(pointwise) &&
@@ -45,7 +45,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   pointwise <- if (is.list(control)) control[["pointwise", exact = TRUE]]
   if (!inherits(control, "np_conditional_bias_control") ||
       !is.list(control) || !identical(control[["construction", exact = TRUE]] %in%
-        c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response", "block-reference"), TRUE) ||
+        c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response", "block-reference", "density-spacing"), TRUE) ||
       (!is.null(pointwise) && !(identical(pointwise, "local-wilson") &&
         identical(control[["construction", exact = TRUE]], "pairs-score"))) ||
       (!is.null(simultaneous) && !((identical(simultaneous, "rms-envelope") || identical(simultaneous, "design-envelope") ||
@@ -66,6 +66,19 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         bws$cxkerorder!=2L || bws$cykerorder!=2L ||
         any(is.finite(c(bws$cxkerlb,bws$cxkerub,bws$cykerlb,bws$cykerub))))
       stop("block-reference requires fixed or geometric pairs percentiles or paired SD intervals for unbounded fixed-bandwidth LC conditional density or CDF levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y",call.=FALSE)
+    return(TRUE)
+  }
+  if (identical(control$construction, "density-spacing")) {
+    spec <- npConditionalRegEngineSpec(bws, where = "conditional density spacing")
+    if (cdf || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
+        calibration != "default" || (method == "bootstrap" && law != "inid") ||
+        bws$type != "fixed" || spec$reg.engine != "lc" ||
+        bws$xndim != 1L || bws$xncon != 1L || bws$yndim != 1L || bws$yncon != 1L ||
+        bws$cxkertype != "gaussian" || bws$cxkerorder != 2L ||
+        !bws$cykertype %in% c("gaussian","epanechnikov") ||
+        !bws$cykerorder %in% c(2L,4L,6L,8L) ||
+        any(is.finite(c(bws$cxkerlb,bws$cxkerub,bws$cykerlb,bws$cykerub))))
+      stop("density-spacing requires unbounded fixed-bandwidth LC conditional density levels with a Gaussian2 predictor, a Gaussian or Epanechnikov response and Gaussian SD or iid pairs percentiles", call. = FALSE)
     return(TRUE)
   }
   if (identical(control$construction,"bounded-response")) {
@@ -427,7 +440,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(construction, "nearest-pairs") && identical(calibration, "symmetric-sd"))
     return("nearest-sd")
   if (construction %in% c("pairs-score", "stratified-pairs", "nearest-pairs",
-                          "nearest-jackknife", "slope-score", "bounded-response", "block-reference"))
+                          "nearest-jackknife", "slope-score", "bounded-response", "block-reference", "density-spacing"))
     return(construction)
   "conditional-pilot"
 }
@@ -451,8 +464,9 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       selection$owner <- "shared plot normalization"
     }
     a <- .np_conditional_time_reference(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band,selection,cdf,calibration)
-  } else if (identical(construction,"bounded-response")) {
-    a <- .np_conditional_bounded_response(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band,method,cdf)
+  } else if (isTRUE(construction %in% c("bounded-response","density-spacing"))) {
+    a <- .np_conditional_bounded_response(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band,method,cdf,
+      density.spacing=identical(construction,"density-spacing"))
   } else if (identical(construction,"slope-score")) {
     a <- .np_cdf_slope_inference(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band,pairs=identical(method,"bootstrap"))
   } else if (identical(construction, "stratified-pairs")) {
@@ -478,7 +492,9 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
                                    simultaneous=simultaneous,shape=shape)
   }
   if (isTRUE(a$resolution.limited)) {
-    if (identical(simultaneous, "design-envelope")) {
+    if (identical(construction, "density-spacing")) {
+      .np_warning("Density-spacing pairs tails have limited finite-draw resolution on the requested grid; increase B for finer tail resolution")
+    } else if (identical(simultaneous, "design-envelope")) {
       if (band %in% c("all", "bonferroni"))
         .np_warning(sprintf(paste("Bonferroni tails on %d targets use order statistics",
           "%d and %d of %d. The empirical tails cannot resolve the requested probability;",
