@@ -1,16 +1,33 @@
 # Compare the paired block bootstrap with the empirical CDF of consecutive
 # time groups. The reference needs weak dependence and sufficiently long groups.
 .np_udist_block_reference <- function(state, grid, alpha, B, bands) {
-  .np_udist_bc_grid(state,grid)
+  nearest <- isTRUE(state[["nn.percentile", exact = TRUE]])
+  if (nearest) {
+    if (!is.data.frame(grid) || !identical(names(grid), names(state$x)) || !nrow(grid) ||
+        !is.numeric(grid[[1L]]) || any(!is.finite(grid[[1L]])) ||
+        (!is.null(state$bounds) && any(grid[[1L]] < state$bounds[1L] | grid[[1L]] > state$bounds[2L])))
+      stop("invalid nearest-neighbour block CDF targets", call. = FALSE)
+  } else .np_udist_bc_grid(state,grid)
   B <- .np_plot_gaussian_integer(B,"block reference draws")
   if (B<2L || length(alpha)!=1L || !is.finite(alpha) || alpha<=0 || alpha>=.5)
     stop("invalid CDF block count or confidence level",call.=FALSE)
   n <- state$n; m <- nrow(grid); grid.x <- grid[[1L]]; x <- state$x[[1L]]
-  beta <- identical(state$metadata$kernel,"beta2")
-  edge <- if (beta) grid.x %in% c(state$beta$lower,state$beta$upper) else rep(FALSE,m)
+  bounds <- if (nearest) state$bounds else if (identical(state$metadata$kernel,"beta2"))
+    c(state$beta$lower,state$beta$upper)
+  edge <- if (length(bounds)) grid.x %in% bounds else rep(FALSE,m)
   size <- length(unique(grid.x[!edge]))
-  budget <- .np_udist_bc_budget(state,m,B,25L)
-  if (budget$bytes+8*(32*as.double(m)+12*n+128L*25L)>state$max.bytes)
+  if (nearest) {
+    work <- .np_marginal_nn_workspace(n,min(25L,m),B)
+    required <- work$budget
+    limit <- 256*1024^2
+    plan <- list(sorted=x[state$order], order=state$order, kernel=state$kernel, rank=state$rank,
+                 ann=state$ann, bounds=bounds)
+    ones <- rep.int(1L,n)
+  } else {
+    required <- .np_udist_bc_budget(state,m,B,25L)$bytes
+    limit <- state$max.bytes
+  }
+  if (required+8*(32*as.double(m)+12*n+128L*25L)>limit)
     stop("CDF block reference exceeds the memory budget",call.=FALSE)
   groups <- split(seq_len(n),cut(seq_len(n),breaks=8L,labels=FALSE))
   if (length(groups)!=8L || any(lengths(groups)<2L))
@@ -19,6 +36,7 @@
   span <- as.integer(floor(n^(2/3))); index <- seq_len(n-span+1L)
   q <- function(v,p) unname(quantile(v,p,type=1L))
   law <- state$plot.law; len <- state$plot.block.selection$length
+  if (nearest) draw <- .np_block_counts_drawer(n,B,len,law)
   if (size) {
     start <- get(".Random.seed",envir=.GlobalEnv,inherits=FALSE)
     .np_bias_replay_check(law,len,m>25L,retained=FALSE,seed=start)
@@ -29,11 +47,20 @@
   tails <- matrix(0,m,4L); adjusted <- alpha/(2*max(1L,size))
   for (i in seq.int(1L,m,by=25L)) {
     ii <- seq.int(i,min(m,i+24L)); g <- grid[ii,,drop=FALSE]
-    rows <- .np_udist_bc_rows(state,g)
-    center[ii] <- rows$center; original[ii] <- rows$original.center
+    if (nearest) {
+      plan$grid <- grid.x[ii]
+      center[ii] <- .np_udist_nn_pairs_value(plan,ones,observed=TRUE)
+      original[ii] <- .np_udist_nn_pairs_value(plan,ones,corrected=FALSE,observed=TRUE)
+    } else {
+      rows <- .np_udist_bc_rows(state,g)
+      center[ii] <- rows$center; original[ii] <- rows$original.center
+    }
     live <- which(!edge[ii]); at <- ii[live]
     if (!length(at)) next
-    stream <- .np_bias_stream(start,.np_bias_process_draws(rows$factor[live,,drop=FALSE],B,law,len))
+    stream <- if (nearest) {
+      plan$grid <- grid.x[at]
+      .np_bias_stream(start, .np_marginal_nn_pairs_draws(plan,B,work,block.draw=draw)-center[at])
+    } else .np_bias_stream(start,.np_bias_process_draws(rows$factor[live,,drop=FALSE],B,law,len))
     if (!is.null(end) && !identical(end,stream$end)) stop("CDF block streams diverged between tiles",call.=FALSE)
     end <- stream$end; root <- stream$value
     se[at] <- apply(root,1L,sd)
@@ -78,7 +105,7 @@
     if (any(edge)) z[edge,] <- cbind(center[edge],center[edge])
     array(z,c(m,2L,1L),dimnames=list(NULL,c("lower","upper"),as.character(alpha)))
   }
-  list(center=center,original.center=original,se=se,
+  result <- list(center=center,original.center=original,se=se,
        intervals=lapply(list(pointwise=point,simultaneous=joint,bonferroni=bonf)[bands],pack),
        resolution=.np_marginal_nn_resolution(B,size,alpha,bands,"CDF"),
        settings=list(construction="time-group empirical CDF and block pairs",calibration="pairs-percentile",
@@ -87,5 +114,8 @@
          subsample.radius=subsample,subsample.length=span,stochastic.family.size=size,
          structural.endpoints=which(edge),
          endpoint.construction="paired block roots with time-group t and overlapping subsample references"))
+  if (nearest) result$settings$bandwidth.procedure <- list(
+    rule="fitted neighbour count, physical radii recomputed on each block pairs sample")
+  result
 }
 

@@ -38,7 +38,7 @@ of order two on a known finite interval. A radial \code{interval="normal-sd"}
 pointwise limit uses the corrected center plus or minus the normal critical
 value times the bootstrap SD. The stricter beta normal limit remains unqualified.
 
-The experimental \code{construction="block-reference"} extends scalar fixed-bandwidth
+The experimental \code{construction="block-reference"} extends scalar fixed-bandwidth and second-order generalized/adaptive-neighbour
 CDF percentiles to \code{bootstrap="fixed"} and \code{bootstrap="geom"} on serially
 ordered observations. Select \code{interval="percentile"} and retain the selected
 or explicit block length. The smooth CDF uses its second-order kernel correction.
