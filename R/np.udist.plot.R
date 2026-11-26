@@ -45,6 +45,7 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
   if (identical(control,np_udist_bias_control("block-reference"))) {
     sd.band <- isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
     joint <- identical(bws$type,"fixed") && is.data.frame(x) && ncol(x) %in% 2:5
+    joint.nn <- bws$type %in% c("adaptive_nn","generalized_nn") && is.data.frame(x) && ncol(x)==2L
     bounded.fixed <- identical(bws$type,"fixed") && isTRUE(bws$ckerorder==2L) &&
       bws$ckerbound %in% c("fixed","range") && any(is.finite(c(bws$ckerlb,bws$ckerub))) &&
       !(identical(bws$ckertype,"beta") && identical(bws$ckerbound,"fixed"))
@@ -54,13 +55,19 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
     if (!identical(center,"bias-corrected") || !identical(method,"bootstrap") ||
         !bootstrap %in% c("fixed","geom") || (!sd.band && !identical(calibration,"pairs-percentile")) ||
         !bws$type %in% c("fixed","generalized_nn","adaptive_nn") || !is.data.frame(x) ||
-        (!joint && (ncol(x)!=1L || !is.numeric(x[[1L]]))))
+        (!joint && !joint.nn && (ncol(x)!=1L || !is.numeric(x[[1L]]))))
       stop("block-reference requires corrected scalar CDF paired intervals with fixed or geometric blocks",call.=FALSE)
-    if (!joint && sd.band && (identical(band,"pmzsd") || bws$ckerorder!=2L ||
+    if (!joint && !joint.nn && sd.band && (identical(band,"pmzsd") || bws$ckerorder!=2L ||
         !bws$ckertype %in% c("gaussian","epanechnikov","uniform","beta") ||
         (!bounded.fixed && !bounded.nn && !identical(bws$ckerbound,if (bws$ckertype=="beta") "fixed" else "none"))))
       stop("ordered CDF SD bands require a second-order unbounded kernel or known-support beta",call.=FALSE)
-    state <- if (joint) {
+    state <- if (joint.nn) {
+      if (identical(band,"pmzsd"))
+        stop("bivariate nearest-neighbour block CDF bands require a calibrated coverage scope",call.=FALSE)
+      z <- .np_udist_joint_nn_prepare(bws,x,calibration)
+      z$block.joint.cdf <- TRUE
+      z
+    } else if (joint) {
       if (identical(band,"pmzsd") || !isTRUE(bws$ckerorder==2L))
         stop("joint CDF block envelopes require second-order kernels and a coverage scope",call.=FALSE)
       if (!all(vapply(x,is.numeric,logical(1))) && (is.null(blocklen) || isTRUE(block.automatic)))

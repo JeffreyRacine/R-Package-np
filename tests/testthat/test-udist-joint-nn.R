@@ -30,3 +30,19 @@ test_that("joint CDF NN resampling refuses a zero bandwidth without replacing th
   st <- .np_udist_joint_nn_prepare(bw,d,"pairs-percentile")
   expect_error(.np_with_seed(121L,.np_udist_joint_nn_inference(st,d[10:11,],.05,79L,"pointwise")),"zero literal")
 })
+
+test_that("joint NN block CDFs retain known faces and reject a zero resampled radius", {
+  d <- data.frame(x=seq(.02,.98,length.out=97L),z=(seq_len(97L)*19L)%%97L/98+.005)
+  setup <- function(k) {
+    bw <- npudistbw(dat=d,bws=c(k,12L),bandwidth.compute=FALSE,bwtype="adaptive_nn",
+                   ckerbound="fixed",ckerlb=c(0,0),ckerub=c(1,1))
+    .np_udist_plot_prepare(np_udist_bias_control("block-reference"),bw,d,"bias-corrected",
+                          "bootstrap","fixed","pointwise",blocklen=3L,calibration="pairs-percentile")
+  }
+  state <- setup(14L)
+  expect_true(state$block.reference && state$joint.nn.cdf)
+  ends <- .np_udist_block_reference(state,data.frame(x=0:1,z=0:1),.05,79L,"pointwise")
+  expect_identical(ends$settings$draws,0L)
+  expect_equal(as.numeric(ends$intervals$pointwise),c(0,1,0,1))
+  expect_error(.np_with_seed(121L,.np_udist_block_reference(setup(1L),d[10:11,],.05,79L,"pointwise")),"zero literal")
+})

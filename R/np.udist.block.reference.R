@@ -14,8 +14,11 @@
   asymmetric <- identical(calibration,"asymmetric-sd")
   nearest.density <- isTRUE(state[["time.group.nn", exact=TRUE]])
   nearest <- nearest.density || isTRUE(state[["nn.percentile", exact = TRUE]])
+  joint.nn <- joint.cdf && isTRUE(state[["joint.nn.cdf",exact=TRUE]])
   if (joint.cdf) {
     faces <- .np_udist_orthant_faces(state,grid,alpha)
+    if (joint.nn && any(vapply(1:2,function(j) any(grid[[j]]<state$lower[j] | grid[[j]]>state$upper[j]),logical(1))))
+      stop("joint NN CDF targets must lie inside the fitted support",call.=FALSE)
   } else if (joint.density) {
     if (!is.data.frame(grid) || !nrow(grid) || !identical(names(grid),names(state$x)))
       stop("invalid joint density evaluation grid",call.=FALSE)
@@ -35,7 +38,12 @@
     c(state$beta$lower,state$beta$upper)
   edge <- if (joint.cdf) faces$edge else if (!density && length(bounds)) grid.x %in% bounds else rep(FALSE,m)
   size <- if (joint.cdf || joint.density) nrow(unique(grid[!edge,,drop=FALSE])) else length(unique(grid.x[!edge]))
-  if (nearest) {
+  if (joint.nn) {
+    work <- .np_marginal_nn_workspace(n,min(25L,m),B)
+    required <- work$budget
+    limit <- 256*1024^2
+    ones <- rep.int(1L,n)
+  } else if (nearest) {
     work <- .np_marginal_nn_workspace(n,min(25L,m),B)
     required <- work$budget
     limit <- 256*1024^2
@@ -71,7 +79,7 @@
   span <- as.integer(floor(n^(2/3))); index <- seq_len(n-span+1L)
   q <- function(v,p) unname(quantile(v,p,type=1L))
   law <- state$plot.law; len <- state$plot.block.selection$length
-  if (nearest) draw <- .np_block_counts_drawer(n,B,len,law)
+  if (nearest || joint.nn) draw <- .np_block_counts_drawer(n,B,len,law)
   if (size) {
     start <- get(".Random.seed",envir=.GlobalEnv,inherits=FALSE)
     .np_bias_replay_check(law,len,m>25L,retained=FALSE,seed=start)
@@ -91,7 +99,15 @@
   } else if (use.spacing) spacing <- matrix(0,m,2L)
   for (i in seq.int(1L,m,by=25L)) {
     ii <- seq.int(i,min(m,i+24L)); g <- grid[ii,,drop=FALSE]
-    if (nearest) {
+    live <- which(!edge[ii]); at <- ii[live]
+    if (joint.nn) {
+      if (!length(live)) next
+      plan <- .np_udist_joint_nn_plan(state,g[live,,drop=FALSE])
+      offset <- as.numeric(plan$upper[,1L] & plan$upper[,2L])
+      main <- .np_udist_joint_nn_value(plan,ones)
+      center[at] <- offset+main
+      original[at] <- offset+.np_udist_joint_nn_value(plan,ones,corrected=FALSE)
+    } else if (nearest) {
       plan$grid <- grid.x[ii]
       if(nearest.density) {
         center[ii] <- .np_udens_nn_two_scale(plan,ones)
@@ -131,9 +147,11 @@
       rows <- .np_udist_bc_rows(state,g)
       center[ii] <- rows$center; original[ii] <- rows$original.center
     }
-    live <- which(!edge[ii]); at <- ii[live]
     if (!length(at)) next
-    stream <- if (nearest) {
+    stream <- if (joint.nn) {
+      checked <- .np_udist_joint_nn_check_draw(state,plan,draw)
+      .np_bias_stream(start,.np_marginal_nn_pairs_draws(plan,B,work,block.draw=checked,n=n)-main)
+    } else if (nearest) {
       plan$grid <- grid.x[at]
       .np_bias_stream(start, .np_marginal_nn_pairs_draws(plan,B,work,block.draw=draw)-center[at])
     } else .np_bias_stream(start,.np_bias_process_draws(rows$factor[live,,drop=FALSE],B,law,len))
@@ -146,7 +164,7 @@
       if (joint.density) raw.max <- pmax(raw.max,apply(abs(root),2L,max))
     } else {
       se[at] <- apply(root,1L,sd)
-      if (bounded.time || identical(state$metadata$kernel, "beta2")) {
+      if (bounded.time || joint.nn || identical(state$metadata$kernel, "beta2")) {
         for (i in which(se[at] < sqrt(.Machine$double.xmin))) {
           v <- root[i, ]
           peak <- max(abs(v))
@@ -309,7 +327,8 @@
   if (joint.cdf) {
     result$settings$construction <- "time-group lower-orthant CDF and block pairs"
     result$settings$endpoint.construction <- "whole-row block pairs, lower-orthant time groups, block-length Wilson and overlapping windows"
-    result$settings$center.construction <- "twice the finer product CDF minus the fitted CDF"
+    result$settings$center.construction <- if (joint.nn) "twice the fitted product CDF minus its wider-radius CDF"
+      else "twice the finer product CDF minus the fitted CDF"
   }
   if (joint.density) {
     result$settings$construction <- "joint density pilot and ordered whole-row pairs"
@@ -317,7 +336,7 @@
     result$settings$window.scale <- window.scale
     if (sd.band) result$settings$raw.critical <- raw.critical
   }
-  if (nearest) result$settings$bandwidth.procedure <- list(
+  if (nearest || joint.nn) result$settings$bandwidth.procedure <- list(
     rule="fitted neighbour count, physical radii recomputed on each block pairs sample")
   result
 }

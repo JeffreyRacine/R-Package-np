@@ -85,6 +85,13 @@ the probability space to preserve equal distances from the corrected center.
 Known finite beta CDF endpoints stay exact.
 Time-group inference is approximate and assumes weak dependence with sufficiently
 long groups. Strong persistence or poorly sampled tails can invalidate it.
+For two untied continuous variables, \code{block-reference} also supports
+adaptive and generalized nearest-neighbour bandwidths with second-order
+Gaussian, Epanechnikov, uniform or beta kernels. It recomputes both radii
+in each ordered pairs sample. Pointwise, simultaneous and Bonferroni
+intervals combine the bootstrap with time-group, window and effective
+block-count references. Coverage depends on the dependence structure and
+the chosen block length. A zero resampled radius stops the calculation.
 With two continuous variables, an experimental nearest-neighbour
 \code{orthant-envelope} supports iid pairs, second-order Gaussian,
 Epanechnikov, uniform and beta kernels, and percentile, symmetric-SD and
