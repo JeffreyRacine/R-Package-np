@@ -62,8 +62,9 @@
   space <- .np_marginal_nn_workspace(state$n,m,if (gaussian.point) 1L else B)
   mu <- .np_udist_nn_pairs_value(plan,ones,observed=TRUE)
   original <- .np_udist_nn_pairs_value(plan,ones,corrected=FALSE,observed=TRUE)
-  pilot <- if (bounded) .np_udist_nn_pairs_value(plan,ones,scale=1/sqrt(2),observed=TRUE) else mu
-  if (bounded && isTRUE(state$plot.calibration %in% c("symmetric-sd","tail-envelope")))
+  directional <- identical(state$plot.calibration,"asymmetric-sd")
+  pilot <- if (bounded && !directional) .np_udist_nn_pairs_value(plan,ones,scale=1/sqrt(2),observed=TRUE) else mu
+  if (directional || (bounded && isTRUE(state$plot.calibration %in% c("symmetric-sd","tail-envelope"))))
     return(.np_udist_bounded_nn_sd(state,plan,mu,original,pilot,space,alpha,B,bands))
   edges <- if (bounded) state$known & g %in% state$bounds else rep(FALSE,m)
   size <- length(unique(g[!edges]))
@@ -143,6 +144,7 @@
       stop("bounded nearest-neighbour CDF has unresolved interior sampling variation", call. = FALSE)
   }
   symmetric <- identical(state$plot.calibration, "symmetric-sd")
+  directional <- identical(state$plot.calibration,"asymmetric-sd")
   if (symmetric) {
     if (!gaussian && simulate) roots <- draws-mu
     process <- .np_udist_nn_symmetric_limits(mu,pilot,se,faces,alpha,bands,roots,gaussian,size)
@@ -151,7 +153,7 @@
   } else {
     # The asymmetric reducer needs a zero maximum for an all-face grid.
     if (!used) draws <- matrix(0, 0L, 1L)
-    process <- .np_udist_nn_sd_intervals(draws, mu, pilot, faces, alpha, bands, size)
+    process <- .np_udist_nn_sd_intervals(draws,mu,pilot,faces,alpha,bands,size,envelope=!directional)
     critical <- process$critical
     raw <- process$raw.critical
   }
@@ -175,7 +177,7 @@
     limits <- intervals[[scope]]
     limits[at,1L,1L] <- pmin(limits[at,1L,1L], cp[at,1L])
     limits[at,2L,1L] <- pmax(limits[at,2L,1L], cp[at,2L])
-    if (scope != "pointwise" && length(empirical.faces)) {
+    if (!directional && scope != "pointwise" && length(empirical.faces)) {
       i <- empirical.faces
       limits[i,1L,1L] <- pmin(limits[i,1L,1L], mu[i]-raw)
       limits[i,2L,1L] <- pmax(limits[i,2L,1L], mu[i]+raw)
@@ -192,12 +194,14 @@
          if (gaussian) .np_band_resolution(B,rep("CDF",size),alpha,rep(TRUE,size),"simultaneous")
          else .np_marginal_nn_resolution(B,size,alpha,bands,"CDF")
        },
-       settings=list(construction="bounded nearest-neighbour CDF SD and empirical envelope",
+       settings=list(construction=if (directional) "nearest-neighbour directional CDF and empirical envelope"
+         else "bounded nearest-neighbour CDF SD and empirical envelope",
          corrected=TRUE, calibration=state$plot.calibration, law=if (gaussian) "gaussian" else "inid", B=B,
          draws=used, alpha=alpha, bwtype=state$type, stochastic.family.size=size,
          structural.endpoints=which(structural), critical=critical,
          critical.units=if (symmetric) "standard deviations" else "one-sided root scales",
-         raw.critical=raw, raw.critical.units="CDF", per.process.bytes=space$budget,
-         endpoint.construction=if (gaussian) "delete-one Gaussian process, pilot sensitivity, binomial marginal and uniform empirical CDF reference" else "paired bootstrap SD pivots, pilot sensitivity, binomial marginal and uniform empirical CDF reference",
+         raw.critical=raw, raw.critical.units=if (!directional) "CDF", per.process.bytes=space$budget,
+         endpoint.construction=if (directional) "directional pairs pivots, marginal binomial and uniform empirical CDF reference"
+         else if (gaussian) "delete-one Gaussian process, pilot sensitivity, binomial marginal and uniform empirical CDF reference" else "paired bootstrap SD pivots, pilot sensitivity, binomial marginal and uniform empirical CDF reference",
          bandwidth.procedure=list(rule="fixed fitted support and rank, recomputed physical radii")))
 }

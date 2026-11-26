@@ -1,6 +1,6 @@
 test_that("bounded nearest-neighbour CDF SD intervals distinguish fitted and known faces", {
   d <- data.frame(x=seq(.07,.94,length.out=85L)^1.12)
-  for (mode in c("fixed","range")) for (cal in c("symmetric-sd","tail-envelope")) {
+  for (mode in c("fixed","range")) for (cal in c("symmetric-sd","tail-envelope","asymmetric-sd")) {
     ar <- list(dat=d,bws=12,bwtype="generalized_nn",ckertype="epanechnikov",
                bandwidth.compute=FALSE,ckerbound=mode)
     if (mode=="fixed") ar <- c(ar,list(ckerlb=0,ckerub=1))
@@ -10,6 +10,10 @@ test_that("bounded nearest-neighbour CDF SD intervals distinguish fitted and kno
     set.seed(199);original <- .Random.seed
     z <- .np_udist_nn_empirical_envelope(st,g,.05,99L,c("pointwise","simultaneous","bonferroni"))
     expect_identical(z$settings$draws,0L)
+    if (cal=="asymmetric-sd") {
+      expect_null(z$settings$raw.critical)
+      expect_identical(z$settings$calibration,cal)
+    }
     expect_identical(.Random.seed,original)
     expect_identical(z$settings$calibration,cal)
     for (v in z$intervals) {

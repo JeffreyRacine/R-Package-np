@@ -1,10 +1,11 @@
 # Positive bootstrap estimation errors determine the lower confidence limit.
 # The two one-sided scales need not agree even when the marginal SD is finite.
-.np_udist_nn_sd_intervals <- function(draws, mu, pilot, edges, alpha, bands, size) {
+.np_udist_nn_sd_intervals <- function(draws, mu, pilot, edges, alpha, bands, size, envelope=TRUE) {
   ngrid <- length(mu)
   B <- ncol(draws)
   lower.scale <- upper.scale <- point.cut <- bonf.cut <- numeric(ngrid)
-  pivot.max <- raw.max <- numeric(B)
+  pivot.max <- numeric(B)
+  if (envelope) raw.max <- numeric(B)
   for (i in which(!edges)) {
     root <- draws[i, ]-mu[i]
     positive <- sqrt(2*mean(pmax(root,0)^2))
@@ -13,7 +14,7 @@
       stop("nearest-pairs CDF envelope has an unresolved one-sided interior scale",call.=FALSE)
     pivot <- pmax(root/positive,-root/negative)
     pivot.max <- pmax(pivot.max,pivot)
-    raw.max <- pmax(raw.max,abs(root))
+    if (envelope) raw.max <- pmax(raw.max,abs(root))
     cut <- quantile(pivot,c(1-alpha,1-alpha/size),type=1L,names=FALSE)
     lower.scale[i] <- positive
     upper.scale[i] <- negative
@@ -21,11 +22,18 @@
     bonf.cut[i] <- cut[2L]
   }
   joint.cut <- unname(quantile(pivot.max,1-alpha,type=1L))
-  raw <- unname(quantile(raw.max,1-alpha,type=1L))
-  point <- cbind(mu-lower.scale*point.cut+pmin(0,pilot-mu),
-                 mu+upper.scale*point.cut+pmax(0,pilot-mu))
-  joint <- cbind(pmin(point[,1L],mu-joint.cut*lower.scale,mu-raw,pilot-raw),
-                 pmax(point[,2L],mu+joint.cut*upper.scale,mu+raw,pilot+raw))
+  point <- cbind(mu-lower.scale*point.cut,mu+upper.scale*point.cut)
+  raw <- NULL
+  if (envelope) {
+    raw <- unname(quantile(raw.max,1-alpha,type=1L))
+    point[,1L] <- point[,1L]+pmin(0,pilot-mu)
+    point[,2L] <- point[,2L]+pmax(0,pilot-mu)
+    joint <- cbind(pmin(point[,1L],mu-joint.cut*lower.scale,mu-raw,pilot-raw),
+                   pmax(point[,2L],mu+joint.cut*upper.scale,mu+raw,pilot+raw))
+  } else {
+    joint <- cbind(pmin(point[,1L],mu-joint.cut*lower.scale),
+                   pmax(point[,2L],mu+joint.cut*upper.scale))
+  }
   bonf <- cbind(pmin(joint[,1L],mu-bonf.cut*lower.scale),
                 pmax(joint[,2L],mu+bonf.cut*upper.scale))
   as.interval <- function(z) {
@@ -82,4 +90,3 @@
   list(center=mu,original.center=original,se=se,intervals=result$intervals,
        resolution=resolution,settings=common)
 }
-
