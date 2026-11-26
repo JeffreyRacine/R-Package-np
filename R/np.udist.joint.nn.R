@@ -1,11 +1,11 @@
 # Fixed ranks, two marginal radii and a common resampled row index.
-.np_udist_joint_nn_prepare <- function(bws, x, calibration) {
+.np_udist_joint_nn_prepare <- function(bws, x, calibration, measure="CDF") {
   ann <- identical(bws$type, "adaptive_nn")
   if (!is.data.frame(x) || ncol(x) != 2L || nrow(x) < 3L ||
       !all(vapply(x, function(v) is.numeric(v) && all(is.finite(v)) && !anyDuplicated(v), logical(1))) ||
       !isTRUE(bws$ckerorder == 2L) || !bws$ckertype %in% c("gaussian","uniform","epanechnikov","beta") ||
       !bws$ckerbound %in% c("none","fixed","range"))
-    stop("joint nearest-neighbour CDF pairs require two untied continuous coordinates and a second-order kernel", call.=FALSE)
+    stop(sprintf("joint nearest-neighbour %s pairs require two untied continuous coordinates and a second-order kernel",measure), call.=FALSE)
   lo <- bws[["ckerlb",exact=TRUE]]
   hi <- bws[["ckerub",exact=TRUE]]
   known <- identical(bws$ckerbound,"fixed")
@@ -13,15 +13,15 @@
       (identical(bws$ckertype,"beta") && any(!is.finite(hi-lo))) ||
       any(vapply(1:2,function(j) any(x[[j]]<lo[j] | x[[j]]>hi[j]) ||
         (known && any(x[[j]]==lo[j] | x[[j]]==hi[j])),logical(1))))
-    stop("invalid fitted support for a joint nearest-neighbour CDF",call.=FALSE)
+    stop(sprintf("invalid fitted support for a joint nearest-neighbour %s",measure),call.=FALSE)
   n <- nrow(x)
   pkg <- getNamespaceName(environment(.np_physical_bandwidth))
   h <- .np_physical_bandwidth(bws)
-  if (length(h)!=2L) stop("joint NN CDF requires two fitted ranks",call.=FALSE)
+  if (length(h)!=2L) stop(sprintf("joint NN %s requires two fitted ranks",measure),call.=FALSE)
   rank <- vapply(h,function(b) {
     value <- .Call("C_np_plot_ann_rank_decode",as.double(b),as.integer(n),PACKAGE=pkg)
     if (value$extended || value$distance.scale!=1 || value$lookup<1L || value$lookup+ann>n)
-      stop("joint NN CDF requires an unscaled interior rank in both coordinates",call.=FALSE)
+      stop(sprintf("joint NN %s requires an unscaled interior rank in both coordinates",measure),call.=FALSE)
     as.integer(value$lookup+ann)
   },integer(1))
   list(joint.nn.cdf=TRUE,x=x,n=n,rank=rank,ann=ann,kernel=bws$ckertype,
@@ -32,6 +32,7 @@
 .np_udist_joint_nn_value <- function(plan, counts, scale=1, corrected=TRUE) {
   active <- which(counts>0L)
   weights <- counts[active]
+  density <- isTRUE(plan[["joint.density",exact=TRUE]])
   layers <- vector("list",2L)
   for (j in 1:2) {
     axis <- plan$axis[[j]]
@@ -41,15 +42,17 @@
     at <- if (axis$ann) x else axis$grid
     h <- .np_marginal_nn_radius(sample,at,axis$rank)*scale
     if (any(!is.finite(h)) || any(h<=0))
-      stop("zero or undefined literal joint nearest-neighbour CDF radius",call.=FALSE)
+      stop("zero or undefined literal joint nearest-neighbour ",if(density)"density" else "CDF"," radius",call.=FALSE)
     delta <- outer(axis$grid,x,"-")
-    main <- .np_udist_nn_kernel_rows(axis,x,delta,h,FALSE)
-    layers[[j]] <- list(main=main)
-    if (corrected) layers[[j]]$wide <- .np_udist_nn_kernel_rows(axis,x,delta,sqrt(2)*h,FALSE)
+    rows <- if (density) function(r) .np_udens_joint_nn_rows(axis,x,delta,r)
+            else function(r) .np_udist_nn_kernel_rows(axis,x,delta,r,FALSE)
+    layers[[j]] <- list(main=rows(h))
+    if (corrected) layers[[j]]$wide <- rows(sqrt(2)*h)
   }
   product <- function(which) {
     a <- layers[[1L]][[which]][plan$axis[[1L]]$map,,drop=FALSE]
     b <- layers[[2L]][[which]][plan$axis[[2L]]$map,,drop=FALSE]
+    if (density) return(drop((a*b) %*% weights)/sum(weights))
     # Each upper coordinate stores minus its survival. Expand the product
     # with the known unit term removed to retain very small upper-tail errors.
     drop((a*b+plan$upper[,1L]*b+plan$upper[,2L]*a) %*% weights)/sum(weights)
@@ -64,6 +67,8 @@
     list(x=x,grid=eval,map=match(g[[j]],eval),order=order(x),ann=state$ann,rank=state$rank[j],
          bounds=c(state$lower[j],state$upper[j]),bounded=TRUE,kernel=state$kernel,tail.pivot=pivot)
   })
+  if (isTRUE(state[["joint.nn.density",exact=TRUE]]))
+    return(list(joint.density=TRUE,grid=g,axis=axis))
   upper <- cbind(g[[1L]]>axis[[1L]]$tail.pivot,g[[2L]]>axis[[2L]]$tail.pivot)
   list(joint.orthant=TRUE,grid=g,axis=axis,upper=upper)
 }
@@ -77,7 +82,8 @@
     ct <- counts(start,end)
     for (j in 1:2) {
       if (length(hits[[j]]) && any(ct[hits[[j]],,drop=FALSE]>=state$rank[j]))
-        stop("a resampled row gives a zero literal joint nearest-neighbour CDF radius",call.=FALSE)
+        stop("a resampled row gives a zero literal joint nearest-neighbour ",
+             if (isTRUE(plan[["joint.density",exact=TRUE]])) "density" else "CDF"," radius",call.=FALSE)
     }
     ct
   }

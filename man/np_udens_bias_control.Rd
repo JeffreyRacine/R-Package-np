@@ -122,6 +122,20 @@ probabilities describe window-averaged density and give an approximate reference
 for point density. Simultaneous coverage refers to the finite grid.
 A resample with a zero density radius makes this construction unavailable.
 
+For two untied continuous coordinates the explicit nearest-pairs construction
+also supports second-order Gaussian, Epanechnikov, uniform and beta kernels
+with generalized or adaptive nearest-neighbour bandwidths.
+Use iid pairs and percentile, symmetric-SD or asymmetric-SD intervals.
+Each resample uses common row multiplicities in both coordinates and recomputes
+the fitted marginal radii. The correction combines joint density estimates at
+two scales. The working local probability per rectangular volume can differ
+from point density under curvature. At an observed marginal extreme the
+lower reference includes zero. For the two SD constructions the finite-grid
+reference also allows for multiplicity. Both fitted counts must exceed five
+for radial kernels and nine for beta. A repeated row can produce a zero
+radius, in which case the requested band is unavailable. Coverage for these
+bands is experimental.
+
 On one continuous coordinate, the experimental nearest-pairs percentiles
 for an unbounded generalized-neighbour Epanechnikov density use a local
 log-linear likelihood with an exponential tilt of the fitted second-order
