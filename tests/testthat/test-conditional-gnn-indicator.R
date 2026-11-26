@@ -27,8 +27,26 @@ test_that("known conditional CDF boundaries consume no pairs draws and preserve 
   expect_identical(.Random.seed,seed);expect_identical(a$B,0L)
   expect_equal(a$se,c(0,0,0))
   for(row in a$bands)expect_equal(unname(row),cbind(g$y,g$y))
-  expect_error(.np_conditional_ann_admit(b,"bootstrap","inid","default",FALSE,FALSE,FALSE,FALSE),"requires")
-  expect_error(.np_conditional_ann_admit(b,"asymptotic","inid","default",FALSE,FALSE,FALSE,TRUE),"requires")
-  expect_error(.np_conditional_ann_admit(b,"bootstrap","geom","default",FALSE,FALSE,FALSE,TRUE),"requires")
-  expect_error(.np_conditional_ann_admit(b,"bootstrap","inid","default",TRUE,FALSE,FALSE,TRUE),"requires")
+  expect_true(.np_conditional_ann_admit(b,"bootstrap","inid","default",FALSE,FALSE,FALSE))
+  expect_error(.np_conditional_ann_admit(b,"asymptotic","inid","default",FALSE,FALSE,FALSE),"requires")
+  expect_error(.np_conditional_ann_admit(b,"bootstrap","geom","default",FALSE,FALSE,FALSE),"requires")
+  expect_error(.np_conditional_ann_admit(b,"bootstrap","inid","default",TRUE,FALSE,FALSE),"requires")
+})
+
+test_that("the generalized density uses physical support faces and response ranks", {
+  y <- c(-1, -.5, 0, .5, 1)
+  expect_equal(unname(.np_conditional_gnn_pdf_rows("uniform",y,0,.5,1)),
+               matrix(c(0,0,1,0,0),1L))
+  expect_error(.np_conditional_gnn_pdf_rows("uniform",y,0,0,1),"positive")
+  t <- c(0,.37,1); r <- c(.15,.11,.09); v <- (y+1)/2
+  z <- .np_conditional_gnn_pdf_rows("beta",v,t,r,5)
+  ref <- t(vapply(seq_along(t),function(j)
+    dbeta(v,1+t[j]/r[j]^2,1+(1-t[j])/r[j]^2)/5,numeric(5L)))
+  expect_equal(unname(z),unname(ref),tolerance=1e-13)
+  n <- 87L; d <- data.frame(x=seq(-2,1,length.out=n),y=((seq_len(n)*37L) %% 89L)/89)
+  g <- d[c(3,24),]; b <- npcdensbw(y~x,data=d,regtype="lc",bwtype="generalized_nn",
+                                    bws=c(2L,15L),bandwidth.compute=FALSE)
+  set.seed(97); before <- .Random.seed
+  expect_error(.np_conditional_ann_inference(b,d$x,d$y,g,99,.05,FALSE),"rank above two")
+  expect_identical(.Random.seed,before)
 })
