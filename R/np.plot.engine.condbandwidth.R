@@ -217,15 +217,8 @@
       error.request$method, as.character(plot.errors.center)[1L],
       plot.errors.boot.calibration, as.character(plot.errors.boot.method)[1L],
       gradients, quantreg, proper, gradient.order)
-    conditional.label <- if (new.conditional) {
-      if (identical(bias.control[["pointwise", exact = TRUE]], "local-wilson")) "pairs-local-wilson"
-      else if (identical(bias.control$construction,"nearest-pairs") &&
-               identical(plot.errors.boot.calibration,"symmetric-sd")) "nearest-sd"
-      else if (bias.control$construction %in% c("bounded-response","block-reference")) bias.control$construction
-      else if (identical(bias.control$construction,"slope-score")) "slope-score"
-      else if (identical(bias.control$construction,"nearest-jackknife")) "nearest-jackknife"
-      else if (bias.control$construction %in% c("pairs-score", "nearest-pairs", "stratified-pairs")) "pairs-score" else "conditional-pilot"
-    }
+    conditional.label <- if (new.conditional)
+      .np_conditional_display_construction(bias.control, plot.errors.boot.calibration)
     if (new.conditional) {
       if (!error.request$type %in% c("pointwise","simultaneous","bonferroni","all"))
         stop('conditional inference requires an explicit pointwise, simultaneous, bonferroni or all band',call.=FALSE)

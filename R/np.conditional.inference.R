@@ -432,6 +432,19 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   cbind(original=g0+theta,analytic=g0-r0+theta-ar+theta*cr)
 }
 
+# Both conditional plot engines use the same construction to name a band.
+.np_conditional_display_construction <- function(control, calibration) {
+  if (identical(control[["pointwise", exact = TRUE]], "local-wilson"))
+    return("pairs-local-wilson")
+  construction <- control[["construction", exact = TRUE]]
+  if (identical(construction, "nearest-pairs") && identical(calibration, "symmetric-sd"))
+    return("nearest-sd")
+  if (construction %in% c("pairs-score", "stratified-pairs", "nearest-pairs",
+                          "nearest-jackknife", "slope-score", "bounded-response", "block-reference"))
+    return(construction)
+  "conditional-pilot"
+}
+
 .np_conditional_plot_interval <- function(bws, x, y, ex, ey, cdf, method,
                                           calibration, B, alpha, band, construction=NULL, pointwise=NULL, simultaneous=NULL, proper.control=NULL, law=NULL, blocklen=NULL, block.automatic=FALSE) {
   .np_plot_corrected_activity_run("Preparing conditional inference", {

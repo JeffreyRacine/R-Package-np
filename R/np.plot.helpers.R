@@ -753,6 +753,10 @@
       sprintf("%s %s beta-binomial; corrected center",level,band))
   }
 
+  if (isTRUE(construction %in% c("nearest-pairs", "stratified-pairs"))) {
+    label <- if (identical(construction, "nearest-pairs")) "nearest-neighbour" else "stratified"
+    candidates <- sprintf("%s %s %s pairs percentile band with a local reference", level, band, label)
+  }
   if (isTRUE(construction %in% c("nearest-jackknife","nearest-sd"))) {
     label <- if (identical(construction,"nearest-jackknife")) "Gaussian delete-one" else "pairs SD"
     candidates <- sprintf("%s %s %s band with a local envelope",level,band,label)
@@ -785,7 +789,7 @@
                         candidates, fixed = TRUE)
     } else if (isTRUE(construction %in% c("guide-region", "smoothed-beta-binomial",
                                           "conditional-pilot", "pairs-score", "pairs-local-wilson", "slope-score", "bounded-response",
-                                          "nearest-jackknife", "nearest-sd", "block-reference"))) {
+                                          "nearest-jackknife", "nearest-sd", "nearest-pairs", "stratified-pairs", "block-reference"))) {
       candidates <- sub(paste0(" ", band, " "), paste0(" ", display.scope, " "),
                         candidates, fixed = TRUE)
     }
@@ -831,6 +835,7 @@
       "guide-region" = "guide/residual", "smoothed-percentile" = "smoothed-percentile",
       "smoothed-q6" = "Q6 bootstrap", "smoothed-beta-binomial" = "beta-binomial bootstrap",
       "conditional-pilot" = "conditional-pilot",
+      "nearest-pairs" = "nearest-neighbour pairs", "stratified-pairs" = "stratified pairs",
       "nearest-jackknife" = "Gaussian delete-one", "nearest-sd" = "pairs SD",
       "bounded-response" = if (method == "bootstrap") "bounded pairs" else "bounded Gaussian",
       "block-reference" = "ordered pairs", "slope-score" = "Gaussian slope score", compact.method)
@@ -13124,6 +13129,10 @@ plotFactor <- function(f, y, ...){
     return(c(pointwise = "Pointwise (guide + residual envelope)",
       simultaneous = "Simultaneous (guide + residual envelope, finite family)",
       bonferroni = "Bonferroni (guide + residual envelope)"))
+  if (isTRUE(construction %in% c("nearest-pairs", "stratified-pairs")))
+    return(c(pointwise = "Pointwise (pairs percentiles and local reference)",
+             simultaneous = "Simultaneous (pairs maximum and local reference, finite grid)",
+             bonferroni = "Bonferroni (adjusted marginal and joint envelope)"))
   if (isTRUE(construction %in% c("nearest-jackknife","nearest-sd")))
     return(c(pointwise="Pointwise (symmetric local envelope)",
       simultaneous="Simultaneous (raw and standardized maxima, finite grid)",
