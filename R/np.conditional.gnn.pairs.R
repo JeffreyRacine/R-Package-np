@@ -61,6 +61,9 @@
   if (plan$cdf) {
     delta <- outer(plan$gy, donors$y, "-")
     y <- .np_udist_nn_kernel_rows(plan$response, donors$y, delta, h, FALSE)
+  } else if (!is.null(plan$response.bounds)) {
+    response <- list(grid=plan$gy,kernel=plan$kernel,bounds=plan$response.bounds,ann=FALSE)
+    y <- .np_udens_radial_nn_weights(response,donors$y,outer(plan$gy,donors$y,"-"),h)
   } else {
     y <- .np_conditional_gnn_pdf_rows(plan$kernel, donors$y, plan$gy, h, plan$physical.span)
   }

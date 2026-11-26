@@ -9,6 +9,10 @@
     identical(calibration, "default") && identical(bws$cykertype, "gaussian") &&
     !any(is.finite(bounds)) && bws$cxkerbound %in% c("fixed", "range") &&
     length(xb) == 2L && !anyNA(xb) && xb[1L] < xb[2L]
+  bounded.y <- !beta && !gaussian && identical(calibration,"default") &&
+    identical(bws$cxkertype,"gaussian") && !any(is.finite(xb)) &&
+    bws$cykerbound %in% c("fixed","range") && length(bounds)==2L &&
+    !anyNA(bounds) && bounds[1L]<bounds[2L] && any(is.finite(bounds))
   x.allowed <- if (identical(bws$cxkertype, "beta"))
     identical(bws$cxkerbound, "fixed") && length(xb)==2L &&
       all(is.finite(xb)) && is.finite(diff(xb)) && diff(xb)>0
@@ -27,7 +31,7 @@
       !bws$cykertype %in% c("gaussian", "epanechnikov", "uniform", "beta") ||
       (if (beta) (!identical(bws$cykerbound, "fixed") && !sample.range) || length(bounds)!=2L ||
         any(!is.finite(bounds)) || !is.finite(diff(bounds)) || diff(bounds)<=0
-       else any(is.finite(bounds))))
+       else any(is.finite(bounds)) && !bounded.y))
     stop("conditional nearest-pairs requires adaptive NN or generalized NN, Gaussian2, Epanechnikov2, uniform or fixed-support beta2 X, Gaussian2, Epanechnikov2, uniform or finite-support beta2 Y, local-constant levels and corrected iid percentiles", call. = FALSE)
   TRUE
 }
@@ -79,7 +83,12 @@
   divisor <- ry
   divisor[zero] <- 1
   u <- distance/divisor
-  if (identical(plan$kernel, "beta")) {
+  if (!is.null(plan$response.bounds)) {
+    response <- list(grid=plan$gy,kernel=plan$kernel,bounds=plan$response.bounds,ann=TRUE)
+    Y <- if (plan$cdf)
+      t(.np_udist_nn_bound_cdf(response,donors$y,t(distance),divisor,FALSE))
+    else t(.np_udens_radial_nn_weights(response,donors$y,t(distance),divisor))
+  } else if (identical(plan$kernel, "beta")) {
     t <- matrix(plan$gy, length(divisor), length(plan$gy), byrow = TRUE)
     concentration <- (1/divisor)^2
     if (any(!is.finite(concentration)))
@@ -300,6 +309,9 @@
     x <- xn; gx <- gn
   }
   sample.range <- identical(bws$cykertype,"beta") && identical(bws$cykerbound,"range")
+  bounded.y <- !identical(bws$cykertype,"beta") && any(is.finite(c(bws$cykerlb,bws$cykerub)))
+  if (bounded.y && any(c(y,gy)<bws$cykerlb | c(y,gy)>bws$cykerub))
+    stop("conditional response data and targets must lie on the fitted support",call.=FALSE)
   if (sample.range) original.response <- y
   span <- 1; edges <- rep(FALSE,nrow(grid))
   if (identical(bws$cykertype,"beta")) {
@@ -334,6 +346,15 @@
     plan$response <- list(grid = gy, bounds = if (identical(plan$kernel,"beta")) c(0,1),
                           kernel = plan$kernel, ann = FALSE)
     plan$tile.label <- "Conditional generalized-NN pairs"
+  }
+  if (bounded.y) {
+    plan$response.bounds <- c(bws$cykerlb,bws$cykerub)
+    if (gnn && cdf) {
+      plan$response$bounded <- TRUE
+      plan$response$bounds <- plan$response.bounds
+    }
+    return(.np_conditional_range_pairs(plan,grid,y,h,B,alpha,band,gnn,
+      empirical=identical(bws$cykerbound,"range")))
   }
   if (sample.range && (gaussian || paired.sd || !identical(plan$conditioning.kernel,"gaussian")))
     stop("unqualified empirical-range beta conditional inference",call.=FALSE)

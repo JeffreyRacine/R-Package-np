@@ -23,16 +23,22 @@
   list(mean=mu+upper[iy],weight=w,factor=W*sweep(R,2L,mu,"-"))
 }
 
-.np_conditional_bounded_reference <- function(x,y,gx,gy,ix,iy,alpha,size,joint) {
+.np_conditional_bounded_reference <- function(x,y,gx,gy,ix,iy,alpha,size,joint,include.ties=FALSE) {
   m <- length(ix); n <- length(x)
   k <- min(n,max(8L,ceiling(n^(2/3))))
   point <- panel <- matrix(0,m,2L)
   for(j in seq_along(gx)){
-    ids <- order(abs(x-gx[j]))[seq_len(k)]
+    dist <- abs(x-gx[j])
+    ids <- order(dist)[seq_len(k)]
+    if (include.ties) {
+      eligible <- which(dist <= max(dist[ids]))
+      ids <- eligible[order(dist[eligible], x[eligible])]
+    }
     rows <- which(ix==j); cols <- iy[rows]
     Y <- 1*outer(y[ids],gy[cols],"<=")
     half <- seq_len(min(k,max(6L,floor(k/sqrt(2)))))
-    ref <- .np_orthant_count_limits(colSums(Y),k,alpha/2)
+    if(include.ties) half <- which(dist[ids]<=max(dist[ids[half]]))
+    ref <- .np_orthant_count_limits(colSums(Y),length(ids),alpha/2)
     narrow <- .np_orthant_count_limits(colSums(Y[half,,drop=FALSE]),length(half),alpha/2)
     dx <- x[ids]-gx[j]; scale <- max(abs(dx))
     if(!is.finite(scale) || scale<=0)stop("bounded conditional CDF local reference has zero conditioning range",call.=FALSE)
