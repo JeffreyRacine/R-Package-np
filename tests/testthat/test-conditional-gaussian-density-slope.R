@@ -27,6 +27,9 @@ test_that("density slope and its influence differentiate a normalized Gaussian d
   expect_true(admit(b))
   expect_error(admit(b,FALSE),"first X derivative")
   b <- npcdensbw(y~x,data=data.frame(x,y),cykertype="epanechnikov",bws=rev(h),bandwidth.compute=FALSE)
+  expect_true(admit(b))
+  b <- npcdensbw(y~x,data=data.frame(x,y),cykertype="epanechnikov",cykerorder=4L,
+                 bws=rev(h),bandwidth.compute=FALSE)
   expect_error(admit(b),"first X derivative")
 })
 

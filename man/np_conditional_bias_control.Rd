@@ -180,6 +180,11 @@ The same option accepts first conditioning derivatives of a local-constant
 conditional density with fixed, unbounded Gaussian order-two kernels on both
 variables. Its local derivative reference uses the signed density contributions
 at the two response bandwidths, with an algebraic bound on each contribution.
+For Epanechnikov or uniform order-two response densities with Gaussian
+conditioning, a second local slope uses the probability in a nearest-response
+window divided by its width. Both references share the same draws. Joint
+limits also enclose maxima within the lower, middle and upper parts of the
+varying coordinate, with an adjustment for the number of represented regions.
 These experimental bands can cover a wide range of slopes, particularly in
 sparse regions. The uncertainty concerns the fitted smoothing choices and each
 displayed panel.
