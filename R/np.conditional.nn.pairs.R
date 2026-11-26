@@ -1,6 +1,6 @@
 # Adaptive-NN paired observations. Radii belong to donors and exclude one
 # occurrence of that donor in the original or repeated training frame.
-.np_conditional_ann_admit <- function(bws, method, law, calibration, gradients, quantreg, proper, gaussian = FALSE) {
+.np_conditional_ann_admit <- function(bws, method, law, calibration, gradients, quantreg, proper, gaussian = FALSE, cdf = FALSE) {
   spec <- npConditionalRegEngineSpec(bws, where = "conditional adaptive-NN pairs")
   beta <- identical(bws$cykertype, "beta")
   bounds <- c(bws$cykerlb, bws$cykerub)
@@ -9,6 +9,9 @@
     identical(bws$cxkerbound, "fixed") && length(xb)==2L &&
       all(is.finite(xb)) && is.finite(diff(xb)) && diff(xb)>0
   else bws$cxkertype %in% c("gaussian","epanechnikov","uniform") && !any(is.finite(xb))
+  sample.range <- beta && identical(bws$cykerbound,"range") && !gaussian &&
+    identical(calibration,"default") && identical(bws$cxkertype,"gaussian") &&
+    (cdf || identical(bws$type,"adaptive_nn"))
   paired.sd <- identical(calibration,"symmetric-sd") && identical(method,"bootstrap") &&
     identical(bws$type,"generalized_nn") && identical(bws$cxkertype,"gaussian")
   allowed.law <- if (gaussian) identical(method,"asymptotic") else
@@ -19,7 +22,7 @@
       bws$xndim != 1L || bws$yndim != 1L || bws$xncon != 1L || bws$yncon != 1L ||
       bws$cxkerorder != 2L || bws$cykerorder != 2L || !x.allowed ||
       !bws$cykertype %in% c("gaussian", "epanechnikov", "uniform", "beta") ||
-      (if (beta) !identical(bws$cykerbound, "fixed") || length(bounds)!=2L ||
+      (if (beta) (!identical(bws$cykerbound, "fixed") && !sample.range) || length(bounds)!=2L ||
         any(!is.finite(bounds)) || !is.finite(diff(bounds)) || diff(bounds)<=0
        else any(is.finite(bounds))))
     stop("conditional nearest-pairs requires adaptive NN or generalized NN, Gaussian2, Epanechnikov2, uniform or fixed-support beta2 X, Gaussian2, Epanechnikov2, uniform or finite-support beta2 Y, local-constant levels and corrected iid percentiles", call. = FALSE)
@@ -281,12 +284,14 @@
       stop("conditional beta conditioning support normalization is not representable", call. = FALSE)
     x <- xn; gx <- gn
   }
+  sample.range <- identical(bws$cykertype,"beta") && identical(bws$cykerbound,"range")
+  if (sample.range) original.response <- y
   span <- 1; edges <- rep(FALSE,nrow(grid))
   if (identical(bws$cykertype,"beta")) {
     lo <- bws$cykerlb; hi <- bws$cykerub; span <- hi-lo
     if (any(y<lo | y>hi) || any(gy<lo | gy>hi))
       stop("conditional beta nearest-pairs requires observations and targets in the declared support",call.=FALSE)
-    edges <- cdf & (grid$y==lo | grid$y==hi)
+    edges <- cdf & !sample.range & (grid$y==lo | grid$y==hi)
     yn <- (y-lo)/span; gn <- (gy-lo)/span
     if (anyDuplicated(yn) || anyDuplicated(gn) ||
         any(y>lo & y<hi & (yn<=0 | yn>=1)) || any(gy>lo & gy<hi & (gn<=0 | gn>=1)))
@@ -313,6 +318,11 @@
     plan$response <- list(grid = gy, bounds = if (identical(plan$kernel,"beta")) c(0,1),
                           kernel = plan$kernel, ann = FALSE)
     plan$tile.label <- "Conditional generalized-NN pairs"
+  }
+  if (sample.range) {
+    if (gaussian || paired.sd || (!cdf && gnn) || !identical(plan$conditioning.kernel,"gaussian"))
+      stop("unqualified empirical-range beta conditional inference",call.=FALSE)
+    return(.np_conditional_range_pairs(plan,grid,original.response,h,B,alpha,band,gnn))
   }
   if (local.reference) {
     # Untied scalar X allows at most one additional donor at the distance boundary.

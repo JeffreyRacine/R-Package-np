@@ -50,7 +50,7 @@
   list(point=point,joint=panel)
 }
 
-.np_conditional_density_spacing <- function(x,y,gx,gy,ix,iy,bounds,alpha,size,joint) {
+.np_conditional_density_spacing <- function(x,y,gx,gy,ix,iy,bounds,alpha,size,joint,estimated.hull=FALSE) {
   n <- length(y)
   k <- min(n,max(8L,ceiling(n^(2/3))))
   rank <- max(3L,ceiling(sqrt(k)))
@@ -71,6 +71,12 @@
     exterior <- target<=min(local) | target>=max(local)
     point[rows[exterior],1L] <- 0
     if (joint) panel[rows,] <- outer(1/volume,panel.p)
+    if (estimated.hull) {
+      if (any(radius<=0) || any(!is.finite(radius)))
+        stop("unresolved empirical response spacing radius",call.=FALSE)
+      point[rows,1L] <- ifelse(exterior,0,point.p[1L]/(2*radius))
+      if(joint) panel[rows,1L] <- ifelse(exterior,0,panel.p[1L]/(2*radius))
+    }
   }
   list(point=point,joint=panel)
 }

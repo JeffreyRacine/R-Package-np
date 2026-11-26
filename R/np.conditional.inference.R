@@ -117,7 +117,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control$construction, "stratified-pairs"))
     return(.np_conditional_strata_admit(bws,method,law,calibration,gradients,quantreg,proper))
   if (identical(control$construction, "nearest-pairs"))
-    return(.np_conditional_ann_admit(bws, method, law, calibration, gradients, quantreg, proper))
+    return(.np_conditional_ann_admit(bws, method, law, calibration, gradients, quantreg, proper, cdf=cdf))
   if (identical(cdf, FALSE) && identical(control$construction, "pairs-score"))
     return(.np_conditional_pdf_pairs_admit(bws, method, law, calibration, gradients,
                                            quantreg, proper, pointwise, simultaneous))
