@@ -59,13 +59,13 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control$construction,"block-reference")) {
     spec <- npConditionalRegEngineSpec(bws,where="conditional ordered-pairs intervals")
     if (isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) || method!="bootstrap" ||
-        !law %in% c("fixed","geom") || !identical(calibration,"default") ||
+        !law %in% c("fixed","geom") || !calibration %in% c("default","symmetric-sd","asymmetric-sd") ||
         !identical(bws$type,"fixed") || !identical(spec$reg.engine,"lc") ||
         bws$xndim!=1L || bws$xncon!=1L || bws$yndim!=1L || bws$yncon!=1L ||
         bws$cxkertype!="gaussian" || !bws$cykertype %in% c("gaussian","epanechnikov","uniform") ||
         bws$cxkerorder!=2L || bws$cykerorder!=2L ||
         any(is.finite(c(bws$cxkerlb,bws$cxkerub,bws$cykerlb,bws$cykerub))))
-      stop("block-reference requires fixed or geometric pairs percentiles for unbounded fixed-bandwidth LC conditional density or CDF levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y",call.=FALSE)
+      stop("block-reference requires fixed or geometric pairs percentiles or paired SD intervals for unbounded fixed-bandwidth LC conditional density or CDF levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y",call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction,"bounded-response")) {
@@ -439,6 +439,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control[["pointwise", exact = TRUE]], "local-wilson"))
     return("pairs-local-wilson")
   construction <- control[["construction", exact = TRUE]]
+  if (identical(construction, "block-reference") && calibration %in% c("symmetric-sd","asymmetric-sd"))
+    return(paste0("block-",calibration))
   if (identical(construction, "nearest-pairs") && identical(calibration, "symmetric-sd"))
     return("nearest-sd")
   if (construction %in% c("pairs-score", "stratified-pairs", "nearest-pairs",
@@ -465,7 +467,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       selection$source <- "b.star(xdat, round=TRUE)[1,1]"
       selection$owner <- "shared plot normalization"
     }
-    a <- .np_conditional_time_reference(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band,selection,cdf)
+    a <- .np_conditional_time_reference(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band,selection,cdf,calibration)
   } else if (identical(construction,"bounded-response")) {
     a <- .np_conditional_bounded_response(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band,method,cdf)
   } else if (identical(construction,"slope-score")) {

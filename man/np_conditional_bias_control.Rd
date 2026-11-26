@@ -122,7 +122,7 @@ conditioning and response values. The selected counts stay fixed.
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}
 \details{
 For time-ordered observations, \code{construction="block-reference"} offers
-fixed-block and geometric-block pairs percentiles for scalar unbounded,
+fixed-block and geometric-block pairs percentile, symmetric-SD and asymmetric-SD intervals for scalar unbounded,
 fixed-bandwidth local-constant conditional CDFs and densities with Gaussian2 X and Gaussian2,
 Epanechnikov2 or uniform Y. Each draw recomputes both conditional ratios with
 the same time-block multiplicities. Contiguous groups and overlapping windows
@@ -132,7 +132,12 @@ average density in a response spacing around the target. This extra approximatio
 can give wide bounds and does not supply a finite-sample guarantee for point
 density. These are weak-dependence approximations, and
 the selected bandwidths and block length are held fixed within the original
-series. Structural changes and long memory have not been qualified.
+series. The SD variants invert the ordered-pairs error divided by its bootstrap
+scale. The asymmetric variant uses separate positive and negative root-mean-square
+scales. Joint bounds use the maximum across the requested panel for each draw.
+The symmetric interval contains the local and time-based references at equal
+distances from the corrected center, which can produce wide bounds outside
+probability support. Structural changes and long memory have not been qualified.
 
 For a continuous bounded response, \code{construction="bounded-response"}
 uses a fixed-bandwidth local-constant conditional density or CDF with one Gaussian2 X

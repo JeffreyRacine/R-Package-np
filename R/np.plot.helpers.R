@@ -761,6 +761,9 @@
     label <- if (identical(construction,"nearest-jackknife")) "Gaussian delete-one" else "pairs SD"
     candidates <- sprintf("%s %s %s band with a local envelope",level,band,label)
   }
+  if (isTRUE(construction %in% c("block-symmetric-sd", "block-asymmetric-sd")))
+    candidates <- sprintf("%s %s ordered-pairs %s band with a time-block reference",
+                          level, band, sub("^block-", "", construction))
   if (identical(construction,"block-reference"))
     candidates <- sprintf("%s %s ordered-pairs band with a time-block reference",level,band)
   if (identical(construction,"bounded-response"))
@@ -789,7 +792,8 @@
                         candidates, fixed = TRUE)
     } else if (isTRUE(construction %in% c("guide-region", "smoothed-beta-binomial",
                                           "conditional-pilot", "pairs-score", "pairs-local-wilson", "slope-score", "bounded-response",
-                                          "nearest-jackknife", "nearest-sd", "nearest-pairs", "stratified-pairs", "block-reference"))) {
+                                          "nearest-jackknife", "nearest-sd", "nearest-pairs", "stratified-pairs", "block-reference",
+                                          "block-symmetric-sd", "block-asymmetric-sd"))) {
       candidates <- sub(paste0(" ", band, " "), paste0(" ", display.scope, " "),
                         candidates, fixed = TRUE)
     }
@@ -838,6 +842,7 @@
       "nearest-pairs" = "nearest-neighbour pairs", "stratified-pairs" = "stratified pairs",
       "nearest-jackknife" = "Gaussian delete-one", "nearest-sd" = "pairs SD",
       "bounded-response" = if (method == "bootstrap") "bounded pairs" else "bounded Gaussian",
+      "block-symmetric-sd" = "ordered symmetric SD", "block-asymmetric-sd" = "ordered asymmetric SD",
       "block-reference" = "ordered pairs", "slope-score" = if(method=="bootstrap") "pairs slope score" else "Gaussian slope score", compact.method)
     family <- if (band %in% c("simultaneous", "bonferroni", "all") && isTRUE(per.quantile))
       "; within each quantile curve" else
@@ -13137,6 +13142,10 @@ plotFactor <- function(f, y, ...){
     return(c(pointwise="Pointwise (symmetric local envelope)",
       simultaneous="Simultaneous (raw and standardized maxima, finite grid)",
       bonferroni="Bonferroni (adjusted marginal and joint envelope)"))
+  if (isTRUE(construction %in% c("block-symmetric-sd", "block-asymmetric-sd")))
+    return(c(pointwise="Pointwise (standardized ordered pairs and local reference)",
+      simultaneous="Simultaneous (standardized pairs and time-block maxima, finite panel)",
+      bonferroni="Bonferroni (adjusted standardized errors and joint envelope)"))
   if (identical(construction,"block-reference"))
     return(c(pointwise="Pointwise (ordered pairs and local reference)",
       simultaneous="Simultaneous (pairs and time-block maxima, finite panel)",
