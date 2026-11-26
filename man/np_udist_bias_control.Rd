@@ -443,6 +443,12 @@ radii multiplied by \eqn{2^{1/8}}. The intervals contain the corresponding
 empirical CDF binomial or simultaneous DKW reference for independent data.
 Finite-grid bootstrap roots describe the corrected smoother; a signed
 higher-order center can exceed the probability range.
+On the same scalar whole-line kernels and nearest-neighbour bandwidths,
+\code{construction="block-reference"} supports fixed-length and geometric
+block resampling with percentile, symmetric-SD and asymmetric-SD bands.
+Each resample recomputes the radii at the fitted neighbour count. Consecutive
+time groups and overlapping windows provide the dependence reference under
+weak dependence. The simultaneous family is the requested finite grid.
 }
 \section{Experimental status of bias-corrected inference}{
 \strong{All bias-corrected confidence intervals and bands are experimental

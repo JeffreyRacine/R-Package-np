@@ -35,3 +35,31 @@ test_that("all known NN endpoints consume zero draws under both block laws", {
     }
   }
 })
+
+test_that("ordered higher-order CDFs use the signed center on both NN owners", {
+  d <- data.frame(x=seq(-1.3,1.6,length.out=96)^3)
+  g <- data.frame(x=c(-.21,.09,.408,.75))
+  for (type in c("generalized_nn","adaptive_nn")) {
+    b <- npudistbw(dat=d,bwtype=type,bws=18L,ckertype="epanechnikov",ckerorder=4L,bandwidth.compute=FALSE)
+    six <- npudistbw(dat=d,bwtype=type,bws=18L,ckertype="epanechnikov",ckerorder=6L,bandwidth.compute=FALSE)
+    for (law in c("fixed","geom")) {
+      st <- .np_udist_plot_prepare(np_udist_bias_control("block-reference"),b,d,"bias-corrected",
+            "bootstrap",law,"all",blocklen=4L,calibration="symmetric-sd")
+      z <- .np_with_seed(922L,.np_udist_block_reference(st,g,.05,99L,c("pointwise","simultaneous","bonferroni")))
+      expect_equal(z$center,as.numeric(fitted(npudist(bws=six,tdat=d,edat=g))),tolerance=2e-8)
+      expect_equal(z$original.center,as.numeric(fitted(npudist(bws=b,tdat=d,edat=g))),tolerance=2e-8)
+      expect_identical(z$settings$law,law)
+      expect_identical(z$settings$center.construction,"next even-order CDF at fitted radii")
+      expect_equal(rowMeans(z$intervals$simultaneous[,,1L]),z$center)
+      plotted <- suppressWarnings(plot(b,xdat=d,errors="bootstrap",center="bias-corrected",
+          bootstrap=law,interval="symmetric-sd",band="simultaneous",B=99L,random.seed=922L,
+          neval=7L,output="data",bias.control=np_udist_bias_control("block-reference"),
+          boot.control=np_boot_control(blocklen=4L)))
+      panel <- as.data.frame(plotted,target=1,panel=1,band="simultaneous")
+      wanted <- .np_with_seed(922L,.np_udist_block_reference(st,data.frame(x=panel$eval_1),
+          .05,99L,"simultaneous"))
+      expect_equal(panel$lower,unname(wanted$intervals$simultaneous[,1L,1L]))
+      expect_equal(panel$upper,unname(wanted$intervals$simultaneous[,2L,1L]))
+    }
+  }
+})
