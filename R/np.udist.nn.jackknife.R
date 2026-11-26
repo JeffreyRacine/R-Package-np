@@ -1,21 +1,25 @@
 # Delete exactly one original observation while keeping the selected neighbour
 # count. Only the two consecutive order statistics can occur after deletion.
 .np_udist_nn_jackknife <- function(plan) {
+  .np_marginal_nn_jackknife(plan,.np_udist_nn_kernel_rows,"CDF")
+}
+
+.np_marginal_nn_jackknife <- function(plan,kernel.rows,quantity) {
   x <- plan$sorted
   n <- length(x); g <- plan$grid; m <- length(g)
   rank <- plan$rank + as.integer(plan$ann)
   if (rank >= n)
-    stop("the selected CDF neighbour count cannot be retained after deleting one observation",call.=FALSE)
+    stop("the selected ",quantity," neighbour count cannot be retained after deleting one observation",call.=FALSE)
   at <- if (plan$ann) x else g
   start <- .np_marginal_nn_radius(x,at,rank,start.only=TRUE)
   end <- start+rank-1L
   radius <- pmax(abs(at-x[start]),abs(at-x[end]))
   next.radius <- .np_marginal_nn_radius(x,at,rank+1L)
   if (any(!is.finite(next.radius)) || any(radius<=0))
-    stop("unresolved original or deleted-sample CDF radius",call.=FALSE)
+    stop("unresolved original or deleted-sample ",quantity," radius",call.=FALSE)
   delta <- outer(g,x,"-")
-  a <- .np_udist_nn_kernel_rows(plan,x,delta,radius,TRUE)
-  change <- .np_udist_nn_kernel_rows(plan,x,delta,next.radius,TRUE)-a
+  a <- kernel.rows(plan,x,delta,radius,TRUE)
+  change <- kernel.rows(plan,x,delta,next.radius,TRUE)-a
   total <- rowSums(a)-a
   if (plan$ann) {
     # A donor's change belongs to every deletion in its contiguous window
@@ -41,7 +45,7 @@
   # Column order corresponds to the original observations, including on MPI.
   leave <- total[,order(plan$order),drop=FALSE]/(n-1)
   factor <- -sqrt((n-1)/n)*(leave-rowMeans(leave))
-  if (any(!is.finite(factor))) stop("unrepresentable nearest-neighbour CDF jackknife",call.=FALSE)
+  if (any(!is.finite(factor))) stop("unrepresentable nearest-neighbour ",quantity," jackknife",call.=FALSE)
   factor
 }
 

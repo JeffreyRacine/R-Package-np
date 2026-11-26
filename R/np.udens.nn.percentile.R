@@ -86,10 +86,13 @@
     stop("invalid nearest-pairs density scope or confidence level", call. = FALSE)
   B <- .np_plot_gaussian_integer(B, "nearest-pairs density draws")
   if (B < 2L) stop("nearest-pairs density requires at least two draws", call. = FALSE)
-  workspace <- .np_marginal_nn_workspace(state$n, nrow(grid), B)
+  requested <- if (identical(state$plot.law,"gaussian") && identical(band,"pointwise")) 1L else B
+  workspace <- .np_marginal_nn_workspace(state$n, nrow(grid), requested)
   plan <- list(sorted = state$x[[1L]][state$order], order = state$order, grid = grid[[1L]],
                rank = state$rank, kernel = state$kernel, density = TRUE,
                ann=state$ann, bounds=state$bounds, two.scale=state$two.scale)
+  if (identical(state$plot.law,"gaussian"))
+    return(.np_udens_nn_plot_result(.np_udens_nn_bounded_gaussian(plan,alpha,B,bands),band))
   if (isTRUE(state[["bounded.radial",exact=TRUE]]))
     return(.np_udens_nn_plot_result(.np_udens_bounded_nn_inference(
       plan,state$empirical.bounds,alpha,B,bands,workspace,state$plot.calibration),band))
