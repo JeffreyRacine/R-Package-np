@@ -5,10 +5,14 @@
   beta <- identical(bws$cykertype, "beta")
   bounds <- c(bws$cykerlb, bws$cykerub)
   xb <- c(bws$cxkerlb, bws$cxkerub)
+  bounded.gnn <- identical(bws$type, "generalized_nn") && !gaussian &&
+    identical(calibration, "default") && identical(bws$cykertype, "gaussian") &&
+    !any(is.finite(bounds)) && bws$cxkerbound %in% c("fixed", "range") &&
+    length(xb) == 2L && !anyNA(xb) && xb[1L] < xb[2L]
   x.allowed <- if (identical(bws$cxkertype, "beta"))
     identical(bws$cxkerbound, "fixed") && length(xb)==2L &&
       all(is.finite(xb)) && is.finite(diff(xb)) && diff(xb)>0
-  else bws$cxkertype %in% c("gaussian","epanechnikov","uniform") && !any(is.finite(xb))
+  else bws$cxkertype %in% c("gaussian","epanechnikov","uniform") && (!any(is.finite(xb)) || bounded.gnn)
   sample.range <- beta && identical(bws$cykerbound,"range") && !gaussian &&
     identical(calibration,"default") && identical(bws$cxkertype,"gaussian")
   paired.sd <- identical(calibration,"symmetric-sd") && identical(method,"bootstrap") &&
@@ -273,6 +277,12 @@
     stop("conditional adaptive deletion exceeds the remaining neighbour count",call.=FALSE)
   gx <- unique(grid$x); gy <- unique(grid$y)
   axes <- cbind(match(grid$x,gx),match(grid$y,gy))
+  # Generalized radial X normalization is common to all donors at a target.
+  # The factor cancels in each local-constant ratio, including each resample.
+  bounded.x <- !identical(bws$cxkertype, "beta") &&
+    any(is.finite(c(bws$cxkerlb, bws$cxkerub)))
+  if (bounded.x && any(c(x, gx) < bws$cxkerlb | c(x, gx) > bws$cxkerub))
+    stop("conditional nearest-pairs conditioning data and targets must lie in the fitted support", call. = FALSE)
   if (identical(bws$cxkertype, "beta")) {
     lo <- bws$cxkerlb; hi <- bws$cxkerub
     if (any(x < lo | x > hi) || any(gx < lo | gx > hi))
@@ -395,6 +405,8 @@
        resolution.limited = count>0 && B*alpha/(2*max(1L,count))<1, estimated.numerical.bytes = space$bytes)
   if (sample.range)
     result$conditioning <- "fitted empirical response support and ranks held fixed; radii recomputed on paired observations"
+  if (bounded.x)
+    result$conditioning <- "fitted conditioning support and ranks held fixed; query-specific normalization cancels in each local-constant ratio"
   if (length(flat)) result$constant.empirical.rows <- flat
   result
 }
