@@ -9,18 +9,29 @@ test_that("paired conditional SD replays one count stream across target tiles", 
     physical.span=1,edge.index=integer(),
     response=list(grid=gy,kernel="gaussian",ann=FALSE,bounds=NULL))
   plan$indicator <- .np_conditional_indicator_prepare(plan)
-  d <- .np_conditional_gnn_donors(plan,rep(1L,length(x)))
-  mu <- 2*.np_conditional_gnn_layer(plan,d,1)-.np_conditional_gnn_layer(plan,d,sqrt(2))
-  compute <- function(width) .np_with_seed(119L, {
-    result <- .np_conditional_pairs_sd_draws(plan,mu,79L,.05,nrow(idx),tile.limit=width)
-    list(statistics=result[c("crit","marginal","adjusted","se","used")],end=.Random.seed,
-         bytes=result$bytes)
-  })
-  tiled <- compute(2L)
-  entire <- compute(nrow(idx))
-  expect_equal(tiled$statistics,entire$statistics,tolerance=2e-13)
-  expect_identical(tiled$end,entire$end)
-  expect_lt(tiled$bytes,entire$bytes)
-  expect_equal(tiled$statistics$used,79L)
+  for (family in c("generalized-pairs","nearest-pairs")) {
+    gnn <- family=="generalized-pairs"
+    donor <- if(gnn) .np_conditional_gnn_donors else .np_conditional_ann_donors
+    layer <- if(gnn) .np_conditional_gnn_layer else .np_conditional_ann_layer
+    d <- donor(plan,rep(1L,length(x)))
+    mu <- 2*layer(plan,d,1)-layer(plan,d,sqrt(2))
+    compute <- function(width) .np_with_seed(119L, {
+      result <- .np_conditional_pairs_sd_draws(plan,mu,79L,.05,nrow(idx),tile.limit=width,family=family)
+      list(statistics=result[c("crit","marginal","adjusted","se","used")],end=.Random.seed,
+           bytes=result$bytes)
+    })
+    tiled <- compute(2L)
+    entire <- compute(nrow(idx))
+    counts <- .np_with_seed(119L,rmultinom(79L,length(x),rep(1/length(x),length(x))))
+    draws <- apply(counts,2L,function(count) {
+      sample <- donor(plan,count)
+      2*layer(plan,sample,1)-layer(plan,sample,sqrt(2))
+    })
+    expect_equal(tiled$statistics,entire$statistics,tolerance=2e-13)
+    expect_identical(tiled$end,entire$end)
+    expect_lt(tiled$bytes,entire$bytes)
+    expect_equal(tiled$statistics$used,79L)
+    expect_equal(tiled$statistics$se,apply(draws,1L,sd),tolerance=2e-13)
+  }
 })
 

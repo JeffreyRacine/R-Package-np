@@ -11,7 +11,7 @@
     pmax(mu-low,high-mu)
   }
   pt <- pmax(marginal+gap,distance(z*local.sd),mu-score[,1L],score[,2L]-mu)
-  if (!isTRUE(plan$adaptive.delete) && !plan$cdf && plan$kernel %in% c("gaussian","epanechnikov")) {
+  if (isTRUE(plan$gnn) && !plan$cdf && plan$kernel %in% c("gaussian","epanechnikov")) {
     # The local response mass divided by its physical window length
     # estimates an average density. Its discrepancy is a working safeguard
     # for smooth radial responses, not an exact point-density interval.
@@ -40,7 +40,7 @@
 
 # Reuse identical multinomial counts over the entire requested grid. Only
 # one tile's draws are retained. Workers recompute both selected radii.
-.np_conditional_pairs_sd_draws <- function(plan, mu, B, alpha, family.size, tile.limit=Inf) {
+.np_conditional_pairs_sd_draws <- function(plan, mu, B, alpha, family.size, tile.limit=Inf, family="generalized-pairs") {
   n <- length(plan$x); m <- length(mu)
   wave <- as.integer(min(B,256L,max(1,floor(8*1024^2/(4*n)))))
   fixed <- 8*(16*as.double(n)*(length(plan$gx)+length(plan$gy))+8*n*wave+
@@ -61,14 +61,14 @@
       at <- active[seq.int(i,min(length(active),i+tile-1L))]
       p <- plan
       p$index <- plan$index[at,,drop=FALSE]; p$edge.index <- integer();p$edge.value <- numeric()
-      p$tile.label <- "Conditional generalized-NN pairs SD"
+      p$tile.label <- if (identical(family, "generalized-pairs")) "Conditional generalized-NN pairs SD" else "Conditional adaptive-NN pairs SD"
       # The additional return row is the maximum of the complete working
       # HC3 process. Its per-original multipliers are the same counts.
       stream <- .np_bias_stream(start,{
         Z <- matrix(0,length(at),B); local <- numeric(B)
         for (first in seq.int(1L,B,by=wave)) {
           ix <- seq.int(first,min(B,first+wave-1L))
-          V <- .np_conditional_pairs_wave(p,n,length(ix),"generalized-pairs",length(at)+1L)
+          V <- .np_conditional_pairs_wave(p,n,length(ix),family,length(at)+1L)
           local[ix] <- V[length(at)+1L,]
           Z[,ix] <- V[seq_along(at),,drop=FALSE]
         }
