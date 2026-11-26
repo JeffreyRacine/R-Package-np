@@ -20,6 +20,8 @@ test_that("ordered nearest beta response distinguishes conditioning support and 
     b <- make("beta","fixed")
     expect_true(admit(b,FALSE))
     expect_true(admit(b,TRUE))
-    expect_error(admit(make("beta","range"),FALSE),"block-reference")
+    estimated <- make("beta","range")
+    expect_true(admit(estimated,FALSE))
+    expect_true(admit(estimated,TRUE))
   }
 })
