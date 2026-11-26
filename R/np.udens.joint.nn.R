@@ -1,0 +1,141 @@
+# Level and derivative-free point densities on a two-coordinate product grid.
+.np_udens_joint_nn_prepare <- function(bws,x,center,method,law,calibration,band) {
+  if (!inherits(bws,"bandwidth") || !bws$type %in% c("adaptive_nn","generalized_nn") ||
+      !identical(center,"bias-corrected") || !identical(method,"bootstrap") ||
+      !identical(law,"inid") || !isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd")) ||
+      !band %in% c("pointwise","simultaneous","bonferroni","all"))
+    stop("joint nearest-pairs density requires iid corrected percentile or paired SD bands with fitted nearest-neighbour bandwidths",call.=FALSE)
+  state <- .np_udist_joint_nn_prepare(bws,x,calibration,measure="density")
+  # Allow a sample-selected query and correlated marginal radii. The product
+  # needs fourth marginal inverse-radius moments, eighth at a beta support face.
+  minimum <- if (identical(state$kernel,"beta")) 9L else 5L
+  if (any(state$rank-as.integer(state$ann)<=minimum))
+    stop("joint nearest-pairs density requires each fitted neighbour count above ",minimum,call.=FALSE)
+  state$joint.nn.cdf <- NULL
+  state$joint.nn.density <- TRUE
+  state$nn.density <- TRUE
+  state$plot.control.version <- 3L
+  state$numeric.col <- c(TRUE,TRUE)
+  state$groups <- list(seq_len(state$n))
+  scale <- vapply(x,IQR,0)
+  if (any(!is.finite(scale) | scale<=0))
+    stop("undefined coordinate scale for the local joint density reference",call.=FALSE)
+  state$scales <- list(scale)
+  state$half.line <- xor(is.finite(state$lower),is.finite(state$upper))
+  state$empirical.bounds <- identical(bws$ckerbound,"range")
+  state
+}
+
+.np_udens_joint_nn_rows <- function(axis,x,delta,h) {
+  if (!identical(axis$kernel, "beta"))
+    return(.np_udens_radial_nn_weights(axis, x, delta, h))
+
+  # Evaluate all donor densities in physical units. A balloon radius belongs
+  # to a target (matrix row); an adaptive radius belongs to a donor (column).
+  span <- diff(axis$bounds)
+  precision <- (span/h)^2
+  if (any(!is.finite(precision) | precision <= 0))
+    stop("beta density concentration is not representable", call. = FALSE)
+  left <- (axis$grid - axis$bounds[1L])/span
+  right <- (axis$bounds[2L] - axis$grid)/span
+  donor <- (x - axis$bounds[1L])/span
+  if (axis$ann) {
+    a <- outer(left, precision)
+    b <- outer(right, precision)
+  } else {
+    a <- left*precision
+    b <- right*precision
+  }
+  matrix(dbeta(rep(donor, each = length(left)), 1+a, 1+b),
+         nrow = length(left), ncol = length(donor))/span
+}
+
+.np_udens_joint_nn_inference <- function(state,grid,alpha,B,bands) {
+  B <- .np_plot_gaussian_integer(B,"joint NN density draws")
+  if (B<2L || length(alpha)!=1L || !is.finite(alpha) || alpha<=0 || alpha>=.5)
+    stop("invalid joint density confidence level or bootstrap count",call.=FALSE)
+  n <- state$n; m <- nrow(grid); size <- nrow(unique(grid))
+  tile <- min(25L,m)
+  if (tile<1L) stop("joint density requires a nonempty evaluation grid",call.=FALSE)
+  work <- .np_marginal_nn_workspace(n,tile,B)
+  if (work$budget+8*(40*as.double(m)+12*as.double(B))>256*1024^2)
+    stop("joint nearest-neighbour density exceeds its per-process workspace",call.=FALSE)
+  percentile <- identical(state$plot.calibration,"pairs-percentile")
+  directional <- identical(state$plot.calibration,"asymmetric-sd")
+  joint <- any(bands!="pointwise")
+  point.ref <- .np_udens_profile_window(state,grid,alpha)
+  global.ref <- if (!percentile && joint) .np_udens_profile_window(state,grid,alpha/size) else point.ref
+  exterior <- Reduce(`|`,Map(function(g,x) g<=min(x) | g>=max(x),grid,state$x))
+  point.ref[exterior,1L] <- global.ref[exterior,1L] <- 0
+  original <- mu <- pilot <- se <- numeric(m)
+  cuts <- matrix(0,m,if (percentile) 4L else 2L)
+  scales <- if (!percentile) matrix(0,m,2L)
+  maxima <- numeric(B)
+  q <- function(v,p) quantile(v,p,type=1L,names=FALSE)
+  probs <- c(alpha/(2*size),alpha/2,1-alpha/2,1-alpha/(2*size))
+  start <- get(".Random.seed",envir=.GlobalEnv,inherits=FALSE)
+  .np_bias_replay_check("inid",1L,m>tile,retained=FALSE,seed=start)
+  end <- NULL
+  ones <- rep.int(1L,n); probability <- rep.int(1/n,n)
+  counts <- function(first,last) rmultinom(last-first+1L,n,probability)
+  for (i in seq.int(1L,m,by=tile)) {
+    at <- seq.int(i,min(m,i+tile-1L))
+    plan <- .np_udist_joint_nn_plan(state,grid[at,,drop=FALSE])
+    original[at] <- .np_udist_joint_nn_value(plan,ones,corrected=FALSE)
+    mu[at] <- .np_udist_joint_nn_value(plan,ones)
+    pilot[at] <- .np_udist_joint_nn_value(plan,ones,scale=1/sqrt(2))
+    draw <- .np_udist_joint_nn_check_draw(state,plan,counts)
+    stream <- .np_bias_stream(start,.np_marginal_nn_pairs_draws(plan,B,work,block.draw=draw,n=n)-mu[at])
+    if (!is.null(end) && !identical(end,stream$end)) stop("joint density tile count streams diverged",call.=FALSE)
+    end <- stream$end; root <- stream$value
+    if (any(!is.finite(c(original[at],mu[at],pilot[at],root))))
+      stop("nonfinite bivariate nearest-neighbour density process",call.=FALSE)
+    if (percentile) {
+      se[at] <- apply(root,1L,sd)
+      cuts[at,] <- t(vapply(seq_along(at),function(j) q(root[j,],probs),numeric(4L)))
+      if (joint) maxima <- pmax(maxima,apply(abs(root),2L,max))
+    } else {
+      stat <- .np_plot_ordered_pairs_sd(root,alpha,size,directional,joint,"joint NN density")
+      se[at] <- stat$se
+      cuts[at,] <- stat$cuts
+      scales[at,] <- stat$scales
+      if (joint) maxima <- pmax(maxima,stat$maximum)
+    }
+  }
+  assign(".Random.seed",end,envir=.GlobalEnv)
+  critical <- if (joint) q(maxima,1-alpha) else NA_real_
+  if (percentile) {
+    point <- cbind(pmin(mu,pmin(mu,pilot)+cuts[,2L]),pmax(mu,pmax(mu,pilot)+cuts[,3L]))
+    if (joint) {
+      sim <- cbind(pmin(point[,1L],pmin(mu,pilot)-critical),pmax(point[,2L],pmax(mu,pilot)+critical))
+      bon <- cbind(pmin(sim[,1L],mu+cuts[,1L]),pmax(sim[,2L],mu+cuts[,4L]))
+    }
+  } else {
+    gap <- abs(mu-pilot)
+    bound <- function(cut) cbind(mu-gap-cut*scales[,1L],mu+gap+cut*scales[,2L])
+    point <- bound(cuts[,1L])
+    if (joint) {
+      sim <- bound(critical)
+      sim <- cbind(pmin(point[,1L],sim[,1L]),pmax(point[,2L],sim[,2L]))
+      bon <- bound(cuts[,2L])
+      bon <- cbind(pmin(sim[,1L],bon[,1L]),pmax(sim[,2L],bon[,2L]))
+    }
+  }
+  enclose <- function(v,ref) {
+    lo <- pmin(v[,1L],ref[,1L]); hi <- pmax(v[,2L],ref[,2L])
+    if (!percentile && !directional) {half <- pmax(mu-lo,hi-mu); lo <- mu-half; hi <- mu+half}
+    array(c(lo,hi),c(m,2L,1L),dimnames=list(NULL,c("lower","upper"),as.character(alpha)))
+  }
+  values <- list(pointwise=enclose(point,point.ref))
+  if (joint) {
+    values$simultaneous <- enclose(sim,global.ref)
+    values$bonferroni <- enclose(bon,global.ref)
+  }
+  resolution <- if (percentile) .np_marginal_nn_resolution(B,size,alpha,bands,"density")
+                else .np_band_resolution(B,rep("density",size),alpha,rep(TRUE,size),bands)
+  list(center=mu,original.center=original,se=se,bands=values[bands],intervals=values[bands],resolution=resolution,
+       settings=list(construction="bivariate nearest-neighbour density with local probability per volume",
+         corrected=TRUE,law="inid",calibration=state$plot.calibration,B=B,draws=B,alpha=alpha,
+         critical=critical,critical.units=if (percentile) "density" else "standardized paired deviations",
+         stochastic.family.size=size,endpoint.construction="joint pairs with pilot displacement and local rectangular probability per volume"))
+}
