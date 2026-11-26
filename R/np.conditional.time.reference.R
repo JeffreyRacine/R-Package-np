@@ -108,36 +108,9 @@
         max.draw <- update.max(max.draw,draws,scale.draw[at])
       }
     }
-    K <- min(n,max(14L,ceiling(n^(2/3))))
-    time.group <- 1L+(seq_len(n)-1L)%/%L
-    for(j in seq_along(gx)){
-      pos <- order(abs(x-gx[j]))[seq_len(K)]
-      weight <- tabulate(time.group[pos],max(time.group))/K
-      ne <- 1/sum(weight^2)
-      ii <- which(ix==j)
-      target <- gy[iy[ii]]
-      volume <- rep(1,length(ii))
-      if (cdf) prop <- findInterval(target,sort(y[pos]))/K
-      else {
-        # The binomial event is membership in the local response window.
-        # Dividing by its length produces a reference for average density.
-        goal <- ceiling(sqrt(K))
-        dist <- abs(outer(y[pos],target,"-"))
-        radius <- apply(dist,2L,function(v)sort(v,partial=goal)[goal])
-        if(any(!is.finite(radius)) || any(radius<=0))
-          stop("conditional block density has zero or unresolved local response spacing",call.=FALSE)
-        prop <- colMeans(sweep(dist,2L,radius,"<="))
-        volume <- 2*radius
-      }
-      wilson <- function(z){
-        denom <- 1+z*z/ne
-        mid <- (prop+z*z/(2*ne))/denom
-        hw <- z*sqrt(prop*(1-prop)/ne+z*z/(4*ne^2))/denom
-        cbind(pmax(0,mid-hw),pmin(1,mid+hw))/volume
-      }
-      local[at[ii],] <- wilson(qnorm(1-alpha/2))
-      if(joint)full[at[ii],] <- wilson(qnorm(1-tail))
-    }
+    reference <- .np_conditional_time_local(x,y,gx,gy,ix,iy,cdf,alpha,tail,L,joint)
+    local[at,] <- reference$point
+    if (joint) full[at,] <- reference$full
   }
   assign(".Random.seed",ending,.GlobalEnv)
   low <- pmin(center,pilot);high <- pmax(center,pilot)
@@ -209,4 +182,40 @@
   W <- w[,ix,drop=FALSE]; Y <- response[,iy,drop=FALSE]
   mu <- colSums(W*Y)
   list(mean=mu,weight=w,factor=W*sweep(Y,2L,mu,"-"))
+}
+
+.np_conditional_time_local <- function(x,y,gx,gy,ix,iy,cdf,alpha,tail,L,joint) {
+  n <- length(x)
+  local <- full <- matrix(0,length(ix),2L)
+  K <- min(n,max(14L,ceiling(n^(2/3))))
+  time.group <- 1L+(seq_len(n)-1L)%/%L
+  for(j in seq_along(gx)){
+    pos <- order(abs(x-gx[j]))[seq_len(K)]
+    weight <- tabulate(time.group[pos],max(time.group))/K
+    ne <- 1/sum(weight^2)
+    ii <- which(ix==j)
+    target <- gy[iy[ii]]
+    volume <- rep(1,length(ii))
+    if (cdf) prop <- findInterval(target,sort(y[pos]))/K
+    else {
+      # The binomial event is membership in the local response window.
+      # Dividing by its length produces a reference for average density.
+      goal <- ceiling(sqrt(K))
+      dist <- abs(outer(y[pos],target,"-"))
+      radius <- apply(dist,2L,function(v)sort(v,partial=goal)[goal])
+      if(any(!is.finite(radius)) || any(radius<=0))
+        stop("conditional block density has zero or unresolved local response spacing",call.=FALSE)
+      prop <- colMeans(sweep(dist,2L,radius,"<="))
+      volume <- 2*radius
+    }
+    wilson <- function(z){
+      denom <- 1+z*z/ne
+      mid <- (prop+z*z/(2*ne))/denom
+      hw <- z*sqrt(prop*(1-prop)/ne+z*z/(4*ne^2))/denom
+      cbind(pmax(0,mid-hw),pmin(1,mid+hw))/volume
+    }
+    local[ii,] <- wilson(qnorm(1-alpha/2))
+    if(joint)full[ii,] <- wilson(qnorm(1-tail))
+  }
+  list(point=local,full=full)
 }

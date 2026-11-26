@@ -100,6 +100,19 @@
       Y <- matrix(dbeta(donors$y, 1+t*concentration, 1+(1-t)*concentration),
                   length(divisor), length(plan$gy))/plan$physical.span
     }
+  } else if (!is.null(plan$survival)) {
+    # Evaluate negative survival on upper targets before centering the pairs process.
+    upper <- plan$survival
+    u[,upper] <- -u[,upper,drop=FALSE]
+    if (identical(plan$kernel,"gaussian")) Y <- pnorm(u)
+    else if (identical(plan$kernel,"uniform")) {
+      Y <- u
+      Y[] <- pmin(1,pmax(0,(1+u)/2))
+    } else {
+      v <- pmin(1,pmax(-1,as.vector(u)/sqrt(5)))
+      Y <- matrix((1+v)^2*(2-v)/4,nrow(u),ncol(u))
+    }
+    Y[,upper] <- -Y[,upper,drop=FALSE]
   } else if (identical(plan$kernel, "gaussian")) {
     Y <- if (plan$cdf) pnorm(u) else dnorm(u)/divisor
   } else if (identical(plan$kernel, "uniform")) {
@@ -116,6 +129,7 @@
   if (any(zero)) {
     z <- distance[zero, , drop = FALSE]
     Y[zero, ] <- (z > 0)+.5*(z == 0)
+    if (length(plan$survival)) Y[zero,plan$survival] <- Y[zero,plan$survival,drop=FALSE]-1
   }
   if (contributions) return(list(w=W,y=Y))
   val <- unname(crossprod(W, Y)[plan$index])
@@ -219,17 +233,18 @@
   list(positions = positions, keep = keep, wave = as.integer(wave), bytes = base+wave*per.draw)
 }
 
-.np_conditional_pairs_wave <- function(plan,n,size,family,columns) {
-  prob <- rep.int(1/n,n)
+.np_conditional_pairs_wave <- function(plan,n,size,family,columns,draw=NULL,offset=0L) {
+  if (is.null(draw)) prob <- rep.int(1/n,n)
   tasks <- lapply(seq.int(1L,size,by=24L),function(i) {
     count <- min(24L,size-i+1L)
-    list(start=i,bsz=count,value=rmultinom(count,n,prob))
+    value <- if (is.null(draw)) rmultinom(count,n,prob) else draw(offset+i,offset+i+count-1L)
+    list(start=i,bsz=count,value=value)
   })
   attr(tasks,"rng_final_state") <- get(".Random.seed",envir=.GlobalEnv,inherits=FALSE)
   .np_conditional_dispatch(tasks,plan,family,columns)
 }
 
-.np_conditional_ann_sample <- function(plan, mu, B, workspace, family = "nearest-pairs") {
+.np_conditional_ann_sample <- function(plan, mu, B, workspace, family = "nearest-pairs", draw=NULL) {
   n <- length(plan$x); m <- length(mu); keep <- workspace$keep
   low <- matrix(Inf, m, keep); high <- -low
   avg <- ss <- numeric(m)
@@ -238,7 +253,7 @@
   maxima <- numeric(B)
   for (first in seq.int(1L, B, by = workspace$wave)) {
     size <- min(workspace$wave, B-first+1L)
-    Z <- .np_conditional_pairs_wave(plan,n,size,family,m+as.integer(indicator))
+    Z <- .np_conditional_pairs_wave(plan,n,size,family,m+as.integer(indicator),draw,first-1L)
     if (indicator) {
       auxiliary[first + seq_len(size)-1L] <- Z[m+1L, ]
       Z <- Z[seq_len(m), , drop = FALSE]
@@ -272,7 +287,7 @@
        exact.constant=constant)
 }
 
-.np_conditional_ann_inference <- function(bws, x, y, grid, B, alpha, cdf, gaussian=FALSE, band="all", paired.sd=FALSE, asymmetric=FALSE) {
+.np_conditional_ann_inference <- function(bws, x, y, grid, B, alpha, cdf, gaussian=FALSE, band="all", paired.sd=FALSE, asymmetric=FALSE, block.selection=NULL) {
   B <- .np_plot_gaussian_integer(B, "conditional nearest-pairs draws")
   if (B < 2L || !is.finite(alpha) || alpha <= 0 || alpha >= .5 ||
       !is.numeric(x) || !is.numeric(y) || length(x) != length(y) || length(x) < 4L ||
@@ -345,6 +360,8 @@
                           kernel = plan$kernel, ann = FALSE)
     plan$tile.label <- "Conditional generalized-NN pairs"
   }
+  if (!is.null(block.selection))
+    return(.np_conditional_ann_time(plan,grid,h,B,alpha,band,block.selection))
   if (bounded.y) {
     plan$response.bounds <- c(bws$cykerlb,bws$cykerub)
     if (gnn && cdf) {

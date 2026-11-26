@@ -150,7 +150,11 @@ Only known CDF endpoints have zero-width intervals by construction.
 For time-ordered observations, \code{construction="block-reference"} offers
 fixed-block and geometric-block pairs percentile, symmetric-SD and asymmetric-SD intervals for scalar unbounded,
 fixed-bandwidth local-constant conditional CDFs and densities with Gaussian2 X and Gaussian2,
-Epanechnikov2 or uniform Y. Each draw recomputes both conditional ratios with
+Epanechnikov2 or uniform Y. Percentile intervals also accept adaptive-neighbour
+bandwidths in this scalar unbounded setting. They recompute the radii using
+the fixed fitted ranks in each time-block sample and combine the paired roots
+with a local block-count interval. A resampled zero conditioning radius is
+undefined and causes an explicit refusal. Each fixed-bandwidth draw recomputes both conditional ratios with
 the same time-block multiplicities. Contiguous groups and overlapping windows
 measure sensitivity to time dependence. The local probability reference uses a
 working effective sample size. For a density, the local reference estimates
