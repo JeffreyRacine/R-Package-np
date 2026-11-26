@@ -100,7 +100,10 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (!is.null(simultaneous) && !profiles && !compact.x)
     stop("rms-envelope requires a qualified two-predictor profile or one Epanechnikov conditioning kernel", call. = FALSE)
   spec <- npConditionalRegEngineSpec(bws, where = "conditional bias inference")
-  if (isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
+  shape.allowed <- isTRUE(cdf) && identical(control$construction,"pairs-score") &&
+    is.null(pointwise) && is.null(simultaneous) && bws$xndim==1L &&
+    identical(bws$cxkertype,"gaussian") && identical(bws$cykertype,"gaussian") && bws$cykerorder==2L
+  if (isTRUE(gradients) || isTRUE(quantreg) || (isTRUE(proper) && !shape.allowed) ||
       !identical(spec$reg.engine, "lc") || (!profiles && bws$xndim != 1L) || bws$yndim != 1L ||
       (!profiles && bws$xncon != 1L) || bws$yncon != 1L || !identical(bws$type, "fixed") ||
       (!identical(bws$cxkertype, "gaussian") && !beta.conditioning && !compact.x) || (!identical(bws$cykertype, "gaussian") && !compact.response && !beta.response) ||
@@ -108,8 +111,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       (!beta.conditioning && any(is.finite(c(bws$cxkerlb, bws$cxkerub)))) ||
       (!beta.response && any(is.finite(c(bws$cykerlb, bws$cykerub)))))
     stop(if (identical(control$construction, "pairs-score"))
-      "conditional CDF pairs-score requires LC, one continuous X and Y, fixed unbounded Gaussian2 X and Gaussian or Epanechnikov orders 2/4/6/8, uniform or known-support beta2 Y, or known-support beta2 X with Gaussian2 or known-support beta2 Y, or one additional Gaussian2/AA-unordered/Li-Racine-ordered X with Gaussian2 Y, or the RMS envelope with one Epanechnikov2 X and Gaussian2 Y, no gradients/quantiles/proper projection"
-    else "conditional bias inference requires LC, one continuous X and Y, fixed unbounded Gaussian2 kernels, no gradients/quantiles/proper projection", call. = FALSE)
+      "conditional CDF pairs-score requires LC, one continuous X and Y, fixed unbounded Gaussian2 X and Gaussian or Epanechnikov orders 2/4/6/8, uniform or known-support beta2 Y, or known-support beta2 X with Gaussian2 or known-support beta2 Y, or one additional Gaussian2/AA-unordered/Li-Racine-ordered X with Gaussian2 Y, or the RMS envelope with one Epanechnikov2 X and Gaussian2 Y, no gradients or quantiles; proper projection requires the unbounded Gaussian2 pair"
+    else "conditional bias inference requires LC, one continuous X and Y, fixed unbounded Gaussian2 kernels, no gradients or quantiles; proper projection requires the unbounded Gaussian2 pair", call. = FALSE)
   if (identical(control$construction, "pairs-score")) {
     if (!cdf || method != "bootstrap" || !identical(law, "inid") ||
         !identical(calibration, "default"))
@@ -256,7 +259,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 }
 
 .np_conditional_inference <- function(x, y, grid, h, cdf, method, calibration,
-                                      B=9999L, alpha=.05, cdf.centers=NULL, construction=NULL, response.kernel="gaussian", pointwise=NULL, response.bounds=NULL, response.order=2L, conditioning.bounds=NULL, simultaneous=NULL) {
+                                      B=9999L, alpha=.05, cdf.centers=NULL, construction=NULL, response.kernel="gaussian", pointwise=NULL, response.bounds=NULL, response.order=2L, conditioning.bounds=NULL, simultaneous=NULL, shape=NULL) {
   allocation <- .np_conditional_workspace(x, y, grid, h, B, identical(construction, "pairs-score"))
   B <- allocation$B
   if (!is.numeric(alpha) || length(alpha)!=1L || !is.finite(alpha) || alpha<=0 || alpha>=.5)
@@ -279,7 +282,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       stop("invalid conditional CDF pairs-score inputs", call. = FALSE)
     .np_conditional_runtime_admit(length(x), B)
     return(.np_conditional_pairs_score(x, y, grid, h, B, alpha, cdf.centers[, 1L],
-                                       allocation$estimated.bytes, allocation[["tile.size"]], response.kernel, pointwise, response.bounds, response.order, conditioning.bounds, simultaneous=simultaneous))
+                                       allocation$estimated.bytes, allocation[["tile.size"]], response.kernel, pointwise, response.bounds, response.order, conditioning.bounds, simultaneous=simultaneous, shape=shape))
   }
   if (!is.logical(cdf) || length(cdf)!=1L || is.na(cdf) ||
       !method %in% c("asymptotic", "bootstrap") ||
@@ -380,9 +383,10 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 }
 
 .np_conditional_plot_interval <- function(bws, x, y, ex, ey, cdf, method,
-                                          calibration, B, alpha, band, construction=NULL, pointwise=NULL, simultaneous=NULL) {
+                                          calibration, B, alpha, band, construction=NULL, pointwise=NULL, simultaneous=NULL, proper.control=NULL) {
   .np_plot_corrected_activity_run("Preparing conditional inference", {
   ex <- toFrame(ex); ey <- toFrame(ey)
+  shape <- if (!is.null(proper.control)) .np_conditional_cdf_shape_plan(ex,ey,proper.control)
   if (identical(construction, "stratified-pairs")) {
     a <- .np_conditional_strata_inference(bws,x,y,ex,ey,B,alpha,cdf)
   } else if (identical(construction, "nearest-pairs")) {
@@ -401,7 +405,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     a <- .np_conditional_inference(x[[1L]],y[[1L]],grid,h,cdf,method,calibration,B,alpha,cc,construction,response.kernel=bws$cykertype,pointwise=pointwise,
                                    response.bounds=if (identical(bws$cykertype, "beta")) c(bws$cykerlb, bws$cykerub), response.order=bws$cykerorder,
                                    conditioning.bounds=if (identical(bws$cxkertype, "beta")) c(bws$cxkerlb, bws$cxkerub),
-                                   simultaneous=simultaneous)
+                                   simultaneous=simultaneous,shape=shape)
   }
   if (isTRUE(a$resolution.limited)) {
     if (identical(simultaneous, "design-envelope")) {
@@ -422,6 +426,11 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 
 .np_conditional_plot_fields <- function(object, interval, band) {
   a <- interval$inference; object$inference <- a
+  if (isTRUE(a$projection.applied)) {
+    object$proper.requested <- object$proper.applied <- TRUE
+    object$proper.status <- "corrected center and bootstrap replicates projected"
+    object$proper.method <- "isotonic"
+  }
   object$bias.corrected <- a$center; object$bias <- a$original-a$center
   chosen <- if(band=="all") "simultaneous" else band
   object$conderr <- sweep(a$bands[[chosen]],1L,a$center,`-`)
