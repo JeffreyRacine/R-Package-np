@@ -46,7 +46,7 @@
     ix <- match(grid$x[at],gx); iy <- match(grid$y[at],gy)
     layer <- if (cdf)
       function(sc) .np_conditional_bounded_layer(x,y,gx,gy,ix,iy,h*sc,c(-Inf,Inf),bws$cykertype)
-    else function(sc) .np_conditional_time_density_layer(x,y,gx,gy,ix,iy,h*sc,bws$cykertype)
+    else function(sc) .np_conditional_density_layer(x,y,gx,gy,ix,iy,h*sc,bws$cykertype)
     a <- layer(1); wide <- layer(sqrt(2)); fine <- layer(1/sqrt(2))
     original[at] <- a$mean; center[at] <- 2*a$mean-wide$mean
     pilot[at] <- 2*fine$mean-a$mean
@@ -153,13 +153,21 @@
        resolution.limited=band %in% c("all","bonferroni") && B*tail<1)
 }
 
-.np_conditional_time_density_layer <- function(x,y,gx,gy,ix,iy,h,kernel) {
+.np_conditional_density_layer <- function(x,y,gx,gy,ix,iy,h,kernel,bounds=NULL) {
   w <- .np_conditional_gaussian_x_weights(x,gx,h[1L])
   dy <- outer(y,gy,"-")
   u <- dy/h[2L]
   response <- switch(kernel,gaussian=dnorm(u),
     epanechnikov={u[] <- pmax(0,1-u*u/5); .75/sqrt(5)*u},
     uniform=.5*(abs(dy)<h[2L]),stop("unqualified block-density response kernel",call.=FALSE))/h[2L]
+  if (!is.null(bounds)) {
+    integral <- switch(kernel, gaussian=pnorm, epanechnikov=.np_conditional_epan_cdf,
+                       uniform=function(u) pmax(0,pmin(1,.5+.5*u)))
+    mass <- integral((bounds[2L]-gy)/h[2L]) - integral((bounds[1L]-gy)/h[2L])
+    if (any(!is.finite(mass)) || any(mass<=0))
+      stop("unresolved response density normalization on the fitted support",call.=FALSE)
+    response <- sweep(response,2L,mass,"/")
+  }
   W <- w[,ix,drop=FALSE]; Y <- response[,iy,drop=FALSE]
   mu <- colSums(W*Y)
   list(mean=mu,weight=w,factor=W*sweep(Y,2L,mu,"-"))

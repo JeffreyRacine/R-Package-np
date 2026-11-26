@@ -135,17 +135,22 @@ the selected bandwidths and block length are held fixed within the original
 series. Structural changes and long memory have not been qualified.
 
 For a continuous bounded response, \code{construction="bounded-response"}
-uses a fixed-bandwidth local-constant conditional CDF with one Gaussian2 X
+uses a fixed-bandwidth local-constant conditional density or CDF with one Gaussian2 X
 and one Gaussian2, Epanechnikov2 or uniform Y. Set \code{errors="asymptotic"}
 and \code{interval="symmetric-sd"}, or use \code{errors="bootstrap"},
 \code{bootstrap="inid"} and \code{interval="percentile"}. The response may
 have a known lower or upper endpoint, two known endpoints, or fitted range
-bounds. Each observation's integrated kernel is normalized on the fitted
+bounds. In the CDF each observation's integrated kernel is normalized on the fitted
 response support. The Gaussian influence and complete pairs bootstrap use the
 same two-scale corrected center. Limits include estimates from two local
 conditioning neighbourhoods and a signed local-linear score for joint
 inference. Known endpoints are exact; limits at sample extrema retain
-uncertainty. This experimental construction estimates coverage on the finite
+uncertainty. For densities, the kernel normalizes at the evaluation point.
+A local response-spacing interval estimates average density within an observed
+window. At a target outside or on the edge of the local response sample its
+lower limit includes zero. A known support boundary alone does not determine
+density at the boundary. The joint interval allows for all evaluated targets.
+This experimental construction estimates coverage on the finite
 returned panel, conditional on smoothing choices. It can produce wide bands.
 
 For a first derivative of a local-constant conditional CDF with respect to its

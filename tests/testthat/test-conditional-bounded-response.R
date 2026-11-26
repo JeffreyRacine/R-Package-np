@@ -34,3 +34,24 @@ test_that("known bounded probabilities and frozen empirical extrema have differe
   }
 })
 
+test_that("bounded conditional density normalizes each evaluation point and preserves positive endpoint uncertainty", {
+  x <- seq(.03,.97,length.out=43L); y <- (x + .12*sin(6*x))^2
+  g <- data.frame(x=c(.2,.5,.8),y=c(0,.55,1));h <- c(.24,.18)
+  for (k in c("gaussian","epanechnikov","uniform")) {
+    a <- .np_conditional_density_layer(x,y,g$x,g$y,1:3,1:3,h,k,c(0,1))
+    density <- switch(k,gaussian=dnorm,epanechnikov=function(z).75/sqrt(5)*pmax(0,1-z^2/5),
+                      uniform=function(z).5*(abs(z)<1))
+    expected <- vapply(1:3,function(j) {
+      w <- dnorm((x-g$x[j])/h[1]); y0 <- g$y[j]
+      lo <- max(-y0/h[2],if(k=="uniform")-1 else if(k=="epanechnikov")-sqrt(5) else -Inf)
+      hi <- min((1-y0)/h[2],if(k=="uniform")1 else if(k=="epanechnikov")sqrt(5) else Inf)
+      mass <- integrate(density,lo,hi,rel.tol=1e-12)$value
+      sum(w*density((y-y0)/h[2]))/(sum(w)*h[2]*mass)
+    },0)
+    expect_equal(a$mean,expected,tolerance=1e-11)
+    expect_equal(colSums(a$factor),numeric(3),tolerance=1e-13)
+  }
+  r <- .np_conditional_density_spacing(x,y,g$x,g$y,1:3,1:3,c(0,1),.05,3L,TRUE)
+  expect_equal(unname(r$point[c(1L,3L),1]),c(0,0))
+  expect_true(all(r$point[,2]>r$point[,1]))
+})

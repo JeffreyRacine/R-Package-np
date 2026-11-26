@@ -764,7 +764,7 @@
   if (identical(construction,"block-reference"))
     candidates <- sprintf("%s %s ordered-pairs band with a time-block reference",level,band)
   if (identical(construction,"bounded-response"))
-    candidates <- sprintf("%s %s bounded-response conditional CDF band; local probability envelope",level,band)
+    candidates <- sprintf("%s %s bounded-response conditional band; local reference",level,band)
   if (identical(construction,"slope-score"))
     candidates <- sprintf("%s %s conditional CDF derivative band; %s and local score%s",
       level,band,if(method=="bootstrap") "pairs" else "Gaussian",if(band %in% c("simultaneous","all")) "; finite panel" else "")
@@ -13142,7 +13142,7 @@ plotFactor <- function(f, y, ...){
       simultaneous="Simultaneous (pairs and time-block maxima, finite panel)",
       bonferroni="Bonferroni (adjusted tails and joint envelope)"))
   if (identical(construction,"bounded-response"))
-    return(c(pointwise="Pointwise (bounded response and local probabilities)",
+    return(c(pointwise="Pointwise (bounded response and local reference)",
       simultaneous="Simultaneous (finite-panel maxima and local score)",
       bonferroni="Bonferroni (adjusted tails and joint envelope)"))
   if (identical(construction,"slope-score") && method=="bootstrap")
