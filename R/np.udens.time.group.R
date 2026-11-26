@@ -23,16 +23,19 @@
   if (!identical(center,"bias-corrected") || !isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd")) ||
       identical(band,"pmzsd") || !inherits(bws,"bandwidth") || !identical(bws$type,"fixed") ||
       !isTRUE(bws$ckerorder==2L) || !bws$ckertype %in% c("gaussian","epanechnikov","uniform","beta") ||
-      !identical(bws$ckerbound,if(beta)"fixed" else "none") || !is.data.frame(x) || ncol(x)!=1L ||
+      !bws$ckerbound %in% (if(beta)c("fixed","range")else c("none","fixed","range")) || !is.data.frame(x) || ncol(x)!=1L ||
       nrow(x)<16L || !is.numeric(x[[1L]]) || any(!is.finite(x[[1L]])))
     stop("density time-group reference requires a corrected scalar fixed-bandwidth second-order density and explicit fixed or geometric pairs percentiles or paired SD intervals",call.=FALSE)
   h <- .np_physical_bandwidth(bws)
   if(length(h)!=1L || !is.finite(h) || h<=0)
     stop("invalid time-group density bandwidth",call.=FALSE)
-  limits <- if(beta)c(bws$ckerlb,bws$ckerub)
+  limits <- if(!identical(bws$ckerbound,"none")) c(bws$ckerlb,bws$ckerub)
+  if (length(limits) && (length(limits)!=2L || anyNA(limits) || limits[1L]>=limits[2L] ||
+      any(x[[1L]]<limits[1L] | x[[1L]]>limits[2L])))
+    stop("invalid fitted support for the ordered density",call.=FALSE)
   if(beta && (length(limits)!=2L || any(!is.finite(limits)) || !is.finite(diff(limits)) ||
               diff(limits)<=0 || any(x[[1L]]<=limits[1L] | x[[1L]]>=limits[2L])))
-    stop("time-group beta density requires a known finite interval and interior observations",call.=FALSE)
+    stop("time-group beta density requires a finite fitted interval and interior observations",call.=FALSE)
   if (identical(bws$ckertype,"gaussian") && npLogicalOption("np.largeh",TRUE) &&
       diff(range(x[[1L]]))<=h*sqrt(-2*log1p(-npLargehRelTol())))
     stop("near-constant Gaussian time-group density needs a matching fitted contribution",call.=FALSE)
@@ -41,7 +44,8 @@
   make <- function(scale) .np_retained_uniform_constructor(kbandwidth.numeric,
     bw=h*scale,bwscaling=FALSE,bwtype="fixed",ckertype=bws$ckertype,ckerorder=2L,
     ckerbound=bws$ckerbound,ckerlb=bws$ckerlb,ckerub=bws$ckerub,nobs=nrow(x),xdati=untangle(x),xnames=names(x))
-  list(x=x,n=nrow(x),bounds=limits,kernels=lapply(c(1,1/sqrt(2),.5),make),
+  list(x=x,n=nrow(x),bounds=limits,bounded.reference=length(limits)>0L && !(beta && identical(bws$ckerbound,"fixed")),
+       empirical.bounds=identical(bws$ckerbound,"range"),kernels=lapply(c(1,1/sqrt(2),.5),make),
        time.group.density=TRUE,plot.control.version=3L,plot.calibration=calibration,
        plot.law=law,plot.block.selection=request,plot.block.automatic=isTRUE(automatic) || isTRUE(request$automatic))
 }
@@ -60,7 +64,7 @@
 
 # The count in a physical neighbourhood supplies an independent local density
 # reference. Preserve time order in both estimates of its sampling variability.
-.np_udens_ordered_spacing <- function(x,target,bounds,groups,index,span,alpha) {
+.np_udens_ordered_spacing <- function(x,target,bounds,groups,index,span,alpha,empirical=FALSE) {
   n <- length(x)
   k <- max(3L,ceiling(sqrt(n)))
   d <- abs(x-target)
@@ -76,6 +80,9 @@
   by.group <- vapply(groups,function(i)mean(member[i]),0.)
   half <- max(quantile(abs(windows-prob),1-alpha,type=1L,names=FALSE)*sqrt(span/(n-span)),
               qt(1-alpha/2,length(groups)-1L)*sd(by.group)/sqrt(length(groups)))
-  c(if(target<=min(x) || target>=max(x))0 else max(0,prob-half)/volume,
+  face <- length(bounds)==2L && xor(is.finite(bounds[1L]),is.finite(bounds[2L])) &&
+    (target-radius<=bounds[1L] || target+radius>=bounds[2L])
+  lower.volume <- if(empirical)2*radius else volume
+  c(if(face || target<=min(x) || target>=max(x))0 else max(0,prob-half)/lower.volume,
     min(1,prob+half)/volume)
 }
