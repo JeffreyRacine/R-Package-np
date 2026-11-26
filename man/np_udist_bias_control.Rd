@@ -37,6 +37,18 @@ coordinates is assessed empirically. The simultaneous limits also include the
 maximum paired deviation on the requested grid, and the Bonferroni limits
 include the multiplicity-adjusted count bounds. Each original observation
 is resampled jointly across all coordinates.
+On one continuous coordinate, the same explicit control uses the fitted
+kernel order in a bandwidth extrapolation with ratio \eqn{\sqrt{2}}.
+It supports fixed Gaussian, Epanechnikov and beta kernels of orders 2, 4,
+6 and 8, and the fixed second-order uniform kernel, on the support accepted
+by the estimator. One-sided fixed support is excluded for Gaussian orders 6 and 8
+while their integrated kernels can produce nonfinite values at the open end.
+Every required signed kernel evaluation must be finite.
+For independent observations the simultaneous band contains the empirical
+CDF plus or minus \eqn{\sqrt{\log(2/\alpha)/(2n)}} on the probability
+scale. This protection holds on sample-selected grids as well. An exact
+zero-width endpoint requires declared population bounds. The empirical
+sample range alone does not imply a structural endpoint.
 The experimental \code{construction="bounded-polynomial"} uses a fixed
 second-order Gaussian, Epanechnikov or uniform bandwidth on one known finite
 support interval. It projects the empirical CDF onto local polynomials with
