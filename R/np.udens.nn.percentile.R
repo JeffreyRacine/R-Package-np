@@ -135,7 +135,7 @@
   m <- length(mu)
   estimated.range <- isTRUE(state[["estimated.range",exact=TRUE]])
   radial.sd <- !two.scale && isTRUE(state$plot.calibration %in% c("symmetric-sd","asymmetric-sd"))
-  size <- if (estimated.range || radial.sd) length(unique(plan$grid)) else m
+  size <- length(unique(plan$grid))
   spacing <- if (estimated.range) .np_udens_empirical_spacing(plan$sorted, plan$grid, alpha, size)
   paired.sd <- isTRUE(state$plot.calibration %in% c("symmetric-sd","asymmetric-sd"))
   if (paired.sd) {
@@ -198,7 +198,7 @@
   if (compact && !radial.sd) {
     p <- .np_udens_epa_reference(fit,smaller,state$n,plan$rank,alpha)
     for (scope in names(widths)) {
-      w <- if (scope=="bonferroni") .np_udens_epa_reference(fit,smaller,state$n,plan$rank,alpha/m) else p
+      w <- if (scope=="bonferroni") .np_udens_epa_reference(fit,smaller,state$n,plan$rank,alpha/size) else p
       widths[[scope]][,1L,1L] <- pmin(widths[[scope]][,1L,1L],w[,1L],p[,1L])
       widths[[scope]][,2L,1L] <- pmax(widths[[scope]][,2L,1L],w[,2L],p[,2L])
     }

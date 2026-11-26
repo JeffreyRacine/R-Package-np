@@ -27,3 +27,24 @@ test_that("paired density pivot draw resolution counts one upper tail", {
     expect_identical(infer$resolution$resolution_limited,rep(FALSE,3))
   }
 })
+
+test_that("repeated density targets preserve the Bonferroni family", {
+  d <- data.frame(x=.np_with_seed(849L,rbeta(103L,1.2,1.5)))
+  g <- data.frame(x=c(.055,.25,.53,.91))
+  idx <- c(3L,1:4,rep(2L,12L),1L)
+  for (known in c(FALSE,TRUE)) {
+    args <- list(dat=d,bws=20L,bwtype="adaptive_nn",ckertype="epanechnikov",bandwidth.compute=FALSE)
+    if (known) args <- c(args,list(ckerbound="fixed",ckerlb=0,ckerub=1))
+    b <- do.call(npudensbw,args)
+    for (method in c("pairs-percentile","asymmetric-sd")) {
+      state <- .np_udens_nn_pairs_prepare(b,d,"bootstrap","inid","bias-corrected",method)
+      ev <- function(grid) suppressWarnings(.np_with_seed(983L,
+        .np_udens_nn_pairs_public(state,grid,.05,199L,"all")$inference))
+      original <- ev(g)
+      repeated <- ev(g[idx,,drop=FALSE])
+      expect_identical(repeated$resolution,original$resolution)
+      for (scope in names(original$bands))
+        expect_equal(repeated$bands[[scope]][,,1L],original$bands[[scope]][idx,,1L],tolerance=1e-12)
+    }
+  }
+})
