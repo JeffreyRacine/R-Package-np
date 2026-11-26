@@ -108,11 +108,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     return(TRUE)
   }
   if (identical(control$construction,"nearest-jackknife")) {
-    gnn <- identical(bws$type,"generalized_nn") && identical(bws$cxkertype,"gaussian")
-    ann <- identical(bws$type,"adaptive_nn") && bws$cxkertype %in% c("gaussian","epanechnikov") &&
-      identical(bws$cykertype,"gaussian")
-    if (!identical(method,"asymptotic") || !identical(calibration,"default") || !(gnn || ann))
-      stop("nearest-jackknife requires conditional density or CDF levels, Gaussian2 X with generalized neighbours or Gaussian2/Epanechnikov2 X and Gaussian2 Y with adaptive neighbours, and asymptotic symmetric SD bands",call.=FALSE)
+    if (!identical(method, "asymptotic") || !identical(calibration, "default"))
+      stop("nearest-jackknife requires asymptotic symmetric SD bands for conditional density or CDF levels", call. = FALSE)
     return(.np_conditional_ann_admit(bws,method,law,calibration,gradients,quantreg,proper,gaussian=TRUE))
   }
   if (identical(control$construction, "stratified-pairs"))

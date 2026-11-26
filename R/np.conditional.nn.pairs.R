@@ -9,8 +9,7 @@
     bws$cykerbound %in% c("fixed", "range") && length(bounds) == 2L &&
     !anyNA(bounds) && bounds[1L] < bounds[2L] && any(is.finite(bounds))
   unbounded.gaussian.y <- identical(bws$cykertype, "gaussian") && !any(is.finite(bounds))
-  bounded.radial <- bws$type %in% c("generalized_nn", "adaptive_nn") && !gaussian &&
-    identical(calibration, "default") && (unbounded.gaussian.y || bounded.y) &&
+  bounded.radial <- (gaussian || (identical(calibration, "default") && (unbounded.gaussian.y || bounded.y))) &&
     bws$cxkerbound %in% c("fixed", "range") && length(xb) == 2L &&
     !anyNA(xb) && xb[1L] < xb[2L]
   x.allowed <- if (identical(bws$cxkertype, "beta"))

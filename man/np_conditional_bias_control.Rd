@@ -92,7 +92,8 @@ thresholds. The bootstrap maximum alone does not describe the final width.
 \section{Generalized nearest-neighbour Gaussian CDF bands}{
 The experimental \code{construction="nearest-jackknife"} supports asymptotic
 symmetric intervals for a local-constant conditional CDF or density with one
-continuous, unbounded Gaussian2 predictor and one continuous second-order
+continuous second-order Gaussian, Epanechnikov, uniform or known finite-support
+beta predictor and one continuous second-order
 Gaussian, Epanechnikov, uniform or known finite-support beta response. The
 original fit and corrected two-scale fit retain their selected ranks.
 Each jackknife deletion reselects both physical radii. A common Gaussian
@@ -104,14 +105,17 @@ reference uses the signed response kernel. For a Gaussian or Epanechnikov
 response, the intervals also include a working local response probability divided
 by the physical width of its neighbourhood. This is an approximation for the
 density at the target. The family consists of the returned panel.
-For adaptive bandwidths, a Gaussian2 response and an unbounded Gaussian2 or
-Epanechnikov2 predictor may use the opt-in nearest-jackknife for levels.
+Both generalized and adaptive bandwidths admit these kernel combinations.
+Radial predictors may be unbounded or use fixed or sample-range support.
+Radial responses require unbounded support for this construction. Finite
+beta response bounds must be known. With adaptive bandwidths the local
+reference and the complete delete-one process have distinct roles.
 Deleting one observation changes both radii for each affected training donor.
 The covariance uses those recomputed donors. The signed donor-score and local
 linear reference supplement the main process. The bands can be conservative,
 especially on the untrimmed grid. The local reference targets a smoothed
 quantity and does not remove all possible bias at a point.
-With the same generalized-neighbour geometry, the explicit nearest-pairs
+With an unbounded Gaussian predictor and generalized bandwidths, the explicit nearest-pairs
 construction and an iid bootstrap symmetric-sd interval use paired fitted
 densities or CDFs throughout. The pointwise and adjusted quantiles are
 computed from absolute bootstrap errors. Simultaneous limits include the
