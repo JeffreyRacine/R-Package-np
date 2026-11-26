@@ -1,5 +1,5 @@
 # Family-specific controls; regression iterations and pilot controls do not apply.
-np_udens_bias_control <- function(construction = c("joint-scale", "positive-covariance", "legacy", "nearest-pairs", "categorical-extrapolation")) {
+np_udens_bias_control <- function(construction = c("joint-scale", "positive-covariance", "legacy", "nearest-pairs", "categorical-extrapolation", "bounded-polynomial")) {
   construction <- match.arg(construction)
   version <- if (identical(construction, "positive-covariance")) 1L else 3L
   structure(list(construction = construction, calibration = "absolute", version = version),
@@ -9,6 +9,8 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
 .np_udens_plot_prepare <- function(control, bws, x, center, method, bootstrap, band,
     calibration = NULL, blocklen = NULL, block.automatic = FALSE,
     alpha = .05, random.seed = 42L, compact.sd.explicit = FALSE) {
+  if (identical(control, np_udens_bias_control("bounded-polynomial")))
+    return(.np_udist_finite_prepare(bws,x,center,method,bootstrap,calibration,density=TRUE))
   if (identical(control, np_udens_bias_control("categorical-extrapolation")))
     return(.np_categorical_plot_prepare(bws, x, FALSE, method, bootstrap, center, calibration))
   if (identical(control, np_udens_bias_control("nearest-pairs")))
@@ -137,7 +139,11 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
     return(.np_udens_beta_public_errors(state, grid, alpha, B, band))
   provider.band <- if (band == "pmzsd") "pointwise" else band
   inference <- .np_plot_corrected_activity_run("Constructing bias-corrected density intervals",
-    if (isTRUE(state[["categorical.extrapolation", exact = TRUE]]))
+    if (isTRUE(state[["finite.polynomial", exact = TRUE]]))
+      .np_udist_finite_inference(state,grid,alpha,B,
+        if (band == "all") c("pointwise","simultaneous","bonferroni") else provider.band,
+        normal = band == "pmzsd")
+    else if (isTRUE(state[["categorical.extrapolation", exact = TRUE]]))
       .np_categorical_plot_inference(state, grid, alpha, B,
         if (band == "all") c("pointwise", "simultaneous", "bonferroni") else provider.band,
         normal = band == "pmzsd")
