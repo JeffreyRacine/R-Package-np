@@ -9,6 +9,15 @@ Selects joint-scale bias-corrected density intervals, the earlier positive-covar
 \usage{np_udens_bias_control(construction = c("joint-scale", "positive-covariance", "legacy", "nearest-pairs", "categorical-extrapolation", "bounded-polynomial", "pilot-range"))}
 \arguments{\item{construction}{The joint-scale envelope, earlier positive-covariance construction, or existing smooth-bootstrap centering route.}}
 \details{
+For one continuous coordinate, the explicit \code{construction="pilot-range"}
+also offers fixed and geometric pairs resampling with the percentile interval.
+Use the original time order. The fixed second-order Gaussian, Epanechnikov,
+uniform or finite known-support beta density is corrected by subtracting
+the fitted density from twice the density at bandwidth divided by
+\eqn{\sqrt{2}}. A finer-bandwidth estimate, eight consecutive time groups
+and overlapping subsamples supplement the literal bootstrap quantiles.
+The reference assumes sufficiently weak temporal dependence and can give
+wide bands. It has no distribution-free point-density coverage guarantee.\cr
 For two coordinates, the experimental \code{construction="pilot-range"}
 can use fixed second-order smoothing for a joint density with two
 continuous variables or one continuous variable and one observed factor.

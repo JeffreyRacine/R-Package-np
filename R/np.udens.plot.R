@@ -9,6 +9,10 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
 .np_udens_plot_prepare <- function(control, bws, x, center, method, bootstrap, band,
     calibration = NULL, blocklen = NULL, block.automatic = FALSE,
     alpha = .05, random.seed = 42L, compact.sd.explicit = FALSE) {
+  if (identical(control,np_udens_bias_control("pilot-range")) && isTRUE(bootstrap %in% c("fixed","geom")) &&
+      identical(method,"bootstrap")) {
+    return(.np_udens_time_group_prepare(bws,x,center,bootstrap,calibration,band,blocklen,block.automatic))
+  }
   if (identical(control, np_udens_bias_control("pilot-range")))
     return(.np_udens_range_prepare(bws,x,center,method,bootstrap,calibration,band))
   if (identical(control, np_udens_bias_control("bounded-polynomial")))
@@ -141,7 +145,10 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
     return(.np_udens_beta_public_errors(state, grid, alpha, B, band))
   provider.band <- if (band == "pmzsd") "pointwise" else band
   inference <- .np_plot_corrected_activity_run("Constructing bias-corrected density intervals",
-    if (isTRUE(state[["profile.density",exact=TRUE]]))
+    if (isTRUE(state[["time.group.density",exact=TRUE]]))
+      .np_udist_block_reference(state,grid,alpha,B,
+        if(band=="all") c("pointwise","simultaneous","bonferroni") else provider.band)
+    else if (isTRUE(state[["profile.density",exact=TRUE]]))
       .np_udens_profile_inference(state,grid,alpha,B,
         if(band=="all") c("pointwise","simultaneous","bonferroni") else provider.band)
     else if (isTRUE(state[["higher.density", exact = TRUE]]))
