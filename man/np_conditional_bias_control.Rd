@@ -391,6 +391,16 @@ target. It estimates average response density in that window. Simultaneous
 and Bonferroni bands contain the resulting pointwise limits.
 For both nearest-neighbour bandwidth types, a bounded second-order Gaussian, Epanechnikov or uniform response can be combined with one Gaussian, Epanechnikov or uniform conditioning variable on unrestricted, fixed or sample-range support, or with a beta conditioning kernel on a declared or fitted finite interval. The Gaussian and independent-pairs constructions hold the fitted beta predictor bounds fixed. The explicit nearest-pairs percentile construction holds the fitted support and neighbour counts fixed and recomputes the physical radii and normalizers in every paired draw. At one-sided conditioning targets the band also encloses a local quadratic indicator reference. For a density the response window is chosen on a separate subset of neighbours. These experimental bands can be wide near a conditioning boundary. Declared response endpoints are exact for a continuous CDF. An observed sample extreme does not have that interpretation.
 
+With a whole-line second-order radial response or a beta response on declared
+finite bounds, \code{interval="asymmetric-sd"} uses separate root-mean-square
+scales for the positive and negative paired errors. The lower endpoint uses
+the positive-error scale. The joint band uses both the raw and standardized
+maxima on the returned grid, together with pilot, donor-score and local
+references. Levels use the fitted neighbour counts in every resample.
+Beta density requires a response neighbour count above five for this interval.
+Zero interior bootstrap variance or an empty conditioning window can prevent
+inference. Population coverage and widths depend on the design.
+
 For generalized and adaptive nearest-neighbour pairs levels the conditioning kernel may also be order-two Epanechnikov, uniform, or beta on declared finite bounds. The nearest-pairs construction recomputes the native conditioning radii on each pairs draw. Adaptive radii belong to individual donors. For compact or beta conditioning, a local-linear reference accompanies the pairs band; empty compact resamples can make the full request unavailable. An empty compact window or unrepresentable beta transformation raises an error. Coverage is experimental for each response and conditioning combination.
 
 The experimental \code{construction="stratified-pairs"} estimates a conditional

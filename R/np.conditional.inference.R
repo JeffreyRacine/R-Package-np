@@ -493,6 +493,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(construction, "nearest-pairs") && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd")) &&
       !is.null(bws) && !identical(bws$cykertype,"beta") && any(is.finite(c(bws$cykerlb,bws$cykerub))))
     return(paste0("bounded-nearest-",calibration))
+  if (identical(construction, "nearest-pairs") && identical(calibration,"asymmetric-sd"))
+    return("nearest-directional-sd")
   if (identical(construction, "nearest-pairs") && identical(calibration, "symmetric-sd"))
     return("nearest-sd")
   if (construction %in% c("pairs-score", "stratified-pairs", "nearest-pairs",
@@ -539,7 +541,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     a <- .np_conditional_ann_inference(bws, x[[1L]], y[[1L]],
       data.frame(x = ex[[1L]], y = ey[[1L]]), B, alpha, cdf,
       gaussian=identical(construction,"nearest-jackknife"),band=band,
-      paired.sd=identical(method,"bootstrap") && identical(calibration,"symmetric-sd"),
+      paired.sd=identical(method,"bootstrap") && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd")),
       asymmetric=identical(calibration,"asymmetric-sd"))
   } else if (identical(construction, "pairs-score") &&
       (ncol(x) == 2L || identical(simultaneous, "rms-envelope"))) {

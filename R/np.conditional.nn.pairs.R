@@ -9,8 +9,8 @@
     bws$cykerbound %in% c("fixed", "range") && length(bounds) == 2L &&
     !anyNA(bounds) && bounds[1L] < bounds[2L] && any(is.finite(bounds))
   unbounded.gaussian.y <- identical(bws$cykertype, "gaussian") && !any(is.finite(bounds))
-  paired.sd <- identical(method, "bootstrap") && identical(calibration, "symmetric-sd")
-  bounded.radial <- (gaussian || paired.sd || (bounded.y && identical(calibration,"asymmetric-sd")) || (identical(calibration, "default") && (unbounded.gaussian.y || bounded.y))) &&
+  paired.sd <- identical(method, "bootstrap") && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
+  bounded.radial <- (gaussian || paired.sd || (identical(calibration, "default") && (unbounded.gaussian.y || bounded.y))) &&
     bws$cxkerbound %in% c("fixed", "range") && length(xb) == 2L &&
     !anyNA(xb) && xb[1L] < xb[2L]
   x.allowed <- if (identical(bws$cxkertype, "beta"))
@@ -23,7 +23,7 @@
   allowed.law <- if (gaussian) identical(method,"asymptotic") && identical(calibration,"default") else
     identical(method,"bootstrap") && identical(law,"inid")
   if (!allowed.law ||
-      (!identical(calibration, "default") && !paired.sd && !(bounded.y && identical(calibration,"asymmetric-sd"))) || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
+      (!identical(calibration, "default") && !paired.sd) || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
       !(bws$type %in% c("adaptive_nn", "generalized_nn")) || !identical(spec$reg.engine, "lc") ||
       bws$xndim != 1L || bws$yndim != 1L || bws$xncon != 1L || bws$yncon != 1L ||
       bws$cxkerorder != 2L || bws$cykerorder != 2L || !x.allowed ||
@@ -31,7 +31,7 @@
       (if (beta) (!identical(bws$cykerbound, "fixed") && !sample.range) || length(bounds)!=2L ||
         any(!is.finite(bounds)) || !is.finite(diff(bounds)) || diff(bounds)<=0
        else any(is.finite(bounds)) && !bounded.y))
-    stop("conditional nearest-pairs requires adaptive NN or generalized NN, Gaussian2, Epanechnikov2, uniform or finite beta2 X (fitted predictor bounds are supported with a bounded radial response), Gaussian2, Epanechnikov2, uniform or finite-support beta2 Y, local-constant levels and corrected iid percentiles", call. = FALSE)
+    stop("conditional nearest-pairs requires adaptive NN or generalized NN, Gaussian2, Epanechnikov2, uniform or finite beta2 X (fitted predictor bounds are supported with a bounded radial response), Gaussian2, Epanechnikov2, uniform or finite-support beta2 Y, local-constant levels and qualified independent pairs intervals", call. = FALSE)
   TRUE
 }
 
@@ -424,7 +424,10 @@
       empirical=identical(bws$cykerbound,"range"),
       calibration=if(asymmetric) "asymmetric-sd" else if(paired.sd) "symmetric-sd" else "pairs-percentile"))
   }
-  if (asymmetric) stop("asymmetric nearest-pairs requires a bounded radial response", call.=FALSE)
+  if (asymmetric && !paired.sd)
+    stop("directional nearest-pairs intervals require paired SD draws",call.=FALSE)
+  if (asymmetric && !cdf && identical(plan$kernel,"beta") && rank$lookup[2L]<=5L)
+    stop("directional beta density requires a fitted response neighbour count above five",call.=FALSE)
   if (sample.range && gaussian && identical(plan$conditioning.kernel,"gaussian") &&
       identical(bws$cxkerbound,"none")) {
     if (!cdf && rank$lookup[2L]<=5L)
@@ -462,15 +465,17 @@
   }
   score <- .np_conditional_ann_score(plan, d, a$w, wide$w, mu, alpha)
   if (paired.sd) {
-    sample <- .np_conditional_pairs_sd_draws(plan,mu,B,alpha,max(1L,count),family=family)
-    limits <- .np_conditional_gnn_symmetric_limits(plan,mu,pilot,score,sample$se,
+    sample <- .np_conditional_pairs_sd_draws(plan,mu,B,alpha,max(1L,count),family=family,directional=asymmetric)
+    limits <- if (asymmetric) .np_conditional_directional_nn_limits(plan,mu,pilot,score,sample,alpha) else
+      .np_conditional_gnn_symmetric_limits(plan,mu,pilot,score,sample$se,
       sample$crit,sample$marginal,sample$adjusted,alpha)
     return(list(center=mu,original=a$val,se=sample$se,bands=limits,
       critical=unname(sample$crit["standard"]),critical.raw=unname(sample$crit["raw"]),
-      critical.units="standard deviations",alpha=alpha,B=sample$used,physical.bandwidth=h,
-      grid=grid,law="inid",correction="nearest-pairs",calibration="symmetric-sd",
+      critical.units=if (asymmetric) "one-sided root scales" else "standard deviations",alpha=alpha,B=sample$used,physical.bandwidth=h,
+      grid=grid,law="inid",correction="nearest-pairs",calibration=if (asymmetric) "asymmetric-sd" else "symmetric-sd",
       conditioning="selected counts held fixed, physical radii recomputed on each paired resample",
-      endpoint.construction="empirical absolute marginal quantiles, paired raw and studentized maxima, donor score and local reference",
+      endpoint.construction=if (asymmetric) "directional paired errors, raw and standardized grid maxima, donor score and local reference" else
+        "empirical absolute marginal quantiles, paired raw and studentized maxima, donor score and local reference",
       scope=if (gnn) "experimental generalized-neighbour conditional levels on the returned grid" else
         "experimental adaptive-neighbour conditional levels on the returned grid",
       structural.endpoints=plan$edge.index,resolution.limited=sample$used>0 && B*alpha/max(1L,count)<1,
