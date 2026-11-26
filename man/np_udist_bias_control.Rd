@@ -113,6 +113,12 @@ symmetric around the corrected center. The latter uses separate positive
 and negative bootstrap errors. Their simultaneous family is the supplied
 grid. At an observed range endpoint a deterministic fitted CDF can still
 have a nonzero confidence interval for the population CDF.
+Gaussian asymptotic \code{interval="symmetric-sd"} on the same scalar
+bounded nearest-neighbour fits uses the delete-one covariance of the corrected
+CDF. Each deletion keeps the fitted support and neighbour count and reranks the
+physical distances in the reduced sample. The pointwise calculation uses
+Gaussian quantiles directly. Joint scopes use common Gaussian multipliers
+across the grid and enclose the uniform empirical CDF band.
 The integrated kernel is normalized at each donor, and its two-scale
 extrapolation is computed at each resampled radius. A zero resampled radius
 uses the limiting integrated kernel. A zero radius in the original fit
