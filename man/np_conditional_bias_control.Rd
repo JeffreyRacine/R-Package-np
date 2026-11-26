@@ -224,6 +224,12 @@ positive uncertainty. On twelve independent test series the construction was
 conservative overall. Coverage of conditional density in sparse tails remains
 experimental.
 
+For a local-constant generalized-neighbour fit with an unbounded order-two
+Gaussian response, the explicit iid pairs percentile also supports a radial
+conditioning kernel on declared lower, upper, two-sided or fitted sample-range
+bounds. The conditioning targets must lie inside the fitted support. Each
+target has one kernel normalization shared by all observations, which cancels
+in each local-constant ratio. Adaptive fits use observation-specific radii.
 For generalized and adaptive nearest-neighbour pairs levels the conditioning kernel may also be order-two Epanechnikov, uniform, or beta on declared finite bounds. The nearest-pairs construction recomputes the native conditioning radii on each pairs draw. Adaptive radii belong to individual donors. For compact or beta conditioning, a local-linear reference accompanies the pairs band; empty compact resamples can make the full request unavailable. An empty compact window or unrepresentable beta transformation raises an error. Coverage is experimental for each response and conditioning combination.
 
 The experimental \code{construction="stratified-pairs"} estimates a conditional
