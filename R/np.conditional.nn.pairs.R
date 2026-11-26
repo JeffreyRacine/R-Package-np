@@ -102,17 +102,7 @@
     }
   } else if (!is.null(plan$survival)) {
     # Evaluate negative survival on upper targets before centering the pairs process.
-    upper <- plan$survival
-    u[,upper] <- -u[,upper,drop=FALSE]
-    if (identical(plan$kernel,"gaussian")) Y <- pnorm(u)
-    else if (identical(plan$kernel,"uniform")) {
-      Y <- u
-      Y[] <- pmin(1,pmax(0,(1+u)/2))
-    } else {
-      v <- pmin(1,pmax(-1,as.vector(u)/sqrt(5)))
-      Y <- matrix((1+v)^2*(2-v)/4,nrow(u),ncol(u))
-    }
-    Y[,upper] <- -Y[,upper,drop=FALSE]
+    Y <- .np_conditional_signed_cdf(u,plan$kernel,plan$survival)
   } else if (identical(plan$kernel, "gaussian")) {
     Y <- if (plan$cdf) pnorm(u) else dnorm(u)/divisor
   } else if (identical(plan$kernel, "uniform")) {
@@ -361,7 +351,7 @@
     plan$tile.label <- "Conditional generalized-NN pairs"
   }
   if (!is.null(block.selection))
-    return(.np_conditional_ann_time(plan,grid,h,B,alpha,band,block.selection))
+    return(.np_conditional_nn_time(plan,grid,h,B,alpha,band,block.selection,donor,layer,family))
   if (bounded.y) {
     plan$response.bounds <- c(bws$cykerlb,bws$cykerub)
     if (gnn && cdf) {

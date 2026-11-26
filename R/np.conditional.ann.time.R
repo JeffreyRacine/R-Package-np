@@ -1,4 +1,4 @@
-.np_conditional_ann_time <- function(plan, grid, h, B, alpha, band, selection) {
+.np_conditional_nn_time <- function(plan, grid, h, B, alpha, band, selection, donor, layer, family) {
   n <- length(plan$x)
   m <- nrow(grid)
   size <- nrow(unique(grid))
@@ -6,22 +6,34 @@
   joint <- band!="pointwise"
   # Keep the working time-block reference within the same per-process budget.
   k <- min(n,max(14L,ceiling(n^(2/3))))
+  generalized <- identical(family,"generalized-pairs")
+  if (generalized) k <- n
   extra <- 8*(16*as.double(m)+8*n+6*as.double(k)*min(64L,m))
   work <- .np_conditional_ann_workspace(n,m,length(plan$gx),length(plan$gy),B,alpha,size,extra)
   if (plan$cdf) plan$survival <- which(plan$gy>median(plan$y))
   shift <- as.double(plan$index[,2L] %in% plan$survival)
-  original <- .np_conditional_ann_donors(plan,rep.int(1L,n))
-  main <- .np_conditional_ann_layer(plan,original,1)
-  center <- 2*main-.np_conditional_ann_layer(plan,original,sqrt(2))
-  pilot <- 2*.np_conditional_ann_layer(plan,original,1/sqrt(2))-main
+  original <- donor(plan,rep.int(1L,n))
+  main <- layer(plan,original,1)
+  center <- 2*main-layer(plan,original,sqrt(2))
+  pilot <- 2*layer(plan,original,1/sqrt(2))-main
   draw <- .np_block_counts_drawer(n,B,selection$length,selection$law)
-  sample <- .np_conditional_ann_sample(plan,center,B,work,draw=draw)
+  sample <- .np_conditional_ann_sample(plan,center,B,work,family=family,draw=draw)
   if (any(!is.finite(c(sample$cuts,sample$se,sample$maxima))))
-    stop("nonfinite temporal adaptive-neighbour pairs process",call.=FALSE)
+    stop("nonfinite temporal nearest-neighbour pairs process",call.=FALSE)
   radius <- unname(quantile(sample$maxima,1-alpha,type=1L))
   low <- pmin(center,pilot)
   high <- pmax(center,pilot)
   local <- full <- matrix(0,m,2L)
+  if (generalized) {
+    x.range <- range(plan$x)
+    add <- function(rows,neighbours) {
+      x <- grid$x[rows]; y <- grid$y[rows]
+      gx <- unique(x); gy <- unique(y)
+      .np_conditional_time_local(plan$x,plan$y,gx,gy,match(x,gx),match(y,gy),
+        plan$cdf,alpha,tail,selection$length,joint,neighbours,include.face=TRUE)
+    }
+    hull <- function(a,b) cbind(pmin(a[,1L],b[,1L]),pmax(a[,2L],b[,2L]))
+  }
   for (first in seq.int(1L,m,by=64L)) {
     i <- seq.int(first,min(m,first+63L))
     gx <- unique(grid$x[i]); gy <- unique(grid$y[i])
@@ -29,6 +41,17 @@
                                     plan$cdf,alpha,tail,selection$length,joint)
     local[i,] <- v$point
     if (joint) full[i,] <- v$full
+    if (generalized) {
+      v <- add(i,min(n,max(4L,plan$rank[1L])))
+      local[i,] <- hull(local[i,,drop=FALSE],v$point)
+      if (joint) full[i,] <- hull(full[i,,drop=FALSE],v$full)
+      edge <- i[grid$x[i]<=x.range[1L] | grid$x[i]>=x.range[2L]]
+      if (length(edge)) {
+        v <- add(edge,max(4L,ceiling(sqrt(plan$rank[1L]))))
+        local[edge,] <- hull(local[edge,,drop=FALSE],v$point)
+        if (joint) full[edge,] <- hull(full[edge,,drop=FALSE],v$full)
+      }
+    }
   }
   combine <- function(left,right,reference) {
     cbind(pmin(shift+(low+left),reference[,1L]),pmax(shift+(high+right),reference[,2L]))
@@ -50,7 +73,23 @@
        grid=grid,physical.bandwidth=h,correction="block-reference",block.selection=selection,
        calibration="pairs-percentile",estimated.numerical.bytes=work$bytes,
        conditioning="fitted neighbour counts held fixed, radii recomputed on each ordered pairs resample",
-       scope="experimental finite-panel weak-dependence conditional adaptive-neighbour bands",
-       endpoint.construction="paired time-block percentiles, bandwidth sensitivity and local block-count intervals",
+       scope=if (generalized) "experimental finite-panel weak-dependence conditional generalized-neighbour bands"
+             else "experimental finite-panel weak-dependence conditional adaptive-neighbour bands",
+       endpoint.construction=if (generalized) "paired time-block percentiles, bandwidth sensitivity and local block-count intervals with conditioning-edge and response-window references"
+             else "paired time-block percentiles, bandwidth sensitivity and local block-count intervals",
        resolution.limited=band %in% c("all","bonferroni") && B*tail<1)
+}
+
+.np_conditional_signed_cdf <- function(u,kernel,upper) {
+  u[,upper] <- -u[,upper,drop=FALSE]
+  if (identical(kernel,"gaussian")) Y <- pnorm(u)
+  else if (identical(kernel,"uniform")) {
+    Y <- u
+    Y[] <- pmin(1,pmax(0,(1+u)/2))
+  } else {
+    v <- pmin(1,pmax(-1,as.vector(u)/sqrt(5)))
+    Y <- matrix((1+v)^2*(2-v)/4,nrow(u),ncol(u))
+  }
+  Y[,upper] <- -Y[,upper,drop=FALSE]
+  Y
 }
