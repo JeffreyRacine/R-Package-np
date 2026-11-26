@@ -50,7 +50,8 @@
                rank=state$rank,ann=state$ann,bounds=state$bounds,bounded=bounded,
                kernel.order=state[["kernel.order",exact=TRUE]])
   ones <- rep.int(1L,state$n)
-  space <- .np_marginal_nn_workspace(state$n,m,B)
+  gaussian.point <- identical(state$plot.law,"gaussian") && all(bands=="pointwise")
+  space <- .np_marginal_nn_workspace(state$n,m,if (gaussian.point) 1L else B)
   mu <- .np_udist_nn_pairs_value(plan,ones,observed=TRUE)
   original <- .np_udist_nn_pairs_value(plan,ones,corrected=FALSE,observed=TRUE)
   pilot <- if (bounded) .np_udist_nn_pairs_value(plan,ones,scale=1/sqrt(2),observed=TRUE) else mu
@@ -105,19 +106,29 @@
   faces <- grid %in% state$bounds
   structural <- state$known & faces
   size <- length(unique(grid[!structural]))
-  used <- if (any(!faces)) B else 0L
+  gaussian <- identical(state$plot.law,"gaussian")
+  has.interior <- any(!faces)
+  simulate <- has.interior && (!gaussian || any(bands!="pointwise"))
+  used <- if (simulate) B else 0L
   se <- numeric(length(grid))
-  draws <- matrix(numeric(), length(grid), 0L)
-  if (used) {
-    draws <- .np_marginal_nn_pairs_draws(plan, B, space)
-    se <- apply(draws, 1L, sd)
+  roots <- matrix(numeric(),length(grid),0L)
+  if (has.interior) {
+    if (gaussian) {
+      factor <- .np_udist_nn_jackknife(plan)
+      factor[faces,] <- 0
+      se <- sqrt(rowSums(factor^2))
+      if (simulate) roots <- .np_bias_process_draws(factor,B,"gaussian",NULL)
+    } else {
+      draws <- .np_marginal_nn_pairs_draws(plan,B,space)
+      se <- apply(draws,1L,sd)
+    }
     if (any(!is.finite(se)) || any(se[!faces] <= 0))
       stop("bounded nearest-neighbour CDF has unresolved interior sampling variation", call. = FALSE)
   }
   symmetric <- identical(state$plot.calibration, "symmetric-sd")
   if (symmetric) {
-    process <- .np_udist_nn_symmetric_limits(mu, pilot, se, faces, alpha, bands,
-                                             draws-mu, FALSE, size)
+    if (!gaussian && simulate) roots <- draws-mu
+    process <- .np_udist_nn_symmetric_limits(mu,pilot,se,faces,alpha,bands,roots,gaussian,size)
     critical <- process$standardized
     raw <- process$raw
   } else {
@@ -150,13 +161,16 @@
     intervals[[scope]] <- limits
   }
   list(center=mu, original.center=original, se=se, intervals=intervals,
-       resolution=if (used) .np_marginal_nn_resolution(B,size,alpha,bands,"CDF"),
+       resolution=if (used) {
+         if (gaussian) .np_band_resolution(B,rep("CDF",size),alpha,rep(TRUE,size),"simultaneous")
+         else .np_marginal_nn_resolution(B,size,alpha,bands,"CDF")
+       },
        settings=list(construction="bounded nearest-neighbour CDF SD and empirical envelope",
-         corrected=TRUE, calibration=state$plot.calibration, law="inid", B=B,
+         corrected=TRUE, calibration=state$plot.calibration, law=if (gaussian) "gaussian" else "inid", B=B,
          draws=used, alpha=alpha, bwtype=state$type, stochastic.family.size=size,
          structural.endpoints=which(structural), critical=critical,
          critical.units=if (symmetric) "standard deviations" else "one-sided root scales",
          raw.critical=raw, raw.critical.units="CDF", per.process.bytes=space$budget,
-         endpoint.construction="paired bootstrap SD pivots, pilot sensitivity, binomial marginal and uniform empirical CDF reference",
+         endpoint.construction=if (gaussian) "delete-one Gaussian process, pilot sensitivity, binomial marginal and uniform empirical CDF reference" else "paired bootstrap SD pivots, pilot sensitivity, binomial marginal and uniform empirical CDF reference",
          bandwidth.procedure=list(rule="fixed fitted support and rank, recomputed physical radii")))
 }
