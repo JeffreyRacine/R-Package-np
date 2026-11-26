@@ -173,6 +173,11 @@ reference also uses the fitted conditioning rank and a smaller neighbourhood
 at unbracketed conditioning values. A density window that crosses the range
 of its local responses includes zero in its lower reference. These working
 references can give wide intervals on dependent or multimodal data.
+For an unbounded Gaussian conditioning variable and a bounded radial response,
+these ordered pairs density bands and the generalized-neighbour CDF bands
+also retain an extended fitted conditioning rank. The physical radius uses
+the fitted distance multiplier in each resample. The response rank must
+remain interior.
 A resampled zero conditioning radius is
 undefined and causes an explicit refusal. Each fixed-bandwidth draw recomputes both conditional ratios with
 the same time-block multiplicities. Contiguous groups and overlapping windows

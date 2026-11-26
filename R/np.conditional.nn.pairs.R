@@ -42,6 +42,11 @@
     .np_marginal_nn_radius(sorted, v[keep], k + 1L)
   }
   rx <- radius(plan$x, plan$ox, plan$rank[1L])
+  if (!is.null(plan$conditioning.distance.scale)) {
+    rx <- rx*plan$conditioning.distance.scale
+    if (any(!is.finite(sqrt(2)*rx)))
+      stop("unrepresentable extended conditioning radius at the ordered pilot bandwidth",call.=FALSE)
+  }
   ry <- radius(plan$y, plan$oy, plan$rank[2L])
   if (any(!is.finite(rx)) || any(rx <= 0) || any(!is.finite(ry)) ||
       any(ry < 0) || (!plan$cdf && any(ry == 0)))
@@ -287,9 +292,20 @@
   h <- c(.npcdhat_physical_bandwidth(bws,"x"), .npcdhat_physical_bandwidth(bws,"y"))
   rank <- .Call("C_np_plot_ann_rank_decode", as.double(h), as.integer(length(x)),
                 PACKAGE = getNamespaceName(environment(.np_physical_bandwidth)))
-  if (any(rank$extended) || any(rank$distance.scale != 1) || any(rank$lookup < 1L) ||
-      any(rank$lookup >= length(x)))
-    stop("conditional nearest-pairs requires two interior unscaled donor ranks", call. = FALSE)
+  extended.x <- isTRUE(rank$extended[1L])
+  if (any(rank$extended) || any(rank$distance.scale != 1)) {
+    # An ordered pairs draw has the original sample size. The fitted extension
+    # multiplies the last available X radius after counting repeated rows.
+    eligible <- extended.x && !rank$extended[2L] && !is.null(block.selection) &&
+      !gaussian && (!cdf || identical(bws$type,"generalized_nn")) &&
+      identical(bws$cxkertype,"gaussian") && !any(is.finite(c(bws$cxkerlb,bws$cxkerub))) &&
+      bws$cykertype %in% c("gaussian","epanechnikov","uniform") &&
+      any(is.finite(c(bws$cykerlb,bws$cykerub)))
+    if (!eligible)
+      stop("conditional nearest-pairs requires two interior unscaled donor ranks outside qualified bounded-response time-block fits",call.=FALSE)
+  }
+  if (any(rank$lookup < 1L) || any(rank$lookup >= length(x)))
+    stop("conditional nearest-pairs requires two interior unscaled donor ranks",call.=FALSE)
   if (!cdf && identical(bws$type, "generalized_nn") && rank$lookup[2L] <= 2L)
     stop("generalized-neighbour conditional density requires a response rank above two for inverse-radius variance", call. = FALSE)
   if (gaussian && identical(bws$type,"adaptive_nn") && any(rank$lookup+2L>length(x)))
@@ -333,6 +349,7 @@
                index = axes, rank = rank$lookup, physical.span = span,
                edge.index = which(edges), edge.value = gy[axes[edges,2L]],
                cdf = cdf, kernel = bws$cykertype, tile.label = "Conditional adaptive-NN pairs")
+  if (extended.x) plan$conditioning.distance.scale <- rank$distance.scale[1L]
   count <- nrow(unique(grid[!edges,,drop=FALSE]))
   gnn <- identical(bws$type, "generalized_nn")
   donor <- .np_conditional_ann_donors

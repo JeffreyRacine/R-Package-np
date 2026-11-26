@@ -25,6 +25,11 @@
     .np_marginal_nn_radius(rep.int(v[sorted], counts[sorted]), g, k)
   }
   rx <- radius(plan$x, plan$ox, plan$gx, plan$rank[1L])
+  if (!is.null(plan$conditioning.distance.scale)) {
+    rx <- rx*plan$conditioning.distance.scale
+    if (any(!is.finite(sqrt(2)*rx)))
+      stop("unrepresentable extended conditioning radius at the ordered pilot bandwidth",call.=FALSE)
+  }
   ry <- radius(plan$y, plan$oy, plan$gy, plan$rank[2L])
   if (any(!is.finite(c(rx, ry))) || any(rx <= 0) || any(ry < 0) || (!plan$cdf && any(ry == 0)))
     stop("conditional generalized-neighbour pairs has an undefined radius", call. = FALSE)
