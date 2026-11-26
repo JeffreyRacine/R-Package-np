@@ -757,10 +757,6 @@
     label <- if (identical(construction, "nearest-pairs")) "nearest-neighbour" else "stratified"
     candidates <- sprintf("%s %s %s pairs percentile band with a local reference", level, band, label)
   }
-  if (identical(construction,"bounded-nearest-jackknife"))
-    return(c(pointwise="Pointwise (Gaussian SD and bounded-response reference)",
-      simultaneous="Simultaneous (standardized Gaussian maximum, finite grid)",
-      bonferroni="Bonferroni (adjusted marginal and joint envelope)"))
   if (isTRUE(construction %in% c("nearest-jackknife","nearest-sd"))) {
     label <- if (identical(construction,"nearest-jackknife")) "Gaussian delete-one" else "pairs SD"
     candidates <- sprintf("%s %s %s band with a local envelope",level,band,label)
