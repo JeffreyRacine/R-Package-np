@@ -16,6 +16,18 @@ score envelope for supported fixed numeric Gaussian asymptotic bands.
 univariate CDF with exactly one known finite support endpoint.}
 }
 \details{
+The experimental \code{construction="block-reference"} accepts fixed and
+geometric pairs of contiguous rows for a fixed-bandwidth joint CDF with two
+through five continuous or ordered coordinates, including at least one
+continuous coordinate and order-two kernels. Supply an explicit block length
+for mixed inputs. Percentile, symmetric SD and asymmetric SD bands compare
+the corrected product-kernel process with consecutive time groups and
+overlapping windows of empirical lower-orthant indicators. A Wilson
+reference approximates an effective sample size from the block length.
+Simultaneous coverage refers to the targets in each requested panel.
+These references assume weak dependence. Sparse orthants and data-selected
+targets retain experimental status.
+
 For a scalar order-two beta kernel with an estimated finite support, the
 experimental block-reference construction supports generalized and adaptive
 nearest-neighbour bandwidths. The fitted range and rank are held fixed in
