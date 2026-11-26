@@ -780,6 +780,8 @@
       level,band,if(method=="bootstrap") "pairs" else "Gaussian",if(band %in% c("simultaneous","all")) "; finite panel" else "")
   if (identical(construction, "pairs-local-wilson"))
     candidates <- sprintf("%s %s local Wilson and pairs band; nested joint bounds", level, band)
+  if (identical(construction,"pairs-score-sd"))
+    candidates <- sprintf("%s %s pairs SD band with sharp-score reference",level,band)
   if (identical(construction, "pairs-score"))
     candidates <- c(sprintf("%s %s sharp-score band with inid pairs companion; jackknife-corrected center", level, band),
       sprintf("%s %s score and pairs band; corrected center", level, band))
@@ -798,7 +800,7 @@
       candidates <- sub(" simultaneous ", paste0(" ", display.scope, " "),
                         candidates, fixed = TRUE)
     } else if (isTRUE(construction %in% c("guide-region", "smoothed-beta-binomial",
-                                          "conditional-pilot", "pairs-score", "pairs-local-wilson", "slope-score", "bounded-response", "density-spacing",
+                                          "conditional-pilot", "pairs-score", "pairs-score-sd", "pairs-local-wilson", "slope-score", "bounded-response", "density-spacing",
                                           "nearest-jackknife", "bounded-nearest-jackknife", "nearest-sd", "bounded-nearest-symmetric-sd", "bounded-nearest-asymmetric-sd",
                                           "nearest-pairs", "stratified-pairs", "block-reference",
                                           "block-symmetric-sd", "block-asymmetric-sd"))) {
@@ -13189,6 +13191,10 @@ plotFactor <- function(f, y, ...){
     return(c(pointwise = "Pointwise (local Wilson and basic pairs)",
       simultaneous = "Simultaneous (nested sharp-score and pairs, finite grid)",
       bonferroni = "Bonferroni (basic pairs tails and nested joint envelope)"))
+  if (identical(construction,"pairs-score-sd"))
+    return(c(pointwise="Pointwise (standardized pairs and sharp score)",
+      simultaneous="Simultaneous (raw and standardized pairs maxima)",
+      bonferroni="Bonferroni (adjusted pairs and sharp score)"))
   if (identical(construction, "pairs-score"))
     return(c(pointwise = "Pointwise (sharp score and basic pairs)",
       simultaneous = "Simultaneous (score and pairs, finite grid)",

@@ -199,9 +199,14 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       "conditional CDF pairs-score requires LC, one continuous X and Y, fixed Gaussian2 X (bounded X requires an unprojected second-order radial response) and Gaussian or Epanechnikov orders 2/4/6/8, uniform or known-support beta2 Y, or known-support beta2 X with Gaussian2 or known-support beta2 Y, or one additional Gaussian2/AA-unordered/Li-Racine-ordered X with Gaussian2 Y, or the RMS envelope with one Epanechnikov2 X and Gaussian2 Y, no gradients or quantiles; proper projection requires the unbounded Gaussian2 pair"
     else "conditional bias inference requires LC, one continuous X and Y, fixed unbounded Gaussian2 kernels, no gradients or quantiles; proper projection requires the unbounded Gaussian2 pair", call. = FALSE)
   if (identical(control$construction, "pairs-score")) {
+    paired.sd <- calibration %in% c("symmetric-sd","asymmetric-sd") &&
+      identical(bws$regtype,"lc") && bws$xndim == 1L && identical(bws$cxkertype,"gaussian") &&
+      bws$cykerorder == 2L && bws$cykertype %in% c("gaussian","epanechnikov","uniform") &&
+      !any(is.finite(c(bws$cxkerlb,bws$cxkerub,bws$cykerlb,bws$cykerub))) &&
+      is.null(pointwise) && is.null(simultaneous) && !isTRUE(proper)
     if (!cdf || method != "bootstrap" || !identical(law, "inid") ||
-        !identical(calibration, "default"))
-      stop('pairs-score requires conditional CDF, bootstrap="inid" and percentile intervals', call. = FALSE)
+        !(identical(calibration,"default") || isTRUE(paired.sd)))
+      stop('pairs-score requires conditional CDF, bootstrap="inid" and percentile intervals, or a qualified whole-line second-order SD interval', call. = FALSE)
     return(TRUE)
   }
   if (identical(control$construction,"jackknife-mp1")) {
@@ -476,6 +481,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control[["pointwise", exact = TRUE]], "local-wilson"))
     return("pairs-local-wilson")
   construction <- control[["construction", exact = TRUE]]
+  if (identical(construction,"pairs-score") && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd")))
+    return("pairs-score-sd")
   if (identical(construction, "block-reference") && calibration %in% c("symmetric-sd","asymmetric-sd"))
     return(paste0("block-",calibration))
   if (identical(construction,"nearest-jackknife") && !is.null(bws) &&
@@ -515,6 +522,10 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       .np_conditional_ann_inference(bws,x[[1L]],y[[1L]],grid,B,alpha,cdf,band=band,block.selection=selection,
         paired.sd=calibration %in% c("symmetric-sd","asymmetric-sd"),asymmetric=identical(calibration,"asymmetric-sd"))
     else .np_conditional_time_reference(bws,x[[1L]],y[[1L]],grid,B,alpha,band,selection,cdf,calibration)
+  } else if (isTRUE(cdf) && identical(construction,"pairs-score") &&
+             isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))) {
+    a <- .np_conditional_bounded_response(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),
+      B,alpha,band,method,cdf,calibration=calibration,score.cdf=TRUE)
   } else if (isTRUE(construction %in% c("bounded-response","density-spacing"))) {
     a <- .np_conditional_bounded_response(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band,method,cdf,
       density.spacing=identical(construction,"density-spacing"),calibration=calibration)
