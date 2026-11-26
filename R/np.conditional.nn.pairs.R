@@ -350,6 +350,8 @@
                           kernel = plan$kernel, ann = FALSE)
     plan$tile.label <- "Conditional generalized-NN pairs"
   }
+  if (!is.null(block.selection) && paired.sd)
+    return(.np_conditional_nn_time_sd(plan,grid,h,B,alpha,band,block.selection,donor,layer,family,asymmetric))
   if (!is.null(block.selection))
     return(.np_conditional_nn_time(plan,grid,h,B,alpha,band,block.selection,donor,layer,family))
   if (bounded.y) {

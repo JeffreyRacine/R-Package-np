@@ -131,13 +131,13 @@
   list(pointwise=pw,simultaneous=joint,bonferroni=bonf)
 }
 
-.np_conditional_range_sample <- function(p,n,B,wave,owner,gnn,initial) {
+.np_conditional_range_sample <- function(p,n,B,wave,owner,gnn,initial,draw=NULL) {
   m <- nrow(p$index)
   .np_bias_stream(initial,{
     drawn <- matrix(0,m,B)
     for(i in seq.int(1L,B,by=wave)){
       cols <- seq.int(i,min(B,i+wave-1L))
-      block <- .np_conditional_pairs_wave(p,n,length(cols),owner,m+as.integer(gnn))
+      block <- .np_conditional_pairs_wave(p,n,length(cols),owner,m+as.integer(gnn),draw,i-1L)
       drawn[,cols] <- block[seq_len(m),,drop=FALSE]
     }
     drawn

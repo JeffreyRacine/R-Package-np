@@ -150,8 +150,12 @@ Only known CDF endpoints have zero-width intervals by construction.
 For time-ordered observations, \code{construction="block-reference"} offers
 fixed-block and geometric-block pairs percentile, symmetric-SD and asymmetric-SD intervals for scalar unbounded,
 fixed-bandwidth local-constant conditional CDFs and densities with Gaussian2 X and Gaussian2,
-Epanechnikov2 or uniform Y. Percentile intervals also accept adaptive- and generalized-neighbour
-bandwidths in this scalar unbounded setting. They recompute the radii using
+Epanechnikov2 or uniform Y. All three intervals also accept adaptive- and
+generalized-neighbour bandwidths in this scalar unbounded setting. For the
+nearest-neighbour SD intervals, pointwise limits invert the standardized paired
+errors. Simultaneous and Bonferroni limits also enclose the unstandardized
+finite-grid maximum. Symmetric limits use the larger half-width on both sides.
+Sparse conditioning tails can still undercover. They recompute the radii using
 the fixed fitted ranks in each time-block sample and combine the paired roots
 with a local block-count interval. For generalized neighbours the local
 reference also uses the fitted conditioning rank and a smaller neighbourhood
