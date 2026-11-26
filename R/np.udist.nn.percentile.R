@@ -220,7 +220,7 @@
                 upper = pmax(cuts[4L, ], joint[, 2L]))
   if (any(edges)) {
     # All resampled CDFs have identical values at the support endpoints.
-    joint[edges, ] <- bonf[edges, ] <- cbind(mu[edges], mu[edges])
+    point[edges, ] <- joint[edges, ] <- bonf[edges, ] <- cbind(mu[edges], mu[edges])
   }
   lapply(list(pointwise = point, simultaneous = joint, bonferroni = bonf)[bands],
     function(v) array(v, c(length(mu),2L,1L), dimnames = list(NULL,c("lower","upper"),as.character(alpha))))
