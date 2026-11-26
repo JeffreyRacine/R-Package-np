@@ -219,7 +219,7 @@
       gradients, quantreg, proper)
     conditional.label <- if (new.conditional) {
       if (identical(bias.control[["pointwise", exact = TRUE]], "local-wilson")) "pairs-local-wilson"
-      else if (bias.control$construction %in% c("pairs-score", "nearest-pairs")) "pairs-score" else "conditional-pilot"
+      else if (bias.control$construction %in% c("pairs-score", "nearest-pairs", "stratified-pairs")) "pairs-score" else "conditional-pilot"
     }
     if (new.conditional) {
       if (!error.request$type %in% c("pointwise","simultaneous","bonferroni","all"))

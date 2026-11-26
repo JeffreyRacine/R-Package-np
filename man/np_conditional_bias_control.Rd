@@ -10,7 +10,7 @@ inference constructions. Existing plots and methods are unchanged when this
 control is omitted.}
 \usage{
 np_conditional_bias_control(construction = c("analytic", "jackknife",
-  "jackknife-mp1", "pairs-score", "nearest-pairs"), pointwise = NULL, simultaneous = NULL)
+  "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs"), pointwise = NULL, simultaneous = NULL)
 }
 \arguments{
 \item{construction}{The corrected functional. Use \code{"analytic"} for
@@ -80,6 +80,21 @@ requested grid. Known-support beta2 conditioning is also available with a Gaussi
 \value{A validated control object for the \code{bias.control} argument of
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}
 \details{
+The experimental \code{construction="stratified-pairs"} estimates a conditional
+CDF or density for one factor predictor and one continuous response, with a
+fixed local-constant fit. Select \code{bootstrap="inid"} and
+\code{interval="percentile"}. The original fit retains smoothing across factor
+levels. The corrected estimate extrapolates two response bandwidths within
+each displayed level. Pairs resampling recomputes the number of observations in
+each group. Every displayed group must occur in each draw. The response kernel
+can be whole-line Gaussian, Epanechnikov or uniform of order two, or a
+second-order beta on a known interval. CDF limits also contain within-group
+binomial bounds at each fixed threshold. Simultaneous and Bonferroni CDF bands
+include a uniform empirical CDF confidence band with the error probability
+allocated across displayed groups. These group guarantees condition on the
+observed factor values and assume independent observations and fixed displayed
+groups. The density uses a finite-donor range adjustment and has no
+corresponding exact probability bound.
 The experimental \code{construction="nearest-pairs"} computes corrected
 local-constant conditional levels for a continuous Gaussian conditioning
 coordinate and a continuous Gaussian, Epanechnikov or uniform response (order two,

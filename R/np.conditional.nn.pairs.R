@@ -166,7 +166,7 @@
   list(positions = positions, keep = keep, wave = as.integer(wave), bytes = base+wave*per.draw)
 }
 
-.np_conditional_ann_sample <- function(plan, mu, B, workspace) {
+.np_conditional_ann_sample <- function(plan, mu, B, workspace, family = "nearest-pairs") {
   n <- length(plan$x); m <- length(mu); keep <- workspace$keep
   low <- matrix(Inf, m, keep); high <- -low
   avg <- ss <- numeric(m)
@@ -178,7 +178,7 @@
       list(start = i, bsz = count, value = rmultinom(count, n, prob))
     })
     attr(tasks, "rng_final_state") <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-    Z <- .np_conditional_dispatch(tasks, plan, "nearest-pairs", m)
+    Z <- .np_conditional_dispatch(tasks, plan, family, m)
     cur <- rowMeans(Z)
     delta <- cur-avg
     total <- first-1L+size

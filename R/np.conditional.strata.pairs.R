@@ -1,0 +1,139 @@
+# Within a displayed level of a finite X, the unsmoothed conditional law is
+# observable. Paired counts retain the random denominator for each level.
+.np_conditional_strata_admit <- function(bws, method, law, calibration, gradients, quantreg, proper) {
+  beta <- identical(bws$cykertype, "beta")
+  bounds <- c(bws$cykerlb,bws$cykerub)
+  spec <- npConditionalRegEngineSpec(bws, where="stratified pairs")
+  if (method != "bootstrap" || !identical(law,"inid") || !identical(calibration,"default") ||
+      isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
+      !identical(spec$reg.engine,"lc") || bws$xndim != 1L || bws$xncon != 0L ||
+      bws$yndim != 1L || bws$yncon != 1L || !identical(bws$type,"fixed") ||
+      bws$cykerorder != 2L || !bws$cykertype %in% c("gaussian","epanechnikov","uniform","beta") ||
+      (if (beta) !identical(bws$cykerbound,"fixed") || length(bounds)!=2L ||
+                 any(!is.finite(bounds)) || !is.finite(diff(bounds)) || diff(bounds)<=0
+       else any(is.finite(bounds))))
+    stop("stratified-pairs requires corrected iid percentile levels, a categorical X, and one continuous fixed second-order response in a local-constant fit", call.=FALSE)
+  TRUE
+}
+
+.np_conditional_strata_block <- function(task, plan) {
+  out <- matrix(0,nrow=task$bsz,ncol=length(plan$ix))
+  for (j in seq_along(plan$groups)) {
+    rows <- plan$groups[[j]]
+    counts <- task$value[rows,,drop=FALSE]
+    total <- colSums(counts)
+    if (any(total == 0))
+      stop("stratified-pairs has an empty displayed group in a bootstrap draw",call.=FALSE)
+    at <- which(plan$ix==j)
+    val <- sweep(plan$signed[,rows,drop=FALSE] %*% counts,2L,total,"/")
+    out[,at] <- t(val[plan$iy[at],,drop=FALSE])
+  }
+  out
+}
+
+.np_conditional_strata_inference <- function(bws, x, y, ex, ey, B, alpha, cdf) {
+  group <- x[[1L]]
+  if (!is.factor(group) || !is.factor(ex[[1L]]) || !identical(levels(group),levels(ex[[1L]])) ||
+      !identical(is.ordered(group),is.ordered(ex[[1L]])) || anyNA(group) || anyNA(ex) ||
+      nrow(x)!=nrow(y) || nrow(ex)!=nrow(ey) || !nrow(ex) || nrow(x)<4 ||
+      !is.numeric(y[[1L]]) || !is.numeric(ey[[1L]]) || any(!is.finite(c(y[[1L]],ey[[1L]]))) ||
+      length(alpha)!=1L || !is.finite(alpha) || alpha<=0 || alpha>=.5)
+    stop("invalid response or categorical target in stratified-pairs",call.=FALSE)
+  B <- .np_plot_gaussian_integer(B,"stratified-pairs draws")
+  if (B<2L) stop("stratified-pairs requires at least two draws",call.=FALSE)
+  gx <- unique(ex); gy <- unique(ey); grid <- data.frame(x=ex[[1L]],y=ey[[1L]])
+  ix <- match(grid$x,gx[[1L]]); iy <- match(grid$y,gy[[1L]])
+  groups <- lapply(as.character(gx[[1L]]),function(level) which(group==level))
+  totals <- lengths(groups)
+  if (any(totals<2L)) stop("stratified-pairs requires two observations in every displayed category",call.=FALSE)
+  lo <- bws$cykerlb; hi <- bws$cykerub
+  beta <- identical(bws$cykertype,"beta")
+  if (beta && (any(y[[1L]]<=lo | y[[1L]]>=hi) || any(grid$y<lo | grid$y>hi)))
+    stop("stratified beta pairs require observations inside declared finite bounds and targets in the support",call.=FALSE)
+  edges <- if (beta && cdf) grid$y==lo | grid$y==hi else rep(FALSE,nrow(grid))
+  family.size <- nrow(unique(grid[!edges,,drop=FALSE]))
+  .np_conditional_grid_admit(nrow(grid),nrow(gy),TRUE)
+  space <- .np_conditional_ann_workspace(nrow(x),nrow(grid),nrow(gx),nrow(gy),B,alpha,max(1L,family.size))
+  h <- .npcdhat_physical_bandwidth(bws,"y")
+  if (!is.finite(h) || h<=0) stop("invalid stratified-pairs response bandwidth",call.=FALSE)
+  # Rebuild all three donors from the same physical bandwidth and fitted
+  # support. This also retains scale-factor input and the beta CDF orientation.
+  response <- function(scale) {
+    copy <- bws
+    copy$scaling <- FALSE
+    copy$ybw <- h*scale
+    kb <- .npcdhat_make_ybw(copy,y)
+    .np_conditional_literal_density_matrix(kb,y,gy,if(cdf) "integral" else "normal")
+  }
+  xweight <- .np_conditional_literal_density_matrix(.npcdhat_make_xkbw(bws,x),x,gx,"normal")
+  mass <- rowSums(xweight)
+  if (any(!is.finite(mass) | mass<=0)) stop("unresolved fitted categorical mass",call.=FALSE)
+  main <- response(1); signed <- 2*main-response(sqrt(2)); fine <- 2*response(1/sqrt(2))-main
+  at <- cbind(ix,iy)
+  original <- ((xweight/mass) %*% t(main))[at]
+  mean.group <- function(M) vapply(groups,function(i) rowMeans(M[,i,drop=FALSE]),numeric(nrow(gy)))
+  mu <- matrix(mean.group(signed),nrow(gy))[cbind(iy,ix)]
+  pilot <- matrix(mean.group(fine),nrow(gy))[cbind(iy,ix)]
+  if (any(!is.finite(c(original,mu,pilot)))) stop("nonfinite stratified-pairs kernel contribution",call.=FALSE)
+  if (any(edges)) {
+    # All bootstrap draws equal the known endpoint. Exclude their numerical
+    # evaluations from the raw maximum and skip resampling an all-edge family.
+    mu[edges] <- pilot[edges] <- as.double(grid$y[edges]==hi)
+    signed[gy[[1L]]==lo,] <- 0
+    signed[gy[[1L]]==hi,] <- 1
+  }
+  plan <- list(x=group, ix=ix, iy=iy, groups=groups, signed=signed, tile.label="Stratified conditional pairs")
+  sample <- if (family.size) .np_conditional_ann_sample(plan,mu,B,space,family="stratified-pairs") else
+    list(se=numeric(length(mu)),cuts=matrix(rep(mu,each=4L),4L,length(mu)),maxima=0)
+
+  level.n <- totals[ix]
+  cp <- bf <- NULL
+  if (cdf) {
+    count <- integer(length(ix))
+    cp <- bf <- matrix(0,length(ix),2L)
+    for (j in seq_along(groups)) {
+      at.group <- which(ix==j)
+      count[at.group] <- findInterval(grid$y[at.group],sort(y[[1L]][groups[[j]]]))
+      cp[at.group,] <- .np_orthant_count_limits(count[at.group],totals[j],alpha/2)
+      bf[at.group,] <- .np_orthant_count_limits(count[at.group],totals[j],alpha/(2*max(1L,family.size)))
+    }
+  } else {
+    peak <- function(h) {
+      if (beta) {
+        span <- hi-lo; t <- (grid$y-lo)/span; inv <- (span/h)^2
+        if (!is.finite(inv)) stop("unrepresentable stratified beta concentration",call.=FALSE)
+        dbeta(t,1+t*inv,1+(1-t)*inv)/span
+      } else switch(bws$cykertype,gaussian=dnorm(0),epanechnikov=.75/sqrt(5),uniform=.5)/h
+    }
+    z <- qnorm(1-alpha/2)
+    width <- z*sample$se + z^2*(2*peak(h)+peak(h*sqrt(2)))/(3*level.n)
+    if (any(!is.finite(width))) stop("unresolved stratified density range",call.=FALSE)
+    cp <- cbind(mu-width,mu+width)
+  }
+  raw <- unname(quantile(sample$maxima,1-alpha,type=1L))
+  ends <- .np_marginal_nn_pairs_limits(mu,pilot,sample$cuts,
+    raw,c("pointwise","simultaneous","bonferroni"),alpha,cp,edges)
+  if (cdf && family.size) {
+    stochastic <- !edges
+    ng <- length(unique(ix[stochastic]))
+    group.alpha <- -expm1(log1p(-alpha)/ng)
+    radius <- sqrt(log(2/group.alpha)/(2*level.n[stochastic]))
+    fn <- count[stochastic]/level.n[stochastic]
+    for (sc in c("simultaneous","bonferroni")) {
+      ends[[sc]][stochastic,1L,1L] <- pmin(ends[[sc]][stochastic,1L,1L],pmax(0,fn-radius))
+      ends[[sc]][stochastic,2L,1L] <- pmax(ends[[sc]][stochastic,2L,1L],pmin(1,fn+radius))
+    }
+    ends$bonferroni[stochastic,1L,1L] <- pmin(ends$bonferroni[stochastic,1L,1L],bf[stochastic,1L])
+    ends$bonferroni[stochastic,2L,1L] <- pmax(ends$bonferroni[stochastic,2L,1L],bf[stochastic,2L])
+  }
+  list(center=mu,original=original,se=sample$se,bands=lapply(ends,function(v)
+    matrix(v[,,1L],nrow=nrow(grid),dimnames=list(NULL,c("lower","upper")))),
+    critical=raw,critical.units=if(cdf)"CDF"else"density",
+    alpha=alpha,B=B,draws=if(family.size) B else 0L,grid=grid,law="inid",correction="stratified-pairs",calibration="pairs-percentile",
+    sample.size.by.group=setNames(totals,as.character(gx[[1L]])),structural.endpoints=which(edges),
+    scope="fixed-bandwidth conditional levels at displayed categories",
+    endpoint.construction=if(cdf)"signed pairs percentiles and conditional empirical CDF reference"
+                              else "signed pairs percentiles and finite donor range adjustment",
+    resolution.limited=family.size>0 && B*alpha/(2*max(1L,family.size))<1,
+    estimated.numerical.bytes=space$bytes)
+}
