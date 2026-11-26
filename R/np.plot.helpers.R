@@ -771,7 +771,7 @@
   if (isTRUE(construction %in% c("bounded-nearest-symmetric-sd","bounded-nearest-asymmetric-sd")))
     candidates <- sprintf("%s %s nearest-neighbour pairs %s band with a bounded-response reference",
                           level, band, sub("^bounded-nearest-","",construction))
-  if (identical(construction,"density-spacing"))
+  if (isTRUE(construction %in% c("density-spacing","density-spacing-sd")))
     candidates <- sprintf("%s %s conditional density band with local response spacing",level,band)
   if (identical(construction,"bounded-response"))
     candidates <- sprintf("%s %s bounded-response conditional band; local reference",level,band)
@@ -800,7 +800,7 @@
       candidates <- sub(" simultaneous ", paste0(" ", display.scope, " "),
                         candidates, fixed = TRUE)
     } else if (isTRUE(construction %in% c("guide-region", "smoothed-beta-binomial",
-                                          "conditional-pilot", "pairs-score", "pairs-score-sd", "pairs-local-wilson", "slope-score", "bounded-response", "density-spacing",
+                                          "conditional-pilot", "pairs-score", "pairs-score-sd", "pairs-local-wilson", "slope-score", "bounded-response", "density-spacing", "density-spacing-sd",
                                           "nearest-jackknife", "bounded-nearest-jackknife", "nearest-sd", "bounded-nearest-symmetric-sd", "bounded-nearest-asymmetric-sd",
                                           "nearest-pairs", "stratified-pairs", "block-reference",
                                           "block-symmetric-sd", "block-asymmetric-sd"))) {
@@ -852,6 +852,7 @@
       "nearest-pairs" = "nearest-neighbour pairs", "stratified-pairs" = "stratified pairs",
       "bounded-nearest-jackknife" = "bounded Gaussian delete-one", "nearest-jackknife" = "Gaussian delete-one", "nearest-sd" = "pairs SD",
       "bounded-nearest-symmetric-sd" = "symmetric pairs SD", "bounded-nearest-asymmetric-sd" = "asymmetric pairs SD",
+      "density-spacing-sd" = "pairs density SD",
       "density-spacing" = if (method == "bootstrap") "pairs density" else "Gaussian density",
       "bounded-response" = if (method == "bootstrap") "bounded pairs" else "bounded Gaussian",
       "block-symmetric-sd" = "ordered symmetric SD", "block-asymmetric-sd" = "ordered asymmetric SD",
@@ -13170,6 +13171,10 @@ plotFactor <- function(f, y, ...){
     return(c(pointwise="Pointwise (ordered pairs and local reference)",
       simultaneous="Simultaneous (pairs and time-block maxima, finite panel)",
       bonferroni="Bonferroni (adjusted tails and joint envelope)"))
+  if (identical(construction,"density-spacing-sd"))
+    return(c(pointwise="Pointwise (pairs SD and local response spacing)",
+      simultaneous="Simultaneous (raw and standardized pairs maxima, finite grid)",
+      bonferroni="Bonferroni (adjusted marginal and joint envelope)"))
   if (identical(construction,"density-spacing"))
     return(c(pointwise="Pointwise (local density spacing and pilot sensitivity)",
       simultaneous=if (method=="bootstrap") "Simultaneous (whole panel and conditioning-curve maxima)"
