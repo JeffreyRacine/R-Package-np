@@ -20,7 +20,7 @@
   sample.range <- beta && identical(bws$cykerbound,"range") &&
     identical(bws$cxkertype,"gaussian") &&
     ((identical(calibration,"default") && (!gaussian || identical(bws$cxkerbound,"none"))) ||
-     (cdf && paired.sd && identical(bws$cxkerbound,"none")))
+     ((cdf || identical(bws$type,"generalized_nn")) && paired.sd && identical(bws$cxkerbound,"none")))
   allowed.law <- if (gaussian) identical(method,"asymptotic") && identical(calibration,"default") else
     identical(method,"bootstrap") && identical(law,"inid")
   if (!allowed.law ||
@@ -441,10 +441,15 @@
     return(.np_conditional_range_pairs(plan,grid,original.response,h,B,alpha,band,gnn,
       calibration=if (asymmetric) "asymmetric-sd" else "symmetric-sd"))
   }
-  if (sample.range && (gaussian || paired.sd || !identical(plan$conditioning.kernel,"gaussian")))
-    stop("unqualified empirical-range beta conditional inference",call.=FALSE)
-  if (sample.range && (cdf || !gnn)) {
-    return(.np_conditional_range_pairs(plan,grid,original.response,h,B,alpha,band,gnn))
+  if (sample.range) {
+    if (gaussian || !identical(plan$conditioning.kernel,"gaussian") ||
+        (paired.sd && (!gnn || cdf || !identical(bws$cxkerbound,"none"))))
+      stop("unqualified empirical-range beta conditional inference",call.=FALSE)
+    if (paired.sd && rank$lookup[2L]<=5L)
+      stop("empirical-range beta density requires a fitted response neighbour count above five",call.=FALSE)
+    if (cdf || !gnn)
+      return(.np_conditional_range_pairs(plan,grid,original.response,h,B,alpha,band,gnn))
+    # With the same numerical bounds a density has the same rows and no structural CDF faces.
   }
   if (local.reference) {
     # Untied scalar X allows at most one additional donor at the distance boundary.
@@ -479,7 +484,8 @@
       critical=unname(sample$crit["standard"]),critical.raw=unname(sample$crit["raw"]),
       critical.units=if (asymmetric) "one-sided root scales" else "standard deviations",alpha=alpha,B=sample$used,physical.bandwidth=h,
       grid=grid,law="inid",correction="nearest-pairs",calibration=if (asymmetric) "asymmetric-sd" else "symmetric-sd",
-      conditioning="selected counts held fixed, physical radii recomputed on each paired resample",
+      conditioning=if (sample.range) "fitted empirical response support and selected counts held fixed, physical radii recomputed on each paired resample" else
+        "selected counts held fixed, physical radii recomputed on each paired resample",
       endpoint.construction=if (asymmetric) "directional paired errors, raw and standardized grid maxima, donor score and local reference" else
         "empirical absolute marginal quantiles, paired raw and studentized maxima, donor score and local reference",
       scope=if (gnn) "experimental generalized-neighbour conditional levels on the returned grid" else

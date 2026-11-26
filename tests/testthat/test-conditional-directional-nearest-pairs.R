@@ -20,6 +20,9 @@ test_that("independent directional conditional NN bands match their declared dom
         if (cdf) {
           expect_true(admit())
           expect_identical(.np_conditional_display_construction(ctrl,"asymmetric-sd",b),"bounded-nearest-asymmetric-sd")
+        } else if (bw=="generalized_nn") {
+          expect_true(admit())
+          expect_identical(.np_conditional_display_construction(ctrl,"asymmetric-sd",b),"nearest-directional-sd")
         } else expect_error(admit())
       }
     }

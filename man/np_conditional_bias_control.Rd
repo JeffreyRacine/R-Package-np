@@ -385,6 +385,13 @@ the change at the finer pilot bandwidth. The directional interval uses separate
 scales for positive and negative errors. Both retain uncertainty at observed
 extremes. Signed upper-tail probabilities are used to compute small deviations.
 
+For a generalized-neighbour conditional density on the same fitted beta
+support, the two independent pairs SD intervals use the density calculation
+for the corresponding numerical bounds. The response neighbour count must
+exceed five. A local density reference, donor score, pilot displacement and
+both raw and standardized grid maxima supplement the paired deviations.
+Sparse conditioning tails can produce wide intervals.
+
 For a local-constant generalized- or adaptive-neighbour fit with an unbounded order-two
 Gaussian response, the explicit iid pairs percentile also supports a radial
 conditioning kernel on declared lower, upper, two-sided or fitted sample-range
