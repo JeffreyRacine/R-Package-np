@@ -65,7 +65,7 @@
   h[zero] <- 1
   if (plan$cdf) {
     delta <- outer(plan$gy, donors$y, "-")
-    y <- if (is.null(plan$survival) || !is.null(plan$response.bounds)) .np_udist_nn_kernel_rows(plan$response, donors$y, delta, h, FALSE)
+    y <- if (is.null(plan$survival) || !is.null(plan$response.bounds) || !is.null(plan$response$tail.pivot)) .np_udist_nn_kernel_rows(plan$response, donors$y, delta, h, FALSE)
     else t(.np_conditional_signed_cdf(t(delta/h),plan$kernel,plan$survival))
   } else if (!is.null(plan$response.bounds)) {
     response <- list(grid=plan$gy,kernel=plan$kernel,bounds=plan$response.bounds,ann=FALSE)
