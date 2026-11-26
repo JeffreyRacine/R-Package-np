@@ -44,7 +44,7 @@
   } else {
     if (!mode %in% c("none","fixed","range") || length(lo)!=sum(numeric.coordinate) ||
         length(hi)!=length(lo) || anyNA(c(lo,hi)) || any(lo>=hi) ||
-        (beta && (!identical(mode,"fixed") || any(!is.finite(c(lo,hi))))))
+        (beta && (!(mode %in% c("fixed","range")) || any(!is.finite(c(lo,hi))))))
       stop("invalid joint CDF support for the selected kernel",call.=FALSE)
     if (!beta && identical(mode,"fixed") && any(vapply(seq_along(lo),function(j) {
       col <- x[[which(numeric.coordinate)[j]]]

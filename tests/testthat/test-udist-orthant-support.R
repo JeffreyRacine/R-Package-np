@@ -36,3 +36,16 @@ test_that("a structural CDF face uses the declared product support", {
     expect_true(all(fit$intervals$pointwise[,2L,1L]>fit$intervals$pointwise[,1L,1L]))
   }
 })
+
+test_that("estimated beta bounds retain uncertainty at observed multivariate extrema", {
+  u <- (seq_len(92) - .5)/92
+  d <- data.frame(x=-3+4*u, y=20+8*u^2, o=ordered(rep(1:2,46)))
+  b <- npudistbw(dat=d,bws=c(.18,.25,.1),ckertype="beta",ckerbound="range",bandwidth.compute=FALSE)
+  state <- .np_udist_orthant_prepare(b,d,"bias-corrected","bootstrap","inid","pairs-percentile")
+  g <- d[c(1L,45L,92L),]
+  fit <- .np_with_seed(712L,.np_udist_orthant_inference(state,g,.05,199L,"pointwise"))
+  expect_false(state$known)
+  expect_length(fit$settings$structural.endpoints,0L)
+  expect_equal(fit$original,as.numeric(fitted(npudist(bws=b,tdat=d,edat=g))),tolerance=5e-8)
+  expect_true(all(fit$intervals$pointwise[,2L,1L] > fit$intervals$pointwise[,1L,1L]))
+})
