@@ -36,8 +36,18 @@ test_that("higher-order adaptive density admits only the qualified interval and 
   expect_equal(z[[1]]$bias_corrected,fitted(npudens(bws=npudensbw(dat=d,bws=14,
     bwtype="adaptive_nn",ckertype="epanechnikov",ckerorder=8L,bandwidth.compute=FALSE),
     tdat=d,edat=data.frame(x=z[[1]]$eval_1))),tolerance=2e-8)
-  ar$interval <- "symmetric-sd"
-  expect_error(do.call(plot,ar),"nearest-pairs")
+  for (calibration in c("symmetric-sd","asymmetric-sd")) {
+    ar$interval <- calibration
+    sd.plot <- suppressWarnings(do.call(plot,ar))
+    panel <- as.data.frame(sd.plot,target=1,panel=1,band="simultaneous")
+    expect_identical(panel$estimate,z[[2]]$estimate)
+    expect_identical(panel$bias_corrected,z[[2]]$bias_corrected)
+    if (calibration=="symmetric-sd")
+      expect_equal(panel$upper-panel$bias_corrected,panel$bias_corrected-panel$lower)
+    expect_identical(sd.plot$inference[[1]]$components$pointwise$interval,calibration)
+  }
+  ar$bootstrap <- "fixed"
+  expect_error(do.call(plot,ar))
   expect_identical(before,.Random.seed)
 })
 

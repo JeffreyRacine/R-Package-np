@@ -27,13 +27,51 @@
   value
 }
 
-.np_udens_signed_nn_inference <- function(plan, workspace, alpha, B, bands) {
+.np_udens_signed_nn_inference <- function(plan, workspace, alpha, B, bands, calibration="pairs-percentile") {
   n <- length(plan$sorted)
   ones <- rep.int(1L,n)
   mu <- .np_udens_signed_nn_value(plan,ones)
   observed <- .np_udens_signed_nn_value(plan,ones,corrected=FALSE)
   m <- length(unique(plan$grid))
   draws <- .np_marginal_nn_pairs_draws(plan,B,workspace)
+  k <- max(4L,ceiling(sqrt(n)))
+  length.window <- 2*.np_marginal_nn_radius(plan$sorted,plan$grid,k)
+  if (any(!is.finite(length.window)) || any(length.window<=0))
+    stop(if(plan$ann) "signed adaptive density has unresolved reference spacing" else "signed generalized density has unresolved reference spacing",call.=FALSE)
+  spacing <- function(level)
+    outer(1/length.window,qbeta(c(level/2,1-level/2),k,n-k+1L))
+  local <- spacing(alpha)
+  panel <- spacing(alpha/m)
+  if (calibration %in% c("symmetric-sd","asymmetric-sd")) {
+    asymmetric <- identical(calibration,"asymmetric-sd")
+    process <- .np_udens_nn_sd_limits(draws,mu,mu,local,alpha,bands,asymmetric,m)
+    limits <- process$widths
+    for (scope in names(limits)) {
+      v <- limits[[scope]]
+      if (scope != "pointwise") {
+        v[,1L,1L] <- pmin(v[,1L,1L],panel[,1L])
+        v[,2L,1L] <- pmax(v[,2L,1L],panel[,2L])
+      }
+      if (!asymmetric) {
+        width <- pmax(mu-v[,1L,1L],v[,2L,1L]-mu)
+        v[,1L,1L] <- mu-width
+        v[,2L,1L] <- mu+width
+      }
+      limits[[scope]] <- v
+    }
+    resolution <- .np_band_resolution(B,rep("density",m),alpha,rep(TRUE,m),bands)
+    .np_band_resolution_warn(resolution)
+    return(list(center=mu,original.center=observed,se=process$se,bands=limits,
+      resolution=resolution,settings=list(
+        construction="higher-order nearest-neighbour density paired SD envelope",
+        correction=if(plan$kernel.order<8L)"next even-order density at fitted radii" else "signed two-scale eighth-order density",
+        calibration=calibration, law="inid", alpha=alpha, B=B, draws=B,
+        critical=process$raw, critical.units="density", standardized.critical=process$standardized,
+        family="requested finite univariate density grid",
+        endpoint.construction="paired error scales, raw and standardized grid maxima, pointwise and adjusted local spacing",
+        bandwidth.procedure=list(rule=paste("fitted count,",if(plan$ann)"donor" else "query",
+          "radii recomputed in every pairs resample")))))
+  }
   se <- apply(draws,1L,sd)
   if (any(!is.finite(se)) || any(se<=0))
     stop(if(plan$ann) "signed adaptive density has unresolved pairs variation" else "signed generalized density has unresolved pairs variation",call.=FALSE)
@@ -54,16 +92,8 @@
       quantile(apply(roots[ii,,drop=FALSE],2L,max),probability,type=1L,names=FALSE),0.)
     width <- pmax(width,unname(critical[as.character(zone)]))
   }
-  k <- max(4L,ceiling(sqrt(n)))
-  length.window <- 2*.np_marginal_nn_radius(plan$sorted,plan$grid,k)
-  if (any(!is.finite(length.window)) || any(length.window<=0))
-    stop(if(plan$ann) "signed adaptive density has unresolved reference spacing" else "signed generalized density has unresolved reference spacing",call.=FALSE)
-  spacing <- function(level)
-    outer(1/length.window,qbeta(c(level/2,1-level/2),k,n-k+1L))
-  local <- spacing(alpha)
   point <- cbind(pmin(mu,2*mu-cuts[3L,],local[,1L]),
                  pmax(mu,2*mu-cuts[2L,],local[,2L]))
-  panel <- spacing(alpha/m)
   joint <- cbind(pmin(point[,1L],mu-width,panel[,1L]),pmax(point[,2L],mu+width,panel[,2L]))
   bonf <- cbind(pmin(joint[,1L],2*mu-cuts[4L,]),pmax(joint[,2L],2*mu-cuts[1L,]))
   limits <- lapply(list(pointwise=point,simultaneous=joint,bonferroni=bonf)[bands],

@@ -4,12 +4,12 @@
   beta <- identical(bws[["ckertype",exact=TRUE]], "beta")
   degree <- bws[["ckerorder",exact=TRUE]]
   higher <- isTRUE(bws[["ckertype",exact=TRUE]] %in% c("gaussian","epanechnikov")) &&
-    isTRUE(degree %in% c(4L,6L,8L)) && identical(calibration,"pairs-percentile")
+    isTRUE(degree %in% c(4L,6L,8L))
   estimated.range <- beta && identical(bws[["ckerbound",exact=TRUE]], "range")
   radial.bounds <- !beta && isTRUE(degree==2L) &&
     isTRUE(bws[["ckerbound",exact=TRUE]] %in% c("fixed","range")) &&
     any(is.finite(c(bws$ckerlb,bws$ckerub)))
-  paired.sd <- !estimated.range && isTRUE(degree==2L) && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
+  paired.sd <- !estimated.range && (isTRUE(degree==2L) || higher) && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
   if (!identical(center, "bias-corrected") || !identical(method, "bootstrap") ||
       !identical(law, "inid") || (!identical(calibration, "pairs-percentile") && !paired.sd) ||
       !inherits(bws, "bandwidth") || !bws$type %in% c("generalized_nn","adaptive_nn") ||
@@ -98,7 +98,7 @@
       plan,state$empirical.bounds,alpha,B,bands,workspace,state$plot.calibration),band))
   if (!is.null(state[["kernel.order",exact=TRUE]])) {
     plan$kernel.order <- state$kernel.order
-    inference <- .np_udens_signed_nn_inference(plan,workspace,alpha,B,bands)
+    inference <- .np_udens_signed_nn_inference(plan,workspace,alpha,B,bands,state$plot.calibration)
     return(.np_udens_nn_plot_result(inference,band))
   }
   ones <- rep.int(1L, state$n)
