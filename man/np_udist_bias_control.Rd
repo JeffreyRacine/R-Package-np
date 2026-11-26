@@ -43,7 +43,13 @@ CDF percentiles to \code{bootstrap="fixed"} and \code{bootstrap="geom"} on seria
 ordered observations. Select \code{interval="percentile"} and retain the selected
 or explicit block length. The smooth CDF uses its second-order kernel correction.
 Supported kernels are unbounded Gaussian, Epanechnikov and uniform, or beta on a
-known finite interval. Pointwise limits include a Student reference from eight
+known finite interval. Fixed-bandwidth radial kernels also support known finite,
+one-sided and estimated bounds. Beta kernels can use an estimated finite
+range. On these additional routes the center equals twice the fitted CDF
+minus its value at bandwidth multiplied by the square root of two.
+Only declared population endpoints have structural probabilities. An
+estimated endpoint keeps a block-length Wilson reference.
+Pointwise limits include a Student reference from eight
 contiguous groups. The simultaneous reference uses whole-grid deviations from
 overlapping subsamples and a signed group maximum, capped at the multiplicity-adjusted
 Student critical value. Bonferroni limits include adjusted marginal group limits.

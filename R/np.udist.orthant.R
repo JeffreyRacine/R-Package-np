@@ -36,6 +36,12 @@
     state$known <- identical(mode,"fixed")
     return(state)
   }
+  state <- .np_udist_orthant_fixed_geometry(bws,x)
+  c(state,list(orthant=TRUE,plot.law=if (gaussian) "gaussian" else "inid",
+    plot.calibration=if (asymmetric) "asymmetric-sd" else if (fixed.sd) "symmetric-sd" else "pairs-percentile"))
+}
+
+.np_udist_orthant_fixed_geometry <- function(bws,x,block.cdf=FALSE) {
   numeric.coordinate <- vapply(x, is.numeric, logical(1))
   ordered.coordinate <- vapply(x, is.ordered, logical(1))
   scalar <- is.data.frame(x) && ncol(x) == 1L && is.numeric(x[[1L]])
@@ -70,6 +76,9 @@
       stop("known joint CDF bounds require continuous observations strictly inside the declared support",call.=FALSE)
   }
   h <- .np_physical_bandwidth(bws)
+  if (block.cdf)
+    return(list(x=x,n=nrow(x),kernel=bws$ckertype,bandwidth=unname(h),
+                known=identical(mode,"fixed"),bounds=c(lo,hi),pivot=median(x[[1L]])))
   make <- function(multiplier) .np_retained_uniform_constructor(kbandwidth.numeric,
     bw=h*ifelse(numeric.coordinate,sqrt(multiplier),multiplier), bwscaling=FALSE, bwtype="fixed",
     ckertype=bws$ckertype,ckerorder=bws$ckerorder,ckerbound=bws$ckerbound,ckerlb=bws$ckerlb,ckerub=bws$ckerub,
@@ -79,9 +88,7 @@
   list(x=x,n=nrow(x),kernels=lapply(scales,make),scalar=scalar,
        multiplier=if (scalar) 2^(bws$ckerorder/2),
        known=identical(mode,"fixed"),lower=lo,upper=hi,
-       numeric.coordinate=numeric.coordinate,orthant=TRUE,
-       plot.law=if (gaussian) "gaussian" else "inid",
-       plot.calibration=if (asymmetric) "asymmetric-sd" else if (fixed.sd) "symmetric-sd" else "pairs-percentile")
+       numeric.coordinate=numeric.coordinate)
 }
 
 .np_orthant_count_limits <- function(count, n, tail) {

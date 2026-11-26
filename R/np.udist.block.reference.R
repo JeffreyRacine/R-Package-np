@@ -6,10 +6,11 @@
   sd.band <- isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
   bounded.reference <- density && isTRUE(state[["bounded.reference",exact=TRUE]])
   use.spacing <- density && (sd.band || bounded.reference)
+  bounded.cdf <- isTRUE(state[["block.fixed.cdf",exact=TRUE]])
   asymmetric <- identical(calibration,"asymmetric-sd")
   nearest.density <- isTRUE(state[["time.group.nn", exact=TRUE]])
   nearest <- nearest.density || isTRUE(state[["nn.percentile", exact = TRUE]])
-  if (nearest || density) {
+  if (nearest || density || bounded.cdf) {
     if (!is.data.frame(grid) || !identical(names(grid), names(state$x)) || !nrow(grid) ||
         !is.numeric(grid[[1L]]) || any(!is.finite(grid[[1L]])) ||
         (!is.null(state$bounds) && any(grid[[1L]] < state$bounds[1L] | grid[[1L]] > state$bounds[2L])))
@@ -19,7 +20,9 @@
   if (B<2L || length(alpha)!=1L || !is.finite(alpha) || alpha<=0 || alpha>=.5)
     stop("invalid CDF block count or confidence level",call.=FALSE)
   n <- state$n; m <- nrow(grid); grid.x <- grid[[1L]]; x <- state$x[[1L]]
-  bounds <- if (nearest) state$bounds else if (identical(state$metadata$kernel,"beta2"))
+  bounds <- if (bounded.cdf) {
+    if (state$known) state$bounds
+  } else if (nearest) state$bounds else if (identical(state$metadata$kernel,"beta2"))
     c(state$beta$lower,state$beta$upper)
   edge <- if (!density && length(bounds)) grid.x %in% bounds else rep(FALSE,m)
   size <- length(unique(grid.x[!edge]))
@@ -34,7 +37,7 @@
       plan$two.scale <- TRUE
     }
     ones <- rep.int(1L,n)
-  } else if (density) {
+  } else if (density || bounded.cdf) {
     # Includes three donor matrices, block counts, tiled draws and group references.
     required <- 8*(20*as.double(m)+20*as.double(B)+18*as.double(n)*min(25L,m)+
                      12*as.double(B)*min(25L,m)+8*as.double(n)*min(B,128L))
@@ -82,6 +85,16 @@
     } else if (density) {
       rows <- .np_udens_time_group_rows(state,g)
       center[ii] <- rows$center; original[ii] <- rows$original.center
+    } else if (bounded.cdf) {
+      upper <- g[[1L]] > state$pivot
+      first <- .np_udist_block_cdf_layer(x,g[[1L]],state$bandwidth,state$kernel,state$bounds,upper)
+      wide <- .np_udist_block_cdf_layer(x,g[[1L]],sqrt(2)*state$bandwidth,state$kernel,state$bounds,upper)
+      mu <- rowMeans(first)
+      contrast <- first-wide
+      delta <- rowMeans(contrast)
+      original[ii] <- upper+mu
+      center[ii] <- upper+(mu+delta)
+      rows <- list(factor=((first-mu)+(contrast-delta))/n)
     } else {
       rows <- .np_udist_bc_rows(state,g)
       center[ii] <- rows$center; original[ii] <- rows$original.center
@@ -137,6 +150,14 @@
   qt.point <- qt(1-alpha/2,7)
   qt.bonf <- qt(1-adjusted,7)
   qt.joint <- min(qt.bonf,max(qt.point,q(sign.max,1-alpha)))
+  if (!density && (sd.band || bounded.cdf)) {
+    # This Wilson reference approximates independent blocks under weak dependence.
+    neff <- n/len
+    normal <- qnorm(1-alpha/2)
+    norm <- 1+normal^2/neff
+    mid <- (fn+normal^2/(2*neff))/norm
+    rad <- normal*sqrt(fn*(1-fn)/neff+normal^2/(4*neff^2))/norm
+  }
   if (sd.band && density) {
     dl <- pmin(0,fn-center); du <- pmax(0,fn-center)
     point <- cbind(pmin(center-scales[,1L]*cuts[,1L]+dl,group.mean-qt.point*group.se,
@@ -148,13 +169,6 @@
     bonf <- cbind(pmin(joint[,1L],center-scales[,1L]*cuts[,2L]+dl,group.mean-qt.bonf*group.se),
                   pmax(joint[,2L],center+scales[,2L]*cuts[,2L]+du,group.mean+qt.bonf*group.se))
   } else if (sd.band) {
-    # The Wilson reference concerns marginal probability. n/L approximates
-    # independent blocks under weak dependence; it is not a fitted sample size.
-    neff <- n/len
-    normal <- qnorm(1-alpha/2)
-    norm <- 1+normal^2/neff
-    mid <- (fn+normal^2/(2*neff))/norm
-    rad <- normal*sqrt(fn*(1-fn)/neff+normal^2/(4*neff^2))/norm
     point <- cbind(pmin(center-scales[,1L]*cuts[,1L],pmax(0,group.mean-qt.point*group.se),
                         pmax(0,fn-window.radius),mid-rad),
                    pmax(center+scales[,2L]*cuts[,1L],pmin(1,group.mean+qt.point*group.se),
@@ -178,6 +192,10 @@
   } else {
     point <- cbind(pmin(center,center+tails[,2],pmax(0,group.mean-qt.point*group.se)),
                    pmax(center,center+tails[,3],pmin(1,group.mean+qt.point*group.se)))
+    if (bounded.cdf) {
+      point[,1L] <- pmin(point[,1L],mid-rad)
+      point[,2L] <- pmax(point[,2L],mid+rad)
+    }
     joint <- cbind(pmin(point[,1],center-crit,pmax(0,fn-subsample),pmax(0,group.mean-qt.joint*group.se)),
                    pmax(point[,2],center+crit,pmin(1,fn+subsample),pmin(1,group.mean+qt.joint*group.se)))
     bonf <- cbind(pmin(joint[,1],center+tails[,1],pmax(0,group.mean-qt.bonf*group.se)),
@@ -218,8 +236,46 @@
       "standardized ordered pairs, bandwidth sensitivity, density spacing and overlapping windows"
       else "standardized ordered pairs, local block-length Wilson and overlapping-window reference"
   }
+  if (bounded.cdf) {
+    result$settings$center.construction <- "twice the fitted CDF minus the wider-bandwidth CDF"
+    result$settings$endpoint.construction <- "ordered pairs, consecutive time groups, overlapping windows and a block-length Wilson reference"
+  }
   if (nearest) result$settings$bandwidth.procedure <- list(
     rule="fitted neighbour count, physical radii recomputed on each block pairs sample")
   result
 }
 
+# Center lower-tail probabilities or negative survival probabilities while the
+# relevant tail is still representable. Adding one later recovers a CDF level.
+.np_udist_block_cdf_layer <- function(x, grid, h, kernel, bounds, upper) {
+  lo <- bounds[1L]
+  hi <- bounds[2L]
+  if (identical(kernel, "beta")) {
+    span <- hi-lo
+    precision <- (span/h)^2
+    if (!is.finite(precision))
+      stop("unrepresentable beta concentration in ordered CDF rows", call. = FALSE)
+    a <- 1+(x-lo)/span*precision
+    b <- 1+(hi-x)/span*precision
+    return(t(vapply(seq_along(grid), function(i) {
+      if (upper[i]) -pbeta((hi-grid[i])/span,b,a)
+      else pbeta((grid[i]-lo)/span,a,b)
+    }, numeric(length(x)))))
+  }
+  lower <- switch(kernel,
+    gaussian = pnorm,
+    uniform = function(u) pmin(1,pmax(0,(1+u)/2)),
+    epanechnikov = function(u) {
+      t <- pmin(1,pmax(-1,u/sqrt(5)))
+      (1+t)^2*(2-t)/4
+    })
+  left <- lower((lo-x)/h)
+  right <- lower((x-hi)/h)
+  mass <- (1-right)-left
+  if (any(!is.finite(mass) | mass<=0))
+    stop("unrepresentable truncated donor mass in ordered CDF rows", call. = FALSE)
+  t(vapply(seq_along(grid), function(i) {
+    if (upper[i]) -(lower((x-grid[i])/h)-right)/mass
+    else (lower((grid[i]-x)/h)-left)/mass
+  },numeric(length(x))))
+}
