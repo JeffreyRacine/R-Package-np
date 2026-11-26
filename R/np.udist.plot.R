@@ -60,7 +60,7 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
     return(state)
   }
   if (identical(control, np_udist_bias_control("orthant-envelope")))
-    return(.np_udist_orthant_prepare(bws, x, center, method, bootstrap, calibration))
+    return(.np_udist_orthant_prepare(bws, x, center, method, bootstrap, calibration, band))
   if (identical(control, np_udist_bias_control("bounded-polynomial")))
     return(.np_udist_finite_prepare(bws, x, center, method, bootstrap, calibration))
   if (identical(control, np_udist_bias_control("categorical-extrapolation")))
