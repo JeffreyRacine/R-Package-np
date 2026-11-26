@@ -4,8 +4,7 @@ test_that("bounded-response time blocks retain the fitted extended X radius", {
   d <- data.frame(x,y)
   grid <- expand.grid(x=c(.08,.45,.9),y=c(1.9,2.6,3.5))
   sel <- .np_udist_bc_block_request(d["x"],"geom",4L)
-  for (type in c("adaptive_nn","generalized_nn")) {
-    cdf <- type=="generalized_nn"
+  for (type in c("adaptive_nn","generalized_nn")) for (cdf in c(FALSE,TRUE)) {
     bw <- if(cdf) npcdistbw else npcdensbw
     fit <- if(cdf) npcdist else npcdens
     b <- bw(y~x,data=d,bws=c(17L,225L),bandwidth.compute=FALSE,

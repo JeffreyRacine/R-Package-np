@@ -297,7 +297,7 @@
     # An ordered pairs draw has the original sample size. The fitted extension
     # multiplies the last available X radius after counting repeated rows.
     eligible <- extended.x && !rank$extended[2L] && !is.null(block.selection) &&
-      !gaussian && (!cdf || identical(bws$type,"generalized_nn")) &&
+      !gaussian &&
       identical(bws$cxkertype,"gaussian") && !any(is.finite(c(bws$cxkerlb,bws$cxkerub))) &&
       bws$cykertype %in% c("gaussian","epanechnikov","uniform") &&
       any(is.finite(c(bws$cykerlb,bws$cykerub)))
