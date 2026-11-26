@@ -122,7 +122,9 @@ zero-width endpoint requires declared population bounds. The empirical
 sample range alone does not imply a structural endpoint.
 For adaptive and generalized neighbour bandwidths, the scalar
 \code{orthant-envelope} supports second-order radial kernels on a known
-finite interval, known half-line or fitted sample range. It recomputes each
+finite interval, known half-line or fitted sample range. The second-order beta
+kernel also supports a fitted sample range. Its upper-tail errors use survival
+probabilities before the intervals are reported on the CDF scale. It recomputes each
 radius within its pairs draw. The fitted support and neighbour count are held
 fixed; knowing the sample extremes does not make them population bounds.
 The explicit bootstrap intervals \code{"symmetric-sd"} and
