@@ -16,6 +16,13 @@ score envelope for supported fixed numeric Gaussian asymptotic bands.
 univariate CDF with exactly one known finite support endpoint.}
 }
 \details{
+For a scalar order-two beta kernel with an estimated finite support, the
+experimental block-reference construction supports generalized and adaptive
+nearest-neighbour bandwidths. The fitted range and rank are held fixed in
+each circular or geometric block resample. Confidence limits at fitted
+range endpoints include uncertainty about the population distribution.
+The upper CDF is evaluated through the beta survival probability.
+
 An experimental \code{construction="nearest-jackknife"} estimates scalar
 nearest-neighbour CDF uncertainty from exact delete-one fits at the selected
 neighbour count. Every deletion recomputes the affected physical radii.

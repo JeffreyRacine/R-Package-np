@@ -48,7 +48,8 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
       bws$ckerbound %in% c("fixed","range") && any(is.finite(c(bws$ckerlb,bws$ckerub))) &&
       !(identical(bws$ckertype,"beta") && identical(bws$ckerbound,"fixed"))
     bounded.nn <- bws$type %in% c("adaptive_nn","generalized_nn") && isTRUE(bws$ckerorder==2L) &&
-      bws$ckertype %in% c("gaussian","epanechnikov","uniform") && bws$ckerbound %in% c("fixed","range")
+      ((bws$ckertype %in% c("gaussian","epanechnikov","uniform") && bws$ckerbound %in% c("fixed","range")) ||
+        (identical(bws$ckertype,"beta") && identical(bws$ckerbound,"range")))
     if (!identical(center,"bias-corrected") || !identical(method,"bootstrap") ||
         !bootstrap %in% c("fixed","geom") || (!sd.band && !identical(calibration,"pairs-percentile")) ||
         !bws$type %in% c("fixed","generalized_nn","adaptive_nn") || !is.data.frame(x) || ncol(x)!=1L || !is.numeric(x[[1L]]))
