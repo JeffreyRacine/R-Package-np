@@ -2,7 +2,8 @@
 # accumulate the maximum over every returned coordinate within the memory cap.
 .np_conditional_nn_time_sd <- function(plan, grid, h, B, alpha, band, selection,
                                         donor, layer, family, asymmetric, boundary.bytes=0, percentile=FALSE) {
-  beta.density <- !plan$cdf && identical(plan$kernel,"beta")
+  scaled.maximum <- identical(plan$kernel,"beta") &&
+    (!plan$cdf || identical(plan$conditioning.kernel,"beta"))
   n <- length(plan$x)
   m <- nrow(grid)
   size <- nrow(unique(grid))
@@ -44,7 +45,7 @@
     ending <- sample$end
     roots <- sample$value-center[at]
     if (percentile) {
-      if (any(!is.finite(roots))) stop("nonfinite ordered beta density deviations", call.=FALSE)
+      if (any(!is.finite(roots))) stop("nonfinite ordered beta deviations", call.=FALSE)
       se[at] <- apply(roots,1L,sd)
       signed[at,] <- t(vapply(seq_along(at),function(j)
         quantile(roots[j,],probs,type=1L,names=FALSE),numeric(4L)))
@@ -58,7 +59,7 @@
         unit <- sqrt(rowMeans(mag*mag))
         radius <- peak*unit
         if (any(active & radius==0))
-          stop("ordered beta density RMS scale is not representable", call.=FALSE)
+          stop("ordered beta RMS scale is not representable", call.=FALSE)
         mag[active,] <- mag[active,,drop=FALSE]/unit[active]
         scales[at,] <- radius
         maximum <- pmax(maximum,apply(mag,2L,max))
@@ -70,7 +71,7 @@
       scales[at,] <- z$scales
       if (joint) {
         maximum <- pmax(maximum,z$maximum)
-        if (!beta.density) raw <- pmax(raw,apply(abs(roots),2L,max))
+        if (!scaled.maximum) raw <- pmax(raw,apply(abs(roots),2L,max))
       }
     }
   }
@@ -90,8 +91,8 @@
     cbind(lower=shift+lower,upper=shift+upper)
   }
   if (percentile) {
-    pl <- pmin(lo+pmin(0,signed[,2L]),ref$point[,1L])
-    pu <- pmax(hi+pmax(0,signed[,3L]),ref$point[,2L])
+    pl <- pmin(lo+pmin(0,signed[,2L]),ref$point[,1L]-shift)
+    pu <- pmax(hi+pmax(0,signed[,3L]),ref$point[,2L]-shift)
   } else {
     pl <- pmin(lo-cuts[,1L]*scales[,1L],ref$point[,1L]-shift)
     pu <- pmax(hi+cuts[,1L]*scales[,2L],ref$point[,2L]-shift)
@@ -102,7 +103,7 @@
     crit <- unname(quantile(maximum,1-alpha,type=1L))
     sl <- pmin(pl,lo-crit*scales[,1L],ref$joint[,1L]-shift)
     su <- pmax(pu,hi+crit*scales[,2L],ref$joint[,2L]-shift)
-    if (!beta.density) {
+    if (!scaled.maximum) {
       raw.crit <- unname(quantile(raw,1-alpha,type=1L))
       sl <- pmin(sl,lo-raw.crit)
       su <- pmax(su,hi+raw.crit)
@@ -121,7 +122,7 @@
        calibration=if (percentile) "pairs-percentile" else if (asymmetric) "asymmetric-sd" else "symmetric-sd",
        conditioning="fitted neighbour counts held fixed, radii recomputed on each ordered pairs resample",
        scope="experimental finite-panel weak-dependence conditional nearest-neighbour bands",
-       endpoint.construction=if (beta.density) "coordinate-scaled ordered pairs maxima, local block probabilities per physical response width and bandwidth sensitivity" else "standardized ordered-pairs errors, local time-block reference and bandwidth sensitivity; joint scopes also enclose the unstandardized finite-grid maximum",
+       endpoint.construction=if (scaled.maximum && plan$cdf) "coordinate-scaled ordered pairs maxima, local time-block probabilities and bandwidth sensitivity" else if (scaled.maximum) "coordinate-scaled ordered pairs maxima, local block probabilities per physical response width and bandwidth sensitivity" else "standardized ordered-pairs errors, local time-block reference and bandwidth sensitivity; joint scopes also enclose the unstandardized finite-grid maximum",
        estimated.numerical.bytes=base+8*4*as.double(n)*wave+min(m,tile)*per,
        resolution.limited=band %in% c("all","bonferroni") && B*alpha/size<1)
 }
