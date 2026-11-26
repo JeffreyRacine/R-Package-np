@@ -14,6 +14,12 @@
       .5+.5*u
     })
   one <- function(h) {
+    if (!is.null(plan$tail.pivot)) {
+      upper <- g>plan$tail.pivot
+      if (plan$ann) return(.np_udist_block_cdf_layer(x,g,h,plan$kernel,plan$bounds,upper))
+      return(t(vapply(seq_along(g),function(i)
+        .np_udist_block_cdf_layer(x,g[i],h[i],plan$kernel,plan$bounds,upper[i]),numeric(length(x)))))
+    }
     if (plan$ann) {
       left <- if (is.finite(lo)) cdf((lo-x)/h) else numeric(length(x))
       right <- if (is.finite(hi)) cdf((hi-x)/h) else rep(1,length(x))
