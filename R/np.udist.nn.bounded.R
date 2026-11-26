@@ -1,0 +1,88 @@
+# The selected support is held fixed along with the neighbour rank. A fitted
+# sample range is a smoothing parameter and is not a known population bound.
+.np_udist_nn_bound_cdf <- function(plan, x, delta, radius, corrected) {
+  g <- plan$grid
+  lo <- plan$bounds[1L]; hi <- plan$bounds[2L]
+  cdf <- switch(plan$kernel,
+    gaussian = pnorm,
+    epanechnikov = function(u) {
+      u[] <- pmin(1,pmax(-1,u/sqrt(5)))
+      .5+.25*u*(3-u*u)
+    },
+    uniform = function(u) {
+      u[] <- pmin(1,pmax(-1,u))
+      .5+.5*u
+    })
+  one <- function(h) {
+    if (plan$ann) {
+      left <- if (is.finite(lo)) cdf((lo-x)/h) else numeric(length(x))
+      right <- if (is.finite(hi)) cdf((hi-x)/h) else rep(1,length(x))
+      mass <- right-left
+      if (any(!is.finite(mass) | mass<=0))
+        stop("unrepresentable bounded adaptive CDF kernel mass",call.=FALSE)
+      values <- sweep(cdf(sweep(delta,2L,h,"/")),2L,left,"-")
+      values <- sweep(values,2L,mass,"/")
+    } else {
+      left <- if (is.finite(lo)) cdf(outer(h,lo-x,function(r,d) d/r)) else 0
+      right <- if (is.finite(hi)) cdf(outer(h,hi-x,function(r,d) d/r)) else 1
+      mass <- right-left
+      if (any(!is.finite(mass) | mass<=0))
+        stop("unrepresentable bounded generalized CDF kernel mass",call.=FALSE)
+      values <- (cdf(delta/h)-left)/mass
+    }
+    values
+  }
+  if (corrected) 2*one(radius)-one(sqrt(2)*radius) else one(radius)
+}
+
+.np_udist_bound_nn_envelope <- function(state,grid,alpha,B,bands) {
+  if (!is.data.frame(grid) || !identical(names(grid),names(state$x)) || !nrow(grid) ||
+      !is.numeric(grid[[1L]]) || any(!is.finite(grid[[1L]])) ||
+      any(grid[[1L]]<state$bounds[1L] | grid[[1L]]>state$bounds[2L]))
+    stop("bounded nearest-neighbour CDF targets must lie in the fitted support",call.=FALSE)
+  B <- .np_plot_gaussian_integer(B,"bounded nearest-neighbour CDF draws")
+  if (B<2L || length(alpha)!=1L || !is.finite(alpha) || alpha<=0 || alpha>=.5)
+    stop("invalid bounded nearest-neighbour CDF count or confidence level",call.=FALSE)
+  x <- state$x[[1L]]
+  g <- grid[[1L]]; m <- length(g)
+  plan <- list(sorted=x[state$order],order=state$order,grid=g,kernel=state$kernel,
+               rank=state$rank,ann=state$ann,bounds=state$bounds,bounded=TRUE)
+  ones <- rep.int(1L,state$n)
+  space <- .np_marginal_nn_workspace(state$n,m,B)
+  mu <- .np_udist_nn_pairs_value(plan,ones,observed=TRUE)
+  original <- .np_udist_nn_pairs_value(plan,ones,corrected=FALSE,observed=TRUE)
+  pilot <- .np_udist_nn_pairs_value(plan,ones,scale=1/sqrt(2),observed=TRUE)
+  edges <- state$known & g %in% state$bounds
+  size <- length(unique(g[!edges]))
+  sample <- .np_marginal_nn_pairs_sample(plan,B,alpha,mu,edges,space)
+  count <- findInterval(g,plan$sorted)
+  cp <- .np_orthant_count_limits(count,state$n,alpha/2)
+  result <- .np_marginal_nn_pairs_limits(mu,pilot,sample$cuts,sample$raw,bands,alpha,cp,edges)
+  result <- .np_udist_scalar_empirical_limits(result,count,state$n,alpha,size,edges)
+  list(center=mu,original.center=original,se=sample$se,intervals=result,
+       resolution=.np_marginal_nn_resolution(B,size,alpha,bands,"CDF"),
+       settings=list(construction="bounded nearest-neighbour CDF pairs and empirical envelope",
+         corrected=TRUE,calibration="pairs-percentile",law="inid",B=B,alpha=alpha,
+         draws=if(size)B else 0L,bwtype=state$type,critical=sample$raw,critical.units="CDF",
+         structural.endpoints=which(edges),stochastic.family.size=size,
+         endpoint.construction="signed pairs percentiles, marginal binomial and uniform empirical CDF reference",
+         bandwidth.procedure=list(rule="fixed fitted support and rank, recomputed physical radii"),
+         per.process.bytes=space$budget))
+}
+
+.np_udist_scalar_empirical_limits <- function(intervals,count,n,alpha,size,edges) {
+  if (!size) return(intervals)
+  keep <- !edges; fn <- count[keep]/n
+  radius <- sqrt(log(2/alpha)/(2*n))
+  for (scope in intersect(names(intervals),c("simultaneous","bonferroni"))) {
+    intervals[[scope]][keep,1L,1L] <- pmin(intervals[[scope]][keep,1L,1L],pmax(0,fn-radius))
+    intervals[[scope]][keep,2L,1L] <- pmax(intervals[[scope]][keep,2L,1L],pmin(1,fn+radius))
+  }
+  if ("bonferroni" %in% names(intervals)) {
+    bf <- .np_orthant_count_limits(count[keep],n,alpha/(2*size))
+    intervals$bonferroni[keep,1L,1L] <- pmin(intervals$bonferroni[keep,1L,1L],bf[,1L])
+    intervals$bonferroni[keep,2L,1L] <- pmax(intervals$bonferroni[keep,2L,1L],bf[,2L])
+  }
+  intervals
+}
+

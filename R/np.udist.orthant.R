@@ -4,6 +4,15 @@
   if (!identical(center,"bias-corrected") || !identical(method,"bootstrap") ||
       !identical(law,"inid") || !identical(calibration,"pairs-percentile"))
     stop("orthant-envelope requires corrected iid percentile bands", call. = FALSE)
+  if (inherits(bws,"dbandwidth") && bws$type %in% c("generalized_nn","adaptive_nn")) {
+    mode <- bws[["ckerbound",exact=TRUE]]
+    if (!mode %in% c("fixed","range") || !bws$ckertype %in% c("gaussian","epanechnikov","uniform"))
+      stop("nearest-neighbour orthant-envelope requires a bounded second-order radial scalar CDF",call.=FALSE)
+    state <- .np_udist_nn_percentile_prepare(bws,x,bounded=TRUE)
+    state$bounded.nn <- TRUE
+    state$known <- identical(mode,"fixed")
+    return(state)
+  }
   numeric.coordinate <- vapply(x, is.numeric, logical(1))
   ordered.coordinate <- vapply(x, is.ordered, logical(1))
   scalar <- is.data.frame(x) && ncol(x) == 1L && is.numeric(x[[1L]])
@@ -130,18 +139,9 @@
   # Zero observed variation is legitimate in an empty orthant. Its count
   # interval then supplies a positive upper endpoint unless support is exact.
   ints <- .np_marginal_nn_pairs_limits(mu,pilot,cuts,raw,bands,alpha,cp,edges)
-  if (state$scalar && size) {
-    # The two-sided DKW band covers the whole CDF, including a random grid.
-    radius <- sqrt(log(2/alpha)/(2*n))
-    j <- !edges
-    lower <- pmax(0, counts[j]/n-radius)
-    upper <- pmin(1, counts[j]/n+radius)
-    for (scope in intersect(bands,c("simultaneous","bonferroni"))) {
-      ints[[scope]][j,1L,1L] <- pmin(ints[[scope]][j,1L,1L],lower)
-      ints[[scope]][j,2L,1L] <- pmax(ints[[scope]][j,2L,1L],upper)
-    }
-  }
-  if ("bonferroni" %in% bands && size) {
+  if (state$scalar) {
+    ints <- .np_udist_scalar_empirical_limits(ints,counts,n,alpha,size,edges)
+  } else if ("bonferroni" %in% bands && size) {
     ci <- .np_orthant_count_limits(counts,n,alpha/(2*size)); a <- !edges
     ints$bonferroni[a,1L,1L] <- pmin(ints$bonferroni[a,1L,1L],ci[a,1L])
     ints$bonferroni[a,2L,1L] <- pmax(ints$bonferroni[a,2L,1L],ci[a,2L])

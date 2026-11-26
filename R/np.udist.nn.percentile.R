@@ -18,7 +18,7 @@
   pmax(abs(at - sorted[left]), abs(sorted[left + count - 1L] - at))
 }
 
-.np_udist_nn_percentile_prepare <- function(bws, x) {
+.np_udist_nn_percentile_prepare <- function(bws, x, bounded = FALSE) {
   kernel <- bws[["ckertype", exact = TRUE]]
   ann <- identical(bws[["type", exact = TRUE]], "adaptive_nn")
   beta <- identical(kernel, "beta")
@@ -26,7 +26,8 @@
       !is.data.frame(x) || ncol(x) != 1L || !is.numeric(x[[1L]]) ||
       nrow(x) < 3L || any(!is.finite(x[[1L]])) || anyDuplicated(x[[1L]]) ||
       !isTRUE(bws$ckerorder == 2L) || !kernel %in% c("gaussian", "epanechnikov", "uniform", "beta") ||
-      !identical(bws$ckerbound, if (beta) "fixed" else "none"))
+      (if (bounded) !bws$ckerbound %in% c("fixed","range") else
+       !identical(bws$ckerbound, if (beta) "fixed" else "none")))
     stop("nearest-neighbour CDF percentiles require one untied numeric predictor and a qualified second-order kernel and support", call. = FALSE)
   h <- .np_physical_bandwidth(bws)
   pkg <- getNamespaceName(environment(.np_physical_bandwidth))
@@ -41,6 +42,13 @@
         high <= low || any(x[[1L]] <= low | x[[1L]] >= high))
       stop("beta nearest-neighbour CDF percentiles require observations strictly within known bounds", call. = FALSE)
     c(low, high)
+  }
+  if (bounded) {
+    bounds <- c(bws[["ckerlb",exact=TRUE]],bws[["ckerub",exact=TRUE]])
+    if (length(bounds)!=2L || anyNA(bounds) || bounds[1L]>=bounds[2L] ||
+        !any(is.finite(bounds)) || any(x[[1L]]<bounds[1L] | x[[1L]]>bounds[2L]) ||
+        (identical(bws$ckerbound,"fixed") && any(x[[1L]] %in% bounds)))
+      stop("invalid bounded nearest-neighbour CDF sample or support",call.=FALSE)
   }
   list(x = x, n = nrow(x), ann = ann, rank = rank$lookup, kernel = kernel, bounds = bounds,
        type = bws$type, order = order(x[[1L]]), plot.construction = "joint-process",
@@ -60,7 +68,9 @@
   delta <- outer(g, x, "-")
   zero <- radius == 0
   radius[zero] <- 1
-  if (identical(plan$kernel, "beta")) {
+  if (isTRUE(plan$bounded)) {
+    values <- .np_udist_nn_bound_cdf(plan,x,delta,radius,corrected)
+  } else if (identical(plan$kernel, "beta")) {
     bounds <- plan$bounds
     width <- diff(bounds)
     precision <- (width/radius)^2
@@ -105,6 +115,10 @@
       tied <- delta[zero, , drop = FALSE]
       values[zero, ] <- (tied > 0) + .5*(tied == 0)
     }
+  }
+  if (isTRUE(plan$bounded)) {
+    values[g==plan$bounds[1L],] <- 0
+    values[g==plan$bounds[2L],] <- 1
   }
   ans <- drop(values %*% weights) / length(sorted)
   if (any(!is.finite(ans))) stop("nonfinite nearest-neighbour CDF", call. = FALSE)
