@@ -123,11 +123,14 @@ conditioning and response values. The selected counts stay fixed.
 \details{
 For time-ordered observations, \code{construction="block-reference"} offers
 fixed-block and geometric-block pairs percentiles for scalar unbounded,
-fixed-bandwidth local-constant conditional CDFs with Gaussian2 X and Gaussian2,
+fixed-bandwidth local-constant conditional CDFs and densities with Gaussian2 X and Gaussian2,
 Epanechnikov2 or uniform Y. Each draw recomputes both conditional ratios with
 the same time-block multiplicities. Contiguous groups and overlapping windows
 measure sensitivity to time dependence. The local probability reference uses a
-working effective sample size. These are weak-dependence approximations, and
+working effective sample size. For a density, the local reference estimates
+average density in a response spacing around the target. This extra approximation
+can give wide bounds and does not supply a finite-sample guarantee for point
+density. These are weak-dependence approximations, and
 the selected bandwidths and block length are held fixed within the original
 series. Structural changes and long memory have not been qualified.
 
