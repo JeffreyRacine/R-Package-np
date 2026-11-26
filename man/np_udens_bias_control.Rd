@@ -9,6 +9,16 @@ Selects joint-scale bias-corrected density intervals, the earlier positive-covar
 \usage{np_udens_bias_control(construction = c("joint-scale", "positive-covariance", "legacy", "nearest-pairs", "categorical-extrapolation", "bounded-polynomial", "pilot-range"))}
 \arguments{\item{construction}{The joint-scale envelope, earlier positive-covariance construction, or existing smooth-bootstrap centering route.}}
 \details{
+For a single continuous coordinate, \code{construction="pilot-range"} supports
+experimental Gaussian bands for order-two Gaussian and Epanechnikov densities
+on known finite support with adaptive or generalized nearest neighbours.
+The selected integer count is held fixed, and the radii are recomputed for
+each omitted observation. Inference uses the Gaussian process of the corrected
+density, the displacement of a second pilot and a local mass interval divided
+by its physical window length. The local mass estimates an average density
+on its window. Coverage is empirical on the requested finite grid. The count
+must exceed two and remain attainable under one deletion.
+
 For two continuous coordinates, \code{nearest-pairs} also accepts fixed and
 geometric blocks. Both coordinates use the same ordered rows in each draw.
 Pointwise bands enclose a local rectangular probability per volume based on
