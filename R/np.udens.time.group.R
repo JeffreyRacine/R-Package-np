@@ -20,7 +20,8 @@
     beta.range <- beta && identical(bws$ckerbound,"range")
     bounded <- !beta && bws$ckerbound %in% c("fixed","range") &&
       any(is.finite(c(bws$ckerlb,bws$ckerub)))
-    if (!identical(center,"bias-corrected") || !(ann || beta || bounded) || !inherits(bws,"bandwidth") ||
+    radial.gnn <- !ann && !beta && identical(bws$ckerbound,"none")
+    if (!identical(center,"bias-corrected") || !(ann || beta || bounded || radial.gnn) || !inherits(bws,"bandwidth") ||
         !isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd")) ||
         identical(band,"pmzsd") || !isTRUE(bws$ckerorder==2L) ||
         !isTRUE(bws$ckertype %in% c("gaussian","epanechnikov","uniform","beta")) ||
@@ -44,6 +45,11 @@
     }
     request <- .np_udens_block_request(x,law,blocklen)
     request$length <- request$blocklen
+    if (radial.gnn)
+      return(c(geometry,list(x=x, n=nrow(x), kernel=bws$ckertype, ann=FALSE, two.scale=FALSE,
+        nn.density=TRUE, ordered.radial=TRUE, plot.control.version=3L, plot.calibration=calibration,
+        plot.law=law, plot.block.selection=request,
+        plot.block.automatic=isTRUE(automatic) || isTRUE(request$automatic))))
     return(c(geometry,list(x=x,n=nrow(x),kernel=bws$ckertype,ann=ann,
       time.group.density=TRUE,time.group.nn=TRUE,plot.control.version=3L,
       plot.calibration=calibration,plot.law=law,plot.block.selection=request,
@@ -117,4 +123,73 @@
   lower.volume <- if(empirical)2*radius else volume
   c(if(face || target<=min(x) || target>=max(x))0 else max(0,prob-half)/lower.volume,
     min(1,prob+half)/volume)
+}
+
+# Compute bands using the same local density and neighbour count under both
+# block laws. Estimate local mass uncertainty in the original time order.
+.np_udens_ordered_gnn_inference <- function(state, plan, mu, observed, pilot,
+                                            alternative, workspace, alpha, B, bands) {
+  n <- state$n
+  grid <- plan$grid
+  size <- length(unique(grid))
+  groups <- split(seq_len(n), cut(seq_len(n), breaks=8L, labels=FALSE))
+  span <- floor(n^(2/3))
+  index <- seq_len(n-span+1L)
+  reference <- function(level) {
+    limits <- t(vapply(grid, function(t)
+      .np_udens_ordered_spacing(state$x[[1L]], t, NULL, groups, index, span, level),
+      numeric(2L)))
+    cbind(pmin(limits[,1L], alternative), pmax(limits[,2L], alternative))
+  }
+  local <- reference(alpha)
+  gap <- abs(mu-pilot)
+  choice <- state$plot.block.selection
+  law <- state$plot.law
+  calibration <- state$plot.calibration
+  draw <- .np_block_counts_drawer(n, B, choice$length, law)
+  percentile <- identical(calibration, "pairs-percentile")
+  if (percentile) {
+    sample <- .np_marginal_nn_pairs_sample(plan, B, alpha, mu, rep(FALSE,length(mu)),
+      workspace, standardized=TRUE, family.size=size, block.draw=draw)
+    half <- pmax(sample$raw, sample$standardized*sample$se)
+    limits <- .np_marginal_nn_pairs_limits(mu, mu, sample$cuts, half, bands, alpha, score=local)
+    limits <- lapply(limits, function(v) {
+      v[,1L,1L] <- v[,1L,1L]-gap
+      v[,2L,1L] <- v[,2L,1L]+gap
+      v
+    })
+    resolution <- .np_marginal_nn_resolution(B, size, alpha, bands, "density")
+  } else {
+    draws <- .np_marginal_nn_pairs_draws(plan, B, workspace, block.draw=draw)
+    sample <- .np_udens_nn_sd_limits(draws, mu, pilot, local, alpha, bands,
+      asymmetric=identical(calibration,"asymmetric-sd"), size=size)
+    limits <- sample$widths
+    resolution <- .np_band_resolution(B, rep("density",size), alpha, rep(TRUE,size), bands)
+    resolution$calibration <- calibration
+  }
+  if ("bonferroni" %in% bands) {
+    adjusted <- reference(alpha/size)
+    limits$bonferroni[,1L,1L] <- pmin(limits$bonferroni[,1L,1L], adjusted[,1L]-gap)
+    limits$bonferroni[,2L,1L] <- pmax(limits$bonferroni[,2L,1L], adjusted[,2L]+gap)
+  }
+  if (identical(calibration,"symmetric-sd")) {
+    limits <- lapply(limits, function(v) {
+      half <- pmax(mu-v[,1L,1L], v[,2L,1L]-mu)
+      v[,1L,1L] <- mu-half
+      v[,2L,1L] <- mu+half
+      v
+    })
+  }
+  .np_band_resolution_warn(resolution)
+  list(center=mu, original.center=observed, se=sample$se, bands=limits,
+       resolution=resolution, settings=list(
+         construction=paste(state$kernel,"generalized-NN density with ordered pairs"),
+         correction=switch(state$kernel, gaussian="Gaussian local log-quadratic density",
+           epanechnikov="Epanechnikov local log-linear density",
+           uniform="fourth-order uniform equivalent density"),
+         calibration=calibration, law=law, block.selection=choice,
+         alpha=alpha, B=B, draws=B, critical=sample$raw, critical.units="density",
+         standardized.critical=sample$standardized, family="requested finite univariate density grid",
+         endpoint.construction="ordered pairs, pilot displacement and time-ordered local mass",
+         bandwidth.procedure=list(rule="fitted neighbour count, physical radii recomputed within each block sample")))
 }

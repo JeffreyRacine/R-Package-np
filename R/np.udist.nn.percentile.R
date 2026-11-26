@@ -243,10 +243,10 @@
 }
 
 .np_marginal_nn_pairs_sample <- function(plan, B, alpha, mu, edges, workspace, standardized = FALSE,
-                                         partial = FALSE, family.size = sum(!edges)) {
+                                         partial = FALSE, family.size = sum(!edges), block.draw = NULL) {
   m <- length(mu)
   if (any(!edges)) {
-    draws <- .np_marginal_nn_pairs_draws(plan, B, workspace)
+    draws <- .np_marginal_nn_pairs_draws(plan, B, workspace, block.draw=block.draw)
     se <- apply(draws, 1L, sd)
     tails <- alpha/(2*family.size)
     cuts <- vapply(seq_len(m), function(i)
