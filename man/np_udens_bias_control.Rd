@@ -9,6 +9,18 @@ Selects joint-scale bias-corrected density intervals, the earlier positive-covar
 \usage{np_udens_bias_control(construction = c("joint-scale", "positive-covariance", "legacy", "nearest-pairs", "categorical-extrapolation", "bounded-polynomial", "pilot-range"))}
 \arguments{\item{construction}{The joint-scale envelope, earlier positive-covariance construction, or existing smooth-bootstrap centering route.}}
 \details{
+For a scalar unbounded second-order Epanechnikov or uniform generalized
+nearest-neighbour density, the experimental \code{pilot-range} Gaussian
+construction keeps the local log-linear or equivalent fourth-order center
+used by the corresponding iid pairs intervals. A fixed-radius deletion
+accounts for donor variation. A centered rank sensitivity across neighboring
+order statistics accounts for movement of the fitted physical radius at the
+same selected count. Simultaneous limits use a common Gaussian draw across
+the requested grid. The pilot displacement and local density references
+also enter the bounds. Sparse samples, tied rank boundaries and singular
+local fits can limit availability. This construction has been assessed on a
+small set of fitted grids and does not establish uniform point-density coverage.
+
 For a single continuous coordinate, \code{construction="pilot-range"} supports
 experimental Gaussian bands for order-two Gaussian, Epanechnikov and uniform
 densities with adaptive or generalized nearest neighbours on two-sided,

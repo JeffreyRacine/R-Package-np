@@ -82,6 +82,7 @@ test_that("whole-line adaptive Gaussian bands use the incumbent paired density c
     expect_identical(z$settings$support.source,"whole real line")
     expect_true(all(is.finite(z$se) & z$se>0))
     ref <- npudensbw(dat=d,bws=14L,bwtype="generalized_nn",bandwidth.compute=FALSE,ckertype=k)
-    expect_error(.np_udens_range_prepare(ref,d,"bias-corrected","asymptotic",NULL,NULL,"pointwise"),"pilot-range requires")
+    if (k=="gaussian")
+      expect_error(.np_udens_range_prepare(ref,d,"bias-corrected","asymptotic",NULL,NULL,"pointwise"),"pilot-range requires")
   }
 })
