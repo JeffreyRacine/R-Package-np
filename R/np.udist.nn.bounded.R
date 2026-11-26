@@ -55,6 +55,8 @@
   plan <- list(sorted=x[state$order],order=state$order,grid=g,kernel=state$kernel,
                rank=state$rank,ann=state$ann,bounds=state$bounds,bounded=bounded,
                kernel.order=state[["kernel.order",exact=TRUE]])
+  if (bounded && identical(state$kernel,"beta"))
+    plan$tail.pivot <- median(x)
   ones <- rep.int(1L,state$n)
   gaussian.point <- identical(state$plot.law,"gaussian") && all(bands=="pointwise")
   space <- .np_marginal_nn_workspace(state$n,m,if (gaussian.point) 1L else B)
@@ -66,6 +68,15 @@
   edges <- if (bounded) state$known & g %in% state$bounds else rep(FALSE,m)
   size <- length(unique(g[!edges]))
   sample <- .np_marginal_nn_pairs_sample(plan,B,alpha,mu,edges,space)
+  if (!is.null(plan$tail.pivot)) {
+    # Raw maxima and variances were formed on signed CDF differences.
+    # Restore probability units before combining absolute endpoints.
+    upper <- g > plan$tail.pivot
+    mu[upper] <- 1+mu[upper]
+    pilot[upper] <- 1+pilot[upper]
+    original[upper] <- 1+original[upper]
+    sample$cuts[,upper] <- 1+sample$cuts[,upper,drop=FALSE]
+  }
   count <- findInterval(g,plan$sorted)
   cp <- .np_orthant_count_limits(count,state$n,alpha/2)
   result <- .np_marginal_nn_pairs_limits(mu,pilot,sample$cuts,sample$raw,bands,alpha,cp,edges)
@@ -143,6 +154,16 @@
     process <- .np_udist_nn_sd_intervals(draws, mu, pilot, faces, alpha, bands, size)
     critical <- process$critical
     raw <- process$raw.critical
+  }
+  if (!is.null(plan$tail.pivot)) {
+    upper <- grid > plan$tail.pivot
+    mu[upper] <- 1+mu[upper]
+    original[upper] <- 1+original[upper]
+    for (scope in names(process$intervals)) {
+      limits <- process$intervals[[scope]]
+      limits[upper,,] <- 1+limits[upper,,,drop=FALSE]
+      process$intervals[[scope]] <- limits
+    }
   }
   count <- findInterval(grid, plan$sorted)
   cp <- .np_orthant_count_limits(count, state$n, alpha/2)
