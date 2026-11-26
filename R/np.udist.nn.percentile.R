@@ -230,12 +230,13 @@
   draws
 }
 
-.np_marginal_nn_pairs_sample <- function(plan, B, alpha, mu, edges, workspace, standardized = FALSE) {
+.np_marginal_nn_pairs_sample <- function(plan, B, alpha, mu, edges, workspace, standardized = FALSE,
+                                         partial = FALSE, family.size = sum(!edges)) {
   m <- length(mu)
   if (any(!edges)) {
     draws <- .np_marginal_nn_pairs_draws(plan, B, workspace)
     se <- apply(draws, 1L, sd)
-    tails <- alpha/(2*sum(!edges))
+    tails <- alpha/(2*family.size)
     cuts <- vapply(seq_len(m), function(i)
       quantile(draws[i, ], c(tails, alpha/2, 1-alpha/2, 1-tails),
                type = 1L, names = FALSE), numeric(4L))
@@ -248,7 +249,8 @@
   z <- if (standardized) {
     if (any(!is.finite(se) | se<=0))
       stop("nearest-pairs density has unresolved bootstrap variation",call.=FALSE)
-    quantile(apply(abs((draws-mu)/se),2L,max),1-alpha,type=1L,names=FALSE)
+    scale <- if (partial) sqrt(se) else se
+    quantile(apply(abs((draws-mu)/scale),2L,max),1-alpha,type=1L,names=FALSE)
   }
   list(se = se, raw = raw, cuts = cuts, budget = workspace$budget, standardized=z)
 }

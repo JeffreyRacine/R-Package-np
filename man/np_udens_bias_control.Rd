@@ -72,6 +72,18 @@ uses the joint observation counts at all points and accounts for the change
 in the corrected center at a finer physical bandwidth. Sparse boundary
 regions can have wide density bands. The original estimate is retained.
 The experimental \code{construction="categorical-extrapolation"} admits one observed coordinate with an Aitchison--Aitken or Li--Racine unordered kernel, or a supported ordered mass kernel. Each declared category must be represented. At the fitted categorical bandwidth the corrected probability is twice the estimate at half that bandwidth minus the original estimate. The asymptotic construction uses its empirical contribution covariance; \code{interval="normal-sd"} is pointwise. With \code{bootstrap="inid"} and \code{interval="percentile"}, the forward percentiles include a marginal signed-donor score envelope. The simultaneous interval uses the maximum absolute draw departure over the requested levels. All inference holds the selected smoothing parameter fixed.\cr
+For a univariate beta generalized- or adaptive-neighbour density with
+\code{ckerbound="range"}, \code{construction="nearest-pairs"},
+\code{bootstrap="inid"} and \code{interval="percentile"} hold the fitted
+beta support and selected count fixed. Each paired sample recomputes all
+neighbour radii. A zero resampled radius makes this construction undefined.
+Targets must be within the observed range. Local spacings compare the full
+window with its intersection with the observed range under a connected-support
+assumption. These estimate average density in shrinking neighbourhoods;
+at a sample extreme they imply no positive lower limit on point density.
+The simultaneous maximum divides the error by the square root of its empirical
+standard deviation across the requested grid. This is an experimental
+population-density approximation.\cr
 The experimental \code{construction="nearest-pairs"} selects a univariate
 Gaussian or uniform second-order generalized-nearest-neighbour density on the real line
 with \code{center="bias-corrected"}, \code{errors="bootstrap"},

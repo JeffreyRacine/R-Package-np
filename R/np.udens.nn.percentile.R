@@ -5,12 +5,13 @@
   degree <- bws[["ckerorder",exact=TRUE]]
   higher <- ann && isTRUE(bws[["ckertype",exact=TRUE]] %in% c("gaussian","epanechnikov")) &&
     isTRUE(degree %in% c(4L,6L,8L)) && identical(calibration,"pairs-percentile")
-  paired.sd <- (ann || beta) && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
+  estimated.range <- beta && identical(bws[["ckerbound",exact=TRUE]], "range")
+  paired.sd <- !estimated.range && (ann || beta) && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
   if (!identical(center, "bias-corrected") || !identical(method, "bootstrap") ||
       !identical(law, "inid") || (!identical(calibration, "pairs-percentile") && !paired.sd) ||
       !inherits(bws, "bandwidth") || !bws$type %in% c("generalized_nn","adaptive_nn") ||
       !bws$ckertype %in% c("gaussian","uniform","beta","epanechnikov") || !(isTRUE(degree == 2L) || higher) ||
-      !identical(bws$ckerbound,if (beta) "fixed" else "none") || !is.data.frame(x) || ncol(x) != 1L ||
+      !(estimated.range || identical(bws$ckerbound,if (beta) "fixed" else "none")) || !is.data.frame(x) || ncol(x) != 1L ||
       !is.numeric(x[[1L]]) || nrow(x) < 4L || any(!is.finite(x[[1L]])) ||
       anyDuplicated(x[[1L]]))
     stop("nearest-pairs density requires corrected iid percentiles or a qualified paired SD envelope, one untied continuous coordinate, and a qualified kernel order, neighbour mode and support", call. = FALSE)
@@ -26,9 +27,11 @@
   if (length(rank$lookup) != 1L || rank$extended || rank$distance.scale != 1 ||
       rank$lookup <= 2L || rank$lookup + as.integer(ann) > nrow(x))
     stop("nearest-pairs density requires an unscaled count above two for finite inverse-radius variance", call. = FALSE)
-  list(x = x, order = order(x[[1L]]), rank = rank$lookup, n = nrow(x), kernel = bws$ckertype, nn.density = TRUE,
+  result <- list(x = x, order = order(x[[1L]]), rank = rank$lookup, n = nrow(x), kernel = bws$ckertype, nn.density = TRUE,
        ann=ann, bounds=bounds, two.scale=ann || beta, kernel.order=if(higher) degree,
        plot.calibration = calibration, plot.law = "inid")
+  if (estimated.range) result$estimated.range <- TRUE
+  result
 }
 
 .np_udens_uniform_nn_value <- function(plan, counts, scale = 1, corrected = TRUE) {
@@ -101,6 +104,9 @@
     pilot <- .np_udens_uniform_nn_value(plan, ones, scale = 1/sqrt(2))
   }
   m <- length(mu)
+  estimated.range <- isTRUE(state[["estimated.range",exact=TRUE]])
+  size <- if (estimated.range) length(unique(plan$grid)) else m
+  spacing <- if (estimated.range) .np_udens_empirical_spacing(plan$sorted, plan$grid, alpha, size)
   paired.sd <- isTRUE(state$plot.calibration %in% c("symmetric-sd","asymmetric-sd"))
   if (paired.sd) {
     draws <- .np_marginal_nn_pairs_draws(plan,B,workspace)
@@ -108,7 +114,8 @@
       alpha,bands,identical(state$plot.calibration,"asymmetric-sd"))
     widths <- sample$widths
   } else {
-    sample <- .np_marginal_nn_pairs_sample(plan, B, alpha, mu, rep(FALSE, m), workspace,standardized=two.scale)
+    sample <- .np_marginal_nn_pairs_sample(plan, B, alpha, mu, rep(FALSE, m), workspace,standardized=two.scale,
+      partial=estimated.range, family.size=size)
     if (any(!is.finite(sample$se)) || any(sample$se <= 0))
       stop("nearest-pairs density has unresolved bootstrap variation", call. = FALSE)
     joint <- sample$raw
@@ -116,13 +123,19 @@
     if (two.scale) {
       # At fixed x and fixed count the enclosed probability has a beta order
       # statistic law. Dividing by window length describes a local average.
-      local.mass <- .np_udens_nn_spacing(plan,state$n,alpha)
+      local.mass <- if (estimated.range) spacing$point else .np_udens_nn_spacing(plan,state$n,alpha)
       gap <- abs(mu-pilot)
       local.mass <- cbind(local.mass[,1L]-gap,local.mass[,2L]+gap)
-      joint <- pmax(joint,sample$standardized*sample$se)
+      joint <- if (estimated.range) sample$standardized*sqrt(sample$se) else pmax(joint,sample$standardized*sample$se)
     }
     widths <- .np_marginal_nn_pairs_limits(mu, pilot, sample$cuts, joint, bands, alpha, score=local.mass,
                                           alternative = alternative)
+  }
+  if (estimated.range) {
+    for (scope in intersect(names(widths), c("simultaneous", "bonferroni"))) {
+      widths[[scope]][,1L,1L] <- pmin(widths[[scope]][,1L,1L], spacing$joint[,1L]-gap)
+      widths[[scope]][,2L,1L] <- pmax(widths[[scope]][,2L,1L], spacing$joint[,2L]+gap)
+    }
   }
   if (compact) {
     p <- .np_udens_epa_reference(fit,smaller,state$n,plan$rank,alpha)
@@ -132,7 +145,7 @@
       widths[[scope]][,2L,1L] <- pmax(widths[[scope]][,2L,1L],w[,2L],p[,2L])
     }
   }
-  resolution <- .np_marginal_nn_resolution(B, m, alpha, bands, "density")
+  resolution <- .np_marginal_nn_resolution(B, size, alpha, bands, "density")
   .np_band_resolution_warn(resolution)
   inference <- list(center = mu, original.center = obs, se = sample$se, bands = widths,
     resolution = resolution, settings = list(construction = paste(state$kernel, if (isTRUE(state$ann)) "adaptive-NN" else "generalized-NN","density pairs percentiles"),
@@ -146,6 +159,13 @@
   if (two.scale) {
     inference$settings$standardized.critical <- sample$standardized
     inference$settings$endpoint.construction <- "paired signed percentiles, symmetric pilot displacement, local probability per window length, and joint raw and standardized maxima"
+  }
+  if (estimated.range) {
+    inference$settings$critical <- sample$standardized
+    inference$settings$standardized.critical <- NULL
+    inference$settings$critical.units <- "square root of density units"
+    inference$settings$endpoint.construction <- "paired percentiles, partially standardized panel maximum and sample-range spacing references"
+    inference$settings$bandwidth.procedure$rule <- "fitted count and fitted beta support held fixed; radii recomputed within each complete pairs resample"
   }
   if (paired.sd) {
     inference$settings$construction <- paste(state$kernel, if (state$ann) "adaptive-NN" else "generalized-NN",
@@ -238,4 +258,26 @@
   val <- drop(donor %*% weights)/length(sample)
   if (any(!is.finite(val))) stop("two-scale neighbour density is not representable",call.=FALSE)
   val
+}
+
+# An estimated support determines the fitted beta kernel. The local probability
+# reference allows the true support to extend past the observed extremes.
+.np_udens_empirical_spacing <- function(x, grid, alpha, size) {
+  n <- length(x)
+  k <- max(4L, ceiling(sqrt(n)))
+  radius <- .np_marginal_nn_radius(x, grid, k)
+  extent <- range(x)
+  if (any(grid < extent[1L] | grid > extent[2L]))
+    stop("sample-range beta density inference requires targets in the observed range", call. = FALSE)
+  intersection <- pmin(extent[2L], grid+radius) - pmax(extent[1L], grid-radius)
+  if (any(!is.finite(radius) | radius <= 0 | !is.finite(intersection) | intersection <= 0))
+    stop("sample-range beta density has unresolved local spacing", call. = FALSE)
+  endpoint <- grid == extent[1L] | grid == extent[2L]
+  limits <- function(level) {
+    mass <- qbeta(c(level/2, 1-level/2), k, n-k+1L)
+    lower <- mass[1L]/(2*radius)
+    lower[endpoint] <- 0
+    cbind(lower, mass[2L]/intersection)
+  }
+  list(point = limits(alpha), joint = limits(alpha/size))
 }
