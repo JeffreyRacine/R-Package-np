@@ -28,7 +28,15 @@ test_that("response density spacings refuse unsupported fits and resampling laws
   expect_error(ok(b,cdf=TRUE),"density-spacing")
   expect_error(ok(b,law="fixed"),"density-spacing")
   expect_error(ok(b,gradients=TRUE),"density-spacing")
-  expect_error(ok(b,calibration="asymmetric-sd"),"density-spacing")
+  for (kernel in c("gaussian","epanechnikov","uniform")) {
+    second <- npcdensbw(y~x,data=d,bws=c(.3,.4),cykertype=kernel,bandwidth.compute=FALSE)
+    expect_true(ok(second,calibration="symmetric-sd"))
+    expect_true(ok(second,calibration="asymmetric-sd"))
+    expect_error(ok(second,law="geom",calibration="symmetric-sd"),"density-spacing")
+  }
+  fourth <- npcdensbw(y~x,data=d,bws=c(.3,.4),cykerorder=4L,bandwidth.compute=FALSE)
+  expect_true(ok(fourth))
+  expect_error(ok(fourth,calibration="asymmetric-sd"),"density-spacing")
   b2 <- npcdensbw(y~x,data=d,bws=c(.3,.4),cykerbound="range",bandwidth.compute=FALSE)
   expect_error(ok(b2),"density-spacing")
 })

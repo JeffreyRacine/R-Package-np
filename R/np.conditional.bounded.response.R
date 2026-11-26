@@ -141,7 +141,7 @@
   if(any(grid$x<bws$cxkerlb | grid$x>bws$cxkerub | grid$y<bd[1L] | grid$y>bd[2L]))
     stop("conditional targets must lie on the fitted predictor and response supports",call.=FALSE)
   h <- c(.npcdhat_physical_bandwidth(bws,"x"),.npcdhat_physical_bandwidth(bws,"y"))
-  pairs.sd <- method=="bootstrap" && !density.spacing && calibration %in% c("symmetric-sd","asymmetric-sd")
+  pairs.sd <- method=="bootstrap" && calibration %in% c("symmetric-sd","asymmetric-sd")
   asymmetric <- identical(calibration,"asymmetric-sd")
   compact.x <- bws$cxkertype %in% c("epanechnikov","uniform")
   beta.y <- identical(bws$cykertype,"beta")
@@ -157,7 +157,7 @@
   if (B<2L)stop("bounded-response inference requires at least two draws",call.=FALSE)
   fixed <- 8*(as.double(n)*(14+4*min(128L,B))+12*m+3*as.double(B))
   if (pairs.sd) fixed <- fixed + 8*(4*as.double(m)+9*as.double(B))
-  grouped <- density.spacing && paired && joint
+  grouped <- density.spacing && paired && joint && !pairs.sd
   if (grouped) {
     curves <- unique(grid$x)
     ncurve <- length(curves)
@@ -329,8 +329,9 @@
   if (density.spacing) {
     ans$scope <- "experimental conditional density on the returned finite panel"
     ans$conditioning <- "fitted fixed bandwidths and kernel orders"
-    ans$endpoint.construction <- if (paired)
-      "complete iid pairs, local response spacing and conditioning-curve maxima"
+    ans$endpoint.construction <- if (pairs.sd)
+      paste(calibration,"iid pairs, pilot displacement, local density spacing and finite-grid maxima")
+      else if (paired) "complete iid pairs, local response spacing and conditioning-curve maxima"
       else "equal-sided Gaussian influence band with local response spacing"
     if (grouped) {
       ans$critical.units <- "square root of density units"
@@ -342,4 +343,3 @@
   }
   ans
 }
-
