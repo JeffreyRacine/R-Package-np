@@ -1,8 +1,9 @@
 # Compare the paired block bootstrap with the empirical CDF of consecutive
 # time groups. The reference needs weak dependence and sufficiently long groups.
 .np_udist_block_reference <- function(state, grid, alpha, B, bands) {
+  density <- isTRUE(state[["time.group.density", exact = TRUE]])
   nearest <- isTRUE(state[["nn.percentile", exact = TRUE]])
-  if (nearest) {
+  if (nearest || density) {
     if (!is.data.frame(grid) || !identical(names(grid), names(state$x)) || !nrow(grid) ||
         !is.numeric(grid[[1L]]) || any(!is.finite(grid[[1L]])) ||
         (!is.null(state$bounds) && any(grid[[1L]] < state$bounds[1L] | grid[[1L]] > state$bounds[2L])))
@@ -14,7 +15,7 @@
   n <- state$n; m <- nrow(grid); grid.x <- grid[[1L]]; x <- state$x[[1L]]
   bounds <- if (nearest) state$bounds else if (identical(state$metadata$kernel,"beta2"))
     c(state$beta$lower,state$beta$upper)
-  edge <- if (length(bounds)) grid.x %in% bounds else rep(FALSE,m)
+  edge <- if (!density && length(bounds)) grid.x %in% bounds else rep(FALSE,m)
   size <- length(unique(grid.x[!edge]))
   if (nearest) {
     work <- .np_marginal_nn_workspace(n,min(25L,m),B)
@@ -23,6 +24,11 @@
     plan <- list(sorted=x[state$order], order=state$order, kernel=state$kernel, rank=state$rank,
                  ann=state$ann, bounds=bounds)
     ones <- rep.int(1L,n)
+  } else if (density) {
+    # Includes three donor matrices, block counts, tiled draws and group references.
+    required <- 8*(20*as.double(m)+20*as.double(B)+18*as.double(n)*min(25L,m)+
+                     12*as.double(B)*min(25L,m)+8*as.double(n)*min(B,128L))
+    limit <- 256*1024^2
   } else {
     required <- .np_udist_bc_budget(state,m,B,25L)$bytes
     limit <- state$max.bytes
@@ -51,6 +57,9 @@
       plan$grid <- grid.x[ii]
       center[ii] <- .np_udist_nn_pairs_value(plan,ones,observed=TRUE)
       original[ii] <- .np_udist_nn_pairs_value(plan,ones,corrected=FALSE,observed=TRUE)
+    } else if (density) {
+      rows <- .np_udens_time_group_rows(state,g)
+      center[ii] <- rows$center; original[ii] <- rows$original.center
     } else {
       rows <- .np_udist_bc_rows(state,g)
       center[ii] <- rows$center; original[ii] <- rows$original.center
@@ -68,7 +77,7 @@
     for (j in seq_along(at)) {
       z <- at[j]
       tails[z,] <- q(root[j,],c(adjusted,alpha/2,1-alpha/2,1-adjusted))
-      H <- as.integer(x<=grid.x[z])
+      H <- if (density) rows$pilot[live[j],] else as.integer(x<=grid.x[z])
       fn[z] <- mean(H)
       means <- vapply(groups,function(k) mean(H[k]),0.)
       group.mean[z] <- mean(means)
@@ -95,12 +104,22 @@
   qt.point <- qt(1-alpha/2,7)
   qt.bonf <- qt(1-adjusted,7)
   qt.joint <- min(qt.bonf,max(qt.point,q(sign.max,1-alpha)))
-  point <- cbind(pmin(center,center+tails[,2],pmax(0,group.mean-qt.point*group.se)),
-                 pmax(center,center+tails[,3],pmin(1,group.mean+qt.point*group.se)))
-  joint <- cbind(pmin(point[,1],center-crit,pmax(0,fn-subsample),pmax(0,group.mean-qt.joint*group.se)),
-                 pmax(point[,2],center+crit,pmin(1,fn+subsample),pmin(1,group.mean+qt.joint*group.se)))
-  bonf <- cbind(pmin(joint[,1],center+tails[,1],pmax(0,group.mean-qt.bonf*group.se)),
-                pmax(joint[,2],center+tails[,4],pmin(1,group.mean+qt.bonf*group.se)))
+  if (density) {
+    dl <- pmin(0,fn-center); du <- pmax(0,fn-center)
+    point <- cbind(pmin(center+pmin(0,tails[,2])+dl,group.mean-qt.point*group.se),
+                   pmax(center+pmax(0,tails[,3])+du,group.mean+qt.point*group.se))
+    joint <- cbind(pmin(point[,1],center+dl-crit,fn-subsample,group.mean-qt.joint*group.se),
+                   pmax(point[,2],center+du+crit,fn+subsample,group.mean+qt.joint*group.se))
+    bonf <- cbind(pmin(joint[,1],center+tails[,1],group.mean-qt.bonf*group.se),
+                  pmax(joint[,2],center+tails[,4],group.mean+qt.bonf*group.se))
+  } else {
+    point <- cbind(pmin(center,center+tails[,2],pmax(0,group.mean-qt.point*group.se)),
+                   pmax(center,center+tails[,3],pmin(1,group.mean+qt.point*group.se)))
+    joint <- cbind(pmin(point[,1],center-crit,pmax(0,fn-subsample),pmax(0,group.mean-qt.joint*group.se)),
+                   pmax(point[,2],center+crit,pmin(1,fn+subsample),pmin(1,group.mean+qt.joint*group.se)))
+    bonf <- cbind(pmin(joint[,1],center+tails[,1],pmax(0,group.mean-qt.bonf*group.se)),
+                  pmax(joint[,2],center+tails[,4],pmin(1,group.mean+qt.bonf*group.se)))
+  }
   pack <- function(z) {
     if (any(edge)) z[edge,] <- cbind(center[edge],center[edge])
     array(z,c(m,2L,1L),dimnames=list(NULL,c("lower","upper"),as.character(alpha)))
@@ -114,6 +133,13 @@
          subsample.radius=subsample,subsample.length=span,stochastic.family.size=size,
          structural.endpoints=which(edge),
          endpoint.construction="paired block roots with time-group t and overlapping subsample references"))
+  if (density) {
+    result$bands <- result$intervals
+    result$resolution <- .np_marginal_nn_resolution(B,size,alpha,bands,"density")
+    result$settings$construction <- "time-group pilot density and block pairs"
+    result$settings$critical.units <- "density"
+    result$settings$endpoint.construction <- "literal block pairs, bandwidth sensitivity, time-group t and overlapping density subsamples"
+  }
   if (nearest) result$settings$bandwidth.procedure <- list(
     rule="fitted neighbour count, physical radii recomputed on each block pairs sample")
   result
