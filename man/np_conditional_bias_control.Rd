@@ -193,7 +193,11 @@ For an unbounded Gaussian conditioning variable and a bounded radial response,
 these ordered pairs density and CDF bands
 also retain an extended fitted conditioning rank. The physical radius uses
 the fitted distance multiplier in each resample. The response rank must
-remain interior.
+remain interior. For an unbounded second-order radial response, Epanechnikov
+or uniform conditioning also admits an extended conditioning rank on the
+observed conditioning range. The density band adds the smaller local
+response-spacing reference at each conditioning target. Sparse tails can
+still give wide intervals or miss the underlying curve.
 A resampled zero conditioning radius is
 undefined and causes an explicit refusal. Each fixed-bandwidth draw recomputes both conditional ratios with
 the same time-block multiplicities. Contiguous groups and overlapping windows

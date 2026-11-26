@@ -75,7 +75,9 @@
   n <- length(plan$x)
   m <- nrow(grid)
   local <- full <- matrix(0,m,2L)
-  if (generalized) {
+  short.density <- !plan$cdf && !is.null(plan[["conditioning.distance.scale",exact=TRUE]]) &&
+    plan$conditioning.kernel %in% c("epanechnikov","uniform")
+  if (generalized || short.density) {
     x.range <- range(plan$x)
     add <- function(rows,neighbours) {
       x <- grid$x[rows]; y <- grid$y[rows]
@@ -98,11 +100,13 @@
       v <- add(i,min(n,max(4L,plan$rank[1L])))
       local[i,] <- hull(local[i,,drop=FALSE],v$point)
       if (joint) full[i,] <- hull(full[i,,drop=FALSE],v$full)
-      edge <- i[grid$x[i]<=x.range[1L] | grid$x[i]>=x.range[2L]]
-      if (length(edge)) {
-        v <- add(edge,max(4L,ceiling(sqrt(plan$rank[1L]))))
-        local[edge,] <- hull(local[edge,,drop=FALSE],v$point)
-        if (joint) full[edge,] <- hull(full[edge,,drop=FALSE],v$full)
+    }
+    if (generalized || short.density) {
+      near <- if (short.density) i else i[grid$x[i]<=x.range[1L] | grid$x[i]>=x.range[2L]]
+      if (length(near)) {
+        v <- add(near,max(4L,ceiling(sqrt(plan$rank[1L]))))
+        local[near,] <- hull(local[near,,drop=FALSE],v$point)
+        if (joint) full[near,] <- hull(full[near,,drop=FALSE],v$full)
       }
     }
   }

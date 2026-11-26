@@ -296,13 +296,18 @@
   if (any(rank$extended) || any(rank$distance.scale != 1)) {
     # An ordered pairs draw has the original sample size. The fitted extension
     # multiplies the last available X radius after counting repeated rows.
+    radial.response <- bws$cykertype %in% c("gaussian","epanechnikov","uniform")
+    bounded.response <- any(is.finite(c(bws$cykerlb,bws$cykerub)))
+    gaussian.x <- identical(bws$cxkertype,"gaussian") &&
+      !any(is.finite(c(bws$cxkerlb,bws$cxkerub)))
+    compact.x <- bws$cxkertype %in% c("epanechnikov","uniform")
     eligible <- extended.x && !rank$extended[2L] && !is.null(block.selection) &&
-      !gaussian &&
-      identical(bws$cxkertype,"gaussian") && !any(is.finite(c(bws$cxkerlb,bws$cxkerub))) &&
-      bws$cykertype %in% c("gaussian","epanechnikov","uniform") &&
-      any(is.finite(c(bws$cykerlb,bws$cykerub)))
+      !gaussian && radial.response &&
+      ((gaussian.x && bounded.response) || (compact.x && !bounded.response))
     if (!eligible)
-      stop("conditional nearest-pairs requires two interior unscaled donor ranks outside qualified bounded-response time-block fits",call.=FALSE)
+      stop("conditional nearest-pairs requires two interior unscaled donor ranks outside qualified ordered conditioning-rank extensions",call.=FALSE)
+    if (compact.x && (min(grid$x)<min(x) || max(grid$x)>max(x)))
+      stop("extended compact conditioning ranks require targets within the observed conditioning range",call.=FALSE)
   }
   if (any(rank$lookup < 1L) || any(rank$lookup >= length(x)))
     stop("conditional nearest-pairs requires two interior unscaled donor ranks",call.=FALSE)
