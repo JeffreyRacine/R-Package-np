@@ -14,3 +14,16 @@ test_that("density paired SD tails invert the positive estimation error", {
   expect_error(.np_udens_nn_sd_limits(draws*0,mu,mu,local,.25,"simultaneous",FALSE),"variation")
 })
 
+test_that("paired density pivot draw resolution counts one upper tail", {
+  d <- data.frame(x=seq(.07,.91,length.out=87)^1.15)
+  g <- data.frame(x=c(.19,.31,.48,.74))
+  for (bounded in c(FALSE,TRUE)) {
+    arg <- list(dat=d,bws=13L,bwtype="generalized_nn",ckertype="epanechnikov",bandwidth.compute=FALSE)
+    if (bounded) arg <- c(arg,list(ckerbound="fixed",ckerlb=0,ckerub=1))
+    b <- do.call(npudensbw,arg)
+    state <- .np_udens_nn_pairs_prepare(b,d,"bootstrap","inid","bias-corrected","asymmetric-sd")
+    infer <- .np_with_seed(275L,.np_udens_nn_pairs_public(state,g,.05,81L,"all"))$inference
+    expect_equal(infer$resolution$nominal_tail_draws,81*.05/c(1,1,4))
+    expect_identical(infer$resolution$resolution_limited,rep(FALSE,3))
+  }
+})
