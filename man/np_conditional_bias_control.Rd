@@ -155,6 +155,12 @@ generalized-neighbour bandwidths with a Gaussian conditioning kernel on an
 unbounded, known two-sided, one-sided or fitted-range support. In adaptive
 fits, each donor uses its own support mass at each resampled radius. In
 generalized fits the query-specific mass cancels in the local-constant ratio.
+With fixed bandwidths the same ordered intervals also support Epanechnikov2
+or uniform conditioning with Gaussian2, Epanechnikov2 or uniform responses.
+Conditioning and response supports may be unrestricted, declared or estimated
+from the data. The conditioning normalization cancels in each local-constant
+ratio. An empty compact conditioning window in the original, pilot or
+resampled calculation makes the band unavailable.
 For nearest-neighbour bandwidths, Epanechnikov2 and uniform conditioning
 kernels are also available with unbounded, known or fitted-range conditioning support
 and an unbounded Gaussian2, Epanechnikov2 or uniform response kernel.

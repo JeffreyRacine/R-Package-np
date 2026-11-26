@@ -66,6 +66,16 @@
     maxima
   }
   cdf.bounds <- if (is.null(bounds)) c(-Inf,Inf) else bounds
+  compact.x <- bws$cxkertype %in% c("epanechnikov","uniform")
+  x.weights <- if (compact.x) function(x,gx,h) {
+    delta <- outer(x,gx,"-")/h
+    weight <- if (bws$cxkertype=="uniform") 1*(abs(delta)<1) else pmax(1-delta^2/5,0)
+    mass <- colSums(weight)
+    if (any(!is.finite(mass) | mass<=0))
+      stop("undefined compact conditioning mass on the fitted grid",call.=FALSE)
+    # The fixed LC conditioning normalizer at a query cancels in each ratio.
+    sweep(weight,2L,mass,"/")
+  } else .np_conditional_gaussian_x_weights
   initial <- get(".Random.seed",.GlobalEnv,inherits=FALSE)
   .np_bias_replay_check(selection$law,L,m>tile,seed=initial)
   ending <- NULL
@@ -74,8 +84,10 @@
     gx <- unique(grid$x[at]); gy <- unique(grid$y[at])
     ix <- match(grid$x[at],gx); iy <- match(grid$y[at],gy)
     layer <- if (cdf)
-      function(sc) .np_conditional_bounded_layer(x,y,gx,gy,ix,iy,h*sc,cdf.bounds,bws$cykertype)
-    else function(sc) .np_conditional_density_layer(x,y,gx,gy,ix,iy,h*sc,bws$cykertype,bounds)
+      function(sc) .np_conditional_bounded_layer(x,y,gx,gy,ix,iy,h*sc,cdf.bounds,bws$cykertype,
+                                                  w=x.weights(x,gx,h[1L]*sc))
+    else function(sc) .np_conditional_density_layer(x,y,gx,gy,ix,iy,h*sc,bws$cykertype,bounds,
+                                               w=x.weights(x,gx,h[1L]*sc))
     a <- layer(1); wide <- layer(sqrt(2)); fine <- layer(1/sqrt(2))
     original[at] <- a$mean; center[at] <- 2*a$mean-wide$mean
     pilot[at] <- 2*fine$mean-a$mean
@@ -111,6 +123,12 @@
           last <- min(end,start+23L)
           list(start=start-i+1L,bsz=last-start+1L,value=drawer(start,last))
         })
+        if (compact.x) {
+          # Main support is nested within wide support. Detect zero mass
+          # before dispatch so the same worker pool can serve subsequent calls.
+          for (task in tasks) if (any(crossprod(a$weight,task$value)<=0))
+            stop("ordered pairs resample has zero compact conditioning mass",call.=FALSE)
+        }
         attr(tasks,"rng_final_state") <- get(".Random.seed",.GlobalEnv,inherits=FALSE)
         out[,id] <- .np_conditional_dispatch(tasks,plan,"pairs-score",length(at))
       }
@@ -180,8 +198,8 @@
        resolution.limited=band %in% c("all","bonferroni") && B*(if(sd.band) alpha/size else tail)<1)
 }
 
-.np_conditional_density_layer <- function(x,y,gx,gy,ix,iy,h,kernel,bounds=NULL,order=2L) {
-  w <- .np_conditional_gaussian_x_weights(x,gx,h[1L])
+.np_conditional_density_layer <- function(x,y,gx,gy,ix,iy,h,kernel,bounds=NULL,order=2L,
+                                          w=.np_conditional_gaussian_x_weights(x,gx,h[1L])) {
   if (order == 2L) {
     dy <- outer(y,gy,"-")
     u <- dy/h[2L]
