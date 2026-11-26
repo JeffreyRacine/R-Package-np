@@ -221,7 +221,7 @@
       if (identical(bias.control[["pointwise", exact = TRUE]], "local-wilson")) "pairs-local-wilson"
       else if (identical(bias.control$construction,"nearest-pairs") &&
                identical(plot.errors.boot.calibration,"symmetric-sd")) "nearest-sd"
-      else if (identical(bias.control$construction,"bounded-response")) "bounded-response"
+      else if (bias.control$construction %in% c("bounded-response","block-reference")) bias.control$construction
       else if (identical(bias.control$construction,"slope-score")) "slope-score"
       else if (identical(bias.control$construction,"nearest-jackknife")) "nearest-jackknife"
       else if (bias.control$construction %in% c("pairs-score", "nearest-pairs", "stratified-pairs")) "pairs-score" else "conditional-pilot"
@@ -229,7 +229,7 @@
     if (new.conditional) {
       if (!error.request$type %in% c("pointwise","simultaneous","bonferroni","all"))
         stop('conditional inference requires an explicit pointwise, simultaneous, bonferroni or all band',call.=FALSE)
-      if (isTRUE(plot.bxp) || !is.null(plot.errors.boot.blocklen) ||
+      if (isTRUE(plot.bxp) || (!is.null(plot.errors.boot.blocklen) && !identical(bias.control$construction,"block-reference")) ||
           !identical(as.character(plot.errors.boot.nonfixed)[1L],"exact"))
         stop("conditional inference does not admit boxplots, block lengths or frozen-nonfixed controls",call.=FALSE)
       .np_plot_gaussian_integer(if(error.request$method=="bootstrap") plot.errors.boot.num else gaussian.draws,
@@ -243,6 +243,7 @@
     quantile.joint <- joint.request && isTRUE(quantreg)
     if (joint.request)
       gaussian.draws <- .np_plot_gaussian_integer(gaussian.draws, "gaussian.draws")
+    conditional.block.automatic <- is.null(plot.errors.boot.blocklen)
     normalized.opts <- .np_plot_normalize_common_options(
       plot.behavior = plot.behavior,
       plot.errors.method = plot.errors.method,
@@ -437,7 +438,8 @@
           plot.errors.alpha,plot.errors.type,construction=bias.control$construction,
           pointwise=bias.control[["pointwise", exact = TRUE]],
           simultaneous=bias.control[["simultaneous", exact = TRUE]],
-          proper.control=if (isTRUE(proper.args$proper.requested)) proper.args$proper.control)
+          proper.control=if (isTRUE(proper.args$proper.requested)) proper.args$proper.control,
+          law=plot.errors.boot.method,blocklen=plot.errors.boot.blocklen,block.automatic=conditional.block.automatic)
         terr <- conditional.interval$err; terr.all <- conditional.interval$all.err
         center.val <- conditional.interval$inference$center
         lerr <- matrix(center.val-terr[,1L],x1.neval,x2.neval)
@@ -1082,7 +1084,8 @@
                 plot.errors.alpha,plot.errors.type,construction=bias.control$construction,
                 pointwise=bias.control[["pointwise", exact = TRUE]],
                 simultaneous=bias.control[["simultaneous", exact = TRUE]],
-          proper.control=if (isTRUE(proper.args$proper.requested)) proper.args$proper.control)
+          proper.control=if (isTRUE(proper.args$proper.requested)) proper.args$proper.control,
+          law=plot.errors.boot.method,blocklen=plot.errors.boot.blocklen,block.automatic=conditional.block.automatic)
               temp.err[seq_len(xi.neval),] <- conditional.interval$err
               temp.all.err <- conditional.interval$all.err
               if(plot.behavior!="plot") plot.out[[plot.index]] <-
@@ -1551,7 +1554,8 @@
                 plot.errors.alpha,plot.errors.type,construction=bias.control$construction,
                 pointwise=bias.control[["pointwise", exact = TRUE]],
                 simultaneous=bias.control[["simultaneous", exact = TRUE]],
-          proper.control=if (isTRUE(proper.args$proper.requested)) proper.args$proper.control)
+          proper.control=if (isTRUE(proper.args$proper.requested)) proper.args$proper.control,
+          law=plot.errors.boot.method,blocklen=plot.errors.boot.blocklen,block.automatic=conditional.block.automatic)
               temp.err[seq_len(xi.neval),] <- conditional.interval$err
               temp.all.err <- conditional.interval$all.err
               if(plot.behavior!="plot") plot.out[[plot.index]] <-

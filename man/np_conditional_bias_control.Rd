@@ -10,7 +10,7 @@ inference constructions. Existing plots and methods are unchanged when this
 control is omitted.}
 \usage{
 np_conditional_bias_control(construction = c("analytic", "jackknife",
-  "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response"), pointwise = NULL, simultaneous = NULL)
+  "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response", "block-reference"), pointwise = NULL, simultaneous = NULL)
 }
 \arguments{
 \item{construction}{The corrected functional. Use \code{"analytic"} for
@@ -121,6 +121,16 @@ conditioning and response values. The selected counts stay fixed.
 \value{A validated control object for the \code{bias.control} argument of
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}
 \details{
+For time-ordered observations, \code{construction="block-reference"} offers
+fixed-block and geometric-block pairs percentiles for scalar unbounded,
+fixed-bandwidth local-constant conditional CDFs with Gaussian2 X and Gaussian2,
+Epanechnikov2 or uniform Y. Each draw recomputes both conditional ratios with
+the same time-block multiplicities. Contiguous groups and overlapping windows
+measure sensitivity to time dependence. The local probability reference uses a
+working effective sample size. These are weak-dependence approximations, and
+the selected bandwidths and block length are held fixed within the original
+series. Structural changes and long memory have not been qualified.
+
 For a continuous bounded response, \code{construction="bounded-response"}
 uses a fixed-bandwidth local-constant conditional CDF with one Gaussian2 X
 and one Gaussian2, Epanechnikov2 or uniform Y. Set \code{errors="asymptotic"}
