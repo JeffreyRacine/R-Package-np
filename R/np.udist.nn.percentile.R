@@ -200,7 +200,7 @@
   list(wave = wave, budget = budget)
 }
 
-.np_marginal_nn_pairs_draws <- function(plan, B, workspace) {
+.np_marginal_nn_pairs_draws <- function(plan, B, workspace, block.draw = NULL) {
   n <- as.double(length(plan$sorted))
   wave <- workspace$wave
   draws <- matrix(0, length(plan$grid), B)
@@ -209,7 +209,9 @@
     size <- min(wave, B-first+1L)
     tasks <- lapply(seq.int(1L, size, by = 32L), function(j) {
       count <- min(32L, size-j+1L)
-      list(start = j, bsz = count, value = rmultinom(count, n, prob))
+      counts <- if (is.null(block.draw)) rmultinom(count, n, prob)
+        else block.draw(first+j-1L, first+j+count-2L)
+      list(start = j, bsz = count, value = counts)
     })
     attr(tasks, "rng_final_state") <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
     draws[, first + seq_len(size) - 1L] <- .np_udist_nn_pairs_dispatch(tasks, plan)

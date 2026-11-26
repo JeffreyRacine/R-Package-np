@@ -45,9 +45,10 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
   if (identical(control,np_udist_bias_control("block-reference"))) {
     if (!identical(center,"bias-corrected") || !identical(method,"bootstrap") ||
         !bootstrap %in% c("fixed","geom") || !identical(calibration,"pairs-percentile") ||
-        !identical(bws$type,"fixed") || !is.data.frame(x) || ncol(x)!=1L || !is.numeric(x[[1L]]))
-      stop("block-reference requires corrected fixed-bandwidth scalar CDF percentiles with fixed or geometric blocks",call.=FALSE)
-    state <- .np_udist_bc_prepare(bws,x,allow.compact=TRUE)
+        !bws$type %in% c("fixed","generalized_nn","adaptive_nn") || !is.data.frame(x) || ncol(x)!=1L || !is.numeric(x[[1L]]))
+      stop("block-reference requires corrected scalar CDF percentiles with fixed or geometric blocks",call.=FALSE)
+    state <- if (identical(bws$type, "fixed")) .np_udist_bc_prepare(bws,x,allow.compact=TRUE)
+      else .np_udist_nn_percentile_prepare(bws,x)
     state$plot.law <- bootstrap
     state$plot.block.selection <- .np_udist_bc_block_request(x,bootstrap,blocklen)
     if (isTRUE(block.automatic) && !is.null(blocklen)) {
