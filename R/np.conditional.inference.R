@@ -65,12 +65,12 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       (identical(bws$type,"fixed") ||
        (nearest && (identical(bws$cykerbound,"none") || (beta.y && unbounded.x))))
     finite.beta.x <- identical(bws$cxkertype,"beta") &&
-      (identical(bws$cxkerbound,"fixed") || (identical(bws$type,"fixed") && identical(bws$cxkerbound,"range"))) &&
+      bws$cxkerbound %in% c("fixed","range") &&
       length(bws$cxkerlb)==1L && length(bws$cxkerub)==1L && bws$cxkerlb < bws$cxkerub &&
       all(is.finite(c(bws$cxkerlb,bws$cxkerub)))
     beta.x <- finite.beta.x &&
       ((nearest && identical(bws$cykertype,"gaussian") && identical(bws$cykerbound,"none")) ||
-       (beta.y && (identical(bws$type,"fixed") || nearest)))
+       (beta.y && (identical(bws$type,"fixed") || (nearest && identical(bws$cxkerbound,"fixed")))))
     radial.beta.y <- unbounded.x && bws$cxkertype %in% c("gaussian","epanechnikov","uniform")
     beta.response <- beta.y && (radial.beta.y || beta.x) && (nearest || identical(bws$type,"fixed"))
     if (isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) || method!="bootstrap" ||
@@ -79,7 +79,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         bws$xndim!=1L || bws$xncon!=1L || bws$yndim!=1L || bws$yncon!=1L ||
         (!identical(bws$cxkertype,"gaussian") && !compact.x && !beta.x) || (!beta.response && !bws$cykertype %in% c("gaussian","epanechnikov","uniform")) ||
         bws$cxkerorder!=2L || bws$cykerorder!=2L)
-      stop("block-reference requires fixed or geometric pairs percentiles or paired SD intervals for LC levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y; fixed bandwidths also support compact radial X; nearest-neighbour fits also support Epanechnikov2 or uniform X with unbounded radial Y, or known-support beta2 X with unbounded Gaussian2 Y; nearest-neighbour levels also admit beta2 Y with unbounded radial X, and nearest-neighbour levels also admit beta2 Y with known-support beta2 X; fixed bandwidths admit beta2 Y with unbounded radial or declared or fitted finite beta2 X",call.=FALSE)
+      stop("block-reference requires fixed or geometric pairs percentiles or paired SD intervals for LC levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y; fixed bandwidths also support compact radial X; nearest-neighbour fits also support Epanechnikov2 or uniform X with unbounded radial Y, or declared or fitted finite beta2 X with unbounded Gaussian2 Y; nearest-neighbour levels also admit beta2 Y with unbounded radial X, and nearest-neighbour levels also admit beta2 Y with known-support beta2 X; fixed bandwidths admit beta2 Y with unbounded radial or declared or fitted finite beta2 X",call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction, "density-spacing")) {
