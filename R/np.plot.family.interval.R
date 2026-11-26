@@ -81,7 +81,8 @@
     if (family == "npudens" && corrected && identical(bias, np_udens_bias_control("nearest-pairs")))
       marginal.pairs <- TRUE
     if (corrected && ((family == "npudens" && identical(bias, np_udens_bias_control("categorical-extrapolation"))) ||
-                      (family == "npudist" && identical(bias, np_udist_bias_control("categorical-extrapolation")))))
+                      (family == "npudist" && (identical(bias, np_udist_bias_control("categorical-extrapolation")) ||
+                                                identical(bias, np_udist_bias_control("bounded-polynomial"))))))
       marginal.pairs <- TRUE
     if (marginal.pairs) calibration <- "pairs-percentile"
     available <- method == "bootstrap" && (!specialized || marginal.pairs ||
