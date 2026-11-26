@@ -1,6 +1,6 @@
 # Univariate exact pairs inference. The selected rank is fixed within an
 # original. Donor and query radii are recomputed from each resampled dataset.
-.np_marginal_nn_radius <- function(sorted, at, count) {
+.np_marginal_nn_radius <- function(sorted, at, count, start.only = FALSE) {
   n <- length(sorted)
   if (count < 1L || count > n)
     stop("nearest-neighbour count is outside the available sample", call. = FALSE)
@@ -15,6 +15,7 @@
     left[i[move]] <- mid[move] + 1L
     right[i[!move]] <- mid[!move]
   }
+  if (start.only) return(left)
   pmax(abs(at - sorted[left]), abs(sorted[left + count - 1L] - at))
 }
 
@@ -55,19 +56,8 @@
        plot.calibration = "pairs-percentile", plot.law = "inid", nn.percentile = TRUE)
 }
 
-.np_udist_nn_pairs_value <- function(plan, counts, scale = 1, corrected = TRUE, observed = FALSE) {
-  counts <- counts[plan$order]
-  x <- plan$sorted[counts > 0L]
-  weights <- counts[counts > 0L]
-  sorted <- rep.int(x, weights)
+.np_udist_nn_kernel_rows <- function(plan, x, delta, radius, corrected) {
   g <- plan$grid
-  radius <- scale * .np_marginal_nn_radius(sorted, if (plan$ann) x else g,
-                                           plan$rank + as.integer(plan$ann))
-  if (any(!is.finite(radius)) || (observed && any(radius <= 0)))
-    stop("nearest-neighbour CDF radius is undefined for the supplied original sample", call. = FALSE)
-  delta <- outer(g, x, "-")
-  zero <- radius == 0
-  radius[zero] <- 1
   if (isTRUE(plan$bounded)) {
     values <- .np_udist_nn_bound_cdf(plan,x,delta,radius,corrected)
   } else if (identical(plan$kernel, "beta")) {
@@ -105,6 +95,23 @@
       values <- if (corrected) .np_udist_uniform_cdf4(u) else .5 + .5*u
     }
   }
+  values
+}
+
+.np_udist_nn_pairs_value <- function(plan, counts, scale = 1, corrected = TRUE, observed = FALSE) {
+  counts <- counts[plan$order]
+  x <- plan$sorted[counts > 0L]
+  weights <- counts[counts > 0L]
+  sorted <- rep.int(x, weights)
+  g <- plan$grid
+  radius <- scale * .np_marginal_nn_radius(sorted, if (plan$ann) x else g,
+                                           plan$rank + as.integer(plan$ann))
+  if (any(!is.finite(radius)) || (observed && any(radius <= 0)))
+    stop("nearest-neighbour CDF radius is undefined for the supplied original sample", call. = FALSE)
+  delta <- outer(g, x, "-")
+  zero <- radius == 0
+  radius[zero] <- 1
+  values <- .np_udist_nn_kernel_rows(plan,x,delta,radius,corrected)
   if (any(zero)) {
     # Tied bootstrap donors carry their limiting integrated kernel. The
     # beta law is centred on a strictly interior donor at zero bandwidth.
