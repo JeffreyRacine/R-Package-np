@@ -1,23 +1,27 @@
 # First conditioning derivative of a normalized two-scale conditional CDF.
 # Carry upper thresholds as negative survival probabilities so a common unit
 # offset never enters a tiny derivative or its influence.
-.np_cdf_slope_layer <- function(x, y, gx, gy, ix, iy, h, kernel, factors = FALSE, pairs = FALSE) {
+.np_cdf_slope_layer <- function(x, y, gx, gy, ix, iy, h, kernel, factors = FALSE, pairs = FALSE, density = FALSE) {
   dx <- outer(x,gx,"-")
   logw <- -.5*(dx/h[1L])^2
   w <- exp(sweep(logw,2L,apply(logw,2L,max),"-"))
   w <- sweep(w,2L,colSums(w),"/")
   distance <- -outer(y,gy,"-")/h[2L]
-  upper <- gy >= median(y)
-  if (any(upper)) distance[,upper] <- -distance[,upper,drop=FALSE]
-  if (identical(kernel,"gaussian")) {
-    response <- pnorm(distance)
-  } else if (identical(kernel,"epanechnikov")) {
-    response <- .np_conditional_epan_cdf(distance)
-  } else if (identical(kernel,"uniform")) {
-    response <- distance
-    response[] <- pmax(0,pmin(1,.5+.5*distance))
-  } else stop("unqualified conditional CDF derivative response kernel",call.=FALSE)
-  if (any(upper)) response[,upper] <- -response[,upper,drop=FALSE]
+  if (density) {
+    response <- dnorm(distance)/h[2L]
+  } else {
+    upper <- gy >= median(y)
+    if (any(upper)) distance[,upper] <- -distance[,upper,drop=FALSE]
+    if (identical(kernel,"gaussian")) {
+      response <- pnorm(distance)
+    } else if (identical(kernel,"epanechnikov")) {
+      response <- .np_conditional_epan_cdf(distance)
+    } else if (identical(kernel,"uniform")) {
+      response <- distance
+      response[] <- pmax(0,pmin(1,.5+.5*distance))
+    } else stop("unqualified conditional CDF derivative response kernel",call.=FALSE)
+    if (any(upper)) response[,upper] <- -response[,upper,drop=FALSE]
+  }
   score <- dx/h[1L]^2
   dw <- w*sweep(score,2L,colSums(w*score),"-")
   target <- crossprod(w,response)[cbind(ix,iy)]
@@ -32,12 +36,21 @@
   list(slope=slope, factor=product-sweep(weight,2L,slope,"*"))
 }
 
-.np_cdf_slope_reference <- function(x,y,gx,gy,ix,iy,alpha) {
+.np_cdf_slope_reference <- function(x,y,gx,gy,ix,iy,alpha, response.bandwidth=NULL) {
   n <- length(x)
   k <- min(n,max(12L,ceiling(n^(6/7))))
-  obs <- 1*outer(y,gy,"<=")
-  upper <- gy>=median(y)
-  if (any(upper)) obs[,upper] <- -1*outer(y,gy[upper],">")
+  if (is.null(response.bandwidth)) {
+    obs <- 1*outer(y,gy,"<=")
+    upper <- gy>=median(y)
+    if (any(upper)) obs[,upper] <- -1*outer(y,gy[upper],">")
+  } else {
+    h <- response.bandwidth
+    u <- outer(y,gy,"-")/h
+    obs <- (2*dnorm(u) - dnorm(u/sqrt(2))/sqrt(2))/h
+    # Uniform bounds on the signed, two-bandwidth pseudo-response.
+    response.lower <- -dnorm(0)/(sqrt(2)*h)
+    response.upper <- 2*dnorm(0)/h
+  }
   m <- length(ix)
   factor <- matrix(0,n,m)
   linear <- quadratic <- numeric(m)
@@ -60,8 +73,18 @@
     quadratic[rows] <- qr.coef(qr2,z)[2L,]/scale
     linear[rows] <- qr.coef(qr(basis[,1:2,drop=FALSE]),z)[2L,]/scale
     factor[ids,rows] <- sweep(qr.resid(qr2,z),1L,dual/remain,"*")
-    hits <- 1*outer(y[ids],gy[cols],"<=")
-    limits[rows,] <- .np_conditional_binary_design_limits(dual,hits,alpha)
+    if (is.null(response.bandwidth)) {
+      hits <- 1*outer(y[ids],gy[cols],"<=")
+      limits[rows,] <- .np_conditional_binary_design_limits(dual,hits,alpha)
+    } else {
+      mass <- sum(abs(dual))
+      lower <- sum(ifelse(dual<0,dual*response.upper,dual*response.lower))
+      span <- mass*(response.upper-response.lower)
+      q <- abs(dual)/mass
+      cert <- list(lower=lower, span=span, q=matrix(q,length(q),length(rows)),
+                   qmax=max(q))
+      limits[rows,] <- .np_conditional_range_interval(quadratic[rows],cert,"sharp-score",alpha)
+    }
   }
   list(factor=factor,center=quadratic,shift=quadratic-linear,limits=limits)
 }
@@ -81,7 +104,7 @@
   t(rbind(slope, crossprod(plan$local, counts - 1L)))
 }
 
-.np_cdf_slope_inference <- function(bws,x,y,grid,B,alpha,band,pairs=FALSE) {
+.np_cdf_slope_inference <- function(bws,x,y,grid,B,alpha,band,pairs=FALSE,density=FALSE) {
   n <- length(x); m <- nrow(grid)
   gx <- unique(grid$x); gy <- unique(grid$y); ix <- match(grid$x,gx); iy <- match(grid$y,gy)
   simulate <- band!="pointwise"
@@ -98,14 +121,14 @@
   h <- c(.npcdhat_physical_bandwidth(bws,"x"),.npcdhat_physical_bandwidth(bws,"y"))
   .np_conditional_pairs_kernel_guard(bws,data.frame(x),data.frame(y),data.frame(x=grid$x),data.frame(y=grid$y),h[1L],h[2L],"CDF derivative")
   layer <- function(scale, factors=FALSE, paired=FALSE)
-    .np_cdf_slope_layer(x,y,gx,gy,ix,iy,h*scale,bws$cykertype,factors,paired)
+    .np_cdf_slope_layer(x,y,gx,gy,ix,iy,h*scale,bws$cykertype,factors,paired,density)
   main <- layer(1,TRUE,pairs); wide <- layer(sqrt(2),TRUE,pairs)
   center <- 2*main$slope-wide$slope
   sx <- 2*layer(c(1/sqrt(2),1))-layer(c(1,sqrt(2)))-center
   sy <- 2*layer(c(1,1/sqrt(2)))-layer(c(sqrt(2),1))-center
   both <- 2*layer(1/sqrt(2))-main$slope-center
   dl <- pmin(0,sx,sy,both); du <- pmax(0,sx,sy,both)
-  ref <- .np_cdf_slope_reference(x,y,gx,gy,ix,iy,alpha)
+  ref <- .np_cdf_slope_reference(x,y,gx,gy,ix,iy,alpha, if (density) h[2L])
   q <- qnorm(1-alpha/2)
   size <- nrow(unique(grid))
   tail <- alpha/(2*size)
