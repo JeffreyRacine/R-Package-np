@@ -1,5 +1,5 @@
 # Private distribution-specific inference controls; no regression pilot state.
-np_udist_bias_control <- function(construction = c("joint-process", "cdf", "legacy"),
+np_udist_bias_control <- function(construction = c("joint-process", "cdf", "legacy", "categorical-extrapolation"),
                                    calibration = c("default", "score-envelope", "boundary-rank")) {
   construction <- match.arg(construction)
   calibration <- match.arg(calibration)
@@ -13,6 +13,8 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
 }
 
 .np_udist_plot_prepare <- function(control, bws, x, center, method, bootstrap, band, blocklen = NULL, block.automatic = FALSE, calibration = NULL) {
+  if (identical(control, np_udist_bias_control("categorical-extrapolation")))
+    return(.np_categorical_plot_prepare(bws, x, TRUE, method, bootstrap, center, calibration))
   requested <- calibration
   control <- .np_plot_legacy_bias_control(calibration, control, "distribution", center, method)
   if (identical(calibration, "legacy")) calibration <- NULL
@@ -115,7 +117,11 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
   infer <- if (identical(state$plot.construction, "joint-process"))
     .np_udist_joint_inference else .np_udist_bc_inference
   inference <- .np_plot_corrected_activity_run("Constructing bias-corrected distribution intervals",
-    if (isTRUE(state[["nn.percentile", exact = TRUE]]))
+    if (isTRUE(state[["categorical.extrapolation", exact = TRUE]]))
+      .np_categorical_plot_inference(state, grid, alpha, B,
+        if (band == "all") c("pointwise", "simultaneous", "bonferroni") else provider.band,
+        normal = band == "pmzsd")
+    else if (isTRUE(state[["nn.percentile", exact = TRUE]]))
       .np_udist_nn_percentile(state, grid, alpha, B,
         if (provider.band == "all") c("pointwise", "simultaneous", "bonferroni") else provider.band)
     else if (identical(state[["plot.calibration", exact=TRUE]], "smoothed-percentile"))
