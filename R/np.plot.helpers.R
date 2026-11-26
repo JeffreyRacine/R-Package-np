@@ -766,6 +766,8 @@
                           level, band, sub("^block-", "", construction))
   if (identical(construction,"block-reference"))
     candidates <- sprintf("%s %s ordered-pairs band with a time-block reference",level,band)
+  if (identical(construction,"density-spacing"))
+    candidates <- sprintf("%s %s conditional density band with local response spacing",level,band)
   if (identical(construction,"bounded-response"))
     candidates <- sprintf("%s %s bounded-response conditional band; local reference",level,band)
   if (identical(construction,"slope-score"))
@@ -791,7 +793,7 @@
       candidates <- sub(" simultaneous ", paste0(" ", display.scope, " "),
                         candidates, fixed = TRUE)
     } else if (isTRUE(construction %in% c("guide-region", "smoothed-beta-binomial",
-                                          "conditional-pilot", "pairs-score", "pairs-local-wilson", "slope-score", "bounded-response",
+                                          "conditional-pilot", "pairs-score", "pairs-local-wilson", "slope-score", "bounded-response", "density-spacing",
                                           "nearest-jackknife", "nearest-sd", "nearest-pairs", "stratified-pairs", "block-reference",
                                           "block-symmetric-sd", "block-asymmetric-sd"))) {
       candidates <- sub(paste0(" ", band, " "), paste0(" ", display.scope, " "),
@@ -841,6 +843,7 @@
       "conditional-pilot" = "conditional-pilot",
       "nearest-pairs" = "nearest-neighbour pairs", "stratified-pairs" = "stratified pairs",
       "nearest-jackknife" = "Gaussian delete-one", "nearest-sd" = "pairs SD",
+      "density-spacing" = if (method == "bootstrap") "pairs density" else "Gaussian density",
       "bounded-response" = if (method == "bootstrap") "bounded pairs" else "bounded Gaussian",
       "block-symmetric-sd" = "ordered symmetric SD", "block-asymmetric-sd" = "ordered asymmetric SD",
       "block-reference" = "ordered pairs", "slope-score" = if(method=="bootstrap") "pairs slope score" else "Gaussian slope score", compact.method)
@@ -13150,6 +13153,11 @@ plotFactor <- function(f, y, ...){
     return(c(pointwise="Pointwise (ordered pairs and local reference)",
       simultaneous="Simultaneous (pairs and time-block maxima, finite panel)",
       bonferroni="Bonferroni (adjusted tails and joint envelope)"))
+  if (identical(construction,"density-spacing"))
+    return(c(pointwise="Pointwise (local density spacing and pilot sensitivity)",
+      simultaneous=if (method=="bootstrap") "Simultaneous (whole panel and conditioning-curve maxima)"
+        else "Simultaneous (Gaussian maxima and local spacing)",
+      bonferroni="Bonferroni (adjusted marginal and joint envelope)"))
   if (identical(construction,"bounded-response"))
     return(c(pointwise="Pointwise (bounded response and local reference)",
       simultaneous="Simultaneous (finite-panel maxima and local score)",

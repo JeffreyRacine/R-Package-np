@@ -1,0 +1,34 @@
+test_that("conditional response spacings use the fitted order and bandwidth", {
+  d <- data.frame(x=seq(-1,1,length.out=71L))
+  d$y <- sin(5*d$x)+cos(13*d$x)
+  g <- data.frame(x=c(-.8,0,.65),y=c(.32,-.15,.73))
+  for (kernel in c("gaussian","epanechnikov")) for (p in c(2L,4L,6L,8L)) {
+    bw <- npcdensbw(y~x,data=d,bws=c(.29,.34),bandwidth.compute=FALSE,
+                    cykertype=kernel,cykerorder=p)
+    ref <- function(sc) {
+      b <- npcdensbw(y~x,data=d,bws=c(.29*sc^(2/p),.34*sc),
+                     bandwidth.compute=FALSE,cykertype=kernel,cykerorder=p)
+      fitted(npcdens(bws=b,txdat=d[1],tydat=d[2],exdat=g[1],eydat=g[2]))
+    }
+    z <- .np_conditional_bounded_response(bw,d$x,d$y,g,99L,.05,"pointwise",
+                                         "asymptotic",cdf=FALSE,density.spacing=TRUE)
+    expect_equal(z$original,unname(ref(1)),tolerance=2e-11,ignore_attr=TRUE)
+    expect_equal(z$center,unname(2*ref(1)-ref(sqrt(2))),tolerance=2e-11,ignore_attr=TRUE)
+    expect_equal(rowMeans(z$bands$pointwise),z$center,tolerance=5e-14)
+    expect_identical(z$B,0L)
+  }
+})
+test_that("response density spacings refuse unsupported fits and resampling laws", {
+  d <- data.frame(x=seq(-1,1,length.out=45L));d$y <- sin(4*d$x)
+  b <- npcdensbw(y~x,data=d,bws=c(.3,.4),bandwidth.compute=FALSE)
+  control <- np_conditional_bias_control("density-spacing")
+  ok <- function(b, cdf=FALSE,law="inid",gradients=FALSE,calibration="default")
+    .np_conditional_control(control,b,cdf,"bootstrap","bias-corrected",calibration,law,gradients,FALSE,FALSE)
+  expect_true(ok(b))
+  expect_error(ok(b,cdf=TRUE),"density-spacing")
+  expect_error(ok(b,law="fixed"),"density-spacing")
+  expect_error(ok(b,gradients=TRUE),"density-spacing")
+  expect_error(ok(b,calibration="asymmetric-sd"),"density-spacing")
+  b2 <- npcdensbw(y~x,data=d,bws=c(.3,.4),cykerbound="range",bandwidth.compute=FALSE)
+  expect_error(ok(b2),"density-spacing")
+})

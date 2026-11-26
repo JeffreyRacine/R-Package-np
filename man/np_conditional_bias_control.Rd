@@ -10,7 +10,7 @@ inference constructions. Existing plots and methods are unchanged when this
 control is omitted.}
 \usage{
 np_conditional_bias_control(construction = c("analytic", "jackknife",
-  "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response", "block-reference"), pointwise = NULL, simultaneous = NULL)
+  "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response", "block-reference", "density-spacing"), pointwise = NULL, simultaneous = NULL)
 }
 \arguments{
 \item{construction}{The corrected functional. Use \code{"analytic"} for
@@ -138,6 +138,19 @@ scales. Joint bounds use the maximum across the requested panel for each draw.
 The symmetric interval contains the local and time-based references at equal
 distances from the corrected center, which can produce wide bounds outside
 probability support. Structural changes and long memory have not been qualified.
+
+For fixed local-constant conditional density with one unbounded Gaussian2
+predictor and an unbounded Gaussian or Epanechnikov response of order
+2, 4, 6 or 8, \code{construction="density-spacing"} offers asymptotic
+symmetric-SD and independent pairs percentile bands. The wider conditioning
+and response scales are multiplied by \eqn{\sqrt{2}} and \eqn{2^{1/p}},
+respectively, where \eqn{p} is the response order. The pointwise limits include
+pilot sensitivity and a density reference based on local spacings. The Gaussian
+interval is symmetric about its corrected center. For pairs resampling the
+simultaneous band uses the partially standardized maximum over the panel and
+family-adjusted maxima along conditioning curves. With few draws the adjusted
+quantiles can be limited by the bootstrap extremes. These finite-grid bands
+can be wide at sparse predictor values. Population coverage is empirical.
 
 For a continuous bounded response, \code{construction="bounded-response"}
 uses a fixed-bandwidth local-constant conditional density or CDF with one Gaussian2 X
