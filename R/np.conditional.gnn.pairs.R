@@ -60,7 +60,8 @@
   h[zero] <- 1
   if (plan$cdf) {
     delta <- outer(plan$gy, donors$y, "-")
-    y <- .np_udist_nn_kernel_rows(plan$response, donors$y, delta, h, FALSE)
+    y <- if (is.null(plan$survival)) .np_udist_nn_kernel_rows(plan$response, donors$y, delta, h, FALSE)
+    else t(.np_conditional_signed_cdf(t(delta/h),plan$kernel,plan$survival))
   } else if (!is.null(plan$response.bounds)) {
     response <- list(grid=plan$gy,kernel=plan$kernel,bounds=plan$response.bounds,ann=FALSE)
     y <- .np_udens_radial_nn_weights(response,donors$y,outer(plan$gy,donors$y,"-"),h)
@@ -70,6 +71,10 @@
   if (any(zero)) {
     tied <- delta[zero, , drop = FALSE]
     y[zero, ] <- (tied > 0) + .5 * (tied == 0)
+    if (length(plan$survival)) {
+      upper <- intersect(which(zero),plan$survival)
+      y[upper, ] <- y[upper, , drop=FALSE]-1
+    }
   }
   value <- unname(crossprod(w, t(y))[plan$index])
   if (any(!is.finite(value)))

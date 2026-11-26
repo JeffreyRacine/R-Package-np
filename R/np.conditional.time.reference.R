@@ -184,23 +184,30 @@
   list(mean=mu,weight=w,factor=W*sweep(Y,2L,mu,"-"))
 }
 
-.np_conditional_time_local <- function(x,y,gx,gy,ix,iy,cdf,alpha,tail,L,joint) {
+.np_conditional_time_local <- function(x,y,gx,gy,ix,iy,cdf,alpha,tail,L,joint,
+                                       neighbours=NULL, include.face=FALSE) {
   n <- length(x)
   local <- full <- matrix(0,length(ix),2L)
-  K <- min(n,max(14L,ceiling(n^(2/3))))
+  K <- if (is.null(neighbours)) min(n,max(14L,ceiling(n^(2/3)))) else neighbours
   time.group <- 1L+(seq_len(n)-1L)%/%L
   for(j in seq_along(gx)){
-    pos <- order(abs(x-gx[j]))[seq_len(K)]
-    weight <- tabulate(time.group[pos],max(time.group))/K
+    distance <- abs(x-gx[j])
+    pos <- if (is.null(neighbours)) order(distance)[seq_len(K)] else {
+      # Include every observation tied at the requested distance.
+      cutoff <- sort.int(distance,partial=K)[K]
+      which(distance<=cutoff)
+    }
+    count <- length(pos)
+    weight <- tabulate(time.group[pos],max(time.group))/count
     ne <- 1/sum(weight^2)
     ii <- which(ix==j)
     target <- gy[iy[ii]]
     volume <- rep(1,length(ii))
-    if (cdf) prop <- findInterval(target,sort(y[pos]))/K
+    if (cdf) prop <- findInterval(target,sort(y[pos]))/count
     else {
       # The binomial event is membership in the local response window.
       # Dividing by its length produces a reference for average density.
-      goal <- ceiling(sqrt(K))
+      goal <- ceiling(sqrt(count))
       dist <- abs(outer(y[pos],target,"-"))
       radius <- apply(dist,2L,function(v)sort(v,partial=goal)[goal])
       if(any(!is.finite(radius)) || any(radius<=0))
@@ -216,6 +223,11 @@
     }
     local[ii,] <- wilson(qnorm(1-alpha/2))
     if(joint)full[ii,] <- wilson(qnorm(1-tail))
+    if (include.face && !cdf) {
+      at <- ii[target-radius<=min(y[pos]) | target+radius>=max(y[pos])]
+      local[at,1L] <- 0
+      if (joint) full[at,1L] <- 0
+    }
   }
   list(point=local,full=full)
 }
