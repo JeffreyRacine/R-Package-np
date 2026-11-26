@@ -16,8 +16,11 @@ test_that("bounded NN response levels retain the independently fitted conditioni
       expect_identical(seed,.Random.seed)
       expect_error(.np_conditional_ann_admit(b,"bootstrap","geom","default",FALSE,FALSE,FALSE,cdf=TRUE),"nearest-pairs")
       if(kernel=="beta"){
-        b$cxkerbound <- "range"
-        expect_error(.np_conditional_ann_admit(b,"bootstrap","inid","default",FALSE,FALSE,FALSE,cdf=TRUE),"nearest-pairs")
+        observed <- npcdistbw(y~x,data=d,regtype="lc",bwtype=type,bws=c(23,29),
+          bandwidth.compute=FALSE,cxkertype="beta",cxkerbound="range",
+          cykertype="uniform",cykerbound="range")
+        expect_true(.np_conditional_ann_admit(observed,"bootstrap","inid","default",FALSE,FALSE,FALSE,cdf=TRUE))
+        expect_error(.np_conditional_ann_admit(observed,"bootstrap","geom","default",FALSE,FALSE,FALSE,cdf=TRUE),"nearest-pairs")
       }
     }
   }
