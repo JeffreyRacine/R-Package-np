@@ -112,17 +112,27 @@
   plan$time.pivot <- median(plan$y)
   generalized <- identical(family,"generalized-pairs")
   if (generalized) plan$response$tail.pivot <- plan$time.pivot
-  faces <- !plan$empirical.response & grid$y %in% plan$response.bounds
+  evaluate <- function(active, g, boundary.bytes) {
+    p <- if (length(active) == nrow(grid)) plan else .np_conditional_range_tile(plan,active,generalized)
+    if (paired.sd) .np_conditional_nn_time_sd(p,g,h,B,alpha,band,selection,donor,layer,family,asymmetric,boundary.bytes)
+    else .np_conditional_nn_time(p,g,h,B,alpha,band,selection,donor,layer,family,boundary.bytes)
+  }
+  calibration <- if (asymmetric) "asymmetric-sd" else if (paired.sd) "symmetric-sd" else "pairs-percentile"
+  .np_conditional_time_cdf_faces(grid,plan$response.bounds,plan$empirical.response,h,alpha,
+                                 band,selection,calibration,evaluate)
+}
+
+.np_conditional_time_cdf_faces <- function(grid,response.bounds,empirical,h,alpha,band,
+                                            selection,calibration,evaluate) {
+  faces <- !empirical & grid$y %in% response.bounds
   boundary.bytes <- if (any(faces)) 8*32*as.double(nrow(grid)) else 0
   if (boundary.bytes > 256*1024^2)
     stop("conditional bounded time-block panel exceeds the 256 MiB workspace",call.=FALSE)
   active <- which(!faces)
-  edge <- as.double(grid$y == plan$response.bounds[2L])
+  edge <- as.double(grid$y == response.bounds[2L])
   if (length(active)) {
-    p <- if (any(faces)) .np_conditional_range_tile(plan,active,generalized) else plan
     g <- if (any(faces)) grid[active,,drop=FALSE] else grid
-    z <- if (paired.sd) .np_conditional_nn_time_sd(p,g,h,B,alpha,band,selection,donor,layer,family,asymmetric,boundary.bytes)
-         else .np_conditional_nn_time(p,g,h,B,alpha,band,selection,donor,layer,family,boundary.bytes)
+    z <- evaluate(active,g,boundary.bytes)
     if (any(faces)) {
       for (field in c("original","center","se")) {
         full <- if (field == "se") numeric(nrow(grid)) else edge
@@ -145,7 +155,7 @@
     z <- list(center=edge,original=edge,se=numeric(nrow(grid)),bands=bands,
       B=0L,alpha=alpha,law=selection$law,correction="block-reference",grid=grid,
       physical.bandwidth=h,block.selection=selection,critical=0,critical.units="deterministic CDF",
-      calibration=if (asymmetric) "asymmetric-sd" else if (paired.sd) "symmetric-sd" else "pairs-percentile",
+      calibration=calibration,
       scope="known continuous response support endpoints",endpoint.construction="exact CDF at known support endpoints",
       estimated.numerical.bytes=boundary.bytes,resolution.limited=FALSE)
   }
