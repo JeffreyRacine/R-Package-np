@@ -47,6 +47,17 @@ known finite interval. Pointwise limits include a Student reference from eight
 contiguous groups. The simultaneous reference uses whole-grid deviations from
 overlapping subsamples and a signed group maximum, capped at the multiplicity-adjusted
 Student critical value. Bonferroni limits include adjusted marginal group limits.
+For the same second-order fits, \code{interval="symmetric-sd"} or
+\code{"asymmetric-sd"} uses the standard deviation or the two oriented
+root-mean-square scales of the actual ordered-pairs errors. Pointwise
+intervals include an overlapping-window reference and a Wilson interval for
+the empirical CDF using the working number of blocks \eqn{n/L}, where
+\eqn{L} is the chosen block length. This approximation is conservative
+for many weakly dependent processes. It gives no finite-sample guarantee for
+arbitrary serial dependence. Simultaneous bounds use the maximum standardized
+error over the returned grid. The symmetric construction can extend beyond
+the probability space to preserve equal distances from the corrected center.
+Known finite beta CDF endpoints stay exact.
 Time-group inference is approximate and assumes weak dependence with sufficiently
 long groups. Strong persistence or poorly sampled tails can invalidate it.
 The experimental \code{construction="orthant-envelope"} uses

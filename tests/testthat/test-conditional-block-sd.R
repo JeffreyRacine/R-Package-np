@@ -2,7 +2,7 @@ test_that("ordered-pairs SD pivots preserve tiny representable slopes and sidedn
   draws <- rbind(c(-2, 0, 1, 4), c(-2, 0, 1, 4)*1e-210,
                  c(0, 1, 4, 2), c(0, 0, 0, 0))
   for (asymmetric in c(FALSE, TRUE)) {
-    a <- .np_conditional_block_sd(draws, .25, 4L, asymmetric, TRUE)
+    a <- .np_plot_ordered_pairs_sd(draws, .25, 4L, asymmetric, TRUE)
     expect_equal(a$scales[2L, ]/1e-210, a$scales[1L, ])
     expect_equal(a$se[2L]/1e-210, sd(draws[1L, ]))
     expect_equal(a$cuts[2L, ], a$cuts[1L, ])
@@ -15,9 +15,9 @@ test_that("ordered-pairs SD pivots preserve tiny representable slopes and sidedn
     expect_equal(a$scales[1L, ], directed)
     if (asymmetric) expect_identical(a$scales[3L, 2L], 0)
   }
-  expect_error(.np_conditional_block_sd(matrix(1, 1, 9), .05, 1, FALSE, TRUE),
+  expect_error(.np_plot_ordered_pairs_sd(matrix(1, 1, 9), .05, 1, FALSE, TRUE),
                "nonzero conditional block error")
-  z <- .np_conditional_block_sd(matrix(0, 1, 9), .05, 1, FALSE, FALSE)
+  z <- .np_plot_ordered_pairs_sd(matrix(0, 1, 9), .05, 1, FALSE, FALSE)
   expect_null(z$maximum)
 })
 

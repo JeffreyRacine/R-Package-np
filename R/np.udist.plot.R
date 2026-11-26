@@ -43,10 +43,15 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
     return(state)
   }
   if (identical(control,np_udist_bias_control("block-reference"))) {
+    sd.band <- isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
     if (!identical(center,"bias-corrected") || !identical(method,"bootstrap") ||
-        !bootstrap %in% c("fixed","geom") || !identical(calibration,"pairs-percentile") ||
+        !bootstrap %in% c("fixed","geom") || (!sd.band && !identical(calibration,"pairs-percentile")) ||
         !bws$type %in% c("fixed","generalized_nn","adaptive_nn") || !is.data.frame(x) || ncol(x)!=1L || !is.numeric(x[[1L]]))
-      stop("block-reference requires corrected scalar CDF percentiles with fixed or geometric blocks",call.=FALSE)
+      stop("block-reference requires corrected scalar CDF paired intervals with fixed or geometric blocks",call.=FALSE)
+    if (sd.band && (identical(band,"pmzsd") || bws$ckerorder!=2L ||
+        !bws$ckertype %in% c("gaussian","epanechnikov","uniform","beta") ||
+        !identical(bws$ckerbound,if (bws$ckertype=="beta") "fixed" else "none")))
+      stop("ordered CDF SD bands require a second-order unbounded kernel or known-support beta",call.=FALSE)
     state <- if (identical(bws$type, "fixed")) .np_udist_bc_prepare(bws,x,allow.compact=TRUE)
       else .np_udist_nn_percentile_prepare(bws,x)
     state$plot.law <- bootstrap
@@ -56,7 +61,7 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
       state$plot.block.selection$source <- "b.star(xdat, round=TRUE)[1,1]"
       state$plot.block.selection$owner <- "shared plot normalization"
     }
-    state$plot.calibration <- "pairs-percentile"
+    state$plot.calibration <- calibration
     state$block.reference <- TRUE
     return(state)
   }
