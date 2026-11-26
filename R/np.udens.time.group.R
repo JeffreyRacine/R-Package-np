@@ -4,15 +4,26 @@
   beta <- identical(bws$ckertype,"beta")
   if (isTRUE(bws$type %in% c("adaptive_nn","generalized_nn"))) {
     ann <- identical(bws$type,"adaptive_nn")
-    if (!identical(center,"bias-corrected") || !(ann || beta) || !inherits(bws,"bandwidth") ||
+    bounded <- !beta && bws$ckerbound %in% c("fixed","range") &&
+      any(is.finite(c(bws$ckerlb,bws$ckerub)))
+    if (!identical(center,"bias-corrected") || !(ann || beta || bounded) || !inherits(bws,"bandwidth") ||
         !isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd")) ||
         identical(band,"pmzsd") || !isTRUE(bws$ckerorder==2L) ||
         !isTRUE(bws$ckertype %in% c("gaussian","epanechnikov","uniform","beta")) ||
-        !identical(bws$ckerbound,if(beta)"fixed" else "none") ||
+        (!bounded && !identical(bws$ckerbound,if(beta)"fixed" else "none")) ||
         !is.data.frame(x) || ncol(x)!=1L || nrow(x)<16L ||
         !is.numeric(x[[1L]]) || any(!is.finite(x[[1L]])) || anyDuplicated(x[[1L]]))
-      stop("ordered nearest-neighbour density requires untied scalar data, qualified second-order adaptive or beta generalized smoothing, and ordered pairs percentile or SD intervals",call.=FALSE)
+      stop("ordered nearest-neighbour density requires untied scalar data, qualified second-order radial or beta nearest-neighbour smoothing, and ordered pairs percentile or SD intervals",call.=FALSE)
     geometry <- .np_udens_nn_density_geometry(bws,x,ann,beta)
+    if (bounded) {
+      limits <- c(bws$ckerlb,bws$ckerub)
+      if (length(limits)!=2L || anyNA(limits) || limits[1L]>=limits[2L] ||
+          any(x[[1L]]<limits[1L] | x[[1L]]>limits[2L]))
+        stop("invalid fitted support for ordered nearest-neighbour density",call.=FALSE)
+      geometry$bounds <- limits
+      geometry$bounded.reference <- TRUE
+      geometry$empirical.bounds <- identical(bws$ckerbound,"range")
+    }
     request <- .np_udens_block_request(x,law,blocklen)
     request$length <- request$blocklen
     return(c(geometry,list(x=x,n=nrow(x),kernel=bws$ckertype,ann=ann,

@@ -22,7 +22,12 @@ and whether the draw count can resolve their upper tail.
 On a scalar continuous series, \code{construction="pilot-range"} also
 accepts fixed-length or geometric block pairs with adaptive nearest-neighbour
 order-two Gaussian, Epanechnikov, uniform or known-support beta kernels, or
-generalized nearest-neighbour known-support beta. Choose percentile,
+generalized nearest-neighbour known-support beta. Both nearest-neighbour
+bandwidth types also support order-two radial kernels on a known one-sided
+or finite interval, or with fitted range bounds. Each block draw recomputes
+the truncated mass at the owner of its radius. A local time-window count
+supplies an additional spacing reference; empirical extremes remain uncertain.
+Choose percentile,
 symmetric SD or asymmetric SD intervals. The original time order and fitted
 neighbour count are retained; every sampled block sequence determines its own
 physical radii. A zero radius makes the requested resampling calculation
