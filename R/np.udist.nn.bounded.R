@@ -76,13 +76,19 @@
          per.process.bytes=space$budget))
 }
 
+.np_udist_dkw_limits <- function(count,n,alpha) {
+  fn <- count/n
+  radius <- sqrt(log(2/alpha)/(2*n))
+  cbind(pmax(0,fn-radius),pmin(1,fn+radius))
+}
+
 .np_udist_scalar_empirical_limits <- function(intervals,count,n,alpha,size,edges) {
   if (!size) return(intervals)
-  keep <- !edges; fn <- count[keep]/n
-  radius <- sqrt(log(2/alpha)/(2*n))
+  keep <- !edges
+  limits <- .np_udist_dkw_limits(count[keep],n,alpha)
   for (scope in intersect(names(intervals),c("simultaneous","bonferroni"))) {
-    intervals[[scope]][keep,1L,1L] <- pmin(intervals[[scope]][keep,1L,1L],pmax(0,fn-radius))
-    intervals[[scope]][keep,2L,1L] <- pmax(intervals[[scope]][keep,2L,1L],pmin(1,fn+radius))
+    intervals[[scope]][keep,1L,1L] <- pmin(intervals[[scope]][keep,1L,1L],limits[,1L])
+    intervals[[scope]][keep,2L,1L] <- pmax(intervals[[scope]][keep,2L,1L],limits[,2L])
   }
   if ("bonferroni" %in% names(intervals)) {
     bf <- .np_orthant_count_limits(count[keep],n,alpha/(2*size))

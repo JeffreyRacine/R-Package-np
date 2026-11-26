@@ -7,14 +7,14 @@
     (is.null(calibration) || identical(calibration,"default"))
   symmetric <- identical(method,"bootstrap") && identical(law,"inid") &&
     identical(calibration,"symmetric-sd")
-  joint.sd <- (gaussian || symmetric) && identical(bws$type,"fixed") && ncol(x) %in% 2:5
+  fixed.sd <- (gaussian || symmetric) && identical(bws$type,"fixed") && ncol(x) %in% 1:5
   bounded.sd <- identical(method,"bootstrap") && identical(law,"inid") &&
     isTRUE(calibration %in% c("symmetric-sd","tail-envelope")) &&
     inherits(bws,"dbandwidth") && bws$type %in% c("generalized_nn","adaptive_nn") &&
     bws$ckerbound %in% c("fixed","range") && bws$ckerorder == 2L &&
     bws$ckertype %in% c("gaussian","epanechnikov","uniform") && ncol(x)==1L
-  if (!identical(center,"bias-corrected") || identical(band,"pmzsd") || !(percentile || joint.sd || bounded.sd))
-    stop("orthant-envelope supports corrected iid percentile bands, joint Gaussian or symmetric SD bands, and bounded nearest-neighbour bootstrap SD envelopes",call.=FALSE)
+  if (!identical(center,"bias-corrected") || identical(band,"pmzsd") || !(percentile || fixed.sd || bounded.sd))
+    stop("orthant-envelope supports corrected iid percentile bands, fixed-bandwidth Gaussian or symmetric SD bands, and bounded nearest-neighbour bootstrap SD envelopes",call.=FALSE)
   if (inherits(bws,"dbandwidth") && bws$type %in% c("generalized_nn","adaptive_nn")) {
     mode <- bws[["ckerbound",exact=TRUE]]
     if (identical(mode,"none") && bws$ckerorder %in% c(4L,6L,8L) &&
@@ -76,7 +76,7 @@
        known=identical(mode,"fixed"),lower=lo,upper=hi,
        numeric.coordinate=numeric.coordinate,orthant=TRUE,
        plot.law=if (gaussian) "gaussian" else "inid",
-       plot.calibration=if (joint.sd) "symmetric-sd" else "pairs-percentile")
+       plot.calibration=if (fixed.sd) "symmetric-sd" else "pairs-percentile")
 }
 
 .np_orthant_count_limits <- function(count, n, tail) {
@@ -190,6 +190,10 @@
     shift <- abs(mu-pilot)
     point <- pmax(marginal+shift,mu-cp[,1L],cp[,2L]-mu)
     joint <- pmax(point,raw*se+shift)
+    if (state$scalar && any(bands != "pointwise")) {
+      dkw <- .np_udist_dkw_limits(counts,n,alpha)
+      joint <- pmax(joint,mu-dkw[,1L],dkw[,2L]-mu)
+    }
     adj.cp <- .np_orthant_count_limits(counts,n,alpha/(2*max(1L,size)))
     bonf <- pmax(joint,adjusted+shift,mu-adj.cp[,1L],adj.cp[,2L]-mu)
     widths <- list(pointwise=point,simultaneous=joint,bonferroni=bonf)
@@ -200,11 +204,11 @@
     resolution <- if (simulate) .np_band_resolution(B,rep("CDF",size),alpha,rep(TRUE,size),
       if (gaussian) "simultaneous" else bands)
     return(list(center=mu,original.center=orig,se=se,intervals=intervals,resolution=resolution,
-      settings=list(construction="symmetric lower-orthant CDF envelope",corrected=TRUE,
+      settings=list(construction=if (state$scalar) "symmetric scalar CDF and DKW envelope" else "symmetric lower-orthant CDF envelope",corrected=TRUE,
         calibration="symmetric-sd",law=state$plot.law,B=B,draws=if (simulate) B else 0L,
         alpha=alpha,critical=raw,critical.units="standard deviations",sample.size=n,
         stochastic.family.size=size,structural.endpoints=which(edges),
-        endpoint.construction="signed donor process, pilot displacement and empirical lower-orthant count limits")))
+        endpoint.construction=if (state$scalar) "signed donor process, pilot displacement, binomial marginal and uniform empirical CDF limits" else "signed donor process, pilot displacement and empirical lower-orthant count limits")))
   }
   # Zero observed variation is legitimate in an empty orthant. Its count
   # interval then supplies a positive upper endpoint unless support is exact.
