@@ -9,7 +9,7 @@
   radial.bounds <- !beta && isTRUE(degree==2L) &&
     isTRUE(bws[["ckerbound",exact=TRUE]] %in% c("fixed","range")) &&
     any(is.finite(c(bws$ckerlb,bws$ckerub)))
-  paired.sd <- !radial.bounds && !estimated.range && (ann || beta) && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
+  paired.sd <- !estimated.range && (radial.bounds || ann || beta) && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
   if (!identical(center, "bias-corrected") || !identical(method, "bootstrap") ||
       !identical(law, "inid") || (!identical(calibration, "pairs-percentile") && !paired.sd) ||
       !inherits(bws, "bandwidth") || !bws$type %in% c("generalized_nn","adaptive_nn") ||
@@ -92,7 +92,7 @@
                ann=state$ann, bounds=state$bounds, two.scale=state$two.scale)
   if (isTRUE(state[["bounded.radial",exact=TRUE]]))
     return(.np_udens_nn_plot_result(.np_udens_bounded_nn_inference(
-      plan,state$empirical.bounds,alpha,B,bands,workspace),band))
+      plan,state$empirical.bounds,alpha,B,bands,workspace,state$plot.calibration),band))
   if (!is.null(state[["kernel.order",exact=TRUE]])) {
     plan$kernel.order <- state$kernel.order
     inference <- .np_udens_signed_nn_inference(plan,workspace,alpha,B,bands)
