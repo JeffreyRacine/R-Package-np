@@ -83,6 +83,7 @@
   u <- distance/divisor
   if (!is.null(plan$response.bounds)) {
     response <- list(grid=plan$gy,kernel=plan$kernel,bounds=plan$response.bounds,ann=TRUE)
+    if (!is.null(plan$time.pivot)) response$tail.pivot <- plan$time.pivot
     Y <- if (plan$cdf)
       t(.np_udist_nn_bound_cdf(response,donors$y,t(distance),divisor,FALSE))
     else t(.np_udens_radial_nn_weights(response,donors$y,t(distance),divisor))
@@ -357,6 +358,10 @@
       plan$response$bounds <- plan$response.bounds
     }
     if (!is.null(block.selection)) plan$empirical.response <- identical(bws$cykerbound,"range")
+  }
+  if (bounded.y && cdf && !is.null(block.selection)) {
+    return(.np_conditional_bounded_time_cdf(plan,grid,h,B,alpha,band,block.selection,
+      donor,layer,family,paired.sd,asymmetric))
   }
   if (!is.null(block.selection) && paired.sd)
     return(.np_conditional_nn_time_sd(plan,grid,h,B,alpha,band,block.selection,donor,layer,family,asymmetric))

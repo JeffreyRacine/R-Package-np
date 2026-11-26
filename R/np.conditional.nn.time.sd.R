@@ -1,14 +1,14 @@
 # Ordered pairs are drawn once per replicate. Tiles replay the same draws to
 # accumulate the maximum over every returned coordinate within the memory cap.
 .np_conditional_nn_time_sd <- function(plan, grid, h, B, alpha, band, selection,
-                                        donor, layer, family, asymmetric) {
+                                        donor, layer, family, asymmetric, boundary.bytes=0) {
   n <- length(plan$x)
   m <- nrow(grid)
   size <- nrow(unique(grid))
   generalized <- identical(family, "generalized-pairs")
   joint <- band != "pointwise"
   limit <- 256 * 1024^2
-  base <- 8 * (40*as.double(m) + 24*as.double(n) + 12*as.double(B))
+  base <- boundary.bytes + 8 * (40*as.double(m) + 24*as.double(n) + 12*as.double(B))
   wave <- min(B, 128L, floor((limit-base)/(8*8*as.double(n))))
   per <- 8 * (40*as.double(n) + 8*as.double(B) + 8*wave)
   tile <- floor(min(128L, (limit-base-8*4*as.double(n)*wave)/per))

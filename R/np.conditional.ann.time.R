@@ -1,4 +1,4 @@
-.np_conditional_nn_time <- function(plan, grid, h, B, alpha, band, selection, donor, layer, family) {
+.np_conditional_nn_time <- function(plan, grid, h, B, alpha, band, selection, donor, layer, family, boundary.bytes=0) {
   n <- length(plan$x)
   m <- nrow(grid)
   size <- nrow(unique(grid))
@@ -8,7 +8,7 @@
   k <- min(n,max(14L,ceiling(n^(2/3))))
   generalized <- identical(family,"generalized-pairs")
   if (generalized) k <- n
-  extra <- 8*(16*as.double(m)+8*n+6*as.double(k)*min(64L,m))
+  extra <- boundary.bytes + 8*(16*as.double(m)+8*n+6*as.double(k)*min(64L,m))
   work <- .np_conditional_ann_workspace(n,m,length(plan$gx),length(plan$gy),B,alpha,size,extra)
   if (plan$cdf) plan$survival <- which(plan$gy>median(plan$y))
   shift <- as.double(plan$index[,2L] %in% plan$survival)
@@ -103,4 +103,52 @@
     }
   }
   list(point=local,joint=full)
+}
+
+# Known continuous support faces have exact CDF values. Exclude them before
+# choosing the multiplicity correction or drawing any block counts.
+.np_conditional_bounded_time_cdf <- function(plan, grid, h, B, alpha, band, selection,
+                                              donor, layer, family, paired.sd, asymmetric) {
+  plan$time.pivot <- median(plan$y)
+  generalized <- identical(family,"generalized-pairs")
+  if (generalized) plan$response$tail.pivot <- plan$time.pivot
+  faces <- !plan$empirical.response & grid$y %in% plan$response.bounds
+  boundary.bytes <- if (any(faces)) 8*32*as.double(nrow(grid)) else 0
+  if (boundary.bytes > 256*1024^2)
+    stop("conditional bounded time-block panel exceeds the 256 MiB workspace",call.=FALSE)
+  active <- which(!faces)
+  edge <- as.double(grid$y == plan$response.bounds[2L])
+  if (length(active)) {
+    p <- if (any(faces)) .np_conditional_range_tile(plan,active,generalized) else plan
+    g <- if (any(faces)) grid[active,,drop=FALSE] else grid
+    z <- if (paired.sd) .np_conditional_nn_time_sd(p,g,h,B,alpha,band,selection,donor,layer,family,asymmetric,boundary.bytes)
+         else .np_conditional_nn_time(p,g,h,B,alpha,band,selection,donor,layer,family,boundary.bytes)
+    if (any(faces)) {
+      for (field in c("original","center","se")) {
+        full <- if (field == "se") numeric(nrow(grid)) else edge
+        full[active] <- z[[field]]
+        z[[field]] <- full
+      }
+      z$bands <- lapply(z$bands,function(bounds) {
+        full <- cbind(edge,edge)
+        full[active,] <- bounds
+        colnames(full) <- colnames(bounds)
+        full
+      })
+      z$grid <- grid
+    }
+  } else {
+    scopes <- if (band == "pointwise") "pointwise" else c("pointwise","simultaneous","bonferroni")
+    bounds <- cbind(lower=edge,upper=edge)
+    bands <- rep(list(bounds),length(scopes))
+    names(bands) <- scopes
+    z <- list(center=edge,original=edge,se=numeric(nrow(grid)),bands=bands,
+      B=0L,alpha=alpha,law=selection$law,correction="block-reference",grid=grid,
+      physical.bandwidth=h,block.selection=selection,critical=0,critical.units="deterministic CDF",
+      calibration=if (asymmetric) "asymmetric-sd" else if (paired.sd) "symmetric-sd" else "pairs-percentile",
+      scope="known continuous response support endpoints",endpoint.construction="exact CDF at known support endpoints",
+      estimated.numerical.bytes=boundary.bytes,resolution.limited=FALSE)
+  }
+  z$structural.endpoints <- which(faces)
+  z
 }

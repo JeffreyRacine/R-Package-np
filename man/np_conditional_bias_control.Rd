@@ -155,8 +155,12 @@ generalized-neighbour bandwidths with a Gaussian conditioning kernel on an
 unbounded, known two-sided, one-sided or fitted-range support. In adaptive
 fits, each donor uses its own support mass at each resampled radius. In
 generalized fits the query-specific mass cancels in the local-constant ratio.
-Nearest-neighbour densities also accept known finite, one-sided and fitted-range
-response supports. Each resampled radius uses the fitted response support. The
+Nearest-neighbour densities and CDFs also accept known finite, one-sided and
+fitted-range response supports. Each resampled radius uses the fitted support.
+For a CDF, declared continuous response endpoints have exact probability zero or
+one and are excluded from the simultaneous family. Sample extrema retain their
+local probability reference. Upper tails are accumulated as survival
+probabilities before centering. For a density, the
 local count window is intersected with that support. For a fitted range, its full
 width is used for the lower density reference. For the
 nearest-neighbour SD intervals, pointwise limits invert the standardized paired
