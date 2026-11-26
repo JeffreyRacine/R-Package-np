@@ -20,7 +20,7 @@
   sample.range <- beta && identical(bws$cykerbound,"range") &&
     identical(bws$cxkertype,"gaussian") &&
     ((identical(calibration,"default") && (!gaussian || identical(bws$cxkerbound,"none"))) ||
-     ((cdf || identical(bws$type,"generalized_nn")) && paired.sd && identical(bws$cxkerbound,"none")))
+     (paired.sd && identical(bws$cxkerbound,"none")))
   allowed.law <- if (gaussian) identical(method,"asymptotic") && identical(calibration,"default") else
     identical(method,"bootstrap") && identical(law,"inid")
   if (!allowed.law ||
@@ -436,19 +436,15 @@
     return(.np_conditional_bounded_gaussian(plan,grid,original.response,h,B,alpha,band,
                                             gnn,empirical=TRUE,beta.bounds=c(bws$cykerlb,bws$cykerub)))
   }
-  if (sample.range && cdf && paired.sd && identical(plan$conditioning.kernel,"gaussian") &&
-      identical(bws$cxkerbound,"none")) {
-    return(.np_conditional_range_pairs(plan,grid,original.response,h,B,alpha,band,gnn,
-      calibration=if (asymmetric) "asymmetric-sd" else "symmetric-sd"))
-  }
   if (sample.range) {
     if (gaussian || !identical(plan$conditioning.kernel,"gaussian") ||
-        (paired.sd && (!gnn || cdf || !identical(bws$cxkerbound,"none"))))
+        (paired.sd && !identical(bws$cxkerbound,"none")))
       stop("unqualified empirical-range beta conditional inference",call.=FALSE)
-    if (paired.sd && rank$lookup[2L]<=5L)
+    if (paired.sd && !cdf && rank$lookup[2L]<=5L)
       stop("empirical-range beta density requires a fitted response neighbour count above five",call.=FALSE)
     if (cdf || !gnn)
-      return(.np_conditional_range_pairs(plan,grid,original.response,h,B,alpha,band,gnn))
+      return(.np_conditional_range_pairs(plan,grid,original.response,h,B,alpha,band,gnn,
+        calibration=if (asymmetric) "asymmetric-sd" else if (paired.sd) "symmetric-sd" else "pairs-percentile"))
     # With the same numerical bounds a density has the same rows and no structural CDF faces.
   }
   if (local.reference) {

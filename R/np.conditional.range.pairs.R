@@ -11,7 +11,9 @@
   size <- nrow(unique(grid[active.rows,,drop=FALSE]))
   limit <- 256*1024^2
   base <- 8*(20*as.double(n)+32*as.double(m)+8*as.double(B))
+  raw.density <- sd.band && !plan$cdf && !gnn && identical(plan$kernel,"beta")
   if (sd.band) base <- base + 8*20*as.double(m)
+  if (raw.density) base <- base + 8*4*as.double(B)
   wave <- min(B,128L,floor((limit-base)/(8*8*as.double(n))))
   cost <- 8*(24*as.double(n)+8*as.double(B)+8*wave)
   tile <- floor(min(128L,(limit-base-8*4*as.double(n)*wave)/cost))
@@ -31,6 +33,7 @@
   .np_bias_replay_check("inid",1L,length(active.rows)>tile,seed=initial)
   ending <- NULL
   maximum <- numeric(B)
+  if (raw.density) raw.maximum <- numeric(B)
   original <- center <- delta <- se <- numeric(m)
   if (sd.band) scales <- cuts <- matrix(0,m,2L) else cuts <- matrix(0,m,4L)
   point <- panel <- matrix(0,m,2L)
@@ -84,6 +87,10 @@
       scales[at,] <- fit$scales
       cuts[at,] <- fit$cuts
       maximum <- pmax(maximum,fit$maximum)
+      if (raw.density) {
+        for (i in seq_len(nrow(roots)))
+          raw.maximum <- pmax(raw.maximum,abs(roots[i,]))
+      }
     } else {
       scales <- apply(roots,1L,sd); active <- scales>0
       if(any(!is.finite(roots)) || any(!is.finite(scales)) ||
@@ -105,6 +112,11 @@
     panel[,1L] <- pmax(0,pmin(point[,1L],panel[,1L]))
     panel[,2L] <- pmin(1,pmax(point[,2L],panel[,2L]))
   }
+  if (raw.density) {
+    raw <- unname(quantile(raw.maximum,1-alpha,type=1L))
+    panel[,1L] <- pmin(panel[,1L],center-raw-delta)
+    panel[,2L] <- pmax(panel[,2L],center+raw+delta)
+  }
   if (sd.band) {
     bands <- .np_conditional_bounded_sd_limits(center,delta,scales,cuts,crit,point,panel,asymmetric)
   } else {
@@ -116,14 +128,16 @@
       colnames(v) <- c("lower","upper");v
     })
   }
-  list(center=center,original=original,se=se,bands=bands,critical=crit,
+  result <- list(center=center,original=original,se=se,bands=bands,critical=crit,
        critical.units=if (sd.band) "standardized paired deviations" else "paired deviation divided by square root of pointwise standard deviation",
        alpha=alpha,B=if(size) B else 0L,physical.bandwidth=h,grid=grid,law="inid",correction="nearest-pairs",
        calibration=calibration,conditioning=if(radial) "fitted response support and ranks held fixed; response normalizers and radii recomputed in each paired sample" else "selected ranks and observed response support held fixed; paired radii recomputed",
-       endpoint.construction=if (signed.beta) "standardized paired roots, finite-grid maximum, local indicator reference and pilot displacement" else if (sd.band) "standardized paired roots, finite-grid maximum, local response and conditioning-tail references and pilot displacement" else if (radial) "signed paired percentiles, partially standardized maximum, local spacing or indicator reference, conditioning-tail extrapolation and pilot sensitivity" else "signed paired percentiles, partially standardized maximum, local response reference and pilot sensitivity",
+       endpoint.construction=if (raw.density) "paired SD roots, raw and standardized grid maxima, response spacing and pilot displacement" else if (signed.beta) "standardized paired roots, finite-grid maximum, local indicator reference and pilot displacement" else if (sd.band) "standardized paired roots, finite-grid maximum, local response and conditioning-tail references and pilot displacement" else if (radial) "signed paired percentiles, partially standardized maximum, local spacing or indicator reference, conditioning-tail extrapolation and pilot sensitivity" else "signed paired percentiles, partially standardized maximum, local response reference and pilot sensitivity",
        scope=if(radial) "experimental bounded radial conditional level and local tail extrapolation on the finite grid" else "experimental empirical-range beta conditional level on the finite grid",
        structural.endpoints=which(structural),resolution.limited=size>0L && B*alpha/((if (sd.band) 1 else 2)*max(1L,size))<1,
        estimated.numerical.bytes=base+8*4*as.double(n)*wave+min(m,tile)*cost)
+  if (raw.density) result$critical.raw <- raw
+  result
 }
 
 .np_conditional_bounded_sd_limits <- function(center, gap, scales, cuts, critical, point, panel, asymmetric) {
