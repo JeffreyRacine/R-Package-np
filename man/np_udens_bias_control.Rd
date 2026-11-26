@@ -19,7 +19,10 @@ each omitted observation. Inference uses the Gaussian process of the corrected
 density, the displacement of a second pilot and a local mass interval divided
 by its physical window length. The local mass estimates an average density
 on its window. Coverage is empirical on the requested finite grid. The count
-must exceed two and remain attainable under one deletion.
+must exceed two and remain attainable under one deletion. The beta kernel
+uses its own physical density rows, with a known finite support or a fitted
+sample range and a neighbour count above five. At a declared face where the
+population density diverges, a finite band cannot cover the one-sided limit.
 
 For two continuous coordinates, \code{nearest-pairs} also accepts fixed and
 geometric blocks. Both coordinates use the same ordered rows in each draw.

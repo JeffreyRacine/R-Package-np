@@ -6,7 +6,10 @@
       any(x[[1L]]<bounds[1L] | x[[1L]]>bounds[2L]))
     stop("bounded nearest-neighbour Gaussian density requires an untied continuous sample inside the fitted support",call.=FALSE)
   ann <- identical(bws$type,"adaptive_nn")
-  geometry <- .np_udens_nn_density_geometry(bws,x,ann,FALSE)
+  beta <- identical(bws$ckertype,"beta")
+  geometry <- .np_udens_nn_density_geometry(bws,x,ann,beta)
+  if (beta && geometry$rank<=5L)
+    stop("Gaussian beta density requires a neighbour count above five",call.=FALSE)
   if (geometry$rank+as.integer(ann)>=nrow(x))
     stop("the selected density neighbour count cannot be retained after deleting one observation",call.=FALSE)
   list(x=x,order=geometry$order,rank=geometry$rank,n=nrow(x),kernel=bws$ckertype,
@@ -15,10 +18,10 @@
        plot.calibration="symmetric-sd",plot.law="gaussian")
 }
 
-.np_udens_radial_nn_corrected_rows <- function(plan,x,delta,radius,corrected) {
-  a <- .np_udens_radial_nn_weights(plan,x,delta,radius)
+.np_udens_nn_corrected_rows <- function(plan,x,delta,radius,corrected) {
+  a <- .np_udens_joint_nn_rows(plan,x,delta,radius)
   if (!corrected) return(a)
-  2*a-.np_udens_radial_nn_weights(plan,x,delta,sqrt(2)*radius)
+  2*a-.np_udens_joint_nn_rows(plan,x,delta,sqrt(2)*radius)
 }
 
 .np_udens_nn_bounded_gaussian <- function(plan,alpha,B,bands,empirical) {
@@ -30,7 +33,7 @@
   original <- .np_udens_nn_two_scale(plan,ones,corrected=FALSE)
   pilot <- .np_udens_nn_two_scale(plan,ones,scale=1/sqrt(2))
   gap <- abs(pilot-mu)
-  F <- .np_marginal_nn_jackknife(plan,.np_udens_radial_nn_corrected_rows,"density")
+  F <- .np_marginal_nn_jackknife(plan,.np_udens_nn_corrected_rows,"density")
   se <- sqrt(rowSums(F^2))
   if (any(!is.finite(se)) || any(se<=0))
     stop("unresolved Gaussian nearest-neighbour density variation",call.=FALSE)
@@ -45,7 +48,7 @@
   hull <- range(plan$sorted)
   domain <- if (empirical) hull else plan$bounds
   volume <- pmin(domain[2L],g+radius)-pmax(domain[1L],g-radius)
-  hull.reference <- empirical || plan$kernel=="uniform" || any(!is.finite(plan$bounds))
+  hull.reference <- empirical || plan$kernel %in% c("uniform","beta") || any(!is.finite(plan$bounds))
   if (any(!is.finite(volume)) || any(volume<=0))
     stop("unresolved density reference window on the fitted support",call.=FALSE)
   width <- function(level) {
@@ -64,7 +67,8 @@
   intervals <- lapply(limits[bands],function(w)
     array(c(mu-w,mu+w),c(length(g),2L,1L),dimnames=list(NULL,c("lower","upper"),as.character(alpha))))
   list(center=mu,original.center=original,se=se,bands=intervals,
-       settings=list(construction="bounded radial nearest-neighbour Gaussian density",
+       settings=list(construction=if (plan$kernel=="beta") "bounded beta nearest-neighbour Gaussian density" else
+           "bounded radial nearest-neighbour Gaussian density",
          correction="two-scale support-normalized density",calibration="symmetric-sd",law="gaussian",
          alpha=alpha,B=if(joint) B else 0L,draws=if(joint) B else 0L,critical=critical,
          critical.units="standard deviations",support=plan$bounds,
