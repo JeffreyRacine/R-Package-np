@@ -77,6 +77,11 @@ joint process also accepts independent pairs resampling for pointwise,
 simultaneous and Bonferroni bands. Each draw resamples the complete corrected
 donor contributions with a common set of observation counts across the grid.
 The marginal score protection also applies to these bands.
+For these kernels and the univariate fixed whole-line Gaussian2 kernel,
+\code{interval="percentile"} takes empirical quantiles of the corrected
+resampled CDF at each coordinate. It uses the maximum absolute centered
+displacement for the simultaneous band and expands the intervals outwards
+for score protection and nesting. This construction holds bandwidths fixed.
 
 The default joint-process construction admits fixed and generalized-nearest-neighbor
 unbounded second-order Gaussian kernels with at most two numeric and two ordered variables. Ordered

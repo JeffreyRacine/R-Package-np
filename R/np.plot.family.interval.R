@@ -76,7 +76,10 @@
     available <- scope == "pointwise" || (method == "asymptotic" && !specialized && scope == "bonferroni")
     if (scope == "pointwise") scope <- "pmzsd"
   } else if (interval == "percentile") {
-    available <- method == "bootstrap" && (!specialized ||
+    marginal.pairs <- family == "npudist" && corrected &&
+      (is.null(bias) || identical(bias, np_udist_bias_control()))
+    if (marginal.pairs) calibration <- "pairs-percentile"
+    available <- method == "bootstrap" && (!specialized || marginal.pairs ||
       (family == "npcdist" && identical(bias[["construction", exact = TRUE]], "pairs-score")))
   } else if (interval == "score-envelope") {
     available <- corrected && method == "asymptotic" &&
@@ -118,7 +121,7 @@
       NA_character_
     } else if (normal) {
       "normal-sd"
-    } else if (identical(meta$correction, "pairs-score")) {
+    } else if (identical(meta$correction, "pairs-score") || identical(actual, "pairs-percentile")) {
       "percentile"
     } else if (identical(actual, "score-envelope")) {
       "score-envelope"

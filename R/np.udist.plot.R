@@ -19,7 +19,7 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
   calibration <- .np_plot_calibration_method(calibration, "distribution")
   if (identical(calibration, "default")) calibration <- NULL
   if (!is.null(calibration) && (!is.character(calibration) || length(calibration) != 1L ||
-      is.na(calibration) || !calibration %in% c("absolute", "separate-tails", "tail-envelope", "smoothed-percentile") ||
+      is.na(calibration) || !calibration %in% c("absolute", "separate-tails", "tail-envelope", "smoothed-percentile", "pairs-percentile") ||
       !identical(center, "bias-corrected") || !identical(method, "bootstrap") ||
       !bootstrap %in% c("inid", "fixed", "geom") ||
       !band %in% c("pointwise", "simultaneous", "bonferroni", "all")))
@@ -66,7 +66,7 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
       (ncol(x) != 1L || !is.numeric(x[[1L]]) || !identical(bws$type, "fixed")))
     stop("CDF smoothed-percentile requires a fixed univariate numeric fit", call.=FALSE)
   fixed.pairs <- !nearest && identical(method, "bootstrap") && identical(bootstrap, "inid") &&
-    band != "pmzsd" && (is.null(calibration) || identical(calibration, "absolute"))
+    band != "pmzsd" && (is.null(calibration) || calibration %in% c("absolute", "pairs-percentile"))
   allow.compact <- identical(construction, "joint-process") && identical(control.calibration, "default") &&
     ((identical(method, "asymptotic") && is.null(calibration)) || fixed.pairs)
   if (identical(bws[["ckertype", exact = TRUE]], "beta") && identical(band, "pmzsd"))
