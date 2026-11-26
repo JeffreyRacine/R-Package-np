@@ -5,6 +5,13 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (!is.null(pointwise) &&
       !(identical(construction, "pairs-score") && identical(pointwise, "local-wilson")))
     stop("pointwise = 'local-wilson' requires construction = 'pairs-score'", call. = FALSE)
+  if (identical(simultaneous, "scale-sensitivity")) {
+    if (!identical(construction, "pairs-score") || !is.null(pointwise))
+      stop("scale-sensitivity requires pairs-score with its default pointwise construction", call. = FALSE)
+    return(structure(list(construction = construction, pointwise = NULL,
+                          simultaneous = simultaneous, version = 6L),
+                     class = "np_conditional_bias_control"))
+  }
   if (identical(simultaneous, "design-envelope")) {
     if (!identical(construction, "pairs-score"))
       stop("design-envelope requires pairs-score", call. = FALSE)
@@ -41,13 +48,19 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         c("analytic", "jackknife", "jackknife-mp1", "pairs-score"), TRUE) ||
       (!is.null(pointwise) && !(identical(pointwise, "local-wilson") &&
         identical(control[["construction", exact = TRUE]], "pairs-score"))) ||
-      (!is.null(simultaneous) && !((identical(simultaneous, "rms-envelope") || identical(simultaneous, "design-envelope")) &&
+      (!is.null(simultaneous) && !((identical(simultaneous, "rms-envelope") || identical(simultaneous, "design-envelope") ||
+                                    identical(simultaneous, "scale-sensitivity")) &&
         identical(control[["construction", exact = TRUE]], "pairs-score"))) ||
       !identical(control, np_conditional_bias_control(control[["construction", exact = TRUE]], pointwise, simultaneous)))
     stop("invalid np_conditional_bias_control object", call. = FALSE)
   if (!identical(center, "bias-corrected") ||
       !method %in% c("bootstrap", "asymptotic"))
     stop('conditional bias.control requires center="bias-corrected" and errors="asymptotic" or "bootstrap"', call. = FALSE)
+  if (identical(cdf, FALSE) && identical(control$construction, "pairs-score"))
+    return(.np_conditional_pdf_pairs_admit(bws, method, law, calibration, gradients,
+                                           quantreg, proper, pointwise, simultaneous))
+  if (identical(simultaneous, "scale-sensitivity"))
+    stop("scale-sensitivity is qualified for conditional density pairs bands only", call. = FALSE)
   if (identical(simultaneous, "design-envelope")) {
     spec <- npConditionalRegEngineSpec(bws, where = "conditional CDF design envelope")
     local.constant <- identical(bws[["regtype"]], "lc") && identical(spec$reg.engine, "lc")
@@ -226,6 +239,17 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (!is.numeric(alpha) || length(alpha)!=1L || !is.finite(alpha) || alpha<=0 || alpha>=.5)
     stop("alpha must lie in (0, 0.5)", call.=FALSE)
   if (identical(construction, "pairs-score")) {
+    if (identical(cdf, FALSE)) {
+      if (method != "bootstrap" || !identical(calibration, "default") ||
+          !response.kernel %in% c("epanechnikov", "uniform") || response.order != 2L ||
+          !is.null(pointwise) || !is.null(response.bounds) || !is.null(conditioning.bounds) ||
+          (!is.null(simultaneous) && !identical(simultaneous, "scale-sensitivity")) ||
+          (identical(response.kernel, "uniform") && !identical(simultaneous, "scale-sensitivity")))
+        stop("invalid conditional density pairs-score inputs", call. = FALSE)
+      .np_conditional_runtime_admit(length(x), B)
+      return(.np_conditional_pairs_score(x, y, grid, h, B, alpha, NULL, allocation$estimated.bytes,
+        allocation[["tile.size"]], response.kernel, simultaneous = simultaneous, density = TRUE))
+    }
     if (!isTRUE(cdf) || method != "bootstrap" || !identical(calibration, "default") ||
         !is.matrix(cdf.centers) || !identical(dim(cdf.centers), c(nrow(grid), if (!is.null(conditioning.bounds) || response.order > 2L || response.kernel %in% c("epanechnikov", "uniform", "beta")) 1L else 2L)) ||
         any(!is.finite(cdf.centers[, 1L])))
@@ -298,8 +322,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 # response law retain their frozen Gaussian moment owners. In particular this
 # must not replace the native integral by pnorm: the native approximation depends
 # on its computational route, and the retained coverage cases used that center.
-.np_conditional_cdf_centers <- function(bws, x, y, ex, ey) {
-  hx <- .npcdhat_physical_bandwidth(bws,"x"); hy <- .npcdhat_physical_bandwidth(bws,"y")
+.np_conditional_pairs_kernel_guard <- function(bws, x, y, ex, ey, hx, hy, target) {
   if (npLogicalOption("np.largeh",TRUE)) {
     tol <- getOption("np.largeh.rel.tol",1e-3)
     if (!is.numeric(tol) || length(tol)!=1L || !is.finite(tol) || tol<=0 || tol>=.1)
@@ -310,8 +333,13 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     enlargement <- if (identical(bws$cxkertype, "beta") || bws$cykerorder > 2L || bws$cykertype %in% c("epanechnikov", "uniform", "beta")) sqrt(2) else 1
     if((!identical(bws$cxkertype, "beta") && diff(range(x[[1L]],ex[[1L]]))<=enlargement*hx*t) ||
        (bws$cykerorder == 2L && !identical(bws$cykertype, "beta") && diff(range(y[[1L]],ey[[1L]]))<=enlargement*hy*ty))
-      stop("experimental conditional CDF inference does not admit the near-constant kernel substitution",call.=FALSE)
+      stop(paste("experimental conditional", target, "inference does not admit the near-constant kernel substitution"), call. = FALSE)
   }
+}
+
+.np_conditional_cdf_centers <- function(bws, x, y, ex, ey) {
+  hx <- .npcdhat_physical_bandwidth(bws,"x"); hy <- .npcdhat_physical_bandwidth(bws,"y")
+  .np_conditional_pairs_kernel_guard(bws, x, y, ex, ey, hx, hy, "CDF")
   K <- .np_conditional_literal_density_matrix(.npcdhat_make_xkbw(bws,x),x,ex,"normal")
   G <- .np_conditional_literal_density_matrix(.npcdhat_make_ybw(bws,y),y,ey,"integral")
   if (identical(bws$cxkertype, "beta") || bws$cykerorder > 2L || bws$cykertype %in% c("epanechnikov", "uniform", "beta")) {
@@ -339,6 +367,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     grid <- data.frame(x=ex[[1L]], y=ey[[1L]])
     h <- c(.npcdhat_physical_bandwidth(bws,"x"), .npcdhat_physical_bandwidth(bws,"y"))
     .np_conditional_workspace(x[[1L]], y[[1L]], grid, h, B, identical(construction, "pairs-score"))
+    if (!cdf && identical(construction, "pairs-score"))
+      .np_conditional_pairs_kernel_guard(bws, x, y, ex, ey, h[1L], h[2L], "density")
     cc <- if(cdf) .np_conditional_cdf_centers(bws,x,y,ex,ey) else NULL
     a <- .np_conditional_inference(x[[1L]],y[[1L]],grid,h,cdf,method,calibration,B,alpha,cc,construction,response.kernel=bws$cykertype,pointwise=pointwise,
                                    response.bounds=if (identical(bws$cykertype, "beta")) c(bws$cykerlb, bws$cykerub), response.order=bws$cykerorder,

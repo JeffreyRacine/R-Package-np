@@ -3,7 +3,9 @@
   denominator <- function(weight) {
     total <- crossprod(task$value, weight)
     if (any(!is.finite(total)) || any(total <= 0))
-      stop("resampled conditional CDF has zero or nonfinite predictor mass", call. = FALSE)
+      stop(if (isTRUE(plan[["density", exact = TRUE]]))
+        "resampled conditional density has zero or nonfinite predictor mass"
+        else "resampled conditional CDF has zero or nonfinite predictor mass", call. = FALSE)
     total[, plan$ix, drop = FALSE]
   }
   stable <- plan[["stable"]]
@@ -310,7 +312,7 @@
   ans
 }
 
-.np_conditional_pairs_score <- function(x, y, grid, h, B, alpha, original, bytes, tile.size = NULL, response.kernel = "gaussian", pointwise = NULL, response.bounds = NULL, response.order = 2L, conditioning.bounds = NULL, profile.weights = NULL, simultaneous = NULL) {
+.np_conditional_pairs_score <- function(x, y, grid, h, B, alpha, original, bytes, tile.size = NULL, response.kernel = "gaussian", pointwise = NULL, response.bounds = NULL, response.order = 2L, conditioning.bounds = NULL, profile.weights = NULL, simultaneous = NULL, density = FALSE) {
   n <- length(x)
   m <- nrow(grid)
   tiled <- !is.null(tile.size)
@@ -337,7 +339,8 @@
                  (!is.null(pointwise) && !identical(pointwise, "local-wilson")) ||
                  !is.null(conditioning.bounds) || !is.null(profile.weights)))
     stop("unsupported local-constant design-envelope calculation", call. = FALSE)
-  if (!is.null(simultaneous) && !design && !(rms.envelope && !is.null(profile.weights)))
+  sensitivity <- density && identical(simultaneous, "scale-sensitivity")
+  if (!is.null(simultaneous) && !sensitivity && !design && !(rms.envelope && !is.null(profile.weights)))
     stop("unsupported pairs-score simultaneous calculation", call. = FALSE)
   scaled <- design || rms.envelope
   if (scaled) {
@@ -379,7 +382,11 @@
       stop(if (is.null(profile.weights)) "beta conditioning numerical workspace exceeds the 256 MiB budget" else "conditioning profiles exceed the 256 MiB budget", call. = FALSE)
     conditioning <- if (is.null(profile.weights)) .np_conditional_beta_conditioning(x, targets, h[1L], conditioning.bounds) else profile.weights()
   }
-  if (response.order > 2L || (!is.null(conditioning) && identical(response.kernel, "gaussian"))) {
+  if (density) {
+    prepare <- function(x, y, grid, h, alpha, response.kernel)
+      .np_conditional_pdf_pairs_prepare(x, y, grid, h, alpha, response.kernel, sensitivity)
+    original <- pilot <- numeric(m)
+  } else if (response.order > 2L || (!is.null(conditioning) && identical(response.kernel, "gaussian"))) {
     targets.y <- unique(grid$y)
     # Two native response tables, their setup and the unit-scale support grid.
     bytes <- bytes + 8 * (8 * as.double(n) * length(targets.y) + 12 * n + 32 * 10000)
@@ -430,7 +437,7 @@
     }
     roots <- .np_conditional_dispatch(tasks, tile$plan, "pairs-score",
                                       length(idx) * if (scaled) 2L else 1L)
-    if (!is.null(profile.weights)) original[idx] <- colSums(tile$plan$main)
+    if (density || !is.null(profile.weights)) original[idx] <- colSums(tile$plan$main)
     center[idx] <- tile$plan$center
     if (tiled || scaled) {
       for (i in seq_along(idx)) {
@@ -445,8 +452,14 @@
         quantile(roots[i, ], probs, type = 1L, names = FALSE), numeric(4L))
       draw.max <- pmax(draw.max, apply(abs(roots), 2L, max))
     }
-    point[idx, 1L] <- pmin(center[idx] - cuts[3L, idx], tile$score[, 1L])
-    point[idx, 2L] <- pmax(center[idx] - cuts[2L, idx], tile$score[, 2L])
+    if (density) {
+      pilot[idx] <- tile$pilot
+      point[idx, 1L] <- pmin(center[idx], center[idx] + cuts[2L, idx], tile$score[, 1L], pilot[idx])
+      point[idx, 2L] <- pmax(center[idx], center[idx] + cuts[3L, idx], tile$score[, 2L], pilot[idx])
+    } else {
+      point[idx, 1L] <- pmin(center[idx] - cuts[3L, idx], tile$score[, 1L])
+      point[idx, 2L] <- pmax(center[idx] - cuts[2L, idx], tile$score[, 2L])
+    }
     if (scaled) {
       for (i in seq_along(idx)) {
         absolute <- abs(roots[length(idx) + i, ])
@@ -481,6 +494,9 @@
     return(ans)
   }
   raw <- unname(quantile(draw.max, 1-alpha, type = 1L))
+  if (density)
+    return(.np_conditional_pdf_pairs_bands(center, original, pilot, point, cuts, raw, se, h,
+      grid, B, alpha, bytes, response.kernel, sensitivity))
   radius <- max(raw, center - point[, 1L], point[, 2L] - center)
   joint <- cbind(lower = center - radius, upper = center + radius)
   bonf <- cbind(lower = pmin(center - cuts[4L, ], joint[, 1L]),

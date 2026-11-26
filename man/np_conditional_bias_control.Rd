@@ -17,8 +17,22 @@ np_conditional_bias_control(construction = c("analytic", "jackknife",
 conditional CDF inference and conditional density bootstrap inference;
 use \code{"jackknife"} for conditional density asymptotic inference.
 Use \code{"jackknife-mp1"} for the separate asymmetric studentized
-conditional density bootstrap described below. Use \code{"pairs-score"} for the conditional CDF pairs bootstrap.}
-\item{simultaneous}{The RMS calculation centers donor probabilities before forming ratios so small tail deviations retain their numerical precision. For qualified two-predictor Gaussian-response conditional CDF
+conditional density bootstrap described below. Use \code{"pairs-score"} for the conditional CDF pairs bootstrap or the compact-response conditional density pairs bands described below.}
+\item{simultaneous}{For conditional density with one continuous predictor and response,
+fixed unbounded bandwidths, a local-constant fit, Gaussian2 X and Epanechnikov2
+or uniform Y, \code{"scale-sensitivity"} includes an auxiliary corrected density
+computed at 0.75 times both fitted bandwidths. This option is required for
+uniform Y. Use \code{construction="pairs-score"}, \code{errors="bootstrap"},
+\code{bootstrap="inid"} and \code{interval="percentile"}. Each pairs draw
+recomputes the normalized density at the fitted and widened bandwidths.
+Pointwise limits contain the signed bootstrap percentiles and a bounded-donor
+score interval. Simultaneous limits use the maximum absolute centered density
+displacement over the requested finite panel. With scale sensitivity the same
+radius is applied about both corrected centers. Bonferroni limits contain the
+joint band and the coordinatewise adjusted percentiles. The sensitivity
+comparison is empirical protection against residual smoothing bias.
+
+The RMS calculation centers donor probabilities before forming ratios so small tail deviations retain their numerical precision. For qualified two-predictor Gaussian-response conditional CDF
 pairs-score profiles and one continuous fixed Epanechnikov2 X
 with Gaussian2 Y, \code{"rms-envelope"} adds a second simultaneous bound
 using the maximum absolute bootstrap deviation divided by its pointwise
