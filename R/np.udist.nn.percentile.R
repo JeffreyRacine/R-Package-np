@@ -113,8 +113,9 @@
 
 .np_udist_nn_pairs_block <- function(task, plan) {
   # Columns of the count matrix are in original training order.
+  evaluate <- if (isTRUE(plan$density)) .np_udens_uniform_nn_value else .np_udist_nn_pairs_value
   values <- vapply(seq_len(task$bsz), function(j)
-    .np_udist_nn_pairs_value(plan, task$value[, j]), numeric(length(plan$grid)))
+    evaluate(plan, task$value[, j]), numeric(length(plan$grid)))
   t(matrix(values, length(plan$grid), task$bsz))
 }
 
@@ -126,13 +127,8 @@
   B <- .np_plot_gaussian_integer(B, "nearest-neighbour CDF pairs draws")
   if (B < 2L || length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 || alpha >= .5)
     stop("invalid nearest-neighbour CDF confidence level or bootstrap count", call. = FALSE)
-  n <- as.double(state$n); m <- nrow(grid)
-  # Draws are retained once, with at most 16 MiB of counts per wave. Bound
-  # per-process temporary kernel/transport matrices as well as retained draws.
-  wave <- as.integer(min(B, max(1, floor(16*1024^2/(4*n)))))
-  budget <- 8*(24*n*m + 32*n + 5*as.double(m)*B + 4*n*wave + 8*B)
-  if (!is.finite(budget) || budget > 256*1024^2)
-    stop("nearest-neighbour CDF percentile workspace exceeds 256 MiB per process", call. = FALSE)
+  m <- nrow(grid)
+  workspace <- .np_marginal_nn_workspace(state$n, m, B)
   plan <- list(sorted = state$x[[1L]][state$order], order = state$order, grid = grid[[1L]],
                kernel = state$kernel, rank = state$rank, ann = state$ann, bounds = state$bounds)
   ones <- rep.int(1L, state$n)
@@ -140,6 +136,50 @@
   original <- .np_udist_nn_pairs_value(plan, ones, corrected = FALSE, observed = TRUE)
   pilot <- .np_udist_nn_pairs_value(plan, ones, scale = 1/sqrt(2), observed = TRUE)
   edges <- if (is.null(state$bounds)) rep(FALSE, m) else grid[[1L]] %in% state$bounds
+  sample <- .np_marginal_nn_pairs_sample(plan, B, alpha, mu, edges, workspace)
+  se <- sample$se
+  if (any(!is.finite(se)) || any(se[!edges] <= 0))
+    stop("nearest-neighbour CDF bootstrap has unresolved interior variation", call. = FALSE)
+  bounds <- if (identical(state$kernel, "beta")) c(-1, 2) else
+    .np_udist_marginal_range(1L, paste0(state$kernel, "2"))
+  p <- (mu-bounds[1L])/diff(bounds)
+  score <- cbind(mu, mu)
+  active <- which(!edges)
+  if (any(p[active] <= 0 | p[active] >= 1))
+    stop("nearest-neighbour CDF center is outside the signed-score interior", call. = FALSE)
+  if (length(active)) {
+    effective <- p[active]*(1-p[active])/(se[active]/diff(bounds))^2
+    if (any(!is.finite(effective)) || any(effective <= 0))
+      stop("nearest-neighbour CDF score scale is undefined", call. = FALSE)
+    score[active, ] <- .np_udist_marginal_score(mu[active], effective, 1L, alpha, bounds)
+  }
+  intervals <- .np_marginal_nn_pairs_limits(mu, pilot, sample$cuts, sample$raw, bands, alpha, score, edges)
+  resolution <- .np_marginal_nn_resolution(B, length(active), alpha, bands, "CDF")
+  list(center = mu, original.center = original, se = se, intervals = intervals, resolution = resolution,
+       settings = list(construction = "nearest-neighbour CDF pairs percentiles", calibration = "pairs-percentile",
+         law = "inid", alpha = alpha, B = B, corrected = TRUE, bwtype = state$type,
+         correction = if (identical(state$kernel, "beta")) "signed two-scale beta CDF" else "fourth-order equivalent CDF",
+         critical = sample$raw, critical.units = "CDF", family = "requested finite univariate CDF grid",
+         endpoint.construction = "signed corrected percentiles and a scale-sensitivity and variance-score hull; finite-grid maximum absolute deviation",
+         bandwidth.procedure = list(rule = "fitted neighbour count, recomputed physical radii in each pairs draw"),
+         structural.endpoints = which(edges), draws = if (length(active)) B else 0L,
+         per.process.bytes = sample$budget))
+}
+
+.np_marginal_nn_workspace <- function(n, m, B) {
+  n <- as.double(n)
+  # Draws are retained once, with at most 16 MiB of counts per wave. Bound
+  # per-process temporary kernel/transport matrices as well as retained draws.
+  wave <- as.integer(min(B, max(1, floor(16*1024^2/(4*n)))))
+  budget <- 8*(24*n*m + 32*n + 5*as.double(m)*B + 4*n*wave + 8*B)
+  if (!is.finite(budget) || budget > 256*1024^2)
+    stop("nearest-neighbour percentile workspace exceeds 256 MiB per process", call. = FALSE)
+  list(wave = wave, budget = budget)
+}
+
+.np_marginal_nn_pairs_sample <- function(plan, B, alpha, mu, edges, workspace) {
+  n <- as.double(length(plan$sorted)); m <- length(mu)
+  wave <- workspace$wave
   if (any(!edges)) {
     draws <- matrix(0, m, B)
     prob <- rep(1/n, n)
@@ -163,25 +203,17 @@
     raw <- 0
     cuts <- matrix(rep(mu, each = 4L), 4L, m)
   }
-  if (any(!is.finite(se)) || any(se[!edges] <= 0))
-    stop("nearest-neighbour CDF bootstrap has unresolved interior variation", call. = FALSE)
-  bounds <- if (identical(state$kernel, "beta")) c(-1, 2) else
-    .np_udist_marginal_range(1L, paste0(state$kernel, "2"))
-  p <- (mu-bounds[1L])/diff(bounds)
-  score <- cbind(mu, mu)
-  active <- which(!edges)
-  if (any(p[active] <= 0 | p[active] >= 1))
-    stop("nearest-neighbour CDF center is outside the signed-score interior", call. = FALSE)
-  if (length(active)) {
-    effective <- p[active]*(1-p[active])/(se[active]/diff(bounds))^2
-    if (any(!is.finite(effective)) || any(effective <= 0))
-      stop("nearest-neighbour CDF score scale is undefined", call. = FALSE)
-    score[active, ] <- .np_udist_marginal_score(mu[active], effective, 1L, alpha, bounds)
-  }
+  list(se = se, raw = raw, cuts = cuts, budget = workspace$budget)
+}
+
+.np_marginal_nn_pairs_limits <- function(mu, pilot, cuts, raw, bands, alpha,
+                                         score = NULL, edges = rep(FALSE, length(mu))) {
   point <- cbind(lower = pmin(mu, cuts[2L, ]) + pmin(0, pilot-mu),
                  upper = pmax(mu, cuts[3L, ]) + pmax(0, pilot-mu))
-  point[, 1L] <- pmin(point[, 1L], score[, 1L])
-  point[, 2L] <- pmax(point[, 2L], score[, 2L])
+  if (!is.null(score)) {
+    point[, 1L] <- pmin(point[, 1L], score[, 1L])
+    point[, 2L] <- pmax(point[, 2L], score[, 2L])
+  }
   joint <- cbind(lower = pmin(mu-raw, pilot-raw, point[, 1L]),
                  upper = pmax(mu+raw, pilot+raw, point[, 2L]))
   bonf <- cbind(lower = pmin(cuts[1L, ], joint[, 1L]),
@@ -190,11 +222,14 @@
     # All resampled CDFs have identical values at the support endpoints.
     joint[edges, ] <- bonf[edges, ] <- cbind(mu[edges], mu[edges])
   }
-  intervals <- lapply(list(pointwise = point, simultaneous = joint, bonferroni = bonf)[bands],
-    function(v) array(v, c(m,2L,1L), dimnames = list(NULL,c("lower","upper"),as.character(alpha))))
-  resolution <- if (length(active)) {
-    diagnostics <- .np_band_resolution(B, rep("CDF", length(active)), alpha,
-      rep(TRUE, length(active)), bands)
+  lapply(list(pointwise = point, simultaneous = joint, bonferroni = bonf)[bands],
+    function(v) array(v, c(length(mu),2L,1L), dimnames = list(NULL,c("lower","upper"),as.character(alpha))))
+}
+
+.np_marginal_nn_resolution <- function(B, size, alpha, bands, label) {
+  if (size) {
+    diagnostics <- .np_band_resolution(B, rep(label, size), alpha,
+      rep(TRUE, size), bands)
     marginal <- diagnostics$band != "simultaneous"
     diagnostics$nominal_tail_draws[marginal] <- diagnostics$nominal_tail_draws[marginal]/2
     diagnostics$order_index[marginal] <- pmax(1L, ceiling(diagnostics$nominal_tail_draws[marginal]))
@@ -202,20 +237,11 @@
     diagnostics$calibration[marginal] <- "percentile"
     diagnostics
   }
-  list(center = mu, original.center = original, se = se, intervals = intervals, resolution = resolution,
-       settings = list(construction = "nearest-neighbour CDF pairs percentiles", calibration = "pairs-percentile",
-         law = "inid", alpha = alpha, B = B, corrected = TRUE, bwtype = state$type,
-         correction = if (identical(state$kernel, "beta")) "signed two-scale beta CDF" else "fourth-order equivalent CDF",
-         critical = raw, critical.units = "CDF", family = "requested finite univariate CDF grid",
-         endpoint.construction = "signed corrected percentiles and a scale-sensitivity and variance-score hull; finite-grid maximum absolute deviation",
-         bandwidth.procedure = list(rule = "fitted neighbour count, recomputed physical radii in each pairs draw"),
-         structural.endpoints = which(edges), draws = if (length(active)) B else 0L,
-         per.process.bytes = budget))
 }
 
 .np_udist_nn_pairs_dispatch <- function(tasks, plan) {
   out <- matrix(0, length(plan$grid), sum(vapply(tasks, function(task) task$bsz, 0L)))
-  progress <- .np_plot_bootstrap_progress_begin(ncol(out), label = "Nearest-neighbour CDF pairs", unit = "rep")
+  progress <- .np_plot_bootstrap_progress_begin(ncol(out), label = "Nearest-neighbour pairs", unit = "rep")
   on.exit(.np_plot_progress_end(progress), add = TRUE)
   for (task in tasks) {
     idx <- seq.int(task$start, length.out = task$bsz)

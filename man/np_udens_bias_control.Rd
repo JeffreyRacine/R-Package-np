@@ -6,9 +6,24 @@
 and not recommended for general-purpose inference.} See the experimental-status
 section below.
 Selects joint-scale bias-corrected density intervals, the earlier positive-covariance construction, or legacy bootstrap centering.}
-\usage{np_udens_bias_control(construction = c("joint-scale", "positive-covariance", "legacy"))}
+\usage{np_udens_bias_control(construction = c("joint-scale", "positive-covariance", "legacy", "nearest-pairs"))}
 \arguments{\item{construction}{The joint-scale envelope, earlier positive-covariance construction, or existing smooth-bootstrap centering route.}}
 \details{
+The experimental \code{construction="nearest-pairs"} selects an univariate
+uniform second-order generalized-nearest-neighbour density on the real line
+with \code{center="bias-corrected"}, \code{errors="bootstrap"},
+\code{bootstrap="inid"} and \code{interval="percentile"}. Observations must
+be untied. The original neighbour count is held fixed and each bootstrap draw
+recomputes its physical radius. The signed fourth-order equivalent kernel
+uses the fitted uniform kernel's strict support boundary. Marginal limits
+enclose the signed percentiles and smoothing sensitivity at radii divided by
+the square root of two. Simultaneous limits use the maximum absolute
+deviation on the requested finite grid; Bonferroni limits also enclose those
+limits. A zero radius in any required draw makes this statistic undefined.
+Small neighbour counts can produce such ties, particularly at sample extrema.
+The count must exceed two for finite inverse-radius variance. A changing count
+or a redraw would define a different procedure.
+
 With \code{center="bias-corrected"}, \code{errors="asymptotic"}, and
 omitted or \code{NULL} \code{bias.control}, fixed unbounded second-order
 Gaussian density plots with one to three continuous numeric variables use the
