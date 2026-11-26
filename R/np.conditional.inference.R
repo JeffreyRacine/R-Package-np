@@ -1,5 +1,5 @@
 # Explicit experimental conditional inference; incumbent NULL controls are unchanged.
-np_conditional_bias_control <- function(construction = c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife"),
+np_conditional_bias_control <- function(construction = c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score"),
                                         pointwise = NULL, simultaneous = NULL) {
   construction <- match.arg(construction)
   if (!is.null(pointwise) &&
@@ -35,7 +35,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 }
 
 .np_conditional_control <- function(control, bws, cdf, method, center,
-                                    calibration, law, gradients, quantreg, proper) {
+                                    calibration, law, gradients, quantreg, proper, gradient.order = 1L) {
   if (is.null(control)) {
     if (identical(law, "conditional-pilot"))
       stop('bootstrap="conditional-pilot" requires np_conditional_bias_control()', call. = FALSE)
@@ -45,7 +45,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   pointwise <- if (is.list(control)) control[["pointwise", exact = TRUE]]
   if (!inherits(control, "np_conditional_bias_control") ||
       !is.list(control) || !identical(control[["construction", exact = TRUE]] %in%
-        c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife"), TRUE) ||
+        c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score"), TRUE) ||
       (!is.null(pointwise) && !(identical(pointwise, "local-wilson") &&
         identical(control[["construction", exact = TRUE]], "pairs-score"))) ||
       (!is.null(simultaneous) && !((identical(simultaneous, "rms-envelope") || identical(simultaneous, "design-envelope") ||
@@ -56,6 +56,19 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (!identical(center, "bias-corrected") ||
       !method %in% c("bootstrap", "asymptotic"))
     stop('conditional bias.control requires center="bias-corrected" and errors="asymptotic" or "bootstrap"', call. = FALSE)
+  if (identical(control$construction,"slope-score")) {
+    spec <- npConditionalRegEngineSpec(bws,where="conditional CDF derivative inference")
+    if (!isTRUE(cdf) || !isTRUE(gradients) || length(gradient.order)!=1L || gradient.order!=1L ||
+        isTRUE(quantreg) || isTRUE(proper) || !identical(method,"asymptotic") ||
+        !identical(calibration,"default") || !identical(bws$type,"fixed") ||
+        !identical(spec$reg.engine,"lc") || bws$xndim!=1L || bws$xncon!=1L ||
+        bws$yndim!=1L || bws$yncon!=1L || !identical(bws$cxkertype,"gaussian") ||
+        !bws$cykertype %in% c("epanechnikov","uniform") ||
+        bws$cxkerorder!=2L || bws$cykerorder!=2L ||
+        any(is.finite(c(bws$cxkerlb,bws$cxkerub,bws$cykerlb,bws$cykerub))))
+      stop("slope-score requires a first X derivative of a fixed unbounded local-constant conditional CDF, Gaussian2 X, Epanechnikov2 or uniform Y, and asymptotic SD inference",call.=FALSE)
+    return(TRUE)
+  }
   if (identical(control$construction,"nearest-jackknife")) {
     gnn <- identical(bws$type,"generalized_nn") && identical(bws$cxkertype,"gaussian")
     ann <- identical(bws$type,"adaptive_nn") && bws$cxkertype %in% c("gaussian","epanechnikov") &&
@@ -404,7 +417,9 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       any(ex[[1L]] < bws$cxkerlb[1L] | ex[[1L]] > bws$cxkerub[1L]))
     stop("conditional pairs-score targets must lie inside the fitted conditioning support", call.=FALSE)
   shape <- if (!is.null(proper.control)) .np_conditional_cdf_shape_plan(ex,ey,proper.control)
-  if (identical(construction, "stratified-pairs")) {
+  if (identical(construction,"slope-score")) {
+    a <- .np_cdf_slope_inference(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band)
+  } else if (identical(construction, "stratified-pairs")) {
     a <- .np_conditional_strata_inference(bws,x,y,ex,ey,B,alpha,cdf)
   } else if (isTRUE(construction %in% c("nearest-pairs","nearest-jackknife"))) {
     a <- .np_conditional_ann_inference(bws, x[[1L]], y[[1L]],

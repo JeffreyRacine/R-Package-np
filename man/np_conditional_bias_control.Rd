@@ -10,7 +10,7 @@ inference constructions. Existing plots and methods are unchanged when this
 control is omitted.}
 \usage{
 np_conditional_bias_control(construction = c("analytic", "jackknife",
-  "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife"), pointwise = NULL, simultaneous = NULL)
+  "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score"), pointwise = NULL, simultaneous = NULL)
 }
 \arguments{
 \item{construction}{The corrected functional. Use \code{"analytic"} for
@@ -121,6 +121,19 @@ conditioning and response values. The selected counts stay fixed.
 \value{A validated control object for the \code{bias.control} argument of
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}
 \details{
+For a first derivative of a local-constant conditional CDF with respect to its
+continuous conditioning variable, \code{construction="slope-score"} uses
+\code{gradients=TRUE}, fixed unbounded Gaussian conditioning, second-order
+Epanechnikov or uniform response smoothing, and \code{errors="asymptotic"}.
+The conditional derivative at the fitted and widened bandwidths supplies the
+two-scale corrected center. A local quadratic derivative, its signed
+design-weight probability range and a bandwidth sensitivity comparison augment
+the pointwise limits. The simultaneous construction uses common Gaussian
+multipliers for the two derivative processes, partially studentized by the
+square root of their respective standard errors. Coverage refers to each
+returned finite panel separately. This experimental confidence band can be
+wide at sparse conditioning values.
+
 For fixed local-constant fits with one Gaussian conditioning coordinate,
 the experimental \code{pairs-score} bootstrap also accepts finite,
 one-sided or fitted-range conditioning support on its qualified
