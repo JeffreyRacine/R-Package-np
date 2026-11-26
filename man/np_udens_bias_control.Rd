@@ -79,6 +79,11 @@ The reference divides a local probability interval by physical window
 volume. Factor profiles also account for uncertainty in their frequencies.
 This estimates a window-average density; the bands can be conservative
 and the finite grid need not have nominal population coverage.
+Independent pairs also support \code{interval="symmetric-sd"} and
+\code{interval="asymmetric-sd"}. Both invert signed paired deviations
+and retain the pilot and local probability reference. For two continuous
+coordinates the directional simultaneous interval also encloses the raw
+maximum, which protects sparsely populated parts of a joint density surface.
 Gaussian and iid percentile envelopes retain the signed fitted donors
 across all targets. The Aitchison--Aitken unordered and Li--Racine ordered
 kernels use the same near-pooling behavior as the fitted density. The
