@@ -31,7 +31,7 @@
   list(rx = rx, ry = ry, x = plan$x[keep], y = plan$y[keep], counts = counts[keep])
 }
 
-.np_conditional_gnn_layer <- function(plan, donors, scale, weights = FALSE) {
+.np_conditional_gnn_layer <- function(plan, donors, scale, weights = FALSE, rows = FALSE) {
   radius <- scale * donors$rx
   if (identical(plan$conditioning.kernel, "beta")) {
     precision <- (1/radius)^2
@@ -71,6 +71,7 @@
   value <- unname(crossprod(w, t(y))[plan$index])
   if (any(!is.finite(value)))
     stop("nonfinite conditional generalized-neighbour pairs target", call. = FALSE)
+  if (rows) return(list(w=w,y=y,val=value))
   if (weights) list(w = w, val = value) else value
 }
 

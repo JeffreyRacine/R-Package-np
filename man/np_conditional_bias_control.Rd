@@ -10,7 +10,7 @@ inference constructions. Existing plots and methods are unchanged when this
 control is omitted.}
 \usage{
 np_conditional_bias_control(construction = c("analytic", "jackknife",
-  "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs"), pointwise = NULL, simultaneous = NULL)
+  "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife"), pointwise = NULL, simultaneous = NULL)
 }
 \arguments{
 \item{construction}{The corrected functional. Use \code{"analytic"} for
@@ -88,6 +88,18 @@ include the working raw score interval at that threshold and the projected
 percentiles, intersected with probability support. The simultaneous and
 Bonferroni confidence sets also use monotonicity across the requested
 thresholds. The bootstrap maximum alone does not describe the final width.
+}
+\section{Generalized nearest-neighbour Gaussian CDF bands}{
+The experimental \code{construction="nearest-jackknife"} supports asymptotic
+symmetric intervals for a local-constant conditional CDF with one
+continuous, unbounded Gaussian2 predictor and one continuous second-order
+Gaussian, Epanechnikov, uniform or known finite-support beta response. The
+original fit and corrected two-scale fit retain their selected ranks.
+Each jackknife deletion reselects both physical radii. A common Gaussian
+multiplier vector drives the complete delete-one process and a local
+conditional-indicator HC3 reference. The marginal and simultaneous intervals
+also include the donor-score and smaller-bandwidth displacements. Sparse
+profiles can give wide bands. The family consists of the returned panel.
 }
 \value{A validated control object for the \code{bias.control} argument of
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}

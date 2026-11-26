@@ -1,5 +1,5 @@
 # Explicit experimental conditional inference; incumbent NULL controls are unchanged.
-np_conditional_bias_control <- function(construction = c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs"),
+np_conditional_bias_control <- function(construction = c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife"),
                                         pointwise = NULL, simultaneous = NULL) {
   construction <- match.arg(construction)
   if (!is.null(pointwise) &&
@@ -45,7 +45,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   pointwise <- if (is.list(control)) control[["pointwise", exact = TRUE]]
   if (!inherits(control, "np_conditional_bias_control") ||
       !is.list(control) || !identical(control[["construction", exact = TRUE]] %in%
-        c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs"), TRUE) ||
+        c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife"), TRUE) ||
       (!is.null(pointwise) && !(identical(pointwise, "local-wilson") &&
         identical(control[["construction", exact = TRUE]], "pairs-score"))) ||
       (!is.null(simultaneous) && !((identical(simultaneous, "rms-envelope") || identical(simultaneous, "design-envelope") ||
@@ -56,6 +56,12 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (!identical(center, "bias-corrected") ||
       !method %in% c("bootstrap", "asymptotic"))
     stop('conditional bias.control requires center="bias-corrected" and errors="asymptotic" or "bootstrap"', call. = FALSE)
+  if (identical(control$construction,"nearest-jackknife")) {
+    if (!cdf || !identical(method,"asymptotic") || !identical(calibration,"default") ||
+        !identical(bws$type,"generalized_nn") || !identical(bws$cxkertype,"gaussian"))
+      stop("nearest-jackknife requires conditional CDF levels, Gaussian2 X, generalized-NN bandwidths and asymptotic symmetric SD bands",call.=FALSE)
+    return(.np_conditional_ann_admit(bws,method,law,calibration,gradients,quantreg,proper,gaussian=TRUE))
+  }
   if (identical(control$construction, "stratified-pairs"))
     return(.np_conditional_strata_admit(bws,method,law,calibration,gradients,quantreg,proper))
   if (identical(control$construction, "nearest-pairs"))
@@ -373,9 +379,10 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   shape <- if (!is.null(proper.control)) .np_conditional_cdf_shape_plan(ex,ey,proper.control)
   if (identical(construction, "stratified-pairs")) {
     a <- .np_conditional_strata_inference(bws,x,y,ex,ey,B,alpha,cdf)
-  } else if (identical(construction, "nearest-pairs")) {
+  } else if (isTRUE(construction %in% c("nearest-pairs","nearest-jackknife"))) {
     a <- .np_conditional_ann_inference(bws, x[[1L]], y[[1L]],
-      data.frame(x = ex[[1L]], y = ey[[1L]]), B, alpha, cdf)
+      data.frame(x = ex[[1L]], y = ey[[1L]]), B, alpha, cdf,
+      gaussian=identical(construction,"nearest-jackknife"),band=band)
   } else if (identical(construction, "pairs-score") &&
       (ncol(x) == 2L || identical(simultaneous, "rms-envelope"))) {
     a <- .np_conditional_profile_inference(bws, x, y, ex, ey, B, alpha, pointwise, simultaneous)
