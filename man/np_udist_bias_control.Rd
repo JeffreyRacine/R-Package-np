@@ -6,7 +6,7 @@
 and not recommended for general-purpose inference.} See the experimental-status
 section below.
 Selects the research CDF construction or legacy bootstrap centering.}
-\usage{np_udist_bias_control(construction = c("joint-process", "cdf", "legacy", "categorical-extrapolation", "bounded-polynomial", "orthant-envelope", "nearest-pairs", "block-reference"),
+\usage{np_udist_bias_control(construction = c("joint-process", "cdf", "legacy", "categorical-extrapolation", "bounded-polynomial", "orthant-envelope", "nearest-pairs", "block-reference", "nearest-jackknife"),
                       calibration = c("default", "score-envelope", "boundary-rank"))}
 \arguments{
 \item{construction}{The joint corrected CDF process or legacy correction.}
@@ -16,6 +16,17 @@ score envelope for supported fixed numeric Gaussian asymptotic bands.
 univariate CDF with exactly one known finite support endpoint.}
 }
 \details{
+An experimental \code{construction="nearest-jackknife"} estimates scalar
+nearest-neighbour CDF uncertainty from exact delete-one fits at the selected
+neighbour count. Every deletion recomputes the affected physical radii.
+An asymptotic \code{interval="symmetric-sd"} uses the jackknife covariance,
+Gaussian marginal critical values, and a Gaussian simultaneous process over
+the requested grid. Equal half-widths allow for the fitted-scale sensitivity;
+the simultaneous intervals also enclose a maximum in CDF units. Bootstrap
+\code{construction="nearest-pairs"} with \code{interval="symmetric-sd"}
+uses literal iid pairs for the standard errors and critical values.
+The separate pointwise \code{interval="normal-sd"} is the ordinary normal
+interval for radial kernels. The selected count must still exist after deletion.
 The opt-in \code{construction="nearest-pairs"} with \code{bootstrap="inid"}
 recomputes the selected neighbour ranks' physical radii in every pairs draw.
 For a single untied numeric variable, \code{interval="asymmetric-sd-envelope"}
