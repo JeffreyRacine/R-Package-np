@@ -3,7 +3,7 @@
 .np_udens_profile_prepare <- function(bws,x,center,method,law,calibration,band) {
   numeric.col <- vapply(x,is.numeric,logical(1))
   gaussian <- identical(method,"asymptotic") && is.null(calibration)
-  pairs <- identical(method,"bootstrap") && identical(law,"inid") && identical(calibration,"pairs-percentile")
+  pairs <- identical(method,"bootstrap") && identical(law,"inid") && isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd"))
   beta <- identical(bws$ckertype,"beta")
   if (!identical(center,"bias-corrected") || !(gaussian || pairs) || identical(band,"pmzsd") ||
       !inherits(bws,"bandwidth") || !identical(bws$type,"fixed") || !is.data.frame(x) ||
@@ -12,7 +12,7 @@
       !all(vapply(x[numeric.col],function(v) all(is.finite(v)),logical(1))) ||
       !identical(bws$ckerbound,if(beta) "fixed" else "none") || !isTRUE(bws$ckerorder==2L) ||
       !bws$ckertype %in% c("gaussian","epanechnikov","uniform","beta"))
-    stop("joint pilot-range requires two fixed-bandwidth coordinates, a supported second-order continuous density and corrected Gaussian or iid percentile bands",call.=FALSE)
+    stop("joint pilot-range requires two fixed-bandwidth coordinates, a supported second-order continuous density and corrected Gaussian or iid paired bands",call.=FALSE)
   h <- .np_physical_bandwidth(bws)
   if (any(!is.finite(h)) || any(h[numeric.col]<=0))
     stop("invalid joint density physical bandwidth",call.=FALSE)
@@ -56,7 +56,7 @@
   list(x=x,groups=groups,scales=scales,numeric.col=numeric.col,cat.col=cat.col,n=nrow(x),
     lower=bws$ckerlb[numeric.col],upper=bws$ckerub[numeric.col],kernels=lapply(c(1,.5,.25),make),
     profile.density=TRUE,near.pool=near.pool,plot.control.version=3L,plot.law=if(gaussian)"gaussian" else "inid",
-    plot.calibration=if(gaussian)"symmetric-sd" else "pairs-percentile")
+    plot.calibration=if(gaussian)"symmetric-sd" else calibration)
 }
 
 .np_udens_profile_window <- function(state,grid,alpha) {
@@ -101,6 +101,9 @@
   local <- .np_udens_profile_window(state,grid,alpha)
   n <- state$n; m <- nrow(grid); family <- nrow(unique(grid))
   gaussian <- identical(state$plot.law,"gaussian")
+  paired.sd <- !gaussian && state$plot.calibration %in% c("symmetric-sd","asymmetric-sd")
+  directional <- identical(state$plot.calibration,"asymmetric-sd")
+  raw.guard <- directional && !length(state$cat.col)
   simulate <- !gaussian || any(bands!="pointwise")
   fixed <- 8*(20*as.double(m)+if(simulate) 10*as.double(B)+8*as.double(n)*min(B,128L) else 0)
   per <- 8*(18*as.double(n)+if(simulate) 12*as.double(B) else 0)
@@ -114,6 +117,7 @@
   peak <- standard <- if(simulate)numeric(B) else 0
   mu <- original <- pilot <- se <- numeric(m)
   cuts <- matrix(0,m,4L)
+  if (paired.sd) directions <- matrix(0,m,2L)
   prob <- c(alpha/(2*family),alpha/2,1-alpha/2,1-alpha/(2*family))
   for (i in seq.int(1L,m,by=tile)) {
     ii <- seq.int(i,min(m,i+tile-1L))
@@ -138,30 +142,52 @@
       z <- .np_bias_stream(start,.np_bias_process_draws(F,B,state$plot.law,1L))
       if(!is.null(end) && !identical(z$end,end))stop("joint density grid count streams diverged",call.=FALSE)
       end <- z$end; Z <- z$value
-      peak <- pmax(peak,apply(abs(Z),2L,max))
-      moving <- which(se[ii]>0)
-      if(length(moving))standard <- pmax(standard,apply(abs(Z[moving,,drop=FALSE]/se[ii[moving]]),2L,max))
-      if(!gaussian) for(j in seq_along(ii))cuts[ii[j],] <- quantile(Z[j,],prob,type=1L,names=FALSE)
+      if (paired.sd) {
+        pair <- .np_plot_ordered_pairs_sd(Z,alpha,family,directional,TRUE,"joint density")
+        se[ii] <- pair$se
+        cuts[ii,1:2] <- pair$cuts
+        directions[ii,] <- pair$scales
+        standard <- pmax(standard,pair$maximum)
+        if (raw.guard) peak <- pmax(peak,apply(abs(Z),2L,max))
+      } else {
+        peak <- pmax(peak,apply(abs(Z),2L,max))
+        moving <- which(se[ii]>0)
+        if(length(moving))standard <- pmax(standard,apply(abs(Z[moving,,drop=FALSE]/se[ii[moving]]),2L,max))
+        if(!gaussian) for(j in seq_along(ii))cuts[ii[j],] <- quantile(Z[j,],prob,type=1L,names=FALSE)
+      }
     }
   }
   if(simulate)assign(".Random.seed",end,.GlobalEnv)
   raw <- quantile(peak,1-alpha,type=1L,names=FALSE)
   crit <- quantile(standard,1-alpha,type=1L,names=FALSE)
-  point <- cbind(pmin(mu+pmin(0,cuts[,2L])+pmin(0,pilot-mu),local[,1L]),
-                 pmax(mu+pmax(0,cuts[,3L])+pmax(0,pilot-mu),local[,2L]))
-  hw <- pmax(raw,crit*se)
-  joint <- cbind(pmin(point[,1L],pmin(mu,pilot)-hw),pmax(point[,2L],pmax(mu,pilot)+hw))
-  bon <- cbind(pmin(joint[,1L],mu+cuts[,1L]),pmax(joint[,2L],mu+cuts[,4L]))
+  if (paired.sd) {
+    l <- directions[,1L]; u <- directions[,2L]
+    lower <- pmin(mu,pilot); upper <- pmax(mu,pilot)
+    bounds <- function(lo,hi) {
+      if (directional) return(cbind(lo,hi))
+      half <- pmax(mu-lo,hi-mu)
+      cbind(mu-half,mu+half)
+    }
+    point <- bounds(pmin(lower-cuts[,1L]*l,local[,1L]),pmax(upper+cuts[,1L]*u,local[,2L]))
+    joint <- bounds(pmin(point[,1L],lower-pmax(crit*l,raw)),pmax(point[,2L],upper+pmax(crit*u,raw)))
+    bon <- bounds(pmin(joint[,1L],lower-cuts[,2L]*l),pmax(joint[,2L],upper+cuts[,2L]*u))
+  } else {
+    point <- cbind(pmin(mu+pmin(0,cuts[,2L])+pmin(0,pilot-mu),local[,1L]),
+                   pmax(mu+pmax(0,cuts[,3L])+pmax(0,pilot-mu),local[,2L]))
+    hw <- pmax(raw,crit*se)
+    joint <- cbind(pmin(point[,1L],pmin(mu,pilot)-hw),pmax(point[,2L],pmax(mu,pilot)+hw))
+    bon <- cbind(pmin(joint[,1L],mu+cuts[,1L]),pmax(joint[,2L],mu+cuts[,4L]))
+  }
   ints <- lapply(list(pointwise=point,simultaneous=joint,bonferroni=bon)[bands],function(v) {
     if(gaussian){half<-pmax(mu-v[,1L],v[,2L]-mu);v<-cbind(mu-half,mu+half)}
     array(v,c(m,2L,1L),dimnames=list(NULL,c("lower","upper"),as.character(alpha)))
   })
-  resolution <- if(gaussian && simulate).np_band_resolution(B,rep("density",family),alpha,rep(TRUE,family),bands)
+  resolution <- if((gaussian || paired.sd) && simulate).np_band_resolution(B,rep("density",family),alpha,rep(TRUE,family),bands)
                 else if(!gaussian).np_marginal_nn_resolution(B,family,alpha,bands,"density")
   list(center=mu,original.center=original,se=se,bands=ints,intervals=ints,resolution=resolution,
     settings=list(construction="fixed joint density with a local profile probability per volume",corrected=TRUE,
       calibration=state$plot.calibration,law=state$plot.law,alpha=alpha,B=B,draws=if(simulate)B else 0L,
-      critical=raw,critical.units="joint density",standardized.critical=crit,stochastic.family.size=family,
-      endpoint.construction="signed donor process, scale sensitivity, local probability per volume and joint raw and standardized maxima"))
+      critical=if (paired.sd) crit else raw,critical.units=if (paired.sd) "standardized paired deviations" else "joint density",standardized.critical=crit,stochastic.family.size=family,
+      endpoint.construction=if (paired.sd && raw.guard) "directional pairs, pilot displacement, local volume and raw and standardized maxima" else if (paired.sd) "standardized pairs, pilot displacement and local probability per volume" else "signed donor process, scale sensitivity, local probability per volume and joint raw and standardized maxima"))
 }
 
