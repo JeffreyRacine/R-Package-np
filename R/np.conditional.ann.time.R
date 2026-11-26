@@ -72,6 +72,12 @@
   # with the same normalized targets while preserving the returned physical grid.
   if (identical(plan$conditioning.kernel,"beta"))
     grid$x <- plan$gx[plan$index[,1L]]
+  beta.density <- !plan$cdf && identical(plan$kernel,"beta")
+  bounds <- plan$response.bounds
+  if (beta.density) {
+    grid$y <- plan$gy[plan$index[,2L]]
+    bounds <- c(0,1)
+  }
   n <- length(plan$x)
   m <- nrow(grid)
   local <- full <- matrix(0,m,2L)
@@ -84,7 +90,7 @@
       gx <- unique(x); gy <- unique(y)
       .np_conditional_time_local(plan$x,plan$y,gx,gy,match(x,gx),match(y,gy),
         plan$cdf,alpha,tail,selection$length,joint,neighbours,include.face=TRUE,
-        bounds=plan$response.bounds,empirical=isTRUE(plan$empirical.response))
+        bounds=bounds,empirical=isTRUE(plan$empirical.response))
     }
     hull <- function(a,b) cbind(pmin(a[,1L],b[,1L]),pmax(a[,2L],b[,2L]))
   }
@@ -93,7 +99,7 @@
     gx <- unique(grid$x[i]); gy <- unique(grid$y[i])
     v <- .np_conditional_time_local(plan$x,plan$y,gx,gy,match(grid$x[i],gx),match(grid$y[i],gy),
                                     plan$cdf,alpha,tail,selection$length,joint,
-                                    bounds=plan$response.bounds,empirical=isTRUE(plan$empirical.response))
+                                    bounds=bounds,empirical=isTRUE(plan$empirical.response))
     local[i,] <- v$point
     if (joint) full[i,] <- v$full
     if (generalized) {
@@ -109,6 +115,10 @@
         if (joint) full[near,] <- hull(full[near,,drop=FALSE],v$full)
       }
     }
+  }
+  if (beta.density) {
+    local <- local/plan$physical.span
+    if (joint) full <- full/plan$physical.span
   }
   list(point=local,joint=full)
 }

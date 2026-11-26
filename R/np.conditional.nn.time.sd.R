@@ -1,7 +1,8 @@
 # Ordered pairs are drawn once per replicate. Tiles replay the same draws to
 # accumulate the maximum over every returned coordinate within the memory cap.
 .np_conditional_nn_time_sd <- function(plan, grid, h, B, alpha, band, selection,
-                                        donor, layer, family, asymmetric, boundary.bytes=0) {
+                                        donor, layer, family, asymmetric, boundary.bytes=0, percentile=FALSE) {
+  beta.density <- !plan$cdf && identical(plan$kernel,"beta")
   n <- length(plan$x)
   m <- nrow(grid)
   size <- nrow(unique(grid))
@@ -24,6 +25,10 @@
   main <- center <- pilot <- se <- numeric(m)
   scales <- cuts <- matrix(0, m, 2L)
   maximum <- raw <- numeric(B)
+  if (percentile) {
+    signed <- matrix(0,m,4L)
+    probs <- c(alpha/(2*size),alpha/2,1-alpha/2,1-alpha/(2*size))
+  }
   ones <- rep.int(1L,n)
   for (first in seq.int(1L, m, by=tile)) {
     at <- seq.int(first, min(m, first+tile-1L))
@@ -38,13 +43,35 @@
       stop("conditional time-block count stream diverged between SD tiles", call. = FALSE)
     ending <- sample$end
     roots <- sample$value-center[at]
-    z <- .np_plot_ordered_pairs_sd(roots,alpha,size,asymmetric,joint,"conditional time-block")
-    se[at] <- z$se
-    cuts[at,] <- z$cuts
-    scales[at,] <- z$scales
-    if (joint) {
-      maximum <- pmax(maximum,z$maximum)
-      raw <- pmax(raw,apply(abs(roots),2L,max))
+    if (percentile) {
+      if (any(!is.finite(roots))) stop("nonfinite ordered beta density deviations", call.=FALSE)
+      se[at] <- apply(roots,1L,sd)
+      signed[at,] <- t(vapply(seq_along(at),function(j)
+        quantile(roots[j,],probs,type=1L,names=FALSE),numeric(4L)))
+      if (joint) {
+        mag <- abs(roots)
+        # RMS about the original center uses every paired draw. Normalize
+        # before squaring to retain scale for very small or very large roots.
+        peak <- apply(mag,1L,max)
+        active <- peak>0
+        mag[active,] <- mag[active,,drop=FALSE]/peak[active]
+        unit <- sqrt(rowMeans(mag*mag))
+        radius <- peak*unit
+        if (any(active & radius==0))
+          stop("ordered beta density RMS scale is not representable", call.=FALSE)
+        mag[active,] <- mag[active,,drop=FALSE]/unit[active]
+        scales[at,] <- radius
+        maximum <- pmax(maximum,apply(mag,2L,max))
+      }
+    } else {
+      z <- .np_plot_ordered_pairs_sd(roots,alpha,size,asymmetric,joint,"conditional time-block")
+      se[at] <- z$se
+      cuts[at,] <- z$cuts
+      scales[at,] <- z$scales
+      if (joint) {
+        maximum <- pmax(maximum,z$maximum)
+        if (!beta.density) raw <- pmax(raw,apply(abs(roots),2L,max))
+      }
     }
   }
   assign(".Random.seed",ending,.GlobalEnv)
@@ -52,7 +79,7 @@
   lo <- pmin(center,pilot)
   hi <- pmax(center,pilot)
   interval <- function(lower, upper) {
-    if (!asymmetric) {
+    if (!asymmetric && !percentile) {
       half <- pmax(center-lower,upper-center)
       return(cbind(lower=shift+(center-half),upper=shift+(center+half)))
     }
@@ -62,28 +89,39 @@
     }
     cbind(lower=shift+lower,upper=shift+upper)
   }
-  pl <- pmin(lo-cuts[,1L]*scales[,1L],ref$point[,1L]-shift)
-  pu <- pmax(hi+cuts[,1L]*scales[,2L],ref$point[,2L]-shift)
+  if (percentile) {
+    pl <- pmin(lo+pmin(0,signed[,2L]),ref$point[,1L])
+    pu <- pmax(hi+pmax(0,signed[,3L]),ref$point[,2L])
+  } else {
+    pl <- pmin(lo-cuts[,1L]*scales[,1L],ref$point[,1L]-shift)
+    pu <- pmax(hi+cuts[,1L]*scales[,2L],ref$point[,2L]-shift)
+  }
   out <- list(pointwise=interval(pl,pu))
   crit <- raw.crit <- NULL
   if (joint) {
     crit <- unname(quantile(maximum,1-alpha,type=1L))
-    raw.crit <- unname(quantile(raw,1-alpha,type=1L))
-    sl <- pmin(pl,lo-crit*scales[,1L],lo-raw.crit,ref$joint[,1L]-shift)
-    su <- pmax(pu,hi+crit*scales[,2L],hi+raw.crit,ref$joint[,2L]-shift)
+    sl <- pmin(pl,lo-crit*scales[,1L],ref$joint[,1L]-shift)
+    su <- pmax(pu,hi+crit*scales[,2L],ref$joint[,2L]-shift)
+    if (!beta.density) {
+      raw.crit <- unname(quantile(raw,1-alpha,type=1L))
+      sl <- pmin(sl,lo-raw.crit)
+      su <- pmax(su,hi+raw.crit)
+    }
     out$simultaneous <- interval(sl,su)
-    out$bonferroni <- interval(pmin(sl,lo-cuts[,2L]*scales[,1L]),
-                               pmax(su,hi+cuts[,2L]*scales[,2L]))
+    if (percentile) out$bonferroni <- interval(pmin(sl,lo+pmin(0,signed[,1L])),
+                                                pmax(su,hi+pmax(0,signed[,4L])))
+    else out$bonferroni <- interval(pmin(sl,lo-cuts[,2L]*scales[,1L]),
+                                    pmax(su,hi+cuts[,2L]*scales[,2L]))
   }
   list(center=shift+center,original=shift+main,se=se,bands=out,
-       critical=crit,critical.units="standardized paired deviations",raw.critical=raw.crit,
+       critical=crit,critical.units=if (percentile) "paired deviations scaled by marginal root mean squares" else "standardized paired deviations",raw.critical=raw.crit,
        raw.critical.units=if (plan$cdf) "CDF" else "density",
        B=B,alpha=alpha,law=selection$law,grid=grid,physical.bandwidth=h,
        correction="block-reference",block.selection=selection,
-       calibration=if (asymmetric) "asymmetric-sd" else "symmetric-sd",
+       calibration=if (percentile) "pairs-percentile" else if (asymmetric) "asymmetric-sd" else "symmetric-sd",
        conditioning="fitted neighbour counts held fixed, radii recomputed on each ordered pairs resample",
        scope="experimental finite-panel weak-dependence conditional nearest-neighbour bands",
-       endpoint.construction="standardized ordered-pairs errors, local time-block reference and bandwidth sensitivity; joint scopes also enclose the unstandardized finite-grid maximum",
+       endpoint.construction=if (beta.density) "coordinate-scaled ordered pairs maxima, local block probabilities per physical response width and bandwidth sensitivity" else "standardized ordered-pairs errors, local time-block reference and bandwidth sensitivity; joint scopes also enclose the unstandardized finite-grid maximum",
        estimated.numerical.bytes=base+8*4*as.double(n)*wave+min(m,tile)*per,
        resolution.limited=band %in% c("all","bonferroni") && B*alpha/size<1)
 }

@@ -384,6 +384,15 @@
     }
     if (!is.null(block.selection)) plan$empirical.response <- identical(bws$cykerbound,"range")
   }
+  if (!cdf && identical(plan$kernel,"beta") && !is.null(block.selection)) {
+    # A beta density at a selected support face can grow as the inverse square
+    # radius. Allow one coincident observation when requiring a second moment.
+    if (rank$lookup[2L] <= 5L)
+      stop("ordered beta density requires a fitted response neighbour count above five", call.=FALSE)
+    plan$empirical.response <- sample.range
+    return(.np_conditional_nn_time_sd(plan,grid,h,B,alpha,band,block.selection,
+      donor,layer,family,asymmetric,percentile=!paired.sd))
+  }
   if (cdf && identical(plan$kernel,"beta") && !is.null(block.selection)) {
     # The fitted beta rows, survival pivot and local comparison share unit
     # coordinates. Keep the public grid and fitted counts in their original units.
