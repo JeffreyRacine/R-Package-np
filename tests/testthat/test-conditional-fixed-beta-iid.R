@@ -1,0 +1,27 @@
+test_that("independent bounded beta response bands use the fitted finite supports", {
+  d <- data.frame(x=seq(2.1,5.9,length.out=91L))
+  d$y <- 3.4+.9*sin(2*d$x)
+  g <- expand.grid(x=c(2.6,4.1,5.3),y=c(2,3.2,4.1,5))
+  for (cdf in c(TRUE,FALSE)) {
+    make <- if (cdf) npcdistbw else npcdensbw
+    fit <- if (cdf) npcdist else npcdens
+    b <- make(y~x,data=d,bws=c(.46,.54),bandwidth.compute=FALSE,
+              cykertype="beta",cykerbound="fixed",cykerlb=2,cykerub=5,
+              cxkertype="beta",cxkerbound="fixed",cxkerlb=2,cxkerub=6)
+    a <- function(method) .np_with_seed(350L,.np_conditional_bounded_response(
+      b,d$x,d$y,g,99L,.05,"all",method,cdf=cdf))
+    native <- fitted(fit(bws=b,txdat=d["x"],tydat=d["y"],exdat=g["x"],eydat=g["y"]))
+    set.seed(218L)
+    rng <- .Random.seed
+    z <- a("asymptotic")
+    p <- a("bootstrap")
+    expect_equal(z$original,as.numeric(native),tolerance=1e-11)
+    expect_identical(z$center,p$center)
+    for (v in list(z,p)) {
+      expect_true(all(v$bands$simultaneous[,1]<=v$bands$pointwise[,1]))
+      expect_true(all(v$bands$simultaneous[,2]>=v$bands$pointwise[,2]))
+      if(cdf) expect_equal(v$se[g$y %in% c(2,5)],rep(0,6L))
+    }
+    expect_identical(rng,.Random.seed)
+  }
+})

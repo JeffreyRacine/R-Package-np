@@ -70,12 +70,7 @@
   beta.x <- identical(bws$cxkertype,"beta")
   beta.y <- identical(bws$cykertype,"beta")
   x.weights <- if (beta.x) function(x,gx,h) {
-    axis <- list(kernel="beta",ann=FALSE,grid=gx,bounds=c(bws$cxkerlb,bws$cxkerub))
-    weight <- t(.np_udens_joint_nn_rows(axis,x,NULL,h))
-    mass <- colSums(weight)
-    if (any(!is.finite(mass) | mass<=0))
-      stop("undefined beta conditioning mass on the fitted grid",call.=FALSE)
-    sweep(weight,2L,mass,"/")
+    .np_conditional_fixed_beta_x(x,gx,h,c(bws$cxkerlb,bws$cxkerub))
   } else if (compact.x) function(x,gx,h) {
     .np_conditional_compact_x_weights(x,gx,h,bws$cxkertype)
   } else .np_conditional_gaussian_x_weights
@@ -87,21 +82,7 @@
     gx <- unique(grid$x[at]); gy <- unique(grid$y[at])
     ix <- match(grid$x[at],gx); iy <- match(grid$y[at],gy)
     layer <- if (beta.y) function(sc) {
-      hy <- h[2L]*sc
-      axis <- list(kernel="beta",ann=FALSE,grid=gy,bounds=bounds)
-      if (cdf) {
-        axis$tail.pivot <- median(y)
-        responses <- .np_udist_nn_kernel_rows(axis,y,NULL,rep.int(hy,length(gy)),FALSE)
-        shift <- as.numeric(gy[iy]>axis$tail.pivot)
-      } else {
-        responses <- .np_udens_joint_nn_rows(axis,y,NULL,hy)
-        shift <- 0
-      }
-      w <- x.weights(x,gx,h[1L]*sc)
-      W <- w[,ix,drop=FALSE]
-      Y <- t(responses[iy,,drop=FALSE])
-      mu <- colSums(W*Y)
-      list(mean=mu+shift,weight=w,factor=W*sweep(Y,2L,mu,"-"))
+      .np_conditional_fixed_beta_layer(y,gy,ix,iy,h[2L]*sc,bounds,cdf,x.weights(x,gx,h[1L]*sc))
     } else if (cdf)
       function(sc) .np_conditional_bounded_layer(x,y,gx,gy,ix,iy,h*sc,cdf.bounds,bws$cykertype,
                                                   w=x.weights(x,gx,h[1L]*sc))

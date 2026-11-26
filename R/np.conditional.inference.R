@@ -94,16 +94,22 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     return(TRUE)
   }
   if (identical(control$construction,"bounded-response")) {
+    finite.support <- function(lo,hi)
+      length(lo)==1L && length(hi)==1L && is.finite(lo) && is.finite(hi) && lo<hi
+    beta.response <- identical(bws$cykertype,"beta") && finite.support(bws$cykerlb,bws$cykerub)
+    beta.x <- beta.response && identical(bws$cxkertype,"beta") && identical(bws$cxkerbound,"fixed") &&
+      finite.support(bws$cxkerlb,bws$cxkerub)
     spec <- npConditionalRegEngineSpec(bws,where="bounded conditional response")
     pairs.sd <- method=="bootstrap" && calibration %in% c("symmetric-sd","asymmetric-sd")
     if (isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
         (!identical(calibration,"default") && !pairs.sd) || (method=="bootstrap" && !identical(law,"inid")) ||
         !identical(bws$type,"fixed") || !identical(spec$reg.engine,"lc") ||
         bws$xndim!=1L || bws$xncon!=1L || bws$yndim!=1L || bws$yncon!=1L ||
-        !bws$cxkertype %in% c("gaussian","epanechnikov","uniform") || !bws$cykertype %in% c("gaussian","epanechnikov","uniform") ||
+        (!beta.x && !bws$cxkertype %in% c("gaussian","epanechnikov","uniform")) ||
+        (!beta.response && !bws$cykertype %in% c("gaussian","epanechnikov","uniform")) ||
         bws$cxkerorder!=2L || bws$cykerorder!=2L || !bws$cykerbound %in% c("fixed","range") ||
         !any(is.finite(c(bws$cykerlb,bws$cykerub))))
-      stop("bounded-response requires a fixed local-constant conditional density or CDF with Gaussian2, Epanechnikov2 or uniform X, a bounded Gaussian2, Epanechnikov2 or uniform response, and Gaussian SD or independent pairs percentile or SD intervals",call.=FALSE)
+      stop("bounded-response requires a fixed local-constant conditional density or CDF with Gaussian2, Epanechnikov2 or uniform X, a bounded Gaussian2, Epanechnikov2, uniform or finite beta2 response, and Gaussian SD or independent pairs percentile or SD intervals; finite beta responses also allow known finite beta conditioning",call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction,"slope-score")) {
