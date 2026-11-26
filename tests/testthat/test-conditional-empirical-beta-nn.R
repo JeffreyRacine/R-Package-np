@@ -67,3 +67,35 @@ test_that("generalized beta density reuses the same paired ratios at its fitted 
     expect_length(s$structural.endpoints,0L)
   }
 })
+
+test_that("adaptive fitted-support beta density keeps a raw paired maximum in physical units", {
+  x <- seq(-1,1,length.out=99); y <- 4+exp(sin(12*x)+x)
+  d <- data.frame(x,y)
+  b <- npcdensbw(y~x,data=d,regtype="lc",bws=c(18L,23L),bwtype="adaptive_nn",
+                 bandwidth.compute=FALSE,cykertype="beta",cykerbound="range")
+  g <- data.frame(x=0,y=c(b$cykerlb,median(y),b$cykerub))
+  span <- b$cykerub-b$cykerlb
+  u <- (y-b$cykerlb)/span
+  t <- (g$y-b$cykerlb)/span
+  rank <- c(.npcdhat_physical_bandwidth(b,"x"),.npcdhat_physical_bandwidth(b,"y"))
+  lookup <- function(v,k) vapply(v,function(z)sort(abs(v-z))[k+1L],0.)
+  rx <- lookup(x,rank[1L]); ry <- lookup(u,rank[2L])
+  layer <- function(scale) {
+    w <- dnorm(x/(rx*scale))/(rx*scale)
+    precision <- 1/(ry*scale)^2
+    vapply(t,function(at) weighted.mean(dbeta(u,1+at*precision,1+(1-at)*precision),w)/span,0.)
+  }
+  pilot <- 2*layer(1/sqrt(2))-layer(1)
+
+  for (directional in c(FALSE,TRUE)) {
+    z <- .np_with_seed(519L,.np_conditional_ann_inference(b,x,y,g,99L,.05,FALSE,
+        paired.sd=TRUE,asymmetric=directional))
+    gap <- abs(z$center-pilot)
+    expect_gt(max(gap),1e-5)
+    expect_gt(z$critical.raw,0)
+    expect_true(all(z$bands$simultaneous[,"lower"]<=z$center-z$critical.raw-gap+1e-12))
+    expect_true(all(z$bands$simultaneous[,"upper"]>=z$center+z$critical.raw+gap-1e-12))
+    expect_length(z$structural.endpoints,0L)
+    expect_match(z$endpoint.construction,"response spacing")
+  }
+})

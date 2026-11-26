@@ -391,6 +391,10 @@ for the corresponding numerical bounds. The response neighbour count must
 exceed five. A local density reference, donor score, pilot displacement and
 both raw and standardized grid maxima supplement the paired deviations.
 Sparse conditioning tails can produce wide intervals.
+For adaptive neighbours these two intervals use local response spacings
+together with the pilot displacement. The joint limits take the larger of
+the raw paired maximum and the corresponding standardized width. Both use
+the same paired draws and preserve physical density units.
 
 For a local-constant generalized- or adaptive-neighbour fit with an unbounded order-two
 Gaussian response, the explicit iid pairs percentile also supports a radial
