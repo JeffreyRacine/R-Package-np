@@ -1,10 +1,17 @@
 # Use the complete re-ranked deletion at each observation. The fitted
 # response support stays fixed, including when it was the sample range.
-.np_conditional_bounded_gaussian <- function(plan,grid,response,h,B,alpha,band,gnn,empirical) {
+.np_conditional_bounded_gaussian <- function(plan,grid,response,h,B,alpha,band,gnn,empirical,beta.bounds=NULL) {
   n <- length(response)
   m <- nrow(grid)
-  faces <- plan$cdf & grid$y %in% plan$response.bounds
-  upper <- as.numeric(grid$y == plan$response.bounds[2L])
+  beta.range <- !is.null(beta.bounds)
+  bounds <- if (beta.range) beta.bounds else plan$response.bounds
+  faces <- plan$cdf & grid$y %in% bounds
+  upper <- as.numeric(grid$y == bounds[2L])
+  if (beta.range && plan$cdf) {
+    plan$time.pivot <- median(plan$y)
+    if (gnn) plan$response$tail.pivot <- plan$time.pivot
+    shift <- as.numeric(plan$gy[plan$index[,2L]]>plan$time.pivot)
+  }
   exact <- faces & !empirical
   active <- which(!exact)
   size <- nrow(unique(grid[active,,drop=FALSE]))
@@ -39,13 +46,18 @@
     orig[at] <- a
     mu[at] <- 2*a-layer(p,d,sqrt(2))
     gap[at] <- abs(2*layer(p,d,1/sqrt(2))-a-mu[at])
+    if (beta.range && plan$cdf) {
+      orig[at] <- orig[at]+shift[at]
+      mu[at] <- mu[at]+shift[at]
+    }
     boundary <- at[faces[at]]
     orig[boundary] <- mu[boundary] <- upper[boundary]
     gap[boundary] <- 0
     F <- matrix(0,length(at),n)
     inside <- which(!faces[at])
     if (length(inside)) {
-      flip <- plan$cdf & orig[at[inside]] > .5
+      # Beta rows directly evaluate signed survival above their pivot.
+      flip <- !beta.range & plan$cdf & orig[at[inside]] > .5
       for (tail in unique(flip)) {
         i <- inside[flip==tail]
         q <- .np_conditional_range_tile(plan,at[i],gnn)
@@ -66,7 +78,10 @@
       if (length(live)) maximum <- pmax(maximum,
         apply(abs(stream$value[live,,drop=FALSE]/se[at[live]]),2L,max))
     }
-    ref <- .np_conditional_range_reference(p,response,unique(grid$y[at]),alpha,size,empirical)
+    if (beta.range && !plan$cdf) {
+      ref <- .np_conditional_density_spacing(p$x,response,p$gx,unique(grid$y[at]),
+        p$index[,1L],p$index[,2L],beta.bounds,alpha,size,TRUE,estimated.hull=TRUE)
+    } else ref <- .np_conditional_range_reference(p,response,unique(grid$y[at]),alpha,size,empirical)
     point[at,] <- ref$point
     panel[at,] <- ref$joint
   }
@@ -85,8 +100,8 @@
        alpha=alpha,B=if(simulate) B else 0L,physical.bandwidth=h,grid=grid,law="gaussian",
        correction="nearest-jackknife",calibration="symmetric-sd",
        conditioning="fitted response support and ranks held fixed during complete observation deletion",
-       endpoint.construction="Gaussian delete-one factors, bounded-response and conditioning-tail references and pilot displacement",
-       scope="experimental bounded radial conditional level on the finite grid",
+       endpoint.construction=if (beta.range) "Gaussian delete-one factors, local response reference and pilot displacement" else "Gaussian delete-one factors, bounded-response and conditioning-tail references and pilot displacement",
+       scope=if (beta.range) "experimental empirical-range beta conditional level on the finite grid" else "experimental bounded radial conditional level on the finite grid",
        structural.endpoints=which(exact),resolution.limited=FALSE,
        estimated.numerical.bytes=fixed+tile*per.target)
 }

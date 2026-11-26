@@ -17,8 +17,9 @@
     identical(bws$cxkerbound, "fixed") && length(xb)==2L &&
       all(is.finite(xb)) && is.finite(diff(xb)) && diff(xb)>0
   else bws$cxkertype %in% c("gaussian","epanechnikov","uniform") && (!any(is.finite(xb)) || bounded.radial)
-  sample.range <- beta && identical(bws$cykerbound,"range") && !gaussian &&
-    identical(calibration,"default") && identical(bws$cxkertype,"gaussian")
+  sample.range <- beta && identical(bws$cykerbound,"range") &&
+    identical(calibration,"default") && identical(bws$cxkertype,"gaussian") &&
+    (!gaussian || identical(bws$cxkerbound,"none"))
   allowed.law <- if (gaussian) identical(method,"asymptotic") && identical(calibration,"default") else
     identical(method,"bootstrap") && identical(law,"inid")
   if (!allowed.law ||
@@ -424,6 +425,13 @@
       calibration=if(asymmetric) "asymmetric-sd" else if(paired.sd) "symmetric-sd" else "pairs-percentile"))
   }
   if (asymmetric) stop("asymmetric nearest-pairs requires a bounded radial response", call.=FALSE)
+  if (sample.range && gaussian && identical(plan$conditioning.kernel,"gaussian") &&
+      identical(bws$cxkerbound,"none")) {
+    if (!cdf && rank$lookup[2L]<=5L)
+      stop("empirical-range Gaussian beta density requires a response neighbour count above five",call.=FALSE)
+    return(.np_conditional_bounded_gaussian(plan,grid,original.response,h,B,alpha,band,
+                                            gnn,empirical=TRUE,beta.bounds=c(bws$cykerlb,bws$cykerub)))
+  }
   if (sample.range && (gaussian || paired.sd || !identical(plan$conditioning.kernel,"gaussian")))
     stop("unqualified empirical-range beta conditional inference",call.=FALSE)
   if (sample.range && (cdf || !gnn)) {
