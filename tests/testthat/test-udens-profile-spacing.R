@@ -22,7 +22,7 @@ test_that("joint density profile windows preserve physical units and coordinate 
   expect_error(window(bad,bad[1,,drop=FALSE]),"six observations")
   d$z <- as.factor(as.character(d$z))
   b <- npudensbw(dat=d,bws=c(.27, .749),bandwidth.compute=FALSE)
-  expect_error(.np_udens_plot_prepare(np_udens_bias_control("pilot-range"),b,d,
-    "bias-corrected","bootstrap","inid","all","pairs-percentile"),"matching fitted density donor")
+  pooled <- .np_udens_plot_prepare(np_udens_bias_control("pilot-range"),b,d,
+    "bias-corrected","bootstrap","inid","all","pairs-percentile")
+  expect_true(pooled$profile.density)
 })
-

@@ -19,14 +19,16 @@
   cat.col <- which(!numeric.col)
   groups <- if (length(cat.col)) split(seq_len(nrow(x)),x[[cat.col]],drop=FALSE) else list(seq_len(nrow(x)))
   if (min(lengths(groups))<6L) stop("joint density needs at least six observations per declared profile",call.=FALSE)
+  near.pool <- FALSE
   if (length(cat.col)) {
     group <- x[[cat.col]]
     if ((!is.ordered(group) && !identical(bws$ukertype,"aitchisonaitken")) ||
         (is.ordered(group) && !identical(bws$okertype,"liracine")))
       stop("joint density profile kernel is unqualified",call.=FALSE)
-    maximum <- if(is.ordered(group)) 1 else 1-1/nlevels(group)
-    if (abs(h[cat.col]-maximum) <= max(npDiscUpperRelTol()*maximum,16*.Machine$double.eps))
-      stop("near-upper categorical bandwidth requires a matching fitted density donor",call.=FALSE)
+    upper <- if (is.ordered(group)) 1 else 1-1/nlevels(group)
+    near.pool <- abs(h[cat.col]-upper) <= max(npDiscUpperRelTol()*upper,16*.Machine$double.eps)
+    if (is.ordered(group) && h[cat.col] >= 1)
+      stop("joint density needs a finite ordered response kernel below unit smoothing",call.=FALSE)
   }
   if (beta) {
     limits <- Map(c,bws$ckerlb[numeric.col],bws$ckerub[numeric.col])
@@ -53,7 +55,7 @@
     ukertype=bws$ukertype,okertype=.np_density_okertype(bws$okertype),nobs=nrow(x),xdati=untangle(x),xnames=names(x))
   list(x=x,groups=groups,scales=scales,numeric.col=numeric.col,cat.col=cat.col,n=nrow(x),
     lower=bws$ckerlb[numeric.col],upper=bws$ckerub[numeric.col],kernels=lapply(c(1,.5,.25),make),
-    profile.density=TRUE,plot.control.version=3L,plot.law=if(gaussian)"gaussian" else "inid",
+    profile.density=TRUE,near.pool=near.pool,plot.control.version=3L,plot.law=if(gaussian)"gaussian" else "inid",
     plot.calibration=if(gaussian)"symmetric-sd" else "pairs-percentile")
 }
 
@@ -116,8 +118,12 @@
   for (i in seq.int(1L,m,by=tile)) {
     ii <- seq.int(i,min(m,i+tile-1L))
     g <- grid[ii,,drop=FALSE]; op <- rep("normal",ncol(g))
-    donor <- function(kernel) .np_plot_density_factor_weights(.np_plot_density_matrix(kernel,state$x,g,op),
-                                                            kernel,state$x,g,op)
+    donor <- function(kernel) {
+      rows <- .np_plot_density_matrix(kernel, state$x, g, op)
+      # Coordinate-beta product rows already use the fitted categorical policy.
+      if (identical(kernel$ckertype, "beta")) return(rows)
+      .np_plot_density_factor_weights(rows, kernel, state$x, g, op)
+    }
     original.rows <- donor(state$kernels[[1L]])
     mid <- donor(state$kernels[[2L]])
     A <- 2*mid-original.rows

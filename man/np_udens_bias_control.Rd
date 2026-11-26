@@ -27,7 +27,8 @@ This estimates a window-average density; the bands can be conservative
 and the finite grid need not have nominal population coverage.
 Gaussian and iid percentile envelopes retain the signed fitted donors
 across all targets. The Aitchison--Aitken unordered and Li--Racine ordered
-kernels are admitted away from their near-upper shortcut. Each declared
+kernels use the same near-pooling behavior as the fitted density. The
+ordered smoothing parameter must be below one. Each declared
 profile must supply at least six observations with positive continuous
 interquartile range.
 

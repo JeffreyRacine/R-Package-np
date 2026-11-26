@@ -322,9 +322,6 @@
       if (!new.bias && identical(plot.errors.method, "asymptotic"))
         plot.se <- .np_plot_density_marginal_se(bws, x.eval, tobj$dens, plot.se)
 
-      tdens = matrix(data = tobj$dens,
-        nrow = x1.neval, ncol = x2.neval, byrow = FALSE)
-
       terr = matrix(data = plot.se, nrow = nrow(x.eval), ncol = 3)
       terr[,3] = NA
       
@@ -346,6 +343,8 @@
           plot.errors.type = plot.errors.type,
           plot.errors.alpha = plot.errors.alpha,
           bws = bws)
+        if (isTRUE(bias.state[["near.pool", exact=TRUE]]))
+          tobj$dens <- terr.obj$inference$original.center
         terr <- terr.obj[["boot.err"]]
         terr.all <- terr.obj[["boot.all.err"]]
 
@@ -393,6 +392,9 @@
             matrix(data = center.val + te[,2], nrow = x1.neval, ncol = x2.neval, byrow = FALSE))
         }
       }
+
+      tdens = matrix(data = tobj$dens,
+        nrow = x1.neval, ncol = x2.neval, byrow = FALSE)
 
       if(is.null(zlim)) {
           zlim =
@@ -710,6 +712,10 @@
               seq.int((i-1L)*neval+1L, i*neval)) else .np_udens_plot_errors(bias.state, eval.slice,
               plot.errors.alpha, if (identical(plot.errors.method, "asymptotic"))
                 gaussian.draws else plot.errors.boot.num, plot.errors.type, design = list(vary = i, xtrim = xtrim, xq = xq))
+            if (isTRUE(bias.state[["near.pool", exact=TRUE]])) {
+              tobj$dens <- temp.boot.raw$inference$original.center
+              temp.dens[seq_len(xi.neval)] <- tobj$dens
+            }
             temp.err[seq_len(xi.neval),] <- temp.boot.raw$boot.err
             temp.all.err <- temp.boot.raw$boot.all.err
             temp.boot <- temp.boot.raw$bxp
