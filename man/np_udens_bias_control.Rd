@@ -6,9 +6,20 @@
 and not recommended for general-purpose inference.} See the experimental-status
 section below.
 Selects joint-scale bias-corrected density intervals, the earlier positive-covariance construction, or legacy bootstrap centering.}
-\usage{np_udens_bias_control(construction = c("joint-scale", "positive-covariance", "legacy", "nearest-pairs", "categorical-extrapolation", "bounded-polynomial"))}
+\usage{np_udens_bias_control(construction = c("joint-scale", "positive-covariance", "legacy", "nearest-pairs", "categorical-extrapolation", "bounded-polynomial", "pilot-range"))}
 \arguments{\item{construction}{The joint-scale envelope, earlier positive-covariance construction, or existing smooth-bootstrap centering route.}}
 \details{
+The experimental \code{construction="pilot-range"} supports an unbounded
+univariate density with a fixed Gaussian or Epanechnikov kernel of order
+four, six or eight. It retains the fitted kernel and bandwidth. Its signed
+two-scale correction uses the kernel order, and its uncertainty includes a
+bounded-donor comparison and a companion at half the fitted bandwidth.
+Choose \code{errors="asymptotic"} for a symmetric Gaussian-process envelope,
+or \code{errors="bootstrap"}, \code{bootstrap="inid"} and
+\code{interval="percentile"} for paired empirical limits. Both processes
+share observations across targets and scales. The range comparison concerns
+the smoothed mean. Coverage of the population density remains approximate,
+particularly with a large cross-validated bandwidth in a mixture.
 The experimental \code{construction="bounded-polynomial"} is available for
 one continuous variable, known finite bounds, and fixed second-order Gaussian,
 Epanechnikov or uniform bandwidths. It estimates density by the derivative at

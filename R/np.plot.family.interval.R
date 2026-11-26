@@ -81,7 +81,8 @@
     if (family == "npudens" && corrected && identical(bias, np_udens_bias_control("nearest-pairs")))
       marginal.pairs <- TRUE
     if (corrected && ((family == "npudens" && (identical(bias, np_udens_bias_control("categorical-extrapolation")) ||
-                                                identical(bias, np_udens_bias_control("bounded-polynomial")))) ||
+                                                identical(bias, np_udens_bias_control("bounded-polynomial")) ||
+                                                identical(bias, np_udens_bias_control("pilot-range")))) ||
                       (family == "npudist" && (identical(bias, np_udist_bias_control("categorical-extrapolation")) ||
                                                 identical(bias, np_udist_bias_control("bounded-polynomial")) ||
                                                 identical(bias, np_udist_bias_control("block-reference")) ||
