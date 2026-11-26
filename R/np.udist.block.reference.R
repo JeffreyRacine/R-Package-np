@@ -8,11 +8,14 @@
   use.spacing <- density && (sd.band || bounded.reference)
   bounded.cdf <- isTRUE(state[["block.fixed.cdf",exact=TRUE]])
   bounded.nn.cdf <- isTRUE(state[["block.nn.cdf",exact=TRUE]])
+  joint.cdf <- isTRUE(state[["block.joint.cdf",exact=TRUE]])
   bounded.time <- bounded.cdf || bounded.nn.cdf
   asymmetric <- identical(calibration,"asymmetric-sd")
   nearest.density <- isTRUE(state[["time.group.nn", exact=TRUE]])
   nearest <- nearest.density || isTRUE(state[["nn.percentile", exact = TRUE]])
-  if (nearest || density || bounded.cdf) {
+  if (joint.cdf) {
+    faces <- .np_udist_orthant_faces(state,grid,alpha)
+  } else if (nearest || density || bounded.cdf) {
     if (!is.data.frame(grid) || !identical(names(grid), names(state$x)) || !nrow(grid) ||
         !is.numeric(grid[[1L]]) || any(!is.finite(grid[[1L]])) ||
         (!is.null(state$bounds) && any(grid[[1L]] < state$bounds[1L] | grid[[1L]] > state$bounds[2L])))
@@ -26,8 +29,8 @@
     if (state$known) state$bounds
   } else if (nearest) state$bounds else if (identical(state$metadata$kernel,"beta2"))
     c(state$beta$lower,state$beta$upper)
-  edge <- if (!density && length(bounds)) grid.x %in% bounds else rep(FALSE,m)
-  size <- length(unique(grid.x[!edge]))
+  edge <- if (joint.cdf) faces$edge else if (!density && length(bounds)) grid.x %in% bounds else rep(FALSE,m)
+  size <- if (joint.cdf) nrow(unique(grid[!edge,,drop=FALSE])) else length(unique(grid.x[!edge]))
   if (nearest) {
     work <- .np_marginal_nn_workspace(n,min(25L,m),B)
     required <- work$budget
@@ -44,7 +47,7 @@
       plan$two.scale <- TRUE
     }
     ones <- rep.int(1L,n)
-  } else if (density || bounded.cdf) {
+  } else if (density || bounded.cdf || joint.cdf) {
     # Includes three donor matrices, block counts, tiled draws and group references.
     required <- 8*(20*as.double(m)+20*as.double(B)+18*as.double(n)*min(25L,m)+
                      12*as.double(B)*min(25L,m)+8*as.double(n)*min(B,128L))
@@ -98,6 +101,13 @@
     } else if (density) {
       rows <- .np_udens_time_group_rows(state,g)
       center[ii] <- rows$center; original[ii] <- rows$original.center
+    } else if (joint.cdf) {
+      first <- .np_udist_orthant_donors(state,g,1L)
+      mid <- .np_udist_orthant_donors(state,g,2L)
+      A <- 2*mid-first
+      center[ii] <- rowMeans(A)
+      original[ii] <- rowMeans(first)
+      rows <- list(factor=(A-center[ii])/n)
     } else if (bounded.cdf) {
       upper <- g[[1L]] > state$pivot
       first <- .np_udist_block_cdf_layer(x,g[[1L]],state$bandwidth,state$kernel,state$bounds,upper)
@@ -138,7 +148,11 @@
     for (j in seq_along(at)) {
       z <- at[j]
       if (!sd.band) tails[z,] <- q(root[j,],c(adjusted,alpha/2,1-alpha/2,1-adjusted))
-      H <- if (density) rows$pilot[live[j],] else as.integer(x<=grid.x[z])
+      H <- if (joint.cdf) {
+        inside <- rep(TRUE,n)
+        for (coord in seq_along(grid)) inside <- inside & state$x[[coord]]<=grid[[coord]][z]
+        as.integer(inside)
+      } else if (density) rows$pilot[live[j],] else as.integer(x<=grid.x[z])
       fn[z] <- mean(H)
       means <- vapply(groups,function(k) mean(H[k]),0.)
       group.mean[z] <- mean(means)
@@ -163,6 +177,8 @@
       }
     }
   }
+  if (joint.cdf && any(edge))
+    center[edge] <- original[edge] <- as.numeric(faces$one[edge])
   if (bounded.nn.cdf) {
     upper <- grid.x>plan$tail.pivot
     center[upper] <- 1+center[upper]
@@ -175,7 +191,7 @@
   qt.point <- qt(1-alpha/2,7)
   qt.bonf <- qt(1-adjusted,7)
   qt.joint <- min(qt.bonf,max(qt.point,q(sign.max,1-alpha)))
-  if (!density && (sd.band || bounded.time)) {
+  if (!density && (sd.band || bounded.time || joint.cdf)) {
     # This Wilson reference approximates independent blocks under weak dependence.
     neff <- n/len
     normal <- qnorm(1-alpha/2)
@@ -217,7 +233,7 @@
   } else {
     point <- cbind(pmin(center,center+tails[,2],pmax(0,group.mean-qt.point*group.se)),
                    pmax(center,center+tails[,3],pmin(1,group.mean+qt.point*group.se)))
-    if (bounded.time) {
+    if (bounded.time || joint.cdf) {
       point[,1L] <- pmin(point[,1L],mid-rad)
       point[,2L] <- pmax(point[,2L],mid+rad)
     }
@@ -264,6 +280,11 @@
   if (bounded.time) {
     result$settings$center.construction <- "twice the fitted CDF minus the wider-bandwidth CDF"
     result$settings$endpoint.construction <- "ordered pairs, consecutive time groups, overlapping windows and a block-length Wilson reference"
+  }
+  if (joint.cdf) {
+    result$settings$construction <- "time-group lower-orthant CDF and block pairs"
+    result$settings$endpoint.construction <- "whole-row block pairs, lower-orthant time groups, block-length Wilson and overlapping windows"
+    result$settings$center.construction <- "twice the finer product CDF minus the fitted CDF"
   }
   if (nearest) result$settings$bandwidth.procedure <- list(
     rule="fitted neighbour count, physical radii recomputed on each block pairs sample")

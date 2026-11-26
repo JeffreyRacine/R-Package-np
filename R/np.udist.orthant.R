@@ -99,15 +99,13 @@
   cbind(l,u)
 }
 
-.np_udist_orthant_inference <- function(state, grid, alpha, B, bands) {
-  x <- state$x; n <- state$n; m <- nrow(grid)
+.np_udist_orthant_faces <- function(state,grid,alpha) {
+  x <- state$x; m <- nrow(grid)
   if (!is.data.frame(grid) || !m || !identical(names(grid),names(x)) || anyNA(grid) ||
       any(!vapply(seq_along(x),function(j) if (is.numeric(x[[j]])) is.numeric(grid[[j]]) &&
         all(is.finite(grid[[j]])) else is.ordered(grid[[j]]) && identical(levels(grid[[j]]),levels(x[[j]])),logical(1))) ||
       length(alpha)!=1L || !is.finite(alpha) || alpha<=0 || alpha>=.5)
     stop("invalid orthant-envelope target, level or confidence probability",call.=FALSE)
-  B <- .np_plot_gaussian_integer(B,"orthant-envelope draws")
-  if (B<2) stop("orthant-envelope requires at least two draws",call.=FALSE)
   fixed.zero <- rep(FALSE,m); fixed.one <- rep(TRUE,m); k <- 0L
   for (j in seq_along(x)) {
     if (state$numeric.coordinate[j]) {
@@ -120,7 +118,23 @@
       } else fixed.one[] <- FALSE
     } else fixed.one <- fixed.one & as.integer(grid[[j]])==nlevels(x[[j]])
   }
-  edges <- fixed.zero | fixed.one
+  list(edge=fixed.zero | fixed.one,one=fixed.one)
+}
+
+# Return per-observation contributions with the original training order.
+.np_udist_orthant_donors <- function(state,grid,k) {
+  b <- state$kernels[[k]]
+  x <- state$x
+  op <- rep.int("integral",ncol(x))
+  .np_plot_density_factor_weights(.np_plot_density_matrix(b,x,grid,op),b,x,grid,op)
+}
+
+.np_udist_orthant_inference <- function(state, grid, alpha, B, bands) {
+  x <- state$x; n <- state$n; m <- nrow(grid)
+  faces <- .np_udist_orthant_faces(state,grid,alpha)
+  B <- .np_plot_gaussian_integer(B,"orthant-envelope draws")
+  if (B<2) stop("orthant-envelope requires at least two draws",call.=FALSE)
+  edges <- faces$edge; fixed.one <- faces$one
   size <- nrow(unique(grid[!edges,,drop=FALSE]))
   # Tile targets and replay the identical count stream so no grid-by-B
   # or full grid-by-sample arrays are needed. Keep one raw maximum per draw.
@@ -144,12 +158,11 @@
   marginal <- adjusted <- numeric(m)
   if (asymmetric) directions <- matrix(0,m,2L)
   sorted <- if (state$scalar) sort(x[[1L]])
-  op <- rep.int("integral",ncol(x))
   for (i in seq.int(1L,m,by=tile)) {
     ii <- seq.int(i,min(m,i+tile-1L)); g <- grid[ii,,drop=FALSE]
-    donor <- function(b) .np_plot_density_factor_weights(.np_plot_density_matrix(b,x,g,op),b,x,g,op)
-    first <- donor(state$kernels[[1L]]); mid <- donor(state$kernels[[2L]])
-    fine <- donor(state$kernels[[3L]])
+    first <- .np_udist_orthant_donors(state,g,1L)
+    mid <- .np_udist_orthant_donors(state,g,2L)
+    fine <- .np_udist_orthant_donors(state,g,3L)
     if (state$scalar) {
       w <- state$multiplier
       A <- (w*first-mid)/(w-1)

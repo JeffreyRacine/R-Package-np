@@ -44,6 +44,7 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
   }
   if (identical(control,np_udist_bias_control("block-reference"))) {
     sd.band <- isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
+    joint <- identical(bws$type,"fixed") && is.data.frame(x) && ncol(x) %in% 2:5
     bounded.fixed <- identical(bws$type,"fixed") && isTRUE(bws$ckerorder==2L) &&
       bws$ckerbound %in% c("fixed","range") && any(is.finite(c(bws$ckerlb,bws$ckerub))) &&
       !(identical(bws$ckertype,"beta") && identical(bws$ckerbound,"fixed"))
@@ -52,13 +53,22 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
         (identical(bws$ckertype,"beta") && identical(bws$ckerbound,"range")))
     if (!identical(center,"bias-corrected") || !identical(method,"bootstrap") ||
         !bootstrap %in% c("fixed","geom") || (!sd.band && !identical(calibration,"pairs-percentile")) ||
-        !bws$type %in% c("fixed","generalized_nn","adaptive_nn") || !is.data.frame(x) || ncol(x)!=1L || !is.numeric(x[[1L]]))
+        !bws$type %in% c("fixed","generalized_nn","adaptive_nn") || !is.data.frame(x) ||
+        (!joint && (ncol(x)!=1L || !is.numeric(x[[1L]]))))
       stop("block-reference requires corrected scalar CDF paired intervals with fixed or geometric blocks",call.=FALSE)
-    if (sd.band && (identical(band,"pmzsd") || bws$ckerorder!=2L ||
+    if (!joint && sd.band && (identical(band,"pmzsd") || bws$ckerorder!=2L ||
         !bws$ckertype %in% c("gaussian","epanechnikov","uniform","beta") ||
         (!bounded.fixed && !bounded.nn && !identical(bws$ckerbound,if (bws$ckertype=="beta") "fixed" else "none"))))
       stop("ordered CDF SD bands require a second-order unbounded kernel or known-support beta",call.=FALSE)
-    state <- if (bounded.fixed) {
+    state <- if (joint) {
+      if (identical(band,"pmzsd") || !isTRUE(bws$ckerorder==2L))
+        stop("joint CDF block envelopes require second-order kernels and a coverage scope",call.=FALSE)
+      if (!all(vapply(x,is.numeric,logical(1))) && (is.null(blocklen) || isTRUE(block.automatic)))
+        stop("mixed joint CDF block envelopes require an explicit block length",call.=FALSE)
+      z <- .np_udist_orthant_fixed_geometry(bws,x)
+      z$block.joint.cdf <- TRUE
+      z
+    } else if (bounded.fixed) {
       z <- .np_udist_orthant_fixed_geometry(bws,x,block.cdf=TRUE)
       z$block.fixed.cdf <- TRUE
       z
