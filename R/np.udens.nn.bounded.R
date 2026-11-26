@@ -15,6 +15,28 @@
   sweep(kernel,dimension,h*mass,"/")
 }
 
+# At a fixed target the enclosed mass has a beta order-statistic law. Given
+# its radius, the k-1 interior donors split between the halves binomially.
+.np_udens_directional_spacing <- function(x, grid, radius, k, support, alpha, pooled) {
+  mass <- qbeta(c(alpha/4, 1-alpha/4), k, length(x)-k+1L)
+  inside <- which(grid-radius >= support[1L] & grid+radius <= support[2L])
+  trials <- k-1L
+  for (i in inside) {
+    offset <- x-grid[i]
+    inner <- abs(offset) < radius[i]
+    # Retain every possible side assignment for a target or distance tie.
+    left <- min(trials, sum(inner & offset < 0))
+    right <- min(trials, sum(inner & offset > 0))
+    low <- min(left, trials-right)
+    high <- max(left, trials-right)
+    lo <- if (low == 0L) 0 else qbeta(alpha/4, low, trials-low+1L)
+    hi <- if (high == trials) 1 else qbeta(1-alpha/4, high+1L, trials-high)
+    pooled[i,1L] <- min(pooled[i,1L], mass[1L]*min(lo,1-hi)/radius[i])
+    pooled[i,2L] <- max(pooled[i,2L], mass[2L]*max(hi,1-lo)/radius[i])
+  }
+  pooled
+}
+
 .np_udens_bounded_nn_inference <- function(plan, empirical, alpha, B, bands, workspace) {
   n <- length(plan$sorted)
   size <- length(unique(plan$grid))
@@ -46,7 +68,12 @@
   half <- if (plan$ann) critical*sqrt(sample$se) else critical
   # Basic pairs intervals invert the two tails around their corrected center.
   cuts <- sweep(-sample$cuts[4:1,,drop=FALSE],2L,2*mu,"+")
-  limits <- .np_marginal_nn_pairs_limits(mu,pilot,cuts,half,bands,alpha,score=spacing(alpha))
+  point.spacing <- spacing(alpha)
+  directional <- !plan$ann && sum(is.finite(plan$bounds)) == 1L &&
+    plan$kernel %in% c("gaussian", "epanechnikov")
+  if (directional)
+    point.spacing <- .np_udens_directional_spacing(plan$sorted, g, r, k, support, alpha, point.spacing)
+  limits <- .np_marginal_nn_pairs_limits(mu,pilot,cuts,half,bands,alpha,score=point.spacing)
   family.spacing <- spacing(alpha/size)
   for (scope in intersect(c("simultaneous","bonferroni"),bands)) {
     limits[[scope]][,1L,1L] <- pmin(limits[[scope]][,1L,1L],family.spacing[,1L])
@@ -59,7 +86,8 @@
       correction="two-scale support-normalized density",calibration="pairs-percentile",law="inid",
       alpha=alpha,B=B,draws=B,critical=critical,
       critical.units=if(plan$ann)"square root of density units" else "density",
-      endpoint.construction="inverted pairs tails, pilot sensitivity, panel maximum and local spacing",
+      endpoint.construction=if (directional) "inverted pairs tails, pilot sensitivity, panel maximum and directional local spacing"
+                            else "inverted pairs tails, pilot sensitivity, panel maximum and local spacing",
       family="requested finite univariate density grid",support=plan$bounds,
       support.source=if(empirical)"fitted sample range" else "declared support",
       bandwidth.procedure=list(rule=if(plan$ann)"fitted count, donor radii and donor normalization recomputed on each sample"
