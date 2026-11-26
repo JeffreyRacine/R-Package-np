@@ -15,6 +15,15 @@
       !is.numeric(x[[1L]]) || nrow(x) < 4L || any(!is.finite(x[[1L]])) ||
       anyDuplicated(x[[1L]]))
     stop("nearest-pairs density requires corrected iid percentiles or a qualified paired SD envelope, one untied continuous coordinate, and a qualified kernel order, neighbour mode and support", call. = FALSE)
+  geometry <- .np_udens_nn_density_geometry(bws,x,ann,beta)
+  result <- list(x = x, order = geometry$order, rank = geometry$rank, n = nrow(x), kernel = bws$ckertype, nn.density = TRUE,
+       ann=ann, bounds=geometry$bounds, two.scale=ann || beta, kernel.order=if(higher) degree,
+       plot.calibration = calibration, plot.law = "inid")
+  if (estimated.range) result$estimated.range <- TRUE
+  result
+}
+
+.np_udens_nn_density_geometry <- function(bws,x,ann,beta) {
   bounds <- if (beta) {
     v <- c(bws[["ckerlb",exact=TRUE]],bws[["ckerub",exact=TRUE]])
     if (length(v)!=2L || !is.finite(diff(v)) || diff(v)<=0 ||
@@ -27,11 +36,7 @@
   if (length(rank$lookup) != 1L || rank$extended || rank$distance.scale != 1 ||
       rank$lookup <= 2L || rank$lookup + as.integer(ann) > nrow(x))
     stop("nearest-pairs density requires an unscaled count above two for finite inverse-radius variance", call. = FALSE)
-  result <- list(x = x, order = order(x[[1L]]), rank = rank$lookup, n = nrow(x), kernel = bws$ckertype, nn.density = TRUE,
-       ann=ann, bounds=bounds, two.scale=ann || beta, kernel.order=if(higher) degree,
-       plot.calibration = calibration, plot.law = "inid")
-  if (estimated.range) result$estimated.range <- TRUE
-  result
+  list(order=order(x[[1L]]),rank=rank$lookup,bounds=bounds)
 }
 
 .np_udens_uniform_nn_value <- function(plan, counts, scale = 1, corrected = TRUE) {
@@ -218,7 +223,7 @@
 
 # Signed two-scale evaluation uses the same physical neighbour and sample as
 # the native second-order fit. Adaptive radii belong to individual donors.
-.np_udens_nn_two_scale <- function(plan, counts, scale = 1, corrected = TRUE) {
+.np_udens_nn_two_scale <- function(plan, counts, scale = 1, corrected = TRUE, donor.rows = FALSE) {
   counts <- counts[plan$order]
   keep <- counts > 0L
   x <- plan$sorted[keep]
@@ -255,6 +260,12 @@
   }
   donor <- layer(radius)
   if (corrected) donor <- 2*donor-layer(sqrt(2)*radius)
+  if (donor.rows) {
+    # The ordered time-group pilot uses each original observation exactly once.
+    if (any(counts != 1L))
+      stop("ordered density pilot requires the original sample",call.=FALSE)
+    return(donor[,order(plan$order),drop=FALSE])
+  }
   val <- drop(donor %*% weights)/length(sample)
   if (any(!is.finite(val))) stop("two-scale neighbour density is not representable",call.=FALSE)
   val

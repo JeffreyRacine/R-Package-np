@@ -19,6 +19,17 @@ are the original sample deciles. Marginal spacing references can widen
 intervals in sparse regions. The metadata record the regional critical values
 and whether the draw count can resolve their upper tail.
 
+On a scalar continuous series, \code{construction="pilot-range"} also
+accepts fixed-length or geometric block pairs with adaptive nearest-neighbour
+order-two Gaussian, Epanechnikov, uniform or known-support beta kernels, or
+generalized nearest-neighbour known-support beta. Choose percentile,
+symmetric SD or asymmetric SD intervals. The original time order and fitted
+neighbour count are retained; every sampled block sequence determines its own
+physical radii. A zero radius makes the requested resampling calculation
+undefined. The group and overlapping-window references use the original
+observations' two-scale pilot density contributions. These experimental bands
+assume weak temporal dependence.\cr
+
 For one continuous fixed-bandwidth density, \code{construction="pilot-range"}
 also accepts \code{interval="symmetric-sd"} or \code{interval="asymmetric-sd"}
 with fixed and geometric block resampling. It supports unbounded second-order

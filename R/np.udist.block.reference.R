@@ -5,7 +5,8 @@
   calibration <- state[["plot.calibration", exact=TRUE]]
   sd.band <- isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
   asymmetric <- identical(calibration,"asymmetric-sd")
-  nearest <- isTRUE(state[["nn.percentile", exact = TRUE]])
+  nearest.density <- isTRUE(state[["time.group.nn", exact=TRUE]])
+  nearest <- nearest.density || isTRUE(state[["nn.percentile", exact = TRUE]])
   if (nearest || density) {
     if (!is.data.frame(grid) || !identical(names(grid), names(state$x)) || !nrow(grid) ||
         !is.numeric(grid[[1L]]) || any(!is.finite(grid[[1L]])) ||
@@ -26,6 +27,10 @@
     limit <- 256*1024^2
     plan <- list(sorted=x[state$order], order=state$order, kernel=state$kernel, rank=state$rank,
                  ann=state$ann, bounds=bounds)
+    if(nearest.density) {
+      plan$density <- TRUE
+      plan$two.scale <- TRUE
+    }
     ones <- rep.int(1L,n)
   } else if (density) {
     # Includes three donor matrices, block counts, tiled draws and group references.
@@ -64,8 +69,14 @@
     ii <- seq.int(i,min(m,i+24L)); g <- grid[ii,,drop=FALSE]
     if (nearest) {
       plan$grid <- grid.x[ii]
-      center[ii] <- .np_udist_nn_pairs_value(plan,ones,observed=TRUE)
-      original[ii] <- .np_udist_nn_pairs_value(plan,ones,corrected=FALSE,observed=TRUE)
+      if(nearest.density) {
+        center[ii] <- .np_udens_nn_two_scale(plan,ones)
+        original[ii] <- .np_udens_nn_two_scale(plan,ones,corrected=FALSE)
+        rows <- list(pilot=.np_udens_nn_two_scale(plan,ones,scale=1/sqrt(2),donor.rows=TRUE))
+      } else {
+        center[ii] <- .np_udist_nn_pairs_value(plan,ones,observed=TRUE)
+        original[ii] <- .np_udist_nn_pairs_value(plan,ones,corrected=FALSE,observed=TRUE)
+      }
     } else if (density) {
       rows <- .np_udens_time_group_rows(state,g)
       center[ii] <- rows$center; original[ii] <- rows$original.center
