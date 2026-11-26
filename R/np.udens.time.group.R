@@ -2,6 +2,24 @@
 # as the CDF. The auxiliary here is a pilot density in physical units.
 .np_udens_time_group_prepare <- function(bws,x,center,law,calibration,band,blocklen,automatic) {
   beta <- identical(bws$ckertype,"beta")
+  if (isTRUE(bws$type %in% c("adaptive_nn","generalized_nn"))) {
+    ann <- identical(bws$type,"adaptive_nn")
+    if (!identical(center,"bias-corrected") || !(ann || beta) || !inherits(bws,"bandwidth") ||
+        !isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd")) ||
+        identical(band,"pmzsd") || !isTRUE(bws$ckerorder==2L) ||
+        !isTRUE(bws$ckertype %in% c("gaussian","epanechnikov","uniform","beta")) ||
+        !identical(bws$ckerbound,if(beta)"fixed" else "none") ||
+        !is.data.frame(x) || ncol(x)!=1L || nrow(x)<16L ||
+        !is.numeric(x[[1L]]) || any(!is.finite(x[[1L]])) || anyDuplicated(x[[1L]]))
+      stop("ordered nearest-neighbour density requires untied scalar data, qualified second-order adaptive or beta generalized smoothing, and ordered pairs percentile or SD intervals",call.=FALSE)
+    geometry <- .np_udens_nn_density_geometry(bws,x,ann,beta)
+    request <- .np_udens_block_request(x,law,blocklen)
+    request$length <- request$blocklen
+    return(c(geometry,list(x=x,n=nrow(x),kernel=bws$ckertype,ann=ann,
+      time.group.density=TRUE,time.group.nn=TRUE,plot.control.version=3L,
+      plot.calibration=calibration,plot.law=law,plot.block.selection=request,
+      plot.block.automatic=isTRUE(automatic) || isTRUE(request$automatic))))
+  }
   if (!identical(center,"bias-corrected") || !isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd")) ||
       identical(band,"pmzsd") || !inherits(bws,"bandwidth") || !identical(bws$type,"fixed") ||
       !isTRUE(bws$ckerorder==2L) || !bws$ckertype %in% c("gaussian","epanechnikov","uniform","beta") ||
