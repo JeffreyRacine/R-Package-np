@@ -1,0 +1,110 @@
+# The balloon radii belong to evaluation coordinates and are reselected in
+# each literal paired resample. This branch is for scalar conditional CDFs.
+.np_conditional_gnn_donors <- function(plan, counts) {
+  keep <- counts > 0L
+  radius <- function(v, sorted, g, k) {
+    .np_marginal_nn_radius(rep.int(v[sorted], counts[sorted]), g, k)
+  }
+  rx <- radius(plan$x, plan$ox, plan$gx, plan$rank[1L])
+  ry <- radius(plan$y, plan$oy, plan$gy, plan$rank[2L])
+  if (any(!is.finite(c(rx, ry))) || any(rx <= 0) || any(ry < 0))
+    stop("conditional generalized-neighbour pairs has an undefined radius", call. = FALSE)
+  list(rx = rx, ry = ry, x = plan$x[keep], y = plan$y[keep], counts = counts[keep])
+}
+
+.np_conditional_gnn_layer <- function(plan, donors, scale, weights = FALSE) {
+  u <- sweep(outer(donors$x, plan$gx, "-"), 2L, scale * donors$rx, "/")
+  w <- donors$counts * dnorm(u)
+  mass <- colSums(w)
+  if (any(!is.finite(mass)) || any(mass <= 0))
+    stop("conditional generalized-neighbour pairs has unresolved conditioning mass", call. = FALSE)
+  w <- sweep(w, 2L, mass, "/")
+  h <- scale * donors$ry
+  zero <- h == 0
+  h[zero] <- 1
+  delta <- outer(plan$gy, donors$y, "-")
+  y <- .np_udist_nn_kernel_rows(plan$response, donors$y, delta, h, FALSE)
+  if (any(zero)) {
+    tied <- delta[zero, , drop = FALSE]
+    y[zero, ] <- (tied > 0) + .5 * (tied == 0)
+  }
+  value <- unname(crossprod(w, t(y))[plan$index])
+  if (any(!is.finite(value)))
+    stop("nonfinite conditional generalized-neighbour pairs target", call. = FALSE)
+  if (weights) list(w = w, val = value) else value
+}
+
+.np_conditional_indicator_prepare <- function(plan) {
+  k <- min(length(plan$x), max(4L, ceiling(plan$rank[1L]^0.8)))
+  lapply(seq_along(plan$gx), function(j) {
+    # Include both sides of an exact cutoff-distance tie. Input row order
+    # cannot decide which outcome contributes.
+    offset <- plan$x - plan$gx[j]
+    radius <- sort.int(abs(offset), partial = k)[k]
+    ids <- which(abs(offset) <= radius)
+    if (!is.finite(radius) || radius <= 0)
+      stop("unresolved local indicator neighbourhood", call. = FALSE)
+    design <- cbind(1, offset[ids] / radius)
+    fit <- qr(design)
+    if (fit$rank != 2L)
+      stop("singular local conditional-indicator design", call. = FALSE)
+    ortho <- qr.Q(fit)
+    leverage <- rowSums(ortho^2)
+    if (any(leverage >= 1))
+      stop("unresolved local conditional-indicator leverage", call. = FALSE)
+    weight <- drop(ortho %*% forwardsolve(t(qr.R(fit)), c(1, 0)[fit$pivot]))
+    rows <- which(plan$index[, 1L] == j)
+    y <- outer(plan$y[ids], plan$gy[plan$index[rows, 2L]], "<=") * 1
+    constant <- colSums(y) %in% c(0L, length(ids))
+    level <- drop(crossprod(weight, y))
+    residual <- y - ortho %*% crossprod(ortho, y)
+    if (any(constant)) {
+      residual[, constant] <- 0
+      level[constant] <- y[1L, constant]
+    }
+    factor <- t(residual * (weight / (1 - leverage)))
+    sd <- sqrt(rowSums(factor^2))
+    if (any(!is.finite(c(level, sd, weight))))
+      stop("nonfinite local conditional-indicator fit", call. = FALSE)
+    active <- sd > 0 & !(rows %in% plan$edge.index)
+    standar <- sweep(factor[active, , drop = FALSE], 1L, sd[active], "/")
+    list(rows = rows, ids = ids, level = level, gap = abs(level - colMeans(y)),
+         se = sd, weight.squares = sum(weight^2), standardized = standar)
+  })
+}
+
+.np_conditional_gnn_block <- function(task, plan) {
+  values <- matrix(0, task$bsz, nrow(plan$index))
+  for (j in seq_len(task$bsz)) {
+    d <- .np_conditional_gnn_donors(plan, task$value[, j])
+    values[j, ] <- 2 * .np_conditional_gnn_layer(plan, d, 1) -
+      .np_conditional_gnn_layer(plan, d, sqrt(2))
+    if (length(plan$edge.index)) values[j, plan$edge.index] <- plan$edge.value
+  }
+  peak <- numeric(task$bsz)
+  for (part in plan$indicator) {
+    if (!nrow(part$standardized)) next
+    roots <- part$standardized %*% (task$value[part$ids, , drop = FALSE] - 1L)
+    peak <- pmax(peak, apply(abs(roots), 2L, max))
+  }
+  cbind(values, peak)
+}
+
+.np_conditional_indicator_hull <- function(ends, plan, critical, alpha) {
+  for (part in plan$indicator) {
+    rows <- part$rows
+    use <- !(rows %in% plan$edge.index)
+    if (!any(use)) next
+    i <- rows[use]
+    margin <- pmax(qnorm(1 - alpha/2) * part$se[use],
+                   sqrt(log(2/alpha) * part$weight.squares/2))
+    for (scope in names(ends)) {
+      half <- if (scope == "pointwise") margin else pmax(margin, critical * part$se[use])
+      low <- pmax(0, part$level[use] - part$gap[use] - half)
+      high <- pmin(1, part$level[use] + part$gap[use] + half)
+      ends[[scope]][i, 1L, 1L] <- pmin(ends[[scope]][i, 1L, 1L], low)
+      ends[[scope]][i, 2L, 1L] <- pmax(ends[[scope]][i, 2L, 1L], high)
+    }
+  }
+  ends
+}
