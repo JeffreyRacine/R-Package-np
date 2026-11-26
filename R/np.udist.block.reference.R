@@ -58,6 +58,7 @@
   if (sd.band) {
     scales <- cuts <- matrix(0,m,2L)
     window.radius <- numeric(m)
+    if(density) spacing <- matrix(0,m,2L)
   } else tails <- matrix(0,m,4L)
   for (i in seq.int(1L,m,by=25L)) {
     ii <- seq.int(i,min(m,i+24L)); g <- grid[ii,,drop=FALSE]
@@ -101,6 +102,8 @@
       deviations <- abs(windows-fn[z])
       subset.max <- pmax(subset.max,deviations)
       if (sd.band) window.radius[z] <- q(deviations,1-alpha)*sqrt(span/(n-span))
+      if (sd.band && density)
+        spacing[z,] <- .np_udens_ordered_spacing(x,grid.x[z],state$bounds,groups,index,span,alpha)
       if (group.se[z]>0) {
         dev <- means-group.mean[z]; sq <- sum(dev^2)
         total <- drop(sign%*%dev)
@@ -120,7 +123,17 @@
   qt.point <- qt(1-alpha/2,7)
   qt.bonf <- qt(1-adjusted,7)
   qt.joint <- min(qt.bonf,max(qt.point,q(sign.max,1-alpha)))
-  if (sd.band) {
+  if (sd.band && density) {
+    dl <- pmin(0,fn-center); du <- pmax(0,fn-center)
+    point <- cbind(pmin(center-scales[,1L]*cuts[,1L]+dl,group.mean-qt.point*group.se,
+                        fn-window.radius,spacing[,1L]),
+                   pmax(center+scales[,2L]*cuts[,1L]+du,group.mean+qt.point*group.se,
+                        fn+window.radius,spacing[,2L]))
+    joint <- cbind(pmin(point[,1L],center-scales[,1L]*crit+dl,fn-subsample,group.mean-qt.joint*group.se),
+                   pmax(point[,2L],center+scales[,2L]*crit+du,fn+subsample,group.mean+qt.joint*group.se))
+    bonf <- cbind(pmin(joint[,1L],center-scales[,1L]*cuts[,2L]+dl,group.mean-qt.bonf*group.se),
+                  pmax(joint[,2L],center+scales[,2L]*cuts[,2L]+du,group.mean+qt.bonf*group.se))
+  } else if (sd.band) {
     # The Wilson reference concerns marginal probability. n/L approximates
     # independent blocks under weak dependence; it is not a fitted sample size.
     neff <- n/len
@@ -178,12 +191,14 @@
   }
   if (sd.band) {
     if (size) {
-      result$resolution <- .np_band_resolution(B,rep("CDF",size),alpha,rep(TRUE,size),bands)
+      result$resolution <- .np_band_resolution(B,rep(if(density)"density" else "CDF",size),alpha,rep(TRUE,size),bands)
       result$resolution$calibration <- calibration
     }
     result$settings$calibration <- calibration
     result$settings$critical.units <- "standardized block resampling error"
-    result$settings$endpoint.construction <- "standardized ordered pairs, local block-length Wilson and overlapping-window reference"
+    result$settings$endpoint.construction <- if(density)
+      "standardized ordered pairs, bandwidth sensitivity, density spacing and overlapping windows"
+      else "standardized ordered pairs, local block-length Wilson and overlapping-window reference"
   }
   if (nearest) result$settings$bandwidth.procedure <- list(
     rule="fitted neighbour count, physical radii recomputed on each block pairs sample")
