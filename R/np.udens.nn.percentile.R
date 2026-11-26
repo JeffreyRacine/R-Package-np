@@ -3,7 +3,7 @@
   ann <- identical(bws[["type", exact=TRUE]], "adaptive_nn")
   beta <- identical(bws[["ckertype",exact=TRUE]], "beta")
   degree <- bws[["ckerorder",exact=TRUE]]
-  higher <- ann && isTRUE(bws[["ckertype",exact=TRUE]] %in% c("gaussian","epanechnikov")) &&
+  higher <- isTRUE(bws[["ckertype",exact=TRUE]] %in% c("gaussian","epanechnikov")) &&
     isTRUE(degree %in% c(4L,6L,8L)) && identical(calibration,"pairs-percentile")
   estimated.range <- beta && identical(bws[["ckerbound",exact=TRUE]], "range")
   paired.sd <- !estimated.range && (ann || beta) && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
@@ -74,7 +74,7 @@
                ann=state$ann, bounds=state$bounds, two.scale=state$two.scale)
   if (!is.null(state[["kernel.order",exact=TRUE]])) {
     plan$kernel.order <- state$kernel.order
-    inference <- .np_udens_signed_ann_inference(plan,workspace,alpha,B,bands)
+    inference <- .np_udens_signed_nn_inference(plan,workspace,alpha,B,bands)
     return(.np_udens_nn_plot_result(inference,band))
   }
   ones <- rep.int(1L, state$n)
