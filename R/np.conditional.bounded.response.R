@@ -99,13 +99,15 @@
   list(point=point,joint=panel)
 }
 
-.np_conditional_bounded_response <- function(bws,x,y,grid,B,alpha,band,method,cdf=TRUE,density.spacing=FALSE) {
+.np_conditional_bounded_response <- function(bws,x,y,grid,B,alpha,band,method,cdf=TRUE,density.spacing=FALSE,calibration="default") {
   bd <- c(bws$cykerlb,bws$cykerub); m <- nrow(grid);n <- length(x)
   if(any(grid$x<bws$cxkerlb | grid$x>bws$cxkerub | grid$y<bd[1L] | grid$y>bd[2L]))
     stop("conditional targets must lie on the fitted predictor and response supports",call.=FALSE)
   h <- c(.npcdhat_physical_bandwidth(bws,"x"),.npcdhat_physical_bandwidth(bws,"y"))
+  pairs.sd <- method=="bootstrap" && !density.spacing && calibration %in% c("symmetric-sd","asymmetric-sd")
+  asymmetric <- identical(calibration,"asymmetric-sd")
   guard.h <- h
-  if (density.spacing && bws$cykerorder==2L && bws$cykertype=="gaussian")
+  if ((density.spacing || pairs.sd) && bws$cykerorder==2L && bws$cykertype=="gaussian")
     guard.h <- sqrt(2)*h
   .np_conditional_pairs_kernel_guard(bws,data.frame(x),data.frame(y),data.frame(x=grid$x),data.frame(y=grid$y),guard.h[1L],guard.h[2L],if (density.spacing) "density spacing" else "bounded response")
   paired <- identical(method,"bootstrap"); joint <- band!="pointwise"; draw <- paired || joint
@@ -113,6 +115,7 @@
   active <- which(!edge); size <- nrow(unique(grid[active,,drop=FALSE]))
   if (B<2L)stop("bounded-response inference requires at least two draws",call.=FALSE)
   fixed <- 8*(as.double(n)*(14+4*min(128L,B))+12*m+3*as.double(B))
+  if (pairs.sd) fixed <- fixed + 8*(4*as.double(m)+9*as.double(B))
   grouped <- density.spacing && paired && joint
   if (grouped) {
     curves <- unique(grid$x)
@@ -128,6 +131,7 @@
   }
   center <- original <- as.numeric(cdf & grid$y==bd[2L]);se <- delta <- numeric(m)
   cuts <- matrix(0,m,4L);point <- local <- matrix(0,m,2L)
+  if (pairs.sd) scales <- matrix(0,m,2L)
   max.raw <- max.std <- numeric(if(draw)B else 1L)
   if(draw && length(active)){
     initial <- get(".Random.seed",.GlobalEnv,inherits=FALSE); ending <- NULL
@@ -159,7 +163,14 @@
       })
       if(!is.null(ending) && !identical(ending,stream$end))stop("bounded-response draw stream diverged across tiles",call.=FALSE)
       ending <- stream$end; Z <- stream$value
-      if(paired){
+      if (pairs.sd) {
+        piv <- .np_plot_ordered_pairs_sd(Z,alpha,size,asymmetric,joint,"bounded conditional pairs")
+        se[ids] <- piv$se
+        scales[ids,] <- piv$scales
+        cuts[ids,] <- cbind(-piv$cuts[,2L]*piv$scales[,1L],-piv$cuts[,1L]*piv$scales[,1L],
+                             piv$cuts[,1L]*piv$scales[,2L], piv$cuts[,2L]*piv$scales[,2L])
+        if (joint) max.std <- pmax(max.std,piv$maximum)
+      } else if(paired){
         se[ids] <- apply(Z,1L,sd)
         cuts[ids,] <- t(vapply(seq_along(ids),function(j)quantile(Z[j,],probs,type=1L,names=FALSE),numeric(4L)))
       }
@@ -179,7 +190,7 @@
           }
         } else {
           max.raw <- pmax(max.raw,apply(abs(Z),2L,max))
-          if (any(ok)) max.std <- pmax(max.std,apply(abs(Z[ok,,drop=FALSE]/se[ids][ok]),2L,max))
+          if (!pairs.sd && any(ok)) max.std <- pmax(max.std,apply(abs(Z[ok,,drop=FALSE]/se[ids][ok]),2L,max))
         }
       }
     }
@@ -203,17 +214,23 @@
     raw <- cut(max.raw); standard <- cut(max.std); width <- pmax(raw,standard*se)
   }
   pp <- cbind(pmin(center+pmin(0,cuts[,2L])-delta,point[,1L]),pmax(center+pmax(0,cuts[,3L])+delta,point[,2L]))
-  jj <- cbind(pmin(pp[,1L],local[,1L],center-width-delta),pmax(pp[,2L],local[,2L],center+width+delta))
+  lower.width <- upper.width <- width
+  if (pairs.sd) {
+    lower.width <- pmax(raw,standard*scales[,1L])
+    upper.width <- pmax(raw,standard*scales[,2L])
+  }
+  jj <- cbind(pmin(pp[,1L],local[,1L],center-lower.width-delta),pmax(pp[,2L],local[,2L],center+upper.width+delta))
   bf <- cbind(pmin(jj[,1L],center+cuts[,1L]),pmax(jj[,2L],center+cuts[,4L]))
   bounds <- function(v){
     out <- cbind(pmax(pmin(center,0),v[,1L]),pmin(pmax(center,1),v[,2L]))
     if(any(edge))out[edge,] <- cbind(center[edge],center[edge])
     out
   }
-  finish <- if (cdf) bounds else if (density.spacing && !paired) function(v) {
+  finish <- if ((pairs.sd && !asymmetric) || (density.spacing && !paired)) function(v) {
     radius <- pmax(center-v[,1L],v[,2L]-center)
+    if (cdf && any(edge)) radius[edge] <- 0
     cbind(center-radius,center+radius)
-  } else identity
+  } else if (cdf) bounds else identity
   bands <- list(pointwise=finish(pp))
   if (joint) {
     bands$simultaneous <- finish(jj)
@@ -222,14 +239,17 @@
   if(any(!is.finite(c(center,se,unlist(bands,use.names=FALSE)))))stop("nonfinite bounded-response inference",call.=FALSE)
   ans <- list(center=center,original=original,se=se,bands=bands,critical=standard,critical.raw=raw,alpha=alpha,
        B=if(draw && size)B else 0L,physical.bandwidth=h,grid=grid,law=if(paired)"inid" else "gaussian",
-       correction=if (density.spacing) "density-spacing" else "bounded-response",calibration=if(paired)"pairs-percentile" else "symmetric-sd",
+       correction=if (density.spacing) "density-spacing" else "bounded-response",calibration=if(pairs.sd) calibration else if(paired)"pairs-percentile" else "symmetric-sd",
        critical.units="standard deviations",structural.endpoints=which(edge),
        endpoint.construction=if(cdf)"signed two-scale CDF on fitted support with a local probability envelope" else
          "query-normalized density with local response-spacing limits and a finite-panel maximum",
        conditioning="physical bandwidths and fitted support held fixed",
        scope=if(cdf)"experimental bounded conditional CDF on the returned finite panel" else
          "experimental bounded conditional density on the returned finite panel",
-       estimated.numerical.bytes=fixed+tile*per,resolution.limited=paired && band %in% c("all","bonferroni") && size>0L && B*alpha/(2*size)<1)
+       estimated.numerical.bytes=fixed+tile*per,resolution.limited=paired && band %in% c("all","bonferroni") && size>0L && B*alpha/(if (pairs.sd) size else 2*size)<1)
+  if (pairs.sd) {
+    ans$endpoint.construction <- paste(calibration,"independent pairs, pilot sensitivity and bounded local reference")
+  }
   if (density.spacing) {
     ans$scope <- "experimental conditional density on the returned finite panel"
     ans$conditioning <- "fitted fixed bandwidths and kernel orders"
