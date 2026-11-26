@@ -16,13 +16,14 @@ score envelope for supported fixed numeric Gaussian asymptotic bands.
 univariate CDF with exactly one known finite support endpoint.}
 }
 \details{
-For a single second-order Gaussian, Epanechnikov, uniform or known-support
+For a single second-order Gaussian, Epanechnikov, uniform or finite-support
 beta coordinate, \code{"orthant-envelope"} also admits nearest-neighbour
 \code{bootstrap="inid"} with \code{interval="asymmetric-sd"}.
 Both neighbour bandwidth types keep the fitted count and recompute radii in
 each pairs draw. Separate positive and negative root scales give the two
 endpoints. The marginal empirical CDF reference and the uniform empirical CDF
-band protect the reported grid. Estimated support faces retain sampling
+band protect the reported grid. Beta support may be declared or fitted from
+the original sample and is held fixed during resampling. Estimated support faces retain sampling
 uncertainty. This construction uses independent observations.
 
 The experimental \code{construction="block-reference"} accepts fixed and

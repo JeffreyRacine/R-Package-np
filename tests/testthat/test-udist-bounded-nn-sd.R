@@ -31,3 +31,20 @@ test_that("bounded nearest-neighbour CDF SD intervals distinguish fitted and kno
                  "orthant-envelope")
   }
 })
+
+test_that("directional beta NN fitted CDF faces retain population uncertainty", {
+  d <- data.frame(y=seq(.05,.91,length.out=101L)^1.2)
+  for (bw in c("adaptive_nn","generalized_nn")) {
+    b <- npudistbw(dat=d,bws=15L,ckertype="beta",ckerbound="range",bwtype=bw,bandwidth.compute=FALSE)
+    state <- .np_udist_orthant_prepare(b,d,"bias-corrected","bootstrap","inid","asymmetric-sd","all")
+    expect_false(state$known)
+    expect_equal(state$bounds,c(b$ckerlb,b$ckerub))
+    grid <- data.frame(y=rev(state$bounds))
+    z <- .np_udist_nn_empirical_envelope(state,grid,.05,99L,c("pointwise","simultaneous","bonferroni"))
+    expect_identical(z$settings$draws,0L)
+    expect_null(z$settings$raw.critical)
+    expect_length(z$settings$structural.endpoints,0L)
+    expect_equal(z$settings$stochastic.family.size,2L)
+    for(v in z$intervals) expect_true(all(v[,2,1]>v[,1,1]))
+  }
+})

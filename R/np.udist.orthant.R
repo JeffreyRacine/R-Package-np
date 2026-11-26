@@ -17,9 +17,6 @@
       inherits(bws,"dbandwidth") && bws$type %in% c("adaptive_nn","generalized_nn") &&
       is.data.frame(x) && ncol(x)==1L && isTRUE(bws$ckerorder==2L)) {
     bounded <- bws$ckerbound %in% c("fixed","range")
-    if ((!bounded && !identical(bws$ckerbound,"none")) ||
-        (identical(bws$ckertype,"beta") && !identical(bws$ckerbound,"fixed")))
-      stop("directional nearest-neighbour beta CDF bands require declared finite support",call.=FALSE)
     state <- .np_udist_nn_percentile_prepare(bws,x,bounded=bounded)
     state$bounded.nn <- bounded
     state$plot.calibration <- "asymmetric-sd"
