@@ -134,6 +134,8 @@
 
 .np_udist_nn_pairs_block <- function(task, plan) {
   # Columns of the count matrix are in original training order.
+  if (isTRUE(plan$density) && !isTRUE(plan$two.scale) && identical(plan$kernel,"epanechnikov"))
+    return(.np_udens_epa_gnn_block(task,plan))
   evaluate <- if (isTRUE(plan$two.scale)) .np_udens_nn_two_scale else if (isTRUE(plan$density)) {
     if (identical(plan$kernel, "gaussian")) .np_udens_gaussian_nn_value else .np_udens_uniform_nn_value
   } else .np_udist_nn_pairs_value

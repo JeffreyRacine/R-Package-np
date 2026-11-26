@@ -9,6 +9,14 @@ Selects joint-scale bias-corrected density intervals, the earlier positive-covar
 \usage{np_udens_bias_control(construction = c("joint-scale", "positive-covariance", "legacy", "nearest-pairs", "categorical-extrapolation", "bounded-polynomial", "pilot-range"))}
 \arguments{\item{construction}{The joint-scale envelope, earlier positive-covariance construction, or existing smooth-bootstrap centering route.}}
 \details{
+On one continuous coordinate, the experimental nearest-pairs percentiles
+for an unbounded generalized-neighbour Epanechnikov density use a local
+log-linear likelihood with an exponential tilt of the fitted second-order
+kernel. The requested rank must exceed two. A fourth-order signed equivalent
+kernel and a local enclosed probability divided by window length supply
+working marginal and tail references. The joint maximum is taken over
+the displayed grid using the same resampled donors throughout.
+
 The experimental \code{construction="pilot-range"} supports an unbounded
 univariate density with a fixed Gaussian or Epanechnikov kernel of order
 four, six or eight. It retains the fitted kernel and bandwidth. Its signed
