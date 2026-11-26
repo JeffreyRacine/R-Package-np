@@ -65,7 +65,9 @@
     stop("conditional neighbour jackknife exceeds the 256 MiB numerical workspace",call.=FALSE)
   se <- numeric(m)
   raw <- student <- auxiliary <- numeric(if(simulate) B else 1L)
-  if (length(active)) cache <- .np_conditional_gnn_delete_layers(plan,d)
+  adaptive <- isTRUE(plan$adaptive.delete)
+  factor <- if (adaptive) .np_conditional_ann_delete_factor else .np_conditional_gnn_delete_factor
+  if (length(active)) cache <- if (adaptive) .np_conditional_ann_delete_layers(plan,d) else .np_conditional_gnn_delete_layers(plan,d)
   if (simulate) {
     seed <- get(".Random.seed", envir=.GlobalEnv, inherits=FALSE)
     .np_bias_replay_check("gaussian",1L,length(active)>tile,retained=FALSE,seed=seed)
@@ -73,7 +75,7 @@
   }
   if (length(active)) for (first in seq.int(1L,length(active),by=tile)) {
     ids <- active[seq.int(first,min(length(active),first+tile-1L))]
-    F <- .np_conditional_gnn_delete_factor(plan,cache,ids)
+    F <- factor(plan,cache,ids)
     se[ids] <- sqrt(rowSums(F^2)); auxiliary.rows <- matrix(0,length(ids),n)
     for (part in plan$indicator) {
       loc <- match(ids,part$rows)
@@ -106,10 +108,11 @@
        B=if (simulate) B else 0L,physical.bandwidth=h,grid=grid,law="gaussian",
        correction="nearest-jackknife",calibration="symmetric-sd",
        conditioning="fitted ranks held fixed, physical radii recomputed for every deletion",
-       endpoint.construction=if (!plan$cdf && plan$kernel %in% c("gaussian","epanechnikov"))
+       endpoint.construction=if (!adaptive && !plan$cdf && plan$kernel %in% c("gaussian","epanechnikov"))
          "complete delete-one Gaussian process, donor score, local HC3 and response-spacing envelopes" else
          "complete delete-one Gaussian process, raw and studentized finite-grid maxima, donor score and local HC3 envelope",
-       scope=if (plan$cdf) "experimental generalized-neighbour conditional CDF on the returned grid" else "experimental generalized-neighbour conditional density on the returned grid",
+       scope=paste("experimental",if(adaptive)"adaptive-neighbour" else "generalized-neighbour",
+                   if(plan$cdf)"conditional CDF" else "conditional density","on the returned grid"),
        structural.endpoints=as.integer(plan$edge.index),resolution.limited=FALSE,
        estimated.numerical.bytes=fixed+tile*per.target)
 }
