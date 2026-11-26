@@ -1,5 +1,24 @@
+# Rows correspond to response targets. Radial scaling and the beta Jacobian
+# are included in each donor contribution before conditioning.
+.np_conditional_gnn_pdf_rows <- function(kernel, y, grid, radius, span) {
+  if (any(!is.finite(radius)) || any(radius <= 0))
+    stop("conditional generalized-neighbour density requires positive physical response radii", call. = FALSE)
+  if (identical(kernel, "beta")) {
+    precision <- (1/radius)^2
+    if (any(!is.finite(precision)) || any(precision <= 0))
+      stop("unrepresentable generalized-neighbour beta density concentration", call. = FALSE)
+    return(matrix(dbeta(rep(y, each=length(grid)), 1+grid*precision,
+                         1+(1-grid)*precision), nrow=length(grid))/span)
+  }
+  dist <- outer(grid, y, "-")
+  if (identical(kernel, "uniform")) return((abs(dist) < radius)*(.5/radius))
+  u <- dist/radius
+  if (identical(kernel, "gaussian")) return(dnorm(u)/radius)
+  pmax(0*u, 1 - u^2/5)*(.75/sqrt(5)/radius)
+}
+
 # The balloon radii belong to evaluation coordinates and are reselected in
-# each literal paired resample. This branch is for scalar conditional CDFs.
+# each literal paired resample. Both response targets use the same conditioning weights.
 .np_conditional_gnn_donors <- function(plan, counts) {
   keep <- counts > 0L
   radius <- function(v, sorted, g, k) {
@@ -7,7 +26,7 @@
   }
   rx <- radius(plan$x, plan$ox, plan$gx, plan$rank[1L])
   ry <- radius(plan$y, plan$oy, plan$gy, plan$rank[2L])
-  if (any(!is.finite(c(rx, ry))) || any(rx <= 0) || any(ry < 0))
+  if (any(!is.finite(c(rx, ry))) || any(rx <= 0) || any(ry < 0) || (!plan$cdf && any(ry == 0)))
     stop("conditional generalized-neighbour pairs has an undefined radius", call. = FALSE)
   list(rx = rx, ry = ry, x = plan$x[keep], y = plan$y[keep], counts = counts[keep])
 }
@@ -22,8 +41,12 @@
   h <- scale * donors$ry
   zero <- h == 0
   h[zero] <- 1
-  delta <- outer(plan$gy, donors$y, "-")
-  y <- .np_udist_nn_kernel_rows(plan$response, donors$y, delta, h, FALSE)
+  if (plan$cdf) {
+    delta <- outer(plan$gy, donors$y, "-")
+    y <- .np_udist_nn_kernel_rows(plan$response, donors$y, delta, h, FALSE)
+  } else {
+    y <- .np_conditional_gnn_pdf_rows(plan$kernel, donors$y, plan$gy, h, plan$physical.span)
+  }
   if (any(zero)) {
     tied <- delta[zero, , drop = FALSE]
     y[zero, ] <- (tied > 0) + .5 * (tied == 0)
@@ -34,7 +57,7 @@
   if (weights) list(w = w, val = value) else value
 }
 
-.np_conditional_indicator_prepare <- function(plan) {
+.np_conditional_indicator_prepare <- function(plan, response.radius = NULL) {
   k <- min(length(plan$x), max(4L, ceiling(plan$rank[1L]^0.8)))
   lapply(seq_along(plan$gx), function(j) {
     # Include both sides of an exact cutoff-distance tie. Input row order
@@ -54,8 +77,19 @@
       stop("unresolved local conditional-indicator leverage", call. = FALSE)
     weight <- drop(ortho %*% forwardsolve(t(qr.R(fit)), c(1, 0)[fit$pivot]))
     rows <- which(plan$index[, 1L] == j)
-    y <- outer(plan$y[ids], plan$gy[plan$index[rows, 2L]], "<=") * 1
-    constant <- colSums(y) %in% c(0L, length(ids))
+    iy <- plan$index[rows, 2L]
+    target <- plan$gy[iy]
+    cdf <- is.null(response.radius)
+    if (cdf) {
+      y <- outer(plan$y[ids], target, "<=") * 1
+      constant <- colSums(y) %in% c(0L, length(ids))
+    } else {
+      response <- function(h) t(.np_conditional_gnn_pdf_rows(plan$kernel, plan$y[ids],
+                                                             target, h, plan$physical.span))
+      uncorrected <- response(response.radius[iy])
+      y <- 2 * uncorrected - response(response.radius[iy] * sqrt(2))
+      constant <- vapply(seq_len(ncol(y)), function(v) all(y[,v] == y[1L,v]), logical(1))
+    }
     level <- drop(crossprod(weight, y))
     residual <- y - ortho %*% crossprod(ortho, y)
     if (any(constant)) {
@@ -68,7 +102,9 @@
       stop("nonfinite local conditional-indicator fit", call. = FALSE)
     active <- sd > 0 & !(rows %in% plan$edge.index)
     standar <- sweep(factor[active, , drop = FALSE], 1L, sd[active], "/")
-    list(rows = rows, ids = ids, level = level, gap = abs(level - colMeans(y)),
+    gap <- abs(level-colMeans(y))
+    if (!cdf) gap <- pmax(gap, abs(level-drop(crossprod(weight, uncorrected))))
+    list(rows = rows, ids = ids, level = level, gap = gap,
          se = sd, weight.squares = sum(weight^2), standardized = standar)
   })
 }
@@ -96,12 +132,13 @@
     use <- !(rows %in% plan$edge.index)
     if (!any(use)) next
     i <- rows[use]
-    margin <- pmax(qnorm(1 - alpha/2) * part$se[use],
-                   sqrt(log(2/alpha) * part$weight.squares/2))
+    margin <- qnorm(1 - alpha/2) * part$se[use]
+    if (plan$cdf) margin <- pmax(margin, sqrt(log(2/alpha) * part$weight.squares/2))
     for (scope in names(ends)) {
       half <- if (scope == "pointwise") margin else pmax(margin, critical * part$se[use])
       low <- pmax(0, part$level[use] - part$gap[use] - half)
-      high <- pmin(1, part$level[use] + part$gap[use] + half)
+      high <- part$level[use] + part$gap[use] + half
+      if (plan$cdf) high <- pmin(1, high)
       ends[[scope]][i, 1L, 1L] <- pmin(ends[[scope]][i, 1L, 1L], low)
       ends[[scope]][i, 2L, 1L] <- pmax(ends[[scope]][i, 2L, 1L], high)
     }

@@ -59,7 +59,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control$construction, "stratified-pairs"))
     return(.np_conditional_strata_admit(bws,method,law,calibration,gradients,quantreg,proper))
   if (identical(control$construction, "nearest-pairs"))
-    return(.np_conditional_ann_admit(bws, method, law, calibration, gradients, quantreg, proper, cdf))
+    return(.np_conditional_ann_admit(bws, method, law, calibration, gradients, quantreg, proper))
   if (identical(cdf, FALSE) && identical(control$construction, "pairs-score"))
     return(.np_conditional_pdf_pairs_admit(bws, method, law, calibration, gradients,
                                            quantreg, proper, pointwise, simultaneous))
@@ -195,7 +195,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 .np_conditional_root_block <- function(task, plan, family) {
   if (family == "jackknife-mp1") return(.np_conditional_mp1_block(task,plan))
   if (family == "stratified-pairs") return(.np_conditional_strata_block(task,plan))
-  if (family == "generalized-cdf") return(.np_conditional_gnn_block(task, plan))
+  if (family == "generalized-pairs") return(.np_conditional_gnn_block(task, plan))
   if (family == "nearest-pairs") return(.np_conditional_ann_block(task, plan))
   if (family == "pairs-score") return(.np_conditional_pairs_block(task, plan))
   if (family == "gaussian") return(t(plan$factor %*% task$value))

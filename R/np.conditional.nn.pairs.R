@@ -1,12 +1,12 @@
 # Adaptive-NN paired observations. Radii belong to donors and exclude one
 # occurrence of that donor in the original or repeated training frame.
-.np_conditional_ann_admit <- function(bws, method, law, calibration, gradients, quantreg, proper, cdf = FALSE) {
+.np_conditional_ann_admit <- function(bws, method, law, calibration, gradients, quantreg, proper) {
   spec <- npConditionalRegEngineSpec(bws, where = "conditional adaptive-NN pairs")
   beta <- identical(bws$cykertype, "beta")
   bounds <- c(bws$cykerlb, bws$cykerub)
   if (!identical(method, "bootstrap") || !identical(law, "inid") ||
       !identical(calibration, "default") || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
-      !(identical(bws$type, "adaptive_nn") || (isTRUE(cdf) && identical(bws$type, "generalized_nn"))) || !identical(spec$reg.engine, "lc") ||
+      !(bws$type %in% c("adaptive_nn", "generalized_nn")) || !identical(spec$reg.engine, "lc") ||
       bws$xndim != 1L || bws$yndim != 1L || bws$xncon != 1L || bws$yncon != 1L ||
       bws$cxkerorder != 2L || bws$cykerorder != 2L || !identical(bws$cxkertype, "gaussian") ||
       !bws$cykertype %in% c("gaussian", "epanechnikov", "uniform", "beta") ||
@@ -14,7 +14,7 @@
       (if (beta) !identical(bws$cykerbound, "fixed") || length(bounds)!=2L ||
         any(!is.finite(bounds)) || !is.finite(diff(bounds)) || diff(bounds)<=0
        else any(is.finite(bounds))))
-    stop("conditional nearest-pairs requires adaptive NN or generalized NN for CDF levels, unbounded Gaussian2 X, Gaussian2, Epanechnikov2, uniform or finite-support beta2 Y, local-constant levels and corrected iid percentiles", call. = FALSE)
+    stop("conditional nearest-pairs requires adaptive NN or generalized NN, unbounded Gaussian2 X, Gaussian2, Epanechnikov2, uniform or finite-support beta2 Y, local-constant levels and corrected iid percentiles", call. = FALSE)
   TRUE
 }
 
@@ -109,6 +109,12 @@
         t <- matrix(plan$gy[plan$index[j,2L]], nrow(main), length(j), byrow=TRUE)
         peak <- function(scale) {
           v <- (1/(scale*d$ry))^2
+          if (isTRUE(plan$gnn)) {
+            z <- plan$gy[plan$index[j,2L]]
+            pp <- v[plan$index[j,2L]]
+            return(matrix(dbeta(z,1+z*pp,1+(1-z)*pp)/plan$physical.span,
+                          nrow(main),length(z),byrow=TRUE))
+          }
           dbeta(t,1+t*v,1+(1-t)*v)/plan$physical.span
         }
         low <- low*peak(sqrt(2)); high <- high*peak(1)
@@ -121,8 +127,11 @@
     } else if (plan$cdf) {
       b <- .np_conditional_pairs_range(list(w = main, jw = wide, ix = ix[j]), plan$kernel)
     } else {
-      a <- 2*main/d$ry
-      v <- wide/(sqrt(2)*d$ry)
+      # A GNN radius is shared by donors at a response target. Apply its
+      # positive scale to the resulting support after finding extrema.
+      radius <- if (isTRUE(plan$gnn)) 1 else d$ry
+      a <- 2*main/radius
+      v <- wide/(sqrt(2)*radius)
       uniform <- identical(plan$kernel, "uniform")
       peak <- switch(plan$kernel, uniform = .5, epanechnikov = .75/sqrt(5), gaussian = dnorm(0))
       middle <- (a-v)*peak
@@ -146,7 +155,9 @@
       if (any(!is.finite(total)) || any(total <= 0))
         stop("conditional nearest-pairs donor range is unresolved", call. = FALSE)
       q <- sweep(span, 2L, total, "/")[, ix[j], drop = FALSE]
-      b <- list(lower = colSums(low)[ix[j]], span = total[ix[j]], q = q, qmax = apply(q, 2L, max))
+      divisor <- if (isTRUE(plan$gnn)) d$ry[plan$index[j,2L]] else 1
+      b <- list(lower = colSums(low)[ix[j]]/divisor, span = total[ix[j]]/divisor,
+                q = q, qmax = apply(q, 2L, max))
     }
     result[j, ] <- .np_conditional_range_interval(mu[j], b, "sharp-score", alpha)
   }
@@ -170,7 +181,7 @@
   n <- length(plan$x); m <- length(mu); keep <- workspace$keep
   low <- matrix(Inf, m, keep); high <- -low
   avg <- ss <- numeric(m)
-  indicator <- identical(family, "generalized-cdf")
+  indicator <- identical(family, "generalized-pairs")
   auxiliary <- if (indicator) numeric(B)
   maxima <- numeric(B); prob <- rep.int(1/n, n)
   for (first in seq.int(1L, B, by = workspace$wave)) {
@@ -216,6 +227,8 @@
   if (any(rank$extended) || any(rank$distance.scale != 1) || any(rank$lookup < 1L) ||
       any(rank$lookup >= length(x)))
     stop("conditional nearest-pairs requires two interior unscaled donor ranks", call. = FALSE)
+  if (!cdf && identical(bws$type, "generalized_nn") && rank$lookup[2L] <= 2L)
+    stop("generalized-neighbour conditional density requires a response rank above two for inverse-radius variance", call. = FALSE)
   gx <- unique(grid$x); gy <- unique(grid$y)
   axes <- cbind(match(grid$x,gx),match(grid$y,gy))
   span <- 1; edges <- rep(FALSE,nrow(grid))
@@ -241,8 +254,7 @@
   family <- "nearest-pairs"
   extra <- 0
   if (gnn) {
-    if (!cdf) stop("generalized nearest-pairs density is unqualified", call. = FALSE)
-    family <- "generalized-cdf"
+    family <- "generalized-pairs"
     donor <- .np_conditional_gnn_donors
     layer <- .np_conditional_gnn_layer
     plan$response <- list(grid = gy, bounds = if (identical(plan$kernel,"beta")) c(0,1),
@@ -254,8 +266,11 @@
   }
   space <- .np_conditional_ann_workspace(length(x), nrow(grid), length(gx), length(gy),
                                          B, alpha, max(1L,count), extra)
-  if (gnn && count) plan$indicator <- .np_conditional_indicator_prepare(plan)
   d <- donor(plan, rep.int(1L, length(x)))
+  if (gnn && count) {
+    plan$gnn <- TRUE
+    plan$indicator <- .np_conditional_indicator_prepare(plan, if (!cdf) d$ry)
+  }
   a <- layer(plan, d, 1, weights = TRUE)
   wide <- layer(plan, d, sqrt(2), weights = TRUE)
   mu <- 2*a$val-wide$val
@@ -287,8 +302,8 @@
        alpha = alpha, B = used, physical.bandwidth = h, grid = grid, law = "inid",
        correction = "nearest-pairs", calibration = "pairs-percentile",
        conditioning = "fitted donor ranks held fixed, physical radii recomputed on paired observations",
-       endpoint.construction = if (gnn) "signed percentile, local-linear indicator design and pairs maxima" else "signed percentiles, conditional donor score, physical-scale sensitivity and raw maximum",
-       scope = if (gnn) "experimental local-constant generalized-NN conditional CDF on the requested finite grid" else "experimental local-constant adaptive-NN levels on the requested finite grid",
+       endpoint.construction = if (gnn && !cdf) "signed percentiles, local-linear response density and HC3 pairs maxima" else if (gnn) "signed percentile, local-linear indicator design and pairs maxima" else "signed percentiles, conditional donor score, physical-scale sensitivity and raw maximum",
+       scope = if (gnn) "experimental local-constant generalized-NN conditional levels on the requested finite grid" else "experimental local-constant adaptive-NN levels on the requested finite grid",
        structural.endpoints = which(edges),
        resolution.limited = count>0 && B*alpha/(2*max(1L,count))<1, estimated.numerical.bytes = space$bytes)
 }

@@ -115,7 +115,12 @@ envelope includes the local HC3 pairs process and a conditional-design
 bound for the weighted indicator average. The extrapolation from that
 average to the conditional probability remains approximate. This
 protection can materially widen bands near sparse conditioning values.
-Exact endpoints of a declared beta support remain deterministic.
+Exact CDF endpoints of a declared beta support remain deterministic.
+For a generalized-neighbour density the auxiliary local-linear fit uses
+the signed kernel density contributions at the selected response radius.
+Its HC3 uncertainty uses the same pairs draws. The envelope includes
+observed differences from the local constant and uncorrected density fits.
+Density units and non-unit beta support scales are retained.
 
 The analytic and jackknife constructions use local-constant fits, one
 continuous explanatory variable and one continuous response, with fixed
