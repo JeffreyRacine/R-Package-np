@@ -8,6 +8,7 @@
   use.spacing <- density && (sd.band || bounded.reference)
   bounded.cdf <- isTRUE(state[["block.fixed.cdf",exact=TRUE]])
   bounded.nn.cdf <- isTRUE(state[["block.nn.cdf",exact=TRUE]])
+  higher.nn.cdf <- !density && !is.null(state[["block.kernel.order",exact=TRUE]])
   joint.density <- density && isTRUE(state[["time.joint.density",exact=TRUE]])
   joint.cdf <- isTRUE(state[["block.joint.cdf",exact=TRUE]])
   bounded.time <- bounded.cdf || bounded.nn.cdf
@@ -52,8 +53,9 @@
     if (bounded.nn.cdf) {
       plan$bounded <- TRUE
       plan$bounds <- state$bounds
-      plan$tail.pivot <- median(x)
     }
+    if (higher.nn.cdf) plan$kernel.order <- state$block.kernel.order
+    if (bounded.nn.cdf || higher.nn.cdf) plan$tail.pivot <- median(x)
     if(nearest.density) {
       plan$density <- TRUE
       plan$two.scale <- TRUE
@@ -214,7 +216,7 @@
   }
   if (joint.cdf && any(edge))
     center[edge] <- original[edge] <- as.numeric(faces$one[edge])
-  if (bounded.nn.cdf) {
+  if (bounded.nn.cdf || higher.nn.cdf) {
     upper <- grid.x>plan$tail.pivot
     center[upper] <- 1+center[upper]
     original[upper] <- 1+original[upper]
@@ -323,6 +325,10 @@
   if (bounded.time) {
     result$settings$center.construction <- "twice the fitted CDF minus the wider-bandwidth CDF"
     result$settings$endpoint.construction <- "ordered pairs, consecutive time groups, overlapping windows and a block-length Wilson reference"
+  }
+  if (higher.nn.cdf) {
+    result$settings$center.construction <- if (state$block.kernel.order==8L)
+      "signed two-scale eighth-order CDF" else "next even-order CDF at fitted radii"
   }
   if (joint.cdf) {
     result$settings$construction <- "time-group lower-orthant CDF and block pairs"

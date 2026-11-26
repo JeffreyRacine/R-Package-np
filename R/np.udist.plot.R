@@ -46,6 +46,9 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
     sd.band <- isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
     joint <- identical(bws$type,"fixed") && is.data.frame(x) && ncol(x) %in% 2:5
     joint.nn <- bws$type %in% c("adaptive_nn","generalized_nn") && is.data.frame(x) && ncol(x)==2L
+    higher.nn <- !joint.nn && bws$type %in% c("adaptive_nn","generalized_nn") &&
+      bws$ckerorder %in% c(4L,6L,8L) && identical(bws$ckerbound,"none") &&
+      bws$ckertype %in% c("gaussian","epanechnikov")
     bounded.fixed <- identical(bws$type,"fixed") && isTRUE(bws$ckerorder==2L) &&
       bws$ckerbound %in% c("fixed","range") && any(is.finite(c(bws$ckerlb,bws$ckerub))) &&
       !(identical(bws$ckertype,"beta") && identical(bws$ckerbound,"fixed"))
@@ -57,7 +60,7 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
         !bws$type %in% c("fixed","generalized_nn","adaptive_nn") || !is.data.frame(x) ||
         (!joint && !joint.nn && (ncol(x)!=1L || !is.numeric(x[[1L]]))))
       stop("block-reference requires corrected scalar CDF paired intervals with fixed or geometric blocks",call.=FALSE)
-    if (!joint && !joint.nn && sd.band && (identical(band,"pmzsd") || bws$ckerorder!=2L ||
+    if (!joint && !joint.nn && sd.band && (identical(band,"pmzsd") || (bws$ckerorder!=2L && !higher.nn) ||
         !bws$ckertype %in% c("gaussian","epanechnikov","uniform","beta") ||
         (!bounded.fixed && !bounded.nn && !identical(bws$ckerbound,if (bws$ckertype=="beta") "fixed" else "none"))))
       stop("ordered CDF SD bands require a second-order unbounded kernel or known-support beta",call.=FALSE)
@@ -78,6 +81,12 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
     } else if (bounded.fixed) {
       z <- .np_udist_orthant_fixed_geometry(bws,x,block.cdf=TRUE)
       z$block.fixed.cdf <- TRUE
+      z
+    } else if (higher.nn) {
+      if (identical(band,"pmzsd"))
+        stop("higher-order block CDF intervals require a calibrated coverage scope",call.=FALSE)
+      z <- .np_udist_nn_percentile_prepare(bws,x,higher=TRUE)
+      z$block.kernel.order <- bws$ckerorder
       z
     } else if (bounded.nn) {
       z <- .np_udist_nn_percentile_prepare(bws,x,bounded=TRUE)
