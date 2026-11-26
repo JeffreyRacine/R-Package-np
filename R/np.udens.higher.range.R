@@ -9,6 +9,8 @@
 }
 
 .np_udens_range_prepare <- function(bws, x, center, method, law, calibration, band) {
+  if (is.data.frame(x) && ncol(x)==2L)
+    return(.np_udens_profile_prepare(bws,x,center,method,law,calibration,band))
   if (!identical(center,"bias-corrected") || !(method %in% c("asymptotic","bootstrap")) ||
       (method == "bootstrap" && (!identical(law,"inid") || !identical(calibration,"pairs-percentile"))) ||
       (method == "asymptotic" && !is.null(calibration)) || identical(band,"pmzsd") ||

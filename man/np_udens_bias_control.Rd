@@ -9,6 +9,19 @@ Selects joint-scale bias-corrected density intervals, the earlier positive-covar
 \usage{np_udens_bias_control(construction = c("joint-scale", "positive-covariance", "legacy", "nearest-pairs", "categorical-extrapolation", "bounded-polynomial", "pilot-range"))}
 \arguments{\item{construction}{The joint-scale envelope, earlier positive-covariance construction, or existing smooth-bootstrap centering route.}}
 \details{
+For two coordinates, the experimental \code{construction="pilot-range"}
+can use fixed second-order smoothing for a joint density with two
+continuous variables or one continuous variable and one observed factor.
+The reference divides a local probability interval by physical window
+volume. Factor profiles also account for uncertainty in their frequencies.
+This estimates a window-average density; the bands can be conservative
+and the finite grid need not have nominal population coverage.
+Gaussian and iid percentile envelopes retain the signed fitted donors
+across all targets. The Aitchison--Aitken unordered and Li--Racine ordered
+kernels are admitted away from their near-upper shortcut. Each declared
+profile must supply at least six observations with positive continuous
+interquartile range.
+
 On one continuous coordinate, the experimental nearest-pairs percentiles
 for an unbounded generalized-neighbour Epanechnikov density use a local
 log-linear likelihood with an exponential tilt of the fitted second-order

@@ -1,0 +1,161 @@
+# Fixed joint density. At a fixed profile, an enclosed continuous probability
+# divided by physical window volume describes a local average density.
+.np_udens_profile_prepare <- function(bws,x,center,method,law,calibration,band) {
+  numeric.col <- vapply(x,is.numeric,logical(1))
+  gaussian <- identical(method,"asymptotic") && is.null(calibration)
+  pairs <- identical(method,"bootstrap") && identical(law,"inid") && identical(calibration,"pairs-percentile")
+  beta <- identical(bws$ckertype,"beta")
+  if (!identical(center,"bias-corrected") || !(gaussian || pairs) || identical(band,"pmzsd") ||
+      !inherits(bws,"bandwidth") || !identical(bws$type,"fixed") || !is.data.frame(x) ||
+      ncol(x)!=2L || !any(numeric.col) || anyNA(x) ||
+      !all(numeric.col | vapply(x,is.factor,logical(1))) ||
+      !all(vapply(x[numeric.col],function(v) all(is.finite(v)),logical(1))) ||
+      !identical(bws$ckerbound,if(beta) "fixed" else "none") || !isTRUE(bws$ckerorder==2L) ||
+      !bws$ckertype %in% c("gaussian","epanechnikov","uniform","beta"))
+    stop("joint pilot-range requires two fixed-bandwidth coordinates, a supported second-order continuous density and corrected Gaussian or iid percentile bands",call.=FALSE)
+  h <- .np_physical_bandwidth(bws)
+  if (any(!is.finite(h)) || any(h[numeric.col]<=0))
+    stop("invalid joint density physical bandwidth",call.=FALSE)
+  cat.col <- which(!numeric.col)
+  groups <- if (length(cat.col)) split(seq_len(nrow(x)),x[[cat.col]],drop=FALSE) else list(seq_len(nrow(x)))
+  if (min(lengths(groups))<6L) stop("joint density needs at least six observations per declared profile",call.=FALSE)
+  if (length(cat.col)) {
+    group <- x[[cat.col]]
+    if ((!is.ordered(group) && !identical(bws$ukertype,"aitchisonaitken")) ||
+        (is.ordered(group) && !identical(bws$okertype,"liracine")))
+      stop("joint density profile kernel is unqualified",call.=FALSE)
+    maximum <- if(is.ordered(group)) 1 else 1-1/nlevels(group)
+    if (abs(h[cat.col]-maximum) <= max(npDiscUpperRelTol()*maximum,16*.Machine$double.eps))
+      stop("near-upper categorical bandwidth requires a matching fitted density donor",call.=FALSE)
+  }
+  if (beta) {
+    limits <- Map(c,bws$ckerlb[numeric.col],bws$ckerub[numeric.col])
+    if (any(vapply(seq_along(limits),function(j) {
+      v<-x[[which(numeric.col)[j]]]; b<-limits[[j]]
+      any(!is.finite(b)) || !is.finite(diff(b)) || diff(b)<=0 || any(v<=b[1L] | v>=b[2L])
+    },logical(1)))) stop("joint beta density needs finite known bounds and interior observations",call.=FALSE)
+  }
+  # The native near-constant owner can differ from literal matrix rows.
+  # Keep that capability on the ordinary fit and decline this new construction.
+  if (identical(bws$ckertype,"gaussian") && npLogicalOption("np.largeh",TRUE)) {
+    threshold <- sqrt(-2*log1p(-npFastpathTolerance("np.largeh.rel.tol",1e-3,0,.1)))
+    if (any(vapply(x[numeric.col],function(v) diff(range(v)),0) <= h[numeric.col]*threshold))
+      stop("near-constant Gaussian density requires a matching fitted donor",call.=FALSE)
+  }
+  scales <- lapply(groups,function(ids) {
+    v<-vapply(x[ids,numeric.col,drop=FALSE],IQR,0)
+    if(any(!is.finite(v)) || any(v<=0))stop("zero continuous scale in a density profile",call.=FALSE)
+    v
+  })
+  make <- function(a) .np_retained_uniform_constructor(kbandwidth.numeric,
+    bw=h*ifelse(numeric.col,sqrt(a),a), bwscaling=FALSE,bwtype="fixed",
+    ckertype=bws$ckertype,ckerorder=2L,ckerbound=bws$ckerbound,ckerlb=bws$ckerlb,ckerub=bws$ckerub,
+    ukertype=bws$ukertype,okertype=.np_density_okertype(bws$okertype),nobs=nrow(x),xdati=untangle(x),xnames=names(x))
+  list(x=x,groups=groups,scales=scales,numeric.col=numeric.col,cat.col=cat.col,n=nrow(x),
+    lower=bws$ckerlb[numeric.col],upper=bws$ckerub[numeric.col],kernels=lapply(c(1,.5,.25),make),
+    profile.density=TRUE,plot.control.version=3L,plot.law=if(gaussian)"gaussian" else "inid",
+    plot.calibration=if(gaussian)"symmetric-sd" else "pairs-percentile")
+}
+
+.np_udens_profile_window <- function(state,grid,alpha) {
+  x <- state$x
+  if (!is.data.frame(grid) || !nrow(grid) || !identical(names(grid),names(x)) || anyNA(grid) ||
+      !all(vapply(seq_along(x),function(j) {
+        if (state$numeric.col[j]) is.numeric(grid[[j]]) && all(is.finite(grid[[j]])) else
+          is.factor(grid[[j]]) && identical(levels(x[[j]]),levels(grid[[j]])) &&
+          identical(is.ordered(x[[j]]),is.ordered(grid[[j]]))
+      },logical(1)))) stop("invalid joint density evaluation grid",call.=FALSE)
+  xx <- as.matrix(x[state$numeric.col]); gg <- as.matrix(grid[state$numeric.col])
+  if(any(sweep(gg,2L,state$lower,"<") | sweep(gg,2L,state$upper,">")))
+    stop("density grid is outside the fitted support",call.=FALSE)
+  cats <- state$cat.col; n <- state$n
+  group <- if(length(cats))as.integer(grid[[cats]]) else rep.int(1L,nrow(grid))
+  result <- matrix(0,nrow(grid),2L)
+  for (id in unique(group)) {
+    at <- state$groups[[id]]; size <- length(at); scale <- state$scales[[id]]
+    observations <- xx[at,,drop=FALSE]
+    k <- max(3L,floor(sqrt(size)))
+    tail <- if(length(cats)) alpha/4 else alpha/2
+    fraction <- if(length(cats)) as.numeric(.np_orthant_count_limits(size,n,tail)) else c(1,1)
+    prob <- qbeta(c(tail,1-tail),k,size-k+1L)*fraction
+    for (i in which(group==id)) {
+      g <- gg[i,]
+      delta <- abs(sweep(sweep(observations,2L,g,"-"),2L,scale,"/"))
+      dist <- if(ncol(delta)==1L)delta[,1L] else pmax(delta[,1L],delta[,2L])
+      r <- sort.int(dist,partial=k)[k]
+      volume <- prod(pmin(state$upper,g+r*scale)-pmax(state$lower,g-r*scale))
+      if(!is.finite(volume) || volume<=0)stop("undefined physical density reference volume",call.=FALSE)
+      result[i,] <- prob/volume
+    }
+  }
+  result
+}
+
+.np_udens_profile_inference <- function(state,grid,alpha,B,bands) {
+  if(length(alpha)!=1L || !is.finite(alpha) || alpha<=0 || alpha>=.5)
+    stop("invalid density confidence probability",call.=FALSE)
+  B <- .np_plot_gaussian_integer(B,"profile density draws")
+  if(B<2L)stop("profile density needs at least two draws",call.=FALSE)
+  local <- .np_udens_profile_window(state,grid,alpha)
+  n <- state$n; m <- nrow(grid); family <- nrow(unique(grid))
+  gaussian <- identical(state$plot.law,"gaussian")
+  simulate <- !gaussian || any(bands!="pointwise")
+  fixed <- 8*(20*as.double(m)+if(simulate) 10*as.double(B)+8*as.double(n)*min(B,128L) else 0)
+  per <- 8*(18*as.double(n)+if(simulate) 12*as.double(B) else 0)
+  tile <- as.integer(min(m,128L,floor((256*1024^2-fixed)/per)))
+  if (!is.finite(tile) || tile<1L)stop("joint density workspace exceeds 256 MiB per process",call.=FALSE)
+  if (simulate) {
+    start <- get(".Random.seed",envir=.GlobalEnv,inherits=FALSE)
+    .np_bias_replay_check(state$plot.law,1L,m>tile,retained=FALSE,seed=start)
+  }
+  end <- NULL
+  peak <- standard <- if(simulate)numeric(B) else 0
+  mu <- original <- pilot <- se <- numeric(m)
+  cuts <- matrix(0,m,4L)
+  prob <- c(alpha/(2*family),alpha/2,1-alpha/2,1-alpha/(2*family))
+  for (i in seq.int(1L,m,by=tile)) {
+    ii <- seq.int(i,min(m,i+tile-1L))
+    g <- grid[ii,,drop=FALSE]; op <- rep("normal",ncol(g))
+    donor <- function(kernel) .np_plot_density_factor_weights(.np_plot_density_matrix(kernel,state$x,g,op),
+                                                            kernel,state$x,g,op)
+    original.rows <- donor(state$kernels[[1L]])
+    mid <- donor(state$kernels[[2L]])
+    A <- 2*mid-original.rows
+    original[ii] <- rowMeans(original.rows);mu[ii] <- rowMeans(A)
+    pilot[ii] <- rowMeans(2*donor(state$kernels[[3L]])-mid)
+    F <- sweep(A,1L,mu[ii],"-")
+    se[ii] <- sqrt(rowSums(F^2)/(n*(as.double(n)-1)))
+    if(any(!is.finite(c(mu[ii],pilot[ii],se[ii]))))stop("nonfinite joint density donor",call.=FALSE)
+    if(gaussian)cuts[ii,] <- outer(se[ii],qnorm(prob))
+    if(simulate) {
+      F <- F/(if(gaussian)sqrt(n*(as.double(n)-1)) else n)
+      z <- .np_bias_stream(start,.np_bias_process_draws(F,B,state$plot.law,1L))
+      if(!is.null(end) && !identical(z$end,end))stop("joint density grid count streams diverged",call.=FALSE)
+      end <- z$end; Z <- z$value
+      peak <- pmax(peak,apply(abs(Z),2L,max))
+      moving <- which(se[ii]>0)
+      if(length(moving))standard <- pmax(standard,apply(abs(Z[moving,,drop=FALSE]/se[ii[moving]]),2L,max))
+      if(!gaussian) for(j in seq_along(ii))cuts[ii[j],] <- quantile(Z[j,],prob,type=1L,names=FALSE)
+    }
+  }
+  if(simulate)assign(".Random.seed",end,.GlobalEnv)
+  raw <- quantile(peak,1-alpha,type=1L,names=FALSE)
+  crit <- quantile(standard,1-alpha,type=1L,names=FALSE)
+  point <- cbind(pmin(mu+pmin(0,cuts[,2L])+pmin(0,pilot-mu),local[,1L]),
+                 pmax(mu+pmax(0,cuts[,3L])+pmax(0,pilot-mu),local[,2L]))
+  hw <- pmax(raw,crit*se)
+  joint <- cbind(pmin(point[,1L],pmin(mu,pilot)-hw),pmax(point[,2L],pmax(mu,pilot)+hw))
+  bon <- cbind(pmin(joint[,1L],mu+cuts[,1L]),pmax(joint[,2L],mu+cuts[,4L]))
+  ints <- lapply(list(pointwise=point,simultaneous=joint,bonferroni=bon)[bands],function(v) {
+    if(gaussian){half<-pmax(mu-v[,1L],v[,2L]-mu);v<-cbind(mu-half,mu+half)}
+    array(v,c(m,2L,1L),dimnames=list(NULL,c("lower","upper"),as.character(alpha)))
+  })
+  resolution <- if(gaussian && simulate).np_band_resolution(B,rep("density",family),alpha,rep(TRUE,family),bands)
+                else if(!gaussian).np_marginal_nn_resolution(B,family,alpha,bands,"density")
+  list(center=mu,original.center=original,se=se,bands=ints,intervals=ints,resolution=resolution,
+    settings=list(construction="fixed joint density with a local profile probability per volume",corrected=TRUE,
+      calibration=state$plot.calibration,law=state$plot.law,alpha=alpha,B=B,draws=if(simulate)B else 0L,
+      critical=raw,critical.units="joint density",standardized.critical=crit,stochastic.family.size=family,
+      endpoint.construction="signed donor process, scale sensitivity, local probability per volume and joint raw and standardized maxima"))
+}
+
