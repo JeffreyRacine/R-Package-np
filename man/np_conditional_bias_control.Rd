@@ -77,6 +77,18 @@ for pointwise nesting. The Wilson scale assumes locally homogeneous conditional
 probabilities. Coverage is experimental; joint inference is for the finite
 requested grid. Known-support beta2 conditioning is also available with a Gaussian2 or known-support beta2 response. Fixed two-predictor profiles with a Gaussian2 response can use two unbounded Gaussian2 predictors, or one such predictor and an unordered Aitchison--Aitken or ordered Li--Racine predictor. Each displayed panel has its own finite simultaneous family. Categorical bandwidths are doubled at the wider scale and must remain admissible. For higher-order responses, bounded beta response or conditioning, and two-predictor profiles, the sharp-score calculation uses an outer bound on the donor range. The public inference field \code{endpoint_construction} identifies that bound. The strongest evidence is on trimmed explanatory grids.}
 }
+\section{Proper conditional CDF bands}{
+For fixed, unbounded Gaussian2 local-constant conditional CDFs, the explicit
+iid \code{pairs-score} percentiles can be requested with \code{proper=TRUE}
+on a common evaluation grid with \code{proper.control$apply="evaluation"}. At each predictor value, the corrected center
+and each paired bootstrap replicate are projected onto bounded nondecreasing
+curves, using the response integration weights and the requested tolerance.
+Reported standard errors come from the projected curves. Joint bands enclose the narrower coverage scopes and respect the order of the response grid. Pointwise limits
+include the working raw score interval at that threshold and the projected
+percentiles, intersected with probability support. The simultaneous and
+Bonferroni confidence sets also use monotonicity across the requested
+thresholds. The bootstrap maximum alone does not describe the final width.
+}
 \value{A validated control object for the \code{bias.control} argument of
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}
 \details{

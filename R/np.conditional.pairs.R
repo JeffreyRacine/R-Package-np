@@ -250,8 +250,7 @@
   list(plan = plan, score = score, scale = scale)
 }
 
-.np_conditional_pairs_allocation <- function(n, m, B) {
-  limit <- 256 * 1024^2
+.np_conditional_pairs_allocation <- function(n, m, B, limit = 256 * 1024^2) {
   # Four complete integer count banks allow for the coordinator list and its
   # transport copies. Coercion and worker temporaries use 128-draw blocks.
   fixed <- 2 * n * B + 12 * n * 128 + 256 * n + 16 * m + 8 * B
@@ -312,7 +311,7 @@
   ans
 }
 
-.np_conditional_pairs_score <- function(x, y, grid, h, B, alpha, original, bytes, tile.size = NULL, response.kernel = "gaussian", pointwise = NULL, response.bounds = NULL, response.order = 2L, conditioning.bounds = NULL, profile.weights = NULL, simultaneous = NULL, density = FALSE) {
+.np_conditional_pairs_score <- function(x, y, grid, h, B, alpha, original, bytes, tile.size = NULL, response.kernel = "gaussian", pointwise = NULL, response.bounds = NULL, response.order = 2L, conditioning.bounds = NULL, profile.weights = NULL, simultaneous = NULL, density = FALSE, shape = NULL) {
   n <- length(x)
   m <- nrow(grid)
   tiled <- !is.null(tile.size)
@@ -411,8 +410,33 @@
   point <- matrix(NA_real_, m, 2L, dimnames = list(NULL, c("lower", "upper")))
   cuts <- matrix(NA_real_, 4L, m)
   draw.max <- numeric(B)
+  if (!is.null(shape)) {
+    if (density || scaled || !is.null(pointwise) || !identical(response.kernel,"gaussian") ||
+        response.order!=2L || !is.null(conditioning.bounds) || !is.null(profile.weights))
+      stop("unsupported proper pairs-score construction",call.=FALSE)
+    ny <- length(shape$y.grid)
+    # Keep each response curve inside one tile and reserve its projected
+    # draws alongside the existing paired-draw workspace.
+    reserved <- 8*(8*as.double(ny)*B+20*m+4*B)
+    if (bytes+reserved>256*1024^2) {
+      allocation <- .np_conditional_pairs_allocation(n,m,B,256*1024^2-reserved)
+      if (is.null(allocation))
+        stop("a complete corrected proper CDF slice exceeds the numerical workspace",call.=FALSE)
+      tile.size <- min(tile.size,allocation$tile.size)
+      bytes <- allocation$estimated.bytes
+      tiled <- TRUE
+    }
+    bytes <- bytes+reserved
+    tile.size <- as.integer(floor(tile.size/ny)*ny)
+    if (tile.size<ny || ceiling(m/tile.size)>12L)
+      stop("proper CDF requires too many complete-slice tiles",call.=FALSE)
+    ordering <- unlist(shape$slices,use.names=FALSE)
+    projected <- proj.se <- numeric(m)
+    proj.cuts <- matrix(0,4L,m); proj.max <- numeric(B)
+  }
   for (first in seq.int(1L, m, by = tile.size)) {
     idx <- seq.int(first, min(m, first + tile.size - 1L))
+    if (!is.null(shape)) idx <- ordering[idx]
     tile.grid <- grid[idx, , drop = FALSE]
     if (design) {
       tile <- .np_conditional_pairs_prepare(x, y, tile.grid, h, alpha, response.kernel, design = TRUE)
@@ -439,6 +463,12 @@
                                       length(idx) * if (scaled) 2L else 1L)
     if (density || !is.null(profile.weights)) original[idx] <- colSums(tile$plan$main)
     center[idx] <- tile$plan$center
+    if (!is.null(shape)) for (j in seq.int(1L,length(idx),by=ny)) {
+      rr <- seq.int(j,j+ny-1L); at <- idx[rr]
+      result <- .np_conditional_cdf_shape_draws(center[at],roots[rr,,drop=FALSE],shape,probs)
+      projected[at] <- result$center; proj.se[at] <- result$se
+      proj.cuts[,at] <- result$cuts; proj.max <- pmax(proj.max,result$maximum)
+    }
     if (tiled || scaled) {
       for (i in seq_along(idx)) {
         v <- roots[i, ]
@@ -523,6 +553,8 @@
          "experimental LC conditional CDF, fixed Gaussian2 X and Epanechnikov2 Y, requested finite family"
        else "experimental LC conditional CDF, fixed Gaussian2, requested finite family",
        resolution.limited = B*alpha/(2*m) < 1, estimated.numerical.bytes = bytes)
+  if (!is.null(shape))
+    return(.np_conditional_cdf_shape_bounds(ans,shape,projected,proj.se,proj.cuts,proj.max))
   if (identical(response.kernel, "beta"))
     ans$range.construction <- "conservative enclosure from monotone beta response intervals"
   else if (response.order > 2L || !is.null(conditioning))

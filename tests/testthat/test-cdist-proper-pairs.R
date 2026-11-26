@@ -1,0 +1,31 @@
+test_that("proper pairs bands preserve CDF order and coverage-scope nesting", {
+  x <- seq(-2,2,length.out=80L)
+  y <- sin(x)+.45*cos(19*x)
+  b <- npcdistbw(y~x,bws=c(.32,.4),bandwidth.compute=FALSE)
+  ar <- list(x=b,center="bias-corrected",bias.control=np_conditional_bias_control("pairs-score"),
+             errors="bootstrap",bootstrap="inid",interval="percentile",band="all",
+             output="data",neval=8L,B=99L,random.seed=802L)
+  original <- suppressWarnings(do.call(plot,ar))
+  ar$proper <- TRUE
+  z <- suppressWarnings(do.call(plot,ar))
+  limits <- lapply(c("pointwise","simultaneous","bonferroni"),function(s)
+    as.data.frame(z,panel=1,target=1,band=s))
+  expect_true(z$inference[[1L]]$projection$applied)
+  expect_equal(limits[[1L]]$estimate,as.data.frame(original,panel=1,target=1,band="pointwise")$estimate)
+  for(i in 2:3){
+    rows <- limits[[i]]; previous <- limits[[i-1L]]
+    expect_true(all(rows$lower<=previous$lower & rows$upper>=previous$upper))
+    expect_true(all(rows$lower>=0 & rows$lower<=rows$bias_corrected &
+                    rows$upper>=rows$bias_corrected & rows$upper<=1))
+    for(j in split(seq_len(nrow(rows)),rows$eval_1)){
+      j <- j[order(rows$eval_2[j])]
+      expect_true(all(diff(rows$lower[j])>=0 & diff(rows$upper[j])>=0))
+    }
+  }
+  ar$proper.control <- list(mode="slice")
+  expect_error(suppressWarnings(do.call(plot,ar)),"evaluation grid")
+  for (where in c("fitted","both")) {
+    ar$proper.control <- list(apply=where)
+    expect_error(suppressWarnings(do.call(plot,ar)),"evaluation grid")
+  }
+})
