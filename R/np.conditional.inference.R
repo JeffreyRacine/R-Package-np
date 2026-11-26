@@ -65,8 +65,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         bws$xndim!=1L || bws$xncon!=1L || bws$yndim!=1L || bws$yncon!=1L ||
         bws$cxkertype!="gaussian" || !bws$cykertype %in% c("gaussian","epanechnikov","uniform") ||
         bws$cxkerorder!=2L || bws$cykerorder!=2L ||
-        (!nearest && any(is.finite(c(bws$cxkerlb,bws$cxkerub,bws$cykerlb,bws$cykerub)))))
-      stop("block-reference requires fixed or geometric pairs percentiles or paired SD intervals for LC levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y; bounded X or Y requires nearest-neighbour bandwidths",call.=FALSE)
+        (!nearest && cdf && any(is.finite(c(bws$cxkerlb,bws$cxkerub,bws$cykerlb,bws$cykerub)))))
+      stop("block-reference requires fixed or geometric pairs percentiles or paired SD intervals for LC levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y; bounded fixed-bandwidth CDFs are outside this construction",call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction, "density-spacing")) {

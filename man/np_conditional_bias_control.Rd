@@ -160,8 +160,8 @@ fitted-range response supports. Each resampled radius uses the fitted support.
 For a CDF, declared continuous response endpoints have exact probability zero or
 one and are excluded from the simultaneous family. Sample extrema retain their
 local probability reference. Upper tails are accumulated as survival
-probabilities before centering. For a density, the
-local count window is intersected with that support. For a fitted range, its full
+probabilities before centering. Fixed-bandwidth and nearest-neighbour densities use the support-adjusted response kernel.
+The local count window is intersected with the fitted support. For a fitted range, its full
 width is used for the lower density reference. For the
 nearest-neighbour SD intervals, pointwise limits invert the standardized paired
 errors. Simultaneous and Bonferroni limits also enclose the unstandardized

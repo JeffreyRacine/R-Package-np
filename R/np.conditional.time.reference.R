@@ -7,7 +7,18 @@
   if (n < 16L || B < 2L) stop("conditional block inference needs at least sixteen observations and two replicates",call.=FALSE)
   size <- nrow(unique(grid))
   h <- c(.npcdhat_physical_bandwidth(bws,"x"),.npcdhat_physical_bandwidth(bws,"y"))
-  .np_conditional_pairs_kernel_guard(bws,data.frame(x),data.frame(y),data.frame(x=grid$x),data.frame(y=grid$y),h[1L],h[2L],"ordered pairs")
+  xb <- c(bws$cxkerlb,bws$cxkerub)
+  yb <- c(bws$cykerlb,bws$cykerub)
+  bounded.x <- any(is.finite(xb))
+  bounded.y <- any(is.finite(yb))
+  if (bounded.x && any(c(x,grid$x)<xb[1L] | c(x,grid$x)>xb[2L]))
+    stop("conditional block conditioning targets and data must lie on the fitted support",call.=FALSE)
+  if (bounded.y && any(c(y,grid$y)<yb[1L] | c(y,grid$y)>yb[2L]))
+    stop("conditional block response targets and data must lie on the fitted support",call.=FALSE)
+  bounds <- if (bounded.y) yb
+  empirical <- bounded.y && identical(bws$cykerbound,"range")
+  guard.h <- if ((bounded.x || bounded.y) && bws$cykertype=="gaussian") sqrt(2)*h else h
+  .np_conditional_pairs_kernel_guard(bws,data.frame(x),data.frame(y),data.frame(x=grid$x),data.frame(y=grid$y),guard.h[1L],guard.h[2L],"ordered pairs")
   sd.band <- calibration %in% c("symmetric-sd", "asymmetric-sd")
   asymmetric <- identical(calibration, "asymmetric-sd")
   L <- selection$length
@@ -50,7 +61,7 @@
     ix <- match(grid$x[at],gx); iy <- match(grid$y[at],gy)
     layer <- if (cdf)
       function(sc) .np_conditional_bounded_layer(x,y,gx,gy,ix,iy,h*sc,c(-Inf,Inf),bws$cykertype)
-    else function(sc) .np_conditional_density_layer(x,y,gx,gy,ix,iy,h*sc,bws$cykertype)
+    else function(sc) .np_conditional_density_layer(x,y,gx,gy,ix,iy,h*sc,bws$cykertype,bounds)
     a <- layer(1); wide <- layer(sqrt(2)); fine <- layer(1/sqrt(2))
     original[at] <- a$mean; center[at] <- 2*a$mean-wide$mean
     pilot[at] <- 2*fine$mean-a$mean
@@ -108,7 +119,7 @@
         max.draw <- update.max(max.draw,draws,scale.draw[at])
       }
     }
-    reference <- .np_conditional_time_local(x,y,gx,gy,ix,iy,cdf,alpha,tail,L,joint)
+    reference <- .np_conditional_time_local(x,y,gx,gy,ix,iy,cdf,alpha,tail,L,joint,bounds=bounds,empirical=empirical)
     local[at,] <- reference$point
     if (joint) full[at,] <- reference$full
   }
