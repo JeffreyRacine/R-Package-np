@@ -1,5 +1,5 @@
 # Private distribution-specific inference controls; no regression pilot state.
-np_udist_bias_control <- function(construction = c("joint-process", "cdf", "legacy", "categorical-extrapolation", "bounded-polynomial", "orthant-envelope"),
+np_udist_bias_control <- function(construction = c("joint-process", "cdf", "legacy", "categorical-extrapolation", "bounded-polynomial", "orthant-envelope", "nearest-pairs"),
                                    calibration = c("default", "score-envelope", "boundary-rank")) {
   construction <- match.arg(construction)
   calibration <- match.arg(calibration)
@@ -13,6 +13,18 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
 }
 
 .np_udist_plot_prepare <- function(control, bws, x, center, method, bootstrap, band, blocklen = NULL, block.automatic = FALSE, calibration = NULL) {
+  if (identical(control, np_udist_bias_control("nearest-pairs"))) {
+    normal <- identical(band,"pmzsd") && (is.null(calibration) || identical(calibration,"default"))
+    envelope <- !identical(band,"pmzsd") && identical(calibration,"tail-envelope")
+    if (!identical(center,"bias-corrected") || !identical(method,"bootstrap") ||
+        !identical(bootstrap,"inid") || !(normal || envelope) ||
+        (normal && identical(bws$ckertype,"beta")))
+      stop("nearest-pairs CDF standard errors require iid corrected bootstrap, an explicit asymmetric SD envelope or radial pointwise normal-SD",call.=FALSE)
+    state <- .np_udist_nn_percentile_prepare(bws,x)
+    state$nn.sd <- TRUE
+    state$plot.calibration <- if (normal) "normal-quantile" else "tail-envelope"
+    return(state)
+  }
   if (identical(control, np_udist_bias_control("orthant-envelope")))
     return(.np_udist_orthant_prepare(bws, x, center, method, bootstrap, calibration))
   if (identical(control, np_udist_bias_control("bounded-polynomial")))
@@ -132,6 +144,10 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
       .np_categorical_plot_inference(state, grid, alpha, B,
         if (band == "all") c("pointwise", "simultaneous", "bonferroni") else provider.band,
         normal = band == "pmzsd")
+    else if (isTRUE(state[["nn.sd",exact=TRUE]]))
+      .np_udist_nn_sd(state,grid,alpha,B,
+        if (provider.band=="all") c("pointwise","simultaneous","bonferroni") else provider.band,
+        normal=band=="pmzsd")
     else if (isTRUE(state[["nn.percentile", exact = TRUE]]))
       .np_udist_nn_percentile(state, grid, alpha, B,
         if (provider.band == "all") c("pointwise", "simultaneous", "bonferroni") else provider.band)

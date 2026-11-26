@@ -6,7 +6,7 @@
 and not recommended for general-purpose inference.} See the experimental-status
 section below.
 Selects the research CDF construction or legacy bootstrap centering.}
-\usage{np_udist_bias_control(construction = c("joint-process", "cdf", "legacy", "categorical-extrapolation", "bounded-polynomial", "orthant-envelope"),
+\usage{np_udist_bias_control(construction = c("joint-process", "cdf", "legacy", "categorical-extrapolation", "bounded-polynomial", "orthant-envelope", "nearest-pairs"),
                       calibration = c("default", "score-envelope", "boundary-rank"))}
 \arguments{
 \item{construction}{The joint corrected CDF process or legacy correction.}
@@ -16,6 +16,16 @@ score envelope for supported fixed numeric Gaussian asymptotic bands.
 univariate CDF with exactly one known finite support endpoint.}
 }
 \details{
+The opt-in \code{construction="nearest-pairs"} with \code{bootstrap="inid"}
+recomputes the selected neighbour ranks' physical radii in every pairs draw.
+For a single untied numeric variable, \code{interval="asymmetric-sd-envelope"}
+inverts the positive and negative bootstrap errors with their respective root
+scales and includes a scale-sensitivity companion. The simultaneous bounds
+include the maximum absolute deviation in CDF units. Supported kernels are
+Gaussian, Epanechnikov and uniform of order two on the whole line, and beta
+of order two on a known finite interval. A radial \code{interval="normal-sd"}
+pointwise limit uses the corrected center plus or minus the normal critical
+value times the bootstrap SD. The stricter beta normal limit remains unqualified.
 The experimental \code{construction="orthant-envelope"} uses
 \code{bootstrap="inid"} and \code{interval="percentile"} for a joint CDF
 with two coordinates (two continuous, or one continuous and one ordered).

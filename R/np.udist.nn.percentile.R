@@ -177,21 +177,27 @@
   list(wave = wave, budget = budget)
 }
 
-.np_marginal_nn_pairs_sample <- function(plan, B, alpha, mu, edges, workspace) {
-  n <- as.double(length(plan$sorted)); m <- length(mu)
+.np_marginal_nn_pairs_draws <- function(plan, B, workspace) {
+  n <- as.double(length(plan$sorted))
   wave <- workspace$wave
+  draws <- matrix(0, length(plan$grid), B)
+  prob <- rep(1/n, n)
+  for (first in seq.int(1L, B, by = wave)) {
+    size <- min(wave, B-first+1L)
+    tasks <- lapply(seq.int(1L, size, by = 32L), function(j) {
+      count <- min(32L, size-j+1L)
+      list(start = j, bsz = count, value = rmultinom(count, n, prob))
+    })
+    attr(tasks, "rng_final_state") <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+    draws[, first + seq_len(size) - 1L] <- .np_udist_nn_pairs_dispatch(tasks, plan)
+  }
+  draws
+}
+
+.np_marginal_nn_pairs_sample <- function(plan, B, alpha, mu, edges, workspace) {
+  m <- length(mu)
   if (any(!edges)) {
-    draws <- matrix(0, m, B)
-    prob <- rep(1/n, n)
-    for (first in seq.int(1L, B, by = wave)) {
-      size <- min(wave, B-first+1L)
-      tasks <- lapply(seq.int(1L, size, by = 32L), function(j) {
-        count <- min(32L, size-j+1L)
-        list(start = j, bsz = count, value = rmultinom(count, n, prob))
-      })
-      attr(tasks, "rng_final_state") <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-      draws[, first + seq_len(size) - 1L] <- .np_udist_nn_pairs_dispatch(tasks, plan)
-    }
+    draws <- .np_marginal_nn_pairs_draws(plan, B, workspace)
     se <- apply(draws, 1L, sd)
     tails <- alpha/(2*sum(!edges))
     cuts <- vapply(seq_len(m), function(i)
