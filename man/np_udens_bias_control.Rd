@@ -30,6 +30,18 @@ undefined. The group and overlapping-window references use the original
 observations' two-scale pilot density contributions. These experimental bands
 assume weak temporal dependence.\cr
 
+For scalar order-two Gaussian, Epanechnikov and uniform densities,
+\code{construction="nearest-pairs"} accepts one-sided, two-sided and fitted
+range bounds for independent pairs percentile intervals. Adaptive densities
+normalize the truncated kernel at each donor; generalized densities normalize
+at each query. The selected support and neighbour count are held fixed during
+resampling. The partially standardized adaptive or raw generalized finite-grid
+maximum supplements inverted percentile limits. A local probability divided
+by its window length estimates an average density near the target. Its use for
+point density is experimental. Where the observations do not surround a query,
+the spacing lower limit includes zero. Small CV-selected neighbour counts and
+zero radii in repeated samples can preclude an interval.
+
 For one continuous fixed-bandwidth density, \code{construction="pilot-range"}
 also accepts \code{interval="symmetric-sd"} or \code{interval="asymmetric-sd"}
 with fixed and geometric block resampling. It supports unbounded second-order

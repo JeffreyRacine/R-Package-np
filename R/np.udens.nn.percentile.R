@@ -6,12 +6,15 @@
   higher <- isTRUE(bws[["ckertype",exact=TRUE]] %in% c("gaussian","epanechnikov")) &&
     isTRUE(degree %in% c(4L,6L,8L)) && identical(calibration,"pairs-percentile")
   estimated.range <- beta && identical(bws[["ckerbound",exact=TRUE]], "range")
-  paired.sd <- !estimated.range && (ann || beta) && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
+  radial.bounds <- !beta && isTRUE(degree==2L) &&
+    isTRUE(bws[["ckerbound",exact=TRUE]] %in% c("fixed","range")) &&
+    any(is.finite(c(bws$ckerlb,bws$ckerub)))
+  paired.sd <- !radial.bounds && !estimated.range && (ann || beta) && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
   if (!identical(center, "bias-corrected") || !identical(method, "bootstrap") ||
       !identical(law, "inid") || (!identical(calibration, "pairs-percentile") && !paired.sd) ||
       !inherits(bws, "bandwidth") || !bws$type %in% c("generalized_nn","adaptive_nn") ||
       !bws$ckertype %in% c("gaussian","uniform","beta","epanechnikov") || !(isTRUE(degree == 2L) || higher) ||
-      !(estimated.range || identical(bws$ckerbound,if (beta) "fixed" else "none")) || !is.data.frame(x) || ncol(x) != 1L ||
+      !(radial.bounds || estimated.range || identical(bws$ckerbound,if (beta) "fixed" else "none")) || !is.data.frame(x) || ncol(x) != 1L ||
       !is.numeric(x[[1L]]) || nrow(x) < 4L || any(!is.finite(x[[1L]])) ||
       anyDuplicated(x[[1L]]))
     stop("nearest-pairs density requires corrected iid percentiles or a qualified paired SD envelope, one untied continuous coordinate, and a qualified kernel order, neighbour mode and support", call. = FALSE)
@@ -19,6 +22,16 @@
   result <- list(x = x, order = geometry$order, rank = geometry$rank, n = nrow(x), kernel = bws$ckertype, nn.density = TRUE,
        ann=ann, bounds=geometry$bounds, two.scale=ann || beta, kernel.order=if(higher) degree,
        plot.calibration = calibration, plot.law = "inid")
+  if (radial.bounds) {
+    bounds <- c(bws$ckerlb,bws$ckerub)
+    if(length(bounds)!=2L || anyNA(bounds) || bounds[1L]>=bounds[2L] ||
+        any(x[[1L]]<bounds[1L] | x[[1L]]>bounds[2L]))
+      stop("invalid fitted support for bounded nearest-neighbour density",call.=FALSE)
+    result$bounds <- bounds
+    result$two.scale <- TRUE
+    result$bounded.radial <- TRUE
+    result$empirical.bounds <- identical(bws$ckerbound,"range")
+  }
   if (estimated.range) result$estimated.range <- TRUE
   result
 }
@@ -77,6 +90,9 @@
   plan <- list(sorted = state$x[[1L]][state$order], order = state$order, grid = grid[[1L]],
                rank = state$rank, kernel = state$kernel, density = TRUE,
                ann=state$ann, bounds=state$bounds, two.scale=state$two.scale)
+  if (isTRUE(state[["bounded.radial",exact=TRUE]]))
+    return(.np_udens_nn_plot_result(.np_udens_bounded_nn_inference(
+      plan,state$empirical.bounds,alpha,B,bands,workspace),band))
   if (!is.null(state[["kernel.order",exact=TRUE]])) {
     plan$kernel.order <- state$kernel.order
     inference <- .np_udens_signed_nn_inference(plan,workspace,alpha,B,bands)
@@ -251,6 +267,8 @@
       }
       return(values)
     }
+    if (!is.null(plan$bounds))
+      return(.np_udens_radial_nn_weights(plan,x,delta,h))
     u <- sweep(delta,2L,h,"/")
     k <- switch(plan$kernel,
       gaussian=dnorm(u),
