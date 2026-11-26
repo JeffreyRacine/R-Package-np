@@ -134,6 +134,8 @@
       NA_character_
     } else if (normal) {
       "normal-sd"
+    } else if (identical(meta$correction,"pairs-score") && isTRUE(actual %in% c("symmetric-sd","asymmetric-sd"))) {
+      actual
     } else if (identical(meta$correction, "pairs-score") || identical(actual, "pairs-percentile")) {
       "percentile"
     } else if (identical(actual, "score-envelope")) {

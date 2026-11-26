@@ -136,7 +136,7 @@
   list(point=point,joint=panel)
 }
 
-.np_conditional_bounded_response <- function(bws,x,y,grid,B,alpha,band,method,cdf=TRUE,density.spacing=FALSE,calibration="default") {
+.np_conditional_bounded_response <- function(bws,x,y,grid,B,alpha,band,method,cdf=TRUE,density.spacing=FALSE,calibration="default",score.cdf=FALSE) {
   bd <- c(bws$cykerlb,bws$cykerub); m <- nrow(grid);n <- length(x)
   if(any(grid$x<bws$cxkerlb | grid$x>bws$cxkerub | grid$y<bd[1L] | grid$y>bd[2L]))
     stop("conditional targets must lie on the fitted predictor and response supports",call.=FALSE)
@@ -164,6 +164,7 @@
     fixed <- fixed + 8*as.double(B)*(4*ncurve+8)
   }
   per <- 8*(24*as.double(n)+if(draw) 10*as.double(B) else 0)
+  if (score.cdf) per <- per + 8*12*as.double(n)
   tile <- floor(min(128L,(256*1024^2-fixed)/per))
   if (!is.finite(tile) || tile<1L)stop("bounded-response inference exceeds the 256 MiB numerical workspace",call.=FALSE)
   if (grouped) {
@@ -271,7 +272,12 @@
       }
     }
     if(!paired)cuts[ids,] <- outer(se[ids],qnorm(probs))
-    ref <- if (cdf) .np_conditional_bounded_reference(x,y,gx,gy,ix,iy,alpha,size,joint,include.ties=extended)
+    ref <- if (score.cdf) {
+      donor <- .np_conditional_pairs_range(list(w=a$weight,jw=b$weight,ix=ix),bws$cykertype)
+      score <- function(level) .np_conditional_range_interval(center[ids],donor,"sharp-score",level)
+      point.score <- score(alpha)
+      list(point=point.score,joint=if (band %in% c("bonferroni","all")) score(alpha/size) else point.score)
+    } else if (cdf) .np_conditional_bounded_reference(x,y,gx,gy,ix,iy,alpha,size,joint,include.ties=extended)
       else .np_conditional_density_spacing(x,y,gx,gy,ix,iy,
         if (identical(bws$cykerbound,"fixed")) bd else c(-Inf,Inf),alpha,size,joint,include.ties=extended)
     point[ids,] <- ref$point;local[ids,] <- ref$joint
@@ -295,8 +301,12 @@
     lower.width <- pmax(raw,standard*scales[,1L])
     upper.width <- pmax(raw,standard*scales[,2L])
   }
-  jj <- cbind(pmin(pp[,1L],local[,1L],center-lower.width-delta),pmax(pp[,2L],local[,2L],center+upper.width+delta))
+  panel.reference <- if (score.cdf) point else local
+  jj <- cbind(pmin(pp[,1L],panel.reference[,1L],center-lower.width-delta),
+              pmax(pp[,2L],panel.reference[,2L],center+upper.width+delta))
   bf <- cbind(pmin(jj[,1L],center+cuts[,1L]),pmax(jj[,2L],center+cuts[,4L]))
+  if (score.cdf && band %in% c("bonferroni","all"))
+    bf <- cbind(pmin(bf[,1L],local[,1L]),pmax(bf[,2L],local[,2L]))
   bounds <- function(v){
     out <- cbind(pmax(pmin(center,0),v[,1L]),pmin(pmax(center,1),v[,2L]))
     if(any(edge))out[edge,] <- cbind(center[edge],center[edge])
@@ -325,6 +335,12 @@
        estimated.numerical.bytes=fixed+tile*per,resolution.limited=paired && band %in% c("all","bonferroni") && size>0L && B*alpha/(if (pairs.sd) size else 2*size)<1)
   if (pairs.sd) {
     ans$endpoint.construction <- paste(calibration,"independent pairs, pilot sensitivity and bounded local reference")
+  }
+  if (score.cdf) {
+    ans$correction <- "pairs-score"
+    ans$scope <- "experimental conditional CDF on the returned finite panel"
+    ans$conditioning <- "fitted fixed bandwidths and kernel orders"
+    ans$endpoint.construction <- paste(calibration,"iid pairs, signed donor score, pilot displacement and finite-grid maxima")
   }
   if (density.spacing) {
     ans$scope <- "experimental conditional density on the returned finite panel"

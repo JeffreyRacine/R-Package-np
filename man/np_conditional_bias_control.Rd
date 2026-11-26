@@ -60,6 +60,14 @@ marginal interval. In the same 18 samples, interior pointwise coverage was
 97.2\% untrimmed and 97.8\% trimmed, compared with about 99\% for sharp-score
 pointwise limits. The local Wilson component assumes local homogeneity.
 
+For a whole-line fixed Gaussian2 predictor and Gaussian2, Epanechnikov2 or uniform2
+response, \code{"pairs-score"} with independent pairs also supports
+\code{interval="symmetric-sd"} and \code{interval="asymmetric-sd"}.
+The score reference, finite-grid raw and standardized bootstrap maxima, and
+pilot displacement protect the intervals. Bonferroni uses its own score level.
+Sparse predictor regions can give wide bands. Symmetric intervals may extend
+beyond the probability range. These options apply to unprojected scalar
+local-constant conditional CDF levels.
 Selected bandwidths can leave residual smoothing bias. The sharp-score component
 concerns the smoothed functional. Coverage of the population CDF is empirical.
 The \code{resolution} field gives the two actual type-1 Bonferroni order
