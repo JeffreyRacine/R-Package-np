@@ -113,6 +113,13 @@
       roots <- pmax(roots,z$maximum)
     } else {
       se[at] <- apply(root,1L,sd)
+      if (bounded.cdf || identical(state$metadata$kernel, "beta2")) {
+        for (i in which(se[at] < sqrt(.Machine$double.xmin))) {
+          v <- root[i, ]
+          peak <- max(abs(v))
+          if (peak > 0) se[at[i]] <- peak * sd(v / peak)
+        }
+      }
       roots <- pmax(roots,apply(abs(root),2L,max))
     }
     for (j in seq_along(at)) {
