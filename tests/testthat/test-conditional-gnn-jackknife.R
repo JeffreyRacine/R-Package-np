@@ -28,3 +28,19 @@ test_that("the jackknife construction has its own law and preserves known beta C
     band="all",bias.control=np_conditional_bias_control("nearest-jackknife"),output="data",neval=5,B=99)
   expect_error(suppressWarnings(do.call(plot,args)),"nearest-jackknife")
 })
+
+test_that("conditional density delete-one factors use physical beta density units", {
+  x <- seq(-1,1,length.out=29L); y <- plogis(sin(x)+cos(16*x))
+  gx <- c(-.7,.15,.6); gy <- c(.08,.43,.81)
+  plan <- list(x=x,y=y,ox=order(x),oy=order(y),gx=gx,gy=gy,
+    index=as.matrix(expand.grid(ix=1:3,iy=1:3)),rank=c(6L,7L),kernel="beta",
+    cdf=FALSE,conditioning.kernel="gaussian",physical.span=4)
+  n <- length(y); original <- .np_conditional_gnn_donors(plan,rep(1L,n))
+  f <- .np_conditional_gnn_delete_factor(plan,.np_conditional_gnn_delete_layers(plan,original),1:9)
+  ref <- vapply(seq_len(n),function(i) {
+    cnt <- rep(1L,n);cnt[i] <- 0L; d <- .np_conditional_gnn_donors(plan,cnt)
+    plan$physical.span <- 1
+    2*.np_conditional_gnn_layer(plan,d,1) - .np_conditional_gnn_layer(plan,d,sqrt(2))
+  },numeric(9))
+  expect_equal(f,-sqrt((n-1)/n)*(ref-rowMeans(ref))/4,tolerance=1e-11)
+})

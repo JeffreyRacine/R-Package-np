@@ -91,7 +91,7 @@ thresholds. The bootstrap maximum alone does not describe the final width.
 }
 \section{Generalized nearest-neighbour Gaussian CDF bands}{
 The experimental \code{construction="nearest-jackknife"} supports asymptotic
-symmetric intervals for a local-constant conditional CDF with one
+symmetric intervals for a local-constant conditional CDF or density with one
 continuous, unbounded Gaussian2 predictor and one continuous second-order
 Gaussian, Epanechnikov, uniform or known finite-support beta response. The
 original fit and corrected two-scale fit retain their selected ranks.
@@ -99,7 +99,11 @@ Each jackknife deletion reselects both physical radii. A common Gaussian
 multiplier vector drives the complete delete-one process and a local
 conditional-indicator HC3 reference. The marginal and simultaneous intervals
 also include the donor-score and smaller-bandwidth displacements. Sparse
-profiles can give wide bands. The family consists of the returned panel.
+profiles can give wide bands. For a conditional density the local linear
+reference uses the signed response kernel. For a Gaussian or Epanechnikov
+response, the intervals also include a working local response probability divided
+by the physical width of its neighbourhood. This is an approximation for the
+density at the target. The family consists of the returned panel.
 }
 \value{A validated control object for the \code{bias.control} argument of
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}
