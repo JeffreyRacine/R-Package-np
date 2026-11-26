@@ -67,3 +67,21 @@ test_that("beta density uses the fitted physical support for full observation de
                                          NULL,NULL,"pointwise"),"above five")
   }
 })
+
+test_that("whole-line adaptive Gaussian bands use the incumbent paired density center", {
+  d <- data.frame(x=seq(-2,2,length.out=83L)^3)
+  g <- data.frame(x=c(-1,.123,1.4))
+  for (k in c("gaussian","epanechnikov","uniform")) {
+    b <- npudensbw(dat=d,bws=14L,bwtype="adaptive_nn",bandwidth.compute=FALSE,ckertype=k)
+    state <- .np_udens_range_prepare(b,d,"bias-corrected","asymptotic",NULL,NULL,"pointwise")
+    z <- .np_udens_nn_pairs_public(state,g,.05,99L,"pointwise")$inference
+    paired <- list(sorted=sort(d$x),order=order(d$x),grid=g$x,rank=14L,kernel=k,
+                   ann=TRUE,bounds=NULL,two.scale=TRUE)
+    expect_identical(z$center,.np_udens_nn_two_scale(paired,rep.int(1L,nrow(d))))
+    expect_equal(z$original.center,as.numeric(fitted(npudens(bws=b,tdat=d,edat=g))),tolerance=1e-11)
+    expect_identical(z$settings$support.source,"whole real line")
+    expect_true(all(is.finite(z$se) & z$se>0))
+    ref <- npudensbw(dat=d,bws=14L,bwtype="generalized_nn",bandwidth.compute=FALSE,ckertype=k)
+    expect_error(.np_udens_range_prepare(ref,d,"bias-corrected","asymptotic",NULL,NULL,"pointwise"),"pilot-range requires")
+  }
+})

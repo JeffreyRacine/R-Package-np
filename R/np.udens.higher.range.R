@@ -13,7 +13,8 @@
       is.data.frame(x) && ncol(x)==1L && identical(method,"asymptotic") &&
       identical(center,"bias-corrected") && is.null(calibration) && !identical(band,"pmzsd") &&
       bws$ckertype %in% c("gaussian","epanechnikov","uniform","beta") && isTRUE(bws$ckerorder==2L) &&
-      bws$ckerbound %in% c("fixed","range") && any(is.finite(c(bws$ckerlb,bws$ckerub))))
+      ((bws$ckerbound %in% c("fixed","range") && any(is.finite(c(bws$ckerlb,bws$ckerub)))) ||
+       (identical(bws$type,"adaptive_nn") && identical(bws$ckerbound,"none") && bws$ckertype!="beta")))
     return(.np_udens_nn_gaussian_prepare(bws,x))
   if (is.data.frame(x) && ncol(x)==2L)
     return(.np_udens_profile_prepare(bws,x,center,method,law,calibration,band))

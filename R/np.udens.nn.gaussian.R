@@ -4,7 +4,7 @@
   if (!is.numeric(x[[1L]]) || nrow(x)<4L || any(!is.finite(x[[1L]])) ||
       anyDuplicated(x[[1L]]) || length(bounds)!=2L || anyNA(bounds) || bounds[1L]>=bounds[2L] ||
       any(x[[1L]]<bounds[1L] | x[[1L]]>bounds[2L]))
-    stop("bounded nearest-neighbour Gaussian density requires an untied continuous sample inside the fitted support",call.=FALSE)
+    stop("nearest-neighbour Gaussian density requires an untied continuous sample inside the fitted support",call.=FALSE)
   ann <- identical(bws$type,"adaptive_nn")
   beta <- identical(bws$ckertype,"beta")
   geometry <- .np_udens_nn_density_geometry(bws,x,ann,beta)
@@ -24,7 +24,7 @@
   2*a-.np_udens_joint_nn_rows(plan,x,delta,sqrt(2)*radius)
 }
 
-.np_udens_nn_bounded_gaussian <- function(plan,alpha,B,bands,empirical) {
+.np_udens_nn_gaussian_inference <- function(plan,alpha,B,bands,empirical) {
   n <- length(plan$sorted)
   g <- plan$grid
   size <- length(unique(g))
@@ -48,6 +48,7 @@
   hull <- range(plan$sorted)
   domain <- if (empirical) hull else plan$bounds
   volume <- pmin(domain[2L],g+radius)-pmax(domain[1L],g-radius)
+  whole.line <- all(is.infinite(plan$bounds))
   hull.reference <- empirical || plan$kernel %in% c("uniform","beta") || any(!is.finite(plan$bounds))
   if (any(!is.finite(volume)) || any(volume<=0))
     stop("unresolved density reference window on the fitted support",call.=FALSE)
@@ -68,11 +69,13 @@
     array(c(mu-w,mu+w),c(length(g),2L,1L),dimnames=list(NULL,c("lower","upper"),as.character(alpha))))
   list(center=mu,original.center=original,se=se,bands=intervals,
        settings=list(construction=if (plan$kernel=="beta") "bounded beta nearest-neighbour Gaussian density" else
-           "bounded radial nearest-neighbour Gaussian density",
-         correction="two-scale support-normalized density",calibration="symmetric-sd",law="gaussian",
+           if (whole.line) "whole-line adaptive nearest-neighbour Gaussian density" else
+             "bounded radial nearest-neighbour Gaussian density",
+         correction=if (whole.line) "two-scale sample-point density" else "two-scale support-normalized density",calibration="symmetric-sd",law="gaussian",
          alpha=alpha,B=if(joint) B else 0L,draws=if(joint) B else 0L,critical=critical,
          critical.units="standard deviations",support=plan$bounds,
-         support.source=if(empirical) "fitted sample range" else "declared support",
+         support.source=if (whole.line) "whole real line" else if(empirical) "fitted sample range" else "declared support",
          family="requested finite univariate density grid",
-         endpoint.construction="complete observation deletion, Gaussian process maximum, bounded mass spacing and pilot displacement"))
+         endpoint.construction=if (whole.line) "complete observation deletion, Gaussian process maximum, local mass spacing and pilot displacement" else
+           "complete observation deletion, Gaussian process maximum, bounded mass spacing and pilot displacement"))
 }
