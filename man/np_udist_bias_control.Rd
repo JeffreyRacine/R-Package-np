@@ -6,7 +6,7 @@
 and not recommended for general-purpose inference.} See the experimental-status
 section below.
 Selects the research CDF construction or legacy bootstrap centering.}
-\usage{np_udist_bias_control(construction = c("joint-process", "cdf", "legacy"),
+\usage{np_udist_bias_control(construction = c("joint-process", "cdf", "legacy", "categorical-extrapolation"),
                       calibration = c("default", "score-envelope", "boundary-rank"))}
 \arguments{
 \item{construction}{The joint corrected CDF process or legacy correction.}
@@ -16,6 +16,7 @@ score envelope for supported fixed numeric Gaussian asymptotic bands.
 univariate CDF with exactly one known finite support endpoint.}
 }
 \details{
+The experimental \code{construction="categorical-extrapolation"} admits one observed ordered coordinate with the finite-support Racine-Li-Yan kernel. Each declared category must be represented. At the fitted categorical bandwidth the corrected probability is twice the estimate at half that bandwidth minus the original estimate. The asymptotic construction uses its empirical contribution covariance; \code{interval="normal-sd"} is pointwise. With \code{bootstrap="inid"} and \code{interval="percentile"}, the forward percentiles include a marginal signed-donor score envelope. The simultaneous interval uses the maximum absolute draw departure over the requested levels. All inference holds the selected smoothing parameter fixed.\cr
 For the explicit combination \code{interval="percentile"}, \code{errors="bootstrap"},
 \code{bootstrap="inid"} and \code{center="bias-corrected"}, an experimental
 univariate nearest-neighbour CDF construction holds the selected neighbour
