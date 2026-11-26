@@ -9,7 +9,7 @@
   radial.bounds <- !beta && isTRUE(degree==2L) &&
     isTRUE(bws[["ckerbound",exact=TRUE]] %in% c("fixed","range")) &&
     any(is.finite(c(bws$ckerlb,bws$ckerub)))
-  paired.sd <- !estimated.range && (radial.bounds || ann || beta) && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
+  paired.sd <- !estimated.range && isTRUE(degree==2L) && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
   if (!identical(center, "bias-corrected") || !identical(method, "bootstrap") ||
       !identical(law, "inid") || (!identical(calibration, "pairs-percentile") && !paired.sd) ||
       !inherits(bws, "bandwidth") || !bws$type %in% c("generalized_nn","adaptive_nn") ||
@@ -126,14 +126,43 @@
   }
   m <- length(mu)
   estimated.range <- isTRUE(state[["estimated.range",exact=TRUE]])
-  size <- if (estimated.range) length(unique(plan$grid)) else m
+  radial.sd <- !two.scale && isTRUE(state$plot.calibration %in% c("symmetric-sd","asymmetric-sd"))
+  size <- if (estimated.range || radial.sd) length(unique(plan$grid)) else m
   spacing <- if (estimated.range) .np_udens_empirical_spacing(plan$sorted, plan$grid, alpha, size)
   paired.sd <- isTRUE(state$plot.calibration %in% c("symmetric-sd","asymmetric-sd"))
   if (paired.sd) {
     draws <- .np_marginal_nn_pairs_draws(plan,B,workspace)
-    sample <- .np_udens_nn_sd_limits(draws,mu,pilot,.np_udens_nn_spacing(plan,state$n,alpha),
-      alpha,bands,identical(state$plot.calibration,"asymmetric-sd"))
+    asymmetric <- identical(state$plot.calibration,"asymmetric-sd")
+    if (radial.sd) {
+      radius <- .np_marginal_nn_radius(plan$sorted,plan$grid,plan$rank)
+      reference <- function(level) {
+        if (compact) return(.np_udens_epa_reference(fit,smaller,state$n,plan$rank,level))
+        probability <- qbeta(c(level/2,1-level/2),plan$rank,state$n+1L-plan$rank)
+        limits <- outer(1/(2*radius),probability)
+        if (gaussian) {
+          limits[,1L] <- pmin(limits[,1L],alternative)
+          limits[,2L] <- pmax(limits[,2L],alternative)
+        }
+        limits
+      }
+      local <- reference(alpha)
+    } else local <- .np_udens_nn_spacing(plan,state$n,alpha)
+    sample <- .np_udens_nn_sd_limits(draws,mu,pilot,local,alpha,bands,asymmetric,size)
     widths <- sample$widths
+    if (radial.sd && "bonferroni" %in% bands) {
+      bounds <- reference(alpha/size)
+      gap <- abs(mu-pilot)
+      widths$bonferroni[,1L,1L] <- pmin(widths$bonferroni[,1L,1L],bounds[,1L]-gap)
+      widths$bonferroni[,2L,1L] <- pmax(widths$bonferroni[,2L,1L],bounds[,2L]+gap)
+    }
+    if (radial.sd && !asymmetric) {
+      widths <- lapply(widths,function(v) {
+        half <- pmax(mu-v[,1L,1L],v[,2L,1L]-mu)
+        v[,1L,1L] <- mu-half
+        v[,2L,1L] <- mu+half
+        v
+      })
+    }
   } else {
     sample <- .np_marginal_nn_pairs_sample(plan, B, alpha, mu, rep(FALSE, m), workspace,standardized=two.scale,
       partial=estimated.range, family.size=size)
@@ -158,7 +187,7 @@
       widths[[scope]][,2L,1L] <- pmax(widths[[scope]][,2L,1L], spacing$joint[,2L]+gap)
     }
   }
-  if (compact) {
+  if (compact && !radial.sd) {
     p <- .np_udens_epa_reference(fit,smaller,state$n,plan$rank,alpha)
     for (scope in names(widths)) {
       w <- if (scope=="bonferroni") .np_udens_epa_reference(fit,smaller,state$n,plan$rank,alpha/m) else p
@@ -192,6 +221,7 @@
     inference$settings$construction <- paste(state$kernel, if (state$ann) "adaptive-NN" else "generalized-NN",
                                               "density paired bootstrap SD envelope")
     inference$settings$calibration <- state$plot.calibration
+    inference$settings$standardized.critical <- sample$standardized
     inference$settings$endpoint.construction <- "inverted marginal bootstrap errors, raw and scaled finite-grid maxima, pilot and local spacing"
   }
   .np_udens_nn_plot_result(inference,band)
