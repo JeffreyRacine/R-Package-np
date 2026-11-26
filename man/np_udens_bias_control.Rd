@@ -119,6 +119,14 @@ also uses the time order. A window meeting a finite half-line face allows
 zero density. A fitted range can understate the physical window length.
 The reference assumes sufficiently weak temporal dependence and can give
 wide bands. It has no distribution-free point-density coverage guarantee.\cr
+For an unbounded second-order generalized nearest-neighbour density, the
+same ordered pairs control uses the existing Gaussian log-quadratic,
+Epanechnikov log-linear or uniform equivalent-kernel correction. Each
+block sample retains time order within blocks and recomputes radii at the
+fitted neighbour count. Local mass uncertainty is estimated from consecutive
+groups and overlapping windows. Small selected counts or unresolved local
+fits can prevent an interval from being returned.\cr
+
 For a single continuous coordinate with fixed bandwidth, the same explicit
 control offers Gaussian asymptotic bands and independent-pairs percentile,
 symmetric-SD and asymmetric-SD bands. Second-order Gaussian, Epanechnikov

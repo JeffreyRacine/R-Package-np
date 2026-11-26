@@ -14,6 +14,10 @@ test_that("ordered NN density pilots follow original time order", {
   expect_identical(a$plot.block.selection$length,4L)
   expect_error(.np_udens_nn_two_scale(plan,rep(2L,length(x)),donor.rows=TRUE),"original sample")
   b <- npudensbw(dat=data.frame(x),bws=13L,bwtype="generalized_nn",bandwidth.compute=FALSE)
-  expect_error(.np_udens_time_group_prepare(b,data.frame(x),"bias-corrected","geom","symmetric-sd","all",4L,FALSE),"ordered nearest-neighbour")
+  gnn <- .np_udens_time_group_prepare(b,data.frame(x),"bias-corrected","geom","symmetric-sd","all",4L,FALSE)
+  expect_true(gnn$ordered.radial)
+  expect_identical(gnn$plot.law,"geom")
+  expect_identical(gnn$plot.block.selection$length,4L)
+  expect_false(gnn$two.scale)
+  expect_error(.np_udens_time_group_prepare(b,data.frame(x),"bias-corrected","geom","symmetric-sd","pmzsd",4L,FALSE),"ordered nearest-neighbour")
 })
-

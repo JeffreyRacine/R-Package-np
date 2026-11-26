@@ -127,6 +127,11 @@
     obs <- .np_udens_uniform_nn_value(plan, ones, corrected = FALSE)
     pilot <- .np_udens_uniform_nn_value(plan, ones, scale = 1/sqrt(2))
   }
+  if (isTRUE(state[["ordered.radial",exact=TRUE]])) {
+    inference <- .np_udens_ordered_gnn_inference(state, plan, mu, obs, pilot,
+      if (is.null(alternative)) mu else alternative, workspace, alpha, B, bands)
+    return(.np_udens_nn_plot_result(inference,band))
+  }
   m <- length(mu)
   estimated.range <- isTRUE(state[["estimated.range",exact=TRUE]])
   radial.sd <- !two.scale && isTRUE(state$plot.calibration %in% c("symmetric-sd","asymmetric-sd"))
