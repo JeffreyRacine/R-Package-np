@@ -2,14 +2,19 @@
 # occurrence of that donor in the original or repeated training frame.
 .np_conditional_ann_admit <- function(bws, method, law, calibration, gradients, quantreg, proper) {
   spec <- npConditionalRegEngineSpec(bws, where = "conditional adaptive-NN pairs")
+  beta <- identical(bws$cykertype, "beta")
+  bounds <- c(bws$cykerlb, bws$cykerub)
   if (!identical(method, "bootstrap") || !identical(law, "inid") ||
       !identical(calibration, "default") || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
       !identical(bws$type, "adaptive_nn") || !identical(spec$reg.engine, "lc") ||
       bws$xndim != 1L || bws$yndim != 1L || bws$xncon != 1L || bws$yncon != 1L ||
       bws$cxkerorder != 2L || bws$cykerorder != 2L || !identical(bws$cxkertype, "gaussian") ||
-      !bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") ||
-      any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub))))
-    stop("conditional nearest-pairs requires adaptive NN, unbounded Gaussian2 X, Gaussian2, Epanechnikov2 or uniform Y, local-constant levels and corrected iid percentiles", call. = FALSE)
+      !bws$cykertype %in% c("gaussian", "epanechnikov", "uniform", "beta") ||
+      any(is.finite(c(bws$cxkerlb, bws$cxkerub))) ||
+      (if (beta) !identical(bws$cykerbound, "fixed") || length(bounds)!=2L ||
+        any(!is.finite(bounds)) || !is.finite(diff(bounds)) || diff(bounds)<=0
+       else any(is.finite(bounds))))
+    stop("conditional nearest-pairs requires adaptive NN, unbounded Gaussian2 X, Gaussian2, Epanechnikov2, uniform or finite-support beta2 Y, local-constant levels and corrected iid percentiles", call. = FALSE)
   TRUE
 }
 
@@ -42,7 +47,21 @@
   divisor <- ry
   divisor[zero] <- 1
   u <- distance/divisor
-  if (identical(plan$kernel, "gaussian")) {
+  if (identical(plan$kernel, "beta")) {
+    t <- matrix(plan$gy, length(divisor), length(plan$gy), byrow = TRUE)
+    concentration <- (1/divisor)^2
+    if (any(!is.finite(concentration)))
+      stop("conditional beta nearest-pairs concentration is not representable", call. = FALSE)
+    if (plan$cdf) {
+      Y <- pbeta(t, 1+donors$y*concentration, 1+(1-donors$y)*concentration)
+      upper <- which(plan$gy>.5)
+      if (length(upper)) Y[,upper] <- pbeta(1-t[,upper,drop=FALSE],
+          1+(1-donors$y)*concentration, 1+donors$y*concentration, lower.tail=FALSE)
+    } else {
+      Y <- matrix(dbeta(donors$y, 1+t*concentration, 1+(1-t)*concentration),
+                  length(divisor), length(plan$gy))/plan$physical.span
+    }
+  } else if (identical(plan$kernel, "gaussian")) {
     Y <- if (plan$cdf) pnorm(u) else dnorm(u)/divisor
   } else if (identical(plan$kernel, "uniform")) {
     Y <- if (plan$cdf) pmax(0*u, pmin(1+0*u, .5+.5*u)) else (.5/divisor)*(abs(distance)<divisor)
@@ -71,6 +90,7 @@
     d <- .np_conditional_ann_donors(plan, task$value[, j])
     out[j, ] <- 2*.np_conditional_ann_layer(plan, d, 1) -
       .np_conditional_ann_layer(plan, d, sqrt(2))
+    if (length(plan$edge.index)) out[j,plan$edge.index] <- plan$edge.value
   }
   out
 }
@@ -82,7 +102,23 @@
   ix <- plan$index[, 1L]
   for (start in seq.int(1L, length(mu), by = 64L)) {
     j <- seq.int(start, min(length(mu), start+63L))
-    if (plan$cdf) {
+    if (identical(plan$kernel, "beta")) {
+      low <- -wide[,ix[j],drop=FALSE]
+      high <- 2*main[,ix[j],drop=FALSE]
+      if (!plan$cdf) {
+        t <- matrix(plan$gy[plan$index[j,2L]], nrow(main), length(j), byrow=TRUE)
+        peak <- function(scale) {
+          v <- (1/(scale*d$ry))^2
+          dbeta(t,1+t*v,1+(1-t)*v)/plan$physical.span
+        }
+        low <- low*peak(sqrt(2)); high <- high*peak(1)
+      }
+      width <- high-low; span <- colSums(width)
+      if (any(!is.finite(span)) || any(span<=0))
+        stop("conditional beta nearest-pairs donor range is unresolved",call.=FALSE)
+      q <- sweep(width,2L,span,"/")
+      b <- list(lower=colSums(low),span=span,q=q,qmax=apply(q,2L,max))
+    } else if (plan$cdf) {
       b <- .np_conditional_pairs_range(list(w = main, jw = wide, ix = ix[j]), plan$kernel)
     } else {
       a <- 2*main/d$ry
@@ -175,23 +211,45 @@
       any(rank$lookup >= length(x)))
     stop("conditional nearest-pairs requires two interior unscaled donor ranks", call. = FALSE)
   gx <- unique(grid$x); gy <- unique(grid$y)
+  axes <- cbind(match(grid$x,gx),match(grid$y,gy))
+  span <- 1; edges <- rep(FALSE,nrow(grid))
+  if (identical(bws$cykertype,"beta")) {
+    lo <- bws$cykerlb; hi <- bws$cykerub; span <- hi-lo
+    if (any(y<lo | y>hi) || any(gy<lo | gy>hi))
+      stop("conditional beta nearest-pairs requires observations and targets in the declared support",call.=FALSE)
+    edges <- cdf & (grid$y==lo | grid$y==hi)
+    yn <- (y-lo)/span; gn <- (gy-lo)/span
+    if (anyDuplicated(yn) || anyDuplicated(gn) ||
+        any(y>lo & y<hi & (yn<=0 | yn>=1)) || any(gy>lo & gy<hi & (gn<=0 | gn>=1)))
+      stop("conditional beta nearest-pairs support normalization is not representable",call.=FALSE)
+    y <- yn; gy <- gn
+  }
   plan <- list(x = x, y = y, ox = order(x), oy = order(y), gx = gx, gy = gy,
-               index = cbind(match(grid$x,gx), match(grid$y,gy)), rank = rank$lookup,
+               index = axes, rank = rank$lookup, physical.span = span,
+               edge.index = which(edges), edge.value = gy[axes[edges,2L]],
                cdf = cdf, kernel = bws$cykertype, tile.label = "Conditional adaptive-NN pairs")
-  count <- nrow(unique(grid))
-  space <- .np_conditional_ann_workspace(length(x), nrow(grid), length(gx), length(gy), B, alpha, count)
+  count <- nrow(unique(grid[!edges,,drop=FALSE]))
+  space <- .np_conditional_ann_workspace(length(x), nrow(grid), length(gx), length(gy), B, alpha, max(1L,count))
   d <- .np_conditional_ann_donors(plan, rep.int(1L, length(x)))
   a <- .np_conditional_ann_layer(plan, d, 1, weights = TRUE)
   wide <- .np_conditional_ann_layer(plan, d, sqrt(2), weights = TRUE)
   mu <- 2*a$val-wide$val
   pilot <- 2*.np_conditional_ann_layer(plan, d, 1/sqrt(2))-a$val
+  if (any(edges)) {
+    value <- as.double(grid$y[edges]==bws$cykerub)
+    a$val[edges] <- mu[edges] <- pilot[edges] <- value
+  }
   score <- .np_conditional_ann_score(plan, d, a$w, wide$w, mu, alpha)
   sample <- .np_conditional_ann_sample(plan, mu, B, space)
   raw <- unname(quantile(sample$maxima, 1-alpha, type = 1L))
-  if (any(!is.finite(sample$se)) || any(sample$se <= 0))
+  if (any(edges)) {
+    sample$se[edges] <- 0
+    sample$cuts[,edges] <- rep(mu[edges],each=4L)
+  }
+  if (any(!is.finite(sample$se)) || any(sample$se[!edges] <= 0))
     stop("conditional nearest-pairs has unresolved corrected sampling variation", call. = FALSE)
   ends <- .np_marginal_nn_pairs_limits(mu, pilot, sample$cuts, raw,
-    c("pointwise","simultaneous","bonferroni"), alpha, score)
+    c("pointwise","simultaneous","bonferroni"), alpha, score, edges)
   list(center = mu, original = a$val, se = sample$se, bands = lapply(ends,
        function(v) matrix(v[, , 1L], nrow = length(mu), dimnames = list(NULL,c("lower","upper")))),
        critical = raw, critical.raw = raw, critical.units = if (cdf) "CDF" else "density",
@@ -200,5 +258,6 @@
        conditioning = "fitted donor ranks held fixed, physical radii recomputed on paired observations",
        endpoint.construction = "signed percentiles, conditional donor score, physical-scale sensitivity and raw maximum",
        scope = "experimental local-constant adaptive-NN levels on the requested finite grid",
-       resolution.limited = B*alpha/(2*count)<1, estimated.numerical.bytes = space$bytes)
+       structural.endpoints = which(edges),
+       resolution.limited = count>0 && B*alpha/(2*max(1L,count))<1, estimated.numerical.bytes = space$bytes)
 }

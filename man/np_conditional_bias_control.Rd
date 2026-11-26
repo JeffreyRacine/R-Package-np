@@ -83,7 +83,7 @@ requested grid. Known-support beta2 conditioning is also available with a Gaussi
 The experimental \code{construction="nearest-pairs"} computes corrected
 local-constant conditional levels for a continuous Gaussian conditioning
 coordinate and a continuous Gaussian, Epanechnikov or uniform response (order two,
-unbounded adaptive nearest-neighbour fits). Use \code{errors="bootstrap"},
+unbounded adaptive nearest-neighbour fits), or a beta2 response with known finite bounds. The beta density and integrated beta kernel retain their respective query and donor orientation. Its two fixed CDF endpoints have zero uncertainty. Use \code{errors="bootstrap"},
 \code{bootstrap="inid"} and \code{interval="percentile"}. The observations
 must be untied. Selected donor-neighbour counts are held fixed, and both
 physical radii and the conditional normalization are recomputed in each paired
