@@ -9,7 +9,8 @@
     bws$cykerbound %in% c("fixed", "range") && length(bounds) == 2L &&
     !anyNA(bounds) && bounds[1L] < bounds[2L] && any(is.finite(bounds))
   unbounded.gaussian.y <- identical(bws$cykertype, "gaussian") && !any(is.finite(bounds))
-  bounded.radial <- (gaussian || (identical(calibration, "default") && (unbounded.gaussian.y || bounded.y))) &&
+  paired.sd <- identical(method, "bootstrap") && identical(calibration, "symmetric-sd")
+  bounded.radial <- (gaussian || paired.sd || (identical(calibration, "default") && (unbounded.gaussian.y || bounded.y))) &&
     bws$cxkerbound %in% c("fixed", "range") && length(xb) == 2L &&
     !anyNA(xb) && xb[1L] < xb[2L]
   x.allowed <- if (identical(bws$cxkertype, "beta"))
@@ -18,8 +19,6 @@
   else bws$cxkertype %in% c("gaussian","epanechnikov","uniform") && (!any(is.finite(xb)) || bounded.radial)
   sample.range <- beta && identical(bws$cykerbound,"range") && !gaussian &&
     identical(calibration,"default") && identical(bws$cxkertype,"gaussian")
-  paired.sd <- identical(calibration,"symmetric-sd") && identical(method,"bootstrap") &&
-    identical(bws$type,"generalized_nn") && identical(bws$cxkertype,"gaussian")
   allowed.law <- if (gaussian) identical(method,"asymptotic") else
     identical(method,"bootstrap") && identical(law,"inid")
   if (!allowed.law ||
@@ -337,7 +336,7 @@
   plan$conditioning.kernel <- bws$cxkertype
   if (bounded.x && !gnn) plan$conditioning.bounds <- c(bws$cxkerlb,bws$cxkerub)
   plan$adaptive.delete <- gaussian && !gnn
-  local.reference <- gaussian || gnn || bounded.x || !identical(plan$conditioning.kernel,"gaussian")
+  local.reference <- gaussian || paired.sd || gnn || bounded.x || !identical(plan$conditioning.kernel,"gaussian")
   if (gnn) {
     family <- "generalized-pairs"
     donor <- .np_conditional_gnn_donors
@@ -385,7 +384,7 @@
   }
   score <- .np_conditional_ann_score(plan, d, a$w, wide$w, mu, alpha)
   if (paired.sd) {
-    sample <- .np_conditional_pairs_sd_draws(plan,mu,B,alpha,max(1L,count))
+    sample <- .np_conditional_pairs_sd_draws(plan,mu,B,alpha,max(1L,count),family=family)
     limits <- .np_conditional_gnn_symmetric_limits(plan,mu,pilot,score,sample$se,
       sample$crit,sample$marginal,sample$adjusted,alpha)
     return(list(center=mu,original=a$val,se=sample$se,bands=limits,
@@ -394,7 +393,8 @@
       grid=grid,law="inid",correction="nearest-pairs",calibration="symmetric-sd",
       conditioning="selected counts held fixed, physical radii recomputed on each paired resample",
       endpoint.construction="empirical absolute marginal quantiles, paired raw and studentized maxima, donor score and local reference",
-      scope="experimental generalized-neighbour conditional levels on the returned grid",
+      scope=if (gnn) "experimental generalized-neighbour conditional levels on the returned grid" else
+        "experimental adaptive-neighbour conditional levels on the returned grid",
       structural.endpoints=plan$edge.index,resolution.limited=sample$used>0 && B*alpha/max(1L,count)<1,
       estimated.numerical.bytes=sample$bytes))
   }

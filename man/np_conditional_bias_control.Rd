@@ -115,12 +115,14 @@ The covariance uses those recomputed donors. The signed donor-score and local
 linear reference supplement the main process. The bands can be conservative,
 especially on the untrimmed grid. The local reference targets a smoothed
 quantity and does not remove all possible bias at a point.
-With an unbounded Gaussian predictor and generalized bandwidths, the explicit nearest-pairs
+With the same kernels and either bandwidth type, the explicit nearest-pairs
 construction and an iid bootstrap symmetric-sd interval use paired fitted
 densities or CDFs throughout. The pointwise and adjusted quantiles are
 computed from absolute bootstrap errors. Simultaneous limits include the
 raw and standardized maxima from the same draws. Each pair retains its
-conditioning and response values. The selected counts stay fixed.
+conditioning and response values. The selected neighbour ranks stay fixed and
+the physical radii are recalculated on each paired sample. An unresolved
+interior bootstrap variance is reported explicitly.
 }
 \value{A validated control object for the \code{bias.control} argument of
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}
