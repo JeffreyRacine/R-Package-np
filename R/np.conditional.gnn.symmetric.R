@@ -11,7 +11,7 @@
     pmax(mu-low,high-mu)
   }
   pt <- pmax(marginal+gap,distance(z*local.sd),mu-score[,1L],score[,2L]-mu)
-  if (!plan$cdf && plan$kernel %in% c("gaussian","epanechnikov")) {
+  if (!isTRUE(plan$adaptive.delete) && !plan$cdf && plan$kernel %in% c("gaussian","epanechnikov")) {
     # The local response mass divided by its physical window length
     # estimates an average density. Its discrepancy is a working safeguard
     # for smooth radial responses, not an exact point-density interval.

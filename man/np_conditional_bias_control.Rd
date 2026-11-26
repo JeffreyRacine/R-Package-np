@@ -104,6 +104,13 @@ reference uses the signed response kernel. For a Gaussian or Epanechnikov
 response, the intervals also include a working local response probability divided
 by the physical width of its neighbourhood. This is an approximation for the
 density at the target. The family consists of the returned panel.
+For adaptive bandwidths, a Gaussian2 response and an unbounded Gaussian2 or
+Epanechnikov2 predictor may use the opt-in nearest-jackknife for levels.
+Deleting one observation changes both radii for each affected training donor.
+The covariance uses those recomputed donors. The signed donor-score and local
+linear reference supplement the main process. The bands can be conservative,
+especially on the untrimmed grid. The local reference targets a smoothed
+quantity and does not remove all possible bias at a point.
 With the same generalized-neighbour geometry, the explicit nearest-pairs
 construction and an iid bootstrap symmetric-sd interval use paired fitted
 densities or CDFs throughout. The pointwise and adjusted quantiles are

@@ -41,7 +41,7 @@
   list(rx = rx, ry = ry, x = plan$x[keep], y = plan$y[keep], counts = counts[keep])
 }
 
-.np_conditional_ann_layer <- function(plan, donors, scale, weights = FALSE) {
+.np_conditional_ann_layer <- function(plan, donors, scale, weights = FALSE, contributions = FALSE) {
   rx <- donors$rx*scale
   ry <- donors$ry*scale
   if (identical(plan$conditioning.kernel,"beta")) {
@@ -61,7 +61,7 @@
   total <- colSums(W)
   if (any(!is.finite(total)) || any(total <= 0))
     stop("conditional nearest-pairs has unresolved conditioning mass", call. = FALSE)
-  W <- sweep(W, 2L, total, "/")
+  if (!contributions) W <- sweep(W, 2L, total, "/")
   distance <- outer(donors$y, plan$gy, function(y, t) t-y)
   zero <- ry == 0
   divisor <- ry
@@ -98,6 +98,7 @@
     z <- distance[zero, , drop = FALSE]
     Y[zero, ] <- (z > 0)+.5*(z == 0)
   }
+  if (contributions) return(list(w=W,y=Y))
   val <- unname(crossprod(W, Y)[plan$index])
   if (any(!is.finite(val)))
     stop("nonfinite conditional nearest-pairs target", call. = FALSE)
@@ -266,6 +267,8 @@
     stop("conditional nearest-pairs requires two interior unscaled donor ranks", call. = FALSE)
   if (!cdf && identical(bws$type, "generalized_nn") && rank$lookup[2L] <= 2L)
     stop("generalized-neighbour conditional density requires a response rank above two for inverse-radius variance", call. = FALSE)
+  if (gaussian && identical(bws$type,"adaptive_nn") && any(rank$lookup+2L>length(x)))
+    stop("conditional adaptive deletion exceeds the remaining neighbour count",call.=FALSE)
   gx <- unique(grid$x); gy <- unique(grid$y)
   axes <- cbind(match(grid$x,gx),match(grid$y,gy))
   if (identical(bws$cxkertype, "beta")) {
@@ -301,7 +304,8 @@
   family <- "nearest-pairs"
   extra <- 0
   plan$conditioning.kernel <- bws$cxkertype
-  local.reference <- gnn || !identical(plan$conditioning.kernel,"gaussian")
+  plan$adaptive.delete <- gaussian && !gnn
+  local.reference <- gaussian || gnn || !identical(plan$conditioning.kernel,"gaussian")
   if (gnn) {
     family <- "generalized-pairs"
     donor <- .np_conditional_gnn_donors
