@@ -6,9 +6,20 @@ test_that("empirical response bounds preserve uncertainty at fitted CDF extremes
     expect_true(.np_conditional_ann_admit(b,"bootstrap","inid","default",FALSE,FALSE,FALSE,cdf=TRUE))
     expect_true(.np_conditional_ann_admit(b,"asymptotic","", "default",FALSE,FALSE,FALSE,gaussian=TRUE,cdf=TRUE))
     expect_error(.np_conditional_ann_admit(b,"asymptotic","", "asymmetric-sd",FALSE,FALSE,FALSE,gaussian=TRUE,cdf=TRUE),"nearest-pairs")
-    expect_error(.np_conditional_ann_admit(b,"bootstrap","inid","symmetric-sd",FALSE,FALSE,FALSE,cdf=TRUE),"nearest-pairs")
+    for (interval in c("symmetric-sd","asymmetric-sd")) {
+      expect_true(.np_conditional_ann_admit(b,"bootstrap","inid",interval,FALSE,FALSE,FALSE,cdf=TRUE))
+      expect_error(.np_conditional_ann_admit(b,"bootstrap","fixed",interval,FALSE,FALSE,FALSE,cdf=TRUE),"nearest-pairs")
+    }
     g <- data.frame(x=c(-.4,.5,0),y=c(b$cykerlb,b$cykerub,median(y)))
     z <- .np_with_seed(981L,.np_conditional_ann_inference(b,x,y,g,99L,.05,TRUE))
+    for (directional in c(FALSE,TRUE)) {
+      s <- .np_with_seed(981L,.np_conditional_ann_inference(b,x,y,g,99L,.05,TRUE,
+        paired.sd=TRUE,asymmetric=directional))
+      expect_length(s$structural.endpoints,0L)
+      expect_equal(s$center[1:2],c(0,1))
+      expect_gt(s$bands$pointwise[1L,2L],0)
+      expect_lt(s$bands$pointwise[2L,1L],1)
+    }
     expect_length(z$structural.endpoints,0L)
     expect_gt(z$bands$pointwise[1L,2L],0)
     expect_lt(z$bands$pointwise[2L,1L],1)

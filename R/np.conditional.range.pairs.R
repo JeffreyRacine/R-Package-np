@@ -18,6 +18,11 @@
   if (!is.finite(tile) || tile<1L || wave<1L)
     stop(if(radial) "bounded conditional nearest-pairs exceeds the 256 MiB workspace" else "empirical-range beta pairs exceeds the 256 MiB numerical workspace",call.=FALSE)
   cdf <- plan$cdf
+  signed.beta <- cdf && sd.band && identical(plan$kernel,"beta")
+  if (signed.beta) {
+    plan$time.pivot <- median(plan$y)
+    if (gnn) plan$response$tail.pivot <- plan$time.pivot
+  }
   donor <- if(gnn) .np_conditional_gnn_donors else .np_conditional_ann_donors
   layer <- if(gnn) .np_conditional_gnn_layer else .np_conditional_ann_layer
   owner <- if(gnn) "generalized-pairs" else "nearest-pairs"
@@ -38,6 +43,7 @@
   for (first in if(length(active.rows)) seq.int(1L,length(active.rows),by=tile) else integer()) {
     at <- active.rows[seq.int(first,min(length(active.rows),first+tile-1L))]
     p <- .np_conditional_range_tile(plan,at,gnn)
+    if (signed.beta) p$survival <- which(p$gy > plan$time.pivot)
     tile.faces <- which(faces[at])
     if (radial) {
       p$edge.index <- tile.faces
@@ -52,13 +58,20 @@
       original[j] <- center[j] <- upper[j]
       delta[j] <- 0
     }
-    if (sd.band && cdf) {
+    if (sd.band && cdf && radial) {
       buf <- .np_conditional_bounded_cdf_roots(p,n,B,wave,owner,gnn,initial,
         original[at],center[at],upper[at],tile.faces,donor,layer)
       roots <- buf$value
     } else {
       buf <- .np_conditional_range_sample(p,n,B,wave,owner,gnn,initial)
       roots <- buf$value-center[at]
+      if (signed.beta) {
+        # Upper-tail errors were formed from negative survival probabilities.
+        # Restore the CDF level only after subtracting the bootstrap center.
+        shift <- as.numeric(p$index[,2L] %in% p$survival)
+        original[at] <- original[at]+shift
+        center[at] <- center[at]+shift
+      }
     }
     if(!is.null(ending) && !identical(ending,buf$end))
       stop(if(radial) "bounded conditional nearest-pairs stream diverged across tiles" else "empirical-range beta pairs stream diverged across evaluation tiles",call.=FALSE)
@@ -107,7 +120,7 @@
        critical.units=if (sd.band) "standardized paired deviations" else "paired deviation divided by square root of pointwise standard deviation",
        alpha=alpha,B=if(size) B else 0L,physical.bandwidth=h,grid=grid,law="inid",correction="nearest-pairs",
        calibration=calibration,conditioning=if(radial) "fitted response support and ranks held fixed; response normalizers and radii recomputed in each paired sample" else "selected ranks and observed response support held fixed; paired radii recomputed",
-       endpoint.construction=if (sd.band) "standardized paired roots, finite-grid maximum, local response and conditioning-tail references and pilot displacement" else if (radial) "signed paired percentiles, partially standardized maximum, local spacing or indicator reference, conditioning-tail extrapolation and pilot sensitivity" else "signed paired percentiles, partially standardized maximum, local response reference and pilot sensitivity",
+       endpoint.construction=if (signed.beta) "standardized paired roots, finite-grid maximum, local indicator reference and pilot displacement" else if (sd.band) "standardized paired roots, finite-grid maximum, local response and conditioning-tail references and pilot displacement" else if (radial) "signed paired percentiles, partially standardized maximum, local spacing or indicator reference, conditioning-tail extrapolation and pilot sensitivity" else "signed paired percentiles, partially standardized maximum, local response reference and pilot sensitivity",
        scope=if(radial) "experimental bounded radial conditional level and local tail extrapolation on the finite grid" else "experimental empirical-range beta conditional level on the finite grid",
        structural.endpoints=which(structural),resolution.limited=size>0L && B*alpha/((if (sd.band) 1 else 2)*max(1L,size))<1,
        estimated.numerical.bytes=base+8*4*as.double(n)*wave+min(m,tile)*cost)

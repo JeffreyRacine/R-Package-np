@@ -474,7 +474,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       !identical(bws$cykertype,"beta") && any(is.finite(c(bws$cykerlb,bws$cykerub))))
     return("bounded-nearest-jackknife")
   if (identical(construction, "nearest-pairs") && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd")) &&
-      !is.null(bws) && !identical(bws$cykertype,"beta") && any(is.finite(c(bws$cykerlb,bws$cykerub))))
+      !is.null(bws) && any(is.finite(c(bws$cykerlb,bws$cykerub))) &&
+      (!identical(bws$cykertype,"beta") || (inherits(bws,"condbandwidth") && identical(bws$cykerbound,"range"))))
     return(paste0("bounded-nearest-",calibration))
   if (identical(construction, "nearest-pairs") && identical(calibration,"asymmetric-sd"))
     return("nearest-directional-sd")

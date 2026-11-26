@@ -378,6 +378,13 @@ positive uncertainty. On twelve independent test series the construction was
 conservative overall. Coverage of conditional density in sparse tails remains
 experimental.
 
+For a conditional CDF with these fitted beta limits, \code{interval="symmetric-sd"}
+and \code{interval="asymmetric-sd"} also accept independent pairs. Both use the
+standardized maximum on the displayed grid, a local indicator reference and
+the change at the finer pilot bandwidth. The directional interval uses separate
+scales for positive and negative errors. Both retain uncertainty at observed
+extremes. Signed upper-tail probabilities are used to compute small deviations.
+
 For a local-constant generalized- or adaptive-neighbour fit with an unbounded order-two
 Gaussian response, the explicit iid pairs percentile also supports a radial
 conditioning kernel on declared lower, upper, two-sided or fitted sample-range
