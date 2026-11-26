@@ -151,7 +151,11 @@ For time-ordered observations, \code{construction="block-reference"} offers
 fixed-block and geometric-block pairs percentile, symmetric-SD and asymmetric-SD intervals for scalar unbounded,
 fixed-bandwidth local-constant conditional CDFs and densities with Gaussian2 X and Gaussian2,
 Epanechnikov2 or uniform Y. All three intervals also accept adaptive- and
-generalized-neighbour bandwidths in this scalar unbounded setting. For the
+generalized-neighbour bandwidths with a Gaussian conditioning kernel on an
+unbounded, known two-sided, one-sided or fitted-range support. In adaptive
+fits, each donor uses its own support mass at each resampled radius. In
+generalized fits the query-specific mass cancels in the local-constant ratio.
+The response kernel uses its unbounded support. For the
 nearest-neighbour SD intervals, pointwise limits invert the standardized paired
 errors. Simultaneous and Bonferroni limits also enclose the unstandardized
 finite-grid maximum. Symmetric limits use the larger half-width on both sides.
