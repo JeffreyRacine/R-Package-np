@@ -1,19 +1,29 @@
 # Uniform GNN equivalent-density kernel with a strict native support face.
 .np_udens_nn_pairs_prepare <- function(bws, x, method, law, center, calibration) {
+  ann <- identical(bws[["type", exact=TRUE]], "adaptive_nn")
+  beta <- identical(bws[["ckertype",exact=TRUE]], "beta")
   if (!identical(center, "bias-corrected") || !identical(method, "bootstrap") ||
       !identical(law, "inid") || !identical(calibration, "pairs-percentile") ||
-      !inherits(bws, "bandwidth") || !identical(bws$type, "generalized_nn") ||
-      !bws$ckertype %in% c("gaussian", "uniform") || !isTRUE(bws$ckerorder == 2L) ||
-      !identical(bws$ckerbound, "none") || !is.data.frame(x) || ncol(x) != 1L ||
+      !inherits(bws, "bandwidth") || !bws$type %in% c("generalized_nn","adaptive_nn") ||
+      !bws$ckertype %in% c("gaussian","uniform","beta",if (ann) "epanechnikov") || !isTRUE(bws$ckerorder == 2L) ||
+      !identical(bws$ckerbound,if (beta) "fixed" else "none") || !is.data.frame(x) || ncol(x) != 1L ||
       !is.numeric(x[[1L]]) || nrow(x) < 4L || any(!is.finite(x[[1L]])) ||
       anyDuplicated(x[[1L]]))
-    stop("nearest-pairs density requires corrected iid percentiles and one untied continuous unbounded Gaussian or uniform second-order generalized-NN fit", call. = FALSE)
+    stop("nearest-pairs density requires corrected iid percentiles and one untied continuous coordinate and a supported second-order nearest-neighbour kernel and support", call. = FALSE)
+  bounds <- if (beta) {
+    v <- c(bws[["ckerlb",exact=TRUE]],bws[["ckerub",exact=TRUE]])
+    if (length(v)!=2L || !is.finite(diff(v)) || diff(v)<=0 ||
+        any(x[[1L]]<=v[1L] | x[[1L]]>=v[2L]))
+      stop("beta nearest-pairs density needs observations strictly inside known finite support",call.=FALSE)
+    v
+  }
   rank <- .Call("C_np_plot_ann_rank_decode", as.double(.np_physical_bandwidth(bws)),
                 as.integer(nrow(x)), PACKAGE = getNamespaceName(environment(.np_physical_bandwidth)))
   if (length(rank$lookup) != 1L || rank$extended || rank$distance.scale != 1 ||
-      rank$lookup <= 2L || rank$lookup > nrow(x))
+      rank$lookup <= 2L || rank$lookup + as.integer(ann) > nrow(x))
     stop("nearest-pairs density requires an unscaled count above two for finite inverse-radius variance", call. = FALSE)
   list(x = x, order = order(x[[1L]]), rank = rank$lookup, n = nrow(x), kernel = bws$ckertype, nn.density = TRUE,
+       ann=ann, bounds=bounds, two.scale=ann || beta,
        plot.calibration = "pairs-percentile", plot.law = "inid")
 }
 
@@ -42,7 +52,8 @@
 
 .np_udens_nn_pairs_public <- function(state, grid, alpha, B, band) {
   if (!is.data.frame(grid) || ncol(grid) != 1L || !nrow(grid) ||
-      !is.numeric(grid[[1L]]) || any(!is.finite(grid[[1L]])))
+      !is.numeric(grid[[1L]]) || any(!is.finite(grid[[1L]])) ||
+      (!is.null(state$bounds) && any(grid[[1L]]<state$bounds[1L] | grid[[1L]]>state$bounds[2L])))
     stop("invalid univariate nearest-pairs density grid", call. = FALSE)
   bands <- if (identical(band, "all")) c("pointwise", "simultaneous", "bonferroni") else band
   if (!all(bands %in% c("pointwise", "simultaneous", "bonferroni")) ||
@@ -52,11 +63,18 @@
   if (B < 2L) stop("nearest-pairs density requires at least two draws", call. = FALSE)
   workspace <- .np_marginal_nn_workspace(state$n, nrow(grid), B)
   plan <- list(sorted = state$x[[1L]][state$order], order = state$order, grid = grid[[1L]],
-               rank = state$rank, kernel = state$kernel, density = TRUE)
+               rank = state$rank, kernel = state$kernel, density = TRUE,
+               ann=state$ann, bounds=state$bounds, two.scale=state$two.scale)
   ones <- rep.int(1L, state$n)
   gaussian <- identical(plan$kernel, "gaussian")
   alternative <- NULL
-  if (gaussian) {
+  two.scale <- isTRUE(state$two.scale)
+  if (two.scale) {
+    mu <- .np_udens_nn_two_scale(plan,ones)
+    obs <- .np_udens_nn_two_scale(plan,ones,corrected=FALSE)
+    pilot <- .np_udens_nn_two_scale(plan,ones,scale=1/sqrt(2))
+    alternative <- 2*mu-pilot
+  } else if (gaussian) {
     fit <- .np_udens_gaussian_nn_value(plan, ones, components = TRUE)
     mu <- fit$quadratic
     obs <- fit$original
@@ -68,20 +86,40 @@
     pilot <- .np_udens_uniform_nn_value(plan, ones, scale = 1/sqrt(2))
   }
   m <- length(mu)
-  sample <- .np_marginal_nn_pairs_sample(plan, B, alpha, mu, rep(FALSE, m), workspace)
+  sample <- .np_marginal_nn_pairs_sample(plan, B, alpha, mu, rep(FALSE, m), workspace,standardized=two.scale)
   if (any(!is.finite(sample$se)) || any(sample$se <= 0))
     stop("nearest-pairs density has unresolved bootstrap variation", call. = FALSE)
-  widths <- .np_marginal_nn_pairs_limits(mu, pilot, sample$cuts, sample$raw, bands, alpha,
+  joint <- sample$raw
+  local.mass <- NULL
+  if (two.scale) {
+    # At fixed x and fixed count the enclosed probability has a beta order
+    # statistic law. Dividing by window length describes a local average.
+    g <- plan$grid
+    r <- .np_marginal_nn_radius(plan$sorted,g,plan$rank)
+    length.window <- if (is.null(plan$bounds)) 2*r else
+      pmin(plan$bounds[2L],g+r)-pmax(plan$bounds[1L],g-r)
+    if (any(!is.finite(length.window) | length.window<=0))
+      stop("local density reference window is undefined",call.=FALSE)
+    prob <- .np_orthant_count_limits(plan$rank,state$n,alpha/2)
+    gap <- abs(mu-pilot)
+    local.mass <- cbind(prob[1L]/length.window-gap,prob[2L]/length.window+gap)
+    joint <- pmax(joint,sample$standardized*sample$se)
+  }
+  widths <- .np_marginal_nn_pairs_limits(mu, pilot, sample$cuts, joint, bands, alpha, score=local.mass,
                                         alternative = alternative)
   resolution <- .np_marginal_nn_resolution(B, m, alpha, bands, "density")
   .np_band_resolution_warn(resolution)
   inference <- list(center = mu, original.center = obs, se = sample$se, bands = widths,
-    resolution = resolution, settings = list(construction = paste(state$kernel, "generalized-NN density pairs percentiles"),
-    correction = if (gaussian) "Gaussian local log-quadratic density" else "fourth-order uniform equivalent density", calibration = "pairs-percentile",
+    resolution = resolution, settings = list(construction = paste(state$kernel, if (isTRUE(state$ann)) "adaptive-NN" else "generalized-NN","density pairs percentiles"),
+    correction = if (two.scale) "signed two-scale nearest-neighbour density" else if (gaussian) "Gaussian local log-quadratic density" else "fourth-order uniform equivalent density", calibration = "pairs-percentile",
     law = "inid", alpha = alpha, B = B, draws = B, critical = sample$raw,
     critical.units = "density", family = "requested finite univariate density grid",
     endpoint.construction = "signed percentiles with physical-radius sensitivity and a joint raw maximum",
     bandwidth.procedure = list(rule = "fixed fitted count, physical radii recomputed in every draw")))
+  if (two.scale) {
+    inference$settings$standardized.critical <- sample$standardized
+    inference$settings$endpoint.construction <- "paired signed percentiles, symmetric pilot displacement, local probability per window length, and joint raw and standardized maxima"
+  }
   all <- lapply(widths, function(v) cbind(mu-v[, 1L, 1L], v[, 2L, 1L]-mu))
   list(boot.err = cbind(all[[if (band == "all") "pointwise" else band]], mu),
        boot.all.err = if (band == "all") all, inference = inference, bxp = list())
@@ -119,3 +157,47 @@
   else quadratic
 }
 
+
+# Signed two-scale evaluation uses the same physical neighbour and sample as
+# the native second-order fit. Adaptive radii belong to individual donors.
+.np_udens_nn_two_scale <- function(plan, counts, scale = 1, corrected = TRUE) {
+  counts <- counts[plan$order]
+  keep <- counts > 0L
+  x <- plan$sorted[keep]
+  weights <- counts[keep]
+  sample <- rep.int(x, weights)
+  g <- plan$grid
+  radius <- scale*.np_marginal_nn_radius(sample, if (plan$ann) x else g,
+                                           plan$rank + as.integer(plan$ann))
+  if (any(!is.finite(radius) | radius<=0))
+    stop("nearest-pairs density has a zero or nonfinite physical radius",call.=FALSE)
+  delta <- outer(g,x,"-")
+  layer <- function(h) {
+    if (identical(plan$kernel,"beta")) {
+      width <- diff(plan$bounds)
+      precision <- (width/h)^2
+      if (any(!is.finite(precision) | precision<=0))
+        stop("beta density concentration is not representable",call.=FALSE)
+      values <- matrix(0,length(g),length(x))
+      left <- (g-plan$bounds[1L])/width
+      right <- (plan$bounds[2L]-g)/width
+      donor <- (x-plan$bounds[1L])/width
+      for (j in seq_along(g)) {
+        p <- if (plan$ann) precision else precision[j]
+        values[j,] <- dbeta(donor,1+left[j]*p,1+right[j]*p)/width
+      }
+      return(values)
+    }
+    u <- sweep(delta,2L,h,"/")
+    k <- switch(plan$kernel,
+      gaussian=dnorm(u),
+      epanechnikov=.75/sqrt(5)*pmax(0*u,1-(u/sqrt(5))^2),
+      uniform=.5*sweep(abs(delta),2L,h,"<"))
+    sweep(k,2L,h,"/")
+  }
+  donor <- layer(radius)
+  if (corrected) donor <- 2*donor-layer(sqrt(2)*radius)
+  val <- drop(donor %*% weights)/length(sample)
+  if (any(!is.finite(val))) stop("two-scale neighbour density is not representable",call.=FALSE)
+  val
+}

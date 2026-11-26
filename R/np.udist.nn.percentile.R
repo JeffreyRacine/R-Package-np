@@ -134,7 +134,7 @@
 
 .np_udist_nn_pairs_block <- function(task, plan) {
   # Columns of the count matrix are in original training order.
-  evaluate <- if (isTRUE(plan$density)) {
+  evaluate <- if (isTRUE(plan$two.scale)) .np_udens_nn_two_scale else if (isTRUE(plan$density)) {
     if (identical(plan$kernel, "gaussian")) .np_udens_gaussian_nn_value else .np_udens_uniform_nn_value
   } else .np_udist_nn_pairs_value
   values <- vapply(seq_len(task$bsz), function(j)
@@ -219,7 +219,7 @@
   draws
 }
 
-.np_marginal_nn_pairs_sample <- function(plan, B, alpha, mu, edges, workspace) {
+.np_marginal_nn_pairs_sample <- function(plan, B, alpha, mu, edges, workspace, standardized = FALSE) {
   m <- length(mu)
   if (any(!edges)) {
     draws <- .np_marginal_nn_pairs_draws(plan, B, workspace)
@@ -234,7 +234,12 @@
     raw <- 0
     cuts <- matrix(rep(mu, each = 4L), 4L, m)
   }
-  list(se = se, raw = raw, cuts = cuts, budget = workspace$budget)
+  z <- if (standardized) {
+    if (any(!is.finite(se) | se<=0))
+      stop("nearest-pairs density has unresolved bootstrap variation",call.=FALSE)
+    quantile(apply(abs((draws-mu)/se),2L,max),1-alpha,type=1L,names=FALSE)
+  }
+  list(se = se, raw = raw, cuts = cuts, budget = workspace$budget, standardized=z)
 }
 
 .np_marginal_nn_pairs_limits <- function(mu, pilot, cuts, raw, bands, alpha,

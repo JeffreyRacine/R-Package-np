@@ -49,6 +49,17 @@ the square root of two. Simultaneous limits use the maximum absolute
 deviation on the requested finite grid; Bonferroni limits also enclose those
 limits. A zero radius in any required draw makes this statistic undefined.
 Small neighbour counts can produce such ties, particularly at sample extrema.
+The same explicit control supports second-order adaptive nearest-neighbour
+Gaussian, Epanechnikov, uniform and known finite-support beta densities,
+and generalized nearest-neighbour beta densities. These use twice the
+ordinary fit minus the fit at radii widened by the square root of two.
+Each adaptive donor excludes one occurrence of itself when finding its
+neighbours in each resampled dataset. Endpoints include the finer-scale
+displacement and a local probability interval divided by window length.
+The latter describes window-average density; coverage for point density
+at sample-selected locations is empirical. Joint limits include the raw and
+standardized maxima of the full paired process. A tied zero radius in a
+required draw is reported explicitly.
 The count must exceed two for finite inverse-radius variance. A changing count
 or a redraw would define a different procedure.
 
