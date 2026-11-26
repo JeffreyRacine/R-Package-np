@@ -73,7 +73,7 @@
   if (paired.sd) {
     draws <- .np_marginal_nn_pairs_draws(plan,B,workspace)
     sample <- .np_udens_nn_sd_limits(draws,mu,pilot,point.spacing,alpha,bands,
-                                     asymmetric=identical(calibration,"asymmetric-sd"))
+                                     asymmetric=identical(calibration,"asymmetric-sd"), size=size)
     critical <- sample$raw
     limits <- sample$widths
   } else {
