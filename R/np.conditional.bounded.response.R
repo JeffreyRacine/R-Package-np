@@ -7,8 +7,8 @@
   sweep(w,2L,colSums(w),"/")
 }
 
-.np_conditional_bounded_layer <- function(x,y,gx,gy,ix,iy,h,bounds,kernel) {
-  w <- .np_conditional_gaussian_x_weights(x,gx,h[1L])
+.np_conditional_bounded_layer <- function(x,y,gx,gy,ix,iy,h,bounds,kernel,
+                                          w=.np_conditional_gaussian_x_weights(x,gx,h[1L])) {
   cdf <- switch(kernel,gaussian=pnorm,epanechnikov=.np_conditional_epan_cdf,
     uniform=function(u){u[]<-pmax(0,pmin(1,.5+.5*u));u},
     stop("unknown bounded conditional response kernel",call.=FALSE))

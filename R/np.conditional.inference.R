@@ -59,8 +59,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control$construction,"block-reference")) {
     spec <- npConditionalRegEngineSpec(bws,where="conditional ordered-pairs intervals")
     nearest <- bws$type %in% c("adaptive_nn","generalized_nn")
-    compact.x <- nearest && bws$cxkertype %in% c("epanechnikov","uniform") &&
-      identical(bws$cykerbound,"none")
+    compact.x <- bws$cxkertype %in% c("epanechnikov","uniform") &&
+      (identical(bws$type,"fixed") || (nearest && identical(bws$cykerbound,"none")))
     beta.x <- nearest && identical(bws$cxkertype,"beta") &&
       identical(bws$cxkerbound,"fixed") && all(is.finite(c(bws$cxkerlb,bws$cxkerub))) &&
       identical(bws$cykertype,"gaussian") && identical(bws$cykerbound,"none")
@@ -70,7 +70,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         bws$xndim!=1L || bws$xncon!=1L || bws$yndim!=1L || bws$yncon!=1L ||
         (!identical(bws$cxkertype,"gaussian") && !compact.x && !beta.x) || !bws$cykertype %in% c("gaussian","epanechnikov","uniform") ||
         bws$cxkerorder!=2L || bws$cykerorder!=2L)
-      stop("block-reference requires fixed or geometric pairs percentiles or paired SD intervals for LC levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y; nearest-neighbour fits also support Epanechnikov2 or uniform X with unbounded radial Y, or known-support beta2 X with unbounded Gaussian2 Y",call.=FALSE)
+      stop("block-reference requires fixed or geometric pairs percentiles or paired SD intervals for LC levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y; fixed bandwidths also support compact radial X; nearest-neighbour fits also support Epanechnikov2 or uniform X with unbounded radial Y, or known-support beta2 X with unbounded Gaussian2 Y",call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction, "density-spacing")) {
