@@ -119,6 +119,17 @@ also uses the time order. A window meeting a finite half-line face allows
 zero density. A fitted range can understate the physical window length.
 The reference assumes sufficiently weak temporal dependence and can give
 wide bands. It has no distribution-free point-density coverage guarantee.\cr
+For a single continuous coordinate with fixed bandwidth, the same explicit
+control offers Gaussian asymptotic bands and independent-pairs percentile,
+symmetric-SD and asymmetric-SD bands. Second-order Gaussian, Epanechnikov
+and uniform kernels support unbounded, declared and sample-range intervals.
+The second-order beta kernel requires a finite declared or fitted interval.
+The construction combines the signed kernel correction, a narrower pilot
+and an interval for the local mass divided by its physical window length.
+If the window reaches a sample extreme on fitted-range support, its lower
+reference allows zero density. The calculation conditions on fitted
+bandwidth and bounds. A window average can differ from point density,
+particularly near an unknown boundary.\cr
 For two coordinates, the experimental \code{construction="pilot-range"}
 can use fixed second-order smoothing for a joint density with two
 continuous variables or one continuous variable and one observed factor.
