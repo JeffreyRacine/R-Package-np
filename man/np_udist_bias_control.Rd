@@ -6,7 +6,7 @@
 and not recommended for general-purpose inference.} See the experimental-status
 section below.
 Selects the research CDF construction or legacy bootstrap centering.}
-\usage{np_udist_bias_control(construction = c("joint-process", "cdf", "legacy", "categorical-extrapolation", "bounded-polynomial"),
+\usage{np_udist_bias_control(construction = c("joint-process", "cdf", "legacy", "categorical-extrapolation", "bounded-polynomial", "orthant-envelope"),
                       calibration = c("default", "score-envelope", "boundary-rank"))}
 \arguments{
 \item{construction}{The joint corrected CDF process or legacy correction.}
@@ -16,6 +16,17 @@ score envelope for supported fixed numeric Gaussian asymptotic bands.
 univariate CDF with exactly one known finite support endpoint.}
 }
 \details{
+The experimental \code{construction="orthant-envelope"} uses
+\code{bootstrap="inid"} and \code{interval="percentile"} for a joint CDF
+with two coordinates (two continuous, or one continuous and one ordered).
+For fixed second-order kernels, a two-scale extrapolation reduces leading
+smoothing bias. The marginal intervals include the exact binomial bounds
+for the empirical count below the coordinate thresholds. The binomial
+interpretation applies to fixed thresholds; performance at sample-selected plot
+coordinates is assessed empirically. The simultaneous limits also include the
+maximum paired deviation on the requested grid, and the Bonferroni limits
+include the multiplicity-adjusted count bounds. Each original observation
+is resampled jointly across all coordinates.
 The experimental \code{construction="bounded-polynomial"} uses a fixed
 second-order Gaussian, Epanechnikov or uniform bandwidth on one known finite
 support interval. It projects the empirical CDF onto local polynomials with
