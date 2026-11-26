@@ -58,7 +58,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     stop('conditional bias.control requires center="bias-corrected" and errors="asymptotic" or "bootstrap"', call. = FALSE)
   if (identical(control$construction,"block-reference")) {
     spec <- npConditionalRegEngineSpec(bws,where="conditional ordered-pairs intervals")
-    nearest <- bws$type %in% c("adaptive_nn","generalized_nn") && identical(calibration,"default")
+    nearest <- bws$type %in% c("adaptive_nn","generalized_nn")
     if (isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) || method!="bootstrap" ||
         !law %in% c("fixed","geom") || !calibration %in% c("default","symmetric-sd","asymmetric-sd") ||
         (!identical(bws$type,"fixed") && !nearest) || !identical(spec$reg.engine,"lc") ||
@@ -66,7 +66,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         bws$cxkertype!="gaussian" || !bws$cykertype %in% c("gaussian","epanechnikov","uniform") ||
         bws$cxkerorder!=2L || bws$cykerorder!=2L ||
         any(is.finite(c(bws$cxkerlb,bws$cxkerub,bws$cykerlb,bws$cykerub))))
-      stop("block-reference requires fixed or geometric pairs percentiles or paired SD intervals for unbounded fixed-bandwidth LC conditional density or CDF levels (nearest-neighbour bandwidths support percentiles) with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y",call.=FALSE)
+      stop("block-reference requires fixed or geometric pairs percentiles or paired SD intervals for unbounded fixed-bandwidth or nearest-neighbour LC conditional density or CDF levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y",call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction, "density-spacing")) {
@@ -487,7 +487,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     }
     grid <- data.frame(x=ex[[1L]],y=ey[[1L]])
     a <- if (!identical(bws$type,"fixed"))
-      .np_conditional_ann_inference(bws,x[[1L]],y[[1L]],grid,B,alpha,cdf,band=band,block.selection=selection)
+      .np_conditional_ann_inference(bws,x[[1L]],y[[1L]],grid,B,alpha,cdf,band=band,block.selection=selection,
+        paired.sd=calibration %in% c("symmetric-sd","asymmetric-sd"),asymmetric=identical(calibration,"asymmetric-sd"))
     else .np_conditional_time_reference(bws,x[[1L]],y[[1L]],grid,B,alpha,band,selection,cdf,calibration)
   } else if (isTRUE(construction %in% c("bounded-response","density-spacing"))) {
     a <- .np_conditional_bounded_response(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band,method,cdf,

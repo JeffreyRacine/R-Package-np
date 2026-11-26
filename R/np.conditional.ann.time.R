@@ -23,36 +23,9 @@
   radius <- unname(quantile(sample$maxima,1-alpha,type=1L))
   low <- pmin(center,pilot)
   high <- pmax(center,pilot)
-  local <- full <- matrix(0,m,2L)
-  if (generalized) {
-    x.range <- range(plan$x)
-    add <- function(rows,neighbours) {
-      x <- grid$x[rows]; y <- grid$y[rows]
-      gx <- unique(x); gy <- unique(y)
-      .np_conditional_time_local(plan$x,plan$y,gx,gy,match(x,gx),match(y,gy),
-        plan$cdf,alpha,tail,selection$length,joint,neighbours,include.face=TRUE)
-    }
-    hull <- function(a,b) cbind(pmin(a[,1L],b[,1L]),pmax(a[,2L],b[,2L]))
-  }
-  for (first in seq.int(1L,m,by=64L)) {
-    i <- seq.int(first,min(m,first+63L))
-    gx <- unique(grid$x[i]); gy <- unique(grid$y[i])
-    v <- .np_conditional_time_local(plan$x,plan$y,gx,gy,match(grid$x[i],gx),match(grid$y[i],gy),
-                                    plan$cdf,alpha,tail,selection$length,joint)
-    local[i,] <- v$point
-    if (joint) full[i,] <- v$full
-    if (generalized) {
-      v <- add(i,min(n,max(4L,plan$rank[1L])))
-      local[i,] <- hull(local[i,,drop=FALSE],v$point)
-      if (joint) full[i,] <- hull(full[i,,drop=FALSE],v$full)
-      edge <- i[grid$x[i]<=x.range[1L] | grid$x[i]>=x.range[2L]]
-      if (length(edge)) {
-        v <- add(edge,max(4L,ceiling(sqrt(plan$rank[1L]))))
-        local[edge,] <- hull(local[edge,,drop=FALSE],v$point)
-        if (joint) full[edge,] <- hull(full[edge,,drop=FALSE],v$full)
-      }
-    }
-  }
+  ref <- .np_conditional_nn_time_reference(plan,grid,selection,alpha,tail,joint,generalized)
+  local <- ref$point
+  full <- ref$joint
   combine <- function(left,right,reference) {
     cbind(pmin(shift+(low+left),reference[,1L]),pmax(shift+(high+right),reference[,2L]))
   }
@@ -92,4 +65,40 @@
   }
   Y[,upper] <- -Y[,upper,drop=FALSE]
   Y
+}
+
+.np_conditional_nn_time_reference <- function(plan, grid, selection, alpha, tail, joint, generalized) {
+  n <- length(plan$x)
+  m <- nrow(grid)
+  local <- full <- matrix(0,m,2L)
+  if (generalized) {
+    x.range <- range(plan$x)
+    add <- function(rows,neighbours) {
+      x <- grid$x[rows]; y <- grid$y[rows]
+      gx <- unique(x); gy <- unique(y)
+      .np_conditional_time_local(plan$x,plan$y,gx,gy,match(x,gx),match(y,gy),
+        plan$cdf,alpha,tail,selection$length,joint,neighbours,include.face=TRUE)
+    }
+    hull <- function(a,b) cbind(pmin(a[,1L],b[,1L]),pmax(a[,2L],b[,2L]))
+  }
+  for (first in seq.int(1L,m,by=64L)) {
+    i <- seq.int(first,min(m,first+63L))
+    gx <- unique(grid$x[i]); gy <- unique(grid$y[i])
+    v <- .np_conditional_time_local(plan$x,plan$y,gx,gy,match(grid$x[i],gx),match(grid$y[i],gy),
+                                    plan$cdf,alpha,tail,selection$length,joint)
+    local[i,] <- v$point
+    if (joint) full[i,] <- v$full
+    if (generalized) {
+      v <- add(i,min(n,max(4L,plan$rank[1L])))
+      local[i,] <- hull(local[i,,drop=FALSE],v$point)
+      if (joint) full[i,] <- hull(full[i,,drop=FALSE],v$full)
+      edge <- i[grid$x[i]<=x.range[1L] | grid$x[i]>=x.range[2L]]
+      if (length(edge)) {
+        v <- add(edge,max(4L,ceiling(sqrt(plan$rank[1L]))))
+        local[edge,] <- hull(local[edge,,drop=FALSE],v$point)
+        if (joint) full[edge,] <- hull(full[edge,,drop=FALSE],v$full)
+      }
+    }
+  }
+  list(point=local,joint=full)
 }
