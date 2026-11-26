@@ -435,6 +435,9 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   construction <- control[["construction", exact = TRUE]]
   if (identical(construction, "block-reference") && calibration %in% c("symmetric-sd","asymmetric-sd"))
     return(paste0("block-",calibration))
+  if (identical(construction,"nearest-jackknife") && !is.null(bws) &&
+      !identical(bws$cykertype,"beta") && any(is.finite(c(bws$cykerlb,bws$cykerub))))
+    return("bounded-nearest-jackknife")
   if (identical(construction, "nearest-pairs") && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd")) &&
       !is.null(bws) && !identical(bws$cykertype,"beta") && any(is.finite(c(bws$cykerlb,bws$cykerub))))
     return(paste0("bounded-nearest-",calibration))

@@ -5,7 +5,7 @@
   beta <- identical(bws$cykertype, "beta")
   bounds <- c(bws$cykerlb, bws$cykerub)
   xb <- c(bws$cxkerlb, bws$cxkerub)
-  bounded.y <- !beta && !gaussian && isTRUE(calibration %in% c("default", "symmetric-sd", "asymmetric-sd")) &&
+  bounded.y <- !beta && isTRUE(calibration %in% c("default", "symmetric-sd", "asymmetric-sd")) &&
     bws$cykerbound %in% c("fixed", "range") && length(bounds) == 2L &&
     !anyNA(bounds) && bounds[1L] < bounds[2L] && any(is.finite(bounds))
   unbounded.gaussian.y <- identical(bws$cykertype, "gaussian") && !any(is.finite(bounds))
@@ -19,7 +19,7 @@
   else bws$cxkertype %in% c("gaussian","epanechnikov","uniform") && (!any(is.finite(xb)) || bounded.radial)
   sample.range <- beta && identical(bws$cykerbound,"range") && !gaussian &&
     identical(calibration,"default") && identical(bws$cxkertype,"gaussian")
-  allowed.law <- if (gaussian) identical(method,"asymptotic") else
+  allowed.law <- if (gaussian) identical(method,"asymptotic") && identical(calibration,"default") else
     identical(method,"bootstrap") && identical(law,"inid")
   if (!allowed.law ||
       (!identical(calibration, "default") && !paired.sd && !(bounded.y && identical(calibration,"asymmetric-sd"))) || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
@@ -351,6 +351,8 @@
       plan$response$bounded <- TRUE
       plan$response$bounds <- plan$response.bounds
     }
+    if (gaussian) return(.np_conditional_bounded_gaussian(plan,grid,y,h,B,alpha,band,gnn,
+      empirical=identical(bws$cykerbound,"range")))
     return(.np_conditional_range_pairs(plan,grid,y,h,B,alpha,band,gnn,
       empirical=identical(bws$cykerbound,"range"),
       calibration=if(asymmetric) "asymmetric-sd" else if(paired.sd) "symmetric-sd" else "pairs-percentile"))

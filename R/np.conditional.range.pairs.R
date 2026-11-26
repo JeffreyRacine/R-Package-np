@@ -37,12 +37,7 @@
   }
   for (first in if(length(active.rows)) seq.int(1L,length(active.rows),by=tile) else integer()) {
     at <- active.rows[seq.int(first,min(length(active.rows),first+tile-1L))]
-    p <- plan
-    idx <- plan$index[at,,drop=FALSE]
-    ix <- unique(idx[,1L]); iy <- unique(idx[,2L])
-    p$gx <- plan$gx[ix]; p$gy <- plan$gy[iy]
-    p$index <- cbind(match(idx[,1L],ix),match(idx[,2L],iy))
-    if(gnn)p$response$grid <- p$gy
+    p <- .np_conditional_range_tile(plan,at,gnn)
     tile.faces <- which(faces[at])
     if (radial) {
       p$edge.index <- tile.faces
@@ -87,16 +82,7 @@
         quantile(buf$value[j,],probs,type=1L,names=FALSE),numeric(4L)))
     }
     gy <- unique(grid$y[at])
-    ref <- if(cdf) .np_conditional_bounded_reference(plan$x,response,p$gx,gy,p$index[,1L],p$index[,2L],alpha,size,TRUE,include.ties=radial)
-      else .np_conditional_density_spacing(plan$x,response,p$gx,gy,p$index[,1L],p$index[,2L],if(radial) plan$response.bounds else range(response),alpha,size,TRUE,estimated.hull=empirical,include.ties=radial)
-    if(radial) {
-      extra <- .np_conditional_nn_tail_reference(plan$x,response,p$gx,gy,
-        p$index[,1L],p$index[,2L],plan$response.bounds,empirical,cdf,alpha,size)
-      for(scope in c("point","joint")) {
-        ref[[scope]][,1L] <- pmin(ref[[scope]][,1L],extra[[scope]][,1L])
-        ref[[scope]][,2L] <- pmax(ref[[scope]][,2L],extra[[scope]][,2L])
-      }
-    }
+    ref <- .np_conditional_range_reference(p,response,gy,alpha,size,empirical)
     point[at,] <- ref$point; panel[at,] <- ref$joint
   }
   if(!is.null(ending)) assign(".Random.seed",ending,.GlobalEnv)
@@ -175,15 +161,8 @@
     q$edge.value <- face.value[i[q$edge.index]]
     origin <- center[i]
     if (flip) {
-      q$y <- -p$y
-      q$oy <- rev(p$oy)
-      q$gy <- -p$gy
-      q$response.bounds <- -rev(p$response.bounds)
+      q <- .np_conditional_reflected_response(q,gnn)
       q$edge.value <- 1-q$edge.value
-      if (gnn) {
-        q$response$grid <- q$gy
-        q$response$bounds <- q$response.bounds
-      }
       d <- donor(q,rep.int(1L,n))
       origin <- 2*layer(q,d,1)-layer(q,d,sqrt(2))
       origin[q$edge.index] <- q$edge.value
@@ -195,4 +174,42 @@
     root[i,] <- if (flip) origin-stream$value else stream$value-origin
   }
   list(value=root,end=end)
+}
+
+.np_conditional_range_tile <- function(plan,at,gnn) {
+  p <- plan
+  idx <- plan$index[at,,drop=FALSE]
+  ix <- unique(idx[,1L]); iy <- unique(idx[,2L])
+  p$gx <- plan$gx[ix]; p$gy <- plan$gy[iy]
+  p$index <- cbind(match(idx[,1L],ix),match(idx[,2L],iy))
+  if(gnn)p$response$grid <- p$gy
+  p
+}
+
+.np_conditional_range_reference <- function(p,response,gy,alpha,size,empirical) {
+  radial <- !is.null(p$response.bounds)
+  cdf <- p$cdf
+  ref <- if(cdf) .np_conditional_bounded_reference(p$x,response,p$gx,gy,p$index[,1L],p$index[,2L],alpha,size,TRUE,include.ties=radial)
+    else .np_conditional_density_spacing(p$x,response,p$gx,gy,p$index[,1L],p$index[,2L],if(radial) p$response.bounds else range(response),alpha,size,TRUE,estimated.hull=empirical,include.ties=radial)
+  if(radial) {
+    extra <- .np_conditional_nn_tail_reference(p$x,response,p$gx,gy,
+      p$index[,1L],p$index[,2L],p$response.bounds,empirical,cdf,alpha,size)
+    for(scope in c("point","joint")) {
+      ref[[scope]][,1L] <- pmin(ref[[scope]][,1L],extra[[scope]][,1L])
+      ref[[scope]][,2L] <- pmax(ref[[scope]][,2L],extra[[scope]][,2L])
+    }
+  }
+  ref
+}
+
+.np_conditional_reflected_response <- function(p,gnn) {
+  p$y <- -p$y
+  p$oy <- rev(p$oy)
+  p$gy <- -p$gy
+  p$response.bounds <- -rev(p$response.bounds)
+  if (gnn) {
+    p$response$grid <- p$gy
+    p$response$bounds <- p$response.bounds
+  }
+  p
 }

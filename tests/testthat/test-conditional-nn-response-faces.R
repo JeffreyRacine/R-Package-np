@@ -24,7 +24,8 @@ test_that("declared and empirical response faces have distinct population uncert
       expect_identical(z$B,39L)
       expect_identical(z$structural.endpoints,integer())
     }
-    expect_error(.np_conditional_ann_admit(b,"asymptotic",NULL,"default",FALSE,FALSE,FALSE,TRUE,TRUE),
+    expect_true(.np_conditional_ann_admit(b,"asymptotic",NULL,"default",FALSE,FALSE,FALSE,TRUE,TRUE))
+    expect_error(.np_conditional_ann_admit(b,"asymptotic",NULL,"asymmetric-sd",FALSE,FALSE,FALSE,TRUE,TRUE),
                  "nearest-pairs")
   }
 })

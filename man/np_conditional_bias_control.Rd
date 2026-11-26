@@ -77,6 +77,17 @@ for pointwise nesting. The Wilson scale assumes locally homogeneous conditional
 probabilities. Coverage is experimental; joint inference is for the finite
 requested grid. Known-support beta2 conditioning is also available with a Gaussian2 or known-support beta2 response. Fixed two-predictor profiles with a Gaussian2 response can use two unbounded Gaussian2 predictors, or one such predictor and an unordered Aitchison--Aitken or ordered Li--Racine predictor. Each displayed panel has its own finite simultaneous family. Categorical bandwidths are doubled at the wider scale and must remain admissible. For higher-order responses, bounded beta response or conditioning, and two-predictor profiles, the sharp-score calculation uses an outer bound on the donor range. The public inference field \code{endpoint_construction} identifies that bound. The strongest evidence is on trimmed explanatory grids.}
 }
+\section{Bounded nearest-neighbour Gaussian inference}{
+For a local-constant conditional density or CDF with a bounded second-order
+radial response kernel, \code{construction="nearest-jackknife"} also admits
+\code{errors="asymptotic"}. Each observation is deleted in turn with both
+nearest-neighbour radii recomputed. The Gaussian maximum is taken over the
+returned stochastic coordinates. Local response and conditioning-tail
+references plus movement under the pilot bandwidth can widen these experimental
+bands. The pointwise interval uses the normal quantile and these references.
+A known CDF endpoint has exact probability; a sample extreme can retain
+uncertainty.}
+
 \section{Proper conditional CDF bands}{
 For fixed, unbounded Gaussian2 local-constant conditional CDFs, the explicit
 iid \code{pairs-score} percentiles can be requested with \code{proper=TRUE}
