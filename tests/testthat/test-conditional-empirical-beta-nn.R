@@ -54,5 +54,16 @@ test_that("generalized beta density reuses the same paired ratios at its fitted 
   expect_identical(v$se,w$se)
   expect_match(v$conditioning,"empirical response support")
   expect_length(v$structural.endpoints,0L)
-  expect_error(.np_conditional_ann_admit(b,"bootstrap","inid","symmetric-sd",FALSE,FALSE,FALSE),"nearest-pairs")
+  for (directional in c(FALSE,TRUE)) {
+    calibration <- if (directional) "asymmetric-sd" else "symmetric-sd"
+    expect_true(.np_conditional_ann_admit(b,"bootstrap","inid",calibration,FALSE,FALSE,FALSE))
+    sd.fit <- function(bw) .np_with_seed(143L,.np_conditional_ann_inference(bw,x,y,g,99L,.05,FALSE,
+      paired.sd=TRUE,asymmetric=directional))
+    s <- sd.fit(b)
+    known <- sd.fit(twin)
+    expect_identical(s$bands,known$bands)
+    expect_identical(s$se,known$se)
+    expect_match(s$conditioning,"fitted empirical")
+    expect_length(s$structural.endpoints,0L)
+  }
 })
