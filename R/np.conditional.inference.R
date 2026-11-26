@@ -84,15 +84,18 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   }
   if (identical(control$construction, "density-spacing")) {
     spec <- npConditionalRegEngineSpec(bws, where = "conditional density spacing")
+    paired.sd <- identical(method,"bootstrap") && identical(law,"inid") &&
+      bws$cykerorder==2L && calibration %in% c("symmetric-sd","asymmetric-sd")
+    kernel.ok <- bws$cykertype %in% c("gaussian","epanechnikov") ||
+      (paired.sd && identical(bws$cykertype,"uniform"))
     if (cdf || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
-        calibration != "default" || (method == "bootstrap" && law != "inid") ||
+        (!paired.sd && calibration != "default") || (method == "bootstrap" && law != "inid") ||
         bws$type != "fixed" || spec$reg.engine != "lc" ||
         bws$xndim != 1L || bws$xncon != 1L || bws$yndim != 1L || bws$yncon != 1L ||
         bws$cxkertype != "gaussian" || bws$cxkerorder != 2L ||
-        !bws$cykertype %in% c("gaussian","epanechnikov") ||
-        !bws$cykerorder %in% c(2L,4L,6L,8L) ||
+        !kernel.ok || !bws$cykerorder %in% c(2L,4L,6L,8L) ||
         any(is.finite(c(bws$cxkerlb,bws$cxkerub,bws$cykerlb,bws$cykerub))))
-      stop("density-spacing requires unbounded fixed-bandwidth LC conditional density levels with a Gaussian2 predictor, a Gaussian or Epanechnikov response and Gaussian SD or iid pairs percentiles", call. = FALSE)
+      stop("density-spacing requires unbounded fixed-bandwidth LC conditional density levels with a Gaussian2 predictor, a Gaussian or Epanechnikov response for Gaussian SD or iid pairs percentiles, or a second-order radial response for iid pairs SD intervals", call. = FALSE)
     return(TRUE)
   }
   if (identical(control$construction,"bounded-response")) {

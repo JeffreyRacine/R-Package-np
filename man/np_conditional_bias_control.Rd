@@ -271,11 +271,18 @@ symmetric-SD and independent pairs percentile bands. The wider conditioning
 and response scales are multiplied by \eqn{\sqrt{2}} and \eqn{2^{1/p}},
 respectively, where \eqn{p} is the response order. The pointwise limits include
 pilot sensitivity and a density reference based on local spacings. The Gaussian
-interval is symmetric about its corrected center. For pairs resampling the
+interval is symmetric about its corrected center. For pairs percentiles the
 simultaneous band uses the partially standardized maximum over the panel and
 family-adjusted maxima along conditioning curves. With few draws the adjusted
 quantiles can be limited by the bootstrap extremes. These finite-grid bands
 can be wide at sparse predictor values. Population coverage is empirical.
+For a second-order Gaussian, Epanechnikov or uniform response,
+\code{bootstrap="inid"} also admits \code{interval="symmetric-sd"} and
+\code{interval="asymmetric-sd"}. Each whole-row resample recomputes both
+conditional denominators at fixed bandwidths. The finite-grid bands include
+the raw and standardized maxima, the finer pilot and local density spacings.
+Pointwise and Bonferroni critical values use their respective marginal
+levels. The existing percentile construction retains its curve calibration.
 
 For a continuous bounded response, \code{construction="bounded-response"}
 uses a fixed-bandwidth local-constant conditional density or CDF with one
