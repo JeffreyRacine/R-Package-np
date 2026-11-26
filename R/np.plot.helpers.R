@@ -771,7 +771,7 @@
   if (identical(construction,"bounded-response"))
     candidates <- sprintf("%s %s bounded-response conditional band; local reference",level,band)
   if (identical(construction,"slope-score"))
-    candidates <- sprintf("%s %s conditional CDF derivative band; %s and local score%s",
+    candidates <- sprintf("%s %s first conditioning derivative band; %s and local score%s",
       level,band,if(method=="bootstrap") "pairs" else "Gaussian",if(band %in% c("simultaneous","all")) "; finite panel" else "")
   if (identical(construction, "pairs-local-wilson"))
     candidates <- sprintf("%s %s local Wilson and pairs band; nested joint bounds", level, band)
