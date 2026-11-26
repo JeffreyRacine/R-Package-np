@@ -7,12 +7,13 @@
   beta <- identical(bws$ckertype,"beta")
   if (!identical(center,"bias-corrected") || !(gaussian || pairs) || identical(band,"pmzsd") ||
       !inherits(bws,"bandwidth") || !identical(bws$type,"fixed") || !is.data.frame(x) ||
-      ncol(x)!=2L || !any(numeric.col) || anyNA(x) ||
+      !(ncol(x) %in% 1:2) ||
+      (ncol(x)==1L && !(gaussian || identical(law,"inid"))) || !any(numeric.col) || anyNA(x) ||
       !all(numeric.col | vapply(x,is.factor,logical(1))) ||
       !all(vapply(x[numeric.col],function(v) all(is.finite(v)),logical(1))) ||
       !bws$ckerbound %in% (if(beta) c("fixed","range") else c("none","fixed","range")) || !isTRUE(bws$ckerorder==2L) ||
       !bws$ckertype %in% c("gaussian","epanechnikov","uniform","beta"))
-    stop("joint pilot-range requires two fixed-bandwidth coordinates, a supported second-order continuous density and corrected Gaussian or paired bands",call.=FALSE)
+    stop("pilot-range requires one or two fixed-bandwidth coordinates, a supported second-order continuous density and corrected Gaussian or paired bands",call.=FALSE)
   lower <- bws$ckerlb[numeric.col]
   upper <- bws$ckerub[numeric.col]
   if (length(lower)!=sum(numeric.col) || length(upper)!=sum(numeric.col) ||
@@ -58,7 +59,8 @@
     bw=h*ifelse(numeric.col,sqrt(a),a), bwscaling=FALSE,bwtype="fixed",
     ckertype=bws$ckertype,ckerorder=2L,ckerbound=bws$ckerbound,ckerlb=bws$ckerlb,ckerub=bws$ckerub,
     ukertype=bws$ukertype,okertype=.np_density_okertype(bws$okertype),nobs=nrow(x),xdati=untangle(x),xnames=names(x))
-  list(x=x,groups=groups,scales=scales,numeric.col=numeric.col,cat.col=cat.col,n=nrow(x),
+  scalar.hull <- if (ncol(x)==1L && identical(bws$ckerbound,"range")) range(x[[1L]])
+  list(x=x,groups=groups,scales=scales,scalar.hull=scalar.hull,numeric.col=numeric.col,cat.col=cat.col,n=nrow(x),
     lower=lower,upper=upper,half.line=xor(is.finite(lower),is.finite(upper)),
     empirical.bounds=identical(bws$ckerbound,"range"),kernels=lapply(c(1,.5,.25),make),
     profile.density=TRUE,near.pool=near.pool,plot.control.version=3L,plot.law=if(gaussian)"gaussian" else law,
@@ -76,6 +78,7 @@
   xx <- as.matrix(x[state$numeric.col]); gg <- as.matrix(grid[state$numeric.col])
   if(any(sweep(gg,2L,state$lower,"<") | sweep(gg,2L,state$upper,">")))
     stop("density grid is outside the fitted support",call.=FALSE)
+  scalar.hull <- state[["scalar.hull",exact=TRUE]]
   cats <- state$cat.col; n <- state$n
   group <- if(length(cats))as.integer(grid[[cats]]) else rep.int(1L,nrow(grid))
   result <- matrix(0,nrow(grid),2L)
@@ -117,6 +120,9 @@
         if (!is.finite(full.volume) || full.volume<=0)
           stop("undefined untruncated density reference volume",call.=FALSE)
         result[i,1L] <- prob[1L]/full.volume
+        if (!is.null(scalar.hull) &&
+            (g-r*scale<=scalar.hull[1L] || g+r*scale>=scalar.hull[2L]))
+          result[i,1L] <- 0
       } else if (any(state$half.line & (g-r*scale<=state$lower | g+r*scale>=state$upper))) {
         # Window-average mass cannot establish a positive density on a support face.
         result[i,1L] <- 0
@@ -220,9 +226,8 @@
   resolution <- if((gaussian || paired.sd) && simulate).np_band_resolution(B,rep("density",family),alpha,rep(TRUE,family),bands)
                 else if(!gaussian).np_marginal_nn_resolution(B,family,alpha,bands,"density")
   list(center=mu,original.center=original,se=se,bands=ints,intervals=ints,resolution=resolution,
-    settings=list(construction="fixed joint density with a local profile probability per volume",corrected=TRUE,
+    settings=list(construction=if(ncol(state$x)==1L) "fixed scalar density with a local spacing reference" else "fixed joint density with a local profile probability per volume",corrected=TRUE,
       calibration=state$plot.calibration,law=state$plot.law,alpha=alpha,B=B,draws=if(simulate)B else 0L,
       critical=if (paired.sd) crit else raw,critical.units=if (paired.sd) "standardized paired deviations" else "joint density",standardized.critical=crit,stochastic.family.size=family,
       endpoint.construction=if (paired.sd && raw.guard) "directional pairs, pilot displacement, local volume and raw and standardized maxima" else if (paired.sd) "standardized pairs, pilot displacement and local probability per volume" else "signed donor process, scale sensitivity, local probability per volume and joint raw and standardized maxima"))
 }
-
