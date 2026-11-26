@@ -6,7 +6,7 @@
 and not recommended for general-purpose inference.} See the experimental-status
 section below.
 Selects the research CDF construction or legacy bootstrap centering.}
-\usage{np_udist_bias_control(construction = c("joint-process", "cdf", "legacy", "categorical-extrapolation", "bounded-polynomial", "orthant-envelope", "nearest-pairs"),
+\usage{np_udist_bias_control(construction = c("joint-process", "cdf", "legacy", "categorical-extrapolation", "bounded-polynomial", "orthant-envelope", "nearest-pairs", "block-reference"),
                       calibration = c("default", "score-envelope", "boundary-rank"))}
 \arguments{
 \item{construction}{The joint corrected CDF process or legacy correction.}
@@ -26,6 +26,18 @@ Gaussian, Epanechnikov and uniform of order two on the whole line, and beta
 of order two on a known finite interval. A radial \code{interval="normal-sd"}
 pointwise limit uses the corrected center plus or minus the normal critical
 value times the bootstrap SD. The stricter beta normal limit remains unqualified.
+
+The experimental \code{construction="block-reference"} extends scalar fixed-bandwidth
+CDF percentiles to \code{bootstrap="fixed"} and \code{bootstrap="geom"} on serially
+ordered observations. Select \code{interval="percentile"} and retain the selected
+or explicit block length. The smooth CDF uses its second-order kernel correction.
+Supported kernels are unbounded Gaussian, Epanechnikov and uniform, or beta on a
+known finite interval. Pointwise limits include a Student reference from eight
+contiguous groups. The simultaneous reference uses whole-grid deviations from
+overlapping subsamples and a signed group maximum, capped at the multiplicity-adjusted
+Student critical value. Bonferroni limits include adjusted marginal group limits.
+Time-group inference is approximate and assumes weak dependence with sufficiently
+long groups. Strong persistence or poorly sampled tails can invalidate it.
 The experimental \code{construction="orthant-envelope"} uses
 \code{bootstrap="inid"} and \code{interval="percentile"} for a joint CDF
 with two coordinates (two continuous, or one continuous and one ordered).

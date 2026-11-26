@@ -1,5 +1,5 @@
 # Private distribution-specific inference controls; no regression pilot state.
-np_udist_bias_control <- function(construction = c("joint-process", "cdf", "legacy", "categorical-extrapolation", "bounded-polynomial", "orthant-envelope", "nearest-pairs"),
+np_udist_bias_control <- function(construction = c("joint-process", "cdf", "legacy", "categorical-extrapolation", "bounded-polynomial", "orthant-envelope", "nearest-pairs", "block-reference"),
                                    calibration = c("default", "score-envelope", "boundary-rank")) {
   construction <- match.arg(construction)
   calibration <- match.arg(calibration)
@@ -23,6 +23,23 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
     state <- .np_udist_nn_percentile_prepare(bws,x)
     state$nn.sd <- TRUE
     state$plot.calibration <- if (normal) "normal-quantile" else "tail-envelope"
+    return(state)
+  }
+  if (identical(control,np_udist_bias_control("block-reference"))) {
+    if (!identical(center,"bias-corrected") || !identical(method,"bootstrap") ||
+        !bootstrap %in% c("fixed","geom") || !identical(calibration,"pairs-percentile") ||
+        !identical(bws$type,"fixed") || !is.data.frame(x) || ncol(x)!=1L || !is.numeric(x[[1L]]))
+      stop("block-reference requires corrected fixed-bandwidth scalar CDF percentiles with fixed or geometric blocks",call.=FALSE)
+    state <- .np_udist_bc_prepare(bws,x,allow.compact=TRUE)
+    state$plot.law <- bootstrap
+    state$plot.block.selection <- .np_udist_bc_block_request(x,bootstrap,blocklen)
+    if (isTRUE(block.automatic) && !is.null(blocklen)) {
+      state$plot.block.selection$automatic <- TRUE
+      state$plot.block.selection$source <- "b.star(xdat, round=TRUE)[1,1]"
+      state$plot.block.selection$owner <- "shared plot normalization"
+    }
+    state$plot.calibration <- "pairs-percentile"
+    state$block.reference <- TRUE
     return(state)
   }
   if (identical(control, np_udist_bias_control("orthant-envelope")))
@@ -136,6 +153,9 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
     if (isTRUE(state[["bounded.nn",exact=TRUE]]))
       .np_udist_bound_nn_envelope(state,grid,alpha,B,
         if (band=="all") c("pointwise","simultaneous","bonferroni") else provider.band)
+    else if (isTRUE(state[["block.reference",exact=TRUE]]))
+      .np_udist_block_reference(state,grid,alpha,B,
+          if (band=="all") c("pointwise","simultaneous","bonferroni") else provider.band)
     else if (isTRUE(state[["orthant", exact = TRUE]]))
       .np_udist_orthant_inference(state,grid,alpha,B,
         if (band == "all") c("pointwise","simultaneous","bonferroni") else provider.band)

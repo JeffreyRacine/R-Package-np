@@ -1,0 +1,91 @@
+# Compare the paired block bootstrap with the empirical CDF of consecutive
+# time groups. The reference needs weak dependence and sufficiently long groups.
+.np_udist_block_reference <- function(state, grid, alpha, B, bands) {
+  .np_udist_bc_grid(state,grid)
+  B <- .np_plot_gaussian_integer(B,"block reference draws")
+  if (B<2L || length(alpha)!=1L || !is.finite(alpha) || alpha<=0 || alpha>=.5)
+    stop("invalid CDF block count or confidence level",call.=FALSE)
+  n <- state$n; m <- nrow(grid); grid.x <- grid[[1L]]; x <- state$x[[1L]]
+  beta <- identical(state$metadata$kernel,"beta2")
+  edge <- if (beta) grid.x %in% c(state$beta$lower,state$beta$upper) else rep(FALSE,m)
+  size <- length(unique(grid.x[!edge]))
+  budget <- .np_udist_bc_budget(state,m,B,25L)
+  if (budget$bytes+8*(32*as.double(m)+12*n+128L*25L)>state$max.bytes)
+    stop("CDF block reference exceeds the memory budget",call.=FALSE)
+  groups <- split(seq_len(n),cut(seq_len(n),breaks=8L,labels=FALSE))
+  if (length(groups)!=8L || any(lengths(groups)<2L))
+    stop("CDF block reference requires eight time groups with two or more observations",call.=FALSE)
+  sign <- cbind(1L,as.matrix(expand.grid(rep(list(c(-1,1)),7L))))
+  span <- as.integer(floor(n^(2/3))); index <- seq_len(n-span+1L)
+  q <- function(v,p) unname(quantile(v,p,type=1L))
+  law <- state$plot.law; len <- state$plot.block.selection$length
+  if (size) {
+    start <- get(".Random.seed",envir=.GlobalEnv,inherits=FALSE)
+    .np_bias_replay_check(law,len,m>25L,retained=FALSE,seed=start)
+    end <- NULL
+  }
+  center <- original <- se <- fn <- group.mean <- group.se <- numeric(m)
+  roots <- numeric(B); subset.max <- numeric(length(index)); sign.max <- numeric(nrow(sign))
+  tails <- matrix(0,m,4L); adjusted <- alpha/(2*max(1L,size))
+  for (i in seq.int(1L,m,by=25L)) {
+    ii <- seq.int(i,min(m,i+24L)); g <- grid[ii,,drop=FALSE]
+    rows <- .np_udist_bc_rows(state,g)
+    center[ii] <- rows$center; original[ii] <- rows$original.center
+    live <- which(!edge[ii]); at <- ii[live]
+    if (!length(at)) next
+    stream <- .np_bias_stream(start,.np_bias_process_draws(rows$factor[live,,drop=FALSE],B,law,len))
+    if (!is.null(end) && !identical(end,stream$end)) stop("CDF block streams diverged between tiles",call.=FALSE)
+    end <- stream$end; root <- stream$value
+    se[at] <- apply(root,1L,sd)
+    roots <- pmax(roots,apply(abs(root),2L,max))
+    for (j in seq_along(at)) {
+      z <- at[j]
+      tails[z,] <- q(root[j,],c(adjusted,alpha/2,1-alpha/2,1-adjusted))
+      H <- as.integer(x<=grid.x[z])
+      fn[z] <- mean(H)
+      means <- vapply(groups,function(k) mean(H[k]),0.)
+      group.mean[z] <- mean(means)
+      group.se[z] <- sd(means)/sqrt(8.)
+      cs <- c(0,cumsum(as.double(H)))
+      windows <- (cs[index+span]-cs[index])/span
+      subset.max <- pmax(subset.max,abs(windows-fn[z]))
+      if (group.se[z]>0) {
+        dev <- means-group.mean[z]; sq <- sum(dev^2)
+        total <- drop(sign%*%dev)
+        den <- sqrt(pmax(0,(8*sq-total^2)/7))
+        ok <- den>1e-10*sqrt(sq)
+        pivot <- numeric(length(total))
+        pivot[ok] <- abs(total[ok])/den[ok]
+        pivot[!ok & abs(total)>1e-10*sqrt(sq)] <- Inf
+        sign.max <- pmax(sign.max,pivot)
+      }
+    }
+  }
+  if (size) assign(".Random.seed",end,envir=.GlobalEnv)
+  crit <- q(roots,1-alpha)
+  subsample <- q(subset.max,1-alpha)*sqrt(span/(n-span))
+  # An infinite sign pivot has its defined multiplicity-adjusted t cap.
+  qt.point <- qt(1-alpha/2,7)
+  qt.bonf <- qt(1-adjusted,7)
+  qt.joint <- min(qt.bonf,max(qt.point,q(sign.max,1-alpha)))
+  point <- cbind(pmin(center,center+tails[,2],pmax(0,group.mean-qt.point*group.se)),
+                 pmax(center,center+tails[,3],pmin(1,group.mean+qt.point*group.se)))
+  joint <- cbind(pmin(point[,1],center-crit,pmax(0,fn-subsample),pmax(0,group.mean-qt.joint*group.se)),
+                 pmax(point[,2],center+crit,pmin(1,fn+subsample),pmin(1,group.mean+qt.joint*group.se)))
+  bonf <- cbind(pmin(joint[,1],center+tails[,1],pmax(0,group.mean-qt.bonf*group.se)),
+                pmax(joint[,2],center+tails[,4],pmin(1,group.mean+qt.bonf*group.se)))
+  pack <- function(z) {
+    if (any(edge)) z[edge,] <- cbind(center[edge],center[edge])
+    array(z,c(m,2L,1L),dimnames=list(NULL,c("lower","upper"),as.character(alpha)))
+  }
+  list(center=center,original.center=original,se=se,
+       intervals=lapply(list(pointwise=point,simultaneous=joint,bonferroni=bonf)[bands],pack),
+       resolution=.np_marginal_nn_resolution(B,size,alpha,bands,"CDF"),
+       settings=list(construction="time-group empirical CDF and block pairs",calibration="pairs-percentile",
+         law=law,block.selection=state$plot.block.selection,alpha=alpha,B=B,draws=if(size)B else 0L,
+         corrected=TRUE,critical=crit,critical.units="CDF",sign.critical=qt.joint,
+         subsample.radius=subsample,subsample.length=span,stochastic.family.size=size,
+         structural.endpoints=which(edge),
+         endpoint.construction="paired block roots with time-group t and overlapping subsample references"))
+}
+
