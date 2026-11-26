@@ -1,6 +1,6 @@
 # Adaptive-NN paired observations. Radii belong to donors and exclude one
 # occurrence of that donor in the original or repeated training frame.
-.np_conditional_ann_admit <- function(bws, method, law, calibration, gradients, quantreg, proper) {
+.np_conditional_ann_admit <- function(bws, method, law, calibration, gradients, quantreg, proper, gaussian = FALSE) {
   spec <- npConditionalRegEngineSpec(bws, where = "conditional adaptive-NN pairs")
   beta <- identical(bws$cykertype, "beta")
   bounds <- c(bws$cykerlb, bws$cykerub)
@@ -11,7 +11,9 @@
         all(is.finite(xb)) && is.finite(diff(xb)) && diff(xb) > 0
     else bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") && !any(is.finite(xb))
   } else identical(bws$cxkertype, "gaussian") && !any(is.finite(xb))
-  if (!identical(method, "bootstrap") || !identical(law, "inid") ||
+  allowed.law <- if (gaussian) identical(method,"asymptotic") else
+    identical(method,"bootstrap") && identical(law,"inid")
+  if (!allowed.law ||
       !identical(calibration, "default") || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
       !(bws$type %in% c("adaptive_nn", "generalized_nn")) || !identical(spec$reg.engine, "lc") ||
       bws$xndim != 1L || bws$yndim != 1L || bws$xncon != 1L || bws$yncon != 1L ||
@@ -221,7 +223,7 @@
   list(cuts = cuts, se = sqrt(ss/(B-1)), maxima = maxima, auxiliary = auxiliary)
 }
 
-.np_conditional_ann_inference <- function(bws, x, y, grid, B, alpha, cdf) {
+.np_conditional_ann_inference <- function(bws, x, y, grid, B, alpha, cdf, gaussian=FALSE, band="all") {
   B <- .np_plot_gaussian_integer(B, "conditional nearest-pairs draws")
   if (B < 2L || !is.finite(alpha) || alpha <= 0 || alpha >= .5 ||
       !is.numeric(x) || !is.numeric(y) || length(x) != length(y) || length(x) < 4L ||
@@ -297,6 +299,8 @@
     a$val[edges] <- mu[edges] <- pilot[edges] <- value
   }
   score <- .np_conditional_ann_score(plan, d, a$w, wide$w, mu, alpha)
+  if (gaussian)
+    return(.np_conditional_gnn_gaussian(plan,d,grid,h,mu,pilot,a$val,score,B,alpha,band))
   used <- if (gnn && !count) 0L else B
   sample <- if (used) .np_conditional_ann_sample(plan, mu, B, space, family) else
     list(cuts = matrix(rep(mu, each=4L),4L), maxima = 0, se = numeric(length(mu)), auxiliary = 0)
