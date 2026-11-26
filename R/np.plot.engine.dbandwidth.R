@@ -164,6 +164,9 @@
     bias.state <- .np_udist_plot_prepare(bias.control, bws, xdat,
       plot.errors.center, plot.errors.method, plot.errors.boot.method, plot.errors.type,
       plot.errors.boot.blocklen, block.automatic, plot.errors.boot.calibration)
+    if (isTRUE(bias.state[["nn.percentile", exact = TRUE]]) &&
+        !identical(as.character(plot.errors.boot.nonfixed)[1L], "exact"))
+      stop("nearest-neighbour CDF percentiles require exact resampled radii", call. = FALSE)
     new.bias <- !is.null(bias.state)
     joint.eligible <- joint.eligible && !new.bias
     if (new.bias && isTRUE(plot.bxp))
