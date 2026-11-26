@@ -80,6 +80,8 @@ requested grid. Known-support beta2 conditioning is also available with a Gaussi
 \value{A validated control object for the \code{bias.control} argument of
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}
 \details{
+For generalized nearest-neighbour levels the conditioning kernel may also be order-two Epanechnikov, uniform, or beta on declared finite bounds. The nearest-pairs construction recomputes the native conditioning radius on each pair draw. An empty compact window or unrepresentable beta transformation raises an error. Coverage is experimental for each response and conditioning combination.
+
 The experimental \code{construction="stratified-pairs"} estimates a conditional
 CDF or density for one factor predictor and one continuous response, with a
 fixed local-constant fit. Select \code{bootstrap="inid"} and

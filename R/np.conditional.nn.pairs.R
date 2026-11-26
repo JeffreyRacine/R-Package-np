@@ -4,17 +4,23 @@
   spec <- npConditionalRegEngineSpec(bws, where = "conditional adaptive-NN pairs")
   beta <- identical(bws$cykertype, "beta")
   bounds <- c(bws$cykerlb, bws$cykerub)
+  xb <- c(bws$cxkerlb, bws$cxkerub)
+  x.allowed <- if (identical(bws$type, "generalized_nn")) {
+    if (identical(bws$cxkertype, "beta"))
+      identical(bws$cxkerbound, "fixed") && length(xb) == 2L &&
+        all(is.finite(xb)) && is.finite(diff(xb)) && diff(xb) > 0
+    else bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") && !any(is.finite(xb))
+  } else identical(bws$cxkertype, "gaussian") && !any(is.finite(xb))
   if (!identical(method, "bootstrap") || !identical(law, "inid") ||
       !identical(calibration, "default") || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
       !(bws$type %in% c("adaptive_nn", "generalized_nn")) || !identical(spec$reg.engine, "lc") ||
       bws$xndim != 1L || bws$yndim != 1L || bws$xncon != 1L || bws$yncon != 1L ||
-      bws$cxkerorder != 2L || bws$cykerorder != 2L || !identical(bws$cxkertype, "gaussian") ||
+      bws$cxkerorder != 2L || bws$cykerorder != 2L || !x.allowed ||
       !bws$cykertype %in% c("gaussian", "epanechnikov", "uniform", "beta") ||
-      any(is.finite(c(bws$cxkerlb, bws$cxkerub))) ||
       (if (beta) !identical(bws$cykerbound, "fixed") || length(bounds)!=2L ||
         any(!is.finite(bounds)) || !is.finite(diff(bounds)) || diff(bounds)<=0
        else any(is.finite(bounds))))
-    stop("conditional nearest-pairs requires adaptive NN or generalized NN, unbounded Gaussian2 X, Gaussian2, Epanechnikov2, uniform or finite-support beta2 Y, local-constant levels and corrected iid percentiles", call. = FALSE)
+    stop("conditional nearest-pairs requires adaptive NN or generalized NN, Gaussian2 X (also Epanechnikov2, uniform or fixed-support beta2 X for generalized NN), Gaussian2, Epanechnikov2, uniform or finite-support beta2 Y, local-constant levels and corrected iid percentiles", call. = FALSE)
   TRUE
 }
 
@@ -231,6 +237,16 @@
     stop("generalized-neighbour conditional density requires a response rank above two for inverse-radius variance", call. = FALSE)
   gx <- unique(grid$x); gy <- unique(grid$y)
   axes <- cbind(match(grid$x,gx),match(grid$y,gy))
+  if (identical(bws$cxkertype, "beta")) {
+    lo <- bws$cxkerlb; hi <- bws$cxkerub
+    if (any(x < lo | x > hi) || any(gx < lo | gx > hi))
+      stop("beta conditioning observations and targets must lie in their declared support", call. = FALSE)
+    xn <- (x-lo)/(hi-lo); gn <- (gx-lo)/(hi-lo)
+    if (anyDuplicated(xn) || anyDuplicated(gn) || any(x > lo & x < hi & (xn <= 0 | xn >= 1)) ||
+        any(gx > lo & gx < hi & (gn <= 0 | gn >= 1)))
+      stop("conditional beta conditioning support normalization is not representable", call. = FALSE)
+    x <- xn; gx <- gn
+  }
   span <- 1; edges <- rep(FALSE,nrow(grid))
   if (identical(bws$cykertype,"beta")) {
     lo <- bws$cykerlb; hi <- bws$cykerub; span <- hi-lo
@@ -254,6 +270,7 @@
   family <- "nearest-pairs"
   extra <- 0
   if (gnn) {
+    plan$conditioning.kernel <- bws$cxkertype
     family <- "generalized-pairs"
     donor <- .np_conditional_gnn_donors
     layer <- .np_conditional_gnn_layer
