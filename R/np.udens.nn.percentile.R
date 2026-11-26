@@ -2,15 +2,18 @@
 .np_udens_nn_pairs_prepare <- function(bws, x, method, law, center, calibration) {
   ann <- identical(bws[["type", exact=TRUE]], "adaptive_nn")
   beta <- identical(bws[["ckertype",exact=TRUE]], "beta")
+  degree <- bws[["ckerorder",exact=TRUE]]
+  higher <- ann && isTRUE(bws[["ckertype",exact=TRUE]] %in% c("gaussian","epanechnikov")) &&
+    isTRUE(degree %in% c(4L,6L,8L)) && identical(calibration,"pairs-percentile")
   paired.sd <- (ann || beta) && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
   if (!identical(center, "bias-corrected") || !identical(method, "bootstrap") ||
       !identical(law, "inid") || (!identical(calibration, "pairs-percentile") && !paired.sd) ||
       !inherits(bws, "bandwidth") || !bws$type %in% c("generalized_nn","adaptive_nn") ||
-      !bws$ckertype %in% c("gaussian","uniform","beta","epanechnikov") || !isTRUE(bws$ckerorder == 2L) ||
+      !bws$ckertype %in% c("gaussian","uniform","beta","epanechnikov") || !(isTRUE(degree == 2L) || higher) ||
       !identical(bws$ckerbound,if (beta) "fixed" else "none") || !is.data.frame(x) || ncol(x) != 1L ||
       !is.numeric(x[[1L]]) || nrow(x) < 4L || any(!is.finite(x[[1L]])) ||
       anyDuplicated(x[[1L]]))
-    stop("nearest-pairs density requires corrected iid percentiles or a qualified paired SD envelope, one untied continuous coordinate and a supported second-order nearest-neighbour kernel and support", call. = FALSE)
+    stop("nearest-pairs density requires corrected iid percentiles or a qualified paired SD envelope, one untied continuous coordinate, and a qualified kernel order, neighbour mode and support", call. = FALSE)
   bounds <- if (beta) {
     v <- c(bws[["ckerlb",exact=TRUE]],bws[["ckerub",exact=TRUE]])
     if (length(v)!=2L || !is.finite(diff(v)) || diff(v)<=0 ||
@@ -24,7 +27,7 @@
       rank$lookup <= 2L || rank$lookup + as.integer(ann) > nrow(x))
     stop("nearest-pairs density requires an unscaled count above two for finite inverse-radius variance", call. = FALSE)
   list(x = x, order = order(x[[1L]]), rank = rank$lookup, n = nrow(x), kernel = bws$ckertype, nn.density = TRUE,
-       ann=ann, bounds=bounds, two.scale=ann || beta,
+       ann=ann, bounds=bounds, two.scale=ann || beta, kernel.order=if(higher) degree,
        plot.calibration = calibration, plot.law = "inid")
 }
 
@@ -66,6 +69,11 @@
   plan <- list(sorted = state$x[[1L]][state$order], order = state$order, grid = grid[[1L]],
                rank = state$rank, kernel = state$kernel, density = TRUE,
                ann=state$ann, bounds=state$bounds, two.scale=state$two.scale)
+  if (!is.null(state[["kernel.order",exact=TRUE]])) {
+    plan$kernel.order <- state$kernel.order
+    inference <- .np_udens_signed_ann_inference(plan,workspace,alpha,B,bands)
+    return(.np_udens_nn_plot_result(inference,band))
+  }
   ones <- rep.int(1L, state$n)
   gaussian <- identical(plan$kernel, "gaussian")
   compact <- !isTRUE(plan$two.scale) && identical(plan$kernel,"epanechnikov")
@@ -145,7 +153,12 @@
     inference$settings$calibration <- state$plot.calibration
     inference$settings$endpoint.construction <- "inverted marginal bootstrap errors, raw and scaled finite-grid maxima, pilot and local spacing"
   }
-  all <- lapply(widths, function(v) cbind(mu-v[, 1L, 1L], v[, 2L, 1L]-mu))
+  .np_udens_nn_plot_result(inference,band)
+}
+
+.np_udens_nn_plot_result <- function(inference,band) {
+  mu <- inference$center
+  all <- lapply(inference$bands, function(v) cbind(mu-v[, 1L, 1L], v[, 2L, 1L]-mu))
   list(boot.err = cbind(all[[if (band == "all") "pointwise" else band]], mu),
        boot.all.err = if (band == "all") all, inference = inference, bxp = list())
 }

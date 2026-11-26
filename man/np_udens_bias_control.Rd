@@ -32,6 +32,15 @@ ordered smoothing parameter must be below one. Each declared
 profile must supply at least six observations with positive continuous
 interquartile range.
 
+For unbounded, scalar adaptive-neighbour Gaussian or Epanechnikov densities of
+orders four, six and eight, explicit nearest-pairs percentiles recompute donor
+radii in every iid pairs resample. Orders four and six use the next even order
+at the fitted radii; order eight uses a signed two-scale density. The basic
+percentile endpoints include a local probability-spacing reference. Its
+probabilities describe window-averaged density and give an approximate reference
+for point density. Simultaneous coverage refers to the finite grid.
+A resample with a zero density radius makes this construction unavailable.
+
 On one continuous coordinate, the experimental nearest-pairs percentiles
 for an unbounded generalized-neighbour Epanechnikov density use a local
 log-linear likelihood with an exponential tilt of the fitted second-order
