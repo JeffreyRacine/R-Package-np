@@ -3,7 +3,7 @@
 .np_udens_profile_prepare <- function(bws,x,center,method,law,calibration,band) {
   numeric.col <- vapply(x,is.numeric,logical(1))
   gaussian <- identical(method,"asymptotic") && is.null(calibration)
-  pairs <- identical(method,"bootstrap") && identical(law,"inid") && isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd"))
+  pairs <- identical(method,"bootstrap") && isTRUE(law %in% c("inid","fixed","geom")) && isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd"))
   beta <- identical(bws$ckertype,"beta")
   if (!identical(center,"bias-corrected") || !(gaussian || pairs) || identical(band,"pmzsd") ||
       !inherits(bws,"bandwidth") || !identical(bws$type,"fixed") || !is.data.frame(x) ||
@@ -12,7 +12,7 @@
       !all(vapply(x[numeric.col],function(v) all(is.finite(v)),logical(1))) ||
       !bws$ckerbound %in% (if(beta) c("fixed","range") else c("none","fixed","range")) || !isTRUE(bws$ckerorder==2L) ||
       !bws$ckertype %in% c("gaussian","epanechnikov","uniform","beta"))
-    stop("joint pilot-range requires two fixed-bandwidth coordinates, a supported second-order continuous density and corrected Gaussian or iid paired bands",call.=FALSE)
+    stop("joint pilot-range requires two fixed-bandwidth coordinates, a supported second-order continuous density and corrected Gaussian or paired bands",call.=FALSE)
   lower <- bws$ckerlb[numeric.col]
   upper <- bws$ckerub[numeric.col]
   if (length(lower)!=sum(numeric.col) || length(upper)!=sum(numeric.col) ||
@@ -61,11 +61,11 @@
   list(x=x,groups=groups,scales=scales,numeric.col=numeric.col,cat.col=cat.col,n=nrow(x),
     lower=lower,upper=upper,half.line=xor(is.finite(lower),is.finite(upper)),
     empirical.bounds=identical(bws$ckerbound,"range"),kernels=lapply(c(1,.5,.25),make),
-    profile.density=TRUE,near.pool=near.pool,plot.control.version=3L,plot.law=if(gaussian)"gaussian" else "inid",
+    profile.density=TRUE,near.pool=near.pool,plot.control.version=3L,plot.law=if(gaussian)"gaussian" else law,
     plot.calibration=if(gaussian)"symmetric-sd" else calibration)
 }
 
-.np_udens_profile_window <- function(state,grid,alpha) {
+.np_udens_profile_window <- function(state,grid,alpha,time=NULL) {
   x <- state$x
   if (!is.data.frame(grid) || !nrow(grid) || !identical(names(grid),names(x)) || anyNA(grid) ||
       !all(vapply(seq_along(x),function(j) {
@@ -82,10 +82,16 @@
   for (id in unique(group)) {
     at <- state$groups[[id]]; size <- length(at); scale <- state$scales[[id]]
     observations <- xx[at,,drop=FALSE]
-    k <- max(3L,floor(sqrt(size)))
-    tail <- if(length(cats)) alpha/4 else alpha/2
-    fraction <- if(length(cats)) as.numeric(.np_orthant_count_limits(size,n,tail)) else c(1,1)
-    prob <- qbeta(c(tail,1-tail),k,size-k+1L)*fraction
+    if (is.null(time)) {
+      k <- max(3L,floor(sqrt(size)))
+      tail <- if(length(cats)) alpha/4 else alpha/2
+      fraction <- if(length(cats)) as.numeric(.np_orthant_count_limits(size,n,tail)) else c(1,1)
+      prob <- qbeta(c(tail,1-tail),k,size-k+1L)*fraction
+    } else {
+      k <- max(3L,ceiling(sqrt(size)))
+      minimum <- apply(observations,2L,min)
+      maximum <- apply(observations,2L,max)
+    }
     for (i in which(group==id)) {
       g <- gg[i,]
       delta <- abs(sweep(sweep(observations,2L,g,"-"),2L,scale,"/"))
@@ -93,6 +99,18 @@
       r <- sort.int(dist,partial=k)[k]
       volume <- prod(pmin(state$upper,g+r*scale)-pmax(state$lower,g-r*scale))
       if(!is.finite(volume) || volume<=0)stop("undefined physical density reference volume",call.=FALSE)
+      if (!is.null(time)) {
+        # Count the full joint event in original row order, including the profile.
+        member <- logical(n)
+        member[at] <- dist<=r
+        freq <- mean(member)
+        group.mass <- vapply(time$groups,function(j)mean(member[j]),0.)
+        cs <- c(0,cumsum(as.double(member)))
+        windows <- (cs[time$index+time$span]-cs[time$index])/time$span
+        half <- max(quantile(abs(windows-freq),1-alpha,type=1L,names=FALSE)*sqrt(time$span/(n-time$span)),
+                    qt(1-alpha/2,7L)*sd(group.mass)/sqrt(8))
+        prob <- c(if(any(g<=minimum | g>=maximum))0 else max(0,freq-half),min(1,freq+half))
+      }
       result[i,] <- prob/volume
       if (state$empirical.bounds) {
         full.volume <- prod(2*r*scale)
@@ -106,6 +124,13 @@
     }
   }
   result
+}
+
+# Both iid and ordered pairs retain the fitted categorical pooling rule.
+.np_udens_profile_donor <- function(kernel,x,grid,operator) {
+  rows <- .np_plot_density_matrix(kernel,x,grid,operator)
+  if (identical(kernel$ckertype,"beta")) return(rows)
+  .np_plot_density_factor_weights(rows,kernel,x,grid,operator)
 }
 
 .np_udens_profile_inference <- function(state,grid,alpha,B,bands) {
@@ -137,12 +162,7 @@
   for (i in seq.int(1L,m,by=tile)) {
     ii <- seq.int(i,min(m,i+tile-1L))
     g <- grid[ii,,drop=FALSE]; op <- rep("normal",ncol(g))
-    donor <- function(kernel) {
-      rows <- .np_plot_density_matrix(kernel, state$x, g, op)
-      # Coordinate-beta product rows already use the fitted categorical policy.
-      if (identical(kernel$ckertype, "beta")) return(rows)
-      .np_plot_density_factor_weights(rows, kernel, state$x, g, op)
-    }
+    donor <- function(kernel) .np_udens_profile_donor(kernel,state$x,g,op)
     original.rows <- donor(state$kernels[[1L]])
     mid <- donor(state$kernels[[2L]])
     A <- 2*mid-original.rows

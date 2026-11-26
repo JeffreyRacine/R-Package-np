@@ -1,6 +1,19 @@
 # Scalar fixed density uses the same contiguous group and block-process machinery
 # as the CDF. The auxiliary here is a pilot density in physical units.
 .np_udens_time_group_prepare <- function(bws,x,center,law,calibration,band,blocklen,automatic) {
+  if (is.data.frame(x) && ncol(x)==2L && identical(bws$type,"fixed")) {
+    if (nrow(x)<16L) stop("joint density block bands need eight groups with two or more rows",call.=FALSE)
+    if (!all(vapply(x,is.numeric,logical(1))) && (is.null(blocklen) || isTRUE(automatic)))
+      stop("mixed joint density block envelopes require an explicit block length",call.=FALSE)
+    state <- .np_udens_profile_prepare(bws,x,center,"bootstrap",law,calibration,band)
+    request <- .np_udens_block_request(x,law,blocklen)
+    request$length <- request$blocklen
+    state$time.group.density <- state$time.joint.density <- TRUE
+    state$bounded.reference <- TRUE
+    state$plot.block.selection <- request
+    state$plot.block.automatic <- isTRUE(automatic) || isTRUE(request$automatic)
+    return(state)
+  }
   beta <- identical(bws$ckertype,"beta")
   if (isTRUE(bws$type %in% c("adaptive_nn","generalized_nn"))) {
     ann <- identical(bws$type,"adaptive_nn")
@@ -67,7 +80,10 @@
 }
 
 .np_udens_time_group_rows <- function(state,grid) {
-  rows <- function(k) .np_plot_density_matrix(state$kernels[[k]],state$x,grid,"normal")
+  rows <- if (isTRUE(state[["time.joint.density",exact=TRUE]])) {
+    op <- rep("normal",ncol(grid))
+    function(k) .np_udens_profile_donor(state$kernels[[k]],state$x,grid,op)
+  } else function(k) .np_plot_density_matrix(state$kernels[[k]],state$x,grid,"normal")
   original <- rows(1L)
   mid <- rows(2L)
   main <- 2*mid-original
