@@ -10,8 +10,7 @@
       all(is.finite(xb)) && is.finite(diff(xb)) && diff(xb)>0
   else bws$cxkertype %in% c("gaussian","epanechnikov","uniform") && !any(is.finite(xb))
   sample.range <- beta && identical(bws$cykerbound,"range") && !gaussian &&
-    identical(calibration,"default") && identical(bws$cxkertype,"gaussian") &&
-    (cdf || identical(bws$type,"adaptive_nn"))
+    identical(calibration,"default") && identical(bws$cxkertype,"gaussian")
   paired.sd <- identical(calibration,"symmetric-sd") && identical(method,"bootstrap") &&
     identical(bws$type,"generalized_nn") && identical(bws$cxkertype,"gaussian")
   allowed.law <- if (gaussian) identical(method,"asymptotic") else
@@ -319,9 +318,9 @@
                           kernel = plan$kernel, ann = FALSE)
     plan$tile.label <- "Conditional generalized-NN pairs"
   }
-  if (sample.range) {
-    if (gaussian || paired.sd || (!cdf && gnn) || !identical(plan$conditioning.kernel,"gaussian"))
-      stop("unqualified empirical-range beta conditional inference",call.=FALSE)
+  if (sample.range && (gaussian || paired.sd || !identical(plan$conditioning.kernel,"gaussian")))
+    stop("unqualified empirical-range beta conditional inference",call.=FALSE)
+  if (sample.range && (cdf || !gnn)) {
     return(.np_conditional_range_pairs(plan,grid,original.response,h,B,alpha,band,gnn))
   }
   if (local.reference) {
@@ -394,6 +393,8 @@
        scope = if (gnn) "experimental local-constant generalized-NN conditional levels on the requested finite grid" else "experimental local-constant adaptive-NN levels on the requested finite grid",
        structural.endpoints = which(edges),
        resolution.limited = count>0 && B*alpha/(2*max(1L,count))<1, estimated.numerical.bytes = space$bytes)
+  if (sample.range)
+    result$conditioning <- "fitted empirical response support and ranks held fixed; radii recomputed on paired observations"
   if (length(flat)) result$constant.empirical.rows <- flat
   result
 }
