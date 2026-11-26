@@ -1,0 +1,138 @@
+# Ordered pairs and contiguous-time score references for a single conditional
+# CDF panel. A single count stream is shared by main and pilot smoothers and
+# by every target, including when the full panel requires several tiles.
+.np_conditional_time_reference <- function(bws,x,y,grid,B,alpha,band,selection) {
+  n <- length(y)
+  m <- nrow(grid)
+  if (n < 16L || B < 2L) stop("conditional block inference needs at least sixteen observations and two replicates",call.=FALSE)
+  size <- nrow(unique(grid))
+  h <- c(.npcdhat_physical_bandwidth(bws,"x"),.npcdhat_physical_bandwidth(bws,"y"))
+  .np_conditional_pairs_kernel_guard(bws,data.frame(x),data.frame(y),data.frame(x=grid$x),data.frame(y=grid$y),h[1L],h[2L],"ordered pairs")
+  L <- selection$length
+  group <- as.integer(cut(seq_len(n),8L,labels=FALSE))
+  count <- tabulate(group,8L)
+  span <- floor(n^(2/3))
+  idx <- seq_len(n-span+1L)
+  signs <- cbind(1,as.matrix(expand.grid(rep(list(c(-1,1)),7L))))
+  q <- function(z,p) unname(quantile(z,p,type=1L))
+  tail <- alpha/(2*size)
+  probs <- c(tail,alpha/2,1-alpha/2,1-tail)
+  joint <- band!="pointwise"
+  max.draw <- numeric(B); max.window <- numeric(length(idx)); max.sign <- numeric(nrow(signs))
+  fixed <- 8*(as.double(n)*(24+6*min(B,128L))+20*m+5*as.double(B))
+  per <- 8*(36*as.double(n)+10*as.double(B)+1024)
+  tile <- floor(min(128L,(256*1024^2-fixed)/per))
+  if (!is.finite(tile) || tile<1L)stop("conditional ordered pairs exceed the 256 MiB numerical workspace",call.=FALSE)
+  center <- original <- pilot <- se <- scale.draw <- scale.window <- group.se <- numeric(m)
+  cuts <- matrix(0,m,4L)
+  local <- full <- matrix(0,m,2L)
+  balanced <- function(z) {
+    largest <- max(abs(z))
+    if (largest==0) return(0)
+    largest*sqrt(mean((z/largest)^2))
+  }
+  update.max <- function(maxima, roots, scale) {
+    ok <- scale>0
+    if(any(!ok) && any(roots[!ok,,drop=FALSE]!=0))stop("nonzero conditional block score with zero scale",call.=FALSE)
+    if(any(ok))maxima <- pmax(maxima,apply(abs(roots[ok,,drop=FALSE]/sqrt(scale[ok])),2L,max))
+    maxima
+  }
+  initial <- get(".Random.seed",.GlobalEnv,inherits=FALSE)
+  .np_bias_replay_check(selection$law,L,m>tile,seed=initial)
+  ending <- NULL
+  for(first in seq.int(1L,m,by=tile)){
+    at <- seq.int(first,min(m,first+tile-1L))
+    gx <- unique(grid$x[at]); gy <- unique(grid$y[at])
+    ix <- match(grid$x[at],gx); iy <- match(grid$y[at],gy)
+    layer <- function(sc) .np_conditional_bounded_layer(x,y,gx,gy,ix,iy,h*sc,c(-Inf,Inf),bws$cykertype)
+    a <- layer(1); wide <- layer(sqrt(2)); fine <- layer(1/sqrt(2))
+    original[at] <- a$mean; center[at] <- 2*a$mean-wide$mean
+    pilot[at] <- 2*fine$mean-a$mean
+    influence <- n*(2*fine$factor-a$factor)
+    G <- t(rowsum(influence,group,reorder=FALSE)/count)
+    group.se[at] <- apply(G,1L,sd)/sqrt(8)
+    if(joint){
+      dev <- sweep(G,1L,rowMeans(G),"-")
+      largest <- apply(abs(dev),1L,max)
+      ok <- largest>0
+      if(any(ok)){
+        dev <- dev[ok,,drop=FALSE]/largest[ok]
+        V <- rowSums(dev^2); S <- dev%*%t(signs)
+        den <- sqrt(pmax(0*S,(8*V-S^2)/7))
+        defined <- den>1e-10*sqrt(V)
+        score <- 0*S
+        score[defined] <- abs(S[defined])/den[defined]
+        score[!defined & abs(S)>1e-10*sqrt(V)] <- Inf
+        max.sign <- pmax(max.sign,apply(score,2L,max))
+      }
+      cs <- rbind(0,apply(influence,2L,cumsum))
+      windows <- t((cs[idx+span,,drop=FALSE]-cs[idx,,drop=FALSE])/span)
+      scale.window[at] <- apply(windows,1L,balanced)
+      max.window <- update.max(max.window,windows,scale.window[at])
+    }
+    plan <- list(ix=ix,w=a$weight,jw=wide$weight,main=a$factor,wide=wide$factor,center=numeric(length(at)))
+    stream <- .np_bias_stream(initial,{
+      drawer <- .np_block_counts_drawer(n,B,L,selection$law)
+      out <- matrix(0,length(at),B)
+      for(i in seq.int(1L,B,by=128L)){
+        end <- min(B,i+127L); id <- seq.int(i,end)
+        tasks <- lapply(seq.int(i,end,by=24L),function(start){
+          last <- min(end,start+23L)
+          list(start=start-i+1L,bsz=last-start+1L,value=drawer(start,last))
+        })
+        attr(tasks,"rng_final_state") <- get(".Random.seed",.GlobalEnv,inherits=FALSE)
+        out[,id] <- .np_conditional_dispatch(tasks,plan,"pairs-score",length(at))
+      }
+      out
+    })
+    if(!is.null(ending) && !identical(stream$end,ending))stop("conditional time-block streams diverged across target tiles",call.=FALSE)
+    ending <- stream$end
+    draws <- stream$value
+    se[at] <- apply(draws,1L,sd)
+    cuts[at,] <- t(vapply(seq_along(at),function(j)q(draws[j,],probs),numeric(4L)))
+    if(joint){
+      scale.draw[at] <- apply(draws,1L,balanced)
+      max.draw <- update.max(max.draw,draws,scale.draw[at])
+    }
+    K <- min(n,max(14L,ceiling(n^(2/3))))
+    time.group <- 1L+(seq_len(n)-1L)%/%L
+    for(j in seq_along(gx)){
+      pos <- order(abs(x-gx[j]))[seq_len(K)]
+      weight <- tabulate(time.group[pos],max(time.group))/K
+      ne <- 1/sum(weight^2)
+      ii <- which(ix==j)
+      prop <- findInterval(gy[iy[ii]],sort(y[pos]))/K
+      wilson <- function(z){
+        denom <- 1+z*z/ne
+        mid <- (prop+z*z/(2*ne))/denom
+        hw <- z*sqrt(prop*(1-prop)/ne+z*z/(4*ne^2))/denom
+        cbind(pmax(0,mid-hw),pmin(1,mid+hw))
+      }
+      local[at[ii],] <- wilson(qnorm(1-alpha/2))
+      if(joint)full[at[ii],] <- wilson(qnorm(1-tail))
+    }
+  }
+  assign(".Random.seed",ending,.GlobalEnv)
+  low <- pmin(center,pilot);high <- pmax(center,pilot)
+  group.p <- qt(1-alpha/2,7)*group.se
+  pp <- cbind(pmin(low+pmin(0,cuts[,2L]),pilot-group.p,local[,1L]),
+              pmax(high+pmax(0,cuts[,3L]),pilot+group.p,local[,2L]))
+  group.critical <- min(qt(1-tail,7),max(qt(1-alpha/2,7),q(max.sign,1-alpha)))
+  critical <- q(max.draw,1-alpha)
+  wd <- critical*sqrt(scale.draw)
+  ww <- q(max.window,1-alpha)*sqrt(scale.window)*sqrt(span/(n-span))
+  wg <- group.critical*group.se
+  jj <- cbind(pmin(pp[,1L],low-wd,pilot-ww,pilot-wg,full[,1L]),
+              pmax(pp[,2L],high+wd,pilot+ww,pilot+wg,full[,2L]))
+  bf <- cbind(pmin(jj[,1L],center+cuts[,1L],pilot-qt(1-tail,7)*group.se),
+              pmax(jj[,2L],center+cuts[,4L],pilot+qt(1-tail,7)*group.se))
+  keep <- function(v)cbind(pmax(pmin(0,center),v[,1]),pmin(pmax(1,center),v[,2]))
+  bands <- if (joint) lapply(list(pointwise=pp,simultaneous=jj,bonferroni=bf),keep) else list(pointwise=keep(pp))
+  if(any(!is.finite(c(se,center,unlist(bands,use.names=FALSE)))))stop("nonfinite conditional time-block inference",call.=FALSE)
+  list(center=center,original=original,se=se,bands=bands,critical=critical,critical.units="square root of CDF units",
+       B=B,alpha=alpha,law=selection$law,grid=grid,physical.bandwidth=h,correction="block-reference",
+       block.selection=selection,calibration="pairs-percentile",estimated.numerical.bytes=fixed+tile*per,
+       scope="experimental finite-panel weak-dependence conditional CDF bands",
+       endpoint.construction="ordered pairs, consecutive windows, time-group scores and a local probability reference",
+       resolution.limited=band %in% c("all","bonferroni") && B*tail<1)
+}
