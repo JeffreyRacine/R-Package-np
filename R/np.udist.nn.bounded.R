@@ -55,7 +55,8 @@
   plan <- list(sorted=x[state$order],order=state$order,grid=g,kernel=state$kernel,
                rank=state$rank,ann=state$ann,bounds=state$bounds,bounded=bounded,
                kernel.order=state[["kernel.order",exact=TRUE]])
-  if (bounded && identical(state$kernel,"beta"))
+  higher.sd <- !is.null(plan$kernel.order) && state$plot.calibration %in% c("symmetric-sd","asymmetric-sd")
+  if ((bounded && identical(state$kernel,"beta")) || higher.sd)
     plan$tail.pivot <- median(x)
   ones <- rep.int(1L,state$n)
   gaussian.point <- identical(state$plot.law,"gaussian") && all(bands=="pointwise")
@@ -64,7 +65,7 @@
   original <- .np_udist_nn_pairs_value(plan,ones,corrected=FALSE,observed=TRUE)
   directional <- identical(state$plot.calibration,"asymmetric-sd")
   pilot <- if (bounded && !directional) .np_udist_nn_pairs_value(plan,ones,scale=1/sqrt(2),observed=TRUE) else mu
-  if (directional || (bounded && isTRUE(state$plot.calibration %in% c("symmetric-sd","tail-envelope"))))
+  if (directional || higher.sd || (bounded && isTRUE(state$plot.calibration %in% c("symmetric-sd","tail-envelope"))))
     return(.np_udist_bounded_nn_sd(state,plan,mu,original,pilot,space,alpha,B,bands))
   edges <- if (bounded) state$known & g %in% state$bounds else rep(FALSE,m)
   size <- length(unique(g[!edges]))
@@ -194,7 +195,8 @@
          if (gaussian) .np_band_resolution(B,rep("CDF",size),alpha,rep(TRUE,size),"simultaneous")
          else .np_marginal_nn_resolution(B,size,alpha,bands,"CDF")
        },
-       settings=list(construction=if (directional) "nearest-neighbour directional CDF and empirical envelope"
+       settings=list(construction=if (!is.null(plan$kernel.order)) "higher-order nearest-neighbour CDF paired SD and empirical envelope"
+         else if (directional) "nearest-neighbour directional CDF and empirical envelope"
          else "bounded nearest-neighbour CDF SD and empirical envelope",
          corrected=TRUE, calibration=state$plot.calibration, law=if (gaussian) "gaussian" else "inid", B=B,
          draws=used, alpha=alpha, bwtype=state$type, stochastic.family.size=size,
@@ -202,6 +204,8 @@
          critical.units=if (symmetric) "standard deviations" else "one-sided root scales",
          raw.critical=raw, raw.critical.units=if (!directional) "CDF", per.process.bytes=space$budget,
          endpoint.construction=if (directional) "directional pairs pivots, marginal binomial and uniform empirical CDF reference"
+         else if (!is.null(plan$kernel.order)) "raw and standardized paired maxima, marginal binomial and uniform empirical CDF reference"
          else if (gaussian) "delete-one Gaussian process, pilot sensitivity, binomial marginal and uniform empirical CDF reference" else "paired bootstrap SD pivots, pilot sensitivity, binomial marginal and uniform empirical CDF reference",
-         bandwidth.procedure=list(rule="fixed fitted support and rank, recomputed physical radii")))
+         bandwidth.procedure=list(rule=if (!is.null(plan$kernel.order)) "fixed fitted rank, recomputed physical radii; signed higher-order CDF" else
+           "fixed fitted support and rank, recomputed physical radii")))
 }

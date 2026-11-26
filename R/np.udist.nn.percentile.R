@@ -64,10 +64,16 @@
   } else if (!is.null(plan[["kernel.order",exact=TRUE]])) {
     u <- if (plan$ann) sweep(delta,2L,radius,"/") else delta/radius
     order <- plan$kernel.order
+    signed.tail <- !is.null(plan$tail.pivot)
+    if (signed.tail) {
+      upper <- g > plan$tail.pivot
+      u[upper,] <- -u[upper,,drop=FALSE]
+    }
     if (corrected && order==8L)
       values <- 2*.np_udist_signed_primitive(u,plan$kernel,8L) -
         .np_udist_signed_primitive(u/2^(1/8),plan$kernel,8L)
     else values <- .np_udist_signed_primitive(u,plan$kernel,order+2L*corrected)
+    if (signed.tail) values[upper,] <- -values[upper,,drop=FALSE]
   } else if (identical(plan$kernel, "beta")) {
     bounds <- plan$bounds
     width <- diff(bounds)
@@ -133,19 +139,16 @@
       tied <- delta[zero, , drop = FALSE]
       values[zero, ] <- (tied > 0) + .5*(tied == 0)
     }
+    if (!is.null(plan$tail.pivot)) {
+      # Tied upper-tail limits use the same negative-survival units as other donors.
+      upper <- g > plan$tail.pivot
+      if (plan$ann) values[upper,zero] <- values[upper,zero,drop=FALSE]-1
+      else values[upper & zero,] <- values[upper & zero,,drop=FALSE]-1
+    }
   }
   if (isTRUE(plan$bounded)) {
     values[g==plan$bounds[1L],] <- 0
-    if (is.null(plan$tail.pivot)) values[g==plan$bounds[2L],] <- 1
-    else {
-      # The upper rows store negative survival throughout the draw.
-      upper <- g>plan$tail.pivot
-      if (any(zero)) {
-        if (plan$ann) values[upper,zero] <- values[upper,zero,drop=FALSE]-1
-        else values[upper & zero,] <- values[upper & zero,,drop=FALSE]-1
-      }
-      values[g==plan$bounds[2L],] <- 0
-    }
+    values[g==plan$bounds[2L],] <- as.numeric(is.null(plan$tail.pivot))
   }
   ans <- drop(values %*% weights) / length(sorted)
   if (any(!is.finite(ans))) stop("nonfinite nearest-neighbour CDF", call. = FALSE)

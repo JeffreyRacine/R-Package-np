@@ -15,6 +15,13 @@ test_that("higher-order NN CDF admission is confined to the explicit iid empiric
       .np_udist_plot_prepare(control,b,d,"bias-corrected",method,law,"all",NULL,FALSE,cal)
     st <- prepare(np_udist_bias_control("orthant-envelope"),"inid")
     expect_equal(st$kernel.order,6L)
+    for (interval in c("symmetric-sd","asymmetric-sd")) {
+      ss <- prepare(np_udist_bias_control("orthant-envelope"),"inid",cal=interval)
+      expect_identical(ss$plot.calibration,interval)
+      expect_identical(ss$kernel.order,st$kernel.order)
+      expect_false(ss$known)
+      expect_error(prepare(np_udist_bias_control("orthant-envelope"),"geom",cal=interval),"orthant-envelope")
+    }
     expect_error(prepare(np_udist_bias_control("orthant-envelope"),"geom"),"orthant-envelope")
     expect_error(prepare(np_udist_bias_control("nearest-jackknife"),"inid","asymptotic",NULL),"second-order")
     expect_error(prepare(NULL,"inid"),"second-order")
