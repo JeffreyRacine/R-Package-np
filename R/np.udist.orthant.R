@@ -14,7 +14,7 @@
     bws$ckerbound %in% c("fixed","range") && bws$ckerorder == 2L &&
     bws$ckertype %in% c("gaussian","epanechnikov","uniform") && ncol(x)==1L
   if (!identical(center,"bias-corrected") || identical(band,"pmzsd") || !(percentile || joint.sd || bounded.sd))
-    stop("orthant-envelope requires corrected iid percentile bands or supported joint or bounded nearest-neighbour CDF SD bands",call.=FALSE)
+    stop("orthant-envelope supports corrected iid percentile bands, joint Gaussian or symmetric SD bands, and bounded nearest-neighbour bootstrap SD envelopes",call.=FALSE)
   if (inherits(bws,"dbandwidth") && bws$type %in% c("generalized_nn","adaptive_nn")) {
     mode <- bws[["ckerbound",exact=TRUE]]
     if (identical(mode,"none") && bws$ckerorder %in% c(4L,6L,8L) &&
