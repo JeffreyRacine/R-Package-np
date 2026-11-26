@@ -55,9 +55,10 @@ zero radii in repeated samples can preclude an interval.
 
 For one continuous fixed-bandwidth density, \code{construction="pilot-range"}
 also accepts \code{interval="symmetric-sd"} or \code{interval="asymmetric-sd"}
-with fixed and geometric block resampling. It supports unbounded second-order
-Gaussian, Epanechnikov or uniform kernels, and beta kernels on declared finite
-support. The standardized bootstrap process uses the original observation order.
+with fixed and geometric block resampling. It supports second-order
+Gaussian, Epanechnikov and uniform kernels on unbounded, two-sided,
+one-sided or fitted-range support and beta kernels on finite declared
+or fitted-range support. The standardized bootstrap process uses the original observation order.
 Contiguous groups and overlapping windows measure variability of the pilot
 density and of the empirical mass within a local response spacing. Symmetric
 intervals have equal distances from the corrected center. The method assumes
@@ -66,10 +67,13 @@ weak dependence; its finite-grid bands can be conservative.
 For one continuous coordinate, the explicit \code{construction="pilot-range"}
 also offers fixed and geometric pairs resampling with the percentile interval.
 Use the original time order. The fixed second-order Gaussian, Epanechnikov,
-uniform or finite known-support beta density is corrected by subtracting
+uniform or finite-support beta density is corrected by subtracting
 the fitted density from twice the density at bandwidth divided by
 \eqn{\sqrt{2}}. A finer-bandwidth estimate, eight consecutive time groups
 and overlapping subsamples supplement the literal bootstrap quantiles.
+For bounded radial and fitted-range beta kernels, a local mass reference
+also uses the time order. A window meeting a finite half-line face allows
+zero density. A fitted range can understate the physical window length.
 The reference assumes sufficiently weak temporal dependence and can give
 wide bands. It has no distribution-free point-density coverage guarantee.\cr
 For two coordinates, the experimental \code{construction="pilot-range"}

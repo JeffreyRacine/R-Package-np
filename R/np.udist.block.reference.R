@@ -4,6 +4,8 @@
   density <- isTRUE(state[["time.group.density", exact = TRUE]])
   calibration <- state[["plot.calibration", exact=TRUE]]
   sd.band <- isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
+  bounded.reference <- density && isTRUE(state[["bounded.reference",exact=TRUE]])
+  use.spacing <- density && (sd.band || bounded.reference)
   asymmetric <- identical(calibration,"asymmetric-sd")
   nearest.density <- isTRUE(state[["time.group.nn", exact=TRUE]])
   nearest <- nearest.density || isTRUE(state[["nn.percentile", exact = TRUE]])
@@ -63,8 +65,8 @@
   if (sd.band) {
     scales <- cuts <- matrix(0,m,2L)
     window.radius <- numeric(m)
-    if(density) spacing <- matrix(0,m,2L)
   } else tails <- matrix(0,m,4L)
+  if (use.spacing) spacing <- matrix(0,m,2L)
   for (i in seq.int(1L,m,by=25L)) {
     ii <- seq.int(i,min(m,i+24L)); g <- grid[ii,,drop=FALSE]
     if (nearest) {
@@ -113,8 +115,9 @@
       deviations <- abs(windows-fn[z])
       subset.max <- pmax(subset.max,deviations)
       if (sd.band) window.radius[z] <- q(deviations,1-alpha)*sqrt(span/(n-span))
-      if (sd.band && density)
-        spacing[z,] <- .np_udens_ordered_spacing(x,grid.x[z],state$bounds,groups,index,span,alpha)
+      if (use.spacing)
+        spacing[z,] <- .np_udens_ordered_spacing(x,grid.x[z],state$bounds,groups,index,span,alpha,
+          empirical=isTRUE(state[["empirical.bounds",exact=TRUE]]))
       if (group.se[z]>0) {
         dev <- means-group.mean[z]; sq <- sum(dev^2)
         total <- drop(sign%*%dev)
@@ -164,6 +167,10 @@
     dl <- pmin(0,fn-center); du <- pmax(0,fn-center)
     point <- cbind(pmin(center+pmin(0,tails[,2])+dl,group.mean-qt.point*group.se),
                    pmax(center+pmax(0,tails[,3])+du,group.mean+qt.point*group.se))
+    if (bounded.reference) {
+      point[,1L] <- pmin(point[,1L],spacing[,1L])
+      point[,2L] <- pmax(point[,2L],spacing[,2L])
+    }
     joint <- cbind(pmin(point[,1],center+dl-crit,fn-subsample,group.mean-qt.joint*group.se),
                    pmax(point[,2],center+du+crit,fn+subsample,group.mean+qt.joint*group.se))
     bonf <- cbind(pmin(joint[,1],center+tails[,1],group.mean-qt.bonf*group.se),
