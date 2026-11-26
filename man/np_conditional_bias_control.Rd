@@ -147,6 +147,12 @@ Only known CDF endpoints have zero-width intervals by construction.
 \value{A validated control object for the \code{bias.control} argument of
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}
 \details{
+With fixed bandwidths, \code{construction="block-reference"} also supports
+local-constant conditional density and distribution with a beta response on
+known finite or fitted range bounds. The conditioning kernel may be unbounded
+Gaussian, Epanechnikov or uniform, or beta on known finite bounds. A zero
+conditioning mass in a block resample prevents construction of that band.
+
 With \code{construction="block-reference"}, local-constant conditional densities
 also support a beta response on known finite or observed sample bounds, unbounded
 Gaussian, Epanechnikov or uniform conditioning, and either nearest-neighbour bandwidth type. Conditional density also admits a beta conditioning kernel on known finite support. Conditional distribution admits an unbounded Epanechnikov or uniform conditioning variable with the same beta response and ordered pairs laws. The fitted
