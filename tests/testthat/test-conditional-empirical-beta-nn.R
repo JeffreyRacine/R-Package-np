@@ -13,7 +13,7 @@ test_that("empirical response bounds preserve uncertainty at fitted CDF extremes
     expect_lt(z$bands$pointwise[2L,1L],1)
     expect_true(all(z$bands$simultaneous[,1L]<=z$bands$pointwise[,1L]))
     expect_true(all(z$bands$bonferroni[,2L]>=z$bands$simultaneous[,2L]))
-    if(type=="generalized_nn")expect_error(.np_conditional_ann_admit(b,"bootstrap","inid","default",FALSE,FALSE,FALSE,cdf=FALSE),"nearest-pairs")
+    expect_true(.np_conditional_ann_admit(b,"bootstrap","inid","default",FALSE,FALSE,FALSE,cdf=FALSE))
   }
 })
 test_that("empirical density lower spacing uses both sides of the observation", {
@@ -25,3 +25,22 @@ test_that("empirical density lower spacing uses both sides of the observation", 
   expect_true(all(z$joint[,2L]>=z$point[,2L]))
 })
 
+
+test_that("generalized beta density reuses the same paired ratios at its fitted response bounds", {
+  x <- seq(-1.3,1.4,length.out=89L)
+  y <- 5+plogis(sin(7*x)+x/4)
+  d <- data.frame(x,y)
+  opt <- list(formula=y~x,data=d,bws=c(16L,23L),bwtype="generalized_nn",cykertype="beta",bandwidth.compute=FALSE)
+  b <- do.call(npcdensbw,c(opt,list(cykerbound="range")))
+  twin <- do.call(npcdensbw,c(opt,list(cykerbound="fixed",cykerlb=b$cykerlb,cykerub=b$cykerub)))
+  g <- expand.grid(x=c(-.9,.2,.75),y=c(b$cykerlb,median(y),b$cykerub))
+  f <- function(b) .np_with_seed(143L,.np_conditional_ann_inference(b,x,y,g,99L,.05,FALSE))
+  v <- f(b); w <- f(twin)
+  expect_identical(v$center,w$center)
+  expect_identical(v$original,w$original)
+  expect_identical(v$bands,w$bands)
+  expect_identical(v$se,w$se)
+  expect_match(v$conditioning,"empirical response support")
+  expect_length(v$structural.endpoints,0L)
+  expect_error(.np_conditional_ann_admit(b,"bootstrap","inid","symmetric-sd",FALSE,FALSE,FALSE),"nearest-pairs")
+})

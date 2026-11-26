@@ -206,11 +206,13 @@ An undefined resampled fit still makes the request unavailable.
 
 With one unbounded Gaussian2 conditioning variable, the iid nearest-pairs percentile
 band also accepts \code{cykerbound="range"} for second-order beta response CDFs
-under adaptive and generalized neighbours, and beta densities under adaptive
-neighbours. The empirical support and selected ranks are held fixed during
+and densities under adaptive and generalized neighbours. The empirical support and selected ranks are held fixed during
 resampling. Each paired draw recomputes the physical neighbour radii. A local
 response reference and a partially standardized maximum cover the returned
-panel. A fitted CDF value of zero or one at an estimated boundary can have
+panel for both CDFs and adaptive densities. The generalized-neighbour density
+uses the existing signed percentile, pairs maxima and local-linear density
+reference at the fitted support. In sparse conditioning tails this produced
+wider intervals. A fitted CDF value of zero or one at an estimated boundary can have
 positive uncertainty. On twelve independent test series the construction was
 conservative overall. Coverage of conditional density in sparse tails remains
 experimental.
