@@ -5,7 +5,7 @@
   if (!identical(center, "bias-corrected") || !identical(method, "bootstrap") ||
       !identical(law, "inid") || !identical(calibration, "pairs-percentile") ||
       !inherits(bws, "bandwidth") || !bws$type %in% c("generalized_nn","adaptive_nn") ||
-      !bws$ckertype %in% c("gaussian","uniform","beta",if (ann) "epanechnikov") || !isTRUE(bws$ckerorder == 2L) ||
+      !bws$ckertype %in% c("gaussian","uniform","beta","epanechnikov") || !isTRUE(bws$ckerorder == 2L) ||
       !identical(bws$ckerbound,if (beta) "fixed" else "none") || !is.data.frame(x) || ncol(x) != 1L ||
       !is.numeric(x[[1L]]) || nrow(x) < 4L || any(!is.finite(x[[1L]])) ||
       anyDuplicated(x[[1L]]))
@@ -67,6 +67,7 @@
                ann=state$ann, bounds=state$bounds, two.scale=state$two.scale)
   ones <- rep.int(1L, state$n)
   gaussian <- identical(plan$kernel, "gaussian")
+  compact <- !isTRUE(plan$two.scale) && identical(plan$kernel,"epanechnikov")
   alternative <- NULL
   two.scale <- isTRUE(state$two.scale)
   if (two.scale) {
@@ -74,6 +75,11 @@
     obs <- .np_udens_nn_two_scale(plan,ones,corrected=FALSE)
     pilot <- .np_udens_nn_two_scale(plan,ones,scale=1/sqrt(2))
     alternative <- 2*mu-pilot
+  } else if (compact) {
+    fit <- .np_udens_epa_gnn_moments(plan,ones,observed=TRUE)
+    smaller <- .np_udens_epa_gnn_moments(plan,ones,scale=1/sqrt(2),observed=TRUE)
+    mu <- fit$center; obs <- fit$original; pilot <- smaller$center
+    alternative <- fit$signed
   } else if (gaussian) {
     fit <- .np_udens_gaussian_nn_value(plan, ones, components = TRUE)
     mu <- fit$quadratic
@@ -107,15 +113,25 @@
   }
   widths <- .np_marginal_nn_pairs_limits(mu, pilot, sample$cuts, joint, bands, alpha, score=local.mass,
                                         alternative = alternative)
+  if (compact) {
+    p <- .np_udens_epa_reference(fit,smaller,state$n,plan$rank,alpha)
+    for (scope in names(widths)) {
+      w <- if (scope=="bonferroni") .np_udens_epa_reference(fit,smaller,state$n,plan$rank,alpha/m) else p
+      widths[[scope]][,1L,1L] <- pmin(widths[[scope]][,1L,1L],w[,1L],p[,1L])
+      widths[[scope]][,2L,1L] <- pmax(widths[[scope]][,2L,1L],w[,2L],p[,2L])
+    }
+  }
   resolution <- .np_marginal_nn_resolution(B, m, alpha, bands, "density")
   .np_band_resolution_warn(resolution)
   inference <- list(center = mu, original.center = obs, se = sample$se, bands = widths,
     resolution = resolution, settings = list(construction = paste(state$kernel, if (isTRUE(state$ann)) "adaptive-NN" else "generalized-NN","density pairs percentiles"),
-    correction = if (two.scale) "signed two-scale nearest-neighbour density" else if (gaussian) "Gaussian local log-quadratic density" else "fourth-order uniform equivalent density", calibration = "pairs-percentile",
+    correction = if (two.scale) "signed two-scale nearest-neighbour density" else if (compact) "Epanechnikov local log-linear density" else if (gaussian) "Gaussian local log-quadratic density" else "fourth-order uniform equivalent density", calibration = "pairs-percentile",
     law = "inid", alpha = alpha, B = B, draws = B, critical = sample$raw,
     critical.units = "density", family = "requested finite univariate density grid",
     endpoint.construction = "signed percentiles with physical-radius sensitivity and a joint raw maximum",
     bandwidth.procedure = list(rule = "fixed fitted count, physical radii recomputed in every draw")))
+  if (compact)
+    inference$settings$endpoint.construction <- "local exponential tilt, signed equivalent-kernel and spacing references with a finite-grid raw maximum"
   if (two.scale) {
     inference$settings$standardized.critical <- sample$standardized
     inference$settings$endpoint.construction <- "paired signed percentiles, symmetric pilot displacement, local probability per window length, and joint raw and standardized maxima"
