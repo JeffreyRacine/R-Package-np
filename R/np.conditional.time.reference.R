@@ -77,13 +77,7 @@
       stop("undefined beta conditioning mass on the fitted grid",call.=FALSE)
     sweep(weight,2L,mass,"/")
   } else if (compact.x) function(x,gx,h) {
-    delta <- outer(x,gx,"-")/h
-    weight <- if (bws$cxkertype=="uniform") 1*(abs(delta)<1) else pmax(1-delta^2/5,0)
-    mass <- colSums(weight)
-    if (any(!is.finite(mass) | mass<=0))
-      stop("undefined compact conditioning mass on the fitted grid",call.=FALSE)
-    # The fixed LC conditioning normalizer at a query cancels in each ratio.
-    sweep(weight,2L,mass,"/")
+    .np_conditional_compact_x_weights(x,gx,h,bws$cxkertype)
   } else .np_conditional_gaussian_x_weights
   initial <- get(".Random.seed",.GlobalEnv,inherits=FALSE)
   .np_bias_replay_check(selection$law,L,m>tile,seed=initial)
