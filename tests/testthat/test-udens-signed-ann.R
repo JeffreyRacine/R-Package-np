@@ -2,7 +2,7 @@ test_that("signed adaptive density uses donor radii and preserves undefined draw
   x <- c(-1.7,-1.2,-.33,.1,.8,1.6,2.1,3.9)
   g <- c(-.7,.3,1.1)
   plan <- list(sorted=x, order=seq_along(x), kernel="gaussian",kernel.order=8L,
-               grid=g,rank=3L)
+               grid=g,rank=3L,ann=TRUE)
   counts <- c(1L,0L,1L,2L,1L,2L,0L,1L)
   xx <- rep.int(x,counts)
   h <- vapply(xx,function(z)sort(abs(z-xx))[4L],0)
@@ -14,9 +14,9 @@ test_that("signed adaptive density uses donor radii and preserves undefined draw
     polynomial <- 2.1875+v*(-2.1875+v*(.4375-.02083333333*v))
     rowMeans(sweep(dnorm(u)*polynomial,2L,s*h,"/"))
   }
-  expect_equal(.np_udens_signed_ann_value(plan,counts,FALSE),layer(1),tolerance=1e-12)
-  expect_equal(.np_udens_signed_ann_value(plan,counts),2*layer(1)-layer(2^(1/8)),tolerance=1e-12)
-  expect_error(.np_udens_signed_ann_value(plan,c(8L,integer(7))),"zero or nonfinite")
+  expect_equal(.np_udens_signed_nn_value(plan,counts,FALSE),layer(1),tolerance=1e-12)
+  expect_equal(.np_udens_signed_nn_value(plan,counts),2*layer(1)-layer(2^(1/8)),tolerance=1e-12)
+  expect_error(.np_udens_signed_nn_value(plan,c(8L,integer(7))),"zero or nonfinite")
 })
 
 test_that("higher-order adaptive density admits only the qualified interval and support", {
@@ -39,4 +39,21 @@ test_that("higher-order adaptive density admits only the qualified interval and 
   ar$interval <- "symmetric-sd"
   expect_error(do.call(plot,ar),"nearest-pairs")
   expect_identical(before,.Random.seed)
+})
+
+test_that("signed generalized density ranks belong to each query across repeated donors", {
+  x <- c(-1.7,-1.2,-.33,.1,.8,1.6,2.1,3.9)
+  g <- c(-.7,.3,1.1)
+  counts <- c(1L,0L,1L,2L,1L,2L,0L,1L)
+  xx <- rep.int(x,counts)
+  plan <- list(sorted=x, order=seq_along(x), grid=g, rank=3L,
+               kernel="gaussian",kernel.order=4L,ann=FALSE)
+  expected <- vapply(g,function(query) {
+    h <- sort(abs(xx-query))[3L]
+    u <- (xx-query)/h
+    mean(dnorm(u)*(3-u^2)/(2*h))
+  },0.)
+  expect_equal(.np_udens_signed_nn_value(plan,counts,FALSE),expected,tolerance=1e-12)
+  plan$grid <- x[1L]
+  expect_error(.np_udens_signed_nn_value(plan,c(8L,integer(7L))),"nonfinite query radius")
 })

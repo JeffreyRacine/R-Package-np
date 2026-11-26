@@ -9,6 +9,16 @@ Selects joint-scale bias-corrected density intervals, the earlier positive-covar
 \usage{np_udens_bias_control(construction = c("joint-scale", "positive-covariance", "legacy", "nearest-pairs", "categorical-extrapolation", "bounded-polynomial", "pilot-range"))}
 \arguments{\item{construction}{The joint-scale envelope, earlier positive-covariance construction, or existing smooth-bootstrap centering route.}}
 \details{
+For unbounded order-four, six and eight Gaussian or Epanechnikov densities,
+\code{construction="nearest-pairs"} also accepts generalized nearest neighbours
+with iid pairs percentiles. The query radius is recomputed on every draw. The
+simultaneous interval uses a partially standardized maximum on the whole grid
+and raw maxima across the lower tail, middle and upper tail of the original
+sample, with probability adjusted for the nonempty regions. The cut points
+are the original sample deciles. Marginal spacing references can widen
+intervals in sparse regions. The metadata record the regional critical values
+and whether the draw count can resolve their upper tail.
+
 For one continuous fixed-bandwidth density, \code{construction="pilot-range"}
 also accepts \code{interval="symmetric-sd"} or \code{interval="asymmetric-sd"}
 with fixed and geometric block resampling. It supports unbounded second-order
