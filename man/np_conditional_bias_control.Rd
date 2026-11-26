@@ -82,7 +82,7 @@ requested grid. Known-support beta2 conditioning is also available with a Gaussi
 \details{
 The experimental \code{construction="nearest-pairs"} computes corrected
 local-constant conditional levels for a continuous Gaussian conditioning
-coordinate and a continuous Epanechnikov or uniform response (order two,
+coordinate and a continuous Gaussian, Epanechnikov or uniform response (order two,
 unbounded adaptive nearest-neighbour fits). Use \code{errors="bootstrap"},
 \code{bootstrap="inid"} and \code{interval="percentile"}. The observations
 must be untied. Selected donor-neighbour counts are held fixed, and both
