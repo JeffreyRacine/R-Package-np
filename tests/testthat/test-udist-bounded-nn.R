@@ -8,7 +8,7 @@ test_that("population bounds and observed extremes have distinct uncertainty", {
                                  "bootstrap","inid","all",NULL,FALSE,"pairs-percentile")
     g <- data.frame(x=c(b$ckerlb,b$ckerub))
     set.seed(214L); before <- .Random.seed
-    z <- .np_udist_bound_nn_envelope(st,g,.05,99L,c("pointwise","simultaneous","bonferroni"))
+    z <- .np_udist_nn_empirical_envelope(st,g,.05,99L,c("pointwise","simultaneous","bonferroni"))
     if (mode=="fixed") {
       expect_identical(z$settings$draws,0L); expect_identical(.Random.seed,before)
       for (sc in z$intervals) expect_equal(unname(sc[,,1]),cbind(c(0,1),c(0,1)))

@@ -35,10 +35,11 @@
   if (corrected) 2*one(radius)-one(sqrt(2)*radius) else one(radius)
 }
 
-.np_udist_bound_nn_envelope <- function(state,grid,alpha,B,bands) {
+.np_udist_nn_empirical_envelope <- function(state,grid,alpha,B,bands) {
+  bounded <- isTRUE(state[["bounded.nn",exact=TRUE]])
   if (!is.data.frame(grid) || !identical(names(grid),names(state$x)) || !nrow(grid) ||
       !is.numeric(grid[[1L]]) || any(!is.finite(grid[[1L]])) ||
-      any(grid[[1L]]<state$bounds[1L] | grid[[1L]]>state$bounds[2L]))
+      (bounded && any(grid[[1L]]<state$bounds[1L] | grid[[1L]]>state$bounds[2L])))
     stop("bounded nearest-neighbour CDF targets must lie in the fitted support",call.=FALSE)
   B <- .np_plot_gaussian_integer(B,"bounded nearest-neighbour CDF draws")
   if (B<2L || length(alpha)!=1L || !is.finite(alpha) || alpha<=0 || alpha>=.5)
@@ -46,13 +47,14 @@
   x <- state$x[[1L]]
   g <- grid[[1L]]; m <- length(g)
   plan <- list(sorted=x[state$order],order=state$order,grid=g,kernel=state$kernel,
-               rank=state$rank,ann=state$ann,bounds=state$bounds,bounded=TRUE)
+               rank=state$rank,ann=state$ann,bounds=state$bounds,bounded=bounded,
+               kernel.order=state[["kernel.order",exact=TRUE]])
   ones <- rep.int(1L,state$n)
   space <- .np_marginal_nn_workspace(state$n,m,B)
   mu <- .np_udist_nn_pairs_value(plan,ones,observed=TRUE)
   original <- .np_udist_nn_pairs_value(plan,ones,corrected=FALSE,observed=TRUE)
-  pilot <- .np_udist_nn_pairs_value(plan,ones,scale=1/sqrt(2),observed=TRUE)
-  edges <- state$known & g %in% state$bounds
+  pilot <- if (bounded) .np_udist_nn_pairs_value(plan,ones,scale=1/sqrt(2),observed=TRUE) else mu
+  edges <- if (bounded) state$known & g %in% state$bounds else rep(FALSE,m)
   size <- length(unique(g[!edges]))
   sample <- .np_marginal_nn_pairs_sample(plan,B,alpha,mu,edges,space)
   count <- findInterval(g,plan$sorted)
@@ -61,12 +63,14 @@
   result <- .np_udist_scalar_empirical_limits(result,count,state$n,alpha,size,edges)
   list(center=mu,original.center=original,se=sample$se,intervals=result,
        resolution=.np_marginal_nn_resolution(B,size,alpha,bands,"CDF"),
-       settings=list(construction="bounded nearest-neighbour CDF pairs and empirical envelope",
+       settings=list(construction=if (bounded) "bounded nearest-neighbour CDF pairs and empirical envelope" else
+                       "higher-order nearest-neighbour CDF pairs and empirical envelope",
          corrected=TRUE,calibration="pairs-percentile",law="inid",B=B,alpha=alpha,
          draws=if(size)B else 0L,bwtype=state$type,critical=sample$raw,critical.units="CDF",
          structural.endpoints=which(edges),stochastic.family.size=size,
          endpoint.construction="signed pairs percentiles, marginal binomial and uniform empirical CDF reference",
-         bandwidth.procedure=list(rule="fixed fitted support and rank, recomputed physical radii"),
+         bandwidth.procedure=list(rule=if (bounded) "fixed fitted support and rank, recomputed physical radii" else
+           "fixed fitted rank, recomputed physical radii; signed higher-order CDF"),
          per.process.bytes=space$budget))
 }
 

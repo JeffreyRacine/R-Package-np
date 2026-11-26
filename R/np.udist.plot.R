@@ -168,8 +168,8 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
   infer <- if (identical(state$plot.construction, "joint-process"))
     .np_udist_joint_inference else .np_udist_bc_inference
   inference <- .np_plot_corrected_activity_run("Constructing bias-corrected distribution intervals",
-    if (isTRUE(state[["bounded.nn",exact=TRUE]]))
-      .np_udist_bound_nn_envelope(state,grid,alpha,B,
+    if (isTRUE(state[["bounded.nn",exact=TRUE]]) || !is.null(state[["kernel.order",exact=TRUE]]))
+      .np_udist_nn_empirical_envelope(state,grid,alpha,B,
         if (band=="all") c("pointwise","simultaneous","bonferroni") else provider.band)
     else if (isTRUE(state[["block.reference",exact=TRUE]]))
       .np_udist_block_reference(state,grid,alpha,B,
