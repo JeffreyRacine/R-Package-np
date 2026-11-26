@@ -1,13 +1,13 @@
 # On known finite support, fit F(z)-z in z(1-z) times the space of local
 # cubics. Both endpoint identities hold for every realization, including when
 # CV selects a bandwidth much larger than the support.
-.np_udist_finite_prepare <- function(bws, x, center, method, law, calibration) {
+.np_udist_finite_prepare <- function(bws, x, center, method, law, calibration, density = FALSE) {
   if (!identical(center, "bias-corrected") || !method %in% c("bootstrap","asymptotic") ||
       (method == "bootstrap" && (!identical(law,"inid") || !identical(calibration,"pairs-percentile"))) ||
       (method == "asymptotic" && !is.null(calibration)))
     stop("bounded-polynomial requires corrected asymptotic bands or explicit iid percentiles", call. = FALSE)
   bounds <- c(bws[["ckerlb", exact = TRUE]], bws[["ckerub", exact = TRUE]])
-  if (!inherits(bws,"dbandwidth") || !identical(bws$type,"fixed") ||
+  if (!inherits(bws,if (density) "bandwidth" else "dbandwidth") || !identical(bws$type,"fixed") ||
       !isTRUE(bws$ckerorder == 2L) || !bws$ckertype %in% c("gaussian","epanechnikov","uniform") ||
       !identical(bws$ckerbound,"fixed") || length(bounds) != 2L || any(!is.finite(bounds)) ||
       !is.finite(diff(bounds)) || diff(bounds) <= 0 || !is.data.frame(x) || ncol(x) != 1L ||
@@ -18,18 +18,20 @@
   unit <- (x[[1L]]-bounds[1L])/diff(bounds)
   if (length(h) != 1L || !is.finite(h) || h <= 0 || any(unit <= 0 | unit >= 1))
     stop("bounded-polynomial support normalization is not representable", call. = FALSE)
-  list(x=x, n=nrow(x), unit=unit, support=bounds, h=h, bws=bws, finite.polynomial=TRUE,
+  list(x=x, n=nrow(x), unit=unit, support=bounds, h=h, bws=bws, finite.polynomial=TRUE,density=density,
        plot.law=if(method=="bootstrap") "inid" else "gaussian",
        plot.calibration=if(method=="bootstrap") "pairs-percentile" else "symmetric-sd")
 }
 
-.np_finite_cdf_rows <- function(x, g, h, kernel, quad = .np_quad_gauss(8L)) {
+.np_finite_cdf_rows <- function(x, g, h, kernel, quad = .np_quad_gauss(8L), density = FALSE) {
   donors <- sort(unique(x))
   map <- match(x,donors)
   out <- matrix(0,length(g),length(x))
   for (i in seq_along(g)) {
     t <- g[i]
-    if (t <= 0 || t >= 1) {
+    if (density && (t <= 0 || t >= 1))
+      stop("bounded-polynomial density requires targets strictly inside the finite support", call. = FALSE)
+    if (!density && (t <= 0 || t >= 1)) {
       out[i, ] <- as.numeric(t >= 1)
       next
     }
@@ -56,7 +58,8 @@
       stop("bounded-polynomial moments are unresolved", call. = FALSE)
     fit <- qr(sweep(X,2L,scale,"/"), tol=1e-12)
     if (fit$rank != 4L) stop("bounded-polynomial design is rank deficient", call. = FALSE)
-    target <- c(t*(1-t),0,0,0)/scale
+    target <- if (density) c(1-2*t,t*(1-t)/min(h,1),0,0) else c(t*(1-t),0,0,0)
+    target <- target/scale
     coef <- forwardsolve(t(qr.R(fit)),target[fit$pivot])
     weights <- root*drop(qr.Q(fit) %*% coef)
     sums <- rowsum(weights,bin)
@@ -64,7 +67,7 @@
     mass[as.integer(rownames(sums))] <- sums[,1L]
     upper.mass <- c(rev(cumsum(rev(mass))),0)
     index <- match(pmax(lower,pmin(upper,donors)),knots)
-    out[i, ] <- t-sum(weights*z)+upper.mass[index[map]]
+    out[i, ] <- (if (density) 1 else t)-sum(weights*z)+upper.mass[index[map]]
   }
   if (any(!is.finite(out))) stop("nonfinite bounded-polynomial donor coefficient", call. = FALSE)
   out
@@ -87,12 +90,18 @@
   edges <- value<=state$support[1L] | value>=state$support[2L]
   if (any(!edges & (g<=0 | g>=1)))
     stop("bounded-polynomial interior target cannot be represented on the unit support", call. = FALSE)
+  density <- isTRUE(state$density)
+  if (density && any(edges))
+    stop("bounded-polynomial density requires targets strictly inside the finite support", call. = FALSE)
   original <- as.numeric(value>=state$support[2L])
-  if (any(!edges)) original[!edges] <- .np_plot_density_unconditional(state$bws,state$x,grid[!edges,,drop=FALSE],TRUE)$estimate
+  if (any(!edges)) original[!edges] <- .np_plot_density_unconditional(state$bws,state$x,grid[!edges,,drop=FALSE],!density)$estimate
   quad <- .np_quad_gauss(8L)
-  rows <- .np_finite_cdf_rows(state$unit,g,state$h,state$bws$ckertype,quad)
+  # The local derivative on [0,1] is transformed back to physical density units.
+  jacobian <- if (density) diff(state$support) else 1
+  donor <- function(h) .np_finite_cdf_rows(state$unit,g,h,state$bws$ckertype,quad,density)/jacobian
+  rows <- donor(state$h)
   mu <- rowMeans(rows)
-  pilot <- if (identical(state$plot.law,"gaussian")) mu else rowMeans(.np_finite_cdf_rows(state$unit,g,state$h/sqrt(2),state$bws$ckertype,quad))
+  pilot <- if (identical(state$plot.law,"gaussian")) mu else rowMeans(donor(state$h/sqrt(2)))
   centered <- rows-mu; se <- sqrt(rowSums(centered^2)/(n*(n-1)))
   if (any(!is.finite(se)) || any(se[!edges]<=0))
     stop("bounded-polynomial has unresolved corrected variation", call. = FALSE)
@@ -112,11 +121,12 @@
     }
   }
   ints <- .np_marginal_nn_pairs_limits(mu,pilot,cuts,raw,bands,alpha,edges=edges)
-  res <- if (!gaussian) .np_marginal_nn_resolution(B,size,alpha,bands,"CDF")
-  list(center=mu,original.center=original,se=se,intervals=ints,resolution=res,
-    settings=list(construction="constrained finite-support polynomial CDF",corrected=TRUE,
+  units <- if (density) "density" else "CDF"
+  res <- if (!gaussian) .np_marginal_nn_resolution(B,size,alpha,bands,units)
+  list(center=mu,original.center=original,se=se,bands=ints,intervals=ints,resolution=res,
+    settings=list(construction=if (density) "local density derivative of constrained finite-support polynomial" else "constrained finite-support polynomial CDF",corrected=TRUE,
       calibration=state$plot.calibration,law=state$plot.law,B=B,alpha=alpha,draws=draws,
-      critical=raw,critical.units="CDF",structural.endpoints=which(edges),
+      critical=raw,critical.units=units,structural.endpoints=which(edges),
       endpoint.construction=if(normal) "pointwise normal corrected standard error" else
         if (gaussian) "normal marginal limits and a symmetric finite-grid raw Gaussian maximum" else
         "signed percentiles, physical-scale sensitivity and a finite-grid raw maximum",

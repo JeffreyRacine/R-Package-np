@@ -6,9 +6,20 @@
 and not recommended for general-purpose inference.} See the experimental-status
 section below.
 Selects joint-scale bias-corrected density intervals, the earlier positive-covariance construction, or legacy bootstrap centering.}
-\usage{np_udens_bias_control(construction = c("joint-scale", "positive-covariance", "legacy", "nearest-pairs", "categorical-extrapolation"))}
+\usage{np_udens_bias_control(construction = c("joint-scale", "positive-covariance", "legacy", "nearest-pairs", "categorical-extrapolation", "bounded-polynomial"))}
 \arguments{\item{construction}{The joint-scale envelope, earlier positive-covariance construction, or existing smooth-bootstrap centering route.}}
 \details{
+The experimental \code{construction="bounded-polynomial"} is available for
+one continuous variable, known finite bounds, and fixed second-order Gaussian,
+Epanechnikov or uniform bandwidths. It estimates density by the derivative at
+the evaluation point of a local polynomial fitted to the empirical CDF,
+subject to both CDF endpoint constraints. The correction and its uncertainty
+are in the original density units. Use interior evaluation coordinates.
+\code{errors="asymptotic"} uses the covariance of the corrected donor
+contributions. \code{bootstrap="inid"} with \code{interval="percentile"}
+uses the joint observation counts at all points and accounts for the change
+in the corrected center at a finer physical bandwidth. Sparse boundary
+regions can have wide density bands. The original estimate is retained.
 The experimental \code{construction="categorical-extrapolation"} admits one observed coordinate with an Aitchison--Aitken or Li--Racine unordered kernel, or a supported ordered mass kernel. Each declared category must be represented. At the fitted categorical bandwidth the corrected probability is twice the estimate at half that bandwidth minus the original estimate. The asymptotic construction uses its empirical contribution covariance; \code{interval="normal-sd"} is pointwise. With \code{bootstrap="inid"} and \code{interval="percentile"}, the forward percentiles include a marginal signed-donor score envelope. The simultaneous interval uses the maximum absolute draw departure over the requested levels. All inference holds the selected smoothing parameter fixed.\cr
 The experimental \code{construction="nearest-pairs"} selects an univariate
 uniform second-order generalized-nearest-neighbour density on the real line
