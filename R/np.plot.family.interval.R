@@ -78,6 +78,8 @@
   } else if (interval == "percentile") {
     marginal.pairs <- family == "npudist" && corrected &&
       (is.null(bias) || identical(bias, np_udist_bias_control()))
+    if (family == "npudens" && corrected && identical(bias, np_udens_bias_control("nearest-pairs")))
+      marginal.pairs <- TRUE
     if (marginal.pairs) calibration <- "pairs-percentile"
     available <- method == "bootstrap" && (!specialized || marginal.pairs ||
       (family == "npcdist" && identical(bias[["construction", exact = TRUE]], "pairs-score")))

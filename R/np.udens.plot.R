@@ -1,5 +1,5 @@
 # Family-specific controls; regression iterations and pilot controls do not apply.
-np_udens_bias_control <- function(construction = c("joint-scale", "positive-covariance", "legacy")) {
+np_udens_bias_control <- function(construction = c("joint-scale", "positive-covariance", "legacy", "nearest-pairs")) {
   construction <- match.arg(construction)
   version <- if (identical(construction, "positive-covariance")) 1L else 3L
   structure(list(construction = construction, calibration = "absolute", version = version),
@@ -9,6 +9,8 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
 .np_udens_plot_prepare <- function(control, bws, x, center, method, bootstrap, band,
     calibration = NULL, blocklen = NULL, block.automatic = FALSE,
     alpha = .05, random.seed = 42L, compact.sd.explicit = FALSE) {
+  if (identical(control, np_udens_bias_control("nearest-pairs")))
+    return(.np_udens_uniform_nn_prepare(bws, x, method, bootstrap, center, calibration))
   if (identical(bootstrap,"smoothed-beta-binomial")) {
     .np_udens_bb_options(list(bootstrap=bootstrap,errors=method,center=center,band=band,
       plot.errors.boot.calibration=calibration,bias.control=control,
@@ -108,6 +110,9 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
 
 .np_udens_plot_errors <- function(state, grid, alpha, B, band, design = NULL) {
   names(grid) <- names(state$x)
+  if (isTRUE(state[["nn.density", exact = TRUE]]))
+    return(.np_plot_corrected_activity_run("Constructing nearest-neighbour density percentiles",
+      .np_udens_uniform_nn_public(state, grid, alpha, B, band)))
   if (.np_udens_bb_active(state))
     return(.np_udens_bb_public(state,grid,alpha,B,band))
   if (.np_udens_q6_q2_active(state))
