@@ -58,6 +58,31 @@
   if (corrected) 2*main-product("wide") else main
 }
 
+.np_udist_joint_nn_plan <- function(state,g) {
+  axis <- lapply(1:2,function(j) {
+    x <- state$x[[j]]; eval <- unique(g[[j]]); pivot <- median(x)
+    list(x=x,grid=eval,map=match(g[[j]],eval),order=order(x),ann=state$ann,rank=state$rank[j],
+         bounds=c(state$lower[j],state$upper[j]),bounded=TRUE,kernel=state$kernel,tail.pivot=pivot)
+  })
+  upper <- cbind(g[[1L]]>axis[[1L]]$tail.pivot,g[[2L]]>axis[[2L]]$tail.pivot)
+  list(joint.orthant=TRUE,grid=g,axis=axis,upper=upper)
+}
+
+# Detect undefined radii on the draw owner before MPI dispatch.
+.np_udist_joint_nn_check_draw <- function(state,plan,counts) {
+  hits <- lapply(plan$axis, function(axis) {
+    if (state$ann) seq_len(state$n) else which(axis$x %in% axis$grid)
+  })
+  function(start,end) {
+    ct <- counts(start,end)
+    for (j in 1:2) {
+      if (length(hits[[j]]) && any(ct[hits[[j]],,drop=FALSE]>=state$rank[j]))
+        stop("a resampled row gives a zero literal joint nearest-neighbour CDF radius",call.=FALSE)
+    }
+    ct
+  }
+}
+
 .np_udist_joint_nn_inference <- function(state,grid,alpha,B,bands) {
   face <- .np_udist_orthant_faces(state,grid,alpha)
   m <- nrow(grid); n <- state$n
@@ -73,27 +98,16 @@
   if (size) {
     g <- grid[take,,drop=FALSE]
     workspace <- .np_marginal_nn_workspace(n,nrow(g),B)
-    axis <- lapply(1:2,function(j) {
-      x <- state$x[[j]]; eval <- unique(g[[j]]); pivot <- median(x)
-      list(x=x,grid=eval,map=match(g[[j]],eval),order=order(x),ann=state$ann,rank=state$rank[j],
-           bounds=c(state$lower[j],state$upper[j]),bounded=TRUE,kernel=state$kernel,tail.pivot=pivot)
-    })
-    upper <- cbind(g[[1L]]>axis[[1L]]$tail.pivot,g[[2L]]>axis[[2L]]$tail.pivot)
-    offset <- as.numeric(upper[,1L]&upper[,2L])
-    plan <- list(joint.orthant=TRUE,grid=g,axis=axis,upper=upper)
+    plan <- .np_udist_joint_nn_plan(state,g)
+    offset <- as.numeric(plan$upper[,1L] & plan$upper[,2L])
     ones <- rep.int(1L,n)
     first <- .np_udist_joint_nn_value(plan,ones,corrected=FALSE)
     main <- .np_udist_joint_nn_value(plan,ones)
     pilot <- .np_udist_joint_nn_value(plan,ones,scale=1/sqrt(2))
     original[take] <- first+offset; mu[take] <- main+offset
     # Check native zero-radius refusals on the manager before dispatching a draw.
-    hits <- lapply(1:2,function(j) if(state$ann)seq_len(n) else which(axis[[j]]$x %in% axis[[j]]$grid))
-    draw <- function(start,end) {
-      ct <- rmultinom(end-start+1L,n,rep.int(1/n,n))
-      for (j in 1:2) if (length(hits[[j]]) && any(ct[hits[[j]],,drop=FALSE]>=state$rank[j]))
-        stop("a resampled row gives a zero literal joint nearest-neighbour CDF radius",call.=FALSE)
-      ct
-    }
+    counts <- function(start,end) rmultinom(end-start+1L,n,rep.int(1/n,n))
+    draw <- .np_udist_joint_nn_check_draw(state,plan,counts)
     draws <- .np_marginal_nn_pairs_draws(plan,B,workspace,block.draw=draw,n=n)
     Z <- draws-main
     if (any(!is.finite(c(first,main,pilot,Z))))stop("nonfinite joint NN CDF process",call.=FALSE)
