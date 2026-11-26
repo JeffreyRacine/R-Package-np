@@ -16,6 +16,26 @@ score envelope for supported fixed numeric Gaussian asymptotic bands.
 univariate CDF with exactly one known finite support endpoint.}
 }
 \details{
+For the explicit combination \code{interval="percentile"}, \code{errors="bootstrap"},
+\code{bootstrap="inid"} and \code{center="bias-corrected"}, an experimental
+univariate nearest-neighbour CDF construction holds the selected neighbour
+count fixed and recomputes the physical bandwidth in every resampled dataset.
+Generalized NN uses the query's radius. Adaptive NN uses each donor's radius
+after excluding its own occurrence. It admits second-order Gaussian,
+Epanechnikov and uniform whole-line kernels and beta kernels on known finite
+support, with untied continuous training observations and interior unscaled
+counts. A tied draw with zero radius uses the integrated-kernel limit; the
+original fit must have positive radii. The main CDF uses a fourth-order
+equivalent kernel or the signed two-scale beta primitive. Pointwise intervals
+enclose signed percentiles and a variance-matched bounded-score approximation;
+an auxiliary corrected center at radii divided by the square root of two adds
+smoothing sensitivity. Joint limits use the unstudentized absolute maximum
+over the finite requested grid and encompass the auxiliary center and
+pointwise limits. The adjusted percentile limits encompass the simultaneous
+band. These safeguards are experimental. A neighbour count that remains a
+large fraction of the sample can leave smoothing bias even as n increases.
+Results describe inference conditional on the fitted count.
+
 The experimental \code{"boundary-rank"} calibration requires a fixed second-order
 Gaussian bandwidth, declared one-sided support, distinct observations in the
 interior, and \code{errors="asymptotic"}. It uses a signed cubic boundary

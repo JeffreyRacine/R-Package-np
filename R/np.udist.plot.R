@@ -53,6 +53,10 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
     return(NULL)
   }
   nearest <- !identical(bws[["type", exact = TRUE]], "fixed")
+  if (nearest && identical(calibration, "pairs-percentile") &&
+      identical(construction, "joint-process") && identical(control.calibration, "default") &&
+      identical(bootstrap, "inid") && identical(method, "bootstrap") && band != "pmzsd")
+    return(.np_udist_nn_percentile_prepare(bws, x))
   if (nearest && !identical(construction, "joint-process"))
     stop("explicit cdf construction for nearest-neighbor bandwidths remains unqualified", call. = FALSE)
   if (nearest && identical(method, "bootstrap") && !bootstrap %in% c("inid", "fixed", "geom"))
@@ -111,7 +115,10 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
   infer <- if (identical(state$plot.construction, "joint-process"))
     .np_udist_joint_inference else .np_udist_bc_inference
   inference <- .np_plot_corrected_activity_run("Constructing bias-corrected distribution intervals",
-    if (identical(state[["plot.calibration", exact=TRUE]], "smoothed-percentile"))
+    if (isTRUE(state[["nn.percentile", exact = TRUE]]))
+      .np_udist_nn_percentile(state, grid, alpha, B,
+        if (provider.band == "all") c("pointwise", "simultaneous", "bonferroni") else provider.band)
+    else if (identical(state[["plot.calibration", exact=TRUE]], "smoothed-percentile"))
       .np_udist_smoothed_plot(state, grid, alpha, B,
         if(provider.band=="all") c("pointwise","simultaneous","bonferroni") else provider.band) else
     do.call(infer, c(list(state = state, grid = grid, law = state$plot.law,
