@@ -165,7 +165,8 @@
       pmax(apply(point, 2L, max), raw)) else apply(point, 2L, max)
   }
   if (law != "gaussian") {
-    point <- limits$point; bonf <- limits$bonf; joint <- raw
+    point <- limits$point; bonf <- limits$bonf
+    joint <- if (family.size == 0L) numeric(length(alpha)) else raw
   }
   joint <- matrix(rep(joint, each = m), m, length(alpha))
   if (length(edges)) joint[edges, ] <- 0
