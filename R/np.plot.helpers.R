@@ -753,6 +753,10 @@
       sprintf("%s %s beta-binomial; corrected center",level,band))
   }
 
+  if (isTRUE(construction %in% c("nearest-jackknife","nearest-sd")))
+    return(c(pointwise="Pointwise (symmetric local envelope)",
+      simultaneous="Simultaneous (raw and standardized maxima, finite grid)",
+      bonferroni="Bonferroni (adjusted marginal and joint envelope)"))
   if (identical(construction, "pairs-local-wilson"))
     candidates <- sprintf("%s %s local Wilson and pairs band; nested joint bounds", level, band)
   if (identical(construction, "pairs-score"))

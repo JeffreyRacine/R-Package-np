@@ -63,7 +63,7 @@
   tile <- as.integer(min(128L,m,floor((256*1024^2-fixed)/per.target)))
   if (is.na(tile) || tile<1L)
     stop("conditional neighbour jackknife exceeds the 256 MiB numerical workspace",call.=FALSE)
-  se <- numeric(m);local.sd <- local.gap <- local.mean <- numeric(m)
+  se <- numeric(m)
   raw <- student <- auxiliary <- numeric(if(simulate) B else 1L)
   if (length(active)) cache <- .np_conditional_gnn_delete_layers(plan,d)
   if (simulate) {
@@ -79,8 +79,7 @@
       loc <- match(ids,part$rows)
       present <- which(!is.na(loc))
       if (!length(present)) next
-      j <- loc[present]; at <- ids[present]
-      local.mean[at] <- part$level[j];local.sd[at] <- part$se[j];local.gap[at] <- part$gap[j]
+      j <- loc[present]
       rows <- which(part$se>0 & !(part$rows %in% plan$edge.index))
       pos <- match(j,rows);ok <- which(!is.na(pos))
       if (length(ok)) auxiliary.rows[present[ok],part$ids] <- part$standardized[pos[ok],,drop=FALSE]
@@ -100,39 +99,8 @@
   if (simulate) assign(".Random.seed",end,envir=.GlobalEnv)
   crit <- vapply(list(raw=raw,standard=student,local=auxiliary),quantile,0,
                  probs=1-alpha,type=1L,names=FALSE)
-  z <- qnorm(1-alpha/2); gap <- abs(mu-pilot)
-  distance <- function(half) {
-    low <- pmax(0,local.mean-local.gap-half)
-    high <- local.mean+local.gap+half
-    if (plan$cdf) high <- pmin(1,high)
-    pmax(mu-low,high-mu)
-  }
-  pt <- pmax(z*se+gap,distance(z*local.sd),mu-score[,1L],score[,2L]-mu)
-  if (!plan$cdf && plan$kernel %in% c("gaussian","epanechnikov")) {
-    # The local response mass divided by its physical window length
-    # estimates an average density. Its discrepancy is a working safeguard
-    # for smooth radial responses, not an exact point-density interval.
-    for (part in plan$indicator) {
-      k <- length(part$ids)
-      q <- as.integer(min(k-1L,max(3L,round(k*plan$rank[2L]/n))))
-      target <- plan$gy[plan$index[part$rows,2L]]
-      radius <- .np_marginal_nn_radius(sort(plan$y[part$ids]),target,q)
-      width <- 2*radius*plan$physical.span
-      if (any(!is.finite(width)) || any(width<=0))
-        stop("undefined conditional density reference spacing",call.=FALSE)
-      mass <- .np_orthant_count_limits(q,k,alpha/2)
-      ids <- part$rows
-      pt[ids] <- pmax(pt[ids],mu[ids]-mass[1L]/width+part$gap,
-                       mass[2L]/width-mu[ids]+part$gap)
-    }
-  }
-  jt <- pmax(pt,pmax(crit["raw"],crit["standard"]*se)+gap,
-              distance(pmax(z,crit["local"])*local.sd))
-  bf <- pmax(jt,qnorm(1-alpha/(2*max(1L,size)))*se+gap)
-  bands <- lapply(list(pointwise=pt,simultaneous=jt,bonferroni=bf),function(w) {
-    w[plan$edge.index] <- 0
-    cbind(lower=mu-w,upper=mu+w)
-  })
+  bands <- .np_conditional_gnn_symmetric_limits(plan,mu,pilot,score,se,crit,
+    qnorm(1-alpha/2)*se,qnorm(1-alpha/(2*max(1L,size)))*se,alpha)
   list(center=mu, original=original,se=se,bands=bands,critical=unname(crit["standard"]),
        critical.raw=unname(crit["raw"]),critical.units="standard deviations",alpha=alpha,
        B=if (simulate) B else 0L,physical.bandwidth=h,grid=grid,law="gaussian",

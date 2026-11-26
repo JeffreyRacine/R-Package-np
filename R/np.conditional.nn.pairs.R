@@ -11,10 +11,12 @@
         all(is.finite(xb)) && is.finite(diff(xb)) && diff(xb) > 0
     else bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") && !any(is.finite(xb))
   } else identical(bws$cxkertype, "gaussian") && !any(is.finite(xb))
+  paired.sd <- identical(calibration,"symmetric-sd") && identical(method,"bootstrap") &&
+    identical(bws$type,"generalized_nn") && identical(bws$cxkertype,"gaussian")
   allowed.law <- if (gaussian) identical(method,"asymptotic") else
     identical(method,"bootstrap") && identical(law,"inid")
   if (!allowed.law ||
-      !identical(calibration, "default") || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
+      (!identical(calibration, "default") && !paired.sd) || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
       !(bws$type %in% c("adaptive_nn", "generalized_nn")) || !identical(spec$reg.engine, "lc") ||
       bws$xndim != 1L || bws$yndim != 1L || bws$xncon != 1L || bws$yncon != 1L ||
       bws$cxkerorder != 2L || bws$cykerorder != 2L || !x.allowed ||
@@ -185,21 +187,26 @@
   list(positions = positions, keep = keep, wave = as.integer(wave), bytes = base+wave*per.draw)
 }
 
+.np_conditional_pairs_wave <- function(plan,n,size,family,columns) {
+  prob <- rep.int(1/n,n)
+  tasks <- lapply(seq.int(1L,size,by=24L),function(i) {
+    count <- min(24L,size-i+1L)
+    list(start=i,bsz=count,value=rmultinom(count,n,prob))
+  })
+  attr(tasks,"rng_final_state") <- get(".Random.seed",envir=.GlobalEnv,inherits=FALSE)
+  .np_conditional_dispatch(tasks,plan,family,columns)
+}
+
 .np_conditional_ann_sample <- function(plan, mu, B, workspace, family = "nearest-pairs") {
   n <- length(plan$x); m <- length(mu); keep <- workspace$keep
   low <- matrix(Inf, m, keep); high <- -low
   avg <- ss <- numeric(m)
   indicator <- identical(family, "generalized-pairs")
   auxiliary <- if (indicator) numeric(B)
-  maxima <- numeric(B); prob <- rep.int(1/n, n)
+  maxima <- numeric(B)
   for (first in seq.int(1L, B, by = workspace$wave)) {
     size <- min(workspace$wave, B-first+1L)
-    tasks <- lapply(seq.int(1L, size, by = 24L), function(i) {
-      count <- min(24L, size-i+1L)
-      list(start = i, bsz = count, value = rmultinom(count, n, prob))
-    })
-    attr(tasks, "rng_final_state") <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-    Z <- .np_conditional_dispatch(tasks, plan, family, m + as.integer(indicator))
+    Z <- .np_conditional_pairs_wave(plan,n,size,family,m+as.integer(indicator))
     if (indicator) {
       auxiliary[first + seq_len(size)-1L] <- Z[m+1L, ]
       Z <- Z[seq_len(m), , drop = FALSE]
@@ -223,7 +230,7 @@
   list(cuts = cuts, se = sqrt(ss/(B-1)), maxima = maxima, auxiliary = auxiliary)
 }
 
-.np_conditional_ann_inference <- function(bws, x, y, grid, B, alpha, cdf, gaussian=FALSE, band="all") {
+.np_conditional_ann_inference <- function(bws, x, y, grid, B, alpha, cdf, gaussian=FALSE, band="all", paired.sd=FALSE) {
   B <- .np_plot_gaussian_integer(B, "conditional nearest-pairs draws")
   if (B < 2L || !is.finite(alpha) || alpha <= 0 || alpha >= .5 ||
       !is.numeric(x) || !is.numeric(y) || length(x) != length(y) || length(x) < 4L ||
@@ -299,6 +306,20 @@
     a$val[edges] <- mu[edges] <- pilot[edges] <- value
   }
   score <- .np_conditional_ann_score(plan, d, a$w, wide$w, mu, alpha)
+  if (paired.sd) {
+    sample <- .np_conditional_pairs_sd_draws(plan,mu,B,alpha,max(1L,count))
+    limits <- .np_conditional_gnn_symmetric_limits(plan,mu,pilot,score,sample$se,
+      sample$crit,sample$marginal,sample$adjusted,alpha)
+    return(list(center=mu,original=a$val,se=sample$se,bands=limits,
+      critical=unname(sample$crit["standard"]),critical.raw=unname(sample$crit["raw"]),
+      critical.units="standard deviations",alpha=alpha,B=sample$used,physical.bandwidth=h,
+      grid=grid,law="inid",correction="nearest-pairs",calibration="symmetric-sd",
+      conditioning="selected counts held fixed, physical radii recomputed on each paired resample",
+      endpoint.construction="empirical absolute marginal quantiles, paired raw and studentized maxima, donor score and local reference",
+      scope="experimental generalized-neighbour conditional levels on the returned grid",
+      structural.endpoints=plan$edge.index,resolution.limited=sample$used>0 && B*alpha/max(1L,count)<1,
+      estimated.numerical.bytes=sample$bytes))
+  }
   if (gaussian)
     return(.np_conditional_gnn_gaussian(plan,d,grid,h,mu,pilot,a$val,score,B,alpha,band))
   used <- if (gnn && !count) 0L else B

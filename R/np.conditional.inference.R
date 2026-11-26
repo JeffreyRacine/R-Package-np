@@ -398,7 +398,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   } else if (isTRUE(construction %in% c("nearest-pairs","nearest-jackknife"))) {
     a <- .np_conditional_ann_inference(bws, x[[1L]], y[[1L]],
       data.frame(x = ex[[1L]], y = ey[[1L]]), B, alpha, cdf,
-      gaussian=identical(construction,"nearest-jackknife"),band=band)
+      gaussian=identical(construction,"nearest-jackknife"),band=band,
+      paired.sd=identical(method,"bootstrap") && identical(calibration,"symmetric-sd"))
   } else if (identical(construction, "pairs-score") &&
       (ncol(x) == 2L || identical(simultaneous, "rms-envelope"))) {
     a <- .np_conditional_profile_inference(bws, x, y, ex, ey, B, alpha, pointwise, simultaneous)
