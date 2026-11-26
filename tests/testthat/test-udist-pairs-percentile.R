@@ -27,4 +27,14 @@ test_that("fixed corrected CDF percentiles use signed resampled CDF quantiles", 
   }
   expect_error(.np_udist_joint_inference(state, grid, law = "geom", B = B,
                                           calibration = "pairs-percentile"), "requires corrected inid")
+  before <- .Random.seed
+  for (calibration in c("absolute", "pairs-percentile")) {
+    deterministic <- .np_udist_joint_inference(state, grid[c(1, 5), , drop = FALSE],
+      law = "inid", B = B, alpha = alpha, calibration = calibration)
+    expect_identical(.Random.seed, before)
+    expect_identical(deterministic$settings$draws, 0L)
+    for (bounds in deterministic$intervals)
+      for (i in seq_along(alpha))
+        expect_equal(unname(bounds[, , i]), cbind(c(0, 1), c(0, 1)))
+  }
 })
