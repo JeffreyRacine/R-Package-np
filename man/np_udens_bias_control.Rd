@@ -89,6 +89,12 @@ can use fixed second-order smoothing for a joint density with two
 continuous variables or one continuous variable and one observed factor.
 The reference divides a local probability interval by physical window
 volume. The donor kernel and its pilots use the fitted physical bounds.
+Fixed-length and geometric pairs resample whole rows in their original order.
+For a factor profile, supply an explicit block length. The percentile and
+calibrated SD bands supplement the paired maximum with consecutive-group
+pilot estimates, standardized overlapping windows and the joint mass inside a
+local physical window. These experimental density bounds can be wide, even
+when they cover the complete panel.
 A reference window that reaches the finite boundary of a half-line also
 allows a zero point density. When bounds are estimated from the sample range, the
 lower reference also accounts for the full window beyond that range.

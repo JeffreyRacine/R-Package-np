@@ -8,6 +8,7 @@
   use.spacing <- density && (sd.band || bounded.reference)
   bounded.cdf <- isTRUE(state[["block.fixed.cdf",exact=TRUE]])
   bounded.nn.cdf <- isTRUE(state[["block.nn.cdf",exact=TRUE]])
+  joint.density <- density && isTRUE(state[["time.joint.density",exact=TRUE]])
   joint.cdf <- isTRUE(state[["block.joint.cdf",exact=TRUE]])
   bounded.time <- bounded.cdf || bounded.nn.cdf
   asymmetric <- identical(calibration,"asymmetric-sd")
@@ -15,6 +16,9 @@
   nearest <- nearest.density || isTRUE(state[["nn.percentile", exact = TRUE]])
   if (joint.cdf) {
     faces <- .np_udist_orthant_faces(state,grid,alpha)
+  } else if (joint.density) {
+    if (!is.data.frame(grid) || !nrow(grid) || !identical(names(grid),names(state$x)))
+      stop("invalid joint density evaluation grid",call.=FALSE)
   } else if (nearest || density || bounded.cdf) {
     if (!is.data.frame(grid) || !identical(names(grid), names(state$x)) || !nrow(grid) ||
         !is.numeric(grid[[1L]]) || any(!is.finite(grid[[1L]])) ||
@@ -30,7 +34,7 @@
   } else if (nearest) state$bounds else if (identical(state$metadata$kernel,"beta2"))
     c(state$beta$lower,state$beta$upper)
   edge <- if (joint.cdf) faces$edge else if (!density && length(bounds)) grid.x %in% bounds else rep(FALSE,m)
-  size <- if (joint.cdf) nrow(unique(grid[!edge,,drop=FALSE])) else length(unique(grid.x[!edge]))
+  size <- if (joint.cdf || joint.density) nrow(unique(grid[!edge,,drop=FALSE])) else length(unique(grid.x[!edge]))
   if (nearest) {
     work <- .np_marginal_nn_workspace(n,min(25L,m),B)
     required <- work$budget
@@ -56,6 +60,7 @@
     required <- .np_udist_bc_budget(state,m,B,25L)$bytes
     limit <- state$max.bytes
   }
+  if (joint.density) required <- required+8*(8*as.double(n)+4*as.double(m)+4*as.double(B))
   if (sd.band) required <- required+8*(10*as.double(m)+12*as.double(B)+2*as.double(n))
   if (required+8*(32*as.double(m)+12*n+128L*25L)>limit)
     stop("CDF block reference exceeds the memory budget",call.=FALSE)
@@ -79,7 +84,11 @@
     scales <- cuts <- matrix(0,m,2L)
     window.radius <- numeric(m)
   } else tails <- matrix(0,m,4L)
-  if (use.spacing) spacing <- matrix(0,m,2L)
+  if (joint.density) {
+    spacing <- .np_udens_profile_window(state,grid,alpha,list(groups=groups,span=span,index=index))
+    window.scale <- numeric(m)
+    if (sd.band) raw.max <- numeric(B)
+  } else if (use.spacing) spacing <- matrix(0,m,2L)
   for (i in seq.int(1L,m,by=25L)) {
     ii <- seq.int(i,min(m,i+24L)); g <- grid[ii,,drop=FALSE]
     if (nearest) {
@@ -134,6 +143,7 @@
       z <- .np_plot_ordered_pairs_sd(root,alpha,size,asymmetric,TRUE,"marginal block")
       se[at] <- z$se; scales[at,] <- z$scales; cuts[at,] <- z$cuts
       roots <- pmax(roots,z$maximum)
+      if (joint.density) raw.max <- pmax(raw.max,apply(abs(root),2L,max))
     } else {
       se[at] <- apply(root,1L,sd)
       if (bounded.time || identical(state$metadata$kernel, "beta2")) {
@@ -160,9 +170,16 @@
       cs <- c(0,cumsum(as.double(H)))
       windows <- (cs[index+span]-cs[index])/span
       deviations <- abs(windows-fn[z])
-      subset.max <- pmax(subset.max,deviations)
+      if (joint.density) {
+        peak <- max(deviations)
+        if (peak>0) {
+          window.scale[z] <- peak*sqrt(mean((deviations/peak)^2))
+          if (window.scale[z]==0) stop("unrepresentable joint density window scale",call.=FALSE)
+          subset.max <- pmax(subset.max,deviations/window.scale[z])
+        }
+      } else subset.max <- pmax(subset.max,deviations)
       if (sd.band) window.radius[z] <- q(deviations,1-alpha)*sqrt(span/(n-span))
-      if (use.spacing)
+      if (use.spacing && !joint.density)
         spacing[z,] <- .np_udens_ordered_spacing(x,grid.x[z],state$bounds,groups,index,span,alpha,
           empirical=isTRUE(state[["empirical.bounds",exact=TRUE]]))
       if (group.se[z]>0) {
@@ -187,6 +204,7 @@
   if (size) assign(".Random.seed",end,envir=.GlobalEnv)
   crit <- q(roots,1-alpha)
   subsample <- q(subset.max,1-alpha)*sqrt(span/(n-span))
+  if (joint.density) subsample <- window.scale*subsample
   # An infinite sign pivot has its defined multiplicity-adjusted t cap.
   qt.point <- qt(1-alpha/2,7)
   qt.bonf <- qt(1-adjusted,7)
@@ -205,8 +223,15 @@
                         fn-window.radius,spacing[,1L]),
                    pmax(center+scales[,2L]*cuts[,1L]+du,group.mean+qt.point*group.se,
                         fn+window.radius,spacing[,2L]))
-    joint <- cbind(pmin(point[,1L],center-scales[,1L]*crit+dl,fn-subsample,group.mean-qt.joint*group.se),
-                   pmax(point[,2L],center+scales[,2L]*crit+du,fn+subsample,group.mean+qt.joint*group.se))
+    left <- scales[,1L]*crit
+    right <- scales[,2L]*crit
+    if (joint.density) {
+      raw.critical <- q(raw.max,1-alpha)
+      left <- pmax(left,raw.critical)
+      right <- pmax(right,raw.critical)
+    }
+    joint <- cbind(pmin(point[,1L],center-left+dl,fn-subsample,group.mean-qt.joint*group.se),
+                   pmax(point[,2L],center+right+du,fn+subsample,group.mean+qt.joint*group.se))
     bonf <- cbind(pmin(joint[,1L],center-scales[,1L]*cuts[,2L]+dl,group.mean-qt.bonf*group.se),
                   pmax(joint[,2L],center+scales[,2L]*cuts[,2L]+du,group.mean+qt.bonf*group.se))
   } else if (sd.band) {
@@ -285,6 +310,12 @@
     result$settings$construction <- "time-group lower-orthant CDF and block pairs"
     result$settings$endpoint.construction <- "whole-row block pairs, lower-orthant time groups, block-length Wilson and overlapping windows"
     result$settings$center.construction <- "twice the finer product CDF minus the fitted CDF"
+  }
+  if (joint.density) {
+    result$settings$construction <- "joint density pilot and ordered whole-row pairs"
+    result$settings$endpoint.construction <- "whole-row blocks, joint profile mass per physical volume and standardized overlapping windows"
+    result$settings$window.scale <- window.scale
+    if (sd.band) result$settings$raw.critical <- raw.critical
   }
   if (nearest) result$settings$bandwidth.procedure <- list(
     rule="fitted neighbour count, physical radii recomputed on each block pairs sample")
