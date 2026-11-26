@@ -4,13 +4,14 @@
   beta <- identical(bws$ckertype,"beta")
   if (isTRUE(bws$type %in% c("adaptive_nn","generalized_nn"))) {
     ann <- identical(bws$type,"adaptive_nn")
+    beta.range <- beta && identical(bws$ckerbound,"range")
     bounded <- !beta && bws$ckerbound %in% c("fixed","range") &&
       any(is.finite(c(bws$ckerlb,bws$ckerub)))
     if (!identical(center,"bias-corrected") || !(ann || beta || bounded) || !inherits(bws,"bandwidth") ||
         !isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd")) ||
         identical(band,"pmzsd") || !isTRUE(bws$ckerorder==2L) ||
         !isTRUE(bws$ckertype %in% c("gaussian","epanechnikov","uniform","beta")) ||
-        (!bounded && !identical(bws$ckerbound,if(beta)"fixed" else "none")) ||
+        (!bounded && !beta.range && !identical(bws$ckerbound,if(beta)"fixed" else "none")) ||
         !is.data.frame(x) || ncol(x)!=1L || nrow(x)<16L ||
         !is.numeric(x[[1L]]) || any(!is.finite(x[[1L]])) || anyDuplicated(x[[1L]]))
       stop("ordered nearest-neighbour density requires untied scalar data, qualified second-order radial or beta nearest-neighbour smoothing, and ordered pairs percentile or SD intervals",call.=FALSE)
@@ -23,6 +24,10 @@
       geometry$bounds <- limits
       geometry$bounded.reference <- TRUE
       geometry$empirical.bounds <- identical(bws$ckerbound,"range")
+    }
+    if (beta.range) {
+      geometry$bounded.reference <- TRUE
+      geometry$empirical.bounds <- TRUE
     }
     request <- .np_udens_block_request(x,law,blocklen)
     request$length <- request$blocklen
