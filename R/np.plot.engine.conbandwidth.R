@@ -201,7 +201,7 @@
       plot.errors.boot.calibration, as.character(plot.errors.boot.method)[1L],
       gradients, quantreg, proper)
     conditional.label <- if (new.conditional) {
-      if (identical(bias.control$construction, "pairs-score")) "pairs-score" else "conditional-pilot"
+      if (bias.control$construction %in% c("pairs-score", "nearest-pairs")) "pairs-score" else "conditional-pilot"
     }
     if (new.conditional) {
       if (!error.request$type %in% c("pointwise","simultaneous","bonferroni","all"))

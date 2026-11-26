@@ -1,5 +1,5 @@
 # Explicit experimental conditional inference; incumbent NULL controls are unchanged.
-np_conditional_bias_control <- function(construction = c("analytic", "jackknife", "jackknife-mp1", "pairs-score"),
+np_conditional_bias_control <- function(construction = c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs"),
                                         pointwise = NULL, simultaneous = NULL) {
   construction <- match.arg(construction)
   if (!is.null(pointwise) &&
@@ -45,7 +45,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   pointwise <- if (is.list(control)) control[["pointwise", exact = TRUE]]
   if (!inherits(control, "np_conditional_bias_control") ||
       !is.list(control) || !identical(control[["construction", exact = TRUE]] %in%
-        c("analytic", "jackknife", "jackknife-mp1", "pairs-score"), TRUE) ||
+        c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs"), TRUE) ||
       (!is.null(pointwise) && !(identical(pointwise, "local-wilson") &&
         identical(control[["construction", exact = TRUE]], "pairs-score"))) ||
       (!is.null(simultaneous) && !((identical(simultaneous, "rms-envelope") || identical(simultaneous, "design-envelope") ||
@@ -56,6 +56,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (!identical(center, "bias-corrected") ||
       !method %in% c("bootstrap", "asymptotic"))
     stop('conditional bias.control requires center="bias-corrected" and errors="asymptotic" or "bootstrap"', call. = FALSE)
+  if (identical(control$construction, "nearest-pairs"))
+    return(.np_conditional_ann_admit(bws, method, law, calibration, gradients, quantreg, proper))
   if (identical(cdf, FALSE) && identical(control$construction, "pairs-score"))
     return(.np_conditional_pdf_pairs_admit(bws, method, law, calibration, gradients,
                                            quantreg, proper, pointwise, simultaneous))
@@ -190,6 +192,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 
 .np_conditional_root_block <- function(task, plan, family) {
   if (family == "jackknife-mp1") return(.np_conditional_mp1_block(task,plan))
+  if (family == "nearest-pairs") return(.np_conditional_ann_block(task, plan))
   if (family == "pairs-score") return(.np_conditional_pairs_block(task, plan))
   if (family == "gaussian") return(t(plan$factor %*% task$value))
   if (family == "cdf") return(t(.np_conditional_cp_apply(plan, task$value)))
@@ -360,7 +363,10 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
                                           calibration, B, alpha, band, construction=NULL, pointwise=NULL, simultaneous=NULL) {
   .np_plot_corrected_activity_run("Preparing conditional inference", {
   ex <- toFrame(ex); ey <- toFrame(ey)
-  if (identical(construction, "pairs-score") &&
+  if (identical(construction, "nearest-pairs")) {
+    a <- .np_conditional_ann_inference(bws, x[[1L]], y[[1L]],
+      data.frame(x = ex[[1L]], y = ey[[1L]]), B, alpha, cdf)
+  } else if (identical(construction, "pairs-score") &&
       (ncol(x) == 2L || identical(simultaneous, "rms-envelope"))) {
     a <- .np_conditional_profile_inference(bws, x, y, ex, ey, B, alpha, pointwise, simultaneous)
   } else {
