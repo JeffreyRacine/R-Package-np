@@ -83,14 +83,15 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   }
   if (identical(control$construction,"bounded-response")) {
     spec <- npConditionalRegEngineSpec(bws,where="bounded conditional response")
+    pairs.sd <- method=="bootstrap" && calibration %in% c("symmetric-sd","asymmetric-sd")
     if (isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
-        !identical(calibration,"default") || (method=="bootstrap" && !identical(law,"inid")) ||
+        (!identical(calibration,"default") && !pairs.sd) || (method=="bootstrap" && !identical(law,"inid")) ||
         !identical(bws$type,"fixed") || !identical(spec$reg.engine,"lc") ||
         bws$xndim!=1L || bws$xncon!=1L || bws$yndim!=1L || bws$yncon!=1L ||
         !identical(bws$cxkertype,"gaussian") || !bws$cykertype %in% c("gaussian","epanechnikov","uniform") ||
         bws$cxkerorder!=2L || bws$cykerorder!=2L || !bws$cykerbound %in% c("fixed","range") ||
         !any(is.finite(c(bws$cykerlb,bws$cykerub))))
-      stop("bounded-response requires a fixed local-constant conditional density or CDF with Gaussian2 X, a bounded Gaussian2, Epanechnikov2 or uniform response, and Gaussian SD or independent pairs percentile intervals",call.=FALSE)
+      stop("bounded-response requires a fixed local-constant conditional density or CDF with Gaussian2 X, a bounded Gaussian2, Epanechnikov2 or uniform response, and Gaussian SD or independent pairs percentile or SD intervals",call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction,"slope-score")) {
@@ -491,7 +492,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     else .np_conditional_time_reference(bws,x[[1L]],y[[1L]],grid,B,alpha,band,selection,cdf,calibration)
   } else if (isTRUE(construction %in% c("bounded-response","density-spacing"))) {
     a <- .np_conditional_bounded_response(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band,method,cdf,
-      density.spacing=identical(construction,"density-spacing"))
+      density.spacing=identical(construction,"density-spacing"),calibration=calibration)
   } else if (identical(construction,"slope-score")) {
     a <- .np_cdf_slope_inference(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band,pairs=identical(method,"bootstrap"),density=!cdf)
   } else if (identical(construction, "stratified-pairs")) {

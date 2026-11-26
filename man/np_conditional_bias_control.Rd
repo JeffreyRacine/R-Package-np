@@ -206,7 +206,12 @@ For a continuous bounded response, \code{construction="bounded-response"}
 uses a fixed-bandwidth local-constant conditional density or CDF with one Gaussian2 X
 and one Gaussian2, Epanechnikov2 or uniform Y. Set \code{errors="asymptotic"}
 and \code{interval="symmetric-sd"}, or use \code{errors="bootstrap"},
-\code{bootstrap="inid"} and \code{interval="percentile"}. The response may
+\code{bootstrap="inid"} with \code{interval="percentile"},
+\code{"symmetric-sd"} or \code{"asymmetric-sd"}. Paired SD intervals
+standardize the simultaneous maximum over stochastic coordinates and include
+the raw maximum and the local reference. The symmetric choice has equal
+half-widths. The directional choice uses separate lower and upper scales.
+The response may
 have a known lower or upper endpoint, two known endpoints, or fitted range
 bounds. In the CDF each observation's integrated kernel is normalized on the fitted
 response support. The Gaussian influence and complete pairs bootstrap use the
