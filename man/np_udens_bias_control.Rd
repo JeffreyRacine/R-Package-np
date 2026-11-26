@@ -30,6 +30,12 @@ undefined. The group and overlapping-window references use the original
 observations' two-scale pilot density contributions. These experimental bands
 assume weak temporal dependence.\cr
 
+On one-sided declared support, generalized Gaussian and Epanechnikov
+nearest-neighbour density percentiles also use the left and right halves of a
+complete local window. Their probability intervals describe local average
+densities. The resulting experimental reference can widen pointwise intervals
+in sparsely sampled tails.
+
 For scalar order-two Gaussian, Epanechnikov and uniform densities,
 \code{construction="nearest-pairs"} accepts one-sided, two-sided and fitted
 range bounds for independent pairs percentile intervals. Adaptive densities

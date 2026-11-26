@@ -20,3 +20,23 @@ test_that("bounded adaptive and generalized densities normalize at their fitted 
     expect_error(.np_udens_nn_two_scale(plan,c(7L,integer(6))),"zero or nonfinite")
   }
 })
+
+test_that("one-sided density spacing widens complete interior windows and respects reflection", {
+  x <- c(-.34,-.18,-.11,-.06,-.024,-.01,.01,.28,.41,.63,.9)
+  g <- c(-.345,0,.4)
+  k <- 5L
+  r <- vapply(g,function(z)sort(abs(x-z))[k],0)
+  base <- matrix(rep(c(.12,.42),each=3L),3)
+  a <- .np_udens_directional_spacing(x,g,r,k,c(-.35,Inf),.05,base)
+  expect_identical(a[1L,],base[1L,])
+  expect_equal(a,.np_udens_directional_spacing(-x,-g,r,k,c(-Inf,.35),.05,base),tolerance=1e-14)
+  j <- 2L
+  trials <- k-1L
+  offset <- x-g[j]
+  inner <- abs(offset)<r[j]
+  left <- sum(inner & offset<0)
+  L <- stats::binom.test(left,trials,conf.level=.975)$conf.int
+  prob <- stats::qbeta(c(.0125,.9875),k,length(x)-k+1)
+  expect_equal(unname(a[j,]),c(min(base[j,1],prob[1]*min(L[1],1-L[2])/r[j]),
+                                max(base[j,2],prob[2]*max(L[2],1-L[1])/r[j])))
+})
