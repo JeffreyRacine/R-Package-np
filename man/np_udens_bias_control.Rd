@@ -103,6 +103,17 @@ kernel and a local enclosed probability divided by window length supply
 working marginal and tail references. The joint maximum is taken over
 the displayed grid using the same resampled donors throughout.
 
+For unrestricted scalar generalized-neighbour Gaussian, Epanechnikov and uniform
+densities, the explicit nearest-pairs bootstrap also accepts
+\code{interval="symmetric-sd"} and \code{interval="asymmetric-sd"}.
+Each complete paired sample refits the selected local log-quadratic, compact
+local log-linear or signed uniform estimator, respectively. The bounds combine
+the common bootstrap grid maximum, bandwidth sensitivity and an order-statistic
+spacing reference. This reference estimates density averaged over a local
+window. The symmetric method encloses the references symmetrically about the
+corrected center. Undefined radii, local fits or directional scales can make
+a requested band unavailable.
+
 The experimental \code{construction="pilot-range"} supports an unbounded
 univariate density with a fixed Gaussian or Epanechnikov kernel of order
 four, six or eight. It retains the fitted kernel and bandwidth. Its signed

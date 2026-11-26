@@ -1,6 +1,6 @@
 # Calibration is performed on all targets using the same paired draws.
 # A positive estimation error sets the lower confidence limit.
-.np_udens_nn_sd_limits <- function(draws, mu, pilot, local, alpha, bands, asymmetric) {
+.np_udens_nn_sd_limits <- function(draws, mu, pilot, local, alpha, bands, asymmetric, size=length(mu)) {
   m <- length(mu)
   se <- apply(draws, 1L, sd)
   if (any(!is.finite(se)) || any(se <= 0))
@@ -19,7 +19,7 @@
     pivot <- pmax(root/lower[i], -root/upper[i])
     raw.max <- pmax(raw.max, abs(root))
     standard.max <- pmax(standard.max, pivot)
-    cut <- quantile(pivot, c(1-alpha, 1-alpha/m), type=1L, names=FALSE)
+    cut <- quantile(pivot, c(1-alpha, 1-alpha/size), type=1L, names=FALSE)
     marginal[i] <- cut[1L]
     adjusted[i] <- cut[2L]
   }
