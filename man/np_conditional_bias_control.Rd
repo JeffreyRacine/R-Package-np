@@ -147,6 +147,15 @@ Only known CDF endpoints have zero-width intervals by construction.
 \value{A validated control object for the \code{bias.control} argument of
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}
 \details{
+For local-constant conditional levels with an unbounded Gaussian conditioning
+variable, \code{construction="nearest-jackknife"} also accepts a beta response
+with \code{cykerbound="range"}. The fitted ranks and physical support remain
+fixed during each full-observation deletion. Fitted extrema still have sampling
+uncertainty. Intervals combine the Gaussian process for the corrected fit with
+a local probability or density-spacing reference and pilot displacement.
+For density the fitted response neighbour count must exceed five. The empirical
+evidence concerns finite grids and ordinary selected bandwidths.
+
 With fixed bandwidths, \code{construction="block-reference"} also supports
 local-constant conditional density and distribution with a beta response on
 known finite or fitted range bounds. The conditioning kernel may be unbounded
