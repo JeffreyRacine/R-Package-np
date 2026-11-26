@@ -155,6 +155,11 @@ generalized-neighbour bandwidths with a Gaussian conditioning kernel on an
 unbounded, known two-sided, one-sided or fitted-range support. In adaptive
 fits, each donor uses its own support mass at each resampled radius. In
 generalized fits the query-specific mass cancels in the local-constant ratio.
+For nearest-neighbour bandwidths, Epanechnikov2 and uniform conditioning
+kernels are also available with unbounded, known or fitted-range conditioning support
+and an unbounded Gaussian2, Epanechnikov2 or uniform response kernel.
+A grid point with no positive compact conditioning weight, either in a
+fitted pilot or in a required resample, cannot return this interval.
 With fixed or nearest-neighbour bandwidths, both coordinates may have known finite,
 one-sided or fitted-range support. Each response kernel uses the fitted support.
 For a CDF, declared continuous response endpoints have exact probability zero or

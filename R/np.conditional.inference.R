@@ -59,13 +59,15 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control$construction,"block-reference")) {
     spec <- npConditionalRegEngineSpec(bws,where="conditional ordered-pairs intervals")
     nearest <- bws$type %in% c("adaptive_nn","generalized_nn")
+    compact.x <- nearest && bws$cxkertype %in% c("epanechnikov","uniform") &&
+      identical(bws$cykerbound,"none")
     if (isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) || method!="bootstrap" ||
         !law %in% c("fixed","geom") || !calibration %in% c("default","symmetric-sd","asymmetric-sd") ||
         (!identical(bws$type,"fixed") && !nearest) || !identical(spec$reg.engine,"lc") ||
         bws$xndim!=1L || bws$xncon!=1L || bws$yndim!=1L || bws$yncon!=1L ||
-        bws$cxkertype!="gaussian" || !bws$cykertype %in% c("gaussian","epanechnikov","uniform") ||
+        (!identical(bws$cxkertype,"gaussian") && !compact.x) || !bws$cykertype %in% c("gaussian","epanechnikov","uniform") ||
         bws$cxkerorder!=2L || bws$cykerorder!=2L)
-      stop("block-reference requires fixed or geometric pairs percentiles or paired SD intervals for LC levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y",call.=FALSE)
+      stop("block-reference requires fixed or geometric pairs percentiles or paired SD intervals for LC levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y; nearest-neighbour fits also support Epanechnikov2 or uniform X with unbounded radial Y",call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction, "density-spacing")) {
