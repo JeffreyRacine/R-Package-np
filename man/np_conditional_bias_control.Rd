@@ -147,6 +147,14 @@ Only known CDF endpoints have zero-width intervals by construction.
 \value{A validated control object for the \code{bias.control} argument of
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}
 \details{
+The experimental \code{bounded-response} construction accepts a fixed
+order-two beta response kernel for local-constant density and CDF levels,
+with Gaussian or compact radial conditioning, or beta conditioning on
+known finite support. The fitted response range or declared bounds are
+held fixed across independent pairs or Gaussian draws. A declared CDF
+face has a structural probability. A sample-range face retains population
+uncertainty. Missing conditioning mass can prevent a full-grid band.
+
 For local-constant conditional levels with an unbounded Gaussian conditioning
 variable, \code{construction="nearest-jackknife"} also accepts a beta response
 with \code{cykerbound="range"}. The fitted ranks and physical support remain

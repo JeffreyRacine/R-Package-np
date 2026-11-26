@@ -19,6 +19,31 @@
   sweep(weight,2L,mass,"/")
 }
 
+.np_conditional_fixed_beta_x <- function(x,gx,h,bounds) {
+  axis <- list(kernel="beta",ann=FALSE,grid=gx,bounds=bounds)
+  weight <- t(.np_udens_joint_nn_rows(axis,x,NULL,h))
+  mass <- colSums(weight)
+  if (any(!is.finite(mass) | mass<=0))
+    stop("undefined beta conditioning mass on the fitted grid",call.=FALSE)
+  sweep(weight,2L,mass,"/")
+}
+
+.np_conditional_fixed_beta_layer <- function(y,gy,ix,iy,hy,bounds,cdf,w) {
+    axis <- list(kernel="beta",ann=FALSE,grid=gy,bounds=bounds)
+    if (cdf) {
+      axis$tail.pivot <- median(y)
+      responses <- .np_udist_nn_kernel_rows(axis,y,NULL,rep.int(hy,length(gy)),FALSE)
+      shift <- as.numeric(gy[iy]>axis$tail.pivot)
+    } else {
+      responses <- .np_udens_joint_nn_rows(axis,y,NULL,hy)
+      shift <- 0
+    }
+    W <- w[,ix,drop=FALSE]
+    Y <- t(responses[iy,,drop=FALSE])
+    mu <- colSums(W*Y)
+    list(mean=mu+shift,weight=w,factor=W*sweep(Y,2L,mu,"-"))
+}
+
 .np_conditional_bounded_layer <- function(x,y,gx,gy,ix,iy,h,bounds,kernel,
                                           w=.np_conditional_gaussian_x_weights(x,gx,h[1L])) {
   cdf <- switch(kernel,gaussian=pnorm,epanechnikov=.np_conditional_epan_cdf,
@@ -119,6 +144,9 @@
   pairs.sd <- method=="bootstrap" && !density.spacing && calibration %in% c("symmetric-sd","asymmetric-sd")
   asymmetric <- identical(calibration,"asymmetric-sd")
   compact.x <- bws$cxkertype %in% c("epanechnikov","uniform")
+  beta.y <- identical(bws$cykertype,"beta")
+  beta.x <- identical(bws$cxkertype,"beta")
+  extended <- compact.x || beta.y
   guard.h <- h
   if (!compact.x && (density.spacing || pairs.sd) && bws$cykerorder==2L && bws$cykertype=="gaussian")
     guard.h <- sqrt(2)*h
@@ -155,7 +183,12 @@
     ids <- active[seq.int(first,min(length(active),first+tile-1L))]
     gx <- unique(grid$x[ids]);gy <- unique(grid$y[ids])
     ix <- match(grid$x[ids],gx);iy <- match(grid$y[ids],gy)
-    layer <- if (compact.x) function(sc) {
+    layer <- if (beta.y) function(sc) {
+      hx <- h[1L]*sc
+      w <- if (beta.x) .np_conditional_fixed_beta_x(x,gx,hx,c(bws$cxkerlb,bws$cxkerub)) else if (compact.x)
+        .np_conditional_compact_x_weights(x,gx,hx,bws$cxkertype) else .np_conditional_gaussian_x_weights(x,gx,hx)
+      .np_conditional_fixed_beta_layer(y,gy,ix,iy,h[2L]*sc,bd,cdf,w)
+    } else if (compact.x) function(sc) {
       widths <- sc*h
       weights <- .np_conditional_compact_x_weights(x,gx,widths[1L],bws$cxkertype)
       if (cdf) .np_conditional_bounded_layer(x,y,gx,gy,ix,iy,widths,bd,bws$cykertype,w=weights)
@@ -169,17 +202,20 @@
     delta[ids] <- abs(2*narrow$mean-a$mean-center[ids])
     F <- 2*a$factor-b$factor
     if (!paired) {
-      se[ids] <- if (compact.x) .np_plot_four_factor_se(t(F)) else sqrt(colSums(F^2))
+      se[ids] <- if (extended) .np_plot_four_factor_se(t(F)) else sqrt(colSums(F^2))
     }
     if(draw){
       plan <- list(ix=ix,w=a$weight,jw=b$weight,main=a$factor,wide=b$factor,center=numeric(length(ids)),density=!cdf)
       # Check sparse iid counts on the caller before dispatch. Positive main
       # support is nested inside the wider kernel in both compact families.
-      draw.counts <- if (paired && compact.x) {
+      check.beta <- beta.y && (any(a$weight==0) || any(b$weight==0))
+      draw.counts <- if (paired && (compact.x || check.beta)) {
         probability <- rep.int(1/n,n)
         function(first,last) {
           counts <- rmultinom(last-first+1L,n,probability)
-          if (any(crossprod(a$weight,counts)<=0))
+          if (check.beta && (any(crossprod(a$weight,counts)<=0) || any(crossprod(b$weight,counts)<=0)))
+            stop("iid pairs resample has zero conditioning mass for the beta response",call.=FALSE)
+          if (!check.beta && compact.x && any(crossprod(a$weight,counts)<=0))
             stop("iid pairs resample has zero compact conditioning mass",call.=FALSE)
           counts
         }
@@ -203,7 +239,7 @@
         if (joint) max.std <- pmax(max.std,piv$maximum)
       } else if(paired){
         se[ids] <- apply(Z,1L,sd)
-        if (compact.x) {
+        if (extended) {
           # A nonzero tail error may have a representable SD even when
           # squaring it underflows. Preserve the ordinary calculation elsewhere.
           tiny <- which(se[ids]<sqrt(.Machine$double.xmin))
@@ -235,9 +271,9 @@
       }
     }
     if(!paired)cuts[ids,] <- outer(se[ids],qnorm(probs))
-    ref <- if (cdf) .np_conditional_bounded_reference(x,y,gx,gy,ix,iy,alpha,size,joint,include.ties=compact.x)
+    ref <- if (cdf) .np_conditional_bounded_reference(x,y,gx,gy,ix,iy,alpha,size,joint,include.ties=extended)
       else .np_conditional_density_spacing(x,y,gx,gy,ix,iy,
-        if (identical(bws$cykerbound,"fixed")) bd else c(-Inf,Inf),alpha,size,joint,include.ties=compact.x)
+        if (identical(bws$cykerbound,"fixed")) bd else c(-Inf,Inf),alpha,size,joint,include.ties=extended)
     point[ids,] <- ref$point;local[ids,] <- ref$joint
   }
   if(draw && length(active))assign(".Random.seed",ending,.GlobalEnv)
