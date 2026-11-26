@@ -38,7 +38,12 @@ in sparsely sampled tails.
 
 For scalar order-two Gaussian, Epanechnikov and uniform densities,
 \code{construction="nearest-pairs"} accepts one-sided, two-sided and fitted
-range bounds for independent pairs percentile intervals. Adaptive densities
+range bounds for independent pairs percentile intervals and the experimental
+\code{interval="symmetric-sd"} and \code{interval="asymmetric-sd"} envelopes.
+The SD methods calibrate signed bootstrap errors at each target, combine raw
+and scaled maxima on the requested grid, and retain pilot and local spacing
+sensitivity. The asymmetric construction requires positive scales on both sides.
+Adaptive densities
 normalize the truncated kernel at each donor; generalized densities normalize
 at each query. The selected support and neighbour count are held fixed during
 resampling. The partially standardized adaptive or raw generalized finite-grid

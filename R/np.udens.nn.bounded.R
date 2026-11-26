@@ -41,7 +41,7 @@
   pooled
 }
 
-.np_udens_bounded_nn_inference <- function(plan, empirical, alpha, B, bands, workspace) {
+.np_udens_bounded_nn_inference <- function(plan, empirical, alpha, B, bands, workspace, calibration="pairs-percentile") {
   n <- length(plan$sorted)
   size <- length(unique(plan$grid))
   ones <- rep.int(1L,n)
@@ -50,10 +50,6 @@
   mu <- evaluate()
   obs <- evaluate(corrected=FALSE)
   pilot <- evaluate(1/sqrt(2))
-  sample <- .np_marginal_nn_pairs_sample(plan,B,alpha,mu,rep(FALSE,length(mu)),workspace,
-    standardized=plan$ann,partial=plan$ann,family.size=size)
-  if (any(!is.finite(sample$se)) || any(sample$se<=0))
-    stop("bounded nearest-neighbour density has unresolved pairs variation",call.=FALSE)
   k <- max(4L,ceiling(sqrt(n)))
   g <- plan$grid
   r <- .np_marginal_nn_radius(plan$sorted,g,k)
@@ -68,16 +64,29 @@
     lo[g<=extent[1L] | g>=extent[2L]] <- 0
     cbind(lo,probability[2L]/len)
   }
-  critical <- if (plan$ann) sample$standardized else sample$raw
-  half <- if (plan$ann) critical*sqrt(sample$se) else critical
-  # Basic pairs intervals invert the two tails around their corrected center.
-  cuts <- sweep(-sample$cuts[4:1,,drop=FALSE],2L,2*mu,"+")
   point.spacing <- spacing(alpha)
   directional <- !plan$ann && sum(is.finite(plan$bounds)) == 1L &&
     plan$kernel %in% c("gaussian", "epanechnikov")
   if (directional)
     point.spacing <- .np_udens_directional_spacing(plan$sorted, g, r, k, support, alpha, point.spacing)
-  limits <- .np_marginal_nn_pairs_limits(mu,pilot,cuts,half,bands,alpha,score=point.spacing)
+  paired.sd <- calibration %in% c("symmetric-sd","asymmetric-sd")
+  if (paired.sd) {
+    draws <- .np_marginal_nn_pairs_draws(plan,B,workspace)
+    sample <- .np_udens_nn_sd_limits(draws,mu,pilot,point.spacing,alpha,bands,
+                                     asymmetric=identical(calibration,"asymmetric-sd"))
+    critical <- sample$raw
+    limits <- sample$widths
+  } else {
+    sample <- .np_marginal_nn_pairs_sample(plan,B,alpha,mu,rep(FALSE,length(mu)),workspace,
+      standardized=plan$ann,partial=plan$ann,family.size=size)
+    if (any(!is.finite(sample$se)) || any(sample$se<=0))
+      stop("bounded nearest-neighbour density has unresolved pairs variation",call.=FALSE)
+    critical <- if (plan$ann) sample$standardized else sample$raw
+    half <- if (plan$ann) critical*sqrt(sample$se) else critical
+    # Basic pairs intervals invert the two tails around their corrected center.
+    cuts <- sweep(-sample$cuts[4:1,,drop=FALSE],2L,2*mu,"+")
+    limits <- .np_marginal_nn_pairs_limits(mu,pilot,cuts,half,bands,alpha,score=point.spacing)
+  }
   family.spacing <- spacing(alpha/size)
   for (scope in intersect(c("simultaneous","bonferroni"),bands)) {
     limits[[scope]][,1L,1L] <- pmin(limits[[scope]][,1L,1L],family.spacing[,1L])
@@ -85,9 +94,9 @@
   }
   resolution <- .np_marginal_nn_resolution(B,size,alpha,bands,"density")
   .np_band_resolution_warn(resolution)
-  list(center=mu,original.center=obs,se=sample$se,bands=limits,resolution=resolution,
+  result <- list(center=mu,original.center=obs,se=sample$se,bands=limits,resolution=resolution,
     settings=list(construction="bounded radial nearest-neighbour density pairs percentiles",
-      correction="two-scale support-normalized density",calibration="pairs-percentile",law="inid",
+      correction="two-scale support-normalized density",calibration=calibration,law="inid",
       alpha=alpha,B=B,draws=B,critical=critical,
       critical.units=if(plan$ann)"square root of density units" else "density",
       endpoint.construction=if (directional) "inverted pairs tails, pilot sensitivity, panel maximum and directional local spacing"
@@ -96,4 +105,11 @@
       support.source=if(empirical)"fitted sample range" else "declared support",
       bandwidth.procedure=list(rule=if(plan$ann)"fitted count, donor radii and donor normalization recomputed on each sample"
                                else "fitted count, query radii and query normalization recomputed on each sample")))
+  if (paired.sd) {
+    result$settings$construction <- "bounded radial nearest-neighbour density paired bootstrap SD envelope"
+    result$settings$critical.units <- "density"
+    result$settings$standardized.critical <- sample$standardized
+    result$settings$endpoint.construction <- "inverted marginal bootstrap errors, raw and scaled finite-grid maxima, pilot and bounded spacing"
+  }
+  result
 }
