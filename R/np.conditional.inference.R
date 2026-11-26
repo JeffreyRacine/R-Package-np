@@ -58,14 +58,14 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     stop('conditional bias.control requires center="bias-corrected" and errors="asymptotic" or "bootstrap"', call. = FALSE)
   if (identical(control$construction,"block-reference")) {
     spec <- npConditionalRegEngineSpec(bws,where="conditional ordered-pairs intervals")
-    if (!isTRUE(cdf) || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) || method!="bootstrap" ||
+    if (isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) || method!="bootstrap" ||
         !law %in% c("fixed","geom") || !identical(calibration,"default") ||
         !identical(bws$type,"fixed") || !identical(spec$reg.engine,"lc") ||
         bws$xndim!=1L || bws$xncon!=1L || bws$yndim!=1L || bws$yncon!=1L ||
         bws$cxkertype!="gaussian" || !bws$cykertype %in% c("gaussian","epanechnikov","uniform") ||
         bws$cxkerorder!=2L || bws$cykerorder!=2L ||
         any(is.finite(c(bws$cxkerlb,bws$cxkerub,bws$cykerlb,bws$cykerub))))
-      stop("block-reference requires fixed or geometric pairs percentiles for unbounded fixed-bandwidth LC conditional CDF levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y",call.=FALSE)
+      stop("block-reference requires fixed or geometric pairs percentiles for unbounded fixed-bandwidth LC conditional density or CDF levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y",call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction,"bounded-response")) {
@@ -426,13 +426,15 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     stop("conditional pairs-score targets must lie inside the fitted conditioning support", call.=FALSE)
   shape <- if (!is.null(proper.control)) .np_conditional_cdf_shape_plan(ex,ey,proper.control)
   if (identical(construction,"block-reference")) {
+    if (length(law)!=1L || !law %in% c("fixed","geom"))
+      stop("conditional block reference requires the requested pairs law",call.=FALSE)
     selection <- .np_udist_bc_block_request(x,law,blocklen)
     if (block.automatic && !is.null(blocklen)) {
       selection$automatic <- TRUE
       selection$source <- "b.star(xdat, round=TRUE)[1,1]"
       selection$owner <- "shared plot normalization"
     }
-    a <- .np_conditional_time_reference(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band,selection)
+    a <- .np_conditional_time_reference(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band,selection,cdf)
   } else if (identical(construction,"bounded-response")) {
     a <- .np_conditional_bounded_response(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band,method)
   } else if (identical(construction,"slope-score")) {

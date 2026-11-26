@@ -1,7 +1,7 @@
 # Ordered pairs and contiguous-time score references for a single conditional
-# CDF panel. A single count stream is shared by main and pilot smoothers and
+# density or CDF panel. A single count stream is shared by main and pilot smoothers and
 # by every target, including when the full panel requires several tiles.
-.np_conditional_time_reference <- function(bws,x,y,grid,B,alpha,band,selection) {
+.np_conditional_time_reference <- function(bws,x,y,grid,B,alpha,band,selection,cdf=TRUE) {
   n <- length(y)
   m <- nrow(grid)
   if (n < 16L || B < 2L) stop("conditional block inference needs at least sixteen observations and two replicates",call.=FALSE)
@@ -44,7 +44,9 @@
     at <- seq.int(first,min(m,first+tile-1L))
     gx <- unique(grid$x[at]); gy <- unique(grid$y[at])
     ix <- match(grid$x[at],gx); iy <- match(grid$y[at],gy)
-    layer <- function(sc) .np_conditional_bounded_layer(x,y,gx,gy,ix,iy,h*sc,c(-Inf,Inf),bws$cykertype)
+    layer <- if (cdf)
+      function(sc) .np_conditional_bounded_layer(x,y,gx,gy,ix,iy,h*sc,c(-Inf,Inf),bws$cykertype)
+    else function(sc) .np_conditional_time_density_layer(x,y,gx,gy,ix,iy,h*sc,bws$cykertype)
     a <- layer(1); wide <- layer(sqrt(2)); fine <- layer(1/sqrt(2))
     original[at] <- a$mean; center[at] <- 2*a$mean-wide$mean
     pilot[at] <- 2*fine$mean-a$mean
@@ -70,7 +72,7 @@
       scale.window[at] <- apply(windows,1L,balanced)
       max.window <- update.max(max.window,windows,scale.window[at])
     }
-    plan <- list(ix=ix,w=a$weight,jw=wide$weight,main=a$factor,wide=wide$factor,center=numeric(length(at)))
+    plan <- list(ix=ix,w=a$weight,jw=wide$weight,main=a$factor,wide=wide$factor,center=numeric(length(at)),density=!cdf)
     stream <- .np_bias_stream(initial,{
       drawer <- .np_block_counts_drawer(n,B,L,selection$law)
       out <- matrix(0,length(at),B)
@@ -101,12 +103,25 @@
       weight <- tabulate(time.group[pos],max(time.group))/K
       ne <- 1/sum(weight^2)
       ii <- which(ix==j)
-      prop <- findInterval(gy[iy[ii]],sort(y[pos]))/K
+      target <- gy[iy[ii]]
+      volume <- rep(1,length(ii))
+      if (cdf) prop <- findInterval(target,sort(y[pos]))/K
+      else {
+        # The binomial event is membership in the local response window.
+        # Dividing by its length produces a reference for average density.
+        goal <- ceiling(sqrt(K))
+        dist <- abs(outer(y[pos],target,"-"))
+        radius <- apply(dist,2L,function(v)sort(v,partial=goal)[goal])
+        if(any(!is.finite(radius)) || any(radius<=0))
+          stop("conditional block density has zero or unresolved local response spacing",call.=FALSE)
+        prop <- colMeans(sweep(dist,2L,radius,"<="))
+        volume <- 2*radius
+      }
       wilson <- function(z){
         denom <- 1+z*z/ne
         mid <- (prop+z*z/(2*ne))/denom
         hw <- z*sqrt(prop*(1-prop)/ne+z*z/(4*ne^2))/denom
-        cbind(pmax(0,mid-hw),pmin(1,mid+hw))
+        cbind(pmax(0,mid-hw),pmin(1,mid+hw))/volume
       }
       local[at[ii],] <- wilson(qnorm(1-alpha/2))
       if(joint)full[at[ii],] <- wilson(qnorm(1-tail))
@@ -126,13 +141,26 @@
               pmax(pp[,2L],high+wd,pilot+ww,pilot+wg,full[,2L]))
   bf <- cbind(pmin(jj[,1L],center+cuts[,1L],pilot-qt(1-tail,7)*group.se),
               pmax(jj[,2L],center+cuts[,4L],pilot+qt(1-tail,7)*group.se))
-  keep <- function(v)cbind(pmax(pmin(0,center),v[,1]),pmin(pmax(1,center),v[,2]))
+  keep <- if(cdf) function(v)cbind(pmax(pmin(0,center),v[,1]),pmin(pmax(1,center),v[,2])) else identity
   bands <- if (joint) lapply(list(pointwise=pp,simultaneous=jj,bonferroni=bf),keep) else list(pointwise=keep(pp))
   if(any(!is.finite(c(se,center,unlist(bands,use.names=FALSE)))))stop("nonfinite conditional time-block inference",call.=FALSE)
-  list(center=center,original=original,se=se,bands=bands,critical=critical,critical.units="square root of CDF units",
+  list(center=center,original=original,se=se,bands=bands,critical=critical,critical.units=if(cdf)"square root of CDF units" else "square root of density units",
        B=B,alpha=alpha,law=selection$law,grid=grid,physical.bandwidth=h,correction="block-reference",
        block.selection=selection,calibration="pairs-percentile",estimated.numerical.bytes=fixed+tile*per,
-       scope="experimental finite-panel weak-dependence conditional CDF bands",
-       endpoint.construction="ordered pairs, consecutive windows, time-group scores and a local probability reference",
+       scope=if(cdf)"experimental finite-panel weak-dependence conditional CDF bands" else "experimental finite-panel weak-dependence conditional density bands",
+       endpoint.construction=if(cdf)"ordered pairs, consecutive windows, time-group scores and a local probability reference" else
+         "ordered pairs, consecutive windows, time-group scores and a local density-spacing reference",
        resolution.limited=band %in% c("all","bonferroni") && B*tail<1)
+}
+
+.np_conditional_time_density_layer <- function(x,y,gx,gy,ix,iy,h,kernel) {
+  w <- .np_conditional_gaussian_x_weights(x,gx,h[1L])
+  dy <- outer(y,gy,"-")
+  u <- dy/h[2L]
+  response <- switch(kernel,gaussian=dnorm(u),
+    epanechnikov={u[] <- pmax(0,1-u*u/5); .75/sqrt(5)*u},
+    uniform=.5*(abs(dy)<h[2L]),stop("unqualified block-density response kernel",call.=FALSE))/h[2L]
+  W <- w[,ix,drop=FALSE]; Y <- response[,iy,drop=FALSE]
+  mu <- colSums(W*Y)
+  list(mean=mu,weight=w,factor=W*sweep(Y,2L,mu,"-"))
 }
