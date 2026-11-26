@@ -1,0 +1,32 @@
+test_that("paired joint CDFs keep donor identity, scope and structural boundaries", {
+  n <- 95L
+  d <- data.frame(x=seq(.03,.97,length.out=n),z=.025+.95*((seq_len(n)*17L)%%n)/n)
+  for (type in c("adaptive_nn","generalized_nn")) {
+    bw <- npudistbw(dat=d,bws=c(12,15),bandwidth.compute=FALSE,bwtype=type,
+                    ckertype="beta",ckerbound="fixed",ckerlb=c(0,0),ckerub=c(1,1))
+    grid <- data.frame(x=c(0,.42,.42,.82,1),z=c(.5,.64,.64,.71,1))
+    for (method in c("pairs-percentile","symmetric-sd","asymmetric-sd")) {
+      state <- .np_udist_joint_nn_prepare(bw,d,method)
+      ans <- .np_with_seed(185L,.np_udist_joint_nn_inference(state,grid,.05,79L,c("pointwise","simultaneous","bonferroni")))
+      expect_identical(ans$settings$stochastic.family.size,2L)
+      expect_equal(ans$original.center,as.numeric(fitted(npudist(bws=bw,tdat=d,edat=grid))),tolerance=5e-8)
+      expect_identical(ans$se[c(1,5)],c(0,0))
+      point <- ans$intervals$pointwise[,,1]
+      joint <- ans$intervals$simultaneous[,,1]
+      bonf <- ans$intervals$bonferroni[,,1]
+      expect_equal(unname(joint[2,]),unname(joint[3,]),tolerance=0)
+      expect_true(all(joint[,1]<=point[,1] & joint[,2]>=point[,2] & bonf[,1]<=joint[,1] & bonf[,2]>=joint[,2]))
+    }
+    corners <- grid[c(1,5),]
+    ans <- .np_udist_joint_nn_inference(state,corners,.05,79L,"pointwise")
+    expect_identical(ans$settings$draws,0L)
+    expect_equal(as.numeric(ans$intervals$pointwise),c(0,1,0,1))
+  }
+})
+
+test_that("joint CDF NN resampling refuses a zero bandwidth without replacing the draw", {
+  d <- data.frame(x=seq(.02,.98,length.out=97L),z=(seq_len(97L)*19L)%%97L/97)
+  bw <- npudistbw(dat=d,bws=c(1L,12L),bandwidth.compute=FALSE,bwtype="adaptive_nn")
+  st <- .np_udist_joint_nn_prepare(bw,d,"pairs-percentile")
+  expect_error(.np_with_seed(121L,.np_udist_joint_nn_inference(st,d[10:11,],.05,79L,"pointwise")),"zero literal")
+})

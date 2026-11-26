@@ -9,6 +9,10 @@
     identical(calibration,"symmetric-sd")
   asymmetric <- identical(method,"bootstrap") && identical(law,"inid") &&
     identical(calibration,"asymmetric-sd")
+  if (inherits(bws,"dbandwidth") && bws$type %in% c("adaptive_nn","generalized_nn") &&
+      is.data.frame(x) && ncol(x)==2L && identical(center,"bias-corrected") &&
+      !identical(band,"pmzsd") && (percentile || symmetric || asymmetric))
+    return(.np_udist_joint_nn_prepare(bws,x,calibration))
   fixed.sd <- (gaussian || symmetric || asymmetric) && identical(bws$type,"fixed") && ncol(x) %in% 1:5
   beta.range <- identical(bws$ckertype,"beta") && identical(bws$ckerbound,"range")
   bounded.sd <- (gaussian || (identical(method,"bootstrap") && identical(law,"inid") &&

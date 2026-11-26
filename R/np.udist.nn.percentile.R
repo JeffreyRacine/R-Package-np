@@ -156,13 +156,13 @@
   # Columns of the count matrix are in original training order.
   if (isTRUE(plan$density) && is.null(plan[["kernel.order",exact=TRUE]]) && !isTRUE(plan$two.scale) && identical(plan$kernel,"epanechnikov"))
     return(.np_udens_epa_gnn_block(task,plan))
-  evaluate <- if (isTRUE(plan$density) && !is.null(plan[["kernel.order",exact=TRUE]]))
+  evaluate <- if (isTRUE(plan[["joint.orthant",exact=TRUE]])) .np_udist_joint_nn_value else if (isTRUE(plan$density) && !is.null(plan[["kernel.order",exact=TRUE]]))
     .np_udens_signed_nn_value else if (isTRUE(plan$two.scale)) .np_udens_nn_two_scale else if (isTRUE(plan$density)) {
     if (identical(plan$kernel, "gaussian")) .np_udens_gaussian_nn_value else .np_udens_uniform_nn_value
   } else .np_udist_nn_pairs_value
   values <- vapply(seq_len(task$bsz), function(j)
-    evaluate(plan, task$value[, j]), numeric(length(plan$grid)))
-  t(matrix(values, length(plan$grid), task$bsz))
+    evaluate(plan, task$value[, j]), numeric(NROW(plan$grid)))
+  t(matrix(values, NROW(plan$grid), task$bsz))
 }
 
 .np_udist_nn_percentile <- function(state, grid, alpha, B, bands) {
@@ -223,10 +223,10 @@
   list(wave = wave, budget = budget)
 }
 
-.np_marginal_nn_pairs_draws <- function(plan, B, workspace, block.draw = NULL) {
-  n <- as.double(length(plan$sorted))
+.np_marginal_nn_pairs_draws <- function(plan, B, workspace, block.draw = NULL, n = length(plan$sorted)) {
+  n <- as.double(n)
   wave <- workspace$wave
-  draws <- matrix(0, length(plan$grid), B)
+  draws <- matrix(0, NROW(plan$grid), B)
   prob <- rep(1/n, n)
   for (first in seq.int(1L, B, by = wave)) {
     size <- min(wave, B-first+1L)
@@ -308,7 +308,7 @@
 }
 
 .np_udist_nn_pairs_dispatch <- function(tasks, plan) {
-  out <- matrix(0, length(plan$grid), sum(vapply(tasks, function(task) task$bsz, 0L)))
+  out <- matrix(0, NROW(plan$grid), sum(vapply(tasks, function(task) task$bsz, 0L)))
   progress <- .np_plot_bootstrap_progress_begin(ncol(out), label = "Nearest-neighbour pairs", unit = "rep")
   on.exit(.np_plot_progress_end(progress), add = TRUE)
   for (task in tasks) {

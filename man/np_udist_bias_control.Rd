@@ -85,6 +85,17 @@ the probability space to preserve equal distances from the corrected center.
 Known finite beta CDF endpoints stay exact.
 Time-group inference is approximate and assumes weak dependence with sufficiently
 long groups. Strong persistence or poorly sampled tails can invalidate it.
+With two continuous variables, an experimental nearest-neighbour
+\code{orthant-envelope} supports iid pairs, second-order Gaussian,
+Epanechnikov, uniform and beta kernels, and percentile, symmetric-SD and
+asymmetric-SD intervals. Both selected neighbour counts and the fitted
+support are held fixed. Each resampled row contributes both coordinates
+and both physical radii are recalculated. A zero literal radius stops the
+calculation. The simultaneous interval also encloses multiplicity-adjusted
+orthant count limits and marginal order-statistic limits at observed
+extrema. Exact binomial coverage for an individual count assumes a
+prespecified threshold. Data-selected grids remain experimental.
+
 The experimental \code{construction="orthant-envelope"} uses
 \code{bootstrap="inid"} and \code{interval="percentile"} for a joint CDF
 with two through five ordered or continuous coordinates, including at least one continuous coordinate. In higher-dimensional slice plots each panel defines its own simultaneous family. All coordinates enter the joint CDF, including those fixed for display.
