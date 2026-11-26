@@ -100,10 +100,10 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         (!identical(calibration,"default") && !pairs.sd) || (method=="bootstrap" && !identical(law,"inid")) ||
         !identical(bws$type,"fixed") || !identical(spec$reg.engine,"lc") ||
         bws$xndim!=1L || bws$xncon!=1L || bws$yndim!=1L || bws$yncon!=1L ||
-        !identical(bws$cxkertype,"gaussian") || !bws$cykertype %in% c("gaussian","epanechnikov","uniform") ||
+        !bws$cxkertype %in% c("gaussian","epanechnikov","uniform") || !bws$cykertype %in% c("gaussian","epanechnikov","uniform") ||
         bws$cxkerorder!=2L || bws$cykerorder!=2L || !bws$cykerbound %in% c("fixed","range") ||
         !any(is.finite(c(bws$cykerlb,bws$cykerub))))
-      stop("bounded-response requires a fixed local-constant conditional density or CDF with Gaussian2 X, a bounded Gaussian2, Epanechnikov2 or uniform response, and Gaussian SD or independent pairs percentile or SD intervals",call.=FALSE)
+      stop("bounded-response requires a fixed local-constant conditional density or CDF with Gaussian2, Epanechnikov2 or uniform X, a bounded Gaussian2, Epanechnikov2 or uniform response, and Gaussian SD or independent pairs percentile or SD intervals",call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction,"slope-score")) {
@@ -407,16 +407,18 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 # response law retain their frozen Gaussian moment owners. In particular this
 # must not replace the native integral by pnorm: the native approximation depends
 # on its computational route, and the retained coverage cases used that center.
-.np_conditional_pairs_kernel_guard <- function(bws, x, y, ex, ey, hx, hy, target) {
+.np_conditional_pairs_kernel_guard <- function(bws, x, y, ex, ey, hx, hy, target, wide.compact.x=FALSE) {
   if (npLogicalOption("np.largeh",TRUE)) {
     tol <- getOption("np.largeh.rel.tol",1e-3)
     if (!is.numeric(tol) || length(tol)!=1L || !is.finite(tol) || tol<=0 || tol>=.1)
       stop("invalid np.largeh.rel.tol",call.=FALSE)
     t <- sqrt(-2*log(1-tol))
+    tx <- if (wide.compact.x) switch(bws$cxkertype, uniform=1-32*.Machine$double.eps,
+      epanechnikov=sqrt(tol), t) else t
     ty <- switch(bws$cykertype, uniform = 1, epanechnikov = sqrt(tol), t)
     # The new response-kernel route uses both ordinary and sqrt(2)-wide ratios.
-    enlargement <- if (identical(bws$cxkertype, "beta") || bws$cykerorder > 2L || bws$cykertype %in% c("epanechnikov", "uniform", "beta")) sqrt(2) else 1
-    if((!identical(bws$cxkertype, "beta") && diff(range(x[[1L]],ex[[1L]]))<=enlargement*hx*t) ||
+    enlargement <- if (wide.compact.x || identical(bws$cxkertype, "beta") || bws$cykerorder > 2L || bws$cykertype %in% c("epanechnikov", "uniform", "beta")) sqrt(2) else 1
+    if((!identical(bws$cxkertype, "beta") && diff(range(x[[1L]],ex[[1L]]))<=enlargement*hx*tx) ||
        (bws$cykerorder == 2L && !identical(bws$cykertype, "beta") && diff(range(y[[1L]],ey[[1L]]))<=enlargement*hy*ty))
       stop(paste("experimental conditional", target, "inference does not admit the near-constant kernel substitution"), call. = FALSE)
   }

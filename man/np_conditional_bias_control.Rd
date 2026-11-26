@@ -260,8 +260,12 @@ quantiles can be limited by the bootstrap extremes. These finite-grid bands
 can be wide at sparse predictor values. Population coverage is empirical.
 
 For a continuous bounded response, \code{construction="bounded-response"}
-uses a fixed-bandwidth local-constant conditional density or CDF with one Gaussian2 X
-and one Gaussian2, Epanechnikov2 or uniform Y. Set \code{errors="asymptotic"}
+uses a fixed-bandwidth local-constant conditional density or CDF with one
+continuous predictor and one continuous response. Each can use a second-order
+Gaussian, Epanechnikov or uniform kernel. Compact predictor kernels require
+positive conditioning mass at the original and pilot bandwidths. An iid pairs
+band also requires positive mass in every resample. Sparse predictor tails
+can therefore give a refusal; no resamples are replaced. Set \code{errors="asymptotic"}
 and \code{interval="symmetric-sd"}, or use \code{errors="bootstrap"},
 \code{bootstrap="inid"} with \code{interval="percentile"},
 \code{"symmetric-sd"} or \code{"asymmetric-sd"}. Paired SD intervals
