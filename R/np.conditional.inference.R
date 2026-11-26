@@ -64,9 +64,11 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     compact.x <- bws$cxkertype %in% c("epanechnikov","uniform") &&
       (identical(bws$type,"fixed") ||
        (nearest && (identical(bws$cykerbound,"none") || (beta.y && unbounded.x))))
-    known.beta.x <- identical(bws$cxkertype,"beta") && identical(bws$cxkerbound,"fixed") &&
+    finite.beta.x <- identical(bws$cxkertype,"beta") &&
+      (identical(bws$cxkerbound,"fixed") || (identical(bws$type,"fixed") && identical(bws$cxkerbound,"range"))) &&
+      length(bws$cxkerlb)==1L && length(bws$cxkerub)==1L && bws$cxkerlb < bws$cxkerub &&
       all(is.finite(c(bws$cxkerlb,bws$cxkerub)))
-    beta.x <- known.beta.x &&
+    beta.x <- finite.beta.x &&
       ((nearest && identical(bws$cykertype,"gaussian") && identical(bws$cykerbound,"none")) ||
        (beta.y && (identical(bws$type,"fixed") || nearest)))
     radial.beta.y <- unbounded.x && bws$cxkertype %in% c("gaussian","epanechnikov","uniform")
@@ -77,7 +79,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         bws$xndim!=1L || bws$xncon!=1L || bws$yndim!=1L || bws$yncon!=1L ||
         (!identical(bws$cxkertype,"gaussian") && !compact.x && !beta.x) || (!beta.response && !bws$cykertype %in% c("gaussian","epanechnikov","uniform")) ||
         bws$cxkerorder!=2L || bws$cykerorder!=2L)
-      stop("block-reference requires fixed or geometric pairs percentiles or paired SD intervals for LC levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y; fixed bandwidths also support compact radial X; nearest-neighbour fits also support Epanechnikov2 or uniform X with unbounded radial Y, or known-support beta2 X with unbounded Gaussian2 Y; nearest-neighbour levels also admit beta2 Y with unbounded radial X, and nearest-neighbour levels also admit beta2 Y with known-support beta2 X; fixed bandwidths admit beta2 Y with unbounded radial or known finite beta2 X",call.=FALSE)
+      stop("block-reference requires fixed or geometric pairs percentiles or paired SD intervals for LC levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y; fixed bandwidths also support compact radial X; nearest-neighbour fits also support Epanechnikov2 or uniform X with unbounded radial Y, or known-support beta2 X with unbounded Gaussian2 Y; nearest-neighbour levels also admit beta2 Y with unbounded radial X, and nearest-neighbour levels also admit beta2 Y with known-support beta2 X; fixed bandwidths admit beta2 Y with unbounded radial or declared or fitted finite beta2 X",call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction, "density-spacing")) {
@@ -97,7 +99,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     finite.support <- function(lo,hi)
       length(lo)==1L && length(hi)==1L && is.finite(lo) && is.finite(hi) && lo<hi
     beta.response <- identical(bws$cykertype,"beta") && finite.support(bws$cykerlb,bws$cykerub)
-    beta.x <- beta.response && identical(bws$cxkertype,"beta") && identical(bws$cxkerbound,"fixed") &&
+    beta.x <- beta.response && identical(bws$cxkertype,"beta") && isTRUE(bws$cxkerbound %in% c("fixed","range")) &&
       finite.support(bws$cxkerlb,bws$cxkerub)
     spec <- npConditionalRegEngineSpec(bws,where="bounded conditional response")
     pairs.sd <- method=="bootstrap" && calibration %in% c("symmetric-sd","asymmetric-sd")
@@ -109,7 +111,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         (!beta.response && !bws$cykertype %in% c("gaussian","epanechnikov","uniform")) ||
         bws$cxkerorder!=2L || bws$cykerorder!=2L || !bws$cykerbound %in% c("fixed","range") ||
         !any(is.finite(c(bws$cykerlb,bws$cykerub))))
-      stop("bounded-response requires a fixed local-constant conditional density or CDF with Gaussian2, Epanechnikov2 or uniform X, a bounded Gaussian2, Epanechnikov2, uniform or finite beta2 response, and Gaussian SD or independent pairs percentile or SD intervals; finite beta responses also allow known finite beta conditioning",call.=FALSE)
+      stop("bounded-response requires a fixed local-constant conditional density or CDF with Gaussian2, Epanechnikov2 or uniform X, a bounded Gaussian2, Epanechnikov2, uniform or finite beta2 response, and Gaussian SD or independent pairs percentile or SD intervals; finite beta responses also allow beta conditioning on declared or fitted finite support",call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction,"slope-score")) {
