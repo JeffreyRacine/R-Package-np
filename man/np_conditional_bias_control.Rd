@@ -204,6 +204,17 @@ band retains its positive-width donor-score and local-design reference;
 such rows are identified separately from known support endpoints.
 An undefined resampled fit still makes the request unavailable.
 
+With one unbounded Gaussian2 conditioning variable, the iid nearest-pairs percentile
+band also accepts \code{cykerbound="range"} for second-order beta response CDFs
+under adaptive and generalized neighbours, and beta densities under adaptive
+neighbours. The empirical support and selected ranks are held fixed during
+resampling. Each paired draw recomputes the physical neighbour radii. A local
+response reference and a partially standardized maximum cover the returned
+panel. A fitted CDF value of zero or one at an estimated boundary can have
+positive uncertainty. On twelve independent test series the construction was
+conservative overall. Coverage of conditional density in sparse tails remains
+experimental.
+
 For generalized and adaptive nearest-neighbour pairs levels the conditioning kernel may also be order-two Epanechnikov, uniform, or beta on declared finite bounds. The nearest-pairs construction recomputes the native conditioning radii on each pairs draw. Adaptive radii belong to individual donors. For compact or beta conditioning, a local-linear reference accompanies the pairs band; empty compact resamples can make the full request unavailable. An empty compact window or unrepresentable beta transformation raises an error. Coverage is experimental for each response and conditioning combination.
 
 The experimental \code{construction="stratified-pairs"} estimates a conditional
