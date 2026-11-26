@@ -13,7 +13,7 @@ test_that("radial generalized conditioning bounds preserve the local-constant pa
     admit <- function(b,cal="default") .np_conditional_ann_admit(b,"bootstrap","inid",
       cal,FALSE,FALSE,FALSE,cdf=family=="npcdistbw")
     expect_true(admit(bounded))
-    expect_error(admit(make.bw("adaptive_nn",TRUE)),"nearest-pairs")
+    expect_true(admit(make.bw("adaptive_nn",TRUE)))
     expect_error(admit(bounded,"symmetric-sd"),"nearest-pairs")
     eval <- function(b,grid) .np_with_seed(218L,.np_conditional_ann_inference(b,d$x,d$y,
       grid,39L,.05,family=="npcdistbw"))

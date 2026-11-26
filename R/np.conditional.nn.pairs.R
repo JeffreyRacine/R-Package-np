@@ -5,14 +5,14 @@
   beta <- identical(bws$cykertype, "beta")
   bounds <- c(bws$cykerlb, bws$cykerub)
   xb <- c(bws$cxkerlb, bws$cxkerub)
-  bounded.gnn <- identical(bws$type, "generalized_nn") && !gaussian &&
+  bounded.radial <- bws$type %in% c("generalized_nn","adaptive_nn") && !gaussian &&
     identical(calibration, "default") && identical(bws$cykertype, "gaussian") &&
     !any(is.finite(bounds)) && bws$cxkerbound %in% c("fixed", "range") &&
     length(xb) == 2L && !anyNA(xb) && xb[1L] < xb[2L]
   x.allowed <- if (identical(bws$cxkertype, "beta"))
     identical(bws$cxkerbound, "fixed") && length(xb)==2L &&
       all(is.finite(xb)) && is.finite(diff(xb)) && diff(xb)>0
-  else bws$cxkertype %in% c("gaussian","epanechnikov","uniform") && (!any(is.finite(xb)) || bounded.gnn)
+  else bws$cxkertype %in% c("gaussian","epanechnikov","uniform") && (!any(is.finite(xb)) || bounded.radial)
   sample.range <- beta && identical(bws$cykerbound,"range") && !gaussian &&
     identical(calibration,"default") && identical(bws$cxkertype,"gaussian")
   paired.sd <- identical(calibration,"symmetric-sd") && identical(method,"bootstrap") &&
@@ -63,6 +63,12 @@
         (.75/sqrt(5))*pmax(1-(delta/rx)^2/5,0)
       else dnorm(delta/rx)
     W <- (donors$counts/rx)*kernel
+    if (!is.null(plan$conditioning.bounds)) {
+      mass <- .np_nn_radial_support_mass(plan$conditioning.kernel,plan$conditioning.bounds,donors$x,rx)
+      if (any(!is.finite(mass)) || any(mass <= 0))
+        stop("unresolved adaptive conditioning kernel mass on the fitted support", call. = FALSE)
+      W <- W/mass
+    }
   }
   total <- colSums(W)
   if (any(!is.finite(total)) || any(total <= 0))
@@ -318,8 +324,9 @@
   family <- "nearest-pairs"
   extra <- 0
   plan$conditioning.kernel <- bws$cxkertype
+  if (bounded.x && !gnn) plan$conditioning.bounds <- c(bws$cxkerlb,bws$cxkerub)
   plan$adaptive.delete <- gaussian && !gnn
-  local.reference <- gaussian || gnn || !identical(plan$conditioning.kernel,"gaussian")
+  local.reference <- gaussian || gnn || bounded.x || !identical(plan$conditioning.kernel,"gaussian")
   if (gnn) {
     family <- "generalized-pairs"
     donor <- .np_conditional_gnn_donors
@@ -406,7 +413,8 @@
   if (sample.range)
     result$conditioning <- "fitted empirical response support and ranks held fixed; radii recomputed on paired observations"
   if (bounded.x)
-    result$conditioning <- "fitted conditioning support and ranks held fixed; query-specific normalization cancels in each local-constant ratio"
+    result$conditioning <- if (gnn) "fitted conditioning support and ranks held fixed; query-specific normalization cancels in each local-constant ratio"
+      else "fitted conditioning support and ranks held fixed; donor radii and support masses recomputed in each resample"
   if (bounded.x && !cdf) {
     reference <- .np_conditional_density_spacing(x,y,gx,gy,axes[,1L],axes[,2L],
       c(-Inf,Inf),alpha,count,FALSE,include.ties=TRUE)$point
