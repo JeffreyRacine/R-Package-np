@@ -175,6 +175,13 @@ percentile endpoints include a local probability-spacing reference. Its
 probabilities describe window-averaged density and give an approximate reference
 for point density. Simultaneous coverage refers to the finite grid.
 A resample with a zero density radius makes this construction unavailable.
+For both generalized and adaptive neighbours, the same whole-line kernels
+and orders also support \code{interval="symmetric-sd"} and
+\code{interval="asymmetric-sd"} with independent pairs. They calibrate
+the signed density errors on each requested coordinate and use raw and
+standardized maxima across the finite grid. The simultaneous and Bonferroni
+intervals also enclose multiplicity-adjusted local spacing limits.
+The symmetric construction takes equal distances from the corrected center.
 
 For two untied continuous coordinates the explicit nearest-pairs construction
 also supports second-order Gaussian, Epanechnikov, uniform and beta kernels
