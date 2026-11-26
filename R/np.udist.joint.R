@@ -9,14 +9,16 @@
   halfline <- identical(state$metadata$kernel, "gaussian2-halfline")
   if (halfline && (!identical(law, "gaussian") || !is.null(calibration) || !isTRUE(corrected)))
     stop("half-line CDF inference requires corrected Gaussian asymptotic calibration", call. = FALSE)
-  if (beta && (!identical(law, "gaussian") || !is.null(calibration) || !isTRUE(corrected)))
-    stop("the beta CDF process requires corrected Gaussian asymptotic calibration", call. = FALSE)
-  if (identical(state$metadata$kernel, "uniform2") &&
+  fixed.pairs <- identical(law, "inid") && isTRUE(corrected) && identical(state$type, "fixed") &&
+    state$q == 1L && state$s == 0L && (is.null(calibration) || identical(calibration, "absolute"))
+  if (beta && !fixed.pairs && (!identical(law, "gaussian") || !is.null(calibration) || !isTRUE(corrected)))
+    stop("the beta CDF process requires Gaussian asymptotic calibration or qualified corrected fixed-bandwidth inid calibration", call. = FALSE)
+  if (identical(state$metadata$kernel, "uniform2") && !fixed.pairs &&
       (!identical(law, "gaussian") || !is.null(calibration)))
-    stop("the uniform CDF process requires Gaussian asymptotic calibration", call. = FALSE)
-  if (identical(state$metadata$kernel, "epanechnikov2") &&
+    stop("the uniform CDF process requires Gaussian asymptotic calibration or qualified corrected fixed-bandwidth inid calibration", call. = FALSE)
+  if (identical(state$metadata$kernel, "epanechnikov2") && !fixed.pairs &&
       (!identical(law, "gaussian") || !is.null(calibration)))
-    stop("the Epanechnikov CDF process requires Gaussian asymptotic calibration", call. = FALSE)
+    stop("the Epanechnikov CDF process requires Gaussian asymptotic calibration or qualified corrected fixed-bandwidth inid calibration", call. = FALSE)
   existed <- exists(".Random.seed", .GlobalEnv, inherits = FALSE)
   entry <- if (existed) get(".Random.seed", .GlobalEnv, inherits = FALSE) else NULL
   kind <- RNGkind(); success <- FALSE

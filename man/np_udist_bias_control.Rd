@@ -71,6 +71,12 @@ The corresponding fixed uniform kernel uses the integral of
 the uniform correction requires the range of training and evaluation values
 to exceed the bandwidth. Population coverage of this experimental construction
 has been explored on a limited set of finite grids.
+For fixed univariate whole-line uniform and second-order Epanechnikov kernels,
+and for second-order beta kernels on known finite support, the corrected
+joint process also accepts independent pairs resampling for pointwise,
+simultaneous and Bonferroni bands. Each draw resamples the complete corrected
+donor contributions with a common set of observation counts across the grid.
+The marginal score protection also applies to these bands.
 
 The default joint-process construction admits fixed and generalized-nearest-neighbor
 unbounded second-order Gaussian kernels with at most two numeric and two ordered variables. Ordered
