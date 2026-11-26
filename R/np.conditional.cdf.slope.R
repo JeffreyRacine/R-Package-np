@@ -9,7 +9,9 @@
   distance <- -outer(y,gy,"-")/h[2L]
   upper <- gy >= median(y)
   if (any(upper)) distance[,upper] <- -distance[,upper,drop=FALSE]
-  if (identical(kernel,"epanechnikov")) {
+  if (identical(kernel,"gaussian")) {
+    response <- pnorm(distance)
+  } else if (identical(kernel,"epanechnikov")) {
     response <- .np_conditional_epan_cdf(distance)
   } else if (identical(kernel,"uniform")) {
     response <- distance

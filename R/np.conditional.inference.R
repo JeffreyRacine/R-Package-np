@@ -87,10 +87,10 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         !identical(calibration,"default") || !identical(bws$type,"fixed") ||
         !identical(spec$reg.engine,"lc") || bws$xndim!=1L || bws$xncon!=1L ||
         bws$yndim!=1L || bws$yncon!=1L || !identical(bws$cxkertype,"gaussian") ||
-        !bws$cykertype %in% c("epanechnikov","uniform") ||
+        !bws$cykertype %in% c("gaussian","epanechnikov","uniform") ||
         bws$cxkerorder!=2L || bws$cykerorder!=2L ||
         any(is.finite(c(bws$cxkerlb,bws$cxkerub,bws$cykerlb,bws$cykerub))))
-      stop("slope-score requires a first X derivative of a fixed unbounded local-constant conditional CDF, Gaussian2 X, Epanechnikov2 or uniform Y, and asymptotic SD or independent pairs percentile inference",call.=FALSE)
+      stop("slope-score requires a first X derivative of a fixed unbounded local-constant conditional CDF, Gaussian2 X, Gaussian2, Epanechnikov2 or uniform Y, and asymptotic SD or independent pairs percentile inference",call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction,"nearest-jackknife")) {
