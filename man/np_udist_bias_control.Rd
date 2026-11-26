@@ -91,6 +91,11 @@ It supports fixed Gaussian, Epanechnikov and beta kernels of orders 2, 4,
 by the estimator. One-sided fixed support is excluded for Gaussian orders 6 and 8
 while their integrated kernels can produce nonfinite values at the open end.
 Every required signed kernel evaluation must be finite.
+Scalar fixed-bandwidth fits also support Gaussian asymptotic and iid bootstrap
+\code{interval="symmetric-sd"} bands with this control. Their simultaneous band
+encloses the standardized signed-donor maximum, the pilot displacement and the
+uniform empirical CDF reference symmetrically about the corrected estimate.
+The Gaussian pointwise calculation uses the signed-donor covariance directly.
 For independent observations the simultaneous band contains the empirical
 CDF plus or minus \eqn{\sqrt{\log(2/\alpha)/(2n)}} on the probability
 scale. This protection holds on sample-selected grids as well. An exact
