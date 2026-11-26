@@ -19,14 +19,15 @@
   pmax(abs(at - sorted[left]), abs(sorted[left + count - 1L] - at))
 }
 
-.np_udist_nn_percentile_prepare <- function(bws, x, bounded = FALSE) {
+.np_udist_nn_percentile_prepare <- function(bws, x, bounded = FALSE, higher = FALSE) {
   kernel <- bws[["ckertype", exact = TRUE]]
   ann <- identical(bws[["type", exact = TRUE]], "adaptive_nn")
   beta <- identical(kernel, "beta")
   if (!inherits(bws, "dbandwidth") || !bws$type %in% c("adaptive_nn", "generalized_nn") ||
       !is.data.frame(x) || ncol(x) != 1L || !is.numeric(x[[1L]]) ||
       nrow(x) < 3L || any(!is.finite(x[[1L]])) || anyDuplicated(x[[1L]]) ||
-      !isTRUE(bws$ckerorder == 2L) || !kernel %in% c("gaussian", "epanechnikov", "uniform", "beta") ||
+      !(isTRUE(bws$ckerorder == 2L) || (higher && !bounded &&
+        kernel %in% c("gaussian","epanechnikov") && bws$ckerorder %in% c(4L,6L,8L))) || !kernel %in% c("gaussian", "epanechnikov", "uniform", "beta") ||
       (if (bounded) !bws$ckerbound %in% c("fixed","range") else
        !identical(bws$ckerbound, if (beta) "fixed" else "none")))
     stop("nearest-neighbour CDF percentiles require one untied numeric predictor and a qualified second-order kernel and support", call. = FALSE)
@@ -60,6 +61,13 @@
   g <- plan$grid
   if (isTRUE(plan$bounded)) {
     values <- .np_udist_nn_bound_cdf(plan,x,delta,radius,corrected)
+  } else if (!is.null(plan[["kernel.order",exact=TRUE]])) {
+    u <- if (plan$ann) sweep(delta,2L,radius,"/") else delta/radius
+    order <- plan$kernel.order
+    if (corrected && order==8L)
+      values <- 2*.np_udist_signed_primitive(u,plan$kernel,8L) -
+        .np_udist_signed_primitive(u/2^(1/8),plan$kernel,8L)
+    else values <- .np_udist_signed_primitive(u,plan$kernel,order+2L*corrected)
   } else if (identical(plan$kernel, "beta")) {
     bounds <- plan$bounds
     width <- diff(bounds)

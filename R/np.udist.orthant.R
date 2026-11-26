@@ -12,6 +12,12 @@
     stop("orthant-envelope requires corrected iid percentile bands or fixed joint CDF symmetric SD bands",call.=FALSE)
   if (inherits(bws,"dbandwidth") && bws$type %in% c("generalized_nn","adaptive_nn")) {
     mode <- bws[["ckerbound",exact=TRUE]]
+    if (identical(mode,"none") && bws$ckerorder %in% c(4L,6L,8L) &&
+        bws$ckertype %in% c("gaussian","epanechnikov")) {
+      state <- .np_udist_nn_percentile_prepare(bws,x,higher=TRUE)
+      state$kernel.order <- bws$ckerorder
+      return(state)
+    }
     if (!mode %in% c("fixed","range") || !bws$ckertype %in% c("gaussian","epanechnikov","uniform"))
       stop("nearest-neighbour orthant-envelope requires a bounded second-order radial scalar CDF",call.=FALSE)
     state <- .np_udist_nn_percentile_prepare(bws,x,bounded=TRUE)

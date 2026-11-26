@@ -339,6 +339,17 @@ resolution diagnostics. Select a panel, scalar target and band with
 Full fitted state, covariance workspaces, bootstrap draws and RNG states are
 internal computation records, not public plot fields. The fitted object is unchanged.}
 
+\section{Higher-order scalar nearest-neighbour CDFs}{
+With \code{construction="orthant-envelope"}, unbounded Gaussian or Epanechnikov
+orders four, six and eight admit independent-pairs percentile bands for a single
+continuous coordinate. The neighbour count is held fixed and physical radii are
+recomputed in each resample. Orders four and six use the next even-order CDF at
+those radii. Order eight uses twice the original minus the order-eight CDF at
+radii multiplied by \eqn{2^{1/8}}. The intervals contain the corresponding
+empirical CDF binomial or simultaneous DKW reference for independent data.
+Finite-grid bootstrap roots describe the corrected smoother; a signed
+higher-order center can exceed the probability range.
+}
 \section{Experimental status of bias-corrected inference}{
 \strong{All bias-corrected confidence intervals and bands are experimental
 (pre-beta research), incomplete, and not recommended for general-purpose
