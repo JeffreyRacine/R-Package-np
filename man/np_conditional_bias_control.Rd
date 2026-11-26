@@ -149,7 +149,7 @@ Only known CDF endpoints have zero-width intervals by construction.
 \details{
 With \code{construction="block-reference"}, local-constant conditional densities
 also support a beta response on known finite or observed sample bounds, unbounded
-Gaussian conditioning, and either nearest-neighbour bandwidth type. The fitted
+Gaussian, Epanechnikov or uniform conditioning, and either nearest-neighbour bandwidth type. Conditional density also admits a beta conditioning kernel on known finite support. Conditional distribution admits an unbounded Epanechnikov or uniform conditioning variable with the same beta response and ordered pairs laws. The fitted
 response count must exceed five. The experimental fixed or geometric block
 bands recompute both radii on each draw. To prevent a support-edge fluctuation
 from imposing a common absolute width across the grid, simultaneous percentile

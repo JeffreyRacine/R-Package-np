@@ -59,21 +59,24 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control$construction,"block-reference")) {
     spec <- npConditionalRegEngineSpec(bws,where="conditional ordered-pairs intervals")
     nearest <- bws$type %in% c("adaptive_nn","generalized_nn")
+    beta.y <- identical(bws$cykertype,"beta") && bws$cykerbound %in% c("fixed","range")
+    unbounded.x <- identical(bws$cxkerbound,"none")
     compact.x <- bws$cxkertype %in% c("epanechnikov","uniform") &&
-      (identical(bws$type,"fixed") || (nearest && identical(bws$cykerbound,"none")))
+      (identical(bws$type,"fixed") ||
+       (nearest && (identical(bws$cykerbound,"none") || (beta.y && unbounded.x))))
     beta.x <- nearest && identical(bws$cxkertype,"beta") &&
       identical(bws$cxkerbound,"fixed") && all(is.finite(c(bws$cxkerlb,bws$cxkerub))) &&
-      identical(bws$cykertype,"gaussian") && identical(bws$cykerbound,"none")
-    beta.response <- nearest && identical(bws$cxkertype,"gaussian") &&
-      identical(bws$cxkerbound,"none") && identical(bws$cykertype,"beta") &&
-      bws$cykerbound %in% c("fixed","range")
+      ((identical(bws$cykertype,"gaussian") && identical(bws$cykerbound,"none")) ||
+       (beta.y && !cdf))
+    beta.response <- nearest && beta.y &&
+      ((identical(bws$cxkertype,"gaussian") && unbounded.x) || compact.x || beta.x)
     if (isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) || method!="bootstrap" ||
         !law %in% c("fixed","geom") || !calibration %in% c("default","symmetric-sd","asymmetric-sd") ||
         (!identical(bws$type,"fixed") && !nearest) || !identical(spec$reg.engine,"lc") ||
         bws$xndim!=1L || bws$xncon!=1L || bws$yndim!=1L || bws$yncon!=1L ||
         (!identical(bws$cxkertype,"gaussian") && !compact.x && !beta.x) || (!beta.response && !bws$cykertype %in% c("gaussian","epanechnikov","uniform")) ||
         bws$cxkerorder!=2L || bws$cykerorder!=2L)
-      stop("block-reference requires fixed or geometric pairs percentiles or paired SD intervals for LC levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y; fixed bandwidths also support compact radial X; nearest-neighbour fits also support Epanechnikov2 or uniform X with unbounded radial Y, or known-support beta2 X with unbounded Gaussian2 Y; nearest-neighbour levels also admit beta2 Y with unbounded Gaussian2 X",call.=FALSE)
+      stop("block-reference requires fixed or geometric pairs percentiles or paired SD intervals for LC levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y; fixed bandwidths also support compact radial X; nearest-neighbour fits also support Epanechnikov2 or uniform X with unbounded radial Y, or known-support beta2 X with unbounded Gaussian2 Y; nearest-neighbour levels also admit beta2 Y with unbounded radial X, and conditional densities also admit beta2 Y with known-support beta2 X",call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction, "density-spacing")) {
