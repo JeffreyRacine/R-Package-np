@@ -133,7 +133,9 @@
   if (generalized) plan$response$tail.pivot <- plan$time.pivot
   evaluate <- function(active, g, boundary.bytes) {
     p <- if (length(active) == nrow(grid)) plan else .np_conditional_range_tile(plan,active,generalized)
-    if (paired.sd) .np_conditional_nn_time_sd(p,g,h,B,alpha,band,selection,donor,layer,family,asymmetric,boundary.bytes)
+    if (paired.sd || (identical(plan$kernel,"beta") && identical(plan$conditioning.kernel,"beta")))
+      .np_conditional_nn_time_sd(p,g,h,B,alpha,band,selection,donor,layer,family,
+                                 asymmetric,boundary.bytes,percentile=!paired.sd)
     else .np_conditional_nn_time(p,g,h,B,alpha,band,selection,donor,layer,family,boundary.bytes)
   }
   calibration <- if (asymmetric) "asymmetric-sd" else if (paired.sd) "symmetric-sd" else "pairs-percentile"
