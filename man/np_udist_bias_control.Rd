@@ -51,7 +51,7 @@ Time-group inference is approximate and assumes weak dependence with sufficientl
 long groups. Strong persistence or poorly sampled tails can invalidate it.
 The experimental \code{construction="orthant-envelope"} uses
 \code{bootstrap="inid"} and \code{interval="percentile"} for a joint CDF
-with two coordinates (two continuous, or one continuous and one ordered).
+with two through five ordered or continuous coordinates, including at least one continuous coordinate. In higher-dimensional slice plots each panel defines its own simultaneous family. All coordinates enter the joint CDF, including those fixed for display.
 For fixed second-order kernels, a two-scale extrapolation reduces leading
 smoothing bias. The marginal intervals include the exact binomial bounds
 for the empirical count below the coordinate thresholds. The binomial

@@ -17,11 +17,11 @@
   ordered.coordinate <- vapply(x, is.ordered, logical(1))
   scalar <- is.data.frame(x) && ncol(x) == 1L && is.numeric(x[[1L]])
   if (!inherits(bws,"dbandwidth") || !identical(bws$type,"fixed") ||
-      !is.data.frame(x) || (!scalar && ncol(x)!=2L) || !any(numeric.coordinate) ||
+      !is.data.frame(x) || (!scalar && !(ncol(x) %in% 2:5)) || !any(numeric.coordinate) ||
       !all(numeric.coordinate | ordered.coordinate) || anyNA(x) ||
       !(isTRUE(bws$ckerorder==2L) || (scalar && bws$ckertype != "uniform" &&
         bws$ckerorder %in% c(4L,6L,8L))) || !bws$ckertype %in% c("gaussian","epanechnikov","uniform","beta"))
-    stop("orthant-envelope requires one continuous coordinate with an available fixed kernel order, or a two-dimensional fixed second-order kernel", call. = FALSE)
+    stop("orthant-envelope requires one continuous coordinate with an available fixed kernel order, or two through five coordinates with fixed second-order smoothing", call. = FALSE)
   lo <- bws[["ckerlb",exact=TRUE]]; hi <- bws[["ckerub",exact=TRUE]]
   lo <- lo[numeric.coordinate]; hi <- hi[numeric.coordinate]
   beta <- identical(bws$ckertype,"beta")
