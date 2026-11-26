@@ -175,7 +175,13 @@ conditioning mass in a block resample prevents construction of that band.
 
 With \code{construction="block-reference"}, local-constant conditional densities
 also support a beta response on known finite or observed sample bounds, unbounded
-Gaussian, Epanechnikov or uniform conditioning, and either nearest-neighbour bandwidth type. Conditional density also admits a beta conditioning kernel on known finite support. Conditional distribution admits unbounded Epanechnikov or uniform conditioning and beta conditioning on known finite limits with the same beta response and ordered pairs laws. With beta kernels on both coordinates the simultaneous CDF maximum uses a separate scale at each target. Some selected ranks still give intervals spanning most of the probability range. The fitted
+Gaussian, Epanechnikov or uniform conditioning, and either nearest-neighbour bandwidth type. Both conditional families also admit a beta conditioning kernel on a declared
+finite interval or a finite interval fitted from the training range. The
+selected predictor bounds are held fixed when resampling. With two beta
+kernels the density band can be very wide at a sparse response boundary,
+even when interior intervals are informative. Conditional distribution also
+admits unbounded Epanechnikov or uniform conditioning with the same beta
+response and ordered pairs laws. With beta kernels on both coordinates the simultaneous CDF maximum uses a separate scale at each target. Some selected ranks still give intervals spanning most of the probability range. The fitted
 response count must exceed five. The experimental fixed or geometric block
 bands recompute both radii on each draw. To prevent a support-edge fluctuation
 from imposing a common absolute width across the grid, simultaneous percentile
