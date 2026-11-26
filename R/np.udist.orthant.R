@@ -6,15 +6,27 @@
     stop("orthant-envelope requires corrected iid percentile bands", call. = FALSE)
   numeric.coordinate <- vapply(x, is.numeric, logical(1))
   ordered.coordinate <- vapply(x, is.ordered, logical(1))
+  scalar <- is.data.frame(x) && ncol(x) == 1L && is.numeric(x[[1L]])
   if (!inherits(bws,"dbandwidth") || !identical(bws$type,"fixed") ||
-      !is.data.frame(x) || ncol(x)!=2L || !any(numeric.coordinate) ||
+      !is.data.frame(x) || (!scalar && ncol(x)!=2L) || !any(numeric.coordinate) ||
       !all(numeric.coordinate | ordered.coordinate) || anyNA(x) ||
-      !isTRUE(bws$ckerorder==2L) || !bws$ckertype %in% c("gaussian","epanechnikov","uniform","beta"))
-    stop("orthant-envelope requires two ordered or continuous coordinates, at least one continuous, and fixed second-order smoothing", call. = FALSE)
+      !(isTRUE(bws$ckerorder==2L) || (scalar && bws$ckertype != "uniform" &&
+        bws$ckerorder %in% c(4L,6L,8L))) || !bws$ckertype %in% c("gaussian","epanechnikov","uniform","beta"))
+    stop("orthant-envelope requires one continuous coordinate with an available fixed kernel order, or a two-dimensional fixed second-order kernel", call. = FALSE)
   lo <- bws[["ckerlb",exact=TRUE]]; hi <- bws[["ckerub",exact=TRUE]]
   lo <- lo[numeric.coordinate]; hi <- hi[numeric.coordinate]
   beta <- identical(bws$ckertype,"beta")
-  if (if (beta) !identical(bws$ckerbound,"fixed") || length(lo)!=sum(numeric.coordinate) ||
+  if (scalar) {
+    mode <- bws[["ckerbound",exact=TRUE]]
+    if (!mode %in% c("fixed","range","none") || length(lo)!=1L || length(hi)!=1L ||
+        is.na(lo) || is.na(hi) || lo >= hi || (beta && any(!is.finite(c(lo,hi)))))
+      stop("invalid scalar CDF support for the selected kernel", call.=FALSE)
+    if (identical(mode,"fixed") && xor(is.finite(lo),is.finite(hi)) &&
+        identical(bws$ckertype,"gaussian") && bws$ckerorder %in% c(6L,8L))
+      stop("one-sided fixed support is unavailable for the order-six and order-eight Gaussian scalar CDF envelope",call.=FALSE)
+    if (identical(mode,"fixed") && any(x[[1L]] <= lo | x[[1L]] >= hi))
+      stop("known scalar CDF bounds require continuous observations strictly inside the declared support", call.=FALSE)
+  } else if (if (beta) !identical(bws$ckerbound,"fixed") || length(lo)!=sum(numeric.coordinate) ||
       length(hi)!=length(lo) || any(!is.finite(c(lo,hi))) || any(hi<=lo)
       else any(is.finite(c(lo,hi))) || !identical(bws$ckerbound,"none"))
     stop("orthant-envelope supports unbounded radial kernels or beta on known finite support",call.=FALSE)
@@ -24,7 +36,10 @@
     ckertype=bws$ckertype,ckerorder=bws$ckerorder,ckerbound=bws$ckerbound,ckerlb=bws$ckerlb,ckerub=bws$ckerub,
     ukertype=bws$ukertype,okertype=.np_density_okertype(bws$okertype),nobs=nrow(x),
     xdati=untangle(x),xnames=names(x))
-  list(x=x,n=nrow(x),kernels=lapply(c(1,.5,.25),make),beta=beta,lower=lo,upper=hi,
+  scales <- if (scalar) c(1,2,.5) else c(1,.5,.25)
+  list(x=x,n=nrow(x),kernels=lapply(scales,make),scalar=scalar,
+       multiplier=if (scalar) 2^(bws$ckerorder/2),
+       known=if (scalar) identical(mode,"fixed") else beta,lower=lo,upper=hi,
        numeric.coordinate=numeric.coordinate,orthant=TRUE,plot.law="inid",plot.calibration="pairs-percentile")
 }
 
@@ -48,9 +63,9 @@
   for (j in seq_along(x)) {
     if (state$numeric.coordinate[j]) {
       k <- k+1L
-      if (state$beta) {
+      if (state$known) {
         if (any(grid[[j]]<state$lower[k] | grid[[j]]>state$upper[k]))
-          stop("orthant-envelope targets must lie within the declared beta support",call.=FALSE)
+          stop("orthant-envelope targets must lie within the declared support",call.=FALSE)
         fixed.zero <- fixed.zero | grid[[j]]==state$lower[k]
         fixed.one <- fixed.one & grid[[j]]==state$upper[k]
       } else fixed.one[] <- FALSE
@@ -73,15 +88,23 @@
   mu <- orig <- se <- pilot <- numeric(m); counts <- integer(m)
   cuts <- matrix(0,4L,m); maxima <- numeric(B)
   prob <- c(alpha/(2*max(1L,size)),alpha/2,1-alpha/2,1-alpha/(2*max(1L,size)))
+  sorted <- if (state$scalar) sort(x[[1L]])
   op <- rep.int("integral",ncol(x))
   for (i in seq.int(1L,m,by=tile)) {
     ii <- seq.int(i,min(m,i+tile-1L)); g <- grid[ii,,drop=FALSE]
     donor <- function(b) .np_plot_density_factor_weights(.np_plot_density_matrix(b,x,g,op),b,x,g,op)
     first <- donor(state$kernels[[1L]]); mid <- donor(state$kernels[[2L]])
-    A <- 2*mid-first
+    fine <- donor(state$kernels[[3L]])
+    if (state$scalar) {
+      w <- state$multiplier
+      A <- (w*first-mid)/(w-1)
+      pilot[ii] <- rowMeans((w*fine-first)/(w-1))
+    } else {
+      A <- 2*mid-first
+      pilot[ii] <- rowMeans(2*fine-mid)
+    }
     orig[ii] <- rowMeans(first); mu[ii] <- rowMeans(A)
-    pilot[ii] <- rowMeans(2*donor(state$kernels[[3L]])-mid)
-    counts[ii] <- vapply(seq_len(nrow(g)),function(v) {
+    counts[ii] <- if (state$scalar) findInterval(g[[1L]],sorted) else vapply(seq_len(nrow(g)),function(v) {
       hit <- rep(TRUE,n)
       for (j in seq_along(x)) hit <- hit & x[[j]] <= g[[j]][v]
       sum(hit)
@@ -107,6 +130,17 @@
   # Zero observed variation is legitimate in an empty orthant. Its count
   # interval then supplies a positive upper endpoint unless support is exact.
   ints <- .np_marginal_nn_pairs_limits(mu,pilot,cuts,raw,bands,alpha,cp,edges)
+  if (state$scalar && size) {
+    # The two-sided DKW band covers the whole CDF, including a random grid.
+    radius <- sqrt(log(2/alpha)/(2*n))
+    j <- !edges
+    lower <- pmax(0, counts[j]/n-radius)
+    upper <- pmin(1, counts[j]/n+radius)
+    for (scope in intersect(bands,c("simultaneous","bonferroni"))) {
+      ints[[scope]][j,1L,1L] <- pmin(ints[[scope]][j,1L,1L],lower)
+      ints[[scope]][j,2L,1L] <- pmax(ints[[scope]][j,2L,1L],upper)
+    }
+  }
   if ("bonferroni" %in% bands && size) {
     ci <- .np_orthant_count_limits(counts,n,alpha/(2*size)); a <- !edges
     ints$bonferroni[a,1L,1L] <- pmin(ints$bonferroni[a,1L,1L],ci[a,1L])
@@ -114,8 +148,8 @@
   }
   list(center=mu,original.center=orig,se=se,intervals=ints,
     resolution=.np_marginal_nn_resolution(B,size,alpha,bands,"CDF"),
-    settings=list(construction="mixed lower-orthant CDF envelope",corrected=TRUE,calibration="pairs-percentile",
+    settings=list(construction=if (state$scalar) "scalar CDF pairs and DKW envelope" else "mixed lower-orthant CDF envelope",corrected=TRUE,calibration="pairs-percentile",
       law="inid",B=B,draws=if(size)B else 0L,alpha=alpha,critical=raw,critical.units="CDF",
       structural.endpoints=which(edges),sample.size=n,stochastic.family.size=size,
-      endpoint.construction="signed pairs percentiles with exact-binomial marginal reference and raw process maximum"))
+      endpoint.construction=if (state$scalar) "signed pairs percentiles with binomial marginal and uniform DKW reference" else "signed pairs percentiles with exact-binomial marginal reference and raw process maximum"))
 }
