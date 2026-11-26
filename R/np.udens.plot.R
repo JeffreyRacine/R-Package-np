@@ -141,7 +141,10 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
     return(.np_udens_beta_public_errors(state, grid, alpha, B, band))
   provider.band <- if (band == "pmzsd") "pointwise" else band
   inference <- .np_plot_corrected_activity_run("Constructing bias-corrected density intervals",
-    if (isTRUE(state[["higher.density", exact = TRUE]]))
+    if (isTRUE(state[["profile.density",exact=TRUE]]))
+      .np_udens_profile_inference(state,grid,alpha,B,
+        if(band=="all") c("pointwise","simultaneous","bonferroni") else provider.band)
+    else if (isTRUE(state[["higher.density", exact = TRUE]]))
       .np_udens_range_inference(state,grid,alpha,B,
         if (band=="all") c("pointwise","simultaneous","bonferroni") else provider.band)
     else if (isTRUE(state[["finite.polynomial", exact = TRUE]]))
