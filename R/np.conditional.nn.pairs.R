@@ -1,12 +1,12 @@
 # Adaptive-NN paired observations. Radii belong to donors and exclude one
 # occurrence of that donor in the original or repeated training frame.
-.np_conditional_ann_admit <- function(bws, method, law, calibration, gradients, quantreg, proper) {
+.np_conditional_ann_admit <- function(bws, method, law, calibration, gradients, quantreg, proper, cdf = FALSE) {
   spec <- npConditionalRegEngineSpec(bws, where = "conditional adaptive-NN pairs")
   beta <- identical(bws$cykertype, "beta")
   bounds <- c(bws$cykerlb, bws$cykerub)
   if (!identical(method, "bootstrap") || !identical(law, "inid") ||
       !identical(calibration, "default") || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
-      !identical(bws$type, "adaptive_nn") || !identical(spec$reg.engine, "lc") ||
+      !(identical(bws$type, "adaptive_nn") || (isTRUE(cdf) && identical(bws$type, "generalized_nn"))) || !identical(spec$reg.engine, "lc") ||
       bws$xndim != 1L || bws$yndim != 1L || bws$xncon != 1L || bws$yncon != 1L ||
       bws$cxkerorder != 2L || bws$cykerorder != 2L || !identical(bws$cxkertype, "gaussian") ||
       !bws$cykertype %in% c("gaussian", "epanechnikov", "uniform", "beta") ||
@@ -14,7 +14,7 @@
       (if (beta) !identical(bws$cykerbound, "fixed") || length(bounds)!=2L ||
         any(!is.finite(bounds)) || !is.finite(diff(bounds)) || diff(bounds)<=0
        else any(is.finite(bounds))))
-    stop("conditional nearest-pairs requires adaptive NN, unbounded Gaussian2 X, Gaussian2, Epanechnikov2, uniform or finite-support beta2 Y, local-constant levels and corrected iid percentiles", call. = FALSE)
+    stop("conditional nearest-pairs requires adaptive NN or generalized NN for CDF levels, unbounded Gaussian2 X, Gaussian2, Epanechnikov2, uniform or finite-support beta2 Y, local-constant levels and corrected iid percentiles", call. = FALSE)
   TRUE
 }
 
@@ -153,12 +153,12 @@
   result
 }
 
-.np_conditional_ann_workspace <- function(n, m, nx, ny, B, alpha, size) {
+.np_conditional_ann_workspace <- function(n, m, nx, ny, B, alpha, size, extra.bytes = 0) {
   positions <- as.integer(quantile(seq_len(B),
     c(alpha/(2*size), alpha/2, 1-alpha/2, 1-alpha/(2*size)), type = 1L, names = FALSE))
   keep <- max(positions[2L], B+1L-positions[3L])
   budget <- 256*1024^2
-  base <- 8*(14*as.double(n)*(nx+ny+min(64L,m)) + 6*as.double(m)*keep + 12*m + B)
+  base <- extra.bytes + 8*(14*as.double(n)*(nx+ny+min(64L,m)) + 6*as.double(m)*keep + 12*m + B)
   per.draw <- 8*(5*as.double(m)+2*n)
   wave <- floor(min(B, 1024L, (budget-base)/per.draw))
   if (!is.finite(wave) || wave < 1)
@@ -170,6 +170,8 @@
   n <- length(plan$x); m <- length(mu); keep <- workspace$keep
   low <- matrix(Inf, m, keep); high <- -low
   avg <- ss <- numeric(m)
+  indicator <- identical(family, "generalized-cdf")
+  auxiliary <- if (indicator) numeric(B)
   maxima <- numeric(B); prob <- rep.int(1/n, n)
   for (first in seq.int(1L, B, by = workspace$wave)) {
     size <- min(workspace$wave, B-first+1L)
@@ -178,7 +180,11 @@
       list(start = i, bsz = count, value = rmultinom(count, n, prob))
     })
     attr(tasks, "rng_final_state") <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
-    Z <- .np_conditional_dispatch(tasks, plan, family, m)
+    Z <- .np_conditional_dispatch(tasks, plan, family, m + as.integer(indicator))
+    if (indicator) {
+      auxiliary[first + seq_len(size)-1L] <- Z[m+1L, ]
+      Z <- Z[seq_len(m), , drop = FALSE]
+    }
     cur <- rowMeans(Z)
     delta <- cur-avg
     total <- first-1L+size
@@ -195,7 +201,7 @@
   ranks <- workspace$positions
   cuts <- vapply(seq_len(m), function(i) c(sort(low[i, ])[ranks[1:2]],
       sort(high[i, ])[ranks[3:4]-(B-keep)]), numeric(4L))
-  list(cuts = cuts, se = sqrt(ss/(B-1)), maxima = maxima)
+  list(cuts = cuts, se = sqrt(ss/(B-1)), maxima = maxima, auxiliary = auxiliary)
 }
 
 .np_conditional_ann_inference <- function(bws, x, y, grid, B, alpha, cdf) {
@@ -229,18 +235,39 @@
                edge.index = which(edges), edge.value = gy[axes[edges,2L]],
                cdf = cdf, kernel = bws$cykertype, tile.label = "Conditional adaptive-NN pairs")
   count <- nrow(unique(grid[!edges,,drop=FALSE]))
-  space <- .np_conditional_ann_workspace(length(x), nrow(grid), length(gx), length(gy), B, alpha, max(1L,count))
-  d <- .np_conditional_ann_donors(plan, rep.int(1L, length(x)))
-  a <- .np_conditional_ann_layer(plan, d, 1, weights = TRUE)
-  wide <- .np_conditional_ann_layer(plan, d, sqrt(2), weights = TRUE)
+  gnn <- identical(bws$type, "generalized_nn")
+  donor <- .np_conditional_ann_donors
+  layer <- .np_conditional_ann_layer
+  family <- "nearest-pairs"
+  extra <- 0
+  if (gnn) {
+    if (!cdf) stop("generalized nearest-pairs density is unqualified", call. = FALSE)
+    family <- "generalized-cdf"
+    donor <- .np_conditional_gnn_donors
+    layer <- .np_conditional_gnn_layer
+    plan$response <- list(grid = gy, bounds = if (identical(plan$kernel,"beta")) c(0,1),
+                          kernel = plan$kernel, ann = FALSE)
+    plan$tile.label <- "Conditional generalized-NN pairs"
+    # Untied scalar X allows at most one additional donor at the distance boundary.
+    k <- min(length(x), max(4L, ceiling(plan$rank[1L]^0.8)) + 1L)
+    extra <- 8 * (8 * as.double(k) * nrow(grid) + 4 * as.double(B))
+  }
+  space <- .np_conditional_ann_workspace(length(x), nrow(grid), length(gx), length(gy),
+                                         B, alpha, max(1L,count), extra)
+  if (gnn && count) plan$indicator <- .np_conditional_indicator_prepare(plan)
+  d <- donor(plan, rep.int(1L, length(x)))
+  a <- layer(plan, d, 1, weights = TRUE)
+  wide <- layer(plan, d, sqrt(2), weights = TRUE)
   mu <- 2*a$val-wide$val
-  pilot <- 2*.np_conditional_ann_layer(plan, d, 1/sqrt(2))-a$val
+  pilot <- 2*layer(plan, d, 1/sqrt(2))-a$val
   if (any(edges)) {
     value <- as.double(grid$y[edges]==bws$cykerub)
     a$val[edges] <- mu[edges] <- pilot[edges] <- value
   }
   score <- .np_conditional_ann_score(plan, d, a$w, wide$w, mu, alpha)
-  sample <- .np_conditional_ann_sample(plan, mu, B, space)
+  used <- if (gnn && !count) 0L else B
+  sample <- if (used) .np_conditional_ann_sample(plan, mu, B, space, family) else
+    list(cuts = matrix(rep(mu, each=4L),4L), maxima = 0, se = numeric(length(mu)), auxiliary = 0)
   raw <- unname(quantile(sample$maxima, 1-alpha, type = 1L))
   if (any(edges)) {
     sample$se[edges] <- 0
@@ -250,14 +277,18 @@
     stop("conditional nearest-pairs has unresolved corrected sampling variation", call. = FALSE)
   ends <- .np_marginal_nn_pairs_limits(mu, pilot, sample$cuts, raw,
     c("pointwise","simultaneous","bonferroni"), alpha, score, edges)
+  if (gnn && count) {
+    indicator.critical <- unname(quantile(sample$auxiliary, 1-alpha, type=1L))
+    ends <- .np_conditional_indicator_hull(ends, plan, indicator.critical, alpha)
+  }
   list(center = mu, original = a$val, se = sample$se, bands = lapply(ends,
        function(v) matrix(v[, , 1L], nrow = length(mu), dimnames = list(NULL,c("lower","upper")))),
        critical = raw, critical.raw = raw, critical.units = if (cdf) "CDF" else "density",
-       alpha = alpha, B = B, physical.bandwidth = h, grid = grid, law = "inid",
+       alpha = alpha, B = used, physical.bandwidth = h, grid = grid, law = "inid",
        correction = "nearest-pairs", calibration = "pairs-percentile",
        conditioning = "fitted donor ranks held fixed, physical radii recomputed on paired observations",
-       endpoint.construction = "signed percentiles, conditional donor score, physical-scale sensitivity and raw maximum",
-       scope = "experimental local-constant adaptive-NN levels on the requested finite grid",
+       endpoint.construction = if (gnn) "signed percentile, local-linear indicator design and pairs maxima" else "signed percentiles, conditional donor score, physical-scale sensitivity and raw maximum",
+       scope = if (gnn) "experimental local-constant generalized-NN conditional CDF on the requested finite grid" else "experimental local-constant adaptive-NN levels on the requested finite grid",
        structural.endpoints = which(edges),
        resolution.limited = count>0 && B*alpha/(2*max(1L,count))<1, estimated.numerical.bytes = space$bytes)
 }

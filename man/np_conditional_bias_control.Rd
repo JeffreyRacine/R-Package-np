@@ -108,6 +108,14 @@ signed-donor score and a scale-sensitivity companion. The simultaneous band
 uses the raw maximum over the requested grid. Full grids in sparse
 conditioning tails can produce wide bands. A draw with an undefined density
 radius or unresolved conditioning mass stops explicitly.
+For a generalized-neighbour conditional CDF the same explicit construction
+uses target-specific physical radii and a second local-linear estimate of
+the unsmoothed response indicators near each conditioning value. The
+envelope includes the local HC3 pairs process and a conditional-design
+bound for the weighted indicator average. The extrapolation from that
+average to the conditional probability remains approximate. This
+protection can materially widen bands near sparse conditioning values.
+Exact endpoints of a declared beta support remain deterministic.
 
 The analytic and jackknife constructions use local-constant fits, one
 continuous explanatory variable and one continuous response, with fixed
