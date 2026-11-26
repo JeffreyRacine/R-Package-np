@@ -86,7 +86,7 @@
       marginal.pairs <- TRUE
     if (marginal.pairs) calibration <- "pairs-percentile"
     available <- method == "bootstrap" && (!specialized || marginal.pairs ||
-      (family %in% c("npcdens", "npcdist") && identical(bias[["construction", exact = TRUE]], "pairs-score")))
+      (family %in% c("npcdens", "npcdist") && isTRUE(bias[["construction", exact = TRUE]] %in% c("pairs-score", "nearest-pairs"))))
   } else if (interval == "score-envelope") {
     available <- corrected && method == "asymptotic" &&
       (is.null(bias) || identical(bias, np_udist_bias_control()) ||

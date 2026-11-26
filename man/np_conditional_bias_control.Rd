@@ -10,7 +10,7 @@ inference constructions. Existing plots and methods are unchanged when this
 control is omitted.}
 \usage{
 np_conditional_bias_control(construction = c("analytic", "jackknife",
-  "jackknife-mp1", "pairs-score"), pointwise = NULL, simultaneous = NULL)
+  "jackknife-mp1", "pairs-score", "nearest-pairs"), pointwise = NULL, simultaneous = NULL)
 }
 \arguments{
 \item{construction}{The corrected functional. Use \code{"analytic"} for
@@ -80,6 +80,20 @@ requested grid. Known-support beta2 conditioning is also available with a Gaussi
 \value{A validated control object for the \code{bias.control} argument of
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}
 \details{
+The experimental \code{construction="nearest-pairs"} computes corrected
+local-constant conditional levels for a continuous Gaussian conditioning
+coordinate and a continuous Epanechnikov or uniform response (order two,
+unbounded adaptive nearest-neighbour fits). Use \code{errors="bootstrap"},
+\code{bootstrap="inid"} and \code{interval="percentile"}. The observations
+must be untied. Selected donor-neighbour counts are held fixed, and both
+physical radii and the conditional normalization are recomputed in each paired
+draw. The signed correction compares the selected physical radii with radii
+multiplied by the square root of two. The pointwise limits include a working
+signed-donor score and a scale-sensitivity companion. The simultaneous band
+uses the raw maximum over the requested grid. Full grids in sparse
+conditioning tails can produce wide bands. A draw with an undefined density
+radius or unresolved conditioning mass stops explicitly.
+
 The analytic and jackknife constructions use local-constant fits, one
 continuous explanatory variable and one continuous response, with fixed
 unbounded second-order Gaussian kernels. The pairs constructions admit the

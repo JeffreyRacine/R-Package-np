@@ -1,0 +1,189 @@
+# Adaptive-NN paired observations. Radii belong to donors and exclude one
+# occurrence of that donor in the original or repeated training frame.
+.np_conditional_ann_admit <- function(bws, method, law, calibration, gradients, quantreg, proper) {
+  spec <- npConditionalRegEngineSpec(bws, where = "conditional adaptive-NN pairs")
+  if (!identical(method, "bootstrap") || !identical(law, "inid") ||
+      !identical(calibration, "default") || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
+      !identical(bws$type, "adaptive_nn") || !identical(spec$reg.engine, "lc") ||
+      bws$xndim != 1L || bws$yndim != 1L || bws$xncon != 1L || bws$yncon != 1L ||
+      bws$cxkerorder != 2L || bws$cykerorder != 2L || !identical(bws$cxkertype, "gaussian") ||
+      !bws$cykertype %in% c("epanechnikov", "uniform") ||
+      any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub))))
+    stop("conditional nearest-pairs requires adaptive NN, unbounded Gaussian2 X, Epanechnikov2 or uniform Y, local-constant levels and corrected iid percentiles", call. = FALSE)
+  TRUE
+}
+
+.np_conditional_ann_donors <- function(plan, counts) {
+  keep <- counts > 0L
+  radius <- function(v, order, k) {
+    ix <- order[keep[order]]
+    sorted <- rep.int(v[ix], counts[ix])
+    .np_marginal_nn_radius(sorted, v[keep], k + 1L)
+  }
+  rx <- radius(plan$x, plan$ox, plan$rank[1L])
+  ry <- radius(plan$y, plan$oy, plan$rank[2L])
+  if (any(!is.finite(rx)) || any(rx <= 0) || any(!is.finite(ry)) ||
+      any(ry < 0) || (!plan$cdf && any(ry == 0)))
+    stop("conditional nearest-pairs encountered an undefined physical density radius", call. = FALSE)
+  list(rx = rx, ry = ry, x = plan$x[keep], y = plan$y[keep], counts = counts[keep])
+}
+
+.np_conditional_ann_layer <- function(plan, donors, scale, weights = FALSE) {
+  rx <- donors$rx*scale
+  ry <- donors$ry*scale
+  u <- outer(donors$x, plan$gx, "-")/rx
+  W <- (donors$counts/rx)*dnorm(u)
+  total <- colSums(W)
+  if (any(!is.finite(total)) || any(total <= 0))
+    stop("conditional nearest-pairs has unresolved conditioning mass", call. = FALSE)
+  W <- sweep(W, 2L, total, "/")
+  distance <- outer(donors$y, plan$gy, function(y, t) t-y)
+  zero <- ry == 0
+  divisor <- ry
+  divisor[zero] <- 1
+  u <- distance/divisor
+  if (identical(plan$kernel, "uniform")) {
+    Y <- if (plan$cdf) pmax(0*u, pmin(1+0*u, .5+.5*u)) else (.5/divisor)*(abs(distance)<divisor)
+  } else {
+    u <- u/sqrt(5)
+    if (plan$cdf) {
+      v <- pmax(-1+0*u, pmin(1+0*u, u))
+      Y <- .5+.25*v*(3-v^2)
+    } else {
+      Y <- pmax(0*u, 1-u^2)*(.75/(sqrt(5)*divisor))
+    }
+  }
+  if (any(zero)) {
+    z <- distance[zero, , drop = FALSE]
+    Y[zero, ] <- (z > 0)+.5*(z == 0)
+  }
+  val <- unname(crossprod(W, Y)[plan$index])
+  if (any(!is.finite(val)))
+    stop("nonfinite conditional nearest-pairs target", call. = FALSE)
+  if (weights) list(w = W, val = val) else val
+}
+
+.np_conditional_ann_block <- function(task, plan) {
+  out <- matrix(0, task$bsz, nrow(plan$index))
+  for (j in seq_len(task$bsz)) {
+    d <- .np_conditional_ann_donors(plan, task$value[, j])
+    out[j, ] <- 2*.np_conditional_ann_layer(plan, d, 1) -
+      .np_conditional_ann_layer(plan, d, sqrt(2))
+  }
+  out
+}
+
+.np_conditional_ann_score <- function(plan, d, main, wide, mu, alpha) {
+  result <- cbind(mu, mu)
+  # The working bound conditions on the original empirical radii and X
+  # weights. Keep its target-by-donor workspace separate from the draw bank.
+  ix <- plan$index[, 1L]
+  for (start in seq.int(1L, length(mu), by = 64L)) {
+    j <- seq.int(start, min(length(mu), start+63L))
+    if (plan$cdf) {
+      b <- .np_conditional_pairs_range(list(w = main, jw = wide, ix = ix[j]), plan$kernel)
+    } else {
+      a <- 2*main/d$ry
+      v <- wide/(sqrt(2)*d$ry)
+      uniform <- identical(plan$kernel, "uniform")
+      peak <- if (uniform) .5 else .75/sqrt(5)
+      middle <- (a-v)*peak
+      side <- -v*if (uniform) peak else peak/2
+      low <- pmin(middle, side, 0)
+      span <- pmax(middle, side, 0)-low
+      total <- colSums(span)
+      if (any(!is.finite(total)) || any(total <= 0))
+        stop("conditional nearest-pairs donor range is unresolved", call. = FALSE)
+      q <- sweep(span, 2L, total, "/")[, ix[j], drop = FALSE]
+      b <- list(lower = colSums(low)[ix[j]], span = total[ix[j]], q = q, qmax = apply(q, 2L, max))
+    }
+    result[j, ] <- .np_conditional_range_interval(mu[j], b, "sharp-score", alpha)
+  }
+  result
+}
+
+.np_conditional_ann_workspace <- function(n, m, nx, ny, B, alpha, size) {
+  positions <- as.integer(quantile(seq_len(B),
+    c(alpha/(2*size), alpha/2, 1-alpha/2, 1-alpha/(2*size)), type = 1L, names = FALSE))
+  keep <- max(positions[2L], B+1L-positions[3L])
+  budget <- 256*1024^2
+  base <- 8*(14*as.double(n)*(nx+ny+min(64L,m)) + 6*as.double(m)*keep + 12*m + B)
+  per.draw <- 8*(5*as.double(m)+2*n)
+  wave <- floor(min(B, 1024L, (budget-base)/per.draw))
+  if (!is.finite(wave) || wave < 1)
+    stop("conditional nearest-pairs workspace exceeds 256 MiB per process", call. = FALSE)
+  list(positions = positions, keep = keep, wave = as.integer(wave), bytes = base+wave*per.draw)
+}
+
+.np_conditional_ann_sample <- function(plan, mu, B, workspace) {
+  n <- length(plan$x); m <- length(mu); keep <- workspace$keep
+  low <- matrix(Inf, m, keep); high <- -low
+  avg <- ss <- numeric(m)
+  maxima <- numeric(B); prob <- rep.int(1/n, n)
+  for (first in seq.int(1L, B, by = workspace$wave)) {
+    size <- min(workspace$wave, B-first+1L)
+    tasks <- lapply(seq.int(1L, size, by = 24L), function(i) {
+      count <- min(24L, size-i+1L)
+      list(start = i, bsz = count, value = rmultinom(count, n, prob))
+    })
+    attr(tasks, "rng_final_state") <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+    Z <- .np_conditional_dispatch(tasks, plan, "nearest-pairs", m)
+    cur <- rowMeans(Z)
+    delta <- cur-avg
+    total <- first-1L+size
+    ss <- ss + rowSums((Z-cur)^2) + delta^2*((first-1L)*as.double(size)/total)
+    avg <- avg + delta*(size/total)
+    maxima[first + seq_len(size)-1L] <- apply(abs(Z-mu), 2L, max)
+    for (i in seq_len(m)) {
+      ll <- c(low[i, ], Z[i, ]); hh <- c(high[i, ], Z[i, ])
+      low[i, ] <- sort.int(ll, partial = keep)[seq_len(keep)]
+      upper <- length(hh)-keep+1L
+      high[i, ] <- sort.int(hh, partial = upper)[upper:length(hh)]
+    }
+  }
+  ranks <- workspace$positions
+  cuts <- vapply(seq_len(m), function(i) c(sort(low[i, ])[ranks[1:2]],
+      sort(high[i, ])[ranks[3:4]-(B-keep)]), numeric(4L))
+  list(cuts = cuts, se = sqrt(ss/(B-1)), maxima = maxima)
+}
+
+.np_conditional_ann_inference <- function(bws, x, y, grid, B, alpha, cdf) {
+  B <- .np_plot_gaussian_integer(B, "conditional nearest-pairs draws")
+  if (B < 2L || !is.finite(alpha) || alpha <= 0 || alpha >= .5 ||
+      !is.numeric(x) || !is.numeric(y) || length(x) != length(y) || length(x) < 4L ||
+      !nrow(grid) || !all(is.finite(c(x,y,grid$x,grid$y))) || anyDuplicated(x) || anyDuplicated(y))
+    stop("conditional nearest-pairs requires a finite untied continuous sample and valid grid", call. = FALSE)
+  h <- c(.npcdhat_physical_bandwidth(bws,"x"), .npcdhat_physical_bandwidth(bws,"y"))
+  rank <- .Call("C_np_plot_ann_rank_decode", as.double(h), as.integer(length(x)),
+                PACKAGE = getNamespaceName(environment(.np_physical_bandwidth)))
+  if (any(rank$extended) || any(rank$distance.scale != 1) || any(rank$lookup < 1L) ||
+      any(rank$lookup >= length(x)))
+    stop("conditional nearest-pairs requires two interior unscaled donor ranks", call. = FALSE)
+  gx <- unique(grid$x); gy <- unique(grid$y)
+  plan <- list(x = x, y = y, ox = order(x), oy = order(y), gx = gx, gy = gy,
+               index = cbind(match(grid$x,gx), match(grid$y,gy)), rank = rank$lookup,
+               cdf = cdf, kernel = bws$cykertype, tile.label = "Conditional adaptive-NN pairs")
+  count <- nrow(unique(grid))
+  space <- .np_conditional_ann_workspace(length(x), nrow(grid), length(gx), length(gy), B, alpha, count)
+  d <- .np_conditional_ann_donors(plan, rep.int(1L, length(x)))
+  a <- .np_conditional_ann_layer(plan, d, 1, weights = TRUE)
+  wide <- .np_conditional_ann_layer(plan, d, sqrt(2), weights = TRUE)
+  mu <- 2*a$val-wide$val
+  pilot <- 2*.np_conditional_ann_layer(plan, d, 1/sqrt(2))-a$val
+  score <- .np_conditional_ann_score(plan, d, a$w, wide$w, mu, alpha)
+  sample <- .np_conditional_ann_sample(plan, mu, B, space)
+  raw <- unname(quantile(sample$maxima, 1-alpha, type = 1L))
+  if (any(!is.finite(sample$se)) || any(sample$se <= 0))
+    stop("conditional nearest-pairs has unresolved corrected sampling variation", call. = FALSE)
+  ends <- .np_marginal_nn_pairs_limits(mu, pilot, sample$cuts, raw,
+    c("pointwise","simultaneous","bonferroni"), alpha, score)
+  list(center = mu, original = a$val, se = sample$se, bands = lapply(ends,
+       function(v) matrix(v[, , 1L], nrow = length(mu), dimnames = list(NULL,c("lower","upper")))),
+       critical = raw, critical.raw = raw, critical.units = if (cdf) "CDF" else "density",
+       alpha = alpha, B = B, physical.bandwidth = h, grid = grid, law = "inid",
+       correction = "nearest-pairs", calibration = "pairs-percentile",
+       conditioning = "fitted donor ranks held fixed, physical radii recomputed on paired observations",
+       endpoint.construction = "signed percentiles, conditional donor score, physical-scale sensitivity and raw maximum",
+       scope = "experimental local-constant adaptive-NN levels on the requested finite grid",
+       resolution.limited = B*alpha/(2*count)<1, estimated.numerical.bytes = space$bytes)
+}
