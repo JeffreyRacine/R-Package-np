@@ -77,6 +77,12 @@ rows; iid resampling supplies the bootstrap standard deviation and absolute
 marginal quantiles. Each simultaneous family uses one standardized maximum,
 with safeguards from the observed bandwidth displacement and the empirical
 orthant counts. A bootstrap draw uses the same observations at every threshold.
+For fixed bandwidths, independent pairs with \code{interval="asymmetric-sd"}
+scale positive and negative bootstrap errors separately. A positive error
+expands the lower endpoint. The finite-grid maximum uses the same paired
+draw at every target. Its count reference is uniform over scalar thresholds
+and multiplicity-adjusted within each multivariate panel. For sample-selected
+multivariate grids its coverage is experimental.
 Second-order Gaussian, Epanechnikov and uniform kernels also support fixed
 one- or two-sided bounds and sample-range bounds in the joint CDF. For fixed
 radial support the continuous observations must be interior. A known lower
