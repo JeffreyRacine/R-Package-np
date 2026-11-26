@@ -59,7 +59,14 @@ interpretation applies to fixed thresholds; performance at sample-selected plot
 coordinates is assessed empirically. The simultaneous limits also include the
 maximum paired deviation on the requested grid, and the Bonferroni limits
 include the multiplicity-adjusted count bounds. Each original observation
-is resampled jointly across all coordinates.
+is resampled jointly across all coordinates. On two through five dimensions
+this control also supports asymptotic Gaussian bands and iid bootstrap
+\code{interval="symmetric-sd"}. Gaussian multipliers act on centered donor
+rows; iid resampling supplies the bootstrap standard deviation and absolute
+marginal quantiles. Each simultaneous family uses one standardized maximum,
+with safeguards from the observed bandwidth displacement and the empirical
+orthant counts. A bootstrap draw uses the same observations at every threshold.
+These experimental envelopes can be conservative for sparse orthants.
 On one continuous coordinate, the same explicit control uses the fitted
 kernel order in a bandwidth extrapolation with ratio \eqn{\sqrt{2}}.
 It supports fixed Gaussian, Epanechnikov and beta kernels of orders 2, 4,

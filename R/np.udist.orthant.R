@@ -1,9 +1,15 @@
 # A paired-process CDF and an empirical lower-orthant reference use the same
 # observations. The binomial calculation is exact for a fixed threshold.
-.np_udist_orthant_prepare <- function(bws, x, center, method, law, calibration) {
-  if (!identical(center,"bias-corrected") || !identical(method,"bootstrap") ||
-      !identical(law,"inid") || !identical(calibration,"pairs-percentile"))
-    stop("orthant-envelope requires corrected iid percentile bands", call. = FALSE)
+.np_udist_orthant_prepare <- function(bws, x, center, method, law, calibration, band = "all") {
+  percentile <- identical(method,"bootstrap") && identical(law,"inid") &&
+    identical(calibration,"pairs-percentile")
+  gaussian <- identical(method,"asymptotic") &&
+    (is.null(calibration) || identical(calibration,"default"))
+  symmetric <- identical(method,"bootstrap") && identical(law,"inid") &&
+    identical(calibration,"symmetric-sd")
+  joint.sd <- (gaussian || symmetric) && identical(bws$type,"fixed") && ncol(x) %in% 2:5
+  if (!identical(center,"bias-corrected") || identical(band,"pmzsd") || !(percentile || joint.sd))
+    stop("orthant-envelope requires corrected iid percentile bands or fixed joint CDF symmetric SD bands",call.=FALSE)
   if (inherits(bws,"dbandwidth") && bws$type %in% c("generalized_nn","adaptive_nn")) {
     mode <- bws[["ckerbound",exact=TRUE]]
     if (!mode %in% c("fixed","range") || !bws$ckertype %in% c("gaussian","epanechnikov","uniform"))
@@ -49,7 +55,9 @@
   list(x=x,n=nrow(x),kernels=lapply(scales,make),scalar=scalar,
        multiplier=if (scalar) 2^(bws$ckerorder/2),
        known=if (scalar) identical(mode,"fixed") else beta,lower=lo,upper=hi,
-       numeric.coordinate=numeric.coordinate,orthant=TRUE,plot.law="inid",plot.calibration="pairs-percentile")
+       numeric.coordinate=numeric.coordinate,orthant=TRUE,
+       plot.law=if (gaussian) "gaussian" else "inid",
+       plot.calibration=if (joint.sd) "symmetric-sd" else "pairs-percentile")
 }
 
 .np_orthant_count_limits <- function(count, n, tail) {
@@ -89,14 +97,18 @@
   per.row <- 8*(16*as.double(n)+8*as.double(B))
   tile <- as.integer(min(128,m,floor((cap-base)/per.row)))
   if (!is.finite(tile) || tile<1L) stop("orthant-envelope workspace exceeds 256 MiB per process",call.=FALSE)
-  if (size) {
+  symmetric <- identical(state$plot.calibration,"symmetric-sd")
+  gaussian <- identical(state$plot.law,"gaussian")
+  simulate <- size > 0L && (!gaussian || any(bands %in% c("simultaneous","bonferroni")))
+  if (simulate) {
     start <- get(".Random.seed", envir=.GlobalEnv, inherits=FALSE)
-    .np_bias_replay_check("inid",1L,m>tile,retained=FALSE,seed=start)
+    .np_bias_replay_check(state$plot.law,1L,m>tile,retained=FALSE,seed=start)
     end <- NULL
   }
   mu <- orig <- se <- pilot <- numeric(m); counts <- integer(m)
   cuts <- matrix(0,4L,m); maxima <- numeric(B)
   prob <- c(alpha/(2*max(1L,size)),alpha/2,1-alpha/2,1-alpha/(2*max(1L,size)))
+  marginal <- adjusted <- numeric(m)
   sorted <- if (state$scalar) sort(x[[1L]])
   op <- rep.int("integral",ncol(x))
   for (i in seq.int(1L,m,by=tile)) {
@@ -122,20 +134,59 @@
     se[ii] <- sqrt(rowSums(F^2)*n/(n-1))
     if (any(!is.finite(c(mu[ii],pilot[ii],se[ii])))) stop("nonfinite orthant-envelope donor",call.=FALSE)
     jj <- which(!edges[ii])
-    if (length(jj)) {
-      stream <- .np_bias_stream(start,.np_bias_process_draws(F[jj,,drop=FALSE],B,"inid",1L))
+    if (length(jj) && simulate) {
+      at <- ii[jj]
+      factors <- F[jj,,drop=FALSE]
+      if (gaussian) factors <- factors*sqrt(n/(n-1))
+      stream <- .np_bias_stream(start,.np_bias_process_draws(factors,B,state$plot.law,1L))
       if (!is.null(end) && !identical(end,stream$end)) stop("orthant-envelope count stream mismatch",call.=FALSE)
       end <- stream$end; Z <- stream$value
-      maxima <- pmax(maxima,apply(abs(Z),2L,max))
-      cuts[,ii[jj]] <- vapply(seq_along(jj),function(j) mu[ii[jj[j]]]+
-        quantile(Z[j, ],prob,type=1L,names=FALSE),numeric(4L))
+      if (symmetric) {
+        if (!gaussian) {
+          se[at] <- apply(Z,1L,sd)
+          tails <- vapply(seq_along(at),function(v)
+            quantile(abs(Z[v,]),c(1-alpha,1-alpha/size),type=1L,names=FALSE),numeric(2L))
+          marginal[at] <- tails[1L,]; adjusted[at] <- tails[2L,]
+        }
+        varying <- which(se[at]>0)
+        if (length(varying))
+          maxima <- pmax(maxima,apply(abs(Z[varying,,drop=FALSE]/se[at[varying]]),2L,max))
+      } else {
+        maxima <- pmax(maxima,apply(abs(Z),2L,max))
+        cuts[,at] <- vapply(seq_along(jj),function(j) mu[at[j]]+
+          quantile(Z[j,],prob,type=1L,names=FALSE),numeric(4L))
+      }
     }
   }
-  if (size) assign(".Random.seed",end,envir=.GlobalEnv)
+  if (simulate) assign(".Random.seed",end,envir=.GlobalEnv)
   mu[edges] <- pilot[edges] <- as.numeric(fixed.one[edges]); se[edges] <- 0
   cuts[,edges] <- rep(mu[edges],each=4L)
   raw <- unname(quantile(maxima,1-alpha,type=1L))
   cp <- .np_orthant_count_limits(counts,n,alpha/2)
+  if (symmetric) {
+    if (gaussian) {
+      marginal <- qnorm(1-alpha/2)*se
+      adjusted <- qnorm(1-alpha/(2*max(1L,size)))*se
+    }
+    shift <- abs(mu-pilot)
+    point <- pmax(marginal+shift,mu-cp[,1L],cp[,2L]-mu)
+    joint <- pmax(point,raw*se+shift)
+    adj.cp <- .np_orthant_count_limits(counts,n,alpha/(2*max(1L,size)))
+    bonf <- pmax(joint,adjusted+shift,mu-adj.cp[,1L],adj.cp[,2L]-mu)
+    widths <- list(pointwise=point,simultaneous=joint,bonferroni=bonf)
+    intervals <- lapply(widths[bands],function(half) {
+      half[edges] <- 0
+      array(c(mu-half,mu+half),dim=c(m,2L,1L))
+    })
+    resolution <- if (simulate) .np_band_resolution(B,rep("CDF",size),alpha,rep(TRUE,size),
+      if (gaussian) "simultaneous" else bands)
+    return(list(center=mu,original.center=orig,se=se,intervals=intervals,resolution=resolution,
+      settings=list(construction="symmetric lower-orthant CDF envelope",corrected=TRUE,
+        calibration="symmetric-sd",law=state$plot.law,B=B,draws=if (simulate) B else 0L,
+        alpha=alpha,critical=raw,critical.units="standard deviations",sample.size=n,
+        stochastic.family.size=size,structural.endpoints=which(edges),
+        endpoint.construction="signed donor process, pilot displacement and empirical lower-orthant count limits")))
+  }
   # Zero observed variation is legitimate in an empty orthant. Its count
   # interval then supplies a positive upper endpoint unless support is exact.
   ints <- .np_marginal_nn_pairs_limits(mu,pilot,cuts,raw,bands,alpha,cp,edges)
