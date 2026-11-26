@@ -320,12 +320,14 @@
       if (!new.bias && identical(plot.errors.method, "asymptotic"))
         plot.se <- .np_plot_density_marginal_se(bws, x.eval, tobj$dens, plot.se)
 
-      tdens = matrix(data = tobj$dens,
-        nrow = x1.neval, ncol = x2.neval, byrow = FALSE)
-
       bias.raw <- if (new.bias) .np_udens_plot_errors(bias.state, x.eval,
         plot.errors.alpha, if (identical(plot.errors.method, "asymptotic"))
           gaussian.draws else plot.errors.boot.num, plot.errors.type, design = list(vary = seq_len(ncol(xdat)), xtrim = xtrim, xq = xq)) else NULL
+      if (isTRUE(bias.state[["near.pool", exact=TRUE]]))
+        tobj$dens <- bias.raw$inference$original.center
+      tdens = matrix(data = tobj$dens,
+        nrow = x1.neval, ncol = x2.neval, byrow = FALSE)
+
       terr.payload <- if (new.bias) .np_udens_plot_payload(bias.raw) else .np_plot_interval_payload(
         estimate = tobj$dens,
         se = plot.se,
@@ -696,6 +698,10 @@
             seq.int((i-1L)*neval+1L, i*neval)) else if (new.bias) .np_udens_plot_errors(bias.state, eval.slice,
             plot.errors.alpha, if (identical(plot.errors.method, "asymptotic"))
           gaussian.draws else plot.errors.boot.num, plot.errors.type, design = list(vary = i, xtrim = xtrim, xq = xq)) else NULL
+          if (isTRUE(bias.state[["near.pool", exact=TRUE]])) {
+            tobj$dens <- bias.raw$inference$original.center
+            temp.dens[seq_len(xi.neval)] <- tobj$dens
+          }
           temp.payload <- if (new.bias) .np_udens_plot_payload(bias.raw) else .np_plot_interval_payload(
             estimate = temp.dens[seq_len(xi.neval)],
             se = plot.se,
