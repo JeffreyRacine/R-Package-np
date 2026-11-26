@@ -429,12 +429,15 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 }
 
 # Both conditional plot engines use the same construction to name a band.
-.np_conditional_display_construction <- function(control, calibration) {
+.np_conditional_display_construction <- function(control, calibration, bws=NULL) {
   if (identical(control[["pointwise", exact = TRUE]], "local-wilson"))
     return("pairs-local-wilson")
   construction <- control[["construction", exact = TRUE]]
   if (identical(construction, "block-reference") && calibration %in% c("symmetric-sd","asymmetric-sd"))
     return(paste0("block-",calibration))
+  if (identical(construction, "nearest-pairs") && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd")) &&
+      !is.null(bws) && !identical(bws$cykertype,"beta") && any(is.finite(c(bws$cykerlb,bws$cykerub))))
+    return(paste0("bounded-nearest-",calibration))
   if (identical(construction, "nearest-pairs") && identical(calibration, "symmetric-sd"))
     return("nearest-sd")
   if (construction %in% c("pairs-score", "stratified-pairs", "nearest-pairs",
@@ -473,7 +476,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     a <- .np_conditional_ann_inference(bws, x[[1L]], y[[1L]],
       data.frame(x = ex[[1L]], y = ey[[1L]]), B, alpha, cdf,
       gaussian=identical(construction,"nearest-jackknife"),band=band,
-      paired.sd=identical(method,"bootstrap") && identical(calibration,"symmetric-sd"))
+      paired.sd=identical(method,"bootstrap") && identical(calibration,"symmetric-sd"),
+      asymmetric=identical(calibration,"asymmetric-sd"))
   } else if (identical(construction, "pairs-score") &&
       (ncol(x) == 2L || identical(simultaneous, "rms-envelope"))) {
     a <- .np_conditional_profile_inference(bws, x, y, ex, ey, B, alpha, pointwise, simultaneous)

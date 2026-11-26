@@ -5,12 +5,12 @@
   beta <- identical(bws$cykertype, "beta")
   bounds <- c(bws$cykerlb, bws$cykerub)
   xb <- c(bws$cxkerlb, bws$cxkerub)
-  bounded.y <- !beta && !gaussian && identical(calibration, "default") &&
+  bounded.y <- !beta && !gaussian && isTRUE(calibration %in% c("default", "symmetric-sd", "asymmetric-sd")) &&
     bws$cykerbound %in% c("fixed", "range") && length(bounds) == 2L &&
     !anyNA(bounds) && bounds[1L] < bounds[2L] && any(is.finite(bounds))
   unbounded.gaussian.y <- identical(bws$cykertype, "gaussian") && !any(is.finite(bounds))
   paired.sd <- identical(method, "bootstrap") && identical(calibration, "symmetric-sd")
-  bounded.radial <- (gaussian || paired.sd || (identical(calibration, "default") && (unbounded.gaussian.y || bounded.y))) &&
+  bounded.radial <- (gaussian || paired.sd || (bounded.y && identical(calibration,"asymmetric-sd")) || (identical(calibration, "default") && (unbounded.gaussian.y || bounded.y))) &&
     bws$cxkerbound %in% c("fixed", "range") && length(xb) == 2L &&
     !anyNA(xb) && xb[1L] < xb[2L]
   x.allowed <- if (identical(bws$cxkertype, "beta"))
@@ -22,7 +22,7 @@
   allowed.law <- if (gaussian) identical(method,"asymptotic") else
     identical(method,"bootstrap") && identical(law,"inid")
   if (!allowed.law ||
-      (!identical(calibration, "default") && !paired.sd) || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
+      (!identical(calibration, "default") && !paired.sd && !(bounded.y && identical(calibration,"asymmetric-sd"))) || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
       !(bws$type %in% c("adaptive_nn", "generalized_nn")) || !identical(spec$reg.engine, "lc") ||
       bws$xndim != 1L || bws$yndim != 1L || bws$xncon != 1L || bws$yncon != 1L ||
       bws$cxkerorder != 2L || bws$cykerorder != 2L || !x.allowed ||
@@ -272,7 +272,7 @@
        exact.constant=constant)
 }
 
-.np_conditional_ann_inference <- function(bws, x, y, grid, B, alpha, cdf, gaussian=FALSE, band="all", paired.sd=FALSE) {
+.np_conditional_ann_inference <- function(bws, x, y, grid, B, alpha, cdf, gaussian=FALSE, band="all", paired.sd=FALSE, asymmetric=FALSE) {
   B <- .np_plot_gaussian_integer(B, "conditional nearest-pairs draws")
   if (B < 2L || !is.finite(alpha) || alpha <= 0 || alpha >= .5 ||
       !is.numeric(x) || !is.numeric(y) || length(x) != length(y) || length(x) < 4L ||
@@ -352,8 +352,10 @@
       plan$response$bounds <- plan$response.bounds
     }
     return(.np_conditional_range_pairs(plan,grid,y,h,B,alpha,band,gnn,
-      empirical=identical(bws$cykerbound,"range")))
+      empirical=identical(bws$cykerbound,"range"),
+      calibration=if(asymmetric) "asymmetric-sd" else if(paired.sd) "symmetric-sd" else "pairs-percentile"))
   }
+  if (asymmetric) stop("asymmetric nearest-pairs requires a bounded radial response", call.=FALSE)
   if (sample.range && (gaussian || paired.sd || !identical(plan$conditioning.kernel,"gaussian")))
     stop("unqualified empirical-range beta conditional inference",call.=FALSE)
   if (sample.range && (cdf || !gnn)) {

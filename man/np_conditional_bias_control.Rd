@@ -123,6 +123,15 @@ raw and standardized maxima from the same draws. Each pair retains its
 conditioning and response values. The selected neighbour ranks stay fixed and
 the physical radii are recalculated on each paired sample. An unresolved
 interior bootstrap variance is reported explicitly.
+For a bounded Gaussian, Epanechnikov or uniform response, nearest-pairs can
+also use symmetric or asymmetric SD bands with either nearest-neighbour
+bandwidth. The paired draws keep the original selected ranks and support.
+In the asymmetric method positive and negative roots have separate scales.
+The observed local probabilities or density spacings and a conditioning-tail
+reference supplement the standardized paired maximum. Limits can be wide
+and can extend outside the response functional's range. The estimated
+probability at an observed sample minimum or maximum still has uncertainty.
+Only known CDF endpoints have zero-width intervals by construction.
 }
 \value{A validated control object for the \code{bias.control} argument of
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}

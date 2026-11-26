@@ -1,7 +1,9 @@
 # Response support is held fixed across resamples. The returned CDF at a sample
 # extreme need not be the population CDF at that coordinate.
-.np_conditional_range_pairs <- function(plan, grid, response, h, B, alpha, band, gnn, empirical=TRUE) {
+.np_conditional_range_pairs <- function(plan, grid, response, h, B, alpha, band, gnn, empirical=TRUE, calibration="pairs-percentile") {
   n <- length(response); m <- nrow(grid)
+  sd.band <- calibration %in% c("symmetric-sd","asymmetric-sd")
+  asymmetric <- identical(calibration,"asymmetric-sd")
   radial <- !is.null(plan$response.bounds)
   faces <- if (radial && plan$cdf) grid$y %in% plan$response.bounds else rep(FALSE,m)
   structural <- faces & !empirical
@@ -9,6 +11,7 @@
   size <- nrow(unique(grid[active.rows,,drop=FALSE]))
   limit <- 256*1024^2
   base <- 8*(20*as.double(n)+32*as.double(m)+8*as.double(B))
+  if (sd.band) base <- base + 8*20*as.double(m)
   wave <- min(B,128L,floor((limit-base)/(8*8*as.double(n))))
   cost <- 8*(24*as.double(n)+8*as.double(B)+8*wave)
   tile <- floor(min(128L,(limit-base-8*4*as.double(n)*wave)/cost))
@@ -24,12 +27,12 @@
   ending <- NULL
   maximum <- numeric(B)
   original <- center <- delta <- se <- numeric(m)
-  cuts <- matrix(0,m,4L)
+  if (sd.band) scales <- cuts <- matrix(0,m,2L) else cuts <- matrix(0,m,4L)
   point <- panel <- matrix(0,m,2L)
   upper <- if(radial && plan$cdf) as.numeric(grid$y==plan$response.bounds[2L]) else numeric(m)
   original[structural] <- center[structural] <- upper[structural]
   if(any(structural)) {
-    cuts[structural,] <- upper[structural]
+    if (!sd.band) cuts[structural,] <- upper[structural]
     point[structural,] <- panel[structural,] <- upper[structural]
   }
   for (first in if(length(active.rows)) seq.int(1L,length(active.rows),by=tile) else integer()) {
@@ -54,27 +57,35 @@
       original[j] <- center[j] <- upper[j]
       delta[j] <- 0
     }
-    buf <- .np_bias_stream(initial,{
-      drawn <- matrix(0,length(at),B)
-      for(i in seq.int(1L,B,by=wave)){
-        cols <- seq.int(i,min(B,i+wave-1L))
-        block <- .np_conditional_pairs_wave(p,n,length(cols),owner,length(at)+as.integer(gnn))
-        drawn[,cols] <- block[seq_along(at),,drop=FALSE]
-      }
-      drawn
-    })
+    if (sd.band && cdf) {
+      buf <- .np_conditional_bounded_cdf_roots(p,n,B,wave,owner,gnn,initial,
+        original[at],center[at],upper[at],tile.faces,donor,layer)
+      roots <- buf$value
+    } else {
+      buf <- .np_conditional_range_sample(p,n,B,wave,owner,gnn,initial)
+      roots <- buf$value-center[at]
+    }
     if(!is.null(ending) && !identical(ending,buf$end))
       stop(if(radial) "bounded conditional nearest-pairs stream diverged across tiles" else "empirical-range beta pairs stream diverged across evaluation tiles",call.=FALSE)
     ending <- buf$end
-    roots <- buf$value-center[at]
-    scales <- apply(roots,1L,sd); active <- scales>0
-    if(any(!is.finite(roots)) || any(!is.finite(scales)) ||
-       (any(!active) && any(roots[!active,,drop=FALSE]!=0)))
-      stop(if(radial) "bounded conditional nearest-pairs has unresolved sampling variation" else "empirical-range beta pairs has unresolved sampling variation",call.=FALSE)
-    se[at] <- scales
-    if(any(active)) maximum <- pmax(maximum,apply(abs(roots[active,,drop=FALSE]/sqrt(scales[active])),2L,max))
-    cuts[at,] <- t(vapply(seq_along(at),function(j)
-      quantile(buf$value[j,],probs,type=1L,names=FALSE),numeric(4L)))
+    if (sd.band) {
+      fit <- .np_plot_ordered_pairs_sd(roots,alpha,size,asymmetric,TRUE,"bounded conditional pairs")
+      if (any(fit$se==0 & rowSums(roots!=0)>0))
+        stop("bounded conditional pairs has unresolved sampling variation",call.=FALSE)
+      se[at] <- fit$se
+      scales[at,] <- fit$scales
+      cuts[at,] <- fit$cuts
+      maximum <- pmax(maximum,fit$maximum)
+    } else {
+      scales <- apply(roots,1L,sd); active <- scales>0
+      if(any(!is.finite(roots)) || any(!is.finite(scales)) ||
+         (any(!active) && any(roots[!active,,drop=FALSE]!=0)))
+        stop(if(radial) "bounded conditional nearest-pairs has unresolved sampling variation" else "empirical-range beta pairs has unresolved sampling variation",call.=FALSE)
+      se[at] <- scales
+      if(any(active)) maximum <- pmax(maximum,apply(abs(roots[active,,drop=FALSE]/sqrt(scales[active])),2L,max))
+      cuts[at,] <- t(vapply(seq_along(at),function(j)
+        quantile(buf$value[j,],probs,type=1L,names=FALSE),numeric(4L)))
+    }
     gy <- unique(grid$y[at])
     ref <- if(cdf) .np_conditional_bounded_reference(plan$x,response,p$gx,gy,p$index[,1L],p$index[,2L],alpha,size,TRUE,include.ties=radial)
       else .np_conditional_density_spacing(plan$x,response,p$gx,gy,p$index[,1L],p$index[,2L],if(radial) plan$response.bounds else range(response),alpha,size,TRUE,estimated.hull=empirical,include.ties=radial)
@@ -90,25 +101,98 @@
   }
   if(!is.null(ending)) assign(".Random.seed",ending,.GlobalEnv)
   crit <- unname(quantile(maximum,1-alpha,type=1L))
-  distance <- crit*sqrt(se)
+  if (!sd.band) distance <- crit*sqrt(se)
   if(cdf) {
     panel[,1L] <- pmax(0,pmin(point[,1L],panel[,1L]))
     panel[,2L] <- pmin(1,pmax(point[,2L],panel[,2L]))
   }
-  pw <- cbind(pmin(center,cuts[,2L],point[,1L])-delta,pmax(center,cuts[,3L],point[,2L])+delta)
-  sim <- cbind(pmin(pw[,1L],center-distance-delta,panel[,1L]),pmax(pw[,2L],center+distance+delta,panel[,2L]))
-  bonf <- cbind(pmin(sim[,1L],cuts[,1L]-delta),pmax(sim[,2L],cuts[,4L]+delta))
-  bands <- lapply(list(pointwise=pw,simultaneous=sim,bonferroni=bonf),function(v) {
-    if(cdf){v[,1L] <- pmax(pmin(center,0),v[,1L]);v[,2L] <- pmin(pmax(center,1),v[,2L])}
-    colnames(v) <- c("lower","upper");v
-  })
+  if (sd.band) {
+    bands <- .np_conditional_bounded_sd_limits(center,delta,scales,cuts,crit,point,panel,asymmetric)
+  } else {
+    pw <- cbind(pmin(center,cuts[,2L],point[,1L])-delta,pmax(center,cuts[,3L],point[,2L])+delta)
+    sim <- cbind(pmin(pw[,1L],center-distance-delta,panel[,1L]),pmax(pw[,2L],center+distance+delta,panel[,2L]))
+    bonf <- cbind(pmin(sim[,1L],cuts[,1L]-delta),pmax(sim[,2L],cuts[,4L]+delta))
+    bands <- lapply(list(pointwise=pw,simultaneous=sim,bonferroni=bonf),function(v) {
+      if(cdf){v[,1L] <- pmax(pmin(center,0),v[,1L]);v[,2L] <- pmin(pmax(center,1),v[,2L])}
+      colnames(v) <- c("lower","upper");v
+    })
+  }
   list(center=center,original=original,se=se,bands=bands,critical=crit,
-       critical.units="paired deviation divided by square root of pointwise standard deviation",
+       critical.units=if (sd.band) "standardized paired deviations" else "paired deviation divided by square root of pointwise standard deviation",
        alpha=alpha,B=if(size) B else 0L,physical.bandwidth=h,grid=grid,law="inid",correction="nearest-pairs",
-       calibration="pairs-percentile",conditioning=if(radial) "fitted response support and ranks held fixed; response normalizers and radii recomputed in each paired sample" else "selected ranks and observed response support held fixed; paired radii recomputed",
-       endpoint.construction=if (radial) "signed paired percentiles, partially standardized maximum, local spacing or indicator reference, conditioning-tail extrapolation and pilot sensitivity" else "signed paired percentiles, partially standardized maximum, local response reference and pilot sensitivity",
+       calibration=calibration,conditioning=if(radial) "fitted response support and ranks held fixed; response normalizers and radii recomputed in each paired sample" else "selected ranks and observed response support held fixed; paired radii recomputed",
+       endpoint.construction=if (sd.band) "standardized paired roots, finite-grid maximum, local response and conditioning-tail references and pilot displacement" else if (radial) "signed paired percentiles, partially standardized maximum, local spacing or indicator reference, conditioning-tail extrapolation and pilot sensitivity" else "signed paired percentiles, partially standardized maximum, local response reference and pilot sensitivity",
        scope=if(radial) "experimental bounded radial conditional level and local tail extrapolation on the finite grid" else "experimental empirical-range beta conditional level on the finite grid",
-       structural.endpoints=which(structural),resolution.limited=size>0L && B*alpha/(2*max(1L,size))<1,
+       structural.endpoints=which(structural),resolution.limited=size>0L && B*alpha/((if (sd.band) 1 else 2)*max(1L,size))<1,
        estimated.numerical.bytes=base+8*4*as.double(n)*wave+min(m,tile)*cost)
 }
 
+.np_conditional_bounded_sd_limits <- function(center, gap, scales, cuts, critical, point, panel, asymmetric) {
+  interval <- function(lower, upper) {
+    if (!asymmetric) {
+      half <- pmax(center-lower,upper-center)
+      lower <- center-half
+      upper <- center+half
+    }
+    cbind(lower=lower,upper=upper)
+  }
+  pw <- interval(pmin(center-scales[,1L]*cuts[,1L],point[,1L])-gap,
+                 pmax(center+scales[,2L]*cuts[,1L],point[,2L])+gap)
+  joint <- interval(pmin(pw[,1L],center-scales[,1L]*critical-gap,panel[,1L]),
+                    pmax(pw[,2L],center+scales[,2L]*critical+gap,panel[,2L]))
+  bonf <- interval(pmin(joint[,1L],center-scales[,1L]*cuts[,2L]-gap),
+                   pmax(joint[,2L],center+scales[,2L]*cuts[,2L]+gap))
+  list(pointwise=pw,simultaneous=joint,bonferroni=bonf)
+}
+
+.np_conditional_range_sample <- function(p,n,B,wave,owner,gnn,initial) {
+  m <- nrow(p$index)
+  .np_bias_stream(initial,{
+    drawn <- matrix(0,m,B)
+    for(i in seq.int(1L,B,by=wave)){
+      cols <- seq.int(i,min(B,i+wave-1L))
+      block <- .np_conditional_pairs_wave(p,n,length(cols),owner,m+as.integer(gnn))
+      drawn[,cols] <- block[seq_len(m),,drop=FALSE]
+    }
+    drawn
+  })
+}
+
+# F*(t)-F(t) equals minus the corresponding survival difference. Computing
+# the latter directly avoids loss of scale at a nearly saturated CDF.
+.np_conditional_bounded_cdf_roots <- function(p,n,B,wave,owner,gnn,initial,
+                                               original,center,face.value,faces,donor,layer) {
+  reflected <- original > .5
+  tails <- unique(reflected)
+  .np_bias_replay_check("inid",1L,length(tails)>1L,seed=initial)
+  root <- matrix(0,length(center),B)
+  end <- NULL
+  for (flip in tails) {
+    i <- which(reflected == flip)
+    q <- p
+    q$index <- p$index[i,,drop=FALSE]
+    q$edge.index <- which(i %in% faces)
+    q$edge.value <- face.value[i[q$edge.index]]
+    origin <- center[i]
+    if (flip) {
+      q$y <- -p$y
+      q$oy <- rev(p$oy)
+      q$gy <- -p$gy
+      q$response.bounds <- -rev(p$response.bounds)
+      q$edge.value <- 1-q$edge.value
+      if (gnn) {
+        q$response$grid <- q$gy
+        q$response$bounds <- q$response.bounds
+      }
+      d <- donor(q,rep.int(1L,n))
+      origin <- 2*layer(q,d,1)-layer(q,d,sqrt(2))
+      origin[q$edge.index] <- q$edge.value
+    }
+    stream <- .np_conditional_range_sample(q,n,B,wave,owner,gnn,initial)
+    if (!is.null(end) && !identical(end,stream$end))
+      stop("bounded conditional CDF count streams diverged between tails",call.=FALSE)
+    end <- stream$end
+    root[i,] <- if (flip) origin-stream$value else stream$value-origin
+  }
+  list(value=root,end=end)
+}
