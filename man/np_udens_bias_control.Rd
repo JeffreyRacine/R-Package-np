@@ -61,6 +61,12 @@ The same explicit control supports second-order adaptive nearest-neighbour
 Gaussian, Epanechnikov, uniform and known finite-support beta densities,
 and generalized nearest-neighbour beta densities. These use twice the
 ordinary fit minus the fit at radii widened by the square root of two.
+With these signed two-scale centers, \code{interval="symmetric-sd"} and
+\code{interval="asymmetric-sd"} use paired bootstrap standard errors and
+common finite-grid maxima. For asymmetric bands the positive and negative
+root scales contribute to the lower and upper endpoints, respectively.
+Working references include pilot displacement and local probability per
+window length. These envelopes can be conservative.
 Each adaptive donor excludes one occurrence of itself when finding its
 neighbours in each resampled dataset. Endpoints include the finer-scale
 displacement and a local probability interval divided by window length.

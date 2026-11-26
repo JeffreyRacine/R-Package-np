@@ -2,14 +2,15 @@
 .np_udens_nn_pairs_prepare <- function(bws, x, method, law, center, calibration) {
   ann <- identical(bws[["type", exact=TRUE]], "adaptive_nn")
   beta <- identical(bws[["ckertype",exact=TRUE]], "beta")
+  paired.sd <- (ann || beta) && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
   if (!identical(center, "bias-corrected") || !identical(method, "bootstrap") ||
-      !identical(law, "inid") || !identical(calibration, "pairs-percentile") ||
+      !identical(law, "inid") || (!identical(calibration, "pairs-percentile") && !paired.sd) ||
       !inherits(bws, "bandwidth") || !bws$type %in% c("generalized_nn","adaptive_nn") ||
       !bws$ckertype %in% c("gaussian","uniform","beta","epanechnikov") || !isTRUE(bws$ckerorder == 2L) ||
       !identical(bws$ckerbound,if (beta) "fixed" else "none") || !is.data.frame(x) || ncol(x) != 1L ||
       !is.numeric(x[[1L]]) || nrow(x) < 4L || any(!is.finite(x[[1L]])) ||
       anyDuplicated(x[[1L]]))
-    stop("nearest-pairs density requires corrected iid percentiles and one untied continuous coordinate and a supported second-order nearest-neighbour kernel and support", call. = FALSE)
+    stop("nearest-pairs density requires corrected iid percentiles or a qualified paired SD envelope, one untied continuous coordinate and a supported second-order nearest-neighbour kernel and support", call. = FALSE)
   bounds <- if (beta) {
     v <- c(bws[["ckerlb",exact=TRUE]],bws[["ckerub",exact=TRUE]])
     if (length(v)!=2L || !is.finite(diff(v)) || diff(v)<=0 ||
@@ -24,7 +25,7 @@
     stop("nearest-pairs density requires an unscaled count above two for finite inverse-radius variance", call. = FALSE)
   list(x = x, order = order(x[[1L]]), rank = rank$lookup, n = nrow(x), kernel = bws$ckertype, nn.density = TRUE,
        ann=ann, bounds=bounds, two.scale=ann || beta,
-       plot.calibration = "pairs-percentile", plot.law = "inid")
+       plot.calibration = calibration, plot.law = "inid")
 }
 
 .np_udens_uniform_nn_value <- function(plan, counts, scale = 1, corrected = TRUE) {
@@ -92,27 +93,29 @@
     pilot <- .np_udens_uniform_nn_value(plan, ones, scale = 1/sqrt(2))
   }
   m <- length(mu)
-  sample <- .np_marginal_nn_pairs_sample(plan, B, alpha, mu, rep(FALSE, m), workspace,standardized=two.scale)
-  if (any(!is.finite(sample$se)) || any(sample$se <= 0))
-    stop("nearest-pairs density has unresolved bootstrap variation", call. = FALSE)
-  joint <- sample$raw
-  local.mass <- NULL
-  if (two.scale) {
-    # At fixed x and fixed count the enclosed probability has a beta order
-    # statistic law. Dividing by window length describes a local average.
-    g <- plan$grid
-    r <- .np_marginal_nn_radius(plan$sorted,g,plan$rank)
-    length.window <- if (is.null(plan$bounds)) 2*r else
-      pmin(plan$bounds[2L],g+r)-pmax(plan$bounds[1L],g-r)
-    if (any(!is.finite(length.window) | length.window<=0))
-      stop("local density reference window is undefined",call.=FALSE)
-    prob <- .np_orthant_count_limits(plan$rank,state$n,alpha/2)
-    gap <- abs(mu-pilot)
-    local.mass <- cbind(prob[1L]/length.window-gap,prob[2L]/length.window+gap)
-    joint <- pmax(joint,sample$standardized*sample$se)
+  paired.sd <- isTRUE(state$plot.calibration %in% c("symmetric-sd","asymmetric-sd"))
+  if (paired.sd) {
+    draws <- .np_marginal_nn_pairs_draws(plan,B,workspace)
+    sample <- .np_udens_nn_sd_limits(draws,mu,pilot,.np_udens_nn_spacing(plan,state$n,alpha),
+      alpha,bands,identical(state$plot.calibration,"asymmetric-sd"))
+    widths <- sample$widths
+  } else {
+    sample <- .np_marginal_nn_pairs_sample(plan, B, alpha, mu, rep(FALSE, m), workspace,standardized=two.scale)
+    if (any(!is.finite(sample$se)) || any(sample$se <= 0))
+      stop("nearest-pairs density has unresolved bootstrap variation", call. = FALSE)
+    joint <- sample$raw
+    local.mass <- NULL
+    if (two.scale) {
+      # At fixed x and fixed count the enclosed probability has a beta order
+      # statistic law. Dividing by window length describes a local average.
+      local.mass <- .np_udens_nn_spacing(plan,state$n,alpha)
+      gap <- abs(mu-pilot)
+      local.mass <- cbind(local.mass[,1L]-gap,local.mass[,2L]+gap)
+      joint <- pmax(joint,sample$standardized*sample$se)
+    }
+    widths <- .np_marginal_nn_pairs_limits(mu, pilot, sample$cuts, joint, bands, alpha, score=local.mass,
+                                          alternative = alternative)
   }
-  widths <- .np_marginal_nn_pairs_limits(mu, pilot, sample$cuts, joint, bands, alpha, score=local.mass,
-                                        alternative = alternative)
   if (compact) {
     p <- .np_udens_epa_reference(fit,smaller,state$n,plan$rank,alpha)
     for (scope in names(widths)) {
@@ -135,6 +138,12 @@
   if (two.scale) {
     inference$settings$standardized.critical <- sample$standardized
     inference$settings$endpoint.construction <- "paired signed percentiles, symmetric pilot displacement, local probability per window length, and joint raw and standardized maxima"
+  }
+  if (paired.sd) {
+    inference$settings$construction <- paste(state$kernel, if (state$ann) "adaptive-NN" else "generalized-NN",
+                                              "density paired bootstrap SD envelope")
+    inference$settings$calibration <- state$plot.calibration
+    inference$settings$endpoint.construction <- "inverted marginal bootstrap errors, raw and scaled finite-grid maxima, pilot and local spacing"
   }
   all <- lapply(widths, function(v) cbind(mu-v[, 1L, 1L], v[, 2L, 1L]-mu))
   list(boot.err = cbind(all[[if (band == "all") "pointwise" else band]], mu),
