@@ -59,7 +59,7 @@
 
 .np_udist_nn_kernel_rows <- function(plan, x, delta, radius, corrected) {
   g <- plan$grid
-  if (isTRUE(plan$bounded)) {
+  if (isTRUE(plan$bounded) && !identical(plan$kernel,"beta")) {
     values <- .np_udist_nn_bound_cdf(plan,x,delta,radius,corrected)
   } else if (!is.null(plan[["kernel.order",exact=TRUE]])) {
     u <- if (plan$ann) sweep(delta,2L,radius,"/") else delta/radius
@@ -77,14 +77,17 @@
     left <- (x-bounds[1L])/width
     right <- (bounds[2L]-x)/width
     values <- matrix(0, length(g), length(x))
+    signed <- !is.null(plan$tail.pivot)
     for (j in seq_along(g)) {
-      upper <- g[j] > bounds[1L] + .5*width
+      upper <- if (signed) g[j] > plan$tail.pivot else g[j] > bounds[1L] + .5*width
       target <- if (upper) (bounds[2L]-g[j])/width else (g[j]-bounds[1L])/width
       p <- if (plan$ann) precision else precision[j]
       a <- if (upper) right*p else left*p
       b <- if (upper) left*p else right*p
-      main <- pbeta(target, 1+a, 1+b, lower.tail = !upper)
-      values[j, ] <- if (corrected) 2*main-pbeta(target, 1+a/2, 1+b/2, lower.tail = !upper) else main
+      lower <- !upper || signed
+      main <- pbeta(target, 1+a, 1+b, lower.tail = lower)
+      value <- if (corrected) 2*main-pbeta(target, 1+a/2, 1+b/2, lower.tail = lower) else main
+      values[j, ] <- if (signed && upper) -value else value
     }
   } else {
     u <- if (plan$ann) sweep(delta, 2L, radius, "/") else delta/radius
