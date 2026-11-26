@@ -84,6 +84,7 @@
                                                 identical(bias, np_udens_bias_control("bounded-polynomial")))) ||
                       (family == "npudist" && (identical(bias, np_udist_bias_control("categorical-extrapolation")) ||
                                                 identical(bias, np_udist_bias_control("bounded-polynomial")) ||
+                                                identical(bias, np_udist_bias_control("block-reference")) ||
                                                 identical(bias, np_udist_bias_control("orthant-envelope"))))))
       marginal.pairs <- TRUE
     if (marginal.pairs) calibration <- "pairs-percentile"
