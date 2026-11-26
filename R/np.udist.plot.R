@@ -65,8 +65,10 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
   if (identical(calibration, "smoothed-percentile") &&
       (ncol(x) != 1L || !is.numeric(x[[1L]]) || !identical(bws$type, "fixed")))
     stop("CDF smoothed-percentile requires a fixed univariate numeric fit", call.=FALSE)
-  allow.compact <- identical(construction, "joint-process") && identical(method, "asymptotic") &&
-    identical(control.calibration, "default") && is.null(calibration)
+  fixed.pairs <- !nearest && identical(method, "bootstrap") && identical(bootstrap, "inid") &&
+    band != "pmzsd" && (is.null(calibration) || identical(calibration, "absolute"))
+  allow.compact <- identical(construction, "joint-process") && identical(control.calibration, "default") &&
+    ((identical(method, "asymptotic") && is.null(calibration)) || fixed.pairs)
   if (identical(bws[["ckertype", exact = TRUE]], "beta") && identical(band, "pmzsd"))
     stop("beta corrected CDF normal-SD intervals are unqualified; request a score-protected pointwise, simultaneous or Bonferroni band", call. = FALSE)
   halfline <- identical(control.calibration, "boundary-rank")
