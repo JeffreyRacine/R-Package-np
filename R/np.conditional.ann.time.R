@@ -68,6 +68,10 @@
 }
 
 .np_conditional_nn_time_reference <- function(plan, grid, selection, alpha, tail, joint, generalized) {
+  # Beta donors use the unit support. Compare the local and edge references
+  # with the same normalized targets while preserving the returned physical grid.
+  if (identical(plan$conditioning.kernel,"beta"))
+    grid$x <- plan$gx[plan$index[,1L]]
   n <- length(plan$x)
   m <- nrow(grid)
   local <- full <- matrix(0,m,2L)
