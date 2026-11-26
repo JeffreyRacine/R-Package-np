@@ -21,8 +21,11 @@ and whether the draw count can resolve their upper tail.
 
 On a scalar continuous series, \code{construction="pilot-range"} also
 accepts fixed-length or geometric block pairs with adaptive nearest-neighbour
-order-two Gaussian, Epanechnikov, uniform or known-support beta kernels, or
-generalized nearest-neighbour known-support beta. Both nearest-neighbour
+order-two Gaussian, Epanechnikov or uniform kernels. Both nearest-neighbour
+bandwidth types support beta kernels on declared or fitted sample-range
+support. The original beta support is held fixed throughout resampling.
+For a fitted range, local time-window counts account for uncertainty at
+the sample extremes. Both nearest-neighbour
 bandwidth types also support order-two radial kernels on a known one-sided
 or finite interval, or with fitted range bounds. Each block draw recomputes
 the truncated mass at the owner of its radius. A local time-window count
