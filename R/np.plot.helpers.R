@@ -753,10 +753,10 @@
       sprintf("%s %s beta-binomial; corrected center",level,band))
   }
 
-  if (isTRUE(construction %in% c("nearest-jackknife","nearest-sd")))
-    return(c(pointwise="Pointwise (symmetric local envelope)",
-      simultaneous="Simultaneous (raw and standardized maxima, finite grid)",
-      bonferroni="Bonferroni (adjusted marginal and joint envelope)"))
+  if (isTRUE(construction %in% c("nearest-jackknife","nearest-sd"))) {
+    label <- if (identical(construction,"nearest-jackknife")) "Gaussian delete-one" else "pairs SD"
+    candidates <- sprintf("%s %s %s band with a local envelope",level,band,label)
+  }
   if (identical(construction,"bounded-response"))
     candidates <- sprintf("%s %s bounded-response conditional CDF band; local probability envelope",level,band)
   if (identical(construction,"slope-score"))
@@ -782,7 +782,8 @@
       candidates <- sub(" simultaneous ", paste0(" ", display.scope, " "),
                         candidates, fixed = TRUE)
     } else if (isTRUE(construction %in% c("guide-region", "smoothed-beta-binomial",
-                                          "conditional-pilot", "pairs-score", "pairs-local-wilson", "slope-score", "bounded-response"))) {
+                                          "conditional-pilot", "pairs-score", "pairs-local-wilson", "slope-score", "bounded-response",
+                                          "nearest-jackknife", "nearest-sd"))) {
       candidates <- sub(paste0(" ", band, " "), paste0(" ", display.scope, " "),
                         candidates, fixed = TRUE)
     }
@@ -827,7 +828,10 @@
     if (!is.null(construction)) compact.method <- switch(construction,
       "guide-region" = "guide/residual", "smoothed-percentile" = "smoothed-percentile",
       "smoothed-q6" = "Q6 bootstrap", "smoothed-beta-binomial" = "beta-binomial bootstrap",
-      "conditional-pilot" = "conditional-pilot", compact.method)
+      "conditional-pilot" = "conditional-pilot",
+      "nearest-jackknife" = "Gaussian delete-one", "nearest-sd" = "pairs SD",
+      "bounded-response" = if (method == "bootstrap") "bounded pairs" else "bounded Gaussian",
+      "slope-score" = "Gaussian slope score", compact.method)
     family <- if (band %in% c("simultaneous", "bonferroni", "all") && isTRUE(per.quantile))
       "; within each quantile curve" else
       if (band %in% c("simultaneous", "all") && identical(construction, "guide-region"))
@@ -13118,6 +13122,10 @@ plotFactor <- function(f, y, ...){
     return(c(pointwise = "Pointwise (guide + residual envelope)",
       simultaneous = "Simultaneous (guide + residual envelope, finite family)",
       bonferroni = "Bonferroni (guide + residual envelope)"))
+  if (isTRUE(construction %in% c("nearest-jackknife","nearest-sd")))
+    return(c(pointwise="Pointwise (symmetric local envelope)",
+      simultaneous="Simultaneous (raw and standardized maxima, finite grid)",
+      bonferroni="Bonferroni (adjusted marginal and joint envelope)"))
   if (identical(construction,"bounded-response"))
     return(c(pointwise="Pointwise (bounded response and local probabilities)",
       simultaneous="Simultaneous (finite-panel maxima and local score)",
