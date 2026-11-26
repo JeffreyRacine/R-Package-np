@@ -2,15 +2,16 @@
 .np_udens_nn_gaussian_prepare <- function(bws,x) {
   bounds <- c(bws$ckerlb,bws$ckerub)
   if (!is.numeric(x[[1L]]) || nrow(x)<4L || any(!is.finite(x[[1L]])) ||
-      anyDuplicated(x[[1L]]) || length(bounds)!=2L || bounds[1L]>=bounds[2L] ||
+      anyDuplicated(x[[1L]]) || length(bounds)!=2L || anyNA(bounds) || bounds[1L]>=bounds[2L] ||
       any(x[[1L]]<bounds[1L] | x[[1L]]>bounds[2L]))
-    stop("bounded nearest-neighbour Gaussian density requires an untied continuous sample inside its finite support",call.=FALSE)
+    stop("bounded nearest-neighbour Gaussian density requires an untied continuous sample inside the fitted support",call.=FALSE)
   ann <- identical(bws$type,"adaptive_nn")
   geometry <- .np_udens_nn_density_geometry(bws,x,ann,FALSE)
   if (geometry$rank+as.integer(ann)>=nrow(x))
     stop("the selected density neighbour count cannot be retained after deleting one observation",call.=FALSE)
   list(x=x,order=geometry$order,rank=geometry$rank,n=nrow(x),kernel=bws$ckertype,
        nn.density=TRUE,ann=ann,bounds=bounds,two.scale=TRUE,
+       empirical.bounds=identical(bws$ckerbound,"range"),
        plot.calibration="symmetric-sd",plot.law="gaussian")
 }
 
@@ -20,7 +21,7 @@
   2*a-.np_udens_radial_nn_weights(plan,x,delta,sqrt(2)*radius)
 }
 
-.np_udens_nn_bounded_gaussian <- function(plan,alpha,B,bands) {
+.np_udens_nn_bounded_gaussian <- function(plan,alpha,B,bands,empirical) {
   n <- length(plan$sorted)
   g <- plan$grid
   size <- length(unique(g))
@@ -41,12 +42,17 @@
 
   k <- max(4L,ceiling(sqrt(n)))
   radius <- .np_marginal_nn_radius(plan$sorted,g,k)
-  volume <- pmin(plan$bounds[2L],g+radius)-pmax(plan$bounds[1L],g-radius)
+  hull <- range(plan$sorted)
+  domain <- if (empirical) hull else plan$bounds
+  volume <- pmin(domain[2L],g+radius)-pmax(domain[1L],g-radius)
+  hull.reference <- empirical || plan$kernel=="uniform" || any(!is.finite(plan$bounds))
   if (any(!is.finite(volume)) || any(volume<=0))
     stop("unresolved density reference window on the fitted support",call.=FALSE)
   width <- function(level) {
     prob <- qbeta(c(level/2,1-level/2),k,n-k+1L)
-    pmax(mu-prob[1L]/volume,prob[2L]/volume-mu)+gap
+    lower <- prob[1L]/(if (empirical) 2*radius else volume)
+    if (hull.reference) lower[g<=hull[1L] | g>=hull[2L]] <- 0
+    pmax(mu-lower,prob[2L]/volume-mu)+gap
   }
   point <- pmax(qnorm(1-alpha/2)*se+gap,width(alpha))
   limits <- list(pointwise=point)
@@ -62,6 +68,7 @@
          correction="two-scale support-normalized density",calibration="symmetric-sd",law="gaussian",
          alpha=alpha,B=if(joint) B else 0L,draws=if(joint) B else 0L,critical=critical,
          critical.units="standard deviations",support=plan$bounds,
+         support.source=if(empirical) "fitted sample range" else "declared support",
          family="requested finite univariate density grid",
          endpoint.construction="complete observation deletion, Gaussian process maximum, bounded mass spacing and pilot displacement"))
 }

@@ -12,8 +12,8 @@
   if (inherits(bws,"bandwidth") && bws$type %in% c("adaptive_nn","generalized_nn") &&
       is.data.frame(x) && ncol(x)==1L && identical(method,"asymptotic") &&
       identical(center,"bias-corrected") && is.null(calibration) && !identical(band,"pmzsd") &&
-      bws$ckertype %in% c("gaussian","epanechnikov") && isTRUE(bws$ckerorder==2L) &&
-      identical(bws$ckerbound,"fixed") && all(is.finite(c(bws$ckerlb,bws$ckerub))))
+      bws$ckertype %in% c("gaussian","epanechnikov","uniform") && isTRUE(bws$ckerorder==2L) &&
+      bws$ckerbound %in% c("fixed","range") && any(is.finite(c(bws$ckerlb,bws$ckerub))))
     return(.np_udens_nn_gaussian_prepare(bws,x))
   if (is.data.frame(x) && ncol(x)==2L)
     return(.np_udens_profile_prepare(bws,x,center,method,law,calibration,band))

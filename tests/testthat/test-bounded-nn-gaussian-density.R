@@ -21,3 +21,25 @@ test_that("bounded Gaussian NN density deletes each original observation at the 
     expect_error(.np_udens_range_prepare(b,d,"bias-corrected","asymptotic",NULL,NULL,"pmzsd"),"pilot-range")
   }
 })
+
+test_that("uniform and sample-selected support retain physical density uncertainty", {
+  x <- 3+6*((seq_len(70L)*29L)%%71L)/71
+  d <- data.frame(x)
+  for (type in c("generalized_nn","adaptive_nn")) for (mode in c("range","upper","lower")) {
+    args <- list(dat=d,bws=14L,bandwidth.compute=FALSE,bwtype=type,
+                 ckertype="uniform",ckerbound=if(mode=="range")"range" else "fixed")
+    if(mode!="range") {
+      args$ckerlb <- if (mode=="upper") -Inf else 3
+      args$ckerub <- if (mode=="lower") Inf else 9
+    }
+    b <- do.call(npudensbw,args)
+    g <- data.frame(x=sort(unique(c(range(x),median(x),b$ckerlb[is.finite(b$ckerlb)],
+                                    b$ckerub[is.finite(b$ckerub)]))))
+    state <- .np_udens_range_prepare(b,d,"bias-corrected","asymptotic",NULL,NULL,"pointwise")
+    z <- .np_udens_nn_pairs_public(state,g,.05,49L,"pointwise")$inference
+    expect_equal(z$original.center,as.numeric(fitted(npudens(bws=b,tdat=d,edat=g))),tolerance=2e-10)
+    expect_true(all(is.finite(z$se) & z$se>0))
+    expect_true(all(z$bands$pointwise[,2L,1L]>z$bands$pointwise[,1L,1L]))
+    expect_identical(z$settings$support.source,if(mode=="range")"fitted sample range"else"declared support")
+  }
+})

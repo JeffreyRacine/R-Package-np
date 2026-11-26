@@ -92,7 +92,7 @@
                rank = state$rank, kernel = state$kernel, density = TRUE,
                ann=state$ann, bounds=state$bounds, two.scale=state$two.scale)
   if (identical(state$plot.law,"gaussian"))
-    return(.np_udens_nn_plot_result(.np_udens_nn_bounded_gaussian(plan,alpha,B,bands),band))
+    return(.np_udens_nn_plot_result(.np_udens_nn_bounded_gaussian(plan,alpha,B,bands,state$empirical.bounds),band))
   if (isTRUE(state[["bounded.radial",exact=TRUE]]))
     return(.np_udens_nn_plot_result(.np_udens_bounded_nn_inference(
       plan,state$empirical.bounds,alpha,B,bands,workspace,state$plot.calibration),band))
