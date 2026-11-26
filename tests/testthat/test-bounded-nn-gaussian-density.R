@@ -43,3 +43,27 @@ test_that("uniform and sample-selected support retain physical density uncertain
     expect_identical(z$settings$support.source,if(mode=="range")"fitted sample range"else"declared support")
   }
 })
+
+test_that("beta density uses the fitted physical support for full observation deletion", {
+  d <- data.frame(x=3+5*plogis(sin(seq_len(57L)*.83)+seq_len(57L)/71))
+  for(type in c("adaptive_nn","generalized_nn")) for(mode in c("fixed","range")) {
+    args <- list(dat=d,bws=12L,bwtype=type,bandwidth.compute=FALSE,ckertype="beta",ckerbound=mode)
+    if(mode=="fixed")args <- c(args,list(ckerlb=3,ckerub=8))
+    b <- do.call(npudensbw,args)
+    g <- data.frame(x=sort(c(b$ckerlb,min(d$x),median(d$x),max(d$x),b$ckerub)))
+    state <- .np_udens_range_prepare(b,d,"bias-corrected","asymptotic",NULL,NULL,"pointwise")
+    z <- .np_udens_nn_pairs_public(state,g,.05,41L,"pointwise")$inference
+    plan <- list(sorted=sort(d$x),order=order(d$x),grid=g$x,rank=12L,kernel="beta",
+                 ann=type=="adaptive_nn",bounds=c(b$ckerlb,b$ckerub),two.scale=TRUE)
+    leave <- vapply(seq_len(nrow(d)),function(i) {
+      v <- rep.int(1L,nrow(d));v[i] <- 0L
+      .np_udens_nn_two_scale(plan,v)
+    },numeric(nrow(g)))
+    expect_equal(z$se,sqrt((nrow(d)-1)/nrow(d)*rowSums((leave-rowMeans(leave))^2)),tolerance=2e-10)
+    expect_equal(z$original.center,as.numeric(fitted(npudens(bws=b,tdat=d,edat=g))),tolerance=2e-10)
+    expect_true(all(z$bands$pointwise[,2L,1L]>z$bands$pointwise[,1L,1L]))
+    args$bws <- 5L
+    expect_error(.np_udens_range_prepare(do.call(npudensbw,args),d,"bias-corrected","asymptotic",
+                                         NULL,NULL,"pointwise"),"above five")
+  }
+})
