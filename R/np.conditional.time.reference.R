@@ -3,9 +3,7 @@
 # by every target, including when the full panel requires several tiles.
 .np_conditional_time_reference <- function(bws,x,y,grid,B,alpha,band,selection,cdf=TRUE,calibration="default") {
   n <- length(y)
-  m <- nrow(grid)
   if (n < 16L || B < 2L) stop("conditional block inference needs at least sixteen observations and two replicates",call.=FALSE)
-  size <- nrow(unique(grid))
   h <- c(.npcdhat_physical_bandwidth(bws,"x"),.npcdhat_physical_bandwidth(bws,"y"))
   xb <- c(bws$cxkerlb,bws$cxkerub)
   yb <- c(bws$cykerlb,bws$cykerub)
@@ -19,6 +17,21 @@
   empirical <- bounded.y && identical(bws$cykerbound,"range")
   guard.h <- if ((bounded.x || bounded.y) && bws$cykertype=="gaussian") sqrt(2)*h else h
   .np_conditional_pairs_kernel_guard(bws,data.frame(x),data.frame(y),data.frame(x=grid$x),data.frame(y=grid$y),guard.h[1L],guard.h[2L],"ordered pairs")
+  if (cdf && bounded.y) {
+    evaluate <- function(active,g,boundary.bytes)
+      .np_conditional_fixed_time_process(bws,x,y,g,B,alpha,band,selection,cdf,calibration,
+                                         h,bounds,empirical,boundary.bytes)
+    label <- if (calibration %in% c("asymmetric-sd","symmetric-sd")) calibration else "pairs-percentile"
+    return(.np_conditional_time_cdf_faces(grid,bounds,empirical,h,alpha,band,selection,label,evaluate))
+  }
+  .np_conditional_fixed_time_process(bws,x,y,grid,B,alpha,band,selection,cdf,calibration,h,bounds,empirical)
+}
+
+.np_conditional_fixed_time_process <- function(bws,x,y,grid,B,alpha,band,selection,cdf,calibration,
+                                               h,bounds,empirical,boundary.bytes=0) {
+  n <- length(y)
+  m <- nrow(grid)
+  size <- nrow(unique(grid))
   sd.band <- calibration %in% c("symmetric-sd", "asymmetric-sd")
   asymmetric <- identical(calibration, "asymmetric-sd")
   L <- selection$length
@@ -32,7 +45,7 @@
   probs <- c(tail,alpha/2,1-alpha/2,1-tail)
   joint <- band!="pointwise"
   max.draw <- numeric(B); max.window <- numeric(length(idx)); max.sign <- numeric(nrow(signs))
-  fixed <- 8*(as.double(n)*(24+6*min(B,128L))+20*m+5*as.double(B))
+  fixed <- boundary.bytes + 8*(as.double(n)*(24+6*min(B,128L))+20*m+5*as.double(B))
   if (sd.band) fixed <- fixed + 8*(4*as.double(m)+9*as.double(B))
   per <- 8*(36*as.double(n)+10*as.double(B)+1024)
   tile <- floor(min(128L,(256*1024^2-fixed)/per))
@@ -52,6 +65,7 @@
     if(any(ok))maxima <- pmax(maxima,apply(abs(roots[ok,,drop=FALSE]/sqrt(scale[ok])),2L,max))
     maxima
   }
+  cdf.bounds <- if (is.null(bounds)) c(-Inf,Inf) else bounds
   initial <- get(".Random.seed",.GlobalEnv,inherits=FALSE)
   .np_bias_replay_check(selection$law,L,m>tile,seed=initial)
   ending <- NULL
@@ -60,7 +74,7 @@
     gx <- unique(grid$x[at]); gy <- unique(grid$y[at])
     ix <- match(grid$x[at],gx); iy <- match(grid$y[at],gy)
     layer <- if (cdf)
-      function(sc) .np_conditional_bounded_layer(x,y,gx,gy,ix,iy,h*sc,c(-Inf,Inf),bws$cykertype)
+      function(sc) .np_conditional_bounded_layer(x,y,gx,gy,ix,iy,h*sc,cdf.bounds,bws$cykertype)
     else function(sc) .np_conditional_density_layer(x,y,gx,gy,ix,iy,h*sc,bws$cykertype,bounds)
     a <- layer(1); wide <- layer(sqrt(2)); fine <- layer(1/sqrt(2))
     original[at] <- a$mean; center[at] <- 2*a$mean-wide$mean

@@ -148,15 +148,15 @@ Only known CDF endpoints have zero-width intervals by construction.
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}
 \details{
 For time-ordered observations, \code{construction="block-reference"} offers
-fixed-block and geometric-block pairs percentile, symmetric-SD and asymmetric-SD intervals for scalar unbounded,
+fixed-block and geometric-block pairs percentile, symmetric-SD and asymmetric-SD intervals for scalar
 fixed-bandwidth local-constant conditional CDFs and densities with Gaussian2 X and Gaussian2,
 Epanechnikov2 or uniform Y. All three intervals also accept adaptive- and
 generalized-neighbour bandwidths with a Gaussian conditioning kernel on an
 unbounded, known two-sided, one-sided or fitted-range support. In adaptive
 fits, each donor uses its own support mass at each resampled radius. In
 generalized fits the query-specific mass cancels in the local-constant ratio.
-Nearest-neighbour densities and CDFs also accept known finite, one-sided and
-fitted-range response supports. Each resampled radius uses the fitted support.
+With fixed or nearest-neighbour bandwidths, both coordinates may have known finite,
+one-sided or fitted-range support. Each response kernel uses the fitted support.
 For a CDF, declared continuous response endpoints have exact probability zero or
 one and are excluded from the simultaneous family. Sample extrema retain their
 local probability reference. Upper tails are accumulated as survival
