@@ -117,7 +117,7 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
 .np_udens_plot_errors <- function(state, grid, alpha, B, band, design = NULL) {
   names(grid) <- names(state$x)
   if (isTRUE(state[["nn.density", exact = TRUE]]))
-    return(.np_plot_corrected_activity_run("Constructing nearest-neighbour density percentiles",
+    return(.np_plot_corrected_activity_run("Constructing nearest-neighbour density bands",
       .np_udens_nn_pairs_public(state, grid, alpha, B, band)))
   if (.np_udens_bb_active(state))
     return(.np_udens_bb_public(state,grid,alpha,B,band))
