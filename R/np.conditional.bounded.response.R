@@ -1,0 +1,130 @@
+# The conditioning kernel of an LC ratio may be normalized at the query.
+# The integral in its response instead normalizes each donor on the fitted
+# support. Keep the more accurate tail orientation throughout both processes.
+.np_conditional_bounded_layer <- function(x,y,gx,gy,ix,iy,h,bounds,kernel) {
+  logw <- -.5*(outer(x,gx,"-")/h[1L])^2
+  w <- exp(sweep(logw,2L,apply(logw,2L,max),"-"))
+  w <- sweep(w,2L,colSums(w),"/")
+  cdf <- switch(kernel,gaussian=pnorm,epanechnikov=.np_conditional_epan_cdf,
+    uniform=function(u){u[]<-pmax(0,pmin(1,.5+.5*u));u},
+    stop("unknown bounded conditional response kernel",call.=FALSE))
+  upper <- gy>=median(y)
+  lo <- (bounds[1L]-y)/h[2L]; hi <- (bounds[2L]-y)/h[2L]
+  mass <- cdf(hi)-cdf(lo)
+  if (any(!is.finite(mass)) || any(mass<=0)) stop("unresolved donor mass on the fitted response support",call.=FALSE)
+  v <- -outer(y,gy,"-")/h[2L]
+  Y <- (cdf(v)-cdf(lo))/mass
+  if(any(upper)) Y[,upper] <- -(cdf(-v[,upper,drop=FALSE])-cdf(-hi))/mass
+  W <- w[,ix,drop=FALSE]; R <- Y[,iy,drop=FALSE]; mu <- colSums(W*R)
+  list(mean=mu+upper[iy],weight=w,factor=W*sweep(R,2L,mu,"-"))
+}
+
+.np_conditional_bounded_reference <- function(x,y,gx,gy,ix,iy,alpha,size,joint) {
+  m <- length(ix); n <- length(x)
+  k <- min(n,max(8L,ceiling(n^(2/3))))
+  point <- panel <- matrix(0,m,2L)
+  for(j in seq_along(gx)){
+    ids <- order(abs(x-gx[j]))[seq_len(k)]
+    rows <- which(ix==j); cols <- iy[rows]
+    Y <- 1*outer(y[ids],gy[cols],"<=")
+    half <- seq_len(min(k,max(6L,floor(k/sqrt(2)))))
+    ref <- .np_orthant_count_limits(colSums(Y),k,alpha/2)
+    narrow <- .np_orthant_count_limits(colSums(Y[half,,drop=FALSE]),length(half),alpha/2)
+    dx <- x[ids]-gx[j]; scale <- max(abs(dx))
+    if(!is.finite(scale) || scale<=0)stop("bounded conditional CDF local reference has zero conditioning range",call.=FALSE)
+    design <- qr(cbind(1,dx/scale))
+    if(design$rank!=2L)stop("singular bounded conditional CDF local reference",call.=FALSE)
+    w <- drop(qr.Q(design)%*%forwardsolve(t(qr.R(design)),c(1,0)[design$pivot]))
+    shift <- drop(crossprod(w,Y))-colMeans(Y)
+    point[rows,] <- cbind(pmin(narrow[,1L],ref[,1L]+pmin(0,shift)),
+                          pmax(narrow[,2L],ref[,2L]+pmax(0,shift)))
+    if(joint){
+      limits <- .np_conditional_binary_design_limits(w,Y,alpha/max(1L,size))
+      panel[rows,] <- cbind(limits[,1L]+pmin(0,shift),limits[,2L]+pmax(0,shift))
+    }
+  }
+  list(point=point,joint=panel)
+}
+
+.np_conditional_bounded_response <- function(bws,x,y,grid,B,alpha,band,method) {
+  bd <- c(bws$cykerlb,bws$cykerub); m <- nrow(grid);n <- length(x)
+  if(any(grid$x<bws$cxkerlb | grid$x>bws$cxkerub | grid$y<bd[1L] | grid$y>bd[2L]))
+    stop("conditional targets must lie on the fitted predictor and response supports",call.=FALSE)
+  h <- c(.npcdhat_physical_bandwidth(bws,"x"),.npcdhat_physical_bandwidth(bws,"y"))
+  .np_conditional_pairs_kernel_guard(bws,data.frame(x),data.frame(y),data.frame(x=grid$x),data.frame(y=grid$y),h[1L],h[2L],"bounded response")
+  paired <- identical(method,"bootstrap"); joint <- band!="pointwise"; draw <- paired || joint
+  edge <- identical(bws$cykerbound,"fixed") & (grid$y==bd[1L] | grid$y==bd[2L])
+  active <- which(!edge); size <- nrow(unique(grid[active,,drop=FALSE]))
+  if (B<2L)stop("bounded conditional CDF requires at least two draws",call.=FALSE)
+  fixed <- 8*(as.double(n)*(14+4*min(128L,B))+12*m+3*as.double(B))
+  per <- 8*(24*as.double(n)+if(draw) 10*as.double(B) else 0)
+  tile <- floor(min(128L,(256*1024^2-fixed)/per))
+  if (!is.finite(tile) || tile<1L)stop("bounded conditional CDF exceeds the 256 MiB numerical workspace",call.=FALSE)
+  center <- original <- as.numeric(grid$y==bd[2L]);se <- delta <- numeric(m)
+  cuts <- matrix(0,m,4L);point <- local <- matrix(0,m,2L)
+  max.raw <- max.std <- numeric(if(draw)B else 1L)
+  if(draw && length(active)){
+    initial <- get(".Random.seed",.GlobalEnv,inherits=FALSE); ending <- NULL
+    .np_bias_replay_check(if(paired)"inid" else "gaussian",1L,length(active)>tile,seed=initial)
+  }
+  probs <- c(alpha/(2*max(1L,size)),alpha/2,1-alpha/2,1-alpha/(2*max(1L,size)))
+  if(length(active))for(first in seq.int(1L,length(active),by=tile)){
+    ids <- active[seq.int(first,min(length(active),first+tile-1L))]
+    gx <- unique(grid$x[ids]);gy <- unique(grid$y[ids])
+    ix <- match(grid$x[ids],gx);iy <- match(grid$y[ids],gy)
+    layer <- function(sc).np_conditional_bounded_layer(x,y,gx,gy,ix,iy,h*sc,bd,bws$cykertype)
+    a <- layer(1); b <- layer(sqrt(2)); narrow <- layer(1/sqrt(2))
+    original[ids] <- a$mean; center[ids] <- 2*a$mean-b$mean
+    delta[ids] <- abs(2*narrow$mean-a$mean-center[ids])
+    F <- 2*a$factor-b$factor
+    if (!paired)se[ids] <- sqrt(colSums(F^2))
+    if(draw){
+      plan <- list(ix=ix,w=a$weight,jw=b$weight,main=a$factor,wide=b$factor,center=numeric(length(ids)))
+      stream <- .np_bias_stream(initial,if(!paired) .np_bias_process_draws(t(F),B,"gaussian",1L) else {
+        roots <- matrix(0,length(ids),B)
+        for(i in seq.int(1L,B,by=128L)){
+          take <- seq.int(i,min(B,i+127L))
+          roots[,take] <- .np_conditional_pairs_wave(plan,n,length(take),"pairs-score",length(ids))
+        }
+        roots
+      })
+      if(!is.null(ending) && !identical(ending,stream$end))stop("bounded conditional CDF draw stream diverged across tiles",call.=FALSE)
+      ending <- stream$end; Z <- stream$value
+      if(paired){
+        se[ids] <- apply(Z,1L,sd)
+        cuts[ids,] <- t(vapply(seq_along(ids),function(j)quantile(Z[j,],probs,type=1L,names=FALSE),numeric(4L)))
+      }
+      if(joint){
+        max.raw <- pmax(max.raw,apply(abs(Z),2L,max))
+        ok <- se[ids]>0
+        if(any(!ok) && any(Z[!ok,,drop=FALSE]!=0))stop("nonzero bounded conditional CDF roots at zero variance",call.=FALSE)
+        if(any(ok))max.std <- pmax(max.std,apply(abs(Z[ok,,drop=FALSE]/se[ids][ok]),2L,max))
+      }
+    }
+    if(!paired)cuts[ids,] <- outer(se[ids],qnorm(probs))
+    ref <- .np_conditional_bounded_reference(x,y,gx,gy,ix,iy,alpha,size,joint)
+    point[ids,] <- ref$point;local[ids,] <- ref$joint
+  }
+  if(draw && length(active))assign(".Random.seed",ending,.GlobalEnv)
+  cut <- function(z)quantile(z,1-alpha,type=1L,names=FALSE)
+  raw <- cut(max.raw); standard <- cut(max.std); width <- pmax(raw,standard*se)
+  pp <- cbind(pmin(center+pmin(0,cuts[,2L])-delta,point[,1L]),pmax(center+pmax(0,cuts[,3L])+delta,point[,2L]))
+  jj <- cbind(pmin(pp[,1L],local[,1L],center-width-delta),pmax(pp[,2L],local[,2L],center+width+delta))
+  bf <- cbind(pmin(jj[,1L],center+cuts[,1L]),pmax(jj[,2L],center+cuts[,4L]))
+  bounds <- function(v){
+    out <- cbind(pmax(pmin(center,0),v[,1L]),pmin(pmax(center,1),v[,2L]))
+    if(any(edge))out[edge,] <- cbind(center[edge],center[edge])
+    out
+  }
+  bands <- list(pointwise=bounds(pp),simultaneous=bounds(jj),bonferroni=bounds(bf))
+  if(any(!is.finite(c(center,se,unlist(bands,use.names=FALSE)))))stop("nonfinite bounded conditional CDF inference",call.=FALSE)
+  list(center=center,original=original,se=se,bands=bands,critical=standard,critical.raw=raw,alpha=alpha,
+       B=if(draw && size)B else 0L,physical.bandwidth=h,grid=grid,law=if(paired)"inid" else "gaussian",
+       correction="bounded-response",calibration=if(paired)"pairs-percentile" else "symmetric-sd",
+       critical.units="standard deviations",structural.endpoints=which(edge),
+       endpoint.construction="signed two-scale CDF on fitted support with a local probability envelope",
+       conditioning="physical bandwidths and fitted support held fixed",
+       scope="experimental bounded conditional CDF on the returned finite panel",
+       estimated.numerical.bytes=fixed+tile*per,resolution.limited=paired && band %in% c("all","bonferroni") && size>0L && B*alpha/(2*size)<1)
+}
+

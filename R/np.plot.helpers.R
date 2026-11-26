@@ -746,6 +746,8 @@
     return(c(pointwise="Pointwise (symmetric local envelope)",
       simultaneous="Simultaneous (raw and standardized maxima, finite grid)",
       bonferroni="Bonferroni (adjusted marginal and joint envelope)"))
+  if (identical(construction,"bounded-response"))
+    candidates <- sprintf("%s %s bounded-response conditional CDF band; local probability envelope",level,band)
   if (identical(construction,"slope-score"))
     candidates <- sprintf("%s %s conditional CDF derivative band; Gaussian and local score%s",
       level,band,if(band %in% c("simultaneous","all")) "; finite panel" else "")
@@ -769,7 +771,7 @@
       candidates <- sub(" simultaneous ", paste0(" ", display.scope, " "),
                         candidates, fixed = TRUE)
     } else if (isTRUE(construction %in% c("guide-region", "smoothed-beta-binomial",
-                                          "conditional-pilot", "pairs-score", "pairs-local-wilson", "slope-score"))) {
+                                          "conditional-pilot", "pairs-score", "pairs-local-wilson", "slope-score", "bounded-response"))) {
       candidates <- sub(paste0(" ", band, " "), paste0(" ", display.scope, " "),
                         candidates, fixed = TRUE)
     }
@@ -8506,6 +8508,10 @@ plotFactor <- function(f, y, ...){
     return(c(pointwise = "Pointwise (guide + residual envelope)",
       simultaneous = "Simultaneous (guide + residual envelope, finite family)",
       bonferroni = "Bonferroni (guide + residual envelope)"))
+  if (identical(construction,"bounded-response"))
+    return(c(pointwise="Pointwise (bounded response and local probabilities)",
+      simultaneous="Simultaneous (finite-panel maxima and local score)",
+      bonferroni="Bonferroni (adjusted tails and joint envelope)"))
   if (identical(construction,"slope-score"))
     return(c(pointwise="Pointwise (signed derivative score envelope)",
       simultaneous="Simultaneous (partially studentized maximum, finite panel)",

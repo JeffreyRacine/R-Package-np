@@ -1,5 +1,5 @@
 # Explicit experimental conditional inference; incumbent NULL controls are unchanged.
-np_conditional_bias_control <- function(construction = c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score"),
+np_conditional_bias_control <- function(construction = c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response"),
                                         pointwise = NULL, simultaneous = NULL) {
   construction <- match.arg(construction)
   if (!is.null(pointwise) &&
@@ -45,7 +45,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   pointwise <- if (is.list(control)) control[["pointwise", exact = TRUE]]
   if (!inherits(control, "np_conditional_bias_control") ||
       !is.list(control) || !identical(control[["construction", exact = TRUE]] %in%
-        c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score"), TRUE) ||
+        c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response"), TRUE) ||
       (!is.null(pointwise) && !(identical(pointwise, "local-wilson") &&
         identical(control[["construction", exact = TRUE]], "pairs-score"))) ||
       (!is.null(simultaneous) && !((identical(simultaneous, "rms-envelope") || identical(simultaneous, "design-envelope") ||
@@ -56,6 +56,18 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (!identical(center, "bias-corrected") ||
       !method %in% c("bootstrap", "asymptotic"))
     stop('conditional bias.control requires center="bias-corrected" and errors="asymptotic" or "bootstrap"', call. = FALSE)
+  if (identical(control$construction,"bounded-response")) {
+    spec <- npConditionalRegEngineSpec(bws,where="bounded response CDF")
+    if (!isTRUE(cdf) || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
+        !identical(calibration,"default") || (method=="bootstrap" && !identical(law,"inid")) ||
+        !identical(bws$type,"fixed") || !identical(spec$reg.engine,"lc") ||
+        bws$xndim!=1L || bws$xncon!=1L || bws$yndim!=1L || bws$yncon!=1L ||
+        !identical(bws$cxkertype,"gaussian") || !bws$cykertype %in% c("gaussian","epanechnikov","uniform") ||
+        bws$cxkerorder!=2L || bws$cykerorder!=2L || !bws$cykerbound %in% c("fixed","range") ||
+        !any(is.finite(c(bws$cykerlb,bws$cykerub))))
+      stop("bounded-response requires a fixed local-constant conditional CDF with Gaussian2 X, a bounded Gaussian2, Epanechnikov2 or uniform response, and Gaussian SD or independent pairs percentile intervals",call.=FALSE)
+    return(TRUE)
+  }
   if (identical(control$construction,"slope-score")) {
     spec <- npConditionalRegEngineSpec(bws,where="conditional CDF derivative inference")
     if (!isTRUE(cdf) || !isTRUE(gradients) || length(gradient.order)!=1L || gradient.order!=1L ||
@@ -401,7 +413,9 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       any(ex[[1L]] < bws$cxkerlb[1L] | ex[[1L]] > bws$cxkerub[1L]))
     stop("conditional pairs-score targets must lie inside the fitted conditioning support", call.=FALSE)
   shape <- if (!is.null(proper.control)) .np_conditional_cdf_shape_plan(ex,ey,proper.control)
-  if (identical(construction,"slope-score")) {
+  if (identical(construction,"bounded-response")) {
+    a <- .np_conditional_bounded_response(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band,method)
+  } else if (identical(construction,"slope-score")) {
     a <- .np_cdf_slope_inference(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band)
   } else if (identical(construction, "stratified-pairs")) {
     a <- .np_conditional_strata_inference(bws,x,y,ex,ey,B,alpha,cdf)
