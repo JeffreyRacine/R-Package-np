@@ -14,6 +14,13 @@ test_that("joint density paired SD keeps local mass and profile uncertainty", {
     expect_true(all(a$bonferroni[,2,1]>=a$simultaneous[,2,1]))
     if (mode=="symmetric-sd") expect_equal(rowMeans(a$pointwise[,,1]),z$center)
   }
-  expect_error(.np_udens_profile_prepare(b,d,"bias-corrected","bootstrap","geom","symmetric-sd","all"),
-               "joint pilot-range")
+  for (law in c("fixed","geom")) {
+    ordered <- .np_udens_plot_prepare(np_udens_bias_control("pilot-range"),b,d,"bias-corrected",
+      "bootstrap",law,"all","symmetric-sd",blocklen=3L)
+    expect_true(ordered$time.joint.density)
+    expect_identical(ordered$plot.law,law)
+    expect_identical(ordered$plot.block.selection$length,3L)
+  }
+  expect_error(.np_udens_profile_prepare(b,d,"bias-corrected","bootstrap","wild","symmetric-sd","all"),
+               "pilot-range")
 })
