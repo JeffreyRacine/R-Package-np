@@ -21,12 +21,17 @@ uses the joint observation counts at all points and accounts for the change
 in the corrected center at a finer physical bandwidth. Sparse boundary
 regions can have wide density bands. The original estimate is retained.
 The experimental \code{construction="categorical-extrapolation"} admits one observed coordinate with an Aitchison--Aitken or Li--Racine unordered kernel, or a supported ordered mass kernel. Each declared category must be represented. At the fitted categorical bandwidth the corrected probability is twice the estimate at half that bandwidth minus the original estimate. The asymptotic construction uses its empirical contribution covariance; \code{interval="normal-sd"} is pointwise. With \code{bootstrap="inid"} and \code{interval="percentile"}, the forward percentiles include a marginal signed-donor score envelope. The simultaneous interval uses the maximum absolute draw departure over the requested levels. All inference holds the selected smoothing parameter fixed.\cr
-The experimental \code{construction="nearest-pairs"} selects an univariate
-uniform second-order generalized-nearest-neighbour density on the real line
+The experimental \code{construction="nearest-pairs"} selects a univariate
+Gaussian or uniform second-order generalized-nearest-neighbour density on the real line
 with \code{center="bias-corrected"}, \code{errors="bootstrap"},
 \code{bootstrap="inid"} and \code{interval="percentile"}. Observations must
 be untied. The original neighbour count is held fixed and each bootstrap draw
-recomputes its physical radius. The signed fourth-order equivalent kernel
+recomputes its physical radius. For Gaussian smoothing the corrected estimate
+is the local log-quadratic density obtained by matching the two tilted
+Gaussian moments. A local log-linear fit at the selected radius and the
+log-quadratic fit at that radius divided by the square root of two give
+directional sensitivity limits. These are exploratory point-density bands
+and can be wide in the tails. For uniform smoothing the signed fourth-order equivalent kernel
 uses the fitted uniform kernel's strict support boundary. Marginal limits
 enclose the signed percentiles and smoothing sensitivity at radii divided by
 the square root of two. Simultaneous limits use the maximum absolute

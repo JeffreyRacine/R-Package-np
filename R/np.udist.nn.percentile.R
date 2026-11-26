@@ -127,7 +127,9 @@
 
 .np_udist_nn_pairs_block <- function(task, plan) {
   # Columns of the count matrix are in original training order.
-  evaluate <- if (isTRUE(plan$density)) .np_udens_uniform_nn_value else .np_udist_nn_pairs_value
+  evaluate <- if (isTRUE(plan$density)) {
+    if (identical(plan$kernel, "gaussian")) .np_udens_gaussian_nn_value else .np_udens_uniform_nn_value
+  } else .np_udist_nn_pairs_value
   values <- vapply(seq_len(task$bsz), function(j)
     evaluate(plan, task$value[, j]), numeric(length(plan$grid)))
   t(matrix(values, length(plan$grid), task$bsz))
@@ -227,15 +229,22 @@
 }
 
 .np_marginal_nn_pairs_limits <- function(mu, pilot, cuts, raw, bands, alpha,
-                                         score = NULL, edges = rep(FALSE, length(mu))) {
-  point <- cbind(lower = pmin(mu, cuts[2L, ]) + pmin(0, pilot-mu),
-                 upper = pmax(mu, cuts[3L, ]) + pmax(0, pilot-mu))
+                                         score = NULL, edges = rep(FALSE, length(mu)), alternative = NULL) {
+  below <- above <- pilot
+  if (!is.null(alternative)) {
+    below <- pmin(pilot, alternative)
+    above <- pmax(pilot, alternative)
+    cuts[1L, ] <- cuts[1L, ] + pmin(0, below-mu)
+    cuts[4L, ] <- cuts[4L, ] + pmax(0, above-mu)
+  }
+  point <- cbind(lower = pmin(mu, cuts[2L, ]) + pmin(0, below-mu),
+                 upper = pmax(mu, cuts[3L, ]) + pmax(0, above-mu))
   if (!is.null(score)) {
     point[, 1L] <- pmin(point[, 1L], score[, 1L])
     point[, 2L] <- pmax(point[, 2L], score[, 2L])
   }
-  joint <- cbind(lower = pmin(mu-raw, pilot-raw, point[, 1L]),
-                 upper = pmax(mu+raw, pilot+raw, point[, 2L]))
+  joint <- cbind(lower = pmin(mu-raw, below-raw, point[, 1L]),
+                 upper = pmax(mu+raw, above+raw, point[, 2L]))
   bonf <- cbind(lower = pmin(cuts[1L, ], joint[, 1L]),
                 upper = pmax(cuts[4L, ], joint[, 2L]))
   if (any(edges)) {

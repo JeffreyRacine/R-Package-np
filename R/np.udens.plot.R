@@ -14,7 +14,7 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
   if (identical(control, np_udens_bias_control("categorical-extrapolation")))
     return(.np_categorical_plot_prepare(bws, x, FALSE, method, bootstrap, center, calibration))
   if (identical(control, np_udens_bias_control("nearest-pairs")))
-    return(.np_udens_uniform_nn_prepare(bws, x, method, bootstrap, center, calibration))
+    return(.np_udens_nn_pairs_prepare(bws, x, method, bootstrap, center, calibration))
   if (identical(bootstrap,"smoothed-beta-binomial")) {
     .np_udens_bb_options(list(bootstrap=bootstrap,errors=method,center=center,band=band,
       plot.errors.boot.calibration=calibration,bias.control=control,
@@ -116,7 +116,7 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
   names(grid) <- names(state$x)
   if (isTRUE(state[["nn.density", exact = TRUE]]))
     return(.np_plot_corrected_activity_run("Constructing nearest-neighbour density percentiles",
-      .np_udens_uniform_nn_public(state, grid, alpha, B, band)))
+      .np_udens_nn_pairs_public(state, grid, alpha, B, band)))
   if (.np_udens_bb_active(state))
     return(.np_udens_bb_public(state,grid,alpha,B,band))
   if (.np_udens_q6_q2_active(state))
