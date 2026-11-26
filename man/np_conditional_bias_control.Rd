@@ -176,6 +176,13 @@ continuous conditioning variable, \code{construction="slope-score"} uses
 \code{gradients=TRUE}, fixed unbounded Gaussian conditioning, second-order
 Gaussian, Epanechnikov or uniform response smoothing, and either asymptotic symmetric SD
 or independent pairs percentile inference.
+The same option accepts first conditioning derivatives of a local-constant
+conditional density with fixed, unbounded Gaussian order-two kernels on both
+variables. Its local derivative reference uses the signed density contributions
+at the two response bandwidths, with an algebraic bound on each contribution.
+These experimental bands can cover a wide range of slopes, particularly in
+sparse regions. The uncertainty concerns the fitted smoothing choices and each
+displayed panel.
 The conditional derivative at the fitted and widened bandwidths supplies the
 two-scale corrected center. A local quadratic derivative, its signed
 design-weight probability range and a bandwidth sensitivity comparison augment
