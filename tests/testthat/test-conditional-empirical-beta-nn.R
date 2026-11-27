@@ -99,3 +99,24 @@ test_that("adaptive fitted-support beta density keeps a raw paired maximum in ph
     expect_match(z$endpoint.construction,"response spacing")
   }
 })
+
+test_that("compact conditioning with fitted beta response limits admits only qualified pairs", {
+  d <- .np_with_seed(781L,{x <- runif(115L); data.frame(x=x,y=3+5*plogis(x+rnorm(115L)))})
+  for (cdf in c(FALSE,TRUE)) for (kernel in c("epanechnikov","uniform")) {
+    constructor <- if (cdf) npcdistbw else npcdensbw
+    b <- constructor(y~x,data=d,bws=c(25L,33L),bandwidth.compute=FALSE,
+      bwtype="generalized_nn",cxkertype=kernel,cykertype="beta",cykerbound="range")
+    admit <- function(cal,law="inid") .np_conditional_ann_admit(b,"bootstrap",law,cal,
+      FALSE,FALSE,FALSE,cdf=cdf)
+    expect_true(admit("symmetric-sd"))
+    expect_true(admit("asymmetric-sd"))
+    expect_error(admit("default"),"nearest-pairs")
+    expect_error(admit("asymmetric-sd","fixed"),"nearest-pairs")
+    g <- data.frame(x=c(.4,.4,.6),y=c(b$cykerlb,b$cykerub,median(d$y)))
+    z <- .np_with_seed(710L,.np_conditional_ann_inference(b,d$x,d$y,g,99L,.05,cdf,
+      paired.sd=TRUE,asymmetric=TRUE))
+    expect_length(z$structural.endpoints,0L)
+    expect_true(all(is.finite(z$bands$simultaneous)))
+    if (cdf) expect_true(z$bands$simultaneous[1L,2L]>0 && z$bands$simultaneous[2L,1L]<1)
+  }
+})

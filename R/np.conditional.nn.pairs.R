@@ -18,9 +18,10 @@
       all(is.finite(xb)) && is.finite(diff(xb)) && diff(xb)>0
   else bws$cxkertype %in% c("gaussian","epanechnikov","uniform") && (!any(is.finite(xb)) || bounded.radial)
   sample.range <- beta && identical(bws$cykerbound,"range") &&
-    identical(bws$cxkertype,"gaussian") &&
-    ((identical(calibration,"default") && (!gaussian || identical(bws$cxkerbound,"none"))) ||
-     (paired.sd && identical(bws$cxkerbound,"none")))
+    ((identical(bws$cxkertype,"gaussian") && identical(calibration,"default") &&
+      (!gaussian || identical(bws$cxkerbound,"none"))) ||
+     (paired.sd && bws$cxkertype %in% c("gaussian","epanechnikov","uniform") &&
+      identical(bws$cxkerbound,"none")))
   allowed.law <- if (gaussian) identical(method,"asymptotic") && identical(calibration,"default") else
     identical(method,"bootstrap") && identical(law,"inid")
   if (!allowed.law ||
@@ -437,7 +438,9 @@
                                             gnn,empirical=TRUE,beta.bounds=c(bws$cykerlb,bws$cykerub)))
   }
   if (sample.range) {
-    if (gaussian || !identical(plan$conditioning.kernel,"gaussian") ||
+    if (gaussian ||
+        (!identical(plan$conditioning.kernel,"gaussian") &&
+         !(paired.sd && plan$conditioning.kernel %in% c("epanechnikov","uniform"))) ||
         (paired.sd && !identical(bws$cxkerbound,"none")))
       stop("unqualified empirical-range beta conditional inference",call.=FALSE)
     if (paired.sd && !cdf && rank$lookup[2L]<=5L)
