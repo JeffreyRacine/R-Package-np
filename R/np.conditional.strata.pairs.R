@@ -13,8 +13,9 @@
   paired.profile <- !gaussian && bws$xndim == 2L && bws$xnord == 1L &&
     bws$xnuno == 1L && identical(bws$cykerbound, "none") &&
     bws$cykertype %in% c("gaussian", "epanechnikov")
-  if (gaussian && (!fitted.cdf || method != "asymptotic"))
-    stop("categorical CDF jackknife requires asymptotic inference on a fitted response range", call. = FALSE)
+  known.radial.cdf <- isTRUE(cdf) && fixed.bounds && bounded.response && !beta
+  if (gaussian && (!(fitted.cdf || known.radial.cdf) || method != "asymptotic"))
+    stop("categorical CDF jackknife requires asymptotic inference on a fitted response range or known radial support", call. = FALSE)
   if ((!gaussian && (method != "bootstrap" || !identical(law,"inid"))) || !identical(calibration,"default") ||
       isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
       !identical(spec$reg.engine,"lc") || (bws$xndim != 1L && !paired.profile) || bws$xncon != 0L ||
@@ -115,7 +116,25 @@
   mass <- rowSums(xweight)
   if (any(!is.finite(mass) | mass<=0)) stop("unresolved fitted categorical mass",call.=FALSE)
   main <- response(1)
-  if (bounded.density) {
+  known.gaussian <- gaussian && bounded.cdf
+  if (known.gaussian) {
+    # Center lower probabilities or negative survival within each group before
+    # adding the unit shift. At extreme thresholds the CDF can round to one.
+    signed <- fine <- matrix(0, nrow(gy), nrow(y))
+    shift <- numeric(length(ix))
+    for (j in seq_along(groups)) {
+      ids <- groups[[j]]
+      data <- y[[1L]][ids]
+      upper <- gy[[1L]] > median(data)
+      layer <- function(scale)
+        .np_udist_block_cdf_layer(data, gy[[1L]], h*scale, bws$cykertype, c(lo,hi), upper)
+      fit <- layer(1)
+      signed[,ids] <- 2*fit - layer(sqrt(2))
+      fine[,ids] <- 2*layer(1/sqrt(2)) - fit
+      at.group <- ix == j
+      shift[at.group] <- upper[iy[at.group]]
+    }
+  } else if (bounded.density) {
     target <- gy[[1L]]
     moments <- function(scale) .np_conditional_strata_boundary_moments(bws$cykertype,target,c(lo,hi),h*scale)
     delta <- function(weights,scale,mom) .np_conditional_strata_boundary_delta(
@@ -141,19 +160,34 @@
   mu <- matrix(mean.group(signed),nrow(gy))[cbind(iy,ix)]
   pilot <- matrix(mean.group(fine),nrow(gy))[cbind(iy,ix)]
   if (any(!is.finite(c(original,mu,pilot)))) stop("nonfinite stratified-pairs kernel contribution",call.=FALSE)
+  factor.center <- mu
+  if (known.gaussian) {
+    mu <- mu + shift
+    pilot <- pilot + shift
+  }
   if (any(edges)) {
     # All bootstrap draws equal the known endpoint. Exclude their numerical
     # evaluations from the raw maximum and skip resampling an all-edge family.
     mu[edges] <- pilot[edges] <- as.double(grid$y[edges]==hi)
     signed[gy[[1L]]==lo,] <- 0
-    signed[gy[[1L]]==hi,] <- 1
+    signed[gy[[1L]]==hi,] <- if (known.gaussian) 0 else 1
+    if (known.gaussian) factor.center[edges] <- 0
   }
   plan <- list(x=group, ix=ix, iy=iy, groups=groups, signed=signed, tile.label="Stratified conditional pairs")
   sample <- if (gaussian)
-    .np_conditional_strata_gaussian(signed,mu,groups,ix,iy,B,joint,space$tile)
+    .np_conditional_strata_gaussian(signed,factor.center,groups,ix,iy,B,joint,space$tile)
   else if (family.size) .np_conditional_ann_sample(plan,mu,B,space,family="stratified-pairs") else
     list(se=numeric(length(mu)),cuts=matrix(rep(mu,each=4L),4L,length(mu)),maxima=0)
 
+  if (known.gaussian && identical(bws$cykertype,"gaussian")) {
+    unresolved <- !edges & sample$se == 0
+    if (any(unresolved)) {
+      varied <- vapply(groups[unique(ix[unresolved])], function(ids)
+        any(y[[1L]][ids] != y[[1L]][ids[1L]]), logical(1))
+      if (any(varied))
+        stop("Gaussian CDF variation is numerically unresolved at an interior threshold", call. = FALSE)
+    }
+  }
   level.n <- totals[ix]
   cp <- bf <- NULL
   if (cdf) {
@@ -231,6 +265,7 @@
   if (gaussian) {
     ends <- lapply(ends,function(v) {
       width <- pmax(mu-v[,1L,1L],v[,2L,1L]-mu)
+      if (known.gaussian) width[edges] <- 0
       array(c(mu-width,mu+width),c(length(mu),2L,1L))
     })
     if (!joint) ends <- ends["pointwise"]
