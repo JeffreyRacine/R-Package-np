@@ -42,3 +42,26 @@ test_that("the density plot accepts its explicit pointwise construction", {
   expect_equal(f$lower,f$bias_corrected-qnorm(.975)*f$std_error,tolerance=1e-12)
   expect_identical(p$inference[[1L]]$draws,0L)
 })
+
+
+test_that("joint density bands share the pointwise scale and the requested coordinates", {
+  j <- seq_len(88L)
+  d <- data.frame(x=sin(j*.47),y=cos(j*.37)+.25*sin(j*.47))
+  bw <- npcdensbw(y~x,data=d,bws=c(.36,.31),bandwidth.compute=FALSE)
+  call <- function(band,interval,...) plot(bw,center="bias-corrected",errors="asymptotic",
+    band=band,interval=interval,bias.control=np_conditional_bias_control("smoothed-density"),
+    neval=3L,xtrim=.1,ytrim=.1,random.seed=142L,output="data",...)
+  literal <- as.data.frame(call("pointwise","normal-sd"))
+  point <- as.data.frame(call("pointwise","symmetric-sd"))
+  expect_identical(point$lower,literal$lower)
+  bon <- as.data.frame(call("bonferroni","symmetric-sd"))
+  expect_equal(bon$upper,literal$bias_corrected+qnorm(1-.025/9)*literal$std_error,tolerance=1e-12)
+  together <- suppressWarnings(call("all","symmetric-sd",gaussian.draws=95L))
+  sim <- as.data.frame(together,band="simultaneous")
+  expect_identical(as.data.frame(together,band="pointwise")$lower,literal$lower)
+  expect_identical(as.data.frame(together,band="bonferroni")$upper,bon$upper)
+  expect_true(all(sim$upper>=point$upper & sim$upper<=bon$upper))
+  expect_identical(together$inference[[1L]]$draws,95L)
+  expect_equal(together$inference[[1L]]$grid_size,9)
+  expect_error(call("bonferroni","symmetric-sd",gaussian.draws=99L),"Gaussian draws")
+})
