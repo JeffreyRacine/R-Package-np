@@ -67,7 +67,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     spec <- npConditionalRegEngineSpec(bws, where="conditional CDF jackknife")
     compact.y <- bws$cykertype %in% c("epanechnikov", "uniform")
     radial.x <- bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") &&
-      identical(bws$cxkerbound, "none")
+      bws$cxkerbound %in% c("none", "fixed", "range")
     beta.x <- .np_conditional_finite_beta_x(bws) && identical(bws$cxkerbound, "fixed")
     if (!identical(method, "asymptotic") || !identical(calibration, "default") ||
         isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
@@ -75,7 +75,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         bws$xndim != 1L || bws$xncon != 1L || bws$yndim != 1L || bws$yncon != 1L ||
         bws$cxkerorder != 2L || bws$cykerorder != 2L || !identical(bws$cykerbound, "none") ||
         !((radial.x && compact.y) || (beta.x && (compact.y || identical(bws$cykertype, "gaussian")))))
-      stop("CDF jackknife requires fixed local-constant levels, Gaussian SD intervals, and an unbounded second-order response: use a compact radial response with unbounded radial X, or a radial response with beta X on declared finite support", call.=FALSE)
+      stop("CDF jackknife requires fixed local-constant levels, Gaussian SD intervals, and an unbounded second-order response: use a compact radial response with a radial X, or a radial response with beta X on declared finite support", call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction,"block-reference")) {
