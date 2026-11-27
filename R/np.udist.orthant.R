@@ -58,7 +58,9 @@
   }
   if (identical(band, "pmzsd") && identical(center, "bias-corrected") &&
       (gaussian || (identical(method, "bootstrap") && identical(law, "inid") && is.null(calibration))) &&
-      inherits(bws, "dbandwidth") && identical(bws$type, "fixed") && identical(bws$ckerbound, "none") &&
+      inherits(bws, "dbandwidth") && identical(bws$type, "fixed") &&
+      (identical(bws$ckerbound, "none") ||
+       (identical(bws$ckerbound, "fixed") && isTRUE(bws$ckerorder == 2L))) &&
       ((bws$ckertype %in% c("gaussian", "epanechnikov") && bws$ckerorder %in% c(2L,4L,6L,8L)) ||
        (identical(bws$ckertype, "uniform") && isTRUE(bws$ckerorder == 2L))) &&
       is.data.frame(x) && ncol(x) == 1L && is.numeric(x[[1L]])) {
