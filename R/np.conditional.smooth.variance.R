@@ -384,6 +384,10 @@
     stop("smoothed-density requires positive finite physical bandwidths", call.=FALSE)
   bounded <- identical(bws$cykerbound,"fixed")
   beta <- identical(bws$cykertype,"beta")
+  if (beta && identical(bws$cxkerbound,"fixed") &&
+      sum(is.finite(c(bws$cxkerlb,bws$cxkerub)))==1L &&
+      (paired || !band %in% c("pmzsd","pointwise")))
+    stop("smoothed-density beta responses with a half-line predictor require pointwise asymptotic intervals",call.=FALSE)
   if (beta && ((!paired && !band %in% c("pmzsd","pointwise","bonferroni")) ||
                (paired && (!is.null(block.selection) || !identical(band,"simultaneous")))))
     stop("smoothed-density beta responses require asymptotic pointwise or Bonferroni intervals or an iid-pairs simultaneous interval",call.=FALSE)
