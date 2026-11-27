@@ -146,8 +146,10 @@
   compact.x <- bws$cxkertype %in% c("epanechnikov","uniform")
   beta.y <- identical(bws$cykertype,"beta")
   beta.x <- identical(bws$cxkertype,"beta")
-  native.gaussian <- (cdf.jackknife || (score.cdf && pairs.sd && compact.x)) && !beta.x && identical(bws$cykertype, "gaussian") &&
-    identical(bws$cykerbound, "none")
+  gaussian.response <- identical(bws$cykertype, "gaussian") && identical(bws$cykerbound, "none")
+  fitted.beta.score <- beta.x && identical(bws$cxkerbound, "range") && gaussian.response && score.cdf && !pairs.sd
+  native.gaussian <- gaussian.response && ((cdf.jackknife && (!beta.x || identical(bws$cxkerbound, "range"))) ||
+    (score.cdf && pairs.sd && compact.x) || fitted.beta.score)
   extended <- compact.x || beta.x || beta.y || native.gaussian
   guard.h <- h
   if (!compact.x && !beta.x && (density.spacing || pairs.sd) && bws$cykerorder==2L && bws$cykertype=="gaussian")
@@ -288,6 +290,10 @@
     } else if (cdf) .np_conditional_bounded_reference(x,y,gx,gy,ix,iy,alpha,size,joint,include.ties=extended)
       else .np_conditional_density_spacing(x,y,gx,gy,ix,iy,
         if (identical(bws$cykerbound,"fixed")) bd else c(-Inf,Inf),alpha,size,joint,include.ties=extended)
+    if (fitted.beta.score) {
+      local.point <- .np_conditional_bounded_reference(x,y,gx,gy,ix,iy,alpha,size,FALSE,include.ties=TRUE)$point
+      ref$point <- cbind(pmin(ref$point[,1L],local.point[,1L]),pmax(ref$point[,2L],local.point[,2L]))
+    }
     point[ids,] <- ref$point;local[ids,] <- ref$joint
   }
   if(draw && length(active))assign(".Random.seed",ending,.GlobalEnv)
@@ -355,6 +361,8 @@
     ans$scope <- "experimental conditional CDF on the returned finite panel"
     ans$conditioning <- "fitted fixed bandwidths and kernel orders"
     ans$endpoint.construction <- paste(ans$calibration,"iid pairs, signed donor score, pilot displacement and finite-grid maxima")
+    if (fitted.beta.score)
+      ans$endpoint.construction <- paste(ans$endpoint.construction,"with local pointwise probability limits")
   }
   if (density.spacing) {
     ans$scope <- "experimental conditional density on the returned finite panel"
@@ -387,7 +395,15 @@
   w <- t(K/mass)
   response <- function(data,targets) {
     Y <- data.frame(y=data)
-    .np_conditional_literal_density_matrix(.npcdhat_make_ybw(model,Y),Y,data.frame(y=targets),"integral")
+    kb <- .npcdhat_make_ybw(model,Y)
+    if (identical(bws$cxkertype,"beta")) {
+      # The fitted conditional calculation uses dense sums when either kernel is beta.
+      op <- .np_operator_kernel_weight_scale(kb,"integral",1L,"beta conditional Gaussian response")
+      weights <- .np_conditional_literal_kernel_weights(op$bws,Y,data.frame(y=targets),
+        operator=op$operator,bandwidth.divide=op$bandwidth.divide,int.do.tree=DO_TREE_NO)
+      return(t(weights)/op$scale)
+    }
+    .np_conditional_literal_density_matrix(kb,Y,data.frame(y=targets),"integral")
   }
   z <- outer(gy,y,"-")/h[2L]
   left <- z<0

@@ -36,14 +36,7 @@ test_that("fixed CDF jackknife respects fitted radial predictor bounds", {
   g <- data.frame(x=c(-0.7,0.2,0.6),y=c(0.14,-0.08,0.27))
   control <- np_conditional_bias_control("jackknife")
   for (kernel in c("gaussian","epanechnikov","uniform")) {
-    gauss <- npcdistbw(y~x,data=d,cxkertype="beta",cxkerbound="range",
-                     cykertype="gaussian",bws=c(.31,.22),bandwidth.compute=FALSE)
-  for (ac in c("jackknife","pairs-score")) {
-    expect_error(.np_conditional_control(np_conditional_bias_control(ac),gauss,TRUE,
-                 if(ac=="jackknife")"asymptotic"else"bootstrap","bias-corrected",
-                 "default","inid",FALSE,FALSE,FALSE),"requires")
-  }
-  for (response in c("epanechnikov","uniform")) {
+    for (response in c("epanechnikov","uniform")) {
       for (bound in list(c(-1,Inf),c(-Inf,1),c(-1,1),NULL)) {
         args <- list(formula=y~x,data=d,cxkertype=kernel,cykertype=response,
                      bws=c(.33,.43),bandwidth.compute=FALSE)
@@ -69,14 +62,7 @@ test_that("fixed CDF jackknife respects fitted radial predictor bounds", {
 test_that("fixed beta predictor inference accepts fitted bounds for the qualified response laws", {
   x <- seq(-.8,.95,length.out=75)
   d <- data.frame(x=x,y=sin(x)+cos(8*x))
-  gauss <- npcdistbw(y~x,data=d,cxkertype="beta",cxkerbound="range",
-                     cykertype="gaussian",bws=c(.31,.22),bandwidth.compute=FALSE)
-  for (ac in c("jackknife","pairs-score")) {
-    expect_error(.np_conditional_control(np_conditional_bias_control(ac),gauss,TRUE,
-                 if(ac=="jackknife")"asymptotic"else"bootstrap","bias-corrected",
-                 "default","inid",FALSE,FALSE,FALSE),"requires")
-  }
-  for (response in c("epanechnikov","uniform")) {
+  for (response in c("gaussian","epanechnikov","uniform")) {
     b <- npcdistbw(y~x,data=d,cxkertype="beta",cxkerbound="range",
                    cykertype=response,bws=c(.31,.22),bandwidth.compute=FALSE)
     for (method in c("asymptotic","bootstrap")) {
@@ -114,4 +100,34 @@ test_that("whole-line Gaussian response retains upper and lower tail influences"
   b$cykerbound <- "range"
   expect_error(.np_conditional_control(np_conditional_bias_control("jackknife"),b,TRUE,
       "asymptotic","bias-corrected","default","inid",FALSE,FALSE,FALSE),"CDF jackknife")
+})
+
+test_that("fitted beta conditioning retains Gaussian tail uncertainty under every tree setting",{
+  x <- seq(-1,1,length.out=137L)
+  y <- sin(4*x)+cos(9*x)
+  d <- data.frame(x,y)
+  h <- c(.45,.25)
+  b <- npcdistbw(y~x,data=d,bws=rev(h),bandwidth.compute=FALSE,
+                 cxkertype="beta",cxkerbound="range",cykertype="gaussian")
+  gx <- c(-.15,.18)
+  gy <- c(min(y)-10*h[2],max(y)+10*h[2])
+  grid <- expand.grid(x=gx,y=gy)
+  lb <- b$cxkerlb
+  span <- b$cxkerub-lb
+  expected <- vapply(seq_len(nrow(grid)),function(i){
+    u <- (grid$x[i]-lb)/span
+    p <- (span/h[1])^2
+    w <- dbeta((x-lb)/span,1+u*p,1+(1-u)*p)
+    w <- w/sum(w)
+    t <- if (grid$y[i]<min(y)) pnorm((grid$y[i]-y)/h[2]) else -pnorm((y-grid$y[i])/h[2])
+    sum((w*(t-sum(w*t)))^2)
+  },0)
+  old <- options("np.tree")
+  on.exit(options(old))
+  for (tree in list(FALSE,TRUE,"auto")) {
+    options(np.tree=tree)
+    a <- .np_conditional_radial_gaussian_layer(b,x,y,gx,gy,match(grid$x,gx),match(grid$y,gy),h)
+    expect_equal(colSums(a$factor^2)/expected,rep(1,nrow(grid)),tolerance=1e-10)
+    expect_identical(getOption("np.tree"),tree)
+  }
 })

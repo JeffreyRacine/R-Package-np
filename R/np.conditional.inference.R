@@ -67,17 +67,16 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     if (bws$xndim == 1L && bws$xncon == 0L)
       return(.np_conditional_strata_admit(bws,method,law,calibration,gradients,quantreg,proper,cdf,gaussian=TRUE))
     spec <- npConditionalRegEngineSpec(bws, where="conditional CDF jackknife")
-    compact.y <- bws$cykertype %in% c("epanechnikov", "uniform")
+    radial.y <- bws$cykertype %in% c("gaussian", "epanechnikov", "uniform")
     radial.x <- bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") &&
       bws$cxkerbound %in% c("none", "fixed", "range")
-    beta.x <- .np_conditional_finite_beta_x(bws) && (identical(bws$cxkerbound, "fixed") || compact.y)
     if (!identical(method, "asymptotic") || !identical(calibration, "default") ||
         isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
         !identical(bws$type, "fixed") || !identical(spec$reg.engine, "lc") ||
         bws$xndim != 1L || bws$xncon != 1L || bws$yndim != 1L || bws$yncon != 1L ||
         bws$cxkerorder != 2L || bws$cykerorder != 2L || !identical(bws$cykerbound, "none") ||
-        !((radial.x && (compact.y || identical(bws$cykertype, "gaussian"))) || (beta.x && (compact.y || identical(bws$cykertype, "gaussian")))))
-      stop("CDF jackknife requires fixed local-constant levels, Gaussian SD intervals, and an unbounded second-order response: use a radial response with a radial X, or a radial response with beta X on declared finite support (fitted beta support also admits compact responses)", call.=FALSE)
+        (!radial.y || !(radial.x || .np_conditional_finite_beta_x(bws))))
+      stop("CDF jackknife requires fixed local-constant levels, Gaussian SD intervals, and an unbounded second-order response: use a radial response with a radial X, or a radial response with beta X on a declared or fitted finite interval", call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction,"block-reference")) {
@@ -183,13 +182,13 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   beta.response <- identical(control$construction, "pairs-score") && identical(bws$cykertype, "beta") &&
     identical(bws$cykerbound, "fixed") && length(bws$cykerlb) == 1L && length(bws$cykerub) == 1L &&
     is.finite(bws$cykerlb) && is.finite(bws$cykerub) && bws$cykerlb < bws$cykerub
-  beta.compact.percentile <- compact.response && identical(calibration, "default") &&
+  beta.radial.percentile <- (compact.response || identical(bws$cykertype, "gaussian")) && identical(calibration, "default") &&
     is.null(pointwise) && is.null(simultaneous) && identical(bws$cykerbound, "none")
   beta.conditioning <- identical(control$construction, "pairs-score") &&
     .np_conditional_finite_beta_x(bws) &&
     (identical(bws$cxkerbound, "fixed") ||
-     (beta.compact.percentile && !isTRUE(proper))) &&
-    bws$cykerorder == 2L && (identical(bws$cykertype, "gaussian") || beta.response || beta.compact.percentile)
+     (beta.radial.percentile && !isTRUE(proper))) &&
+    bws$cykerorder == 2L && (identical(bws$cykertype, "gaussian") || beta.response || beta.radial.percentile)
   # Each target's Gaussian X normalization cancels in its local-constant
   # ratio at every physical bandwidth and for each set of pairs counts.
   bounded.x <- identical(control$construction, "pairs-score") &&
@@ -542,8 +541,9 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     else .np_conditional_time_reference(bws,x[[1L]],y[[1L]],grid,B,alpha,band,selection,cdf,calibration)
   } else if (isTRUE(cdf) && identical(construction,"pairs-score") &&
              (isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd")) ||
-              (identical(bws$cxkertype, "beta") && bws$cykertype %in% c("epanechnikov", "uniform") &&
-               identical(calibration, "default")))) {
+              (identical(bws$cxkertype, "beta") && identical(calibration, "default") &&
+               (bws$cykertype %in% c("epanechnikov", "uniform") ||
+                (identical(bws$cxkerbound, "range") && identical(bws$cykertype, "gaussian")))))) {
     a <- .np_conditional_bounded_response(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),
       B,alpha,band,method,cdf,calibration=calibration,score.cdf=TRUE)
   } else if (isTRUE(cdf) && identical(construction, "jackknife") && bws$xndim == 1L && bws$xncon == 0L) {
