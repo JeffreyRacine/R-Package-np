@@ -154,7 +154,12 @@
   guard.h <- h
   if (!compact.x && !beta.x && (density.spacing || pairs.sd) && bws$cykerorder==2L && bws$cykertype=="gaussian")
     guard.h <- sqrt(2)*h
-  .np_conditional_pairs_kernel_guard(bws,data.frame(x),data.frame(y),data.frame(x=grid$x),data.frame(y=grid$y),guard.h[1L],guard.h[2L],if (density.spacing) "density spacing" else "bounded response",wide.compact.x=compact.x)
+  flat.predictor <- isTRUE(.np_conditional_pairs_kernel_guard(
+    bws, data.frame(x), data.frame(y), data.frame(x=grid$x), data.frame(y=grid$y),
+    guard.h[1L], guard.h[2L], if (density.spacing) "density spacing" else "bounded response",
+    wide.compact.x=compact.x,
+    allow.flat.x=beta.y && identical(bws$cxkertype,"gaussian") && identical(bws$cxkerbound,"none") &&
+      !cdf && !density.spacing && identical(method,"bootstrap") && identical(calibration,"default")))
   paired <- identical(method,"bootstrap"); joint <- band!="pointwise"; draw <- paired || joint
   edge <- cdf & identical(bws$cykerbound,"fixed") & (grid$y==bd[1L] | grid$y==bd[2L])
   active <- which(!edge); size <- nrow(unique(grid[active,,drop=FALSE]))
@@ -193,7 +198,8 @@
       .np_conditional_radial_gaussian_layer(bws,x,y,gx,gy,ix,iy,h*sc)
     } else if (beta.y) function(sc) {
       hx <- h[1L]*sc
-      w <- if (beta.x) .np_conditional_fixed_beta_x(x,gx,hx,c(bws$cxkerlb,bws$cxkerub)) else if (compact.x)
+      w <- if (flat.predictor) matrix(1/n, n, length(gx))
+      else if (beta.x) .np_conditional_fixed_beta_x(x,gx,hx,c(bws$cxkerlb,bws$cxkerub)) else if (compact.x)
         .np_conditional_compact_x_weights(x,gx,hx,bws$cxkertype) else .np_conditional_gaussian_x_weights(x,gx,hx)
       .np_conditional_fixed_beta_layer(y,gy,ix,iy,h[2L]*sc,bd,cdf,w)
     } else if (compact.x || beta.x) function(sc) {
@@ -348,6 +354,8 @@
        scope=if(cdf)"experimental bounded conditional CDF on the returned finite panel" else
          "experimental bounded conditional density on the returned finite panel",
        estimated.numerical.bytes=fixed+tile*per,resolution.limited=paired && band %in% c("all","bonferroni") && size>0L && B*alpha/(if (pairs.sd) size else 2*size)<1)
+  if (flat.predictor)
+    ans$conditioning <- "physical bandwidths and fitted support held fixed; native predictor weights constant at all three scales"
   if (cdf.jackknife) {
     ans$correction <- "jackknife"
     ans$scope <- "experimental conditional CDF on the returned finite panel"
