@@ -249,7 +249,7 @@ test_that("stratified CDFs accept both known finite bounds for the two-factor pr
         "inid","default",FALSE,FALSE,FALSE,cdf,gaussian)
     for (gaussian in c(FALSE,TRUE)) {
       expect_true(admit(bw,TRUE,gaussian))
-      if (gaussian || kernel == "beta")
+      if (kernel == "beta")
         expect_error(admit(bw,FALSE,gaussian),"stratified-pairs|density jackknife")
       else expect_true(admit(bw,FALSE,gaussian))
       range <- bw; range$cykerbound <- "range"
@@ -306,4 +306,23 @@ test_that("two-factor density pairs accept two known radial finite bounds", {
     expect_true(all(is.finite(z$bands$simultaneous)))
     expect_true(all(z$bands$simultaneous[,2] > z$bands$simultaneous[,1]))
   }
+})
+
+test_that("two-factor Gaussian bounded density uses the protected pointwise scale", {
+  x <- data.frame(a=ordered(rep(1:2,36)),b=factor(rep(1:3,each=24)))
+  y <- data.frame(y=seq(.01,.99,length.out=nrow(x)))
+  b <- npcdensbw(xdat=x,ydat=y,bws=c(.14,.12,.18),bandwidth.compute=FALSE,
+                 cykerbound="fixed",cykerlb=0,cykerub=1)
+  ex <- x[c(1,2,3),,drop=FALSE];ey <- data.frame(y=c(0,.5,1))
+  calc <- function(sc) .np_with_seed(231L,.np_conditional_strata_inference(
+    b,x,y,ex,ey,99L,.05,FALSE,TRUE,band=sc))
+  point <- calc("pointwise");joint <- calc("all")
+  expect_equal(point$bands$pointwise,joint$bands$pointwise)
+  expect_identical(point$draws,0L)
+  expect_identical(joint$draws,99L)
+  expect_match(joint$endpoint.construction,"protected pointwise scale")
+  expect_true(all(joint$bands$simultaneous[,1] <= joint$bands$pointwise[,1]))
+  expect_true(all(joint$bands$simultaneous[,2] >= joint$bands$pointwise[,2]))
+  half <- b;half$cykerub <- Inf
+  expect_false(.np_conditional_strata_density_profile(half))
 })
