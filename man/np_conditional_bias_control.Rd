@@ -442,8 +442,13 @@ the raw paired maximum and the corresponding standardized width. Both use
 the same paired draws and preserve physical density units.
 
 For Gaussian delete-one intervals, paired percentile intervals and both independent pairs SD intervals with fitted beta response limits,
-the unbounded order-two conditioning kernel can also be Epanechnikov or uniform.
-A compact kernel requires positive conditioning mass at each requested target
+the second-order conditioning kernel can be Gaussian, Epanechnikov or uniform
+on unrestricted, lower, upper, two-sided or sample-range support. Adaptive
+neighbour fits recompute each donor's truncated conditioning-kernel mass.
+Generalized neighbours share the same conditioning normalization at a target.
+With bounded conditioning the new fitted-range beta density bands, and iid pairs
+percentiles with a declared beta response support, require a fitted response
+neighbour count above five. A compact kernel requires positive conditioning mass at each requested target
 on every resample. Sparse outer targets can therefore prevent a band from being
 computed for the requested grid.
 

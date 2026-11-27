@@ -10,7 +10,7 @@
     !anyNA(bounds) && bounds[1L] < bounds[2L] && any(is.finite(bounds))
   unbounded.gaussian.y <- identical(bws$cykertype, "gaussian") && !any(is.finite(bounds))
   paired.sd <- identical(method, "bootstrap") && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
-  bounded.radial <- (gaussian || paired.sd || (identical(calibration, "default") && (unbounded.gaussian.y || bounded.y))) &&
+  bounded.radial <- (gaussian || paired.sd || (identical(calibration, "default") && (unbounded.gaussian.y || bounded.y || beta))) &&
     bws$cxkerbound %in% c("fixed", "range") && length(xb) == 2L &&
     !anyNA(xb) && xb[1L] < xb[2L]
   x.allowed <- if (identical(bws$cxkertype, "beta"))
@@ -18,9 +18,7 @@
       all(is.finite(xb)) && is.finite(diff(xb)) && diff(xb)>0
   else bws$cxkertype %in% c("gaussian","epanechnikov","uniform") && (!any(is.finite(xb)) || bounded.radial)
   sample.range <- beta && identical(bws$cykerbound,"range") &&
-    ((identical(bws$cxkerbound,"none") &&
-      bws$cxkertype %in% c("gaussian","epanechnikov","uniform")) ||
-     (!gaussian && identical(calibration,"default") && identical(bws$cxkertype,"gaussian")))
+    bws$cxkertype %in% c("gaussian","epanechnikov","uniform")
   allowed.law <- if (gaussian) identical(method,"asymptotic") && identical(calibration,"default") else
     identical(method,"bootstrap") && identical(law,"inid")
   if (!allowed.law ||
@@ -32,7 +30,7 @@
       (if (beta) (!identical(bws$cykerbound, "fixed") && !sample.range) || length(bounds)!=2L ||
         any(!is.finite(bounds)) || !is.finite(diff(bounds)) || diff(bounds)<=0
        else any(is.finite(bounds)) && !bounded.y))
-    stop("conditional nearest-pairs requires adaptive NN or generalized NN, Gaussian2, Epanechnikov2, uniform or finite beta2 X (fitted predictor bounds are supported with a bounded radial response), Gaussian2, Epanechnikov2, uniform or finite-support beta2 Y, local-constant levels and qualified independent pairs intervals", call. = FALSE)
+    stop("conditional nearest-pairs requires adaptive NN or generalized NN, Gaussian2, Epanechnikov2, uniform or finite beta2 X (fitted radial predictor bounds are also supported with a finite beta response), Gaussian2, Epanechnikov2, uniform or finite-support beta2 Y, local-constant levels and qualified independent pairs intervals", call. = FALSE)
   TRUE
 }
 
@@ -326,6 +324,9 @@
   # The factor cancels in each local-constant ratio, including each resample.
   bounded.x <- !identical(bws$cxkertype, "beta") &&
     any(is.finite(c(bws$cxkerlb, bws$cxkerub)))
+  if (!cdf && bounded.x && identical(bws$cykertype,"beta") && is.null(block.selection) &&
+      (identical(bws$cykerbound,"range") || (!gaussian && !paired.sd)) && rank$lookup[2L] <= 5L)
+    stop("bounded conditioning with beta density bands requires a response count above five",call.=FALSE)
   if (bounded.x && any(c(x, gx) < bws$cxkerlb | c(x, gx) > bws$cxkerub))
     stop("conditional nearest-pairs conditioning data and targets must lie in the fitted support", call. = FALSE)
   if (identical(bws$cxkertype, "beta")) {
@@ -429,19 +430,14 @@
     stop("directional nearest-pairs intervals require paired SD draws",call.=FALSE)
   if (asymmetric && !cdf && identical(plan$kernel,"beta") && rank$lookup[2L]<=5L)
     stop("directional beta density requires a fitted response neighbour count above five",call.=FALSE)
-  if (sample.range && gaussian && plan$conditioning.kernel %in% c("gaussian","epanechnikov","uniform") &&
-      identical(bws$cxkerbound,"none")) {
+  if (sample.range && gaussian && plan$conditioning.kernel %in% c("gaussian","epanechnikov","uniform")) {
     if (!cdf && rank$lookup[2L]<=5L)
       stop("empirical-range Gaussian beta density requires a response neighbour count above five",call.=FALSE)
     return(.np_conditional_bounded_gaussian(plan,grid,original.response,h,B,alpha,band,
                                             gnn,empirical=TRUE,beta.bounds=c(bws$cykerlb,bws$cykerub)))
   }
   if (sample.range) {
-    if (gaussian ||
-        (!identical(plan$conditioning.kernel,"gaussian") &&
-         !(plan$conditioning.kernel %in% c("epanechnikov","uniform") &&
-           identical(bws$cxkerbound,"none"))) ||
-        (paired.sd && !identical(bws$cxkerbound,"none")))
+    if (gaussian || !plan$conditioning.kernel %in% c("gaussian","epanechnikov","uniform"))
       stop("unqualified empirical-range beta conditional inference",call.=FALSE)
     if (!cdf && (paired.sd || !identical(plan$conditioning.kernel,"gaussian")) && rank$lookup[2L]<=5L)
       stop("empirical-range beta density requires a fitted response neighbour count above five",call.=FALSE)
@@ -526,12 +522,18 @@
        resolution.limited = count>0 && B*alpha/(2*max(1L,count))<1, estimated.numerical.bytes = space$bytes)
   if (sample.range)
     result$conditioning <- "fitted empirical response support and ranks held fixed; radii recomputed on paired observations"
-  if (bounded.x)
+  if (bounded.x) {
     result$conditioning <- if (gnn) "fitted conditioning support and ranks held fixed; query-specific normalization cancels in each local-constant ratio"
       else "fitted conditioning support and ranks held fixed; donor radii and support masses recomputed in each resample"
+    if (sample.range)
+      result$conditioning <- paste(result$conditioning, "with fitted empirical response support held fixed")
+  }
   if (bounded.x && !cdf) {
     reference <- .np_conditional_density_spacing(x,y,gx,gy,axes[,1L],axes[,2L],
       c(-Inf,Inf),alpha,count,FALSE,include.ties=TRUE)$point
+    # Beta response spacings are calculated on the unit support.
+    if (identical(plan$kernel, "beta"))
+      reference <- reference / span
     for (scope in names(result$bands)) {
       result$bands[[scope]][,1L] <- pmin(result$bands[[scope]][,1L],reference[,1L])
       result$bands[[scope]][,2L] <- pmax(result$bands[[scope]][,2L],reference[,2L])
