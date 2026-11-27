@@ -152,7 +152,9 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
     return(.np_udens_beta_public_errors(state, grid, alpha, B, band))
   provider.band <- if (band == "pmzsd") "pointwise" else band
   inference <- .np_plot_corrected_activity_run("Constructing bias-corrected density intervals",
-    if (isTRUE(state[["time.group.density",exact=TRUE]]))
+    if (isTRUE(state[["block.point",exact=TRUE]]))
+      .np_marginal_block_point(state,grid,alpha,B,density=TRUE)
+    else if (isTRUE(state[["time.group.density",exact=TRUE]]))
       .np_udist_block_reference(state,grid,alpha,B,
         if(band=="all") c("pointwise","simultaneous","bonferroni") else provider.band)
     else if (isTRUE(state[["joint.nn.density",exact=TRUE]]))
