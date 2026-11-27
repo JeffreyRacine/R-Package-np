@@ -28,14 +28,11 @@ test_that("compact whole-line paired SD requires its qualified response and law"
       admit <- function(interval, law="inid")
         .np_conditional_control(control,b,TRUE,"bootstrap","bias-corrected",
                                 interval,law,FALSE,FALSE,FALSE)
-      if (ykernel == "gaussian") {
-        expect_error(admit("symmetric-sd"), "pairs-score")
-      } else {
-        expect_true(admit("symmetric-sd"))
-        expect_true(admit("asymmetric-sd"))
+      expect_true(admit("symmetric-sd"))
+      expect_true(admit("asymmetric-sd"))
+      expect_error(admit("symmetric-sd","geom"), "pairs-score")
+      if (ykernel != "gaussian")
         expect_error(admit("default"), "pairs-score")
-        expect_error(admit("symmetric-sd","geom"), "pairs-score")
-      }
     }
   }
 })
