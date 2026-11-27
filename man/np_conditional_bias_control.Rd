@@ -396,7 +396,7 @@ together with the pilot displacement. The joint limits take the larger of
 the raw paired maximum and the corresponding standardized width. Both use
 the same paired draws and preserve physical density units.
 
-For the paired percentile and both independent pairs SD intervals with fitted beta response limits,
+For Gaussian delete-one intervals, paired percentile intervals and both independent pairs SD intervals with fitted beta response limits,
 the unbounded order-two conditioning kernel can also be Epanechnikov or uniform.
 A compact kernel requires positive conditioning mass at each requested target
 on every resample. Sparse outer targets can therefore prevent a band from being
