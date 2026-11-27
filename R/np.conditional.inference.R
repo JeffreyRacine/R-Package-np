@@ -63,6 +63,21 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (!identical(center, "bias-corrected") ||
       !method %in% c("bootstrap", "asymptotic"))
     stop('conditional bias.control requires center="bias-corrected" and errors="asymptotic" or "bootstrap"', call. = FALSE)
+  if (isTRUE(cdf) && identical(control$construction, "jackknife")) {
+    spec <- npConditionalRegEngineSpec(bws, where="conditional CDF jackknife")
+    compact.y <- bws$cykertype %in% c("epanechnikov", "uniform")
+    radial.x <- bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") &&
+      identical(bws$cxkerbound, "none")
+    beta.x <- .np_conditional_finite_beta_x(bws) && identical(bws$cxkerbound, "fixed")
+    if (!identical(method, "asymptotic") || !identical(calibration, "default") ||
+        isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
+        !identical(bws$type, "fixed") || !identical(spec$reg.engine, "lc") ||
+        bws$xndim != 1L || bws$xncon != 1L || bws$yndim != 1L || bws$yncon != 1L ||
+        bws$cxkerorder != 2L || bws$cykerorder != 2L || !identical(bws$cykerbound, "none") ||
+        !((radial.x && compact.y) || (beta.x && (compact.y || identical(bws$cykertype, "gaussian")))))
+      stop("CDF jackknife requires fixed local-constant levels, Gaussian SD intervals, and an unbounded second-order response: use a compact radial response with unbounded radial X, or a radial response with beta X on declared finite support", call.=FALSE)
+    return(TRUE)
+  }
   if (identical(control$construction,"block-reference")) {
     spec <- npConditionalRegEngineSpec(bws,where="conditional ordered-pairs intervals")
     nearest <- bws$type %in% c("adaptive_nn","generalized_nn")
@@ -478,6 +493,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control[["pointwise", exact = TRUE]], "local-wilson"))
     return("pairs-local-wilson")
   construction <- control[["construction", exact = TRUE]]
+  if (identical(construction, "jackknife") && inherits(bws, "condbandwidth"))
+    return("cdf-jackknife")
   if (identical(construction,"density-spacing") && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd")))
     return("density-spacing-sd")
   if (identical(construction,"pairs-score") && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd")))
@@ -528,6 +545,9 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
              isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))) {
     a <- .np_conditional_bounded_response(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),
       B,alpha,band,method,cdf,calibration=calibration,score.cdf=TRUE)
+  } else if (isTRUE(cdf) && identical(construction, "jackknife")) {
+    a <- .np_conditional_bounded_response(bws, x[[1L]], y[[1L]],
+      data.frame(x=ex[[1L]], y=ey[[1L]]), B, alpha, band, method, cdf, cdf.jackknife=TRUE)
   } else if (isTRUE(construction %in% c("bounded-response","density-spacing"))) {
     a <- .np_conditional_bounded_response(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),B,alpha,band,method,cdf,
       density.spacing=identical(construction,"density-spacing"),calibration=calibration)
