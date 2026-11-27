@@ -26,6 +26,16 @@ band protect the reported grid. Beta support may be declared or fitted from
 the original sample and is held fixed during resampling. Estimated support faces retain sampling
 uncertainty. This construction uses independent observations.
 
+For a single continuous coordinate, \code{interval="normal-sd"} with
+\code{band="pointwise"}, \code{construction="block-reference"} and fixed or
+geometric block bootstrap uses the actual resampling standard deviation of
+the corrected CDF. The bandwidth is held fixed. The construction covers
+second-order Gaussian, Epanechnikov and uniform kernels on the real line,
+and beta kernels with known fixed bounds. Each evaluation coordinate must
+lie between the empirical deciles (\code{xtrim=.1}). Under strong dependence,
+a series with a shifted empirical distribution can have poor coverage.
+The procedure is experimental.
+
 The experimental \code{construction="block-reference"} accepts fixed and
 geometric pairs of contiguous rows for a fixed-bandwidth joint CDF with two
 through five continuous or ordered coordinates, including at least one
