@@ -100,7 +100,21 @@ test_that("categorical fitted-range Gaussian CDF keeps empirical endpoints uncer
   expect_error(request(bw,TRUE,"bootstrap"), "asymptotic")
   fixed <- npcdistbw(xdat=x, ydat=y, bws=c(.25,.18), bandwidth.compute=FALSE,
                      cykertype="epanechnikov",cykerbound="fixed",cykerlb=-2,cykerub=3)
-  expect_error(request(fixed),"fitted response range")
+  expect_true(request(fixed))
+  edge.x <- x[1:3,,drop=FALSE]
+  edge.y <- data.frame(v=c(-2,3,-2))
+  edge <- .np_conditional_strata_inference(fixed,x,y,edge.x,edge.y,199L,.05,TRUE,TRUE)
+  expect_identical(edge$draws,0L)
+  expect_identical(edge$se,c(0,0,0))
+  for (limits in edge$bands) {
+    expect_identical(unname(limits[,1L]),c(0,1,0))
+    expect_identical(unname(limits[,2L]),c(0,1,0))
+  }
+  tiny <- npcdistbw(xdat=x, ydat=y, bws=c(.0001,.18), bandwidth.compute=FALSE,
+                    cykertype="gaussian",cykerbound="fixed",cykerlb=-2,cykerub=3)
+  far <- data.frame(v=rep(2.98,nrow(edge.x)))
+  expect_error(.np_conditional_strata_inference(tiny,x,y,edge.x,far,199L,.05,TRUE,TRUE),
+               "variation is numerically unresolved|scale is unrepresentable")
   run <- function(band) .np_conditional_strata_inference(bw,x,y,ex,ey,199L,.05,TRUE,TRUE,band)
   set.seed(581L)
   entry <- .Random.seed
