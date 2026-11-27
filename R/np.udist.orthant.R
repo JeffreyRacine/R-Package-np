@@ -11,10 +11,15 @@
     identical(calibration,"asymmetric-sd")
   if (inherits(bws,"dbandwidth") && bws$type %in% c("adaptive_nn","generalized_nn") &&
       is.data.frame(x) && ncol(x)==2L && identical(center,"bias-corrected") &&
-      !identical(band,"pmzsd") && (percentile || symmetric || asymmetric))
-    if (any(vapply(x,is.ordered,logical(1))))
-      return(.np_udist_mixed_nn_prepare(bws,x,if (percentile) "pairs-percentile" else calibration))
-    else return(.np_udist_joint_nn_prepare(bws,x,calibration))
+      !identical(band,"pmzsd")) {
+    if (any(vapply(x,is.ordered,logical(1))) && (gaussian || percentile || symmetric || asymmetric)) {
+      value <- .np_udist_mixed_nn_prepare(bws,x,if (gaussian) "symmetric-sd" else if (percentile) "pairs-percentile" else calibration)
+      if (gaussian) value$plot.law <- "gaussian"
+      return(value)
+    }
+    if (percentile || symmetric || asymmetric)
+      return(.np_udist_joint_nn_prepare(bws,x,calibration))
+  }
   if (asymmetric && identical(center,"bias-corrected") && band != "pmzsd" &&
       inherits(bws,"dbandwidth") && bws$type %in% c("adaptive_nn","generalized_nn") &&
       is.data.frame(x) && ncol(x)==1L && isTRUE(bws$ckerorder==2L)) {

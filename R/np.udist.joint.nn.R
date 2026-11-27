@@ -93,6 +93,8 @@
   face <- .np_udist_orthant_faces(state,grid,alpha)
   m <- nrow(grid); n <- state$n
   mixed <- isTRUE(state[["mixed.nn.cdf",exact=TRUE]])
+  gaussian <- mixed && identical(state$plot.law,"gaussian")
+  simulate <- !gaussian || any(bands != "pointwise")
   if (!mixed && any(vapply(1:2,function(j) any(grid[[j]]<state$lower[j]|grid[[j]]>state$upper[j]),logical(1))))
     stop("joint NN CDF targets must lie inside the fitted support",call.=FALSE)
   B <- .np_plot_gaussian_integer(B,"joint NN CDF draws")
@@ -109,7 +111,7 @@
   crit <- 0
   if (size) {
     g <- grid[take,,drop=FALSE]
-    workspace <- .np_marginal_nn_workspace(n,nrow(g),B)
+    workspace <- .np_marginal_nn_workspace(n,nrow(g),if (simulate) B else 1L)
     plan <- if (mixed) .np_udist_mixed_nn_plan(state,g) else .np_udist_joint_nn_plan(state,g)
     evaluate <- if (mixed) .np_udist_mixed_nn_value else .np_udist_joint_nn_value
     offset <- as.numeric(plan$upper[,1L] & plan$upper[,2L])
@@ -118,11 +120,17 @@
     main <- evaluate(plan,ones)
     pilot <- evaluate(plan,ones,scale=1/sqrt(2))
     original[take] <- first+offset; mu[take] <- main+offset
-    # Check native zero-radius refusals on the manager before dispatching a draw.
-    counts <- function(start,end) rmultinom(end-start+1L,n,rep.int(1/n,n))
-    draw <- .np_udist_joint_nn_check_draw(state,plan,counts)
-    draws <- .np_marginal_nn_pairs_draws(plan,B,workspace,block.draw=draw,n=n)
-    Z <- draws-main
+    if (gaussian) {
+      factor <- .np_udist_mixed_nn_jackknife(plan)
+      se[take] <- sqrt(rowSums(factor^2))
+      Z <- if (simulate) .np_bias_process_draws(factor,B,"gaussian",NULL) else matrix(numeric(),nrow(g),0L)
+    } else {
+      # Check native zero-radius refusals on the manager before dispatching a draw.
+      counts <- function(start,end) rmultinom(end-start+1L,n,rep.int(1/n,n))
+      draw <- .np_udist_joint_nn_check_draw(state,plan,counts)
+      draws <- .np_marginal_nn_pairs_draws(plan,B,workspace,block.draw=draw,n=n)
+      Z <- draws-main
+    }
     if (any(!is.finite(c(first,main,pilot,Z))))stop("nonfinite joint NN CDF process",call.=FALSE)
     k <- vapply(seq_len(nrow(g)),function(i) sum(state$x[[1L]]<=g[[1L]][i] & state$x[[2L]]<=g[[2L]][i]),integer(1))
     local <- .np_orthant_count_limits(k,n,alpha/2)-offset
@@ -147,7 +155,13 @@
     guard[top,2L] <- pmax(guard[top,2L],1-offset[top])
     q <- function(x,p) unname(quantile(x,p,type=1L))
     directional <- identical(state$plot.calibration,"asymmetric-sd")
-    if (identical(state$plot.calibration,"pairs-percentile")) {
+    if (gaussian) {
+      envelope <- .np_udist_mixed_nn_gaussian(plan,main,pilot,se[take],Z,k,n,local,guard,alpha,size)
+      pts <- envelope$point
+      joint <- envelope$joint
+      bf <- envelope$bonf
+      crit <- envelope$critical
+    } else if (identical(state$plot.calibration,"pairs-percentile")) {
       cuts <- vapply(seq_len(nrow(g)),function(i) q(draws[i,],c(alpha/(2*size),alpha/2,1-alpha/2,1-alpha/(2*size))),numeric(4L))
       crit <- q(apply(abs(Z),2L,max),1-alpha)
       zz <- .np_marginal_nn_pairs_limits(main,pilot,cuts,crit,c("pointwise","simultaneous","bonferroni"),alpha,local)
@@ -175,13 +189,15 @@
     values <- list(pointwise=pts,simultaneous=joint,bonferroni=bf)
     for(b in bands)intervals[[b]][take,,1L] <- values[[b]]+offset
   }
-  resolution <- if(size) .np_band_resolution(B,rep("CDF",size),alpha,rep(TRUE,size),bands)
+  resolution <- if(size && simulate) .np_band_resolution(B,rep("CDF",size),alpha,rep(TRUE,size),
+    if (gaussian) "simultaneous" else bands)
   if (size && identical(state$plot.calibration,"pairs-percentile"))
     resolution <- .np_marginal_nn_resolution(B,size,alpha,bands,"CDF")
   list(center=mu,original.center=original,se=se,intervals=intervals,resolution=resolution,
        settings=list(construction=if (mixed) "continuous and ordered nearest-neighbour lower-orthant envelope"
                                else "bivariate nearest-neighbour lower-orthant envelope",
-         law="inid",calibration=state$plot.calibration,B=B,draws=if(size)B else 0L,alpha=alpha,
+         law=state$plot.law,calibration=state$plot.calibration,B=B,draws=if(size && simulate)B else 0L,alpha=alpha,
          critical=crit,sample.size=n,stochastic.family.size=size,structural.endpoints=which(edge),
-         endpoint.construction="joint pairs with pilot displacement, orthant counts and marginal extreme bounds"))
+         endpoint.construction=if (gaussian) "Gaussian delete-one process, pilot displacement and uniform empirical CDF limits across ordered cutoffs"
+                               else "joint pairs with pilot displacement, orthant counts and marginal extreme bounds"))
 }
