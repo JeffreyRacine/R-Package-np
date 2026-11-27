@@ -48,3 +48,22 @@ test_that("proper CDF pairs use the fitted compact response kernel", {
     expect_error(suppressWarnings(do.call(plot,c(list(x=bounded),args))), "proper projection")
   }
 })
+
+test_that("proper CDF pairs respect the fitted conditioning limits", {
+  d <- data.frame(x=seq(.05,.95,length.out=85))
+  d$y <- sin(7*d$x) + .3*cos(23*d$x)
+  b <- npcdistbw(y~x,data=d,cxkerbound="fixed",cxkerlb=0,cxkerub=1,
+                 bws=c(.3,.2),bandwidth.compute=FALSE)
+  args <- list(x=b,center="bias-corrected",errors="bootstrap",bootstrap="inid",
+               interval="percentile",band="all",proper=TRUE,output="data",neval=7L,
+               B=99L,random.seed=211L,bias.control=np_conditional_bias_control("pairs-score"))
+  accepted <- suppressWarnings(do.call(plot,args))
+  expect_true(accepted$inference[[1]]$projection$applied)
+  half <- npcdistbw(y~x,data=d,cxkerbound="fixed",cxkerlb=0,cxkerub=Inf,
+                    bws=c(.3,.2),bandwidth.compute=FALSE)
+  args$x <- half
+  expect_error(suppressWarnings(do.call(plot,args)), "half-line predictor")
+  args$proper <- FALSE
+  unprojected <- suppressWarnings(do.call(plot,args))
+  expect_false(isTRUE(unprojected$inference[[1]]$projection$applied))
+})
