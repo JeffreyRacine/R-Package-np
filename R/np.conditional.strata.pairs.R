@@ -17,7 +17,10 @@
     length(bounds) == 2L && !anyNA(bounds) && bounds[1L] < bounds[2L] &&
     any(is.finite(bounds))
   spec <- npConditionalRegEngineSpec(bws, where="stratified pairs")
-  joint.profile <- bws$xndim == 2L && .np_conditional_strata_density_profile(bws)
+  bounded.joint.cdf <- cdf && fixed.bounds && length(bounds) == 2L &&
+    all(is.finite(bounds)) && bounds[1L] < bounds[2L] && bws$xnord == 1L && bws$xnuno == 1L
+  joint.profile <- bws$xndim == 2L &&
+    (.np_conditional_strata_density_profile(bws) || bounded.joint.cdf)
   if (gaussian && (method != "asymptotic" || (!cdf && !.np_conditional_strata_density_profile(bws))))
     stop(if (cdf) "categorical CDF jackknife requires asymptotic inference for a continuous response CDF"
          else "density jackknife requires whole-line Gaussian, Epanechnikov or uniform response with one categorical predictor or one ordered and one unordered predictor", call. = FALSE)
