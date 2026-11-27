@@ -87,9 +87,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
        (nearest && (bws$cykertype %in% c("gaussian","epanechnikov","uniform") ||
                     beta.y)))
     beta.x <- .np_conditional_finite_beta_x(bws) &&
-      ((bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") &&
-        (identical(bws$type,"fixed") || identical(bws$cykerbound, "none"))) ||
-       (beta.y && (identical(bws$type,"fixed") || nearest)))
+      (bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") || beta.y)
     radial.beta.y <- bws$cxkertype %in% c("gaussian","epanechnikov","uniform")
     beta.response <- beta.y && (radial.beta.y || beta.x) && (nearest || identical(bws$type,"fixed"))
     if (isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) || method!="bootstrap" ||
@@ -98,7 +96,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         bws$xndim!=1L || bws$xncon!=1L || bws$yndim!=1L || bws$yncon!=1L ||
         (!identical(bws$cxkertype,"gaussian") && !compact.x && !beta.x) || (!beta.response && !bws$cykertype %in% c("gaussian","epanechnikov","uniform")) ||
         bws$cxkerorder!=2L || bws$cykerorder!=2L)
-      stop("block-reference requires fixed or geometric pairs percentiles or paired SD intervals for LC levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y; fixed bandwidths also support compact radial X; nearest-neighbour fits also support Epanechnikov2 or uniform X with a radial Y on its fitted support, while beta2 X on declared or fitted finite bounds admits second-order radial Y on its fitted support for fixed fits, or without bounds for nearest-neighbour fits; beta2 responses support radial X on its fitted support or beta2 X on declared or fitted finite bounds for either nearest-neighbour bandwidth or fixed widths",call.=FALSE)
+      stop("block-reference requires fixed or geometric pairs percentiles or paired SD intervals for LC levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y; fixed bandwidths also support compact radial X; nearest-neighbour fits also support Epanechnikov2 or uniform X with a radial Y on its fitted support, while beta2 X on declared or fitted finite bounds admits second-order radial Y on its fitted support for fixed or nearest-neighbour fits; beta2 responses support radial X on its fitted support or beta2 X on declared or fitted finite bounds for either nearest-neighbour bandwidth or fixed widths",call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction, "density-spacing")) {

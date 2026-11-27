@@ -83,6 +83,10 @@ test_that("fixed beta conditioning respects bounded radial response faces", {
     }
     args$bwtype <- "generalized_nn"
     args$bws <- c(17L,23L)
-    expect_error(admit(do.call(make,args),"geom"),"block-reference requires")
+    nearest <- do.call(make,args)
+    expect_true(admit(nearest,"geom"))
+    expect_error(admit(nearest,"inid"),"block-reference")
+    args$bwtype <- "adaptive_nn"
+    expect_true(admit(do.call(make,args),"fixed"))
   }
 })
