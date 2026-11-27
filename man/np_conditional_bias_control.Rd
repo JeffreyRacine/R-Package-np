@@ -446,6 +446,12 @@ the second-order conditioning kernel can be Gaussian, Epanechnikov or uniform
 on unrestricted, lower, upper, two-sided or sample-range support. Adaptive
 neighbour fits recompute each donor's truncated conditioning-kernel mass.
 Generalized neighbours share the same conditioning normalization at a target.
+When both kernels are beta, the independent nearest-neighbour constructions
+allow either fixed or sample-range limits for each variable. The predictor
+and response limits are held at their fitted values during resampling. Only
+known CDF response faces represent exact probability zero or one. Density
+bands on these added sample-range combinations require a response neighbour
+count above five. Sparse tails may produce wide intervals.
 With bounded conditioning the new fitted-range beta density bands, and iid pairs
 percentiles with a declared beta response support, require a fitted response
 neighbour count above five. A compact kernel requires positive conditioning mass at each requested target

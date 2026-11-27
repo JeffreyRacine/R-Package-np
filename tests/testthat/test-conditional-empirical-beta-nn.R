@@ -185,3 +185,35 @@ test_that("bounded conditioning and beta response density bands use response uni
     }
   }
 })
+
+test_that("sample and declared beta predictor bounds use the same fitted observations", {
+  d <- .np_with_seed(743L,{
+    x <- 2+4*runif(100)
+    data.frame(x=x,y=3+5*plogis(.3*x+rnorm(100)))
+  })
+  for (nn in c("generalized_nn","adaptive_nn")) {
+    bw <- function(dat,xb,ctor=npcdistbw,k=25L,limits=NULL) {
+      args <- list(xdat=dat["x"],ydat=dat["y"],bws=c(k,21L),bwtype=nn,
+        cxkertype="beta",cxkerbound=xb,cykertype="beta",cykerbound="range",
+        bandwidth.compute=FALSE)
+      if (xb=="fixed") {
+        args$cxkerlb <- limits[1L]
+        args$cxkerub <- limits[2L]
+      }
+      do.call(ctor,args)
+    }
+    a <- bw(d,"range")
+    b <- bw(d,"fixed",limits=c(a$cxkerlb,a$cxkerub))
+    g <- expand.grid(x=quantile(d$x,c(.15,.85)),y=c(a$cykerlb,a$cykerub))
+    calc <- function(obj) .np_with_seed(382L,.np_conditional_ann_inference(
+      obj,d$x,d$y,g,99L,.05,TRUE))
+    expect_true(.np_conditional_ann_admit(a,"bootstrap","inid","default",FALSE,FALSE,FALSE,cdf=TRUE))
+    z <- calc(a)
+    expect_identical(z$bands,calc(b)$bands)
+    expect_length(z$structural.endpoints,0L)
+    expect_true(all(z$bands$pointwise[1:2,2]>0))
+    expect_true(all(z$bands$pointwise[3:4,1]<1))
+    expect_error(.np_conditional_ann_inference(bw(d,"range",npcdensbw,5L),d$x,d$y,
+      g,99L,.05,FALSE),"above five")
+  }
+})
