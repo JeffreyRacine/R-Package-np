@@ -21,7 +21,7 @@
     bounded <- !beta && bws$ckerbound %in% c("fixed","range") &&
       any(is.finite(c(bws$ckerlb,bws$ckerub)))
     radial.gnn <- !ann && !beta && identical(bws$ckerbound,"none")
-    signed <- identical(bws$ckertype,"epanechnikov") && identical(bws$ckerbound,"none") &&
+    signed <- bws$ckertype %in% c("gaussian","epanechnikov") && identical(bws$ckerbound,"none") &&
       bws$ckerorder %in% c(4L,6L,8L)
     if (!identical(center,"bias-corrected") || !(ann || beta || bounded || radial.gnn) || !inherits(bws,"bandwidth") ||
         !isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd")) ||
