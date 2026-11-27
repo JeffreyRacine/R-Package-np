@@ -9,6 +9,11 @@
     identical(calibration,"symmetric-sd")
   asymmetric <- identical(method,"bootstrap") && identical(law,"inid") &&
     identical(calibration,"asymmetric-sd")
+  if (gaussian && identical(center,"bias-corrected") && !identical(band,"pmzsd") &&
+      inherits(bws,"dbandwidth") && identical(bws$type,"generalized_nn") &&
+      identical(bws$ckertype,"gaussian") && isTRUE(bws$ckerorder==2L) && identical(bws$ckerbound,"none") &&
+      is.data.frame(x) && ncol(x) %in% 3:5 && all(vapply(x,is.numeric,logical(1))))
+    return(.np_udist_dimension_gnn_prepare(bws,x))
   mixed.normal <- identical(band,"pmzsd") && gaussian && is.data.frame(x) &&
     ncol(x)==2L && any(vapply(x,is.ordered,logical(1)))
   if (inherits(bws,"dbandwidth") && bws$type %in% c("adaptive_nn","generalized_nn") &&
