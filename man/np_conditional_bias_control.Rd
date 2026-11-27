@@ -248,9 +248,8 @@ declared or fitted support. With a bounded radial response, the response count m
 An extended compact conditioning count multiplies the last available conditioning
 radius in each resample and requires targets inside the observed predictor range.
 With a beta2 conditioning kernel on a declared finite interval or the fitted
-predictor range, fixed-bandwidth block bands admit Gaussian2, Epanechnikov2 or
-uniform responses on their fitted support. Nearest-neighbour block bands with a
-beta predictor admit these three responses on the whole line. Each resample uses
+predictor range, fixed and nearest-neighbour block bands admit Gaussian2,
+Epanechnikov2 or uniform responses on their unbounded, declared or fitted support. Each resample uses
 the fitted support. Fixed-bandwidth plots keep the physical widths fixed.
 For nearest-neighbour plots, the bootstrap keeps the fitted ranks and recomputes the physical
 neighbour distances on each ordered resample. Full-grid density bands
