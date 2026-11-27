@@ -1,6 +1,6 @@
 # Each training row supplies one conditional Gaussian vector over all Y coordinates.
 # The same vector is reused at every X and both fitted scales.
-.np_conditional_density_factors <- function(x, y, gy, hx, hy, W, U, normal, rule, beta.plan=NULL) {
+.np_conditional_density_factors <- function(x, y, gy, hx, hy, W, U, normal, rule, beta.plan=NULL, truncation=NULL) {
   n <- length(y)
   ny <- length(gy)
   nx <- ncol(W)
@@ -8,7 +8,11 @@
   target <- rep(gy, 2L)
   width <- rep(c(hy / sqrt(2), hy), each=ny)
   pairs <- which(upper.tri(matrix(FALSE,p,p), diag=TRUE), arr.ind=TRUE)
-  if (is.null(beta.plan)) {
+  if (!is.null(truncation)) {
+    moments <- .np_conditional_density_trunc_factors(y,hy,target,width,pairs,truncation)
+    average <- moments$average
+    within <- moments$within
+  } else if (is.null(beta.plan)) {
     average <- vapply(seq_len(p), function(j)
       dnorm(target[j],y,sqrt(hy^2+width[j]^2)), numeric(n))
     within <- matrix(0,n,nrow(pairs))
@@ -67,6 +71,32 @@
     design[,(j-1L)*nx+seq_len(nx)] <- 2*W*z1-U*z2
   }
   list(roots=roots,design=design,fine=2*W,main=-U,n=n,nx=nx,ny=ny)
+}
+
+# Integrate each query column and each pair against a single truncated donor.
+# Scale ratios stay in units of the fitted bandwidth; query and donor masses differ.
+.np_conditional_density_trunc_factors <- function(y, hy, target, width, pairs, truncation) {
+  mass <- function(at,w) .np_nn_radial_support_mass("gaussian",truncation$bounds,at,w)
+  moment <- function(at,ratio) {
+    scale <- sqrt(1+ratio^2)
+    mean <- y+(at-y)/scale^2
+    dnorm(at,y,hy*scale)*mass(mean,hy*ratio/scale)/truncation$donor.mass
+  }
+  ratio <- width/hy
+  query.mass <- vapply(seq_along(target),function(j)mass(target[j],width[j]),0)
+  if (any(!is.finite(query.mass) | query.mass<=0))
+    stop("smoothed-density response query normalization is unresolved",call.=FALSE)
+  average <- vapply(seq_along(target),function(j)
+    moment(target[j],ratio[j])/query.mass[j],numeric(length(y)))
+  within <- vapply(seq_len(nrow(pairs)),function(i) {
+    j <- pairs[i,1L]
+    k <- pairs[i,2L]
+    scale <- sqrt(ratio[j]^2+ratio[k]^2)
+    at <- target[j]+(target[k]-target[j])*(ratio[j]/scale)^2
+    product <- dnorm(target[j],target[k],hy*scale)*moment(at,ratio[j]*ratio[k]/scale)
+    product/(query.mass[j]*query.mass[k])-average[,j]*average[,k]
+  },numeric(length(y)))
+  list(average=average,within=within)
 }
 
 .np_conditional_density_max_block <- function(task, plan) {
