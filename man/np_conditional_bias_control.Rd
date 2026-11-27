@@ -282,6 +282,17 @@ Only known CDF endpoints have zero-width intervals by construction.
 \value{A validated control object for the \code{bias.control} argument of
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}
 \details{
+For raw interior conditional CDF levels, \code{construction="smoothed-variance"}
+also supports \code{errors="bootstrap"}, \code{bootstrap="inid"},
+\code{interval="percentile"} and \code{band="simultaneous"} with two fixed
+unbounded second-order Gaussian kernels. Each draw resamples whole observations.
+The finite-grid envelope includes both maximum bands obtained by scaling the same
+paired deviations using the fitted variance pilot and a pilot wider by
+\eqn{\sqrt{2}} in both coordinates. The center uses the original smoothing widths.
+The standard errors describe the fitted variance pilot. Both critical values are
+in \code{calibration_details$critical_components}. This experimental option is
+restricted to the marginal sample deciles on both axes.
+
 The experimental \code{bounded-response} construction accepts a bounded
 second-order Gaussian, Epanechnikov or uniform response, or a beta response on
 finite support, for fixed-bandwidth local-constant density and CDF levels.
