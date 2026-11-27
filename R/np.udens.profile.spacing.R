@@ -10,7 +10,7 @@
      else identical(bws$ckerbound, "none"))
 }
 
-.np_udens_profile_prepare <- function(bws,x,center,method,law,calibration,band) {
+.np_udens_profile_prepare <- function(bws,x,center,method,law,calibration,band,two.scales=FALSE) {
   numeric.col <- vapply(x,is.numeric,logical(1))
   gaussian <- identical(method,"asymptotic") && is.null(calibration)
   pairs <- identical(method,"bootstrap") && isTRUE(law %in% c("inid","fixed","geom")) && isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd"))
@@ -80,7 +80,7 @@
   normal.domain <- if (literal) quantile(x[[1L]],c(.1,.9),names=FALSE)
   list(x=x,normal.domain=normal.domain,groups=groups,scales=scales,scalar.hull=scalar.hull,numeric.col=numeric.col,cat.col=cat.col,n=nrow(x),
     lower=lower,upper=upper,half.line=xor(is.finite(lower),is.finite(upper)),
-    empirical.bounds=identical(bws$ckerbound,"range"),kernels=lapply(if (literal) c(1,.5) else c(1,.5,.25),make),
+    empirical.bounds=identical(bws$ckerbound,"range"),kernels=lapply(if (literal || two.scales) c(1,.5) else c(1,.5,.25),make),
     profile.density=TRUE,near.pool=near.pool,plot.control.version=3L,plot.law=if(gaussian)"gaussian" else law,
     plot.calibration=if(literal)"normal-sd" else if(gaussian)"symmetric-sd" else calibration)
 }
