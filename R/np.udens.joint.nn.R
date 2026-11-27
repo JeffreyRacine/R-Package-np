@@ -5,7 +5,11 @@
       !isTRUE(law %in% c("inid","fixed","geom")) || !isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd")) ||
       !band %in% c("pointwise","simultaneous","bonferroni","all"))
     stop("joint nearest-pairs density requires corrected pairs percentile or paired SD bands with fitted nearest-neighbour bandwidths",call.=FALSE)
-  state <- .np_udist_joint_nn_prepare(bws,x,calibration,measure="density")
+  mixed <- any(vapply(x,is.factor,logical(1)))
+  if (mixed && (!identical(law,"inid") || !identical(calibration,"pairs-percentile")))
+    stop("mixed nearest-neighbour densities require independent pairs percentile intervals",call.=FALSE)
+  state <- if (mixed) .np_udist_mixed_nn_prepare(bws,x,calibration,density=TRUE)
+           else .np_udist_joint_nn_prepare(bws,x,calibration,measure="density")
   # Allow a sample-selected query and correlated marginal radii. The product
   # needs fourth marginal inverse-radius moments, eighth at a beta support face.
   minimum <- if (identical(state$kernel,"beta")) 9L else 5L
@@ -15,7 +19,19 @@
   state$joint.nn.density <- TRUE
   state$nn.density <- TRUE
   state$plot.control.version <- 3L
-  state$numeric.col <- c(TRUE,TRUE)
+  state$numeric.col <- state$numeric.coordinate
+  if (mixed) {
+    state$cat.col <- which(!state$numeric.col)
+    state$groups <- split(seq_len(state$n),x[[state$cat.col]])
+    if (any(lengths(state$groups)<8L))
+      stop("mixed density spacing requires at least eight observations in each category",call.=FALSE)
+    state$scales <- lapply(state$groups,function(ids) IQR(x[[which(state$numeric.col)]][ids]))
+    if (any(!is.finite(unlist(state$scales)) | unlist(state$scales)<=0))
+      stop("undefined within-category scale for mixed density spacing",call.=FALSE)
+    state$half.line <- FALSE
+    state$empirical.bounds <- FALSE
+    return(state)
+  }
   state$groups <- list(seq_len(state$n))
   scale <- vapply(x,IQR,0)
   if (any(!is.finite(scale) | scale<=0))
@@ -81,7 +97,10 @@
   }
   point.ref <- .np_udens_profile_window(state,grid,alpha,time)
   global.ref <- if (!ordered && !percentile && joint) .np_udens_profile_window(state,grid,alpha/size) else point.ref
-  exterior <- Reduce(`|`,Map(function(g,x) g<=min(x) | g>=max(x),grid,state$x))
+  mixed <- isTRUE(state[["mixed.nn.density",exact=TRUE]])
+  make.plan <- if (mixed) .np_udist_mixed_nn_plan else .np_udist_joint_nn_plan
+  evaluate <- if (mixed) .np_udist_mixed_nn_value else .np_udist_joint_nn_value
+  exterior <- Reduce(`|`,Map(function(g,x) g<=min(x) | g>=max(x),grid[state$numeric.col],state$x[state$numeric.col]))
   point.ref[exterior,1L] <- global.ref[exterior,1L] <- 0
   original <- mu <- pilot <- se <- numeric(m)
   cuts <- matrix(0,m,if (percentile) 4L else 2L)
@@ -99,10 +118,10 @@
   raw.max <- if (ordered && !percentile && joint) numeric(B)
   for (i in seq.int(1L,m,by=tile)) {
     at <- seq.int(i,min(m,i+tile-1L))
-    plan <- .np_udist_joint_nn_plan(state,grid[at,,drop=FALSE])
-    original[at] <- .np_udist_joint_nn_value(plan,ones,corrected=FALSE)
-    mu[at] <- .np_udist_joint_nn_value(plan,ones)
-    pilot[at] <- .np_udist_joint_nn_value(plan,ones,scale=1/sqrt(2))
+    plan <- make.plan(state,grid[at,,drop=FALSE])
+    original[at] <- evaluate(plan,ones,corrected=FALSE)
+    mu[at] <- evaluate(plan,ones)
+    pilot[at] <- evaluate(plan,ones,scale=1/sqrt(2))
     draw <- .np_udist_joint_nn_check_draw(state,plan,counts)
     stream <- .np_bias_stream(start,.np_marginal_nn_pairs_draws(plan,B,work,block.draw=draw,n=n)-mu[at])
     if (!is.null(end) && !identical(end,stream$end)) stop("joint density tile count streams diverged",call.=FALSE)
@@ -164,6 +183,10 @@
          corrected=TRUE,law=state$plot.law,calibration=state$plot.calibration,B=B,draws=B,alpha=alpha,
          critical=critical,critical.units=if (percentile) "density" else "standardized paired deviations",
          stochastic.family.size=size,endpoint.construction="joint pairs with pilot displacement and local rectangular probability per volume"))
+  if (mixed) {
+    result$settings$construction <- "joint density per continuous unit and categorical level"
+    result$settings$endpoint.construction <- "iid pairs with pilot displacement and within-category local probability per volume"
+  }
   if (ordered) {
     result$settings$block.selection <- state$plot.block.selection
     result$settings$endpoint.construction <- "physical pairs bands with pilot displacement and local time-block probability per volume"

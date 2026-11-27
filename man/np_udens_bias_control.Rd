@@ -195,6 +195,16 @@ difference between the ordinary and corrected estimates. A local count
 reference uses contiguous time groups and overlapping windows under weak
 dependence. A zero density radius in a block sample prevents a finite band.
 
+For one untied continuous predictor and one unordered Aitchison--Aitken or
+unit-spaced ordered Li--Racine factor, the explicit nearest-pairs percentile
+uses independent paired rows. Both nearest-neighbour bandwidth types admit
+second-order whole-line radial kernels or a beta kernel on declared finite
+support. Each draw reuses the fitted neighbour count and categorical bandwidth
+and recomputes the continuous radii. A joint local probability reference uses
+within-category spacings and the probability of that category. Sparse groups,
+near-complete categorical pooling and zero resampled radii can prevent the
+band from returning.
+
 For two untied continuous coordinates the explicit nearest-pairs construction
 also supports second-order Gaussian, Epanechnikov, uniform and beta kernels
 with generalized or adaptive nearest-neighbour bandwidths.

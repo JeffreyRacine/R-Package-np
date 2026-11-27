@@ -162,7 +162,9 @@
   evaluate <- if (isTRUE(plan[["mixed.nn.cdf",exact=TRUE]])) .np_udist_mixed_nn_value else if (isTRUE(plan[["joint.orthant",exact=TRUE]])) .np_udist_joint_nn_value else if (isTRUE(plan$density) && !is.null(plan[["kernel.order",exact=TRUE]]))
     .np_udens_signed_nn_value else if (isTRUE(plan$two.scale)) .np_udens_nn_two_scale else if (isTRUE(plan$density)) {
     if (identical(plan$kernel, "gaussian")) .np_udens_gaussian_nn_value else .np_udens_uniform_nn_value
-  } else if (isTRUE(plan[["joint.density",exact=TRUE]])) .np_udist_joint_nn_value else .np_udist_nn_pairs_value
+  } else if (isTRUE(plan[["joint.density",exact=TRUE]])) {
+    if (isTRUE(plan[["mixed.nn.density",exact=TRUE]])) .np_udist_mixed_nn_value else .np_udist_joint_nn_value
+  } else .np_udist_nn_pairs_value
   values <- vapply(seq_len(task$bsz), function(j)
     evaluate(plan, task$value[, j]), numeric(NROW(plan$grid)))
   t(matrix(values, NROW(plan$grid), task$bsz))

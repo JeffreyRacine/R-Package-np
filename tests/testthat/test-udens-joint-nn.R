@@ -23,3 +23,29 @@ test_that("joint NN density bands preserve the fitted level and physical support
     expect_error(.np_udist_joint_nn_check_draw(edge,plan,degenerate)(1L,1L),"zero literal")
   }
 })
+
+test_that("mixed NN density uses a common index for continuous and categorical donors",{
+  d <- data.frame(x=seq(-1,1,length.out=91),
+                  g=factor(rep(1:4,length.out=91),levels=1:4))
+  for (type in c("adaptive_nn","generalized_nn")) for (ord in c(FALSE,TRUE)) {
+    dat <- d
+    dat$g <- factor(dat$g,levels=levels(d$g),ordered=ord)
+    if (ord) dat <- dat[2:1]
+    b <- npudensbw(dat=dat,bws=if(ord)c(.23,14)else c(14,.23),bwtype=type,bandwidth.compute=FALSE)
+    get.state <- function(law,cal) .np_udens_joint_nn_prepare(b,dat,"bias-corrected","bootstrap",law,cal,"all")
+    st <- get.state("inid","pairs-percentile")
+    expect_true(st$mixed.nn.density)
+    expect_error(get.state("fixed","pairs-percentile"),"independent pairs")
+    expect_error(get.state("inid","asymmetric-sd"),"independent pairs")
+    grid <- dat[c(1,32,76),,drop=FALSE]
+    z <- .np_with_seed(410L,.np_udens_joint_nn_inference(st,grid,.05,59L,c("pointwise","simultaneous","bonferroni")))
+    expect_equal(z$original.center,as.numeric(fitted(npudens(bws=b,tdat=dat,edat=grid))),tolerance=2e-8)
+    pt <- z$bands$pointwise[,,1]
+    si <- z$bands$simultaneous[,,1]
+    bo <- z$bands$bonferroni[,,1]
+    expect_true(all(bo[,1]<=si[,1] & si[,1]<=pt[,1] & pt[,2]<=si[,2] & si[,2]<=bo[,2]))
+    plan <- .np_udist_mixed_nn_plan(st,grid)
+    no.radius <- function(first,last) matrix(c(nrow(dat),rep(0L,nrow(dat)-1L)),ncol=1L)
+    expect_error(.np_udist_joint_nn_check_draw(st,plan,no.radius)(1L,1L),"zero literal")
+  }
+})
