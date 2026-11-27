@@ -34,6 +34,13 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
             class = "np_conditional_bias_control")
 }
 
+# A fixed beta predictor evaluates a density on the fitted physical interval.
+.np_conditional_finite_beta_x <- function(bws) {
+  identical(bws$cxkertype, "beta") && bws$cxkerbound %in% c("fixed", "range") &&
+    length(bws$cxkerlb) == 1L && length(bws$cxkerub) == 1L &&
+    all(is.finite(c(bws$cxkerlb, bws$cxkerub))) && bws$cxkerlb < bws$cxkerub
+}
+
 .np_conditional_control <- function(control, bws, cdf, method, center,
                                     calibration, law, gradients, quantreg, proper, gradient.order = 1L) {
   if (is.null(control)) {
@@ -64,11 +71,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     compact.x <- bws$cxkertype %in% c("epanechnikov","uniform") &&
       (identical(bws$type,"fixed") ||
        (nearest && (identical(bws$cykerbound,"none") || (beta.y && unbounded.x))))
-    finite.beta.x <- identical(bws$cxkertype,"beta") &&
-      bws$cxkerbound %in% c("fixed","range") &&
-      length(bws$cxkerlb)==1L && length(bws$cxkerub)==1L && bws$cxkerlb < bws$cxkerub &&
-      all(is.finite(c(bws$cxkerlb,bws$cxkerub)))
-    beta.x <- finite.beta.x &&
+    beta.x <- .np_conditional_finite_beta_x(bws) &&
       ((nearest && bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") &&
         identical(bws$cykerbound, "none")) ||
        (beta.y && (identical(bws$type,"fixed") || nearest)))
@@ -88,16 +91,18 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     paired.sd <- identical(method,"bootstrap") && identical(law,"inid") &&
       bws$cykerorder==2L && calibration %in% c("symmetric-sd","asymmetric-sd")
     compact.x <- bws$cxkertype %in% c("epanechnikov", "uniform") && bws$cykerorder == 2L
+    beta.x <- bws$cykerorder == 2L && .np_conditional_finite_beta_x(bws)
     kernel.ok <- bws$cykertype %in% c("gaussian","epanechnikov") ||
-      ((paired.sd || compact.x) && identical(bws$cykertype,"uniform"))
+      ((paired.sd || compact.x || beta.x) && identical(bws$cykertype,"uniform"))
     if (cdf || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
         (!paired.sd && calibration != "default") || (method == "bootstrap" && law != "inid") ||
         bws$type != "fixed" || spec$reg.engine != "lc" ||
         bws$xndim != 1L || bws$xncon != 1L || bws$yndim != 1L || bws$yncon != 1L ||
-        (!compact.x && bws$cxkertype != "gaussian") || bws$cxkerorder != 2L ||
+        (!beta.x && !compact.x && bws$cxkertype != "gaussian") || bws$cxkerorder != 2L ||
         !kernel.ok || !bws$cykerorder %in% c(2L,4L,6L,8L) ||
-        any(is.finite(c(bws$cxkerlb,bws$cxkerub,bws$cykerlb,bws$cykerub))))
-      stop("density-spacing requires unbounded fixed-bandwidth LC conditional density levels with a Gaussian2 predictor, a Gaussian or Epanechnikov response for Gaussian SD or iid pairs percentiles, or a second-order radial response for iid pairs SD intervals; an unbounded Epanechnikov2 or uniform predictor admits Gaussian, Epanechnikov or uniform order-two responses", call. = FALSE)
+        (!beta.x && any(is.finite(c(bws$cxkerlb, bws$cxkerub)))) ||
+        any(is.finite(c(bws$cykerlb, bws$cykerub))))
+      stop("density-spacing requires unbounded fixed-bandwidth LC conditional density levels with a Gaussian2 predictor, a Gaussian or Epanechnikov response for Gaussian SD or iid pairs percentiles, or a second-order radial response for iid pairs SD intervals; an unbounded Epanechnikov2 or uniform predictor or finite beta2 predictor admits unbounded second-order radial responses", call. = FALSE)
     return(TRUE)
   }
   if (identical(control$construction,"bounded-response")) {
@@ -182,14 +187,16 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     (bws$xnuno == 0L || identical(bws$uxkertype, "aitchisonaitken")) &&
     (bws$xnord == 0L || identical(bws$oxkertype, "liracine"))
   paired.sd <- identical(control$construction, "pairs-score") &&
-    calibration %in% c("symmetric-sd","asymmetric-sd") &&
-      identical(bws$regtype,"lc") && bws$xndim == 1L &&
+    calibration %in% c("symmetric-sd", "asymmetric-sd") &&
+    identical(bws$regtype, "lc") && bws$xndim == 1L &&
+    bws$cykerorder == 2L && bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") &&
+    !any(is.finite(c(bws$cykerlb, bws$cykerub))) &&
+    (.np_conditional_finite_beta_x(bws) ||
+     (!any(is.finite(c(bws$cxkerlb, bws$cxkerub))) &&
       (identical(bws$cxkertype, "gaussian") ||
        (bws$cxkertype %in% c("epanechnikov", "uniform") &&
-        bws$cykertype %in% c("epanechnikov", "uniform"))) &&
-      bws$cykerorder == 2L && bws$cykertype %in% c("gaussian","epanechnikov","uniform") &&
-      !any(is.finite(c(bws$cxkerlb,bws$cxkerub,bws$cykerlb,bws$cykerub))) &&
-      is.null(pointwise) && is.null(simultaneous) && !isTRUE(proper)
+        bws$cykertype %in% c("epanechnikov", "uniform"))))) &&
+    is.null(pointwise) && is.null(simultaneous) && !isTRUE(proper)
   compact.x <- identical(simultaneous, "rms-envelope") && bws$xndim == 1L &&
     bws$xncon == 1L && identical(bws$cxkertype, "epanechnikov") &&
     identical(bws$cykertype, "gaussian") && bws$cykerorder == 2L
@@ -204,10 +211,10 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       (!profiles && bws$xncon != 1L) || bws$yncon != 1L || !identical(bws$type, "fixed") ||
       (!identical(bws$cxkertype, "gaussian") && !beta.conditioning && !compact.x && !paired.sd) || (!identical(bws$cykertype, "gaussian") && !compact.response && !beta.response) ||
       bws$cxkerorder != 2L || (bws$cykerorder != 2L && !higher.response) ||
-      (!beta.conditioning && !bounded.x && any(is.finite(c(bws$cxkerlb, bws$cxkerub)))) ||
+      (!beta.conditioning && !bounded.x && !paired.sd && any(is.finite(c(bws$cxkerlb, bws$cxkerub)))) ||
       (!beta.response && any(is.finite(c(bws$cykerlb, bws$cykerub)))))
     stop(if (identical(control$construction, "pairs-score"))
-      "conditional CDF pairs-score requires LC, one continuous X and Y, fixed Gaussian2 X (bounded X requires an unprojected second-order radial response) and Gaussian or Epanechnikov orders 2/4/6/8, uniform or known-support beta2 Y, or known-support beta2 X with Gaussian2 or known-support beta2 Y, or one additional Gaussian2/AA-unordered/Li-Racine-ordered X with Gaussian2 Y, or whole-line compact order-two X and Y for iid paired SD, or the RMS envelope with one Epanechnikov2 X and Gaussian2 Y, no gradients or quantiles; proper projection requires the unbounded Gaussian2 pair"
+      "conditional CDF pairs-score requires LC, one continuous X and Y, fixed Gaussian2 X (bounded X requires an unprojected second-order radial response) and Gaussian or Epanechnikov orders 2/4/6/8, uniform or known-support beta2 Y, or known-support beta2 X with Gaussian2 or known-support beta2 Y, or one additional Gaussian2/AA-unordered/Li-Racine-ordered X with Gaussian2 Y, or iid paired SD with whole-line compact order-two X and Y or finite beta2 X and an unbounded second-order radial response, or the RMS envelope with one Epanechnikov2 X and Gaussian2 Y, no gradients or quantiles; proper projection requires the unbounded Gaussian2 pair"
     else "conditional bias inference requires LC, one continuous X and Y, fixed unbounded Gaussian2 kernels, no gradients or quantiles; proper projection requires the unbounded Gaussian2 pair", call. = FALSE)
   if (identical(control$construction, "pairs-score")) {
 

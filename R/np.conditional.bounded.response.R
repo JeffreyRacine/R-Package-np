@@ -146,9 +146,9 @@
   compact.x <- bws$cxkertype %in% c("epanechnikov","uniform")
   beta.y <- identical(bws$cykertype,"beta")
   beta.x <- identical(bws$cxkertype,"beta")
-  extended <- compact.x || beta.y
+  extended <- compact.x || beta.x || beta.y
   guard.h <- h
-  if (!compact.x && (density.spacing || pairs.sd) && bws$cykerorder==2L && bws$cykertype=="gaussian")
+  if (!compact.x && !beta.x && (density.spacing || pairs.sd) && bws$cykerorder==2L && bws$cykertype=="gaussian")
     guard.h <- sqrt(2)*h
   .np_conditional_pairs_kernel_guard(bws,data.frame(x),data.frame(y),data.frame(x=grid$x),data.frame(y=grid$y),guard.h[1L],guard.h[2L],if (density.spacing) "density spacing" else "bounded response",wide.compact.x=compact.x)
   paired <- identical(method,"bootstrap"); joint <- band!="pointwise"; draw <- paired || joint
@@ -189,9 +189,11 @@
       w <- if (beta.x) .np_conditional_fixed_beta_x(x,gx,hx,c(bws$cxkerlb,bws$cxkerub)) else if (compact.x)
         .np_conditional_compact_x_weights(x,gx,hx,bws$cxkertype) else .np_conditional_gaussian_x_weights(x,gx,hx)
       .np_conditional_fixed_beta_layer(y,gy,ix,iy,h[2L]*sc,bd,cdf,w)
-    } else if (compact.x) function(sc) {
+    } else if (compact.x || beta.x) function(sc) {
       widths <- sc*h
-      weights <- .np_conditional_compact_x_weights(x,gx,widths[1L],bws$cxkertype)
+      weights <- if (beta.x)
+        .np_conditional_fixed_beta_x(x, gx, widths[1L], c(bws$cxkerlb, bws$cxkerub))
+      else .np_conditional_compact_x_weights(x,gx,widths[1L],bws$cxkertype)
       if (cdf) .np_conditional_bounded_layer(x,y,gx,gy,ix,iy,widths,bd,bws$cykertype,w=weights)
       else .np_conditional_density_layer(x,y,gx,gy,ix,iy,widths,bws$cykertype,bd,w=weights)
     } else if (cdf) function(sc) .np_conditional_bounded_layer(x,y,gx,gy,ix,iy,h*sc,bd,bws$cykertype)
@@ -209,13 +211,14 @@
       plan <- list(ix=ix,w=a$weight,jw=b$weight,main=a$factor,wide=b$factor,center=numeric(length(ids)),density=!cdf)
       # Check sparse iid counts on the caller before dispatch. Positive main
       # support is nested inside the wider kernel in both compact families.
-      check.beta <- beta.y && (any(a$weight==0) || any(b$weight==0))
+      check.beta <- (beta.x || beta.y) && (any(a$weight==0) || any(b$weight==0))
       draw.counts <- if (paired && (compact.x || check.beta)) {
         probability <- rep.int(1/n,n)
         function(first,last) {
           counts <- rmultinom(last-first+1L,n,probability)
           if (check.beta && (any(crossprod(a$weight,counts)<=0) || any(crossprod(b$weight,counts)<=0)))
-            stop("iid pairs resample has zero conditioning mass for the beta response",call.=FALSE)
+            stop(if (beta.y) "iid pairs resample has zero conditioning mass for the beta response"
+                 else "iid pairs resample has zero beta conditioning mass", call.=FALSE)
           if (!check.beta && compact.x && any(crossprod(a$weight,counts)<=0))
             stop("iid pairs resample has zero compact conditioning mass",call.=FALSE)
           counts

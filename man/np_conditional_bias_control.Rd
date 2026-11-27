@@ -69,7 +69,9 @@ Sparse predictor regions can give wide bands. Symmetric intervals may extend
 beyond the probability range. These options apply to unprojected scalar
 local-constant conditional CDF levels. The same two SD constructions are
 available when both kernels are Epanechnikov or uniform of order two on the
-whole line. Each resample must retain positive conditioning mass.
+whole line. A beta predictor on a declared or fitted finite interval can also
+use either paired SD construction with a whole-line second-order Gaussian,
+Epanechnikov or uniform response. Each resample must retain positive conditioning mass.
 Selected bandwidths can leave residual smoothing bias. The sharp-score component
 concerns the smoothed functional. Coverage of the population CDF is empirical.
 The \code{resolution} field gives the two actual type-1 Bonferroni order
@@ -296,7 +298,10 @@ levels. The existing percentile construction retains its curve calibration.
 For an unbounded Epanechnikov or uniform predictor, the same four constructions
 are available with an unbounded Gaussian, Epanechnikov or uniform response,
 all of order two. Each iid resample must have positive conditioning mass.
-Plots including sparse predictor extremes can therefore refuse a band.
+Plots including sparse predictor extremes can therefore refuse a band. A
+finite beta predictor, with declared or fitted bounds, also admits these four
+density-spacing constructions with an unbounded second-order radial response.
+Its weights use the fitted beta density and keep the physical limits fixed.
 
 For a continuous bounded response, \code{construction="bounded-response"}
 uses a fixed-bandwidth local-constant conditional density or CDF with one
