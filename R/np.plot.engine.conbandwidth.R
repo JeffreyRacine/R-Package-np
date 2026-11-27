@@ -210,6 +210,9 @@
       .np_conditional_display_construction(bias.control, plot.errors.boot.calibration, bws)
     if (new.conditional) {
       if (identical(bias.control$construction, "smoothed-density")) {
+        if (identical(error.request$method, "bootstrap") &&
+            (!identical(error.request$type, "simultaneous") || !missing(gaussian.draws)))
+          stop("smoothed-density iid pairs requires a simultaneous percentile band and bootstrap draws", call.=FALSE)
         if (!missing(gaussian.draws) && !error.request$type %in% c("simultaneous","all"))
           stop("smoothed-density uses Gaussian draws only for simultaneous or all bands", call.=FALSE)
       } else if (!error.request$type %in% c("pointwise","simultaneous","bonferroni","all"))
