@@ -213,7 +213,12 @@ face has a structural probability. A sample-range face retains population
 uncertainty. For fixed beta conditioning with a beta response, independent and
 ordered block intervals hold the fitted predictor bounds fixed in each draw.
 An estimated predictor endpoint does not determine the conditional response.
-Missing conditioning mass can prevent a full-grid band.
+Missing conditioning mass can prevent a full-grid band. For a beta response
+and an unbounded Gaussian predictor, the independent-pairs percentile density
+band also admits a predictor bandwidth so large that the fitted kernel has
+exactly constant weights at every target and all three smoothing scales.
+The local spacing reference still uses predictor neighbourhoods. Strong
+conditional variation can be missed if bandwidth selection oversmooths it.
 
 For local-constant conditional levels with an unbounded Gaussian conditioning
 variable, \code{construction="nearest-jackknife"} also accepts a beta response

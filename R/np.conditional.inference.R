@@ -459,7 +459,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 # response law retain their frozen Gaussian moment owners. In particular this
 # must not replace the native integral by pnorm: the native approximation depends
 # on its computational route, and the retained coverage cases used that center.
-.np_conditional_pairs_kernel_guard <- function(bws, x, y, ex, ey, hx, hy, target, wide.compact.x=FALSE) {
+.np_conditional_pairs_kernel_guard <- function(bws, x, y, ex, ey, hx, hy, target, wide.compact.x=FALSE, allow.flat.x=FALSE) {
   if (npLogicalOption("np.largeh",TRUE)) {
     tol <- getOption("np.largeh.rel.tol",1e-3)
     if (!is.numeric(tol) || length(tol)!=1L || !is.finite(tol) || tol<=0 || tol>=.1)
@@ -470,7 +470,13 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     ty <- switch(bws$cykertype, uniform = 1, epanechnikov = sqrt(tol), t)
     # The new response-kernel route uses both ordinary and sqrt(2)-wide ratios.
     enlargement <- if (wide.compact.x || identical(bws$cxkertype, "beta") || bws$cykerorder > 2L || bws$cykertype %in% c("epanechnikov", "uniform", "beta")) sqrt(2) else 1
-    if((!identical(bws$cxkertype, "beta") && diff(range(x[[1L]],ex[[1L]]))<=enlargement*hx*tx) ||
+    xrange <- if (identical(bws$cxkertype, "beta")) Inf else diff(range(x[[1L]], ex[[1L]]))
+    if (allow.flat.x && xrange < (hx / sqrt(2)) * tx * (1 - 32*.Machine$double.eps)) {
+      # At the narrowest pilot every possible pair of donor and target is
+      # within the native constant-kernel radius, including in every resample.
+      return(TRUE)
+    }
+    if((!identical(bws$cxkertype, "beta") && xrange<=enlargement*hx*tx) ||
        (bws$cykerorder == 2L && !identical(bws$cykertype, "beta") && diff(range(y[[1L]],ey[[1L]]))<=enlargement*hy*ty))
       stop(paste("experimental conditional", target, "inference does not admit the near-constant kernel substitution"), call. = FALSE)
   }

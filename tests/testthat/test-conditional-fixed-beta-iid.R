@@ -50,3 +50,23 @@ test_that("fixed beta predictor support reaches the bounded radial response owne
     }
   }
 })
+
+test_that("certified constant Gaussian conditioning is retained in beta PDF pairs draws", {
+  x <- seq(-1,1,length.out=83L)
+  y <- plogis(sin(4*x)+cos(seq_along(x)))
+  g <- expand.grid(x=c(-1,0,1), y=c(.15,.6,.88))
+  b <- npcdensbw(y~x,cykertype="beta",cykerbound="fixed",cykerlb=0,cykerub=1,
+                 bws=c(.13,1e5),bandwidth.compute=FALSE)
+  flat <- .np_with_seed(81L,.np_conditional_bounded_response(b,x,y,g,99L,.05,
+                                                            "all","bootstrap",cdf=FALSE))
+  native <- fitted(npcdens(bws=b,txdat=data.frame(x),tydat=data.frame(y),
+                           exdat=g["x"],eydat=g["y"]))
+  expect_match(flat$conditioning,"native predictor weights constant")
+  expect_equal(flat$original,as.numeric(native),tolerance=2e-12)
+  expect_identical(flat$center[1L],flat$center[2L])
+  expect_true(all(flat$bands$simultaneous[,1L]<=flat$bands$pointwise[,1L]))
+  expect_error(.np_conditional_bounded_response(b,x,y,g,99L,.05,"all","asymptotic",cdf=FALSE),
+               "near-constant kernel")
+  expect_error(.np_conditional_bounded_response(b,x,y,g,99L,.05,"all","bootstrap",cdf=TRUE),
+               "near-constant kernel")
+})
