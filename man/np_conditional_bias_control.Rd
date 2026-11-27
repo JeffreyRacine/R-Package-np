@@ -10,10 +10,24 @@ inference constructions. Existing plots and methods are unchanged when this
 control is omitted.}
 \usage{
 np_conditional_bias_control(construction = c("analytic", "jackknife",
-  "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response", "block-reference", "density-spacing", "smoothed-variance"), pointwise = NULL, simultaneous = NULL)
+  "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response", "block-reference", "density-spacing", "smoothed-variance", "smoothed-density"), pointwise = NULL, simultaneous = NULL)
 }
 \arguments{
 \item{construction}{The corrected functional.
+For unbounded second-order Gaussian conditional density estimation with one
+continuous predictor and response, \code{"smoothed-density"} provides an
+experimental pointwise confidence interval. Use \code{center="bias-corrected"},
+\code{errors="asymptotic"}, \code{interval="normal-sd"} and
+\code{band="pointwise"}. Both coordinates must lie between their respective 10th and 90th sample
+percentiles, for example with \code{xtrim=.1} and \code{ytrim=.1}. The raw
+estimate uses the fitted bandwidths. The corrected center is twice the
+local-constant density with both bandwidths divided by the square root of
+two, minus that raw estimate. The Gaussian conditional pilot uses the
+original fitted widths and leaves each observation out of its own predictor
+weights. Its variance includes both response variation and the random
+predictor contribution at the two signed scales. The normal quantile is
+pointwise. Bandwidth-selection uncertainty is held fixed.
+
 For a fixed-bandwidth local-constant conditional CDF with one continuous
 Gaussian order-two predictor (unbounded, fixed or sample-range support)
 and one whole-line continuous Gaussian, Epanechnikov or uniform
