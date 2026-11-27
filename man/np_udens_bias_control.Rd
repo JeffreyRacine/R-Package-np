@@ -104,7 +104,12 @@ the two-scale corrected center plus or minus a normal quantile times its
 empirical donor standard error. This experimental option supports second-order
 Gaussian, Epanechnikov and uniform kernels when every evaluation point lies
 between the observed 10th and 90th percentiles (for example, \code{xtrim=.1}).
-It requires positive empirical donor variance and uses no stochastic draws.
+The asymptotic calculation requires positive empirical donor variance and uses
+no stochastic draws. On the same interior grid, \code{errors="bootstrap"} with
+\code{bootstrap="inid"} uses the sample standard deviation of the requested
+\code{B} paired corrected estimates. Both bandwidths and the fitted support
+are held fixed, and each draw uses the same resampled observations at both
+scales. The bootstrap standard deviation must be positive at every target.
 Coverage can vary with the fitted bandwidth and population shape.
 
 For one continuous fixed-bandwidth density, \code{construction="pilot-range"}

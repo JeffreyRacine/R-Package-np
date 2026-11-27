@@ -1,0 +1,22 @@
+test_that("the fixed radial normal interval uses the finite iid pairs draw standard deviation", {
+ d<-data.frame(x=seq(.011,.971,length.out=63)^1.4);g<-data.frame(x=c(.12,.27,.66));n<-nrow(d)
+ b<-npudensbw(dat=d,bws=.17,ckertype="uniform",ckerbound="fixed",ckerlb=0,ckerub=1,bandwidth.compute=FALSE)
+ prep<-function(method,law,cal,band) .np_udens_profile_prepare(b,d,"bias-corrected",method,law,cal,band)
+ st<-prep("bootstrap","inid",NULL,"pmzsd")
+ ref<-function(h){z<-outer(g$x,d$x,"-")/h;.5*(abs(z)<1)/(h*(punif((1-g$x)/h,-1,1)-punif(-g$x/h,-1,1)))}
+ A<-2*ref(.17/sqrt(2))-ref(.17);B<-99L
+ nn<-.np_with_seed(731L,rmultinom(B,n,rep(1/n,n)))
+ se<-apply(A%*%nn/n,1L,sd)
+ res<-.np_with_seed(731L,.np_udens_profile_inference(st,g,.05,B,"pointwise"))
+ expect_equal(res$original.center,rowMeans(ref(.17)),tolerance=2e-13)
+ expect_equal(res$center,rowMeans(A),tolerance=2e-13)
+ expect_equal(res$se,se,tolerance=2e-13)
+ expect_false(isTRUE(all.equal(se,apply(A,1L,sd)/sqrt(n),tolerance=1e-6)))
+ expect_identical(res$settings$draws,B)
+ expect_identical(res$settings$law,"inid")
+ expect_error(.np_udens_profile_inference(st,data.frame(x=0),.05,B,"pointwise"),"10th and 90th")
+ expect_error(.np_udens_profile_inference(st,g,.05,B,"simultaneous"),"pointwise")
+ expect_error(prep("bootstrap","geom",NULL,"pmzsd"),"pilot-range")
+ expect_error(prep("bootstrap","fixed",NULL,"pmzsd"),"pilot-range")
+ expect_error(prep("bootstrap","inid","asymmetric-sd","pmzsd"),"pilot-range")
+})
