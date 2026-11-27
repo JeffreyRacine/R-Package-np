@@ -136,7 +136,7 @@
   list(point=point,joint=panel)
 }
 
-.np_conditional_bounded_response <- function(bws,x,y,grid,B,alpha,band,method,cdf=TRUE,density.spacing=FALSE,calibration="default",score.cdf=FALSE) {
+.np_conditional_bounded_response <- function(bws,x,y,grid,B,alpha,band,method,cdf=TRUE,density.spacing=FALSE,calibration="default",score.cdf=FALSE,cdf.jackknife=FALSE) {
   bd <- c(bws$cykerlb,bws$cykerub); m <- nrow(grid);n <- length(x)
   if(any(grid$x<bws$cxkerlb | grid$x>bws$cxkerub | grid$y<bd[1L] | grid$y>bd[2L]))
     stop("conditional targets must lie on the fitted predictor and response supports",call.=FALSE)
@@ -315,7 +315,8 @@
     if(any(edge))out[edge,] <- cbind(center[edge],center[edge])
     out
   }
-  finish <- if ((pairs.sd && !asymmetric) || (density.spacing && !paired)) function(v) {
+  finish <- if ((pairs.sd && !asymmetric) || (density.spacing && !paired) || cdf.jackknife) function(v) {
+    if (cdf.jackknife) v <- bounds(v)
     radius <- pmax(center-v[,1L],v[,2L]-center)
     if (cdf && any(edge)) radius[edge] <- 0
     cbind(center-radius,center+radius)
@@ -336,6 +337,11 @@
        scope=if(cdf)"experimental bounded conditional CDF on the returned finite panel" else
          "experimental bounded conditional density on the returned finite panel",
        estimated.numerical.bytes=fixed+tile*per,resolution.limited=paired && band %in% c("all","bonferroni") && size>0L && B*alpha/(if (pairs.sd) size else 2*size)<1)
+  if (cdf.jackknife) {
+    ans$correction <- "jackknife"
+    ans$scope <- "experimental conditional CDF on the returned finite panel"
+    ans$endpoint.construction <- "equal-sided Gaussian influence band with pilot displacement and a local probability envelope"
+  }
   if (pairs.sd) {
     ans$endpoint.construction <- paste(calibration,"independent pairs, pilot sensitivity and bounded local reference")
   }

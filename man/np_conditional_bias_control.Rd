@@ -16,6 +16,19 @@ np_conditional_bias_control(construction = c("analytic", "jackknife",
 \item{construction}{The corrected functional. Use \code{"analytic"} for
 conditional CDF inference and conditional density bootstrap inference;
 use \code{"jackknife"} for conditional density asymptotic inference.
+For conditional CDF levels, \code{"jackknife"} also offers asymptotic
+\code{interval="symmetric-sd"} for scalar, fixed-bandwidth local-constant fits.
+A whole-line Epanechnikov or uniform response admits a whole-line Gaussian,
+Epanechnikov or uniform predictor. A beta predictor on a declared finite
+interval admits any of these three whole-line response kernels. All kernels
+are second order. The center is twice the CDF at the fitted bandwidths minus
+the CDF at bandwidths multiplied by the square root of two. Gaussian
+influence limits include a finer-pilot displacement and a local probability
+reference. Simultaneous limits use raw and standardized maxima on the returned
+finite grid. Equal-sided limits around the corrected center may extend outside
+the unit interval. These bands can be wide near the boundary. With beta
+conditioning the mean width on some full grids exceeded one probability unit.
+Coverage of the population CDF is experimental.
 Use \code{"jackknife-mp1"} for the separate asymmetric studentized
 conditional density bootstrap described below. Use \code{"pairs-score"} for the conditional CDF pairs bootstrap or the compact-response conditional density pairs bands described below.}
 \item{simultaneous}{For conditional density with one continuous predictor and response,
