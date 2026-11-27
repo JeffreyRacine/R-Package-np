@@ -131,7 +131,9 @@ A known CDF endpoint has exact probability; a sample extreme can retain
 uncertainty.}
 
 \section{Proper conditional CDF bands}{
-For fixed, unbounded Gaussian2 local-constant conditional CDFs, the explicit
+For a continuous Gaussian predictor and a Gaussian, Epanechnikov or uniform
+continuous response, use second-order kernels, fixed bandwidths, unbounded
+support and local-constant conditional CDFs. The explicit
 iid \code{pairs-score} percentiles can be requested with \code{proper=TRUE}
 on a common evaluation grid with \code{proper.control$apply="evaluation"}. At each predictor value, the corrected center
 and each paired bootstrap replicate are projected onto bounded nondecreasing
