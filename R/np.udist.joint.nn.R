@@ -179,11 +179,22 @@
     directional <- identical(state$plot.calibration,"asymmetric-sd")
     if (gaussian) {
       if (joint.gaussian) {
-        reference <- .np_udist_joint_nn_probability_reference(state,g,k,alpha,size)-offset
+        reference <- .np_udist_joint_nn_probability_reference(state,g,k,alpha,size)
+        if (!is.null(reference$point)) {
+          selected <- reference$point - offset
+          local[,1L] <- pmin(local[,1L], selected[,1L])
+          local[,2L] <- pmax(local[,2L], selected[,2L])
+        } else {
+          local[bottom,1L] <- pmin(local[bottom,1L], -offset[bottom])
+          local[bottom,2L] <- pmax(local[bottom,2L], u-offset[bottom])
+          local[top,1L] <- pmin(local[top,1L], upper.floor-offset[top])
+          local[top,2L] <- pmax(local[top,2L], 1-offset[top])
+        }
+        family <- reference$family - offset
         gap <- abs(main-pilot)
         point <- pmax(qnorm(1-alpha/2)*se[take]+gap,main-local[,1L],local[,2L]-main)
         envelope <- .np_udist_nn_gaussian_envelope(main,se[take],point,gap,maximum[["raw"]],
-          maximum[["standardized"]],guard,reference[,1L],reference[,2L],alpha,size)
+          maximum[["standardized"]],guard,family[,1L],family[,2L],alpha,size)
       } else envelope <- .np_udist_mixed_nn_gaussian(plan,main,pilot,se[take],Z,k,n,local,guard,alpha,size)
       pts <- envelope$point
       joint <- envelope$joint
@@ -228,7 +239,10 @@
          critical=crit,sample.size=n,stochastic.family.size=size,structural.endpoints=which(edge),
          endpoint.construction=if (joint.gaussian && isTRUE(state[["extrema.surface",exact=TRUE]]) && n>4L)
            "Gaussian delete-one process and extrema-conditional orthant probability bounds"
-         else if (joint.gaussian) "Gaussian delete-one process and uniform bivariate orthant probability bounds"
+         else if (joint.gaussian && isTRUE(state[["extrema.pointwise", exact=TRUE]]) && n>4L)
+           "Gaussian delete-one process with extrema-conditional pointwise and uniform simultaneous and Bonferroni orthant bounds"
+         else if (joint.gaussian)
+           "Gaussian delete-one process with local pointwise counts and marginal extreme limits; simultaneous and Bonferroni bands include uniform orthant bounds"
          else if (gaussian) "Gaussian delete-one process, pilot displacement and uniform empirical CDF limits across ordered cutoffs"
                                else "joint pairs with pilot displacement, orthant counts and marginal extreme bounds"))
 }

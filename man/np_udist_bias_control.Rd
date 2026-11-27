@@ -135,8 +135,12 @@ entire panel. Simultaneous and Bonferroni bands include an iid empirical CDF
 reference. On an untrimmed perspective surface this reference conditions on
 the observations defining the marginal extrema and bounds the probability
 outside their rectangle. Other sample-selected grids use a bound uniform
-in both thresholds. Pointwise count intervals at data-selected thresholds
-are approximate. Both marginal distributions must be continuous.
+in both thresholds. On a surface spanning both full sample ranges, each
+pointwise band also includes the extrema-conditional probability limits
+for that individual grid node. Other pointwise grids use local counts
+with marginal order-statistic protection at observed extremes. Their
+interior pointwise coverage at data-selected thresholds is approximate.
+Both marginal distributions must be continuous.
 With two continuous variables, an experimental nearest-neighbour
 \code{orthant-envelope} supports iid pairs, second-order Gaussian,
 Epanechnikov, uniform and beta kernels, and percentile, symmetric-SD and

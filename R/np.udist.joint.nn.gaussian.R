@@ -117,7 +117,10 @@
 
 .np_udist_joint_nn_probability_reference <- function(state,grid,hits,alpha,size) {
   n <- state$n
-  if (isTRUE(state[["extrema.surface",exact=TRUE]]) && n>4L) {
+  point <- NULL
+  conditional.family <- isTRUE(state[["extrema.surface", exact=TRUE]])
+  conditional.point <- conditional.family || isTRUE(state[["extrema.pointwise", exact=TRUE]])
+  if (conditional.point && n > 4L) {
     sample <- state$x
     extreme <- unique(c(which.min(sample[[1L]]),which.max(sample[[1L]]),
                         which.min(sample[[2L]]),which.max(sample[[2L]])))
@@ -125,17 +128,24 @@
     boundary <- sample[extreme,,drop=FALSE]
     removed <- vapply(seq_len(nrow(grid)),function(j)
       sum(boundary[[1L]]<=grid[[1L]][j] & boundary[[2L]]<=grid[[2L]][j]),integer(1))
-    ci <- .np_orthant_count_limits(hits-removed,n-length(extreme),alpha/(4*size))
+    inside <- hits - removed
+    n.inside <- n - length(extreme)
     # Sequential marginal extrema bound all four outside tails and the two
     # lower tails by Beta(4,n-3) and Beta(2,n-1), without coordinate independence.
     all.tails <- qbeta(alpha/4,4,n-3,lower.tail=FALSE)
     lower.tails <- qbeta(alpha/4,2,n-1,lower.tail=FALSE)
-    return(cbind((1-all.tails)*ci[,1L],ci[,2L]+lower.tails*(1-ci[,2L])))
+    limits <- function(m) {
+      ci <- .np_orthant_count_limits(inside, n.inside, alpha/(4*m))
+      cbind((1-all.tails)*ci[,1L], ci[,2L]+lower.tails*(1-ci[,2L]))
+    }
+    point <- limits(1L)
+    if (conditional.family)
+      return(list(point=point, family=if (size == 1L) point else limits(size)))
   }
   # Bracket arbitrary thresholds by population quantiles along one axis.
   # Each partition boundary needs only a one-dimensional empirical CDF bound.
   radius <- function(k) sqrt((log(2*(k+1))-log(alpha))/(2*n))+1/k
   k <- optimize(radius,c(1,8*as.double(n)))$minimum
   width <- min(radius(floor(k)),radius(ceiling(k)))
-  cbind(pmax(0,hits/n-width),pmin(1,hits/n+width))
+  list(point=point, family=cbind(pmax(0,hits/n-width),pmin(1,hits/n+width)))
 }

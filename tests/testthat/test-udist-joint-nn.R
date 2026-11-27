@@ -117,3 +117,20 @@ test_that("joint NN Gaussian CDFs retain both radius changes and skip pointwise 
     expect_false(grepl("extrema-conditional",z$settings$endpoint.construction))
   }
 })
+
+test_that("pointwise joint CDFs contain zero at opposite marginal extremes", {
+  d <- data.frame(x=seq(.01, .99, length.out=60L))
+  d$y <- 1-d$x
+  grid <- data.frame(x=c(max(d$x), .5), y=c(min(d$y), .5))
+  for (type in c("adaptive_nn", "generalized_nn")) {
+    b <- npudistbw(dat=d, bws=c(10L, 10L), bwtype=type, bandwidth.compute=FALSE)
+    state <- .np_udist_orthant_prepare(b,d,"bias-corrected","asymptotic",NULL,NULL)
+    for (extrema in c(FALSE, TRUE)) {
+      state$extrema.surface <- extrema
+      z <- .np_udist_joint_nn_inference(state, grid, .05, 99L, "pointwise")
+      expect_lte(z$intervals$pointwise[1L,1L,1L], 0)
+      expect_gte(z$intervals$pointwise[1L,2L,1L], 0)
+      expect_identical(z$settings$draws, 0L)
+    }
+  }
+})
