@@ -308,7 +308,7 @@
     compact.x <- bws$cxkertype %in% c("epanechnikov","uniform")
     eligible <- extended.x && !rank$extended[2L] && !is.null(block.selection) &&
       !gaussian && radial.response &&
-      ((gaussian.x && bounded.response) || (compact.x && !bounded.response))
+      ((gaussian.x && bounded.response) || compact.x)
     if (!eligible)
       stop("conditional nearest-pairs requires two interior unscaled donor ranks outside qualified ordered conditioning-rank extensions",call.=FALSE)
     if (compact.x && (min(grid$x)<min(x) || max(grid$x)>max(x)))
