@@ -169,7 +169,12 @@ test_that("conditional pairs group by both ordered and unordered factor codes", 
     for (field in c("cykertype", "xnord")) {
       bad <- b
       bad[[field]] <- if (field == "cykertype") "uniform" else 0L
-      expect_error(gaussian(bad), if (cdf) "local-constant levels" else "density jackknife requires")
+      if (!cdf && field == "cykertype") {
+        expect_true(gaussian(bad))
+        expect_error(admit(bad), "stratified-pairs")
+      } else {
+        expect_error(gaussian(bad), if (cdf) "local-constant levels" else "density jackknife requires")
+      }
     }
     a <- .np_with_seed(191L,.np_conditional_strata_inference(b,x,y,ex,ey,99L,.05,cdf))
     expect_equal(a$category.profiles,ex)
