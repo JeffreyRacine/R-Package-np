@@ -89,6 +89,9 @@
     bounds <- quantile(sample, c(.1, .9), names = FALSE)
     all(is.finite(g) & g >= bounds[1L] & g <= bounds[2L])
   }
+  if (!is.null(pairs.draws) && identical(bws$cxkerbound,"fixed") &&
+      any(gx <= bws$cxkerlb | gx >= bws$cxkerub))
+    stop("smoothed-variance pairs require interior targets on the known predictor support",call.=FALSE)
   if (!interior(gx, x) || !interior(gy, y))
     stop("smoothed-variance requires both coordinates between their sample deciles; use xtrim=.1 and ytrim=.1", call. = FALSE)
   tile <- 32L
