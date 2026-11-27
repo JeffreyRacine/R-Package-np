@@ -10,10 +10,20 @@ inference constructions. Existing plots and methods are unchanged when this
 control is omitted.}
 \usage{
 np_conditional_bias_control(construction = c("analytic", "jackknife",
-  "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response", "block-reference", "density-spacing"), pointwise = NULL, simultaneous = NULL)
+  "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response", "block-reference", "density-spacing", "smoothed-variance"), pointwise = NULL, simultaneous = NULL)
 }
 \arguments{
-\item{construction}{The corrected functional. Use \code{"analytic"} for
+\item{construction}{The corrected functional.
+For a whole-line fixed-bandwidth local-constant conditional CDF with one
+continuous Gaussian order-two variable on each side, \code{"smoothed-variance"}
+offers experimental \code{errors="asymptotic"}, \code{interval="normal-sd"},
+\code{band="pointwise"} inference. The center is twice the fitted CDF minus
+the CDF at bandwidths multiplied by the square root of two. The standard
+error includes leave-one-out conditional response variation under a Gaussian
+response pilot at the fitted bandwidth and random conditioning-design variation.
+Restrict both displayed coordinates to the empirical central deciles, for
+example with \code{xtrim=.1, ytrim=.1}. These pointwise intervals are intended
+for independent observations and do not adjust for bandwidth selection. Use \code{"analytic"} for
 conditional CDF inference and conditional density bootstrap inference;
 use \code{"jackknife"} for conditional density asymptotic inference.
 For conditional CDF levels, \code{"jackknife"} also offers asymptotic
