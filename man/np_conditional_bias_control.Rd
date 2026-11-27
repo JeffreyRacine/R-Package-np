@@ -202,8 +202,10 @@ evidence concerns finite grids and ordinary selected bandwidths.
 
 With fixed bandwidths, \code{construction="block-reference"} also supports
 local-constant conditional density and distribution with a beta response on
-known finite or fitted range bounds. The conditioning kernel may be unbounded
-Gaussian, Epanechnikov or uniform, or beta on known finite bounds. A zero
+known finite or fitted range bounds. Gaussian, Epanechnikov and uniform
+conditioning kernels may use whole-line, one-sided, two-sided or fitted range
+support. The fixed predictor normalization cancels from each local-constant
+ratio. Beta conditioning uses declared or fitted finite bounds. A zero
 conditioning mass in a block resample prevents construction of that band.
 
 With \code{construction="block-reference"}, local-constant conditional densities
