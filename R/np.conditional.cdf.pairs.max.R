@@ -1,13 +1,17 @@
 # Calibrate two fitted variance pilots with shared whole-pair resamples.
 .np_conditional_cdf_pairs_envelope <- function(x,y,gx,gy,rows,W,U,center,tail.center,
-                                               original,se,alpha,B,bytes,hx,hy,response.bounds=NULL) {
+                                               original,se,alpha,B,bytes,hx,hy,response.bounds=NULL,
+                                               beta.pilot=NULL,beta.normal=NULL) {
   n <- length(x)
   nx <- length(gx)
   ny <- length(gy)
   if (B < 2L)
     stop("smoothed-variance bootstrap requires at least two iid resamples",call.=FALSE)
-  pilot.hx <- sqrt(2)*hx
-  norm <- .np_conditional_smooth_map(n,32L,2L,list(phase="normalization",x=x,hx=pilot.hx))
+  # The beta qualification broadens only the response donor distribution.
+  beta <- !is.null(beta.pilot)
+  pilot.hx <- if (beta) hx else sqrt(2)*hx
+  norm <- if (beta) beta.normal else
+    .np_conditional_smooth_map(n,32L,2L,list(phase="normalization",x=x,hx=pilot.hx))
   bounded <- !is.null(response.bounds)
   midpoint <- median(y)
   columns <- 5L * nx
@@ -15,7 +19,15 @@
                      predictors=cbind(W,U,W^2,U^2,W*U), kernel="gaussian")
   variance <- list(phase="response", y=y, hy=hy, gy=gy, median=midpoint,
                    nx=nx, kernel="gaussian", bounded=bounded)
-  if (bounded) {
+  if (beta) {
+    projection$kernel <- variance$kernel <- "beta"
+    beta.pilot$donor.rate <- beta.pilot$rate/2
+    projection$pilot <- beta.pilot
+    columns <- columns + 5L * ny
+    response <- function(width)
+      .np_conditional_smooth_beta_values(beta.pilot$left,beta.pilot,
+        beta.pilot$rate*(hy/width)^2,beta.pilot$right)
+  } else if (bounded) {
     # Both fitted response kernels keep their original widths as the donor pilot broadens.
     projection$pilot <- .np_conditional_smooth_trunc_plan(y, gy, hy, response.bounds,
                                                           jitter.hy=sqrt(2)*hy)
@@ -43,6 +55,7 @@
   width <- pmax(critical[1L]*se,critical[2L]*second)
   limits <- cbind(lower=center-width, upper=center+width)
   construction <- "envelope of iid-pairs maximum bands using the fitted variance pilot and a sqrt(2)-broader variance pilot"
+  if (beta) construction <- "envelope of iid-pairs maximum bands using the fitted and sqrt(2)-broader beta response donor, with the conditioning pilot fixed"
   if (bounded) {
     key <- rows[,1L] + as.double(nx)*(rows[,2L]-1L)
     distinct <- !duplicated(key)

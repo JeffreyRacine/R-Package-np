@@ -102,23 +102,25 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       bws$cxkerbound %in% c("none", "fixed", "range") && bws$cykerbound == "none"
     finite.x <- bws$cxkerbound == "fixed" && all(is.finite(c(bws$cxkerlb, bws$cxkerub)))
     bounded.y <- bws$cykerbound %in% c("fixed", "range")
-    beta <- bws$cykertype == "beta" && finite.x && bounded.y &&
+    beta.real <- identical(bws$cykertype,"beta") && identical(bws$cxkerbound,"none") &&
+      identical(bws$cykerbound,"fixed") && all(is.finite(c(bws$cykerlb,bws$cykerub)))
+    beta <- bws$cykertype == "beta" && (finite.x || beta.real) && bounded.y &&
       all(is.finite(c(bws$cykerlb, bws$cykerub)))
     truncated <- bws$cykertype == "gaussian" && finite.x && bounded.y &&
       any(is.finite(c(bws$cykerlb, bws$cykerub)))
     paired <- identical(method,"bootstrap") && identical(law,"inid") &&
       (identical(bws$cxkerbound,"none") ||
        (identical(bws$cxkerbound,"fixed") && any(is.finite(c(bws$cxkerlb,bws$cxkerub))))) &&
-      identical(bws$cykertype,"gaussian") &&
-      (identical(bws$cykerbound,"none") || (truncated && identical(bws$cykerbound,"fixed")))
+      (beta.real || (identical(bws$cykertype,"gaussian") &&
+       (identical(bws$cykerbound,"none") || (truncated && identical(bws$cykerbound,"fixed")))))
     if (identical(method,"bootstrap") && !paired)
-      stop("smoothed-variance bootstrap requires iid pairs and Gaussian2 kernels: use an unbounded response with unbounded or known fixed support for X, or a known response support with finite fixed X limits",call.=FALSE)
+      stop("smoothed-variance bootstrap requires iid pairs with Gaussian2 X: use an unbounded Gaussian2 response with unbounded or known fixed support for X, a known response support with finite fixed X limits for Gaussian2 Y, or a known finite beta response with whole-line Gaussian X",call.=FALSE)
     if (!isTRUE(cdf) || (!identical(method,"asymptotic") && !paired) || calibration != "default" ||
         isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) || bws$type != "fixed" ||
         !.np_conditional_scalar_level(bws, spec) || bws$xndim != 1L || bws$xncon != 1L ||
         bws$yndim != 1L || bws$yncon != 1L || bws$cxkertype != "gaussian" ||
         bws$cxkerorder != 2L || bws$cykerorder != 2L || !(radial || beta || truncated))
-      stop("smoothed-variance requires asymptotic pointwise normal-SD intervals for fixed local-constant CDF levels with Gaussian2 X; use whole-line radial Y, or a known finite X support with bounded Gaussian2 or finite beta2 Y", call.=FALSE)
+      stop("smoothed-variance requires asymptotic pointwise normal-SD intervals for fixed local-constant CDF levels with Gaussian2 X; use whole-line radial Y, a known finite X support with bounded Gaussian2 or finite beta2 Y, or whole-line X with declared finite beta2 Y", call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction, "jackknife") &&
