@@ -16,7 +16,9 @@ np_conditional_bias_control(construction = c("analytic", "jackknife",
 \item{construction}{The corrected functional.
 For a whole-line fixed-bandwidth local-constant conditional CDF with one
 continuous Gaussian order-two predictor and one continuous Gaussian,
-Epanechnikov or uniform second-order response, \code{"smoothed-variance"}
+Epanechnikov or uniform second-order response, or a Gaussian predictor
+with known finite bounds and a second-order beta response with known
+finite or sample-range bounds, \code{"smoothed-variance"}
 offers experimental \code{errors="asymptotic"}, \code{interval="normal-sd"},
 \code{band="pointwise"} inference. The center is twice the fitted CDF minus
 the CDF at bandwidths multiplied by the square root of two. The standard
