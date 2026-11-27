@@ -106,3 +106,22 @@ test_that("projected double-beta CDF obeys its known response faces", {
     expect_true(all(band[!face,2L] > band[!face,1L]))
   }
 })
+
+test_that("resizing projected CDF tiles retains both beta provider allocations", {
+  n <- 1675L
+  ny <- 6L
+  m <- ny^2
+  B <- 7999L
+  providers <- 8 * (12*n*ny + 12*n) + 8 * (8*(n + 65)*ny + 12*n)
+  projection <- 8 * (8*ny*B + 20*m + 4*B)
+  limit <- 256 * 1024^2
+  a <- .np_conditional_pairs_shape_retile(n, m, B, providers, projection)
+  size <- floor(a$tile.size / ny) * ny
+  concurrent <- 8 * (2*n*B + 12*n*128 + 256*n + 16*m + 8*B + size*(24*n + 6*B))
+  expect_equal(size, 30)
+  expect_gte(a$estimated.bytes, concurrent + providers)
+  expect_lte(a$estimated.bytes + projection, limit)
+  ordinary <- .np_conditional_pairs_shape_retile(n, m, B, 0, projection)
+  expect_identical(ordinary, .np_conditional_pairs_allocation(n, m, B, limit - projection))
+  expect_error(.np_conditional_pairs_shape_retile(n, m, B, limit, projection), "workspace")
+})

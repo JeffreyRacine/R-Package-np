@@ -263,6 +263,16 @@
        tile.size = as.integer(tile))
 }
 
+# Conditioning and response tables stay live when a projection resizes a tile.
+.np_conditional_pairs_shape_retile <- function(n, m, B, provider.bytes, projection.bytes) {
+  remaining <- 256 * 1024^2 - provider.bytes - projection.bytes
+  allocation <- .np_conditional_pairs_allocation(n, m, B, remaining)
+  if (is.null(allocation))
+    stop("a complete corrected proper CDF slice exceeds the numerical workspace", call. = FALSE)
+  allocation$estimated.bytes <- allocation$estimated.bytes + provider.bytes
+  allocation
+}
+
 .np_conditional_pairs_support <- function(x, targets, h, tasks = NULL, conditioning = NULL) {
   for (scale in seq_len(2L)) {
     width <- if (scale == 1L) h else sqrt(2) * h
@@ -373,6 +383,7 @@
     root.rms <- numeric(m)
   }
   if (design) design.scale <- numeric(m)
+  if (!is.null(shape)) before.providers <- bytes
   conditioning <- NULL
   if (!is.null(conditioning.bounds) || !is.null(profile.weights)) {
     targets <- unique(grid$x)
@@ -422,9 +433,7 @@
     # draws alongside the existing paired-draw workspace.
     reserved <- 8*(8*as.double(ny)*B+20*m+4*B)
     if (bytes+reserved>256*1024^2) {
-      allocation <- .np_conditional_pairs_allocation(n,m,B,256*1024^2-reserved)
-      if (is.null(allocation))
-        stop("a complete corrected proper CDF slice exceeds the numerical workspace",call.=FALSE)
+      allocation <- .np_conditional_pairs_shape_retile(n, m, B, bytes - before.providers, reserved)
       tile.size <- min(tile.size,allocation$tile.size)
       bytes <- allocation$estimated.bytes
       tiled <- TRUE
