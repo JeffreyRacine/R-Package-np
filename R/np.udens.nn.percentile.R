@@ -9,9 +9,11 @@
   radial.bounds <- !beta && isTRUE(degree==2L) &&
     isTRUE(bws[["ckerbound",exact=TRUE]] %in% c("fixed","range")) &&
     any(is.finite(c(bws$ckerlb,bws$ckerub)))
+  literal <- identical(calibration,"normal-sd") && ann && isTRUE(degree==2L) &&
+    identical(bws$ckerbound,"none") && bws$ckertype %in% c("gaussian","uniform")
   paired.sd <- (isTRUE(degree==2L) || higher) && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
   if (!identical(center, "bias-corrected") || !identical(method, "bootstrap") ||
-      !identical(law, "inid") || (!identical(calibration, "pairs-percentile") && !paired.sd) ||
+      !identical(law, "inid") || (!identical(calibration, "pairs-percentile") && !paired.sd && !literal) ||
       !inherits(bws, "bandwidth") || !bws$type %in% c("generalized_nn","adaptive_nn") ||
       !bws$ckertype %in% c("gaussian","uniform","beta","epanechnikov") || !(isTRUE(degree == 2L) || higher) ||
       !(radial.bounds || estimated.range || identical(bws$ckerbound,if (beta) "fixed" else "none")) || !is.data.frame(x) || ncol(x) != 1L ||
@@ -83,16 +85,21 @@
       (!is.null(state$bounds) && any(grid[[1L]]<state$bounds[1L] | grid[[1L]]>state$bounds[2L])))
     stop("invalid univariate nearest-pairs density grid", call. = FALSE)
   bands <- if (identical(band, "all")) c("pointwise", "simultaneous", "bonferroni") else band
-  if (!all(bands %in% c("pointwise", "simultaneous", "bonferroni")) ||
+  literal <- identical(band,"pmzsd") && isTRUE(state$ann) && is.null(state[["kernel.order",exact=TRUE]]) &&
+    ((identical(state$plot.calibration,"normal-sd") && identical(state$plot.law,"inid")) ||
+     (identical(state$kernel,"uniform") && identical(state$plot.law,"gaussian") && all(is.infinite(state$bounds))))
+  if ((!literal && !all(bands %in% c("pointwise", "simultaneous", "bonferroni"))) ||
       length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 || alpha >= .5)
     stop("invalid nearest-pairs density scope or confidence level", call. = FALSE)
   B <- .np_plot_gaussian_integer(B, "nearest-pairs density draws")
   if (B < 2L) stop("nearest-pairs density requires at least two draws", call. = FALSE)
-  requested <- if (identical(state$plot.law,"gaussian") && identical(band,"pointwise")) 1L else B
+  requested <- if (identical(state$plot.law,"gaussian") && (literal || identical(band,"pointwise"))) 1L else B
   workspace <- .np_marginal_nn_workspace(state$n, nrow(grid), requested)
   plan <- list(sorted = state$x[[1L]][state$order], order = state$order, grid = grid[[1L]],
                rank = state$rank, kernel = state$kernel, density = TRUE,
                ann=state$ann, bounds=state$bounds, two.scale=state$two.scale)
+  if (literal)
+    return(.np_udens_nn_literal_point(plan,state$plot.law,alpha,B,workspace))
   if (identical(state$plot.law,"gaussian"))
     return(.np_udens_nn_plot_result(.np_udens_nn_gaussian_inference(plan,alpha,B,bands,state$empirical.bounds),band))
   if (isTRUE(state[["bounded.radial",exact=TRUE]]))
@@ -244,6 +251,32 @@
     inference$settings$endpoint.construction <- "inverted marginal bootstrap errors, raw and scaled finite-grid maxima, pilot and local spacing"
   }
   .np_udens_nn_plot_result(inference,band)
+}
+
+.np_udens_nn_literal_point <- function(plan,law,alpha,B,workspace) {
+  range <- quantile(plan$sorted,c(.1,.9),names=FALSE)
+  if (any(plan$grid<range[1L] | plan$grid>range[2L]))
+    stop("adaptive density normal-SD requires targets between the sample deciles; use xtrim=.1",call.=FALSE)
+  ones <- rep.int(1L,length(plan$sorted))
+  center <- .np_udens_nn_two_scale(plan,ones)
+  original <- .np_udens_nn_two_scale(plan,ones,corrected=FALSE)
+  deletion <- identical(law,"gaussian")
+  if (deletion) {
+    factor <- .np_marginal_nn_jackknife(plan,.np_udens_nn_corrected_rows,"density")
+    se <- sqrt(rowSums(factor^2))
+  } else {
+    draws <- .np_marginal_nn_pairs_draws(plan,B,workspace)
+    se <- apply(draws,1L,sd)
+  }
+  if (any(!is.finite(se)) || any(se<=0))
+    stop("adaptive density normal-SD has unresolved interior variation",call.=FALSE)
+  inference <- list(center=center,original.center=original,se=se,bands=list(),settings=list(
+    construction="pointwise normal interval for two-scale adaptive density",
+    endpoint.construction=if (deletion) "normal quantile times the complete deletion SD" else
+      "normal quantile times the independent pairs SD",
+    law=law,calibration="normal-quantile",alpha=alpha,B=if(deletion)0L else B,draws=if(deletion)0L else B,
+    bandwidth.procedure=list(rule="fixed fitted count with recomputed physical radii")))
+  .np_udens_nn_plot_result(.np_plot_bias_normal(inference,alpha),"pmzsd")
 }
 
 .np_udens_nn_plot_result <- function(inference,band) {
