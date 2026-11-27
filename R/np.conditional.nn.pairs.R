@@ -18,12 +18,9 @@
       all(is.finite(xb)) && is.finite(diff(xb)) && diff(xb)>0
   else bws$cxkertype %in% c("gaussian","epanechnikov","uniform") && (!any(is.finite(xb)) || bounded.radial)
   sample.range <- beta && identical(bws$cykerbound,"range") &&
-    ((identical(bws$cxkertype,"gaussian") && identical(calibration,"default") &&
-      (!gaussian || identical(bws$cxkerbound,"none"))) ||
-     (identical(bws$cxkerbound,"none") &&
-      ((paired.sd && identical(bws$cxkertype,"gaussian")) ||
-       (!gaussian && bws$cxkertype %in% c("epanechnikov","uniform") &&
-        (paired.sd || identical(calibration,"default"))))))
+    ((identical(bws$cxkerbound,"none") &&
+      bws$cxkertype %in% c("gaussian","epanechnikov","uniform")) ||
+     (!gaussian && identical(calibration,"default") && identical(bws$cxkertype,"gaussian")))
   allowed.law <- if (gaussian) identical(method,"asymptotic") && identical(calibration,"default") else
     identical(method,"bootstrap") && identical(law,"inid")
   if (!allowed.law ||
@@ -432,7 +429,7 @@
     stop("directional nearest-pairs intervals require paired SD draws",call.=FALSE)
   if (asymmetric && !cdf && identical(plan$kernel,"beta") && rank$lookup[2L]<=5L)
     stop("directional beta density requires a fitted response neighbour count above five",call.=FALSE)
-  if (sample.range && gaussian && identical(plan$conditioning.kernel,"gaussian") &&
+  if (sample.range && gaussian && plan$conditioning.kernel %in% c("gaussian","epanechnikov","uniform") &&
       identical(bws$cxkerbound,"none")) {
     if (!cdf && rank$lookup[2L]<=5L)
       stop("empirical-range Gaussian beta density requires a response neighbour count above five",call.=FALSE)

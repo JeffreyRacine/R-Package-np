@@ -112,6 +112,8 @@ test_that("compact conditioning with fitted beta response limits admits only qua
     expect_true(admit("asymmetric-sd"))
     expect_true(admit("default"))
     expect_error(admit("asymmetric-sd","fixed"),"nearest-pairs")
+    expect_true(.np_conditional_ann_admit(b,"asymptotic","","default",FALSE,FALSE,FALSE,gaussian=TRUE,cdf=cdf))
+    expect_error(.np_conditional_ann_admit(b,"asymptotic","","asymmetric-sd",FALSE,FALSE,FALSE,gaussian=TRUE,cdf=cdf),"nearest-pairs")
     g <- data.frame(x=c(.4,.4,.6),y=c(b$cykerlb,b$cykerub,median(d$y)))
     z <- .np_with_seed(710L,.np_conditional_ann_inference(b,d$x,d$y,g,99L,.05,cdf,
       paired.sd=TRUE,asymmetric=TRUE))
