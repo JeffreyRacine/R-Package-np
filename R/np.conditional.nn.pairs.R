@@ -24,7 +24,7 @@
     identical(method,"bootstrap") && identical(law,"inid")
   if (!allowed.law ||
       (!identical(calibration, "default") && !paired.sd) || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
-      !(bws$type %in% c("adaptive_nn", "generalized_nn")) || !identical(spec$reg.engine, "lc") ||
+      !(bws$type %in% c("adaptive_nn", "generalized_nn")) || !.np_conditional_scalar_level(bws, spec) ||
       bws$xndim != 1L || bws$yndim != 1L || bws$xncon != 1L || bws$yncon != 1L ||
       bws$cxkerorder != 2L || bws$cykerorder != 2L || !x.allowed ||
       !bws$cykertype %in% c("gaussian", "epanechnikov", "uniform", "beta") ||
