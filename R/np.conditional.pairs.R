@@ -423,7 +423,7 @@
   draw.max <- numeric(B)
   if (!is.null(shape)) {
     if (density || scaled || !is.null(pointwise) || !(response.kernel %in% c("gaussian", "epanechnikov", "uniform", "beta")) ||
-        response.order!=2L || (!is.null(conditioning.bounds) && !identical(response.kernel,"beta")) ||
+        response.order!=2L || (!is.null(conditioning.bounds) && !(response.kernel %in% c("beta","gaussian"))) ||
         !is.null(profile.weights))
       stop("unsupported proper pairs-score construction",call.=FALSE)
     if (identical(response.kernel, "beta"))
@@ -432,6 +432,11 @@
     # Keep each response curve inside one tile and reserve its projected
     # draws alongside the existing paired-draw workspace.
     reserved <- 8*(8*as.double(ny)*B+20*m+4*B)
+    local.reference <- !is.null(conditioning.bounds) && identical(response.kernel,"gaussian")
+    if (local.reference) {
+      # All n observations can tie at the outer local neighbourhood.
+      reserved <- reserved + 8 * (8*as.double(n)*ny + 12*n + 8*m)
+    }
     if (bytes+reserved>256*1024^2) {
       allocation <- .np_conditional_pairs_shape_retile(n, m, B, bytes - before.providers, reserved)
       tile.size <- min(tile.size,allocation$tile.size)
@@ -565,8 +570,17 @@
          "experimental LC conditional CDF, fixed Gaussian2 X and Epanechnikov2 Y, requested finite family"
        else "experimental LC conditional CDF, fixed Gaussian2, requested finite family",
        resolution.limited = B*alpha/(2*m) < 1, estimated.numerical.bytes = bytes)
-  if (!is.null(shape))
-    return(.np_conditional_cdf_shape_bounds(ans,shape,projected,proj.se,proj.cuts,proj.max))
+  if (!is.null(shape)) {
+    ans <- .np_conditional_cdf_shape_bounds(ans,shape,projected,proj.se,proj.cuts,proj.max)
+    if (local.reference) {
+      gx <- unique(grid$x)
+      gy <- shape$y.grid
+      local <- .np_conditional_bounded_reference(x,y,gx,gy,match(grid$x,gx),match(grid$y,gy),
+                                                  alpha,m,FALSE,include.ties=TRUE)$point
+      ans <- .np_conditional_cdf_shape_local(ans, local, shape$slices)
+    }
+    return(ans)
+  }
   if (identical(response.kernel, "beta"))
     ans$range.construction <- "conservative enclosure from monotone beta response intervals"
   else if (response.order > 2L || !is.null(conditioning))

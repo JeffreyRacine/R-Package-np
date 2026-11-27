@@ -40,21 +40,16 @@
   fixed <- if (is.null(plan$response.bounds)) integer(0) else
     which(ans$grid$y %in% plan$response.bounds)
   if (length(fixed) == length(mu)) ans$resolution.limited <- FALSE
+  previous <- NULL
   for (scope in names(companions)) {
     raw <- ans$bands[[scope]]
     lower <- pmax(0,pmin(raw[,1L],companions[[scope]][,1L],mu))
     upper <- pmin(1,pmax(raw[,2L],companions[[scope]][,2L],mu))
-    if (scope!="pointwise") for (i in plan$slices) {
-      previous <- ans$bands[[if (scope=="simultaneous") "pointwise" else "simultaneous"]]
-      # Intersect the joint set with the CDF order, then enclose the preceding
-      # scope with the smallest monotone endpoint expansion on this slice.
-      lower[i] <- pmin(cummax(lower[i]),rev(cummin(rev(previous[i,1L]))))
-      upper[i] <- pmax(rev(cummin(rev(upper[i]))),cummax(previous[i,2L]))
-    }
+
     # Intersect each scope with the same known boundary values.
-    if (length(fixed)) lower[fixed] <- upper[fixed] <- mu[fixed]
-    if (any(lower>upper)) stop("empty conditional CDF shape envelope",call.=FALSE)
-    ans$bands[[scope]] <- cbind(lower=lower,upper=upper)
+    current <- .np_conditional_cdf_shape_nest(lower,upper,previous,plan$slices)
+    if (length(fixed)) current[fixed,] <- mu[fixed]
+    ans$bands[[scope]] <- previous <- current
   }
   ans$center <- mu; ans$se <- se
   ans$critical <- radius
@@ -64,3 +59,26 @@
   ans
 }
 
+
+# Intersect the joint set with CDF ordering and enclose the preceding scope.
+.np_conditional_cdf_shape_nest <- function(lower, upper, previous, slices) {
+  if (!is.null(previous)) for (i in slices) {
+    lower[i] <- pmin(cummax(lower[i]),rev(cummin(rev(previous[i,1L]))))
+    upper[i] <- pmax(rev(cummin(rev(upper[i]))),cummax(previous[i,2L]))
+  }
+  if (any(lower>upper)) stop("empty conditional CDF shape envelope",call.=FALSE)
+  cbind(lower=lower,upper=upper)
+}
+
+.np_conditional_cdf_shape_local <- function(ans, local, slices) {
+  previous <- NULL
+  for (scope in names(ans$bands)) {
+    band <- ans$bands[[scope]]
+    lower <- pmax(0,pmin(band[,1L],local[,1L]))
+    upper <- pmin(1,pmax(band[,2L],local[,2L]))
+    ans$bands[[scope]] <- previous <- .np_conditional_cdf_shape_nest(lower,upper,previous,slices)
+  }
+  ans$endpoint.construction <- paste(ans$endpoint.construction,
+                                     "with a tie-inclusive local conditional probability reference")
+  ans
+}

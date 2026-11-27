@@ -125,3 +125,23 @@ test_that("resizing projected CDF tiles retains both beta provider allocations",
   expect_identical(ordinary, .np_conditional_pairs_allocation(n, m, B, limit - projection))
   expect_error(.np_conditional_pairs_shape_retile(n, m, B, limit, projection), "workspace")
 })
+
+test_that("projected Gaussian CDF pairs with a known beta predictor protect local probabilities", {
+  x <- rep(seq(.04,.96,length.out=15),each=6)
+  y <- sin(5*x) + .4*cos(1:90)
+  b <- npcdistbw(y~x,cxkertype="beta",cxkerbound="fixed",cxkerlb=0,cxkerub=1,
+                 bws=c(.25,.17), bandwidth.compute=FALSE)
+  grid <- expand.grid(x=c(0,.5,1),y=c(min(y),0,max(y)))
+  control <- .np_condist_normalize_proper_control(list())
+  ans <- .np_with_seed(83L,suppressWarnings(.np_conditional_plot_interval(
+    b,data.frame(x),data.frame(y),grid[1],grid[2],TRUE,"bootstrap","default",
+    99L,.05,"all",construction="pairs-score",proper.control=control)))$inference
+  expect_match(ans$endpoint.construction,"local conditional probability")
+  expect_true(ans$projection.applied)
+  extremes <- grid$y %in% range(y)
+  expect_true(all(ans$bands$pointwise[extremes,2L]>ans$bands$pointwise[extremes,1L]))
+  expect_true(all(ans$bands$simultaneous[,1L]<=ans$bands$pointwise[,1L]))
+  expect_true(all(ans$bands$simultaneous[,2L]>=ans$bands$pointwise[,2L]))
+  expect_error(.np_conditional_bounded_reference(rep(1,30),1:30,1,15,1L,1L,.05,1L,
+                                                  FALSE,include.ties=TRUE),"zero conditioning range")
+})

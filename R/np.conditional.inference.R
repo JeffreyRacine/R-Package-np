@@ -223,7 +223,9 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     ((identical(bws$cxkertype,"gaussian") &&
       (bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") ||
        (beta.response && identical(bws$cxkerbound,"none")))) ||
-     (beta.conditioning && identical(bws$cxkerbound,"fixed") && beta.response)) &&
+     (beta.conditioning && identical(bws$cxkerbound,"fixed") &&
+      (beta.response || (identical(calibration,"default") && identical(bws$cykertype,"gaussian") &&
+                         identical(bws$cykerbound,"none"))))) &&
     bws$cykerorder==2L &&
     !(identical(bws$cykertype,"gaussian") && sum(is.finite(c(bws$cxkerlb,bws$cxkerub)))==1L)
   if (isTRUE(gradients) || isTRUE(quantreg) || (isTRUE(proper) && !shape.allowed) ||
