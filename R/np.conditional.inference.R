@@ -102,19 +102,19 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       bws$cxkerbound %in% c("none", "fixed", "range") && bws$cykerbound == "none"
     finite.x <- bws$cxkerbound == "fixed" && all(is.finite(c(bws$cxkerlb, bws$cxkerub)))
     bounded.y <- bws$cykerbound %in% c("fixed", "range")
-    beta.real <- identical(bws$cykertype,"beta") && identical(bws$cxkerbound,"none") &&
+    beta.pairs <- identical(bws$cykertype,"beta") && (identical(bws$cxkerbound,"none") || finite.x) &&
       identical(bws$cykerbound,"fixed") && all(is.finite(c(bws$cykerlb,bws$cykerub)))
-    beta <- bws$cykertype == "beta" && (finite.x || beta.real) && bounded.y &&
+    beta <- bws$cykertype == "beta" && (finite.x || beta.pairs) && bounded.y &&
       all(is.finite(c(bws$cykerlb, bws$cykerub)))
     truncated <- bws$cykertype == "gaussian" && finite.x && bounded.y &&
       any(is.finite(c(bws$cykerlb, bws$cykerub)))
     paired <- identical(method,"bootstrap") && identical(law,"inid") &&
       (identical(bws$cxkerbound,"none") ||
        (identical(bws$cxkerbound,"fixed") && any(is.finite(c(bws$cxkerlb,bws$cxkerub))))) &&
-      (beta.real || (identical(bws$cykertype,"gaussian") &&
+      (beta.pairs || (identical(bws$cykertype,"gaussian") &&
        (identical(bws$cykerbound,"none") || (truncated && identical(bws$cykerbound,"fixed")))))
     if (identical(method,"bootstrap") && !paired)
-      stop("smoothed-variance bootstrap requires iid pairs with Gaussian2 X: use an unbounded Gaussian2 response with unbounded or known fixed support for X, a known response support with finite fixed X limits for Gaussian2 Y, or a known finite beta response with whole-line Gaussian X",call.=FALSE)
+      stop("smoothed-variance bootstrap requires iid pairs with Gaussian2 X: use an unbounded Gaussian2 response with unbounded or known fixed support for X, a known response support with finite fixed X limits for Gaussian2 Y, or a known finite beta response with unbounded or known finite Gaussian X support",call.=FALSE)
     if (!isTRUE(cdf) || (!identical(method,"asymptotic") && !paired) || calibration != "default" ||
         isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) || bws$type != "fixed" ||
         !.np_conditional_scalar_level(bws, spec) || bws$xndim != 1L || bws$xncon != 1L ||
