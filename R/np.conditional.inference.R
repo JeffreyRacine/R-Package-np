@@ -77,14 +77,15 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     stop('conditional bias.control requires center="bias-corrected" and errors="asymptotic" or "bootstrap"', call. = FALSE)
   if (identical(control$construction, "smoothed-density")) {
     spec <- npConditionalRegEngineSpec(bws, where="conditional density smoothed variance")
-    if (isTRUE(cdf) || method != "asymptotic" || calibration != "default" ||
-        isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
+    paired <- identical(method, "bootstrap") && identical(law, "inid")
+    if (isTRUE(cdf) || (!identical(method, "asymptotic") && !paired) ||
+        calibration != "default" || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
         !.np_conditional_scalar_level(bws,spec) || bws$type != "fixed" ||
         bws$xndim != 1L || bws$xncon != 1L || bws$yndim != 1L || bws$yncon != 1L ||
         bws$cxkertype != "gaussian" || bws$cykertype != "gaussian" ||
         bws$cxkerorder != 2L || bws$cykerorder != 2L || bws$cxkerbound != "none" ||
         bws$cykerbound != "none")
-      stop("smoothed-density requires asymptotic fixed-bandwidth local-constant density levels with two unbounded second-order Gaussian kernels", call.=FALSE)
+      stop("smoothed-density requires asymptotic or iid-pairs fixed-bandwidth local-constant density levels with two unbounded second-order Gaussian kernels", call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction, "smoothed-variance")) {
@@ -378,6 +379,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (family == "jackknife-mp1") return(.np_conditional_mp1_block(task,plan))
   if (family == "stratified-pairs") return(.np_conditional_strata_block(task,plan))
   if (family == "generalized-pairs") return(.np_conditional_gnn_block(task, plan))
+  if (family == "smoothed-density-pairs") return(.np_conditional_density_pairs_max(task, plan))
   if (family == "nearest-pairs") return(.np_conditional_ann_block(task, plan))
   if (family == "slope-pairs") return(.np_cdf_slope_pairs_block(task,plan))
   if (family == "nn-slope-pairs") return(.np_cdf_nn_slope_block(task,plan))
@@ -400,6 +402,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   bindings<-list(.np_conditional_root_block=.np_conditional_root_block,
     .np_conditional_cp_apply=.np_conditional_cp_apply)
   if (identical(family,"stratified-pairs")) bindings$.np_conditional_strata_block <- .np_conditional_strata_block
+  if (identical(family, "smoothed-density-pairs"))
+    bindings$.np_conditional_density_pairs_max <- .np_conditional_density_pairs_max
   if (identical(family, "nearest-pairs"))
     bindings <- c(bindings, list(.np_conditional_ann_block = .np_conditional_ann_block,
       .np_conditional_ann_donors = .np_conditional_ann_donors,
@@ -612,7 +616,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     stop("conditional pairs-score targets must lie inside the fitted conditioning support", call.=FALSE)
   shape <- if (!is.null(proper.control)) .np_conditional_cdf_shape_plan(ex,ey,proper.control)
   if (identical(construction, "smoothed-density")) {
-    a <- .np_conditional_smooth_density(bws, x, y, ex, ey, alpha, band, B)
+    a <- .np_conditional_smooth_density(bws, x, y, ex, ey, alpha, band, B,
+                                        paired=identical(method, "bootstrap"))
   } else if (identical(construction, "smoothed-variance")) {
     a <- .np_conditional_smooth_cdf(bws, x, y, ex, ey, alpha)
   } else if (identical(construction,"block-reference")) {
