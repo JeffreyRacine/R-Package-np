@@ -149,6 +149,18 @@ Pilot displacement and local probability per unit area augment the bands.
 The spacing reference approximates a point density by a local average.
 Small neighbour counts and rapidly changing densities can limit accuracy.
 
+For an unbounded Gaussian generalized-nearest-neighbour density, explicit
+\code{construction="pilot-range"} with asymptotic calibrated symmetric bands
+uses the same local log-quadratic center as the corresponding pairs method.
+Its working relative standard error comes from the equivalent kernel of
+the local fit at a positive, locally flat interior density. A Gaussian
+process uses overlaps of these kernels at the fitted radii. Pointwise and
+joint intervals also include local probability content, a local log-linear
+companion and pilot displacement. A window average approximates density at
+its center. This experimental method can be conservative, and the working
+standard error can understate variation in sparse tails. The fitted count
+must exceed two. The pointwise-only construction uses no Gaussian draws.
+
 For a mixed nearest-neighbour density, explicit \code{construction="pilot-range"},
 \code{errors="asymptotic"} and \code{interval="symmetric-sd"} use the
 within-sample delete-one covariance of the corrected estimate. The fitted

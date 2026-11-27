@@ -25,6 +25,8 @@
 }
 
 .np_udens_nn_gaussian_inference <- function(plan,alpha,B,bands,empirical) {
+  if (!plan$ann && all(is.infinite(plan$bounds)) && identical(plan$kernel,"gaussian"))
+    return(.np_udens_gnn_logquad_gaussian(plan,alpha,B,bands))
   if (!plan$ann && all(is.infinite(plan$bounds)) && plan$kernel %in% c("epanechnikov","uniform"))
     return(.np_udens_compact_rank_gaussian(plan,alpha,B,bands))
   n <- length(plan$sorted)
