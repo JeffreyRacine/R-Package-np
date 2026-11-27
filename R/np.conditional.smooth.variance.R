@@ -30,7 +30,10 @@
     target <- plan$gy[at[j]]
     use.cdf <- target <= plan$median
     delta <- (target - plan$y) / plan$hy
-    if (identical(plan$phase,"density") && !is.null(plan$response.bounds)) {
+    if (identical(plan$phase,"density") && !is.null(plan$beta.density)) {
+      m <- .np_conditional_beta_density_moments(plan$beta.density,at[j])
+      f <- m$f; g <- m$g; ff <- m$ff; gg <- m$gg; fg <- m$fg
+    } else if (identical(plan$phase,"density") && !is.null(plan$response.bounds)) {
       m <- .np_conditional_trunc_density_moments(target,plan$y,plan$hy,plan$response.bounds,plan$donor.mass)
       f <- m$f; g <- m$g; ff <- m$ff; gg <- m$gg; fg <- m$fg
     } else if (identical(plan$phase, "density")) {
@@ -364,7 +367,11 @@
   if (length(hx) != 1L || length(hy) != 1L || any(!is.finite(c(hx,hy))) || min(hx,hy) <= 0)
     stop("smoothed-density requires positive finite physical bandwidths", call.=FALSE)
   bounded <- identical(bws$cykerbound,"fixed")
-  if (bounded && (paired || !band %in% c("pmzsd","pointwise")))
+  beta <- identical(bws$cykertype,"beta")
+  if (beta && ((!paired && !band %in% c("pmzsd","pointwise","bonferroni")) ||
+               (paired && (!is.null(block.selection) || !identical(band,"simultaneous")))))
+    stop("smoothed-density beta responses require asymptotic pointwise or Bonferroni intervals or an iid-pairs simultaneous interval",call.=FALSE)
+  if (bounded && !beta && (paired || !band %in% c("pmzsd","pointwise")))
     stop("smoothed-density with known response limits requires an asymptotic pointwise interval",call.=FALSE)
   .np_conditional_pairs_kernel_guard(bws, x, y, ex, ey, hx, hy, "smoothed density")
   x <- x[[1L]]; y <- y[[1L]]; ex <- ex[[1L]]; ey <- ey[[1L]]
@@ -405,26 +412,42 @@
   donor <- .np_conditional_smooth_map(n,tile,5L*nx,list(phase="projection",x=x,hx=hx,normal=normal,
                   predictors=cbind(W,U,W^2,U^2,W*U),density=TRUE))
   rule <- if (!bounded) .np_conditional_local_gh(96L)
-  donor.mass <- if (bounded) .np_nn_radial_support_mass("gaussian",bounds,y,hy)
+  beta.plan <- if (beta) .np_conditional_beta_density_plan(y,gy,hy,bounds)
+  donor.mass <- if (bounded && !beta) .np_nn_radial_support_mass("gaussian",bounds,y,hy)
   if (bounded && any(!is.finite(donor.mass) | donor.mass<=0))
     stop("smoothed-density has unresolved donor support normalization",call.=FALSE)
   scale <- .np_conditional_smooth_map(ny,1L,nx,list(phase="density", y=y, gy=gy, hy=hy,
             median=median(y), nx=nx, donor=donor, nodes=rule$x, weights=rule$w,density=TRUE,
-            response.bounds=bounds, donor.mass=donor.mass))
+            response.bounds=bounds, donor.mass=donor.mass, beta.density=beta.plan))
   rows <- cbind(match(ex,gx),match(ey,gy))
   raw <- fine <- matrix(0,nx,ny)
-  for (j in seq_len(ny)) {
+  response <- NULL
+  if (beta) {
+    if (paired) response <- list(main=matrix(0,n,ny),fine=matrix(0,n,ny))
+    for (j in seq_len(ny)) {
+      a <- beta.plan$left[j]*beta.plan$rate
+      b <- beta.plan$right[j]*beta.plan$rate
+      main.y <- dbeta(beta.plan$y,1+a,1+b)/beta.plan$span
+      fine.y <- dbeta(beta.plan$y,1+2*a,1+2*b)/beta.plan$span
+      raw[,j] <- drop(crossprod(U,main.y))
+      fine[,j] <- drop(crossprod(W,fine.y))
+      if (paired) {
+        response$main[,j] <- main.y
+        response$fine[,j] <- fine.y
+      }
+    }
+  } else for (j in seq_len(ny)) {
     raw[,j] <- drop(crossprod(U, dnorm(gy[j],y,hy)))
     fine[,j] <- drop(crossprod(W, dnorm(gy[j],y,hy/sqrt(2))))
   }
-  if (bounded) {
+  if (bounded && !beta) {
     raw <- sweep(raw,2L,.np_nn_radial_support_mass("gaussian",bounds,gy,hy),"/")
     fine <- sweep(fine,2L,.np_nn_radial_support_mass("gaussian",bounds,gy,hy/sqrt(2)),"/")
   }
   original <- raw[rows]; center <- 2*fine[rows]-original
   se <- scale[rows[,2:1,drop=FALSE]]
   if (paired)
-    return(.np_conditional_density_pairs_interval(W,U,y,gy,hy,rows,center,original,se,alpha,B,bytes,hx,block.selection))
+    return(.np_conditional_density_pairs_interval(W,U,y,gy,hy,rows,center,original,se,alpha,B,bytes,hx,block.selection,response))
   point <- qnorm(alpha/2,lower.tail=FALSE)
   bounds <- function(z) cbind(lower=center-z*se,upper=center+z*se)
   index <- rows[,1L]+(rows[,2L]-1L)*nx
@@ -491,4 +514,36 @@
   g <- moment(1)/m2
   list(f=f,g=g,ff=product(first,first)/m1^2-f^2,
        gg=product(1,1)/m2^2-g^2,fg=product(first,1)/(m1*m2)-f*g)
+}
+
+# One beta donor jitter is shared by both response kernels. A product of beta
+# densities integrates to a beta normalizer divided by the separate normalizers.
+.np_conditional_beta_density_plan <- function(y, gy, hy, bounds) {
+  geometry <- .np_conditional_smooth_beta_plan(y,gy,hy,bounds)
+  span <- diff(bounds)
+  rate <- geometry$rate
+  a <- 1 + geometry$left*rate
+  b <- 1 + geometry$right*rate
+  list(span=span,rate=rate,y=geometry$left,a=a,b=b,log.mass=lbeta(a,b),
+       left=(gy-bounds[1L])/span,right=(bounds[2L]-gy)/span)
+}
+
+.np_conditional_beta_density_moments <- function(plan,j) {
+  a <- plan$left[j]*plan$rate
+  b <- plan$right[j]*plan$rate
+  main <- lbeta(1+a,1+b)
+  fine <- lbeta(1+2*a,1+2*b)
+  moment <- function(multiplier,normalizer,power) {
+    combined <- lbeta(plan$a+multiplier*a,plan$b+multiplier*b)
+    # Reject cancellation in extremely concentrated log-normalizers before
+    # exponentiating a difference on which the variance calculation depends.
+    magnitude <- abs(combined)+abs(plan$log.mass)+abs(normalizer)
+    if (any(!is.finite(magnitude)) || 32*.Machine$double.eps*max(magnitude)>5e-10)
+      stop("smoothed-density beta moment precision is unresolved at the fitted bandwidth",call.=FALSE)
+    exp(combined-plan$log.mass-normalizer-power*log(plan$span))
+  }
+  f <- moment(2,fine,1L)
+  g <- moment(1,main,1L)
+  list(f=f,g=g,ff=moment(4,2*fine,2L)-f*f,gg=moment(2,2*main,2L)-g*g,
+       fg=moment(3,fine+main,2L)-f*g)
 }

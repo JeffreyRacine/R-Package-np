@@ -78,6 +78,10 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control$construction, "smoothed-density")) {
     spec <- npConditionalRegEngineSpec(bws, where="conditional density smoothed variance")
     paired <- identical(method, "bootstrap") && law %in% c("inid","fixed","geom")
+    beta <- identical(bws$cykertype,"beta") && identical(bws$cykerbound,"fixed") &&
+      all(is.finite(c(bws$cykerlb,bws$cykerub))) && identical(bws$cxkerbound,"fixed") &&
+      all(is.finite(c(bws$cxkerlb,bws$cxkerub))) &&
+      (identical(method,"asymptotic") || (paired && identical(law,"inid")))
     known.response <- identical(method,"asymptotic") && identical(bws$cykerbound,"fixed") &&
       any(is.finite(c(bws$cykerlb,bws$cykerub))) && identical(bws$cxkerbound,"fixed") &&
       all(is.finite(c(bws$cxkerlb,bws$cxkerub)))
@@ -85,12 +89,12 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         calibration != "default" || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
         !.np_conditional_scalar_level(bws,spec) || bws$type != "fixed" ||
         bws$xndim != 1L || bws$xncon != 1L || bws$yndim != 1L || bws$yncon != 1L ||
-        bws$cxkertype != "gaussian" || bws$cykertype != "gaussian" ||
+        bws$cxkertype != "gaussian" || (bws$cykertype != "gaussian" && !beta) ||
         bws$cxkerorder != 2L || bws$cykerorder != 2L ||
         !(identical(bws$cxkerbound,"none") ||
           (identical(bws$cxkerbound,"fixed") && any(is.finite(c(bws$cxkerlb,bws$cxkerub))))) ||
-        (!identical(bws$cykerbound,"none") && !known.response))
-      stop("smoothed-density requires asymptotic or pairs-bootstrap fixed-bandwidth local-constant density levels with second-order Gaussian kernels, an unbounded response and an unbounded predictor or known fixed support; asymptotic pointwise intervals also admit known response limits with a finite known predictor support", call.=FALSE)
+        (!identical(bws$cykerbound,"none") && !known.response && !beta))
+      stop("smoothed-density requires asymptotic or pairs-bootstrap fixed-bandwidth local-constant density levels with second-order Gaussian kernels, an unbounded response and an unbounded predictor or known fixed support; asymptotic pointwise intervals also admit known response limits with a finite known predictor support, and beta responses require two finite fixed supports and asymptotic or iid-pairs inference", call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction, "smoothed-variance")) {
