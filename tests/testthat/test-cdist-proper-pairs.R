@@ -67,3 +67,22 @@ test_that("proper CDF pairs respect the fitted conditioning limits", {
   unprojected <- suppressWarnings(do.call(plot,args))
   expect_false(isTRUE(unprojected$inference[[1]]$projection$applied))
 })
+
+test_that("projected beta-response pairs bands honor known continuous CDF limits", {
+  x <- seq(-1,1,length.out=80)
+  y <- plogis(sin(5*x) + .4*cos(23*x))
+  b <- npcdistbw(y~x,cykertype="beta",cykerbound="fixed",cykerlb=0,cykerub=1,
+                 bws=c(.08,.38),bandwidth.compute=FALSE)
+  grid <- expand.grid(x=c(-.5,.3), y=c(0,min(y),.5,max(y),1))
+  control <- .np_condist_normalize_proper_control(list())
+  ans <- .np_with_seed(701L,suppressWarnings(.np_conditional_plot_interval(
+    b,data.frame(x),data.frame(y),grid[1],grid[2],TRUE,"bootstrap","default",
+    99L,.05,"all",construction="pairs-score",proper.control=control)))$inference
+  at <- grid$y %in% c(0,1)
+  expect_equal(ans$center[at],grid$y[at],tolerance=0)
+  expect_true(all(ans$se[at]==0))
+  for (band in ans$bands) {
+    expect_true(all(band[at,1L]==grid$y[at] & band[at,2L]==grid$y[at]))
+    expect_true(all(band[!at,2L]>band[!at,1L]))
+  }
+})

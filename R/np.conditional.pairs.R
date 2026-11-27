@@ -411,9 +411,11 @@
   cuts <- matrix(NA_real_, 4L, m)
   draw.max <- numeric(B)
   if (!is.null(shape)) {
-    if (density || scaled || !is.null(pointwise) || !(response.kernel %in% c("gaussian", "epanechnikov", "uniform")) ||
+    if (density || scaled || !is.null(pointwise) || !(response.kernel %in% c("gaussian", "epanechnikov", "uniform", "beta")) ||
         response.order!=2L || !is.null(conditioning.bounds) || !is.null(profile.weights))
       stop("unsupported proper pairs-score construction",call.=FALSE)
+    if (identical(response.kernel, "beta"))
+      shape$response.bounds <- response.bounds
     ny <- length(shape$y.grid)
     # Keep each response curve inside one tile and reserve its projected
     # draws alongside the existing paired-draw workspace.
