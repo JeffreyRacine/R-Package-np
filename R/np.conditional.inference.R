@@ -220,9 +220,10 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   spec <- npConditionalRegEngineSpec(bws, where = "conditional bias inference")
   shape.allowed <- isTRUE(cdf) && identical(control$construction,"pairs-score") &&
     is.null(pointwise) && is.null(simultaneous) && bws$xndim==1L &&
-    identical(bws$cxkertype,"gaussian") &&
-    (bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") ||
-     (beta.response && identical(bws$cxkerbound,"none"))) &&
+    ((identical(bws$cxkertype,"gaussian") &&
+      (bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") ||
+       (beta.response && identical(bws$cxkerbound,"none")))) ||
+     (beta.conditioning && identical(bws$cxkerbound,"fixed") && beta.response)) &&
     bws$cykerorder==2L &&
     !(identical(bws$cykertype,"gaussian") && sum(is.finite(c(bws$cxkerlb,bws$cxkerub)))==1L)
   if (isTRUE(gradients) || isTRUE(quantreg) || (isTRUE(proper) && !shape.allowed) ||
@@ -233,7 +234,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       (!beta.conditioning && !bounded.x && !paired.sd && any(is.finite(c(bws$cxkerlb, bws$cxkerub)))) ||
       (!beta.response && any(is.finite(c(bws$cykerlb, bws$cykerub)))))
     stop(if (identical(control$construction, "pairs-score"))
-      "conditional CDF pairs-score requires LC, one continuous X and Y, fixed Gaussian2 X (bounded X requires a second-order radial response) and Gaussian or Epanechnikov orders 2/4/6/8, uniform or known-support beta2 Y, or known-support beta2 X with an unbounded radial or known-support beta2 response, or one additional Gaussian2/AA-unordered/Li-Racine-ordered X with Gaussian2 Y, or iid paired SD with bounded or unbounded radial X for the same qualified second-order response kernels or finite beta2 X and an unbounded second-order radial response, or the RMS envelope with one Epanechnikov2 X and Gaussian2 Y, no gradients or quantiles; proper projection requires Gaussian2 X with a whole-line second-order radial response, or unbounded Gaussian2 X with a known finite-support beta2 response; a half-line predictor requires an Epanechnikov or uniform response"
+      "conditional CDF pairs-score requires LC, one continuous X and Y, fixed Gaussian2 X (bounded X requires a second-order radial response) and Gaussian or Epanechnikov orders 2/4/6/8, uniform or known-support beta2 Y, or known-support beta2 X with an unbounded radial or known-support beta2 response, or one additional Gaussian2/AA-unordered/Li-Racine-ordered X with Gaussian2 Y, or iid paired SD with bounded or unbounded radial X for the same qualified second-order response kernels or finite beta2 X and an unbounded second-order radial response, or the RMS envelope with one Epanechnikov2 X and Gaussian2 Y, no gradients or quantiles; proper projection requires Gaussian2 X with a whole-line second-order radial response, or known finite-support beta2 Y with unbounded Gaussian2 X or known finite-support beta2 X; a half-line predictor requires an Epanechnikov or uniform response"
     else "conditional bias inference requires LC, one continuous X and Y, fixed unbounded Gaussian2 kernels, no gradients or quantiles; proper projection requires the unbounded Gaussian2 pair", call. = FALSE)
   if (identical(control$construction, "pairs-score")) {
 

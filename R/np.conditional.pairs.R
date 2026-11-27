@@ -412,7 +412,8 @@
   draw.max <- numeric(B)
   if (!is.null(shape)) {
     if (density || scaled || !is.null(pointwise) || !(response.kernel %in% c("gaussian", "epanechnikov", "uniform", "beta")) ||
-        response.order!=2L || !is.null(conditioning.bounds) || !is.null(profile.weights))
+        response.order!=2L || (!is.null(conditioning.bounds) && !identical(response.kernel,"beta")) ||
+        !is.null(profile.weights))
       stop("unsupported proper pairs-score construction",call.=FALSE)
     if (identical(response.kernel, "beta"))
       shape$response.bounds <- response.bounds
