@@ -92,6 +92,9 @@
   if (!is.null(pairs.draws) && identical(bws$cxkerbound,"fixed") &&
       any(gx <= bws$cxkerlb | gx >= bws$cxkerub))
     stop("smoothed-variance pairs require interior targets on the known predictor support",call.=FALSE)
+  if (!is.null(pairs.draws) && identical(bws$cykerbound,"fixed") &&
+      any(gy <= bws$cykerlb | gy >= bws$cykerub))
+    stop("smoothed-variance pairs require interior targets on the known response support", call. = FALSE)
   if (!interior(gx, x) || !interior(gy, y))
     stop("smoothed-variance requires both coordinates between their sample deciles; use xtrim=.1 and ytrim=.1", call. = FALSE)
   tile <- 32L
@@ -104,8 +107,10 @@
   kernel <- bws$cykertype
   bounded <- bws$cykerbound != "none"
   if (bounded) {
-    rule.size <- if (identical(kernel, "beta")) 64L else 96L
+    rule.size <- if (identical(kernel, "beta")) 64L else if (is.null(pairs.draws)) 96L else 144L
     bytes <- bytes + 8 * ny * (25 * as.double(n) + 16 * rule.size + 10 * tile)
+    if (!is.null(pairs.draws))
+      bytes <- bytes + 8 * (as.double(n) * (5 * nx + 10 * ny) + 10 * length(ex))
   }
   if (!is.finite(bytes) || bytes > 256 * 1024^2)
     stop("smoothed-variance exceeds the 256 MiB numerical workspace; reduce the grid explicitly", call. = FALSE)
@@ -173,7 +178,7 @@
   center <- corrected[rows]; se <- scales[rows[, 2:1, drop=FALSE]]
   if (!is.null(pairs.draws))
     return(.np_conditional_cdf_pairs_envelope(x,y,gx,gy,rows,W,U,center,tail.center[rows],
-      first[rows],se,alpha,pairs.draws,bytes,hx,hy))
+      first[rows],se,alpha,pairs.draws,bytes,hx,hy, response.bounds=if (bounded) pilot$bounds))
   z <- qnorm(alpha/2, lower.tail=FALSE)
   list(center=center, original=first[rows], se=se,
     bands=list(pmzsd=cbind(lower=center-z*se, upper=center+z*se)),
@@ -307,14 +312,16 @@
   value
 }
 
-.np_conditional_smooth_trunc_plan <- function(y, gy, hy, bounds) {
+.np_conditional_smooth_trunc_plan <- function(y, gy, hy, bounds, jitter.hy = hy) {
   if (length(bounds) != 2L || anyNA(bounds) || bounds[1L] >= bounds[2L] ||
       any(y < bounds[1L] | y > bounds[2L]) || any(gy < bounds[1L] | gy > bounds[2L]))
     stop("smoothed-variance requires valid fitted Gaussian response bounds", call.=FALSE)
   # A Beta(1,1) Jacobi rule is the Gauss-Legendre rule on [0,1].
-  rules <- lapply(c(32L, 64L, 96L), function(order) .np_udens_beta_rule(c(1,1), order))
-  lo <- (bounds[1L] - y) / hy
-  hi <- (bounds[2L] - y) / hy
+  orders <- c(32L, 64L, 96L)
+  if (jitter.hy != hy) orders <- c(orders, 144L)
+  rules <- lapply(orders, function(order) .np_udens_beta_rule(c(1,1), order))
+  lo <- (bounds[1L] - y) / jitter.hy
+  hi <- (bounds[2L] - y) / jitter.hy
   mass <- pnorm(hi) - pnorm(lo)
   lo <- pmax(lo, -11)
   hi <- pmin(hi, 11)
@@ -322,14 +329,14 @@
       any(abs((pnorm(hi) - pnorm(lo)) / mass - 1) > 1e-14))
     stop("smoothed-variance cannot certify the truncated Gaussian integration mass", call.=FALSE)
   list(y=y, target=gy, lower=gy <= median(y), bounds=bounds, hy=hy,
-       lo=lo, length=hi-lo, mass=mass, rules=rules)
+       lo=lo, length=hi-lo, mass=mass, rules=rules, jitter.hy=jitter.hy)
 }
 
 .np_conditional_smooth_trunc_donor <- function(i, pilot) {
   integrate.rule <- function(rule) {
     z <- pilot$lo[i] + pilot$length[i] * rule[, 1L]
     weight <- pilot$length[i] * dnorm(z) * rule[, 2L] / pilot$mass[i]
-    donor <- pilot$y[i] + pilot$hy * z
+    donor <- pilot$y[i] + pilot$jitter.hy * z
     first <- .np_conditional_smooth_trunc_values(donor, pilot$target, pilot$lower,
                                                  pilot$hy, pilot$bounds)
     wide <- .np_conditional_smooth_trunc_values(donor, pilot$target, pilot$lower,

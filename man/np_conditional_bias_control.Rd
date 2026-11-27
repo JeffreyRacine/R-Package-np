@@ -66,7 +66,21 @@ error includes leave-one-out conditional response variation under a pilot with t
 response kernel at the fitted bandwidth and random conditioning-design variation.
 Restrict both displayed coordinates to the empirical central deciles, for
 example with \code{xtrim=.1, ytrim=.1}. These pointwise intervals are intended
-for independent observations and do not adjust for bandwidth selection. Use \code{"analytic"} for
+for independent observations and do not adjust for bandwidth selection.
+For an experimental simultaneous CDF band, select \code{errors="bootstrap"},
+\code{bootstrap="inid"}, \code{interval="percentile"} and
+\code{band="simultaneous"} with \code{"smoothed-variance"}.
+With an unbounded Gaussian response, the Gaussian predictor may be unbounded
+or have known fixed limits. With a Gaussian response on a known interval or
+half-line, specify known finite limits for the Gaussian predictor.
+Use strictly interior grid coordinates. Each whole-pair resample refits both
+kernel ratios at the original physical bandwidths and support limits.
+Two studentized grid maxima use the fitted variance pilot and a broader
+pilot. The band encloses both sets of limits. On known response support it
+also encloses local pointwise count limits to protect sparse response tails.
+The count reference assumes approximate local homogeneity. The raw band
+can extend outside the probability range. Its coverage is experimental and
+applies to the displayed finite grid under independent sampling. Use \code{"analytic"} for
 conditional CDF inference and conditional density bootstrap inference;
 use \code{"jackknife"} for conditional density asymptotic inference.
 For conditional CDF levels, \code{"jackknife"} also offers asymptotic
