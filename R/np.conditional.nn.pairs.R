@@ -20,8 +20,10 @@
   sample.range <- beta && identical(bws$cykerbound,"range") &&
     ((identical(bws$cxkertype,"gaussian") && identical(calibration,"default") &&
       (!gaussian || identical(bws$cxkerbound,"none"))) ||
-     (paired.sd && bws$cxkertype %in% c("gaussian","epanechnikov","uniform") &&
-      identical(bws$cxkerbound,"none")))
+     (identical(bws$cxkerbound,"none") &&
+      ((paired.sd && identical(bws$cxkertype,"gaussian")) ||
+       (!gaussian && bws$cxkertype %in% c("epanechnikov","uniform") &&
+        (paired.sd || identical(calibration,"default"))))))
   allowed.law <- if (gaussian) identical(method,"asymptotic") && identical(calibration,"default") else
     identical(method,"bootstrap") && identical(law,"inid")
   if (!allowed.law ||
@@ -440,10 +442,11 @@
   if (sample.range) {
     if (gaussian ||
         (!identical(plan$conditioning.kernel,"gaussian") &&
-         !(paired.sd && plan$conditioning.kernel %in% c("epanechnikov","uniform"))) ||
+         !(plan$conditioning.kernel %in% c("epanechnikov","uniform") &&
+           identical(bws$cxkerbound,"none"))) ||
         (paired.sd && !identical(bws$cxkerbound,"none")))
       stop("unqualified empirical-range beta conditional inference",call.=FALSE)
-    if (paired.sd && !cdf && rank$lookup[2L]<=5L)
+    if (!cdf && (paired.sd || !identical(plan$conditioning.kernel,"gaussian")) && rank$lookup[2L]<=5L)
       stop("empirical-range beta density requires a fitted response neighbour count above five",call.=FALSE)
     if (cdf || !gnn)
       return(.np_conditional_range_pairs(plan,grid,original.response,h,B,alpha,band,gnn,
