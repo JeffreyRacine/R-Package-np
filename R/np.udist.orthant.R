@@ -138,6 +138,34 @@
   cbind(l,u)
 }
 
+# For independent observations with continuous margins, either tail beyond its
+# sample extreme has a Beta(1,n) law. Allocate across both tails and coordinates.
+.np_udist_orthant_extreme_limits <- function(limits, x, grid, alpha) {
+  dimensions <- ncol(x)
+  lower.face <- rep(FALSE, nrow(grid))
+  upper.corner <- rep(TRUE, nrow(grid))
+  for (j in seq_along(x)) {
+    values <- x[[j]]
+    bounds <- range(values)
+    at.lower <- grid[[j]] == bounds[1L]
+    at.upper <- grid[[j]] == bounds[2L]
+    if (any(at.lower) && sum(values == bounds[1L]) == 1L)
+      lower.face <- lower.face | at.lower
+    upper.corner <- upper.corner & at.upper
+    if (any(upper.corner) && sum(values == bounds[2L]) != 1L)
+      upper.corner[] <- FALSE
+  }
+  if (any(lower.face) || any(upper.corner)) {
+    tail.mass <- -expm1(log(alpha / (2 * dimensions)) / nrow(x))
+    limits[lower.face, 1L] <- 0
+    limits[lower.face, 2L] <- pmax(limits[lower.face, 2L], tail.mass)
+    limits[upper.corner, 1L] <- pmin(limits[upper.corner, 1L],
+                                      max(0, 1 - dimensions * tail.mass))
+    limits[upper.corner, 2L] <- 1
+  }
+  limits
+}
+
 .np_udist_orthant_faces <- function(state,grid,alpha) {
   x <- state$x; m <- nrow(grid)
   if (!is.data.frame(grid) || !m || !identical(names(grid),names(x)) || anyNA(grid) ||
@@ -256,6 +284,8 @@
   cuts[,edges] <- rep(mu[edges],each=4L)
   raw <- unname(quantile(maxima,1-alpha,type=1L))
   cp <- .np_orthant_count_limits(counts,n,alpha/2)
+  if (!state$scalar && all(state$numeric.coordinate))
+    cp <- .np_udist_orthant_extreme_limits(cp, x, grid, alpha)
   if (asymmetric) {
     gap <- abs(mu-pilot)
     adj.cp <- .np_orthant_count_limits(counts,n,alpha/(2*max(1L,size)))
@@ -323,5 +353,5 @@
     settings=list(construction=if (state$scalar) "scalar CDF pairs and DKW envelope" else "mixed lower-orthant CDF envelope",corrected=TRUE,calibration="pairs-percentile",
       law="inid",B=B,draws=if(size)B else 0L,alpha=alpha,critical=raw,critical.units="CDF",
       structural.endpoints=which(edges),sample.size=n,stochastic.family.size=size,
-      endpoint.construction=if (state$scalar) "signed pairs percentiles with binomial marginal and uniform DKW reference" else "signed pairs percentiles with exact-binomial marginal reference and raw process maximum"))
+      endpoint.construction=if (state$scalar) "signed pairs percentiles with binomial marginal and uniform DKW reference" else "signed pairs percentiles with orthant count limits and raw process maximum"))
 }
