@@ -30,5 +30,29 @@ test_that("beta conditioning is restricted to the qualified block-band response 
     expect_true(choose(type,"gaussian","fixed"))
   expect_true(choose("generalized_nn","uniform","fixed"))
   expect_true(choose("adaptive_nn","gaussian","range"))
-  expect_error(choose("fixed","gaussian","fixed"),"block-reference requires")
+  expect_true(choose("fixed","gaussian","fixed"))
+})
+
+test_that("fixed ordered beta conditioning uses the fitted support for radial responses", {
+  d <- data.frame(x=seq(2.1,4.8,length.out=80L))
+  d$y <- sin(d$x) + cos(seq_len(nrow(d)))
+  grid <- expand.grid(x=c(2.3,3.8),y=c(-.2,.2))
+  control <- np_conditional_bias_control("block-reference")
+  for (cdf in c(FALSE,TRUE)) for (kernel in c("gaussian","epanechnikov","uniform")) {
+    ctor <- if (cdf) npcdistbw else npcdensbw
+    args <- list(formula=y~x,data=d,bws=c(.32,.36),bandwidth.compute=FALSE,
+                 cxkertype="beta",cykertype=kernel)
+    b <- do.call(ctor,c(args,list(cxkerbound="range")))
+    fixed <- do.call(ctor,c(args,list(cxkerbound="fixed",cxkerlb=b$cxkerlb,cxkerub=b$cxkerub)))
+    admit <- function(bw,law,cal) .np_conditional_control(control,bw,cdf,"bootstrap",
+      "bias-corrected",cal,law,FALSE,FALSE,FALSE)
+    expect_error(admit(b,"inid","default"),"block-reference")
+    for (law in c("fixed","geom")) {
+      sel <- .np_udist_bc_block_request(d["x"],law,4L)
+      for (cal in c("default","symmetric-sd","asymmetric-sd")) expect_true(admit(b,law,cal))
+      interval <- function(bw) .np_with_seed(56L,.np_conditional_time_reference(
+        bw,d$x,d$y,grid,59L,.05,"all",sel,cdf,"asymmetric-sd"))
+      expect_identical(interval(b),interval(fixed))
+    }
+  }
 })

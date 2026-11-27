@@ -15,7 +15,9 @@
     stop("conditional block response targets and data must lie on the fitted support",call.=FALSE)
   bounds <- if (bounded.y) yb
   empirical <- bounded.y && identical(bws$cykerbound,"range")
-  guard.h <- if ((bounded.x || bounded.y) && bws$cykertype=="gaussian") sqrt(2)*h else h
+  # The shared guard already checks the wide pilot when the predictor is beta.
+  scale.gaussian.guard <- bounded.y || (bounded.x && !identical(bws$cxkertype, "beta"))
+  guard.h <- if (bws$cykertype == "gaussian" && scale.gaussian.guard) sqrt(2)*h else h
   .np_conditional_pairs_kernel_guard(bws,data.frame(x),data.frame(y),data.frame(x=grid$x),data.frame(y=grid$y),guard.h[1L],guard.h[2L],"ordered pairs")
   if (cdf && bounded.y) {
     evaluate <- function(active,g,boundary.bytes)
