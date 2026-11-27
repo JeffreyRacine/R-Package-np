@@ -56,6 +56,18 @@
     state$known <- identical(bws$ckerbound,"fixed")
     return(state)
   }
+  if (identical(band, "pmzsd") && identical(center, "bias-corrected") &&
+      (gaussian || (identical(method, "bootstrap") && identical(law, "inid") && is.null(calibration))) &&
+      inherits(bws, "dbandwidth") && identical(bws$type, "fixed") && identical(bws$ckerbound, "none") &&
+      isTRUE(bws$ckerorder == 2L) && bws$ckertype %in% c("gaussian", "epanechnikov", "uniform") &&
+      is.data.frame(x) && ncol(x) == 1L && is.numeric(x[[1L]])) {
+    state <- .np_udist_orthant_fixed_geometry(bws, x, normal = TRUE)
+    state$normal.domain <- quantile(x[[1L]], c(.1, .9), names = FALSE)
+    state$orthant <- TRUE
+    state$plot.law <- if (gaussian) "gaussian" else "inid"
+    state$plot.calibration <- "normal-sd"
+    return(state)
+  }
   fixed.sd <- (gaussian || symmetric || asymmetric) && identical(bws$type,"fixed") && ncol(x) %in% 1:5
   beta.range <- identical(bws$ckertype,"beta") && identical(bws$ckerbound,"range")
   bounded.sd <- (gaussian || (identical(method,"bootstrap") && identical(law,"inid") &&
@@ -97,7 +109,7 @@
     plot.calibration=if (asymmetric) "asymmetric-sd" else if (fixed.sd) "symmetric-sd" else "pairs-percentile"))
 }
 
-.np_udist_orthant_fixed_geometry <- function(bws,x,block.cdf=FALSE) {
+.np_udist_orthant_fixed_geometry <- function(bws,x,block.cdf=FALSE,normal=FALSE) {
   numeric.coordinate <- vapply(x, is.numeric, logical(1))
   ordered.coordinate <- vapply(x, is.ordered, logical(1))
   scalar <- is.data.frame(x) && ncol(x) == 1L && is.numeric(x[[1L]])
@@ -140,7 +152,7 @@
     ckertype=bws$ckertype,ckerorder=bws$ckerorder,ckerbound=bws$ckerbound,ckerlb=bws$ckerlb,ckerub=bws$ckerub,
     ukertype=bws$ukertype,okertype=.np_density_okertype(bws$okertype),nobs=nrow(x),
     xdati=untangle(x),xnames=names(x))
-  scales <- if (scalar) c(1,2,.5) else c(1,.5,.25)
+  scales <- if (normal) c(1,2) else if (scalar) c(1,2,.5) else c(1,.5,.25)
   list(x=x,n=nrow(x),kernels=lapply(scales,make),scalar=scalar,
        multiplier=if (scalar) 2^(bws$ckerorder/2),
        known=identical(mode,"fixed"),lower=lo,upper=hi,
@@ -217,13 +229,19 @@
   faces <- .np_udist_orthant_faces(state,grid,alpha)
   B <- .np_plot_gaussian_integer(B,"orthant-envelope draws")
   if (B<2) stop("orthant-envelope requires at least two draws",call.=FALSE)
+  domain <- state[["normal.domain", exact = TRUE]]
+  normal <- !is.null(domain)
+  if (normal && (!identical(bands, "pointwise") ||
+      any(grid[[1L]] < domain[1L] | grid[[1L]] > domain[2L])))
+    stop("fixed CDF normal-SD intervals require pointwise targets between the 10th and 90th sample percentiles; use xtrim=.1 for an interior plot", call. = FALSE)
   edges <- faces$edge; fixed.one <- faces$one
   size <- nrow(unique(grid[!edges,,drop=FALSE]))
   # Tile targets and replay the identical count stream so no grid-by-B
   # or full grid-by-sample arrays are needed. Keep one raw maximum per draw.
   cap <- 256*1024^2
-  base <- 8*(12*as.double(B)+8*as.double(n)*min(128,B)+20*m)
-  per.row <- 8*(16*as.double(n)+8*as.double(B))
+  work.B <- if (normal && identical(state$plot.law, "gaussian")) 0L else B
+  base <- 8*(12*as.double(work.B)+8*as.double(n)*min(128,work.B)+20*m)
+  per.row <- 8*(16*as.double(n)+8*as.double(work.B))
   tile <- as.integer(min(128,m,floor((cap-base)/per.row)))
   if (!is.finite(tile) || tile<1L) stop("orthant-envelope workspace exceeds 256 MiB per process",call.=FALSE)
   symmetric <- identical(state$plot.calibration,"symmetric-sd")
@@ -236,26 +254,26 @@
     end <- NULL
   }
   mu <- orig <- se <- pilot <- numeric(m); counts <- integer(m)
-  cuts <- matrix(0,4L,m); maxima <- numeric(B)
+  cuts <- matrix(0,4L,m); maxima <- numeric(work.B)
   prob <- c(alpha/(2*max(1L,size)),alpha/2,1-alpha/2,1-alpha/(2*max(1L,size)))
   marginal <- adjusted <- numeric(m)
   if (asymmetric) directions <- matrix(0,m,2L)
-  sorted <- if (state$scalar) sort(x[[1L]])
+  sorted <- if (state$scalar && !normal) sort(x[[1L]])
   for (i in seq.int(1L,m,by=tile)) {
     ii <- seq.int(i,min(m,i+tile-1L)); g <- grid[ii,,drop=FALSE]
     first <- .np_udist_orthant_donors(state,g,1L)
     mid <- .np_udist_orthant_donors(state,g,2L)
-    fine <- .np_udist_orthant_donors(state,g,3L)
+    if (!normal) fine <- .np_udist_orthant_donors(state,g,3L)
     if (state$scalar) {
       w <- state$multiplier
       A <- (w*first-mid)/(w-1)
-      pilot[ii] <- rowMeans((w*fine-first)/(w-1))
+      if (!normal) pilot[ii] <- rowMeans((w*fine-first)/(w-1))
     } else {
       A <- 2*mid-first
       pilot[ii] <- rowMeans(2*fine-mid)
     }
     orig[ii] <- rowMeans(first); mu[ii] <- rowMeans(A)
-    counts[ii] <- if (state$scalar) findInterval(g[[1L]],sorted) else vapply(seq_len(nrow(g)),function(v) {
+    if (!normal) counts[ii] <- if (state$scalar) findInterval(g[[1L]],sorted) else vapply(seq_len(nrow(g)),function(v) {
       hit <- rep(TRUE,n)
       for (j in seq_along(x)) hit <- hit & x[[j]] <= g[[j]][v]
       sum(hit)
@@ -271,7 +289,9 @@
       stream <- .np_bias_stream(start,.np_bias_process_draws(factors,B,state$plot.law,1L))
       if (!is.null(end) && !identical(end,stream$end)) stop("orthant-envelope count stream mismatch",call.=FALSE)
       end <- stream$end; Z <- stream$value
-      if (asymmetric) {
+      if (normal) {
+        se[at] <- .np_plot_bootstrap_col_sds(t(Z))
+      } else if (asymmetric) {
         paired <- .np_plot_ordered_pairs_sd(Z,alpha,size,TRUE,TRUE,"fixed CDF")
         directions[at,] <- paired$scales
         se[at] <- paired$se
@@ -296,6 +316,16 @@
     }
   }
   if (simulate) assign(".Random.seed",end,envir=.GlobalEnv)
+  if (normal) {
+    if (any(!is.finite(se) | se <= 0))
+      stop("fixed CDF normal-SD intervals require positive variance at each requested target", call. = FALSE)
+    return(list(center=mu, original.center=orig, se=se, intervals=list(), resolution=NULL,
+      settings=list(construction="fixed scalar CDF with a two-scale signed donor", corrected=TRUE,
+        calibration="normal-sd", law=state$plot.law, alpha=alpha, B=B, draws=if (gaussian) 0L else B,
+        stochastic.family.size=size, endpoint.construction=if (gaussian)
+          "pointwise normal quantile with the empirical signed-donor SE" else
+          "pointwise normal quantile with the iid pairs-bootstrap SD")))
+  }
   mu[edges] <- pilot[edges] <- as.numeric(fixed.one[edges]); se[edges] <- 0
   cuts[,edges] <- rep(mu[edges],each=4L)
   raw <- unname(quantile(maxima,1-alpha,type=1L))
