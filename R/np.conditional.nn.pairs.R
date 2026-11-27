@@ -306,11 +306,9 @@
     gaussian.x <- identical(bws$cxkertype,"gaussian") &&
       !any(is.finite(c(bws$cxkerlb,bws$cxkerub)))
     compact.x <- bws$cxkertype %in% c("epanechnikov","uniform")
-    iid.uniform.density <- !cdf && !paired.sd && bounded.response &&
-      identical(bws$type, "adaptive_nn") && identical(bws$cxkertype, "uniform") &&
-      identical(bws$cykertype, "uniform")
+    iid.compact <- compact.x && bounded.response
     eligible <- extended.x && !rank$extended[2L] &&
-      (!is.null(block.selection) || iid.uniform.density) &&
+      (!is.null(block.selection) || iid.compact) &&
       !gaussian && radial.response &&
       ((gaussian.x && bounded.response) || compact.x)
     if (!eligible)

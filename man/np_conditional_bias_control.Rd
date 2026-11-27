@@ -204,9 +204,10 @@ fitted neighbour counts. Within each layer the derivative holds these radii
 fixed. The simultaneous family is the requested finite panel. Coverage on
 untrimmed conditioning tails was poor in numerical studies.
 
-For adaptive-neighbour conditional densities with uniform conditioning
-and response kernels and bounded response support, independent-pairs percentile
-bands also accept an extended conditioning count. Each draw scales the last
+For conditional density and CDF levels, independent-pairs percentile,
+symmetric-SD and asymmetric-SD bands accept an extended adaptive or generalized
+conditioning count with an Epanechnikov or uniform predictor kernel and a
+bounded second-order Gaussian, Epanechnikov or uniform response kernel. Each draw scales the last
 available conditioning distance by the fitted multiplier. The response count
 must remain ordinary and the conditioning grid must lie within the observed
 range. These experimental intervals may be wide.
