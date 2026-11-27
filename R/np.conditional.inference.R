@@ -76,8 +76,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         !identical(bws$type, "fixed") || !identical(spec$reg.engine, "lc") ||
         bws$xndim != 1L || bws$xncon != 1L || bws$yndim != 1L || bws$yncon != 1L ||
         bws$cxkerorder != 2L || bws$cykerorder != 2L || !identical(bws$cykerbound, "none") ||
-        !((radial.x && compact.y) || (beta.x && (compact.y || identical(bws$cykertype, "gaussian")))))
-      stop("CDF jackknife requires fixed local-constant levels, Gaussian SD intervals, and an unbounded second-order response: use a compact radial response with a radial X, or a radial response with beta X on declared finite support (fitted beta support also admits compact responses)", call.=FALSE)
+        !((radial.x && (compact.y || identical(bws$cykertype, "gaussian"))) || (beta.x && (compact.y || identical(bws$cykertype, "gaussian")))))
+      stop("CDF jackknife requires fixed local-constant levels, Gaussian SD intervals, and an unbounded second-order response: use a radial response with a radial X, or a radial response with beta X on declared finite support (fitted beta support also admits compact responses)", call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction,"block-reference")) {
