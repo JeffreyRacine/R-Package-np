@@ -52,3 +52,26 @@ test_that("mixed NN density uses a common index for continuous and categorical d
     expect_error(.np_udist_joint_nn_check_draw(st,plan,no.radius)(1L,1L),"zero literal")
   }
 })
+
+test_that("mixed NN Gaussian density uses observation-aligned full deletions", {
+  d <- data.frame(x=seq_len(61L)/62, g=factor(rep(1:3,length.out=61)))
+  grid <- d[c(5L,23L,51L),,drop=FALSE]
+  for (type in c("adaptive_nn","generalized_nn")) {
+    bw <- npudensbw(dat=d,bws=c(12L,.18),bwtype=type,bandwidth.compute=FALSE)
+    state <- .np_udens_range_prepare(bw,d,"bias-corrected","asymptotic",NULL,NULL,"pointwise")
+    plan <- .np_udist_mixed_nn_plan(state,grid)
+    leave <- vapply(seq_len(nrow(d)),function(i) {
+      counts <- rep.int(1L,nrow(d))
+      counts[i] <- 0L
+      .np_udist_mixed_nn_value(plan,counts)
+    },numeric(nrow(grid)))
+    expected <- -sqrt((nrow(d)-1)/nrow(d))*(leave-rowMeans(leave))
+    expect_equal(.np_udist_mixed_nn_jackknife(plan),expected,tolerance=1e-12)
+    z <- .np_udens_joint_nn_inference(state,grid,.05,99L,"pointwise")
+    expect_identical(z$settings$draws,0L)
+    expect_identical(z$settings$law,"gaussian")
+    expect_equal(z$se,sqrt(rowSums(expected^2)),tolerance=1e-12)
+    expect_error(.np_udens_joint_nn_prepare(bw,d,"bias-corrected","asymptotic",NULL,NULL,"pointwise"),"nearest-pairs")
+    expect_error(.np_udens_joint_nn_inference(state,grid,.05,9000000L,"simultaneous"),"256 MiB")
+  }
+})

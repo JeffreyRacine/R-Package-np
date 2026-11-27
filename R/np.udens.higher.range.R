@@ -17,6 +17,11 @@
        (identical(bws$ckerbound,"none") && (identical(bws$type,"adaptive_nn") && bws$ckertype!="beta" ||
          bws$ckertype %in% c("epanechnikov","uniform")))))
     return(.np_udens_nn_gaussian_prepare(bws,x))
+  if (inherits(bws,"bandwidth") && bws$type %in% c("adaptive_nn","generalized_nn") &&
+      is.data.frame(x) && ncol(x)==2L && sum(vapply(x,is.factor,logical(1)))==1L &&
+      identical(center,"bias-corrected") && identical(method,"asymptotic") && is.null(calibration) &&
+      band %in% c("pointwise","simultaneous","bonferroni","all"))
+    return(.np_udens_joint_nn_state(bws,x,"gaussian","symmetric-sd",mixed=TRUE))
   if (is.data.frame(x) && (ncol(x)==2L ||
       .np_udens_two_continuous_profile(bws, x, method, law, calibration) ||
       (ncol(x)==1L && inherits(bws,"bandwidth") && identical(bws$type,"fixed") &&

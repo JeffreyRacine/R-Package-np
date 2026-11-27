@@ -138,6 +138,18 @@ If the window reaches a sample extreme on fitted-range support, its lower
 reference allows zero density. The calculation conditions on fitted
 bandwidth and bounds. A window average can differ from point density,
 particularly near an unknown boundary.\cr
+For a mixed nearest-neighbour density, explicit \code{construction="pilot-range"},
+\code{errors="asymptotic"} and \code{interval="symmetric-sd"} use the
+within-sample delete-one covariance of the corrected estimate. The fitted
+neighbour count stays fixed and each deletion recalculates the physical
+radius. One observation multiplier is shared across all coordinates in a
+displayed panel. Pointwise bands use the normal quantile, pilot displacement
+and a within-category spacing reference. The joint bands also protect the
+full set of displayed coordinates. This experimental construction supports
+one continuous coordinate with a whole-line second-order radial kernel or
+declared finite beta support, and one unordered Aitchison--Aitken or ordered
+Li--Racine coordinate with adequate within-category observations.
+
 For two coordinates, the experimental \code{construction="pilot-range"}
 can use fixed second-order smoothing for a joint density with two
 continuous variables or one continuous variable and one observed factor.
