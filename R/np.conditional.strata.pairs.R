@@ -3,7 +3,7 @@
 .np_conditional_strata_admit <- function(bws, method, law, calibration, gradients, quantreg, proper, cdf) {
   beta <- identical(bws$cykertype, "beta")
   bounds <- c(bws$cykerlb,bws$cykerub)
-  bounded.cdf <- isTRUE(cdf) && identical(bws$cykerbound, "fixed") &&
+  bounded.response <- identical(bws$cykerbound, "fixed") &&
     length(bounds) == 2L && !anyNA(bounds) && bounds[1L] < bounds[2L] &&
     any(is.finite(bounds))
   spec <- npConditionalRegEngineSpec(bws, where="stratified pairs")
@@ -14,7 +14,7 @@
       bws$cykerorder != 2L || !bws$cykertype %in% c("gaussian","epanechnikov","uniform","beta") ||
       (if (beta) !identical(bws$cykerbound,"fixed") || length(bounds)!=2L ||
                  any(!is.finite(bounds)) || !is.finite(diff(bounds)) || diff(bounds)<=0
-       else any(is.finite(bounds)) && !bounded.cdf))
+       else any(is.finite(bounds)) && !bounded.response))
     stop("stratified-pairs requires corrected iid percentile levels, a categorical X, and one continuous fixed second-order response in a local-constant fit", call.=FALSE)
   TRUE
 }
@@ -54,6 +54,9 @@
   if (beta && (any(y[[1L]]<=lo | y[[1L]]>=hi) || any(grid$y<lo | grid$y>hi)))
     stop("stratified beta pairs require observations inside declared finite bounds and targets in the support",call.=FALSE)
   bounded.cdf <- isTRUE(cdf) && identical(bws$cykerbound, "fixed")
+  bounded.density <- !cdf && !beta && identical(bws$cykerbound,"fixed") && any(is.finite(c(lo,hi)))
+  if (bounded.density && any(grid$y < lo | grid$y > hi))
+    stop("stratified density targets must lie on the declared response support", call. = FALSE)
   if (bounded.cdf && any(grid$y < lo | grid$y > hi))
     stop("stratified CDF targets must lie on the declared response support", call. = FALSE)
   edges <- if (bounded.cdf) grid$y==lo | grid$y==hi else rep(FALSE,nrow(grid))
@@ -74,7 +77,26 @@
   xweight <- .np_conditional_literal_density_matrix(.npcdhat_make_xkbw(bws,x),x,gx,"normal")
   mass <- rowSums(xweight)
   if (any(!is.finite(mass) | mass<=0)) stop("unresolved fitted categorical mass",call.=FALSE)
-  main <- response(1); signed <- 2*main-response(sqrt(2)); fine <- 2*response(1/sqrt(2))-main
+  main <- response(1)
+  if (bounded.density) {
+    target <- gy[[1L]]
+    moments <- function(scale) .np_conditional_strata_boundary_moments(bws$cykertype,target,c(lo,hi),h*scale)
+    delta <- function(weights,scale,mom) .np_conditional_strata_boundary_delta(
+      weights,y[[1L]],target,h*scale,mom,groups,ix,iy)
+    central <- moments(1)
+    wide <- moments(sqrt(2))
+    main.delta <- delta(main,1,central)
+    weights <- response(sqrt(2))
+    shift <- 2*main.delta-delta(weights,sqrt(2),wide)
+    signed <- 2*main-weights
+    weights <- response(1/sqrt(2))
+    pilot.shift <- 2*delta(weights,1/sqrt(2),moments(1/sqrt(2)))-main.delta
+    fine <- 2*weights-main
+    rm(weights)
+  } else {
+    signed <- 2*main-response(sqrt(2))
+    fine <- 2*response(1/sqrt(2))-main
+  }
   at <- cbind(ix,iy)
   original <- ((xweight/mass) %*% t(main))[at]
   mean.group <- function(M) vapply(groups,function(i) rowMeans(M[,i,drop=FALSE]),numeric(nrow(gy)))
@@ -113,12 +135,24 @@
     }
     z <- qnorm(1-alpha/2)
     width <- z*sample$se + z^2*(2*peak(h)+peak(h*sqrt(2)))/(3*level.n)
+    if (bounded.density) {
+      height <- switch(bws$cykertype, gaussian=dnorm(0), epanechnikov=.75/sqrt(5), uniform=.5)
+      width <- z*sample$se + z^2*height*(2/central$mass[iy]+1/(sqrt(2)*wide$mass[iy]))/(3*h*level.n)
+    }
     if (any(!is.finite(width))) stop("unresolved stratified density range",call.=FALSE)
     cp <- cbind(mu-width,mu+width)
   }
   raw <- unname(quantile(sample$maxima,1-alpha,type=1L))
   ends <- .np_marginal_nn_pairs_limits(mu,pilot,sample$cuts,
     raw,c("pointwise","simultaneous","bonferroni"),alpha,cp,edges)
+  if (bounded.density) {
+    lower <- pmin(0,shift,pilot.shift)
+    upper <- pmax(0,shift,pilot.shift)
+    for (scope in names(ends)) {
+      ends[[scope]][,1L,1L] <- ends[[scope]][,1L,1L] + lower
+      ends[[scope]][,2L,1L] <- ends[[scope]][,2L,1L] + upper
+    }
+  }
   if (cdf && family.size) {
     stochastic <- !edges
     ng <- length(unique(ix[stochastic]))
@@ -139,7 +173,63 @@
     sample.size.by.group=setNames(totals,as.character(gx[[1L]])),structural.endpoints=which(edges),
     scope="fixed-bandwidth conditional levels at displayed categories",
     endpoint.construction=if(cdf)"signed pairs percentiles and conditional empirical CDF reference"
+                              else if (bounded.density) "signed pairs percentiles, truncated donor range and linear boundary sensitivity"
                               else "signed pairs percentiles and finite donor range adjustment",
     resolution.limited=family.size>0 && B*alpha/(2*max(1L,family.size))<1,
     estimated.numerical.bytes=space$bytes)
+}
+
+# Moments of the displayed, truncated order-two response kernel in bandwidth
+# units. The chi-square identities retain small Gaussian probability masses.
+.np_conditional_strata_boundary_moments <- function(kernel, target, bounds, h) {
+  left <- (target - bounds[1L]) / h
+  right <- (bounds[2L] - target) / h
+  if (anyNA(c(left,right)) || any(left < 0 | right < 0))
+    stop("stratified density targets must lie on the declared response support", call. = FALSE)
+  if (kernel == "gaussian") {
+    mass <- (pchisq(left^2, 1) + pchisq(right^2, 1)) / 2
+    second <- (pchisq(left^2, 3) + pchisq(right^2, 3)) / 2
+    first <- numeric(length(target))
+    use <- left != right
+    short <- pmin(left[use], right[use])
+    long <- pmax(left[use], right[use])
+    first[use] <- sign(right[use]-left[use]) * dnorm(short) *
+      (-expm1(-.5*(long-short)*(long+short)))
+  } else {
+    radius <- if (kernel == "uniform") 1 else sqrt(5)
+    left <- pmin(left, radius)
+    right <- pmin(right, radius)
+    partial <- function(z, degree) {
+      power <- degree+1L
+      if (kernel == "uniform") return(.5*z^power/power)
+      (.75/radius)*z^power*(1/power - (z/radius)^2/(power+2L))
+    }
+    mass <- partial(right,0L)+partial(left,0L)
+    first <- partial(right,1L)-partial(left,1L)
+    second <- partial(right,2L)+partial(left,2L)
+  }
+  location <- first/mass
+  variance <- second/mass-location^2
+  if (any(!is.finite(c(mass, location, variance))) || any(mass<=0 | variance<=0))
+    stop("unresolved stratified density boundary kernel moments", call. = FALSE)
+  list(mass=mass, location=location, variance=variance)
+}
+
+# The difference from the native query-normalized donor is
+# K_bounded * mean_z * (mean_z - z) / var_z. Average over the original
+# group, including donors whose compact kernel contribution is zero.
+.np_conditional_strata_boundary_delta <- function(weight, data, target, h, moments, groups, ix, iy) {
+  delta <- numeric(length(ix))
+  for (i in which(moments$location[iy] != 0)) {
+    row <- iy[i]
+    donors <- groups[[ix[i]]]
+    w <- weight[row,donors]
+    use <- which(w != 0)
+    z <- (data[donors[use]]-target[row])/h
+    delta[i] <- sum(w[use]*(moments$location[row]-z)) *
+      (moments$location[row]/moments$variance[row])/length(donors)
+  }
+  if (any(!is.finite(delta)))
+    stop("unresolved stratified density boundary adjustment", call. = FALSE)
+  delta
 }

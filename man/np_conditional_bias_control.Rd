@@ -508,9 +508,12 @@ levels. The corrected estimate extrapolates two response bandwidths within
 each displayed level. Pairs resampling recomputes the number of observations in
 each group. Every displayed group must occur in each draw. The response kernel
 can be whole-line Gaussian, Epanechnikov or uniform of order two, or a
-second-order beta on a known interval. For CDFs the three radial kernels also
-admit declared lower, upper or two-sided response bounds. Their bands have zero
-width at a known finite support endpoint. CDF limits also contain within-group
+second-order beta on a known interval. The three radial kernels also admit declared lower, upper or two-sided
+response bounds. The density bands use the range of the truncated donor and
+expand their endpoints by the signed change obtained from a kernel that
+reproduces linear densities at a support boundary. The fitted estimate,
+corrected center and bootstrap standard error retain their original definitions.
+CDF bands have zero width at a known finite support endpoint. CDF limits also contain within-group
 binomial bounds at each fixed threshold. Simultaneous and Bonferroni CDF bands
 include a uniform empirical CDF confidence band with the error probability
 allocated across displayed groups. These group guarantees condition on the
