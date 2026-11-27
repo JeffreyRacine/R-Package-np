@@ -529,7 +529,10 @@ asymptotic jackknife bands use within-cell delete-one variances and shared
 Gaussian multipliers. Counts for the training cells stay fixed in the
 Gaussian calculation. Both two-predictor CDF constructions also support
 second-order Gaussian, Epanechnikov, uniform and beta responses with two
-known finite support bounds. Their CDF bands collapse to zero width at
+known finite support bounds. Two ordered predictors with Li--Racine kernels
+or two unordered predictors with Aitchison--Aitken kernels support the same
+CDF constructions. For these pairs of predictors, whole-line Gaussian,
+Epanechnikov and uniform responses are also supported. Their CDF bands collapse to zero width at
 the known endpoints. Coverage on sparse training cells remains experimental.
 For a density with one factor predictor, or one ordered and one unordered
 predictor, and a fixed bandwidth, the whole-line
