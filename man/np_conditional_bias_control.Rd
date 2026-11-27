@@ -537,7 +537,11 @@ the known endpoints. Coverage on sparse training cells remains experimental.
 With one ordered and one unordered predictor, the iid pairs percentile
 density band also accepts the three second-order radial response kernels on
 a known finite interval. It includes the same boundary correction used for
-a density with one factor predictor. Coverage remains experimental.
+a density with one factor predictor. The explicit Gaussian jackknife also
+supports this two-factor finite-interval density. For joint bands it scales
+the pointwise donor-range protection by the Gaussian maximum critical value
+relative to the pointwise normal critical value. Both constructions retain the
+native smoothed estimate. Coverage remains experimental.
 For a density with one factor predictor, or one ordered and one unordered
 predictor, and a fixed bandwidth, the whole-line
 second-order Gaussian, Epanechnikov and uniform response kernels also admit

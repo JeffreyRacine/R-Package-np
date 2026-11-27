@@ -1,10 +1,16 @@
 # Within a displayed level of a finite X, the unsmoothed conditional law is
 # observable. Paired counts retain the random denominator for each level.
+.np_conditional_strata_finite_bounds <- function(bws) {
+  limits <- c(bws$cykerlb, bws$cykerub)
+  identical(bws$cykerbound, "fixed") && length(limits) == 2L &&
+    all(is.finite(limits)) && limits[1L] < limits[2L]
+}
+
 .np_conditional_strata_density_profile <- function(bws) {
-  supported <- bws$xndim == 1L ||
-    (bws$xndim == 2L && bws$xnord == 1L && bws$xnuno == 1L)
-  supported && bws$xncon == 0L && identical(bws$cykerbound, "none") &&
-    bws$cykertype %in% c("gaussian", "epanechnikov", "uniform")
+  mixed <- bws$xndim == 2L && bws$xnord == 1L && bws$xnuno == 1L
+  (bws$xndim == 1L || mixed) && bws$xncon == 0L &&
+    bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") &&
+    (identical(bws$cykerbound, "none") || (mixed && .np_conditional_strata_finite_bounds(bws)))
 }
 
 .np_conditional_strata_admit <- function(bws, method, law, calibration, gradients, quantreg, proper, cdf, gaussian = FALSE) {
@@ -17,21 +23,18 @@
     length(bounds) == 2L && !anyNA(bounds) && bounds[1L] < bounds[2L] &&
     any(is.finite(bounds))
   spec <- npConditionalRegEngineSpec(bws, where="stratified pairs")
-  known.bounds <- fixed.bounds && length(bounds) == 2L &&
-    all(is.finite(bounds)) && bounds[1L] < bounds[2L]
+  known.bounds <- .np_conditional_strata_finite_bounds(bws)
   whole.line <- identical(bws$cykerbound, "none") &&
     bws$cykertype %in% c("gaussian", "epanechnikov", "uniform")
   mixed.factors <- bws$xnord == 1L && bws$xnuno == 1L
-  finite.density.pairs <- !cdf && !gaussian && known.bounds && mixed.factors &&
-    bws$cykertype %in% c("gaussian", "epanechnikov", "uniform")
   checked.factors <- (bws$xnord == 2L && identical(bws$oxkertype, "liracine")) ||
     (bws$xnuno == 2L && identical(bws$uxkertype, "aitchisonaitken"))
   joint.profile <- bws$xndim == 2L &&
-    (.np_conditional_strata_density_profile(bws) || finite.density.pairs ||
-     (cdf && ((mixed.factors && known.bounds) || (checked.factors && (known.bounds || whole.line)))))
+    (if (cdf) (mixed.factors || checked.factors) && (known.bounds || whole.line)
+     else .np_conditional_strata_density_profile(bws))
   if (gaussian && (method != "asymptotic" || (!cdf && !.np_conditional_strata_density_profile(bws))))
     stop(if (cdf) "categorical CDF jackknife requires asymptotic inference for a continuous response CDF"
-         else "density jackknife requires whole-line Gaussian, Epanechnikov or uniform response with one categorical predictor or one ordered and one unordered predictor", call. = FALSE)
+         else "density jackknife requires a supported radial response and categorical predictor profile", call. = FALSE)
   if ((!gaussian && (method != "bootstrap" || !identical(law,"inid"))) || !identical(calibration,"default") ||
       isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
       !identical(spec$reg.engine,"lc") || (bws$xndim != 1L && !joint.profile) || bws$xncon != 0L ||
@@ -243,8 +246,15 @@
       array(c(pmin(mu,pilot)-width,pmax(mu,pilot)+width), c(length(mu),2L,1L))
     })
     for (scope in names(ends)) {
-      ends[[scope]][,1L,1L] <- pmin(ends[[scope]][,1L,1L],cp[,1L])
-      ends[[scope]][,2L,1L] <- pmax(ends[[scope]][,2L,1L],cp[,2L])
+      if (bounded.density && two && scope != "pointwise") {
+        # Calibrate the protected pointwise scale on the same Gaussian process.
+        protected <- (multiplier[[scope]] / z) * width
+        ends[[scope]][,1L,1L] <- pmin(ends[[scope]][,1L,1L],mu-protected)
+        ends[[scope]][,2L,1L] <- pmax(ends[[scope]][,2L,1L],mu+protected)
+      } else {
+        ends[[scope]][,1L,1L] <- pmin(ends[[scope]][,1L,1L],cp[,1L])
+        ends[[scope]][,2L,1L] <- pmax(ends[[scope]][,2L,1L],cp[,2L])
+      }
     }
   } else ends <- .np_marginal_nn_pairs_limits(mu,pilot,sample$cuts,
     raw,c("pointwise","simultaneous","bonferroni"),alpha,cp,edges)
@@ -296,7 +306,8 @@
     calibration=if(gaussian)"symmetric-sd"else"pairs-percentile",
     sample.size.by.group=counts,structural.endpoints=which(edges),
     scope="fixed-bandwidth conditional levels at displayed categories",
-    endpoint.construction=if(gaussian && !cdf)"within-category Gaussian maximum, pilot displacement and finite donor range"
+    endpoint.construction=if(gaussian && bounded.density && two)"within-category Gaussian maximum on the protected pointwise scale with linear boundary sensitivity"
+                              else if(gaussian && !cdf)"within-category Gaussian maximum, pilot displacement and finite donor range"
                               else if(gaussian)"within-category Gaussian maximum, pilot displacement and empirical CDF references"
                               else if(cdf)"signed pairs percentiles and conditional empirical CDF reference"
                               else if (fitted.density) "signed pairs percentiles with linear and whole-line boundary sensitivity"
