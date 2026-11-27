@@ -21,9 +21,11 @@
     bounded <- !beta && bws$ckerbound %in% c("fixed","range") &&
       any(is.finite(c(bws$ckerlb,bws$ckerub)))
     radial.gnn <- !ann && !beta && identical(bws$ckerbound,"none")
+    signed <- identical(bws$ckertype,"epanechnikov") && identical(bws$ckerbound,"none") &&
+      bws$ckerorder %in% c(4L,6L,8L)
     if (!identical(center,"bias-corrected") || !(ann || beta || bounded || radial.gnn) || !inherits(bws,"bandwidth") ||
         !isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd")) ||
-        identical(band,"pmzsd") || !isTRUE(bws$ckerorder==2L) ||
+        identical(band,"pmzsd") || (!signed && !isTRUE(bws$ckerorder==2L)) ||
         !isTRUE(bws$ckertype %in% c("gaussian","epanechnikov","uniform","beta")) ||
         (!bounded && !beta.range && !identical(bws$ckerbound,if(beta)"fixed" else "none")) ||
         !is.data.frame(x) || ncol(x)!=1L || nrow(x)<16L ||
@@ -45,11 +47,14 @@
     }
     request <- .np_udens_block_request(x,law,blocklen)
     request$length <- request$blocklen
-    if (radial.gnn)
-      return(c(geometry,list(x=x, n=nrow(x), kernel=bws$ckertype, ann=FALSE, two.scale=FALSE,
+    if (radial.gnn || signed) {
+      state <- c(geometry,list(x=x, n=nrow(x), kernel=bws$ckertype, ann=ann, two.scale=FALSE,
         nn.density=TRUE, ordered.radial=TRUE, plot.control.version=3L, plot.calibration=calibration,
         plot.law=law, plot.block.selection=request,
-        plot.block.automatic=isTRUE(automatic) || isTRUE(request$automatic))))
+        plot.block.automatic=isTRUE(automatic) || isTRUE(request$automatic)))
+      if (signed) state$kernel.order <- bws$ckerorder
+      return(state)
+    }
     return(c(geometry,list(x=x,n=nrow(x),kernel=bws$ckertype,ann=ann,
       time.group.density=TRUE,time.group.nn=TRUE,plot.control.version=3L,
       plot.calibration=calibration,plot.law=law,plot.block.selection=request,
@@ -183,8 +188,10 @@
   .np_band_resolution_warn(resolution)
   list(center=mu, original.center=observed, se=sample$se, bands=limits,
        resolution=resolution, settings=list(
-         construction=paste(state$kernel,"generalized-NN density with ordered pairs"),
-         correction=switch(state$kernel, gaussian="Gaussian local log-quadratic density",
+         construction=paste(state$kernel,if (plan$ann) "adaptive-NN" else "generalized-NN","density with ordered pairs"),
+         correction=if (!is.null(plan[["kernel.order",exact=TRUE]])) {
+           if (plan$kernel.order==8L) "signed two-scale eighth-order density" else "next even-order density at fitted radii"
+         } else switch(state$kernel, gaussian="Gaussian local log-quadratic density",
            epanechnikov="Epanechnikov local log-linear density",
            uniform="fourth-order uniform equivalent density"),
          calibration=calibration, law=law, block.selection=choice,
