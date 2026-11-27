@@ -524,7 +524,10 @@ construction also supports unbounded second-order Gaussian and Epanechnikov
 responses. The original fit uses both fitted smoothing parameters. Correction
 and resampling use counts within each displayed combination of factor levels.
 A displayed combination needs at least two observations in the training sample
-and at least one in each resample.
+and at least one in each resample. For the same two-predictor CDF geometry,
+asymptotic jackknife bands use within-cell delete-one variances and shared
+Gaussian multipliers. Counts for the training cells stay fixed in the
+Gaussian calculation.
 For densities with one factor predictor and a fitted response range, the
 Gaussian, Epanechnikov and uniform constructions include the largest
 directional displacement among a linear boundary correction and whole-line

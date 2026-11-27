@@ -10,14 +10,14 @@
     length(bounds) == 2L && !anyNA(bounds) && bounds[1L] < bounds[2L] &&
     any(is.finite(bounds))
   spec <- npConditionalRegEngineSpec(bws, where="stratified pairs")
-  paired.profile <- !gaussian && bws$xndim == 2L && bws$xnord == 1L &&
+  joint.profile <- bws$xndim == 2L && bws$xnord == 1L &&
     bws$xnuno == 1L && identical(bws$cykerbound, "none") &&
     bws$cykertype %in% c("gaussian", "epanechnikov")
   if (gaussian && (!isTRUE(cdf) || method != "asymptotic"))
     stop("categorical CDF jackknife requires asymptotic inference for a continuous response CDF", call. = FALSE)
   if ((!gaussian && (method != "bootstrap" || !identical(law,"inid"))) || !identical(calibration,"default") ||
       isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
-      !identical(spec$reg.engine,"lc") || (bws$xndim != 1L && !paired.profile) || bws$xncon != 0L ||
+      !identical(spec$reg.engine,"lc") || (bws$xndim != 1L && !joint.profile) || bws$xncon != 0L ||
       bws$yndim != 1L || bws$yncon != 1L || !identical(bws$type,"fixed") ||
       bws$cykerorder != 2L || !bws$cykertype %in% c("gaussian","epanechnikov","uniform","beta") ||
       (if (beta) !(fixed.bounds || fitted.cdf) || length(bounds)!=2L ||
