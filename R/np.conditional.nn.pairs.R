@@ -15,7 +15,7 @@
     bws$cxkerbound %in% c("fixed", "range") && length(xb) == 2L &&
     !anyNA(xb) && xb[1L] < xb[2L]
   x.allowed <- if (identical(bws$cxkertype, "beta"))
-    (identical(bws$cxkerbound, "fixed") || ((bounded.y || beta) && identical(bws$cxkerbound, "range"))) && length(xb)==2L &&
+    bws$cxkerbound %in% c("fixed", "range") && length(xb)==2L &&
       all(is.finite(xb)) && is.finite(diff(xb)) && diff(xb)>0
   else bws$cxkertype %in% c("gaussian","epanechnikov","uniform") && (!any(is.finite(xb)) || bounded.radial)
   sample.range <- beta && identical(bws$cykerbound,"range") &&

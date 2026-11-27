@@ -446,6 +446,10 @@ the second-order conditioning kernel can be Gaussian, Epanechnikov or uniform
 on unrestricted, lower, upper, two-sided or sample-range support. Adaptive
 neighbour fits recompute each donor's truncated conditioning-kernel mass.
 Generalized neighbours share the same conditioning normalization at a target.
+When the predictor has a beta kernel, its fitted range can be used with a
+whole-line second-order Gaussian, Epanechnikov or uniform response for
+independent nearest-neighbour constructions. The numerical predictor limits
+and the selected counts are held fixed during inference.
 Independent pairs percentiles allow an unbounded order-two Epanechnikov or
 uniform response with bounded radial conditioning. In sparse adaptive-neighbour
 tails the interval can be unavailable when a resample has no conditioning mass
