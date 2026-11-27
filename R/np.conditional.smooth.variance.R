@@ -113,7 +113,8 @@
   kernel <- bws$cykertype
   bounded <- bws$cykerbound != "none"
   if (bounded) {
-    rule.size <- if (identical(kernel, "beta")) 64L else if (is.null(pairs.draws)) 96L else 144L
+    rule.size <- if (identical(kernel,"beta") && is.null(pairs.draws)) 64L else
+      if (identical(kernel,"beta") || is.null(pairs.draws)) 96L else 144L
     bytes <- bytes + 8 * ny * (25 * as.double(n) + 16 * rule.size + 10 * tile)
     if (!is.null(pairs.draws))
       bytes <- bytes + 8 * (as.double(n) * (5 * nx + 10 * ny) + 10 * length(ex))
@@ -184,7 +185,10 @@
   center <- corrected[rows]; se <- scales[rows[, 2:1, drop=FALSE]]
   if (!is.null(pairs.draws))
     return(.np_conditional_cdf_pairs_envelope(x,y,gx,gy,rows,W,U,center,tail.center[rows],
-      first[rows],se,alpha,pairs.draws,bytes,hx,hy, response.bounds=if (bounded) pilot$bounds))
+      first[rows],se,alpha,pairs.draws,bytes,hx,hy,
+      response.bounds=if (bounded) c(bws$cykerlb,bws$cykerub),
+      beta.pilot=if (identical(kernel,"beta")) pilot,
+      beta.normal=if (identical(kernel,"beta")) normal))
   z <- qnorm(alpha/2, lower.tail=FALSE)
   list(center=center, original=first[rows], se=se,
     bands=list(pmzsd=cbind(lower=center-z*se, upper=center+z*se)),
@@ -259,7 +263,9 @@
 }
 
 .np_conditional_smooth_beta_donor <- function(i, beta) {
-  shape <- c(1 + beta$left[i] * beta$rate, 1 + beta$right[i] * beta$rate)
+  donor.rate <- beta[["donor.rate",exact=TRUE]]
+  rate <- if (is.null(donor.rate)) beta$rate else donor.rate
+  shape <- c(1 + beta$left[i] * rate, 1 + beta$right[i] * rate)
   integrate.rule <- function(order) {
     rule <- .np_udens_beta_rule(shape, order)
     first <- .np_conditional_smooth_beta_values(rule[, 1L], beta, beta$rate)
@@ -274,6 +280,10 @@
   if (max(abs(result - previous)) > 5e-9) {
     previous <- result
     result <- integrate.rule(64L)
+    if (!is.null(donor.rate) && all(is.finite(result)) && max(abs(result-previous)) > 5e-9) {
+      previous <- result
+      result <- integrate.rule(96L)
+    }
     if (any(!is.finite(result)) || max(abs(result - previous)) > 5e-9)
       stop("beta conditional CDF pilot quadrature did not converge", call.=FALSE)
   }

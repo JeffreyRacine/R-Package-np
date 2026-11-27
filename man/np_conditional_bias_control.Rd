@@ -95,7 +95,13 @@ or have known fixed limits. With a Gaussian response on a known interval or
 half-line, specify known finite limits for the Gaussian predictor.
 Use strictly interior grid coordinates. Each whole-pair resample refits both
 kernel ratios at the original physical bandwidths and support limits.
-Two studentized grid maxima use the fitted variance pilot and a broader
+With a second-order Gaussian predictor on the real line and beta response on
+a known finite interval, \code{"smoothed-variance"} also supports the
+pointwise asymptotic normal interval or the simultaneous iid-pairs percentile
+band on the interior central-decile grid. The latter varies only the beta
+response donor width between the two variance pilots and includes the local
+count limits. These experimental intervals assume independent observations.
+For the Gaussian-response construction, two studentized grid maxima use the fitted variance pilot and a broader
 pilot. The band encloses both sets of limits. On known response support it
 also encloses local pointwise count limits to protect sparse response tails.
 The count reference assumes approximate local homogeneity. The raw band
