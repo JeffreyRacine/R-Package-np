@@ -209,8 +209,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     !any(is.finite(c(bws$cykerlb, bws$cykerub))) &&
     (.np_conditional_finite_beta_x(bws) ||
      identical(bws$cxkertype, "gaussian") ||
-     (bws$cxkertype %in% c("epanechnikov", "uniform") &&
-      bws$cykertype %in% c("epanechnikov", "uniform"))) &&
+     bws$cxkertype %in% c("epanechnikov", "uniform")) &&
     is.null(pointwise) && is.null(simultaneous) && !isTRUE(proper)
   compact.x <- identical(simultaneous, "rms-envelope") && bws$xndim == 1L &&
     bws$xncon == 1L && identical(bws$cxkertype, "epanechnikov") &&

@@ -88,8 +88,8 @@ pilot displacement protect the intervals. Bonferroni uses its own score level.
 Sparse predictor regions can give wide bands. Symmetric intervals may extend
 beyond the probability range. These options apply to unprojected scalar
 local-constant conditional CDF levels. The same two SD constructions are
-available when both kernels are Epanechnikov or uniform of order two on the
-whole line. A beta predictor on a declared or fitted finite interval can also
+available for a second-order Epanechnikov or uniform predictor with a
+whole-line Gaussian, Epanechnikov or uniform response of order two. A beta predictor on a declared or fitted finite interval can also
 use either paired SD construction with a whole-line second-order Gaussian,
 Epanechnikov or uniform response. With beta conditioning on a declared finite
 interval and a whole-line Epanechnikov or uniform response, independent pairs
