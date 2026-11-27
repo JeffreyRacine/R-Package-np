@@ -225,7 +225,7 @@
       block.automatic = density.block.automatic, alpha = plot.errors.alpha,
       random.seed = if (missing(random.seed)) 42L else random.seed,
       compact.sd.explicit = compact.sd.explicit)
-    if (isTRUE(bias.state[["nn.density", exact = TRUE]]) &&
+    if ((isTRUE(bias.state[["nn.density", exact = TRUE]]) || isTRUE(bias.state[["block.point",exact=TRUE]])) &&
         !identical(as.character(plot.errors.boot.nonfixed)[1L], "exact"))
       stop("nearest-pairs density requires exact resampled radii", call. = FALSE)
     new.bias <- !is.null(bias.state)
