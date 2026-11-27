@@ -55,3 +55,23 @@ test_that("new local conditional density reference includes an entire distance t
   expected[target<=min(local) | target>=max(local),1] <- 0
   expect_equal(a,expected,tolerance=1e-13)
 })
+
+test_that("bounded radial conditioning admits iid percentiles for compact response kernels", {
+  x <- seq(.05,.95,length.out=73)
+  d <- data.frame(x=x,y=sin(6*x)+2*x)
+  for (kernel in c("epanechnikov","uniform")) {
+    for (type in c("adaptive_nn","generalized_nn")) {
+      b <- npcdistbw(y~x,data=d,bws=c(19,23),bandwidth.compute=FALSE,
+                     bwtype=type,cxkertype="epanechnikov",cxkerbound="range",
+                     cykertype=kernel)
+      accept <- function(law) .np_conditional_ann_admit(b,"bootstrap",law,"default",
+                                                        FALSE,FALSE,FALSE,cdf=TRUE)
+      expect_true(accept("inid"))
+      expect_error(accept("wild"),"nearest-pairs")
+      g <- data.frame(x=c(.31,.63),y=c(1.1,.9))
+      z <- .np_with_seed(208L,.np_conditional_ann_inference(b,x,d$y,g,99L,.05,TRUE))
+      expect_identical(z$law,"inid")
+      expect_true(all(is.finite(unlist(z$bands))))
+    }
+  }
+})
