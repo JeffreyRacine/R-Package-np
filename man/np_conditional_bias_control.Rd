@@ -135,7 +135,12 @@ For a continuous Gaussian predictor and a Gaussian, Epanechnikov or uniform
 continuous response, use second-order kernels, fixed bandwidths, a whole-line
 response and local-constant conditional CDFs. The Gaussian predictor may be
 unbounded or have a declared or fitted finite range. At a one-sided predictor
-limit, the qualified response kernels are Epanechnikov and uniform. The explicit
+limit, the qualified response kernels are Epanechnikov and uniform.
+An unbounded Gaussian predictor also permits a second-order beta response
+kernel on a declared finite interval. For a continuous response, all band
+endpoints equal zero at its declared lower support limit and one at its
+declared upper limit. Observed sample extrema inside the support retain
+uncertainty. The explicit
 iid \code{pairs-score} percentiles can be requested with \code{proper=TRUE}
 on a common evaluation grid with \code{proper.control$apply="evaluation"}. At each predictor value, the corrected center
 and each paired bootstrap replicate are projected onto bounded nondecreasing

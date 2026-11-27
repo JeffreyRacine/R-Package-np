@@ -20,6 +20,13 @@
     if (v[1L]>=0 && v[length(v)]<=1 && !is.unsorted(v)) next
     draws[,j] <- project(v)
   }
+  if (!is.null(plan$response.bounds)) {
+    # Every continuous CDF and every resampled curve has these known values.
+    face <- match(plan$y.grid, plan$response.bounds, nomatch=0L)
+    at <- which(face > 0L)
+    mu[at] <- face[at] - 1L
+    draws[at, ] <- face[at] - 1L
+  }
   cuts <- vapply(seq_along(mu),function(i)
     quantile(draws[i,],probs,type=1L,names=FALSE),numeric(4L))
   list(center=mu,se=apply(draws,1L,sd),cuts=cuts,maximum=apply(abs(draws-mu),2L,max))
@@ -30,6 +37,9 @@
   companions <- list(pointwise=t(cuts[2:3,,drop=FALSE]),
                      simultaneous=cbind(mu-radius,mu+radius),
                      bonferroni=t(cuts[c(1L,4L),,drop=FALSE]))
+  fixed <- if (is.null(plan$response.bounds)) integer(0) else
+    which(ans$grid$y %in% plan$response.bounds)
+  if (length(fixed) == length(mu)) ans$resolution.limited <- FALSE
   for (scope in names(companions)) {
     raw <- ans$bands[[scope]]
     lower <- pmax(0,pmin(raw[,1L],companions[[scope]][,1L],mu))
@@ -41,6 +51,8 @@
       lower[i] <- pmin(cummax(lower[i]),rev(cummin(rev(previous[i,1L]))))
       upper[i] <- pmax(rev(cummin(rev(upper[i]))),cummax(previous[i,2L]))
     }
+    # Intersect each scope with the same known boundary values.
+    if (length(fixed)) lower[fixed] <- upper[fixed] <- mu[fixed]
     if (any(lower>upper)) stop("empty conditional CDF shape envelope",call.=FALSE)
     ans$bands[[scope]] <- cbind(lower=lower,upper=upper)
   }
