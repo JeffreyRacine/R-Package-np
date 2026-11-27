@@ -20,7 +20,16 @@ provides experimental confidence intervals on the finite displayed grid.
 The predictor may be unbounded or have known fixed lower, upper or two-sided
 limits. On known support the evaluation coordinates must be strictly interior.
 At a fixed predictor coordinate the truncation factor cancels from each
-local-constant ratio, including ratios fitted to repeated observations. For pointwise normal intervals use \code{center="bias-corrected"},
+local-constant ratio, including ratios fitted to repeated observations.
+With two finite known predictor limits, this construction also supports an
+asymptotic pointwise interval for a Gaussian response with one or two known
+limits. Set \code{cykerbound="fixed"} and give the response limits. The
+fitted density uses the response kernel normalized at the evaluation point;
+the uncertainty calculation normalizes the Gaussian jitter at each training
+response. Both coordinates must lie inside the central sample deciles and
+strictly inside their known support. Coverage can fall below nominal in
+sparse tails. For simultaneous bands on this geometry the separately
+qualified \code{"bounded-response"} construction is available. For pointwise normal intervals use \code{center="bias-corrected"},
 \code{errors="asymptotic"}, \code{interval="normal-sd"} and
 \code{band="pointwise"}. Both coordinates must lie between their respective 10th and 90th sample
 percentiles, for example with \code{xtrim=.1} and \code{ytrim=.1}. The raw
