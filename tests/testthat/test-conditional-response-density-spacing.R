@@ -34,6 +34,19 @@ test_that("response density spacings refuse unsupported fits and resampling laws
     expect_true(ok(second,calibration="asymmetric-sd"))
     expect_error(ok(second,law="geom",calibration="symmetric-sd"),"density-spacing")
   }
+  for (xkernel in c("epanechnikov", "uniform")) {
+    for (ykernel in c("gaussian", "epanechnikov", "uniform")) {
+      compact <- npcdensbw(y~x, data=d, bws=c(.3,.4), bandwidth.compute=FALSE,
+                           cxkertype=xkernel, cykertype=ykernel)
+      for (cal in c("default", "symmetric-sd", "asymmetric-sd"))
+        expect_true(ok(compact, calibration=cal))
+      expect_true(.np_conditional_control(control, compact, FALSE, "asymptotic",
+                                          "bias-corrected", "default", "", FALSE, FALSE, FALSE))
+    }
+    compact <- npcdensbw(y~x, data=d, bws=c(.3,.4), bandwidth.compute=FALSE,
+                         cxkertype=xkernel, cykerorder=4L)
+    expect_error(ok(compact), "density-spacing")
+  }
   fourth <- npcdensbw(y~x,data=d,bws=c(.3,.4),cykerorder=4L,bandwidth.compute=FALSE)
   expect_true(ok(fourth))
   expect_error(ok(fourth,calibration="asymmetric-sd"),"density-spacing")

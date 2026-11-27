@@ -291,6 +291,10 @@ conditional denominators at fixed bandwidths. The finite-grid bands include
 the raw and standardized maxima, the finer pilot and local density spacings.
 Pointwise and Bonferroni critical values use their respective marginal
 levels. The existing percentile construction retains its curve calibration.
+For an unbounded Epanechnikov or uniform predictor, the same four constructions
+are available with an unbounded Gaussian, Epanechnikov or uniform response,
+all of order two. Each iid resample must have positive conditioning mass.
+Plots including sparse predictor extremes can therefore refuse a band.
 
 For a continuous bounded response, \code{construction="bounded-response"}
 uses a fixed-bandwidth local-constant conditional density or CDF with one
