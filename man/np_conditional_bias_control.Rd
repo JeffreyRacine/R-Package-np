@@ -285,7 +285,11 @@ Only known CDF endpoints have zero-width intervals by construction.
 For raw interior conditional CDF levels, \code{construction="smoothed-variance"}
 also supports \code{errors="bootstrap"}, \code{bootstrap="inid"},
 \code{interval="percentile"} and \code{band="simultaneous"} with two fixed
-unbounded second-order Gaussian kernels. Each draw resamples whole observations.
+second-order Gaussian kernels. The response must be unbounded. The predictor
+can be unbounded or have a known lower, upper, or pair of limits. On a known
+support, displayed predictor values must be strictly interior. At fixed evaluation
+coordinates the support normalization cancels from each local-constant ratio.
+Each draw resamples whole observations.
 The finite-grid envelope includes both maximum bands obtained by scaling the same
 paired deviations using the fitted variance pilot and a pilot wider by
 \eqn{\sqrt{2}} in both coordinates. The center uses the original smoothing widths.

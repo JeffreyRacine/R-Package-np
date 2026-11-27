@@ -99,9 +99,11 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     truncated <- bws$cykertype == "gaussian" && finite.x && bounded.y &&
       any(is.finite(c(bws$cykerlb, bws$cykerub)))
     paired <- identical(method,"bootstrap") && identical(law,"inid") &&
-      identical(bws$cxkerbound,"none") && identical(bws$cykerbound,"none") && identical(bws$cykertype,"gaussian")
+      (identical(bws$cxkerbound,"none") ||
+       (identical(bws$cxkerbound,"fixed") && any(is.finite(c(bws$cxkerlb,bws$cxkerub))))) &&
+      identical(bws$cykerbound,"none") && identical(bws$cykertype,"gaussian")
     if (identical(method,"bootstrap") && !paired)
-      stop("smoothed-variance bootstrap requires iid pairs and two unbounded Gaussian2 kernels",call.=FALSE)
+      stop("smoothed-variance bootstrap requires iid pairs, an unbounded Gaussian2 response and a Gaussian2 predictor with unbounded or known fixed support",call.=FALSE)
     if (!isTRUE(cdf) || (!identical(method,"asymptotic") && !paired) || calibration != "default" ||
         isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) || bws$type != "fixed" ||
         !.np_conditional_scalar_level(bws, spec) || bws$xndim != 1L || bws$xncon != 1L ||
