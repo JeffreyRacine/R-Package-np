@@ -5,7 +5,8 @@
   bounds <- c(bws$cykerlb,bws$cykerub)
   fixed.bounds <- identical(bws$cykerbound, "fixed")
   fitted.cdf <- isTRUE(cdf) && identical(bws$cykerbound, "range")
-  bounded.response <- (fixed.bounds || fitted.cdf) &&
+  fitted.density <- !cdf && !beta && identical(bws$cykerbound, "range")
+  bounded.response <- (fixed.bounds || fitted.cdf || fitted.density) &&
     length(bounds) == 2L && !anyNA(bounds) && bounds[1L] < bounds[2L] &&
     any(is.finite(bounds))
   spec <- npConditionalRegEngineSpec(bws, where="stratified pairs")
@@ -84,7 +85,11 @@
   if (beta && (any(y[[1L]]<=lo | y[[1L]]>=hi) || any(grid$y<lo | grid$y>hi)))
     stop("stratified beta pairs require observations inside declared finite bounds and targets in the support",call.=FALSE)
   bounded.cdf <- isTRUE(cdf) && identical(bws$cykerbound, "fixed")
-  bounded.density <- !cdf && !beta && identical(bws$cykerbound,"fixed") && any(is.finite(c(lo,hi)))
+  fitted.density <- !cdf && !beta && identical(bws$cykerbound,"range")
+  bounded.density <- !cdf && !beta && (identical(bws$cykerbound,"fixed") || fitted.density) &&
+    any(is.finite(c(lo,hi)))
+  if (fitted.density && any(grid$y < lo | grid$y > hi))
+    stop("stratified density targets must lie within the fitted response range", call. = FALSE)
   if (bounded.density && any(grid$y < lo | grid$y > hi))
     stop("stratified density targets must lie on the declared response support", call. = FALSE)
   if (bounded.cdf && any(grid$y < lo | grid$y > hi))
@@ -122,7 +127,8 @@
     shift <- 2*main.delta-delta(weights,sqrt(2),wide)
     signed <- 2*main-weights
     weights <- response(1/sqrt(2))
-    pilot.shift <- 2*delta(weights,1/sqrt(2),moments(1/sqrt(2)))-main.delta
+    narrow <- moments(1/sqrt(2))
+    pilot.shift <- 2*delta(weights,1/sqrt(2),narrow)-main.delta
     fine <- 2*weights-main
     rm(weights)
   } else {
@@ -194,6 +200,16 @@
   if (bounded.density) {
     lower <- pmin(0,shift,pilot.shift)
     upper <- pmax(0,shift,pilot.shift)
+    if (fitted.density) {
+      # The whole-line donor is the truncated donor times its retained mass.
+      # Compare the same two pilot scales with the linear boundary alternative.
+      fitted.main <- matrix(mean.group(main),nrow(gy))[cbind(iy,ix)]
+      main.change <- fitted.main*(central$mass[iy]-1)
+      whole.shift <- 2*main.change-(2*fitted.main-mu)*(wide$mass[iy]-1)
+      whole.pilot <- (fitted.main+pilot)*(narrow$mass[iy]-1)-main.change
+      lower <- pmin(lower,whole.shift,whole.pilot)
+      upper <- pmax(upper,whole.shift,whole.pilot)
+    }
     for (scope in names(ends)) {
       ends[[scope]][,1L,1L] <- ends[[scope]][,1L,1L] + lower
       ends[[scope]][,2L,1L] <- ends[[scope]][,2L,1L] + upper
@@ -230,6 +246,7 @@
     scope="fixed-bandwidth conditional levels at displayed categories",
     endpoint.construction=if(gaussian)"within-category Gaussian maximum, pilot displacement and empirical CDF references"
                               else if(cdf)"signed pairs percentiles and conditional empirical CDF reference"
+                              else if (fitted.density) "signed pairs percentiles with linear and whole-line boundary sensitivity"
                               else if (bounded.density) "signed pairs percentiles, truncated donor range and linear boundary sensitivity"
                               else "signed pairs percentiles and finite donor range adjustment",
     resolution.limited=if(gaussian) sample$draws>0L && B*alpha<1 else family.size>0 && B*alpha/(2*max(1L,family.size))<1,
