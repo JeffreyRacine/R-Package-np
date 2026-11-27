@@ -88,3 +88,33 @@ test_that("Gaussian predictor truncation preserves the conditional CDF pointwise
   expect_identical(endpoints(list(cxkerbound="fixed", cxkerlb=0, cxkerub=1)), base)
   expect_identical(endpoints(list(cxkerbound="range")), base)
 })
+
+test_that("bounded Gaussian conditional response uncertainty retains native fitted levels", {
+  set.seed(238L)
+  d <- data.frame(x=runif(120))
+  d$y <- plogis(2*d$x + rnorm(120))
+  for (limits in list(c(0,1), c(0,Inf), c(-Inf,1), NULL)) {
+    args <- list(formula=y~x, data=d, bws=c(.09,.18), bandwidth.compute=FALSE,
+                 cxkerbound="fixed", cxkerlb=0, cxkerub=1)
+    if (is.null(limits)) {
+      args$cykerbound <- "range"
+    } else {
+      args$cykerbound <- "fixed"
+      args$cykerlb <- limits[1L]
+      args$cykerub <- limits[2L]
+    }
+    bw <- do.call(npcdistbw, args)
+    seed <- .Random.seed
+    z <- as.data.frame(plot(bw, center="bias-corrected", errors="asymptotic",
+      interval="normal-sd", band="pointwise", xtrim=.1, ytrim=.1, neval=5L,
+      bias.control=np_conditional_bias_control("smoothed-variance"), output="data"))
+    expect_identical(.Random.seed, seed)
+    at <- function(b) fitted(npcdist(bws=b, txdat=d["x"], tydat=d["y"],
+      exdat=data.frame(x=z$eval_1), eydat=data.frame(y=z$eval_2)))
+    args$bws <- sqrt(2)*args$bws
+    expect_equal(z$estimate, at(bw), tolerance=1e-9)
+    expect_equal(z$bias_corrected, 2*at(bw)-at(do.call(npcdistbw,args)), tolerance=1e-9)
+    expect_true(all(is.finite(z$std_error) & z$std_error>0))
+    expect_equal(z$upper-z$lower, 2*qnorm(.975)*z$std_error, tolerance=1e-10)
+  }
+})

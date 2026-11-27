@@ -18,8 +18,9 @@ For a fixed-bandwidth local-constant conditional CDF with one continuous
 Gaussian order-two predictor (unbounded, fixed or sample-range support)
 and one whole-line continuous Gaussian, Epanechnikov or uniform
 second-order response, or a Gaussian predictor
-with known finite bounds and a second-order beta response with known
-finite or sample-range bounds, \code{"smoothed-variance"}
+with known finite bounds and either a second-order beta response on a
+finite interval, or a second-order Gaussian response on a finite interval
+or a half-line (including sample-range response bounds), \code{"smoothed-variance"}
 offers experimental \code{errors="asymptotic"}, \code{interval="normal-sd"},
 \code{band="pointwise"} inference. The center is twice the fitted CDF minus
 the CDF at bandwidths multiplied by the square root of two. The standard
