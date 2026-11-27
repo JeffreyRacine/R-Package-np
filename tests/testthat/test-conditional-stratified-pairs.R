@@ -36,3 +36,36 @@ test_that("stratified CDF respects the group-specific empirical reference and fi
   plan <- list(ix=1L,iy=1L,groups=list(1:2),signed=matrix(1,1L,3L))
   expect_error(.np_conditional_strata_block(task,plan),"empty displayed group")
 })
+
+test_that("stratified CDFs recognize only declared radial support endpoints", {
+  x <- data.frame(g=factor(rep(c("a","b"), each=32L)))
+  y <- data.frame(y=seq(.08,.92,length.out=64L))
+  g <- x[c(1L,33L,33L),,drop=FALSE]
+  control <- np_conditional_bias_control("stratified-pairs")
+  check <- function(b,cdf) .np_conditional_control(control,b,cdf,"bootstrap",
+    "bias-corrected","default","inid",FALSE,FALSE,FALSE)
+  for (k in c("gaussian","epanechnikov","uniform")) {
+    for (bounds in list(c(0,1),c(0,Inf),c(-Inf,1))) {
+      a <- list(formula=y~g,data=cbind(x,y),cykertype=k,cykerbound="fixed",
+                cykerlb=bounds[1L],cykerub=bounds[2L],bws=c(.2,.08),bandwidth.compute=FALSE)
+      b <- do.call(npcdistbw,a)
+      expect_true(check(b,TRUE))
+      expect_error(check(do.call(npcdensbw,a),FALSE),"stratified-pairs")
+      faces <- bounds[is.finite(bounds)]
+      ey <- data.frame(y=rep_len(faces,3L))
+      z <- .np_conditional_strata_inference(b,x,y,g,ey,99L,.05,TRUE)
+      expect_identical(z$draws,0L)
+      for (sc in names(z$bands)) {
+        expect_equal(unname(z$bands[[sc]][,1L]),ey$y)
+        expect_equal(unname(z$bands[[sc]][,2L]),ey$y)
+      }
+      outside <- ey
+      outside$y[1L] <- if (is.finite(bounds[1L])) bounds[1L]-.01 else bounds[2L]+.01
+      expect_error(.np_conditional_strata_inference(b,x,y,g,outside,99L,.05,TRUE),
+                   "declared response support")
+    }
+  }
+  ranged <- npcdistbw(y~g,data=cbind(x,y),cykertype="uniform",cykerbound="range",
+                      bws=c(.2,.08),bandwidth.compute=FALSE)
+  expect_error(check(ranged,TRUE),"stratified-pairs")
+})
