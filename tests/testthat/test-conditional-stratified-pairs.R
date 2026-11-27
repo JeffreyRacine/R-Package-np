@@ -127,3 +127,32 @@ test_that("categorical fitted-range Gaussian CDF keeps empirical endpoints uncer
   draw <- function(tile) .np_with_seed(421L,.np_conditional_strata_gaussian(w,mu,groups,ix,iy,99L,TRUE,tile))
   expect_equal(draw(1L),draw(4L),tolerance=1e-12)
 })
+
+test_that("conditional pairs group by both ordered and unordered factor codes", {
+  x <- expand.grid(a=factor(c("A","A.B","D")),b=ordered(c("B.C","C")))
+  x <- x[rep(seq_len(nrow(x)), each=16L),,drop=FALSE]
+  y <- data.frame(y=sin(seq_len(nrow(x))*.51)+as.integer(x$a))
+  ex <- unique(x[c(1,81,17,33,49,65),,drop=FALSE])
+  ey <- data.frame(y=seq(.2,1.8,length.out=nrow(ex)))
+  for (cdf in c(TRUE,FALSE)) {
+    bw <- if(cdf) npcdistbw else npcdensbw
+    b <- bw(xdat=x,ydat=y,bws=c(.18,.21,.42),bandwidth.compute=FALSE)
+    admit <- function(b) .np_conditional_strata_admit(b,"bootstrap","inid","default",FALSE,FALSE,FALSE,cdf)
+    expect_true(admit(b))
+    a <- .np_with_seed(191L,.np_conditional_strata_inference(b,x,y,ex,ey,99L,.05,cdf))
+    expect_equal(a$category.profiles,ex)
+    expect_identical(unname(a$sample.size.by.group),rep(16L,6))
+    expect_identical(a$grid,cbind(ex,ey))
+    keep <- x$a!=ex$a[2] | x$b!=ex$b[2]
+    expect_error(.np_conditional_strata_inference(b,x[keep,],y[keep,,drop=FALSE],ex,ey,99L,.05,cdf),"two observations")
+    wrong <- ex
+    wrong$b <- factor(wrong$b, ordered=FALSE)
+    expect_error(.np_conditional_strata_inference(b,x,y,wrong,ey,99L,.05,cdf),"categorical target")
+    for (key in c("cykerbound","cykertype","cykerorder","type","xnord")) {
+      bad <- b
+      bad[[key]] <- switch(key,cykerbound="range",cykertype="uniform",cykerorder=4L,
+                           type="adaptive_nn",xnord=0L)
+      expect_error(admit(bad),"stratified-pairs")
+    }
+  }
+})
