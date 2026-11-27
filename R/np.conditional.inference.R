@@ -153,11 +153,15 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   }
   if (identical(control$construction,"slope-score")) {
     spec <- npConditionalRegEngineSpec(bws,where="conditional CDF derivative inference")
+    lc.slope <- identical(spec$reg.engine, "lc") ||
+      (npGlpDegree0FirstDerivativeLcOk(spec$reg.engine, spec$degree.engine,
+                                      gradient.order, bws$xncon) &&
+         .np_conditional_scalar_level(bws, spec))
     if (!inherits(bws,if(isTRUE(cdf)) "condbandwidth" else "conbandwidth") ||
         !isTRUE(gradients) || length(gradient.order)!=1L || gradient.order!=1L ||
         isTRUE(quantreg) || isTRUE(proper) || !(identical(method,"asymptotic") || (identical(method,"bootstrap") && identical(law,"inid"))) ||
         !identical(calibration,"default") || !identical(bws$type,"fixed") ||
-        !identical(spec$reg.engine,"lc") || bws$xndim!=1L || bws$xncon!=1L ||
+        !lc.slope || bws$xndim!=1L || bws$xncon!=1L ||
         bws$yndim!=1L || bws$yncon!=1L || !identical(bws$cxkertype,"gaussian") ||
         !bws$cykertype %in% c("gaussian","epanechnikov","uniform") ||
         bws$cxkerorder!=2L || bws$cykerorder!=2L ||
