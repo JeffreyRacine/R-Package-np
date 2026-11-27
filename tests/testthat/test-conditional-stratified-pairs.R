@@ -101,6 +101,14 @@ test_that("categorical fitted-range Gaussian CDF keeps empirical endpoints uncer
   fixed <- npcdistbw(xdat=x, ydat=y, bws=c(.25,.18), bandwidth.compute=FALSE,
                      cykertype="epanechnikov",cykerbound="fixed",cykerlb=-2,cykerub=3)
   expect_true(request(fixed))
+  whole <- npcdistbw(xdat=x, ydat=y, bws=c(.25,.18), bandwidth.compute=FALSE,
+                     cykertype="epanechnikov",cykerbound="none")
+  beta <- npcdistbw(xdat=x, ydat=y, bws=c(.25,.18), bandwidth.compute=FALSE,
+                    cykertype="beta",cykerbound="fixed",cykerlb=-2,cykerub=3)
+  expect_true(request(whole))
+  expect_true(request(beta))
+  expect_error(request(beta,method="bootstrap"),"asymptotic")
+
   edge.x <- x[1:3,,drop=FALSE]
   edge.y <- data.frame(v=c(-2,3,-2))
   edge <- .np_conditional_strata_inference(fixed,x,y,edge.x,edge.y,199L,.05,TRUE,TRUE)

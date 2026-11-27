@@ -533,8 +533,9 @@ range stay fixed in the iid pairs draws.
 For CDFs, all four kernels with one factor predictor also accept a response range estimated from the
 training sample. This range stays fixed during resampling. Its extremes are
 sample-dependent and retain uncertainty about the population CDF.
-For a fitted-range CDF with one factor predictor, or a radial response kernel
-on declared one- or two-sided support, \code{construction="jackknife"}
+For a CDF with one factor predictor, the radial response kernels admit the
+whole line and declared or fitted support. The beta response kernel admits
+declared finite bounds and a fitted range. On these domains, \code{construction="jackknife"}
 also supports \code{errors="asymptotic"} and an explicit pointwise,
 simultaneous or Bonferroni band. The variance is the within-category
 delete-one variance of the corrected mean. The simultaneous Gaussian
@@ -542,7 +543,7 @@ multipliers are shared across the displayed coordinates. Each symmetric
 band also includes the finer-bandwidth shift and the applicable empirical
 conditional CDF limits. The fitted range stays fixed during evaluation. At a declared support limit
 the continuous response CDF is exactly zero or one, with zero standard error;
-such targets are excluded from the simultaneous calibration. With a Gaussian
+such targets are excluded from the simultaneous calibration. With a Gaussian or beta
 response kernel, an interior threshold can have tail variation smaller than
 the numerical representation permits. The calculation reports this limitation. CDF limits also contain within-group
 binomial bounds at each fixed threshold. Simultaneous and Bonferroni CDF bands
