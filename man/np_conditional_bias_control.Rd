@@ -528,7 +528,8 @@ and at least one in each resample. For the same two-predictor CDF geometry,
 asymptotic jackknife bands use within-cell delete-one variances and shared
 Gaussian multipliers. Counts for the training cells stay fixed in the
 Gaussian calculation.
-For a density with one factor predictor and a fixed bandwidth, the whole-line
+For a density with one factor predictor, or one ordered and one unordered
+predictor, and a fixed bandwidth, the whole-line
 second-order Gaussian and Epanechnikov response kernels also admit asymptotic
 jackknife bands. The standard error is the within-category delete-one
 standard error of the corrected density estimate. The symmetric limits

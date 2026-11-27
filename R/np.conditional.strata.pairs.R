@@ -1,7 +1,9 @@
 # Within a displayed level of a finite X, the unsmoothed conditional law is
 # observable. Paired counts retain the random denominator for each level.
 .np_conditional_strata_density_profile <- function(bws) {
-  bws$xndim == 1L && bws$xncon == 0L && identical(bws$cykerbound, "none") &&
+  supported <- bws$xndim == 1L ||
+    (bws$xndim == 2L && bws$xnord == 1L && bws$xnuno == 1L)
+  supported && bws$xncon == 0L && identical(bws$cykerbound, "none") &&
     bws$cykertype %in% c("gaussian", "epanechnikov")
 }
 
@@ -15,12 +17,10 @@
     length(bounds) == 2L && !anyNA(bounds) && bounds[1L] < bounds[2L] &&
     any(is.finite(bounds))
   spec <- npConditionalRegEngineSpec(bws, where="stratified pairs")
-  joint.profile <- bws$xndim == 2L && bws$xnord == 1L &&
-    bws$xnuno == 1L && identical(bws$cykerbound, "none") &&
-    bws$cykertype %in% c("gaussian", "epanechnikov")
+  joint.profile <- bws$xndim == 2L && .np_conditional_strata_density_profile(bws)
   if (gaussian && (method != "asymptotic" || (!cdf && !.np_conditional_strata_density_profile(bws))))
     stop(if (cdf) "categorical CDF jackknife requires asymptotic inference for a continuous response CDF"
-         else "density jackknife requires one categorical predictor and a whole-line Gaussian or Epanechnikov response", call. = FALSE)
+         else "density jackknife requires one categorical predictor or one ordered and one unordered predictor, and a whole-line Gaussian or Epanechnikov response", call. = FALSE)
   if ((!gaussian && (method != "bootstrap" || !identical(law,"inid"))) || !identical(calibration,"default") ||
       isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
       !identical(spec$reg.engine,"lc") || (bws$xndim != 1L && !joint.profile) || bws$xncon != 0L ||
