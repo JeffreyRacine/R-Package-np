@@ -219,7 +219,9 @@ ratio. An empty compact conditioning window in the original, pilot or
 resampled calculation makes the band unavailable.
 For nearest-neighbour bandwidths, Epanechnikov2 and uniform conditioning
 kernels are also available with unbounded, known or fitted-range conditioning support
-and an unbounded Gaussian2, Epanechnikov2 or uniform response kernel.
+and a Gaussian2, Epanechnikov2 or uniform response kernel on its unbounded,
+declared or fitted support. With a bounded response, this combination requires
+ordinary interior neighbour counts for both coordinates.
 For an unbounded Gaussian2, Epanechnikov2 or uniform response, fixed and
 nearest-neighbour block bands also admit a beta2 conditioning kernel on a
 declared finite interval or the fitted predictor range. Each resample uses
