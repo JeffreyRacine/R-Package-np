@@ -1,5 +1,5 @@
 # Explicit experimental conditional inference; incumbent NULL controls are unchanged.
-np_conditional_bias_control <- function(construction = c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response", "block-reference", "density-spacing", "smoothed-variance"),
+np_conditional_bias_control <- function(construction = c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response", "block-reference", "density-spacing", "smoothed-variance", "smoothed-density"),
                                         pointwise = NULL, simultaneous = NULL) {
   construction <- match.arg(construction)
   if (!is.null(pointwise) &&
@@ -64,7 +64,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   pointwise <- if (is.list(control)) control[["pointwise", exact = TRUE]]
   if (!inherits(control, "np_conditional_bias_control") ||
       !is.list(control) || !identical(control[["construction", exact = TRUE]] %in%
-        c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response", "block-reference", "density-spacing", "smoothed-variance"), TRUE) ||
+        c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response", "block-reference", "density-spacing", "smoothed-variance", "smoothed-density"), TRUE) ||
       (!is.null(pointwise) && !(identical(pointwise, "local-wilson") &&
         identical(control[["construction", exact = TRUE]], "pairs-score"))) ||
       (!is.null(simultaneous) && !((identical(simultaneous, "rms-envelope") || identical(simultaneous, "design-envelope") ||
@@ -75,6 +75,18 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (!identical(center, "bias-corrected") ||
       !method %in% c("bootstrap", "asymptotic"))
     stop('conditional bias.control requires center="bias-corrected" and errors="asymptotic" or "bootstrap"', call. = FALSE)
+  if (identical(control$construction, "smoothed-density")) {
+    spec <- npConditionalRegEngineSpec(bws, where="conditional density smoothed variance")
+    if (isTRUE(cdf) || method != "asymptotic" || calibration != "default" ||
+        isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
+        !.np_conditional_scalar_level(bws,spec) || bws$type != "fixed" ||
+        bws$xndim != 1L || bws$xncon != 1L || bws$yndim != 1L || bws$yncon != 1L ||
+        bws$cxkertype != "gaussian" || bws$cykertype != "gaussian" ||
+        bws$cxkerorder != 2L || bws$cykerorder != 2L || bws$cxkerbound != "none" ||
+        bws$cykerbound != "none")
+      stop("smoothed-density requires asymptotic fixed-bandwidth local-constant density levels with two unbounded second-order Gaussian kernels", call.=FALSE)
+    return(TRUE)
+  }
   if (identical(control$construction, "smoothed-variance")) {
     spec <- npConditionalRegEngineSpec(bws, where="conditional CDF smoothed variance")
     radial <- bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") &&
@@ -567,7 +579,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(construction, "nearest-pairs") && identical(calibration, "symmetric-sd"))
     return("nearest-sd")
   if (construction %in% c("pairs-score", "stratified-pairs", "nearest-pairs",
-                          "nearest-jackknife", "slope-score", "bounded-response", "block-reference", "density-spacing", "smoothed-variance"))
+                          "nearest-jackknife", "slope-score", "bounded-response", "block-reference", "density-spacing", "smoothed-variance", "smoothed-density"))
     return(construction)
   "conditional-pilot"
 }
@@ -581,7 +593,9 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       any(ex[[1L]] < bws$cxkerlb[1L] | ex[[1L]] > bws$cxkerub[1L]))
     stop("conditional pairs-score targets must lie inside the fitted conditioning support", call.=FALSE)
   shape <- if (!is.null(proper.control)) .np_conditional_cdf_shape_plan(ex,ey,proper.control)
-  if (identical(construction, "smoothed-variance")) {
+  if (identical(construction, "smoothed-density")) {
+    a <- .np_conditional_smooth_density(bws, x, y, ex, ey, alpha)
+  } else if (identical(construction, "smoothed-variance")) {
     a <- .np_conditional_smooth_cdf(bws, x, y, ex, ey, alpha)
   } else if (identical(construction,"block-reference")) {
     if (length(law)!=1L || !law %in% c("fixed","geom"))

@@ -209,7 +209,10 @@
     conditional.label <- if (new.conditional)
       .np_conditional_display_construction(bias.control, plot.errors.boot.calibration, bws)
     if (new.conditional) {
-      if (!error.request$type %in% c("pointwise","simultaneous","bonferroni","all"))
+      if (identical(bias.control$construction, "smoothed-density")) {
+        if (!identical(error.request$type, "pmzsd") || !missing(gaussian.draws))
+          stop("smoothed-density requires pointwise normal-SD intervals without Gaussian draws", call.=FALSE)
+      } else if (!error.request$type %in% c("pointwise","simultaneous","bonferroni","all"))
         stop('conditional inference requires an explicit pointwise, simultaneous, bonferroni or all band',call.=FALSE)
       if (isTRUE(plot.bxp) || (!is.null(plot.errors.boot.blocklen) && !identical(bias.control$construction,"block-reference")) ||
           !identical(as.character(plot.errors.boot.nonfixed)[1L],"exact"))
