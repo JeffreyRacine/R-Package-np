@@ -39,7 +39,13 @@ Each draw resamples whole observations and refits both kernel ratios. The
 critical value is the empirical quantile of the largest absolute change from
 the two-scale estimate, divided at each coordinate by the original smoothed
 standard error. The reported standard errors are those fitted scales.
-\code{B} controls the number of iid-pairs draws. Bandwidth-selection uncertainty
+Use \code{bootstrap="fixed"} for circular fixed-length blocks and
+\code{bootstrap="geom"} for stationary geometric blocks on time-ordered pairs.
+Both preserve the displayed coordinates and the two fitted smoothing scales.
+The block maximum uses the same fitted standard errors for scaling, with
+dependence represented by the resampling law. The package selects block
+length from the first predictor or uses \code{np_boot_control(blocklen=...)}
+when supplied. \code{B} controls the number of bootstrap draws. Bandwidth-selection uncertainty
 is held fixed.
 
 For a fixed-bandwidth local-constant conditional CDF with one continuous

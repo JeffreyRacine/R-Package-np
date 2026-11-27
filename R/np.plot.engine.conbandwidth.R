@@ -212,12 +212,15 @@
       if (identical(bias.control$construction, "smoothed-density")) {
         if (identical(error.request$method, "bootstrap") &&
             (!identical(error.request$type, "simultaneous") || !missing(gaussian.draws)))
-          stop("smoothed-density iid pairs requires a simultaneous percentile band and bootstrap draws", call.=FALSE)
+          stop("smoothed-density pairs bootstrap requires a simultaneous percentile band and bootstrap draws", call.=FALSE)
         if (!missing(gaussian.draws) && !error.request$type %in% c("simultaneous","all"))
           stop("smoothed-density uses Gaussian draws only for simultaneous or all bands", call.=FALSE)
       } else if (!error.request$type %in% c("pointwise","simultaneous","bonferroni","all"))
         stop('conditional inference requires an explicit pointwise, simultaneous, bonferroni or all band',call.=FALSE)
-      if (isTRUE(plot.bxp) || (!is.null(plot.errors.boot.blocklen) && !identical(bias.control$construction,"block-reference")) ||
+      time.blocks <- identical(bias.control$construction,"block-reference") ||
+        (identical(bias.control$construction,"smoothed-density") && identical(error.request$method,"bootstrap") &&
+         as.character(plot.errors.boot.method)[1L] %in% c("fixed","geom"))
+      if (isTRUE(plot.bxp) || (!is.null(plot.errors.boot.blocklen) && !time.blocks) ||
           !identical(as.character(plot.errors.boot.nonfixed)[1L],"exact"))
         stop("conditional inference does not admit boxplots, block lengths or frozen-nonfixed controls",call.=FALSE)
       .np_plot_gaussian_integer(if(error.request$method=="bootstrap") plot.errors.boot.num else gaussian.draws,
