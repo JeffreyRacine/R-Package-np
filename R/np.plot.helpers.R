@@ -13895,7 +13895,10 @@ compute.bootstrap.errors.conbandwidth =
         oversmooth.boot = oversmooth.boot
       )
     }
-    list(boot.err = boot.err, bxp = all.bp, boot.all.err = boot.all.err)
+    result <- list(boot.err = boot.err, bxp = all.bp, boot.all.err = boot.all.err)
+    if (!quantreg && identical(plot.errors.type, "pmzsd"))
+      result[["bootstrap.se"]] <- boot.sd
+    result
   }
 
 compute.bootstrap.errors.condbandwidth =
