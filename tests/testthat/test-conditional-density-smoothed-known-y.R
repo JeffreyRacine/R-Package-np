@@ -35,3 +35,28 @@ test_that("known-response pointwise conditional densities retain the fitted unit
    for(s in c("simultaneous","bonferroni","all"))expect_error(run(bw,s,"symmetric-sd"),"asymptotic pointwise")
  }
 })
+
+test_that("finite Gaussian response pairs use both fitted query normalizers", {
+ i <- seq_len(65L)
+ d <- data.frame(x=plogis(sin(.4*i)),y=plogis(.4*sin(i)+cos(.29*i)))
+ h <- c(.22,.19)
+ bw <- function(dd,k,bounds=c(0,1))
+   npcdensbw(y~x,data=dd,bws=h*k,bandwidth.compute=FALSE,
+             cxkerbound="fixed",cxkerlb=0,cxkerub=1,
+             cykerbound="fixed",cykerlb=bounds[1],cykerub=bounds[2])
+ ex <- data.frame(x=c(.38,.51,.38))
+ ey <- data.frame(y=c(.36,.53,.36))
+ calc <- function(b,block=NULL) .np_conditional_smooth_density(b,d["x"],d["y"],ex,ey,
+                 .05,"simultaneous",39L,TRUE,block)
+ set.seed(632L);v <- calc(bw(d,1))
+ expect_identical(v$grid.size,2L)
+ set.seed(632L);ct <- rmultinom(39L,nrow(d),rep(1/nrow(d),nrow(d)))
+ native <- function(dd,k) fitted(npcdens(bws=bw(dd,k),txdat=dd["x"],tydat=dd["y"],exdat=ex,eydat=ey))
+ mu <- function(dd) as.numeric(2*native(dd,1/sqrt(2))-native(dd,1))
+ expect_equal(v$center,mu(d),tolerance=1e-10)
+ roots <- apply(ct,2L,function(z) max(abs(mu(d[rep(i,z),,drop=FALSE])-v$center)/v$se))
+ expect_equal(v$critical,unname(quantile(roots,.95,type=1)),tolerance=1e-9)
+ expect_equal(v$bands$simultaneous[,2L],v$center+v$se*v$critical,tolerance=1e-12)
+ expect_error(calc(bw(d,1,c(0,Inf))),"asymptotic pointwise")
+ expect_error(calc(bw(d,1),list(law="fixed",length=3L)),"asymptotic pointwise")
+})
