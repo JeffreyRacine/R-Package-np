@@ -19,3 +19,20 @@ test_that("interior conditional CDF normal intervals use their own standard erro
   expect_error(do.call(plot,modifyList(opt,list(errors="bootstrap"))),"asymptotic")
   expect_error(do.call(plot,modifyList(opt,list(gaussian.draws=33L))),"without Gaussian draws")
 })
+
+test_that("interior conditional CDFs integrate the fitted compact response law", {
+  set.seed(192L)
+  d <- data.frame(x=runif(120)); d$y <- sin(4*d$x) + rnorm(120)
+  for (kernel in c("uniform","epanechnikov")) {
+    b <- npcdistbw(y~x, data=d, bws=c(.42,.22), bandwidth.compute=FALSE, cykertype=kernel)
+    seed <- .Random.seed
+    o <- plot(b,center="bias-corrected",bias.control=np_conditional_bias_control("smoothed-variance"),
+              errors="asymptotic",interval="normal-sd",band="pointwise",xtrim=.1,ytrim=.1,neval=5L,output="data")
+    f <- as.data.frame(o)
+    expect_identical(.Random.seed,seed)
+    expect_equal(f$estimate,fitted(npcdist(bws=b, txdat=d["x"], tydat=d["y"],
+                 exdat=data.frame(x=f$eval_1),eydat=data.frame(y=f$eval_2))),tolerance=1e-9)
+    expect_true(all(f$std_error>0 & is.finite(f$std_error)))
+    expect_equal(f$upper-f$bias_corrected,qnorm(.975)*f$std_error,tolerance=1e-10)
+  }
+})
