@@ -194,6 +194,13 @@ The covariance uses those recomputed donors. The signed donor-score and local
 linear reference supplement the main process. The bands can be conservative,
 especially on the untrimmed grid. The local reference targets a smoothed
 quantity and does not remove all possible bias at a point.
+For adaptive-neighbour conditional densities with uniform conditioning
+and response kernels and bounded response support, independent-pairs percentile
+bands also accept an extended conditioning count. Each draw scales the last
+available conditioning distance by the fitted multiplier. The response count
+must remain ordinary and the conditioning grid must lie within the observed
+range. These experimental intervals may be wide.
+
 With the same kernels and either bandwidth type, the explicit nearest-pairs
 construction and an iid bootstrap symmetric-sd interval use paired fitted
 densities or CDFs throughout. The pointwise and adjusted quantiles are

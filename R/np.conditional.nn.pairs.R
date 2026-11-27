@@ -299,14 +299,18 @@
                 PACKAGE = getNamespaceName(environment(.np_physical_bandwidth)))
   extended.x <- isTRUE(rank$extended[1L])
   if (any(rank$extended) || any(rank$distance.scale != 1)) {
-    # An ordered pairs draw has the original sample size. The fitted extension
+    # A pairs draw has the original sample size. The fitted extension
     # multiplies the last available X radius after counting repeated rows.
     radial.response <- bws$cykertype %in% c("gaussian","epanechnikov","uniform")
     bounded.response <- any(is.finite(c(bws$cykerlb,bws$cykerub)))
     gaussian.x <- identical(bws$cxkertype,"gaussian") &&
       !any(is.finite(c(bws$cxkerlb,bws$cxkerub)))
     compact.x <- bws$cxkertype %in% c("epanechnikov","uniform")
-    eligible <- extended.x && !rank$extended[2L] && !is.null(block.selection) &&
+    iid.uniform.density <- !cdf && !paired.sd && bounded.response &&
+      identical(bws$type, "adaptive_nn") && identical(bws$cxkertype, "uniform") &&
+      identical(bws$cykertype, "uniform")
+    eligible <- extended.x && !rank$extended[2L] &&
+      (!is.null(block.selection) || iid.uniform.density) &&
       !gaussian && radial.response &&
       ((gaussian.x && bounded.response) || compact.x)
     if (!eligible)
