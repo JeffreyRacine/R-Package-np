@@ -44,11 +44,11 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
   }
   if (identical(control,np_udist_bias_control("block-reference"))) {
     normal <- identical(band,"pmzsd") && (is.null(calibration) || identical(calibration,"default"))
-    if (normal && !(identical(bws$type,"fixed") && isTRUE(bws$ckerorder==2L) &&
+    if (normal && !(bws$type %in% c("fixed","generalized_nn","adaptive_nn") && isTRUE(bws$ckerorder==2L) &&
         is.data.frame(x) && ncol(x)==1L && is.numeric(x[[1L]]) &&
         ((identical(bws$ckertype,"beta") && identical(bws$ckerbound,"fixed")) ||
          (bws$ckertype %in% c("gaussian","epanechnikov","uniform") && identical(bws$ckerbound,"none")))))
-      stop("block-reference normal-SD requires a scalar fixed-bandwidth second-order CDF on unbounded radial or known beta support",call.=FALSE)
+      stop("block-reference normal-SD requires a scalar second-order CDF on unbounded radial or known beta support",call.=FALSE)
     sd.band <- isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
     joint <- identical(bws$type,"fixed") && is.data.frame(x) && ncol(x) %in% 2:5
     joint.nn <- bws$type %in% c("adaptive_nn","generalized_nn") && is.data.frame(x) && ncol(x)==2L
