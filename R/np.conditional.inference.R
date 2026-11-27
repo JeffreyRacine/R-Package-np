@@ -98,7 +98,11 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       all(is.finite(c(bws$cykerlb, bws$cykerub)))
     truncated <- bws$cykertype == "gaussian" && finite.x && bounded.y &&
       any(is.finite(c(bws$cykerlb, bws$cykerub)))
-    if (!isTRUE(cdf) || method != "asymptotic" || calibration != "default" ||
+    paired <- identical(method,"bootstrap") && identical(law,"inid") &&
+      identical(bws$cxkerbound,"none") && identical(bws$cykerbound,"none") && identical(bws$cykertype,"gaussian")
+    if (identical(method,"bootstrap") && !paired)
+      stop("smoothed-variance bootstrap requires iid pairs and two unbounded Gaussian2 kernels",call.=FALSE)
+    if (!isTRUE(cdf) || (!identical(method,"asymptotic") && !paired) || calibration != "default" ||
         isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) || bws$type != "fixed" ||
         !.np_conditional_scalar_level(bws, spec) || bws$xndim != 1L || bws$xncon != 1L ||
         bws$yndim != 1L || bws$yncon != 1L || bws$cxkertype != "gaussian" ||
@@ -375,7 +379,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (family == "jackknife-mp1") return(.np_conditional_mp1_block(task,plan))
   if (family == "stratified-pairs") return(.np_conditional_strata_block(task,plan))
   if (family == "generalized-pairs") return(.np_conditional_gnn_block(task, plan))
-  if (family == "smoothed-density-pairs") return(.np_conditional_density_pairs_max(task, plan))
+  if (family == "paired-ratio-max") return(.np_conditional_pairs_ratio_max(task, plan))
   if (family == "nearest-pairs") return(.np_conditional_ann_block(task, plan))
   if (family == "slope-pairs") return(.np_cdf_slope_pairs_block(task,plan))
   if (family == "nn-slope-pairs") return(.np_cdf_nn_slope_block(task,plan))
@@ -609,7 +613,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     a <- .np_conditional_smooth_density(bws, x, y, ex, ey, alpha, band, B,
                                         paired=identical(method, "bootstrap"), block.selection=selection)
   } else if (identical(construction, "smoothed-variance")) {
-    a <- .np_conditional_smooth_cdf(bws, x, y, ex, ey, alpha)
+    a <- .np_conditional_smooth_cdf(bws, x, y, ex, ey, alpha, pairs.draws=if (identical(method,"bootstrap")) B)
   } else if (identical(construction,"block-reference")) {
     if (length(law)!=1L || !law %in% c("fixed","geom"))
       stop("conditional block reference requires the requested pairs law",call.=FALSE)
