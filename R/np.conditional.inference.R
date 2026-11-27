@@ -68,14 +68,14 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     compact.y <- bws$cykertype %in% c("epanechnikov", "uniform")
     radial.x <- bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") &&
       bws$cxkerbound %in% c("none", "fixed", "range")
-    beta.x <- .np_conditional_finite_beta_x(bws) && identical(bws$cxkerbound, "fixed")
+    beta.x <- .np_conditional_finite_beta_x(bws) && (identical(bws$cxkerbound, "fixed") || compact.y)
     if (!identical(method, "asymptotic") || !identical(calibration, "default") ||
         isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
         !identical(bws$type, "fixed") || !identical(spec$reg.engine, "lc") ||
         bws$xndim != 1L || bws$xncon != 1L || bws$yndim != 1L || bws$yncon != 1L ||
         bws$cxkerorder != 2L || bws$cykerorder != 2L || !identical(bws$cykerbound, "none") ||
         !((radial.x && compact.y) || (beta.x && (compact.y || identical(bws$cykertype, "gaussian")))))
-      stop("CDF jackknife requires fixed local-constant levels, Gaussian SD intervals, and an unbounded second-order response: use a compact radial response with a radial X, or a radial response with beta X on declared finite support", call.=FALSE)
+      stop("CDF jackknife requires fixed local-constant levels, Gaussian SD intervals, and an unbounded second-order response: use a compact radial response with a radial X, or a radial response with beta X on declared finite support (fitted beta support also admits compact responses)", call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction,"block-reference")) {
@@ -184,9 +184,9 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   beta.compact.percentile <- compact.response && identical(calibration, "default") &&
     is.null(pointwise) && is.null(simultaneous) && identical(bws$cykerbound, "none")
   beta.conditioning <- identical(control$construction, "pairs-score") &&
-    identical(bws$cxkertype, "beta") && identical(bws$cxkerbound, "fixed") &&
-    length(bws$cxkerlb) == 1L && length(bws$cxkerub) == 1L &&
-    is.finite(bws$cxkerlb) && is.finite(bws$cxkerub) && bws$cxkerlb < bws$cxkerub &&
+    .np_conditional_finite_beta_x(bws) &&
+    (identical(bws$cxkerbound, "fixed") ||
+     (beta.compact.percentile && !isTRUE(proper))) &&
     bws$cykerorder == 2L && (identical(bws$cykertype, "gaussian") || beta.response || beta.compact.percentile)
   # Each target's Gaussian X normalization cancels in its local-constant
   # ratio at every physical bandwidth and for each set of pairs counts.
