@@ -77,7 +77,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     stop('conditional bias.control requires center="bias-corrected" and errors="asymptotic" or "bootstrap"', call. = FALSE)
   if (identical(control$construction, "smoothed-density")) {
     spec <- npConditionalRegEngineSpec(bws, where="conditional density smoothed variance")
-    paired <- identical(method, "bootstrap") && identical(law, "inid")
+    paired <- identical(method, "bootstrap") && law %in% c("inid","fixed","geom")
     if (isTRUE(cdf) || (!identical(method, "asymptotic") && !paired) ||
         calibration != "default" || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
         !.np_conditional_scalar_level(bws,spec) || bws$type != "fixed" ||
@@ -85,7 +85,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         bws$cxkertype != "gaussian" || bws$cykertype != "gaussian" ||
         bws$cxkerorder != 2L || bws$cykerorder != 2L || bws$cxkerbound != "none" ||
         bws$cykerbound != "none")
-      stop("smoothed-density requires asymptotic or iid-pairs fixed-bandwidth local-constant density levels with two unbounded second-order Gaussian kernels", call.=FALSE)
+      stop("smoothed-density requires asymptotic or pairs-bootstrap fixed-bandwidth local-constant density levels with two unbounded second-order Gaussian kernels", call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction, "smoothed-variance")) {
@@ -615,20 +615,24 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       any(ex[[1L]] < bws$cxkerlb[1L] | ex[[1L]] > bws$cxkerub[1L]))
     stop("conditional pairs-score targets must lie inside the fitted conditioning support", call.=FALSE)
   shape <- if (!is.null(proper.control)) .np_conditional_cdf_shape_plan(ex,ey,proper.control)
-  if (identical(construction, "smoothed-density")) {
-    a <- .np_conditional_smooth_density(bws, x, y, ex, ey, alpha, band, B,
-                                        paired=identical(method, "bootstrap"))
-  } else if (identical(construction, "smoothed-variance")) {
-    a <- .np_conditional_smooth_cdf(bws, x, y, ex, ey, alpha)
-  } else if (identical(construction,"block-reference")) {
-    if (length(law)!=1L || !law %in% c("fixed","geom"))
-      stop("conditional block reference requires the requested pairs law",call.=FALSE)
+  selection <- NULL
+  if (isTRUE(construction %in% c("block-reference","smoothed-density")) &&
+      identical(method,"bootstrap") && isTRUE(law %in% c("fixed","geom"))) {
     selection <- .np_udist_bc_block_request(x,law,blocklen)
     if (block.automatic && !is.null(blocklen)) {
       selection$automatic <- TRUE
       selection$source <- "b.star(xdat, round=TRUE)[1,1]"
       selection$owner <- "shared plot normalization"
     }
+  }
+  if (identical(construction, "smoothed-density")) {
+    a <- .np_conditional_smooth_density(bws, x, y, ex, ey, alpha, band, B,
+                                        paired=identical(method, "bootstrap"), block.selection=selection)
+  } else if (identical(construction, "smoothed-variance")) {
+    a <- .np_conditional_smooth_cdf(bws, x, y, ex, ey, alpha)
+  } else if (identical(construction,"block-reference")) {
+    if (length(law)!=1L || !law %in% c("fixed","geom"))
+      stop("conditional block reference requires the requested pairs law",call.=FALSE)
     grid <- data.frame(x=ex[[1L]],y=ey[[1L]])
     a <- if (!identical(bws$type,"fixed"))
       .np_conditional_ann_inference(bws,x[[1L]],y[[1L]],grid,B,alpha,cdf,band=band,block.selection=selection,
