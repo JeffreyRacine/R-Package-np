@@ -164,7 +164,12 @@ a conservative uniform orthant probability bracket, valid for
 sample-selected thresholds under independent continuous observations.
 The reference family is the requested panel. The experimental pointwise
 interval has a working count approximation at sample-selected interior
-thresholds. A literal normal interval is unavailable on this route.
+thresholds. With \code{interval="normal-sd"} the literal pointwise limits
+use a normal quantile and the same delete-one standard error. This option
+requires a median slice: at most one coordinate can differ from its sample
+median and every displayed value must be between its marginal 10th and
+90th percentiles (for example, \code{xq=.5} and \code{xtrim=.1}).
+Coverage was assessed on these trimmed slices.
 
 The experimental \code{construction="orthant-envelope"} uses
 \code{bootstrap="inid"} and \code{interval="percentile"} for a joint CDF

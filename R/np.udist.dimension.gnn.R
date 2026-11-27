@@ -83,6 +83,14 @@
 
 .np_udist_dimension_gnn_inference <- function(state,grid,alpha,B,bands) {
   .np_udist_orthant_faces(state,grid,alpha)
+  domain <- state[["normal.domain", exact=TRUE]]
+  if (!is.null(domain)) {
+    on.median <- vapply(seq_along(grid), function(j) all(grid[[j]] == domain[2L,j]), logical(1L))
+    inside <- vapply(seq_along(grid), function(j)
+      all(grid[[j]] >= domain[1L,j] & grid[[j]] <= domain[3L,j]), logical(1L))
+    if (!identical(bands, "pointwise") || sum(!on.median) > 1L || !all(inside))
+      stop("joint Gaussian GNN normal-SD requires a pointwise median slice between the marginal 10th and 90th percentiles; use xq=.5 and xtrim=.1", call.=FALSE)
+  }
   B <- .np_plot_gaussian_integer(B,"joint Gaussian CDF draws")
   if (B<2L) stop("joint Gaussian CDF requires at least two draws",call.=FALSE)
   n <- state$n;d <- ncol(grid);m <- nrow(grid)
