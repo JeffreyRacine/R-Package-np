@@ -13,9 +13,8 @@
   paired.profile <- !gaussian && bws$xndim == 2L && bws$xnord == 1L &&
     bws$xnuno == 1L && identical(bws$cykerbound, "none") &&
     bws$cykertype %in% c("gaussian", "epanechnikov")
-  known.radial.cdf <- isTRUE(cdf) && fixed.bounds && bounded.response && !beta
-  if (gaussian && (!(fitted.cdf || known.radial.cdf) || method != "asymptotic"))
-    stop("categorical CDF jackknife requires asymptotic inference on a fitted response range or known radial support", call. = FALSE)
+  if (gaussian && (!isTRUE(cdf) || method != "asymptotic"))
+    stop("categorical CDF jackknife requires asymptotic inference for a continuous response CDF", call. = FALSE)
   if ((!gaussian && (method != "bootstrap" || !identical(law,"inid"))) || !identical(calibration,"default") ||
       isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
       !identical(spec$reg.engine,"lc") || (bws$xndim != 1L && !paired.profile) || bws$xncon != 0L ||
@@ -116,8 +115,8 @@
   mass <- rowSums(xweight)
   if (any(!is.finite(mass) | mass<=0)) stop("unresolved fitted categorical mass",call.=FALSE)
   main <- response(1)
-  known.gaussian <- gaussian && bounded.cdf
-  if (known.gaussian) {
+  tail.gaussian <- gaussian && !identical(bws$cykerbound, "range")
+  if (tail.gaussian) {
     # Center lower probabilities or negative survival within each group before
     # adding the unit shift. At extreme thresholds the CDF can round to one.
     signed <- fine <- matrix(0, nrow(gy), nrow(y))
@@ -161,7 +160,7 @@
   pilot <- matrix(mean.group(fine),nrow(gy))[cbind(iy,ix)]
   if (any(!is.finite(c(original,mu,pilot)))) stop("nonfinite stratified-pairs kernel contribution",call.=FALSE)
   factor.center <- mu
-  if (known.gaussian) {
+  if (tail.gaussian) {
     mu <- mu + shift
     pilot <- pilot + shift
   }
@@ -170,8 +169,8 @@
     # evaluations from the raw maximum and skip resampling an all-edge family.
     mu[edges] <- pilot[edges] <- as.double(grid$y[edges]==hi)
     signed[gy[[1L]]==lo,] <- 0
-    signed[gy[[1L]]==hi,] <- if (known.gaussian) 0 else 1
-    if (known.gaussian) factor.center[edges] <- 0
+    signed[gy[[1L]]==hi,] <- if (tail.gaussian) 0 else 1
+    if (tail.gaussian) factor.center[edges] <- 0
   }
   plan <- list(x=group, ix=ix, iy=iy, groups=groups, signed=signed, tile.label="Stratified conditional pairs")
   sample <- if (gaussian)
@@ -179,7 +178,7 @@
   else if (family.size) .np_conditional_ann_sample(plan,mu,B,space,family="stratified-pairs") else
     list(se=numeric(length(mu)),cuts=matrix(rep(mu,each=4L),4L,length(mu)),maxima=0)
 
-  if (known.gaussian && identical(bws$cykertype,"gaussian")) {
+  if (tail.gaussian && bws$cykertype %in% c("gaussian","beta")) {
     unresolved <- !edges & sample$se == 0
     if (any(unresolved)) {
       varied <- vapply(groups[unique(ix[unresolved])], function(ids)
@@ -265,7 +264,7 @@
   if (gaussian) {
     ends <- lapply(ends,function(v) {
       width <- pmax(mu-v[,1L,1L],v[,2L,1L]-mu)
-      if (known.gaussian) width[edges] <- 0
+      if (tail.gaussian) width[edges] <- 0
       array(c(mu-width,mu+width),c(length(mu),2L,1L))
     })
     if (!joint) ends <- ends["pointwise"]
