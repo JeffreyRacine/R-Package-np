@@ -75,3 +75,25 @@ test_that("bounded radial conditioning admits iid percentiles for compact respon
     }
   }
 })
+
+test_that("a fitted beta predictor range retains its numerical support with whole-line responses", {
+  d <- .np_with_seed(724L,{
+    x <- 2+4*runif(125)
+    data.frame(x=x,y=sin(x)+rnorm(length(x)))
+  })
+  g <- data.frame(x=c(3.1,4.8),y=c(-.3,.65))
+  for (nn in c("adaptive_nn","generalized_nn")) {
+    for (kernel in c("gaussian","epanechnikov","uniform")) {
+      make <- list(formula=y~x,data=d,bws=c(24,28),bandwidth.compute=FALSE,
+                   bwtype=nn,cxkertype="beta",cykertype=kernel)
+      fitted.bw <- do.call(npcdistbw,c(make,list(cxkerbound="range")))
+      fixed.bw <- do.call(npcdistbw,c(make,list(cxkerbound="fixed",
+                              cxkerlb=fitted.bw$cxkerlb,cxkerub=fitted.bw$cxkerub)))
+      expect_true(.np_conditional_ann_admit(fitted.bw,"bootstrap","inid","default",
+                                            FALSE,FALSE,FALSE,cdf=TRUE))
+      bands <- function(b) .np_with_seed(817L,.np_conditional_ann_inference(
+        b,d$x,d$y,g,99L,.05,TRUE)$bands)
+      expect_identical(bands(fitted.bw),bands(fixed.bw))
+    }
+  }
+})
