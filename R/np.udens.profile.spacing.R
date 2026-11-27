@@ -15,7 +15,10 @@
   gaussian <- identical(method,"asymptotic") && is.null(calibration)
   pairs <- identical(method,"bootstrap") && isTRUE(law %in% c("inid","fixed","geom")) && isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd"))
   beta <- identical(bws$ckertype,"beta")
-  if (!identical(center,"bias-corrected") || !(gaussian || pairs) || identical(band,"pmzsd") ||
+  literal <- identical(band,"pmzsd")
+  if (!identical(center,"bias-corrected") || !(gaussian || pairs) ||
+      (literal && !(gaussian && is.data.frame(x) && ncol(x)==1L && isTRUE(numeric.col[[1L]]) &&
+                    identical(bws$ckerbound,"none") && !beta)) ||
       !inherits(bws,"bandwidth") || !identical(bws$type,"fixed") || !is.data.frame(x) ||
       !(ncol(x) %in% 1:2 || .np_udens_two_continuous_profile(bws, x, method, law, calibration)) ||
       (ncol(x)==1L && !(gaussian || identical(law,"inid"))) || !any(numeric.col) || anyNA(x) ||
@@ -70,11 +73,12 @@
     ckertype=bws$ckertype,ckerorder=2L,ckerbound=bws$ckerbound,ckerlb=bws$ckerlb,ckerub=bws$ckerub,
     ukertype=bws$ukertype,okertype=.np_density_okertype(bws$okertype),nobs=nrow(x),xdati=untangle(x),xnames=names(x))
   scalar.hull <- if (ncol(x)==1L && identical(bws$ckerbound,"range")) range(x[[1L]])
-  list(x=x,groups=groups,scales=scales,scalar.hull=scalar.hull,numeric.col=numeric.col,cat.col=cat.col,n=nrow(x),
+  normal.domain <- if (literal) quantile(x[[1L]],c(.1,.9),names=FALSE)
+  list(x=x,normal.domain=normal.domain,groups=groups,scales=scales,scalar.hull=scalar.hull,numeric.col=numeric.col,cat.col=cat.col,n=nrow(x),
     lower=lower,upper=upper,half.line=xor(is.finite(lower),is.finite(upper)),
-    empirical.bounds=identical(bws$ckerbound,"range"),kernels=lapply(c(1,.5,.25),make),
+    empirical.bounds=identical(bws$ckerbound,"range"),kernels=lapply(if (literal) c(1,.5) else c(1,.5,.25),make),
     profile.density=TRUE,near.pool=near.pool,plot.control.version=3L,plot.law=if(gaussian)"gaussian" else law,
-    plot.calibration=if(gaussian)"symmetric-sd" else calibration)
+    plot.calibration=if(literal)"normal-sd" else if(gaussian)"symmetric-sd" else calibration)
 }
 
 .np_udens_profile_window <- function(state,grid,alpha,time=NULL) {
@@ -154,7 +158,14 @@
     stop("invalid density confidence probability",call.=FALSE)
   B <- .np_plot_gaussian_integer(B,"profile density draws")
   if(B<2L)stop("profile density needs at least two draws",call.=FALSE)
-  local <- .np_udens_profile_window(state,grid,alpha)
+  domain <- state[["normal.domain",exact=TRUE]]
+  literal <- !is.null(domain)
+  if (literal) {
+    if (!identical(bands,"pointwise") || !is.data.frame(grid) || !nrow(grid) ||
+        !identical(names(grid),names(state$x)) || !is.numeric(grid[[1L]]) ||
+        any(!is.finite(grid[[1L]])) || any(grid[[1L]]<domain[1L] | grid[[1L]]>domain[2L]))
+      stop("fixed density normal-SD intervals require pointwise targets between the 10th and 90th sample percentiles; use xtrim=.1 for an interior plot",call.=FALSE)
+  } else local <- .np_udens_profile_window(state,grid,alpha)
   n <- state$n; m <- nrow(grid); family <- nrow(unique(grid))
   gaussian <- identical(state$plot.law,"gaussian")
   paired.sd <- !gaussian && state$plot.calibration %in% c("symmetric-sd","asymmetric-sd")
@@ -183,9 +194,14 @@
     mid <- donor(state$kernels[[2L]])
     A <- 2*mid-original.rows
     original[ii] <- rowMeans(original.rows);mu[ii] <- rowMeans(A)
-    pilot[ii] <- rowMeans(2*donor(state$kernels[[3L]])-mid)
+    if (!literal) pilot[ii] <- rowMeans(2*donor(state$kernels[[3L]])-mid)
     F <- sweep(A,1L,mu[ii],"-")
     se[ii] <- sqrt(rowSums(F^2)/(n*(as.double(n)-1)))
+    if (literal) {
+      if (any(!is.finite(mu[ii]) | !is.finite(se[ii]) | se[ii]<=0))
+        stop("fixed density normal-SD intervals require positive empirical donor variance at each requested target",call.=FALSE)
+      next
+    }
     if(any(!is.finite(c(mu[ii],pilot[ii],se[ii]))))stop("nonfinite joint density donor",call.=FALSE)
     if(gaussian)cuts[ii,] <- outer(se[ii],qnorm(prob))
     if(simulate) {
@@ -208,6 +224,11 @@
       }
     }
   }
+  if (literal)
+    return(list(center=mu,original.center=original,se=se,bands=list(),resolution=NULL,
+      settings=list(construction="fixed scalar density with a two-scale signed donor",corrected=TRUE,
+                    calibration="normal-sd",law="gaussian",alpha=alpha,B=B,draws=0L,
+                    stochastic.family.size=family,endpoint.construction="pointwise normal quantile with the empirical signed-donor SE")))
   if(simulate)assign(".Random.seed",end,.GlobalEnv)
   raw <- quantile(peak,1-alpha,type=1L,names=FALSE)
   crit <- quantile(standard,1-alpha,type=1L,names=FALSE)
