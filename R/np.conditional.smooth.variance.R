@@ -30,7 +30,17 @@
     target <- plan$gy[at[j]]
     use.cdf <- target <= plan$median
     delta <- (target - plan$y) / plan$hy
-    if (identical(plan$kernel, "gaussian") && !plan$bounded) {
+    if (identical(plan$phase, "density")) {
+      z <- outer(delta, plan$nodes, "-")
+      first <- dnorm(z, sd=1/sqrt(2)) / plan$hy
+      second <- dnorm(z) / plan$hy
+      f <- dnorm(target, plan$y, sqrt(1.5)*plan$hy)
+      g <- dnorm(target, plan$y, sqrt(2)*plan$hy)
+      first <- first-f; second <- second-g
+      ff <- drop((first^2) %*% plan$weights)
+      gg <- drop((second^2) %*% plan$weights)
+      fg <- drop((first*second) %*% plan$weights)
+    } else if (identical(plan$kernel, "gaussian") && !plan$bounded) {
       z <- outer(delta, plan$nodes, "-")
       first <- pnorm(z, lower.tail = use.cdf)
       second <- pnorm(z / sqrt(2), lower.tail = use.cdf)
@@ -60,7 +70,7 @@
       plan$donor[, 3L * nx + ix, drop=FALSE] * (dg^2 + gg) -
       4 * plan$donor[, 4L * nx + ix, drop=FALSE] * (df * dg + fg))
     if (any(!is.finite(variance)) || any(variance <= 0))
-      stop("smoothed-variance requires positive finite interior CDF uncertainty", call. = FALSE)
+      stop(if (identical(plan$phase, "density")) "smoothed-density requires positive finite interior density uncertainty" else "smoothed-variance requires positive finite interior CDF uncertainty", call. = FALSE)
     sd[j, ] <- sqrt(variance)
   }
   sd
@@ -177,7 +187,7 @@
     return(.np_conditional_smooth_local(n, size, columns, plan))
   seed.state <- .np_rng_scope_capture(uniform.only=TRUE)
   on.exit(.np_rng_scope_restore(seed.state), add=TRUE)
-  label <- "Conditional CDF donor projection"
+  label <- if (isTRUE(plan$density)) "Conditional density donor projection" else "Conditional CDF donor projection"
   .npRmpi_bootstrap_fanout_enabled(B=n, chunk.size=size, what=label)
   tasks <- lapply(seq.int(1L, n, by=size), function(i)
     list(start=i, bsz=min(size, n-i+1L)))
@@ -339,4 +349,49 @@
     previous <- current$value
   }
   stop("truncated Gaussian conditional CDF pilot quadrature did not converge", call.=FALSE)
+}
+
+.np_conditional_smooth_density <- function(bws, x, y, ex, ey, alpha) {
+  hx <- .npcdhat_physical_bandwidth(bws, "x")
+  hy <- .npcdhat_physical_bandwidth(bws, "y")
+  if (length(hx) != 1L || length(hy) != 1L || any(!is.finite(c(hx,hy))) || min(hx,hy) <= 0)
+    stop("smoothed-density requires positive finite physical bandwidths", call.=FALSE)
+  .np_conditional_pairs_kernel_guard(bws, x, y, ex, ey, hx, hy, "smoothed density")
+  x <- x[[1L]]; y <- y[[1L]]; ex <- ex[[1L]]; ey <- ey[[1L]]
+  gx <- unique(ex); gy <- unique(ey)
+  interior <- function(g, sample) {
+    domain <- quantile(sample, c(.1,.9), names=FALSE)
+    all(is.finite(g) & g >= domain[1L] & g <= domain[2L])
+  }
+  if (!interior(gx,x) || !interior(gy,y))
+    stop("smoothed-density requires both coordinates between their sample deciles; use xtrim=.1 and ytrim=.1", call.=FALSE)
+  n <- length(x); nx <- length(gx); ny <- length(gy); tile <- 32L
+  bytes <- 8 * (as.double(n)*(24*nx + 9*96 + 8*tile) + 12*as.double(nx)*ny)
+  if (!is.finite(bytes) || bytes > 256*1024^2)
+    stop("smoothed-density exceeds the 256 MiB numerical workspace; reduce the grid explicitly", call.=FALSE)
+  W <- .np_conditional_gaussian_x_weights(x, gx, hx/sqrt(2))
+  U <- .np_conditional_gaussian_x_weights(x, gx, hx)
+  if (any(!is.finite(W)) || any(!is.finite(U)))
+    stop("smoothed-density cannot normalize the fitted Gaussian predictor weights", call.=FALSE)
+  normal <- .np_conditional_smooth_map(n,tile,2L,list(phase="normalization",x=x,hx=hx,density=TRUE))
+  donor <- .np_conditional_smooth_map(n,tile,5L*nx,list(phase="projection",x=x,hx=hx,normal=normal,
+                  predictors=cbind(W,U,W^2,U^2,W*U),density=TRUE))
+  rule <- .np_conditional_local_gh(96L)
+  scale <- .np_conditional_smooth_map(ny,1L,nx,list(phase="density", y=y, gy=gy, hy=hy,
+            median=median(y), nx=nx, donor=donor, nodes=rule$x, weights=rule$w,density=TRUE))
+  rows <- cbind(match(ex,gx),match(ey,gy))
+  raw <- fine <- matrix(0,nx,ny)
+  for (j in seq_len(ny)) {
+    raw[,j] <- drop(crossprod(U, dnorm(gy[j],y,hy)))
+    fine[,j] <- drop(crossprod(W, dnorm(gy[j],y,hy/sqrt(2))))
+  }
+  original <- raw[rows]; center <- 2*fine[rows]-original
+  se <- scale[rows[,2:1,drop=FALSE]]
+  critical <- qnorm(alpha/2, lower.tail=FALSE)
+  list(center=center,original=original,se=se,bands=list(pmzsd=cbind(lower=center-critical*se,upper=center+critical*se)),
+       alpha=alpha,B=0L,law="gaussian",calibration="normal-sd",correction="smoothed-density",
+       critical=critical,critical.units="standard deviations",scope="pointwise between the 10th and 90th sample percentiles on both axes",
+       conditioning="fitted bandwidths and evaluation coordinates held fixed",
+       endpoint.construction="pointwise Gaussian quantile times the smoothed conditional and random-design SD at the finer two-scale center",
+       estimated.numerical.bytes=bytes,physical.bandwidth=c(x=hx,y=hy))
 }
