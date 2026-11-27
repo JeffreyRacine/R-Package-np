@@ -185,11 +185,13 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   beta.response <- identical(control$construction, "pairs-score") && identical(bws$cykertype, "beta") &&
     identical(bws$cykerbound, "fixed") && length(bws$cykerlb) == 1L && length(bws$cykerub) == 1L &&
     is.finite(bws$cykerlb) && is.finite(bws$cykerub) && bws$cykerlb < bws$cykerub
+  beta.compact.percentile <- compact.response && identical(calibration, "default") &&
+    is.null(pointwise) && is.null(simultaneous) && identical(bws$cykerbound, "none")
   beta.conditioning <- identical(control$construction, "pairs-score") &&
     identical(bws$cxkertype, "beta") && identical(bws$cxkerbound, "fixed") &&
     length(bws$cxkerlb) == 1L && length(bws$cxkerub) == 1L &&
     is.finite(bws$cxkerlb) && is.finite(bws$cxkerub) && bws$cxkerlb < bws$cxkerub &&
-    bws$cykerorder == 2L && (identical(bws$cykertype, "gaussian") || beta.response)
+    bws$cykerorder == 2L && (identical(bws$cykertype, "gaussian") || beta.response || beta.compact.percentile)
   # Each target's Gaussian X normalization cancels in its local-constant
   # ratio at every physical bandwidth and for each set of pairs counts.
   bounded.x <- identical(control$construction, "pairs-score") &&
@@ -229,7 +231,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       (!beta.conditioning && !bounded.x && !paired.sd && any(is.finite(c(bws$cxkerlb, bws$cxkerub)))) ||
       (!beta.response && any(is.finite(c(bws$cykerlb, bws$cykerub)))))
     stop(if (identical(control$construction, "pairs-score"))
-      "conditional CDF pairs-score requires LC, one continuous X and Y, fixed Gaussian2 X (bounded X requires an unprojected second-order radial response) and Gaussian or Epanechnikov orders 2/4/6/8, uniform or known-support beta2 Y, or known-support beta2 X with Gaussian2 or known-support beta2 Y, or one additional Gaussian2/AA-unordered/Li-Racine-ordered X with Gaussian2 Y, or iid paired SD with bounded or unbounded radial X for the same qualified second-order response kernels or finite beta2 X and an unbounded second-order radial response, or the RMS envelope with one Epanechnikov2 X and Gaussian2 Y, no gradients or quantiles; proper projection requires the unbounded Gaussian2 pair"
+      "conditional CDF pairs-score requires LC, one continuous X and Y, fixed Gaussian2 X (bounded X requires an unprojected second-order radial response) and Gaussian or Epanechnikov orders 2/4/6/8, uniform or known-support beta2 Y, or known-support beta2 X with an unbounded radial or known-support beta2 response, or one additional Gaussian2/AA-unordered/Li-Racine-ordered X with Gaussian2 Y, or iid paired SD with bounded or unbounded radial X for the same qualified second-order response kernels or finite beta2 X and an unbounded second-order radial response, or the RMS envelope with one Epanechnikov2 X and Gaussian2 Y, no gradients or quantiles; proper projection requires the unbounded Gaussian2 pair"
     else "conditional bias inference requires LC, one continuous X and Y, fixed unbounded Gaussian2 kernels, no gradients or quantiles; proper projection requires the unbounded Gaussian2 pair", call. = FALSE)
   if (identical(control$construction, "pairs-score")) {
 
@@ -559,7 +561,9 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         paired.sd=calibration %in% c("symmetric-sd","asymmetric-sd"),asymmetric=identical(calibration,"asymmetric-sd"))
     else .np_conditional_time_reference(bws,x[[1L]],y[[1L]],grid,B,alpha,band,selection,cdf,calibration)
   } else if (isTRUE(cdf) && identical(construction,"pairs-score") &&
-             isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))) {
+             (isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd")) ||
+              (identical(bws$cxkertype, "beta") && bws$cykertype %in% c("epanechnikov", "uniform") &&
+               identical(calibration, "default")))) {
     a <- .np_conditional_bounded_response(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),
       B,alpha,band,method,cdf,calibration=calibration,score.cdf=TRUE)
   } else if (isTRUE(cdf) && identical(construction, "jackknife")) {
