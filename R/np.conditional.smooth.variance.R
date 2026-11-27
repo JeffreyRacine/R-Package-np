@@ -391,7 +391,9 @@
   gaussian.pairs <- bounded && !beta && paired && is.null(block.selection) &&
     identical(band,"simultaneous") && identical(bws$cxkerbound,"fixed") &&
     all(is.finite(c(bws$cxkerlb,bws$cxkerub,bws$cykerlb,bws$cykerub)))
-  if (bounded && !beta && !gaussian.pairs && (paired || !band %in% c("pmzsd","pointwise")))
+  gaussian.joint <- bounded && !beta && !paired && identical(band,"simultaneous") &&
+    identical(bws$cxkerbound,"fixed") && all(is.finite(c(bws$cxkerlb,bws$cxkerub)))
+  if (bounded && !beta && !gaussian.pairs && !gaussian.joint && (paired || !band %in% c("pmzsd","pointwise")))
     stop("smoothed-density with known response limits requires an asymptotic pointwise interval",call.=FALSE)
   .np_conditional_pairs_kernel_guard(bws, x, y, ex, ey, hx, hy, "smoothed density")
   x <- x[[1L]]; y <- y[[1L]]; ex <- ex[[1L]]; ey <- ey[[1L]]
@@ -477,7 +479,7 @@
   if (paired)
     return(.np_conditional_density_pairs_interval(W,U,y,gy,hy,rows,center,original,se,alpha,B,bytes,hx,block.selection,response))
   point <- qnorm(alpha/2,lower.tail=FALSE)
-  bounds <- function(z) cbind(lower=center-z*se,upper=center+z*se)
+  gaussian.limits <- function(z) cbind(lower=center-z*se,upper=center+z*se)
   index <- rows[,1L]+(rows[,2L]-1L)*nx
   at <- !duplicated(index)
   m <- sum(at)
@@ -488,10 +490,10 @@
   endpoint <- "pointwise Gaussian quantile times the smoothed conditional and random-design SD at the finer two-scale center"
   bands <- list()
   if (band %in% c("pmzsd","pointwise","all"))
-    bands[[if(band=="pmzsd") "pmzsd" else "pointwise"]] <- bounds(point)
+    bands[[if(band=="pmzsd") "pmzsd" else "pointwise"]] <- gaussian.limits(point)
   if (band %in% c("bonferroni","all")) {
     critical <- qnorm(alpha/(2*m),lower.tail=FALSE)
-    bands$bonferroni <- bounds(critical)
+    bands$bonferroni <- gaussian.limits(critical)
     scope <- "Bonferroni over the finite displayed coordinates in this panel"
     calibration <- "symmetric-sd"
     endpoint <- "two-sided Bonferroni Gaussian quantile times the fitted smoothed standard error"
@@ -499,16 +501,24 @@
   raw.critical <- NULL
   if (band %in% c("simultaneous","all")) {
     draws <- .np_plot_gaussian_draws(B,alpha,m)
-    plan <- .np_conditional_density_factors(x,y,gy,hx,hy,W,U,normal,rule,beta.plan)
+    truncation <- if (gaussian.joint) list(bounds=bounds, donor.mass=donor.mass)
+    plan <- .np_conditional_density_factors(x,y,gy,hx,hy,W,U,normal,rule,beta.plan,truncation)
     plan$rows <- index[at]
     plan$sd <- se[at]
     maxima <- .np_conditional_density_maxima(plan,draws)
     raw.critical <- unname(quantile(maxima,1-alpha,type=1L))
     critical <- .np_plot_gaussian_critical(raw.critical,alpha,m)
-    bands$simultaneous <- bounds(critical)
+    bands$simultaneous <- gaussian.limits(critical)
     scope <- "finite displayed coordinates within this panel and scalar target"
     calibration <- "symmetric-sd"
     endpoint <- "finite-grid quantile of the coherent standardized smoothed Gaussian maximum"
+    if (gaussian.joint) {
+      local <- .np_conditional_density_spacing(x,y,gx,gy,rows[,1L],rows[,2L],
+                                               bounds,alpha,m,FALSE,include.ties=TRUE)$point
+      radius <- pmax(critical*se,center-local[,1L],local[,2L]-center)
+      bands$simultaneous <- cbind(lower=center-radius,upper=center+radius)
+      endpoint <- "symmetric enclosure of the finite-grid Gaussian maximum and the local spacing interval"
+    }
   }
   if (identical(band,"pointwise")) calibration <- "symmetric-sd"
   list(center=center,original=original,se=se,bands=bands,
