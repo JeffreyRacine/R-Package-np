@@ -222,8 +222,8 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
     else if (isTRUE(state[["block.reference",exact=TRUE]]))
       .np_udist_block_reference(state,grid,alpha,B,
           if (band=="all") c("pointwise","simultaneous","bonferroni") else provider.band)
-    else if (isTRUE(state[["dimension.gnn",exact=TRUE]]))
-      .np_udist_dimension_gnn_inference(state,grid,alpha,B,
+    else if (isTRUE(state[["dimension.nn",exact=TRUE]]))
+      .np_udist_dimension_nn_inference(state,grid,alpha,B,
         if (band=="all") c("pointwise","simultaneous","bonferroni") else provider.band)
     else if (isTRUE(state[["joint.nn.cdf",exact=TRUE]]))
       .np_udist_joint_nn_inference(state,grid,alpha,B,

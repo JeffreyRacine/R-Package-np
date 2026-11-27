@@ -10,11 +10,11 @@
   asymmetric <- identical(method,"bootstrap") && identical(law,"inid") &&
     identical(calibration,"asymmetric-sd")
   if (gaussian && identical(center,"bias-corrected") &&
-      inherits(bws,"dbandwidth") && identical(bws$type,"generalized_nn") &&
+      inherits(bws,"dbandwidth") && bws$type %in% c("generalized_nn","adaptive_nn") &&
       bws$ckertype %in% c("gaussian","epanechnikov","uniform") &&
       isTRUE(bws$ckerorder==2L) && identical(bws$ckerbound,"none") &&
       is.data.frame(x) && ncol(x) %in% 3:5 && all(vapply(x,is.numeric,logical(1)))) {
-    state <- .np_udist_dimension_gnn_prepare(bws,x)
+    state <- .np_udist_dimension_nn_prepare(bws,x)
     if (identical(band,"pmzsd"))
       state$normal.domain <- vapply(x, quantile, numeric(3L), probs=c(.1, .5, .9), names=FALSE)
     return(state)

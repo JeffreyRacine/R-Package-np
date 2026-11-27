@@ -154,9 +154,10 @@ band also includes marginal order-statistic limits. Exact binomial coverage for 
 prespecified threshold. Data-selected grids remain experimental.
 
 With three through five continuous coordinates, an unbounded second-order
-Gaussian, Epanechnikov or uniform generalized-nearest-neighbour fit admits calibrated asymptotic
+Gaussian, Epanechnikov or uniform generalized or adaptive nearest-neighbour fit admits calibrated asymptotic
 bands under \code{construction="orthant-envelope"}. Each fitted marginal
-neighbour count is held fixed during deletion. The corrected joint CDF
+neighbour count is held fixed during deletion. For adaptive bandwidths each
+retained observation uses its own recalculated marginal radii. The corrected joint CDF
 uses two bandwidth scales and a delete-one Gaussian process. Pointwise
 intervals include the pilot shift, empirical counts and protection at
 observed marginal extremes. Simultaneous and Bonferroni bands also include
