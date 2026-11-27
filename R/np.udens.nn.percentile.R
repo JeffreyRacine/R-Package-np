@@ -98,7 +98,12 @@
       plan,state$empirical.bounds,alpha,B,bands,workspace,state$plot.calibration),band))
   if (!is.null(state[["kernel.order",exact=TRUE]])) {
     plan$kernel.order <- state$kernel.order
-    inference <- .np_udens_signed_nn_inference(plan,workspace,alpha,B,bands,state$plot.calibration)
+    inference <- if (isTRUE(state[["ordered.radial",exact=TRUE]])) {
+      ones <- rep.int(1L,state$n)
+      center <- .np_udens_signed_nn_value(plan,ones)
+      observed <- .np_udens_signed_nn_value(plan,ones,corrected=FALSE)
+      .np_udens_ordered_gnn_inference(state,plan,center,observed,observed,observed,workspace,alpha,B,bands)
+    } else .np_udens_signed_nn_inference(plan,workspace,alpha,B,bands,state$plot.calibration)
     return(.np_udens_nn_plot_result(inference,band))
   }
   ones <- rep.int(1L, state$n)

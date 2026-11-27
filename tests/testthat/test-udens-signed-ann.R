@@ -67,3 +67,21 @@ test_that("signed generalized density ranks belong to each query across repeated
   plan$grid <- x[1L]
   expect_error(.np_udens_signed_nn_value(plan,c(8L,integer(7L))),"nonfinite query radius")
 })
+
+test_that("signed ordered density reports its fitted order and requested block law", {
+  d <- data.frame(x=.np_with_seed(200L,rnorm(97L)))
+  for (type in c("adaptive_nn","generalized_nn")) {
+    b <- npudensbw(dat=d,bws=18L,bwtype=type,ckertype="epanechnikov",ckerorder=4L,bandwidth.compute=FALSE)
+    next.order <- npudensbw(dat=d,bws=18L,bwtype=type,ckertype="epanechnikov",ckerorder=6L,bandwidth.compute=FALSE)
+    for(law in c("fixed","geom")) {
+      p <- suppressWarnings(plot(b,xdat=d,errors="bootstrap",bootstrap=law,interval="asymmetric-sd",
+        center="bias-corrected",output="data",band="simultaneous",B=99L,neval=7L,random.seed=219L,
+        bias.control=np_udens_bias_control("pilot-range"),boot.control=np_boot_control(blocklen=4L)))
+      panel <- as.data.frame(p,panel=1L,target=1L,band="simultaneous")
+      expected <- fitted(npudens(bws=next.order,tdat=d,edat=data.frame(x=panel$eval_1)))
+      expect_equal(panel$bias_corrected,as.numeric(expected),tolerance=2e-8)
+      expect_identical(p$inference[[1L]]$resampling_law,law)
+      expect_true(all(panel$lower<=panel$bias_corrected & panel$upper>=panel$bias_corrected))
+    }
+  }
+})
