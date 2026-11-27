@@ -411,7 +411,7 @@
   cuts <- matrix(NA_real_, 4L, m)
   draw.max <- numeric(B)
   if (!is.null(shape)) {
-    if (density || scaled || !is.null(pointwise) || !identical(response.kernel,"gaussian") ||
+    if (density || scaled || !is.null(pointwise) || !(response.kernel %in% c("gaussian", "epanechnikov", "uniform")) ||
         response.order!=2L || !is.null(conditioning.bounds) || !is.null(profile.weights))
       stop("unsupported proper pairs-score construction",call.=FALSE)
     ny <- length(shape$y.grid)

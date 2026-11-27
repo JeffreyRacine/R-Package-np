@@ -29,3 +29,22 @@ test_that("proper pairs bands preserve CDF order and coverage-scope nesting", {
     expect_error(suppressWarnings(do.call(plot,ar)),"evaluation grid")
   }
 })
+
+test_that("proper CDF pairs use the fitted compact response kernel", {
+  x <- seq(-1, 1, length.out=80)
+  y <- sin(x) + .3*cos(16*x)
+  args <- list(center="bias-corrected", bias.control=np_conditional_bias_control("pairs-score"),
+               errors="bootstrap", bootstrap="inid", interval="percentile", band="all",
+               proper=TRUE, output="data", neval=7L, B=99L, random.seed=187L)
+  for (kernel in c("epanechnikov", "uniform")) {
+    b <- npcdistbw(y~x, cykertype=kernel, bws=c(.35,.5), bandwidth.compute=FALSE)
+    corrected <- suppressWarnings(do.call(plot,c(list(x=b),args)))
+    expect_true(corrected$inference[[1]]$projection$applied)
+    joint <- as.data.frame(corrected, panel=1L, target=1L, band="simultaneous")
+    point <- as.data.frame(corrected, panel=1L, target=1L, band="pointwise")
+    expect_true(all(joint$lower <= point$lower & joint$upper >= point$upper))
+    bounded <- npcdistbw(y~x, cykertype=kernel, cykerbound="range",
+                         bws=c(.35,.5), bandwidth.compute=FALSE)
+    expect_error(suppressWarnings(do.call(plot,c(list(x=bounded),args))), "proper projection")
+  }
+})
