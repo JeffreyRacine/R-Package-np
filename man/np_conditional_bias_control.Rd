@@ -15,12 +15,13 @@ np_conditional_bias_control(construction = c("analytic", "jackknife",
 \arguments{
 \item{construction}{The corrected functional.
 For a whole-line fixed-bandwidth local-constant conditional CDF with one
-continuous Gaussian order-two variable on each side, \code{"smoothed-variance"}
+continuous Gaussian order-two predictor and one continuous Gaussian,
+Epanechnikov or uniform second-order response, \code{"smoothed-variance"}
 offers experimental \code{errors="asymptotic"}, \code{interval="normal-sd"},
 \code{band="pointwise"} inference. The center is twice the fitted CDF minus
 the CDF at bandwidths multiplied by the square root of two. The standard
-error includes leave-one-out conditional response variation under a Gaussian
-response pilot at the fitted bandwidth and random conditioning-design variation.
+error includes leave-one-out conditional response variation under a pilot with the fitted
+response kernel at the fitted bandwidth and random conditioning-design variation.
 Restrict both displayed coordinates to the empirical central deciles, for
 example with \code{xtrim=.1, ytrim=.1}. These pointwise intervals are intended
 for independent observations and do not adjust for bandwidth selection. Use \code{"analytic"} for
