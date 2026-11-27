@@ -160,7 +160,11 @@ For fixed second-order kernels, a two-scale extrapolation reduces leading
 smoothing bias. The marginal intervals include the exact binomial bounds
 for the empirical count below the coordinate thresholds. The binomial
 interpretation applies to fixed thresholds; performance at sample-selected plot
-coordinates is assessed empirically. The simultaneous limits also include the
+coordinates is assessed empirically. With continuous margins and independent
+observations, all three bands include marginal order-statistic limits at a
+unique observed minimum of any coordinate and at the joint vector of unique
+observed maxima. These limits allow dependence among the coordinates.
+Known support faces retain their exact probabilities. The simultaneous limits also include the
 maximum paired deviation on the requested grid, and the Bonferroni limits
 include the multiplicity-adjusted count bounds. Each original observation
 is resampled jointly across all coordinates. On two through five dimensions
