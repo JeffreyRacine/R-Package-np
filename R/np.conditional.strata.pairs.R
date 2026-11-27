@@ -9,11 +9,14 @@
     length(bounds) == 2L && !anyNA(bounds) && bounds[1L] < bounds[2L] &&
     any(is.finite(bounds))
   spec <- npConditionalRegEngineSpec(bws, where="stratified pairs")
+  paired.profile <- !gaussian && bws$xndim == 2L && bws$xnord == 1L &&
+    bws$xnuno == 1L && identical(bws$cykerbound, "none") &&
+    bws$cykertype %in% c("gaussian", "epanechnikov")
   if (gaussian && (!fitted.cdf || method != "asymptotic"))
     stop("categorical CDF jackknife requires asymptotic inference on a fitted response range", call. = FALSE)
   if ((!gaussian && (method != "bootstrap" || !identical(law,"inid"))) || !identical(calibration,"default") ||
       isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
-      !identical(spec$reg.engine,"lc") || bws$xndim != 1L || bws$xncon != 0L ||
+      !identical(spec$reg.engine,"lc") || (bws$xndim != 1L && !paired.profile) || bws$xncon != 0L ||
       bws$yndim != 1L || bws$yncon != 1L || !identical(bws$type,"fixed") ||
       bws$cykerorder != 2L || !bws$cykertype %in% c("gaussian","epanechnikov","uniform","beta") ||
       (if (beta) !(fixed.bounds || fitted.cdf) || length(bounds)!=2L ||
@@ -40,6 +43,12 @@
 }
 
 .np_conditional_strata_inference <- function(bws, x, y, ex, ey, B, alpha, cdf, gaussian = FALSE, band = "all") {
+  two <- ncol(x) == 2L
+  if (ncol(x) != ncol(ex) || (two &&
+      (!identical(names(x),names(ex)) || !is.factor(x[[2L]]) || !is.factor(ex[[2L]]) ||
+       !identical(levels(x[[2L]]),levels(ex[[2L]])) ||
+       !identical(is.ordered(x[[2L]]),is.ordered(ex[[2L]])) || anyNA(x[[2L]]))))
+    stop("invalid response or categorical target in stratified-pairs", call. = FALSE)
   group <- x[[1L]]
   if (!is.factor(group) || !is.factor(ex[[1L]]) || !identical(levels(group),levels(ex[[1L]])) ||
       !identical(is.ordered(group),is.ordered(ex[[1L]])) || anyNA(group) || anyNA(ex) ||
@@ -49,9 +58,23 @@
     stop("invalid response or categorical target in stratified-pairs",call.=FALSE)
   B <- .np_plot_gaussian_integer(B,"stratified-pairs draws")
   if (B<2L) stop("stratified-pairs requires at least two draws",call.=FALSE)
-  gx <- unique(ex); gy <- unique(ey); grid <- data.frame(x=ex[[1L]],y=ey[[1L]])
-  ix <- match(grid$x,gx[[1L]]); iy <- match(grid$y,gy[[1L]])
-  groups <- lapply(as.character(gx[[1L]]),function(level) which(group==level))
+  gx <- unique(ex)
+  gy <- unique(ey)
+  if (two) {
+    # Use both factor codes for equality. Printable labels can collide.
+    ids <- .np_conditional_profile_rows(rbind(x,ex))$index
+    group <- ids[seq_len(nrow(x))]
+    displayed <- ids[nrow(x) + seq_len(nrow(ex))]
+    keys <- unique(displayed)
+    ix <- match(displayed, keys)
+    groups <- lapply(keys, function(key) which(group == key))
+    grid <- data.frame(x=ix, y=ey[[1L]])
+  } else {
+    grid <- data.frame(x=ex[[1L]], y=ey[[1L]])
+    ix <- match(grid$x,gx[[1L]])
+    groups <- lapply(as.character(gx[[1L]]),function(level) which(group==level))
+  }
+  iy <- match(grid$y,gy[[1L]])
   totals <- lengths(groups)
   if (any(totals<2L)) stop("stratified-pairs requires two observations in every displayed category",call.=FALSE)
   lo <- bws$cykerlb; hi <- bws$cykerub
@@ -196,13 +219,14 @@
     })
     if (!joint) ends <- ends["pointwise"]
   }
-  list(center=mu,original=original,se=sample$se,bands=lapply(ends,function(v)
+  counts <- if (two) totals else setNames(totals,as.character(gx[[1L]]))
+  result <- list(center=mu,original=original,se=sample$se,bands=lapply(ends,function(v)
     matrix(v[,,1L],nrow=nrow(grid),dimnames=list(NULL,c("lower","upper")))),
     critical=raw,critical.units=if(gaussian)"standard deviations"else if(cdf)"CDF"else"density",
     alpha=alpha,B=B,draws=if(gaussian) sample$draws else if(family.size) B else 0L,grid=grid,
     law=if(gaussian)"gaussian"else"inid",correction=if(gaussian)"within-category jackknife"else"stratified-pairs",
     calibration=if(gaussian)"symmetric-sd"else"pairs-percentile",
-    sample.size.by.group=setNames(totals,as.character(gx[[1L]])),structural.endpoints=which(edges),
+    sample.size.by.group=counts,structural.endpoints=which(edges),
     scope="fixed-bandwidth conditional levels at displayed categories",
     endpoint.construction=if(gaussian)"within-category Gaussian maximum, pilot displacement and empirical CDF references"
                               else if(cdf)"signed pairs percentiles and conditional empirical CDF reference"
@@ -210,6 +234,11 @@
                               else "signed pairs percentiles and finite donor range adjustment",
     resolution.limited=if(gaussian) sample$draws>0L && B*alpha<1 else family.size>0 && B*alpha/(2*max(1L,family.size))<1,
     estimated.numerical.bytes=space$bytes)
+  if (two) {
+    result$grid <- cbind(ex,ey)
+    result$category.profiles <- gx
+  }
+  result
 }
 
 # Moments of the displayed, truncated order-two response kernel in bandwidth

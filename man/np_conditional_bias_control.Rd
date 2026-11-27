@@ -514,7 +514,13 @@ expand their endpoints by the signed change obtained from a kernel that
 reproduces linear densities at a support boundary. The fitted estimate,
 corrected center and bootstrap standard error retain their original definitions.
 CDF bands have zero width at a known finite support endpoint.
-For CDFs, all four kernels also accept a response range estimated from the
+With two categorical predictors, one ordered and one unordered, the percentile
+construction also supports unbounded second-order Gaussian and Epanechnikov
+responses. The original fit uses both fitted smoothing parameters. Correction
+and resampling use counts within each displayed combination of factor levels.
+A displayed combination needs at least two observations in the training sample
+and at least one in each resample.
+For CDFs, all four kernels with one factor predictor also accept a response range estimated from the
 training sample. This range stays fixed during resampling. Its extremes are
 sample-dependent and retain uncertainty about the population CDF.
 For this fitted-range CDF with one factor predictor, \code{construction="jackknife"}
