@@ -117,3 +117,61 @@
     return(2*layer(3L,radius/2)-layer(2L,radius/sqrt(2)))
   stop("unrecognized mixed CDF correction scale", call. = FALSE)
 }
+
+# Reuse the one-dimensional deletion windows. At a fixed ordered cutoff each
+# scale has its own ordered donor row. Keep the observation order for the
+# shared Gaussian multipliers across cutoffs.
+.np_udist_mixed_nn_jackknife <- function(plan) {
+  axis <- plan$axis[[1L]]
+  order <- axis$order
+  axis$sorted <- axis$x[order]
+  axis$rank <- axis$rank - as.integer(axis$ann)
+  factor <- matrix(0, nrow(plan$grid), length(order))
+  for (j in unique(plan$group.map)) {
+    at <- which(plan$group.map == j)
+    index <- unique(axis$map[at])
+    part <- axis
+    part$grid <- axis$grid[index]
+    upper.x <- as.numeric(part$grid > part$tail.pivot)
+    upper.y <- plan$upper[at[1L],2L]
+    donor <- function(p, x, delta, h, corrected) {
+      layer <- function(scale, width) {
+        continuous <- .np_udist_nn_kernel_rows(p,x,delta,width,FALSE)
+        ordered <- plan$ordinal[[scale]][j,plan$group[order]]
+        sweep(continuous,2L,ordered,"*") + outer(upper.x,ordered) + upper.y*continuous
+      }
+      2*layer(2L,h/sqrt(2)) - layer(1L,h)
+    }
+    block <- .np_marginal_nn_jackknife(part,donor,"mixed CDF")
+    factor[at,] <- block[match(axis$map[at],index),,drop=FALSE]
+  }
+  factor
+}
+
+.np_udist_mixed_nn_gaussian <- function(plan, main, pilot, se, roots, counts, n,
+                                        local, guard, alpha, size) {
+  active <- se > 0
+  raw <- standardized <- 0
+  if (ncol(roots)) {
+    raw <- unname(quantile(apply(abs(roots),2L,max),1-alpha,type=1L))
+    if (any(active)) {
+      pivot <- abs(roots[active,,drop=FALSE])/se[active]
+      standardized <- unname(quantile(apply(pivot,2L,max),1-alpha,type=1L))
+    }
+  }
+  gap <- abs(main-pilot)
+  point <- pmax(qnorm(1-alpha/2)*se+gap, main-local[,1L], local[,2L]-main)
+  # For each ordered cutoff the lower orthant is a scalar empirical CDF
+  # with mass at positive infinity. Charge every fitted level, including
+  # levels outside a displayed slice, when protecting the thresholds.
+  levels <- ncol(plan$ordinal[[1L]])
+  distance <- sqrt(log(2*levels/alpha)/(2*n))
+  offset <- as.numeric(plan$upper[,1L] & plan$upper[,2L])
+  lower <- pmax(0,counts/n-distance)-offset
+  upper <- pmin(1,counts/n+distance)-offset
+  joint <- pmax(point,raw+gap,standardized*se+gap,main-guard[,1L],guard[,2L]-main,
+                main-lower,upper-main)
+  bonf <- pmax(joint,qnorm(1-alpha/(2*size))*se+gap)
+  lim <- function(width) cbind(main-width,main+width)
+  list(point=lim(point),joint=lim(joint),bonf=lim(bonf),critical=standardized)
+}

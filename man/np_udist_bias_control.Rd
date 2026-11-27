@@ -112,7 +112,15 @@ smoothing parameter and recomputes the continuous radii. An actual zero radius
 is reported. The finite-grid empirical reference is a count interval at each
 joint threshold. Its fixed-threshold interpretation does not cover arbitrary
 data-selected thresholds. The continuous marginal order statistics provide
-additional protection at observed extremes.
+additional protection at observed extremes. On this mixed geometry explicit
+asymptotic symmetric-SD bands use a Gaussian multiplier for the whole
+delete-one corrected estimate, recomputing nearest-neighbour distances
+with the fitted neighbour count. The pointwise band also includes a local
+count interval and a finer-pilot displacement. The simultaneous and
+Bonferroni bands include a uniform empirical CDF interval for each ordered
+cutoff. The error allocation allows for every fitted ordered level. This
+uniform reference assumes independent observations and prespecified
+ordered levels and permits data-selected continuous thresholds.
 
 With two continuous variables, an experimental nearest-neighbour
 \code{orthant-envelope} supports iid pairs, second-order Gaussian,
