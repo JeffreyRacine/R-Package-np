@@ -14,11 +14,11 @@
     bws$cxkerbound %in% c("fixed", "range") && length(xb) == 2L &&
     !anyNA(xb) && xb[1L] < xb[2L]
   x.allowed <- if (identical(bws$cxkertype, "beta"))
-    (identical(bws$cxkerbound, "fixed") || (bounded.y && identical(bws$cxkerbound, "range"))) && length(xb)==2L &&
+    (identical(bws$cxkerbound, "fixed") || ((bounded.y || beta) && identical(bws$cxkerbound, "range"))) && length(xb)==2L &&
       all(is.finite(xb)) && is.finite(diff(xb)) && diff(xb)>0
   else bws$cxkertype %in% c("gaussian","epanechnikov","uniform") && (!any(is.finite(xb)) || bounded.radial)
   sample.range <- beta && identical(bws$cykerbound,"range") &&
-    bws$cxkertype %in% c("gaussian","epanechnikov","uniform")
+    bws$cxkertype %in% c("gaussian","epanechnikov","uniform","beta")
   allowed.law <- if (gaussian) identical(method,"asymptotic") && identical(calibration,"default") else
     identical(method,"bootstrap") && identical(law,"inid")
   if (!allowed.law ||
@@ -327,6 +327,10 @@
   if (!cdf && bounded.x && identical(bws$cykertype,"beta") && is.null(block.selection) &&
       (identical(bws$cykerbound,"range") || (!gaussian && !paired.sd)) && rank$lookup[2L] <= 5L)
     stop("bounded conditioning with beta density bands requires a response count above five",call.=FALSE)
+  if (!cdf && is.null(block.selection) && identical(bws$cxkertype,"beta") &&
+      identical(bws$cykertype,"beta") && identical(bws$cxkerbound,"range") &&
+      rank$lookup[2L] <= 5L)
+    stop("fitted beta conditioning support with a beta density response requires a response count above five",call.=FALSE)
   if (bounded.x && any(c(x, gx) < bws$cxkerlb | c(x, gx) > bws$cxkerub))
     stop("conditional nearest-pairs conditioning data and targets must lie in the fitted support", call. = FALSE)
   if (identical(bws$cxkertype, "beta")) {
@@ -430,14 +434,14 @@
     stop("directional nearest-pairs intervals require paired SD draws",call.=FALSE)
   if (asymmetric && !cdf && identical(plan$kernel,"beta") && rank$lookup[2L]<=5L)
     stop("directional beta density requires a fitted response neighbour count above five",call.=FALSE)
-  if (sample.range && gaussian && plan$conditioning.kernel %in% c("gaussian","epanechnikov","uniform")) {
+  if (sample.range && gaussian && plan$conditioning.kernel %in% c("gaussian","epanechnikov","uniform","beta")) {
     if (!cdf && rank$lookup[2L]<=5L)
       stop("empirical-range Gaussian beta density requires a response neighbour count above five",call.=FALSE)
     return(.np_conditional_bounded_gaussian(plan,grid,original.response,h,B,alpha,band,
                                             gnn,empirical=TRUE,beta.bounds=c(bws$cykerlb,bws$cykerub)))
   }
   if (sample.range) {
-    if (gaussian || !plan$conditioning.kernel %in% c("gaussian","epanechnikov","uniform"))
+    if (gaussian || !plan$conditioning.kernel %in% c("gaussian","epanechnikov","uniform","beta"))
       stop("unqualified empirical-range beta conditional inference",call.=FALSE)
     if (!cdf && (paired.sd || !identical(plan$conditioning.kernel,"gaussian")) && rank$lookup[2L]<=5L)
       stop("empirical-range beta density requires a fitted response neighbour count above five",call.=FALSE)
