@@ -92,6 +92,7 @@
     available <- method == "bootstrap" && (!specialized || marginal.pairs ||
       (family %in% c("npcdist","npcdens") && identical(bias[["construction", exact = TRUE]],"slope-score")) ||
       (family == "npcdens" && isTRUE(bias[["construction", exact = TRUE]] %in% c("density-spacing","smoothed-density"))) ||
+      (family == "npcdist" && identical(bias[["construction", exact=TRUE]],"smoothed-variance")) ||
       (family %in% c("npcdens","npcdist") && isTRUE(bias[["construction", exact = TRUE]] %in% c("block-reference","bounded-response"))) ||
       (family %in% c("npcdens", "npcdist") && isTRUE(bias[["construction", exact = TRUE]] %in% c("pairs-score", "nearest-pairs", "stratified-pairs"))))
   } else if (interval == "score-envelope") {

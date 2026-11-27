@@ -18,7 +18,7 @@ test_that("conditional density pairs refit both full ratios with common resample
     groups=list(c(1L,3L),2L),x.index=rows[,1L],center=orig$center,sd=orig$se)
   set.seed(712L)
   counts <- rmultinom(4L,length(i),rep(1,length(i)))
-  actual <- .np_conditional_density_pairs_max(list(value=counts,bsz=4L),plan)
+  actual <- .np_conditional_pairs_ratio_max(list(value=counts,bsz=4L),plan)
   refit <- function(index,scale) {
     dd <- d[index,,drop=FALSE]
     b <- npcdensbw(y~x,data=dd,bws=c(hy,hx)*scale,bandwidth.compute=FALSE)
