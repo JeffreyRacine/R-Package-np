@@ -67,7 +67,9 @@ The score reference, finite-grid raw and standardized bootstrap maxima, and
 pilot displacement protect the intervals. Bonferroni uses its own score level.
 Sparse predictor regions can give wide bands. Symmetric intervals may extend
 beyond the probability range. These options apply to unprojected scalar
-local-constant conditional CDF levels.
+local-constant conditional CDF levels. The same two SD constructions are
+available when both kernels are Epanechnikov or uniform of order two on the
+whole line. Each resample must retain positive conditioning mass.
 Selected bandwidths can leave residual smoothing bias. The sharp-score component
 concerns the smoothed functional. Coverage of the population CDF is empirical.
 The \code{resolution} field gives the two actual type-1 Bonferroni order

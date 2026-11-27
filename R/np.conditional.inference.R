@@ -180,6 +180,15 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     identical(bws$cykertype, "gaussian") && bws$cykerorder == 2L &&
     (bws$xnuno == 0L || identical(bws$uxkertype, "aitchisonaitken")) &&
     (bws$xnord == 0L || identical(bws$oxkertype, "liracine"))
+  paired.sd <- identical(control$construction, "pairs-score") &&
+    calibration %in% c("symmetric-sd","asymmetric-sd") &&
+      identical(bws$regtype,"lc") && bws$xndim == 1L &&
+      (identical(bws$cxkertype, "gaussian") ||
+       (bws$cxkertype %in% c("epanechnikov", "uniform") &&
+        bws$cykertype %in% c("epanechnikov", "uniform"))) &&
+      bws$cykerorder == 2L && bws$cykertype %in% c("gaussian","epanechnikov","uniform") &&
+      !any(is.finite(c(bws$cxkerlb,bws$cxkerub,bws$cykerlb,bws$cykerub))) &&
+      is.null(pointwise) && is.null(simultaneous) && !isTRUE(proper)
   compact.x <- identical(simultaneous, "rms-envelope") && bws$xndim == 1L &&
     bws$xncon == 1L && identical(bws$cxkertype, "epanechnikov") &&
     identical(bws$cykertype, "gaussian") && bws$cykerorder == 2L
@@ -192,19 +201,15 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (isTRUE(gradients) || isTRUE(quantreg) || (isTRUE(proper) && !shape.allowed) ||
       !identical(spec$reg.engine, "lc") || (!profiles && bws$xndim != 1L) || bws$yndim != 1L ||
       (!profiles && bws$xncon != 1L) || bws$yncon != 1L || !identical(bws$type, "fixed") ||
-      (!identical(bws$cxkertype, "gaussian") && !beta.conditioning && !compact.x) || (!identical(bws$cykertype, "gaussian") && !compact.response && !beta.response) ||
+      (!identical(bws$cxkertype, "gaussian") && !beta.conditioning && !compact.x && !paired.sd) || (!identical(bws$cykertype, "gaussian") && !compact.response && !beta.response) ||
       bws$cxkerorder != 2L || (bws$cykerorder != 2L && !higher.response) ||
       (!beta.conditioning && !bounded.x && any(is.finite(c(bws$cxkerlb, bws$cxkerub)))) ||
       (!beta.response && any(is.finite(c(bws$cykerlb, bws$cykerub)))))
     stop(if (identical(control$construction, "pairs-score"))
-      "conditional CDF pairs-score requires LC, one continuous X and Y, fixed Gaussian2 X (bounded X requires an unprojected second-order radial response) and Gaussian or Epanechnikov orders 2/4/6/8, uniform or known-support beta2 Y, or known-support beta2 X with Gaussian2 or known-support beta2 Y, or one additional Gaussian2/AA-unordered/Li-Racine-ordered X with Gaussian2 Y, or the RMS envelope with one Epanechnikov2 X and Gaussian2 Y, no gradients or quantiles; proper projection requires the unbounded Gaussian2 pair"
+      "conditional CDF pairs-score requires LC, one continuous X and Y, fixed Gaussian2 X (bounded X requires an unprojected second-order radial response) and Gaussian or Epanechnikov orders 2/4/6/8, uniform or known-support beta2 Y, or known-support beta2 X with Gaussian2 or known-support beta2 Y, or one additional Gaussian2/AA-unordered/Li-Racine-ordered X with Gaussian2 Y, or whole-line compact order-two X and Y for iid paired SD, or the RMS envelope with one Epanechnikov2 X and Gaussian2 Y, no gradients or quantiles; proper projection requires the unbounded Gaussian2 pair"
     else "conditional bias inference requires LC, one continuous X and Y, fixed unbounded Gaussian2 kernels, no gradients or quantiles; proper projection requires the unbounded Gaussian2 pair", call. = FALSE)
   if (identical(control$construction, "pairs-score")) {
-    paired.sd <- calibration %in% c("symmetric-sd","asymmetric-sd") &&
-      identical(bws$regtype,"lc") && bws$xndim == 1L && identical(bws$cxkertype,"gaussian") &&
-      bws$cykerorder == 2L && bws$cykertype %in% c("gaussian","epanechnikov","uniform") &&
-      !any(is.finite(c(bws$cxkerlb,bws$cxkerub,bws$cykerlb,bws$cykerub))) &&
-      is.null(pointwise) && is.null(simultaneous) && !isTRUE(proper)
+
     if (!cdf || method != "bootstrap" || !identical(law, "inid") ||
         !(identical(calibration,"default") || isTRUE(paired.sd)))
       stop('pairs-score requires conditional CDF, bootstrap="inid" and percentile intervals, or a qualified whole-line second-order SD interval', call. = FALSE)

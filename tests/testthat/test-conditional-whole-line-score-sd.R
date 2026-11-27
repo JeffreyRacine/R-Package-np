@@ -16,3 +16,26 @@ test_that("whole-line CDF paired SD preserves kernel, scope and option boundarie
     expect_error(admit("asymmetric-sd",np_conditional_bias_control("pairs-score",pointwise="local-wilson")))
   }
 })
+
+test_that("compact whole-line paired SD requires its qualified response and law", {
+  x <- seq(-1, 1, length.out=71L)
+  d <- data.frame(x, y=sin(3*x) + cos(seq_along(x)))
+  control <- np_conditional_bias_control("pairs-score")
+  for (xkernel in c("uniform", "epanechnikov")) {
+    for (ykernel in c("uniform", "epanechnikov", "gaussian")) {
+      b <- npcdistbw(y~x, data=d, bws=c(.31,.26), cxkertype=xkernel,
+                     cykertype=ykernel, bandwidth.compute=FALSE)
+      admit <- function(interval, law="inid")
+        .np_conditional_control(control,b,TRUE,"bootstrap","bias-corrected",
+                                interval,law,FALSE,FALSE,FALSE)
+      if (ykernel == "gaussian") {
+        expect_error(admit("symmetric-sd"), "pairs-score")
+      } else {
+        expect_true(admit("symmetric-sd"))
+        expect_true(admit("asymmetric-sd"))
+        expect_error(admit("default"), "pairs-score")
+        expect_error(admit("symmetric-sd","geom"), "pairs-score")
+      }
+    }
+  }
+})
