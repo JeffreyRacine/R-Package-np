@@ -75,3 +75,25 @@ test_that("mixed NN Gaussian density uses observation-aligned full deletions", {
     expect_error(.np_udens_joint_nn_inference(state,grid,.05,9000000L,"simultaneous"),"256 MiB")
   }
 })
+
+test_that("two continuous Gaussian density bands use both delete-one radii", {
+  d <- data.frame(x=seq(.02,.97,length.out=48L),y=(seq_len(48)*17 %% 53)/54)
+  g <- d[c(2L,17L,40L),]
+  for (type in c("generalized_nn","adaptive_nn")) {
+    bw <- npudensbw(dat=d,bws=c(11L,15L),bwtype=type,bandwidth.compute=FALSE)
+    state <- .np_udens_range_prepare(bw,d,"bias-corrected","asymptotic",NULL,NULL,"pointwise")
+    plan <- .np_udist_joint_nn_plan(state,g)
+    leave <- vapply(seq_len(nrow(d)),function(i) {
+      counts <- rep.int(1L,nrow(d)); counts[i] <- 0L
+      .np_udist_joint_nn_value(plan,counts)
+    },numeric(nrow(g)))
+    expected <- -sqrt((nrow(d)-1L)/nrow(d))*(leave-rowMeans(leave))
+    expect_equal(.np_udist_joint_nn_jackknife(plan),expected,tolerance=1e-12)
+    z <- .np_udens_joint_nn_inference(state,g,.05,99L,"pointwise")
+    expect_identical(z$settings$draws,0L)
+    expect_identical(z$settings$law,"gaussian")
+    expect_equal(z$se,sqrt(rowSums(expected^2)),tolerance=1e-12)
+    expect_equal(z$center,.np_udist_joint_nn_value(plan,rep.int(1L,nrow(d))))
+    expect_error(.np_udens_joint_nn_inference(state,g,.05,9000000L,"simultaneous"),"256 MiB")
+  }
+})

@@ -3,6 +3,7 @@
   n <- length(plan$axis[[1L]]$x)
   m <- nrow(plan$grid)
   ann <- plan$axis[[1L]]$ann
+  density <- isTRUE(plan[["joint.density", exact=TRUE]])
   axes <- lapply(plan$axis,function(axis) {
     x <- axis$x
     ordered <- x[axis$order]
@@ -15,9 +16,11 @@
     hn <- .np_marginal_nn_radius(ordered,loc,k+1L)
     if (any(h<=0) || any(!is.finite(hn))) stop("undefined deletion radius")
     delta <- outer(axis$grid,x,"-")
+    kernel.rows <- if (density) function(width) .np_udens_joint_nn_rows(axis,x,delta,width)
+                   else function(width) .np_udist_nn_kernel_rows(axis,x,delta,width,FALSE)
     row <- function(s) {
-      a <- .np_udist_nn_kernel_rows(axis,x,delta,s*h,FALSE)
-      d <- .np_udist_nn_kernel_rows(axis,x,delta,s*hn,FALSE)-a
+      a <- kernel.rows(s*h)
+      d <- kernel.rows(s*hn)-a
       list(a=a[axis$map,,drop=FALSE],d=d[axis$map,,drop=FALSE])
     }
     list(main=row(1),wide=row(sqrt(2)), inside=if (!ann) (abs(delta)<=h)[axis$map,,drop=FALSE],
@@ -60,6 +63,8 @@
   }
   coeff <- function(key) {
     A <- a[[key]]; B <- b[[key]]
+    if (density)
+      return(list(base=A$a*B$a, x=A$d*B$a, y=B$d*A$a, xy=A$d*B$d))
     ax <- plan$upper[,1L]; ay <- plan$upper[,2L]
     list(base=A$a*B$a+ax*B$a+ay*A$a,x=A$d*(B$a+ay),y=B$d*(A$a+ax),xy=A$d*B$d)
   }

@@ -42,14 +42,14 @@
   if (any(!is.finite(scale) | scale<=0))
     stop("undefined coordinate scale for the local joint density reference",call.=FALSE)
   state$scales <- list(scale)
-  if (law != "inid") {
+  state$plot.law <- law
+  if (law %in% c("fixed","geom")) {
     if (state$n < 16L)
       stop("joint density block bands require at least sixteen ordered observations", call. = FALSE)
     request <- .np_udens_block_request(x, law, blocklen)
     request$length <- request$blocklen
     state$plot.block.selection <- request
     state$plot.block.automatic <- isTRUE(automatic) || isTRUE(request$automatic)
-    state$plot.law <- law
   }
   state$half.line <- xor(is.finite(state$lower),is.finite(state$upper))
   state$empirical.bounds <- identical(bws$ckerbound,"range")
@@ -85,7 +85,7 @@
   if (B<2L || length(alpha)!=1L || !is.finite(alpha) || alpha<=0 || alpha>=.5)
     stop("invalid joint density confidence level or bootstrap count",call.=FALSE)
   if (identical(state$plot.law, "gaussian"))
-    return(.np_udens_mixed_nn_gaussian(state, grid, alpha, B, bands))
+    return(.np_udens_joint_nn_gaussian(state, grid, alpha, B, bands))
   n <- state$n; m <- nrow(grid); size <- nrow(unique(grid))
   tile <- min(25L,m)
   if (tile<1L) stop("joint density requires a nonempty evaluation grid",call.=FALSE)
@@ -203,36 +203,42 @@
 }
 
 # Each deletion uses the same observation on the continuous and categorical axes.
-.np_udens_mixed_nn_gaussian <- function(state, grid, alpha, B, bands) {
+.np_udens_joint_nn_gaussian <- function(state, grid, alpha, B, bands) {
   n <- state$n
   m <- nrow(grid)
   family <- nrow(unique(grid))
-  if (!m) stop("mixed nearest-neighbour density requires a nonempty evaluation grid", call.=FALSE)
+  if (!m) stop("joint nearest-neighbour density requires a nonempty evaluation grid", call.=FALSE)
   joint <- any(bands != "pointwise")
   tile <- max(1L, min(32L, m, floor(16*1024^2/(8*40*n))))
   wave <- if (joint) min(B, max(32L, 32L*floor(8*1024^2/(8*32*m)))) else 0L
   bytes <- 8*(if (joint) 3*as.double(n)*m else 0) +
     8*(40*as.double(n)*tile + 6*as.double(m)*wave + 64*as.double(n) + 40*as.double(m) + if (joint) 8*as.double(B) else 0)
   if (!is.finite(bytes) || bytes > 256*1024^2)
-    stop("mixed nearest-neighbour Gaussian density exceeds 256 MiB per process", call.=FALSE)
+    stop("joint nearest-neighbour Gaussian density exceeds 256 MiB per process", call.=FALSE)
   original <- center <- pilot <- se <- numeric(m)
   factor <- if (joint) matrix(0, m, n)
   unit <- rep.int(1L, n)
+  mixed <- isTRUE(state[["mixed.nn.density", exact=TRUE]])
+  make.plan <- if (mixed) .np_udist_mixed_nn_plan else .np_udist_joint_nn_plan
+  evaluate <- if (mixed) .np_udist_mixed_nn_value else .np_udist_joint_nn_value
+  covariance <- if (mixed) .np_udist_mixed_nn_jackknife else .np_udist_joint_nn_jackknife
   for (start in seq.int(1L, m, by=tile)) {
     i <- seq.int(start, min(start+tile-1L, m))
-    plan <- .np_udist_mixed_nn_plan(state, grid[i,,drop=FALSE])
-    original[i] <- .np_udist_mixed_nn_value(plan, unit, corrected=FALSE)
-    center[i] <- .np_udist_mixed_nn_value(plan, unit)
-    pilot[i] <- .np_udist_mixed_nn_value(plan, unit, scale=1/sqrt(2))
-    block <- .np_udist_mixed_nn_jackknife(plan)
+    plan <- make.plan(state, grid[i,,drop=FALSE])
+    original[i] <- evaluate(plan, unit, corrected=FALSE)
+    center[i] <- evaluate(plan, unit)
+    pilot[i] <- evaluate(plan, unit, scale=1/sqrt(2))
+    block <- covariance(plan)
     se[i] <- sqrt(rowSums(block^2))
     if (joint) factor[i,] <- block
   }
   if (any(!is.finite(c(original,center,pilot,se))))
-    stop("nonfinite mixed nearest-neighbour Gaussian density", call.=FALSE)
-  coordinate <- which(state$numeric.col)
-  sample.range <- range(state$x[[coordinate]])
-  outside <- grid[[coordinate]] <= sample.range[1L] | grid[[coordinate]] >= sample.range[2L]
+    stop("nonfinite joint nearest-neighbour Gaussian density", call.=FALSE)
+  outside <- rep(FALSE, m)
+  for (coordinate in which(state$numeric.col)) {
+    sample.range <- range(state$x[[coordinate]])
+    outside <- outside | grid[[coordinate]] <= sample.range[1L] | grid[[coordinate]] >= sample.range[2L]
+  }
   width <- function(cut, reference) {
     reference[outside,1L] <- 0
     pmax(abs(center-pilot) + cut*se, center-reference[,1L], reference[,2L]-center)
@@ -251,8 +257,9 @@
   resolution <- if (joint)
     .np_band_resolution(B,rep("density",family),alpha,rep(TRUE,family),"simultaneous")
   list(center=center,original.center=original,se=se,bands=values[bands],intervals=values[bands],
-       resolution=resolution,settings=list(construction="joint density per continuous unit and categorical level",
+       resolution=resolution,settings=list(construction=if (mixed) "joint density per continuous unit and categorical level" else "bivariate density per unit area",
          corrected=TRUE,law="gaussian",calibration="symmetric-sd",B=B,draws=if (joint) B else 0L,
          alpha=alpha,critical=critical,critical.units="standardized Gaussian deviations",
-         stochastic.family.size=family,endpoint.construction="Gaussian delete-one process with pilot displacement and within-category local probability per volume"))
+         stochastic.family.size=family,endpoint.construction=if (mixed) "Gaussian delete-one process with pilot displacement and within-category local probability per volume"
+         else "Gaussian delete-one process with pilot displacement and local probability per unit area"))
 }

@@ -138,6 +138,17 @@ If the window reaches a sample extreme on fitted-range support, its lower
 reference allows zero density. The calculation conditions on fitted
 bandwidth and bounds. A window average can differ from point density,
 particularly near an unknown boundary.\cr
+For a density with two continuous predictors, explicit
+\code{construction="pilot-range"}, \code{errors="asymptotic"} and
+\code{interval="symmetric-sd"} also support adaptive and generalized
+nearest-neighbour bandwidths with second-order Gaussian, Epanechnikov,
+uniform and beta kernels and their supported fitted bounds. Each deletion
+recomputes both radii at the fitted neighbour counts. A common Gaussian
+multiplier drives the corrected process across the returned panel.
+Pilot displacement and local probability per unit area augment the bands.
+The spacing reference approximates a point density by a local average.
+Small neighbour counts and rapidly changing densities can limit accuracy.
+
 For a mixed nearest-neighbour density, explicit \code{construction="pilot-range"},
 \code{errors="asymptotic"} and \code{interval="symmetric-sd"} use the
 within-sample delete-one covariance of the corrected estimate. The fitted
