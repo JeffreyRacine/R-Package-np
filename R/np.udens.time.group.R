@@ -18,8 +18,10 @@
   if (isTRUE(bws$type %in% c("adaptive_nn","generalized_nn"))) {
     ann <- identical(bws$type,"adaptive_nn")
     normal <- identical(band,"pmzsd") && (is.null(calibration) || identical(calibration,"default")) &&
-      ann && isTRUE(bws$ckerorder==2L) && identical(bws$ckerbound,"none") &&
-      bws$ckertype %in% c("gaussian","epanechnikov","uniform")
+      isTRUE(bws$ckerorder==2L) &&
+      ((ann && identical(bws$ckerbound,"none") && bws$ckertype %in% c("gaussian","epanechnikov","uniform")) ||
+       (identical(bws$ckertype,"uniform") && identical(bws$ckerbound,"fixed") &&
+        all(is.finite(c(bws$ckerlb,bws$ckerub)))))
     beta.range <- beta && identical(bws$ckerbound,"range")
     bounded <- !beta && bws$ckerbound %in% c("fixed","range") &&
       any(is.finite(c(bws$ckerlb,bws$ckerub)))
