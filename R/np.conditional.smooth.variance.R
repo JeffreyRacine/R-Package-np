@@ -15,10 +15,12 @@
     lp[cbind(at, seq_along(at))] <- -Inf
     weights <- exp(lp - plan$normal[, 1L]) / plan$normal[, 2L]
     projected <- crossprod(weights, plan$predictors)
-    if (is.null(plan$beta)) return(projected)
-    columns <- 5L * length(plan$beta$target)
-    moments <- t(vapply(at, .np_conditional_smooth_beta_donor,
-                        numeric(columns), beta=plan$beta))
+    pilot <- plan$pilot
+    if (is.null(pilot)) return(projected)
+    integrate.donor <- if (identical(plan$kernel, "beta"))
+      .np_conditional_smooth_beta_donor else .np_conditional_smooth_trunc_donor
+    columns <- 5L * length(pilot$target)
+    moments <- t(vapply(at, integrate.donor, numeric(columns), pilot))
     return(cbind(projected, moments))
   }
   nx <- plan$nx
@@ -28,7 +30,7 @@
     target <- plan$gy[at[j]]
     use.cdf <- target <= plan$median
     delta <- (target - plan$y) / plan$hy
-    if (identical(plan$kernel, "gaussian")) {
+    if (identical(plan$kernel, "gaussian") && !plan$bounded) {
       z <- outer(delta, plan$nodes, "-")
       first <- pnorm(z, lower.tail = use.cdf)
       second <- pnorm(z / sqrt(2), lower.tail = use.cdf)
@@ -37,7 +39,7 @@
       ff <- drop((first^2) %*% plan$weights)
       gg <- drop((second^2) %*% plan$weights)
       fg <- drop((first * second) %*% plan$weights)
-    } else if (identical(plan$kernel, "beta")) {
+    } else if (plan$bounded) {
       index <- 5L * (nx + at[j] - 1L)
       f <- plan$donor[, index + 1L]
       g <- plan$donor[, index + 2L]
@@ -82,8 +84,11 @@
   tile <- 32L
   bytes <- 8 * (as.double(n) * (22 * nx + 8 * 64 + 8 * tile) + 12 * nx * ny)
   kernel <- bws$cykertype
-  if (identical(kernel, "beta"))
-    bytes <- bytes + 8 * ny * (25 * as.double(n) + 16 * 64 + 10 * tile)
+  bounded <- bws$cykerbound != "none"
+  if (bounded) {
+    rule.size <- if (identical(kernel, "beta")) 64L else 96L
+    bytes <- bytes + 8 * ny * (25 * as.double(n) + 16 * rule.size + 10 * tile)
+  }
   if (!is.finite(bytes) || bytes > 256 * 1024^2)
     stop("smoothed-variance exceeds the 256 MiB numerical workspace; reduce the grid explicitly", call. = FALSE)
   weights <- function(scale) {
@@ -95,17 +100,19 @@
   }
   W <- weights(1); U <- weights(sqrt(2))
   normal <- .np_conditional_smooth_map(n, tile, 2L, list(phase="normalization", x=x, hx=hx))
-  beta <- NULL
+  pilot <- NULL
   columns <- 5L * nx
-  if (identical(kernel, "beta")) {
-    beta <- .np_conditional_smooth_beta_plan(y, gy, hy, c(bws$cykerlb, bws$cykerub))
+  if (bounded) {
+    prepare <- if (identical(kernel, "beta"))
+      .np_conditional_smooth_beta_plan else .np_conditional_smooth_trunc_plan
+    pilot <- prepare(y, gy, hy, c(bws$cykerlb, bws$cykerub))
     columns <- columns + 5L * ny
   }
   donor <- .np_conditional_smooth_map(n, tile, columns,
     list(phase="projection", x=x, hx=hx, normal=normal,
-         predictors=cbind(W, U, W^2, U^2, W*U), beta=beta))
+         predictors=cbind(W, U, W^2, U^2, W*U), pilot=pilot, kernel=kernel))
   rule.nodes <- rule.weights <- NULL
-  if (identical(kernel, "gaussian")) {
+  if (identical(kernel, "gaussian") && !bounded) {
     # Golub-Welsch quadrature for a standard normal jitter at the fitted Y scale.
     rule <- matrix(0, 64L, 64L)
     k <- seq_len(63L); rule[cbind(k, k+1L)] <- sqrt(k)
@@ -115,19 +122,24 @@
   }
   median.y <- median(y)
   scales <- .np_conditional_smooth_map(ny, 1L, nx, list(phase="response", y=y, hy=hy,
-    gy=gy, median=median.y, nx=nx, donor=donor, kernel=kernel, nodes=rule.nodes, weights=rule.weights))
+    gy=gy, median=median.y, nx=nx, donor=donor, kernel=kernel, bounded=bounded, nodes=rule.nodes, weights=rule.weights))
   rows <- cbind(match(ex, gx), match(ey, gy))
   first <- corrected <- matrix(0, nx, ny)
   for (j in seq_along(gy)) {
     use.cdf <- gy[j] <= median.y
     u <- (gy[j] - y) / hy
-    if (identical(kernel, "gaussian")) {
+    if (identical(kernel, "gaussian") && !bounded) {
       f <- drop(crossprod(W, pnorm(u, lower.tail=use.cdf)))
       g <- drop(crossprod(U, pnorm(u / sqrt(2), lower.tail=use.cdf)))
-    } else if (identical(kernel, "beta")) {
-      tail <- list(target=beta$target[j], lower=beta$lower[j])
-      original <- .np_conditional_smooth_beta_values(beta$left, tail, beta$rate, beta$right)
-      enlarged <- .np_conditional_smooth_beta_values(beta$left, tail, beta$rate / 2, beta$right)
+    } else if (bounded) {
+      if (identical(kernel, "beta")) {
+        tail <- list(target=pilot$target[j], lower=pilot$lower[j])
+        original <- .np_conditional_smooth_beta_values(pilot$left, tail, pilot$rate, pilot$right)
+        enlarged <- .np_conditional_smooth_beta_values(pilot$left, tail, pilot$rate / 2, pilot$right)
+      } else {
+        original <- .np_conditional_smooth_trunc_values(y, gy[j], use.cdf, hy, pilot$bounds)
+        enlarged <- .np_conditional_smooth_trunc_values(y, gy[j], use.cdf, sqrt(2)*hy, pilot$bounds)
+      }
       f <- drop(crossprod(W, original))
       g <- drop(crossprod(U, enlarged))
     } else {
@@ -235,12 +247,7 @@
     first <- .np_conditional_smooth_beta_values(rule[, 1L], beta, beta$rate)
     second <- .np_conditional_smooth_beta_values(rule[, 1L], beta, beta$rate / 2)
     mass <- rule[, 2L]
-    f <- drop(crossprod(mass, first))
-    g <- drop(crossprod(mass, second))
-    first <- sweep(first, 2L, f, "-")
-    second <- sweep(second, 2L, g, "-")
-    cbind(f, g, drop(crossprod(mass, first^2)),
-          drop(crossprod(mass, second^2)), drop(crossprod(mass, first * second)))
+    .np_conditional_smooth_paired_moments(first, second, mass)
   }
   previous <- integrate.rule(16L)
   result <- integrate.rule(32L)
@@ -266,4 +273,70 @@
   list(left=(y - bounds[1L]) / span, right=(bounds[2L] - y) / span,
        target=ifelse(lower, gy - bounds[1L], bounds[2L] - gy) / span,
        lower=lower, rate=rate)
+}
+
+.np_conditional_smooth_paired_moments <- function(first, second, mass) {
+  f <- drop(crossprod(mass, first))
+  g <- drop(crossprod(mass, second))
+  first <- sweep(first, 2L, f, "-")
+  second <- sweep(second, 2L, g, "-")
+  cbind(f, g, drop(crossprod(mass, first^2)),
+        drop(crossprod(mass, second^2)), drop(crossprod(mass, first * second)))
+}
+
+# The latent donor and both fitted response CDFs use the fitted physical support.
+.np_conditional_smooth_trunc_values <- function(donor, target, lower, hy, bounds) {
+  left <- pnorm((bounds[1L] - donor) / hy)
+  right <- pnorm((bounds[2L] - donor) / hy, lower.tail=FALSE)
+  total <- pnorm((bounds[2L] - donor) / hy) - left
+  if (any(!is.finite(total)) || any(total <= 0))
+    stop("smoothed-variance has unresolved truncated Gaussian donor mass", call.=FALSE)
+  delta <- -outer(donor, target, "-") / hy
+  value <- matrix(0, length(donor), length(target))
+  if (any(lower))
+    value[, lower] <- (pnorm(delta[, lower, drop=FALSE]) - left) / total
+  if (any(!lower))
+    value[, !lower] <- (pnorm(delta[, !lower, drop=FALSE], lower.tail=FALSE) - right) / total
+  value
+}
+
+.np_conditional_smooth_trunc_plan <- function(y, gy, hy, bounds) {
+  if (length(bounds) != 2L || anyNA(bounds) || bounds[1L] >= bounds[2L] ||
+      any(y < bounds[1L] | y > bounds[2L]) || any(gy < bounds[1L] | gy > bounds[2L]))
+    stop("smoothed-variance requires valid fitted Gaussian response bounds", call.=FALSE)
+  # A Beta(1,1) Jacobi rule is the Gauss-Legendre rule on [0,1].
+  rules <- lapply(c(32L, 64L, 96L), function(order) .np_udens_beta_rule(c(1,1), order))
+  lo <- (bounds[1L] - y) / hy
+  hi <- (bounds[2L] - y) / hy
+  mass <- pnorm(hi) - pnorm(lo)
+  lo <- pmax(lo, -11)
+  hi <- pmin(hi, 11)
+  if (any(!is.finite(mass)) || any(mass <= 0) ||
+      any(abs((pnorm(hi) - pnorm(lo)) / mass - 1) > 1e-14))
+    stop("smoothed-variance cannot certify the truncated Gaussian integration mass", call.=FALSE)
+  list(y=y, target=gy, lower=gy <= median(y), bounds=bounds, hy=hy,
+       lo=lo, length=hi-lo, mass=mass, rules=rules)
+}
+
+.np_conditional_smooth_trunc_donor <- function(i, pilot) {
+  integrate.rule <- function(rule) {
+    z <- pilot$lo[i] + pilot$length[i] * rule[, 1L]
+    weight <- pilot$length[i] * dnorm(z) * rule[, 2L] / pilot$mass[i]
+    donor <- pilot$y[i] + pilot$hy * z
+    first <- .np_conditional_smooth_trunc_values(donor, pilot$target, pilot$lower,
+                                                 pilot$hy, pilot$bounds)
+    wide <- .np_conditional_smooth_trunc_values(donor, pilot$target, pilot$lower,
+                                                sqrt(2) * pilot$hy, pilot$bounds)
+    list(value=.np_conditional_smooth_paired_moments(first, wide, weight),
+         mass.error=abs(sum(weight) - 1))
+  }
+  previous <- integrate.rule(pilot$rules[[1L]])$value
+  for (rule in pilot$rules[-1L]) {
+    current <- integrate.rule(rule)
+    error <- max(abs(previous - current$value))
+    if (is.finite(error) && error <= 5e-9 && current$mass.error <= 1e-12)
+      return(as.vector(t(current$value)))
+    previous <- current$value
+  }
+  stop("truncated Gaussian conditional CDF pilot quadrature did not converge", call.=FALSE)
 }
