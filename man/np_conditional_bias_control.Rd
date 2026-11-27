@@ -24,9 +24,11 @@ one-sided and two-sided bounds or an estimated range. With a whole-line
 Gaussian response and radial predictor, the calculation uses the fitted
 kernel weights and retains small survival probabilities when computing
 influence and variance. A beta predictor on a declared finite interval admits all three whole-line
-radial responses. A beta predictor on a fitted range admits a whole-line
-Epanechnikov or uniform response for the jackknife and for unprojected iid
+radial responses. A beta predictor on a fitted range admits each of these three whole-line
+responses for the jackknife and for unprojected iid
 pairs-score percentiles with the ordinary pointwise and simultaneous controls.
+For a Gaussian response with a fitted beta predictor range, the iid score
+band also encloses local pointwise probability limits at each target.
 The fitted numerical predictor bounds stay fixed during inference. All kernels
 are second order. The center is twice the CDF at the fitted bandwidths minus
 the CDF at bandwidths multiplied by the square root of two. Gaussian
