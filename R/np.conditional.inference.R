@@ -83,9 +83,11 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         !.np_conditional_scalar_level(bws,spec) || bws$type != "fixed" ||
         bws$xndim != 1L || bws$xncon != 1L || bws$yndim != 1L || bws$yncon != 1L ||
         bws$cxkertype != "gaussian" || bws$cykertype != "gaussian" ||
-        bws$cxkerorder != 2L || bws$cykerorder != 2L || bws$cxkerbound != "none" ||
+        bws$cxkerorder != 2L || bws$cykerorder != 2L ||
+        !(identical(bws$cxkerbound,"none") ||
+          (identical(bws$cxkerbound,"fixed") && any(is.finite(c(bws$cxkerlb,bws$cxkerub))))) ||
         bws$cykerbound != "none")
-      stop("smoothed-density requires asymptotic or pairs-bootstrap fixed-bandwidth local-constant density levels with two unbounded second-order Gaussian kernels", call.=FALSE)
+      stop("smoothed-density requires asymptotic or pairs-bootstrap fixed-bandwidth local-constant density levels with second-order Gaussian kernels, an unbounded response and an unbounded predictor or known fixed support", call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction, "smoothed-variance")) {
