@@ -78,7 +78,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control$construction, "smoothed-variance")) {
     spec <- npConditionalRegEngineSpec(bws, where="conditional CDF smoothed variance")
     radial <- bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") &&
-      bws$cxkerbound == "none" && bws$cykerbound == "none"
+      bws$cxkerbound %in% c("none", "fixed", "range") && bws$cykerbound == "none"
     beta <- bws$cykertype == "beta" && bws$cxkerbound == "fixed" &&
       bws$cykerbound %in% c("fixed", "range") &&
       all(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub)))
@@ -87,7 +87,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         !.np_conditional_scalar_level(bws, spec) || bws$xndim != 1L || bws$xncon != 1L ||
         bws$yndim != 1L || bws$yncon != 1L || bws$cxkertype != "gaussian" ||
         bws$cxkerorder != 2L || bws$cykerorder != 2L || !(radial || beta))
-      stop("smoothed-variance requires asymptotic pointwise normal-SD intervals for fixed local-constant CDF levels with Gaussian2 X; use whole-line radial Y and X or finite fixed X with a finite beta2 Y", call.=FALSE)
+      stop("smoothed-variance requires asymptotic pointwise normal-SD intervals for fixed local-constant CDF levels with Gaussian2 X; use whole-line radial Y or finite fixed X with a finite beta2 Y", call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction, "jackknife") &&
