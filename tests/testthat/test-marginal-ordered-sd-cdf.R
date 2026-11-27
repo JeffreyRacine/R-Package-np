@@ -18,6 +18,10 @@ test_that("ordered SD CDFs keep the observed law, interval and exact physical en
     }
   }
   b <- npudistbw(dat=d,bws=11L,bwtype="generalized_nn",bandwidth.compute=FALSE,ckerorder=4L)
-  expect_error(.np_udist_plot_prepare(ctl,b,d,"bias-corrected","bootstrap","geom","all",
-                                      blocklen=3L,calibration="symmetric-sd"),"second-order")
+  signed <- .np_udist_plot_prepare(ctl,b,d,"bias-corrected","bootstrap","geom","all",
+                                   blocklen=3L,calibration="symmetric-sd")
+  expect_equal(signed$block.kernel.order,4L)
+  expect_identical(signed$plot.calibration,"symmetric-sd")
+  expect_error(.np_udist_plot_prepare(np_udist_bias_control("orthant-envelope"),b,d,
+    "bias-corrected","bootstrap","geom","all",blocklen=3L,calibration="symmetric-sd"),"orthant-envelope")
 })
