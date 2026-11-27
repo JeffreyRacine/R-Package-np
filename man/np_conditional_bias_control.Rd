@@ -132,8 +132,10 @@ uncertainty.}
 
 \section{Proper conditional CDF bands}{
 For a continuous Gaussian predictor and a Gaussian, Epanechnikov or uniform
-continuous response, use second-order kernels, fixed bandwidths, unbounded
-support and local-constant conditional CDFs. The explicit
+continuous response, use second-order kernels, fixed bandwidths, a whole-line
+response and local-constant conditional CDFs. The Gaussian predictor may be
+unbounded or have a declared or fitted finite range. At a one-sided predictor
+limit, the qualified response kernels are Epanechnikov and uniform. The explicit
 iid \code{pairs-score} percentiles can be requested with \code{proper=TRUE}
 on a common evaluation grid with \code{proper.control$apply="evaluation"}. At each predictor value, the corrected center
 and each paired bootstrap replicate are projected onto bounded nondecreasing
