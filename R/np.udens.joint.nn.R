@@ -6,8 +6,8 @@
       !band %in% c("pointwise","simultaneous","bonferroni","all"))
     stop("joint nearest-pairs density requires corrected pairs percentile or paired SD bands with fitted nearest-neighbour bandwidths",call.=FALSE)
   mixed <- any(vapply(x,is.factor,logical(1)))
-  if (mixed && (!identical(law,"inid") || !identical(calibration,"pairs-percentile")))
-    stop("mixed nearest-neighbour densities require independent pairs percentile intervals",call.=FALSE)
+  if (mixed && !identical(law,"inid"))
+    stop("mixed nearest-neighbour densities require independent pairs",call.=FALSE)
   state <- if (mixed) .np_udist_mixed_nn_prepare(bws,x,calibration,density=TRUE)
            else .np_udist_joint_nn_prepare(bws,x,calibration,measure="density")
   # Allow a sample-selected query and correlated marginal radii. The product
