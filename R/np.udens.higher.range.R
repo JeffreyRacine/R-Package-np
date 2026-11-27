@@ -18,6 +18,7 @@
          bws$ckertype %in% c("epanechnikov","uniform")))))
     return(.np_udens_nn_gaussian_prepare(bws,x))
   if (is.data.frame(x) && (ncol(x)==2L ||
+      .np_udens_two_continuous_profile(bws, x, method, law, calibration) ||
       (ncol(x)==1L && inherits(bws,"bandwidth") && identical(bws$type,"fixed") &&
        isTRUE(bws$ckerorder==2L))))
     return(.np_udens_profile_prepare(bws,x,center,method,law,calibration,band))

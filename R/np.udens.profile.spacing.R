@@ -1,5 +1,15 @@
 # Fixed joint density. At a fixed profile, an enclosed continuous probability
 # divided by physical window volume describes a local average density.
+.np_udens_two_continuous_profile <- function(bws, x, method, law, calibration) {
+  is.data.frame(x) && ncol(x) == 3L && identical(bws$type, "fixed") &&
+    identical(method, "bootstrap") && identical(law, "inid") &&
+    identical(calibration, "pairs-percentile") &&
+    sum(vapply(x, is.numeric, logical(1))) == 2L &&
+    sum(vapply(x, is.factor, logical(1))) == 1L &&
+    (if (identical(bws$ckertype, "beta")) identical(bws$ckerbound, "fixed")
+     else identical(bws$ckerbound, "none"))
+}
+
 .np_udens_profile_prepare <- function(bws,x,center,method,law,calibration,band) {
   numeric.col <- vapply(x,is.numeric,logical(1))
   gaussian <- identical(method,"asymptotic") && is.null(calibration)
@@ -7,7 +17,7 @@
   beta <- identical(bws$ckertype,"beta")
   if (!identical(center,"bias-corrected") || !(gaussian || pairs) || identical(band,"pmzsd") ||
       !inherits(bws,"bandwidth") || !identical(bws$type,"fixed") || !is.data.frame(x) ||
-      !(ncol(x) %in% 1:2) ||
+      !(ncol(x) %in% 1:2 || .np_udens_two_continuous_profile(bws, x, method, law, calibration)) ||
       (ncol(x)==1L && !(gaussian || identical(law,"inid"))) || !any(numeric.col) || anyNA(x) ||
       !all(numeric.col | vapply(x,is.factor,logical(1))) ||
       !all(vapply(x[numeric.col],function(v) all(is.finite(v)),logical(1))) ||

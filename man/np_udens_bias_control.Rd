@@ -142,7 +142,12 @@ For two coordinates, the experimental \code{construction="pilot-range"}
 can use fixed second-order smoothing for a joint density with two
 continuous variables or one continuous variable and one observed factor.
 The reference divides a local probability interval by physical window
-volume. The donor kernel and its pilots use the fitted physical bounds.
+volume. The same reference supports two continuous coordinates and one
+ordered or unordered factor with independent-pairs percentile intervals.
+This three-variable option uses whole-line second-order Gaussian,
+Epanechnikov or uniform kernels, or second-order beta kernels on declared
+finite intervals. Its simultaneous band covers the coordinates in the
+displayed panel. The donor kernel and its pilots use the fitted physical bounds.
 Fixed-length and geometric pairs resample whole rows in their original order.
 For a factor profile, supply an explicit block length. The percentile and
 calibrated SD bands supplement the paired maximum with consecutive-group

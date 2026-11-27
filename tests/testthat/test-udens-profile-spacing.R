@@ -26,3 +26,22 @@ test_that("joint density profile windows preserve physical units and coordinate 
     "bias-corrected","bootstrap","inid","all","pairs-percentile")
   expect_true(pooled$profile.density)
 })
+
+test_that("joint percentile density uses the physical rectangle in each factor level", {
+  u <- seq_len(90L)/23
+  d <- data.frame(u=u, g=ordered(rep(1:3,30)), v=sin(u*2.5))
+  evaluate <- function(d, g, interval="pairs-percentile") {
+    b <- npudensbw(dat=d,bws=ifelse(vapply(d,is.numeric,logical(1)),.31,.16),
+                   bandwidth.compute=FALSE)
+    state <- .np_udens_plot_prepare(np_udens_bias_control("pilot-range"),b,d,
+      "bias-corrected","bootstrap","inid","all",interval)
+    .np_udens_profile_window(state,g,.05)
+  }
+  g <- d[c(16L,38L,74L),,drop=FALSE]
+  ref <- evaluate(d,g)
+  expect_true(all(is.finite(ref)) && all(ref[,1L]<ref[,2L]))
+  expect_equal(evaluate(d[c(2L,3L,1L)],g[c(2L,3L,1L)]),ref,tolerance=1e-12)
+  d$v <- 4+3*d$v; g$v <- 4+3*g$v
+  expect_equal(evaluate(d,g),ref/3,tolerance=1e-12)
+  expect_error(evaluate(d,g,"symmetric-sd"),"pilot-range")
+})
