@@ -9,14 +9,20 @@
   halfline <- identical(state$metadata$kernel, "gaussian2-halfline")
   if (halfline && (!identical(law, "gaussian") || !is.null(calibration) || !isTRUE(corrected)))
     stop("half-line CDF inference requires corrected Gaussian asymptotic calibration", call. = FALSE)
-  if (beta && (!identical(law, "gaussian") || !is.null(calibration) || !isTRUE(corrected)))
-    stop("the beta CDF process requires corrected Gaussian asymptotic calibration", call. = FALSE)
-  if (identical(state$metadata$kernel, "uniform2") &&
+  percentile <- identical(calibration, "pairs-percentile")
+  fixed.pairs <- identical(law, "inid") && isTRUE(corrected) && identical(state$type, "fixed") &&
+    state$q == 1L && state$s == 0L && (is.null(calibration) || identical(calibration, "absolute") || percentile)
+  if (percentile && (!fixed.pairs ||
+      !state$metadata$kernel %in% c("gaussian2", "epanechnikov2", "uniform2", "beta2")))
+    stop("CDF percentile requires corrected inid resampling of a fixed, qualified univariate CDF", call. = FALSE)
+  if (beta && !fixed.pairs && (!identical(law, "gaussian") || !is.null(calibration) || !isTRUE(corrected)))
+    stop("the beta CDF process requires Gaussian asymptotic calibration or qualified corrected fixed-bandwidth inid calibration", call. = FALSE)
+  if (identical(state$metadata$kernel, "uniform2") && !fixed.pairs &&
       (!identical(law, "gaussian") || !is.null(calibration)))
-    stop("the uniform CDF process requires Gaussian asymptotic calibration", call. = FALSE)
-  if (identical(state$metadata$kernel, "epanechnikov2") &&
+    stop("the uniform CDF process requires Gaussian asymptotic calibration or qualified corrected fixed-bandwidth inid calibration", call. = FALSE)
+  if (identical(state$metadata$kernel, "epanechnikov2") && !fixed.pairs &&
       (!identical(law, "gaussian") || !is.null(calibration)))
-    stop("the Epanechnikov CDF process requires Gaussian asymptotic calibration", call. = FALSE)
+    stop("the Epanechnikov CDF process requires Gaussian asymptotic calibration or qualified corrected fixed-bandwidth inid calibration", call. = FALSE)
   existed <- exists(".Random.seed", .GlobalEnv, inherits = FALSE)
   entry <- if (existed) get(".Random.seed", .GlobalEnv, inherits = FALSE) else NULL
   kind <- RNGkind(); success <- FALSE
@@ -29,7 +35,7 @@
   law <- match.arg(law, c("gaussian", "inid", "fixed", "geom"))
   if (identical(calibration, "default")) calibration <- NULL
   if (!is.null(calibration) && (!is.character(calibration) || length(calibration) != 1L ||
-      is.na(calibration) || !calibration %in% c("absolute", "separate-tails", "tail-envelope", "score-envelope")))
+      is.na(calibration) || !calibration %in% c("absolute", "separate-tails", "tail-envelope", "score-envelope", "pairs-percentile")))
     stop("invalid CDF calibration", call. = FALSE)
   signed.calibration <- !is.null(calibration) && calibration %in% c("separate-tails", "tail-envelope")
   score.calibration <- identical(calibration, "score-envelope")
@@ -68,11 +74,12 @@
   edges <- if (beta) which(grid[[1L]] == state$beta$lower | grid[[1L]] == state$beta$upper)
   if (halfline) edges <- which(grid[[1L]] %in% state$metadata$support)
   family.size <- m-length(edges)
-  if (signed.calibration || score.calibration) {
+  if (signed.calibration || score.calibration || percentile) {
     extra <- 192*as.double(m)*length(alpha)
     if (signed.calibration)
       extra <- extra + 96*as.double(B) + 48*as.double(m)*length(alpha) +
         8*min(tile, m)*as.double(B)
+    if (percentile) extra <- extra + 32*as.double(B) + 64*as.double(m)*length(alpha)
     budget$per.process <- budget$per.process + extra
     budget$bytes <- budget$per.process * budget$processes
     if (!is.finite(budget$bytes) || budget$bytes > state$max.bytes)
@@ -102,6 +109,12 @@
       stop("unsafe RNG replay: resolved signed CDF calibration requires custom uniform state absent from .Random.seed when its innovation cache is unavailable; explicitly select a qualified built-in generator before plotting", call. = FALSE)
     }
   }
+  percentiles <- NULL
+  if (percentile) {
+    tails <- c(alpha/2, alpha/(2*max(1L, family.size)))
+    probabilities <- c(tails, 1-tails)
+    percentiles <- matrix(0, m, length(probabilities))
+  }
   center <- original <- se <- numeric(m)
   limits <- .np_bias_limits_prepare(rep("cdf", m), alpha, law == "gaussian", B)
   gnn.bootstrap <- nearest && state$q > 0L && law != "gaussian"
@@ -129,6 +142,10 @@
         stop("absolute CDF tile RNG mismatch", call. = FALSE)
       end <- stream$end
       limits <- .np_bias_limits_update(limits, abs(stream$value), ii)
+      if (percentile) {
+        for (j in seq_along(ii))
+          percentiles[ii[j], ] <- quantile(stream$value[j, ], probabilities, names = FALSE, type = 1L)
+      }
       if (signed.calibration)
         tails <- .np_band_tail_update(tails, stream$value,
           map[ii, , drop = FALSE], seq_len(B))
@@ -148,7 +165,8 @@
       pmax(apply(point, 2L, max), raw)) else apply(point, 2L, max)
   }
   if (law != "gaussian") {
-    point <- limits$point; bonf <- limits$bonf; joint <- raw
+    point <- limits$point; bonf <- limits$bonf
+    joint <- if (family.size == 0L) numeric(length(alpha)) else raw
   }
   joint <- matrix(rep(joint, each = m), m, length(alpha))
   if (length(edges)) joint[edges, ] <- 0
@@ -197,7 +215,7 @@
   else if (isTRUE(corrected) && identical(state$type, "fixed") &&
       state$q %in% 1:2 && state$s == 0L && law %in% c("gaussian", "inid"))
     answer <- .np_udist_marginal_envelope(answer, widths, state$n, state$q, alpha, state$metadata$kernel,
-      if (beta) .np_udist_beta_ranges(grid[[1L]], state$beta), edges)
+      if (beta) .np_udist_beta_ranges(grid[[1L]], state$beta), edges, percentiles)
   if (signed.calibration || score.calibration) {
     tail.result <- if (signed.calibration) .np_band_tail_finish(tails) else NULL
     score <- isTRUE(corrected) && identical(state$type, "fixed") &&
@@ -214,6 +232,17 @@
   if (length(empirical.bands))
     answer$resolution <- .np_band_resolution(B, rep("cdf", m), alpha,
       se > 0, empirical.bands)
+  if (percentile && family.size > 0L) {
+    marginal.bands <- intersect(bands, c("pointwise", "bonferroni"))
+    if (length(marginal.bands)) {
+      diagnostics <- .np_band_resolution(B, rep("cdf", family.size), alpha,
+        rep(TRUE, family.size), marginal.bands, signed = TRUE)
+      diagnostics$calibration <- "percentile"
+      diagnostics$order_index <- pmax(1, ceiling(diagnostics$nominal_tail_draws))
+      answer$resolution <- rbind(answer$resolution[!(answer$resolution$band %in% marginal.bands), , drop = FALSE],
+                                 diagnostics)
+    }
+  }
   if (signed.calibration) {
     answer$absolute.resolution <- answer$resolution
     answer$resolution <- .np_band_resolution(B, rep("cdf", m), alpha, se > 0,

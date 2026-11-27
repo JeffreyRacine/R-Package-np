@@ -1,0 +1,147 @@
+test_that("proper pairs bands preserve CDF order and coverage-scope nesting", {
+  x <- seq(-2,2,length.out=80L)
+  y <- sin(x)+.45*cos(19*x)
+  b <- npcdistbw(y~x,bws=c(.32,.4),bandwidth.compute=FALSE)
+  ar <- list(x=b,center="bias-corrected",bias.control=np_conditional_bias_control("pairs-score"),
+             errors="bootstrap",bootstrap="inid",interval="percentile",band="all",
+             output="data",neval=8L,B=99L,random.seed=802L)
+  original <- suppressWarnings(do.call(plot,ar))
+  ar$proper <- TRUE
+  z <- suppressWarnings(do.call(plot,ar))
+  limits <- lapply(c("pointwise","simultaneous","bonferroni"),function(s)
+    as.data.frame(z,panel=1,target=1,band=s))
+  expect_true(z$inference[[1L]]$projection$applied)
+  expect_equal(limits[[1L]]$estimate,as.data.frame(original,panel=1,target=1,band="pointwise")$estimate)
+  for(i in 2:3){
+    rows <- limits[[i]]; previous <- limits[[i-1L]]
+    expect_true(all(rows$lower<=previous$lower & rows$upper>=previous$upper))
+    expect_true(all(rows$lower>=0 & rows$lower<=rows$bias_corrected &
+                    rows$upper>=rows$bias_corrected & rows$upper<=1))
+    for(j in split(seq_len(nrow(rows)),rows$eval_1)){
+      j <- j[order(rows$eval_2[j])]
+      expect_true(all(diff(rows$lower[j])>=0 & diff(rows$upper[j])>=0))
+    }
+  }
+  ar$proper.control <- list(mode="slice")
+  expect_error(suppressWarnings(do.call(plot,ar)),"evaluation grid")
+  for (where in c("fitted","both")) {
+    ar$proper.control <- list(apply=where)
+    expect_error(suppressWarnings(do.call(plot,ar)),"evaluation grid")
+  }
+})
+
+test_that("proper CDF pairs use the fitted compact response kernel", {
+  x <- seq(-1, 1, length.out=80)
+  y <- sin(x) + .3*cos(16*x)
+  args <- list(center="bias-corrected", bias.control=np_conditional_bias_control("pairs-score"),
+               errors="bootstrap", bootstrap="inid", interval="percentile", band="all",
+               proper=TRUE, output="data", neval=7L, B=99L, random.seed=187L)
+  for (kernel in c("epanechnikov", "uniform")) {
+    b <- npcdistbw(y~x, cykertype=kernel, bws=c(.35,.5), bandwidth.compute=FALSE)
+    corrected <- suppressWarnings(do.call(plot,c(list(x=b),args)))
+    expect_true(corrected$inference[[1]]$projection$applied)
+    joint <- as.data.frame(corrected, panel=1L, target=1L, band="simultaneous")
+    point <- as.data.frame(corrected, panel=1L, target=1L, band="pointwise")
+    expect_true(all(joint$lower <= point$lower & joint$upper >= point$upper))
+    bounded <- npcdistbw(y~x, cykertype=kernel, cykerbound="range",
+                         bws=c(.35,.5), bandwidth.compute=FALSE)
+    expect_error(suppressWarnings(do.call(plot,c(list(x=bounded),args))), "proper projection")
+  }
+})
+
+test_that("proper CDF pairs respect the fitted conditioning limits", {
+  d <- data.frame(x=seq(.05,.95,length.out=85))
+  d$y <- sin(7*d$x) + .3*cos(23*d$x)
+  b <- npcdistbw(y~x,data=d,cxkerbound="fixed",cxkerlb=0,cxkerub=1,
+                 bws=c(.3,.2),bandwidth.compute=FALSE)
+  args <- list(x=b,center="bias-corrected",errors="bootstrap",bootstrap="inid",
+               interval="percentile",band="all",proper=TRUE,output="data",neval=7L,
+               B=99L,random.seed=211L,bias.control=np_conditional_bias_control("pairs-score"))
+  accepted <- suppressWarnings(do.call(plot,args))
+  expect_true(accepted$inference[[1]]$projection$applied)
+  half <- npcdistbw(y~x,data=d,cxkerbound="fixed",cxkerlb=0,cxkerub=Inf,
+                    bws=c(.3,.2),bandwidth.compute=FALSE)
+  args$x <- half
+  expect_error(suppressWarnings(do.call(plot,args)), "half-line predictor")
+  args$proper <- FALSE
+  unprojected <- suppressWarnings(do.call(plot,args))
+  expect_false(isTRUE(unprojected$inference[[1]]$projection$applied))
+})
+
+test_that("projected beta-response pairs bands honor known continuous CDF limits", {
+  x <- seq(-1,1,length.out=80)
+  y <- plogis(sin(5*x) + .4*cos(23*x))
+  b <- npcdistbw(y~x,cykertype="beta",cykerbound="fixed",cykerlb=0,cykerub=1,
+                 bws=c(.08,.38),bandwidth.compute=FALSE)
+  grid <- expand.grid(x=c(-.5,.3), y=c(0,min(y),.5,max(y),1))
+  control <- .np_condist_normalize_proper_control(list())
+  ans <- .np_with_seed(701L,suppressWarnings(.np_conditional_plot_interval(
+    b,data.frame(x),data.frame(y),grid[1],grid[2],TRUE,"bootstrap","default",
+    99L,.05,"all",construction="pairs-score",proper.control=control)))$inference
+  at <- grid$y %in% c(0,1)
+  expect_equal(ans$center[at],grid$y[at],tolerance=0)
+  expect_true(all(ans$se[at]==0))
+  for (band in ans$bands) {
+    expect_true(all(band[at,1L]==grid$y[at] & band[at,2L]==grid$y[at]))
+    expect_true(all(band[!at,2L]>band[!at,1L]))
+  }
+})
+
+test_that("projected double-beta CDF obeys its known response faces", {
+  x <- seq(.01,.99,length.out=80)
+  y <- plogis(sin(5*x)+.5*cos(21*x))
+  b <- npcdistbw(y~x,cxkertype="beta",cxkerbound="fixed",cxkerlb=0,cxkerub=1,
+                 cykertype="beta",cykerbound="fixed",cykerlb=0,cykerub=1,
+                 bws=c(.1,.14),bandwidth.compute=FALSE)
+  grid <- expand.grid(x=c(0,.45,1),y=c(0,min(y),.5,max(y),1))
+  ans <- .np_with_seed(403L,suppressWarnings(.np_conditional_plot_interval(
+    b,data.frame(x),data.frame(y),grid[1],grid[2],TRUE,"bootstrap","default",
+    99L,.05,"all",construction="pairs-score",
+    proper.control=.np_condist_normalize_proper_control(list()))))$inference
+  face <- grid$y %in% c(0,1)
+  expect_equal(ans$center[face],grid$y[face],tolerance=0)
+  expect_equal(ans$se[face],rep(0,sum(face)),tolerance=0)
+  for (band in ans$bands) {
+    expect_true(all(band[face,1L]==grid$y[face] & band[face,2L]==grid$y[face]))
+    expect_true(all(band[!face,2L] > band[!face,1L]))
+  }
+})
+
+test_that("resizing projected CDF tiles retains both beta provider allocations", {
+  n <- 1675L
+  ny <- 6L
+  m <- ny^2
+  B <- 7999L
+  providers <- 8 * (12*n*ny + 12*n) + 8 * (8*(n + 65)*ny + 12*n)
+  projection <- 8 * (8*ny*B + 20*m + 4*B)
+  limit <- 256 * 1024^2
+  a <- .np_conditional_pairs_shape_retile(n, m, B, providers, projection)
+  size <- floor(a$tile.size / ny) * ny
+  concurrent <- 8 * (2*n*B + 12*n*128 + 256*n + 16*m + 8*B + size*(24*n + 6*B))
+  expect_equal(size, 30)
+  expect_gte(a$estimated.bytes, concurrent + providers)
+  expect_lte(a$estimated.bytes + projection, limit)
+  ordinary <- .np_conditional_pairs_shape_retile(n, m, B, 0, projection)
+  expect_identical(ordinary, .np_conditional_pairs_allocation(n, m, B, limit - projection))
+  expect_error(.np_conditional_pairs_shape_retile(n, m, B, limit, projection), "workspace")
+})
+
+test_that("projected Gaussian CDF pairs with a known beta predictor protect local probabilities", {
+  x <- rep(seq(.04,.96,length.out=15),each=6)
+  y <- sin(5*x) + .4*cos(1:90)
+  b <- npcdistbw(y~x,cxkertype="beta",cxkerbound="fixed",cxkerlb=0,cxkerub=1,
+                 bws=c(.25,.17), bandwidth.compute=FALSE)
+  grid <- expand.grid(x=c(0,.5,1),y=c(min(y),0,max(y)))
+  control <- .np_condist_normalize_proper_control(list())
+  ans <- .np_with_seed(83L,suppressWarnings(.np_conditional_plot_interval(
+    b,data.frame(x),data.frame(y),grid[1],grid[2],TRUE,"bootstrap","default",
+    99L,.05,"all",construction="pairs-score",proper.control=control)))$inference
+  expect_match(ans$endpoint.construction,"local conditional probability")
+  expect_true(ans$projection.applied)
+  extremes <- grid$y %in% range(y)
+  expect_true(all(ans$bands$pointwise[extremes,2L]>ans$bands$pointwise[extremes,1L]))
+  expect_true(all(ans$bands$simultaneous[,1L]<=ans$bands$pointwise[,1L]))
+  expect_true(all(ans$bands$simultaneous[,2L]>=ans$bands$pointwise[,2L]))
+  expect_error(.np_conditional_bounded_reference(rep(1,30),1:30,1,15,1L,1L,.05,1L,
+                                                  FALSE,include.ties=TRUE),"zero conditioning range")
+})
