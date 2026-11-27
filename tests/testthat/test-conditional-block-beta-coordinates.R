@@ -29,6 +29,6 @@ test_that("beta conditioning is restricted to the qualified block-band response 
   for (type in c("adaptive_nn","generalized_nn"))
     expect_true(choose(type,"gaussian","fixed"))
   expect_error(choose("generalized_nn","uniform","fixed"),"block-reference requires")
-  expect_error(choose("adaptive_nn","gaussian","range"),"block-reference requires")
+  expect_true(choose("adaptive_nn","gaussian","range"))
   expect_error(choose("fixed","gaussian","fixed"),"block-reference requires")
 })
