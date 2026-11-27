@@ -1,0 +1,28 @@
+test_that("whole-line fixed CDF normal intervals use the requested signed-donor scale", {
+  d <- data.frame(x = seq(-1, 1, length.out = 67L)^3)
+  g <- data.frame(x = c(-.22, 0, .15))
+  h <- .27
+  b <- npudistbw(dat = d, bws = h, ckertype = "uniform", bandwidth.compute = FALSE)
+  prepare <- function(method, law = NULL, calibration = NULL, bandwidth = b)
+    .np_udist_orthant_prepare(bandwidth, d, "bias-corrected", method, law, calibration, "pmzsd")
+  main <- punif(outer(g$x, d$x, "-") / h, -1, 1)
+  A <- 2 * main - punif(outer(g$x, d$x, "-") / (sqrt(2) * h), -1, 1)
+  count <- .np_with_seed(712L, rmultinom(99L, nrow(d), rep(1/nrow(d), nrow(d))))
+  for (method in c("asymptotic", "bootstrap")) {
+    gaussian <- identical(method, "asymptotic")
+    state <- prepare(method, if (!gaussian) "inid")
+    result <- .np_with_seed(712L, .np_udist_orthant_inference(state, g, .05, 99L, "pointwise"))
+    expect_length(state$kernels, 2L)
+    expect_equal(result$original.center, rowMeans(main), tolerance = 2e-13)
+    expect_equal(result$center, rowMeans(A), tolerance = 2e-13)
+    expected <- if (gaussian) apply(A, 1L, sd)/sqrt(nrow(d)) else apply(A %*% count/nrow(d), 1L, sd)
+    expect_equal(result$se, expected, tolerance = 2e-13)
+    expect_identical(result$settings$draws, if (gaussian) 0L else 99L)
+    expect_error(.np_udist_orthant_inference(state, data.frame(x = -1), .05, 99L, "pointwise"), "10th and 90th")
+    expect_error(.np_udist_orthant_inference(state, g, .05, 99L, "simultaneous"), "pointwise")
+  }
+  expect_error(prepare("bootstrap", "fixed"), "orthant-envelope")
+  expect_error(prepare("bootstrap", "inid", "asymmetric-sd"), "orthant-envelope")
+  bounded <- npudistbw(dat=d, bws=h, ckertype="uniform", ckerbound="fixed", ckerlb=-2, ckerub=2, bandwidth.compute=FALSE)
+  expect_error(prepare("asymptotic", bandwidth=bounded), "orthant-envelope")
+})

@@ -182,6 +182,18 @@ occur frequently at untrimmed sample extremes. The simultaneous and
 Bonferroni limits include the uniform orthant probability bracket and
 can be substantially wider than the raw bootstrap maximum.
 
+For a scalar continuous CDF on the real line, the experimental
+\code{construction="orthant-envelope"} also supports \code{interval="normal-sd"}
+with \code{band="pointwise"}, fixed bandwidth, and a second-order Gaussian,
+Epanechnikov or uniform kernel. All targets must lie between the 10th and
+90th sample percentiles (for example, \code{xtrim=.1}). The corrected CDF
+uses twice the fitted estimate minus the estimate at the wider bandwidth.
+Asymptotic errors use the standard error of its paired observation
+contributions. Bootstrap errors with \code{bootstrap="inid"} use the sample
+standard deviation across the requested paired draws with both bandwidths
+held fixed. Both constructions require positive variance at every target.
+A normal quantile supplies the pointwise endpoints.
+
 The experimental \code{construction="orthant-envelope"} uses
 \code{bootstrap="inid"} and \code{interval="percentile"} for a joint CDF
 with two through five ordered or continuous coordinates, including at least one continuous coordinate. In higher-dimensional slice plots each panel defines its own simultaneous family. All coordinates enter the joint CDF, including those fixed for display.
