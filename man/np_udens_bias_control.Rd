@@ -142,8 +142,11 @@ weak dependence; its finite-grid bands can be conservative.
 For an adaptive nearest-neighbour Gaussian, Epanechnikov or uniform density on
 the real line, \code{construction="pilot-range"} also supports pointwise
 \code{interval="normal-sd"} with fixed or geometric blocks. Use second-order kernels
-and targets between the empirical deciles (\code{xtrim=.1}). Every resample
-retains the fitted count and recomputes its donor radii. The limits use the
+and targets between the empirical deciles (\code{xtrim=.1}). For a uniform
+kernel on a declared finite interval, the same two block laws support both
+adaptive and generalized nearest neighbours. Every resample retains the fitted
+count and recomputes donor or query radii, respectively, with the fitted
+support held fixed. The limits use the
 standard deviation of the resulting corrected densities and an ordinary normal
 quantile. An unresolved resample radius prevents a finite interval.
 This experimental construction assumes weak dependence.
