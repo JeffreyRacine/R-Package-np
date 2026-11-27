@@ -32,6 +32,12 @@ is retained. A Gaussian pilot fitted on log distance estimates its remaining
 physical-scale smoothing bias. Uncertainty includes the covariance between this
 estimate and the original density. Each band encloses the original and
 bias-adjusted donor intervals symmetrically about the displayed center.
+For ordered observations, the same control also supports pointwise
+bootstrap percentiles with fixed-length or geometric blocks at those targets.
+Specify \code{interval="percentile"}, \code{band="pointwise"} and
+\code{bootstrap="fixed"} or \code{bootstrap="geom"}. Each endpoint is the
+outer of the two corresponding empirical curve quantiles. The reported
+standard error is the bootstrap SD of the displayed corrected curve.
 The reported marginal standard error belongs to the displayed center.
 Simultaneous calibration uses the same Gaussian draws for both fitted
 processes on the displayed finite grid. Coverage has been studied on a
