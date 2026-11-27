@@ -123,6 +123,7 @@
 # shared Gaussian multipliers across cutoffs.
 .np_udist_mixed_nn_jackknife <- function(plan) {
   axis <- plan$axis[[1L]]
+  density <- isTRUE(plan[["mixed.nn.density",exact=TRUE]])
   order <- axis$order
   axis$sorted <- axis$x[order]
   axis$rank <- axis$rank - as.integer(axis$ann)
@@ -133,16 +134,18 @@
     part <- axis
     part$grid <- axis$grid[index]
     upper.x <- as.numeric(part$grid > part$tail.pivot)
-    upper.y <- plan$upper[at[1L],2L]
+    if (!density) upper.y <- plan$upper[at[1L],2L]
     donor <- function(p, x, delta, h, corrected) {
       layer <- function(scale, width) {
-        continuous <- .np_udist_nn_kernel_rows(p,x,delta,width,FALSE)
         ordered <- plan$ordinal[[scale]][j,plan$group[order]]
+        if (density)
+          return(sweep(.np_udens_joint_nn_rows(p,x,delta,width),2L,ordered,"*"))
+        continuous <- .np_udist_nn_kernel_rows(p,x,delta,width,FALSE)
         sweep(continuous,2L,ordered,"*") + outer(upper.x,ordered) + upper.y*continuous
       }
       2*layer(2L,h/sqrt(2)) - layer(1L,h)
     }
-    block <- .np_marginal_nn_jackknife(part,donor,"mixed CDF")
+    block <- .np_marginal_nn_jackknife(part,donor,if (density) "mixed density" else "mixed CDF")
     factor[at,] <- block[match(axis$map[at],index),,drop=FALSE]
   }
   factor
