@@ -136,8 +136,9 @@ reference. On an untrimmed perspective surface this reference conditions on
 the observations defining the marginal extrema and bounds the probability
 outside their rectangle. Other sample-selected grids use a bound uniform
 in both thresholds. On a surface spanning both full sample ranges, each
-pointwise band also includes the extrema-conditional probability limits
-for that individual grid node. Other pointwise grids use local counts
+pointwise band includes extrema-conditional probability limits for that
+individual grid node. On either lower face or at the joint upper
+corner, marginal order-statistic limits suffice. Other pointwise grids use local counts
 with marginal order-statistic protection at observed extremes. Their
 interior pointwise coverage at data-selected thresholds is approximate.
 Both marginal distributions must be continuous.
