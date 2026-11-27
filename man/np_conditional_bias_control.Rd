@@ -138,7 +138,11 @@ unbounded or have a declared or fitted finite range. At a one-sided predictor
 limit, the qualified response kernels are Epanechnikov and uniform.
 A second-order beta response on a declared finite interval also permits an
 unbounded Gaussian predictor or a second-order beta predictor with declared
-finite support. For a continuous response, all band
+finite support. With a beta predictor on a declared finite interval and a
+whole-line second-order Gaussian response, the projected bands additionally
+enclose a local conditional probability reference. Neighbours tied at the
+distance cutoff are included. The observed response extremes have sampling
+uncertainty. For a continuous response, all band
 endpoints equal zero at its declared lower support limit and one at its
 declared upper limit. Observed sample extrema inside the support retain
 uncertainty. The explicit
