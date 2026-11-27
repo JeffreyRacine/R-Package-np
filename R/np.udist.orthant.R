@@ -19,6 +19,12 @@
       state$normal.domain <- vapply(x, quantile, numeric(3L), probs=c(.1, .5, .9), names=FALSE)
     return(state)
   }
+  if ((percentile || symmetric || asymmetric) && !identical(band,"pmzsd") &&
+      identical(center,"bias-corrected") && inherits(bws,"dbandwidth") &&
+      identical(bws$type,"generalized_nn") && identical(bws$ckerbound,"none") &&
+      isTRUE(bws$ckerorder==2L) && bws$ckertype %in% c("gaussian","epanechnikov","uniform") &&
+      is.data.frame(x) && ncol(x) %in% 3:5 && all(vapply(x,is.numeric,logical(1))))
+    return(.np_udist_joint_nn_prepare(bws,x,calibration,dimension.pairs=TRUE))
   mixed.normal <- identical(band,"pmzsd") && gaussian && is.data.frame(x) &&
     ncol(x)==2L && any(vapply(x,is.ordered,logical(1)))
   if (inherits(bws,"dbandwidth") && bws$type %in% c("adaptive_nn","generalized_nn") &&

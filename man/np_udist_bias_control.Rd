@@ -173,6 +173,15 @@ median and every displayed value must be between its marginal 10th and
 Coverage was assessed on these trimmed slices. In a mixture with alternating
 marginal locations the pointwise intervals undercovered for all three kernels.
 
+For the same three through five continuous coordinates, an unbounded
+second-order generalized-neighbour fit also admits iid pairs percentile,
+symmetric-SD and asymmetric-SD intervals. Each resample uses whole training
+rows and recalculates every query radius at the fitted rank. If repeated
+observations give a zero radius, the requested calculation stops. This can
+occur frequently at untrimmed sample extremes. The simultaneous and
+Bonferroni limits include the uniform orthant probability bracket and
+can be substantially wider than the raw bootstrap maximum.
+
 The experimental \code{construction="orthant-envelope"} uses
 \code{bootstrap="inid"} and \code{interval="percentile"} for a joint CDF
 with two through five ordered or continuous coordinates, including at least one continuous coordinate. In higher-dimensional slice plots each panel defines its own simultaneous family. All coordinates enter the joint CDF, including those fixed for display.
