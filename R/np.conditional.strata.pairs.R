@@ -1,8 +1,11 @@
 # Within a displayed level of a finite X, the unsmoothed conditional law is
 # observable. Paired counts retain the random denominator for each level.
-.np_conditional_strata_admit <- function(bws, method, law, calibration, gradients, quantreg, proper) {
+.np_conditional_strata_admit <- function(bws, method, law, calibration, gradients, quantreg, proper, cdf) {
   beta <- identical(bws$cykertype, "beta")
   bounds <- c(bws$cykerlb,bws$cykerub)
+  bounded.cdf <- isTRUE(cdf) && identical(bws$cykerbound, "fixed") &&
+    length(bounds) == 2L && !anyNA(bounds) && bounds[1L] < bounds[2L] &&
+    any(is.finite(bounds))
   spec <- npConditionalRegEngineSpec(bws, where="stratified pairs")
   if (method != "bootstrap" || !identical(law,"inid") || !identical(calibration,"default") ||
       isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
@@ -11,7 +14,7 @@
       bws$cykerorder != 2L || !bws$cykertype %in% c("gaussian","epanechnikov","uniform","beta") ||
       (if (beta) !identical(bws$cykerbound,"fixed") || length(bounds)!=2L ||
                  any(!is.finite(bounds)) || !is.finite(diff(bounds)) || diff(bounds)<=0
-       else any(is.finite(bounds))))
+       else any(is.finite(bounds)) && !bounded.cdf))
     stop("stratified-pairs requires corrected iid percentile levels, a categorical X, and one continuous fixed second-order response in a local-constant fit", call.=FALSE)
   TRUE
 }
@@ -50,7 +53,10 @@
   beta <- identical(bws$cykertype,"beta")
   if (beta && (any(y[[1L]]<=lo | y[[1L]]>=hi) || any(grid$y<lo | grid$y>hi)))
     stop("stratified beta pairs require observations inside declared finite bounds and targets in the support",call.=FALSE)
-  edges <- if (beta && cdf) grid$y==lo | grid$y==hi else rep(FALSE,nrow(grid))
+  bounded.cdf <- isTRUE(cdf) && identical(bws$cykerbound, "fixed")
+  if (bounded.cdf && any(grid$y < lo | grid$y > hi))
+    stop("stratified CDF targets must lie on the declared response support", call. = FALSE)
+  edges <- if (bounded.cdf) grid$y==lo | grid$y==hi else rep(FALSE,nrow(grid))
   family.size <- nrow(unique(grid[!edges,,drop=FALSE]))
   .np_conditional_grid_admit(nrow(grid),nrow(gy),TRUE)
   space <- .np_conditional_ann_workspace(nrow(x),nrow(grid),nrow(gx),nrow(gy),B,alpha,max(1L,family.size))
