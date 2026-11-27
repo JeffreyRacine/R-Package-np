@@ -71,7 +71,9 @@ test_that("stratified CDFs recognize only declared radial support endpoints", {
   ranged <- npcdistbw(y~g,data=cbind(x,y),cykertype="uniform",cykerbound="range",
                       bws=c(.2,.08),bandwidth.compute=FALSE)
   expect_true(check(ranged,TRUE))
-  expect_error(check(ranged,FALSE),"stratified-pairs")
+  density <- npcdensbw(y~g,data=cbind(x,y),cykertype="uniform",cykerbound="range",
+                       bws=c(.2,.08),bandwidth.compute=FALSE)
+  expect_true(check(density,FALSE))
   targets <- data.frame(y=c(ranged$cykerlb,.5,ranged$cykerub))
   z <- .np_with_seed(891L,.np_conditional_strata_inference(ranged,x,y,g,targets,99L,.05,TRUE))
   expect_identical(z$structural.endpoints,integer())
@@ -155,4 +157,32 @@ test_that("conditional pairs group by both ordered and unordered factor codes", 
       expect_error(admit(bad),"stratified-pairs")
     }
   }
+})
+
+test_that("categorical density treats fitted boundaries as uncertain", {
+  x <- data.frame(group=factor(rep(letters[1:2],each=40L)))
+  y <- data.frame(y=seq(.14,.9,length.out=80L))
+  d <- cbind(x,y)
+  b <- npcdensbw(y~group,data=d,cykertype="uniform",cykerbound="range",
+                 bws=c(.14,.18),bandwidth.compute=FALSE)
+  supplied <- b
+  supplied$cykerbound <- "fixed"
+  ex <- x[c(1L,41L),,drop=FALSE]
+  ey <- data.frame(y=c(b$cykerlb,b$cykerub))
+  calc <- function(bw) .np_with_seed(234L,.np_conditional_strata_inference(
+    bw,x,y,ex,ey,99L,.05,FALSE))
+  obs <- calc(b)
+  ext <- calc(supplied)
+  expect_equal(obs$original,ext$original)
+  expect_equal(obs$center,ext$center)
+  expect_equal(obs$se,ext$se)
+  for (sc in names(obs$bands)) {
+    expect_true(all(obs$bands[[sc]][,1L]<=ext$bands[[sc]][,1L]+1e-14))
+    expect_true(all(obs$bands[[sc]][,2L]>=ext$bands[[sc]][,2L]-1e-14))
+  }
+  expect_gt(max(ext$bands$simultaneous[,1L]-obs$bands$simultaneous[,1L]),1e-4)
+  bad <- b
+  bad$cykertype <- "beta"
+  expect_error(.np_conditional_control(np_conditional_bias_control("stratified-pairs"),
+    bad,FALSE,"bootstrap","bias-corrected","default","inid",FALSE,FALSE,FALSE),"stratified-pairs")
 })

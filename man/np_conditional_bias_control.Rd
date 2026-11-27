@@ -523,6 +523,11 @@ responses. The original fit uses both fitted smoothing parameters. Correction
 and resampling use counts within each displayed combination of factor levels.
 A displayed combination needs at least two observations in the training sample
 and at least one in each resample.
+For densities with one factor predictor and a fitted response range, the
+Gaussian, Epanechnikov and uniform constructions include the largest
+directional displacement among a linear boundary correction and whole-line
+smoothing at the fitted and finer pilot scales. The original bandwidth and
+range stay fixed in the iid pairs draws.
 For CDFs, all four kernels with one factor predictor also accept a response range estimated from the
 training sample. This range stays fixed during resampling. Its extremes are
 sample-dependent and retain uncertainty about the population CDF.
