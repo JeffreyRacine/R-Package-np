@@ -3,7 +3,9 @@
 .np_conditional_strata_admit <- function(bws, method, law, calibration, gradients, quantreg, proper, cdf) {
   beta <- identical(bws$cykertype, "beta")
   bounds <- c(bws$cykerlb,bws$cykerub)
-  bounded.response <- identical(bws$cykerbound, "fixed") &&
+  fixed.bounds <- identical(bws$cykerbound, "fixed")
+  fitted.cdf <- isTRUE(cdf) && identical(bws$cykerbound, "range")
+  bounded.response <- (fixed.bounds || fitted.cdf) &&
     length(bounds) == 2L && !anyNA(bounds) && bounds[1L] < bounds[2L] &&
     any(is.finite(bounds))
   spec <- npConditionalRegEngineSpec(bws, where="stratified pairs")
@@ -12,7 +14,7 @@
       !identical(spec$reg.engine,"lc") || bws$xndim != 1L || bws$xncon != 0L ||
       bws$yndim != 1L || bws$yncon != 1L || !identical(bws$type,"fixed") ||
       bws$cykerorder != 2L || !bws$cykertype %in% c("gaussian","epanechnikov","uniform","beta") ||
-      (if (beta) !identical(bws$cykerbound,"fixed") || length(bounds)!=2L ||
+      (if (beta) !(fixed.bounds || fitted.cdf) || length(bounds)!=2L ||
                  any(!is.finite(bounds)) || !is.finite(diff(bounds)) || diff(bounds)<=0
        else any(is.finite(bounds)) && !bounded.response))
     stop("stratified-pairs requires corrected iid percentile levels, a categorical X, and one continuous fixed second-order response in a local-constant fit", call.=FALSE)
@@ -51,6 +53,8 @@
   if (any(totals<2L)) stop("stratified-pairs requires two observations in every displayed category",call.=FALSE)
   lo <- bws$cykerlb; hi <- bws$cykerub
   beta <- identical(bws$cykertype,"beta")
+  if (cdf && identical(bws$cykerbound, "range") && any(grid$y < lo | grid$y > hi))
+    stop("stratified CDF targets must lie within the fitted response range", call. = FALSE)
   if (beta && (any(y[[1L]]<=lo | y[[1L]]>=hi) || any(grid$y<lo | grid$y>hi)))
     stop("stratified beta pairs require observations inside declared finite bounds and targets in the support",call.=FALSE)
   bounded.cdf <- isTRUE(cdf) && identical(bws$cykerbound, "fixed")

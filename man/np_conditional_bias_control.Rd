@@ -513,7 +513,10 @@ response bounds. The density bands use the range of the truncated donor and
 expand their endpoints by the signed change obtained from a kernel that
 reproduces linear densities at a support boundary. The fitted estimate,
 corrected center and bootstrap standard error retain their original definitions.
-CDF bands have zero width at a known finite support endpoint. CDF limits also contain within-group
+CDF bands have zero width at a known finite support endpoint.
+For CDFs, all four kernels also accept a response range estimated from the
+training sample. This range stays fixed during resampling. Its extremes are
+sample-dependent and retain uncertainty about the population CDF. CDF limits also contain within-group
 binomial bounds at each fixed threshold. Simultaneous and Bonferroni CDF bands
 include a uniform empirical CDF confidence band with the error probability
 allocated across displayed groups. These group guarantees condition on the

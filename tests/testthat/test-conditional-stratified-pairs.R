@@ -70,5 +70,15 @@ test_that("stratified CDFs recognize only declared radial support endpoints", {
   }
   ranged <- npcdistbw(y~g,data=cbind(x,y),cykertype="uniform",cykerbound="range",
                       bws=c(.2,.08),bandwidth.compute=FALSE)
-  expect_error(check(ranged,TRUE),"stratified-pairs")
+  expect_true(check(ranged,TRUE))
+  expect_error(check(ranged,FALSE),"stratified-pairs")
+  targets <- data.frame(y=c(ranged$cykerlb,.5,ranged$cykerub))
+  z <- .np_with_seed(891L,.np_conditional_strata_inference(ranged,x,y,g,targets,99L,.05,TRUE))
+  expect_identical(z$structural.endpoints,integer())
+  expect_identical(z$draws,99L)
+  for (band in z$bands)
+    expect_true(all(band[,2L] > band[,1L]))
+  targets$y[2L] <- ranged$cykerub + .1
+  expect_error(.np_conditional_strata_inference(ranged,x,y,g,targets,99L,.05,TRUE),
+               "fitted response range")
 })
