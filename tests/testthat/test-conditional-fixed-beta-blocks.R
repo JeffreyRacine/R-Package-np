@@ -45,6 +45,6 @@ test_that("fixed ordered beta response bands preserve radial predictor support",
     nearest$bws <- c(17,23)
     nearest$bwtype <- "adaptive_nn"
     nearest$cxkerbound <- "range"
-    expect_error(choose(do.call(make,nearest),"geom"),"block-reference requires")
+    expect_true(choose(do.call(make,nearest),"geom"))
   }
 })
