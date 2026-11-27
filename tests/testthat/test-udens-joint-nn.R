@@ -36,7 +36,10 @@ test_that("mixed NN density uses a common index for continuous and categorical d
     st <- get.state("inid","pairs-percentile")
     expect_true(st$mixed.nn.density)
     expect_error(get.state("fixed","pairs-percentile"),"independent pairs")
-    expect_error(get.state("inid","asymmetric-sd"),"independent pairs")
+    for (cal in c("symmetric-sd", "asymmetric-sd")) {
+      expect_identical(get.state("inid",cal)$plot.calibration,cal)
+      expect_error(get.state("geom",cal),"independent pairs")
+    }
     grid <- dat[c(1,32,76),,drop=FALSE]
     z <- .np_with_seed(410L,.np_udens_joint_nn_inference(st,grid,.05,59L,c("pointwise","simultaneous","bonferroni")))
     expect_equal(z$original.center,as.numeric(fitted(npudens(bws=b,tdat=dat,edat=grid))),tolerance=2e-8)

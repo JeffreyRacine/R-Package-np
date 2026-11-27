@@ -196,8 +196,10 @@ reference uses contiguous time groups and overlapping windows under weak
 dependence. A zero density radius in a block sample prevents a finite band.
 
 For one untied continuous predictor and one unordered Aitchison--Aitken or
-unit-spaced ordered Li--Racine factor, the explicit nearest-pairs percentile
-uses independent paired rows. Both nearest-neighbour bandwidth types admit
+unit-spaced ordered Li--Racine factor, the explicit nearest-pairs construction
+uses independent paired rows for percentile, symmetric-SD and asymmetric-SD
+intervals. The SD constructions standardize the corrected bootstrap process
+and apply the category-specific local reference at the requested coverage scope. Both nearest-neighbour bandwidth types admit
 second-order whole-line radial kernels or a beta kernel on declared finite
 support. Each draw reuses the fitted neighbour count and categorical bandwidth
 and recomputes the continuous radii. A joint local probability reference uses
