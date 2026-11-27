@@ -70,9 +70,9 @@ test_that("signed generalized density ranks belong to each query across repeated
 
 test_that("signed ordered density reports its fitted order and requested block law", {
   d <- data.frame(x=.np_with_seed(200L,rnorm(97L)))
-  for (type in c("adaptive_nn","generalized_nn")) {
-    b <- npudensbw(dat=d,bws=18L,bwtype=type,ckertype="epanechnikov",ckerorder=4L,bandwidth.compute=FALSE)
-    next.order <- npudensbw(dat=d,bws=18L,bwtype=type,ckertype="epanechnikov",ckerorder=6L,bandwidth.compute=FALSE)
+  for (type in c("adaptive_nn","generalized_nn")) for (kernel in c("gaussian","epanechnikov")) {
+    b <- npudensbw(dat=d,bws=18L,bwtype=type,ckertype=kernel,ckerorder=4L,bandwidth.compute=FALSE)
+    next.order <- npudensbw(dat=d,bws=18L,bwtype=type,ckertype=kernel,ckerorder=6L,bandwidth.compute=FALSE)
     for(law in c("fixed","geom")) {
       p <- suppressWarnings(plot(b,xdat=d,errors="bootstrap",bootstrap=law,interval="asymmetric-sd",
         center="bias-corrected",output="data",band="simultaneous",B=99L,neval=7L,random.seed=219L,

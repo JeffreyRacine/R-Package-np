@@ -183,7 +183,7 @@ standardized maxima across the finite grid. The simultaneous and Bonferroni
 intervals also enclose multiplicity-adjusted local spacing limits.
 The symmetric construction takes equal distances from the corrected center.
 
-For a scalar whole-line Epanechnikov density of order four, six or eight,
+For a scalar whole-line Gaussian or Epanechnikov density of order four, six or eight,
 \code{construction="pilot-range"} also supports fixed-length or geometric
 block pairs at the fitted neighbour count. A sensitivity term retains the
 difference between the ordinary and corrected estimates. A local count
