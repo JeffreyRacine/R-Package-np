@@ -396,6 +396,12 @@ together with the pilot displacement. The joint limits take the larger of
 the raw paired maximum and the corresponding standardized width. Both use
 the same paired draws and preserve physical density units.
 
+For these two independent pairs SD intervals with fitted beta response limits,
+the unbounded order-two conditioning kernel can also be Epanechnikov or uniform.
+A compact kernel requires positive conditioning mass at each requested target
+on every resample. Sparse outer targets can therefore prevent a band from being
+computed for the requested grid.
+
 For a local-constant generalized- or adaptive-neighbour fit with an unbounded order-two
 Gaussian response, the explicit iid pairs percentile also supports a radial
 conditioning kernel on declared lower, upper, two-sided or fitted sample-range
