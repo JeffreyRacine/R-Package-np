@@ -190,8 +190,10 @@
         reference <- .np_udist_joint_nn_probability_reference(state,g,k,alpha,size)
         if (!is.null(reference$point)) {
           selected <- reference$point - offset
-          local[,1L] <- pmin(local[,1L], selected[,1L])
-          local[,2L] <- pmax(local[,2L], selected[,2L])
+          # Marginal order statistics already bound the two lower faces and joint upper corner.
+          interior <- !(bottom | top)
+          local[interior,1L] <- pmin(local[interior,1L], selected[interior,1L])
+          local[interior,2L] <- pmax(local[interior,2L], selected[interior,2L])
         }
         family <- reference$family - offset
         gap <- abs(main-pilot)
@@ -241,9 +243,9 @@
          law=state$plot.law,calibration=state$plot.calibration,B=B,draws=if(size && simulate)B else 0L,alpha=alpha,
          critical=crit,sample.size=n,stochastic.family.size=size,structural.endpoints=which(edge),
          endpoint.construction=if (joint.gaussian && isTRUE(state[["extrema.surface",exact=TRUE]]) && n>4L)
-           "Gaussian delete-one process and extrema-conditional orthant probability bounds"
+           "Gaussian delete-one process with marginal extremes and extrema-conditional orthant bounds"
          else if (joint.gaussian && isTRUE(state[["extrema.pointwise", exact=TRUE]]) && n>4L)
-           "Gaussian delete-one process with extrema-conditional pointwise and uniform simultaneous and Bonferroni orthant bounds"
+           "Gaussian delete-one process with marginal extremes, extrema-conditional pointwise and uniform simultaneous and Bonferroni orthant bounds"
          else if (joint.gaussian)
            "Gaussian delete-one process with local pointwise counts and marginal extreme limits; simultaneous and Bonferroni bands include uniform orthant bounds"
          else if (gaussian) "Gaussian delete-one process, pilot displacement and uniform empirical CDF limits across ordered cutoffs"

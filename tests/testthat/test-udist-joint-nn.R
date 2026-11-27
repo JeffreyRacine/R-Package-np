@@ -151,3 +151,17 @@ test_that("iid pairs CDF bands include marginal order-statistic limits at select
     }
   }
 })
+
+test_that("Gaussian extrema CDFs retain marginal precision on a lower face", {
+  d <- data.frame(x=seq(.01,.99,length.out=81L), y=rev(seq(.01,.99,length.out=81L)))
+  g <- data.frame(x=max(d$x),y=min(d$y))
+  b <- npudistbw(dat=d,bws=c(15L,15L),bwtype="generalized_nn",bandwidth.compute=FALSE)
+  st <- .np_udist_orthant_prepare(b,d,"bias-corrected","asymptotic",NULL,NULL)
+  # The only selected node lies on a lower face. Its marginal order bound
+  # is the same whether the rest of the plotting grid is trimmed or untrimmed.
+  plain <- .np_udist_joint_nn_inference(st,g,.05,99L,"pointwise")
+  st$extrema.surface <- TRUE
+  full <- .np_udist_joint_nn_inference(st,g,.05,99L,"pointwise")
+  expect_identical(full$intervals$pointwise, plain$intervals$pointwise)
+  expect_lte(full$intervals$pointwise[1,1,1], 0)
+})
