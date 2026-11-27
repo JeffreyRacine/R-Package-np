@@ -71,7 +71,9 @@ local-constant conditional CDF levels. The same two SD constructions are
 available when both kernels are Epanechnikov or uniform of order two on the
 whole line. A beta predictor on a declared or fitted finite interval can also
 use either paired SD construction with a whole-line second-order Gaussian,
-Epanechnikov or uniform response. Each resample must retain positive conditioning mass.
+Epanechnikov or uniform response. For the qualified pairs of radial kernels,
+the predictor may have one-sided, two-sided or fitted limits. Each resample
+must retain positive conditioning mass.
 Selected bandwidths can leave residual smoothing bias. The sharp-score component
 concerns the smoothed functional. Coverage of the population CDF is empirical.
 The \code{resolution} field gives the two actual type-1 Bonferroni order
@@ -302,6 +304,10 @@ Plots including sparse predictor extremes can therefore refuse a band. A
 finite beta predictor, with declared or fitted bounds, also admits these four
 density-spacing constructions with an unbounded second-order radial response.
 Its weights use the fitted beta density and keep the physical limits fixed.
+For the same second-order radial response choices, the radial conditioning
+kernel can also use declared one-sided or two-sided limits, or fitted limits.
+At fixed bandwidth the predictor normalization cancels from each local-constant
+ratio. A plot target must lie inside the fitted support.
 
 For a continuous bounded response, \code{construction="bounded-response"}
 uses a fixed-bandwidth local-constant conditional density or CDF with one
