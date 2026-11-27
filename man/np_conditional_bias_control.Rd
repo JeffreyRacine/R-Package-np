@@ -531,7 +531,8 @@ Gaussian calculation.
 For a density with one factor predictor, or one ordered and one unordered
 predictor, and a fixed bandwidth, the whole-line
 second-order Gaussian and Epanechnikov response kernels also admit asymptotic
-jackknife bands. The standard error is the within-category delete-one
+jackknife bands. A whole-line second-order uniform response also admits these
+bands with one factor predictor. The standard error is the within-category delete-one
 standard error of the corrected density estimate. The symmetric limits
 include the finer-pilot displacement and the finite donor range adjustment.
 The joint calibration uses the largest standardized Gaussian draw over the

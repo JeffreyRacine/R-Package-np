@@ -220,7 +220,7 @@ test_that("categorical density treats fitted boundaries as uncertain", {
 test_that("categorical asymptotic density uses its fixed whole-line donor", {
   x <- data.frame(group=factor(rep(letters[1:3],each=25L)))
   y <- data.frame(y=cos(seq_len(nrow(x))*.18))
-  for (k in c("gaussian","epanechnikov")) {
+  for (k in c("gaussian","epanechnikov","uniform")) {
     b <- npcdensbw(xdat=x,ydat=y,bws=c(.18,.32),bandwidth.compute=FALSE,cykertype=k)
     ctrl <- np_conditional_bias_control("jackknife")
     accept <- function(b) .np_conditional_control(ctrl,b,FALSE,"asymptotic",
