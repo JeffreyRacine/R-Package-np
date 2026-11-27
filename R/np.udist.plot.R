@@ -227,7 +227,7 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
       .np_udist_nn_empirical_envelope(state,grid,alpha,B,
         if (band=="all") c("pointwise","simultaneous","bonferroni") else provider.band)
     else if (isTRUE(state[["block.point",exact=TRUE]]))
-      .np_udist_block_point(state,grid,alpha,B)
+      .np_marginal_block_point(state,grid,alpha,B)
     else if (isTRUE(state[["block.reference",exact=TRUE]]))
       .np_udist_block_reference(state,grid,alpha,B,
           if (band=="all") c("pointwise","simultaneous","bonferroni") else provider.band)
