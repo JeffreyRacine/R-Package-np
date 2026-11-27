@@ -96,6 +96,16 @@ point density is experimental. Where the observations do not surround a query,
 the spacing lower limit includes zero. Small CV-selected neighbour counts and
 zero radii in repeated samples can preclude an interval.
 
+For an unbounded scalar fixed-bandwidth density, the explicit
+\code{construction="pilot-range"}, \code{errors="asymptotic"},
+\code{interval="normal-sd"} and \code{band="pointwise"} combination uses
+the two-scale corrected center plus or minus a normal quantile times its
+empirical donor standard error. This experimental option supports second-order
+Gaussian, Epanechnikov and uniform kernels when every evaluation point lies
+between the observed 10th and 90th percentiles (for example, \code{xtrim=.1}).
+It requires positive empirical donor variance and uses no stochastic draws.
+Coverage can vary with the fitted bandwidth and population shape.
+
 For one continuous fixed-bandwidth density, \code{construction="pilot-range"}
 also accepts \code{interval="symmetric-sd"} or \code{interval="asymmetric-sd"}
 with fixed and geometric block resampling. It supports second-order
