@@ -46,3 +46,27 @@ test_that("joint NN block CDFs retain known faces and reject a zero resampled ra
   expect_equal(as.numeric(ends$intervals$pointwise),c(0,1,0,1))
   expect_error(.np_with_seed(121L,.np_udist_block_reference(setup(1L),d[10:11,],.05,79L,"pointwise")),"zero literal")
 })
+
+test_that("mixed nearest-neighbour CDFs retain lattice, support and resampling law", {
+  d <- data.frame(o=ordered(rep(1:4,each=16)), x=seq(.02,.98,length.out=64))
+  b <- npudistbw(dat=d,bws=c(.13,12),bwtype="adaptive_nn",ckertype="beta",
+                 ckerbound="fixed",ckerlb=0,ckerub=1,bandwidth.compute=FALSE)
+  st <- .np_udist_orthant_prepare(b,d,"bias-corrected","bootstrap","inid","pairs-percentile")
+  g <- data.frame(o=ordered(c(2,4),levels=1:4),x=c(0,1))
+  ep <- .np_udist_joint_nn_inference(st,g,.05,99L,"simultaneous")
+  expect_identical(ep$settings$draws,0L)
+  expect_equal(unname(ep$center),c(0,1))
+  expect_equal(unname(ep$original.center),
+               as.numeric(fitted(npudist(bws=b,tdat=d,edat=g))),tolerance=1e-10)
+  expect_true(ep$original.center[2L]<1)
+  expect_equal(as.numeric(ep$se),c(0,0))
+  expect_error(.np_udist_orthant_prepare(b,d,"bias-corrected","bootstrap","inid","symmetric-sd"),
+               "two untied continuous")
+  other <- d; other$o <- factor(other$o,ordered=FALSE)
+  expect_error(.np_udist_mixed_nn_prepare(b,other),"ordered")
+  irregular <- d; levels(irregular$o)<-c("1","2","4","5")
+  ib <- npudistbw(dat=irregular,bws=c(.13,12),bwtype="adaptive_nn",bandwidth.compute=FALSE)
+  expect_error(.np_udist_mixed_nn_prepare(ib,irregular),"unit-spaced")
+  known <- .np_udist_mixed_nn_ordered(1:4,1:4,0,c(FALSE,FALSE,TRUE,TRUE))
+  expect_equal(known+as.numeric(1:4>2),outer(1:4,1:4,">=")*1)
+})

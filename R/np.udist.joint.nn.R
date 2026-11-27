@@ -80,7 +80,7 @@
   })
   function(start,end) {
     ct <- counts(start,end)
-    for (j in 1:2) {
+    for (j in seq_along(hits)) {
       if (length(hits[[j]]) && any(ct[hits[[j]],,drop=FALSE]>=state$rank[j]))
         stop("a resampled row gives a zero literal joint nearest-neighbour ",
              if (isTRUE(plan[["joint.density",exact=TRUE]])) "density" else "CDF"," radius",call.=FALSE)
@@ -92,24 +92,31 @@
 .np_udist_joint_nn_inference <- function(state,grid,alpha,B,bands) {
   face <- .np_udist_orthant_faces(state,grid,alpha)
   m <- nrow(grid); n <- state$n
-  if (any(vapply(1:2,function(j) any(grid[[j]]<state$lower[j]|grid[[j]]>state$upper[j]),logical(1))))
+  mixed <- isTRUE(state[["mixed.nn.cdf",exact=TRUE]])
+  if (!mixed && any(vapply(1:2,function(j) any(grid[[j]]<state$lower[j]|grid[[j]]>state$upper[j]),logical(1))))
     stop("joint NN CDF targets must lie inside the fitted support",call.=FALSE)
   B <- .np_plot_gaussian_integer(B,"joint NN CDF draws")
   if (B<2L) stop("joint NN CDF needs at least two draws",call.=FALSE)
   edge <- face$edge; take <- which(!edge); size <- nrow(unique(grid[take,,drop=FALSE]))
   mu <- original <- as.numeric(face$one); se <- numeric(m)
+  if (mixed && any(face$one)) {
+    group <- state$x[[which(!state$numeric.coordinate)]]
+    last <- nlevels(group)
+    original[face$one] <- 1+mean(.np_udist_mixed_nn_ordered(last,as.integer(group),state$lambda,TRUE))
+  }
   intervals <- lapply(bands,function(b) array(rep(mu,2L),c(m,2L,1L)))
   names(intervals) <- bands
   crit <- 0
   if (size) {
     g <- grid[take,,drop=FALSE]
     workspace <- .np_marginal_nn_workspace(n,nrow(g),B)
-    plan <- .np_udist_joint_nn_plan(state,g)
+    plan <- if (mixed) .np_udist_mixed_nn_plan(state,g) else .np_udist_joint_nn_plan(state,g)
+    evaluate <- if (mixed) .np_udist_mixed_nn_value else .np_udist_joint_nn_value
     offset <- as.numeric(plan$upper[,1L] & plan$upper[,2L])
     ones <- rep.int(1L,n)
-    first <- .np_udist_joint_nn_value(plan,ones,corrected=FALSE)
-    main <- .np_udist_joint_nn_value(plan,ones)
-    pilot <- .np_udist_joint_nn_value(plan,ones,scale=1/sqrt(2))
+    first <- evaluate(plan,ones,corrected=FALSE)
+    main <- evaluate(plan,ones)
+    pilot <- evaluate(plan,ones,scale=1/sqrt(2))
     original[take] <- first+offset; mu[take] <- main+offset
     # Check native zero-radius refusals on the manager before dispatching a draw.
     counts <- function(start,end) rmultinom(end-start+1L,n,rep.int(1/n,n))
@@ -122,13 +129,21 @@
     global <- .np_orthant_count_limits(k,n,alpha/(2*size))-offset
     # At selected marginal extremes use the exact marginal order statistics.
     # The union bound needs no independence between the two coordinates.
-    bottom <- g[[1L]]==min(state$x[[1L]]) | g[[2L]]==min(state$x[[2L]])
-    top <- g[[1L]]==max(state$x[[1L]]) & g[[2L]]==max(state$x[[2L]])
-    u <- -expm1(log(alpha/4)/n)
+    if (mixed) {
+      j <- which(state$numeric.coordinate)
+      bottom <- g[[j]] == min(state$x[[j]])
+      top <- g[[j]] == max(state$x[[j]]) & as.integer(g[[3L-j]]) == nlevels(state$x[[3L-j]])
+      u <- -expm1(log(alpha/2)/n)
+    } else {
+      bottom <- g[[1L]]==min(state$x[[1L]]) | g[[2L]]==min(state$x[[2L]])
+      top <- g[[1L]]==max(state$x[[1L]]) & g[[2L]]==max(state$x[[2L]])
+      u <- -expm1(log(alpha/4)/n)
+    }
     guard <- global
     guard[bottom,1L] <- pmin(guard[bottom,1L],-offset[bottom])
     guard[bottom,2L] <- pmax(guard[bottom,2L],u-offset[bottom])
-    guard[top,1L] <- pmin(guard[top,1L],max(0,1-2*u)-offset[top])
+    upper.floor <- if (mixed) 1-u else max(0,1-2*u)
+    guard[top,1L] <- pmin(guard[top,1L],upper.floor-offset[top])
     guard[top,2L] <- pmax(guard[top,2L],1-offset[top])
     q <- function(x,p) unname(quantile(x,p,type=1L))
     directional <- identical(state$plot.calibration,"asymmetric-sd")
@@ -164,7 +179,8 @@
   if (size && identical(state$plot.calibration,"pairs-percentile"))
     resolution <- .np_marginal_nn_resolution(B,size,alpha,bands,"CDF")
   list(center=mu,original.center=original,se=se,intervals=intervals,resolution=resolution,
-       settings=list(construction="bivariate nearest-neighbour lower-orthant envelope",
+       settings=list(construction=if (mixed) "continuous and ordered nearest-neighbour lower-orthant envelope"
+                               else "bivariate nearest-neighbour lower-orthant envelope",
          law="inid",calibration=state$plot.calibration,B=B,draws=if(size)B else 0L,alpha=alpha,
          critical=crit,sample.size=n,stochastic.family.size=size,structural.endpoints=which(edge),
          endpoint.construction="joint pairs with pilot displacement, orthant counts and marginal extreme bounds"))
