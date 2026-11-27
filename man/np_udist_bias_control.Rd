@@ -121,6 +121,12 @@ Bonferroni bands include a uniform empirical CDF interval for each ordered
 cutoff. The error allocation allows for every fitted ordered level. This
 uniform reference assumes independent observations and prespecified
 ordered levels and permits data-selected continuous thresholds.
+For the same mixed geometry, explicit asymptotic \code{interval="normal-sd"}
+gives the corrected center plus or minus the normal quantile times its
+delete-one standard error. It is pointwise. All displayed continuous
+coordinates must lie between the sample 5th and 95th percentiles
+(for example, \code{xtrim=.05}). Empirical coverage was assessed on
+trimmed grids. Rare joint events can still have poor coverage.
 
 With two continuous variables and second-order kernels, explicit asymptotic
 symmetric-SD bands use the joint delete-one covariance at the fixed fitted

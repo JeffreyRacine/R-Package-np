@@ -9,12 +9,16 @@
     identical(calibration,"symmetric-sd")
   asymmetric <- identical(method,"bootstrap") && identical(law,"inid") &&
     identical(calibration,"asymmetric-sd")
+  mixed.normal <- identical(band,"pmzsd") && gaussian && is.data.frame(x) &&
+    ncol(x)==2L && any(vapply(x,is.ordered,logical(1)))
   if (inherits(bws,"dbandwidth") && bws$type %in% c("adaptive_nn","generalized_nn") &&
       is.data.frame(x) && ncol(x)==2L && identical(center,"bias-corrected") &&
-      !identical(band,"pmzsd")) {
+      (!identical(band,"pmzsd") || mixed.normal)) {
     if (any(vapply(x,is.ordered,logical(1))) && (gaussian || percentile || symmetric || asymmetric)) {
       value <- .np_udist_mixed_nn_prepare(bws,x,if (gaussian) "symmetric-sd" else if (percentile) "pairs-percentile" else calibration)
       if (gaussian) value$plot.law <- "gaussian"
+      if (mixed.normal)
+        value$normal.domain <- quantile(x[[which(value$numeric.coordinate)]], c(.05,.95), names=FALSE)
       return(value)
     }
     if (gaussian && all(vapply(x,is.numeric,logical(1)))) {

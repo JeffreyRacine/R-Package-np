@@ -95,6 +95,13 @@
   mixed <- isTRUE(state[["mixed.nn.cdf",exact=TRUE]])
   joint.gaussian <- isTRUE(state[["gaussian.joint.nn",exact=TRUE]])
   gaussian <- (mixed || joint.gaussian) && identical(state$plot.law,"gaussian")
+  domain <- state[["normal.domain",exact=TRUE]]
+  if (!is.null(domain)) {
+    targets <- grid[[which(state$numeric.coordinate)]]
+    if (!identical(bands,"pointwise") || any(!is.finite(targets)) ||
+        any(targets < domain[1L] | targets > domain[2L]))
+      stop("mixed nearest-neighbour normal-SD bands require pointwise targets between the 5th and 95th sample percentiles of the continuous variable; use xtrim=.05 for an interior plot",call.=FALSE)
+  }
   simulate <- !gaussian || any(bands != "pointwise")
   if (!mixed && any(vapply(1:2,function(j) any(grid[[j]]<state$lower[j]|grid[[j]]>state$upper[j]),logical(1))))
     stop("joint NN CDF targets must lie inside the fitted support",call.=FALSE)
