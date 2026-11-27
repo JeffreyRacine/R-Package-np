@@ -533,7 +533,10 @@ known finite support bounds. Two ordered predictors with Li--Racine kernels
 or two unordered predictors with Aitchison--Aitken kernels support the same
 CDF constructions. For these pairs of predictors, whole-line Gaussian,
 Epanechnikov and uniform responses are also supported. Their CDF bands collapse to zero width at
-the known endpoints. Coverage on sparse training cells remains experimental.
+the known endpoints. For one ordered and one unordered predictor, both
+CDF constructions also support a finite response range estimated from the
+observations. They retain uncertainty at the observed extrema. Coverage
+on sparse training cells remains experimental.
 With one ordered and one unordered predictor, the iid pairs percentile
 density band also accepts the three second-order radial response kernels on
 a known finite interval. It includes the same boundary correction used for
