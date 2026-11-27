@@ -14,9 +14,14 @@
     lp <- -.5 * (outer(plan$x, plan$x[at], "-") / plan$hx)^2
     lp[cbind(at, seq_along(at))] <- -Inf
     weights <- exp(lp - plan$normal[, 1L]) / plan$normal[, 2L]
-    return(crossprod(weights, plan$predictors))
+    projected <- crossprod(weights, plan$predictors)
+    if (is.null(plan$beta)) return(projected)
+    columns <- 5L * length(plan$beta$target)
+    moments <- t(vapply(at, .np_conditional_smooth_beta_donor,
+                        numeric(columns), beta=plan$beta))
+    return(cbind(projected, moments))
   }
-  nx <- ncol(plan$donor) %/% 5L
+  nx <- plan$nx
   ix <- seq_len(nx)
   sd <- matrix(0, length(at), nx)
   for (j in seq_along(at)) {
@@ -32,6 +37,13 @@
       ff <- drop((first^2) %*% plan$weights)
       gg <- drop((second^2) %*% plan$weights)
       fg <- drop((first * second) %*% plan$weights)
+    } else if (identical(plan$kernel, "beta")) {
+      index <- 5L * (nx + at[j] - 1L)
+      f <- plan$donor[, index + 1L]
+      g <- plan$donor[, index + 2L]
+      ff <- plan$donor[, index + 3L]
+      gg <- plan$donor[, index + 4L]
+      fg <- plan$donor[, index + 5L]
     } else {
       moments <- .np_conditional_smooth_compact_moments(delta, plan$kernel, use.cdf)
       f <- moments$f; g <- moments$g
@@ -69,6 +81,9 @@
     stop("smoothed-variance requires both coordinates between their sample deciles; use xtrim=.1 and ytrim=.1", call. = FALSE)
   tile <- 32L
   bytes <- 8 * (as.double(n) * (22 * nx + 8 * 64 + 8 * tile) + 12 * nx * ny)
+  kernel <- bws$cykertype
+  if (identical(kernel, "beta"))
+    bytes <- bytes + 8 * ny * (25 * as.double(n) + 16 * 64 + 10 * tile)
   if (!is.finite(bytes) || bytes > 256 * 1024^2)
     stop("smoothed-variance exceeds the 256 MiB numerical workspace; reduce the grid explicitly", call. = FALSE)
   weights <- function(scale) {
@@ -80,9 +95,15 @@
   }
   W <- weights(1); U <- weights(sqrt(2))
   normal <- .np_conditional_smooth_map(n, tile, 2L, list(phase="normalization", x=x, hx=hx))
-  donor <- .np_conditional_smooth_map(n, tile, 5L * nx,
-    list(phase="projection", x=x, hx=hx, normal=normal, predictors=cbind(W, U, W^2, U^2, W*U)))
-  kernel <- bws$cykertype
+  beta <- NULL
+  columns <- 5L * nx
+  if (identical(kernel, "beta")) {
+    beta <- .np_conditional_smooth_beta_plan(y, gy, hy, c(bws$cykerlb, bws$cykerub))
+    columns <- columns + 5L * ny
+  }
+  donor <- .np_conditional_smooth_map(n, tile, columns,
+    list(phase="projection", x=x, hx=hx, normal=normal,
+         predictors=cbind(W, U, W^2, U^2, W*U), beta=beta))
   rule.nodes <- rule.weights <- NULL
   if (identical(kernel, "gaussian")) {
     # Golub-Welsch quadrature for a standard normal jitter at the fitted Y scale.
@@ -94,7 +115,7 @@
   }
   median.y <- median(y)
   scales <- .np_conditional_smooth_map(ny, 1L, nx, list(phase="response", y=y, hy=hy,
-    gy=gy, median=median.y, donor=donor, kernel=kernel, nodes=rule.nodes, weights=rule.weights))
+    gy=gy, median=median.y, nx=nx, donor=donor, kernel=kernel, nodes=rule.nodes, weights=rule.weights))
   rows <- cbind(match(ex, gx), match(ey, gy))
   first <- corrected <- matrix(0, nx, ny)
   for (j in seq_along(gy)) {
@@ -103,6 +124,12 @@
     if (identical(kernel, "gaussian")) {
       f <- drop(crossprod(W, pnorm(u, lower.tail=use.cdf)))
       g <- drop(crossprod(U, pnorm(u / sqrt(2), lower.tail=use.cdf)))
+    } else if (identical(kernel, "beta")) {
+      tail <- list(target=beta$target[j], lower=beta$lower[j])
+      original <- .np_conditional_smooth_beta_values(beta$left, tail, beta$rate, beta$right)
+      enlarged <- .np_conditional_smooth_beta_values(beta$left, tail, beta$rate / 2, beta$right)
+      f <- drop(crossprod(W, original))
+      g <- drop(crossprod(U, enlarged))
     } else {
       z <- if (use.cdf) u else -u
       f <- drop(crossprod(W, .np_conditional_smooth_compact_cdf(z, kernel)))
@@ -183,4 +210,60 @@
   second <- second - g
   list(f=f, g=g, ff=rowSums(mass * first^2), gg=rowSums(mass * second^2),
        fg=rowSums(mass * first * second))
+}
+
+# Both CDFs use the same latent donor. Reflect upper targets before calling
+# pbeta so that small survival probabilities are evaluated directly.
+.np_conditional_smooth_beta_values <- function(shape, beta, rate, complement=1-shape) {
+  count <- length(shape)
+  left <- matrix(shape, count, length(beta$target))
+  right <- matrix(complement, count, length(beta$target))
+  upper <- !beta$lower
+  if (any(upper)) {
+    left[, upper] <- complement
+    right[, upper] <- shape
+  }
+  probability <- pbeta(rep(beta$target, each=count),
+                       1 + left * rate, 1 + right * rate)
+  matrix(probability, count, length(beta$target))
+}
+
+.np_conditional_smooth_beta_donor <- function(i, beta) {
+  shape <- c(1 + beta$left[i] * beta$rate, 1 + beta$right[i] * beta$rate)
+  integrate.rule <- function(order) {
+    rule <- .np_udens_beta_rule(shape, order)
+    first <- .np_conditional_smooth_beta_values(rule[, 1L], beta, beta$rate)
+    second <- .np_conditional_smooth_beta_values(rule[, 1L], beta, beta$rate / 2)
+    mass <- rule[, 2L]
+    f <- drop(crossprod(mass, first))
+    g <- drop(crossprod(mass, second))
+    first <- sweep(first, 2L, f, "-")
+    second <- sweep(second, 2L, g, "-")
+    cbind(f, g, drop(crossprod(mass, first^2)),
+          drop(crossprod(mass, second^2)), drop(crossprod(mass, first * second)))
+  }
+  previous <- integrate.rule(16L)
+  result <- integrate.rule(32L)
+  if (any(!is.finite(result)) || any(!is.finite(previous)))
+    stop("nonfinite beta conditional CDF pilot moments", call.=FALSE)
+  if (max(abs(result - previous)) > 5e-9) {
+    previous <- result
+    result <- integrate.rule(64L)
+    if (any(!is.finite(result)) || max(abs(result - previous)) > 5e-9)
+      stop("beta conditional CDF pilot quadrature did not converge", call.=FALSE)
+  }
+  as.vector(t(result))
+}
+
+.np_conditional_smooth_beta_plan <- function(y, gy, hy, bounds) {
+  span <- diff(bounds)
+  rate <- (span / hy)^2
+  if (length(bounds) != 2L || any(!is.finite(bounds)) ||
+      !is.finite(rate) || rate <= 0 || !is.finite(span) || span <= 0 ||
+      any(c(y, gy) < bounds[1L] | c(y, gy) > bounds[2L]))
+    stop("smoothed-variance requires a representable fitted beta response support", call.=FALSE)
+  lower <- gy <= median(y)
+  list(left=(y - bounds[1L]) / span, right=(bounds[2L] - y) / span,
+       target=ifelse(lower, gy - bounds[1L], bounds[2L] - gy) / span,
+       lower=lower, rate=rate)
 }

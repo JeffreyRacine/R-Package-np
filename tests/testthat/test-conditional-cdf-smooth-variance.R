@@ -36,3 +36,31 @@ test_that("interior conditional CDFs integrate the fitted compact response law",
     expect_equal(f$upper-f$bias_corrected,qnorm(.975)*f$std_error,tolerance=1e-10)
   }
 })
+
+test_that("beta CDF pointwise scales respect fitted supports and the public estimator", {
+  set.seed(123L)
+  d <- data.frame(x=runif(110))
+  d$y <- plogis(sin(4 * d$x) + rnorm(nrow(d)))
+  for (support in c("fixed", "range")) {
+    arg <- list(formula=y~x, data=d, bws=c(.1, .18), bandwidth.compute=FALSE,
+                cxkerbound="fixed", cxkerlb=0, cxkerub=1,
+                cykertype="beta", cykerbound=support)
+    if (support=="fixed") {
+      arg$cykerlb <- 0
+      arg$cykerub <- 1
+    }
+    b <- do.call(npcdistbw, arg)
+    previous <- .Random.seed
+    v <- as.data.frame(plot(b, center="bias-corrected", errors="asymptotic",
+      interval="normal-sd", band="pointwise", xtrim=.1, ytrim=.1, neval=5L,
+      bias.control=np_conditional_bias_control("smoothed-variance"), output="data"))
+    expect_identical(.Random.seed, previous)
+    at <- function(bw) fitted(npcdist(bws=bw, txdat=d["x"], tydat=d["y"],
+      exdat=data.frame(x=v$eval_1), eydat=data.frame(y=v$eval_2)))
+    arg$bws <- sqrt(2) * arg$bws
+    expect_equal(v$estimate, at(b), tolerance=1e-9)
+    expect_equal(v$bias_corrected, 2 * at(b) - at(do.call(npcdistbw, arg)), tolerance=1e-9)
+    expect_true(all(is.finite(v$std_error) & v$std_error > 0))
+    expect_equal(v$upper-v$lower, 2*qnorm(.975)*v$std_error, tolerance=1e-10)
+  }
+})
