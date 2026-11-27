@@ -16,8 +16,9 @@
   pairs <- identical(method,"bootstrap") && isTRUE(law %in% c("inid","fixed","geom")) && isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd"))
   beta <- identical(bws$ckertype,"beta")
   literal <- identical(band,"pmzsd")
-  if (!identical(center,"bias-corrected") || !(gaussian || pairs) ||
-      (literal && !(gaussian && is.data.frame(x) && ncol(x)==1L && isTRUE(numeric.col[[1L]]) &&
+  literal.pairs <- literal && identical(method,"bootstrap") && identical(law,"inid") && is.null(calibration)
+  if (!identical(center,"bias-corrected") || !(gaussian || pairs || literal.pairs) ||
+      (literal && !((gaussian || literal.pairs) && is.data.frame(x) && ncol(x)==1L && isTRUE(numeric.col[[1L]]) &&
                     !beta && (identical(bws$ckerbound,"none") ||
                      (bws$ckerbound %in% c("fixed","range") &&
                       length(bws$ckerlb)==1L && length(bws$ckerub)==1L &&
@@ -203,7 +204,7 @@
     if (literal) {
       if (any(!is.finite(mu[ii]) | !is.finite(se[ii]) | se[ii]<=0))
         stop("fixed density normal-SD intervals require positive empirical donor variance at each requested target",call.=FALSE)
-      next
+      if (gaussian) next
     }
     if(any(!is.finite(c(mu[ii],pilot[ii],se[ii]))))stop("nonfinite joint density donor",call.=FALSE)
     if(gaussian)cuts[ii,] <- outer(se[ii],qnorm(prob))
@@ -212,6 +213,12 @@
       z <- .np_bias_stream(start,.np_bias_process_draws(F,B,state$plot.law,1L))
       if(!is.null(end) && !identical(z$end,end))stop("joint density grid count streams diverged",call.=FALSE)
       end <- z$end; Z <- z$value
+      if (literal) {
+        se[ii] <- .np_plot_bootstrap_col_sds(t(Z))
+        if (any(!is.finite(se[ii]) | se[ii]<=0))
+          stop("fixed density normal-SD intervals require positive bootstrap variance at each requested target",call.=FALSE)
+        next
+      }
       if (paired.sd) {
         pair <- .np_plot_ordered_pairs_sd(Z,alpha,family,directional,TRUE,"joint density")
         se[ii] <- pair$se
@@ -227,12 +234,14 @@
       }
     }
   }
+  if(simulate)assign(".Random.seed",end,.GlobalEnv)
   if (literal)
     return(list(center=mu,original.center=original,se=se,bands=list(),resolution=NULL,
       settings=list(construction="fixed scalar density with a two-scale signed donor",corrected=TRUE,
-                    calibration="normal-sd",law="gaussian",alpha=alpha,B=B,draws=0L,
-                    stochastic.family.size=family,endpoint.construction="pointwise normal quantile with the empirical signed-donor SE")))
-  if(simulate)assign(".Random.seed",end,.GlobalEnv)
+                    calibration="normal-sd",law=state$plot.law,alpha=alpha,B=B,draws=if (gaussian) 0L else B,
+                    stochastic.family.size=family,endpoint.construction=if (gaussian)
+                      "pointwise normal quantile with the empirical signed-donor SE" else
+                      "pointwise normal quantile with the iid pairs-bootstrap SD")))
   raw <- quantile(peak,1-alpha,type=1L,names=FALSE)
   crit <- quantile(standard,1-alpha,type=1L,names=FALSE)
   if (paired.sd) {
