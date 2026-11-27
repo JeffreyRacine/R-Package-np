@@ -249,7 +249,9 @@ test_that("stratified CDFs accept both known finite bounds for the two-factor pr
         "inid","default",FALSE,FALSE,FALSE,cdf,gaussian)
     for (gaussian in c(FALSE,TRUE)) {
       expect_true(admit(bw,TRUE,gaussian))
-      expect_error(admit(bw,FALSE,gaussian),"stratified-pairs|density jackknife")
+      if (gaussian || kernel == "beta")
+        expect_error(admit(bw,FALSE,gaussian),"stratified-pairs|density jackknife")
+      else expect_true(admit(bw,FALSE,gaussian))
       range <- bw; range$cykerbound <- "range"
       expect_error(admit(range,TRUE,gaussian),"stratified-pairs|local-constant levels")
       half <- bw; half$cykerub <- Inf
@@ -282,5 +284,26 @@ test_that("two categorical CDF predictors respect the qualified predictor kernel
         expect_error(admit(other,TRUE),"stratified-pairs|local-constant levels")
       }
     }
+  }
+})
+
+test_that("two-factor density pairs accept two known radial finite bounds", {
+  x <- data.frame(a=ordered(rep(1:2,36)),b=factor(rep(1:3,each=24)))
+  y <- data.frame(y=seq(.01,.99,length.out=nrow(x)))
+  for (kernel in c("gaussian","epanechnikov","uniform")) {
+    b <- npcdensbw(xdat=x,ydat=y,bws=c(.14,.12,.18),bandwidth.compute=FALSE,
+                   cykertype=kernel,cykerbound="fixed",cykerlb=0,cykerub=1)
+    admit <- function(b,law="inid") .np_conditional_strata_admit(
+      b,"bootstrap",law,"default",FALSE,FALSE,FALSE,FALSE,FALSE)
+    expect_true(admit(b))
+    expect_error(admit(b,"geom"),"stratified-pairs")
+    partial <- b; partial$cykerub <- Inf
+    expect_error(admit(partial),"stratified-pairs")
+    sample <- b; sample$cykerbound <- "range"
+    expect_error(admit(sample),"stratified-pairs")
+    ex <- x[c(1,2,3),,drop=FALSE]
+    z <- .np_with_seed(391L,.np_conditional_strata_inference(b,x,y,ex,data.frame(y=c(0,.5,1)),99L,.05,FALSE,FALSE))
+    expect_true(all(is.finite(z$bands$simultaneous)))
+    expect_true(all(z$bands$simultaneous[,2] > z$bands$simultaneous[,1]))
   }
 })
