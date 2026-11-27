@@ -1,6 +1,6 @@
 # Each training row supplies one conditional Gaussian vector over all Y coordinates.
 # The same vector is reused at every X and both fitted scales.
-.np_conditional_density_factors <- function(x, y, gy, hx, hy, W, U, normal, rule) {
+.np_conditional_density_factors <- function(x, y, gy, hx, hy, W, U, normal, rule, beta.plan=NULL) {
   n <- length(y)
   ny <- length(gy)
   nx <- ncol(W)
@@ -8,14 +8,30 @@
   target <- rep(gy, 2L)
   width <- rep(c(hy / sqrt(2), hy), each=ny)
   pairs <- which(upper.tri(matrix(FALSE,p,p), diag=TRUE), arr.ind=TRUE)
-  average <- vapply(seq_len(p), function(j)
-    dnorm(target[j],y,sqrt(hy^2+width[j]^2)), numeric(n))
-  within <- matrix(0,n,nrow(pairs))
-  for (i in seq_len(n)) {
-    deviation <- outer(y[i]+hy*rule$x,target,"-")
-    density <- sweep(dnorm(sweep(deviation,2L,width,"/")),2L,width,"/")
-    centered <- sweep(density,2L,average[i,],"-") * sqrt(rule$w)
-    within[i,] <- crossprod(centered)[pairs]
+  if (is.null(beta.plan)) {
+    average <- vapply(seq_len(p), function(j)
+      dnorm(target[j],y,sqrt(hy^2+width[j]^2)), numeric(n))
+    within <- matrix(0,n,nrow(pairs))
+    for (i in seq_len(n)) {
+      deviation <- outer(y[i]+hy*rule$x,target,"-")
+      density <- sweep(dnorm(sweep(deviation,2L,width,"/")),2L,width,"/")
+      centered <- sweep(density,2L,average[i,],"-") * sqrt(rule$w)
+      within[i,] <- crossprod(centered)[pairs]
+    }
+  } else {
+    scale <- rep(c(2,1),each=ny)
+    a <- rep(beta.plan$left,2L)*beta.plan$rate*scale
+    b <- rep(beta.plan$right,2L)*beta.plan$rate*scale
+    log.mass <- lbeta(1+a,1+b)
+    average <- vapply(seq_len(p),function(j)
+      .np_conditional_beta_density_product(beta.plan,a[j],b[j],log.mass[j],1L),numeric(n))
+    within <- vapply(seq_len(nrow(pairs)),function(i) {
+      j <- pairs[i,1L]
+      k <- pairs[i,2L]
+      product <- .np_conditional_beta_density_product(beta.plan,a[j]+a[k],b[j]+b[k],
+                                                      log.mass[j]+log.mass[k],2L)
+      product-average[,j]*average[,k]
+    },numeric(n))
   }
 
   index <- matrix(0L,p,p)
