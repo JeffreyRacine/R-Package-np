@@ -24,13 +24,13 @@
   if (is.null(second.sd)) matrix(maximum,ncol=1L) else cbind(maximum,second)
 }
 
-.np_conditional_density_pairs_interval <- function(W,U,y,gy,hy,rows,center,original,se,alpha,B,bytes,hx,block.selection=NULL) {
+.np_conditional_density_pairs_interval <- function(W,U,y,gy,hy,rows,center,original,se,alpha,B,bytes,hx,block.selection=NULL,response=NULL) {
   if (B<2L) stop("smoothed-density bootstrap requires at least two pairs resamples",call.=FALSE)
   ordered <- !is.null(block.selection)
   law <- if (ordered) block.selection$law else "inid"
   label <- if (ordered) paste(law,"block") else "iid"
-  plan <- list(fine=W, main=U, fine.y=dnorm(outer(y,gy,"-"),sd=hy/sqrt(2)),
-    main.y=dnorm(outer(y,gy,"-"),sd=hy), x.index=rows[,1L],
+  plan <- list(fine=W, main=U, fine.y=if (is.null(response)) dnorm(outer(y,gy,"-"),sd=hy/sqrt(2)) else response$fine,
+    main.y=if (is.null(response)) dnorm(outer(y,gy,"-"),sd=hy) else response$main, x.index=rows[,1L],
     groups=unname(split(seq_len(nrow(rows)),factor(rows[,2L],levels=seq_along(gy)))),
     center=center, sd=se, tile.label=paste("Conditional density",paste0(label,"-pairs"),"maxima"))
   maxima <- .np_conditional_pairs_draw_maxima(plan,B,block.selection)

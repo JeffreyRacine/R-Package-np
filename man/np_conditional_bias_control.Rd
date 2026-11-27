@@ -29,7 +29,16 @@ the uncertainty calculation normalizes the Gaussian jitter at each training
 response. Both coordinates must lie inside the central sample deciles and
 strictly inside their known support. Coverage can fall below nominal in
 sparse tails. For simultaneous bands on this geometry the separately
-qualified \code{"bounded-response"} construction is available. For pointwise normal intervals use \code{center="bias-corrected"},
+qualified \code{"bounded-response"} construction is available.
+For a second-order beta response kernel on a known finite interval and a
+second-order Gaussian predictor kernel on known finite support,
+\code{"smoothed-density"} also admits pointwise and Bonferroni asymptotic
+intervals, and an \code{interval="percentile"} simultaneous band under
+\code{bootstrap="inid"}. The calculation integrates products of the fitted
+beta response kernels against a common beta donor distribution. The joint
+band resamples observed pairs and uses the largest standardized discrepancy
+over the displayed coordinates. These bands use the same interior restrictions.
+They remain experimental, especially for sparse conditional mixtures. For pointwise normal intervals use \code{center="bias-corrected"},
 \code{errors="asymptotic"}, \code{interval="normal-sd"} and
 \code{band="pointwise"}. Both coordinates must lie between their respective 10th and 90th sample
 percentiles, for example with \code{xtrim=.1} and \code{ytrim=.1}. The raw
