@@ -18,9 +18,12 @@ conditional CDF inference and conditional density bootstrap inference;
 use \code{"jackknife"} for conditional density asymptotic inference.
 For conditional CDF levels, \code{"jackknife"} also offers asymptotic
 \code{interval="symmetric-sd"} for scalar, fixed-bandwidth local-constant fits.
-A whole-line Epanechnikov or uniform response admits a Gaussian,
+A whole-line Gaussian, Epanechnikov or uniform response admits a Gaussian,
 Epanechnikov or uniform predictor on its fitted support, including declared
-one-sided and two-sided bounds or an estimated range. A beta predictor on a declared finite interval admits all three whole-line
+one-sided and two-sided bounds or an estimated range. With a whole-line
+Gaussian response and radial predictor, the calculation uses the fitted
+kernel weights and retains small survival probabilities when computing
+influence and variance. A beta predictor on a declared finite interval admits all three whole-line
 radial responses. A beta predictor on a fitted range admits a whole-line
 Epanechnikov or uniform response for the jackknife and for unprojected iid
 pairs-score percentiles with the ordinary pointwise and simultaneous controls.

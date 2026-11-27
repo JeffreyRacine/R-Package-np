@@ -146,7 +146,9 @@
   compact.x <- bws$cxkertype %in% c("epanechnikov","uniform")
   beta.y <- identical(bws$cykertype,"beta")
   beta.x <- identical(bws$cxkertype,"beta")
-  extended <- compact.x || beta.x || beta.y
+  native.gaussian <- cdf.jackknife && !beta.x && identical(bws$cykertype, "gaussian") &&
+    identical(bws$cykerbound, "none")
+  extended <- compact.x || beta.x || beta.y || native.gaussian
   guard.h <- h
   if (!compact.x && !beta.x && (density.spacing || pairs.sd) && bws$cykerorder==2L && bws$cykertype=="gaussian")
     guard.h <- sqrt(2)*h
@@ -164,6 +166,7 @@
     fixed <- fixed + 8*as.double(B)*(4*ncurve+8)
   }
   per <- 8*(24*as.double(n)+if(draw) 10*as.double(B) else 0)
+  if (native.gaussian) per <- per + 8*16*as.double(n)
   if (score.cdf) per <- per + 8*12*as.double(n)
   tile <- floor(min(128L,(256*1024^2-fixed)/per))
   if (!is.finite(tile) || tile<1L)stop("bounded-response inference exceeds the 256 MiB numerical workspace",call.=FALSE)
@@ -184,7 +187,9 @@
     ids <- active[seq.int(first,min(length(active),first+tile-1L))]
     gx <- unique(grid$x[ids]);gy <- unique(grid$y[ids])
     ix <- match(grid$x[ids],gx);iy <- match(grid$y[ids],gy)
-    layer <- if (beta.y) function(sc) {
+    layer <- if (native.gaussian) function(sc) {
+      .np_conditional_radial_gaussian_layer(bws,x,y,gx,gy,ix,iy,h*sc)
+    } else if (beta.y) function(sc) {
       hx <- h[1L]*sc
       w <- if (beta.x) .np_conditional_fixed_beta_x(x,gx,hx,c(bws$cxkerlb,bws$cxkerub)) else if (compact.x)
         .np_conditional_compact_x_weights(x,gx,hx,bws$cxkertype) else .np_conditional_gaussian_x_weights(x,gx,hx)
@@ -367,4 +372,44 @@
     }
   }
   ans
+}
+
+.np_conditional_radial_gaussian_layer <- function(bws,x,y,gx,gy,ix,iy,h) {
+  model <- bws
+  model$scaling <- FALSE
+  model$xbw <- h[1L]
+  model$ybw <- h[2L]
+  X <- data.frame(x)
+  K <- .np_conditional_literal_density_matrix(.npcdhat_make_xkbw(model,X),X,data.frame(x=gx),"normal")
+  mass <- rowSums(K)
+  if (any(!is.finite(mass) | mass<=0))
+    stop("unresolved fitted radial conditioning mass",call.=FALSE)
+  w <- t(K/mass)
+  response <- function(data,targets) {
+    Y <- data.frame(y=data)
+    .np_conditional_literal_density_matrix(.npcdhat_make_ybw(model,Y),Y,data.frame(y=targets),"integral")
+  }
+  z <- outer(gy,y,"-")/h[2L]
+  left <- z<0
+  small <- response(-y,-gy)
+  source <- response(y,gy)
+  small[left] <- source[left]
+  rm(source)
+  use <- small <= sqrt(.Machine$double.eps)
+  small[use] <- pnorm(-abs(z[use]))
+  width <- .Machine$double.eps^0.25
+  at <- abs(z)<width
+  distance <- abs(z[at])
+  exact <- pnorm(-distance)
+  small[at] <- exact+(distance/width)*(small[at]-exact)
+  # Choose one orientation per response target before averaging or centering.
+  # A tiny survival probability can be representable when its CDF rounds to one.
+  upper <- gy >= median(y)
+  invert <- (upper & left) | (!upper & !left)
+  small[invert] <- 1-small[invert]
+  small[upper,] <- -small[upper,,drop=FALSE]
+  W <- w[,ix,drop=FALSE]
+  Y <- t(small[iy,,drop=FALSE])
+  value <- colSums(W*Y)
+  list(mean=value+upper[iy],weight=w,factor=W*sweep(Y,2L,value,"-"))
 }
