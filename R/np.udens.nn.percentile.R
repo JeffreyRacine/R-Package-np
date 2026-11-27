@@ -9,7 +9,7 @@
   radial.bounds <- !beta && isTRUE(degree==2L) &&
     isTRUE(bws[["ckerbound",exact=TRUE]] %in% c("fixed","range")) &&
     any(is.finite(c(bws$ckerlb,bws$ckerub)))
-  paired.sd <- !estimated.range && (isTRUE(degree==2L) || higher) && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
+  paired.sd <- (isTRUE(degree==2L) || higher) && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
   if (!identical(center, "bias-corrected") || !identical(method, "bootstrap") ||
       !identical(law, "inid") || (!identical(calibration, "pairs-percentile") && !paired.sd) ||
       !inherits(bws, "bandwidth") || !bws$type %in% c("generalized_nn","adaptive_nn") ||
@@ -19,6 +19,8 @@
       anyDuplicated(x[[1L]]))
     stop("nearest-pairs density requires corrected iid percentiles or a qualified paired SD envelope, one untied continuous coordinate, and a qualified kernel order, neighbour mode and support", call. = FALSE)
   geometry <- .np_udens_nn_density_geometry(bws,x,ann,beta)
+  if (estimated.range && paired.sd && geometry$rank <= 5L)
+    stop("sample-range beta pairs SD bands require a fitted neighbour count above five", call. = FALSE)
   result <- list(x = x, order = geometry$order, rank = geometry$rank, n = nrow(x), kernel = bws$ckertype, nn.density = TRUE,
        ann=ann, bounds=geometry$bounds, two.scale=ann || beta, kernel.order=if(higher) degree,
        plot.calibration = calibration, plot.law = "inid")
@@ -159,7 +161,7 @@
         limits
       }
       local <- reference(alpha)
-    } else local <- .np_udens_nn_spacing(plan,state$n,alpha)
+    } else local <- if (estimated.range) spacing$point else .np_udens_nn_spacing(plan,state$n,alpha)
     sample <- .np_udens_nn_sd_limits(draws,mu,pilot,local,alpha,bands,asymmetric,size)
     widths <- sample$widths
     if (radial.sd && "bonferroni" %in% bands) {
@@ -167,14 +169,6 @@
       gap <- abs(mu-pilot)
       widths$bonferroni[,1L,1L] <- pmin(widths$bonferroni[,1L,1L],bounds[,1L]-gap)
       widths$bonferroni[,2L,1L] <- pmax(widths$bonferroni[,2L,1L],bounds[,2L]+gap)
-    }
-    if (radial.sd && !asymmetric) {
-      widths <- lapply(widths,function(v) {
-        half <- pmax(mu-v[,1L,1L],v[,2L,1L]-mu)
-        v[,1L,1L] <- mu-half
-        v[,2L,1L] <- mu+half
-        v
-      })
     }
   } else {
     sample <- .np_marginal_nn_pairs_sample(plan, B, alpha, mu, rep(FALSE, m), workspace,standardized=two.scale,
@@ -195,10 +189,19 @@
                                           alternative = alternative)
   }
   if (estimated.range) {
+    gap <- abs(mu-pilot)
     for (scope in intersect(names(widths), c("simultaneous", "bonferroni"))) {
       widths[[scope]][,1L,1L] <- pmin(widths[[scope]][,1L,1L], spacing$joint[,1L]-gap)
       widths[[scope]][,2L,1L] <- pmax(widths[[scope]][,2L,1L], spacing$joint[,2L]+gap)
     }
+  }
+  if (paired.sd && (radial.sd || estimated.range) && !asymmetric) {
+    widths <- lapply(widths,function(v) {
+      half <- pmax(mu-v[,1L,1L],v[,2L,1L]-mu)
+      v[,1L,1L] <- mu-half
+      v[,2L,1L] <- mu+half
+      v
+    })
   }
   if (compact && !radial.sd) {
     p <- .np_udens_epa_reference(fit,smaller,state$n,plan$rank,alpha)
@@ -225,13 +228,14 @@
     inference$settings$standardized.critical <- sample$standardized
     inference$settings$endpoint.construction <- "paired signed percentiles, symmetric pilot displacement, local probability per window length, and joint raw and standardized maxima"
   }
-  if (estimated.range) {
+  if (estimated.range && !paired.sd) {
     inference$settings$critical <- sample$standardized
     inference$settings$standardized.critical <- NULL
     inference$settings$critical.units <- "square root of density units"
     inference$settings$endpoint.construction <- "paired percentiles, partially standardized panel maximum and sample-range spacing references"
-    inference$settings$bandwidth.procedure$rule <- "fitted count and fitted beta support held fixed; radii recomputed within each complete pairs resample"
   }
+  if (estimated.range)
+    inference$settings$bandwidth.procedure$rule <- "fitted count and fitted beta support held fixed; radii recomputed within each complete pairs resample"
   if (paired.sd) {
     inference$settings$construction <- paste(state$kernel, if (state$ann) "adaptive-NN" else "generalized-NN",
                                               "density paired bootstrap SD envelope")

@@ -25,10 +25,23 @@ test_that("sample-range beta nearest density only admits the verified pairs law"
     expect_equal(f$estimate,fitted(npudens(bws=b,tdat=d,edat=data.frame(x=f$eval_1))))
     expect_true(all(vapply(out$inference[[1L]]$components,function(z)
       identical(z$interval,"percentile"),logical(1))))
-    a$interval <- "asymmetric-sd"
-    expect_error(do.call(plot,a),"nearest-pairs")
+    for (interval in c("symmetric-sd", "asymmetric-sd")) {
+      a$interval <- interval
+      sd.result <- suppressWarnings(do.call(plot,a))
+      for (scope in c("pointwise","simultaneous","bonferroni")) {
+        v <- as.data.frame(sd.result,panel=1L,target=1L,band=scope)
+        expect_equal(v$estimate, f$estimate)
+        expect_equal(v$bias_corrected, f$bias_corrected)
+        expect_true(all(v$lower[c(1L,nrow(v))] <= 0))
+        expect_true(all(v$lower <= v$bias_corrected & v$bias_corrected <= v$upper))
+        if (interval == "symmetric-sd")
+          expect_equal(v$upper-v$bias_corrected, v$bias_corrected-v$lower)
+      }
+    }
+    low <- npudensbw(dat=d,bwtype=type,bws=5L,bandwidth.compute=FALSE,
+                     ckertype="beta",ckerbound="range")
+    expect_error(do.call(plot,modifyList(a,list(x=low))), "count above five")
     a$interval <- "percentile"; a$xtrim <- -.1
     expect_error(do.call(plot,a),"Evaluation data violate .*ckerbound.* bounds")
   }
 })
-

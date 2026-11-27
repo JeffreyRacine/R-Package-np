@@ -257,7 +257,12 @@ assumption. These estimate average density in shrinking neighbourhoods;
 at a sample extreme they imply no positive lower limit on point density.
 The simultaneous maximum divides the error by the square root of its empirical
 standard deviation across the requested grid. This is an experimental
-population-density approximation.\cr
+population-density approximation. With a fitted neighbour count above five,
+\code{interval="symmetric-sd"} and \code{interval="asymmetric-sd"} calibrate
+the same paired draws using their joint raw and scaled maxima. Both include
+sample-range spacing uncertainty. The symmetric band reflects both limits
+about the corrected center. The asymmetric band uses separate error scales
+in each direction.\cr
 The experimental \code{construction="nearest-pairs"} selects a univariate
 Gaussian or uniform second-order generalized-nearest-neighbour density on the real line
 with \code{center="bias-corrected"}, \code{errors="bootstrap"},
