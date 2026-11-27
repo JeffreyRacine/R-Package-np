@@ -46,7 +46,10 @@ and resampling requirements. For example, independent-pairs percentile
 bands can use \code{"density-spacing"} for a fixed Gaussian density,
 \code{"pairs-score"} for the corresponding CDF, and \code{"nearest-pairs"}
 with nearest-neighbour bandwidths. The CDF retains the same projection
-options. This equivalence applies to levels.
+options. For the qualified fixed-bandwidth Gaussian-predictor
+\code{"slope-score"} methods, the first X derivative of a degree-zero fit
+likewise uses the derivative of the changing local-constant estimate.
+Positive polynomial degrees have their own derivative rules.
 Use \code{"jackknife-mp1"} for the separate asymmetric studentized
 conditional density bootstrap described below. Use \code{"pairs-score"} for the conditional CDF pairs bootstrap or the compact-response conditional density pairs bands described below.}
 \item{simultaneous}{For conditional density with one continuous predictor and response,
