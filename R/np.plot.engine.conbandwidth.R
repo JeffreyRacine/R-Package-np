@@ -1,3 +1,9 @@
+.np_plot_conditional_bootstrap_se <- function(result, empty) {
+  se <- result[["bootstrap.se", exact=TRUE]]
+  if (!is.null(se) && any(empty)) se[which(empty)] <- NA_real_
+  se
+}
+
 .np_plot_conbandwidth_engine <-
   function(bws,
            xdat,
@@ -390,6 +396,7 @@
       lerr.all <- NULL
       herr.all <- NULL
       
+      surface.boot.se <- NULL
       if (new.conditional) {
         conditional.interval <- .np_conditional_plot_interval(bws,xdat,ydat,
           x.eval[,1L,drop=FALSE],x.eval[,2L,drop=FALSE],cdf,plot.errors.method,
@@ -429,6 +436,7 @@
           proper.control = proper.args$proper.control,
           bws = bws)
         terr <- terr.obj[["boot.err"]]
+        surface.boot.se <- .np_plot_conditional_bootstrap_se(terr.obj, empty.uncertainty)
         terr.all <- terr.obj[["boot.all.err"]]
         disclosed <- .np_plot_conditional_empty_bands(terr, terr.all,
           empty.uncertainty, plot.errors.type)
@@ -527,6 +535,7 @@
           ret.args$proper.info <- tobj$proper.info
         }
         cd1 <- do.call(ret.fun, ret.args)
+        if (!is.null(surface.boot.se)) cd1[[".plot_std_error"]] <- surface.boot.se
         if (joint.eligible || quantile.joint)
           cd1 <- .np_plot_density_band_fields(cd1, terr.obj)
         if (plot.errors && identical(plot.errors.type, "all"))
@@ -893,6 +902,7 @@
           component.available <- !isTRUE(gradients) || plot.gradient.available[j]
           temp.err[,] <- NA_real_
           temp.boot = list()
+          component.boot.se <- NULL
           temp.all.err <- NULL
           temp.dens[seq_len(xi.neval)] <- eval.extract(tobj, j)
           
@@ -975,6 +985,7 @@
               disclosed <- .np_plot_conditional_empty_bands(temp.err, temp.all.err,
                 empty.uncertainty, plot.errors.type)
               temp.err <- disclosed$err; temp.all.err <- disclosed$all.err
+              component.boot.se <- .np_plot_conditional_bootstrap_se(temp.boot, empty.uncertainty)
               temp.boot <- temp.boot[["bxp"]]
               if (!plot.bxp.out){
                 temp.boot$out <- numeric()
@@ -1133,7 +1144,7 @@
             plot.out[[plot.index]] <- .np_plot_data_publish_target(
               plot.out[[plot.index]], if (gradients) paste0("gradient", j) else "value",
               corrected = temp.err[seq_len(xi.neval), 3L],
-              std_error = if (identical(plot.errors.method, "asymptotic")) err.extract(tobj, j) else NULL,
+              std_error = if (identical(plot.errors.method, "asymptotic")) err.extract(tobj, j) else component.boot.se,
               bands = if (identical(plot.errors.type, "all")) temp.all.err else NULL,
               boxplot = temp.boot)
           }
@@ -1237,6 +1248,7 @@
             component.available <- !isTRUE(gradients) || plot.gradient.available[j]
             temp.err[,] <- NA_real_
             temp.boot = list()
+            component.boot.se <- NULL
             temp.all.err <- NULL
             temp.dens[seq_len(xi.neval)] <- eval.extract(tobj, j)
             
@@ -1311,6 +1323,7 @@
               disclosed <- .np_plot_conditional_empty_bands(temp.err, temp.all.err,
                 empty.uncertainty, plot.errors.type)
               temp.err <- disclosed$err; temp.all.err <- disclosed$all.err
+                component.boot.se <- .np_plot_conditional_bootstrap_se(temp.boot, empty.uncertainty)
                 temp.boot <- temp.boot[["bxp"]]
                 if (!plot.bxp.out){
                   temp.boot$out <- numeric()
@@ -1469,7 +1482,7 @@
               plot.out[[plot.index]] <- .np_plot_data_publish_target(
                 plot.out[[plot.index]], if (gradients) paste0("gradient", j) else "value",
                 corrected = temp.err[seq_len(xi.neval), 3L],
-                std_error = if (identical(plot.errors.method, "asymptotic")) err.extract(tobj, j) else NULL,
+                std_error = if (identical(plot.errors.method, "asymptotic")) err.extract(tobj, j) else component.boot.se,
                 bands = if (identical(plot.errors.type, "all")) temp.all.err else NULL,
                 boxplot = temp.boot)
             }

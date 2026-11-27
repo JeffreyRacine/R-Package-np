@@ -423,6 +423,7 @@
       lerr.all <- NULL
       herr.all <- NULL
       
+      surface.boot.se <- NULL
       if (new.conditional) {
         conditional.interval <- .np_conditional_plot_interval(bws,xdat,ydat,
           x.eval[,1L,drop=FALSE],x.eval[,2L,drop=FALSE],cdf,plot.errors.method,
@@ -464,6 +465,7 @@
           proper.control = proper.args$proper.control,
           bws = bws)
         terr <- terr.obj[["boot.err"]]
+        surface.boot.se <- terr.obj[["bootstrap.se", exact = TRUE]]
         terr.all <- terr.obj[["boot.all.err"]]
 
         pc = (.np_plot_center_is_bias_corrected(plot.errors.center))
@@ -565,6 +567,7 @@
           }
         }
         cd1 <- do.call(ret.fun, ret.args)
+        if (!is.null(surface.boot.se)) cd1[[".plot_std_error"]] <- surface.boot.se
         if (joint.eligible || quantile.joint)
           cd1 <- .np_plot_density_band_fields(cd1, terr.obj)
         if (plot.errors && identical(plot.errors.type, "all"))
@@ -1052,6 +1055,7 @@
         for (j in seq_len(dsf)){
           grad.j <- gradient_component_index(i, j)
           component.available <- !isTRUE(gradients) || plot.gradient.available[grad.j]
+          component.boot.se <- NULL
           temp.boot = list()
           temp.all.err <- NULL
           temp.err <- matrix(data = NA, nrow = maxneval, ncol = 3)
@@ -1187,6 +1191,7 @@
                 temp.all.err <- temp.boot.raw[["boot.all.err"]]
                 temp.boot <- temp.boot.raw[["bxp"]]
               } else {
+                component.boot.se <- temp.boot.raw[["bootstrap.se", exact = TRUE]]
                 temp.err[seq_len(xi.neval),] <- temp.boot.raw[["boot.err"]]
                 temp.all.err <- temp.boot.raw[["boot.all.err"]]
                 temp.boot <- temp.boot.raw[["bxp"]]
@@ -1435,7 +1440,7 @@
             plot.out[[plot.index]] <- .np_plot_data_publish_target(
               plot.out[[plot.index]], if (gradients) paste0("gradient", grad.j) else "value",
               corrected = temp.err[seq_len(xi.neval), 3L],
-              std_error = if (identical(plot.errors.method, "asymptotic")) err.extract(tobj, grad.j) else NULL,
+              std_error = if (identical(plot.errors.method, "asymptotic")) err.extract(tobj, grad.j) else component.boot.se,
               bands = if (identical(plot.errors.type, "all")) temp.all.err else NULL,
               boxplot = temp.boot)
           }
@@ -1534,6 +1539,7 @@
           for (j in seq_len(dsf)){
             component.available <- !isTRUE(gradients) || plot.gradient.available[j]
             temp.err[,] <- NA_real_
+            component.boot.se <- NULL
             temp.boot = list()
             temp.all.err <- NULL
             temp.dens[seq_len(xi.neval)] <- eval.extract(tobj, j)
@@ -1606,6 +1612,7 @@
                           proper.method = proper.args$proper.method,
                           proper.control = proper.args$proper.control,
                           bws = bws)
+                component.boot.se <- temp.boot[["bootstrap.se", exact = TRUE]]
                 temp.err[seq_len(xi.neval),] <- temp.boot[["boot.err"]]
                 temp.all.err <- temp.boot[["boot.all.err"]]
                 temp.boot <- temp.boot[["bxp"]]
@@ -1767,7 +1774,7 @@
               plot.out[[plot.index]] <- .np_plot_data_publish_target(
                 plot.out[[plot.index]], if (gradients) paste0("gradient", j) else "value",
                 corrected = temp.err[seq_len(xi.neval), 3L],
-                std_error = if (identical(plot.errors.method, "asymptotic")) err.extract(tobj, j) else NULL,
+                std_error = if (identical(plot.errors.method, "asymptotic")) err.extract(tobj, j) else component.boot.se,
                 bands = if (identical(plot.errors.type, "all")) temp.all.err else NULL,
                 boxplot = temp.boot)
             }
