@@ -541,7 +541,12 @@ a density with one factor predictor. The explicit Gaussian jackknife also
 supports this two-factor finite-interval density. For joint bands it scales
 the pointwise donor-range protection by the Gaussian maximum critical value
 relative to the pointwise normal critical value. Both constructions retain the
-native smoothed estimate. Coverage remains experimental.
+native smoothed estimate. For the same mixed categorical predictors, the iid
+pairs density method also accepts one known finite response endpoint. At that
+endpoint it adds a nonnegative reference obtained from two adjacent half-bins
+of total width equal to the narrowest pilot bandwidth. The signed contrast
+is exact for a locally linear population density. Curvature and bandwidth
+selection can affect coverage. Coverage remains experimental.
 For a density with one factor predictor, or one ordered and one unordered
 predictor, and a fixed bandwidth, the whole-line
 second-order Gaussian, Epanechnikov and uniform response kernels also admit
