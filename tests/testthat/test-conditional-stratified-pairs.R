@@ -298,7 +298,7 @@ test_that("two-factor density pairs accept two known radial finite bounds", {
     expect_true(admit(b))
     expect_error(admit(b,"geom"),"stratified-pairs")
     partial <- b; partial$cykerub <- Inf
-    expect_error(admit(partial),"stratified-pairs")
+    expect_true(admit(partial))
     sample <- b; sample$cykerbound <- "range"
     expect_error(admit(sample),"stratified-pairs")
     ex <- x[c(1,2,3),,drop=FALSE]
@@ -325,4 +325,25 @@ test_that("two-factor Gaussian bounded density uses the protected pointwise scal
   expect_true(all(joint$bands$simultaneous[,2] >= joint$bands$pointwise[,2]))
   half <- b;half$cykerub <- Inf
   expect_false(.np_conditional_strata_density_profile(half))
+})
+
+test_that("half-line density uses unique endpoint groups and the stated bin ties", {
+  d <- c(0,.1,.2,.3,.4,.6,1)
+  gr <- list(1:7)
+  original <- setNames(rep(list(array(0,c(3L,2L,1L))),3L),
+                       c("pointwise","simultaneous","bonferroni"))
+  evaluate <- function(y, lower) .np_conditional_strata_half_line_limits(
+    original,c(1L,3L),c(1L,1L,1L),gr,y,0,lower,.4,2L,.05)
+  res <- evaluate(d,TRUE)
+  expect_identical(res,evaluate(-d,FALSE))
+  for (sc in names(res)) {
+    families <- if (sc=="bonferroni") 2L else 1L
+    tail <- .05/(4*families)
+    # Closed on the near side of both bin boundaries.
+    p1 <- binom.test(3L,7L,conf.level=1-2*tail)$conf.int
+    p2 <- binom.test(2L,7L,conf.level=1-2*tail)$conf.int
+    expect_equal(res[[sc]][1L,2L,1L],(3*p1[2L]-p2[1L])/.4)
+    expect_identical(res[[sc]][1L,,1L],res[[sc]][3L,,1L])
+    expect_identical(res[[sc]][2L,,1L],original[[sc]][2L,,1L])
+  }
 })

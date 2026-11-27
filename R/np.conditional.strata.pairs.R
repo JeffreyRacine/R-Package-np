@@ -31,7 +31,8 @@
     (bws$xnuno == 2L && identical(bws$uxkertype, "aitchisonaitken"))
   joint.profile <- bws$xndim == 2L &&
     (if (cdf) (mixed.factors || checked.factors) && (known.bounds || whole.line)
-     else .np_conditional_strata_density_profile(bws))
+     else .np_conditional_strata_density_profile(bws) ||
+       (!gaussian && mixed.factors && !beta && fixed.bounds && bounded.response))
   if (gaussian && (method != "asymptotic" || (!cdf && !.np_conditional_strata_density_profile(bws))))
     stop(if (cdf) "categorical CDF jackknife requires asymptotic inference for a continuous response CDF"
          else "density jackknife requires a supported radial response and categorical predictor profile", call. = FALSE)
@@ -111,6 +112,8 @@
     any(is.finite(c(lo,hi)))
   if (fitted.density && any(grid$y < lo | grid$y > hi))
     stop("stratified density targets must lie within the fitted response range", call. = FALSE)
+  half.line.pairs <- bounded.density && two && !gaussian && !fitted.density &&
+    xor(is.finite(lo),is.finite(hi))
   if (bounded.density && any(grid$y < lo | grid$y > hi))
     stop("stratified density targets must lie on the declared response support", call. = FALSE)
   if (bounded.cdf && any(grid$y < lo | grid$y > hi))
@@ -276,6 +279,13 @@
       ends[[scope]][,2L,1L] <- ends[[scope]][,2L,1L] + upper
     }
   }
+  if (half.line.pairs) {
+    face <- if (is.finite(lo)) lo else hi
+    at <- which(grid$y == face)
+    if (length(at))
+      ends <- .np_conditional_strata_half_line_limits(ends, at, ix, groups, y[[1L]],
+                face, is.finite(lo), h/sqrt(2), family.size, alpha)
+  }
   if (cdf && family.size) {
     stochastic <- !edges
     ng <- length(unique(ix[stochastic]))
@@ -310,6 +320,7 @@
                               else if(gaussian && !cdf)"within-category Gaussian maximum, pilot displacement and finite donor range"
                               else if(gaussian)"within-category Gaussian maximum, pilot displacement and empirical CDF references"
                               else if(cdf)"signed pairs percentiles and conditional empirical CDF reference"
+                              else if (half.line.pairs) "signed pairs percentiles with linear boundary sensitivity and an endpoint cell-mass reference"
                               else if (fitted.density) "signed pairs percentiles with linear and whole-line boundary sensitivity"
                               else if (bounded.density) "signed pairs percentiles, truncated donor range and linear boundary sensitivity"
                               else "signed pairs percentiles and finite donor range adjustment",
@@ -320,6 +331,36 @@
     result$category.profiles <- gx
   }
   result
+}
+
+# For a density that is linear into the support, the two equal half-bin
+# probabilities p1 and p2 give the boundary density (3*p1 - p2)/width.
+# Exact count limits protect this mass contrast. Curvature can still introduce bias.
+.np_conditional_strata_half_line_limits <- function(ends, at, ix, groups, y,
+                                                     face, lower, width, size, alpha) {
+  if (!is.finite(width) || width/2 <= 0)
+    stop("unrepresentable half-line density reference width", call. = FALSE)
+  shown <- unique(ix[at])
+  families <- c(pointwise=1L, simultaneous=length(shown), bonferroni=size)
+  for (j in shown) {
+    target <- at[ix[at] == j]
+    distance <- if (lower) y[groups[[j]]] - face else face - y[groups[[j]]]
+    near <- sum(distance >= 0 & distance <= width/2)
+    next.bin <- sum(distance > width/2 & distance <= width)
+    for (scope in names(ends)) {
+      ci <- .np_orthant_count_limits(c(near, next.bin), length(distance),
+                                      alpha/(4*families[[scope]]))
+      upper <- (3*ci[1L,2L] - ci[2L,1L])/width
+      lower.bound <- max(0, (3*ci[1L,1L] - ci[2L,2L])/width)
+      if (!is.finite(upper) || !is.finite(lower.bound))
+        stop("unrepresentable half-line density reference", call. = FALSE)
+      if (upper >= lower.bound) {
+        ends[[scope]][target,1L,1L] <- pmin(ends[[scope]][target,1L,1L], lower.bound)
+        ends[[scope]][target,2L,1L] <- pmax(ends[[scope]][target,2L,1L], upper)
+      }
+    }
+  }
+  ends
 }
 
 # Moments of the displayed, truncated order-two response kernel in bandwidth
