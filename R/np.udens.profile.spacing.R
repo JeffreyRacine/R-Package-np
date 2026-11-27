@@ -18,7 +18,10 @@
   literal <- identical(band,"pmzsd")
   if (!identical(center,"bias-corrected") || !(gaussian || pairs) ||
       (literal && !(gaussian && is.data.frame(x) && ncol(x)==1L && isTRUE(numeric.col[[1L]]) &&
-                    identical(bws$ckerbound,"none") && !beta)) ||
+                    !beta && (identical(bws$ckerbound,"none") ||
+                     (bws$ckerbound %in% c("fixed","range") &&
+                      length(bws$ckerlb)==1L && length(bws$ckerub)==1L &&
+                      is.finite(bws$ckerlb) && is.finite(bws$ckerub))))) ||
       !inherits(bws,"bandwidth") || !identical(bws$type,"fixed") || !is.data.frame(x) ||
       !(ncol(x) %in% 1:2 || .np_udens_two_continuous_profile(bws, x, method, law, calibration)) ||
       (ncol(x)==1L && !(gaussian || identical(law,"inid"))) || !any(numeric.col) || anyNA(x) ||
