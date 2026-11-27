@@ -56,3 +56,33 @@ test_that("fixed ordered beta conditioning uses the fitted support for radial re
     }
   }
 })
+
+test_that("fixed beta conditioning respects bounded radial response faces", {
+  d <- data.frame(x=seq(.02,.98,length.out=83L))
+  d$y <- .2+.5*plogis(sin(4*d$x)+cos(seq_len(nrow(d))))
+  grid <- expand.grid(x=c(.1,.45,.89),y=c(0,.36,.62,1))
+  ctrl <- np_conditional_bias_control("block-reference")
+  for (cdf in c(TRUE,FALSE)) for (kernel in c("gaussian","epanechnikov","uniform")) {
+    make <- if (cdf) npcdistbw else npcdensbw
+    args <- list(formula=y~x,data=d,bws=c(.28,.31),bandwidth.compute=FALSE,
+        cxkertype="beta",cxkerbound="range",cykertype=kernel,cykerbound="fixed",cykerlb=0,cykerub=1)
+    bw <- do.call(make,args)
+    admit <- function(b,l) .np_conditional_control(ctrl,b,cdf,"bootstrap","bias-corrected","default",l,FALSE,FALSE,FALSE)
+    for (l in c("fixed","geom")) expect_true(admit(bw,l))
+    sel <- .np_udist_bc_block_request(d["x"],"geom",4L)
+    z <- .np_with_seed(374L,.np_conditional_time_reference(bw,d$x,d$y,grid,79L,.05,"all",sel,cdf))
+    fit <- if (cdf) npcdist else npcdens
+    native <- fitted(fit(bws=bw,txdat=d["x"],tydat=d["y"],exdat=grid["x"],eydat=grid["y"]))
+    expect_equal(z$original,as.numeric(native),tolerance=2e-8)
+    if (cdf) {
+      faces <- grid$y %in% c(0,1)
+      for (v in z$bands) {
+        expect_equal(as.numeric(v[faces,1]),grid$y[faces])
+        expect_equal(as.numeric(v[faces,2]),grid$y[faces])
+      }
+    }
+    args$bwtype <- "generalized_nn"
+    args$bws <- c(17L,23L)
+    expect_error(admit(do.call(make,args),"geom"),"block-reference requires")
+  }
+})

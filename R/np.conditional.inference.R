@@ -89,7 +89,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
                     (beta.y && unbounded.x))))
     beta.x <- .np_conditional_finite_beta_x(bws) &&
       ((bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") &&
-        identical(bws$cykerbound, "none")) ||
+        (identical(bws$type,"fixed") || identical(bws$cykerbound, "none"))) ||
        (beta.y && (identical(bws$type,"fixed") || nearest)))
     radial.beta.y <- (unbounded.x || identical(bws$type,"fixed")) &&
       bws$cxkertype %in% c("gaussian","epanechnikov","uniform")
@@ -100,7 +100,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         bws$xndim!=1L || bws$xncon!=1L || bws$yndim!=1L || bws$yncon!=1L ||
         (!identical(bws$cxkertype,"gaussian") && !compact.x && !beta.x) || (!beta.response && !bws$cykertype %in% c("gaussian","epanechnikov","uniform")) ||
         bws$cxkerorder!=2L || bws$cykerorder!=2L)
-      stop("block-reference requires fixed or geometric pairs percentiles or paired SD intervals for LC levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y; fixed bandwidths also support compact radial X; nearest-neighbour fits also support Epanechnikov2 or uniform X with a radial Y on its fitted support, while fixed and nearest-neighbour fits support declared or fitted finite beta2 X with an unbounded second-order radial Y kernel; nearest-neighbour levels also admit beta2 Y with unbounded radial X, and nearest-neighbour levels also admit beta2 Y with declared or fitted finite beta2 X; fixed bandwidths admit beta2 Y with radial X on its fitted support or declared or fitted finite beta2 X",call.=FALSE)
+      stop("block-reference requires fixed or geometric pairs percentiles or paired SD intervals for LC levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y; fixed bandwidths also support compact radial X; nearest-neighbour fits also support Epanechnikov2 or uniform X with a radial Y on its fitted support, while beta2 X on declared or fitted finite bounds admits second-order radial Y on its fitted support for fixed fits, or without bounds for nearest-neighbour fits; nearest-neighbour levels also admit beta2 Y with unbounded radial X, and nearest-neighbour levels also admit beta2 Y with declared or fitted finite beta2 X; fixed bandwidths admit beta2 Y with radial X on its fitted support or declared or fitted finite beta2 X",call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction, "density-spacing")) {
