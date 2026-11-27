@@ -39,7 +39,7 @@ test_that("literal joint CDF standard errors admit only central median slices", 
     bw <- npudistbw(dat=x, bwtype="generalized_nn", ckertype=kernel, bws=c(4,5,6), bandwidth.compute=FALSE)
     literal <- .np_udist_orthant_prepare(bw,x,"bias-corrected","asymptotic",NULL,NULL,"pmzsd")
     g <- data.frame(a=c(3,11,19), b=11, c=11)
-    run <- function(grid,scope="pointwise") .np_udist_dimension_gnn_inference(literal,grid,.05,99L,scope)
+    run <- function(grid,scope="pointwise") .np_udist_dimension_nn_inference(literal,grid,.05,99L,scope)
     valid <- run(g)
     expect_identical(valid$settings$draws,0L)
     expect_equal(literal$normal.domain[,1],c(3,11,19))

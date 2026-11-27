@@ -1,19 +1,25 @@
 # The selected rank in each marginal is fixed. A deletion uses one of the
 # two adjacent radii according to whether the deleted row was inside.
-.np_udist_dimension_gnn_prepare <- function(bws,x) {
+.np_udist_dimension_nn_prepare <- function(bws,x) {
   n <- nrow(x)
   if (n<3L || !all(vapply(x,function(v) is.numeric(v) && all(is.finite(v)),logical(1))))
     stop("Gaussian joint CDF bands require finite continuous observations",call.=FALSE)
   h <- .np_physical_bandwidth(bws)
   if (length(h)!=ncol(x)) stop("one fitted neighbour count is required per coordinate",call.=FALSE)
   pkg <- getNamespaceName(environment(.np_physical_bandwidth))
+  adaptive <- identical(bws$type,"adaptive_nn")
   rank <- vapply(h,function(value) {
     r <- .Call("C_np_plot_ann_rank_decode",as.double(value),as.integer(n),PACKAGE=pkg)
-    if (r$extended || r$distance.scale!=1 || r$lookup<1L || r$lookup>=n)
+    index <- as.double(r$lookup) + as.integer(adaptive)
+    if (r$extended || r$distance.scale!=1 || r$lookup<1L || index>=n)
       stop("Gaussian joint CDF deletion requires unscaled fitted counts strictly below sample size",call.=FALSE)
-    as.integer(r$lookup)
+    as.integer(index)
   },integer(1))
-  list(dimension.gnn=TRUE,kernel=bws[["ckertype",exact=TRUE]],x=x,n=n,rank=unname(rank),sorted=lapply(x,sort),
+  if (adaptive && 8*20*as.double(n)*ncol(x) > 256*1024^2)
+    stop("joint Gaussian CDF workspace exceeds 256 MiB per process",call.=FALSE)
+  list(dimension.nn=TRUE, adaptive=adaptive, kernel=bws[["ckertype",exact=TRUE]], x=x, n=n, rank=unname(rank),
+       sorted=if (!adaptive) lapply(x,sort),
+       donors=if (adaptive) .np_udist_dimension_ann_geometry(x,rank),
        numeric.coordinate=rep(TRUE,ncol(x)),known=FALSE,plot.law="gaussian",plot.calibration="symmetric-sd")
 }
 
@@ -85,16 +91,17 @@
   limits(count,ks[which.min(width)])
 }
 
-.np_udist_dimension_gnn_inference <- function(state,grid,alpha,B,bands) {
+.np_udist_dimension_nn_inference <- function(state,grid,alpha,B,bands) {
   .np_udist_orthant_faces(state,grid,alpha)
+  adaptive <- isTRUE(state$adaptive)
   domain <- state[["normal.domain", exact=TRUE]]
   if (!is.null(domain)) {
     on.median <- vapply(seq_along(grid), function(j) all(grid[[j]] == domain[2L,j]), logical(1L))
     inside <- vapply(seq_along(grid), function(j)
       all(grid[[j]] >= domain[1L,j] & grid[[j]] <= domain[3L,j]), logical(1L))
     if (!identical(bands, "pointwise") || sum(!on.median) > 1L || !all(inside))
-      stop(sprintf("joint %s GNN normal-SD requires a pointwise median slice between the marginal 10th and 90th percentiles; use xq=.5 and xtrim=.1",
-        if (identical(state$kernel,"gaussian")) "Gaussian" else state$kernel), call.=FALSE)
+      stop(sprintf("joint %s %s normal-SD requires a pointwise median slice between the marginal 10th and 90th percentiles; use xq=.5 and xtrim=.1",
+        if (identical(state$kernel,"gaussian")) "Gaussian" else state$kernel, if (adaptive) "ANN" else "GNN"), call.=FALSE)
   }
   B <- .np_plot_gaussian_integer(B,"joint Gaussian CDF draws")
   if (B<2L) stop("joint Gaussian CDF requires at least two draws",call.=FALSE)
@@ -105,34 +112,54 @@
   # For pointwise requests each deletion row is released before the next.
   # Only joint inference retains the factor or allocates Gaussian innovations.
   bytes <- 8*(20*as.double(n)*d+16*as.double(m)*d)
+  if (adaptive) {
+    bytes.per.row <- 8 * as.double(n) * (8*d+16)
+    tile <- max(1L, min(m, 32L, floor(8*1024^2/bytes.per.row)))
+    bytes <- bytes + tile*bytes.per.row
+  }
   if (joint) bytes <- bytes+8*(4*as.double(n)*m+8*(as.double(n)+m)*wave+12*as.double(B))
   if (!is.finite(bytes) || bytes>256*1024^2) stop("joint Gaussian CDF workspace exceeds 256 MiB per process",call.=FALSE)
-  geometry <- lapply(seq_len(d),function(j) {
-    at <- unique(grid[[j]])
-    h <- .np_marginal_nn_radius(state$sorted[[j]],at,state$rank[j])
-    next.h <- .np_marginal_nn_radius(state$sorted[[j]],at,state$rank[j]+1L)
-    if (any(!is.finite(h) | h<=0 | !is.finite(next.h) | next.h<h))
-      stop("joint Gaussian CDF has a zero or undefined fitted radius",call.=FALSE)
-    list(at=at,index=match(grid[[j]],at),h=h,next.h=next.h,upper=at>median(state$sorted[[j]]))
-  })
   compact.cdf <- switch(state$kernel,
     gaussian=NULL, epanechnikov=.np_conditional_epan_cdf,
     uniform=function(z) punif(z,-1,1))
-  at.axis <- function(j,i) {
-    v <- geometry[[j]];a <- v$index[i]
-    .np_udist_dimension_gnn_axis(state$x[[j]],v$at[a],v$h[a],v$next.h[a],v$upper[a],compact.cdf)
-  }
-  # Ordinary panels are slices. Reuse each constant marginal across its rows.
-  fixed <- lapply(seq_len(d),function(j) if(length(geometry[[j]]$at)==1L) at.axis(j,1L))
   factor <- if (joint) matrix(0,m,n)
   first <- main <- pilot <- se <- offset <- numeric(m)
   count <- integer(m)
-  for (i in seq_len(m)) {
-    axes <- lapply(seq_len(d),function(j) if (is.null(fixed[[j]])) at.axis(j,i) else fixed[[j]])
-    row <- .np_udist_dimension_gnn_row(axes,n)
-    first[i] <- row$first; main[i] <- row$center; pilot[i] <- row$pilot; offset[i] <- row$offset
-    count[i] <- row$count;se[i] <- sqrt(sum(row$factor^2))
-    if (joint) factor[i,] <- row$factor
+  if (adaptive) {
+    cdf <- if (is.null(compact.cdf)) pnorm else compact.cdf
+    for (start in seq.int(1L, m, by=tile)) {
+      i <- seq.int(start, min(m, start+tile-1L))
+      part <- .np_udist_dimension_ann_tile(state$donors, grid[i,,drop=FALSE], cdf)
+      first[i] <- part$first
+      main[i] <- part$center
+      pilot[i] <- part$pilot
+      offset[i] <- part$offset
+      count[i] <- part$count
+      se[i] <- sqrt(rowSums(part$factor^2))
+      if (joint) factor[i,] <- part$factor
+    }
+  } else {
+    geometry <- lapply(seq_len(d),function(j) {
+      at <- unique(grid[[j]])
+      h <- .np_marginal_nn_radius(state$sorted[[j]],at,state$rank[j])
+      next.h <- .np_marginal_nn_radius(state$sorted[[j]],at,state$rank[j]+1L)
+      if (any(!is.finite(h) | h<=0 | !is.finite(next.h) | next.h<h))
+        stop("joint Gaussian CDF has a zero or undefined fitted radius",call.=FALSE)
+      list(at=at,index=match(grid[[j]],at),h=h,next.h=next.h,upper=at>median(state$sorted[[j]]))
+    })
+    at.axis <- function(j,i) {
+      v <- geometry[[j]];a <- v$index[i]
+      .np_udist_dimension_gnn_axis(state$x[[j]],v$at[a],v$h[a],v$next.h[a],v$upper[a],compact.cdf)
+    }
+    # Ordinary panels are slices. Reuse each constant marginal across its rows.
+    fixed <- lapply(seq_len(d),function(j) if(length(geometry[[j]]$at)==1L) at.axis(j,1L))
+    for (i in seq_len(m)) {
+      axes <- lapply(seq_len(d),function(j) if (is.null(fixed[[j]])) at.axis(j,i) else fixed[[j]])
+      row <- .np_udist_dimension_gnn_row(axes,n)
+      first[i] <- row$first; main[i] <- row$center; pilot[i] <- row$pilot; offset[i] <- row$offset
+      count[i] <- row$count;se[i] <- sqrt(sum(row$factor^2))
+      if (joint) factor[i,] <- row$factor
+    }
   }
   if (any(!is.finite(c(first,main,pilot,se))))stop("nonfinite joint Gaussian CDF row",call.=FALSE)
   gap <- abs(main-pilot)
@@ -152,8 +179,8 @@
   intervals <- lapply(endpoints[bands],function(z)array(z+offset,c(m,2L,1L)))
   list(center=main+offset,original.center=first+offset,se=se,intervals=intervals,
        resolution=if(joint) .np_band_resolution(B,rep("CDF",size),alpha,rep(TRUE,size),"simultaneous"),
-       settings=list(construction=if (is.null(compact.cdf)) "multivariate Gaussian generalized-neighbour CDF" else
-         paste("multivariate",state$kernel,"generalized-neighbour CDF"),law="gaussian",
+       settings=list(construction=paste("multivariate",if (is.null(compact.cdf)) "Gaussian" else state$kernel,
+         if (adaptive) "adaptive-neighbour CDF" else "generalized-neighbour CDF"),law="gaussian",
          calibration="symmetric-sd",B=B,draws=if(joint) B else 0L,alpha=alpha,critical=critical,
          sample.size=n,stochastic.family.size=size,endpoint.construction="Gaussian delete-one process with marginal extreme protection and a uniform joint orthant probability bracket"))
 }
