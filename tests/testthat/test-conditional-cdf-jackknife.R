@@ -33,3 +33,32 @@ test_that("conditional CDF jackknife uses the fitted kernels and admits only qua
   expect_match(unname(labels["pointwise"]),"Gaussian SD")
   expect_match(unname(labels["simultaneous"]),"Gaussian maxima")
 })
+
+test_that("fixed CDF jackknife respects fitted radial predictor bounds", {
+  d <- data.frame(x=seq(-0.9,0.9,length.out=75L))
+  d$y <- sin(4*d$x) + cos(13*d$x)
+  g <- data.frame(x=c(-0.7,0.2,0.6),y=c(0.14,-0.08,0.27))
+  control <- np_conditional_bias_control("jackknife")
+  for (kernel in c("gaussian","epanechnikov","uniform")) {
+    for (response in c("epanechnikov","uniform")) {
+      for (bound in list(c(-1,Inf),c(-Inf,1),c(-1,1),NULL)) {
+        args <- list(formula=y~x,data=d,cxkertype=kernel,cykertype=response,
+                     bws=c(.33,.43),bandwidth.compute=FALSE)
+        if (is.null(bound)) {
+          args$cxkerbound <- "range"
+        } else {
+          args$cxkerbound <- "fixed"
+          args$cxkerlb <- bound[1L]
+          args$cxkerub <- bound[2L]
+        }
+        b <- do.call(npcdistbw,args)
+        expect_true(.np_conditional_control(control,b,TRUE,"asymptotic","bias-corrected",
+                                            "default","inid",FALSE,FALSE,FALSE))
+        z <- .np_conditional_bounded_response(b,d$x,d$y,g,99L,.05,"pointwise",
+                                               "asymptotic",cdf.jackknife=TRUE)
+        fit <- npcdist(bws=b,txdat=d["x"],tydat=d["y"],exdat=g["x"],eydat=g["y"])
+        expect_equal(z$original,as.numeric(fitted(fit)),tolerance=2e-8)
+      }
+    }
+  }
+})
