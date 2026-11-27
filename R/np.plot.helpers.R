@@ -757,6 +757,8 @@
                           level, band, sub("^block-", "", construction))
   if (identical(construction,"block-reference"))
     candidates <- sprintf("%s %s ordered-pairs band with a time-block reference",level,band)
+  if (identical(construction, "stratified-density-jackknife"))
+    candidates <- sprintf("%s %s within-category Gaussian density band with a finite donor range adjustment", level, band)
   if (identical(construction, "cdf-jackknife"))
     candidates <- sprintf("%s %s Gaussian jackknife band with a local probability envelope", level, band)
   if (identical(construction,"bounded-nearest-jackknife"))
@@ -793,7 +795,7 @@
       candidates <- sub(" simultaneous ", paste0(" ", display.scope, " "),
                         candidates, fixed = TRUE)
     } else if (isTRUE(construction %in% c("guide-region", "smoothed-beta-binomial",
-                                          "conditional-pilot", "cdf-jackknife", "pairs-score", "pairs-score-sd", "pairs-local-wilson", "slope-score", "bounded-response", "density-spacing", "density-spacing-sd",
+                                          "conditional-pilot", "cdf-jackknife", "stratified-density-jackknife", "pairs-score", "pairs-score-sd", "pairs-local-wilson", "slope-score", "bounded-response", "density-spacing", "density-spacing-sd",
                                           "nearest-jackknife", "bounded-nearest-jackknife", "nearest-sd", "nearest-directional-sd", "bounded-nearest-symmetric-sd", "bounded-nearest-asymmetric-sd",
                                           "nearest-pairs", "stratified-pairs", "block-reference",
                                           "block-symmetric-sd", "block-asymmetric-sd"))) {
@@ -842,6 +844,7 @@
       "guide-region" = "guide/residual", "smoothed-percentile" = "smoothed-percentile",
       "smoothed-q6" = "Q6 bootstrap", "smoothed-beta-binomial" = "beta-binomial bootstrap",
       "conditional-pilot" = "conditional-pilot", "cdf-jackknife" = "Gaussian jackknife",
+      "stratified-density-jackknife" = "within-category Gaussian density",
       "nearest-pairs" = "nearest-neighbour pairs", "stratified-pairs" = "stratified pairs",
       "bounded-nearest-jackknife" = "bounded Gaussian delete-one", "nearest-jackknife" = "Gaussian delete-one", "nearest-sd" = "pairs SD", "nearest-directional-sd" = "directional pairs SD",
       "bounded-nearest-symmetric-sd" = "symmetric pairs SD", "bounded-nearest-asymmetric-sd" = "asymmetric pairs SD",
@@ -8549,6 +8552,10 @@ plotFactor <- function(f, y, ...){
     return(c(pointwise="Pointwise (standardized pairs and bounded-response reference)",
       simultaneous="Simultaneous (standardized pairs maximum, finite grid)",
       bonferroni="Bonferroni (adjusted marginal and joint envelope)"))
+  if (identical(construction, "stratified-density-jackknife"))
+    return(c(pointwise="Pointwise (Gaussian SD, pilot and donor range)",
+      simultaneous="Simultaneous (standardized Gaussian maximum, finite grid)",
+      bonferroni="Bonferroni (adjusted Gaussian and joint envelope)"))
   if (identical(construction, "cdf-jackknife"))
     return(c(pointwise="Pointwise (Gaussian SD and local probability envelope)",
       simultaneous="Simultaneous (raw and standardized Gaussian maxima, finite grid)",

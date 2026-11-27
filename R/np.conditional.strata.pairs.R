@@ -1,5 +1,10 @@
 # Within a displayed level of a finite X, the unsmoothed conditional law is
 # observable. Paired counts retain the random denominator for each level.
+.np_conditional_strata_density_profile <- function(bws) {
+  bws$xndim == 1L && bws$xncon == 0L && identical(bws$cykerbound, "none") &&
+    bws$cykertype %in% c("gaussian", "epanechnikov")
+}
+
 .np_conditional_strata_admit <- function(bws, method, law, calibration, gradients, quantreg, proper, cdf, gaussian = FALSE) {
   beta <- identical(bws$cykertype, "beta")
   bounds <- c(bws$cykerlb,bws$cykerub)
@@ -13,8 +18,9 @@
   joint.profile <- bws$xndim == 2L && bws$xnord == 1L &&
     bws$xnuno == 1L && identical(bws$cykerbound, "none") &&
     bws$cykertype %in% c("gaussian", "epanechnikov")
-  if (gaussian && (!isTRUE(cdf) || method != "asymptotic"))
-    stop("categorical CDF jackknife requires asymptotic inference for a continuous response CDF", call. = FALSE)
+  if (gaussian && (method != "asymptotic" || (!cdf && !.np_conditional_strata_density_profile(bws))))
+    stop(if (cdf) "categorical CDF jackknife requires asymptotic inference for a continuous response CDF"
+         else "density jackknife requires one categorical predictor and a whole-line Gaussian or Epanechnikov response", call. = FALSE)
   if ((!gaussian && (method != "bootstrap" || !identical(law,"inid"))) || !identical(calibration,"default") ||
       isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
       !identical(spec$reg.engine,"lc") || (bws$xndim != 1L && !joint.profile) || bws$xncon != 0L ||
@@ -23,7 +29,8 @@
       (if (beta) !(fixed.bounds || fitted.cdf) || length(bounds)!=2L ||
                  any(!is.finite(bounds)) || !is.finite(diff(bounds)) || diff(bounds)<=0
        else any(is.finite(bounds)) && !bounded.response))
-    stop(if (gaussian) "categorical CDF jackknife requires Gaussian intervals and fixed second-order local-constant levels"
+    stop(if (gaussian && !cdf) "categorical density jackknife requires Gaussian intervals and fixed second-order local-constant levels"
+         else if (gaussian) "categorical CDF jackknife requires Gaussian intervals and fixed second-order local-constant levels"
          else "stratified-pairs requires corrected iid percentile levels, a categorical X, and one continuous fixed second-order response in a local-constant fit", call.=FALSE)
   TRUE
 }
@@ -115,7 +122,7 @@
   mass <- rowSums(xweight)
   if (any(!is.finite(mass) | mass<=0)) stop("unresolved fitted categorical mass",call.=FALSE)
   main <- response(1)
-  tail.gaussian <- gaussian && !identical(bws$cykerbound, "range")
+  tail.gaussian <- gaussian && cdf && !identical(bws$cykerbound, "range")
   if (tail.gaussian) {
     # Center lower probabilities or negative survival within each group before
     # adding the unit shift. At extreme thresholds the CDF can round to one.
@@ -278,7 +285,8 @@
     calibration=if(gaussian)"symmetric-sd"else"pairs-percentile",
     sample.size.by.group=counts,structural.endpoints=which(edges),
     scope="fixed-bandwidth conditional levels at displayed categories",
-    endpoint.construction=if(gaussian)"within-category Gaussian maximum, pilot displacement and empirical CDF references"
+    endpoint.construction=if(gaussian && !cdf)"within-category Gaussian maximum, pilot displacement and finite donor range"
+                              else if(gaussian)"within-category Gaussian maximum, pilot displacement and empirical CDF references"
                               else if(cdf)"signed pairs percentiles and conditional empirical CDF reference"
                               else if (fitted.density) "signed pairs percentiles with linear and whole-line boundary sensitivity"
                               else if (bounded.density) "signed pairs percentiles, truncated donor range and linear boundary sensitivity"

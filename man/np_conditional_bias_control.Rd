@@ -528,6 +528,14 @@ and at least one in each resample. For the same two-predictor CDF geometry,
 asymptotic jackknife bands use within-cell delete-one variances and shared
 Gaussian multipliers. Counts for the training cells stay fixed in the
 Gaussian calculation.
+For a density with one factor predictor and a fixed bandwidth, the whole-line
+second-order Gaussian and Epanechnikov response kernels also admit asymptotic
+jackknife bands. The standard error is the within-category delete-one
+standard error of the corrected density estimate. The symmetric limits
+include the finer-pilot displacement and the finite donor range adjustment.
+The joint calibration uses the largest standardized Gaussian draw over the
+displayed targets. This experimental adjustment offers no uniform guarantee
+against smoothing bias.
 For densities with one factor predictor and a fitted response range, the
 Gaussian, Epanechnikov and uniform constructions include the largest
 directional displacement among a linear boundary correction and whole-line
