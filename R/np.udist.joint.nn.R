@@ -93,7 +93,8 @@
   face <- .np_udist_orthant_faces(state,grid,alpha)
   m <- nrow(grid); n <- state$n
   mixed <- isTRUE(state[["mixed.nn.cdf",exact=TRUE]])
-  gaussian <- mixed && identical(state$plot.law,"gaussian")
+  joint.gaussian <- isTRUE(state[["gaussian.joint.nn",exact=TRUE]])
+  gaussian <- (mixed || joint.gaussian) && identical(state$plot.law,"gaussian")
   simulate <- !gaussian || any(bands != "pointwise")
   if (!mixed && any(vapply(1:2,function(j) any(grid[[j]]<state$lower[j]|grid[[j]]>state$upper[j]),logical(1))))
     stop("joint NN CDF targets must lie inside the fitted support",call.=FALSE)
@@ -111,27 +112,41 @@
   crit <- 0
   if (size) {
     g <- grid[take,,drop=FALSE]
-    workspace <- .np_marginal_nn_workspace(n,nrow(g),if (simulate) B else 1L)
-    plan <- if (mixed) .np_udist_mixed_nn_plan(state,g) else .np_udist_joint_nn_plan(state,g)
-    evaluate <- if (mixed) .np_udist_mixed_nn_value else .np_udist_joint_nn_value
-    offset <- as.numeric(plan$upper[,1L] & plan$upper[,2L])
-    ones <- rep.int(1L,n)
-    first <- evaluate(plan,ones,corrected=FALSE)
-    main <- evaluate(plan,ones)
-    pilot <- evaluate(plan,ones,scale=1/sqrt(2))
-    original[take] <- first+offset; mu[take] <- main+offset
-    if (gaussian) {
-      factor <- .np_udist_mixed_nn_jackknife(plan)
-      se[take] <- sqrt(rowSums(factor^2))
-      Z <- if (simulate) .np_bias_process_draws(factor,B,"gaussian",NULL) else matrix(numeric(),nrow(g),0L)
+    if (joint.gaussian) {
+      values <- .np_udist_joint_nn_gaussian_values(state,g,if (simulate) B else 1L)
+      main <- values$main
+      pilot <- values$pilot
+      offset <- as.numeric(g[[1L]]>median(state$x[[1L]]) & g[[2L]]>median(state$x[[2L]]))
+      original[take] <- values$first+offset
+      mu[take] <- main+offset
+      se[take] <- values$se
+      if (any(!is.finite(c(values$first,main,pilot,values$se))))
+        stop("nonfinite joint nearest-neighbour Gaussian CDF",call.=FALSE)
+      maximum <- .np_udist_joint_nn_gaussian_maximum(values$factor,values$se,if (simulate) B else 0L,
+                                                       values$wave,alpha)
     } else {
-      # Check native zero-radius refusals on the manager before dispatching a draw.
-      counts <- function(start,end) rmultinom(end-start+1L,n,rep.int(1/n,n))
-      draw <- .np_udist_joint_nn_check_draw(state,plan,counts)
-      draws <- .np_marginal_nn_pairs_draws(plan,B,workspace,block.draw=draw,n=n)
-      Z <- draws-main
+      workspace <- .np_marginal_nn_workspace(n,nrow(g),if (simulate) B else 1L)
+      plan <- if (mixed) .np_udist_mixed_nn_plan(state,g) else .np_udist_joint_nn_plan(state,g)
+      evaluate <- if (mixed) .np_udist_mixed_nn_value else .np_udist_joint_nn_value
+      offset <- as.numeric(plan$upper[,1L] & plan$upper[,2L])
+      ones <- rep.int(1L,n)
+      first <- evaluate(plan,ones,corrected=FALSE)
+      main <- evaluate(plan,ones)
+      pilot <- evaluate(plan,ones,scale=1/sqrt(2))
+      original[take] <- first+offset; mu[take] <- main+offset
+      if (gaussian) {
+        factor <- .np_udist_mixed_nn_jackknife(plan)
+        se[take] <- sqrt(rowSums(factor^2))
+        Z <- if (simulate) .np_bias_process_draws(factor,B,"gaussian",NULL) else matrix(numeric(),nrow(g),0L)
+      } else {
+        # Check native zero-radius refusals on the manager before dispatching a draw.
+        counts <- function(start,end) rmultinom(end-start+1L,n,rep.int(1/n,n))
+        draw <- .np_udist_joint_nn_check_draw(state,plan,counts)
+        draws <- .np_marginal_nn_pairs_draws(plan,B,workspace,block.draw=draw,n=n)
+        Z <- draws-main
+      }
+      if (any(!is.finite(c(first,main,pilot,Z))))stop("nonfinite joint NN CDF process",call.=FALSE)
     }
-    if (any(!is.finite(c(first,main,pilot,Z))))stop("nonfinite joint NN CDF process",call.=FALSE)
     k <- vapply(seq_len(nrow(g)),function(i) sum(state$x[[1L]]<=g[[1L]][i] & state$x[[2L]]<=g[[2L]][i]),integer(1))
     local <- .np_orthant_count_limits(k,n,alpha/2)-offset
     global <- .np_orthant_count_limits(k,n,alpha/(2*size))-offset
@@ -156,7 +171,13 @@
     q <- function(x,p) unname(quantile(x,p,type=1L))
     directional <- identical(state$plot.calibration,"asymmetric-sd")
     if (gaussian) {
-      envelope <- .np_udist_mixed_nn_gaussian(plan,main,pilot,se[take],Z,k,n,local,guard,alpha,size)
+      if (joint.gaussian) {
+        reference <- .np_udist_joint_nn_probability_reference(state,g,k,alpha,size)-offset
+        gap <- abs(main-pilot)
+        point <- pmax(qnorm(1-alpha/2)*se[take]+gap,main-local[,1L],local[,2L]-main)
+        envelope <- .np_udist_nn_gaussian_envelope(main,se[take],point,gap,maximum[["raw"]],
+          maximum[["standardized"]],guard,reference[,1L],reference[,2L],alpha,size)
+      } else envelope <- .np_udist_mixed_nn_gaussian(plan,main,pilot,se[take],Z,k,n,local,guard,alpha,size)
       pts <- envelope$point
       joint <- envelope$joint
       bf <- envelope$bonf
@@ -198,6 +219,9 @@
                                else "bivariate nearest-neighbour lower-orthant envelope",
          law=state$plot.law,calibration=state$plot.calibration,B=B,draws=if(size && simulate)B else 0L,alpha=alpha,
          critical=crit,sample.size=n,stochastic.family.size=size,structural.endpoints=which(edge),
-         endpoint.construction=if (gaussian) "Gaussian delete-one process, pilot displacement and uniform empirical CDF limits across ordered cutoffs"
+         endpoint.construction=if (joint.gaussian && isTRUE(state[["extrema.surface",exact=TRUE]]) && n>4L)
+           "Gaussian delete-one process and extrema-conditional orthant probability bounds"
+         else if (joint.gaussian) "Gaussian delete-one process and uniform bivariate orthant probability bounds"
+         else if (gaussian) "Gaussian delete-one process, pilot displacement and uniform empirical CDF limits across ordered cutoffs"
                                else "joint pairs with pilot displacement, orthant counts and marginal extreme bounds"))
 }

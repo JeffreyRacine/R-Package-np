@@ -17,6 +17,12 @@
       if (gaussian) value$plot.law <- "gaussian"
       return(value)
     }
+    if (gaussian && all(vapply(x,is.numeric,logical(1)))) {
+      value <- .np_udist_joint_nn_prepare(bws,x,"symmetric-sd")
+      value$plot.law <- "gaussian"
+      value$gaussian.joint.nn <- TRUE
+      return(value)
+    }
     if (percentile || symmetric || asymmetric)
       return(.np_udist_joint_nn_prepare(bws,x,calibration))
   }
