@@ -184,10 +184,10 @@ can be substantially wider than the raw bootstrap maximum.
 
 For a scalar continuous CDF on the real line, the experimental
 \code{construction="orthant-envelope"} also supports \code{interval="normal-sd"}
-with \code{band="pointwise"}, fixed bandwidth, and a second-order Gaussian,
-Epanechnikov or uniform kernel. All targets must lie between the 10th and
+with \code{band="pointwise"}, fixed bandwidth, and a Gaussian or Epanechnikov kernel of
+order 2, 4, 6 or 8, or a second-order uniform kernel. All targets must lie between the 10th and
 90th sample percentiles (for example, \code{xtrim=.1}). The corrected CDF
-uses twice the fitted estimate minus the estimate at the wider bandwidth.
+uses \eqn{(w F_h - F_{\sqrt{2}h})/(w-1)}, where \eqn{w=2^{p/2}} for kernel order \eqn{p}.
 Asymptotic errors use the standard error of its paired observation
 contributions. Bootstrap errors with \code{bootstrap="inid"} use the sample
 standard deviation across the requested paired draws with both bandwidths
