@@ -262,3 +262,25 @@ test_that("stratified CDFs accept both known finite bounds for the two-factor pr
     }
   }
 })
+
+test_that("two categorical CDF predictors respect the qualified predictor kernels", {
+  y <- data.frame(y=seq(.02,.98,length.out=72))
+  for (ordered in c(FALSE, TRUE)) {
+    x <- data.frame(a=factor(rep(1:3,each=24),ordered=ordered),
+                    b=factor(rep(1:2,36),ordered=ordered))
+    for (known in c(FALSE, TRUE)) {
+      args <- list(xdat=x,ydat=y,bws=c(.14,.12,.2),bandwidth.compute=FALSE)
+      if (known) args <- c(args,list(cykertype="beta",cykerbound="fixed",cykerlb=0,cykerub=1))
+      bw <- do.call(npcdistbw,args)
+      for (gaus in c(FALSE, TRUE)) {
+        admit <- function(b,cdf) .np_conditional_strata_admit(b,
+          if(gaus) "asymptotic" else "bootstrap","inid","default",FALSE,FALSE,FALSE,cdf,gaus)
+        expect_true(admit(bw,TRUE))
+        expect_error(admit(bw,FALSE),"stratified-pairs|density jackknife")
+        other <- bw
+        if(ordered) other$oxkertype <- "wangvanryzin" else other$uxkertype <- "liracine"
+        expect_error(admit(other,TRUE),"stratified-pairs|local-constant levels")
+      }
+    }
+  }
+})

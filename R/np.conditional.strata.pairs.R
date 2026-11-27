@@ -17,10 +17,16 @@
     length(bounds) == 2L && !anyNA(bounds) && bounds[1L] < bounds[2L] &&
     any(is.finite(bounds))
   spec <- npConditionalRegEngineSpec(bws, where="stratified pairs")
-  bounded.joint.cdf <- cdf && fixed.bounds && length(bounds) == 2L &&
-    all(is.finite(bounds)) && bounds[1L] < bounds[2L] && bws$xnord == 1L && bws$xnuno == 1L
+  known.cdf <- fixed.bounds && length(bounds) == 2L &&
+    all(is.finite(bounds)) && bounds[1L] < bounds[2L]
+  whole.line <- identical(bws$cykerbound, "none") &&
+    bws$cykertype %in% c("gaussian", "epanechnikov", "uniform")
+  mixed.factors <- bws$xnord == 1L && bws$xnuno == 1L
+  checked.factors <- (bws$xnord == 2L && identical(bws$oxkertype, "liracine")) ||
+    (bws$xnuno == 2L && identical(bws$uxkertype, "aitchisonaitken"))
   joint.profile <- bws$xndim == 2L &&
-    (.np_conditional_strata_density_profile(bws) || bounded.joint.cdf)
+    (.np_conditional_strata_density_profile(bws) ||
+     (cdf && ((mixed.factors && known.cdf) || (checked.factors && (known.cdf || whole.line)))))
   if (gaussian && (method != "asymptotic" || (!cdf && !.np_conditional_strata_density_profile(bws))))
     stop(if (cdf) "categorical CDF jackknife requires asymptotic inference for a continuous response CDF"
          else "density jackknife requires whole-line Gaussian, Epanechnikov or uniform response with one categorical predictor or one ordered and one unordered predictor", call. = FALSE)
