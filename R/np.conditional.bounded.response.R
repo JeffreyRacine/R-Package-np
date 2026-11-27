@@ -146,7 +146,7 @@
   compact.x <- bws$cxkertype %in% c("epanechnikov","uniform")
   beta.y <- identical(bws$cykertype,"beta")
   beta.x <- identical(bws$cxkertype,"beta")
-  native.gaussian <- cdf.jackknife && !beta.x && identical(bws$cykertype, "gaussian") &&
+  native.gaussian <- (cdf.jackknife || (score.cdf && pairs.sd && compact.x)) && !beta.x && identical(bws$cykertype, "gaussian") &&
     identical(bws$cykerbound, "none")
   extended <- compact.x || beta.x || beta.y || native.gaussian
   guard.h <- h
