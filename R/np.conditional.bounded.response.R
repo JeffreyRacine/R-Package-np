@@ -349,7 +349,7 @@
     ans$correction <- "pairs-score"
     ans$scope <- "experimental conditional CDF on the returned finite panel"
     ans$conditioning <- "fitted fixed bandwidths and kernel orders"
-    ans$endpoint.construction <- paste(calibration,"iid pairs, signed donor score, pilot displacement and finite-grid maxima")
+    ans$endpoint.construction <- paste(ans$calibration,"iid pairs, signed donor score, pilot displacement and finite-grid maxima")
   }
   if (density.spacing) {
     ans$scope <- "experimental conditional density on the returned finite panel"

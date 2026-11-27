@@ -84,7 +84,13 @@ local-constant conditional CDF levels. The same two SD constructions are
 available when both kernels are Epanechnikov or uniform of order two on the
 whole line. A beta predictor on a declared or fitted finite interval can also
 use either paired SD construction with a whole-line second-order Gaussian,
-Epanechnikov or uniform response. For the qualified pairs of radial kernels,
+Epanechnikov or uniform response. With beta conditioning on a declared finite
+interval and a whole-line Epanechnikov or uniform response, independent pairs
+also admit \code{interval="percentile"}. Each draw renormalizes the fitted
+and wider-bandwidth donor weights. Marginal bounds include signed-score
+limits and finer-pilot displacement. Simultaneous bounds include raw and
+standardized whole-panel maxima. Bonferroni also includes the adjusted
+marginal percentiles and score limits. For the qualified pairs of radial kernels,
 the predictor may have one-sided, two-sided or fitted limits. Each resample
 must retain positive conditioning mass.
 Selected bandwidths can leave residual smoothing bias. The sharp-score component
