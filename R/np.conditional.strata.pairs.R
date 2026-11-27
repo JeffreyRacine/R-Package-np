@@ -1,6 +1,6 @@
 # Within a displayed level of a finite X, the unsmoothed conditional law is
 # observable. Paired counts retain the random denominator for each level.
-.np_conditional_strata_admit <- function(bws, method, law, calibration, gradients, quantreg, proper, cdf) {
+.np_conditional_strata_admit <- function(bws, method, law, calibration, gradients, quantreg, proper, cdf, gaussian = FALSE) {
   beta <- identical(bws$cykertype, "beta")
   bounds <- c(bws$cykerlb,bws$cykerub)
   fixed.bounds <- identical(bws$cykerbound, "fixed")
@@ -9,7 +9,9 @@
     length(bounds) == 2L && !anyNA(bounds) && bounds[1L] < bounds[2L] &&
     any(is.finite(bounds))
   spec <- npConditionalRegEngineSpec(bws, where="stratified pairs")
-  if (method != "bootstrap" || !identical(law,"inid") || !identical(calibration,"default") ||
+  if (gaussian && (!fitted.cdf || method != "asymptotic"))
+    stop("categorical CDF jackknife requires asymptotic inference on a fitted response range", call. = FALSE)
+  if ((!gaussian && (method != "bootstrap" || !identical(law,"inid"))) || !identical(calibration,"default") ||
       isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
       !identical(spec$reg.engine,"lc") || bws$xndim != 1L || bws$xncon != 0L ||
       bws$yndim != 1L || bws$yncon != 1L || !identical(bws$type,"fixed") ||
@@ -17,7 +19,8 @@
       (if (beta) !(fixed.bounds || fitted.cdf) || length(bounds)!=2L ||
                  any(!is.finite(bounds)) || !is.finite(diff(bounds)) || diff(bounds)<=0
        else any(is.finite(bounds)) && !bounded.response))
-    stop("stratified-pairs requires corrected iid percentile levels, a categorical X, and one continuous fixed second-order response in a local-constant fit", call.=FALSE)
+    stop(if (gaussian) "categorical CDF jackknife requires Gaussian intervals and fixed second-order local-constant levels"
+         else "stratified-pairs requires corrected iid percentile levels, a categorical X, and one continuous fixed second-order response in a local-constant fit", call.=FALSE)
   TRUE
 }
 
@@ -36,7 +39,7 @@
   out
 }
 
-.np_conditional_strata_inference <- function(bws, x, y, ex, ey, B, alpha, cdf) {
+.np_conditional_strata_inference <- function(bws, x, y, ex, ey, B, alpha, cdf, gaussian = FALSE, band = "all") {
   group <- x[[1L]]
   if (!is.factor(group) || !is.factor(ex[[1L]]) || !identical(levels(group),levels(ex[[1L]])) ||
       !identical(is.ordered(group),is.ordered(ex[[1L]])) || anyNA(group) || anyNA(ex) ||
@@ -66,7 +69,9 @@
   edges <- if (bounded.cdf) grid$y==lo | grid$y==hi else rep(FALSE,nrow(grid))
   family.size <- nrow(unique(grid[!edges,,drop=FALSE]))
   .np_conditional_grid_admit(nrow(grid),nrow(gy),TRUE)
-  space <- .np_conditional_ann_workspace(nrow(x),nrow(grid),nrow(gx),nrow(gy),B,alpha,max(1L,family.size))
+  joint <- !identical(band, "pointwise")
+  space <- if (gaussian) .np_conditional_strata_gaussian_workspace(nrow(x),nrow(grid),nrow(gx),nrow(gy),B,joint) else
+    .np_conditional_ann_workspace(nrow(x),nrow(grid),nrow(gx),nrow(gy),B,alpha,max(1L,family.size))
   h <- .npcdhat_physical_bandwidth(bws,"y")
   if (!is.finite(h) || h<=0) stop("invalid stratified-pairs response bandwidth",call.=FALSE)
   # Rebuild all three donors from the same physical bandwidth and fitted
@@ -115,7 +120,9 @@
     signed[gy[[1L]]==hi,] <- 1
   }
   plan <- list(x=group, ix=ix, iy=iy, groups=groups, signed=signed, tile.label="Stratified conditional pairs")
-  sample <- if (family.size) .np_conditional_ann_sample(plan,mu,B,space,family="stratified-pairs") else
+  sample <- if (gaussian)
+    .np_conditional_strata_gaussian(signed,mu,groups,ix,iy,B,joint,space$tile)
+  else if (family.size) .np_conditional_ann_sample(plan,mu,B,space,family="stratified-pairs") else
     list(se=numeric(length(mu)),cuts=matrix(rep(mu,each=4L),4L,length(mu)),maxima=0)
 
   level.n <- totals[ix]
@@ -147,7 +154,19 @@
     cp <- cbind(mu-width,mu+width)
   }
   raw <- unname(quantile(sample$maxima,1-alpha,type=1L))
-  ends <- .np_marginal_nn_pairs_limits(mu,pilot,sample$cuts,
+  if (gaussian) {
+    multiplier <- c(pointwise = qnorm(1-alpha/2),
+                    simultaneous = max(qnorm(1-alpha/2),raw),
+                    bonferroni = max(qnorm(1-alpha/(2*max(1L,family.size))),raw))
+    ends <- lapply(multiplier,function(z) {
+      width <- z * sample$se
+      array(c(pmin(mu,pilot)-width,pmax(mu,pilot)+width), c(length(mu),2L,1L))
+    })
+    for (scope in names(ends)) {
+      ends[[scope]][,1L,1L] <- pmin(ends[[scope]][,1L,1L],cp[,1L])
+      ends[[scope]][,2L,1L] <- pmax(ends[[scope]][,2L,1L],cp[,2L])
+    }
+  } else ends <- .np_marginal_nn_pairs_limits(mu,pilot,sample$cuts,
     raw,c("pointwise","simultaneous","bonferroni"),alpha,cp,edges)
   if (bounded.density) {
     lower <- pmin(0,shift,pilot.shift)
@@ -170,16 +189,26 @@
     ends$bonferroni[stochastic,1L,1L] <- pmin(ends$bonferroni[stochastic,1L,1L],bf[stochastic,1L])
     ends$bonferroni[stochastic,2L,1L] <- pmax(ends$bonferroni[stochastic,2L,1L],bf[stochastic,2L])
   }
+  if (gaussian) {
+    ends <- lapply(ends,function(v) {
+      width <- pmax(mu-v[,1L,1L],v[,2L,1L]-mu)
+      array(c(mu-width,mu+width),c(length(mu),2L,1L))
+    })
+    if (!joint) ends <- ends["pointwise"]
+  }
   list(center=mu,original=original,se=sample$se,bands=lapply(ends,function(v)
     matrix(v[,,1L],nrow=nrow(grid),dimnames=list(NULL,c("lower","upper")))),
-    critical=raw,critical.units=if(cdf)"CDF"else"density",
-    alpha=alpha,B=B,draws=if(family.size) B else 0L,grid=grid,law="inid",correction="stratified-pairs",calibration="pairs-percentile",
+    critical=raw,critical.units=if(gaussian)"standard deviations"else if(cdf)"CDF"else"density",
+    alpha=alpha,B=B,draws=if(gaussian) sample$draws else if(family.size) B else 0L,grid=grid,
+    law=if(gaussian)"gaussian"else"inid",correction=if(gaussian)"within-category jackknife"else"stratified-pairs",
+    calibration=if(gaussian)"symmetric-sd"else"pairs-percentile",
     sample.size.by.group=setNames(totals,as.character(gx[[1L]])),structural.endpoints=which(edges),
     scope="fixed-bandwidth conditional levels at displayed categories",
-    endpoint.construction=if(cdf)"signed pairs percentiles and conditional empirical CDF reference"
+    endpoint.construction=if(gaussian)"within-category Gaussian maximum, pilot displacement and empirical CDF references"
+                              else if(cdf)"signed pairs percentiles and conditional empirical CDF reference"
                               else if (bounded.density) "signed pairs percentiles, truncated donor range and linear boundary sensitivity"
                               else "signed pairs percentiles and finite donor range adjustment",
-    resolution.limited=family.size>0 && B*alpha/(2*max(1L,family.size))<1,
+    resolution.limited=if(gaussian) sample$draws>0L && B*alpha<1 else family.size>0 && B*alpha/(2*max(1L,family.size))<1,
     estimated.numerical.bytes=space$bytes)
 }
 
@@ -236,4 +265,59 @@
   if (any(!is.finite(delta)))
     stop("unresolved stratified density boundary adjustment", call. = FALSE)
   delta
+}
+
+# Aggregate conditional delete-one variation within each displayed factor
+# level. One Gaussian multiplier per training observation is shared across the
+# panel. Replay that same draw stream when the memory limit requires tiling.
+.np_conditional_strata_gaussian_workspace <- function(n, m, nx, ny, B, joint) {
+  resident <- 8 * (14 * as.double(n) * (nx + ny) + 16 * m + 6 * B +
+                   if (joint) 6 * as.double(n) * 32 else 0)
+  per.target <- 8 * (4 * as.double(n) + if (joint) 7 * as.double(B) else 1)
+  tile <- floor(min(128, m, (256 * 1024^2 - resident) / per.target))
+  if (!is.finite(tile) || tile < 1)
+    stop("stratified Gaussian CDF exceeds the 256 MiB numerical workspace", call. = FALSE)
+  list(tile = as.integer(tile), bytes = resident + tile * per.target)
+}
+
+.np_conditional_strata_gaussian <- function(signed, center, groups, ix, iy, B, joint, tile) {
+  n <- ncol(signed)
+  m <- length(center)
+  se <- numeric(m)
+  maxima <- numeric(if (joint) B else 1L)
+  start <- end <- NULL
+  for (first in seq.int(1L, m, by = tile)) {
+    at <- seq.int(first, min(m, first + tile - 1L))
+    if (joint) factors <- matrix(0, length(at), n)
+    for (i in seq_along(at)) {
+      target <- at[i]
+      idx <- groups[[ix[target]]]
+      centered <- signed[iy[target], idx] - center[target]
+      scale <- max(abs(centered))
+      if (!is.finite(scale))
+        stop("undefined within-category Gaussian CDF contribution", call. = FALSE)
+      if (scale > 0) {
+        scaled <- centered / scale
+        length.scaled <- sqrt(sum(scaled^2))
+        ng <- length(idx)
+        se[target] <- scale * (length.scaled / sqrt(as.double(ng) * (ng - 1)))
+        if (se[target] == 0)
+          stop("within-category Gaussian CDF scale is unrepresentable", call. = FALSE)
+        if (joint) factors[i, idx] <- scaled / length.scaled
+      }
+    }
+    if (joint && any(se[at] > 0)) {
+      if (is.null(start)) {
+        start <- get(".Random.seed", .GlobalEnv, inherits = FALSE)
+        .np_bias_replay_check("gaussian", 1L, m > tile, seed = start)
+      }
+      stream <- .np_bias_stream(start, .np_bias_process_draws(factors, B, "gaussian", 1L))
+      if (!is.null(end) && !identical(stream$end, end))
+        stop("stratified Gaussian CDF draw stream diverged across tiles", call. = FALSE)
+      end <- stream$end
+      maxima <- pmax(maxima, apply(abs(stream$value), 2L, max))
+    }
+  }
+  if (!is.null(end)) assign(".Random.seed", end, .GlobalEnv)
+  list(se = se, maxima = maxima, draws = if (is.null(end)) 0L else B)
 }

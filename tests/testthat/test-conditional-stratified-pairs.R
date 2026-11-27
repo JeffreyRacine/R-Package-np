@@ -82,3 +82,48 @@ test_that("stratified CDFs recognize only declared radial support endpoints", {
   expect_error(.np_conditional_strata_inference(ranged,x,y,g,targets,99L,.05,TRUE),
                "fitted response range")
 })
+
+test_that("categorical fitted-range Gaussian CDF keeps empirical endpoints uncertain", {
+  nx <- 192L
+  x <- data.frame(g = factor(rep(c("first", "second", "third"), length.out = nx)))
+  y <- data.frame(v = sin(seq_len(nx) * .46) + as.integer(x$g)/3)
+  bw <- npcdistbw(xdat=x, ydat=y, bws=c(.25,.18), bandwidth.compute=FALSE,
+                  cykertype="epanechnikov", cykerbound="range")
+  ex <- x[rep(1:3, each=4L), , drop=FALSE]
+  ey <- data.frame(v=rep(c(bw$cykerlb,-.1,.6,bw$cykerub),3L))
+  request <- function(b, cdf=TRUE, method="asymptotic")
+    .np_conditional_control(np_conditional_bias_control("jackknife"),b,cdf,method,
+                            "bias-corrected","default","inid",FALSE,FALSE,FALSE)
+  expect_true(request(bw))
+  expect_error(request(bw,TRUE,"bootstrap"), "asymptotic")
+  fixed <- npcdistbw(xdat=x, ydat=y, bws=c(.25,.18), bandwidth.compute=FALSE,
+                     cykertype="epanechnikov",cykerbound="fixed",cykerlb=-2,cykerub=3)
+  expect_error(request(fixed),"fitted response range")
+  run <- function(band) .np_conditional_strata_inference(bw,x,y,ex,ey,199L,.05,TRUE,TRUE,band)
+  set.seed(581L)
+  entry <- .Random.seed
+  point <- run("pointwise")
+  expect_identical(.Random.seed,entry)
+  expect_identical(point$draws,0L)
+  expect_named(point$bands,"pointwise")
+  joint <- .np_with_seed(824L,run("all"))
+  expect_identical(.Random.seed,entry)
+  expect_identical(joint$draws,199L)
+  expect_identical(joint$law,"gaussian")
+  expect_identical(joint$bands$pointwise,point$bands$pointwise)
+  edges <- ey$v %in% c(bw$cykerlb,bw$cykerub)
+  expect_identical(joint$structural.endpoints,integer())
+  expect_true(all(joint$se[edges]==0))
+  for (b in joint$bands) {
+    expect_equal(unname(rowMeans(b)),joint$center,tolerance=2e-13)
+    expect_true(all(b[edges,2L] > b[edges,1L]))
+  }
+  # Replaying two target tiles reproduces the full panel's Gaussian process.
+  w <- rbind(seq(.1,.8,length.out=12L),seq(.85,.04,length.out=12L),rep(0,12L))
+  groups <- list(1:6,7:12)
+  ix <- c(1L,2L,1L,2L)
+  iy <- c(1L,2L,3L,1L)
+  mu <- vapply(seq_along(ix), function(i)mean(w[iy[i],groups[[ix[i]]]]),0)
+  draw <- function(tile) .np_with_seed(421L,.np_conditional_strata_gaussian(w,mu,groups,ix,iy,99L,TRUE,tile))
+  expect_equal(draw(1L),draw(4L),tolerance=1e-12)
+})

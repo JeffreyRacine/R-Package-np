@@ -516,7 +516,14 @@ corrected center and bootstrap standard error retain their original definitions.
 CDF bands have zero width at a known finite support endpoint.
 For CDFs, all four kernels also accept a response range estimated from the
 training sample. This range stays fixed during resampling. Its extremes are
-sample-dependent and retain uncertainty about the population CDF. CDF limits also contain within-group
+sample-dependent and retain uncertainty about the population CDF.
+For this fitted-range CDF with one factor predictor, \code{construction="jackknife"}
+also supports \code{errors="asymptotic"} and an explicit pointwise,
+simultaneous or Bonferroni band. The variance is the within-category
+delete-one variance of the corrected mean. The simultaneous Gaussian
+multipliers are shared across the displayed coordinates. Each symmetric
+band also includes the finer-bandwidth shift and the applicable empirical
+conditional CDF limits. The fitted range stays fixed during evaluation. CDF limits also contain within-group
 binomial bounds at each fixed threshold. Simultaneous and Bonferroni CDF bands
 include a uniform empirical CDF confidence band with the error probability
 allocated across displayed groups. These group guarantees condition on the

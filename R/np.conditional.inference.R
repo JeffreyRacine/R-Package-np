@@ -64,6 +64,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       !method %in% c("bootstrap", "asymptotic"))
     stop('conditional bias.control requires center="bias-corrected" and errors="asymptotic" or "bootstrap"', call. = FALSE)
   if (isTRUE(cdf) && identical(control$construction, "jackknife")) {
+    if (bws$xndim == 1L && bws$xncon == 0L)
+      return(.np_conditional_strata_admit(bws,method,law,calibration,gradients,quantreg,proper,cdf,gaussian=TRUE))
     spec <- npConditionalRegEngineSpec(bws, where="conditional CDF jackknife")
     compact.y <- bws$cykertype %in% c("epanechnikov", "uniform")
     radial.x <- bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") &&
@@ -562,6 +564,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
                identical(calibration, "default")))) {
     a <- .np_conditional_bounded_response(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),
       B,alpha,band,method,cdf,calibration=calibration,score.cdf=TRUE)
+  } else if (isTRUE(cdf) && identical(construction, "jackknife") && bws$xndim == 1L && bws$xncon == 0L) {
+    a <- .np_conditional_strata_inference(bws,x,y,ex,ey,B,alpha,cdf,gaussian=TRUE,band=band)
   } else if (isTRUE(cdf) && identical(construction, "jackknife")) {
     a <- .np_conditional_bounded_response(bws, x[[1L]], y[[1L]],
       data.frame(x=ex[[1L]], y=ey[[1L]]), B, alpha, band, method, cdf, cdf.jackknife=TRUE)
