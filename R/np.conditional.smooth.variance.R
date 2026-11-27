@@ -398,9 +398,12 @@
       sum(is.finite(c(bws$cxkerlb,bws$cxkerub)))==1L &&
       (paired || !band %in% c("pmzsd","pointwise")))
     stop("smoothed-density beta responses with a half-line predictor require pointwise asymptotic intervals",call.=FALSE)
-  if (beta && ((!paired && !band %in% c("pmzsd","pointwise","bonferroni")) ||
+  beta.joint <- beta && identical(bws$cxkerbound,"fixed") &&
+    length(bws$cxkerlb) == 1L && length(bws$cxkerub) == 1L &&
+    all(is.finite(c(bws$cxkerlb,bws$cxkerub))) && band %in% c("simultaneous","all")
+  if (beta && ((!paired && !band %in% c("pmzsd","pointwise","bonferroni") && !beta.joint) ||
                (paired && (!is.null(block.selection) || !identical(band,"simultaneous")))))
-    stop("smoothed-density beta responses require asymptotic pointwise or Bonferroni intervals or an iid-pairs simultaneous interval",call.=FALSE)
+    stop("smoothed-density beta responses require asymptotic pointwise or Bonferroni intervals, finite predictor support for asymptotic joint bands, or an iid-pairs simultaneous interval",call.=FALSE)
   if (bounded && !beta && (paired || !band %in% c("pmzsd","pointwise")))
     stop("smoothed-density with known response limits requires an asymptotic pointwise interval",call.=FALSE)
   .np_conditional_pairs_kernel_guard(bws, x, y, ex, ey, hx, hy, "smoothed density")
@@ -501,7 +504,7 @@
   raw.critical <- NULL
   if (band %in% c("simultaneous","all")) {
     draws <- .np_plot_gaussian_draws(B,alpha,m)
-    plan <- .np_conditional_density_factors(x,y,gy,hx,hy,W,U,normal,rule)
+    plan <- .np_conditional_density_factors(x,y,gy,hx,hy,W,U,normal,rule,beta.plan)
     plan$rows <- index[at]
     plan$sd <- se[at]
     maxima <- .np_conditional_density_maxima(plan,draws)
@@ -558,20 +561,23 @@
        left=(gy-bounds[1L])/span,right=(bounds[2L]-gy)/span)
 }
 
+.np_conditional_beta_density_product <- function(plan,a,b,normalizer,power) {
+  combined <- lbeta(plan$a+a,plan$b+b)
+  # Reject cancellation in extremely concentrated log-normalizers before
+  # exponentiating a difference on which the variance calculation depends.
+  magnitude <- abs(combined)+abs(plan$log.mass)+abs(normalizer)
+  if (any(!is.finite(magnitude)) || 32*.Machine$double.eps*max(magnitude)>5e-10)
+    stop("smoothed-density beta moment precision is unresolved at the fitted bandwidth",call.=FALSE)
+  exp(combined-plan$log.mass-normalizer-power*log(plan$span))
+}
+
 .np_conditional_beta_density_moments <- function(plan,j) {
   a <- plan$left[j]*plan$rate
   b <- plan$right[j]*plan$rate
   main <- lbeta(1+a,1+b)
   fine <- lbeta(1+2*a,1+2*b)
-  moment <- function(multiplier,normalizer,power) {
-    combined <- lbeta(plan$a+multiplier*a,plan$b+multiplier*b)
-    # Reject cancellation in extremely concentrated log-normalizers before
-    # exponentiating a difference on which the variance calculation depends.
-    magnitude <- abs(combined)+abs(plan$log.mass)+abs(normalizer)
-    if (any(!is.finite(magnitude)) || 32*.Machine$double.eps*max(magnitude)>5e-10)
-      stop("smoothed-density beta moment precision is unresolved at the fitted bandwidth",call.=FALSE)
-    exp(combined-plan$log.mass-normalizer-power*log(plan$span))
-  }
+  moment <- function(multiplier,normalizer,power)
+    .np_conditional_beta_density_product(plan,multiplier*a,multiplier*b,normalizer,power)
   f <- moment(2,fine,1L)
   g <- moment(1,main,1L)
   list(f=f,g=g,ff=moment(4,2*fine,2L)-f*f,gg=moment(2,2*main,2L)-g*g,
