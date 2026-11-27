@@ -95,7 +95,7 @@ or have known fixed limits. With a Gaussian response on a known interval or
 half-line, specify known finite limits for the Gaussian predictor.
 Use strictly interior grid coordinates. Each whole-pair resample refits both
 kernel ratios at the original physical bandwidths and support limits.
-With a second-order Gaussian predictor on the real line and beta response on
+With a second-order Gaussian predictor on the real line or a declared finite interval, and a beta response on
 a known finite interval, \code{"smoothed-variance"} also supports the
 pointwise asymptotic normal interval or the simultaneous iid-pairs percentile
 band on the interior central-decile grid. The latter varies only the beta
