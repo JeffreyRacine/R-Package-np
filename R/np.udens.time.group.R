@@ -17,6 +17,9 @@
   beta <- identical(bws$ckertype,"beta")
   if (isTRUE(bws$type %in% c("adaptive_nn","generalized_nn"))) {
     ann <- identical(bws$type,"adaptive_nn")
+    normal <- identical(band,"pmzsd") && (is.null(calibration) || identical(calibration,"default")) &&
+      ann && isTRUE(bws$ckerorder==2L) && identical(bws$ckerbound,"none") &&
+      bws$ckertype %in% c("gaussian","epanechnikov","uniform")
     beta.range <- beta && identical(bws$ckerbound,"range")
     bounded <- !beta && bws$ckerbound %in% c("fixed","range") &&
       any(is.finite(c(bws$ckerlb,bws$ckerub)))
@@ -24,8 +27,8 @@
     signed <- bws$ckertype %in% c("gaussian","epanechnikov") && identical(bws$ckerbound,"none") &&
       bws$ckerorder %in% c(4L,6L,8L)
     if (!identical(center,"bias-corrected") || !(ann || beta || bounded || radial.gnn) || !inherits(bws,"bandwidth") ||
-        !isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd")) ||
-        identical(band,"pmzsd") || (!signed && !isTRUE(bws$ckerorder==2L)) ||
+        (!normal && (!isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd")) ||
+                     identical(band,"pmzsd"))) || (!signed && !isTRUE(bws$ckerorder==2L)) ||
         !isTRUE(bws$ckertype %in% c("gaussian","epanechnikov","uniform","beta")) ||
         (!bounded && !beta.range && !identical(bws$ckerbound,if(beta)"fixed" else "none")) ||
         !is.data.frame(x) || ncol(x)!=1L || nrow(x)<16L ||
@@ -55,7 +58,7 @@
       if (signed) state$kernel.order <- bws$ckerorder
       return(state)
     }
-    return(c(geometry,list(x=x,n=nrow(x),kernel=bws$ckertype,ann=ann,
+    return(c(geometry,if (normal) list(block.point=TRUE),list(x=x,n=nrow(x),kernel=bws$ckertype,ann=ann,
       time.group.density=TRUE,time.group.nn=TRUE,plot.control.version=3L,
       plot.calibration=calibration,plot.law=law,plot.block.selection=request,
       plot.block.automatic=isTRUE(automatic) || isTRUE(request$automatic))))
