@@ -14,9 +14,13 @@ np_conditional_bias_control(construction = c("analytic", "jackknife",
 }
 \arguments{
 \item{construction}{The corrected functional.
-For unbounded second-order Gaussian conditional density estimation with one
-continuous predictor and response, \code{"smoothed-density"} provides an
-experimental confidence intervals on the finite displayed coordinates. For pointwise normal intervals use \code{center="bias-corrected"},
+For second-order Gaussian conditional density estimation with one continuous
+predictor and an unbounded continuous response, \code{"smoothed-density"}
+provides experimental confidence intervals on the finite displayed grid.
+The predictor may be unbounded or have known fixed lower, upper or two-sided
+limits. On known support the evaluation coordinates must be strictly interior.
+At a fixed predictor coordinate the truncation factor cancels from each
+local-constant ratio, including ratios fitted to repeated observations. For pointwise normal intervals use \code{center="bias-corrected"},
 \code{errors="asymptotic"}, \code{interval="normal-sd"} and
 \code{band="pointwise"}. Both coordinates must lie between their respective 10th and 90th sample
 percentiles, for example with \code{xtrim=.1} and \code{ytrim=.1}. The raw
