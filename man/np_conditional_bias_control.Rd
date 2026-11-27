@@ -36,8 +36,11 @@ second-order Gaussian predictor kernel on the real line or known finite support,
 intervals, and an \code{interval="percentile"} simultaneous band under
 \code{bootstrap="inid"}. The calculation integrates products of the fitted
 beta response kernels against a common beta donor distribution. The joint
-band resamples observed pairs and uses the largest standardized discrepancy
-over the displayed coordinates. With Gaussian conditioning on a known half-line,
+pairs band resamples whole observations and uses the largest standardized discrepancy
+over the displayed coordinates. With two finite declared predictor limits,
+\code{errors="asymptotic"} with \code{interval="symmetric-sd"}
+also supports simultaneous bands. Each Gaussian draw shares the beta response
+and random-predictor contributions across both scales and all displayed coordinates. With Gaussian conditioning on a known half-line,
 only pointwise asymptotic intervals are supported for this beta response.
 These bands use the same interior restrictions.
 They remain experimental, especially for sparse conditional mixtures. For pointwise normal intervals use \code{center="bias-corrected"},
