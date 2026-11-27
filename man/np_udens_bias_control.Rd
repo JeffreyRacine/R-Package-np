@@ -6,7 +6,7 @@
 and not recommended for general-purpose inference.} See the experimental-status
 section below.
 Selects joint-scale bias-corrected density intervals, the earlier positive-covariance construction, or legacy bootstrap centering.}
-\usage{np_udens_bias_control(construction = c("joint-scale", "positive-covariance", "legacy", "nearest-pairs", "categorical-extrapolation", "bounded-polynomial", "pilot-range"))}
+\usage{np_udens_bias_control(construction = c("joint-scale", "positive-covariance", "legacy", "nearest-pairs", "categorical-extrapolation", "bounded-polynomial", "pilot-range", "transformed-pilot"))}
 \arguments{\item{construction}{The joint-scale envelope, earlier positive-covariance construction, or existing smooth-bootstrap centering route.}}
 \details{
 For a scalar unbounded second-order Epanechnikov or uniform generalized
@@ -20,6 +20,22 @@ the requested grid. The pilot displacement and local density references
 also enter the bounds. Sparse samples, tied rank boundaries and singular
 local fits can limit availability. This construction has been assessed on a
 small set of fitted grids and does not establish uniform point-density coverage.
+
+For a continuous density on a known half-line, \code{construction="transformed-pilot"}
+offers experimental calibrated asymptotic bands with a fixed bandwidth and
+a second-order Gaussian, Epanechnikov or uniform kernel. Specify
+\code{interval="symmetric-sd"} and choose pointwise, simultaneous or Bonferroni
+coverage, or request all three. Observations must have strictly positive
+distance from the known support limit. The displayed grid must lie between
+the sample deciles (\code{xtrim=.1}). The original two-scale density center
+is retained. A Gaussian pilot fitted on log distance estimates its remaining
+physical-scale smoothing bias. Uncertainty includes the covariance between this
+estimate and the original density. Each band encloses the original and
+bias-adjusted donor intervals symmetrically about the displayed center.
+The reported marginal standard error belongs to the displayed center.
+Simultaneous calibration uses the same Gaussian draws for both fitted
+processes on the displayed finite grid. Coverage has been studied on a
+limited number of positive-support populations.
 
 For a single continuous coordinate, \code{construction="pilot-range"} supports
 experimental Gaussian bands for order-two Gaussian, Epanechnikov and uniform
