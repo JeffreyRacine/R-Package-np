@@ -41,6 +41,18 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     all(is.finite(c(bws$cxkerlb, bws$cxkerub))) && bws$cxkerlb < bws$cxkerub
 }
 
+# Conditional levels with one continuous X and Y use the native scalar
+# owner for both an LC request and an explicit all-zero LP request.
+.np_conditional_scalar_level <- function(bws, spec, require.lc.label = FALSE) {
+  if (identical(spec$reg.engine, "lc"))
+    return(!require.lc.label || identical(bws[["regtype"]], "lc"))
+  if (!identical(bws[["regtype"]], "lp") || any(spec$degree.engine != 0L) ||
+      bws$xndim != 1L || bws$xncon != 1L || bws$yndim != 1L || bws$yncon != 1L)
+    return(FALSE)
+  canonical <- npValidatedConditionalRegSpec(bws, where = "conditional level bands")
+  npIsCanonicalLp0Spec(canonical, bws$xncon)
+}
+
 .np_conditional_control <- function(control, bws, cdf, method, center,
                                     calibration, law, gradients, quantreg, proper, gradient.order = 1L) {
   if (is.null(control)) {
@@ -74,7 +86,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       bws$cxkerbound %in% c("none", "fixed", "range")
     if (!identical(method, "asymptotic") || !identical(calibration, "default") ||
         isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
-        !identical(bws$type, "fixed") || !identical(spec$reg.engine, "lc") ||
+        !identical(bws$type, "fixed") || !.np_conditional_scalar_level(bws, spec) ||
         bws$xndim != 1L || bws$xncon != 1L || bws$yndim != 1L || bws$yncon != 1L ||
         bws$cxkerorder != 2L || bws$cykerorder != 2L || !identical(bws$cykerbound, "none") ||
         (!radial.y || !(radial.x || .np_conditional_finite_beta_x(bws))))
@@ -95,7 +107,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     beta.response <- beta.y && (radial.beta.y || beta.x) && (nearest || identical(bws$type,"fixed"))
     if (isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) || method!="bootstrap" ||
         !law %in% c("fixed","geom") || !calibration %in% c("default","symmetric-sd","asymmetric-sd") ||
-        (!identical(bws$type,"fixed") && !nearest) || !identical(spec$reg.engine,"lc") ||
+        (!identical(bws$type,"fixed") && !nearest) || !.np_conditional_scalar_level(bws, spec) ||
         bws$xndim!=1L || bws$xncon!=1L || bws$yndim!=1L || bws$yncon!=1L ||
         (!identical(bws$cxkertype,"gaussian") && !compact.x && !beta.x) || (!beta.response && !bws$cykertype %in% c("gaussian","epanechnikov","uniform")) ||
         bws$cxkerorder!=2L || bws$cykerorder!=2L)
@@ -112,7 +124,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       (bws$cykerorder == 2L && identical(bws$cykertype, "uniform"))
     if (cdf || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
         (!paired.sd && calibration != "default") || (method == "bootstrap" && law != "inid") ||
-        bws$type != "fixed" || spec$reg.engine != "lc" ||
+        bws$type != "fixed" || !.np_conditional_scalar_level(bws, spec) ||
         bws$xndim != 1L || bws$xncon != 1L || bws$yndim != 1L || bws$yncon != 1L ||
         (!beta.x && !compact.x && bws$cxkertype != "gaussian") || bws$cxkerorder != 2L ||
         !kernel.ok || !bws$cykerorder %in% c(2L,4L,6L,8L) ||
@@ -130,7 +142,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     pairs.sd <- method=="bootstrap" && calibration %in% c("symmetric-sd","asymmetric-sd")
     if (isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
         (!identical(calibration,"default") && !pairs.sd) || (method=="bootstrap" && !identical(law,"inid")) ||
-        !identical(bws$type,"fixed") || !identical(spec$reg.engine,"lc") ||
+        !identical(bws$type,"fixed") || !.np_conditional_scalar_level(bws, spec) ||
         bws$xndim!=1L || bws$xncon!=1L || bws$yndim!=1L || bws$yncon!=1L ||
         (!beta.x && !bws$cxkertype %in% c("gaussian","epanechnikov","uniform")) ||
         (!beta.response && !bws$cykertype %in% c("gaussian","epanechnikov","uniform")) ||
@@ -169,7 +181,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     stop("scale-sensitivity is qualified for conditional density pairs bands only", call. = FALSE)
   if (identical(simultaneous, "design-envelope")) {
     spec <- npConditionalRegEngineSpec(bws, where = "conditional CDF design envelope")
-    local.constant <- identical(bws[["regtype"]], "lc") && identical(spec$reg.engine, "lc")
+    local.constant <- .np_conditional_scalar_level(bws, spec, require.lc.label = TRUE)
     if (!cdf || method != "bootstrap" || !identical(law, "inid") ||
         !identical(calibration, "default") || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
         !local.constant ||
@@ -203,9 +215,10 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     identical(bws$cykertype, "gaussian") && bws$cykerorder == 2L &&
     (bws$xnuno == 0L || identical(bws$uxkertype, "aitchisonaitken")) &&
     (bws$xnord == 0L || identical(bws$oxkertype, "liracine"))
+  spec <- npConditionalRegEngineSpec(bws, where = "conditional bias inference")
   paired.sd <- identical(control$construction, "pairs-score") &&
     calibration %in% c("symmetric-sd", "asymmetric-sd") &&
-    identical(bws$regtype, "lc") && bws$xndim == 1L &&
+    .np_conditional_scalar_level(bws, spec, require.lc.label = TRUE) && bws$xndim == 1L &&
     bws$cykerorder == 2L && bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") &&
     !any(is.finite(c(bws$cykerlb, bws$cykerub))) &&
     (.np_conditional_finite_beta_x(bws) ||
@@ -217,7 +230,6 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     identical(bws$cykertype, "gaussian") && bws$cykerorder == 2L
   if (!is.null(simultaneous) && !profiles && !compact.x)
     stop("rms-envelope requires a qualified two-predictor profile or one Epanechnikov conditioning kernel", call. = FALSE)
-  spec <- npConditionalRegEngineSpec(bws, where = "conditional bias inference")
   shape.allowed <- isTRUE(cdf) && identical(control$construction,"pairs-score") &&
     is.null(pointwise) && is.null(simultaneous) && bws$xndim==1L &&
     ((identical(bws$cxkertype,"gaussian") &&
@@ -229,7 +241,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     bws$cykerorder==2L &&
     !(identical(bws$cykertype,"gaussian") && sum(is.finite(c(bws$cxkerlb,bws$cxkerub)))==1L)
   if (isTRUE(gradients) || isTRUE(quantreg) || (isTRUE(proper) && !shape.allowed) ||
-      !identical(spec$reg.engine, "lc") || (!profiles && bws$xndim != 1L) || bws$yndim != 1L ||
+      !.np_conditional_scalar_level(bws, spec) || (!profiles && bws$xndim != 1L) || bws$yndim != 1L ||
       (!profiles && bws$xncon != 1L) || bws$yncon != 1L || !identical(bws$type, "fixed") ||
       (!identical(bws$cxkertype, "gaussian") && !beta.conditioning && !compact.x && !paired.sd) || (!identical(bws$cykertype, "gaussian") && !compact.response && !beta.response) ||
       bws$cxkerorder != 2L || (bws$cykerorder != 2L && !higher.response) ||

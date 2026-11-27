@@ -38,6 +38,15 @@ finite grid. Equal-sided limits around the corrected center may extend outside
 the unit interval. These bands can be wide near the boundary. With beta
 conditioning the mean width on some full grids exceeded one probability unit.
 Coverage of the population CDF is experimental.
+For levels with one continuous predictor and one continuous response,
+an explicit \code{regtype="lp", degree=0} fit uses the same scalar
+estimator as \code{regtype="lc"}. Its qualified local-constant level
+bands accept either fit, subject to the same kernel, bandwidth, interval
+and resampling requirements. For example, independent-pairs percentile
+bands can use \code{"density-spacing"} for a fixed Gaussian density,
+\code{"pairs-score"} for the corresponding CDF, and \code{"nearest-pairs"}
+with nearest-neighbour bandwidths. The CDF retains the same projection
+options. This equivalence applies to levels.
 Use \code{"jackknife-mp1"} for the separate asymmetric studentized
 conditional density bootstrap described below. Use \code{"pairs-score"} for the conditional CDF pairs bootstrap or the compact-response conditional density pairs bands described below.}
 \item{simultaneous}{For conditional density with one continuous predictor and response,
