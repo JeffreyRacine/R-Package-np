@@ -175,6 +175,14 @@
     upper.floor <- if (mixed) 1-u else max(0,1-2*u)
     guard[top,1L] <- pmin(guard[top,1L],upper.floor-offset[top])
     guard[top,2L] <- pmax(guard[top,2L],1-offset[top])
+    # At a measured marginal extreme the pointwise threshold is sample-selected.
+    # These order-statistic limits also enclose the fixed-threshold count interval.
+    if (!mixed && (joint.gaussian || identical(state$plot.law, "inid"))) {
+      local[bottom,1L] <- pmin(local[bottom,1L], -offset[bottom])
+      local[bottom,2L] <- pmax(local[bottom,2L], u-offset[bottom])
+      local[top,1L] <- pmin(local[top,1L], upper.floor-offset[top])
+      local[top,2L] <- pmax(local[top,2L], 1-offset[top])
+    }
     q <- function(x,p) unname(quantile(x,p,type=1L))
     directional <- identical(state$plot.calibration,"asymmetric-sd")
     if (gaussian) {
@@ -184,11 +192,6 @@
           selected <- reference$point - offset
           local[,1L] <- pmin(local[,1L], selected[,1L])
           local[,2L] <- pmax(local[,2L], selected[,2L])
-        } else {
-          local[bottom,1L] <- pmin(local[bottom,1L], -offset[bottom])
-          local[bottom,2L] <- pmax(local[bottom,2L], u-offset[bottom])
-          local[top,1L] <- pmin(local[top,1L], upper.floor-offset[top])
-          local[top,2L] <- pmax(local[top,2L], 1-offset[top])
         }
         family <- reference$family - offset
         gap <- abs(main-pilot)
