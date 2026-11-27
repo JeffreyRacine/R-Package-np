@@ -409,6 +409,10 @@ CDF pairs percentile, all valid draws can coincide at zero or one on an
 observed tail. Its empirical standard error is then zero. The percentile
 band retains its positive-width donor-score and local-design reference;
 such rows are identified separately from known support endpoints.
+For iid adaptive density percentiles with a bounded uniform predictor and a
+whole-line uniform response, all draws and the corrected center can coincide
+at zero. These rows retain the donor and response-spacing bounds and are
+identified in the same output field.
 An undefined resampled fit still makes the request unavailable.
 
 With one unbounded Gaussian2 conditioning variable, the iid nearest-pairs percentile

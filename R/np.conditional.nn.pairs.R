@@ -275,11 +275,12 @@
   cuts <- vapply(seq_len(m), function(i) c(sort(low[i, ])[ranks[1:2]],
       sort(high[i, ])[ranks[3:4]-(B-keep)]), numeric(4L))
   constant <- integer()
-  if (identical(family,"nearest-pairs") && isTRUE(plan$cdf) &&
+  if (identical(family,"nearest-pairs") &&
+      (isTRUE(plan$cdf) || (is.null(draw) && !is.null(plan$conditioning.bounds) && is.null(plan$response.bounds))) &&
       identical(plan$kernel,"uniform") && identical(plan$conditioning.kernel,"uniform")) {
     # A zero sum of squares is not proof of an exactly constant draw law.
     # The retained order statistics include both extrema of every finite row.
-    at <- which(ss == 0 & mu %in% c(0,1))
+    at <- which(ss == 0 & (mu == 0 | (isTRUE(plan$cdf) & mu == 1)))
     constant <- at[vapply(at,function(i) min(low[i,]) == mu[i] &&
                            max(high[i,]) == mu[i], logical(1))]
   }
