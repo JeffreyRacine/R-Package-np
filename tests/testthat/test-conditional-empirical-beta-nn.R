@@ -110,7 +110,7 @@ test_that("compact conditioning with fitted beta response limits admits only qua
       FALSE,FALSE,FALSE,cdf=cdf)
     expect_true(admit("symmetric-sd"))
     expect_true(admit("asymmetric-sd"))
-    expect_error(admit("default"),"nearest-pairs")
+    expect_true(admit("default"))
     expect_error(admit("asymmetric-sd","fixed"),"nearest-pairs")
     g <- data.frame(x=c(.4,.4,.6),y=c(b$cykerlb,b$cykerub,median(d$y)))
     z <- .np_with_seed(710L,.np_conditional_ann_inference(b,d$x,d$y,g,99L,.05,cdf,
@@ -118,5 +118,10 @@ test_that("compact conditioning with fitted beta response limits admits only qua
     expect_length(z$structural.endpoints,0L)
     expect_true(all(is.finite(z$bands$simultaneous)))
     if (cdf) expect_true(z$bands$simultaneous[1L,2L]>0 && z$bands$simultaneous[2L,1L]<1)
+    pct <- .np_with_seed(710L,.np_conditional_ann_inference(b,d$x,d$y,g,99L,.05,cdf))
+    expect_identical(pct$calibration,"pairs-percentile")
+    expect_length(pct$structural.endpoints,0L)
+    expect_true(all(pct$bands$simultaneous[,1L]<=pct$bands$pointwise[,1L]))
+    if (cdf) expect_true(pct$bands$pointwise[1L,2L]>0 && pct$bands$pointwise[2L,1L]<1)
   }
 })
