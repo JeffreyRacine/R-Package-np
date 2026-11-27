@@ -1,5 +1,5 @@
 # Family-specific controls; regression iterations and pilot controls do not apply.
-np_udens_bias_control <- function(construction = c("joint-scale", "positive-covariance", "legacy", "nearest-pairs", "categorical-extrapolation", "bounded-polynomial", "pilot-range")) {
+np_udens_bias_control <- function(construction = c("joint-scale", "positive-covariance", "legacy", "nearest-pairs", "categorical-extrapolation", "bounded-polynomial", "pilot-range", "transformed-pilot")) {
   construction <- match.arg(construction)
   version <- if (identical(construction, "positive-covariance")) 1L else 3L
   structure(list(construction = construction, calibration = "absolute", version = version),
@@ -9,6 +9,10 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
 .np_udens_plot_prepare <- function(control, bws, x, center, method, bootstrap, band,
     calibration = NULL, blocklen = NULL, block.automatic = FALSE,
     alpha = .05, random.seed = 42L, compact.sd.explicit = FALSE) {
+  if (inherits(control,"np_udens_bias_control") && identical(control[["construction",exact=TRUE]],"transformed-pilot")) {
+    if (!identical(control,np_udens_bias_control("transformed-pilot"))) stop("invalid transformed-pilot control",call.=FALSE)
+    return(.np_udens_log_pilot_prepare(bws,x,center,method,bootstrap,calibration,band))
+  }
   if (identical(control,np_udens_bias_control("pilot-range")) && isTRUE(bootstrap %in% c("fixed","geom")) &&
       identical(method,"bootstrap")) {
     return(.np_udens_time_group_prepare(bws,x,center,bootstrap,calibration,band,blocklen,block.automatic))
@@ -154,6 +158,9 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
     else if (isTRUE(state[["joint.nn.density",exact=TRUE]]))
       .np_udens_joint_nn_inference(state,grid,alpha,B,
         if(band=="all") c("pointwise","simultaneous","bonferroni") else provider.band)
+    else if (isTRUE(state[["transformed.pilot", exact=TRUE]]))
+      .np_udens_log_inference(state,grid,alpha,B,
+        if (band=="all") c("pointwise","simultaneous","bonferroni") else provider.band)
     else if (isTRUE(state[["profile.density",exact=TRUE]]))
       .np_udens_profile_inference(state,grid,alpha,B,
         if(band=="all") c("pointwise","simultaneous","bonferroni") else provider.band)
