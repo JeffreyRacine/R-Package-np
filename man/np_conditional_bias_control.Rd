@@ -194,6 +194,16 @@ The covariance uses those recomputed donors. The signed donor-score and local
 linear reference supplement the main process. The bands can be conservative,
 especially on the untrimmed grid. The local reference targets a smoothed
 quantity and does not remove all possible bias at a point.
+For a conditional CDF, \code{"slope-score"} also supplies experimental
+independent-pairs percentile bands for the first conditioning derivative with
+scalar adaptive or generalized nearest-neighbour Gaussian conditioning kernels
+and bounded Gaussian, Epanechnikov or uniform responses of order two.
+Use \code{xtrim=0.1} or interior conditioning coordinates within the central
+sample deciles. Each bootstrap sample recomputes the physical radii at the
+fitted neighbour counts. Within each layer the derivative holds these radii
+fixed. The simultaneous family is the requested finite panel. Coverage on
+untrimmed conditioning tails was poor in numerical studies.
+
 For adaptive-neighbour conditional densities with uniform conditioning
 and response kernels and bounded response support, independent-pairs percentile
 bands also accept an extended conditioning count. Each draw scales the last
