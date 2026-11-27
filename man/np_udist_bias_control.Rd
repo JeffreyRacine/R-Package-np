@@ -102,6 +102,18 @@ in each ordered pairs sample. Pointwise, simultaneous and Bonferroni
 intervals combine the bootstrap with time-group, window and effective
 block-count references. Coverage depends on the dependence structure and
 the chosen block length. A zero resampled radius stops the calculation.
+With one continuous and one ordered variable, independent-pairs percentile
+bands are available under \code{"orthant-envelope"} for a fixed selected
+adaptive or generalized nearest-neighbour rank. The default Li--Racine ordered
+kernel requires occupied unit-spaced levels and smoothing below near pooling.
+The continuous variable may use a whole-line second-order radial kernel or a
+beta kernel on declared finite bounds. Each paired sample retains the ordered
+smoothing parameter and recomputes the continuous radii. An actual zero radius
+is reported. The finite-grid empirical reference is a count interval at each
+joint threshold. Its fixed-threshold interpretation does not cover arbitrary
+data-selected thresholds. The continuous marginal order statistics provide
+additional protection at observed extremes.
+
 With two continuous variables, an experimental nearest-neighbour
 \code{orthant-envelope} supports iid pairs, second-order Gaussian,
 Epanechnikov, uniform and beta kernels, and percentile, symmetric-SD and
