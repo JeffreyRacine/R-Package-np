@@ -59,7 +59,8 @@
   if (identical(band, "pmzsd") && identical(center, "bias-corrected") &&
       (gaussian || (identical(method, "bootstrap") && identical(law, "inid") && is.null(calibration))) &&
       inherits(bws, "dbandwidth") && identical(bws$type, "fixed") && identical(bws$ckerbound, "none") &&
-      isTRUE(bws$ckerorder == 2L) && bws$ckertype %in% c("gaussian", "epanechnikov", "uniform") &&
+      ((bws$ckertype %in% c("gaussian", "epanechnikov") && bws$ckerorder %in% c(2L,4L,6L,8L)) ||
+       (identical(bws$ckertype, "uniform") && isTRUE(bws$ckerorder == 2L))) &&
       is.data.frame(x) && ncol(x) == 1L && is.numeric(x[[1L]])) {
     state <- .np_udist_orthant_fixed_geometry(bws, x, normal = TRUE)
     state$normal.domain <- quantile(x[[1L]], c(.1, .9), names = FALSE)
