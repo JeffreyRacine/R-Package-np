@@ -322,7 +322,8 @@ simultaneous band uses the partially standardized maximum over the panel and
 family-adjusted maxima along conditioning curves. With few draws the adjusted
 quantiles can be limited by the bootstrap extremes. These finite-grid bands
 can be wide at sparse predictor values. Population coverage is empirical.
-For a second-order Gaussian, Epanechnikov or uniform response,
+For the same whole-line Gaussian or Epanechnikov responses of order 2, 4, 6 or 8,
+or an order-two uniform response,
 \code{bootstrap="inid"} also admits \code{interval="symmetric-sd"} and
 \code{interval="asymmetric-sd"}. Each whole-row resample recomputes both
 conditional denominators at fixed bandwidths. The finite-grid bands include

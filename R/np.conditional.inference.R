@@ -102,7 +102,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control$construction, "density-spacing")) {
     spec <- npConditionalRegEngineSpec(bws, where = "conditional density spacing")
     paired.sd <- identical(method,"bootstrap") && identical(law,"inid") &&
-      bws$cykerorder==2L && calibration %in% c("symmetric-sd","asymmetric-sd")
+      calibration %in% c("symmetric-sd","asymmetric-sd")
     compact.x <- bws$cxkertype %in% c("epanechnikov", "uniform") && bws$cykerorder == 2L
     beta.x <- bws$cykerorder == 2L && .np_conditional_finite_beta_x(bws)
     kernel.ok <- bws$cykertype %in% c("gaussian","epanechnikov") ||
@@ -115,7 +115,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         !kernel.ok || !bws$cykerorder %in% c(2L,4L,6L,8L) ||
         (bws$cykerorder != 2L && any(is.finite(c(bws$cxkerlb, bws$cxkerub)))) ||
         any(is.finite(c(bws$cykerlb, bws$cykerub))))
-      stop("density-spacing requires unbounded fixed-bandwidth LC conditional density levels with a Gaussian2 predictor, a Gaussian, Epanechnikov or second-order uniform response for Gaussian SD or iid pairs percentiles, or a second-order radial response for iid pairs SD intervals; Epanechnikov2, uniform or finite beta2 predictors admit unbounded second-order radial responses; radial predictor bounds are supported at response order two", call. = FALSE)
+      stop("density-spacing requires unbounded fixed-bandwidth LC conditional density levels with a Gaussian2 predictor, a Gaussian, Epanechnikov or second-order uniform response for Gaussian SD, iid pairs percentiles or iid pairs SD intervals; Epanechnikov2, uniform or finite beta2 predictors admit unbounded second-order radial responses; radial predictor bounds are supported at response order two", call. = FALSE)
     return(TRUE)
   }
   if (identical(control$construction,"bounded-response")) {
