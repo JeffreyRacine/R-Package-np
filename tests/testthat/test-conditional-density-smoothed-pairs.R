@@ -56,7 +56,6 @@ test_that("the iid-pairs maximum uses the fitted scale and has an explicit scope
                    "original coordinate-specific fitted smoothed standard error")
   for (scope in c("pointwise","bonferroni","all"))
     expect_error(call(scope),"simultaneous percentile")
-  for (law in c("fixed","geom"))
-    expect_error(call(law=law),"iid-pairs")
+  expect_error(call(law="conditional-pilot"),"pairs-bootstrap")
   expect_error(call(gaussian.draws=55L),"draws")
 })
