@@ -127,3 +127,61 @@ test_that("compact conditioning with fitted beta response limits admits only qua
     if (cdf) expect_true(pct$bands$pointwise[1L,2L]>0 && pct$bands$pointwise[2L,1L]<1)
   }
 })
+
+test_that("bounded radial conditioning preserves sampling uncertainty at a fitted beta face", {
+  d <- .np_with_seed(61L, {
+    x <- runif(100L)
+    data.frame(x=x,y=2+5*plogis(x+rnorm(length(x))))
+  })
+  for (type in c("generalized_nn","adaptive_nn")) {
+    make <- function(k,ctor=npcdistbw) ctor(y~x,data=d,bws=c(k,23L),
+      bandwidth.compute=FALSE,bwtype=type,cxkertype="epanechnikov",cxkerbound="range",
+      cykertype="beta",cykerbound="range")
+    b <- make(18L)
+    g <- data.frame(x=c(.4,.4,.6),y=c(b$cykerlb,b$cykerub,median(d$y)))
+    for (mode in c("gaussian","percentile","symmetric-sd","asymmetric-sd")) {
+      gauss <- mode == "gaussian"
+      cal <- if (mode %in% c("gaussian","percentile")) "default" else mode
+      expect_true(.np_conditional_ann_admit(b,if (gauss) "asymptotic" else "bootstrap",
+        if (gauss) "" else "inid",cal,FALSE,FALSE,FALSE,gaussian=gauss,cdf=TRUE))
+      z <- .np_with_seed(46L,.np_conditional_ann_inference(b,d$x,d$y,g,99L,.05,TRUE,
+        gaussian=gauss,paired.sd=cal!="default",asymmetric=mode=="asymmetric-sd"))
+      expect_length(z$structural.endpoints,0L)
+      expect_gt(z$bands$pointwise[1L,2L],0)
+      expect_lt(z$bands$pointwise[2L,1L],1)
+    }
+    expect_error(.np_conditional_ann_inference(make(5L,npcdensbw),d$x,d$y,g,99L,.05,FALSE,
+      paired.sd=TRUE), "response count above five")
+  }
+})
+
+test_that("bounded conditioning and beta response density bands use response units", {
+  d <- .np_with_seed(628L, {
+    x <- rnorm(148L)
+    data.frame(x=x,y=4.2+3.1*plogis(.65*x+rnorm(length(x))))
+  })
+  grid <- expand.grid(x=quantile(d$x,c(.2,.8)), y=quantile(d$y,c(0,.25,.8,1)))
+  for (type in c("adaptive_nn","generalized_nn")) {
+    for (bound in c("range","fixed")) {
+      calc <- function(scale,offset) {
+        y <- offset+scale*d$y
+        args <- list(xdat=d["x"],ydat=data.frame(y),bwtype=type,bws=c(23,19),
+          cxkertype="gaussian",cxkerbound="fixed",cxkerlb=min(d$x)-.1,cxkerub=Inf,
+          cykertype="beta",cykerbound=bound,bandwidth.compute=FALSE)
+        if (bound=="fixed") {
+          args$cykerlb <- offset+scale*4.2
+          args$cykerub <- offset+scale*7.3
+        }
+        b <- do.call(npcdensbw,args)
+        g <- transform(grid,y=offset+scale*y)
+        a <- .np_with_seed(77L,.np_conditional_ann_inference(b,d$x,y,g,99L,.05,FALSE))
+        if (bound=="range") {
+          expected <- if (type=="adaptive_nn") "observed response support" else "fitted empirical response support"
+          expect_match(a$conditioning,expected)
+        }
+        lapply(a$bands,function(v) unname(v)*scale)
+      }
+      expect_equal(calc(1,0),calc(4,8),tolerance=5e-8)
+    }
+  }
+})
