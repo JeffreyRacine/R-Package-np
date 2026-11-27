@@ -1126,7 +1126,7 @@
             err.name <- if (gradients) paste("gc", j, "err", sep = "") else if (quantreg) "quanterr" else "conderr"
             bias.name <- if (gradients) paste("gc", j, "bias", sep = "") else "bias"
             corrected.name <- if (gradients) paste("gc", j, "bias.corrected", sep = "") else "bias.corrected"
-            plot.out[[plot.index]][[err.name]] <- if (component.available) {
+            plot.out[[plot.index]][[err.name]] <- if (component.available && quantreg) {
               .np_plot_joint_interval_rows(
                 cbind(-temp.err[, 1], temp.err[, 2]), temp.dens,
                 joint.eligible || quantile.joint, plot.errors.type)
@@ -1464,7 +1464,7 @@
               err.name <- if (gradients) paste("gc", j, "err", sep = "") else if (quantreg) "quanterr" else "conderr"
               bias.name <- if (gradients) paste("gc", j, "bias", sep = "") else "bias"
               corrected.name <- if (gradients) paste("gc", j, "bias.corrected", sep = "") else "bias.corrected"
-              plot.out[[plot.index]][[err.name]] <- if (component.available) {
+              plot.out[[plot.index]][[err.name]] <- if (component.available && quantreg) {
                 .np_plot_joint_interval_rows(
                 cbind(-temp.err[, 1], temp.err[, 2]), temp.dens,
                 joint.eligible || quantile.joint, plot.errors.type)
