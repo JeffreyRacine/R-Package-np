@@ -43,6 +43,12 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
     return(state)
   }
   if (identical(control,np_udist_bias_control("block-reference"))) {
+    normal <- identical(band,"pmzsd") && (is.null(calibration) || identical(calibration,"default"))
+    if (normal && !(identical(bws$type,"fixed") && isTRUE(bws$ckerorder==2L) &&
+        is.data.frame(x) && ncol(x)==1L && is.numeric(x[[1L]]) &&
+        ((identical(bws$ckertype,"beta") && identical(bws$ckerbound,"fixed")) ||
+         (bws$ckertype %in% c("gaussian","epanechnikov","uniform") && identical(bws$ckerbound,"none")))))
+      stop("block-reference normal-SD requires a scalar fixed-bandwidth second-order CDF on unbounded radial or known beta support",call.=FALSE)
     sd.band <- isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
     joint <- identical(bws$type,"fixed") && is.data.frame(x) && ncol(x) %in% 2:5
     joint.nn <- bws$type %in% c("adaptive_nn","generalized_nn") && is.data.frame(x) && ncol(x)==2L
@@ -56,7 +62,7 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
       ((bws$ckertype %in% c("gaussian","epanechnikov","uniform") && bws$ckerbound %in% c("fixed","range")) ||
         (identical(bws$ckertype,"beta") && identical(bws$ckerbound,"range")))
     if (!identical(center,"bias-corrected") || !identical(method,"bootstrap") ||
-        !bootstrap %in% c("fixed","geom") || (!sd.band && !identical(calibration,"pairs-percentile")) ||
+        !bootstrap %in% c("fixed","geom") || (!normal && !sd.band && !identical(calibration,"pairs-percentile")) ||
         !bws$type %in% c("fixed","generalized_nn","adaptive_nn") || !is.data.frame(x) ||
         (!joint && !joint.nn && (ncol(x)!=1L || !is.numeric(x[[1L]]))))
       stop("block-reference requires corrected scalar CDF paired intervals with fixed or geometric blocks",call.=FALSE)
@@ -103,6 +109,7 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
       state$plot.block.selection$owner <- "shared plot normalization"
     }
     state$plot.calibration <- calibration
+    if (normal) state$block.point <- TRUE
     state$block.reference <- TRUE
     return(state)
   }
@@ -219,6 +226,8 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
               identical(state$plot.calibration,"asymmetric-sd")))
       .np_udist_nn_empirical_envelope(state,grid,alpha,B,
         if (band=="all") c("pointwise","simultaneous","bonferroni") else provider.band)
+    else if (isTRUE(state[["block.point",exact=TRUE]]))
+      .np_udist_block_point(state,grid,alpha,B)
     else if (isTRUE(state[["block.reference",exact=TRUE]]))
       .np_udist_block_reference(state,grid,alpha,B,
           if (band=="all") c("pointwise","simultaneous","bonferroni") else provider.band)
