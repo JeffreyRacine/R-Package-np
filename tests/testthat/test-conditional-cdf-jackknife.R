@@ -40,7 +40,14 @@ test_that("fixed CDF jackknife respects fitted radial predictor bounds", {
   g <- data.frame(x=c(-0.7,0.2,0.6),y=c(0.14,-0.08,0.27))
   control <- np_conditional_bias_control("jackknife")
   for (kernel in c("gaussian","epanechnikov","uniform")) {
-    for (response in c("epanechnikov","uniform")) {
+    gauss <- npcdistbw(y~x,data=d,cxkertype="beta",cxkerbound="range",
+                     cykertype="gaussian",bws=c(.31,.22),bandwidth.compute=FALSE)
+  for (ac in c("jackknife","pairs-score")) {
+    expect_error(.np_conditional_control(np_conditional_bias_control(ac),gauss,TRUE,
+                 if(ac=="jackknife")"asymptotic"else"bootstrap","bias-corrected",
+                 "default","inid",FALSE,FALSE,FALSE),"requires")
+  }
+  for (response in c("epanechnikov","uniform")) {
       for (bound in list(c(-1,Inf),c(-Inf,1),c(-1,1),NULL)) {
         args <- list(formula=y~x,data=d,cxkertype=kernel,cykertype=response,
                      bws=c(.33,.43),bandwidth.compute=FALSE)
@@ -60,5 +67,29 @@ test_that("fixed CDF jackknife respects fitted radial predictor bounds", {
         expect_equal(z$original,as.numeric(fitted(fit)),tolerance=2e-8)
       }
     }
+  }
+})
+
+test_that("fixed beta predictor inference accepts fitted bounds for the qualified response laws", {
+  x <- seq(-.8,.95,length.out=75)
+  d <- data.frame(x=x,y=sin(x)+cos(8*x))
+  gauss <- npcdistbw(y~x,data=d,cxkertype="beta",cxkerbound="range",
+                     cykertype="gaussian",bws=c(.31,.22),bandwidth.compute=FALSE)
+  for (ac in c("jackknife","pairs-score")) {
+    expect_error(.np_conditional_control(np_conditional_bias_control(ac),gauss,TRUE,
+                 if(ac=="jackknife")"asymptotic"else"bootstrap","bias-corrected",
+                 "default","inid",FALSE,FALSE,FALSE),"requires")
+  }
+  for (response in c("epanechnikov","uniform")) {
+    b <- npcdistbw(y~x,data=d,cxkertype="beta",cxkerbound="range",
+                   cykertype=response,bws=c(.31,.22),bandwidth.compute=FALSE)
+    for (method in c("asymptotic","bootstrap")) {
+      control <- np_conditional_bias_control(if (method=="asymptotic") "jackknife" else "pairs-score")
+      expect_true(.np_conditional_control(control,b,TRUE,method,"bias-corrected",
+                                          "default","inid",FALSE,FALSE,FALSE))
+    }
+    expect_error(.np_conditional_control(np_conditional_bias_control("pairs-score",pointwise="local-wilson"),
+                                         b,TRUE,"bootstrap","bias-corrected","default","inid",
+                                         FALSE,FALSE,FALSE),"requires")
   }
 })

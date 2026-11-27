@@ -20,8 +20,11 @@ For conditional CDF levels, \code{"jackknife"} also offers asymptotic
 \code{interval="symmetric-sd"} for scalar, fixed-bandwidth local-constant fits.
 A whole-line Epanechnikov or uniform response admits a Gaussian,
 Epanechnikov or uniform predictor on its fitted support, including declared
-one-sided and two-sided bounds or an estimated range. A beta predictor on a declared finite
-interval admits any of these three whole-line response kernels. All kernels
+one-sided and two-sided bounds or an estimated range. A beta predictor on a declared finite interval admits all three whole-line
+radial responses. A beta predictor on a fitted range admits a whole-line
+Epanechnikov or uniform response for the jackknife and for unprojected iid
+pairs-score percentiles with the ordinary pointwise and simultaneous controls.
+The fitted numerical predictor bounds stay fixed during inference. All kernels
 are second order. The center is twice the CDF at the fitted bandwidths minus
 the CDF at bandwidths multiplied by the square root of two. Gaussian
 influence limits include a finer-pilot displacement and a local probability
