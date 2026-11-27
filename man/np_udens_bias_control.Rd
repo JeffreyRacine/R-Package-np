@@ -96,7 +96,8 @@ point density is experimental. Where the observations do not surround a query,
 the spacing lower limit includes zero. Small CV-selected neighbour counts and
 zero radii in repeated samples can preclude an interval.
 
-For an unbounded scalar fixed-bandwidth density, the explicit
+For a scalar fixed-bandwidth density with unbounded support or two finite
+ends (known bounds or fitted sample-range bounds), the explicit
 \code{construction="pilot-range"}, \code{errors="asymptotic"},
 \code{interval="normal-sd"} and \code{band="pointwise"} combination uses
 the two-scale corrected center plus or minus a normal quantile times its
