@@ -1,0 +1,21 @@
+test_that("interior conditional CDF normal intervals use their own standard error", {
+  set.seed(439L)
+  d <- data.frame(x=rnorm(120)); d$y <- sin(d$x)+rnorm(120)
+  bw <- npcdistbw(y~x, data=d, bws=c(.42,.53), bandwidth.compute=FALSE)
+  opt <- list(x=bw, center="bias-corrected", bias.control=np_conditional_bias_control("smoothed-variance"),
+    errors="asymptotic", interval="normal-sd", band="pointwise", xtrim=.1, ytrim=.1, neval=5L, output="data")
+  caller <- .Random.seed
+  p <- do.call(plot,opt)
+  expect_identical(.Random.seed,caller)
+  a <- as.data.frame(p,panel=1L,target=1L)
+  expect_equal(nrow(a),25L)
+  expect_true(all(is.finite(a$std_error) & a$std_error>0))
+  expect_equal(a$upper-a$bias_corrected, qnorm(.975)*a$std_error, tolerance=1e-10)
+  expect_equal(a$bias_corrected-a$lower, qnorm(.975)*a$std_error, tolerance=1e-10)
+  expect_identical(p$inference[[1L]]$correction, "smoothed-variance")
+  expect_error(do.call(plot,modifyList(opt,list(ytrim=0))),"deciles")
+  expect_error(do.call(plot,modifyList(opt,list(xtrim=0))),"deciles")
+  expect_error(do.call(plot,modifyList(opt,list(interval="symmetric-sd",band="simultaneous"))),"pointwise")
+  expect_error(do.call(plot,modifyList(opt,list(errors="bootstrap"))),"asymptotic")
+  expect_error(do.call(plot,modifyList(opt,list(gaussian.draws=33L))),"without Gaussian draws")
+})
