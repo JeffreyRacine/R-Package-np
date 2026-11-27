@@ -351,7 +351,7 @@
   stop("truncated Gaussian conditional CDF pilot quadrature did not converge", call.=FALSE)
 }
 
-.np_conditional_smooth_density <- function(bws, x, y, ex, ey, alpha) {
+.np_conditional_smooth_density <- function(bws, x, y, ex, ey, alpha, band="pmzsd", B=9999L) {
   hx <- .npcdhat_physical_bandwidth(bws, "x")
   hy <- .npcdhat_physical_bandwidth(bws, "y")
   if (length(hx) != 1L || length(hy) != 1L || any(!is.finite(c(hx,hy))) || min(hx,hy) <= 0)
@@ -367,6 +367,14 @@
     stop("smoothed-density requires both coordinates between their sample deciles; use xtrim=.1 and ytrim=.1", call.=FALSE)
   n <- length(x); nx <- length(gx); ny <- length(gy); tile <- 32L
   bytes <- 8 * (as.double(n)*(24*nx + 9*96 + 8*tile) + 12*as.double(nx)*ny)
+  if (band %in% c("simultaneous","all")) {
+    p <- 2*as.double(ny)
+    cells <- as.double(nx)*ny
+    # Live covariance and draw workspaces, including worker-side copies and the RNG states.
+    joint.bytes <- 8*(n*(3*p^2+5*cells+4*32*p+15*p+64) +
+                       7*cells*32 + 4*as.double(B) + 400*ceiling(B/32))
+    bytes <- max(bytes,joint.bytes)
+  }
   if (!is.finite(bytes) || bytes > 256*1024^2)
     stop("smoothed-density exceeds the 256 MiB numerical workspace; reduce the grid explicitly", call.=FALSE)
   W <- .np_conditional_gaussian_x_weights(x, gx, hx/sqrt(2))
@@ -387,11 +395,45 @@
   }
   original <- raw[rows]; center <- 2*fine[rows]-original
   se <- scale[rows[,2:1,drop=FALSE]]
-  critical <- qnorm(alpha/2, lower.tail=FALSE)
-  list(center=center,original=original,se=se,bands=list(pmzsd=cbind(lower=center-critical*se,upper=center+critical*se)),
-       alpha=alpha,B=0L,law="gaussian",calibration="normal-sd",correction="smoothed-density",
-       critical=critical,critical.units="standard deviations",scope="pointwise between the 10th and 90th sample percentiles on both axes",
-       conditioning="fitted bandwidths and evaluation coordinates held fixed",
-       endpoint.construction="pointwise Gaussian quantile times the smoothed conditional and random-design SD at the finer two-scale center",
+  point <- qnorm(alpha/2,lower.tail=FALSE)
+  bounds <- function(z) cbind(lower=center-z*se,upper=center+z*se)
+  index <- rows[,1L]+(rows[,2L]-1L)*nx
+  at <- !duplicated(index)
+  m <- sum(at)
+  critical <- point
+  draws <- 0L
+  scope <- "pointwise between the 10th and 90th sample percentiles on both axes"
+  calibration <- "normal-sd"
+  endpoint <- "pointwise Gaussian quantile times the smoothed conditional and random-design SD at the finer two-scale center"
+  bands <- list()
+  if (band %in% c("pmzsd","pointwise","all"))
+    bands[[if(band=="pmzsd") "pmzsd" else "pointwise"]] <- bounds(point)
+  if (band %in% c("bonferroni","all")) {
+    critical <- qnorm(alpha/(2*m),lower.tail=FALSE)
+    bands$bonferroni <- bounds(critical)
+    scope <- "Bonferroni over the finite displayed coordinates in this panel"
+    calibration <- "symmetric-sd"
+    endpoint <- "two-sided Bonferroni Gaussian quantile times the fitted smoothed standard error"
+  }
+  raw.critical <- NULL
+  if (band %in% c("simultaneous","all")) {
+    draws <- .np_plot_gaussian_draws(B,alpha,m)
+    plan <- .np_conditional_density_factors(x,y,gy,hx,hy,W,U,normal,rule)
+    plan$rows <- index[at]
+    plan$sd <- se[at]
+    maxima <- .np_conditional_density_maxima(plan,draws)
+    raw.critical <- unname(quantile(maxima,1-alpha,type=1L))
+    critical <- .np_plot_gaussian_critical(raw.critical,alpha,m)
+    bands$simultaneous <- bounds(critical)
+    scope <- "finite displayed coordinates within this panel and scalar target"
+    calibration <- "symmetric-sd"
+    endpoint <- "finite-grid quantile of the coherent standardized smoothed Gaussian maximum"
+  }
+  if (identical(band,"pointwise")) calibration <- "symmetric-sd"
+  list(center=center,original=original,se=se,bands=bands,
+       alpha=alpha,B=draws,law="gaussian",calibration=calibration,correction="smoothed-density",
+       critical=critical,critical.raw=raw.critical,critical.units="standard deviations",scope=scope,
+       grid.size=m,conditioning="fitted bandwidths and evaluation coordinates held fixed",
+       endpoint.construction=endpoint,
        estimated.numerical.bytes=bytes,physical.bandwidth=c(x=hx,y=hy))
 }
