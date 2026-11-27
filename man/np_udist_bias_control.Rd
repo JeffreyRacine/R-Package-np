@@ -153,6 +153,19 @@ orthant count limits. At observed marginal extremes each pointwise and joint
 band also includes marginal order-statistic limits. Exact binomial coverage for an individual count assumes a
 prespecified threshold. Data-selected grids remain experimental.
 
+With three through five continuous coordinates, an unbounded second-order
+Gaussian generalized-nearest-neighbour fit admits calibrated asymptotic
+bands under \code{construction="orthant-envelope"}. Each fitted marginal
+neighbour count is held fixed during deletion. The corrected joint CDF
+uses two bandwidth scales and a delete-one Gaussian process. Pointwise
+intervals include the pilot shift, empirical counts and protection at
+observed marginal extremes. Simultaneous and Bonferroni bands also include
+a conservative uniform orthant probability bracket, valid for
+sample-selected thresholds under independent continuous observations.
+The reference family is the requested panel. The experimental pointwise
+interval has a working count approximation at sample-selected interior
+thresholds. A literal normal interval is unavailable on this route.
+
 The experimental \code{construction="orthant-envelope"} uses
 \code{bootstrap="inid"} and \code{interval="percentile"} for a joint CDF
 with two through five ordered or continuous coordinates, including at least one continuous coordinate. In higher-dimensional slice plots each panel defines its own simultaneous family. All coordinates enter the joint CDF, including those fixed for display.
