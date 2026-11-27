@@ -8,9 +8,10 @@
   bounded.y <- !beta && isTRUE(calibration %in% c("default", "symmetric-sd", "asymmetric-sd")) &&
     bws$cykerbound %in% c("fixed", "range") && length(bounds) == 2L &&
     !anyNA(bounds) && bounds[1L] < bounds[2L] && any(is.finite(bounds))
-  unbounded.gaussian.y <- identical(bws$cykertype, "gaussian") && !any(is.finite(bounds))
+  unbounded.radial.y <- (identical(bws$cykertype, "gaussian") && !any(is.finite(bounds))) ||
+    (bws$cykertype %in% c("epanechnikov", "uniform") && identical(as.double(bounds), c(-Inf, Inf)))
   paired.sd <- identical(method, "bootstrap") && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd"))
-  bounded.radial <- (gaussian || paired.sd || (identical(calibration, "default") && (unbounded.gaussian.y || bounded.y || beta))) &&
+  bounded.radial <- (gaussian || paired.sd || (identical(calibration, "default") && (unbounded.radial.y || bounded.y || beta))) &&
     bws$cxkerbound %in% c("fixed", "range") && length(xb) == 2L &&
     !anyNA(xb) && xb[1L] < xb[2L]
   x.allowed <- if (identical(bws$cxkertype, "beta"))
