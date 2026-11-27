@@ -16,9 +16,14 @@ test_that("ordered nearest beta conditioning uses the fitted predictor support",
     evaluate <- function(b) .np_with_seed(152L,
       .np_conditional_ann_inference(b,d$x,d$y,grid,39L,.05,cdf,block.selection=selection))
     expect_identical(evaluate(observed),evaluate(declared))
-    base$cykertype <- "uniform"
-    expect_error(.np_conditional_control(ctrl,do.call(make,c(base,list(cxkerbound="range"))),
-                 cdf,"bootstrap","bias-corrected","default","fixed",FALSE,FALSE,FALSE),
-                 "block-reference")
+    for (kernel in c("epanechnikov", "uniform")) {
+      base$cykertype <- kernel
+      observed <- do.call(make,c(base,list(cxkerbound="range")))
+      declared <- do.call(make,c(base,list(cxkerbound="fixed",cxkerlb=observed$cxkerlb,
+                                           cxkerub=observed$cxkerub)))
+      expect_true(.np_conditional_control(ctrl,observed,cdf,"bootstrap","bias-corrected",
+                                          "default","fixed",FALSE,FALSE,FALSE))
+      expect_identical(evaluate(observed),evaluate(declared))
+    }
   }
 })
