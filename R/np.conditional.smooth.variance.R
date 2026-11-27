@@ -351,7 +351,7 @@
   stop("truncated Gaussian conditional CDF pilot quadrature did not converge", call.=FALSE)
 }
 
-.np_conditional_smooth_density <- function(bws, x, y, ex, ey, alpha, band="pmzsd", B=9999L, paired=FALSE) {
+.np_conditional_smooth_density <- function(bws, x, y, ex, ey, alpha, band="pmzsd", B=9999L, paired=FALSE, block.selection=NULL) {
   hx <- .npcdhat_physical_bandwidth(bws, "x")
   hy <- .npcdhat_physical_bandwidth(bws, "y")
   if (length(hx) != 1L || length(hy) != 1L || any(!is.finite(c(hx,hy))) || min(hx,hy) <= 0)
@@ -401,7 +401,7 @@
   original <- raw[rows]; center <- 2*fine[rows]-original
   se <- scale[rows[,2:1,drop=FALSE]]
   if (paired)
-    return(.np_conditional_density_pairs_interval(W,U,y,gy,hy,rows,center,original,se,alpha,B,bytes,hx))
+    return(.np_conditional_density_pairs_interval(W,U,y,gy,hy,rows,center,original,se,alpha,B,bytes,hx,block.selection))
   point <- qnorm(alpha/2,lower.tail=FALSE)
   bounds <- function(z) cbind(lower=center-z*se,upper=center+z*se)
   index <- rows[,1L]+(rows[,2L]-1L)*nx
