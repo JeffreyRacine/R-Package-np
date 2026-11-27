@@ -30,7 +30,8 @@
   checked.factors <- (bws$xnord == 2L && identical(bws$oxkertype, "liracine")) ||
     (bws$xnuno == 2L && identical(bws$uxkertype, "aitchisonaitken"))
   joint.profile <- bws$xndim == 2L &&
-    (if (cdf) (mixed.factors || checked.factors) && (known.bounds || whole.line)
+    (if (cdf) ((mixed.factors || checked.factors) && (known.bounds || whole.line)) ||
+                 (mixed.factors && fitted.cdf && bounded.response && all(is.finite(bounds)))
      else .np_conditional_strata_density_profile(bws) ||
        (!gaussian && mixed.factors && !beta && fixed.bounds && bounded.response))
   if (gaussian && (method != "asymptotic" || (!cdf && !.np_conditional_strata_density_profile(bws))))

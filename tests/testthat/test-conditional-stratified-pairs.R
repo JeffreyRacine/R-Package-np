@@ -253,7 +253,7 @@ test_that("stratified CDFs accept both known finite bounds for the two-factor pr
         expect_error(admit(bw,FALSE,gaussian),"stratified-pairs|density jackknife")
       else expect_true(admit(bw,FALSE,gaussian))
       range <- bw; range$cykerbound <- "range"
-      expect_error(admit(range,TRUE,gaussian),"stratified-pairs|local-constant levels")
+      expect_true(admit(range,TRUE,gaussian))
       half <- bw; half$cykerub <- Inf
       expect_error(admit(half,TRUE,gaussian),"stratified-pairs|local-constant levels")
       ex <- x[c(1L,2L,3L),,drop=FALSE]; ey <- data.frame(y=c(0,.5,1))
@@ -345,5 +345,22 @@ test_that("half-line density uses unique endpoint groups and the stated bin ties
     expect_equal(res[[sc]][1L,2L,1L],(3*p1[2L]-p2[1L])/.4)
     expect_identical(res[[sc]][1L,,1L],res[[sc]][3L,,1L])
     expect_identical(res[[sc]][2L,,1L],original[[sc]][2L,,1L])
+  }
+})
+
+test_that("mixed factor CDFs retain uncertainty at both empirical extrema", {
+  x <- data.frame(a=ordered(rep(1:2,36)),b=factor(rep(1:3,each=24)))
+  y <- data.frame(y=seq(.02,.98,length.out=nrow(x)))
+  b <- npcdistbw(xdat=x,ydat=y,bws=c(.13,.12,.18),bandwidth.compute=FALSE,
+                 cykerbound="range")
+  at <- x[c(1L,2L,1L,2L),,drop=FALSE]
+  grid <- data.frame(y=rep(c(b$cykerlb,b$cykerub),each=2L))
+  for (ga in c(FALSE,TRUE)) {
+    expect_true(.np_conditional_strata_admit(b,if(ga)"asymptotic"else"bootstrap",
+                if(ga)NULL else"inid","default",FALSE,FALSE,FALSE,TRUE,ga))
+    z <- .np_with_seed(531L,.np_conditional_strata_inference(b,x,y,at,grid,99L,.05,TRUE,ga))
+    expect_length(z$structural.endpoints,0L)
+    for (sc in names(z$bands))
+      expect_true(all(z$bands[[sc]][,2] > z$bands[[sc]][,1]))
   }
 })
