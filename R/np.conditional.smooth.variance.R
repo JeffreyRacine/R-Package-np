@@ -22,14 +22,21 @@
   for (j in seq_along(at)) {
     target <- plan$gy[at[j]]
     use.cdf <- target <= plan$median
-    z <- outer((target - plan$y) / plan$hy, plan$nodes, "-")
-    first <- pnorm(z, lower.tail = use.cdf)
-    second <- pnorm(z / sqrt(2), lower.tail = use.cdf)
-    f <- drop(first %*% plan$weights); g <- drop(second %*% plan$weights)
-    first <- first - f; second <- second - g
-    ff <- drop((first^2) %*% plan$weights)
-    gg <- drop((second^2) %*% plan$weights)
-    fg <- drop((first * second) %*% plan$weights)
+    delta <- (target - plan$y) / plan$hy
+    if (identical(plan$kernel, "gaussian")) {
+      z <- outer(delta, plan$nodes, "-")
+      first <- pnorm(z, lower.tail = use.cdf)
+      second <- pnorm(z / sqrt(2), lower.tail = use.cdf)
+      f <- drop(first %*% plan$weights); g <- drop(second %*% plan$weights)
+      first <- first - f; second <- second - g
+      ff <- drop((first^2) %*% plan$weights)
+      gg <- drop((second^2) %*% plan$weights)
+      fg <- drop((first * second) %*% plan$weights)
+    } else {
+      moments <- .np_conditional_smooth_compact_moments(delta, plan$kernel, use.cdf)
+      f <- moments$f; g <- moments$g
+      ff <- moments$ff; gg <- moments$gg; fg <- moments$fg
+    }
     fbar <- drop(crossprod(plan$donor[, ix, drop=FALSE], f))
     gbar <- drop(crossprod(plan$donor[, nx + ix, drop=FALSE], g))
     df <- outer(f, fbar, "-"); dg <- outer(g, gbar, "-")
@@ -75,20 +82,32 @@
   normal <- .np_conditional_smooth_map(n, tile, 2L, list(phase="normalization", x=x, hx=hx))
   donor <- .np_conditional_smooth_map(n, tile, 5L * nx,
     list(phase="projection", x=x, hx=hx, normal=normal, predictors=cbind(W, U, W^2, U^2, W*U)))
-  # Golub-Welsch quadrature for a standard normal jitter at the fitted Y scale.
-  rule <- matrix(0, 64L, 64L)
-  k <- seq_len(63L); rule[cbind(k, k+1L)] <- sqrt(k)
-  q <- eigen(rule + t(rule), symmetric=TRUE)
+  kernel <- bws$cykertype
+  rule.nodes <- rule.weights <- NULL
+  if (identical(kernel, "gaussian")) {
+    # Golub-Welsch quadrature for a standard normal jitter at the fitted Y scale.
+    rule <- matrix(0, 64L, 64L)
+    k <- seq_len(63L); rule[cbind(k, k+1L)] <- sqrt(k)
+    q <- eigen(rule + t(rule), symmetric=TRUE)
+    rule.nodes <- q$values
+    rule.weights <- q$vectors[1L, ]^2
+  }
   median.y <- median(y)
   scales <- .np_conditional_smooth_map(ny, 1L, nx, list(phase="response", y=y, hy=hy,
-    gy=gy, median=median.y, donor=donor, nodes=q$values, weights=q$vectors[1L, ]^2))
+    gy=gy, median=median.y, donor=donor, kernel=kernel, nodes=rule.nodes, weights=rule.weights))
   rows <- cbind(match(ex, gx), match(ey, gy))
   first <- corrected <- matrix(0, nx, ny)
   for (j in seq_along(gy)) {
     use.cdf <- gy[j] <= median.y
     u <- (gy[j] - y) / hy
-    f <- drop(crossprod(W, pnorm(u, lower.tail=use.cdf)))
-    g <- drop(crossprod(U, pnorm(u / sqrt(2), lower.tail=use.cdf)))
+    if (identical(kernel, "gaussian")) {
+      f <- drop(crossprod(W, pnorm(u, lower.tail=use.cdf)))
+      g <- drop(crossprod(U, pnorm(u / sqrt(2), lower.tail=use.cdf)))
+    } else {
+      z <- if (use.cdf) u else -u
+      f <- drop(crossprod(W, .np_conditional_smooth_compact_cdf(z, kernel)))
+      g <- drop(crossprod(U, .np_conditional_smooth_compact_cdf(z/sqrt(2), kernel)))
+    }
     first[, j] <- if (use.cdf) f else 1 - f
     corrected[, j] <- if (use.cdf) 2*f-g else 1-(2*f-g)
   }
@@ -112,4 +131,40 @@
       .np_conditional_smooth_leaf(list(start=i, bsz=count), plan)
   }
   out
+}
+
+# Exact compact-kernel integration. Breakpoints are the support crossings of
+# the two fitted CDFs as the same latent response displacement varies.
+.np_conditional_smooth_compact_cdf <- function(z, kernel) {
+  if (identical(kernel, "epanechnikov")) return(.np_conditional_epan_cdf(z))
+  if (identical(kernel, "uniform")) return(pmin(pmax((1 + z)/2, 0), 1))
+  stop("unsupported compact response kernel", call. = FALSE)
+}
+
+.np_conditional_smooth_compact_moments <- function(delta, kernel, lower) {
+  radius <- if (identical(kernel, "uniform")) 1 else sqrt(5)
+  wide <- sqrt(2)
+  clip <- function(z) pmin(pmax(z, -radius), radius)
+  cuts <- cbind(-radius, clip(delta - wide*radius), clip(delta - radius),
+                clip(delta + radius), clip(delta + wide*radius), radius)
+  # On each segment the highest degree is eight (two cubic CDFs and a quadratic kernel).
+  nodes <- c(-.906179845938664, -.538469310105683, 0, .538469310105683, .906179845938664)
+  weights <- c(.236926885056189, .478628670499366, .568888888888889, .478628670499366, .236926885056189)
+  mass <- first <- second <- matrix(0, length(delta), 25L)
+  for (i in seq_len(5L)) {
+    half <- (cuts[, i+1L] - cuts[, i])/2
+    jitter <- cuts[, i] + outer(half, 1 + nodes)
+    density <- if (identical(kernel, "uniform")) .5 else (.75/radius) * pmax(1 - (jitter/radius)^2, 0)
+    columns <- (i-1L)*5L + seq_len(5L)
+    mass[, columns] <- outer(half, weights) * density
+    z <- if (lower) delta - jitter else jitter - delta
+    first[, columns] <- .np_conditional_smooth_compact_cdf(z, kernel)
+    second[, columns] <- .np_conditional_smooth_compact_cdf(z/wide, kernel)
+  }
+  f <- rowSums(mass * first)
+  g <- rowSums(mass * second)
+  first <- first - f
+  second <- second - g
+  list(f=f, g=g, ff=rowSums(mass * first^2), gg=rowSums(mass * second^2),
+       fg=rowSums(mass * first * second))
 }
