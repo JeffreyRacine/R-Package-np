@@ -335,7 +335,7 @@
   stop("truncated Gaussian conditional CDF pilot quadrature did not converge", call.=FALSE)
 }
 
-.np_conditional_smooth_density <- function(bws, x, y, ex, ey, alpha, band="pmzsd", B=9999L) {
+.np_conditional_smooth_density <- function(bws, x, y, ex, ey, alpha, band="pmzsd", B=9999L, paired=FALSE) {
   hx <- .npcdhat_physical_bandwidth(bws, "x")
   hy <- .npcdhat_physical_bandwidth(bws, "y")
   if (length(hx) != 1L || length(hy) != 1L || any(!is.finite(c(hx,hy))) || min(hx,hy) <= 0)
@@ -351,7 +351,12 @@
     stop("smoothed-density requires both coordinates between their sample deciles; use xtrim=.1 and ytrim=.1", call.=FALSE)
   n <- length(x); nx <- length(gx); ny <- length(gy); tile <- 32L
   bytes <- 8 * (as.double(n)*(24*nx + 9*96 + 8*tile) + 12*as.double(nx)*ny)
-  if (band %in% c("simultaneous","all")) {
+  if (paired) {
+    # Retain kernel columns and at most one wave of counts. Ranks return one maximum per draw.
+    pair.bytes <- 8*(as.double(n)*(9*(nx+as.double(ny))+3*min(512L,B)) +
+                     12*as.double(nx)*ny + 10*as.double(nx)*min(24L,B) + 4*as.double(B))
+    bytes <- max(bytes, pair.bytes)
+  } else if (band %in% c("simultaneous","all")) {
     p <- 2*as.double(ny)
     cells <- as.double(nx)*ny
     # Live covariance and draw workspaces, including worker-side copies and the RNG states.
@@ -379,6 +384,8 @@
   }
   original <- raw[rows]; center <- 2*fine[rows]-original
   se <- scale[rows[,2:1,drop=FALSE]]
+  if (paired)
+    return(.np_conditional_density_pairs_interval(W,U,y,gy,hy,rows,center,original,se,alpha,B,bytes,hx))
   point <- qnorm(alpha/2,lower.tail=FALSE)
   bounds <- function(z) cbind(lower=center-z*se,upper=center+z*se)
   index <- rows[,1L]+(rows[,2L]-1L)*nx
