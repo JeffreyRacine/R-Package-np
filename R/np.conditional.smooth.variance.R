@@ -376,6 +376,8 @@
     domain <- quantile(sample, c(.1,.9), names=FALSE)
     all(is.finite(g) & g >= domain[1L] & g <= domain[2L])
   }
+  if (identical(bws$cxkerbound,"fixed") && any(gx <= bws$cxkerlb | gx >= bws$cxkerub))
+    stop("smoothed-density requires interior targets on the known predictor support",call.=FALSE)
   if (!interior(gx,x) || !interior(gy,y))
     stop("smoothed-density requires both coordinates between their sample deciles; use xtrim=.1 and ytrim=.1", call.=FALSE)
   n <- length(x); nx <- length(gx); ny <- length(gy); tile <- 32L
