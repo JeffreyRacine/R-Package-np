@@ -520,8 +520,8 @@ reproduces linear densities at a support boundary. The fitted estimate,
 corrected center and bootstrap standard error retain their original definitions.
 CDF bands have zero width at a known finite support endpoint.
 With two categorical predictors, one ordered and one unordered, the percentile
-construction also supports unbounded second-order Gaussian and Epanechnikov
-responses. The original fit uses both fitted smoothing parameters. Correction
+construction also supports unbounded second-order Gaussian, Epanechnikov
+and uniform responses. The original fit uses both fitted smoothing parameters. Correction
 and resampling use counts within each displayed combination of factor levels.
 A displayed combination needs at least two observations in the training sample
 and at least one in each resample. For the same two-predictor CDF geometry,
