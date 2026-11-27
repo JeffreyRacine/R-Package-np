@@ -63,9 +63,11 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (!identical(center, "bias-corrected") ||
       !method %in% c("bootstrap", "asymptotic"))
     stop('conditional bias.control requires center="bias-corrected" and errors="asymptotic" or "bootstrap"', call. = FALSE)
+  if (identical(control$construction, "jackknife") &&
+      ((isTRUE(cdf) && bws$xndim %in% c(1L, 2L) && bws$xncon == 0L) ||
+       (!cdf && .np_conditional_strata_density_profile(bws))))
+    return(.np_conditional_strata_admit(bws,method,law,calibration,gradients,quantreg,proper,cdf,gaussian=TRUE))
   if (isTRUE(cdf) && identical(control$construction, "jackknife")) {
-    if (bws$xndim %in% c(1L, 2L) && bws$xncon == 0L)
-      return(.np_conditional_strata_admit(bws,method,law,calibration,gradients,quantreg,proper,cdf,gaussian=TRUE))
     spec <- npConditionalRegEngineSpec(bws, where="conditional CDF jackknife")
     radial.y <- bws$cykertype %in% c("gaussian", "epanechnikov", "uniform")
     radial.x <- bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") &&
@@ -510,6 +512,9 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   construction <- control[["construction", exact = TRUE]]
   if (identical(construction, "jackknife") && inherits(bws, "condbandwidth"))
     return("cdf-jackknife")
+  if (identical(construction, "jackknife") && inherits(bws,"conbandwidth") &&
+      .np_conditional_strata_density_profile(bws))
+    return("stratified-density-jackknife")
   if (identical(construction,"density-spacing") && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd")))
     return("density-spacing-sd")
   if (identical(construction,"pairs-score") && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd")))
@@ -563,7 +568,9 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
                 (identical(bws$cxkerbound, "range") && identical(bws$cykertype, "gaussian")))))) {
     a <- .np_conditional_bounded_response(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),
       B,alpha,band,method,cdf,calibration=calibration,score.cdf=TRUE)
-  } else if (isTRUE(cdf) && identical(construction, "jackknife") && bws$xndim %in% c(1L, 2L) && bws$xncon == 0L) {
+  } else if (identical(construction, "jackknife") &&
+             ((isTRUE(cdf) && bws$xndim %in% c(1L, 2L) && bws$xncon == 0L) ||
+              (!cdf && .np_conditional_strata_density_profile(bws)))) {
     a <- .np_conditional_strata_inference(bws,x,y,ex,ey,B,alpha,cdf,gaussian=TRUE,band=band)
   } else if (isTRUE(cdf) && identical(construction, "jackknife")) {
     a <- .np_conditional_bounded_response(bws, x[[1L]], y[[1L]],

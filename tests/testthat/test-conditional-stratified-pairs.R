@@ -174,7 +174,7 @@ test_that("conditional pairs group by both ordered and unordered factor codes", 
       bad$xnord <- 0L
       expect_error(gaussian(bad),"local-constant levels")
     } else {
-      expect_error(gaussian(b),"continuous response CDF")
+      expect_error(gaussian(b),"density jackknife requires")
     }
     a <- .np_with_seed(191L,.np_conditional_strata_inference(b,x,y,ex,ey,99L,.05,cdf))
     expect_equal(a$category.profiles,ex)
@@ -220,4 +220,23 @@ test_that("categorical density treats fitted boundaries as uncertain", {
   bad$cykertype <- "beta"
   expect_error(.np_conditional_control(np_conditional_bias_control("stratified-pairs"),
     bad,FALSE,"bootstrap","bias-corrected","default","inid",FALSE,FALSE,FALSE),"stratified-pairs")
+})
+
+test_that("categorical asymptotic density uses its fixed whole-line donor", {
+  x <- data.frame(group=factor(rep(letters[1:3],each=25L)))
+  y <- data.frame(y=cos(seq_len(nrow(x))*.18))
+  for (k in c("gaussian","epanechnikov")) {
+    b <- npcdensbw(xdat=x,ydat=y,bws=c(.18,.32),bandwidth.compute=FALSE,cykertype=k)
+    ctrl <- np_conditional_bias_control("jackknife")
+    accept <- function(b) .np_conditional_control(ctrl,b,FALSE,"asymptotic",
+      "bias-corrected","default",NULL,FALSE,FALSE,FALSE)
+    expect_true(accept(b))
+    expect_identical(.np_conditional_display_construction(ctrl,"default",b),"stratified-density-jackknife")
+    higher <- b
+    higher$cykerorder <- 4L
+    expect_error(accept(higher),"second-order")
+    unsupported <- b
+    unsupported$type <- "adaptive_nn"
+    expect_error(accept(unsupported),"fixed")
+  }
 })
