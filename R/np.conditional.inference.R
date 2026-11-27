@@ -81,7 +81,9 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     beta <- identical(bws$cykertype,"beta") && identical(bws$cykerbound,"fixed") &&
       all(is.finite(c(bws$cykerlb,bws$cykerub))) &&
       (identical(method,"asymptotic") || (paired && identical(law,"inid")))
-    known.response <- identical(method,"asymptotic") && identical(bws$cykerbound,"fixed") &&
+    known.response <- (identical(method,"asymptotic") ||
+      (paired && identical(law,"inid") && all(is.finite(c(bws$cykerlb,bws$cykerub))))) &&
+      identical(bws$cykerbound,"fixed") &&
       any(is.finite(c(bws$cykerlb,bws$cykerub))) && identical(bws$cxkerbound,"fixed") &&
       all(is.finite(c(bws$cxkerlb,bws$cxkerub)))
     if (isTRUE(cdf) || (!identical(method, "asymptotic") && !paired) ||
@@ -93,7 +95,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         !(identical(bws$cxkerbound,"none") ||
           (identical(bws$cxkerbound,"fixed") && any(is.finite(c(bws$cxkerlb,bws$cxkerub))))) ||
         (!identical(bws$cykerbound,"none") && !known.response && !beta))
-      stop("smoothed-density requires asymptotic or pairs-bootstrap fixed-bandwidth local-constant density levels with second-order Gaussian kernels, an unbounded response and an unbounded predictor or known fixed support; asymptotic pointwise intervals also admit known response limits with a finite known predictor support, and beta responses require declared finite response support and asymptotic or iid-pairs inference", call.=FALSE)
+      stop("smoothed-density requires asymptotic or pairs-bootstrap fixed-bandwidth local-constant density levels with second-order Gaussian kernels, an unbounded response and an unbounded predictor or known fixed support; asymptotic pointwise intervals also admit known response limits with a finite known predictor support, iid pairs also admit two finite Gaussian supports, and beta responses require declared finite response support and asymptotic or iid-pairs inference", call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction, "smoothed-variance")) {

@@ -388,7 +388,10 @@
   if (beta && ((!paired && !band %in% c("pmzsd","pointwise","bonferroni") && !beta.joint) ||
                (paired && (!is.null(block.selection) || !identical(band,"simultaneous")))))
     stop("smoothed-density beta responses require asymptotic pointwise or Bonferroni intervals, finite predictor support for asymptotic joint bands, or an iid-pairs simultaneous interval",call.=FALSE)
-  if (bounded && !beta && (paired || !band %in% c("pmzsd","pointwise")))
+  gaussian.pairs <- bounded && !beta && paired && is.null(block.selection) &&
+    identical(band,"simultaneous") && identical(bws$cxkerbound,"fixed") &&
+    all(is.finite(c(bws$cxkerlb,bws$cxkerub,bws$cykerlb,bws$cykerub)))
+  if (bounded && !beta && !gaussian.pairs && (paired || !band %in% c("pmzsd","pointwise")))
     stop("smoothed-density with known response limits requires an asymptotic pointwise interval",call.=FALSE)
   .np_conditional_pairs_kernel_guard(bws, x, y, ex, ey, hx, hy, "smoothed density")
   x <- x[[1L]]; y <- y[[1L]]; ex <- ex[[1L]]; ey <- ey[[1L]]
@@ -453,11 +456,19 @@
         response$fine[,j] <- fine.y
       }
     }
+  } else if (gaussian.pairs) {
+    response.columns <- function(width) {
+      mass <- .np_nn_radial_support_mass("gaussian",bounds,gy,width)
+      sweep(dnorm(outer(y,gy,"-"),sd=width),2L,mass,"/")
+    }
+    response <- list(main=response.columns(hy),fine=response.columns(hy/sqrt(2)))
+    raw <- crossprod(U,response$main)
+    fine <- crossprod(W,response$fine)
   } else for (j in seq_len(ny)) {
     raw[,j] <- drop(crossprod(U, dnorm(gy[j],y,hy)))
     fine[,j] <- drop(crossprod(W, dnorm(gy[j],y,hy/sqrt(2))))
   }
-  if (bounded && !beta) {
+  if (bounded && !beta && !gaussian.pairs) {
     raw <- sweep(raw,2L,.np_nn_radial_support_mass("gaussian",bounds,gy,hy),"/")
     fine <- sweep(fine,2L,.np_nn_radial_support_mass("gaussian",bounds,gy,hy/sqrt(2)),"/")
   }
