@@ -163,6 +163,19 @@ test_that("conditional pairs group by both ordered and unordered factor codes", 
     b <- bw(xdat=x,ydat=y,bws=c(.18,.21,.42),bandwidth.compute=FALSE)
     admit <- function(b) .np_conditional_strata_admit(b,"bootstrap","inid","default",FALSE,FALSE,FALSE,cdf)
     expect_true(admit(b))
+    gaussian <- function(b) .np_conditional_strata_admit(b,"asymptotic",NULL,"default",
+      FALSE,FALSE,FALSE,cdf,gaussian=TRUE)
+    if (cdf) {
+      expect_true(gaussian(b))
+      bad <- b
+      bad$cykertype <- "uniform"
+      expect_error(gaussian(bad),"local-constant levels")
+      bad <- b
+      bad$xnord <- 0L
+      expect_error(gaussian(bad),"local-constant levels")
+    } else {
+      expect_error(gaussian(b),"continuous response CDF")
+    }
     a <- .np_with_seed(191L,.np_conditional_strata_inference(b,x,y,ex,ey,99L,.05,cdf))
     expect_equal(a$category.profiles,ex)
     expect_identical(unname(a$sample.size.by.group),rep(16L,6))
