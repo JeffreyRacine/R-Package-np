@@ -134,3 +134,20 @@ test_that("pointwise joint CDFs contain zero at opposite marginal extremes", {
     }
   }
 })
+
+test_that("iid pairs CDF bands include marginal order-statistic limits at selected extrema", {
+  d <- data.frame(x=seq(.01,.99,length.out=75L))
+  d$y <- 1-d$x
+  g <- data.frame(x=c(max(d$x),max(d$x)), y=range(d$y))
+  u <- -expm1(log(.05/4)/nrow(d))
+  for (type in c("adaptive_nn","generalized_nn")) {
+    bw <- npudistbw(dat=d,bws=c(15L,15L),bwtype=type,bandwidth.compute=FALSE)
+    for (cal in c("pairs-percentile","symmetric-sd","asymmetric-sd")) {
+      st <- .np_udist_joint_nn_prepare(bw,d,cal)
+      z <- .np_with_seed(218L,.np_udist_joint_nn_inference(st,g,.05,99L,"pointwise"))
+      ends <- z$intervals$pointwise[,,1L]
+      expect_true(all(ends[,1L] <= c(0,1-2*u) + 1e-15))
+      expect_true(all(ends[,2L] >= c(u,1) - 1e-15))
+    }
+  }
+})

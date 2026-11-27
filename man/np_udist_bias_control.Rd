@@ -148,8 +148,8 @@ asymmetric-SD intervals. Both selected neighbour counts and the fitted
 support are held fixed. Each resampled row contributes both coordinates
 and both physical radii are recalculated. A zero literal radius stops the
 calculation. The simultaneous interval also encloses multiplicity-adjusted
-orthant count limits and marginal order-statistic limits at observed
-extrema. Exact binomial coverage for an individual count assumes a
+orthant count limits. At observed marginal extremes each pointwise and joint
+band also includes marginal order-statistic limits. Exact binomial coverage for an individual count assumes a
 prespecified threshold. Data-selected grids remain experimental.
 
 The experimental \code{construction="orthant-envelope"} uses
