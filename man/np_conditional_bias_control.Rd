@@ -527,7 +527,10 @@ A displayed combination needs at least two observations in the training sample
 and at least one in each resample. For the same two-predictor CDF geometry,
 asymptotic jackknife bands use within-cell delete-one variances and shared
 Gaussian multipliers. Counts for the training cells stay fixed in the
-Gaussian calculation.
+Gaussian calculation. Both two-predictor CDF constructions also support
+second-order Gaussian, Epanechnikov, uniform and beta responses with two
+known finite support bounds. Their CDF bands collapse to zero width at
+the known endpoints. Coverage on sparse training cells remains experimental.
 For a density with one factor predictor, or one ordered and one unordered
 predictor, and a fixed bandwidth, the whole-line
 second-order Gaussian, Epanechnikov and uniform response kernels also admit

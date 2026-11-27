@@ -237,3 +237,28 @@ test_that("categorical asymptotic density uses its fixed whole-line donor", {
     expect_error(accept(unsupported),"fixed")
   }
 })
+
+test_that("stratified CDFs accept both known finite bounds for the two-factor profile", {
+  x <- data.frame(a=factor(rep(1:3,each=24)),b=ordered(rep(1:2,36)))
+  y <- data.frame(y=seq(.01,.99,length.out=nrow(x)))
+  for (kernel in c("gaussian","epanechnikov","uniform","beta")) {
+    bw <- npcdistbw(xdat=x,ydat=y,bws=c(.14,.11,.16),bandwidth.compute=FALSE,
+                    cykertype=kernel,cykerbound="fixed",cykerlb=0,cykerub=1)
+    admit <- function(b,cdf,gaussian)
+      .np_conditional_strata_admit(b,if (gaussian) "asymptotic" else "bootstrap",
+        "inid","default",FALSE,FALSE,FALSE,cdf,gaussian)
+    for (gaussian in c(FALSE,TRUE)) {
+      expect_true(admit(bw,TRUE,gaussian))
+      expect_error(admit(bw,FALSE,gaussian),"stratified-pairs|density jackknife")
+      range <- bw; range$cykerbound <- "range"
+      expect_error(admit(range,TRUE,gaussian),"stratified-pairs|local-constant levels")
+      half <- bw; half$cykerub <- Inf
+      expect_error(admit(half,TRUE,gaussian),"stratified-pairs|local-constant levels")
+      ex <- x[c(1L,2L,3L),,drop=FALSE]; ey <- data.frame(y=c(0,.5,1))
+      actual <- .np_with_seed(351L,.np_conditional_strata_inference(bw,x,y,ex,ey,99L,.05,TRUE,gaussian))
+      expect_equal(actual$center[c(1L,3L)],c(0,1))
+      expect_equal(actual$se[c(1L,3L)],c(0,0))
+      for (v in actual$bands) expect_equal(unname(v[c(1L,3L),]),cbind(c(0,1),c(0,1)))
+    }
+  }
+})
