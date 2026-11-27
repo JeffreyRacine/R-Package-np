@@ -22,7 +22,15 @@ test_that("compact CDF rows, signed range and process admission agree with direc
   expect_equal(rows$se[c(1L,4L)], c(0,0))
   expect_equal(unname(.np_udist_marginal_range(1L, "epanechnikov2")),
     c(primitive(-sqrt(3/7)), primitive(sqrt(3/7))), tolerance = 1e-13)
-  for (law in c("inid","fixed","geom"))
+  set.seed(37)
+  counts <- rmultinom(99L, length(x), rep(1/length(x), length(x)))
+  roots <- reference %*% counts / length(x) - rowMeans(reference)
+  ending <- .Random.seed
+  set.seed(37)
+  pairs <- .np_udist_joint_inference(state, grid, law = "inid", B = 99L)
+  expect_equal(pairs$process.maximum, apply(abs(roots), 2L, max), tolerance = 1e-13)
+  expect_identical(.Random.seed, ending)
+  for (law in c("fixed", "geom"))
     expect_error(.np_udist_joint_inference(state, grid, law = law), "Epanechnikov")
   expect_error(.np_udist_joint_inference(state, grid, calibration = "score-envelope"), "Epanechnikov")
 })

@@ -1,0 +1,167 @@
+test_that("paired joint CDFs keep donor identity, scope and structural boundaries", {
+  n <- 95L
+  d <- data.frame(x=seq(.03,.97,length.out=n),z=.025+.95*((seq_len(n)*17L)%%n)/n)
+  for (type in c("adaptive_nn","generalized_nn")) {
+    bw <- npudistbw(dat=d,bws=c(12,15),bandwidth.compute=FALSE,bwtype=type,
+                    ckertype="beta",ckerbound="fixed",ckerlb=c(0,0),ckerub=c(1,1))
+    grid <- data.frame(x=c(0,.42,.42,.82,1),z=c(.5,.64,.64,.71,1))
+    for (method in c("pairs-percentile","symmetric-sd","asymmetric-sd")) {
+      state <- .np_udist_joint_nn_prepare(bw,d,method)
+      ans <- .np_with_seed(185L,.np_udist_joint_nn_inference(state,grid,.05,79L,c("pointwise","simultaneous","bonferroni")))
+      expect_identical(ans$settings$stochastic.family.size,2L)
+      expect_equal(ans$original.center,as.numeric(fitted(npudist(bws=bw,tdat=d,edat=grid))),tolerance=5e-8)
+      expect_identical(ans$se[c(1,5)],c(0,0))
+      point <- ans$intervals$pointwise[,,1]
+      joint <- ans$intervals$simultaneous[,,1]
+      bonf <- ans$intervals$bonferroni[,,1]
+      expect_equal(unname(joint[2,]),unname(joint[3,]),tolerance=0)
+      expect_true(all(joint[,1]<=point[,1] & joint[,2]>=point[,2] & bonf[,1]<=joint[,1] & bonf[,2]>=joint[,2]))
+    }
+    corners <- grid[c(1,5),]
+    ans <- .np_udist_joint_nn_inference(state,corners,.05,79L,"pointwise")
+    expect_identical(ans$settings$draws,0L)
+    expect_equal(as.numeric(ans$intervals$pointwise),c(0,1,0,1))
+  }
+})
+
+test_that("joint CDF NN resampling refuses a zero bandwidth without replacing the draw", {
+  d <- data.frame(x=seq(.02,.98,length.out=97L),z=(seq_len(97L)*19L)%%97L/97)
+  bw <- npudistbw(dat=d,bws=c(1L,12L),bandwidth.compute=FALSE,bwtype="adaptive_nn")
+  st <- .np_udist_joint_nn_prepare(bw,d,"pairs-percentile")
+  expect_error(.np_with_seed(121L,.np_udist_joint_nn_inference(st,d[10:11,],.05,79L,"pointwise")),"zero literal")
+})
+
+test_that("joint NN block CDFs retain known faces and reject a zero resampled radius", {
+  d <- data.frame(x=seq(.02,.98,length.out=97L),z=(seq_len(97L)*19L)%%97L/98+.005)
+  setup <- function(k) {
+    bw <- npudistbw(dat=d,bws=c(k,12L),bandwidth.compute=FALSE,bwtype="adaptive_nn",
+                   ckerbound="fixed",ckerlb=c(0,0),ckerub=c(1,1))
+    .np_udist_plot_prepare(np_udist_bias_control("block-reference"),bw,d,"bias-corrected",
+                          "bootstrap","fixed","pointwise",blocklen=3L,calibration="pairs-percentile")
+  }
+  state <- setup(14L)
+  expect_true(state$block.reference && state$joint.nn.cdf)
+  ends <- .np_udist_block_reference(state,data.frame(x=0:1,z=0:1),.05,79L,"pointwise")
+  expect_identical(ends$settings$draws,0L)
+  expect_equal(as.numeric(ends$intervals$pointwise),c(0,1,0,1))
+  expect_error(.np_with_seed(121L,.np_udist_block_reference(setup(1L),d[10:11,],.05,79L,"pointwise")),"zero literal")
+})
+
+test_that("mixed nearest-neighbour CDFs retain lattice, support and resampling law", {
+  d <- data.frame(o=ordered(rep(1:4,each=16)), x=seq(.02,.98,length.out=64))
+  b <- npudistbw(dat=d,bws=c(.13,12),bwtype="adaptive_nn",ckertype="beta",
+                 ckerbound="fixed",ckerlb=0,ckerub=1,bandwidth.compute=FALSE)
+  st <- .np_udist_orthant_prepare(b,d,"bias-corrected","bootstrap","inid","pairs-percentile")
+  g <- data.frame(o=ordered(c(2,4),levels=1:4),x=c(0,1))
+  ep <- .np_udist_joint_nn_inference(st,g,.05,99L,"simultaneous")
+  expect_identical(ep$settings$draws,0L)
+  expect_equal(unname(ep$center),c(0,1))
+  expect_equal(unname(ep$original.center),
+               as.numeric(fitted(npudist(bws=b,tdat=d,edat=g))),tolerance=1e-10)
+  expect_true(ep$original.center[2L]<1)
+  expect_equal(as.numeric(ep$se),c(0,0))
+  for (selection in c("symmetric-sd", "asymmetric-sd")) {
+    sd.state <- .np_udist_orthant_prepare(b,d,"bias-corrected","bootstrap","inid",selection)
+    expect_identical(sd.state$plot.calibration, selection)
+    edge <- .np_udist_joint_nn_inference(sd.state,g,.05,99L,"simultaneous")
+    expect_identical(edge$center, ep$center)
+    expect_identical(edge$original.center, ep$original.center)
+    expect_identical(edge$settings$draws, 0L)
+  }
+  expect_error(.np_udist_orthant_prepare(b,d,"bias-corrected","bootstrap","fixed","symmetric-sd"))
+  expect_error(.np_udist_orthant_prepare(b,d,"bias-corrected","bootstrap","inid","symmetric-sd","pmzsd"))
+  normal <- .np_udist_orthant_prepare(b,d,"bias-corrected","asymptotic",NULL,NULL)
+  expect_identical(normal$plot.law,"gaussian")
+  faces <- .np_udist_joint_nn_inference(normal,g,.05,99L,"simultaneous")
+  expect_identical(faces$center,ep$center)
+  expect_identical(faces$settings$draws,0L)
+  interior <- data.frame(o=ordered(c(2,3),levels=1:4),x=c(.27,.73))
+  point <- .np_udist_joint_nn_inference(normal,interior,.05,99L,"pointwise")
+  expect_identical(point$settings$draws,0L)
+  expect_true(all(point$se>0))
+  literal <- .np_udist_orthant_prepare(b,d,"bias-corrected","asymptotic",NULL,NULL,"pmzsd")
+  expect_equal(literal$normal.domain,quantile(d$x,c(.05,.95),names=FALSE))
+  expect_error(.np_udist_joint_nn_inference(literal,g,.05,99L,"pointwise"),"5th and 95th")
+  expect_error(.np_udist_joint_nn_inference(literal,interior,.05,99L,"simultaneous"),"pointwise")
+  core <- .np_udist_joint_nn_inference(literal,interior,.05,99L,"pointwise")
+  expect_identical(core$center,point$center)
+  expect_identical(core$se,point$se)
+  expect_identical(core$settings$draws,0L)
+  other <- d; other$o <- factor(other$o,ordered=FALSE)
+  expect_error(.np_udist_mixed_nn_prepare(b,other),"ordered")
+  irregular <- d; levels(irregular$o)<-c("1","2","4","5")
+  ib <- npudistbw(dat=irregular,bws=c(.13,12),bwtype="adaptive_nn",bandwidth.compute=FALSE)
+  expect_error(.np_udist_mixed_nn_prepare(ib,irregular),"unit-spaced")
+  known <- .np_udist_mixed_nn_ordered(1:4,1:4,0,c(FALSE,FALSE,TRUE,TRUE))
+  expect_equal(known+as.numeric(1:4>2),outer(1:4,1:4,">=")*1)
+})
+
+test_that("joint NN Gaussian CDFs retain both radius changes and skip pointwise draws", {
+  n <- 37L
+  d <- data.frame(x=((seq_len(n)*7L)%%n)/n,y=log(seq_len(n)+1))
+  g <- d[c(3L,13L,27L),]
+  for (type in c("adaptive_nn","generalized_nn")) {
+    b <- npudistbw(dat=d,bws=c(8L,9L),bwtype=type,bandwidth.compute=FALSE)
+    state <- .np_udist_orthant_prepare(b,d,"bias-corrected","asymptotic",NULL,NULL)
+    expect_true(state$gaussian.joint.nn)
+    p <- .np_udist_joint_nn_plan(state,g)
+    f <- .np_udist_joint_nn_jackknife(p)
+    deletions <- vapply(seq_len(n),function(j) {
+      count <- rep.int(1L,n);count[j] <- 0L
+      .np_udist_joint_nn_value(p,count)
+    },numeric(nrow(g)))
+    expect_equal(f,-sqrt((n-1)/n)*(deletions-rowMeans(deletions)),tolerance=1e-12)
+    z <- .np_udist_joint_nn_inference(state,g,.05,99L,"pointwise")
+    expect_identical(z$settings$draws,0L)
+    expect_equal(z$se,sqrt(rowSums(f^2)),tolerance=1e-12)
+    expect_false(grepl("extrema-conditional",z$settings$endpoint.construction))
+  }
+})
+
+test_that("pointwise joint CDFs contain zero at opposite marginal extremes", {
+  d <- data.frame(x=seq(.01, .99, length.out=60L))
+  d$y <- 1-d$x
+  grid <- data.frame(x=c(max(d$x), .5), y=c(min(d$y), .5))
+  for (type in c("adaptive_nn", "generalized_nn")) {
+    b <- npudistbw(dat=d, bws=c(10L, 10L), bwtype=type, bandwidth.compute=FALSE)
+    state <- .np_udist_orthant_prepare(b,d,"bias-corrected","asymptotic",NULL,NULL)
+    for (extrema in c(FALSE, TRUE)) {
+      state$extrema.surface <- extrema
+      z <- .np_udist_joint_nn_inference(state, grid, .05, 99L, "pointwise")
+      expect_lte(z$intervals$pointwise[1L,1L,1L], 0)
+      expect_gte(z$intervals$pointwise[1L,2L,1L], 0)
+      expect_identical(z$settings$draws, 0L)
+    }
+  }
+})
+
+test_that("iid pairs CDF bands include marginal order-statistic limits at selected extrema", {
+  d <- data.frame(x=seq(.01,.99,length.out=75L))
+  d$y <- 1-d$x
+  g <- data.frame(x=c(max(d$x),max(d$x)), y=range(d$y))
+  u <- -expm1(log(.05/4)/nrow(d))
+  for (type in c("adaptive_nn","generalized_nn")) {
+    bw <- npudistbw(dat=d,bws=c(15L,15L),bwtype=type,bandwidth.compute=FALSE)
+    for (cal in c("pairs-percentile","symmetric-sd","asymmetric-sd")) {
+      st <- .np_udist_joint_nn_prepare(bw,d,cal)
+      z <- .np_with_seed(218L,.np_udist_joint_nn_inference(st,g,.05,99L,"pointwise"))
+      ends <- z$intervals$pointwise[,,1L]
+      expect_true(all(ends[,1L] <= c(0,1-2*u) + 1e-15))
+      expect_true(all(ends[,2L] >= c(u,1) - 1e-15))
+    }
+  }
+})
+
+test_that("Gaussian extrema CDFs retain marginal precision on a lower face", {
+  d <- data.frame(x=seq(.01,.99,length.out=81L), y=rev(seq(.01,.99,length.out=81L)))
+  g <- data.frame(x=max(d$x),y=min(d$y))
+  b <- npudistbw(dat=d,bws=c(15L,15L),bwtype="generalized_nn",bandwidth.compute=FALSE)
+  st <- .np_udist_orthant_prepare(b,d,"bias-corrected","asymptotic",NULL,NULL)
+  # The only selected node lies on a lower face. Its marginal order bound
+  # is the same whether the rest of the plotting grid is trimmed or untrimmed.
+  plain <- .np_udist_joint_nn_inference(st,g,.05,99L,"pointwise")
+  st$extrema.surface <- TRUE
+  full <- .np_udist_joint_nn_inference(st,g,.05,99L,"pointwise")
+  expect_identical(full$intervals$pointwise, plain$intervals$pointwise)
+  expect_lte(full$intervals$pointwise[1,1,1], 0)
+})
