@@ -29,7 +29,9 @@ uncertainty. This construction uses independent observations.
 For a single continuous coordinate, \code{interval="normal-sd"} with
 \code{band="pointwise"}, \code{construction="block-reference"} and fixed or
 geometric block bootstrap uses the actual resampling standard deviation of
-the corrected CDF. The bandwidth is held fixed. The construction covers
+the corrected CDF. For fixed bandwidths the physical width is held fixed.
+For adaptive and generalized nearest neighbours the fitted count is held fixed
+and the physical radii are recalculated within each block draw. The construction covers
 second-order Gaussian, Epanechnikov and uniform kernels on the real line,
 and beta kernels with known fixed bounds. Each evaluation coordinate must
 lie between the empirical deciles (\code{xtrim=.1}). Under strong dependence,
