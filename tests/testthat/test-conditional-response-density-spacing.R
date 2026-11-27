@@ -2,12 +2,13 @@ test_that("conditional response spacings use the fitted order and bandwidth", {
   d <- data.frame(x=seq(-1,1,length.out=71L))
   d$y <- sin(5*d$x)+cos(13*d$x)
   g <- data.frame(x=c(-.8,0,.65),y=c(.32,-.15,.73))
-  for (kernel in c("gaussian","epanechnikov")) for (p in c(2L,4L,6L,8L)) {
-    bw <- npcdensbw(y~x,data=d,bws=c(.29,.34),bandwidth.compute=FALSE,
-                    cykertype=kernel,cykerorder=p)
+  for (kernel in c("gaussian","epanechnikov","uniform")) for (p in if (kernel=="uniform") 2L else c(2L,4L,6L,8L)) {
+    args <- list(formula=y~x, data=d, bandwidth.compute=FALSE, cykertype=kernel)
+    if (kernel != "uniform") args$cykerorder <- p
+    at <- function(sc) do.call(npcdensbw, c(args, list(bws=c(.29*sc^(2/p), .34*sc))))
+    bw <- at(1)
     ref <- function(sc) {
-      b <- npcdensbw(y~x,data=d,bws=c(.29*sc^(2/p),.34*sc),
-                     bandwidth.compute=FALSE,cykertype=kernel,cykerorder=p)
+      b <- at(sc)
       fitted(npcdens(bws=b,txdat=d[1],tydat=d[2],exdat=g[1],eydat=g[2]))
     }
     z <- .np_conditional_bounded_response(bw,d$x,d$y,g,99L,.05,"pointwise",
@@ -30,6 +31,7 @@ test_that("response density spacings refuse unsupported fits and resampling laws
   expect_error(ok(b,gradients=TRUE),"density-spacing")
   for (kernel in c("gaussian","epanechnikov","uniform")) {
     second <- npcdensbw(y~x,data=d,bws=c(.3,.4),cykertype=kernel,bandwidth.compute=FALSE)
+    expect_true(ok(second))
     expect_true(ok(second,calibration="symmetric-sd"))
     expect_true(ok(second,calibration="asymmetric-sd"))
     expect_error(ok(second,law="geom",calibration="symmetric-sd"),"density-spacing")
