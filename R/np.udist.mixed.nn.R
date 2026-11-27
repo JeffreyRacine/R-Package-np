@@ -1,6 +1,6 @@
 # A joint lower orthant with one continuous nearest-neighbour radius and one
 # ordered Li-Racine kernel. The latter integrates over the integer lattice.
-.np_udist_mixed_nn_prepare <- function(bws, x) {
+.np_udist_mixed_nn_prepare <- function(bws, x, calibration = "pairs-percentile") {
   numeric.col <- vapply(x, is.numeric, logical(1))
   if (ncol(x) != 2L || sum(numeric.col) != 1L || !is.ordered(x[[which(!numeric.col)]]) ||
       !identical(bws$okertype, "liracine") || !isTRUE(bws$ckerorder == 2L) ||
@@ -34,7 +34,7 @@
   list(joint.nn.cdf=TRUE, mixed.nn.cdf=TRUE, x=x, n=n, ann=ann,
        rank=as.integer(rank$lookup+ann), lambda=lambda, kernel=bws$ckertype,
        numeric.coordinate=numeric.col, lower=limits[1L], upper=limits[2L],
-       known=beta, plot.law="inid", plot.calibration="pairs-percentile")
+       known=beta, plot.law="inid", plot.calibration=calibration)
 }
 
 .np_udist_mixed_nn_ordered <- function(target, levels, lambda, upper) {

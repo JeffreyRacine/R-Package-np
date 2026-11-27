@@ -60,8 +60,16 @@ test_that("mixed nearest-neighbour CDFs retain lattice, support and resampling l
                as.numeric(fitted(npudist(bws=b,tdat=d,edat=g))),tolerance=1e-10)
   expect_true(ep$original.center[2L]<1)
   expect_equal(as.numeric(ep$se),c(0,0))
-  expect_error(.np_udist_orthant_prepare(b,d,"bias-corrected","bootstrap","inid","symmetric-sd"),
-               "two untied continuous")
+  for (selection in c("symmetric-sd", "asymmetric-sd")) {
+    sd.state <- .np_udist_orthant_prepare(b,d,"bias-corrected","bootstrap","inid",selection)
+    expect_identical(sd.state$plot.calibration, selection)
+    edge <- .np_udist_joint_nn_inference(sd.state,g,.05,99L,"simultaneous")
+    expect_identical(edge$center, ep$center)
+    expect_identical(edge$original.center, ep$original.center)
+    expect_identical(edge$settings$draws, 0L)
+  }
+  expect_error(.np_udist_orthant_prepare(b,d,"bias-corrected","bootstrap","fixed","symmetric-sd"))
+  expect_error(.np_udist_orthant_prepare(b,d,"bias-corrected","bootstrap","inid","symmetric-sd","pmzsd"))
   other <- d; other$o <- factor(other$o,ordered=FALSE)
   expect_error(.np_udist_mixed_nn_prepare(b,other),"ordered")
   irregular <- d; levels(irregular$o)<-c("1","2","4","5")
