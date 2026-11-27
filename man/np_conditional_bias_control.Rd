@@ -28,7 +28,11 @@ fitted density uses the response kernel normalized at the evaluation point;
 the uncertainty calculation normalizes the Gaussian jitter at each training
 response. Both coordinates must lie inside the central sample deciles and
 strictly inside their known support. Coverage can fall below nominal in
-sparse tails. For simultaneous bands on this geometry the separately
+sparse tails. When both variables have two finite declared limits, the
+iid-pairs simultaneous percentile band uses the two query-normalized
+Gaussian response kernels in every resampled fit. The half-line response
+case retains the pointwise asymptotic scope for this construction.
+For simultaneous bands on known response supports the separately
 qualified \code{"bounded-response"} construction is available.
 For a second-order beta response kernel on a known finite interval and a
 second-order Gaussian predictor kernel on the real line or known finite support,
