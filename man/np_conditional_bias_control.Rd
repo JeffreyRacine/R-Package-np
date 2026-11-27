@@ -16,7 +16,7 @@ np_conditional_bias_control(construction = c("analytic", "jackknife",
 \item{construction}{The corrected functional.
 For unbounded second-order Gaussian conditional density estimation with one
 continuous predictor and response, \code{"smoothed-density"} provides an
-experimental pointwise confidence interval. Use \code{center="bias-corrected"},
+experimental confidence intervals on the finite displayed coordinates. For pointwise normal intervals use \code{center="bias-corrected"},
 \code{errors="asymptotic"}, \code{interval="normal-sd"} and
 \code{band="pointwise"}. Both coordinates must lie between their respective 10th and 90th sample
 percentiles, for example with \code{xtrim=.1} and \code{ytrim=.1}. The raw
@@ -26,7 +26,14 @@ two, minus that raw estimate. The Gaussian conditional pilot uses the
 original fitted widths and leaves each observation out of its own predictor
 weights. Its variance includes both response variation and the random
 predictor contribution at the two signed scales. The normal quantile is
-pointwise. Bandwidth-selection uncertainty is held fixed.
+pointwise. Use \code{interval="symmetric-sd"} with \code{band="simultaneous"}
+or \code{band="all"} to calibrate a Gaussian maximum over all displayed
+coordinates in each panel. One draw shares the same conditional response
+and random-predictor contributions across these coordinates and both scales.
+\code{gaussian.draws} controls the number of these draws. Bonferroni uses
+the two-sided normal quantile for the number of distinct displayed coordinates.
+The joint calculation uses bounded workspaces and reproducible 32-draw blocks.
+Bandwidth-selection uncertainty is held fixed.
 
 For a fixed-bandwidth local-constant conditional CDF with one continuous
 Gaussian order-two predictor (unbounded, fixed or sample-range support)
