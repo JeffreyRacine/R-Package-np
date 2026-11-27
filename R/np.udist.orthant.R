@@ -11,7 +11,9 @@
     identical(calibration,"asymmetric-sd")
   if (gaussian && identical(center,"bias-corrected") &&
       inherits(bws,"dbandwidth") && identical(bws$type,"generalized_nn") &&
-      identical(bws$ckertype,"gaussian") && isTRUE(bws$ckerorder==2L) && identical(bws$ckerbound,"none") &&
+      bws$ckertype %in% c("gaussian","epanechnikov","uniform") &&
+      (!identical(band,"pmzsd") || identical(bws$ckertype,"gaussian")) &&
+      isTRUE(bws$ckerorder==2L) && identical(bws$ckerbound,"none") &&
       is.data.frame(x) && ncol(x) %in% 3:5 && all(vapply(x,is.numeric,logical(1)))) {
     state <- .np_udist_dimension_gnn_prepare(bws,x)
     if (identical(band,"pmzsd"))

@@ -46,3 +46,34 @@ test_that("literal joint CDF standard errors admit only central median slices", 
   expect_error(run(transform(g,b=b+1)), "median slice")
   expect_error(run(g,"simultaneous"), "pointwise")
 })
+
+test_that("compact joint CDF rows retain fitted radii and exact deleted integrals", {
+  x <- data.frame(a=c(-2,-1,-.1,0,.7,1,2), b=c(1,-1,0,-2,1.25,.5,3),
+                  c=c(1,4,-1,2.5,3,0,5))
+  g <- c(.5,-.25,1.5)
+  k <- c(2L,3L,4L)
+  for (kernel in c("uniform","epanechnikov")) {
+    cdf <- if (kernel=="uniform") function(z) punif(z,-1,1) else .np_conditional_epan_cdf
+    axes <- lapply(seq_along(k),function(j) {
+      v <- x[[j]]
+      h <- sort(abs(g[j]-v))[k[j]+0:1]
+      .np_udist_dimension_gnn_axis(v,g[j],h[1L],h[2L],g[j]>median(v),cdf)
+    })
+    row <- .np_udist_dimension_gnn_row(axes,nrow(x))
+    direct <- function(sample,scale) {
+      weights <- lapply(seq_along(k),function(j) {
+        delta <- g[j]-sample[[j]]
+        z <- delta/(scale*sort(abs(delta))[k[j]])
+        if (kernel=="uniform") return(pmin(1,pmax(0,(z+1)/2)))
+        z <- pmin(1,pmax(-1,z/sqrt(5)))
+        .5+.75*z-.25*z^3
+      })
+      mean(Reduce(`*`,weights))
+    }
+    corrected <- function(sample) 2*direct(sample,1)-direct(sample,sqrt(2))
+    deleted <- vapply(seq_len(nrow(x)),function(i) corrected(x[-i,,drop=FALSE]),0.)
+    expect_equal(row$first+row$offset,direct(x,1),tolerance=1e-12)
+    expect_equal(row$center+row$offset,corrected(x),tolerance=1e-12)
+    expect_equal(row$factor,-sqrt(6/7)*(deleted-mean(deleted)),tolerance=1e-12)
+  }
+})
