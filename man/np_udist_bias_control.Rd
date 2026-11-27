@@ -122,6 +122,15 @@ cutoff. The error allocation allows for every fitted ordered level. This
 uniform reference assumes independent observations and prespecified
 ordered levels and permits data-selected continuous thresholds.
 
+With two continuous variables and second-order kernels, explicit asymptotic
+symmetric-SD bands use the joint delete-one covariance at the fixed fitted
+nearest-neighbour counts. A single observation multiplier is shared over the
+entire panel. Simultaneous and Bonferroni bands include an iid empirical CDF
+reference. On an untrimmed perspective surface this reference conditions on
+the observations defining the marginal extrema and bounds the probability
+outside their rectangle. Other sample-selected grids use a bound uniform
+in both thresholds. Pointwise count intervals at data-selected thresholds
+are approximate. Both marginal distributions must be continuous.
 With two continuous variables, an experimental nearest-neighbour
 \code{orthant-envelope} supports iid pairs, second-order Gaussian,
 Epanechnikov, uniform and beta kernels, and percentile, symmetric-SD and

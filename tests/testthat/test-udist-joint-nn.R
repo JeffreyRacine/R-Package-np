@@ -88,3 +88,25 @@ test_that("mixed nearest-neighbour CDFs retain lattice, support and resampling l
   known <- .np_udist_mixed_nn_ordered(1:4,1:4,0,c(FALSE,FALSE,TRUE,TRUE))
   expect_equal(known+as.numeric(1:4>2),outer(1:4,1:4,">=")*1)
 })
+
+test_that("joint NN Gaussian CDFs retain both radius changes and skip pointwise draws", {
+  n <- 37L
+  d <- data.frame(x=((seq_len(n)*7L)%%n)/n,y=log(seq_len(n)+1))
+  g <- d[c(3L,13L,27L),]
+  for (type in c("adaptive_nn","generalized_nn")) {
+    b <- npudistbw(dat=d,bws=c(8L,9L),bwtype=type,bandwidth.compute=FALSE)
+    state <- .np_udist_orthant_prepare(b,d,"bias-corrected","asymptotic",NULL,NULL)
+    expect_true(state$gaussian.joint.nn)
+    p <- .np_udist_joint_nn_plan(state,g)
+    f <- .np_udist_joint_nn_jackknife(p)
+    deletions <- vapply(seq_len(n),function(j) {
+      count <- rep.int(1L,n);count[j] <- 0L
+      .np_udist_joint_nn_value(p,count)
+    },numeric(nrow(g)))
+    expect_equal(f,-sqrt((n-1)/n)*(deletions-rowMeans(deletions)),tolerance=1e-12)
+    z <- .np_udist_joint_nn_inference(state,g,.05,99L,"pointwise")
+    expect_identical(z$settings$draws,0L)
+    expect_equal(z$se,sqrt(rowSums(f^2)),tolerance=1e-12)
+    expect_false(grepl("extrema-conditional",z$settings$endpoint.construction))
+  }
+})

@@ -169,6 +169,10 @@
   offset <- as.numeric(plan$upper[,1L] & plan$upper[,2L])
   lower <- pmax(0,counts/n-distance)-offset
   upper <- pmin(1,counts/n+distance)-offset
+  .np_udist_nn_gaussian_envelope(main,se,point,gap,raw,standardized,guard,lower,upper,alpha,size)
+}
+
+.np_udist_nn_gaussian_envelope <- function(main,se,point,gap,raw,standardized,guard,lower,upper,alpha,size) {
   joint <- pmax(point,raw+gap,standardized*se+gap,main-guard[,1L],guard[,2L]-main,
                 main-lower,upper-main)
   bonf <- pmax(joint,qnorm(1-alpha/(2*size))*se+gap)

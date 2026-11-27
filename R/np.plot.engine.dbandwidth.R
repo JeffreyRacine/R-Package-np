@@ -229,6 +229,8 @@
       }
 
       x.eval <- expand.grid(x1.eval, x2.eval)
+      if (isTRUE(bias.state[["gaussian.joint.nn",exact=TRUE]]))
+        bias.state$extrema.surface <- is.numeric(xtrim) && all(xtrim==0)
 
       ##x.eval = as.data.frame(matrix(data = NA, ncol = 2, nrow = x1.neval*x2.neval))
       ##x.eval[,1] = rep(x1.eval, times = x2.neval)
