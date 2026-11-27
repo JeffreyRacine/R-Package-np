@@ -86,3 +86,23 @@ test_that("projected beta-response pairs bands honor known continuous CDF limits
     expect_true(all(band[!at,2L]>band[!at,1L]))
   }
 })
+
+test_that("projected double-beta CDF obeys its known response faces", {
+  x <- seq(.01,.99,length.out=80)
+  y <- plogis(sin(5*x)+.5*cos(21*x))
+  b <- npcdistbw(y~x,cxkertype="beta",cxkerbound="fixed",cxkerlb=0,cxkerub=1,
+                 cykertype="beta",cykerbound="fixed",cykerlb=0,cykerub=1,
+                 bws=c(.1,.14),bandwidth.compute=FALSE)
+  grid <- expand.grid(x=c(0,.45,1),y=c(0,min(y),.5,max(y),1))
+  ans <- .np_with_seed(403L,suppressWarnings(.np_conditional_plot_interval(
+    b,data.frame(x),data.frame(y),grid[1],grid[2],TRUE,"bootstrap","default",
+    99L,.05,"all",construction="pairs-score",
+    proper.control=.np_condist_normalize_proper_control(list()))))$inference
+  face <- grid$y %in% c(0,1)
+  expect_equal(ans$center[face],grid$y[face],tolerance=0)
+  expect_equal(ans$se[face],rep(0,sum(face)),tolerance=0)
+  for (band in ans$bands) {
+    expect_true(all(band[face,1L]==grid$y[face] & band[face,2L]==grid$y[face]))
+    expect_true(all(band[!face,2L] > band[!face,1L]))
+  }
+})

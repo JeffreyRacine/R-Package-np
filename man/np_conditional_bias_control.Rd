@@ -136,8 +136,9 @@ continuous response, use second-order kernels, fixed bandwidths, a whole-line
 response and local-constant conditional CDFs. The Gaussian predictor may be
 unbounded or have a declared or fitted finite range. At a one-sided predictor
 limit, the qualified response kernels are Epanechnikov and uniform.
-An unbounded Gaussian predictor also permits a second-order beta response
-kernel on a declared finite interval. For a continuous response, all band
+A second-order beta response on a declared finite interval also permits an
+unbounded Gaussian predictor or a second-order beta predictor with declared
+finite support. For a continuous response, all band
 endpoints equal zero at its declared lower support limit and one at its
 declared upper limit. Observed sample extrema inside the support retain
 uncertainty. The explicit
