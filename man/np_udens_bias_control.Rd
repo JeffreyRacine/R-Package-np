@@ -112,6 +112,16 @@ point density is experimental. Where the observations do not surround a query,
 the spacing lower limit includes zero. Small CV-selected neighbour counts and
 zero radii in repeated samples can preclude an interval.
 
+For a scalar unbounded adaptive-neighbour density, an explicit
+\code{interval="normal-sd"}, \code{band="pointwise"} and \code{xtrim=.1}
+give normal-quantile bounds at coordinates between the sample deciles.
+With second-order Gaussian or uniform kernels, use
+\code{construction="nearest-pairs"} and independent pairs resampling.
+With the uniform kernel, \code{construction="pilot-range"} and asymptotic
+errors use the complete observation-deletion standard error. Each deletion or
+resample retains the fitted neighbour count and recomputes the physical radii.
+These experimental pointwise intervals can under-cover for particular populations.
+
 For a scalar fixed-bandwidth density with unbounded support or two finite
 ends (known bounds or fitted sample-range bounds), the explicit
 \code{construction="pilot-range"}, \code{errors="asymptotic"},

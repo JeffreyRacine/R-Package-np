@@ -26,6 +26,7 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
   if (identical(control, np_udens_bias_control("nearest-pairs"))) {
     if (is.data.frame(x) && ncol(x)==2L)
       return(.np_udens_joint_nn_prepare(bws,x,center,method,bootstrap,calibration,band,blocklen,block.automatic))
+    if (identical(band,"pmzsd") && is.null(calibration)) calibration <- "normal-sd"
     return(.np_udens_nn_pairs_prepare(bws, x, method, bootstrap, center, calibration))
   }
   if (identical(bootstrap,"smoothed-beta-binomial")) {
