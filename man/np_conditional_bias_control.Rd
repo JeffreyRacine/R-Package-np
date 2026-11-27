@@ -33,7 +33,14 @@ and random-predictor contributions across these coordinates and both scales.
 \code{gaussian.draws} controls the number of these draws. Bonferroni uses
 the two-sided normal quantile for the number of distinct displayed coordinates.
 The joint calculation uses bounded workspaces and reproducible 32-draw blocks.
-Bandwidth-selection uncertainty is held fixed.
+For an experimental iid-pairs simultaneous band use \code{errors="bootstrap"},
+\code{bootstrap="inid"}, \code{interval="percentile"} and \code{band="simultaneous"}.
+Each draw resamples whole observations and refits both kernel ratios. The
+critical value is the empirical quantile of the largest absolute change from
+the two-scale estimate, divided at each coordinate by the original smoothed
+standard error. The reported standard errors are those fitted scales.
+\code{B} controls the number of iid-pairs draws. Bandwidth-selection uncertainty
+is held fixed.
 
 For a fixed-bandwidth local-constant conditional CDF with one continuous
 Gaussian order-two predictor (unbounded, fixed or sample-range support)
