@@ -30,7 +30,10 @@
     target <- plan$gy[at[j]]
     use.cdf <- target <= plan$median
     delta <- (target - plan$y) / plan$hy
-    if (identical(plan$phase, "density")) {
+    if (identical(plan$phase,"density") && !is.null(plan$response.bounds)) {
+      m <- .np_conditional_trunc_density_moments(target,plan$y,plan$hy,plan$response.bounds,plan$donor.mass)
+      f <- m$f; g <- m$g; ff <- m$ff; gg <- m$gg; fg <- m$fg
+    } else if (identical(plan$phase, "density")) {
       z <- outer(delta, plan$nodes, "-")
       first <- dnorm(z, sd=1/sqrt(2)) / plan$hy
       second <- dnorm(z) / plan$hy
@@ -360,6 +363,9 @@
   hy <- .npcdhat_physical_bandwidth(bws, "y")
   if (length(hx) != 1L || length(hy) != 1L || any(!is.finite(c(hx,hy))) || min(hx,hy) <= 0)
     stop("smoothed-density requires positive finite physical bandwidths", call.=FALSE)
+  bounded <- identical(bws$cykerbound,"fixed")
+  if (bounded && (paired || !band %in% c("pmzsd","pointwise")))
+    stop("smoothed-density with known response limits requires an asymptotic pointwise interval",call.=FALSE)
   .np_conditional_pairs_kernel_guard(bws, x, y, ex, ey, hx, hy, "smoothed density")
   x <- x[[1L]]; y <- y[[1L]]; ex <- ex[[1L]]; ey <- ey[[1L]]
   gx <- unique(ex); gy <- unique(ey)
@@ -369,6 +375,9 @@
   }
   if (identical(bws$cxkerbound,"fixed") && any(gx <= bws$cxkerlb | gx >= bws$cxkerub))
     stop("smoothed-density requires interior targets on the known predictor support",call.=FALSE)
+  bounds <- if (bounded) c(bws$cykerlb,bws$cykerub)
+  if (bounded && (any(gy<=bounds[1L] | gy>=bounds[2L]) || any(y<bounds[1L] | y>bounds[2L])))
+    stop("smoothed-density requires data inside the known response support and strictly interior targets",call.=FALSE)
   if (!interior(gx,x) || !interior(gy,y))
     stop("smoothed-density requires both coordinates between their sample deciles; use xtrim=.1 and ytrim=.1", call.=FALSE)
   n <- length(x); nx <- length(gx); ny <- length(gy); tile <- 32L
@@ -395,14 +404,22 @@
   normal <- .np_conditional_smooth_map(n,tile,2L,list(phase="normalization",x=x,hx=hx,density=TRUE))
   donor <- .np_conditional_smooth_map(n,tile,5L*nx,list(phase="projection",x=x,hx=hx,normal=normal,
                   predictors=cbind(W,U,W^2,U^2,W*U),density=TRUE))
-  rule <- .np_conditional_local_gh(96L)
+  rule <- if (!bounded) .np_conditional_local_gh(96L)
+  donor.mass <- if (bounded) .np_nn_radial_support_mass("gaussian",bounds,y,hy)
+  if (bounded && any(!is.finite(donor.mass) | donor.mass<=0))
+    stop("smoothed-density has unresolved donor support normalization",call.=FALSE)
   scale <- .np_conditional_smooth_map(ny,1L,nx,list(phase="density", y=y, gy=gy, hy=hy,
-            median=median(y), nx=nx, donor=donor, nodes=rule$x, weights=rule$w,density=TRUE))
+            median=median(y), nx=nx, donor=donor, nodes=rule$x, weights=rule$w,density=TRUE,
+            response.bounds=bounds, donor.mass=donor.mass))
   rows <- cbind(match(ex,gx),match(ey,gy))
   raw <- fine <- matrix(0,nx,ny)
   for (j in seq_len(ny)) {
     raw[,j] <- drop(crossprod(U, dnorm(gy[j],y,hy)))
     fine[,j] <- drop(crossprod(W, dnorm(gy[j],y,hy/sqrt(2))))
+  }
+  if (bounded) {
+    raw <- sweep(raw,2L,.np_nn_radial_support_mass("gaussian",bounds,gy,hy),"/")
+    fine <- sweep(fine,2L,.np_nn_radial_support_mass("gaussian",bounds,gy,hy/sqrt(2)),"/")
   }
   original <- raw[rows]; center <- 2*fine[rows]-original
   se <- scale[rows[,2:1,drop=FALSE]]
@@ -449,4 +466,29 @@
        grid.size=m,conditioning="fitted bandwidths and evaluation coordinates held fixed",
        endpoint.construction=endpoint,
        estimated.numerical.bytes=bytes,physical.bandwidth=c(x=hx,y=hy))
+}
+
+# Integrate the two fitted response densities against one truncated donor jitter.
+# All scale ratios below are in units of the fitted response bandwidth.
+.np_conditional_trunc_density_moments <- function(target, y, hy, bounds, donor.mass) {
+  mass <- function(center, ratio)
+    .np_nn_radial_support_mass("gaussian",bounds,center,hy*ratio)
+  first <- 1 / sqrt(2)
+  m1 <- mass(target,first)
+  m2 <- mass(target,1)
+  # Completing the square gives a Gaussian density at target and a second
+  # Gaussian restricted to the support. Each fitted query has its own normalizer.
+  moment <- function(ratio) {
+    v <- 1 + ratio^2
+    center <- y + (target-y)/v
+    dnorm(target,y,hy*sqrt(v)) * mass(center,ratio/sqrt(v)) / donor.mass
+  }
+  product <- function(a,b) {
+    ratio <- sqrt(a^2+b^2)
+    dnorm(0,sd=hy*ratio) * moment(a*b/ratio)
+  }
+  f <- moment(first)/m1
+  g <- moment(1)/m2
+  list(f=f,g=g,ff=product(first,first)/m1^2-f^2,
+       gg=product(1,1)/m2^2-g^2,fg=product(first,1)/(m1*m2)-f*g)
 }
