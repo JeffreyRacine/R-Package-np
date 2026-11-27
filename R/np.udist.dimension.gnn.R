@@ -13,16 +13,20 @@
       stop("Gaussian joint CDF deletion requires unscaled fitted counts strictly below sample size",call.=FALSE)
     as.integer(r$lookup)
   },integer(1))
-  list(dimension.gnn=TRUE,x=x,n=n,rank=unname(rank),sorted=lapply(x,sort),
+  list(dimension.gnn=TRUE,kernel=bws[["ckertype",exact=TRUE]],x=x,n=n,rank=unname(rank),sorted=lapply(x,sort),
        numeric.coordinate=rep(TRUE,ncol(x)),known=FALSE,plot.law="gaussian",plot.calibration="symmetric-sd")
 }
 
-.np_udist_dimension_gnn_axis <- function(x,at,h,next.h,upper) {
+.np_udist_dimension_gnn_axis <- function(x,at,h,next.h,upper,compact.cdf=NULL) {
   z <- (at-x)/h
   next.z <- (at-x)/next.h
   # A high threshold stores minus its survival probability. The omitted unit
   # is restored after centering, including in the pilot difference.
-  tail <- function(z) if (upper) -pnorm(z,lower.tail=FALSE) else pnorm(z)
+  tail <- if (is.null(compact.cdf)) {
+    function(z) if (upper) -pnorm(z,lower.tail=FALSE) else pnorm(z)
+  } else if (upper) {
+    function(z) -compact.cdf(-z)
+  } else compact.cdf
   list(main=tail(z),wide=tail(z/sqrt(2)),fine=tail(z*sqrt(2)),
        next.main=tail(next.z),next.wide=tail(next.z/sqrt(2)),
        inside=abs(at-x)<=h,below=x<=at,upper=as.integer(upper))
@@ -110,9 +114,12 @@
       stop("joint Gaussian CDF has a zero or undefined fitted radius",call.=FALSE)
     list(at=at,index=match(grid[[j]],at),h=h,next.h=next.h,upper=at>median(state$sorted[[j]]))
   })
+  compact.cdf <- switch(state$kernel,
+    gaussian=NULL, epanechnikov=.np_conditional_epan_cdf,
+    uniform=function(z) punif(z,-1,1))
   at.axis <- function(j,i) {
     v <- geometry[[j]];a <- v$index[i]
-    .np_udist_dimension_gnn_axis(state$x[[j]],v$at[a],v$h[a],v$next.h[a],v$upper[a])
+    .np_udist_dimension_gnn_axis(state$x[[j]],v$at[a],v$h[a],v$next.h[a],v$upper[a],compact.cdf)
   }
   # Ordinary panels are slices. Reuse each constant marginal across its rows.
   fixed <- lapply(seq_len(d),function(j) if(length(geometry[[j]]$at)==1L) at.axis(j,1L))
@@ -144,7 +151,8 @@
   intervals <- lapply(endpoints[bands],function(z)array(z+offset,c(m,2L,1L)))
   list(center=main+offset,original.center=first+offset,se=se,intervals=intervals,
        resolution=if(joint) .np_band_resolution(B,rep("CDF",size),alpha,rep(TRUE,size),"simultaneous"),
-       settings=list(construction="multivariate Gaussian generalized-neighbour CDF",law="gaussian",
+       settings=list(construction=if (is.null(compact.cdf)) "multivariate Gaussian generalized-neighbour CDF" else
+         paste("multivariate",state$kernel,"generalized-neighbour CDF"),law="gaussian",
          calibration="symmetric-sd",B=B,draws=if(joint) B else 0L,alpha=alpha,critical=critical,
          sample.size=n,stochastic.family.size=size,endpoint.construction="Gaussian delete-one process with marginal extreme protection and a uniform joint orthant probability bracket"))
 }

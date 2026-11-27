@@ -154,7 +154,7 @@ band also includes marginal order-statistic limits. Exact binomial coverage for 
 prespecified threshold. Data-selected grids remain experimental.
 
 With three through five continuous coordinates, an unbounded second-order
-Gaussian generalized-nearest-neighbour fit admits calibrated asymptotic
+Gaussian, Epanechnikov or uniform generalized-nearest-neighbour fit admits calibrated asymptotic
 bands under \code{construction="orthant-envelope"}. Each fitted marginal
 neighbour count is held fixed during deletion. The corrected joint CDF
 uses two bandwidth scales and a delete-one Gaussian process. Pointwise
@@ -165,7 +165,7 @@ sample-selected thresholds under independent continuous observations.
 The reference family is the requested panel. The experimental pointwise
 interval has a working count approximation at sample-selected interior
 thresholds. With \code{interval="normal-sd"} the literal pointwise limits
-use a normal quantile and the same delete-one standard error. This option
+use a normal quantile and the same delete-one standard error. This literal interval is available for the Gaussian kernel and
 requires a median slice: at most one coordinate can differ from its sample
 median and every displayed value must be between its marginal 10th and
 90th percentiles (for example, \code{xq=.5} and \code{xtrim=.1}).
