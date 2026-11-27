@@ -104,7 +104,9 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     bounded.y <- bws$cykerbound %in% c("fixed", "range")
     beta.pairs <- identical(bws$cykertype,"beta") && (identical(bws$cxkerbound,"none") || finite.x) &&
       identical(bws$cykerbound,"fixed") && all(is.finite(c(bws$cykerlb,bws$cykerub)))
-    beta <- bws$cykertype == "beta" && (finite.x || beta.pairs) && bounded.y &&
+    half.x.beta.point <- identical(method,"asymptotic") && identical(bws$cxkerbound,"fixed") &&
+      sum(is.finite(c(bws$cxkerlb,bws$cxkerub))) == 1L && identical(bws$cykerbound,"fixed")
+    beta <- bws$cykertype == "beta" && (finite.x || beta.pairs || half.x.beta.point) && bounded.y &&
       all(is.finite(c(bws$cykerlb, bws$cykerub)))
     truncated <- bws$cykertype == "gaussian" && finite.x && bounded.y &&
       any(is.finite(c(bws$cykerlb, bws$cykerub)))
@@ -120,7 +122,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         !.np_conditional_scalar_level(bws, spec) || bws$xndim != 1L || bws$xncon != 1L ||
         bws$yndim != 1L || bws$yncon != 1L || bws$cxkertype != "gaussian" ||
         bws$cxkerorder != 2L || bws$cykerorder != 2L || !(radial || beta || truncated))
-      stop("smoothed-variance requires asymptotic pointwise normal-SD intervals for fixed local-constant CDF levels with Gaussian2 X; use whole-line radial Y, a known finite X support with bounded Gaussian2 or finite beta2 Y, or whole-line X with declared finite beta2 Y", call.=FALSE)
+      stop("smoothed-variance requires asymptotic pointwise normal-SD intervals for fixed local-constant CDF levels with Gaussian2 X; use whole-line radial Y, a known finite X support with bounded Gaussian2 or finite beta2 Y, or whole-line or known half-line X with declared finite beta2 Y", call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction, "jackknife") &&
