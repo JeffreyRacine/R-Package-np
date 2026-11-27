@@ -43,7 +43,11 @@ beta response kernels against a common beta donor distribution. The joint
 pairs band resamples whole observations and uses the largest standardized discrepancy
 over the displayed coordinates. With two finite declared predictor limits,
 \code{errors="asymptotic"} with \code{interval="symmetric-sd"}
-also supports simultaneous bands. Each Gaussian draw shares the beta response
+also supports simultaneous bands. For Gaussian responses on a known finite interval or half-line and a finite
+declared predictor interval, the simultaneous symmetric Gaussian band also
+encloses the local response-spacing interval about the corrected center.
+The reported Gaussian critical value describes the Gaussian component.
+Each Gaussian draw for beta responses shares the beta response
 and random-predictor contributions across both scales and all displayed coordinates. With Gaussian conditioning on a known half-line,
 only pointwise asymptotic intervals are supported for this beta response.
 These bands use the same interior restrictions.
