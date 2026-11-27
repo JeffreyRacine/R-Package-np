@@ -50,10 +50,13 @@ test_that("stratified CDFs recognize only declared radial support endpoints", {
                 cykerlb=bounds[1L],cykerub=bounds[2L],bws=c(.2,.08),bandwidth.compute=FALSE)
       b <- do.call(npcdistbw,a)
       expect_true(check(b,TRUE))
-      expect_error(check(do.call(npcdensbw,a),FALSE),"stratified-pairs")
+      density <- do.call(npcdensbw,a)
+      expect_true(check(density,FALSE))
       faces <- bounds[is.finite(bounds)]
       ey <- data.frame(y=rep_len(faces,3L))
       z <- .np_conditional_strata_inference(b,x,y,g,ey,99L,.05,TRUE)
+      density.band <- .np_with_seed(891L,.np_conditional_strata_inference(density,x,y,g,ey,99L,.05,FALSE))
+      expect_true(all(density.band$bands$simultaneous[,2L] > density.band$bands$simultaneous[,1L]))
       expect_identical(z$draws,0L)
       for (sc in names(z$bands)) {
         expect_equal(unname(z$bands[[sc]][,1L]),ey$y)
