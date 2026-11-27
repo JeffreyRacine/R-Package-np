@@ -76,7 +76,7 @@
   sd
 }
 
-.np_conditional_smooth_cdf <- function(bws, x, y, ex, ey, alpha) {
+.np_conditional_smooth_cdf <- function(bws, x, y, ex, ey, alpha, pairs.draws=NULL) {
   hx <- .npcdhat_physical_bandwidth(bws, "x")
   hy <- .npcdhat_physical_bandwidth(bws, "y")
   if (length(hx) != 1L || length(hy) != 1L || any(!is.finite(c(hx, hy))) || min(hx, hy) <= 0)
@@ -93,6 +93,11 @@
     stop("smoothed-variance requires both coordinates between their sample deciles; use xtrim=.1 and ytrim=.1", call. = FALSE)
   tile <- 32L
   bytes <- 8 * (as.double(n) * (22 * nx + 8 * 64 + 8 * tile) + 12 * nx * ny)
+  if (!is.null(pairs.draws)) {
+    pair.bytes <- 8*(as.double(n)*(22*(nx+as.double(ny))+3*min(512L,pairs.draws)+12*96) +
+                     16*as.double(nx)*ny + 12*as.double(nx)*min(24L,pairs.draws) + 8*as.double(pairs.draws))
+    bytes <- max(bytes,pair.bytes)
+  }
   kernel <- bws$cykertype
   bounded <- bws$cykerbound != "none"
   if (bounded) {
@@ -135,6 +140,7 @@
     gy=gy, median=median.y, nx=nx, donor=donor, kernel=kernel, bounded=bounded, nodes=rule.nodes, weights=rule.weights))
   rows <- cbind(match(ex, gx), match(ey, gy))
   first <- corrected <- matrix(0, nx, ny)
+  if (!is.null(pairs.draws)) tail.center <- matrix(0,nx,ny)
   for (j in seq_along(gy)) {
     use.cdf <- gy[j] <= median.y
     u <- (gy[j] - y) / hy
@@ -157,10 +163,14 @@
       f <- drop(crossprod(W, .np_conditional_smooth_compact_cdf(z, kernel)))
       g <- drop(crossprod(U, .np_conditional_smooth_compact_cdf(z/sqrt(2), kernel)))
     }
+    if (!is.null(pairs.draws)) tail.center[,j] <- 2*f-g
     first[, j] <- if (use.cdf) f else 1 - f
     corrected[, j] <- if (use.cdf) 2*f-g else 1-(2*f-g)
   }
   center <- corrected[rows]; se <- scales[rows[, 2:1, drop=FALSE]]
+  if (!is.null(pairs.draws))
+    return(.np_conditional_cdf_pairs_envelope(x,y,gx,gy,rows,W,U,center,tail.center[rows],
+      first[rows],se,alpha,pairs.draws,bytes,hx,hy))
   z <- qnorm(alpha/2, lower.tail=FALSE)
   list(center=center, original=first[rows], se=se,
     bands=list(pmzsd=cbind(lower=center-z*se, upper=center+z*se)),
