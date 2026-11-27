@@ -283,7 +283,7 @@ probability support. Structural changes and long memory have not been qualified.
 
 For fixed local-constant conditional density with one unbounded Gaussian2
 predictor and an unbounded Gaussian or Epanechnikov response of order
-2, 4, 6 or 8, \code{construction="density-spacing"} offers asymptotic
+2, 4, 6 or 8, or an unbounded order-two uniform response, \code{construction="density-spacing"} offers asymptotic
 symmetric-SD and independent pairs percentile bands. The wider conditioning
 and response scales are multiplied by \eqn{\sqrt{2}} and \eqn{2^{1/p}},
 respectively, where \eqn{p} is the response order. The pointwise limits include
