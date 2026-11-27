@@ -11,7 +11,7 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
     alpha = .05, random.seed = 42L, compact.sd.explicit = FALSE) {
   if (inherits(control,"np_udens_bias_control") && identical(control[["construction",exact=TRUE]],"transformed-pilot")) {
     if (!identical(control,np_udens_bias_control("transformed-pilot"))) stop("invalid transformed-pilot control",call.=FALSE)
-    return(.np_udens_log_pilot_prepare(bws,x,center,method,bootstrap,calibration,band))
+    return(.np_udens_log_pilot_prepare(bws,x,center,method,bootstrap,calibration,band,blocklen,block.automatic))
   }
   if (identical(control,np_udens_bias_control("pilot-range")) && isTRUE(bootstrap %in% c("fixed","geom")) &&
       identical(method,"bootstrap")) {

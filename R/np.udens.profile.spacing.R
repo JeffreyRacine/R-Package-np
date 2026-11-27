@@ -25,7 +25,7 @@
                       is.finite(bws$ckerlb) && is.finite(bws$ckerub))))) ||
       !inherits(bws,"bandwidth") || !identical(bws$type,"fixed") || !is.data.frame(x) ||
       !(ncol(x) %in% 1:2 || .np_udens_two_continuous_profile(bws, x, method, law, calibration)) ||
-      (ncol(x)==1L && !(gaussian || identical(law,"inid"))) || !any(numeric.col) || anyNA(x) ||
+      (ncol(x)==1L && !(gaussian || identical(law,"inid") || two.scales)) || !any(numeric.col) || anyNA(x) ||
       !all(numeric.col | vapply(x,is.factor,logical(1))) ||
       !all(vapply(x[numeric.col],function(v) all(is.finite(v)),logical(1))) ||
       !bws$ckerbound %in% (if(beta) c("fixed","range") else c("none","fixed","range")) || !isTRUE(bws$ckerorder==2L) ||

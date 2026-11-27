@@ -78,7 +78,8 @@
   } else if (interval == "percentile") {
     marginal.pairs <- family == "npudist" && corrected &&
       (is.null(bias) || identical(bias, np_udist_bias_control()))
-    if (family == "npudens" && corrected && identical(bias, np_udens_bias_control("nearest-pairs")))
+    if (family == "npudens" && corrected && (identical(bias, np_udens_bias_control("nearest-pairs")) ||
+        (scope=="pointwise" && identical(bias, np_udens_bias_control("transformed-pilot")))))
       marginal.pairs <- TRUE
     if (corrected && ((family == "npudens" && (identical(bias, np_udens_bias_control("categorical-extrapolation")) ||
                                                 identical(bias, np_udens_bias_control("bounded-polynomial")) ||
