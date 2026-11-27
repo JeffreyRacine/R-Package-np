@@ -1,0 +1,16 @@
+test_that("iid adaptive uniform density retains the extended predictor distance", {
+  d <- data.frame(x=seq(-.9,.9,length.out=95L))
+  d$y <- plogis(sin(3*d$x) + cos(seq_len(nrow(d))))
+  grid <- expand.grid(x=c(-.7,.4),y=c(.2,.6))
+  b <- npcdensbw(y~x,data=d,bws=c(14,183),bwtype="adaptive_nn",
+    cxkertype="uniform",cykertype="uniform",cykerbound="range",bandwidth.compute=FALSE)
+  call <- function(g,...) .np_conditional_ann_inference(b,d$x,d$y,g,99L,.05,FALSE,...)
+  z <- .np_with_seed(41L,call(grid))
+  native <- fitted(npcdens(bws=b,txdat=d["x"],tydat=d["y"],exdat=grid["x"],eydat=grid["y"]))
+  expect_equal(z$original,as.numeric(native),tolerance=1e-10)
+  expect_true(all(is.finite(z$center)))
+  expect_true(all(z$se>0))
+  expect_error(call(data.frame(x=1,y=.3)), "observed conditioning range")
+  expect_error(call(grid,paired.sd=TRUE), "interior unscaled")
+  expect_error(call(grid,gaussian=TRUE), "interior unscaled")
+})
