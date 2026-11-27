@@ -180,10 +180,11 @@ Only known CDF endpoints have zero-width intervals by construction.
 \value{A validated control object for the \code{bias.control} argument of
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}
 \details{
-The experimental \code{bounded-response} construction accepts a fixed
-order-two beta response kernel for local-constant density and CDF levels,
-with Gaussian or compact radial conditioning, or beta conditioning on
-declared or fitted finite support. The fitted response range or declared bounds are
+The experimental \code{bounded-response} construction accepts a bounded
+second-order Gaussian, Epanechnikov or uniform response, or a beta response on
+finite support, for fixed-bandwidth local-constant density and CDF levels.
+The predictor may use Gaussian or compact radial conditioning, or beta
+conditioning on declared or fitted finite support. The fitted response range or declared bounds are
 held fixed across independent pairs or Gaussian draws. A declared CDF
 face has a structural probability. A sample-range face retains population
 uncertainty. For fixed beta conditioning with a beta response, independent and

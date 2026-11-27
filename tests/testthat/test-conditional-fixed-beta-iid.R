@@ -25,3 +25,28 @@ test_that("independent bounded beta response bands use the fitted finite support
     expect_identical(rng,.Random.seed)
   }
 })
+
+test_that("fixed beta predictor support reaches the bounded radial response owner", {
+  d <- data.frame(x=seq(2.02,4.9,length.out=89L))
+  d$y <- 2+plogis(sin(2*d$x)+cos(seq_len(nrow(d))))
+  g <- expand.grid(x=c(2.36,3.33,4.61),y=c(2.23,2.58,2.76))
+  ctrl <- np_conditional_bias_control("bounded-response")
+  for (cdf in c(TRUE,FALSE)) for (kernel in c("gaussian","epanechnikov","uniform")) {
+    make <- if (cdf) npcdistbw else npcdensbw
+    fit <- if (cdf) npcdist else npcdens
+    args <- list(formula=y~x,data=d,bws=c(.31,.62),bandwidth.compute=FALSE,
+                 cxkertype="beta",cxkerbound="range",cykertype=kernel,cykerbound="range")
+    b <- do.call(make,args)
+    admitted <- function(method,law) .np_conditional_control(ctrl,b,cdf,method,
+        "bias-corrected","default",law,FALSE,FALSE,FALSE)
+    expect_true(admitted("asymptotic",""))
+    expect_true(admitted("bootstrap","inid"))
+    expect_error(admitted("bootstrap","fixed"),"bounded-response")
+    yfit <- fitted(fit(bws=b,txdat=d["x"],tydat=d["y"],exdat=g["x"],eydat=g["y"]))
+    for (method in c("asymptotic","bootstrap")) {
+      z <- .np_with_seed(452L,.np_conditional_bounded_response(b,d$x,d$y,g,79L,.05,"all",method,cdf))
+      expect_equal(z$original,as.numeric(yfit),tolerance=2e-8)
+      expect_true(all(z$bands$simultaneous[,1]<=z$bands$pointwise[,1]))
+    }
+  }
+})
