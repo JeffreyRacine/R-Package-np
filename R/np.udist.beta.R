@@ -17,10 +17,10 @@
        precision = unname(precision), left = (x-lower)/width, right = (upper-x)/width)
 }
 
-.np_udist_beta_rows <- function(grid, support, left, right) {
+.np_udist_beta_rows <- function(grid, support, left, right, survival = FALSE) {
   precision <- support$precision
   evaluate <- function(t) {
-    upper <- t > support$lower + .5 * support$width
+    upper <- survival || t > support$lower + .5 * support$width
     if (upper) {
       coordinate <- (support$upper-t)/support$width
       a <- right; b <- left
@@ -28,8 +28,8 @@
       coordinate <- (t-support$lower)/support$width
       a <- left; b <- right
     }
-    ordinary <- pbeta(coordinate, 1+a*precision, 1+b*precision, lower.tail = !upper)
-    wide <- pbeta(coordinate, 1+a*(precision/2), 1+b*(precision/2), lower.tail = !upper)
+    ordinary <- pbeta(coordinate, 1+a*precision, 1+b*precision, lower.tail = survival || !upper)
+    wide <- pbeta(coordinate, 1+a*(precision/2), 1+b*(precision/2), lower.tail = survival || !upper)
     cbind(ordinary, wide)
   }
   values <- array(vapply(grid, evaluate, matrix(0, length(left), 2L)),

@@ -594,3 +594,16 @@
     }
     out
 }
+
+# Both tails of a signed binary contrast use nonnegative masses so known
+# structural probabilities are exactly representable before score inversion.
+.np_conditional_binary_design_limits <- function(weights,hits,alpha) {
+  total <- sum(abs(weights)); m <- ncol(hits)
+  if(!is.finite(total) || total<=0) stop("undefined signed binary design weights",call.=FALSE)
+  p <- abs(weights)/total
+  hits[weights<0,] <- 1-hits[weights<0,,drop=FALSE]
+  lower.mass <- colSums(p*hits); upper.mass <- colSums(p*(1-hits))
+  position <- ifelse(lower.mass<=upper.mass,lower.mass,1-upper.mass)
+  unit <- list(lower=numeric(m),span=rep(1,m),q=matrix(p,length(p),m),qmax=rep(max(p),m))
+  sum(pmin(weights,0))+total*.np_conditional_range_interval(position,unit,"sharp-score",alpha)
+}

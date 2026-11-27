@@ -1,0 +1,20 @@
+test_that("scalar pilot-range density preserves the selected independent law and physical scale", {
+  d <- data.frame(x=seq(.12,.89,length.out=47L)^1.2)
+  for (kernel in c("gaussian","epanechnikov","uniform","beta")) {
+    bw <- npudensbw(dat=d,bws=.12,bandwidth.compute=FALSE,ckertype=kernel,ckerbound="range")
+    st <- .np_udens_range_prepare(bw,d,"bias-corrected","bootstrap","inid","pairs-percentile","all")
+    expect_identical(st$plot.law,"inid")
+    expect_identical(st$scalar.hull,range(d$x))
+    g <- data.frame(x=c(min(d$x),median(d$x),max(d$x)))
+    local <- .np_udens_profile_window(st,g,.05)
+    radius <- vapply(g$x,function(t)sort(abs(d$x-t))[floor(sqrt(nrow(d)))],0)
+    prob <- qbeta(c(.025,.975),floor(sqrt(nrow(d))),nrow(d)-floor(sqrt(nrow(d)))+1L)
+    vol <- pmin(bw$ckerub,g$x+radius)-pmax(bw$ckerlb,g$x-radius)
+    expect_equal(local[,1L],c(0,prob[1]/(2*radius[2]),0),tolerance=1e-12)
+    expect_equal(local[,2L],prob[2]/vol,tolerance=1e-12)
+    z <- .np_with_seed(20L,.np_udens_profile_inference(st,g,.05,49L,"pointwise"))
+    original <- fitted(npudens(bws=bw,tdat=d,edat=g))
+    expect_equal(z$original.center, original,tolerance=1e-10,ignore_attr=TRUE)
+    expect_error(.np_udens_range_prepare(bw,d,"bias-corrected","bootstrap","inid","pairs-percentile","pmzsd"),"pilot-range")
+  }
+})
