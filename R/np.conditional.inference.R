@@ -612,7 +612,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     stop("conditional pairs-score targets must lie inside the fitted conditioning support", call.=FALSE)
   shape <- if (!is.null(proper.control)) .np_conditional_cdf_shape_plan(ex,ey,proper.control)
   if (identical(construction, "smoothed-density")) {
-    a <- .np_conditional_smooth_density(bws, x, y, ex, ey, alpha)
+    a <- .np_conditional_smooth_density(bws, x, y, ex, ey, alpha, band, B)
   } else if (identical(construction, "smoothed-variance")) {
     a <- .np_conditional_smooth_cdf(bws, x, y, ex, ey, alpha)
   } else if (identical(construction,"block-reference")) {
