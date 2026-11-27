@@ -81,9 +81,9 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) || bws$type != "fixed" ||
         !.np_conditional_scalar_level(bws, spec) || bws$xndim != 1L || bws$xncon != 1L ||
         bws$yndim != 1L || bws$yncon != 1L || bws$cxkertype != "gaussian" ||
-        bws$cykertype != "gaussian" || bws$cxkerorder != 2L || bws$cykerorder != 2L ||
-        bws$cxkerbound != "none" || bws$cykerbound != "none")
-      stop("smoothed-variance requires asymptotic pointwise normal-SD intervals for whole-line fixed Gaussian2 local-constant conditional CDF levels", call.=FALSE)
+        !bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") ||
+        bws$cxkerorder != 2L || bws$cykerorder != 2L || bws$cxkerbound != "none" || bws$cykerbound != "none")
+      stop("smoothed-variance requires asymptotic pointwise normal-SD intervals for whole-line fixed local-constant CDF levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y", call.=FALSE)
     return(TRUE)
   }
   if (identical(control$construction, "jackknife") &&
