@@ -64,3 +64,27 @@ test_that("beta CDF pointwise scales respect fitted supports and the public esti
     expect_equal(v$upper-v$lower, 2*qnorm(.975)*v$std_error, tolerance=1e-10)
   }
 })
+
+test_that("Gaussian predictor truncation preserves the conditional CDF pointwise band at fixed widths", {
+  set.seed(127L)
+  d <- data.frame(x=runif(100))
+  d$y <- d$x^2 + rnorm(nrow(d))
+  args <- list(formula=y~x, data=d, bws=c(.32,.18), bandwidth.compute=FALSE,
+               cykertype="epanechnikov")
+  endpoints <- function(extra) {
+    bw <- do.call(npcdistbw, c(args, extra))
+    z <- plot(bw, center="bias-corrected", errors="asymptotic", band="pointwise",
+              interval="normal-sd", bias.control=np_conditional_bias_control("smoothed-variance"),
+              xtrim=.1, ytrim=.1, neval=5L, output="data")
+    f <- as.data.frame(z)
+    native <- fitted(npcdist(bws=bw, txdat=d["x"], tydat=d["y"],
+                            exdat=data.frame(x=f$eval_1), eydat=data.frame(y=f$eval_2)))
+    expect_equal(f$estimate, native, tolerance=1e-10)
+    f[c("bias_corrected", "std_error", "lower", "upper")]
+  }
+  base <- endpoints(list(cxkerbound="none"))
+  expect_identical(endpoints(list(cxkerbound="fixed", cxkerlb=0, cxkerub=Inf)), base)
+  expect_identical(endpoints(list(cxkerbound="fixed", cxkerlb=-Inf, cxkerub=1)), base)
+  expect_identical(endpoints(list(cxkerbound="fixed", cxkerlb=0, cxkerub=1)), base)
+  expect_identical(endpoints(list(cxkerbound="range")), base)
+})
