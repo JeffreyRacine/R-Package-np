@@ -300,10 +300,12 @@ quantile times the complete delete-one standard error, or the SD of the iid
 pairs draws when \code{errors="bootstrap"} and \code{bootstrap="inid"}.
 The fitted support and neighbour count are held fixed and physical radii
 are recomputed. All targets must lie between the empirical 10th and 90th
-percentiles. A scalar second-order beta kernel on a known finite interval
-also supports this central pointwise option with adaptive or generalized
-nearest neighbours. Coverage is experimental and can be low on individual
-samples, particularly near sparse regions. The empirical-reference
+percentiles. A scalar second-order beta kernel also supports this central pointwise
+option with adaptive or generalized nearest neighbours on a known finite
+interval or with \code{ckerbound="range"}. With fitted bounds, both bounds
+and the selected neighbour count are held fixed when computing the standard
+error. Coverage is experimental and can be low on individual samples,
+particularly in small samples with generalized neighbours. The empirical-reference
 \code{interval="percentile"} and \code{interval="symmetric-sd"} bands
 are separate alternatives.
 The integrated kernel is normalized at each donor, and its two-scale
