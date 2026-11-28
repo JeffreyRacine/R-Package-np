@@ -102,6 +102,12 @@
 .np_restore_grid_names <- function(fit, call, caller, vectors = list(),
                                    keep.literal.training = FALSE) {
   if (!is.list(fit)) return(fit)
+  # The coordinator owns the public expression. Payload bindings on a rank
+  # are private. Local and manual calls can also set the context flag.
+  if (.npRmpi_autodispatch_in_context()) {
+    for (id in ls(.npRmpi_invocations, all.names = TRUE))
+      if (identical(caller, .npRmpi_invocations[[id]])) return(fit)
+  }
   training <- isTRUE(fit[["trainiseval", exact = TRUE]])
   type <- class(fit)[1L]
   roles <- switch(type,

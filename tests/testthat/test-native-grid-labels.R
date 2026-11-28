@@ -84,3 +84,17 @@ test_that("native evaluation and fitted predictor names follow their own inputs"
   expect_identical(names(pf$xcoeferr), "x_grid")
   expect_identical(dimnames(pf$xcoefvcov), list("x_grid", "x_grid"))
 })
+
+test_that("only the public caller supplies the MPI result's grid label", {
+  withr::local_options(npRmpi.autodispatch.context = TRUE)
+  id <- "test-native-grid-label-owner"
+  expect_false(exists(id, envir = .npRmpi_invocations, inherits = FALSE))
+  payload <- .npRmpi_invocation_frame(id, create = TRUE)
+  on.exit(.npRmpi_invocation_drop(id), add = TRUE)
+  fit <- structure(list(eval = data.frame(edat = 1:3)), class = "npdensity")
+  call <- quote(npudens(edat = .__npRmpi_autod_edat_2))
+  vectors <- list(edat = TRUE)
+  expect_identical(.np_restore_grid_names(fit, call, payload, vectors), fit)
+  local.fit <- .np_restore_grid_names(fit, call, environment(), vectors)
+  expect_identical(names(local.fit$eval), ".__npRmpi_autod_edat_2")
+})
