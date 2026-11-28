@@ -258,7 +258,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     return(.np_conditional_strata_admit(bws,method,law,calibration,gradients,quantreg,proper,cdf))
   if (identical(control$construction, "nearest-pairs"))
     return(.np_conditional_ann_admit(bws, method, law, calibration, gradients, quantreg, proper, cdf=cdf))
-  if (isTRUE(cdf) && identical(control$construction, "pairs-score") &&
+  if (identical(control$construction, "pairs-score") &&
+      (isTRUE(cdf) || identical(bws$cxkertype, "beta") || identical(bws$cykertype, "beta")) &&
       bws$xndim == 2L && bws$xncon == 2L && bws$yndim == 1L && bws$yncon == 1L &&
       identical(bws$type, "fixed") && identical(bws$regtype, "lc") &&
       bws$cxkerorder == 2L && bws$cykerorder == 2L &&

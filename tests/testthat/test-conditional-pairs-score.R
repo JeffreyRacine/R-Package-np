@@ -860,3 +860,25 @@ test_that("compact CDF pairs use both supplied profile weight matrices", {
     expect_gt(max(abs(other$plan$center-actual$plan$center)),1e-4)
   }
 })
+
+
+test_that("signed fixed beta density extrema retain both response scales", {
+  v <- c(0,.25,.7,1,0)
+  a <- c(0,1,2,1,0)
+  b <- c(2,.5,2.8,4,0)
+  bounds <- .np_conditional_beta_pdf_range(a,b)
+  expect_equal(bounds$lower, c(-2,-.0625,-.98,-3,0))
+  expect_equal(bounds$upper, c(0,.5,0,0,0))
+  value <- a*v^2-b*v
+  expect_true(all(bounds$lower <= value+1e-15 & value <= bounds$upper+1e-15))
+})
+
+
+test_that("beta response workspace is refused before bootstrap preparation", {
+  n <- 8000L
+  grid <- data.frame(x=seq_len(145L), y=0)
+  expect_error(.np_conditional_pairs_score(numeric(n),numeric(n),grid,
+    c(1,.3),99L,.05,NULL,0,response.kernel="beta",response.bounds=c(-1,1),
+    profile.weights=function() stop("unexpected preparation"),density=TRUE),
+    "beta density profiles exceed")
+})
