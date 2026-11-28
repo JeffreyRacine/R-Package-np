@@ -162,3 +162,55 @@
   }
   fit
 }
+
+# Native constructors own these names. Apply them only to a successful new
+# bandwidth, after validation has used the original data and diagnostic labels.
+.np_bw_vector_label <- function(value, expr, caller) {
+  if (!.np_grid_vector(value) || !(is.symbol(expr) || is.call(expr))) return(NULL)
+  expr <- .np_formula_dot_expression(expr, caller)
+  if (is.symbol(expr) || is.call(expr)) paste(deparse(expr), collapse = "")
+}
+
+.np_bw_axis_names <- function(bw, axis, label) {
+  field <- paste0(axis, "names")
+  old <- bw[[field, exact = TRUE]]
+  if (is.null(label) || length(old) != 1L || identical(old, label)) return(bw)
+  # A vector supplied for this role owns precisely one column. Names on the
+  # values inside a factor descriptor or on observations belong to the data.
+  rename <- function(value) {
+    if (!is.null(value) && identical(names(value), old)) names(value) <- label
+    value
+  }
+  bw <- updateBwNameMetadata(stats::setNames(list(label), field), bw)
+  descriptor <- paste0(axis, "dati")
+  if (is.list(bw[[descriptor, exact = TRUE]])) {
+    bw[[descriptor]] <- lapply(bw[[descriptor]], rename)
+    if (is.list(bw[["dati", exact = TRUE]][[axis, exact = TRUE]]))
+      bw$dati[[axis]] <- lapply(bw$dati[[axis]], rename)
+  }
+  conditional <- inherits(bw, c("conbandwidth", "condbandwidth"))
+  smooth.axis <- if (inherits(bw, c("scbandwidth", "plbandwidth")) &&
+                     length(bw[["znames", exact = TRUE]])) "z" else "x"
+  indexes <- if (conditional) paste0("i", axis, c("con", "uno", "ord")) else
+    if (axis == smooth.axis) c("icon", "iuno", "iord", "sdev")
+  for (key in intersect(indexes, names(bw))) bw[[key]] <- rename(bw[[key]])
+  training <- paste0(axis, "dat")
+  frame <- bw[[".np.native.training", exact = TRUE]][[training, exact = TRUE]]
+  if (is.data.frame(frame)) bw$.np.native.training[[training]] <- rename(frame)
+
+  if (inherits(bw, "plbandwidth")) {
+    if (axis == "z")
+      bw$bw <- lapply(bw$bw, .np_bw_axis_names, axis = "x", label = label)
+    if (axis == "x" && length(bw$bw) == 2L) {
+      bw$bw[[2L]] <- .np_bw_axis_names(bw$bw[[2L]], "y", label)
+      if (identical(names(bw$bw)[2L], old)) names(bw$bw)[2L] <- label
+    }
+  }
+  bw
+}
+
+.np_bw_finish_names <- function(bw, labels) {
+  for (axis in names(labels))
+    bw <- .np_bw_axis_names(bw, axis, labels[[axis]])
+  bw
+}

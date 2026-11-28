@@ -66,6 +66,7 @@ npregbw.NULL <-
   function(xdat = stop("invoked without data 'xdat'"),
            ydat = stop("invoked without data 'ydat'"),
            bws, ..., .np.context){
+    bw.labels <- list()
   .np_reject_native_data(.np.context$dots)
   .np_reject_native_frame_args(.np.context$dots)
 
@@ -131,6 +132,8 @@ npregbw.NULL <-
         .npregbw_owned_dispatch_call(.np.context, "npregbw.NULL", mc),
         .np.context$caller, owner.name = "npregbw.NULL"))
 
+    if (.np.context$public)
+      bw.labels$x <- .np_bw_vector_label(xdat, .np.context$call[["xdat", exact = TRUE]], .np.context$caller)
     xdat <- toFrame(xdat)
 
     bws = double(dim(xdat)[2])
@@ -152,7 +155,7 @@ npregbw.NULL <-
                                 list(ynames = deparse(.np.context$response)),
                                 bws = tbw)
 
-    tbw
+    .np_bw_finish_names(tbw, bw.labels)
   }
 
 npregbw.rbandwidth <-
@@ -3520,6 +3523,7 @@ npregbw.default <-
            ukertype,
            ...,
            nomad.opts = list(), .np.context){
+    bw.labels <- list()
   .np_reject_native_data(.np.context$dots)
   .np_reject_native_frame_args(.np.context$dots)
 
@@ -3555,6 +3559,8 @@ npregbw.default <-
     random.seed.value <- .np_degree_extract_random_seed(lp.dot.args)
     scale.factor.search.lower <- npResolveScaleFactorLowerBound(scale.factor.search.lower)
 
+    if (.np.context$public)
+      bw.labels$x <- .np_bw_vector_label(xdat, .np.context$call[["xdat", exact = TRUE]], .np.context$caller)
     xdat <- toFrame(xdat)
     yname <- deparse(.np.context$response)
 
@@ -3846,6 +3852,6 @@ npregbw.default <-
       .np_public_replay_call(mc, "npregbw") else mc
     tbw <- .np_attach_nomad_shortcut(tbw, nomad.shortcut$metadata)
 
-    return(.np_bws_retain_native_training(tbw, xdat = xdat, ydat = ydat))
+    return(.np_bw_finish_names(.np_bws_retain_native_training(tbw, xdat = xdat, ydat = ydat), bw.labels))
 
   }
