@@ -5,7 +5,7 @@
   two <- !is.null(plan[["x2"]])
   cutoff <- donors
   if (!is.null(plan[["delete.request"]])) {
-    radii <- .np_conditional_two_delete_radii(plan, donors, TRUE)
+    radii <- .np_conditional_delete_radii(plan, donors, TRUE)
     donors <- radii$current
     next.donors <- radii$following
     cutoff <- radii$cutoff

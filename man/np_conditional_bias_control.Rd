@@ -318,7 +318,9 @@ continuous second-order Gaussian, Epanechnikov, uniform or known finite-support
 beta predictor and one continuous second-order
 Gaussian, Epanechnikov, uniform or known finite-support beta response. The
 original fit and corrected two-scale fit retain their selected ranks.
-Each jackknife deletion reselects both physical radii. A common Gaussian
+Each jackknife deletion recomputes its radii from the remaining observations.
+At the largest fitted neighbour count, the reduced sample uses the estimator's
+extended-neighbour convention when enabled. A common Gaussian
 multiplier vector drives the complete delete-one process and a local
 conditional-indicator HC3 reference. The marginal and simultaneous intervals
 also include the donor-score and smaller-bandwidth displacements. Sparse
