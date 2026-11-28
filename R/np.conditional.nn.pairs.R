@@ -34,11 +34,18 @@
   xl <- bws[["cxkerlb"]]
   xu <- bws[["cxkerub"]]
   if (!identical(as.double(xl), c(-Inf, -Inf)) || !identical(as.double(xu), c(Inf, Inf))) {
-    if (!identical(bws$cxkerbound, "fixed") || !identical(bws$cykerbound, "fixed") ||
-        !identical(bws$cykertype, "gaussian") || !all(is.finite(bounds)) ||
-        length(xl) != 2L || length(xu) != 2L || !all(is.finite(c(xl, xu))) || any(xl >= xu))
+    if (!bws$cxkerbound %in% c("fixed", "range") || length(xl) != 2L || length(xu) != 2L ||
+        anyNA(c(xl, xu)) || any(xl >= xu))
       return(FALSE)
-    return(TRUE)
+    finite <- is.finite(xl) & is.finite(xu)
+    if (!all(finite) &&
+        !(identical(bws$cxkerbound, "fixed") && all(xor(is.finite(xl), is.finite(xu)))))
+      return(FALSE)
+    if (gaussian || cdf || identical(bws$type, "generalized_nn")) return(TRUE)
+    # In these adaptive-density combinations an iid draw collapsed a fitted
+    # radius on the saved cross-validated fits. Other interval laws are independent.
+    return(!((!(identical(bws$cxkerbound, "range")) && identical(bws$cykerbound, "range") && identical(bws$cykertype, "epanechnikov")) ||
+             (!all(finite) && !(any(!is.finite(bounds))) && identical(bws$cykertype, "gaussian"))))
   }
   # Repeated observations can collapse a fitted donor radius. The saved
   # two-sided density failures occur on a conditioning coordinate.
@@ -90,7 +97,7 @@
           !jackknife) &&
         bws$cxkerorder == 2L && bws$cykerorder == 2L)
       return(TRUE)
-    stop("two-predictor conditional neighbour inference requires a documented pair of unbounded second-order kernels, local-constant levels and a qualified Gaussian or independent-pairs interval", call. = FALSE)
+    stop("two-predictor conditional neighbour inference requires a documented second-order kernel and support combination, local-constant levels and a qualified Gaussian or independent-pairs interval", call. = FALSE)
   }
   beta <- identical(bws$cykertype, "beta")
   bounds <- c(bws$cykerlb, bws$cykerub)
