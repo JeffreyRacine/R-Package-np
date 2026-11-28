@@ -46,6 +46,9 @@ over the displayed coordinates. With two finite declared predictor limits,
 also supports simultaneous bands. For Gaussian responses on a known finite interval or half-line and a finite
 declared predictor interval, the simultaneous symmetric Gaussian band also
 encloses the local response-spacing interval about the corrected center.
+The corresponding \code{band="bonferroni"} uses the analytic two-sided
+Gaussian quantile adjusted for the number of distinct displayed coordinates.
+It uses the same local spacing protection and requires no Gaussian draws.
 The reported Gaussian critical value describes the Gaussian component.
 Each Gaussian draw for beta responses shares the beta response
 and random-predictor contributions across both scales and all displayed coordinates. With Gaussian conditioning on a known half-line,
