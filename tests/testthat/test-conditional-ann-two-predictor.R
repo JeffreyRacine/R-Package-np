@@ -383,3 +383,43 @@ test_that("known beta predictor supports follow their own axes and fitted counts
     }
   }
 })
+
+
+test_that("two bounded beta predictors and a beta response keep independent support scales", {
+  i <- seq_len(90L)
+  x <- data.frame(x = -2 + 5 * plogis(sin(.31*i) + .003*i),
+                  z = 10 + 4 * plogis(cos(.27*i) - .004*i))
+  uy <- plogis(sin(.23*i) + cos(.43*i))
+  for (cdf in c(FALSE, TRUE)) for (type in c("adaptive_nn", "generalized_nn")) {
+    make <- if (cdf) npcdistbw else npcdensbw
+    evaluate <- function(lo, span) {
+      y <- lo + span * uy
+      b <- make(xdat=x, ydat=data.frame(y=y), regtype="lc", bwtype=type,
+                cxkertype="beta", cxkerbound="fixed", cxkerlb=c(-2,10), cxkerub=c(3,14),
+                cykertype="beta", cykerbound="fixed", cykerlb=lo, cykerub=lo+span,
+                bws=c(24,26,27), bandwidth.compute=FALSE)
+      admit <- function(bw) .np_conditional_ann_admit(bw,"asymptotic",NULL,"default",
+                                  FALSE,FALSE,FALSE,gaussian=TRUE,cdf=cdf)
+      expect_true(admit(b))
+      candidate <- b
+      candidate$cxkerub[2L] <- Inf
+      expect_error(admit(candidate),"two-predictor")
+      candidate <- b
+      candidate$cykerbound <- "range"
+      expect_error(admit(candidate),"two-predictor")
+      grid <- data.frame(x=.5,x2=12,y=lo+span*c(0,.35,.7,1))
+      a <- .np_with_seed(711L,.np_conditional_ann_inference(b,x$x,y,grid,99L,.05,cdf,gaussian=TRUE,other.x=x$z))
+      native <- if (cdf) npcdist else npcdens
+      fitted.values <- fitted(native(bws=b,txdat=x,tydat=data.frame(y=y),exdat=data.frame(x=grid$x,z=grid$x2),eydat=grid["y"]))
+      expect_equal(as.numeric(fitted.values),a$original,tolerance=5e-8)
+      a
+    }
+    unit <- evaluate(0,1)
+    physical <- evaluate(2,3)
+    scale <- if(cdf) 1 else 3
+    for (key in c("original","center","se"))
+      expect_equal(unit[[key]],scale*physical[[key]],tolerance=1e-9)
+    for (key in names(unit$bands))
+      expect_equal(unit$bands[[key]],scale*physical$bands[[key]],tolerance=1e-9)
+  }
+})
