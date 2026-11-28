@@ -124,7 +124,10 @@ give normal-quantile bounds at coordinates between the sample deciles.
 With second-order Gaussian or uniform kernels, use
 \code{construction="nearest-pairs"} and independent pairs resampling.
 With the uniform kernel, \code{construction="pilot-range"} and asymptotic
-errors use the complete observation-deletion standard error. Each deletion or
+errors use the complete observation-deletion standard error. This asymptotic
+uniform-kernel option also accepts a known lower bound, upper bound, or finite
+interval supplied with \code{ckerbound="fixed"}. It requires a fitted count
+that is available after deleting one observation. Each deletion or
 resample retains the fitted neighbour count and recomputes the physical radii.
 These experimental pointwise intervals can under-cover for particular populations.
 
