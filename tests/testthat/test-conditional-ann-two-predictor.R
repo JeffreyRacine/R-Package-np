@@ -166,3 +166,33 @@ test_that("two-predictor adaptive Gaussian factors use each surviving donor's ra
     expect_error(.np_conditional_ann_delete_layers(hi,donors),"exceeds the remaining neighbour count")
   }
 })
+
+test_that("compact responses use independent pairs percentiles on two Gaussian predictors", {
+  i <- seq_len(64L)
+  d <- data.frame(x=sin(i/7), z=cos(i/3), y=sin(i/11))
+  for (bw in c("generalized_nn", "adaptive_nn")) {
+    for (kernel in c("epanechnikov", "uniform")) {
+      b <- npcdensbw(y~x+z, data=d, regtype="lc", bwtype=bw, cykertype=kernel,
+                     bandwidth.compute=FALSE, bws=c(16,14,15))
+      admit <- function(obj=b, law="inid", calibration="default", gaussian=FALSE) {
+        .np_conditional_ann_admit(obj, if (gaussian) "asymptotic" else "bootstrap",
+                                  law, calibration, FALSE, FALSE, FALSE, gaussian=gaussian)
+      }
+      expect_true(admit())
+      expect_error(admit(law="fixed"), "two-predictor")
+      expect_error(admit(law="geom"), "two-predictor")
+      expect_error(admit(calibration="symmetric-sd"), "two-predictor")
+      expect_error(admit(calibration="asymmetric-sd"), "two-predictor")
+      expect_error(admit(law=NULL,gaussian=TRUE), "two-predictor")
+      alternative <- b
+      alternative$cykerorder <- 4L
+      expect_error(admit(alternative), "two-predictor")
+      alternative <- b
+      alternative$cykerub <- 1
+      expect_error(admit(alternative), "two-predictor")
+      alternative <- b
+      alternative$cxkertype <- "uniform"
+      expect_error(admit(alternative), "two-predictor")
+    }
+  }
+})
