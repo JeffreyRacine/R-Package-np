@@ -49,6 +49,9 @@ encloses the local response-spacing interval about the corrected center.
 The corresponding \code{band="bonferroni"} uses the analytic two-sided
 Gaussian quantile adjusted for the number of distinct displayed coordinates.
 It uses the same local spacing protection and requires no Gaussian draws.
+On these supports, \code{band="all"} returns the pointwise Gaussian interval
+and both protected joint bands on the same grid. It computes the spacing
+reference once and uses Gaussian draws only for the simultaneous critical value.
 The reported Gaussian critical value describes the Gaussian component.
 Each Gaussian draw for beta responses shares the beta response
 and random-predictor contributions across both scales and all displayed coordinates. With Gaussian conditioning on a known half-line,
