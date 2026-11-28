@@ -37,7 +37,8 @@
   beta.profile <- ncol(x) == 2L && identical(bws$cxkertype, "beta")
   response.profile <- ncol(x) == 2L && bws$xncon == 2L &&
     bws$cykertype %in% c("beta", "epanechnikov", "uniform") &&
-    (!density || identical(bws$cxkertype, "beta") || identical(bws$cykertype, "beta"))
+    (!density || identical(bws$cxkertype, "beta") || identical(bws$cykertype, "beta") ||
+       (compact.density && identical(bws$cykertype, "epanechnikov")))
   if (compact.density || beta.profile || response.profile) {
     for (j in seq_along(x)) {
       limits <- quantile(x[[j]], c(.1, .9), names = FALSE)

@@ -78,6 +78,22 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     all(is.finite(c(lower, upper))) && all(lower < upper)
 }
 
+.np_conditional_fixed_profile_kernels <- function(bws, cdf) {
+  # Compact predictor profiles passed independent coverage checks only for these
+  # three density pairs. Their predictors use the whole-line kernel.
+  x <- bws$cxkertype
+  y <- bws$cykertype
+  if (x %in% c("epanechnikov", "uniform"))
+    return(!cdf && (identical(y, "beta") ||
+             (identical(x, "epanechnikov") && identical(y, "epanechnikov"))) &&
+           identical(bws$cxkerbound, "none") &&
+           !any(is.finite(c(bws$cxkerlb, bws$cxkerub))) &&
+           .np_conditional_fixed_profile_support(bws, "y"))
+  (cdf || identical(x, "beta") || identical(y, "beta")) &&
+    .np_conditional_fixed_profile_support(bws, "x") &&
+    .np_conditional_fixed_profile_support(bws, "y")
+}
+
 .np_conditional_control <- function(control, bws, cdf, method, center,
                                     calibration, law, gradients, quantreg, proper, gradient.order = 1L) {
   if (is.null(control)) {
@@ -259,13 +275,12 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control$construction, "nearest-pairs"))
     return(.np_conditional_ann_admit(bws, method, law, calibration, gradients, quantreg, proper, cdf=cdf))
   if (identical(control$construction, "pairs-score") &&
-      (isTRUE(cdf) || identical(bws$cxkertype, "beta") || identical(bws$cykertype, "beta")) &&
       bws$xndim == 2L && bws$xncon == 2L && bws$yndim == 1L && bws$yncon == 1L &&
       identical(bws$type, "fixed") && identical(bws$regtype, "lc") &&
       bws$cxkerorder == 2L && bws$cykerorder == 2L &&
-      .np_conditional_fixed_profile_support(bws, "x") && .np_conditional_fixed_profile_support(bws, "y") &&
       identical(method, "bootstrap") && identical(law, "inid") && identical(calibration, "default") &&
-      is.null(pointwise) && is.null(simultaneous) && !isTRUE(gradients) && !isTRUE(quantreg) && !isTRUE(proper))
+      is.null(pointwise) && is.null(simultaneous) && !isTRUE(gradients) && !isTRUE(quantreg) && !isTRUE(proper) &&
+      .np_conditional_fixed_profile_kernels(bws, isTRUE(cdf)))
     return(TRUE)
   if (identical(control$construction, "pairs-score") && bws$xndim == 2L &&
       identical(bws$cxkertype, "beta") && bws$xncon == 2L &&
