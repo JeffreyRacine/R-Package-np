@@ -138,3 +138,56 @@
   list(plan=list(density=TRUE, ix=z$ix, w=z$w, jw=z$jw, main=main, wide=wide, center=center),
        score=.np_conditional_range_interval(center, bounds, "sharp-score", alpha))
 }
+
+
+# At a fixed target, both beta kernels peak at that target. After division
+# by their respective peaks the fitted kernel is the square of the wide one.
+.np_conditional_beta_pdf_range <- function(main, wide) {
+  if (any(!is.finite(main)) || any(!is.finite(wide)) || any(main < 0) || any(wide < 0))
+    stop("unrepresentable signed beta density range", call. = FALSE)
+  minimum <- rep(1, length(main))
+  inside <- main > wide / 2
+  minimum[inside] <- (wide[inside] / main[inside]) / 2
+  list(lower = minimum * (main * minimum - wide), upper = pmax(0, main - wide))
+}
+
+.np_conditional_beta_pdf_profile <- function(y, grid, h, alpha, conditioning, bounds) {
+  span <- diff(bounds)
+  if (length(bounds) != 2L || !is.finite(span) || span <= 0 ||
+      any(y < bounds[1L] | y > bounds[2L]) || any(grid$y < bounds[1L] | grid$y > bounds[2L]))
+    stop("beta density requires responses and targets inside known finite support", call. = FALSE)
+  targets <- unique(grid$y)
+  iy <- match(grid$y, targets)
+  unit <- (targets - bounds[1L]) / span
+  upper <- (bounds[2L] - targets) / span
+  donor <- (y - bounds[1L]) / span
+  z <- .np_conditional_pairs_context(NULL, y, grid, h, conditioning)
+  layer <- function(width) {
+    precision <- (span / width)^2
+    if (!is.finite(precision) || precision <= 0)
+      stop("beta density bandwidth exceeds representable precision", call. = FALSE)
+    a <- 1 + unit * precision
+    b <- 1 + upper * precision
+    response <- vapply(seq_along(targets), function(i) dbeta(donor, a[i], b[i]) / span, numeric(length(y)))
+    list(response = response, peak = dbeta(unit, a, b) / span)
+  }
+  first <- layer(h[2L])
+  second <- layer(sqrt(2) * h[2L])
+  main <- z$w[, z$ix, drop = FALSE] * first$response[, iy, drop = FALSE]
+  wide <- z$jw[, z$ix, drop = FALSE] * second$response[, iy, drop = FALSE]
+  center <- 2 * colSums(main) - colSums(wide)
+  score <- matrix(0, length(center), 2L)
+  for (i in seq_along(center)) {
+    limits <- .np_conditional_beta_pdf_range(2 * z$w[, z$ix[i]] * first$peak[iy[i]],
+                                            z$jw[, z$ix[i]] * second$peak[iy[i]])
+    ranges <- limits$upper - limits$lower
+    total <- sum(ranges)
+    if (!is.finite(total) || total <= 0)
+      stop("undefined signed beta density range", call. = FALSE)
+    q <- matrix(ranges / total, ncol = 1L)
+    score[i, ] <- .np_conditional_range_interval(center[i], list(lower = sum(limits$lower),
+      span = total, q = q, qmax = max(q)), "sharp-score", alpha)
+  }
+  list(plan = list(density = TRUE, ix = z$ix, w = z$w, jw = z$jw,
+                   main = main, wide = wide, center = center), score = score, pilot = center)
+}

@@ -194,6 +194,11 @@ percentiles also support a second-order Epanechnikov, uniform or known-support
 beta response with two unbounded Gaussian2 or two known-support beta2
 predictors. Declare finite intervals for each beta variable. Hold the fitted
 bandwidths fixed while resampling observations jointly.
+Conditional density profiles use the same finite-grid independent-pairs
+percentiles for beta2 responses with either predictor kernel, and for uniform
+or Epanechnikov2 responses with two beta2 predictors. A beta response uses
+the exact range of the signed two-bandwidth density contribution. Predictor
+targets for these options must stay within both sample deciles.
 Central intervals can be appreciably narrower than \code{"density-spacing"}
 on this route. Full-range intervals can be wider. Use \code{"density-spacing"}
 for scalar Gaussian simultaneous or Bonferroni bands.

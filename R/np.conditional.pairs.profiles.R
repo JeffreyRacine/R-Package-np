@@ -35,13 +35,15 @@
 .np_conditional_profile_inference <- function(bws, x, y, ex, ey, B, alpha, pointwise, simultaneous = NULL, density = FALSE) {
   compact.density <- density && ncol(x) == 2L && identical(bws$cxkertype, "epanechnikov")
   beta.profile <- ncol(x) == 2L && identical(bws$cxkertype, "beta")
-  response.profile <- !density && ncol(x) == 2L && bws$xncon == 2L &&
-    bws$cykertype %in% c("beta", "epanechnikov", "uniform")
+  response.profile <- ncol(x) == 2L && bws$xncon == 2L &&
+    bws$cykertype %in% c("beta", "epanechnikov", "uniform") &&
+    (!density || identical(bws$cxkertype, "beta") || identical(bws$cykertype, "beta"))
   if (compact.density || beta.profile || response.profile) {
     for (j in seq_along(x)) {
       limits <- quantile(x[[j]], c(.1, .9), names = FALSE)
       if (min(ex[[j]]) < limits[1L] || max(ex[[j]]) > limits[2L])
-        stop(if (response.profile) "conditional CDF profiles require both predictors within their sample deciles; use xtrim=0.1 or interior targets"
+        stop(if (response.profile && density) "conditional density profiles require both predictors within their sample deciles; use xtrim=0.1 or interior targets"
+             else if (response.profile) "conditional CDF profiles require both predictors within their sample deciles; use xtrim=0.1 or interior targets"
              else if (beta.profile) "beta conditional profiles require both predictors within their sample deciles; use xtrim=0.1 or interior targets"
              else "Epanechnikov conditional density profiles require both predictor coordinates within their sample deciles; use xtrim=0.1 or interior targets", call. = FALSE)
     }
@@ -97,7 +99,8 @@
     answer$scope <- paste("experimental LC conditional", if (density) "density" else "CDF",
                           "with two fixed-bandwidth beta2 predictors on known finite intervals and a Gaussian2 response")
   if (response.profile)
-    answer$scope <- sprintf("experimental fixed-bandwidth LC conditional CDF, two %s2 predictors and a %s2 response; central predictor profiles", bws$cxkertype, response.kernel)
+    answer$scope <- sprintf("experimental fixed-bandwidth LC conditional %s, two %s2 predictors and a %s2 response; central predictor profiles",
+                            if (density) "density" else "CDF", bws$cxkertype, response.kernel)
   answer$physical.bandwidth <- c(hx, hy)
   answer$grid <- cbind(ex, ey)
   answer

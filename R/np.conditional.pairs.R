@@ -395,6 +395,12 @@
   }
   if (design) design.scale <- numeric(m)
   if (!is.null(shape)) before.providers <- bytes
+  if (density && !is.null(profile.weights) && identical(response.kernel, "beta")) {
+    # Two response tables per tile and their products with fitted weights.
+    bytes <- bytes + 8 * (10 * as.double(n) * tile.size + 32 * n + 16 * tile.size)
+    if (bytes > 256 * 1024^2)
+      stop("beta density profiles exceed the 256 MiB numerical workspace", call. = FALSE)
+  }
   conditioning <- NULL
   if (!is.null(conditioning.bounds) || !is.null(profile.weights)) {
     targets <- unique(grid$x)
@@ -405,7 +411,10 @@
   }
   profile.density <- density && !is.null(profile.weights)
   if (profile.density) {
-    prepare <- if (identical(response.kernel, "gaussian")) {
+    prepare <- if (identical(response.kernel, "beta")) {
+      function(x, y, grid, h, alpha, response.kernel)
+        .np_conditional_beta_pdf_profile(y, grid, h, alpha, conditioning, response.bounds)
+    } else if (identical(response.kernel, "gaussian")) {
       function(x, y, grid, h, alpha, response.kernel)
         .np_conditional_gaussian_pdf_profile(y, grid, h[2L], alpha, conditioning)
     } else {
@@ -600,7 +609,9 @@
        else "experimental LC conditional CDF, fixed Gaussian2, requested finite family",
        resolution.limited = B*tail < 1, estimated.numerical.bytes = bytes)
   if (profile.density) {
-    ans$range.construction <- if (identical(response.kernel, "gaussian"))
+    ans$range.construction <- if (identical(response.kernel, "beta"))
+      "exact quadratic extrema of each signed beta density contribution on its fitted support"
+    else if (identical(response.kernel, "gaussian"))
       "analytic extrema of each signed Gaussian density contribution"
     else "exact extrema of each signed compact density contribution at support knots"
     return(ans)
