@@ -3,7 +3,7 @@
                                              quantreg, proper, pointwise, simultaneous) {
   sensitivity <- identical(simultaneous, "scale-sensitivity")
   kernel <- bws[["cykertype", exact = TRUE]]
-  profile <- bws$xndim == 2L && bws$xncon == 2L && identical(kernel, "gaussian") &&
+  profile <- bws$xndim == 2L && bws$xncon == 2L && kernel %in% c("gaussian", "epanechnikov", "uniform") &&
     is.null(simultaneous) && !any(is.finite(c(bws$cxkerlb, bws$cxkerub)))
   spec <- npConditionalRegEngineSpec(bws, where = "conditional density pairs bands")
   if (method != "bootstrap" || !identical(law, "inid") || !identical(calibration, "default") ||
@@ -18,27 +18,33 @@
     stop(paste0("conditional density pairs-score requires an inid percentile bootstrap, ",
       "fixed local-constant Gaussian2 X and Epanechnikov2 Y, or uniform Y ",
       "with simultaneous='scale-sensitivity', and one continuous X and Y without gradients or projection; ",
-      "two continuous unbounded Gaussian2 predictors admit a Gaussian2 response with ordinary pairs-score controls"), call. = FALSE)
+      "two continuous unbounded Gaussian2 predictors admit Gaussian2, Epanechnikov2 or uniform responses with ordinary pairs-score controls"), call. = FALSE)
   TRUE
 }
 
-.np_conditional_pdf_pairs_prepare <- function(x, y, grid, h, alpha, response.kernel, sensitivity) {
+.np_conditional_pdf_pairs_prepare <- function(x, y, grid, h, alpha, response.kernel, sensitivity, conditioning = NULL) {
   gx <- unique(grid$x)
   gy <- unique(grid$y)
   ix <- match(grid$x, gx)
   iy <- match(grid$y, gy)
-  dx <- outer(x, gx, "-")
+  if (is.null(conditioning)) dx <- outer(x, gx, "-")
+  else group <- match(gx, conditioning$targets)
   dy <- abs(outer(y, gy, "-"))
   uniform <- identical(response.kernel, "uniform")
   peak <- if (uniform) .5 else .75/sqrt(5)
   layer <- function(factor) {
     hx <- factor*h[1L]
     hy <- factor*h[2L]
-    weights <- dnorm(dx/hx)
-    mass <- colSums(weights)
-    if (any(!is.finite(mass) | mass <= 0))
-      stop("conditional density has zero or nonfinite predictor mass", call. = FALSE)
-    weights <- sweep(weights, 2L, mass, "/")
+    if (is.null(conditioning)) {
+      weights <- dnorm(dx/hx)
+      mass <- colSums(weights)
+      if (any(!is.finite(mass) | mass <= 0))
+        stop("conditional density has zero or nonfinite predictor mass", call. = FALSE)
+      weights <- sweep(weights, 2L, mass, "/")
+    } else {
+      weights <- if (factor == 1) conditioning$main else conditioning$wide
+      weights <- weights[, group, drop = FALSE]
+    }
     response <- if (uniform) (dy < hy) * (.5/hy) else
       peak/hy * pmax(1 - (dy/hy)^2/5, 0)
     list(weights = weights, numerator = weights[, ix, drop = FALSE] * response[, iy, drop = FALSE])
