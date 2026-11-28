@@ -207,6 +207,9 @@ Asymptotic errors use the standard error of its paired observation
 contributions. Bootstrap errors with \code{bootstrap="inid"} use the sample
 standard deviation across the requested paired draws with both bandwidths
 held fixed. Both constructions require positive variance at every target.
+On a finite interval, uniform kernels with windows covering the entire support
+for every observation give zero variance. A large bandwidth on nearly uniform
+data can also yield overly narrow intervals for nonconstant donor contributions.
 A normal quantile supplies the pointwise endpoints.
 
 The experimental \code{construction="orthant-envelope"} uses

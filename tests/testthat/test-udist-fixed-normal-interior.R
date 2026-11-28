@@ -63,3 +63,30 @@ test_that("known-support scalar CDF intervals use normalized donors at both fitt
     expect_error(.np_udist_orthant_prepare(b,d,"bias-corrected","asymptotic",NULL,NULL,"pmzsd"),"orthant-envelope")
   }
 })
+
+test_that("fully covered uniform donors cannot supply a pointwise normal CDF scale", {
+  for (offset in c(0, 5)) {
+    s <- if (offset == 0) 1 else 2
+    # Extreme donor distances are 7/8 and 3/4 in the unit interval.
+    d <- data.frame(x = offset + s * seq(1/8, 3/4, length.out = 65L))
+    lo <- offset
+    hi <- offset + s
+    make <- function(h, kernel = "uniform", upper = hi)
+      npudistbw(dat=d, bws=h*s, ckertype=kernel, ckerbound="fixed",
+                ckerlb=lo, ckerub=upper, bandwidth.compute=FALSE)
+    normal <- function(b, law)
+      .np_udist_orthant_prepare(b, d, "bias-corrected",
+        if (law == "inid") "bootstrap" else "asymptotic",
+        if (law == "inid") law, NULL, "pmzsd")
+    for (law in c("gaussian", "inid")) {
+      expect_error(normal(make(7/8), law), "positive variance")
+      expect_error(normal(make(1.25), law), "positive variance")
+      expect_length(normal(make(7/8 - 1/128), law)$kernels, 2L)
+      expect_length(normal(make(1.25, upper=Inf), law)$kernels, 2L)
+      expect_length(normal(make(1.25, "epanechnikov"), law)$kernels, 2L)
+    }
+    protected <- .np_udist_orthant_prepare(make(1.25), d, "bias-corrected",
+                                            "asymptotic", NULL, NULL, "pointwise")
+    expect_length(protected$kernels, 3L)
+  }
+})
