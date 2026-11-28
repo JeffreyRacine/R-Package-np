@@ -199,6 +199,10 @@ percentiles for beta2 responses with either predictor kernel, and for uniform
 or Epanechnikov2 responses with two beta2 predictors. A beta response uses
 the exact range of the signed two-bandwidth density contribution. Predictor
 targets for these options must stay within both sample deciles.
+Central conditional density profiles also support two whole-line
+Epanechnikov predictors with an Epanechnikov or finite beta response,
+and two whole-line uniform predictors with a finite beta response.
+Positive conditioning mass is required in the sample and every requested draw.
 Central intervals can be appreciably narrower than \code{"density-spacing"}
 on this route. Full-range intervals can be wider. Use \code{"density-spacing"}
 for scalar Gaussian simultaneous or Bonferroni bands.

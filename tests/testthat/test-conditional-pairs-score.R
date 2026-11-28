@@ -880,3 +880,24 @@ test_that("beta response workspace is refused before bootstrap preparation", {
     profile.weights=function() stop("unexpected preparation"),density=TRUE),
     "beta density profiles exceed")
 })
+
+
+test_that("compact fixed predictor admissions preserve the separate density and CDF rules", {
+  bws <- list(cxkerbound="none", cxkerlb=rep(-Inf, 2L), cxkerub=rep(Inf, 2L))
+  for (x in c("epanechnikov", "uniform")) for (y in c("beta", "epanechnikov", "uniform")) {
+    bws$cxkertype <- x
+    bws$cykertype <- y
+    bws$cykerbound <- if (y == "beta") "fixed" else "none"
+    bws$cykerlb <- if (y == "beta") 0 else -Inf
+    bws$cykerub <- if (y == "beta") 1 else Inf
+    expect_identical(.np_conditional_fixed_profile_kernels(bws, FALSE),
+                     y == "beta" || (x == "epanechnikov" && y == "epanechnikov"))
+    expect_false(.np_conditional_fixed_profile_kernels(bws, TRUE))
+  }
+  bws$cxkerlb[1L] <- 0
+  bws$cykertype <- "beta"
+  bws$cykerbound <- "fixed"
+  bws$cykerlb <- 0
+  bws$cykerub <- 1
+  expect_false(.np_conditional_fixed_profile_kernels(bws, FALSE))
+})
