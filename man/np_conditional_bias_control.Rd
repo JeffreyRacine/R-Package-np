@@ -716,7 +716,12 @@ unbounded Gaussian2 response. Both bandwidth types support independent pairs per
 \code{interval="symmetric-sd"} and \code{interval="asymmetric-sd"} with the
 independent pairs bootstrap. Directional CDF widths depend on the profile and
 can be smaller than the signed percentile widths. The SD density bands may be wider. Keep both
-predictor coordinates between their fitted sample deciles. Each
+predictor coordinates between their fitted sample deciles. For generalized
+neighbours, \code{construction="nearest-jackknife"} with asymptotic errors and
+\code{interval="symmetric-sd"} uses a Gaussian process on the complete
+delete-one fits. Each omitted observation can change both predictor radii
+and the response radius. Pointwise limits include the calibrated local
+reference. Simultaneous coverage refers to each displayed profile. Each
 displayed profile has its own simultaneous or Bonferroni family. All three
 fitted neighbour counts are held fixed and donor radii are recomputed
 jointly on each resample. With generalized neighbours the bands also enclose
