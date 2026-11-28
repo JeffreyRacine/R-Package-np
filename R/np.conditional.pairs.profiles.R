@@ -20,6 +20,7 @@
   weights <- function(width) {
     kbw <- .npcdhat_retained_kbandwidth(bw = width, ckertype = bws$cxkertype,
       ckerorder = bws$cxkerorder, bwtype = bws$type, bwscaling = FALSE,
+      ckerbound = bws$cxkerbound, ckerlb = bws$cxkerlb, ckerub = bws$cxkerub,
       ukertype = bws$uxkertype, okertype = .np_density_okertype(bws$oxkertype),
       nobs = nrow(x), xdati = g, xnames = names(x))
     mat <- .np_conditional_literal_density_matrix(kbw, x, ex, "normal")
@@ -33,11 +34,13 @@
 
 .np_conditional_profile_inference <- function(bws, x, y, ex, ey, B, alpha, pointwise, simultaneous = NULL, density = FALSE) {
   compact.density <- density && ncol(x) == 2L && identical(bws$cxkertype, "epanechnikov")
-  if (compact.density) {
+  beta.profile <- ncol(x) == 2L && identical(bws$cxkertype, "beta")
+  if (compact.density || beta.profile) {
     for (j in seq_along(x)) {
       limits <- quantile(x[[j]], c(.1, .9), names = FALSE)
       if (min(ex[[j]]) < limits[1L] || max(ex[[j]]) > limits[2L])
-        stop("Epanechnikov conditional density profiles require both predictor coordinates within their sample deciles; use xtrim=0.1 or interior targets", call. = FALSE)
+        stop(if (beta.profile) "beta conditional profiles require both predictors within their sample deciles; use xtrim=0.1 or interior targets"
+             else "Epanechnikov conditional density profiles require both predictor coordinates within their sample deciles; use xtrim=0.1 or interior targets", call. = FALSE)
     }
   }
   coordinates <- .np_conditional_profile_rows(ex)
@@ -59,7 +62,7 @@
     x.cutoff <- if (identical(bws$cxkertype, "epanechnikov")) sqrt(2 * tol) else cutoff
     near <- vapply(continuous, function(j) diff(range(x[[j]], ex[[j]])) <= x.cutoff * hx[j], logical(1L))
     y.cutoff <- switch(response.kernel, uniform=sqrt(2), epanechnikov=sqrt(2 * tol), cutoff)
-    if (any(near) || diff(range(y[[1L]], ey[[1L]])) <= y.cutoff * hy)
+    if ((!beta.profile && any(near)) || diff(range(y[[1L]], ey[[1L]])) <= y.cutoff * hy)
       stop(if (density) "conditional density inference does not admit the near-constant kernel substitution" else
         "experimental conditional CDF inference does not admit the near-constant kernel substitution", call. = FALSE)
   }
@@ -85,6 +88,9 @@
   }
   if (compact.density)
     answer$scope <- "experimental LC conditional density, two fixed Epanechnikov2 predictors within their sample deciles and a Gaussian2 response"
+  if (beta.profile)
+    answer$scope <- paste("experimental LC conditional", if (density) "density" else "CDF",
+                          "with two fixed-bandwidth beta2 predictors on known finite intervals and a Gaussian2 response")
   answer$physical.bandwidth <- c(hx, hy)
   answer$grid <- cbind(ex, ey)
   answer

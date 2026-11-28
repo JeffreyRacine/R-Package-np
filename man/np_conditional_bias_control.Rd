@@ -182,6 +182,13 @@ its own simultaneous family. Both smoothing scales require positive conditioning
 mass in the original sample and in every requested pairs resample.
 For a single unbounded Gaussian predictor and response the same
 control supports \code{band="pointwise"} with \code{interval="percentile"}.
+Both conditional density and conditional CDF also support explicit
+\code{"pairs-score"} independent-pairs percentiles for a local-constant
+fit with two beta2 predictors on declared finite intervals and a Gaussian2
+response on the real line. Use fixed bandwidths, \code{xtrim=0.1} or
+interior targets within both predictors' sample deciles. Each displayed
+profile has its own simultaneous family. The fitted bounds and bandwidths
+are held fixed on every resample. These confidence bands are experimental.
 Central intervals can be appreciably narrower than \code{"density-spacing"}
 on this route. Full-range intervals can be wider. Use \code{"density-spacing"}
 for scalar Gaussian simultaneous or Bonferroni bands.

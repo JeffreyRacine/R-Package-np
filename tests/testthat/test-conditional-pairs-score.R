@@ -813,3 +813,24 @@ test_that("both pairs owners identify the fitted quantity when a resample has no
     expect_equal(as.numeric(.np_conditional_pairs_block(positive,plan)), 0)
   }
 })
+
+
+test_that("fixed beta profile weights respect each predictor's physical support", {
+  x <- data.frame(a=seq(-1.8, 2.7, length.out=32L), b=10.2 + ((seq_len(32L)*7L) %% 31L)/10)
+  ex <- x[c(11L,19L),,drop=FALSE]
+  y <- data.frame(y=sin(x$a) + x$b/4)
+  h <- c(.5, .44)
+  bw <- npcdensbw(xdat=x, ydat=y, bws=c(h,.36), bandwidth.compute=FALSE,
+                 regtype="lc", cxkertype="beta", cxkerbound="fixed", cxkerlb=c(-2,10), cxkerub=c(3,14))
+  w <- .np_conditional_profile_weights(bw,x,ex)
+  physical <- .npcdhat_physical_bandwidth(bw,"x")
+  direct <- function(scale) vapply(seq_len(nrow(ex)), function(i) {
+    weight <- dbeta((x$a+2)/5, 1+(ex$a[i]+2)/5*(5/(scale*physical[1]))^2,
+                               1+(3-ex$a[i])/5*(5/(scale*physical[1]))^2) *
+              dbeta((x$b-10)/4, 1+(ex$b[i]-10)/4*(4/(scale*physical[2]))^2,
+                                1+(14-ex$b[i])/4*(4/(scale*physical[2]))^2)
+    weight/sum(weight)
+  }, numeric(nrow(x)))
+  expect_equal(unname(w$main),direct(1),tolerance=1e-11)
+  expect_equal(unname(w$wide),direct(sqrt(2)),tolerance=1e-11)
+})
