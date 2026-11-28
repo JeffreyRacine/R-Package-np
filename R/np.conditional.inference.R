@@ -78,24 +78,39 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     all(is.finite(c(lower, upper))) && all(lower < upper)
 }
 
-.np_conditional_fixed_profile_kernels <- function(bws, cdf) {
-  # Compact predictor profiles passed independent coverage checks only for these
-  # three density pairs. Their predictors use the whole-line kernel.
+.np_conditional_partial_profile_scopes <- function(x, y, cdf) {
+  if (cdf && identical(x, "uniform")) {
+    if (identical(y, "uniform")) return(c("pointwise", "bonferroni"))
+    if (y %in% c("epanechnikov", "beta")) return("pointwise")
+  }
+  if (!cdf) {
+    if (identical(x, "epanechnikov") && identical(y, "uniform"))
+      return(c("pointwise", "bonferroni"))
+    if (identical(x, "uniform") && identical(y, "epanechnikov"))
+      return("pointwise")
+  }
+  character(0L)
+}
+
+.np_conditional_fixed_profile_kernels <- function(bws, cdf, band = "all") {
   x <- bws$cxkertype
   y <- bws$cykertype
-  if (x %in% c("epanechnikov", "uniform"))
-    return(!cdf && (identical(y, "beta") ||
-             (identical(x, "epanechnikov") && identical(y, "epanechnikov"))) &&
+  if (x %in% c("epanechnikov", "uniform")) {
+    full <- !cdf && (identical(y, "beta") ||
+      (identical(x, "epanechnikov") && identical(y, "epanechnikov")))
+    return((full || band %in% .np_conditional_partial_profile_scopes(x, y, cdf)) &&
            identical(bws$cxkerbound, "none") &&
            !any(is.finite(c(bws$cxkerlb, bws$cxkerub))) &&
            .np_conditional_fixed_profile_support(bws, "y"))
+  }
   (cdf || identical(x, "beta") || identical(y, "beta")) &&
     .np_conditional_fixed_profile_support(bws, "x") &&
     .np_conditional_fixed_profile_support(bws, "y")
 }
 
 .np_conditional_control <- function(control, bws, cdf, method, center,
-                                    calibration, law, gradients, quantreg, proper, gradient.order = 1L) {
+                                    calibration, law, gradients, quantreg, proper, gradient.order = 1L,
+                                    band = "all") {
   if (is.null(control)) {
     if (identical(law, "conditional-pilot"))
       stop('bootstrap="conditional-pilot" requires np_conditional_bias_control()', call. = FALSE)
@@ -280,7 +295,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       bws$cxkerorder == 2L && bws$cykerorder == 2L &&
       identical(method, "bootstrap") && identical(law, "inid") && identical(calibration, "default") &&
       is.null(pointwise) && is.null(simultaneous) && !isTRUE(gradients) && !isTRUE(quantreg) && !isTRUE(proper) &&
-      .np_conditional_fixed_profile_kernels(bws, isTRUE(cdf)))
+      .np_conditional_fixed_profile_kernels(bws, isTRUE(cdf), band))
     return(TRUE)
   if (identical(control$construction, "pairs-score") && bws$xndim == 2L &&
       identical(bws$cxkertype, "beta") && bws$xncon == 2L &&
@@ -762,7 +777,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       asymmetric=identical(calibration,"asymmetric-sd"))
   } else if (identical(construction, "pairs-score") &&
       (scalar.gaussian.density || ncol(x) == 2L || identical(simultaneous, "rms-envelope"))) {
-    a <- .np_conditional_profile_inference(bws, x, y, ex, ey, B, alpha, pointwise, simultaneous, density = !cdf)
+    a <- .np_conditional_profile_inference(bws, x, y, ex, ey, B, alpha, pointwise, simultaneous, density = !cdf, band = band)
   } else {
     grid <- data.frame(x=ex[[1L]], y=ey[[1L]])
     h <- c(.npcdhat_physical_bandwidth(bws,"x"), .npcdhat_physical_bandwidth(bws,"y"))
@@ -776,7 +791,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
                                    simultaneous=simultaneous,shape=shape)
   }
   if (isTRUE(a$resolution.limited)) {
-    if (scalar.gaussian.density) {
+    if (scalar.gaussian.density || identical(a$resolution.scope, "pointwise")) {
       .np_warning("Pointwise pairs tails have limited finite-draw resolution; increase B for better tail resolution")
     } else if (identical(construction, "density-spacing")) {
       .np_warning("Density-spacing pairs tails have limited finite-draw resolution on the requested grid; increase B for finer tail resolution")

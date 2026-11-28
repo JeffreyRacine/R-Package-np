@@ -216,7 +216,7 @@
     new.conditional <- .np_conditional_control(bias.control, bws, cdf,
       error.request$method, as.character(plot.errors.center)[1L],
       plot.errors.boot.calibration, as.character(plot.errors.boot.method)[1L],
-      gradients, quantreg, proper, gradient.order)
+      gradients, quantreg, proper, gradient.order, band = error.request$type)
     conditional.label <- if (new.conditional)
       .np_conditional_display_construction(bias.control, plot.errors.boot.calibration, bws)
     if (new.conditional) {
