@@ -136,7 +136,9 @@
   point <- ends(sample$marginal)
   point[,1L] <- pmin(point[,1L],score[,1L])
   point[,2L] <- pmax(point[,2L],score[,2L])
-  joint <- ends(pmax(sample$crit["standard"]*sample$scales,sample$crit["raw"]))
+  width <- sample$crit["standard"] * sample$scales
+  if (!isTRUE(plan[["studentized.outer"]])) width <- pmax(width,sample$crit["raw"])
+  joint <- ends(width)
   z <- qnorm(1-alpha/2)
   for (part in plan$indicator) {
     at <- part$rows
