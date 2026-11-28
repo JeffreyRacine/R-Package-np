@@ -1,7 +1,7 @@
 # Adaptive-NN paired observations. Radii belong to donors and exclude one
 # occurrence of that donor in the original or repeated training frame.
 .np_conditional_bounded_radial_x2 <- function(bws, gaussian, cdf) {
-  if (!identical(bws$type, "generalized_nn") ||
+  if (!bws$type %in% c("generalized_nn", "adaptive_nn") ||
       !identical(bws$cykertype, "gaussian") ||
       !bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") ||
       !bws$cxkerbound %in% c("fixed", "range"))
@@ -14,10 +14,11 @@
   two.sided <- all(is.finite(lower) & is.finite(upper))
   if (!two.sided && !all(xor(is.finite(lower), is.finite(upper))))
     return(FALSE)
+  adaptive <- identical(bws$type, "adaptive_nn")
   switch(bws$cxkertype,
          gaussian = TRUE,
-         epanechnikov = !cdf || gaussian,
-         uniform = two.sided && !cdf && gaussian)
+         epanechnikov = gaussian || (!adaptive && !cdf),
+         uniform = !cdf && gaussian && (adaptive || two.sided))
 }
 
 .np_conditional_ann_admit <- function(bws, method, law, calibration, gradients, quantreg, proper, gaussian = FALSE, cdf = FALSE) {
@@ -189,6 +190,12 @@
       delta <- outer(donors$x2, plan$gx2, "-")
       W <- W * (.np_conditional_compact_predictor_values(delta, r2, plan$conditioning.kernel, FALSE) / r2)
     }
+    if (!is.null(plan[["second.bounds"]])) {
+      mass <- .np_nn_radial_support_mass(plan$conditioning.kernel, plan[["second.bounds"]], donors$x2, r2)
+      if (any(!is.finite(mass)) || any(mass <= 0))
+        stop("unresolved adaptive conditioning kernel mass on the fitted support", call. = FALSE)
+      W <- W / mass
+    }
   }
   total <- colSums(W)
   if (any(!is.finite(total)) || any(total <= 0))
@@ -334,7 +341,8 @@
 
 # Additional live predictor vectors and kernel matrices for a two-predictor profile.
 .np_conditional_second_predictor_bytes <- function(plan) {
-  8 * as.double(length(plan[["x2"]])) * (3 * length(plan$gx) + 4)
+  base <- 8 * as.double(length(plan[["x2"]])) * (3 * length(plan$gx) + 4)
+  if (is.null(plan[["second.mass.bytes"]])) base else base + plan[["second.mass.bytes"]]
 }
 
 .np_conditional_ann_workspace <- function(n, m, nx, ny, B, alpha, size, extra.bytes = 0) {
@@ -562,6 +570,11 @@
     plan$gx2 <- if (identical(bws$cxkertype, "beta")) second.axis$at else grid$x2[targets$first]
     plan$rank2 <- rank2
     if (conditioning.scale[2L] != 1) plan$second.distance.scale <- conditioning.scale[2L]
+    if (bounded.x && !gnn) {
+      plan$second.bounds <- c(bws$cxkerlb[2L], bws$cxkerub[2L])
+      # One additional normalized weight matrix and donor-sized kernel CDF temporaries.
+      plan$second.mass.bytes <- 8 * as.double(length(x)) * (length(plan$gx) + 8)
+    }
     extra <- .np_conditional_second_predictor_bytes(plan)
   }
   # At the largest legal count, deleting a row changes the native rank
@@ -572,7 +585,7 @@
     extra <- extra + 8 * 16 * length(x)
   }
   plan$conditioning.kernel <- bws$cxkertype
-  if (bounded.x && !gnn) plan$conditioning.bounds <- c(bws$cxkerlb,bws$cxkerub)
+  if (bounded.x && !gnn) plan$conditioning.bounds <- c(bws$cxkerlb[1L], bws$cxkerub[1L])
   plan$adaptive.delete <- gaussian && !gnn
   local.reference <- gaussian || paired.sd || gnn || bounded.x || !identical(plan$conditioning.kernel,"gaussian")
   if (gnn) {

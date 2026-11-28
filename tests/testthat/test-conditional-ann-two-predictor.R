@@ -461,3 +461,39 @@ test_that("generalized-neighbour conditional bands respect each fitted radial pr
     expect_error(draw(b,bad.data),"fitted support")
   }
 })
+
+test_that("adaptive conditional levels use donor masses on each bounded predictor", {
+  i <- seq_len(108L)
+  x <- data.frame(x=-2 + 5*plogis(sin(.19*i)+.003*i), z=10 + 4*plogis(cos(.23*i)-.002*i))
+  y <- data.frame(y=cos(.17*i)+sin(.42*i))
+  g <- data.frame(x=as.numeric(quantile(x$x,c(.25,.45,.7))),
+                  x2=as.numeric(quantile(x$z,c(.75,.55,.3))),y=c(-.1,.1,.3))
+  for (cdf in c(FALSE,TRUE)) {
+    make <- if(cdf) npcdistbw else npcdensbw
+    native <- if(cdf) npcdist else npcdens
+    run <- function(swap) {
+      X <- if(swap)setNames(x[2:1],names(x)) else x
+      grid <- if(swap)setNames(g[c(2,1,3)],names(g)) else g
+      lb <- if(swap)c(-Inf,-2) else c(-2,-Inf)
+      ub <- if(swap)c(14,Inf) else c(Inf,14)
+      ranks <- if(swap)c(26,37,28) else c(26,28,37)
+      fit <- function(upper,lower) make(xdat=X,ydat=y,regtype="lc",bwtype="adaptive_nn",cxkerbound="fixed",
+                            cxkerlb=lower,cxkerub=upper,bws=ranks,bandwidth.compute=FALSE)
+      b <- fit(ub,lb)
+      expect_true(.np_conditional_ann_admit(b,"bootstrap","inid","default",FALSE,FALSE,FALSE,cdf=cdf))
+      pred <- function(obj) as.numeric(fitted(native(bws=obj,txdat=X,tydat=y,
+                                exdat=setNames(grid[1:2],names(X)),eydat=grid["y"])))
+      val <- .np_with_seed(817L,.np_conditional_ann_inference(b,X$x,y$y,grid,99L,.05,cdf,other.x=X$z))
+      expect_equal(val$original,pred(b),tolerance=5e-8)
+      ub[2L]<-Inf;lb[2L]<- -Inf
+      expect_gt(max(abs(val$original-pred(fit(ub,lb)))),1e-8)
+      val
+    }
+    v<-run(FALSE);s<-run(TRUE)
+    for (field in c("original","center","se","bands"))expect_equal(s[[field]],v[[field]],tolerance=5e-9)
+  }
+  stub <- list(x2=numeric(108),gx=seq_len(3))
+  old <- .np_conditional_second_predictor_bytes(stub)
+  stub$second.mass.bytes <- 8*108*(3+8)
+  expect_identical(.np_conditional_second_predictor_bytes(stub),old+stub$second.mass.bytes)
+})

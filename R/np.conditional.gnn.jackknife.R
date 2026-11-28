@@ -121,6 +121,7 @@
     # the second coordinate, cross-products, and paired target lookups.
     fixed <- fixed + 8*(16*as.double(n)*nx + 4*as.double(nx)*ny + 16*as.double(m))
   }
+  if (!is.null(plan[["second.mass.bytes"]])) fixed <- fixed + plan[["second.mass.bytes"]]
   if (!is.null(plan[["delete.request"]])) fixed <- fixed + 8*16*as.double(n)
   per.target <- 8*(12*as.double(n)+if(simulate) 12*as.double(B) else 0)
   tile <- as.integer(min(128L,m,floor((256*1024^2-fixed)/per.target)))
