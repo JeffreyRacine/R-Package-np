@@ -67,7 +67,10 @@
     if (any(!is.finite(r2)) || any(r2 <= 0))
       stop("unrepresentable generalized second predictor radius", call. = FALSE)
     delta <- outer(donors$x2, plan$gx2, "-")
-    kernel.values <- kernel.values * dnorm(sweep(delta, 2L, r2, "/"))
+    if (identical(plan$conditioning.kernel, "gaussian"))
+      kernel.values <- kernel.values * dnorm(sweep(delta, 2L, r2, "/"))
+    else
+      kernel.values <- kernel.values * .np_conditional_compact_predictor_values(delta, r2, plan$conditioning.kernel, TRUE)
   }
   w <- donors$counts * kernel.values
   mass <- colSums(w)

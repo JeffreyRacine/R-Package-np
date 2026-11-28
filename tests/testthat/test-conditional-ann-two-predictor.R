@@ -167,7 +167,7 @@ test_that("two-predictor adaptive Gaussian factors use each surviving donor's ra
   }
 })
 
-test_that("compact responses use qualified bootstrap and Gaussian intervals on two Gaussian predictors", {
+test_that("compact responses use qualified independent intervals on two Gaussian predictors", {
   i <- seq_len(64L)
   d <- data.frame(x=sin(i/7), z=cos(i/3), y=sin(i/11))
   for (bw in c("generalized_nn", "adaptive_nn")) {
@@ -192,7 +192,39 @@ test_that("compact responses use qualified bootstrap and Gaussian intervals on t
       expect_error(admit(alternative), "two-predictor")
       alternative <- b
       alternative$cxkertype <- "uniform"
-      expect_error(admit(alternative), "two-predictor")
+      if (bw == "generalized_nn" && kernel == "uniform") expect_error(admit(alternative), "two-predictor")
+      else expect_true(admit(alternative))
     }
+  }
+})
+
+test_that("two-predictor compact conditioning respects kernel faces and tested CDF scope", {
+  delta <- matrix(c(-1, 0, 1, 2), nrow=2)
+  expect_identical(.np_conditional_compact_predictor_values(delta,c(1,2),"uniform",FALSE),
+                   .5 * (abs(delta) < c(1,2)))
+  expect_identical(.np_conditional_compact_predictor_values(delta,c(1,2),"uniform",TRUE),
+                   .5 * sweep(abs(delta),2L,c(1,2),"<"))
+  for (query in c(FALSE,TRUE)) {
+    u <- if (query) sweep(delta,2L,c(1,2),"/") else delta / c(1,2)
+    expect_identical(.np_conditional_compact_predictor_values(delta,c(1,2),"epanechnikov",query),
+                     (.75/sqrt(5))*pmax(1-u^2/5,0))
+  }
+  expect_error(.np_conditional_compact_predictor_values(delta,c(1,2),"beta",FALSE),
+               "unsupported compact")
+  d <- data.frame(x=sin(seq_len(64)/7),z=cos(seq_len(64)/3),y=sin(seq_len(64)/11))
+  for (bw in c("adaptive_nn","generalized_nn")) for (k in c("epanechnikov","uniform")) {
+    b <- npcdistbw(y~x+z,data=d,regtype="lc",bwtype=bw,cxkertype=k,
+                  bandwidth.compute=FALSE,bws=c(16,14,15))
+    admit <- function(cdf, law="inid", calibration="default", obj=b)
+      .np_conditional_ann_admit(obj,"bootstrap",law,calibration,FALSE,FALSE,FALSE,cdf=cdf)
+    expect_true(admit(FALSE))
+    if (bw=="generalized_nn" && k=="uniform") expect_error(admit(TRUE),"two-predictor")
+    else expect_true(admit(TRUE))
+    expect_error(admit(FALSE,"fixed"),"two-predictor")
+    expect_true(admit(FALSE,calibration="symmetric-sd"))
+    expect_true(admit(FALSE,calibration="asymmetric-sd"))
+    alternative <- b
+    alternative$cxkerlb <- 0
+    expect_error(admit(FALSE,obj=alternative),"two-predictor")
   }
 })
