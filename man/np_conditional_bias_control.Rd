@@ -175,6 +175,11 @@ unbounded Gaussian predictors, a continuous unbounded response with Gaussian,
 Epanechnikov or uniform kernel, and
 fixed second-order bandwidths, \code{construction="pairs-score"} supports
 independent-pairs percentile bands without further calibration controls.
+A Gaussian response also admits two continuous, unbounded Epanechnikov2
+predictors when every requested conditioning coordinate lies within that
+predictor's observed deciles (for example, \code{xtrim=0.1}). Each panel has
+its own simultaneous family. Both smoothing scales require positive conditioning
+mass in the original sample and in every requested pairs resample.
 For a single unbounded Gaussian predictor and response the same
 control supports \code{band="pointwise"} with \code{interval="percentile"}.
 Central intervals can be appreciably narrower than \code{"density-spacing"}
