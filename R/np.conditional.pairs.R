@@ -332,7 +332,7 @@
   ans
 }
 
-.np_conditional_pairs_score <- function(x, y, grid, h, B, alpha, original, bytes, tile.size = NULL, response.kernel = "gaussian", pointwise = NULL, response.bounds = NULL, response.order = 2L, conditioning.bounds = NULL, profile.weights = NULL, simultaneous = NULL, density = FALSE, shape = NULL, compact.cdf.profile = FALSE, fitted.response.bounds = FALSE) {
+.np_conditional_pairs_score <- function(x, y, grid, h, B, alpha, original, bytes, tile.size = NULL, response.kernel = "gaussian", pointwise = NULL, response.bounds = NULL, response.order = 2L, conditioning.bounds = NULL, profile.weights = NULL, simultaneous = NULL, density = FALSE, shape = NULL, compact.cdf.profile = FALSE, fitted.response.bounds = FALSE, separate.peaks = FALSE) {
   n <- length(x)
   m <- nrow(grid)
   tiled <- !is.null(tile.size)
@@ -420,7 +420,7 @@
   profile.density <- density && !is.null(profile.weights)
   if (bounded.radial) {
     prepare <- function(x, y, grid, h, alpha, response.kernel)
-      .np_conditional_bounded_radial_profile(y, grid, h, alpha, conditioning, response.kernel, response.bounds, density, fitted.response.bounds)
+      .np_conditional_bounded_radial_profile(y, grid, h, alpha, conditioning, response.kernel, response.bounds, density, fitted.response.bounds, separate.peaks)
   } else if (profile.density) {
     prepare <- if (identical(response.kernel, "beta")) {
       function(x, y, grid, h, alpha, response.kernel)
