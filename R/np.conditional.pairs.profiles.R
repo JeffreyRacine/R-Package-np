@@ -32,12 +32,14 @@
   list(targets = seq_len(nrow(ex)), main = weights(h), wide = weights(wide))
 }
 
-.np_conditional_profile_inference <- function(bws, x, y, ex, ey, B, alpha, pointwise, simultaneous = NULL, density = FALSE) {
+.np_conditional_profile_inference <- function(bws, x, y, ex, ey, B, alpha, pointwise, simultaneous = NULL, density = FALSE, band = NULL) {
   compact.density <- density && ncol(x) == 2L && identical(bws$cxkertype, "epanechnikov")
   beta.profile <- ncol(x) == 2L && identical(bws$cxkertype, "beta")
+  partial <- if (ncol(x) == 2L && bws$xncon == 2L)
+    .np_conditional_partial_profile_scopes(bws$cxkertype, bws$cykertype, !density)
   response.profile <- ncol(x) == 2L && bws$xncon == 2L &&
     bws$cykertype %in% c("beta", "epanechnikov", "uniform") &&
-    (!density || identical(bws$cxkertype, "beta") || identical(bws$cykertype, "beta") ||
+    (!density || length(partial) > 0L || identical(bws$cxkertype, "beta") || identical(bws$cykertype, "beta") ||
        (compact.density && identical(bws$cykertype, "epanechnikov")))
   if (compact.density || beta.profile || response.profile) {
     for (j in seq_along(x)) {
@@ -102,6 +104,21 @@
   if (response.profile)
     answer$scope <- sprintf("experimental fixed-bandwidth LC conditional %s, two %s2 predictors and a %s2 response; central predictor profiles",
                             if (density) "density" else "CDF", bws$cxkertype, response.kernel)
+  if (length(partial)) {
+    answer$bands <- answer$bands[partial]
+    answer$critical <- answer$critical.raw <- answer$critical.units <- NULL
+    answer$scope <- paste(answer$scope, paste(partial, collapse = " and "), sep = "; ")
+    answer$endpoint.construction <- "jackknife center; hull of sharp-score and signed basic pairs limits"
+    if ("bonferroni" %in% partial)
+      answer$endpoint.construction <- paste(answer$endpoint.construction,
+        "Bonferroni order-statistic limits include the common maximum-deviation envelope", sep = "; ")
+    if (!is.null(answer$range.construction))
+      answer$endpoint.construction <- paste(answer$endpoint.construction, answer$range.construction, sep = "; ")
+    if (identical(band, "pointwise")) {
+      answer$resolution.scope <- band
+      answer$resolution.limited <- B * alpha / 2 < 1
+    }
+  }
   answer$physical.bandwidth <- c(hx, hy)
   answer$grid <- cbind(ex, ey)
   answer

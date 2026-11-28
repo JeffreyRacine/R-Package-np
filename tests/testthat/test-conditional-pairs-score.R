@@ -919,3 +919,14 @@ test_that("known beta response faces give exact conditional CDF pairs roots", {
   expect_gt(result$critical, 0)
   expect_equal(unname(diff(result$bands$simultaneous[1,])), 2*result$critical)
 })
+
+test_that("compact two-predictor scope qualifications are explicit", {
+  scopes <- .np_conditional_partial_profile_scopes
+  expect_identical(scopes("uniform", "beta", TRUE), "pointwise")
+  expect_identical(scopes("uniform", "epanechnikov", TRUE), "pointwise")
+  expect_identical(scopes("uniform", "uniform", TRUE), c("pointwise", "bonferroni"))
+  expect_identical(scopes("epanechnikov", "uniform", FALSE), c("pointwise", "bonferroni"))
+  expect_identical(scopes("uniform", "epanechnikov", FALSE), "pointwise")
+  expect_length(scopes("uniform", "beta", FALSE), 0L)
+  expect_length(scopes("epanechnikov", "uniform", TRUE), 0L)
+})

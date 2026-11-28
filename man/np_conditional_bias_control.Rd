@@ -307,6 +307,19 @@ statistics, expected draws per tail and their ranks using denominator
 marginal quantiles do not resolve the requested 95\% family calibration.
 Reported endpoints retain their original scale.}
 }
+\section{Compact kernels with scope-specific evidence}{
+For two continuous fixed-bandwidth predictors, local-constant fits and
+\code{construction="pairs-score"}, the experimental percentile pairs bands
+use predictor profiles within their sample deciles. With two uniform
+conditioning kernels, a conditional CDF has pointwise support for an
+Epanechnikov, uniform or known finite-support beta response kernel. The uniform
+response also has Bonferroni support. For conditional density, Epanechnikov
+conditioning with a uniform response supports pointwise and Bonferroni bands.
+Uniform conditioning with an Epanechnikov response supports pointwise bands.
+These are second-order kernels. The compact radial kernels use their unbounded
+domain. Select the desired coverage using \code{band}. The simultaneous and
+combined all-band choices remain unavailable for these five pairs.
+}
 \section{Bounded nearest-neighbour Gaussian inference}{
 For a local-constant conditional density or CDF with a bounded second-order
 radial response kernel, \code{construction="nearest-jackknife"} also admits
