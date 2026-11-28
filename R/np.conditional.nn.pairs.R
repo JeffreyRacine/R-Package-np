@@ -752,10 +752,19 @@
     return(.np_conditional_bounded_time_cdf(plan,grid,h,B,alpha,band,block.selection,
       donor,layer,family,paired.sd,asymmetric))
   }
-  if (!is.null(block.selection) && paired.sd)
-    return(.np_conditional_nn_time_sd(plan,grid,h,B,alpha,band,block.selection,donor,layer,family,asymmetric))
-  if (!is.null(block.selection))
-    return(.np_conditional_nn_time(plan,grid,h,B,alpha,band,block.selection,donor,layer,family))
+  if (!is.null(block.selection)) {
+    reference.bytes <- 0
+    if (!is.null(other.x)) {
+      # Joint distances and the local response-window tile coexist with the two-predictor plan.
+      columns <- if (cdf) 0L else min(16L, nrow(grid))
+      reference.bytes <- extra + 8 * as.double(length(x)) * (10 + 6 * columns)
+    }
+    if (paired.sd)
+      return(.np_conditional_nn_time_sd(plan, grid, h, B, alpha, band, block.selection,
+        donor, layer, family, asymmetric, boundary.bytes = reference.bytes))
+    return(.np_conditional_nn_time(plan, grid, h, B, alpha, band, block.selection,
+      donor, layer, family, boundary.bytes = reference.bytes))
+  }
   if (bounded.y) {
     if (gaussian) return(.np_conditional_bounded_gaussian(plan,grid,y,h,B,alpha,band,gnn,
       empirical=identical(bws$cykerbound,"range")))

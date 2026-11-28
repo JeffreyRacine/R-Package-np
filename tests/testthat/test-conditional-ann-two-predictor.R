@@ -649,3 +649,28 @@ test_that("joint percentile rectangles count complete draws and inclusive ties",
     }
   }
 })
+
+test_that("ordered conditional profiles retain both fitted conditioning coordinates", {
+  t <- seq_len(105L)
+  d <- data.frame(x = (t + sin(t)/3)/105, z = ((19L*t) %% 107L)/107)
+  d$y <- sin(3*d$x) + d$z + cos(t)
+  grid <- data.frame(x = rep(.49, 4L), x2 = c(.35,.65,.35,.65), y = c(.2,.2,.5,.5))
+  sel <- list(length = 4L, law = "fixed")
+  for (bw in c("generalized_nn","adaptive_nn")) {
+    b <- npcdistbw(y ~ x + z, data=d, bwtype=bw, regtype="lc",
+                   bws=c(24,20,29), bandwidth.compute=FALSE)
+    expect_true(.np_conditional_control(np_conditional_bias_control("block-reference"),
+      b, TRUE, "bootstrap", "bias-corrected", "default", "fixed", FALSE, FALSE, FALSE))
+    result <- .np_with_seed(9271L, .np_conditional_ann_inference(b,d$x,d$y,grid,
+      19L,.05,TRUE,band="simultaneous",other.x=d$z,block.selection=sel))
+    expect_identical(result$law, "fixed")
+    expect_true(abs(result$original[1L]-result$original[2L]) > 1e-4)
+    expect_true(all(is.finite(result$bands$simultaneous)))
+    expect_lt(result$estimated.numerical.bytes, 256*1024^2)
+  }
+  b <- npcdensbw(y ~ x + z, data=d, bwtype="adaptive_nn", regtype="lc",
+                 bws=c(24,20,29), bandwidth.compute=FALSE)
+  expect_error(.np_conditional_control(np_conditional_bias_control("block-reference"),
+    b, FALSE, "bootstrap", "bias-corrected", "default", "geom", FALSE, FALSE, FALSE),
+    "block-reference requires")
+})
