@@ -13,9 +13,8 @@
         bws$xncon == 2L && bws$yndim == 1L && bws$yncon == 1L &&
         bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") &&
         bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") &&
-        !(identical(bws$cxkertype, "uniform") && identical(bws$type, "generalized_nn") &&
-          (if (cdf) !(jackknife && identical(bws$cykertype, "epanechnikov"))
-           else identical(bws$cykertype, "uniform"))) &&
+        !(cdf && identical(bws$cxkertype, "uniform") && identical(bws$type, "generalized_nn") &&
+          !(jackknife && identical(bws$cykertype, "epanechnikov"))) &&
         bws$cxkerorder == 2L && bws$cykerorder == 2L &&
         !any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub))))
       return(TRUE)
@@ -75,6 +74,11 @@
   if (!is.null(plan[["x2"]])) {
     donors$x2 <- plan$x2[keep]
     donors$rx2 <- radius(plan$x2, plan$ox2, plan$rank2)
+    if (!is.null(plan[["second.distance.scale"]])) {
+      donors$rx2 <- donors$rx2 * plan$second.distance.scale
+      if (any(!is.finite(sqrt(2) * donors$rx2)))
+        stop("unrepresentable second conditioning radius at the pilot bandwidth", call. = FALSE)
+    }
     if (any(!is.finite(donors$rx2)) || any(donors$rx2 <= 0))
       stop("conditional nearest-pairs encountered an undefined second predictor radius", call. = FALSE)
   }
@@ -364,15 +368,23 @@
   rank <- .Call("C_np_plot_ann_rank_decode", as.double(h), as.integer(length(x)),
                 PACKAGE = getNamespaceName(environment(.np_physical_bandwidth)))
   if (!is.null(other.x)) {
-    if (any(rank$extended) || any(rank$distance.scale != 1) ||
+    conditioning.scale <- rank$distance.scale[1:2]
+    extended.pair <- any(rank$extended[1:2])
+    uniform.density <- !cdf && identical(bws$cxkertype, "uniform") &&
+      identical(bws$cykertype, "uniform") && is.null(block.selection) &&
+      !any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub)))
+    if (rank$extended[3L] || rank$distance.scale[3L] != 1 ||
+        (extended.pair && (!uniform.density || sum(rank$extended[1:2]) != 1L)) ||
         any(rank$lookup < 1L | rank$lookup >= length(x)))
       stop("two-predictor conditional nearest-pairs requires three interior unscaled donor ranks", call. = FALSE)
     rank2 <- rank$lookup[2L]
+    rank$extended <- rank$extended[c(1L, 3L)]
+    rank$distance.scale <- rank$distance.scale[c(1L, 3L)]
     # The scalar X and response machinery continues to use its original two indices.
     rank$lookup <- rank$lookup[c(1L, 3L)]
   }
   extended.x <- isTRUE(rank$extended[1L])
-  if (any(rank$extended) || any(rank$distance.scale != 1)) {
+  if (is.null(other.x) && (any(rank$extended) || any(rank$distance.scale != 1))) {
     # A pairs draw has the original sample size. The fitted extension
     # multiplies the last available X radius after counting repeated rows.
     radial.response <- bws$cykertype %in% c("gaussian","epanechnikov","uniform")
@@ -394,7 +406,8 @@
     stop("conditional nearest-pairs requires two interior unscaled donor ranks",call.=FALSE)
   if (!cdf && identical(bws$type, "generalized_nn") && rank$lookup[2L] <= 2L)
     stop("generalized-neighbour conditional density requires a response rank above two for inverse-radius variance", call. = FALSE)
-  if (gaussian && identical(bws$type,"adaptive_nn") && any(rank$lookup+2L>length(x)))
+  if (gaussian && identical(bws$type,"adaptive_nn") && any(rank$lookup+2L>length(x)) &&
+      (is.null(other.x) || !extended.pair))
     stop("conditional adaptive deletion exceeds the remaining neighbour count",call.=FALSE)
   gx <- unique(grid$x); gy <- unique(grid$y)
   axes <- cbind(match(grid$x,gx),match(grid$y,gy))
@@ -459,7 +472,12 @@
     plan$ox2 <- order(other.x)
     plan$gx2 <- grid$x2[targets$first]
     plan$rank2 <- rank2
+    if (conditioning.scale[2L] != 1) plan$second.distance.scale <- conditioning.scale[2L]
     extra <- .np_conditional_second_predictor_bytes(plan)
+    if (extended.pair && gaussian) {
+      plan$delete.request <- h
+      extra <- extra + 8 * 16 * length(x)
+    }
   }
   plan$conditioning.kernel <- bws$cxkertype
   if (bounded.x && !gnn) plan$conditioning.bounds <- c(bws$cxkerlb,bws$cxkerub)
@@ -557,9 +575,12 @@
     predictor.radii <- if (!is.null(other.x)) {
       # Adaptive fit radii belong to donors. The local linear reference
       # measures distance from each target using its two query radii.
-      if (gnn) cbind(d$rx, d$rx2) else cbind(
-        .np_marginal_nn_radius(sort(x), plan$gx, plan$rank[1L]),
-        .np_marginal_nn_radius(sort(other.x), plan$gx2, plan$rank2))
+      if (gnn) cbind(d$rx, d$rx2) else {
+        radii <- cbind(.np_marginal_nn_radius(sort(x), plan$gx, plan$rank[1L]),
+                       .np_marginal_nn_radius(sort(other.x), plan$gx2, plan$rank2))
+        if (extended.pair) radii <- sweep(radii, 2L, conditioning.scale, "*")
+        radii
+      }
     }
     plan$indicator <- .np_conditional_indicator_prepare(plan, reference.radius, predictor.radii)
   }

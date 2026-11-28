@@ -2,13 +2,21 @@
 # its next distance. Store those two kernel evaluations per donor and axis.
 .np_conditional_ann_delete_layers <- function(plan, donors) {
   n <- length(plan$x)
-  if (any(c(plan$rank, plan[["rank2"]])+2L>n))stop("conditional adaptive deletion exceeds the remaining neighbour count",call.=FALSE)
-  next.donors <- donors
-  next.donors$rx <- .np_marginal_nn_radius(sort(plan$x),plan$x,plan$rank[1L]+2L)
-  next.donors$ry <- .np_marginal_nn_radius(sort(plan$y),plan$y,plan$rank[2L]+2L)
   two <- !is.null(plan[["x2"]])
-  if (two)
-    next.donors$rx2 <- .np_marginal_nn_radius(sort(plan$x2), plan$x2, plan$rank2+2L)
+  cutoff <- donors
+  if (!is.null(plan[["delete.request"]])) {
+    radii <- .np_conditional_two_delete_radii(plan, donors, TRUE)
+    donors <- radii$current
+    next.donors <- radii$following
+    cutoff <- radii$cutoff
+  } else {
+    if (any(c(plan$rank, plan[["rank2"]])+2L>n))stop("conditional adaptive deletion exceeds the remaining neighbour count",call.=FALSE)
+    next.donors <- donors
+    next.donors$rx <- .np_marginal_nn_radius(sort(plan$x),plan$x,plan$rank[1L]+2L)
+    next.donors$ry <- .np_marginal_nn_radius(sort(plan$y),plan$y,plan$rank[2L]+2L)
+    if (two)
+      next.donors$rx2 <- .np_marginal_nn_radius(sort(plan$x2), plan$x2, plan$rank2+2L)
+  }
   make <- function(scale) {
     calc <- function(d) .np_conditional_ann_layer(plan,d,scale,contributions=TRUE)
     rows <- list(original=calc(donors), next.radius=calc(next.donors))
@@ -23,7 +31,7 @@
     }
     rows
   }
-  list(rx=donors$rx,rx2=donors[["rx2"]],ry=donors$ry,main=make(1),wide=make(sqrt(2)))
+  list(rx=cutoff$rx,rx2=cutoff[["rx2"]],ry=cutoff$ry,main=make(1),wide=make(sqrt(2)))
 }
 
 .np_conditional_ann_delete_factor <- function(plan,cache,targets) {
