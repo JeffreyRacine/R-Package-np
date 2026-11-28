@@ -1068,3 +1068,22 @@ test_that("the finite Epanechnikov density uses the separate weighted-peak score
   expect_identical(wide$plan,ordinary$plan)
   expect_true(diff(as.numeric(wide$score))>diff(as.numeric(ordinary$score)))
 })
+
+test_that("finite uniform density uses signed donor ranges and the full panel size", {
+  y <- c(.1, .25, .55, .85)
+  main <- matrix(c(.4,.35,.2,.05), ncol=1L)
+  wide <- matrix(c(.32,.30,.23,.15), ncol=1L)
+  context <- list(targets=1L, main=main, wide=wide)
+  grid <- data.frame(x=1, y=.25)
+  h <- c(.3,.18)
+  calculate <- function(m) .np_conditional_bounded_radial_profile(y,grid,h,.05,
+    context,"uniform",c(0,1),TRUE,separate.peaks=TRUE,family.size=m)
+  peak <- function(h) .5/(h*(punif((1-.25)/h,-1,1)-punif(-.25/h,-1,1)))
+  ranges <- pmax(2*main*peak(h[2]),wide*peak(sqrt(2)*h[2]))
+  for (m in c(1L,13L)) {
+    out <- calculate(m)
+    expect_equal(out$joint.protection, sqrt(sum(ranges^2)*log(2*m/.05)/2))
+    expect_true(out$score[1,1] <= out$plan$center - sqrt(sum(ranges^2)*log(2/.05)/2) + 1e-12)
+    expect_true(out$score[1,2] >= out$plan$center + sqrt(sum(ranges^2)*log(2/.05)/2) - 1e-12)
+  }
+})

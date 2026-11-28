@@ -118,6 +118,10 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (.np_conditional_bounded_response_profile(bws)) {
     if (cdf || y %in% c("gaussian", "epanechnikov") || !all(is.finite(c(bws$cykerlb, bws$cykerub))))
       return(full)
+    if (identical(y, "uniform")) {
+      if (one.sided && identical(bws$cykerbound, "range")) return(full)
+      return(c("simultaneous", "bonferroni"))
+    }
     return(character())
   }
   valid.y <- if (identical(y, "gaussian"))

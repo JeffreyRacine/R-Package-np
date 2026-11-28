@@ -87,7 +87,7 @@
   .np_conditional_runtime_admit(nrow(x), allocation$B)
   prepare <- function() .np_conditional_profile_weights(bws, x, ex[coordinates$first, , drop = FALSE])
   separate.peaks <- density && bounded.radial && bounded.response &&
-    identical(response.kernel, "epanechnikov") && all(is.finite(c(bws$cykerlb, bws$cykerub)))
+    response.kernel %in% c("epanechnikov", "uniform") && all(is.finite(c(bws$cykerlb, bws$cykerub)))
   answer <- .np_conditional_pairs_score(training, y[[1L]], grid, h, allocation$B, alpha,
     original = NULL, bytes = allocation$estimated.bytes, tile.size = allocation[["tile.size"]],
     pointwise = pointwise, profile.weights = prepare, simultaneous = simultaneous, density = density,
@@ -141,12 +141,13 @@
                             if (density) "density" else "CDF", predictor, response)
     answer$conditioning <- paste(answer$conditioning, "fitted predictor supports held fixed in all pairs draws", sep = "; ")
   }
-  if (separate.peaks)
+  if (separate.peaks && identical(response.kernel, "epanechnikov"))
     answer$endpoint.construction <- paste(answer$endpoint.construction,
       "finite-support Epanechnikov density score bounded by the separate fitted and pilot peaks", sep = "; ")
   if (length(partial)) {
     answer$bands <- answer$bands[partial]
-    answer$critical <- answer$critical.raw <- answer$critical.units <- NULL
+    if (!("simultaneous" %in% partial))
+      answer$critical <- answer$critical.raw <- answer$critical.units <- NULL
     answer$scope <- paste(answer$scope, paste(partial, collapse = " and "), sep = "; ")
     answer$endpoint.construction <- "jackknife center; hull of sharp-score and signed basic pairs limits"
     if ("bonferroni" %in% partial)
@@ -159,6 +160,9 @@
       answer$resolution.limited <- B * alpha / 2 < 1
     }
   }
+  if (separate.peaks && identical(response.kernel, "uniform"))
+    answer$endpoint.construction <- paste(answer$endpoint.construction,
+      "Hoeffding protection from signed uniform donor ranges over the finite target family", sep = "; ")
   answer$physical.bandwidth <- c(hx, hy)
   answer$grid <- cbind(ex, ey)
   answer
@@ -167,7 +171,7 @@
 # The response density is target-normalized; the CDF integrates each donor
 # over the known support. Both use the same paired counts and conditioning weights.
 .np_conditional_bounded_radial_profile <- function(y, grid, h, alpha, conditioning,
-                                                  kernel, bounds, density, fitted.bounds = FALSE, separate.peaks = FALSE) {
+                                                  kernel, bounds, density, fitted.bounds = FALSE, separate.peaks = FALSE, family.size = NULL) {
   lo <- bounds[1L]
   hi <- bounds[2L]
   if (length(bounds) != 2L || anyNA(bounds) || !any(is.finite(bounds)) || lo >= hi ||
@@ -241,6 +245,22 @@
       b <- b*second$peak[j]
       if (separate.peaks || (half && kernel %in% c("gaussian", "uniform"))) {
         outer <- score.interval(-b, a, idx)
+        if (separate.peaks && identical(kernel, "uniform")) {
+          # A donor contributes zero, -b or a-b under the nested windows.
+          # Its range is max(a,b). Scale columns before squaring their ranges.
+          ranges <- pmax(a, b)
+          peak <- apply(ranges, 2L, max)
+          if (any(!is.finite(peak) | peak <= 0) || length(family.size) != 1L ||
+              !is.finite(family.size) || family.size < 1)
+            stop("undefined finite-family uniform density protection", call. = FALSE)
+          size <- peak * sqrt(colSums(sweep(ranges, 2L, peak, "/")^2) / 2)
+          margin <- size * sqrt(log(2) - log(alpha))
+          joint.protection <- max(joint.protection, size * sqrt(log(2 * family.size) - log(alpha)))
+          if (any(!is.finite(margin)) || !is.finite(joint.protection))
+            stop("nonfinite uniform density concentration radius", call. = FALSE)
+          outer[, 1L] <- pmin(outer[, 1L], center[idx] - margin)
+          outer[, 2L] <- pmax(outer[, 2L], center[idx] + margin)
+        }
         if (separate.peaks || identical(kernel, "uniform")) {
           score[idx,] <- outer
           next

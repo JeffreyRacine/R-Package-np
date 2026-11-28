@@ -182,7 +182,14 @@ admits all three scopes. On a finite or fitted response interval, the
 Epanechnikov density bounds each donor's signed score by the peak contribution
 at each of the two bandwidths separately. These experimental bands can be
 wider than intervals using the coupled peaks. A uniform response on a
-half-line also admits all three scopes.
+half-line also admits all three scopes. With finite or fitted uniform response
+limits and two bounded Gaussian predictors, simultaneous and Bonferroni bands
+enclose a Hoeffding radius based on the ranges of the signed donor
+contributions and the number of distinct coordinates in the panel. Pointwise
+bands on this route are qualified for one-sided predictor limits with fitted
+response limits. The concentration comparison treats the design, selected
+bandwidths and targets as fixed. Smoothing bias and selection limit its
+interpretation for the population density.
 Positive polynomial degrees have their own derivative rules.
 Use \code{"jackknife-mp1"} for the separate asymmetric studentized
 conditional density bootstrap described below. Use \code{"pairs-score"} for the conditional CDF pairs bootstrap or the compact-response conditional density pairs bands described below.}
