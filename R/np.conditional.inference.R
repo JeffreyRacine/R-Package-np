@@ -341,7 +341,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control$construction,"nearest-jackknife")) {
     if (!identical(method, "asymptotic") || !identical(calibration, "default"))
       stop("nearest-jackknife requires asymptotic symmetric SD bands for conditional density or CDF levels", call. = FALSE)
-    return(.np_conditional_ann_admit(bws,method,law,calibration,gradients,quantreg,proper,gaussian=TRUE))
+    return(.np_conditional_ann_admit(bws,method,law,calibration,gradients,quantreg,proper,gaussian=TRUE,cdf=cdf))
   }
   if (identical(control$construction, "stratified-pairs"))
     return(.np_conditional_strata_admit(bws,method,law,calibration,gradients,quantreg,proper,cdf))

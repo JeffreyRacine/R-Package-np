@@ -497,3 +497,21 @@ test_that("adaptive conditional levels use donor masses on each bounded predicto
   stub$second.mass.bytes <- 8*108*(3+8)
   expect_identical(.np_conditional_second_predictor_bytes(stub),old+stub$second.mass.bytes)
 })
+
+test_that("nearest-jackknife validates the requested conditional family", {
+  i <- seq_len(120L)
+  x <- data.frame(x=sin(.19*i)+.001*i,z=cos(.11*i)+.002*i)
+  y <- data.frame(y=cos(.17*i)+cos(i))
+  control <- np_conditional_bias_control("nearest-jackknife")
+  for (bw in c("generalized_nn", "adaptive_nn")) {
+    args <- list(xdat=x,ydat=y,bws=c(47,95,98),bandwidth.compute=FALSE,regtype="lc",
+                 bwtype=bw,cxkertype="uniform",cxkerbound="fixed",cxkerlb=c(-2,-2),cxkerub=c(2,2))
+    fit <- do.call(npcdistbw,args)
+    validate <- function(b,cdf) .np_conditional_control(
+      control,b,cdf,"asymptotic","bias-corrected","default",NULL,FALSE,FALSE,FALSE)
+    expect_error(validate(fit,TRUE),"two-predictor conditional neighbour inference")
+    expect_true(validate(do.call(npcdensbw,args),FALSE))
+    args$cxkertype <- "gaussian"
+    expect_true(validate(do.call(npcdistbw,args),TRUE))
+  }
+})
