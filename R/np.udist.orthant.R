@@ -73,6 +73,8 @@
   }
   fixed.sd <- (gaussian || symmetric || asymmetric) && identical(bws$type,"fixed") && ncol(x) %in% 1:5
   beta.range <- identical(bws$ckertype,"beta") && identical(bws$ckerbound,"range")
+  beta.known <- identical(bws$ckertype,"beta") && identical(bws$ckerbound,"fixed") &&
+    (percentile || gaussian || symmetric)
   normal.nn <- identical(band,"pmzsd") && identical(center,"bias-corrected") &&
     (gaussian || (identical(method,"bootstrap") && identical(law,"inid") && is.null(calibration))) &&
     inherits(bws,"dbandwidth") && bws$type %in% c("adaptive_nn","generalized_nn") &&
@@ -82,7 +84,7 @@
     isTRUE(calibration %in% c("symmetric-sd","tail-envelope")))) &&
     inherits(bws,"dbandwidth") && bws$type %in% c("generalized_nn","adaptive_nn") &&
     bws$ckerbound %in% c("fixed","range") && bws$ckerorder == 2L &&
-    (bws$ckertype %in% c("gaussian","epanechnikov","uniform") || beta.range) && ncol(x)==1L
+    (bws$ckertype %in% c("gaussian","epanechnikov","uniform") || beta.range || beta.known) && ncol(x)==1L
   higher.sd <- (symmetric || asymmetric) && inherits(bws,"dbandwidth") &&
     bws$type %in% c("adaptive_nn","generalized_nn") && is.data.frame(x) && ncol(x)==1L &&
     identical(bws$ckerbound,"none") && bws$ckertype %in% c("gaussian","epanechnikov") &&
@@ -101,9 +103,8 @@
       }
       return(state)
     }
-    beta.known.pairs <- percentile && identical(bws$ckertype,"beta") && identical(mode,"fixed")
     if (!mode %in% c("fixed","range") ||
-        !(bws$ckertype %in% c("gaussian","epanechnikov","uniform") || beta.range || beta.known.pairs))
+        !(bws$ckertype %in% c("gaussian","epanechnikov","uniform") || beta.range || beta.known))
       stop("nearest-neighbour orthant-envelope requires a bounded second-order radial scalar CDF",call.=FALSE)
     state <- .np_udist_nn_percentile_prepare(bws,x,bounded=TRUE)
     state$bounded.nn <- TRUE
