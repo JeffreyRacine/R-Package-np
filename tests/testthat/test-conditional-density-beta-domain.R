@@ -19,7 +19,16 @@ test_that("beta density point intervals respect the conditioning domain", {
   expect_equal(a$se,b$se,tolerance=1e-12)
   for (domain in c("lower","upper")) {
     z <- make(domain)
-    expect_error(run(z,"simultaneous",TRUE),"half-line predictor")
+    joint <- .np_with_seed(711L, run(z,"simultaneous",TRUE))
+    expect_identical(joint$law,"inid")
+    expect_match(joint$endpoint.construction,"local response-spacing")
+    local <- .np_conditional_density_spacing(z$x$x,z$y$y,z$ex$x,z$ey$y,
+      1:2,1:2,c(0,1),.05,2L,FALSE,include.ties=TRUE)$point
+    radius <- pmax(joint$critical*joint$se,joint$center-local[,1L],local[,2L]-joint$center)
+    expect_equal(joint$bands$simultaneous[,1L],joint$center-radius,tolerance=1e-12)
+    expect_equal(joint$bands$simultaneous[,2L],joint$center+radius,tolerance=1e-12)
+    expect_error(run(z,"simultaneous"),"half-line predictor")
+    expect_error(run(z,"pointwise",TRUE),"half-line predictor")
     expect_error(run(z,"bonferroni"),"half-line predictor")
   }
   z <- make("raw")
