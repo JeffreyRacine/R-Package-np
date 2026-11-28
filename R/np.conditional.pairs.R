@@ -394,8 +394,13 @@
   }
   profile.density <- density && !is.null(profile.weights)
   if (profile.density) {
-    prepare <- function(x, y, grid, h, alpha, response.kernel)
-      .np_conditional_gaussian_pdf_profile(y, grid, h[2L], alpha, conditioning)
+    prepare <- if (identical(response.kernel, "gaussian")) {
+      function(x, y, grid, h, alpha, response.kernel)
+        .np_conditional_gaussian_pdf_profile(y, grid, h[2L], alpha, conditioning)
+    } else {
+      function(x, y, grid, h, alpha, response.kernel)
+        .np_conditional_pdf_pairs_prepare(x, y, grid, h, alpha, response.kernel, FALSE, conditioning)
+    }
   } else if (density) {
     prepare <- function(x, y, grid, h, alpha, response.kernel)
       .np_conditional_pdf_pairs_prepare(x, y, grid, h, alpha, response.kernel, sensitivity)
@@ -564,7 +569,8 @@
        conditioning = "bandwidths fixed; pairs resample X and Y jointly; marginal score conditions on X",
        endpoint.construction = "jackknife center; hull of sharp-score and signed basic pairs limits; one joint radius",
        scope = if (profile.density)
-         "experimental LC conditional density, two continuous Gaussian2 predictors and a Gaussian2 response"
+         if (identical(response.kernel, "gaussian")) "experimental LC conditional density, two continuous Gaussian2 predictors and a Gaussian2 response"
+         else sprintf("experimental LC conditional density, two continuous Gaussian2 predictors and a %s response", response.kernel)
        else if (!is.null(profile.weights))
          "experimental LC conditional CDF, two fixed-bandwidth predictors, Gaussian2 response; requested panel"
        else if (!is.null(conditioning))
@@ -580,7 +586,9 @@
        else "experimental LC conditional CDF, fixed Gaussian2, requested finite family",
        resolution.limited = B*tail < 1, estimated.numerical.bytes = bytes)
   if (profile.density) {
-    ans$range.construction <- "analytic extrema of each signed Gaussian density contribution"
+    ans$range.construction <- if (identical(response.kernel, "gaussian"))
+      "analytic extrema of each signed Gaussian density contribution"
+    else "exact extrema of each signed compact density contribution at support knots"
     return(ans)
   }
   if (!is.null(shape)) {
