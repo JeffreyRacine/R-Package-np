@@ -1,6 +1,8 @@
 # Deleting a donor changes a selected kth query radius to either the original
 # radius or the (k+1)th. The two coordinates can change independently.
 .np_conditional_gnn_delete_layers <- function(plan, donors) {
+  if (!is.null(plan[["x2"]]))
+    return(.np_conditional_gnn_delete_layers_two(plan, donors))
   next.donors <- donors
   next.donors$rx <- .np_marginal_nn_radius(sort(plan$x),plan$gx,plan$rank[1L]+1L)
   next.donors$ry <- .np_marginal_nn_radius(sort(plan$y),plan$gy,plan$rank[2L]+1L)
@@ -15,6 +17,43 @@
   list(main=make(1),wide=make(sqrt(2)),
        change.x=sweep(abs(outer(plan$x,plan$gx,"-")),2L,donors$rx,"<="),
        change.y=sweep(abs(outer(plan$y,plan$gy,"-")),2L,donors$ry,"<="))
+}
+
+# Four conditioning-weight matrices and two response matrices per scale.
+# The factor owner uses group = 1 + change.x + 2*change.y. Its original
+# first-predictor and response bits keep their places; the second predictor
+# contributes four to the conditioning state.
+.np_conditional_gnn_delete_layers_two <- function(plan, donors) {
+  next.x <- .np_marginal_nn_radius(plan$x[plan$ox], plan$gx, plan$rank[1L] + 1L)
+  next.z <- .np_marginal_nn_radius(plan$x2[plan$ox2], plan$gx2, plan$rank2 + 1L)
+  next.y <- .np_marginal_nn_radius(plan$y[plan$oy], plan$gy, plan$rank[2L] + 1L)
+  make <- function(scale) {
+    changed <- donors
+    changed$ry <- next.y
+    response.next <- .np_conditional_gnn_layer(plan, changed, scale, rows = TRUE)$y
+    original <- .np_conditional_gnn_layer(plan, donors, scale, rows = TRUE)
+    layers <- vector("list", 8L)
+    for (slot in c(1L, 2L, 5L, 6L)) {
+      row <- original
+      if (slot != 1L) {
+        changed <- donors
+        if (slot %in% c(2L, 6L)) changed$rx <- next.x
+        if (slot >= 5L) changed$rx2 <- next.z
+        row <- .np_conditional_gnn_layer(plan, changed, scale, weights = TRUE)
+        row$y <- original$y
+      }
+      layers[[slot]] <- row
+      layers[[slot + 2L]] <- list(w = row$w, y = response.next,
+        val = unname(crossprod(row$w, t(response.next))[plan$index]))
+    }
+    layers
+  }
+  within.radius <- function(data, target, radius)
+    sweep(abs(outer(data, target, "-")), 2L, radius, "<=")
+  change.x <- within.radius(plan$x, plan$gx, donors$rx) +
+    4L * within.radius(plan$x2, plan$gx2, donors$rx2)
+  list(main = make(1), wide = make(sqrt(2)), change.x = change.x,
+       change.y = within.radius(plan$y, plan$gy, donors$ry))
 }
 
 .np_conditional_gnn_delete_factor <- function(plan, cache, targets) {
@@ -59,6 +98,11 @@
   # current grid tile and its bootstrap vectors are retained at each step.
   fixed <- 8*(36*as.double(n)*(nx+ny)+20*m+12*as.double(B)+8*n*min(B,128L)+
     4*sum(vapply(plan$indicator,function(part) as.double(length(part$standardized)),0)))
+  if (!is.null(plan[["x2"]])) {
+    # Additional conditioning states at both scales, working matrices for
+    # the second coordinate, cross-products, and paired target lookups.
+    fixed <- fixed + 8*(16*as.double(n)*nx + 4*as.double(nx)*ny + 16*as.double(m))
+  }
   per.target <- 8*(12*as.double(n)+if(simulate) 12*as.double(B) else 0)
   tile <- as.integer(min(128L,m,floor((256*1024^2-fixed)/per.target)))
   if (is.na(tile) || tile<1L)
