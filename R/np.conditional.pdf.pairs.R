@@ -67,7 +67,7 @@
 }
 
 .np_conditional_pdf_pairs_bands <- function(center, original, pilot, point, cuts, raw, se,
-                                             h, grid, B, alpha, bytes, kernel, sensitivity) {
+                                             h, grid, B, alpha, bytes, kernel, sensitivity, family.size) {
   joint <- cbind(lower = pmin(center - raw, point[, 1L], pilot - raw),
                  upper = pmax(center + raw, point[, 2L], pilot + raw))
   bonf <- cbind(lower = pmin(center + cuts[1L, ], joint[, 1L]),
@@ -83,5 +83,5 @@
          "whole-grid absolute maximum around both the corrected center and its 0.75-scale sensitivity center, with outward nesting"
          else "whole-grid absolute maximum around the corrected center, with outward nesting",
        scope = paste("experimental fixed local-constant conditional density, Gaussian2 X and", kernel, "Y"),
-       resolution.limited = B*alpha/(2*nrow(grid)) < 1, estimated.numerical.bytes = bytes)
+       resolution.limited = B*alpha/(2*family.size) < 1, estimated.numerical.bytes = bytes)
 }
