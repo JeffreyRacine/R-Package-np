@@ -451,6 +451,13 @@
   family.size <- sum(.np_conditional_profile_rows(grid)$first)
   tail <- alpha / (2 * family.size)
   probs <- c(tail, alpha/2, 1-alpha/2, 1-tail)
+  # Every beta donor has CDF exactly zero or one on a declared response face.
+  # Keep every coordinate in the requested family and every denominator check.
+  face.value <- NULL
+  if (isTRUE(compact.cdf.profile) && !density && identical(response.kernel, "beta")) {
+    face <- match(grid$y, response.bounds)
+    if (any(!is.na(face))) face.value <- face - 1L
+  }
   if (!is.null(profile.weights)) original <- numeric(m)
   center <- se <- numeric(m)
   point <- matrix(NA_real_, m, 2L, dimnames = list(NULL, c("lower", "upper")))
@@ -515,6 +522,15 @@
                                       length(idx) * if (scaled) 2L else 1L)
     if (density || !is.null(profile.weights)) original[idx] <- colSums(tile$plan$main)
     center[idx] <- tile$plan$center
+    if (!is.null(face.value)) {
+      rows <- which(!is.na(face.value[idx]))
+      if (length(rows)) {
+        value <- face.value[idx[rows]]
+        original[idx[rows]] <- center[idx[rows]] <- value
+        roots[rows, ] <- 0
+        tile$score[rows, ] <- value
+      }
+    }
     if (!is.null(shape)) for (j in seq.int(1L,length(idx),by=ny)) {
       rr <- seq.int(j,j+ny-1L); at <- idx[rr]
       result <- .np_conditional_cdf_shape_draws(center[at],roots[rr,,drop=FALSE],shape,probs)

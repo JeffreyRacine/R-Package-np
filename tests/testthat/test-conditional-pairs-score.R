@@ -903,3 +903,21 @@ test_that("compact fixed predictor admissions preserve the separate density and 
   bws$cykerub <- 1
   expect_false(.np_conditional_fixed_profile_kernels(bws, FALSE))
 })
+
+
+test_that("known beta response faces give exact conditional CDF pairs roots", {
+  x <- seq(0.1, 0.9, length.out = 24)
+  y <- rev(x)
+  grid <- data.frame(x=c(1, 1, 1), y=c(0, .5, 1))
+  weights <- function() list(targets=1, main=matrix(x/sum(x),ncol=1),
+                             wide=matrix(sqrt(x)/sum(sqrt(x)),ncol=1))
+  result <- .np_with_seed(7L, .np_conditional_pairs_score(x,y,grid,c(.3,.25),
+    199L,.05,NULL,4e6,3L,response.kernel="beta",response.bounds=c(0,1),
+    profile.weights=weights,compact.cdf.profile=TRUE))
+  faces <- c(1, 3)
+  expect_identical(result$center[faces], c(0,1))
+  expect_identical(result$se[faces], c(0,0))
+  expect_equal(unname(result$bands$pointwise[faces,]), cbind(c(0,1),c(0,1)), tolerance=0)
+  expect_gt(result$critical, 0)
+  expect_equal(unname(diff(result$bands$simultaneous[1,])), 2*result$critical)
+})
