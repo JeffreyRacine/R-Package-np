@@ -27,3 +27,32 @@ test_that("scalar bounded CDF normal intervals use the actual selected uncertain
     }
   }
 })
+
+test_that("known beta central normal intervals retain CDF units across the tail pivot", {
+  X <- data.frame(x = 2 + 3 * seq(.02, .98, length.out = 79L)^1.3)
+  grid <- data.frame(x = as.numeric(quantile(X$x, c(.2, .5, .8))))
+  for (type in c("adaptive_nn", "generalized_nn")) {
+    make <- function(mode)
+      npudistbw(dat = X, bws = 12L, bwtype = type, ckertype = "beta",
+                ckerbound = mode, ckerlb = if (mode == "fixed") 2 else NULL,
+                ckerub = if (mode == "fixed") 5 else NULL, bandwidth.compute = FALSE)
+    b <- make("fixed")
+    for (paired in c(FALSE, TRUE)) {
+      method <- if (paired) "bootstrap" else "asymptotic"
+      law <- if (paired) "inid" else NULL
+      prepare <- function(bw, calibration, scope)
+        .np_udist_orthant_prepare(bw, X, "bias-corrected", method, law, calibration, scope)
+      state <- prepare(b, NULL, "pmzsd")
+      literal <- .np_with_seed(43L, .np_udist_nn_empirical_envelope(state, grid, .05, 99L, "pointwise"))
+      protected <- prepare(b, if (paired) "symmetric-sd" else NULL, "pointwise")
+      ref <- .np_with_seed(43L, .np_udist_nn_empirical_envelope(protected, grid, .05, 99L, "pointwise"))
+      expect_identical(literal$center, ref$center)
+      expect_identical(literal$original.center, ref$original.center)
+      expect_identical(literal$se, ref$se)
+      expect_identical(literal$settings$draws, if (paired) 99L else 0L)
+      expect_gt(literal$original.center[3L], .5)
+      expect_error(.np_udist_nn_empirical_envelope(state, X[1L,,drop=FALSE], .05, 99L, "pointwise"), "10th and 90th")
+      expect_error(prepare(make("range"), NULL, "pmzsd"), "orthant-envelope")
+    }
+  }
+})
