@@ -420,9 +420,6 @@
     stop("conditional nearest-pairs requires two interior unscaled donor ranks",call.=FALSE)
   if (!cdf && identical(bws$type, "generalized_nn") && rank$lookup[2L] <= 2L)
     stop("generalized-neighbour conditional density requires a response rank above two for inverse-radius variance", call. = FALSE)
-  if (gaussian && identical(bws$type,"adaptive_nn") && any(rank$lookup+2L>length(x)) &&
-      (is.null(other.x) || !extended.pair))
-    stop("conditional adaptive deletion exceeds the remaining neighbour count",call.=FALSE)
   gx <- unique(grid$x); gy <- unique(grid$y)
   axes <- cbind(match(grid$x,gx),match(grid$y,gy))
   if (!is.null(other.x)) {
@@ -488,10 +485,13 @@
     plan$rank2 <- rank2
     if (conditioning.scale[2L] != 1) plan$second.distance.scale <- conditioning.scale[2L]
     extra <- .np_conditional_second_predictor_bytes(plan)
-    if (extended.pair && gaussian) {
-      plan$delete.request <- h
-      extra <- extra + 8 * 16 * length(x)
-    }
+  }
+  # At the largest legal count, deleting a row changes the native rank
+  # and the distance scale even when the original fit used no extension.
+  if (gaussian && (any(rank$lookup == length(x)-1L) ||
+                   (!is.null(other.x) && rank2 == length(x)-1L))) {
+    plan$delete.request <- h
+    extra <- extra + 8 * 16 * length(x)
   }
   plan$conditioning.kernel <- bws$cxkertype
   if (bounded.x && !gnn) plan$conditioning.bounds <- c(bws$cxkerlb,bws$cxkerub)

@@ -3,9 +3,17 @@
 .np_conditional_gnn_delete_layers <- function(plan, donors) {
   if (!is.null(plan[["x2"]]))
     return(.np_conditional_gnn_delete_layers_two(plan, donors))
-  next.donors <- donors
-  next.donors$rx <- .np_marginal_nn_radius(sort(plan$x),plan$gx,plan$rank[1L]+1L)
-  next.donors$ry <- .np_marginal_nn_radius(sort(plan$y),plan$gy,plan$rank[2L]+1L)
+  cutoff <- donors
+  if (!is.null(plan[["delete.request"]])) {
+    radii <- .np_conditional_delete_radii(plan, donors, FALSE)
+    donors <- radii$current
+    next.donors <- radii$following
+    cutoff <- radii$cutoff
+  } else {
+    next.donors <- donors
+    next.donors$rx <- .np_marginal_nn_radius(sort(plan$x),plan$gx,plan$rank[1L]+1L)
+    next.donors$ry <- .np_marginal_nn_radius(sort(plan$y),plan$gy,plan$rank[2L]+1L)
+  }
   make <- function(scale) {
     lapply(seq_len(4L),function(v) {
       d <- donors
@@ -15,8 +23,8 @@
     })
   }
   list(main=make(1),wide=make(sqrt(2)),
-       change.x=sweep(abs(outer(plan$x,plan$gx,"-")),2L,donors$rx,"<="),
-       change.y=sweep(abs(outer(plan$y,plan$gy,"-")),2L,donors$ry,"<="))
+       change.x=sweep(abs(outer(plan$x,plan$gx,"-")),2L,cutoff$rx,"<="),
+       change.y=sweep(abs(outer(plan$y,plan$gy,"-")),2L,cutoff$ry,"<="))
 }
 
 # Four conditioning-weight matrices and two response matrices per scale.
@@ -26,7 +34,7 @@
 .np_conditional_gnn_delete_layers_two <- function(plan, donors) {
   cutoff <- donors
   if (!is.null(plan[["delete.request"]])) {
-    radii <- .np_conditional_two_delete_radii(plan, donors, FALSE)
+    radii <- .np_conditional_delete_radii(plan, donors, FALSE)
     donors <- radii$current
     next.x <- radii$following$rx
     next.z <- radii$following$rx2
@@ -113,6 +121,7 @@
     # the second coordinate, cross-products, and paired target lookups.
     fixed <- fixed + 8*(16*as.double(n)*nx + 4*as.double(nx)*ny + 16*as.double(m))
   }
+  if (!is.null(plan[["delete.request"]])) fixed <- fixed + 8*16*as.double(n)
   per.target <- 8*(12*as.double(n)+if(simulate) 12*as.double(B) else 0)
   tile <- as.integer(min(128L,m,floor((256*1024^2-fixed)/per.target)))
   if (is.na(tile) || tile<1L)
@@ -175,13 +184,17 @@
 # each deletion. The deleted donor changes the unscaled kth radius to either
 # its original or its next order statistic. Apply the distance multiplier
 # only to the kernel weights, after finding each unscaled membership cutoff.
-.np_conditional_two_delete_radii <- function(plan, donors, adaptive) {
+.np_conditional_delete_radii <- function(plan, donors, adaptive) {
   size <- length(plan$x) - 1L
   rank <- .Call("C_np_plot_ann_rank_decode", as.double(plan$delete.request), size,
                 PACKAGE = getNamespaceName(environment(.np_physical_bandwidth)))
-  values <- list(plan$x, plan$x2, plan$y)
-  targets <- if (adaptive) values else list(plan$gx, plan$gx2, plan$gy)
-  names(values) <- c("rx", "rx2", "ry")
+  values <- list(rx=plan$x, ry=plan$y)
+  targets <- list(rx=plan$gx, ry=plan$gy)
+  if (!is.null(plan[["x2"]])) {
+    values <- list(rx=plan$x, rx2=plan$x2, ry=plan$y)
+    targets <- list(rx=plan$gx, rx2=plan$gx2, ry=plan$gy)
+  }
+  if (adaptive) targets <- values
   current <- following <- donors
   cutoff <- vector("list", length(values))
   names(cutoff) <- names(values)
@@ -194,7 +207,9 @@
     cutoff[[column]] <- raw
     current[[column]] <- raw * rank$distance.scale[j]
     following[[column]] <- advanced * rank$distance.scale[j]
-    if (any(!is.finite(sqrt(2) * following[[column]])) || any(current[[column]] <= 0))
+    zero.allowed <- identical(column, "ry") && isTRUE(plan$cdf)
+    if (any(!is.finite(sqrt(2) * following[[column]])) || any(current[[column]] < 0) ||
+        (!zero.allowed && any(current[[column]] == 0)))
       stop("conditional delete-one kernel radius is undefined or unrepresentable", call. = FALSE)
   }
   list(current=current, following=following, cutoff=cutoff)
