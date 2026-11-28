@@ -91,3 +91,74 @@
          call. = FALSE)
   lapply(groups, function(columns) nd[, columns, drop = FALSE])
 }
+
+# A successful fit can expose an external vector under a different name from
+# its fitted predictor. Consult only the invocation that owns the public result.
+# Shape flags survive conversions in that invocation without retaining data.
+.np_grid_vector <- function(x) {
+  !is.null(x) && is.atomic(x) && is.null(attr(x, "dim", exact = TRUE))
+}
+
+.np_restore_grid_names <- function(fit, call, caller, vectors = list(),
+                                   keep.literal.training = FALSE) {
+  if (!is.list(fit)) return(fit)
+  training <- isTRUE(fit[["trainiseval", exact = TRUE]])
+  type <- class(fit)[1L]
+  roles <- switch(type,
+    npdensity = , npdistribution = if (!training) "edat",
+    npregression = if (training) "txdat" else "exdat",
+    npkernelsum = if (!training) "exdat",
+    qregression = if (training) "txdat" else "exdat",
+    conmode = , condensity = , condistribution =
+      if (training) c("txdat", "tydat") else c("exdat", "eydat"),
+    plregression = , smoothcoefficient =
+      if (training) c("txdat", "tzdat") else c("exdat", "ezdat"))
+  if (!length(roles)) return(fit)
+
+  frame <- parent.frame()
+  dots <- as.list(call[["...", exact = TRUE]])
+  for (role in roles) {
+    expr <- call[[role, exact = TRUE]]
+    in.dots <- is.null(expr)
+    index <- if (in.dots) match(role, names(dots), nomatch = 0L) else 0L
+    if (in.dots && !index) next
+    if (in.dots) expr <- dots[[index]]
+    bare <- vectors[[role, exact = TRUE]]
+    if (is.null(bare)) {
+      value <- if (in.dots)
+        eval(substitute(...elt(I), list(I = index)), frame)
+      else get(role, envir = frame, inherits = FALSE)
+      bare <- .np_grid_vector(value)
+    }
+    if (!bare) next
+
+    expr <- .np_formula_dot_expression(expr, caller)
+    # When training is also the evaluation sample a materialized argument
+    # already carries the established training name on the fitted result.
+    if (training && keep.literal.training && !(is.symbol(expr) || is.call(expr))) next
+    label <- if (is.symbol(expr) || is.call(expr)) paste(deparse(expr), collapse = "") else role
+    axis <- substr(role, 2L, 2L)
+    if (type == "smoothcoefficient" && !is.data.frame(fit$eval)) {
+      field <- if (axis == "x") "exdat" else "ezdat"
+      if (is.data.frame(fit$eval[[field]]) && ncol(fit$eval[[field]]) == 1L &&
+          !identical(names(fit$eval[[field]]), label))
+        names(fit$eval[[field]]) <- label
+    } else if (type == "plregression") {
+      if (axis == "x" && ncol(fit$evalx) == 1L) {
+        names(fit$evalx) <- fit$data.xnames <- label
+        names(fit$xcoef) <- label
+        if (length(fit$xcoeferr)) names(fit$xcoeferr) <- label
+        if (length(fit$xcoefvcov)) dimnames(fit$xcoefvcov) <- list(label, label)
+      } else if (axis == "z" && ncol(fit$evalz) == 1L) {
+        names(fit$evalz) <- fit$data.znames <- label
+      }
+    } else {
+      field <- switch(type, qregression = , conmode = , condensity = , condistribution =
+        if (axis == "x") "xeval" else "yeval", "eval")
+      if (is.data.frame(fit[[field]]) && ncol(fit[[field]]) == 1L &&
+          !identical(names(fit[[field]]), label))
+        names(fit[[field]]) <- label
+    }
+  }
+  fit
+}

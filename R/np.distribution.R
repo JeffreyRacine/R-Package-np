@@ -81,7 +81,7 @@ npudist.formula <-
     if (isTRUE(ev[["se", exact = TRUE]]))
       ev$derr <- napredict(ev$omit, ev$derr)
 
-    return(ev)
+    return(.np_restore_grid_names(ev, match.call(expand.dots = FALSE), parent.frame()))
   }
 
 npudist.call <-
@@ -91,14 +91,16 @@ npudist.call <-
 
   .np_reject_native_data(substitute(list(...))[-1L])
 
-    do.call(npudist, .np_retained_training_args(
+    result <- do.call(npudist, .np_retained_training_args(
       bws, c(tdat = "dat"), .np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE), npudist.dbandwidth))
+    .np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame())
   }
 
 npudist.dbandwidth <-
   function(bws,
            tdat = stop("invoked without training data 'tdat'"),
            edat, ..., se = FALSE){
+  grid.vectors <- list()
     .np_reject_fit_subset(substitute(list(...))[-1L])
     .np_fit_na_preflight(bws, substitute(list(...))[-1L], environment(), "npudist", native = TRUE)
 
@@ -135,15 +137,18 @@ npudist.dbandwidth <-
           stop("Evaluation data has no rows without NAs")
       }
       result <- .npRmpi_autodispatch_call(.np_omit_missing_na_call(match.call(), environment()), parent.frame(), owner.name = "npudist.dbandwidth")
-      return(.npRmpi_restore_nomad_fit_bws_metadata(result, bws))
+      result <- .npRmpi_restore_nomad_fit_bws_metadata(result, bws)
+      return(.np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors))
     }
 
     tdat.was.vector <- is.atomic(tdat) && is.null(dim(tdat))
     tdat = .np_native_vector_frame_names(toFrame(tdat), tdat.was.vector, bws)
     bws <- .np_bws_retain_native_training(bws, dat = tdat)
 
-    if (!no.e)
+    if (!no.e) {
+      grid.vectors$edat <- .np_grid_vector(edat)
       edat = toFrame(edat)
+    }
 
     if (!(no.e || tdat %~% edat ))
       stop("tdat and edat are not similar data frames!")
@@ -314,7 +319,7 @@ npudist.dbandwidth <-
                          eval.rows.omit = eval.rows.omit,
                          timing = bws$timing, total.time = total.time,
                          optim.time = optim.time, fit.time = fit.elapsed, se = se)
-    return(ev)
+    return(.np_restore_grid_names(ev, match.call(expand.dots = FALSE), parent.frame(), grid.vectors))
   }
 
 npudist.default <- function(bws, tdat, ..., se = FALSE){
@@ -335,8 +340,10 @@ npudist.default <- function(bws, tdat, ..., se = FALSE){
   if (.npRmpi_autodispatch_active() &&
       (missing(bws) || "bws" %in% names(sc)) &&
       !bws.formula.early &&
-      !tdat.formula.early && !inherits(formula.input, "formula"))
-    return(.npRmpi_autodispatch_call(.np_omit_missing_na_call(match.call(), environment()), parent.frame(), owner.name = "npudist.default"))
+      !tdat.formula.early && !inherits(formula.input, "formula")) {
+    result <- .npRmpi_autodispatch_call(.np_omit_missing_na_call(match.call(), environment()), parent.frame(), owner.name = "npudist.default")
+    return(.np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame()))
+  }
 
   if (!missing(bws) && inherits(bws, "formula")) {
     dots <- .np_formula_dispatch_args(
@@ -353,7 +360,8 @@ npudist.default <- function(bws, tdat, ..., se = FALSE){
       substitute(list(...))[-1L], environment()
     )
     dots <- .np_formula_options(dots, "npudist.default")
-    return(do.call(npudist, c(list(bws = tbw, se = se), dots)))
+    result <- do.call(npudist, c(list(bws = tbw, se = se), dots))
+    return(.np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame()))
   }
 
   sc.names <- names(sc)
@@ -437,5 +445,6 @@ npudist.default <- function(bws, tdat, ..., se = FALSE){
     .np_formula_options(.np_formula_dispatch_args(
       NULL, substitute(list(...))[-1L], environment()), "npudist.default")
   else .np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE)
-  do.call(npudist, c(call.args, fit.dots))
+  result <- do.call(npudist, c(call.args, fit.dots))
+  .np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame())
 }

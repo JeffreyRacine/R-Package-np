@@ -105,7 +105,7 @@ npcdens.formula <-
           ev$congerr <- napredict(ev$omit, ev$congerr)
     }
 
-    return(ev)
+    return(.np_restore_grid_names(ev, match.call(expand.dots = FALSE), parent.frame()))
   }
 
 npcdens.call <-
@@ -115,8 +115,9 @@ npcdens.call <-
 
   .np_reject_native_data(substitute(list(...))[-1L])
 
-    do.call(npcdens, .np_retained_training_args(
+    result <- do.call(npcdens, .np_retained_training_args(
       bws, c(txdat = "xdat", tydat = "ydat"), .np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE), npcdens.conbandwidth))
+    .np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame())
   }
 
 
@@ -129,6 +130,7 @@ npcdens.conbandwidth <- function(bws,
                                  proper.method = c("project"),
                                  proper.control = list(),
                                  ..., se = FALSE){
+  grid.vectors <- list()
     .np_reject_fit_subset(substitute(list(...))[-1L])
     .np_fit_na_preflight(bws, substitute(list(...))[-1L], environment(), "npcdens", native = TRUE)
 
@@ -225,7 +227,8 @@ npcdens.conbandwidth <- function(bws,
   if (.npRmpi_autodispatch_active() &&
       !isTRUE(getOption("npRmpi.local.regression.mode", FALSE)) &&
       !.npRmpi_session_has_active_pool(comm = 1L)) {
-    return(.npRmpi_with_local_regression(.npRmpi_eval_without_dispatch(dispatch.call, parent.frame())))
+    result <- .npRmpi_with_local_regression(.npRmpi_eval_without_dispatch(dispatch.call, parent.frame()))
+    return(.np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors))
   }
   if (.npRmpi_autodispatch_active()) {
     out <- .npRmpi_autodispatch_call(dispatch.call, parent.frame(), owner.name = "npcdens.conbandwidth")
@@ -234,14 +237,15 @@ npcdens.conbandwidth <- function(bws,
         !is.null(out$proper.requested) &&
         !is.null(out$proper.applied) &&
         !is.null(out$proper.info))
-      return(out)
-    return(.np_condens_finalize_proper_object(
+      return(.np_restore_grid_names(out, match.call(expand.dots = FALSE), parent.frame(), grid.vectors))
+    result <- .np_condens_finalize_proper_object(
       object = out,
       proper = proper.args$proper.requested,
       proper.method = proper.args$proper.method,
       proper.control = proper.args$proper.control,
       where = "npcdens()"
-    ))
+    )
+    return(.np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors))
   }
 
   native.newdata <- dots[["newdata", exact = TRUE]]
@@ -259,13 +263,17 @@ npcdens.conbandwidth <- function(bws,
   allow.external <- !no.exy && !isTRUE(dots[[".np.require.complete", exact = TRUE]])
   defer.empty <- isTRUE(dots[[".np.defer.empty.rows", exact = TRUE]])
 
+  grid.vectors$txdat <- .np_grid_vector(txdat)
   txdat = toFrame(txdat)
+  grid.vectors$tydat <- .np_grid_vector(tydat)
   tydat = toFrame(tydat)
   .np_require_paired_rows(txdat, tydat, "txdat", "tydat")
   bws <- .np_bws_retain_native_training(bws, xdat = txdat, ydat = tydat)
 
   if (!no.exy){
+    grid.vectors$exdat <- .np_grid_vector(exdat)
     exdat = toFrame(exdat)
+    grid.vectors$eydat <- .np_grid_vector(eydat)
     eydat = toFrame(eydat)
     .np_require_paired_rows(exdat, eydat, "exdat", "eydat")
 
@@ -718,15 +726,17 @@ npcdens.conbandwidth <- function(bws,
   if (!is.null(base.rows)) attr(out, ".np.empty.base.rows") <- base.rows
   empty.rows <- .npreg_merge_empty_rows(empty.rows,
     attr(out, ".np.empty.rows", exact = TRUE))
-  .npreg_finish_empty_rows(out, empty.rows,
+  result <- .npreg_finish_empty_rows(out, empty.rows,
     omitted = if (no.exy) integer(0) else eval.rows.omit,
     defer = defer.empty, owner = "npcdens")
+  .np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors)
 
 
 }
 
 
 npcdens.default <- function(bws, txdat, tydat, nomad = FALSE, ...){
+  grid.vectors <- list()
   .npRmpi_require_active_slave_pool(where = "npcdens()")
   if (.npRmpi_master_local_entry_needed()) {
     .np.local.entry <- new.env(parent=emptyenv())
@@ -803,7 +813,8 @@ npcdens.default <- function(bws, txdat, tydat, nomad = FALSE, ...){
       !npNomadControlRequested(nomad) &&
       !isTRUE(getOption("npRmpi.local.regression.mode", FALSE)) &&
       !.npRmpi_session_has_active_pool(comm = 1L)) {
-    return(.npRmpi_with_local_regression(.npRmpi_eval_without_dispatch(match.call(), parent.frame())))
+    result <- .npRmpi_with_local_regression(.npRmpi_eval_without_dispatch(match.call(), parent.frame()))
+    return(.np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors, keep.literal.training = TRUE))
   }
   keep_local_prepared_nn <- (identical(regtype.request[1L], "lp") ||
     identical(regtype.request[1L], "ll")) &&
@@ -815,8 +826,10 @@ npcdens.default <- function(bws, txdat, tydat, nomad = FALSE, ...){
       !keep_local_prepared_nn &&
       !bws.formula &&
       !txdat.formula &&
-      !dots.formula)
-    return(.npRmpi_autodispatch_call(.np_omit_missing_na_call(match.call(), environment()), parent.frame(), owner.name = "npcdens.default"))
+      !dots.formula) {
+    result <- .npRmpi_autodispatch_call(.np_omit_missing_na_call(match.call(), environment()), parent.frame(), owner.name = "npcdens.default")
+    return(.np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors, keep.literal.training = TRUE))
+  }
 
   ## autodispatch normalizes calls via match.call(), which can turn an
   ## originally unnamed formula first argument into named bws=... .
@@ -840,6 +853,7 @@ npcdens.default <- function(bws, txdat, tydat, nomad = FALSE, ...){
     # Preserve vector syntax before coercion gives it the formal's name.
     original.name <- if (is.null(dim(txdat)))
       paste(deparse(.np_formula_dot_expression(substitute(txdat), parent.frame())), collapse = "") else NULL
+    grid.vectors$txdat <- .np_grid_vector(txdat)
     txdat <- toFrame(txdat)
     if (!is.null(original.name)) names(txdat) <- original.name
   }
@@ -850,6 +864,7 @@ npcdens.default <- function(bws, txdat, tydat, nomad = FALSE, ...){
     # Preserve vector syntax before coercion gives it the formal's name.
     original.name <- if (is.null(dim(tydat)))
       paste(deparse(.np_formula_dot_expression(substitute(tydat), parent.frame())), collapse = "") else NULL
+    grid.vectors$tydat <- .np_grid_vector(tydat)
     tydat <- toFrame(tydat)
     if (!is.null(original.name)) names(tydat) <- original.name
   }
@@ -930,5 +945,6 @@ npcdens.default <- function(bws, txdat, tydat, nomad = FALSE, ...){
     .np_formula_options(.np_formula_dispatch_args(
       NULL, substitute(list(...))[-1L], environment()), "npcdens.default")
   else .np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE)
-  do.call(npcdens, c(call.args, fit.dots))
+  result <- do.call(npcdens, c(call.args, fit.dots))
+  .np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors, keep.literal.training = TRUE)
 }

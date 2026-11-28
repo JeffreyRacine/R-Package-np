@@ -360,6 +360,7 @@ npreg.formula <-
       ev$bws$rows.omit <- as.vector(attr(tmf, "na.action"))
       ev$bws$nobs.omit <- length(ev$bws$rows.omit)
     }
+    ev <- .np_restore_grid_names(ev, match.call(expand.dots = FALSE), parent.frame())
     ev$call <- .np_public_replay_call(match.call(expand.dots = FALSE), "npreg")
     environment(ev$call) <- parent.frame()
 
@@ -433,6 +434,7 @@ npreg.call <-
 
     ev <- do.call(npreg, .np_retained_training_args(
       bws, c(txdat = "xdat", tydat = "ydat"), .np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE), npreg.rbandwidth))
+    ev <- .np_restore_grid_names(ev, match.call(expand.dots = FALSE), parent.frame())
     ev$call <- .np_public_replay_call(match.call(expand.dots = FALSE), "npreg")
     environment(ev$call) <- parent.frame()
     return(ev)
@@ -460,9 +462,10 @@ npreg.rbandwidth <-
     .np_reject_fit_subset(substitute(list(...))[-1L])
     .np_fit_na_preflight(bws, substitute(list(...))[-1L], environment(), "npreg", native = TRUE, native.eval = !missing(exdat))
 
-  .np_regression_forward(.npreg_fit_impl, environment(),
+  ev <- .np_regression_forward(.npreg_fit_impl, environment(),
     match.call(expand.dots = FALSE), match.call(), parent.frame(),
     substitute(tydat), substitute(list(...))[-1L], TRUE)
+  .np_restore_grid_names(ev, match.call(expand.dots = FALSE), parent.frame())
 }
 
 .npreg_fit_impl <-
@@ -1322,6 +1325,7 @@ npreg.default <- function(bws, txdat, tydat, nomad = FALSE,
     if (!is.null(frame.state))
       fit.dots <- .np_formula_options(fit.dots, "npreg.default")
     ev <- do.call(npreg, c(reg.args, list(se = se), fit.dots))
+    ev <- .np_restore_grid_names(ev, match.call(expand.dots = FALSE), parent.frame(), keep.literal.training = TRUE)
     ev$call <- .np_public_replay_call(match.call(definition = function(...) NULL,
     call = sys.call(), expand.dots = FALSE, envir = parent.frame()), "npreg")
     environment(ev$call) <- parent.frame()
@@ -1329,8 +1333,11 @@ npreg.default <- function(bws, txdat, tydat, nomad = FALSE,
   }
 
   has.fixed.bws.value <- !missing(bws) && !isa(bws, "rbandwidth")
-  if (.npRmpi_autodispatch_active() && !npNomadControlRequested(nomad) && !isTRUE(has.fixed.bws.value))
-    return(.npRmpi_autodispatch_call(.np_omit_missing_na_call(match.call(), environment()), parent.frame(), owner.name = "npreg.default"))
+  if (.npRmpi_autodispatch_active() && !npNomadControlRequested(nomad) && !isTRUE(has.fixed.bws.value)) {
+    ev <- .npRmpi_autodispatch_call(.np_omit_missing_na_call(match.call(), environment()), parent.frame(), owner.name = "npreg.default")
+    ev <- .np_restore_grid_names(ev, match.call(expand.dots = FALSE), parent.frame(), keep.literal.training = TRUE)
+    return(ev)
+  }
 
   sc <- .np_formula_default_call(sys.call(), sys.function(), parent.frame())
   sc.names <- names(sc)
@@ -1444,6 +1451,7 @@ npreg.default <- function(bws, txdat, tydat, nomad = FALSE,
   else .np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE)
   ev <- do.call(npreg, c(call.args, list(se = se), fit.dots))
 
+  ev <- .np_restore_grid_names(ev, match.call(expand.dots = FALSE), parent.frame(), keep.literal.training = TRUE)
   ev$call <- .np_public_replay_call(match.call(definition = function(...) NULL,
     call = sys.call(), expand.dots = FALSE, envir = parent.frame()), "npreg")
   environment(ev$call) <- parent.frame()
