@@ -61,7 +61,14 @@
     original = NULL, bytes = allocation$estimated.bytes, tile.size = allocation[["tile.size"]],
     pointwise = pointwise, profile.weights = prepare, simultaneous = simultaneous, density = density,
     response.kernel = response.kernel)
-  if (ncol(x) == 1L)
+  if (density && ncol(x) == 1L) {
+    answer$scope <- "experimental pointwise LC conditional density, one Gaussian2 predictor and a Gaussian2 response"
+    answer$bands <- answer$bands["pointwise"]
+    answer$critical <- answer$critical.raw <- NULL
+    answer$endpoint.construction <- "pointwise hull of sharp-score and signed basic pairs limits"
+    answer$resolution.limited <- B * alpha / 2 < 1
+  }
+  if (!density && ncol(x) == 1L)
     answer$scope <- sprintf("experimental LC conditional CDF, fixed %s2 X and Gaussian2 Y; positive mass in all requested pairs", bws$cxkertype)
   if (density && length(continuous) == 1L && ncol(x) == 2L) {
     discrete <- if (bws$xnord == 1L) "ordered Li-Racine" else "unordered Aitchison-Aitken"

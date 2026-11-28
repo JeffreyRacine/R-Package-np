@@ -725,3 +725,31 @@ test_that("mixed conditional density profiles respect fitted kernels and categor
     expect_error(do.call(plot,args),"widened categorical bandwidth")
   }
 })
+
+test_that("scalar Gaussian pairs-score conditional density respects the requested scope",{
+  i <- seq_len(80)
+  d <- data.frame(x=sin(i), y=cos(i/3)+.35*sin(i))
+  b <- npcdensbw(y~x,data=d,regtype="lc",bws=c(.45,.38),bandwidth.compute=FALSE)
+  ar <- list(x=b,xdat=d["x"],ydat=d["y"],center="bias-corrected",errors="bootstrap",
+    bootstrap="inid",interval="percentile",band="pointwise",bias.control=np_conditional_bias_control("pairs-score"),
+    neval=4L,xtrim=.1,ytrim=.1,B=399L,random.seed=189L,output="data")
+  p <- do.call(plot,ar)
+  out <- as.data.frame(p,panel=1L,target=1L,band="pointwise")
+  expect_equal(out$estimate,fitted(npcdens(bws=b,txdat=d["x"],tydat=d["y"],
+    exdat=data.frame(x=out$eval_1),eydat=data.frame(y=out$eval_2))),tolerance=1e-9)
+  expect_identical(p$inference[[1L]]$critical_units,"density")
+  expect_match(p$inference[[1L]]$scope,"pointwise LC conditional density")
+  expect_false(p$inference[[1L]]$resolution_limited)
+  expect_null(p$inference[[1L]]$critical_value)
+  expect_identical(names(p$inference[[1L]]$components),"pointwise")
+  low <- ar
+  low$alpha <- .01
+  low$B <- 99L
+  expect_warning(do.call(plot,low),"Pointwise pairs tails have limited finite-draw resolution")
+
+  for (band in c("simultaneous","bonferroni","all")){
+    ar$band <- band
+    ar$B <- 999L
+    expect_error(do.call(plot,ar),"density-spacing for joint bands")
+  }
+})

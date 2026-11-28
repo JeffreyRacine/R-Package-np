@@ -640,6 +640,10 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       identical(bws$cxkertype, "gaussian") && !identical(bws$cxkerbound, "none") &&
       any(ex[[1L]] < bws$cxkerlb[1L] | ex[[1L]] > bws$cxkerub[1L]))
     stop("conditional pairs-score targets must lie inside the fitted conditioning support", call.=FALSE)
+  scalar.gaussian.density <- !cdf && identical(construction, "pairs-score") &&
+    ncol(x) == 1L && identical(bws$cykertype, "gaussian")
+  if (scalar.gaussian.density && !identical(band, "pointwise"))
+    stop("scalar Gaussian conditional density pairs-score is qualified for pointwise percentile intervals; use density-spacing for joint bands", call. = FALSE)
   shape <- if (!is.null(proper.control)) .np_conditional_cdf_shape_plan(ex,ey,proper.control)
   selection <- NULL
   if (isTRUE(construction %in% c("block-reference","smoothed-density")) &&
@@ -695,7 +699,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       paired.sd=identical(method,"bootstrap") && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd")),
       asymmetric=identical(calibration,"asymmetric-sd"))
   } else if (identical(construction, "pairs-score") &&
-      (ncol(x) == 2L || identical(simultaneous, "rms-envelope"))) {
+      (scalar.gaussian.density || ncol(x) == 2L || identical(simultaneous, "rms-envelope"))) {
     a <- .np_conditional_profile_inference(bws, x, y, ex, ey, B, alpha, pointwise, simultaneous, density = !cdf)
   } else {
     grid <- data.frame(x=ex[[1L]], y=ey[[1L]])
@@ -710,7 +714,9 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
                                    simultaneous=simultaneous,shape=shape)
   }
   if (isTRUE(a$resolution.limited)) {
-    if (identical(construction, "density-spacing")) {
+    if (scalar.gaussian.density) {
+      .np_warning("Pointwise pairs tails have limited finite-draw resolution; increase B for better tail resolution")
+    } else if (identical(construction, "density-spacing")) {
       .np_warning("Density-spacing pairs tails have limited finite-draw resolution on the requested grid; increase B for finer tail resolution")
     } else if (identical(simultaneous, "design-envelope")) {
       if (band %in% c("all", "bonferroni"))
