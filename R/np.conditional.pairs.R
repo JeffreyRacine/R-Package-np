@@ -415,7 +415,10 @@
   } else {
     stop("no qualified response range for the supplied conditioning weights", call. = FALSE)
   }
-  probs <- c(alpha / (2*m), alpha/2, 1-alpha/2, 1-alpha/(2*m))
+  # Repeated coordinates share a bootstrap root and one Bonferroni hypothesis.
+  family.size <- sum(.np_conditional_profile_rows(grid)$first)
+  tail <- alpha / (2 * family.size)
+  probs <- c(tail, alpha/2, 1-alpha/2, 1-tail)
   if (!is.null(profile.weights)) original <- numeric(m)
   center <- se <- numeric(m)
   point <- matrix(NA_real_, m, 2L, dimnames = list(NULL, c("lower", "upper")))
@@ -526,7 +529,7 @@
   if (design) {
     ans <- .np_conditional_design_intervals(center, point, design.scale, alpha, cuts,
                                             root.rms, se, draw.max, draw.rms.max)
-    resolution <- .np_conditional_design_resolution(B, m, alpha)
+    resolution <- .np_conditional_design_resolution(B, family.size, alpha)
     ans <- c(ans, list(original = original, alpha = alpha, B = B, physical.bandwidth = h,
       grid = grid, law = "inid", correction = "pairs-score", calibration = "percentile",
       primary = "fixed-X sharp-score and basic pairs pointwise envelope",
@@ -543,7 +546,7 @@
   raw <- unname(quantile(draw.max, 1-alpha, type = 1L))
   if (density)
     return(.np_conditional_pdf_pairs_bands(center, original, pilot, point, cuts, raw, se, h,
-      grid, B, alpha, bytes, response.kernel, sensitivity))
+      grid, B, alpha, bytes, response.kernel, sensitivity, family.size))
   radius <- max(raw, center - point[, 1L], point[, 2L] - center)
   joint <- cbind(lower = center - radius, upper = center + radius)
   bonf <- cbind(lower = pmin(center - cuts[4L, ], joint[, 1L]),
@@ -569,14 +572,14 @@
        else if (identical(response.kernel, "epanechnikov"))
          "experimental LC conditional CDF, fixed Gaussian2 X and Epanechnikov2 Y, requested finite family"
        else "experimental LC conditional CDF, fixed Gaussian2, requested finite family",
-       resolution.limited = B*alpha/(2*m) < 1, estimated.numerical.bytes = bytes)
+       resolution.limited = B*tail < 1, estimated.numerical.bytes = bytes)
   if (!is.null(shape)) {
     ans <- .np_conditional_cdf_shape_bounds(ans,shape,projected,proj.se,proj.cuts,proj.max)
     if (local.reference) {
       gx <- unique(grid$x)
       gy <- shape$y.grid
       local <- .np_conditional_bounded_reference(x,y,gx,gy,match(grid$x,gx),match(grid$y,gy),
-                                                  alpha,m,FALSE,include.ties=TRUE)$point
+                                                  alpha,family.size,FALSE,include.ties=TRUE)$point
       ans <- .np_conditional_cdf_shape_local(ans, local, shape$slices)
     }
     return(ans)

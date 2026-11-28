@@ -629,3 +629,27 @@ test_that("RMS pairs preserve changes below one CDF rounding unit", {
   expect_identical(both[,seq_len(m),drop=FALSE],
                    .np_conditional_pairs_block(list(value=counts),plan))
 })
+
+test_that("repeated conditional coordinates count once for Bonferroni tails", {
+  x <- seq(-1, 1, length.out = 80L)
+  y <- sin(2*x) + .3*cos(seq_along(x))
+  g <- data.frame(x = c(-.1, .2, .2), y = c(.3, .3, .5))
+  ids <- rep(c(3L, 1L, 2L), 3L)
+  for (route in c("cdf", "design", "density")) {
+    calculate <- function(coords)
+      .np_with_seed(18L, .np_conditional_pairs_score(x, y, coords, c(.4, .3),
+        199L, .1, original = rep(.5, nrow(coords)), bytes = 0,
+        response.kernel = if (route == "density") "epanechnikov" else "gaussian",
+        density = route == "density",
+        simultaneous = if (route == "design") "design-envelope"))
+    reference <- calculate(g)
+    repeated <- calculate(g[ids, , drop = FALSE])
+    expect_false(repeated$resolution.limited)
+    if (route == "design") expect_identical(repeated$resolution, reference$resolution)
+    for (scope in names(reference$bands)) {
+      expect_equal(unname(repeated$bands[[scope]]),
+                   unname(reference$bands[[scope]][ids, , drop = FALSE]),
+                   tolerance = 1e-12)
+    }
+  }
+})
