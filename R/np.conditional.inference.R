@@ -446,19 +446,22 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   t(out)
 }
 
-.np_conditional_gaussian <- function(center, C, group, B, alpha, z, cdf) {
+.np_conditional_gaussian <- function(center, C, group, B, alpha, distinct, cdf) {
   s <- sqrt(diag(C))
   if (any(!is.finite(s)) || any(s <= 0)) stop("nonpositive conditional pilot variance", call.=FALSE)
   scale <- unname(vapply(split(s, group), max, 0.0)[as.character(group)])
+  # Copies of a target share one simulated coordinate and one hypothesis.
+  size <- sum(distinct)
+  if (size < nrow(C)) C <- C[distinct, distinct, drop=FALSE]
   e <- eigen(C, symmetric=TRUE)
   if (min(e$values) < -max(e$values)*1e-10) stop("conditional pilot covariance is not positive semidefinite", call.=FALSE)
   F <- sweep(e$vectors, 2L, sqrt(pmax(e$values, 0)), `*`)
-  tasks <- .np_conditional_tasks(z, B, gaussian=TRUE)
-  roots <- .np_conditional_dispatch(tasks, list(factor=F), "gaussian", z$m)
-  critical <- max(stats::qnorm(1-alpha/2), as.numeric(stats::quantile(apply(abs(roots)/scale, 2L, max), 1-alpha, type=1L)))
+  tasks <- .np_conditional_tasks(list(m=size), B, gaussian=TRUE)
+  roots <- .np_conditional_dispatch(tasks, list(factor=F), "gaussian", size)
+  critical <- max(stats::qnorm(1-alpha/2), as.numeric(stats::quantile(apply(abs(roots)/scale[distinct], 2L, max), 1-alpha, type=1L)))
   make <- function(w) cbind(lower=center-w, upper=center+w)
   bands <- list(pointwise=make(stats::qnorm(1-alpha/2)*s), simultaneous=make(critical*scale),
-    bonferroni=make(if(cdf) max(critical,stats::qnorm(1-alpha/(2*z$m)))*scale else pmax(stats::qnorm(1-alpha/(2*z$m))*s,critical*scale)))
+    bonferroni=make(if(cdf) max(critical,stats::qnorm(1-alpha/(2*size)))*scale else pmax(stats::qnorm(1-alpha/(2*size))*s,critical*scale)))
   list(center=center, se=s, scale=scale, critical=critical, bands=bands)
 }
 
@@ -500,6 +503,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     return(.np_conditional_mp1_inference(x,y,grid,h,B,alpha))
   }
   .np_conditional_runtime_admit(length(x),B)
+  distinct <- .np_conditional_profile_rows(grid)$first
+  family.size <- sum(distinct)
   if (cdf) {
     z <- .np_conditional_context(x,y,grid,h)
     if (!is.matrix(cdf.centers) || !identical(dim(cdf.centers), c(nrow(grid),2L)) ||
@@ -509,12 +514,12 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     if (method=="asymptotic") {
       mm <- .np_conditional_moments(z,sqrt(2),96L)
       covariance <- .np_conditional_conditional_cov(z,mm,"analytic")
-      base <- .np_conditional_gaussian(center,covariance,grid$x,B,alpha,z,TRUE)
+      base <- .np_conditional_gaussian(center,covariance,grid$x,B,alpha,distinct,TRUE)
       out <- .np_conditional_range_envelope(base,grid$x,bounds,"sharp-score",alpha)
     } else {
       plan <- .np_conditional_cp_plan(z,B,256*1024^2)
       roots <- .np_conditional_dispatch(.np_conditional_tasks(z,B),plan,"cdf",z$m)
-      base <- .np_conditional_bootstrap_slice(center,roots,grid$x,calibration,alpha)
+      base <- .np_conditional_bootstrap_slice(center,roots,grid$x,calibration,alpha,family.size)
       out <- .np_conditional_bootstrap_score(base,grid$x,bounds,calibration,alpha)
       covariance <- NULL
     }
@@ -524,13 +529,13 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     if (method=="asymptotic") {
       z <- .np_conditional_jack_context(z); center <- .np_conditional_jack_center(z)
       p <- .np_conditional_jack_pilot(z); covariance <- p$covariance
-      base <- .np_conditional_gaussian(center,covariance,seq_len(z$m),B,alpha,z,FALSE)
+      base <- .np_conditional_gaussian(center,covariance,seq_len(z$m),B,alpha,distinct,FALSE)
       out <- .np_conditional_marginal_guard(base,.np_conditional_jack_range(z),
         list(range_interval=.np_conditional_range_interval),alpha)
     } else {
       center <- ctr$corrected; p <- .np_conditional_den_pilot(z)
       roots <- .np_conditional_dispatch(.np_conditional_tasks(z,B),list(z=z,mean=p$mean),"density",z$m)
-      base <- .np_conditional_bootstrap_slice(center,roots,grid$x,calibration,alpha)
+      base <- .np_conditional_bootstrap_slice(center,roots,grid$x,calibration,alpha,family.size)
       out <- .np_conditional_bootstrap_score(base,grid$x,.np_conditional_den_range(z),calibration,alpha)
       covariance <- NULL
     }
@@ -544,7 +549,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   out$physical.bandwidth <- h; out$grid <- grid
   out$scope <- "experimental LC; one continuous X and Y; fixed Gaussian2; requested finite target family"
   out$estimated.numerical.bytes <- allocation$estimated.bytes
-  out$resolution.limited <- method=="bootstrap" && B*alpha/(2*z$m)<1
+  out$resolution.limited <- method=="bootstrap" && B*alpha/(2*family.size)<1
   out
 }
 
