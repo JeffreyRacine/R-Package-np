@@ -391,7 +391,7 @@
   gaussian.pairs <- bounded && !beta && paired && is.null(block.selection) &&
     identical(band,"simultaneous") && identical(bws$cxkerbound,"fixed") &&
     all(is.finite(c(bws$cxkerlb,bws$cxkerub,bws$cykerlb,bws$cykerub)))
-  gaussian.joint <- bounded && !beta && !paired && band %in% c("simultaneous","bonferroni") &&
+  gaussian.joint <- bounded && !beta && !paired && band %in% c("simultaneous","bonferroni","all") &&
     identical(bws$cxkerbound,"fixed") && all(is.finite(c(bws$cxkerlb,bws$cxkerub)))
   if (bounded && !beta && !gaussian.pairs && !gaussian.joint && (paired || !band %in% c("pmzsd","pointwise")))
     stop("smoothed-density with known response limits requires an asymptotic pointwise interval",call.=FALSE)
@@ -491,8 +491,11 @@
   bands <- list()
   if (band %in% c("pmzsd","pointwise","all"))
     bands[[if(band=="pmzsd") "pmzsd" else "pointwise"]] <- gaussian.limits(point)
+  combined <- gaussian.joint && identical(band,"all")
+  if (combined) descriptions <- list(pointwise=endpoint)
   if (band %in% c("bonferroni","all")) {
-    critical <- qnorm(alpha/(2*m),lower.tail=FALSE)
+    bonferroni <- qnorm(alpha/(2*m),lower.tail=FALSE)
+    critical <- bonferroni
     bands$bonferroni <- gaussian.limits(critical)
     scope <- "Bonferroni over the finite displayed coordinates in this panel"
     calibration <- "symmetric-sd"
@@ -516,19 +519,28 @@
   if (gaussian.joint) {
     local <- .np_conditional_density_spacing(x,y,gx,gy,rows[,1L],rows[,2L],
                                              bounds,alpha,m,FALSE,include.ties=TRUE)$point
-    radius <- pmax(critical*se,center-local[,1L],local[,2L]-center)
-    bands[[band]] <- cbind(lower=center-radius,upper=center+radius)
-    endpoint <- if (band=="simultaneous")
-      "symmetric enclosure of the finite-grid Gaussian maximum and the local spacing interval" else
-      "symmetric enclosure of the Bonferroni Gaussian limits and the local spacing interval"
+    scopes <- if (combined) c("bonferroni","simultaneous") else band
+    for (key in scopes) {
+      z <- if (key=="bonferroni") bonferroni else critical
+      radius <- pmax(z*se,center-local[,1L],local[,2L]-center)
+      bands[[key]] <- cbind(lower=center-radius,upper=center+radius)
+      endpoint <- if (key=="simultaneous")
+        "symmetric enclosure of the finite-grid Gaussian maximum and the local spacing interval" else
+        "symmetric enclosure of the Bonferroni Gaussian limits and the local spacing interval"
+      if (combined) descriptions[[key]] <- endpoint
+    }
   }
   if (identical(band,"pointwise")) calibration <- "symmetric-sd"
-  list(center=center,original=original,se=se,bands=bands,
+  result <- list(center=center,original=original,se=se,bands=bands,
        alpha=alpha,B=draws,law="gaussian",calibration=calibration,correction="smoothed-density",
        critical=critical,critical.raw=raw.critical,critical.units="standard deviations",scope=scope,
        grid.size=m,conditioning="fitted bandwidths and evaluation coordinates held fixed",
        endpoint.construction=endpoint,
        estimated.numerical.bytes=bytes,physical.bandwidth=c(x=hx,y=hy))
+  if (combined) result$settings <- list(critical.components=list(
+    critical=c(pointwise=point,bonferroni=bonferroni,simultaneous=critical),
+    endpoint=descriptions))
+  result
 }
 
 # Integrate the two fitted response densities against one truncated donor jitter.

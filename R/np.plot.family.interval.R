@@ -171,6 +171,10 @@
     if (is.data.frame(resolution) && "band" %in% names(resolution))
       resolution <- resolution[resolution$band == key, , drop = FALSE]
     endpoint <- meta$endpoint_construction
+    if (identical(meta$correction, "smoothed-density")) {
+      scoped <- meta$calibration_details$critical_components$endpoint[[key]]
+      if (!is.null(scoped)) endpoint <- scoped
+    }
     calibration <- actual
     studentization <- meta$studentization
     if (normal && !is.na(method)) {
