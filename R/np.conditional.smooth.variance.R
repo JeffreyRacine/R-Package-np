@@ -394,10 +394,11 @@
     stop("smoothed-density requires positive finite physical bandwidths", call.=FALSE)
   bounded <- identical(bws$cykerbound,"fixed")
   beta <- identical(bws$cykertype,"beta")
-  if (beta && identical(bws$cxkerbound,"fixed") &&
-      sum(is.finite(c(bws$cxkerlb,bws$cxkerub)))==1L &&
-      (paired || !band %in% c("pmzsd","pointwise")))
-    stop("smoothed-density beta responses with a half-line predictor require pointwise asymptotic intervals",call.=FALSE)
+  beta.half <- beta && identical(bws$cxkerbound,"fixed") &&
+    sum(is.finite(c(bws$cxkerlb,bws$cxkerub)))==1L
+  if (beta.half && !(if (paired) is.null(block.selection) && identical(band,"simultaneous")
+                     else band %in% c("pmzsd","pointwise")))
+    stop("smoothed-density beta responses with a half-line predictor require pointwise asymptotic or simultaneous iid-pairs intervals",call.=FALSE)
   beta.joint <- beta && identical(bws$cxkerbound,"fixed") &&
     length(bws$cxkerlb) == 1L && length(bws$cxkerub) == 1L &&
     all(is.finite(c(bws$cxkerlb,bws$cxkerub))) && band %in% c("simultaneous","all")
@@ -492,8 +493,17 @@
   }
   original <- raw[rows]; center <- 2*fine[rows]-original
   se <- scale[rows[,2:1,drop=FALSE]]
-  if (paired)
-    return(.np_conditional_density_pairs_interval(W,U,y,gy,hy,rows,center,original,se,alpha,B,bytes,hx,block.selection,response))
+  if (paired) {
+    result <- .np_conditional_density_pairs_interval(W,U,y,gy,hy,rows,center,original,se,alpha,B,bytes,hx,block.selection,response)
+    if (beta.half) {
+      local <- .np_conditional_density_spacing(x,y,gx,gy,rows[,1L],rows[,2L],
+                                               bounds,alpha,result$grid.size,FALSE,include.ties=TRUE)$point
+      radius <- pmax(result$critical*se,center-local[,1L],local[,2L]-center)
+      result$bands$simultaneous <- cbind(lower=center-radius,upper=center+radius)
+      result$endpoint.construction <- "symmetric enclosure of the iid-pairs standardized maximum and the local response-spacing interval"
+    }
+    return(result)
+  }
   point <- qnorm(alpha/2,lower.tail=FALSE)
   gaussian.limits <- function(z) cbind(lower=center-z*se,upper=center+z*se)
   index <- rows[,1L]+(rows[,2L]-1L)*nx
