@@ -44,8 +44,12 @@
     if (gaussian || cdf || identical(bws$type, "generalized_nn")) return(TRUE)
     # In these adaptive-density combinations an iid draw collapsed a fitted
     # radius on the saved cross-validated fits. Other interval laws are independent.
-    return(!((!(identical(bws$cxkerbound, "range")) && identical(bws$cykerbound, "range") && identical(bws$cykertype, "epanechnikov")) ||
-             (!all(finite) && !(any(!is.finite(bounds))) && identical(bws$cykertype, "gaussian"))))
+    if (!identical(bws$cxkerbound, "range") &&
+        identical(bws$cykerbound, "range") && identical(bws$cykertype, "epanechnikov"))
+      return(FALSE)
+    if (!all(finite) && all(is.finite(bounds)) && identical(bws$cykertype, "gaussian"))
+      return(FALSE)
+    return(TRUE)
   }
   # Repeated observations can collapse a fitted donor radius. The saved
   # two-sided density failures occur on a conditioning coordinate.
