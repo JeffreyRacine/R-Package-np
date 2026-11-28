@@ -6,8 +6,7 @@
     paired.sd <- isTRUE(calibration %in% c("symmetric-sd", "asymmetric-sd"))
     pairs <- !gaussian && identical(method, "bootstrap") && identical(law, "inid") &&
       (identical(calibration, "default") || paired.sd)
-    jackknife <- gaussian && identical(method, "asymptotic") &&
-      identical(bws$type, "generalized_nn") && identical(calibration, "default")
+    jackknife <- gaussian && identical(method, "asymptotic") && identical(calibration, "default")
     if ((pairs || jackknife) && !isTRUE(gradients) && !isTRUE(quantreg) &&
         !isTRUE(proper) && bws$type %in% c("adaptive_nn", "generalized_nn") &&
         identical(bws$regtype, "lc") && identical(spec$reg.engine, "lc") &&
@@ -16,7 +15,7 @@
         bws$cxkerorder == 2L && bws$cykerorder == 2L &&
         !any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub))))
       return(TRUE)
-    stop("two-predictor conditional neighbour inference requires unbounded Gaussian2 continuous variables and local-constant levels; use independent pairs with adaptive or generalized neighbours, or calibrated asymptotic SD with generalized neighbours", call. = FALSE)
+    stop("two-predictor conditional neighbour inference requires unbounded Gaussian2 continuous variables and local-constant levels; use independent pairs with adaptive or generalized neighbours, or calibrated asymptotic SD", call. = FALSE)
   }
   beta <- identical(bws$cykertype, "beta")
   bounds <- c(bws$cykerlb, bws$cykerub)

@@ -38,7 +38,8 @@ test_that("Gaussian adaptive conditional pairs bands retain both predictor coord
       for (scope in names(sd.fit$bands))
         expect_equal(sd.fit$bands[[scope]][1:3,,drop=FALSE], unique.fit$bands[[scope]])
     }
-    expect_error(.np_conditional_ann_admit(b, "asymptotic", NULL, "default", FALSE, FALSE, FALSE, gaussian=TRUE), "two-predictor")
+    expect_true(.np_conditional_ann_admit(b, "asymptotic", NULL, "default", FALSE, FALSE, FALSE, gaussian=TRUE, cdf=cdf))
+    expect_error(.np_conditional_ann_admit(b, "asymptotic", NULL, "default", TRUE, FALSE, FALSE, gaussian=TRUE, cdf=cdf), "two-predictor")
     expect_error(.np_conditional_ann_admit(b, "bootstrap", "fixed", "default", FALSE, FALSE, FALSE), "two-predictor")
     expect_error(.np_conditional_ann_admit(b, "bootstrap", "inid", "default", TRUE, FALSE, FALSE), "two-predictor")
   }
@@ -133,4 +134,35 @@ test_that("two-predictor Gaussian deletion states are charged to the workspace",
   expect_lt(budget(plan)$estimated.numerical.bytes,256*1024^2)
   plan$x2 <- plan$x
   expect_error(budget(plan),"exceeds the 256 MiB")
+})
+
+test_that("two-predictor adaptive Gaussian factors use each surviving donor's radii", {
+  i <- seq_len(39L)
+  x <- i; z <- (7L*i %% 41L)*100; y <- (13L*i %% 41L)/9
+  p <- list(x=x, x2=z, y=y, ox=order(x), ox2=order(z), oy=order(y),
+            gx=c(13,25), gx2=c(2200,1500), gy=c(1.5,2.5), index=cbind(1:2,1:2),
+            rank=c(9L,8L), rank2=12L, conditioning.kernel="gaussian", kernel="gaussian", physical.span=1)
+  radius <- function(x,k) vapply(x,function(t)sort(abs(x-t))[k+1L],0)
+  for (cdf in c(FALSE,TRUE)) {
+    p$cdf <- cdf
+    donors <- .np_conditional_ann_donors(p,rep(1L,length(i)))
+    cache <- .np_conditional_ann_delete_layers(p,donors)
+    factor <- .np_conditional_ann_delete_factor(p,cache,1:2)
+    leave <- vapply(i,function(drop) {
+      u <- x[-drop]; v <- z[-drop]; t <- y[-drop]
+      rx <- radius(u,9L); rz <- radius(v,12L); ry <- radius(t,8L)
+      vapply(1:2,function(j) {
+        fit <- function(s) {
+          w <- (dnorm((u-p$gx[j])/(s*rx))/rx) * (dnorm((v-p$gx2[j])/(s*rz))/rz)
+          dy <- (p$gy[j]-t)/(s*ry)
+          weighted.mean(if(cdf) pnorm(dy) else dnorm(dy)/(s*ry),w)
+        }
+        2*fit(1)-fit(sqrt(2))
+      },0)
+    },numeric(2L))
+    expect_equal(factor,-sqrt((length(i)-1)/length(i))*(leave-rowMeans(leave)),tolerance=1e-11)
+    hi <- p
+    hi$rank2 <- length(i)-1L
+    expect_error(.np_conditional_ann_delete_layers(hi,donors),"exceeds the remaining neighbour count")
+  }
 })
