@@ -55,9 +55,12 @@ reference once and uses Gaussian draws only for the simultaneous critical value.
 The reported Gaussian critical value describes the Gaussian component.
 Each Gaussian draw for beta responses shares the beta response
 and random-predictor contributions across both scales and all displayed coordinates. With Gaussian conditioning on a known half-line,
-pointwise asymptotic intervals and a simultaneous iid-pairs percentile band
-are available for this beta response. The latter encloses the standardized
-pairs maximum and a local response-spacing interval about the corrected center.
+the beta-response pointwise asymptotic interval uses its fitted standard
+error. The simultaneous Gaussian and Bonferroni bands each enclose their
+Gaussian limits and a local response-spacing interval about the corrected
+center. Use \code{band="all"} to obtain all three together. The simultaneous
+iid-pairs percentile band uses its own standardized pairs maximum with the
+same local spacing reference.
 These bands use the same interior restrictions.
 They remain experimental, especially for sparse conditional mixtures. For pointwise normal intervals use \code{center="bias-corrected"},
 \code{errors="asymptotic"}, \code{interval="normal-sd"} and
