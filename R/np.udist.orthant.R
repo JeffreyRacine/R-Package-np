@@ -156,6 +156,13 @@
       stop("known joint CDF bounds require continuous observations strictly inside the declared support",call.=FALSE)
   }
   h <- .np_physical_bandwidth(bws)
+  if (normal && identical(bws$ckertype, "uniform") && identical(mode, "fixed") &&
+      is.finite(lo) && is.finite(hi)) {
+    # Each normalized donor equals the uniform CDF at both smoothing scales.
+    span <- range(x[[1L]])
+    if (h >= max(hi - span[1L], span[2L] - lo))
+      stop("fixed CDF normal-SD intervals require positive variance at each requested target", call. = FALSE)
+  }
   if (block.cdf)
     return(list(x=x,n=nrow(x),kernel=bws$ckertype,bandwidth=unname(h),
                 known=identical(mode,"fixed"),bounds=c(lo,hi),pivot=median(x[[1L]])))
