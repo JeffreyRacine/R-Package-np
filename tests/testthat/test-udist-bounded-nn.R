@@ -26,3 +26,24 @@ test_that("literal zero-radius CDF draw respects a support face and an interior 
     expect_equal(.np_udist_nn_pairs_value(plan,count),c(0,.5,1))
   }
 })
+
+test_that("known beta support admits the scalar iid empirical percentile", {
+  d <- data.frame(x = seq(.03, .97, length.out = 71L)^1.2)
+  scopes <- c("pointwise", "simultaneous", "bonferroni")
+  for (type in c("adaptive_nn", "generalized_nn")) {
+    b <- npudistbw(dat = d, bws = 9L, bwtype = type, bandwidth.compute = FALSE,
+                   ckertype = "beta", ckerbound = "fixed", ckerlb = 0, ckerub = 1)
+    state <- .np_udist_orthant_prepare(b, d, "bias-corrected", "bootstrap", "inid",
+                                      "pairs-percentile", "all")
+    grid <- data.frame(x = c(0, min(d$x), .5, max(d$x), 1))
+    res <- .np_with_seed(214L, .np_udist_nn_empirical_envelope(state, grid, .05, 199L, scopes))
+    expect_identical(res$settings$stochastic.family.size, 3L)
+    expect_identical(res$settings$law, "inid")
+    for (band in res$intervals) {
+      expect_equal(unname(band[c(1L,5L),,1L]), cbind(c(0,1),c(0,1)))
+      expect_true(all(band[2:4,2L,1L] > band[2:4,1L,1L]))
+    }
+    expect_error(.np_udist_orthant_prepare(b, d, "bias-corrected", "bootstrap", "inid",
+                                          "symmetric-sd", "all"), "supports")
+  }
+})
