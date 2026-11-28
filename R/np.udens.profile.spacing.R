@@ -202,7 +202,10 @@
     F <- sweep(A,1L,mu[ii],"-")
     se[ii] <- sqrt(rowSums(F^2)/(n*(as.double(n)-1)))
     if (literal) {
-      if (any(!is.finite(mu[ii]) | !is.finite(se[ii]) | se[ii]<=0))
+      # Subtracting the computed row mean can leave roundoff even for identical donors.
+      limits <- matrixStats::rowRanges(A, useNames = FALSE)
+      if (any(!is.finite(mu[ii]) | !is.finite(se[ii]) | se[ii]<=0 |
+              limits[, 1L] == limits[, 2L]))
         stop("fixed density normal-SD intervals require positive empirical donor variance at each requested target",call.=FALSE)
       if (gaussian) next
     }
