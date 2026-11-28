@@ -164,6 +164,9 @@ with nearest-neighbour bandwidths. The CDF retains the same projection
 options. For the qualified fixed-bandwidth Gaussian-predictor
 \code{"slope-score"} methods, the first X derivative of a degree-zero fit
 likewise uses the derivative of the changing local-constant estimate.
+On the supported two-predictor conditional density and CDF pairs-score profiles,
+an explicit local polynomial with every continuous degree zero uses the same
+fitted values and level bands as the local-constant fit.
 Positive polynomial degrees have their own derivative rules.
 Use \code{"jackknife-mp1"} for the separate asymmetric studentized
 conditional density bootstrap described below. Use \code{"pairs-score"} for the conditional CDF pairs bootstrap or the compact-response conditional density pairs bands described below.}

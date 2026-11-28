@@ -15,7 +15,7 @@
   if (method != "bootstrap" || !identical(law, "inid") || !identical(calibration, "default") ||
       !is.null(pointwise) || (!is.null(simultaneous) && !sensitivity) ||
       isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
-      !.np_conditional_scalar_level(bws, spec, require.lc.label = TRUE) ||
+      !.np_conditional_scalar_level(bws, spec, require.lc.label = TRUE, profile = profile) ||
       (!profile && (bws$xndim != 1L || bws$xncon != 1L)) || bws$yndim != 1L || bws$yncon != 1L ||
       !identical(bws$type, "fixed") || !identical(bws$cxkertype, "gaussian") ||
       bws$cxkerorder != 2L || bws$cykerorder != 2L ||
