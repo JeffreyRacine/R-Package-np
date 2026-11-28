@@ -73,18 +73,18 @@
   }
   fixed.sd <- (gaussian || symmetric || asymmetric) && identical(bws$type,"fixed") && ncol(x) %in% 1:5
   beta.range <- identical(bws$ckertype,"beta") && identical(bws$ckerbound,"range")
-  beta.known <- identical(bws$ckertype,"beta") && identical(bws$ckerbound,"fixed") &&
-    (percentile || gaussian || symmetric)
+  beta.known <- identical(bws$ckertype,"beta") && identical(bws$ckerbound,"fixed")
   normal.nn <- identical(band,"pmzsd") && identical(center,"bias-corrected") &&
     (gaussian || (identical(method,"bootstrap") && identical(law,"inid") && is.null(calibration))) &&
     inherits(bws,"dbandwidth") && bws$type %in% c("adaptive_nn","generalized_nn") &&
     bws$ckerbound %in% c("fixed","range") && isTRUE(bws$ckerorder==2L) &&
-    bws$ckertype %in% c("gaussian","epanechnikov","uniform") && is.data.frame(x) && ncol(x)==1L
+    (bws$ckertype %in% c("gaussian","epanechnikov","uniform") || beta.known) && is.data.frame(x) && ncol(x)==1L
   bounded.sd <- normal.nn || (gaussian || (identical(method,"bootstrap") && identical(law,"inid") &&
     isTRUE(calibration %in% c("symmetric-sd","tail-envelope")))) &&
     inherits(bws,"dbandwidth") && bws$type %in% c("generalized_nn","adaptive_nn") &&
     bws$ckerbound %in% c("fixed","range") && bws$ckerorder == 2L &&
-    (bws$ckertype %in% c("gaussian","epanechnikov","uniform") || beta.range || beta.known) && ncol(x)==1L
+    (bws$ckertype %in% c("gaussian","epanechnikov","uniform") || beta.range ||
+     (beta.known && (gaussian || symmetric))) && ncol(x)==1L
   higher.sd <- (symmetric || asymmetric) && inherits(bws,"dbandwidth") &&
     bws$type %in% c("adaptive_nn","generalized_nn") && is.data.frame(x) && ncol(x)==1L &&
     identical(bws$ckerbound,"none") && bws$ckertype %in% c("gaussian","epanechnikov") &&
