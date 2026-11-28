@@ -21,6 +21,24 @@
          uniform = !cdf && gaussian && (adaptive || two.sided))
 }
 
+.np_conditional_nn_bounded_radial_y2 <- function(bws, cdf, gaussian) {
+  if (!identical(bws$cxkertype, "gaussian") ||
+      !identical(as.double(bws$cxkerlb), c(-Inf, -Inf)) ||
+      !identical(as.double(bws$cxkerub), c(Inf, Inf)) ||
+      !bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") ||
+      !bws$cykerbound %in% c("fixed", "range"))
+    return(FALSE)
+  bounds <- c(bws$cykerlb, bws$cykerub)
+  if (length(bounds) != 2L || anyNA(bounds) || bounds[1L] >= bounds[2L] ||
+      !any(is.finite(bounds)) ||
+      (identical(bws$cykerbound, "range") && !all(is.finite(bounds))))
+    return(FALSE)
+  # An adaptive fit assigns one response radius to each donor. Some ordinary
+  # Gaussian and Epanechnikov density fits have zero radius on an iid resample.
+  gaussian || identical(bws$type, "generalized_nn") || cdf || identical(bws$cykertype, "uniform") ||
+    !all(is.finite(bounds))
+}
+
 .np_conditional_ann_admit <- function(bws, method, law, calibration, gradients, quantreg, proper, gaussian = FALSE, cdf = FALSE) {
   spec <- npConditionalRegEngineSpec(bws, where = "conditional adaptive-NN pairs")
   if (bws$xndim == 2L) {
@@ -52,8 +70,9 @@
         epanechnikov = gaussian || adaptive,
         uniform = if (adaptive) cdf || gaussian else !cdf)
     } else {
-      kernel.pair <- radial.response && (unbounded.x ||
-        .np_conditional_bounded_radial_x2(bws, gaussian, cdf))
+      kernel.pair <- (radial.response && (unbounded.x ||
+        .np_conditional_bounded_radial_x2(bws, gaussian, cdf))) ||
+        ((pairs || jackknife) && .np_conditional_nn_bounded_radial_y2(bws, cdf, gaussian))
     }
     if ((pairs || jackknife) && !isTRUE(gradients) && !isTRUE(quantreg) &&
         !isTRUE(proper) && bws$type %in% c("adaptive_nn", "generalized_nn") &&
@@ -113,6 +132,11 @@
       stop("unrepresentable extended conditioning radius at the ordered pilot bandwidth",call.=FALSE)
   }
   ry <- radius(plan$y, plan$oy, plan$rank[2L])
+  if (!is.null(plan[["response.distance.scale"]])) {
+    ry <- ry * plan$response.distance.scale
+    if (any(!is.finite(sqrt(2) * ry)))
+      stop("unrepresentable extended response radius at the ordered pilot bandwidth", call. = FALSE)
+  }
   if (any(!is.finite(rx)) || any(rx <= 0) || any(!is.finite(ry)) ||
       any(ry < 0) || (!plan$cdf && any(ry == 0)))
     stop("conditional nearest-pairs encountered an undefined physical density radius", call. = FALSE)
@@ -447,8 +471,11 @@
     uniform.density <- !cdf && identical(bws$cxkertype, "uniform") &&
       identical(bws$cykertype, "uniform") && is.null(block.selection) &&
       !any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub)))
-    if (rank$extended[3L] || rank$distance.scale[3L] != 1 ||
-        (extended.pair && (!uniform.density || sum(rank$extended[1:2]) != 1L)) ||
+    extended.y <- rank$extended[3L] || rank$distance.scale[3L] != 1
+    extended.radial <- (extended.pair || extended.y) && is.null(block.selection) &&
+      .np_conditional_nn_bounded_radial_y2(bws, cdf, gaussian)
+    if ((!extended.radial && (extended.y ||
+        (extended.pair && (!uniform.density || sum(rank$extended[1:2]) != 1L)))) ||
         any(rank$lookup < 1L | rank$lookup >= length(x)))
       stop("two-predictor conditional nearest-pairs requires three interior unscaled donor ranks", call. = FALSE)
     rank2 <- rank$lookup[2L]
@@ -557,6 +584,8 @@
                index = axes, rank = rank$lookup, physical.span = span,
                edge.index = which(edges), edge.value = gy[axes[edges,2L]],
                cdf = cdf, kernel = bws$cykertype, tile.label = "Conditional adaptive-NN pairs")
+  if (!is.null(other.x) && rank$distance.scale[2L] != 1)
+    plan$response.distance.scale <- rank$distance.scale[2L]
   if (extended.x) plan$conditioning.distance.scale <- rank$distance.scale[1L]
   count <- nrow(unique(grid[!edges,,drop=FALSE]))
   gnn <- identical(bws$type, "generalized_nn")

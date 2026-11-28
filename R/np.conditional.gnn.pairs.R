@@ -31,6 +31,11 @@
       stop("unrepresentable extended conditioning radius at the ordered pilot bandwidth",call.=FALSE)
   }
   ry <- radius(plan$y, plan$oy, plan$gy, plan$rank[2L])
+  if (!is.null(plan[["response.distance.scale"]])) {
+    ry <- ry * plan$response.distance.scale
+    if (any(!is.finite(sqrt(2) * ry)))
+      stop("unrepresentable extended response radius at the ordered pilot bandwidth", call. = FALSE)
+  }
   if (any(!is.finite(c(rx, ry))) || any(rx <= 0) || any(ry < 0) || (!plan$cdf && any(ry == 0)))
     stop("conditional generalized-neighbour pairs has an undefined radius", call. = FALSE)
   donors <- list(rx = rx, ry = ry, x = plan$x[keep], y = plan$y[keep], counts = counts[keep])

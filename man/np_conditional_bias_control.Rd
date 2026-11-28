@@ -848,6 +848,19 @@ can have one extended conditioning rank. Paired resamples preserve its fitted
 count and sample size. Gaussian deletion preserves the requested count and
 computes its physical radius at the reduced sample size. An interval can span the entire probability
 range on a displayed CDF profile.
+Two unbounded Gaussian2 conditioning variables can also be used with a
+radial response on a declared finite interval, a declared half-line, or
+the fitted sample range. With \code{construction="nearest-pairs"} and
+\code{bootstrap="inid"}, the qualified intervals are \code{"percentile"},
+\code{"symmetric-sd"} and \code{"asymmetric-sd"}. Generalized
+neighbours admit Gaussian2, Epanechnikov2 and uniform response kernels for
+densities and CDFs. Adaptive neighbours admit the same three for CDFs and
+uniform for densities. With one finite response limit they also admit Gaussian2 and Epanechnikov2 densities. Gaussian complete deletion also supports all three response kernels and both types of neighbours for densities and CDFs on these supports. At an extended fitted neighbour count the applicable
+last physical distance is rescaled after counting the repeated observations.
+Each displayed predictor coordinate must lie within its sample deciles.
+References use both conditioning coordinates. Fitted response bounds stay
+fixed across draws; a CDF at a sample extreme can still have uncertainty.
+
 Both bandwidth types support independent pairs percentile intervals and
 \code{interval="symmetric-sd"} and \code{interval="asymmetric-sd"} with the
 independent pairs bootstrap. Directional CDF widths depend on the profile and

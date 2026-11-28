@@ -21,6 +21,12 @@
   if (!is.null(plan[["delete.request"]])) fixed <- fixed + 8*16*as.double(n)
   if (simulate) fixed <- fixed + 8*(12*as.double(B)+8*as.double(n)*min(128L,B))
   per.target <- 8*(76*as.double(n)+if (simulate) 12*as.double(B) else 0)
+  if (!is.null(plan[["x2"]])) {
+    # The two-axis deletion stores the separate conditioning states at both
+    # pilot scales, their products, and a joint local reference for each tile.
+    fixed <- fixed + 8 * (24 * as.double(n) + 16 * as.double(m))
+    per.target <- per.target + 8 * (24 * as.double(n) + 4 * min(128L, m))
+  }
   tile <- as.integer(min(128L,m,floor((budget-fixed)/per.target)))
   if (is.na(tile) || tile < 1L)
     stop("bounded conditional jackknife exceeds the 256 MiB per-process workspace",call.=FALSE)

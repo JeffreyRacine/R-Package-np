@@ -515,3 +515,37 @@ test_that("nearest-jackknife validates the requested conditional family", {
     expect_true(validate(do.call(npcdistbw,args),TRUE))
   }
 })
+
+test_that("two-predictor bounded response pairs use each coordinate and fitted rank", {
+  i <- seq_len(105L)
+  x <- data.frame(x=sin(.19*i)+.001*i,z=cos(.11*i)+.002*i)
+  y <- data.frame(y=2+3*plogis(cos(.17*i)+cos(i)))
+  g <- data.frame(x=as.numeric(quantile(x$x,c(.25,.25,.66,.66))),
+                  x2=as.numeric(quantile(x$z,c(.62,.32,.62,.32))),
+                  y=c(2,3.1,4.2,5))
+  for (bw in c("generalized_nn", "adaptive_nn")) {
+    make <- function(f,k,h=c(41,135,160)) f(xdat=x,ydat=y,bws=h,regtype="lc",
+      bandwidth.compute=FALSE,bwtype=bw,cxkertype="gaussian",cykertype=k,
+      cykerbound="fixed",cykerlb=2,cykerub=5)
+    admit <- function(b,cdf,cal="default") .np_conditional_ann_admit(
+      b,"bootstrap","inid",cal,FALSE,FALSE,FALSE,cdf=cdf)
+    b <- make(npcdistbw,"gaussian",c(110,135,160))
+    expect_true(admit(b,TRUE))
+    expect_true(admit(b,TRUE,"symmetric-sd"))
+    expect_true(.np_conditional_ann_admit(b,"asymptotic",NULL,"default",
+      FALSE,FALSE,FALSE,gaussian=TRUE,cdf=TRUE))
+    z <- .np_with_seed(817L,.np_conditional_ann_inference(b,x$x,y$y,g,99L,.05,TRUE,other.x=x$z))
+    fit <- npcdist(bws=b,txdat=x,tydat=y,exdat=setNames(g[1:2],names(x)),eydat=g["y"])
+    expect_equal(z$original,as.numeric(fitted(fit)),tolerance=5e-8)
+    expect_identical(z$center[c(1,4)],c(0,1))
+    expect_identical(z$se[c(1,4)],c(0,0))
+    expect_true(z$estimated.numerical.bytes < 256*1024^2)
+    for(k in c("gaussian","epanechnikov","uniform")) {
+      dens <- make(npcdensbw,k)
+      expect_true(.np_conditional_ann_admit(dens,"asymptotic",NULL,"default",
+        FALSE,FALSE,FALSE,gaussian=TRUE,cdf=FALSE))
+      if (bw=="generalized_nn" || k=="uniform") expect_true(admit(dens,FALSE))
+      else expect_error(admit(dens,FALSE),"two-predictor")
+    }
+  }
+})

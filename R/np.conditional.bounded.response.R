@@ -60,9 +60,9 @@
   list(mean=mu+upper[iy],weight=w,factor=W*sweep(R,2L,mu,"-"))
 }
 
-.np_conditional_bounded_reference <- function(x,y,gx,gy,ix,iy,alpha,size,joint,include.ties=FALSE) {
+.np_conditional_bounded_reference <- function(x,y,gx,gy,ix,iy,alpha,size,joint,include.ties=FALSE,offsets=NULL) {
   m <- length(ix); n <- length(x)
-  k <- min(n,max(8L,ceiling(n^(2/3))))
+  k <- min(n,max(if (is.null(offsets)) 8L else 12L,ceiling(n^(2/3))))
   point <- panel <- matrix(0,m,2L)
   for(j in seq_along(gx)){
     dist <- abs(x-gx[j])
@@ -77,11 +77,12 @@
     if(include.ties) half <- which(dist[ids]<=max(dist[ids[half]]))
     ref <- .np_orthant_count_limits(colSums(Y),length(ids),alpha/2)
     narrow <- .np_orthant_count_limits(colSums(Y[half,,drop=FALSE]),length(half),alpha/2)
-    dx <- x[ids]-gx[j]; scale <- max(abs(dx))
+    dx <- if (is.null(offsets)) x[ids]-gx[j] else offsets[ids,,drop=FALSE]
+    scale <- if (is.null(offsets)) max(abs(dx)) else sqrt(max(dist[ids]))
     if(!is.finite(scale) || scale<=0)stop("bounded conditional CDF local reference has zero conditioning range",call.=FALSE)
     design <- qr(cbind(1,dx/scale))
-    if(design$rank!=2L)stop("singular bounded conditional CDF local reference",call.=FALSE)
-    w <- drop(qr.Q(design)%*%forwardsolve(t(qr.R(design)),c(1,0)[design$pivot]))
+    if(design$rank!=ncol(design$qr))stop("singular bounded conditional CDF local reference",call.=FALSE)
+    w <- drop(qr.Q(design)%*%forwardsolve(t(qr.R(design)),c(1,rep.int(0,design$rank-1L))[design$pivot]))
     shift <- drop(crossprod(w,Y))-colMeans(Y)
     point[rows,] <- cbind(pmin(narrow[,1L],ref[,1L]+pmin(0,shift)),
                           pmax(narrow[,2L],ref[,2L]+pmax(0,shift)))

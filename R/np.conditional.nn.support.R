@@ -1,7 +1,7 @@
 # At a one-sided conditioning neighbourhood, use a signed local intercept.
 # Each density window is selected on a different fold from its indicator fit.
 .np_conditional_nn_tail_reference <- function(x, y, gx, gy, ix, iy, bounds,
-                                              empirical, cdf, alpha, size) {
+                                              empirical, cdf, alpha, size, offsets = NULL) {
   point <- joint <- matrix(c(Inf, -Inf), length(ix), 2L, byrow = TRUE)
   k <- min(length(x), max(12L, ceiling(length(x)^(2/3))))
   intercept <- function(design) {
@@ -17,20 +17,33 @@
     distance <- abs(dx)
     radius <- sort.int(distance, partial = k)[k]
     use <- which(distance <= radius)
-    if (min(sum(dx[use]<0), sum(dx[use]>0)) >= length(use)/4) next
+    if (is.null(offsets)) {
+      if (min(sum(dx[use]<0), sum(dx[use]>0)) >= length(use)/4) next
+    } else {
+      local <- offsets[use,,drop=FALSE]
+      if (all(pmin(colSums(local<0),colSums(local>0)) >= length(use)/4)) next
+    }
     if (!is.finite(radius) || radius <= 0)
       stop("unresolved local conditioning-tail radius", call. = FALSE)
     use <- use[order(x[use])]
     rows <- which(ix == j)
     targets <- gy[iy[rows]]
-    odd <- seq_along(use) %% 2L == 1L
+    odd <- if (is.null(offsets)) seq_along(use) %% 2L == 1L else
+      match(distance[use],sort(unique(distance[use]))) %% 2L == 1L
     splits <- if (cdf) list(rep(TRUE, length(use))) else list(odd, !odd)
     for (estimate in splits) {
       ids <- use[estimate]
-      u <- dx[ids]/radius
-      design <- cbind(1, u, u*u)
+      if (is.null(offsets)) {
+        u <- dx[ids]/radius
+        first <- cbind(1,u)
+        design <- cbind(1,u,u*u)
+      } else {
+        u <- offsets[ids,,drop=FALSE]/sqrt(radius)
+        first <- cbind(1,u)
+        design <- cbind(first,u[,1L]^2,u[,1L]*u[,2L],u[,2L]^2)
+      }
       w <- intercept(design)
-      linear <- intercept(design[, 1:2, drop = FALSE])
+      linear <- intercept(first)
       if (cdf) {
         indicators <- 1*outer(y[ids], targets, "<=")
         volume <- max.volume <- rep.int(1, length(targets))
