@@ -229,7 +229,18 @@ test_that("two-predictor compact conditioning respects kernel faces and tested C
       expect_true(deletion(b))
       alternative <- b
       alternative$cykertype <- "uniform"
-      expect_error(deletion(alternative),"two-predictor")
+      expect_true(deletion(alternative))
+      x <- d$x
+      other <- d$z
+      grid <- data.frame(x=median(x),x2=median(other),y=median(d$y))
+      reject <- function(a) .np_conditional_ann_inference(alternative,x,d$y,a,99L,.05,
+                                                TRUE,gaussian=TRUE,other.x=other)
+      outside <- grid
+      outside$x <- unname(quantile(x,.15))
+      expect_error(reject(outside),"central 60 percent")
+      outside <- grid
+      outside$x2 <- unname(quantile(other,.85))
+      expect_error(reject(outside),"central 60 percent")
       expect_error(admit(TRUE,calibration="symmetric-sd"),"two-predictor")
     }
     if (bw == "adaptive_nn" && k == "uniform") {
