@@ -268,7 +268,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     spec <- npConditionalRegEngineSpec(bws,where="conditional ordered-pairs intervals")
     nearest <- bws$type %in% c("adaptive_nn","generalized_nn")
     profile <- bws$xndim == 2L && bws$xncon == 2L && nearest &&
-      (cdf || identical(bws$type, "generalized_nn")) &&
+      (cdf || identical(bws$type, "generalized_nn") || identical(law, "fixed")) &&
       identical(spec$reg.engine, "lc") && identical(bws[["regtype"]], "lc") &&
       identical(bws$cxkertype, "gaussian") && identical(bws$cykertype, "gaussian") &&
       identical(bws$cxkerbound, "none") && identical(bws$cykerbound, "none") &&
