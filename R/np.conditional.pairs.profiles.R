@@ -129,7 +129,8 @@
   if (bounded.radial) {
     scopes <- .np_conditional_bounded_profile_scopes(bws, !density)
     if (!("all" %in% scopes)) partial <- scopes
-    response <- if (identical(response.kernel, "beta"))
+    response <- if (bounded.response) sprintf("a %s2 response on %s", response.kernel, support)
+    else if (identical(response.kernel, "beta"))
       "a beta2 response on a known finite interval" else
       sprintf("an unbounded %s2 response", if (identical(response.kernel, "gaussian")) "Gaussian" else response.kernel)
     predictor <- if (identical(bws$cxkertype, "gaussian")) "Gaussian" else bws$cxkertype

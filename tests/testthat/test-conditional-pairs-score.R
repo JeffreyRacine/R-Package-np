@@ -1020,3 +1020,24 @@ test_that("bounded radial response profiles distinguish fitted and declared limi
   b$cxkertype <- "epanechnikov"
   expect_false(.np_conditional_bounded_response_profile(b))
 })
+
+test_that("fixed profiles honor both conditioning and response support and requested scope", {
+  b <- list(xncon=2L, xndim=2L, cxkertype="gaussian", cxkerbound="fixed",
+            cxkerlb=c(-2,10), cxkerub=c(3,14), cykertype="uniform",
+            cykerbound="fixed", cykerlb=2, cykerub=5)
+  eligible <- .np_conditional_fixed_profile_kernels
+  expect_true(eligible(b, TRUE, "all"))
+  expect_false(eligible(b, FALSE, "pointwise"))
+  b$cykerub <- Inf
+  expect_true(eligible(b, FALSE, "all"))
+  b$cxkerlb[2] <- -Inf
+  b$cxkerub[1] <- Inf
+  expect_true(eligible(b, FALSE, "pointwise"))
+  b$cykertype <- "epanechnikov"
+  expect_true(eligible(b, FALSE, "all"))
+  b$cykertype <- "gaussian"
+  expect_true(eligible(b, FALSE, "bonferroni"))
+  expect_true(eligible(b, FALSE, "all"))
+  b$cxkerlb[2] <- 10
+  expect_false(eligible(b, TRUE, "pointwise"))
+})
