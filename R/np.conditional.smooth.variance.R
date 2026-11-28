@@ -380,15 +380,14 @@
   beta <- identical(bws$cykertype,"beta")
   beta.half <- beta && identical(bws$cxkerbound,"fixed") &&
     sum(is.finite(c(bws$cxkerlb,bws$cxkerub)))==1L
-  if (beta.half && !(if (paired) is.null(block.selection) && identical(band,"simultaneous")
-                     else band %in% c("pmzsd","pointwise")))
-    stop("smoothed-density beta responses with a half-line predictor require pointwise asymptotic or simultaneous iid-pairs intervals",call.=FALSE)
+  if (beta.half && paired && (!is.null(block.selection) || !identical(band,"simultaneous")))
+    stop("smoothed-density beta responses with a half-line predictor require simultaneous iid-pairs intervals for bootstrap inference",call.=FALSE)
   beta.joint <- beta && identical(bws$cxkerbound,"fixed") &&
     length(bws$cxkerlb) == 1L && length(bws$cxkerub) == 1L &&
-    all(is.finite(c(bws$cxkerlb,bws$cxkerub))) && band %in% c("simultaneous","all")
+    any(is.finite(c(bws$cxkerlb,bws$cxkerub))) && band %in% c("simultaneous","all")
   if (beta && ((!paired && !band %in% c("pmzsd","pointwise","bonferroni") && !beta.joint) ||
                (paired && (!is.null(block.selection) || !identical(band,"simultaneous")))))
-    stop("smoothed-density beta responses require asymptotic pointwise or Bonferroni intervals, finite predictor support for asymptotic joint bands, or an iid-pairs simultaneous interval",call.=FALSE)
+    stop("smoothed-density beta responses require asymptotic pointwise or Bonferroni intervals, a declared predictor boundary for asymptotic joint bands, or an iid-pairs simultaneous interval",call.=FALSE)
   gaussian.pairs <- bounded && !beta && paired && is.null(block.selection) &&
     identical(band,"simultaneous") && identical(bws$cxkerbound,"fixed") &&
     all(is.finite(c(bws$cxkerlb,bws$cxkerub,bws$cykerlb,bws$cykerub)))
@@ -501,7 +500,8 @@
   bands <- list()
   if (band %in% c("pmzsd","pointwise","all"))
     bands[[if(band=="pmzsd") "pmzsd" else "pointwise"]] <- gaussian.limits(point)
-  combined <- gaussian.joint && identical(band,"all")
+  protect.joint <- gaussian.joint || (beta.half && band %in% c("bonferroni","simultaneous","all"))
+  combined <- protect.joint && identical(band,"all")
   if (combined) descriptions <- list(pointwise=endpoint)
   if (band %in% c("bonferroni","all")) {
     bonferroni <- qnorm(alpha/(2*m),lower.tail=FALSE)
@@ -526,7 +526,7 @@
     calibration <- "symmetric-sd"
     endpoint <- "finite-grid quantile of the coherent standardized smoothed Gaussian maximum"
   }
-  if (gaussian.joint) {
+  if (protect.joint) {
     local <- .np_conditional_density_spacing(x,y,gx,gy,rows[,1L],rows[,2L],
                                              bounds,alpha,m,FALSE,include.ties=TRUE)$point
     scopes <- if (combined) c("bonferroni","simultaneous") else band
