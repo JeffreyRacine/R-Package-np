@@ -27,9 +27,16 @@ test_that("beta density point intervals respect the conditioning domain", {
     radius <- pmax(joint$critical*joint$se,joint$center-local[,1L],local[,2L]-joint$center)
     expect_equal(joint$bands$simultaneous[,1L],joint$center-radius,tolerance=1e-12)
     expect_equal(joint$bands$simultaneous[,2L],joint$center+radius,tolerance=1e-12)
-    expect_error(run(z,"simultaneous"),"half-line predictor")
+    together <- .np_with_seed(711L, suppressWarnings(run(z,"all")))
+    for (scope in c("pointwise","bonferroni","simultaneous")) {
+      alone <- .np_with_seed(711L, suppressWarnings(run(z,scope)))
+      expect_identical(together$bands[[scope]],alone$bands[[scope]])
+      expect_identical(together$settings$critical.components$endpoint[[scope]],alone$endpoint.construction)
+    }
+    expect_true(all(together$bands$simultaneous[,1L] >= together$bands$bonferroni[,1L]))
+    expect_true(all(together$bands$simultaneous[,2L] <= together$bands$bonferroni[,2L]))
     expect_error(run(z,"pointwise",TRUE),"half-line predictor")
-    expect_error(run(z,"bonferroni"),"half-line predictor")
+    expect_error(run(z,"all",TRUE),"half-line predictor")
   }
   z <- make("raw")
   a <- run(z,"bonferroni")
