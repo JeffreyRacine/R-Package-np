@@ -3,8 +3,7 @@
 .np_conditional_ann_admit <- function(bws, method, law, calibration, gradients, quantreg, proper, gaussian = FALSE, cdf = FALSE) {
   spec <- npConditionalRegEngineSpec(bws, where = "conditional adaptive-NN pairs")
   if (bws$xndim == 2L) {
-    paired.sd <- identical(bws$type, "generalized_nn") &&
-      isTRUE(calibration %in% c("symmetric-sd", "asymmetric-sd"))
+    paired.sd <- isTRUE(calibration %in% c("symmetric-sd", "asymmetric-sd"))
     if (!gaussian && identical(method, "bootstrap") && identical(law, "inid") &&
         (identical(calibration, "default") || paired.sd) && !isTRUE(gradients) && !isTRUE(quantreg) &&
         !isTRUE(proper) && bws$type %in% c("adaptive_nn", "generalized_nn") &&
@@ -14,7 +13,7 @@
         bws$cxkerorder == 2L && bws$cykerorder == 2L &&
         !any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub))))
       return(TRUE)
-    stop("two-predictor conditional nearest-pairs requires independent pairs, unbounded Gaussian2 continuous variables and local-constant levels; use percentile intervals with adaptive neighbours or percentile or SD intervals with generalized neighbours", call. = FALSE)
+    stop("two-predictor conditional nearest-pairs requires independent pairs, unbounded Gaussian2 continuous variables and local-constant levels; use percentile or SD intervals with adaptive or generalized neighbours", call. = FALSE)
   }
   beta <- identical(bws$cykertype, "beta")
   bounds <- c(bws$cykerlb, bws$cykerub)
@@ -531,7 +530,13 @@
     reference.radius <- if (!cdf) {
       if (gnn) d$ry else .np_marginal_nn_radius(sort(y),gy,plan$rank[2L])
     }
-    predictor.radii <- if (!is.null(other.x)) cbind(d$rx, d$rx2)
+    predictor.radii <- if (!is.null(other.x)) {
+      # Adaptive fit radii belong to donors. The local linear reference
+      # measures distance from each target using its two query radii.
+      if (gnn) cbind(d$rx, d$rx2) else cbind(
+        .np_marginal_nn_radius(sort(x), plan$gx, plan$rank[1L]),
+        .np_marginal_nn_radius(sort(other.x), plan$gx2, plan$rank2))
+    }
     plan$indicator <- .np_conditional_indicator_prepare(plan, reference.radius, predictor.radii)
   }
   a <- layer(plan, d, 1, weights = TRUE)

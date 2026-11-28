@@ -712,11 +712,10 @@ inference. Population coverage and widths depend on the design.
 
 \code{"nearest-pairs"} also supports local-constant adaptive- and generalized-neighbour levels
 with two continuous unbounded Gaussian2 predictors and one continuous
-unbounded Gaussian2 response. Independent pairs percentile intervals are
-available for both bandwidth types. Generalized neighbours also support
+unbounded Gaussian2 response. Both bandwidth types support independent pairs percentile intervals and
 \code{interval="symmetric-sd"} and \code{interval="asymmetric-sd"} with the
-independent pairs bootstrap. The directional CDF band may be narrower than
-its percentile counterpart. The SD density bands may be wider. Keep both
+independent pairs bootstrap. Directional CDF widths depend on the profile and
+can be smaller than the signed percentile widths. The SD density bands may be wider. Keep both
 predictor coordinates between their fitted sample deciles. Each
 displayed profile has its own simultaneous or Bonferroni family. All three
 fitted neighbour counts are held fixed and donor radii are recomputed
