@@ -392,7 +392,11 @@
       stop(if (is.null(profile.weights)) "beta conditioning numerical workspace exceeds the 256 MiB budget" else "conditioning profiles exceed the 256 MiB budget", call. = FALSE)
     conditioning <- if (is.null(profile.weights)) .np_conditional_beta_conditioning(x, targets, h[1L], conditioning.bounds) else profile.weights()
   }
-  if (density) {
+  profile.density <- density && !is.null(profile.weights)
+  if (profile.density) {
+    prepare <- function(x, y, grid, h, alpha, response.kernel)
+      .np_conditional_gaussian_pdf_profile(y, grid, h[2L], alpha, conditioning)
+  } else if (density) {
     prepare <- function(x, y, grid, h, alpha, response.kernel)
       .np_conditional_pdf_pairs_prepare(x, y, grid, h, alpha, response.kernel, sensitivity)
     original <- pilot <- numeric(m)
@@ -502,7 +506,7 @@
         quantile(roots[i, ], probs, type = 1L, names = FALSE), numeric(4L))
       draw.max <- pmax(draw.max, apply(abs(roots), 2L, max))
     }
-    if (density) {
+    if (density && !profile.density) {
       pilot[idx] <- tile$pilot
       point[idx, 1L] <- pmin(center[idx], center[idx] + cuts[2L, idx], tile$score[, 1L], pilot[idx])
       point[idx, 2L] <- pmax(center[idx], center[idx] + cuts[3L, idx], tile$score[, 2L], pilot[idx])
@@ -544,7 +548,7 @@
     return(ans)
   }
   raw <- unname(quantile(draw.max, 1-alpha, type = 1L))
-  if (density)
+  if (density && !profile.density)
     return(.np_conditional_pdf_pairs_bands(center, original, pilot, point, cuts, raw, se, h,
       grid, B, alpha, bytes, response.kernel, sensitivity, family.size))
   radius <- max(raw, center - point[, 1L], point[, 2L] - center)
@@ -553,13 +557,15 @@
                 upper = pmax(center - cuts[1L, ], joint[, 2L]))
   ans <- list(center = center, original = original, se = se,
        bands = list(pointwise = point, simultaneous = joint, bonferroni = bonf),
-       critical = radius, critical.raw = raw, critical.units = "CDF",
+       critical = radius, critical.raw = raw, critical.units = if (profile.density) "density" else "CDF",
        alpha = alpha, B = B, physical.bandwidth = h, grid = grid,
        law = "inid", correction = "pairs-score", calibration = "percentile",
        primary = "fixed-X sharp-score envelope and basic inid pairs companion",
        conditioning = "bandwidths fixed; pairs resample X and Y jointly; marginal score conditions on X",
        endpoint.construction = "jackknife center; hull of sharp-score and signed basic pairs limits; one joint radius",
-       scope = if (!is.null(profile.weights))
+       scope = if (profile.density)
+         "experimental LC conditional density, two continuous Gaussian2 predictors and a Gaussian2 response"
+       else if (!is.null(profile.weights))
          "experimental LC conditional CDF, two fixed-bandwidth predictors, Gaussian2 response; requested panel"
        else if (!is.null(conditioning))
          sprintf("experimental LC conditional CDF, fixed known-support beta2 X and %s2 Y, requested finite family", response.kernel)
@@ -573,6 +579,10 @@
          "experimental LC conditional CDF, fixed Gaussian2 X and Epanechnikov2 Y, requested finite family"
        else "experimental LC conditional CDF, fixed Gaussian2, requested finite family",
        resolution.limited = B*tail < 1, estimated.numerical.bytes = bytes)
+  if (profile.density) {
+    ans$range.construction <- "analytic extrema of each signed Gaussian density contribution"
+    return(ans)
+  }
   if (!is.null(shape)) {
     ans <- .np_conditional_cdf_shape_bounds(ans,shape,projected,proj.se,proj.cuts,proj.max)
     if (local.reference) {

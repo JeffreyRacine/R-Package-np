@@ -3,19 +3,22 @@
                                              quantreg, proper, pointwise, simultaneous) {
   sensitivity <- identical(simultaneous, "scale-sensitivity")
   kernel <- bws[["cykertype", exact = TRUE]]
+  profile <- bws$xndim == 2L && bws$xncon == 2L && identical(kernel, "gaussian") &&
+    is.null(simultaneous) && !any(is.finite(c(bws$cxkerlb, bws$cxkerub)))
   spec <- npConditionalRegEngineSpec(bws, where = "conditional density pairs bands")
   if (method != "bootstrap" || !identical(law, "inid") || !identical(calibration, "default") ||
       !is.null(pointwise) || (!is.null(simultaneous) && !sensitivity) ||
       isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
       !.np_conditional_scalar_level(bws, spec, require.lc.label = TRUE) ||
-      bws$xndim != 1L || bws$xncon != 1L || bws$yndim != 1L || bws$yncon != 1L ||
+      (!profile && (bws$xndim != 1L || bws$xncon != 1L)) || bws$yndim != 1L || bws$yncon != 1L ||
       !identical(bws$type, "fixed") || !identical(bws$cxkertype, "gaussian") ||
       bws$cxkerorder != 2L || bws$cykerorder != 2L ||
       any(is.finite(c(bws$cykerlb, bws$cykerub))) ||
-      !(identical(kernel, "epanechnikov") || (identical(kernel, "uniform") && sensitivity)))
+      !(profile || identical(kernel, "epanechnikov") || (identical(kernel, "uniform") && sensitivity)))
     stop(paste0("conditional density pairs-score requires an inid percentile bootstrap, ",
       "fixed local-constant Gaussian2 X and Epanechnikov2 Y, or uniform Y ",
-      "with simultaneous='scale-sensitivity', and one continuous X and Y without gradients or projection"), call. = FALSE)
+      "with simultaneous='scale-sensitivity', and one continuous X and Y without gradients or projection; ",
+      "two continuous unbounded Gaussian2 predictors admit a Gaussian2 response with ordinary pairs-score controls"), call. = FALSE)
   TRUE
 }
 
@@ -84,4 +87,37 @@
          else "whole-grid absolute maximum around the corrected center, with outward nesting",
        scope = paste("experimental fixed local-constant conditional density, Gaussian2 X and", kernel, "Y"),
        resolution.limited = B*alpha/(2*family.size) < 1, estimated.numerical.bytes = bytes)
+}
+
+# Sharp ranges of a two-scale signed Gaussian density at a fixed predictor
+# profile. Zero donor weights are legal as long as total predictor mass is positive.
+.np_conditional_gaussian_pdf_profile <- function(y, grid, hy, alpha, conditioning) {
+  z <- .np_conditional_pairs_context(NULL, y, grid, NULL, conditioning)
+  gy <- unique(grid$y)
+  iy <- match(grid$y, gy)
+  dy <- outer(y, gy, "-")
+  main <- z$w[, z$ix, drop=FALSE] * dnorm(dy, sd=hy)[, iy, drop=FALSE]
+  wide <- z$jw[, z$ix, drop=FALSE] * dnorm(dy, sd=sqrt(2)*hy)[, iy, drop=FALSE]
+  center <- 2*colSums(main) - colSums(wide)
+  a <- 2*z$w/hy
+  b <- z$jw/(sqrt(2)*hy)
+  middle <- (a-b)*dnorm(0)
+  extreme <- middle
+  # For t = (y - Y_i)/hy the nonzero stationary points solve
+  # t^2 = 4*log(2*a/b). A one-sided surviving term peaks at zero.
+  positive <- which(a>0 & b>0)
+  radius2 <- 4*(log(2) + log(a[positive]) - log(b[positive]))
+  at <- positive[radius2>0]
+  u <- sqrt(radius2[radius2>0])
+  extreme[at] <- a[at]*dnorm(u) - b[at]*dnorm(u/sqrt(2))
+  lower <- pmin(middle, extreme, 0)
+  ranges <- pmax(middle, extreme, 0) - lower
+  span <- colSums(ranges)
+  if (any(!is.finite(span) | span<=0))
+    stop("conditional density donor range is undefined", call.=FALSE)
+  q <- sweep(ranges, 2L, span, "/")
+  bounds <- list(lower=colSums(lower)[z$ix], span=span[z$ix],
+                 q=q[, z$ix, drop=FALSE], qmax=apply(q,2L,max)[z$ix])
+  list(plan=list(density=TRUE, ix=z$ix, w=z$w, jw=z$jw, main=main, wide=wide, center=center),
+       score=.np_conditional_range_interval(center, bounds, "sharp-score", alpha))
 }
