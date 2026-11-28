@@ -751,3 +751,25 @@ test_that("scalar Gaussian pairs-score conditional density respects the requeste
     expect_error(do.call(plot,ar),"density-spacing for joint bands")
   }
 })
+
+test_that("qualified two-predictor level profiles accept the canonical zero-degree fit", {
+  i <- seq_len(72)
+  d <- data.frame(x=sin(i/5), z=cos(i/7), y=cos(i/4) + sin(i/8))
+  for (family in c("npcdens", "npcdist")) {
+    make <- function(type, degree=NULL) {
+      a <- list(xdat=d[c("x","z")], ydat=d["y"], regtype=type,
+                bws=c(.5,.6,.7), bandwidth.compute=FALSE)
+      if (!is.null(degree)) a$degree <- degree
+      do.call(get(paste0(family,"bw")),a)
+    }
+    bands <- function(b) plot(b, xdat=d[c("x","z")], ydat=d["y"],
+      center="bias-corrected", errors="bootstrap", interval="percentile",
+      bootstrap="inid", band="all", bias.control=np_conditional_bias_control("pairs-score"),
+      B=399L, random.seed=91L, neval=4L, xtrim=.1, output="data")
+    a <- bands(make("lc"))
+    b <- bands(make("lp", c(0L,0L)))
+    expect_identical(b$panels,a$panels)
+    expect_identical(b$inference,a$inference)
+    expect_error(bands(make("lp", c(0L,1L))),"pairs-score")
+  }
+})
