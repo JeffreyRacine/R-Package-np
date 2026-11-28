@@ -586,3 +586,17 @@ test_that("two bounded Gaussian predictor axes use a common supported geometry",
   spec$cxkerlb <- -2
   expect_false(eligible(spec, TRUE, TRUE))
 })
+
+test_that("the fitted beta response uses a Gaussian delete-one reference on two unbounded predictors", {
+  spec <- list(cykertype="beta", cykerbound="range", cykerlb=2, cykerub=5,
+               cxkertype="gaussian", cxkerlb=c(-Inf,-Inf), cxkerub=c(Inf,Inf))
+  eligible <- .np_conditional_fitted_beta_gaussian_y2
+  expect_true(eligible(spec, TRUE))
+  expect_false(eligible(spec, FALSE))
+  for (value in c("epanechnikov", "uniform", "beta"))
+    expect_false(eligible(modifyList(spec, list(cxkertype=value)), TRUE))
+  expect_false(eligible(modifyList(spec, list(cxkerlb=c(-Inf,0))), TRUE))
+  expect_false(eligible(modifyList(spec, list(cykerbound="fixed")), TRUE))
+  expect_false(eligible(modifyList(spec, list(cykerub=Inf)), TRUE))
+  expect_false(eligible(modifyList(spec, list(cykerub=2)), TRUE))
+})

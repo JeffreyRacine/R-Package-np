@@ -85,7 +85,10 @@
       if (length(live)) maximum <- pmax(maximum,
         apply(abs(stream$value[live,,drop=FALSE]/se[at[live]]),2L,max))
     }
-    if (beta.range && !plan$cdf) {
+    if (beta.range && !is.null(p[["x2"]])) {
+      ref <- .np_conditional_pair_profile_reference(p, response, unique(grid$y[at]), alpha,
+                                                    size, empirical, beta.bounds)
+    } else if (beta.range && !plan$cdf) {
       ref <- .np_conditional_density_spacing(p$x,response,p$gx,unique(grid$y[at]),
         p$index[,1L],p$index[,2L],beta.bounds,alpha,size,TRUE,estimated.hull=TRUE)
     } else ref <- .np_conditional_range_reference(p,response,unique(grid$y[at]),alpha,size,empirical)
