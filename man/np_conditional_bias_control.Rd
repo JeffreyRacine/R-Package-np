@@ -178,7 +178,10 @@ The simultaneous radius covers the largest absolute bootstrap displacement
 and each pointwise expansion in the displayed panel. Bonferroni limits use
 the signed basic tails and include that simultaneous band. Sparse predictor
 extremes can produce substantially wider bands than central predictor grids.
-The returned limits are in density units.
+For a Gaussian response one predictor may instead be an ordered
+Li--Racine or unordered Aitchison--Aitken factor. The correction doubles its
+fitted smoothing parameter. Values outside the categorical kernel domain
+are refused. The returned limits are in density units.
 For conditional density with one continuous predictor and response,
 fixed unbounded bandwidths, a local-constant fit, Gaussian2 X and Epanechnikov2
 or uniform Y, \code{"scale-sensitivity"} includes an auxiliary corrected density

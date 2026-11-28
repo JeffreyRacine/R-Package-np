@@ -3,7 +3,11 @@
                                              quantreg, proper, pointwise, simultaneous) {
   sensitivity <- identical(simultaneous, "scale-sensitivity")
   kernel <- bws[["cykertype", exact = TRUE]]
-  profile <- bws$xndim == 2L && bws$xncon == 2L && kernel %in% c("gaussian", "epanechnikov", "uniform") &&
+  mixed <- bws$xncon == 1L && identical(kernel, "gaussian") &&
+    ((bws$xnord == 1L && identical(bws$oxkertype, "liracine")) ||
+     (bws$xnuno == 1L && identical(bws$uxkertype, "aitchisonaitken")))
+  profile <- bws$xndim == 2L &&
+    ((bws$xncon == 2L && kernel %in% c("gaussian", "epanechnikov", "uniform")) || mixed) &&
     is.null(simultaneous) && !any(is.finite(c(bws$cxkerlb, bws$cxkerub)))
   spec <- npConditionalRegEngineSpec(bws, where = "conditional density pairs bands")
   if (method != "bootstrap" || !identical(law, "inid") || !identical(calibration, "default") ||
@@ -18,7 +22,8 @@
     stop(paste0("conditional density pairs-score requires an inid percentile bootstrap, ",
       "fixed local-constant Gaussian2 X and Epanechnikov2 Y, or uniform Y ",
       "with simultaneous='scale-sensitivity', and one continuous X and Y without gradients or projection; ",
-      "two continuous unbounded Gaussian2 predictors admit Gaussian2, Epanechnikov2 or uniform responses with ordinary pairs-score controls"), call. = FALSE)
+      "two continuous unbounded Gaussian2 predictors admit Gaussian2, Epanechnikov2 or uniform responses with ordinary pairs-score controls; ",
+      "a Gaussian2 response also admits one continuous Gaussian2 predictor and one Li-Racine ordered or Aitchison-Aitken unordered predictor"), call. = FALSE)
   TRUE
 }
 

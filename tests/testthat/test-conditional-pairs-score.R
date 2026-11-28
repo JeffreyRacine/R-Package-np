@@ -700,3 +700,28 @@ test_that("compact conditional density profiles use the fitted response kernel",
     expect_error(do.call(plot,args),"near-constant kernel substitution")
   }
 })
+
+test_that("mixed conditional density profiles respect fitted kernels and categorical bandwidth domains", {
+  i <- seq_len(75)
+  for (ordered in c(FALSE,TRUE)) {
+    d <- data.frame(x=sin(i), z=factor(i%%3,ordered=ordered), y=cos(i/4))
+    fit <- function(lambda) npcdensbw(y~z+x,data=d,regtype="lc",
+      bws=c(.4,lambda,.51), bandwidth.compute=FALSE,
+      oxkertype="liracine",uxkertype="aitchisonaitken")
+    args <- list(x=fit(.1), xdat=d[c("z","x")],ydat=d["y"], center="bias-corrected",
+      errors="bootstrap",bootstrap="inid",interval="percentile",band="simultaneous",
+      bias.control=np_conditional_bias_control("pairs-score"),B=399L,neval=4L,
+      random.seed=309L,output="data")
+    obj <- do.call(plot,args)
+    expect_equal(length(obj$panels),3L)
+    for (j in 1:3) {
+      z <- as.data.frame(obj,panel=j,target=1L,band="simultaneous")
+      ex <- data.frame(z=factor(as.character(z$eval_1),levels=levels(d$z),ordered=ordered),x=z$eval_2)
+      expect_equal(z$estimate,fitted(npcdens(bws=args$x,txdat=d[c("z","x")],tydat=d["y"],
+        exdat=ex,eydat=data.frame(y=z$eval_3))),tolerance=1e-9)
+      expect_match(obj$inference[[j]]$scope,if(ordered)"ordered Li-Racine" else "unordered Aitchison-Aitken")
+    }
+    args$x <- fit(if(ordered).60 else .40)
+    expect_error(do.call(plot,args),"widened categorical bandwidth")
+  }
+})

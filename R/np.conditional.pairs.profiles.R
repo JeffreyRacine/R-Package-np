@@ -63,6 +63,11 @@
     response.kernel = response.kernel)
   if (ncol(x) == 1L)
     answer$scope <- sprintf("experimental LC conditional CDF, fixed %s2 X and Gaussian2 Y; positive mass in all requested pairs", bws$cxkertype)
+  if (density && length(continuous) == 1L && ncol(x) == 2L) {
+    discrete <- if (bws$xnord == 1L) "ordered Li-Racine" else "unordered Aitchison-Aitken"
+    answer$scope <- paste("experimental LC conditional density, one Gaussian2 predictor, one",
+                          discrete, "predictor and a Gaussian2 response")
+  }
   answer$physical.bandwidth <- c(hx, hy)
   answer$grid <- cbind(ex, ey)
   answer
