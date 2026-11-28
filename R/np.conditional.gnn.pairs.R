@@ -33,7 +33,14 @@
   ry <- radius(plan$y, plan$oy, plan$gy, plan$rank[2L])
   if (any(!is.finite(c(rx, ry))) || any(rx <= 0) || any(ry < 0) || (!plan$cdf && any(ry == 0)))
     stop("conditional generalized-neighbour pairs has an undefined radius", call. = FALSE)
-  list(rx = rx, ry = ry, x = plan$x[keep], y = plan$y[keep], counts = counts[keep])
+  donors <- list(rx = rx, ry = ry, x = plan$x[keep], y = plan$y[keep], counts = counts[keep])
+  if (!is.null(plan[["x2"]])) {
+    donors$x2 <- plan$x2[keep]
+    donors$rx2 <- radius(plan$x2, plan$ox2, plan$gx2, plan$rank2)
+    if (any(!is.finite(donors$rx2)) || any(donors$rx2 <= 0))
+      stop("conditional generalized-neighbour pairs has an undefined second predictor radius", call. = FALSE)
+  }
+  donors
 }
 
 .np_conditional_gnn_layer <- function(plan, donors, scale, weights = FALSE, rows = FALSE) {
@@ -54,6 +61,13 @@
       kernel.values <- if (identical(plan$conditioning.kernel, "epanechnikov"))
         (.75/sqrt(5))*pmax(1 - u^2/5, 0) else dnorm(u)
     }
+  }
+  if (!is.null(donors[["rx2"]])) {
+    r2 <- scale * donors$rx2
+    if (any(!is.finite(r2)) || any(r2 <= 0))
+      stop("unrepresentable generalized second predictor radius", call. = FALSE)
+    delta <- outer(donors$x2, plan$gx2, "-")
+    kernel.values <- kernel.values * dnorm(sweep(delta, 2L, r2, "/"))
   }
   w <- donors$counts * kernel.values
   mass <- colSums(w)
@@ -88,25 +102,35 @@
   if (weights) list(w = w, val = value) else value
 }
 
-.np_conditional_indicator_prepare <- function(plan, response.radius = NULL) {
-  k <- min(length(plan$x), max(4L, ceiling(plan$rank[1L]^0.8)))
+.np_conditional_indicator_prepare <- function(plan, response.radius = NULL, predictor.radii = NULL) {
+  two <- !is.null(predictor.radii)
+  intercept <- if (two) c(1, 0, 0) else c(1, 0)
+  rank <- if (two) exp(mean(log(c(plan$rank[1L], plan$rank2)))) else plan$rank[1L]
+  k <- min(length(plan$x), max(length(intercept) + 2L, ceiling(rank^0.8)))
   lapply(seq_along(plan$gx), function(j) {
     # Include both sides of an exact cutoff-distance tie. Input row order
     # cannot decide which outcome contributes.
     offset <- plan$x - plan$gx[j]
-    radius <- sort.int(abs(offset), partial = k)[k]
-    ids <- which(abs(offset) <= radius)
+    if (two) {
+      offset <- cbind(offset / predictor.radii[j, 1L], (plan$x2 - plan$gx2[j]) / predictor.radii[j, 2L])
+      distance <- sqrt(rowSums(offset^2))
+    } else {
+      distance <- abs(offset)
+    }
+    radius <- sort.int(distance, partial = k)[k]
+    ids <- which(distance <= radius)
     if (!is.finite(radius) || radius <= 0)
       stop("unresolved local indicator neighbourhood", call. = FALSE)
-    design <- cbind(1, offset[ids] / radius)
+    local.offset <- if (two) offset[ids, , drop = FALSE] else offset[ids]
+    design <- cbind(1, local.offset / radius)
     fit <- qr(design)
-    if (fit$rank != 2L)
+    if (fit$rank != length(intercept))
       stop("singular local conditional-indicator design", call. = FALSE)
     ortho <- qr.Q(fit)
     leverage <- rowSums(ortho^2)
     if (any(leverage >= 1))
       stop("unresolved local conditional-indicator leverage", call. = FALSE)
-    weight <- drop(ortho %*% forwardsolve(t(qr.R(fit)), c(1, 0)[fit$pivot]))
+    weight <- drop(ortho %*% forwardsolve(t(qr.R(fit)), intercept[fit$pivot]))
     rows <- which(plan$index[, 1L] == j)
     iy <- plan$index[rows, 2L]
     target <- plan$gy[iy]
