@@ -13,11 +13,11 @@
         bws$xncon == 2L && bws$yndim == 1L && bws$yncon == 1L &&
         identical(bws$cxkertype, "gaussian") &&
         (identical(bws$cykertype, "gaussian") ||
-         (pairs && identical(calibration, "default") && bws$cykertype %in% c("epanechnikov", "uniform"))) &&
+         bws$cykertype %in% c("epanechnikov", "uniform")) &&
         bws$cxkerorder == 2L && bws$cykerorder == 2L &&
         !any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub))))
       return(TRUE)
-    stop("two-predictor conditional neighbour inference requires two unbounded Gaussian2 predictors and local-constant levels; a Gaussian2 response supports independent pairs or calibrated asymptotic SD, and an unbounded Epanechnikov2 or uniform response supports independent pairs percentiles", call. = FALSE)
+    stop("two-predictor conditional neighbour inference requires documented unbounded second-order kernel combinations, local-constant levels and independent pairs or calibrated asymptotic SD intervals", call. = FALSE)
   }
   beta <- identical(bws$cykertype, "beta")
   bounds <- c(bws$cykerlb, bws$cykerub)
