@@ -932,30 +932,20 @@ np_render_control <- function(style = c("band", "bar"),
     allow_asymptotic_bias = TRUE, allow_smoothed_q6 = TRUE, allow_smoothed_beta_binomial = TRUE)
   do.call(.np_plot_from_slot, .np_plot_literal_labels(c(list(object = object, slot = "bws"), dots)))
 }
+.np_plot_conditional_fitted_dots <- function(object, dots, dots.call, context) {
+  .np_plot_validate_public_dots(dots.call, method = .np_plot_compat_dispatch,
+                                bws = object$bws, context = context)
+  dots <- .np_plot_unique_args(dots)
+  dots <- .np_plot_normalize_public_dots(dots, context = context,
+    allow_asymptotic_bias = inherits(dots[["bias.control", exact = TRUE]], "np_conditional_bias_control"))
+  .np_conditional_replay_proper(object, dots)
+}
 .np_plot_condensity <- function(object, ..., .plot_dots_call = NULL) {
-  .np_plot_validate_public_dots(
-    .plot_dots_call,
-    method = .np_plot_compat_dispatch,
-    bws = object$bws,
-    context = "plot.condensity"
-  )
-  dots <- .np_plot_unique_args(list(...))
-  dots <- .np_plot_normalize_public_dots(dots, context = "plot.condensity",
-    allow_asymptotic_bias = inherits(dots[["bias.control",exact=TRUE]],"np_conditional_bias_control"))
-  dots <- .np_conditional_replay_proper(object, dots)
+  dots <- .np_plot_conditional_fitted_dots(object, list(...), .plot_dots_call, "plot.condensity")
   do.call(.np_plot_from_slot, .np_plot_literal_labels(c(list(object = object, slot = "bws"), dots)))
 }
 .np_plot_condistribution <- function(object, ..., .plot_dots_call = NULL) {
-  .np_plot_validate_public_dots(
-    .plot_dots_call,
-    method = .np_plot_compat_dispatch,
-    bws = object$bws,
-    context = "plot.condistribution"
-  )
-  dots <- .np_plot_unique_args(list(...))
-  dots <- .np_plot_normalize_public_dots(dots, context = "plot.condistribution",
-    allow_asymptotic_bias = inherits(dots[["bias.control",exact=TRUE]],"np_conditional_bias_control"))
-  dots <- .np_conditional_replay_proper(object, dots)
+  dots <- .np_plot_conditional_fitted_dots(object, list(...), .plot_dots_call, "plot.condistribution")
   do.call(.np_plot_from_slot, .np_plot_literal_labels(c(list(object = object, slot = "bws"), dots)))
 }
 .np_plot_npdistribution <- function(object, ..., .plot_dots_call = NULL)
