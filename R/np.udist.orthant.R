@@ -101,7 +101,9 @@
       }
       return(state)
     }
-    if (!mode %in% c("fixed","range") || !(bws$ckertype %in% c("gaussian","epanechnikov","uniform") || beta.range))
+    beta.known.pairs <- percentile && identical(bws$ckertype,"beta") && identical(mode,"fixed")
+    if (!mode %in% c("fixed","range") ||
+        !(bws$ckertype %in% c("gaussian","epanechnikov","uniform") || beta.range || beta.known.pairs))
       stop("nearest-neighbour orthant-envelope requires a bounded second-order radial scalar CDF",call.=FALSE)
     state <- .np_udist_nn_percentile_prepare(bws,x,bounded=TRUE)
     state$bounded.nn <- TRUE
