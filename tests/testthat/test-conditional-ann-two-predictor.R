@@ -24,7 +24,21 @@ test_that("Gaussian adaptive conditional pairs bands retain both predictor coord
     out <- g
     out$x2[1L] <- max(d$z)
     expect_error(run(out), "within their sample deciles")
-    expect_error(.np_conditional_ann_admit(b, "bootstrap", "inid", "symmetric-sd", FALSE, FALSE, FALSE), "two-predictor")
+    for (calibration in c("symmetric-sd", "asymmetric-sd")) {
+      expect_true(.np_conditional_ann_admit(b, "bootstrap", "inid", calibration, FALSE, FALSE, FALSE, cdf=cdf))
+      sd.run <- function(at) .np_with_seed(862L, .np_conditional_ann_inference(
+        b, d$x, d$y, at, 99L, .05, cdf, paired.sd=TRUE,
+        asymmetric=identical(calibration, "asymmetric-sd"), other.x=d$z))
+      sd.fit <- sd.run(g)
+      expect_identical(sd.fit$calibration, calibration)
+      expect_equal(sd.fit$original, a$original, tolerance=1e-12)
+      expect_equal(sd.fit$center, a$center, tolerance=1e-12)
+      expect_true(all(is.finite(sd.fit$se) & sd.fit$se > 0))
+      unique.fit <- sd.run(g[1:3, ])
+      for (scope in names(sd.fit$bands))
+        expect_equal(sd.fit$bands[[scope]][1:3,,drop=FALSE], unique.fit$bands[[scope]])
+    }
+    expect_error(.np_conditional_ann_admit(b, "asymptotic", NULL, "default", FALSE, FALSE, FALSE, gaussian=TRUE), "two-predictor")
     expect_error(.np_conditional_ann_admit(b, "bootstrap", "fixed", "default", FALSE, FALSE, FALSE), "two-predictor")
     expect_error(.np_conditional_ann_admit(b, "bootstrap", "inid", "default", TRUE, FALSE, FALSE), "two-predictor")
   }
