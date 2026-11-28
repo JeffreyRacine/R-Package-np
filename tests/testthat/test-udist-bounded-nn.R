@@ -43,7 +43,20 @@ test_that("known beta support admits the scalar iid empirical percentile", {
       expect_equal(unname(band[c(1L,5L),,1L]), cbind(c(0,1),c(0,1)))
       expect_true(all(band[2:4,2L,1L] > band[2:4,1L,1L]))
     }
+    for (law in c("gaussian", "inid")) {
+      gaussian <- law == "gaussian"
+      sd.state <- .np_udist_orthant_prepare(b, d, "bias-corrected",
+        if (gaussian) "asymptotic" else "bootstrap", if (gaussian) NULL else law,
+        if (gaussian) NULL else "symmetric-sd", "all")
+      sd.result <- .np_with_seed(214L, .np_udist_nn_empirical_envelope(sd.state, grid, .05, 199L, scopes))
+      expect_identical(sd.result$settings$law, law)
+      expect_identical(sd.result$settings$stochastic.family.size, 3L)
+      for (band in sd.result$intervals) {
+        expect_equal(unname(band[c(1L,5L),,1L]), cbind(c(0,1),c(0,1)))
+        expect_equal(unname(rowMeans(band[,,1L])), sd.result$center, tolerance = 1e-12)
+      }
+    }
     expect_error(.np_udist_orthant_prepare(b, d, "bias-corrected", "bootstrap", "inid",
-                                          "symmetric-sd", "all"), "supports")
+                                          "tail-envelope", "all"), "supports")
   }
 })
