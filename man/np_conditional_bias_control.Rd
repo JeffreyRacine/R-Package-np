@@ -172,6 +172,11 @@ unbounded Gaussian predictors, a continuous unbounded response with Gaussian,
 Epanechnikov or uniform kernel, and
 fixed second-order bandwidths, \code{construction="pairs-score"} supports
 independent-pairs percentile bands without further calibration controls.
+For a single unbounded Gaussian predictor and response the same
+control supports \code{band="pointwise"} with \code{interval="percentile"}.
+Central intervals can be appreciably narrower than \code{"density-spacing"}
+on this route. Full-range intervals can be wider. Use \code{"density-spacing"}
+for scalar Gaussian simultaneous or Bonferroni bands.
 The signed two-scale density uses the fitted and widened bandwidths.
 Each basic pairs pointwise interval includes the signed donor score interval.
 The simultaneous radius covers the largest absolute bootstrap displacement
