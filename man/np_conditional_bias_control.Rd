@@ -712,10 +712,11 @@ inference. Population coverage and widths depend on the design.
 
 \code{"nearest-pairs"} also supports local-constant adaptive- and generalized-neighbour levels
 with two continuous unbounded Gaussian2 predictors and one continuous
-unbounded Gaussian2 response. Independent pairs percentile intervals also
-support an unbounded Epanechnikov2 or uniform response on these profiles
-with \code{errors="bootstrap"}, \code{bootstrap="inid"} and
-\code{interval="percentile"}. Both bandwidth types support independent pairs percentile intervals and
+unbounded Gaussian2 response. These interval constructions also support an
+unbounded Epanechnikov2 or uniform response with two Gaussian2 predictors.
+In small samples, an interval can cover the entire probability range at every
+coordinate of a displayed CDF profile.
+Both bandwidth types support independent pairs percentile intervals and
 \code{interval="symmetric-sd"} and \code{interval="asymmetric-sd"} with the
 independent pairs bootstrap. Directional CDF widths depend on the profile and
 can be smaller than the signed percentile widths. The SD density bands may be wider. Keep both
