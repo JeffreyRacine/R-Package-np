@@ -23,8 +23,6 @@
 
 .np_conditional_nn_bounded_radial_y2 <- function(bws, cdf, gaussian) {
   if (!identical(bws$cxkertype, "gaussian") ||
-      !identical(as.double(bws$cxkerlb), c(-Inf, -Inf)) ||
-      !identical(as.double(bws$cxkerub), c(Inf, Inf)) ||
       !bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") ||
       !bws$cykerbound %in% c("fixed", "range"))
     return(FALSE)
@@ -33,8 +31,17 @@
       !any(is.finite(bounds)) ||
       (identical(bws$cykerbound, "range") && !all(is.finite(bounds))))
     return(FALSE)
-  # An adaptive fit assigns one response radius to each donor. Some ordinary
-  # Gaussian and Epanechnikov density fits have zero radius on an iid resample.
+  xl <- bws[["cxkerlb"]]
+  xu <- bws[["cxkerub"]]
+  if (!identical(as.double(xl), c(-Inf, -Inf)) || !identical(as.double(xu), c(Inf, Inf))) {
+    if (!identical(bws$cxkerbound, "fixed") || !identical(bws$cykerbound, "fixed") ||
+        !identical(bws$cykertype, "gaussian") || !all(is.finite(bounds)) ||
+        length(xl) != 2L || length(xu) != 2L || !all(is.finite(c(xl, xu))) || any(xl >= xu))
+      return(FALSE)
+    return(TRUE)
+  }
+  # Repeated observations can collapse a fitted donor radius. The saved
+  # two-sided density failures occur on a conditioning coordinate.
   gaussian || identical(bws$type, "generalized_nn") || cdf || identical(bws$cykertype, "uniform") ||
     !all(is.finite(bounds))
 }
