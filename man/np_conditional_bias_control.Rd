@@ -710,6 +710,14 @@ Beta density requires a response neighbour count above five for this interval.
 Zero interior bootstrap variance or an empty conditioning window can prevent
 inference. Population coverage and widths depend on the design.
 
+\code{"nearest-pairs"} also supports local-constant adaptive-neighbour levels
+with two continuous unbounded Gaussian2 predictors and one continuous
+unbounded Gaussian2 response. Use independent pairs percentile intervals and
+keep both predictor coordinates between their fitted sample deciles. Each
+displayed profile has its own simultaneous or Bonferroni family. All three
+fitted neighbour counts are held fixed and donor radii are recomputed
+jointly on each resample. These experimental bands can be wide.
+
 For generalized and adaptive nearest-neighbour pairs levels the conditioning kernel may also be order-two Epanechnikov, uniform, or beta on declared finite bounds. The nearest-pairs construction recomputes the native conditioning radii on each pairs draw. Adaptive radii belong to individual donors. For compact or beta conditioning, a local-linear reference accompanies the pairs band; empty compact resamples can make the full request unavailable. An empty compact window or unrepresentable beta transformation raises an error. Coverage is experimental for each response and conditioning combination.
 
 The experimental \code{construction="stratified-pairs"} estimates a conditional
