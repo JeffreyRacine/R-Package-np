@@ -67,7 +67,53 @@
   Y
 }
 
+.np_conditional_time_profile_reference <- function(plan, grid, selection, alpha, tail,
+                                                   joint, generalized) {
+  n <- length(plan$x)
+  count <- min(n, max(14L, ceiling(n^(2/3))))
+  if (generalized) {
+    fitted.count <- round(sqrt(as.double(plan$rank[1L]) * plan$rank2))
+    count <- unique(c(count, min(n, max(4L, fitted.count))))
+  }
+  point <- full <- matrix(NA_real_, nrow(grid), 2L)
+  for (target in unique(plan$index[, 1L])) {
+    rows <- which(plan$index[, 1L] == target)
+    dx <- abs(plan$x - plan$gx[target])
+    dz <- abs(plan$x2 - plan$gx2[target])
+    hx <- sort.int(dx, partial = plan$rank[1L])[plan$rank[1L]]
+    hz <- sort.int(dz, partial = plan$rank2)[plan$rank2]
+    if (!all(is.finite(c(hx, hz))) || min(hx, hz) <= 0)
+      stop("conditional time-block reference has an unresolved predictor radius", call. = FALSE)
+    distance <- sqrt((dx / hx)^2 + (dz / hz)^2)
+    if (any(!is.finite(distance)))
+      stop("conditional time-block reference distances are not representable", call. = FALSE)
+    # Bound the local response-window workspace for long vertical profiles.
+    for (first in seq.int(1L, length(rows), by = 16L)) {
+      at <- rows[seq.int(first, min(first + 15L, length(rows)))]
+      for (k in count) {
+        v <- .np_conditional_time_local(distance, plan$y, 0, grid$y[at],
+          rep.int(1L, length(at)), seq_along(at), plan$cdf, alpha, tail,
+          selection$length, joint, neighbours = k, include.face = !plan$cdf)
+        if (k == count[1L]) {
+          point[at, ] <- v$point
+          if (joint) full[at, ] <- v$full
+        } else {
+          point[at, 1L] <- pmin(point[at, 1L], v$point[, 1L])
+          point[at, 2L] <- pmax(point[at, 2L], v$point[, 2L])
+          if (joint) {
+            full[at, 1L] <- pmin(full[at, 1L], v$full[, 1L])
+            full[at, 2L] <- pmax(full[at, 2L], v$full[, 2L])
+          }
+        }
+      }
+    }
+  }
+  list(point = point, joint = full)
+}
+
 .np_conditional_nn_time_reference <- function(plan, grid, selection, alpha, tail, joint, generalized) {
+  if (!is.null(plan[["x2"]]))
+    return(.np_conditional_time_profile_reference(plan, grid, selection, alpha, tail, joint, generalized))
   # Beta donors use the unit support. Compare the local and edge references
   # with the same normalized targets while preserving the returned physical grid.
   if (identical(plan$conditioning.kernel,"beta"))

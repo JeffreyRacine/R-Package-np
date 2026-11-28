@@ -572,6 +572,16 @@ bands scale by the root mean square of each coordinate's bootstrap deviations; p
 SD bands use the chosen symmetric or directional scale. Boundary intervals
 can be very wide at narrow selected bandwidths.
 
+With two continuous conditioning variables, \code{construction="block-reference"}
+also supports local-constant levels on central predictor profiles with unbounded
+second-order Gaussian kernels. The conditional CDF supports generalized and
+adaptive nearest-neighbour bandwidths. The conditional density supports
+generalized nearest neighbours. The reference neighbourhood uses both fitted
+predictor ranks and preserves the original observation order for the local
+block count. The bootstrap bandwidth ranks remain fixed. Fixed-length and
+geometric pairs are experimental under short-range dependence. Pointwise,
+simultaneous and Bonferroni bands apply to the displayed panel.
+
 For time-ordered observations, \code{construction="block-reference"} offers
 fixed-block and geometric-block pairs percentile, symmetric-SD and asymmetric-SD intervals for scalar
 fixed-bandwidth local-constant conditional CDFs and densities with Gaussian2 X and Gaussian2,

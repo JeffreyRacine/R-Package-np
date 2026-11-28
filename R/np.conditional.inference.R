@@ -267,6 +267,12 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control$construction,"block-reference")) {
     spec <- npConditionalRegEngineSpec(bws,where="conditional ordered-pairs intervals")
     nearest <- bws$type %in% c("adaptive_nn","generalized_nn")
+    profile <- bws$xndim == 2L && bws$xncon == 2L && nearest &&
+      (cdf || identical(bws$type, "generalized_nn")) &&
+      identical(spec$reg.engine, "lc") && identical(bws[["regtype"]], "lc") &&
+      identical(bws$cxkertype, "gaussian") && identical(bws$cykertype, "gaussian") &&
+      identical(bws$cxkerbound, "none") && identical(bws$cykerbound, "none") &&
+      !any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub)))
     beta.y <- identical(bws$cykertype,"beta") && bws$cykerbound %in% c("fixed","range")
     compact.x <- bws$cxkertype %in% c("epanechnikov","uniform") &&
       (identical(bws$type,"fixed") ||
@@ -279,7 +285,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     if (isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) || method!="bootstrap" ||
         !law %in% c("fixed","geom") || !calibration %in% c("default","symmetric-sd","asymmetric-sd") ||
         (!identical(bws$type,"fixed") && !nearest) || !.np_conditional_scalar_level(bws, spec) ||
-        bws$xndim!=1L || bws$xncon!=1L || bws$yndim!=1L || bws$yncon!=1L ||
+        (!profile && (bws$xndim!=1L || bws$xncon!=1L)) || bws$yndim!=1L || bws$yncon!=1L ||
         (!identical(bws$cxkertype,"gaussian") && !compact.x && !beta.x) || (!beta.response && !bws$cykertype %in% c("gaussian","epanechnikov","uniform")) ||
         bws$cxkerorder!=2L || bws$cykerorder!=2L)
       stop("block-reference requires fixed or geometric pairs percentiles or paired SD intervals for LC levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y; fixed bandwidths also support compact radial X; nearest-neighbour fits also support Epanechnikov2 or uniform X with a radial Y on its fitted support, while beta2 X on declared or fitted finite bounds admits second-order radial Y on its fitted support for fixed or nearest-neighbour fits; beta2 responses support radial X on its fitted support or beta2 X on declared or fitted finite bounds for either nearest-neighbour bandwidth or fixed widths",call.=FALSE)
@@ -804,9 +810,10 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     if (length(law)!=1L || !law %in% c("fixed","geom"))
       stop("conditional block reference requires the requested pairs law",call.=FALSE)
     grid <- data.frame(x=ex[[1L]],y=ey[[1L]])
+    if (ncol(x) == 2L) grid$x2 <- ex[[2L]]
     a <- if (!identical(bws$type,"fixed"))
       .np_conditional_ann_inference(bws,x[[1L]],y[[1L]],grid,B,alpha,cdf,band=band,block.selection=selection,
-        paired.sd=calibration %in% c("symmetric-sd","asymmetric-sd"),asymmetric=identical(calibration,"asymmetric-sd"))
+        other.x=if (ncol(x) == 2L) x[[2L]], paired.sd=calibration %in% c("symmetric-sd","asymmetric-sd"),asymmetric=identical(calibration,"asymmetric-sd"))
     else .np_conditional_time_reference(bws,x[[1L]],y[[1L]],grid,B,alpha,band,selection,cdf,calibration)
   } else if (isTRUE(cdf) && identical(construction,"pairs-score") &&
              (isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd")) ||
