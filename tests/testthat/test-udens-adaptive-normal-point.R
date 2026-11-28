@@ -40,22 +40,16 @@ test_that("adaptive uniform density uses the complete deletion SD on declared su
     do.call(npudensbw, args)
   }
   draw <- function(b, interval = "normal-sd", xtrim = .1) {
-    # The core fit reports its finite-bound ANN SE separately from the plot's deletion SD.
-    withCallingHandlers(
-      as.data.frame(plot(b, xdat = x, errors = "asymptotic", center = "bias-corrected",
-                         bias.control = np_udens_bias_control("pilot-range"),
-                         band = "pointwise", interval = interval, random.seed = 602L,
-                         neval = 7L, xtrim = xtrim, output = "data")),
-      warning = function(w) {
-        if (grepl("ANN uncertainty with finite kernel bounds is not yet implemented",
-                  conditionMessage(w), fixed = TRUE)) invokeRestart("muffleWarning")
-      }
-    )
+    ans <- plot(b, xdat = x, errors = "asymptotic", center = "bias-corrected",
+                                  bias.control = np_udens_bias_control("pilot-range"),
+                                  band = "pointwise", interval = interval, random.seed = 602L,
+                                  neval = 7L, xtrim = xtrim, output = "data")
+    as.data.frame(ans)
   }
   for (bounds in list(c(0, 1), c(0, Inf), c(-Inf, 1))) {
     b <- bw(bounds[1L], bounds[2L])
-    normal <- draw(b)
-    calibrated <- draw(b, "symmetric-sd")
+    expect_no_warning(normal <- draw(b))
+    expect_no_warning(calibrated <- draw(b, "symmetric-sd"))
     expect_identical(normal$bias_corrected, calibrated$bias_corrected)
     expect_identical(normal$std_error, calibrated$std_error)
     expect_equal(normal$lower, normal$bias_corrected - qnorm(.975) * normal$std_error)

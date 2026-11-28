@@ -56,3 +56,18 @@ test_that("bounded beta central normal intervals retain CDF units across the tai
     }
   }
 })
+
+test_that("bounded adaptive CDF plots request uncertainty from the selected interval", {
+  d <- data.frame(x = (seq_len(80L) + sin(seq_len(80L))/2)/82)
+  for (kernel in c("gaussian", "epanechnikov", "uniform", "beta")) {
+    b <- npudistbw(dat = d, bws = 15L, bwtype = "adaptive_nn", ckertype = kernel,
+                   ckerbound = "fixed", ckerlb = 0, ckerub = 1, bandwidth.compute = FALSE)
+    expect_no_warning(p <- plot(b, xdat = d, center = "bias-corrected", errors = "asymptotic",
+                                bias.control = np_udist_bias_control("orthant-envelope"),
+                                band = "pointwise", interval = "normal-sd", xtrim = .1,
+                                neval = 9L, output = "data"))
+    v <- as.data.frame(p)
+    expect_true(all(is.finite(v$std_error)))
+    expect_equal(v$upper - v$bias_corrected, qnorm(.975) * v$std_error)
+  }
+})
