@@ -1027,7 +1027,7 @@ test_that("fixed profiles honor both conditioning and response support and reque
             cykerbound="fixed", cykerlb=2, cykerub=5)
   eligible <- .np_conditional_fixed_profile_kernels
   expect_true(eligible(b, TRUE, "all"))
-  expect_false(eligible(b, FALSE, "pointwise"))
+  expect_true(eligible(b, FALSE, "pointwise"))
   b$cykerub <- Inf
   expect_true(eligible(b, FALSE, "all"))
   b$cxkerlb[2] <- -Inf
@@ -1085,5 +1085,24 @@ test_that("finite uniform density uses signed donor ranges and the full panel si
     expect_equal(out$joint.protection, sqrt(sum(ranges^2)*log(2*m/.05)/2))
     expect_true(out$score[1,1] <= out$plan$center - sqrt(sum(ranges^2)*log(2/.05)/2) + 1e-12)
     expect_true(out$score[1,2] >= out$plan$center + sqrt(sum(ranges^2)*log(2/.05)/2) - 1e-12)
+  }
+})
+
+test_that("pointwise smoothing-scale sensitivity uses each estimator's donor weights", {
+  y <- c(.1,.25,.55,.85)
+  grid <- data.frame(x=1, y=c(.3,.7))
+  weights <- list(targets=1L, main=matrix(c(.4,.35,.2,.05)),
+                  wide=matrix(c(.32,.3,.23,.15)))
+  out <- .np_conditional_bounded_radial_profile(y, grid, c(.3,.18), .05,
+    weights, "uniform", c(0,1), TRUE, separate.peaks=TRUE, family.size=2L, scale.hull=TRUE)
+  scale.interval <- function(w, h, target) {
+    peak <- .5/(h*(punif((1-target)/h,-1,1)-punif(-target/h,-1,1)))
+    value <- sum(w*(abs(y-target)<h))*peak
+    value+c(-1,1)*peak*sqrt(sum(w^2)*log(2/.05)/2)
+  }
+  for (i in seq_len(nrow(grid))) {
+    main <- scale.interval(weights$main,.18,grid$y[i])
+    wide <- scale.interval(weights$wide,sqrt(2)*.18,grid$y[i])
+    expect_equal(out$scale.interval[i,], c(min(main[1],wide[1]),max(main[2],wide[2])))
   }
 })

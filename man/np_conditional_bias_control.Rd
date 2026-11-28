@@ -186,8 +186,10 @@ half-line also admits all three scopes. With finite or fitted uniform response
 limits and two bounded Gaussian predictors, simultaneous and Bonferroni bands
 enclose a Hoeffding radius based on the ranges of the signed donor
 contributions and the number of distinct coordinates in the panel. Pointwise
-bands on this route are qualified for one-sided predictor limits with fitted
-response limits. The concentration comparison treats the design, selected
+bands also enclose the two individual smoothing-scale intervals up to the
+simultaneous limits, except for one-sided predictor limits with fitted
+response limits, where the signed donor interval already qualified. This
+sensitivity comparison alone does not bound smoothing bias. The concentration comparison treats the design, selected
 bandwidths and targets as fixed. Smoothing bias and selection limit its
 interpretation for the population density.
 Positive polynomial degrees have their own derivative rules.
