@@ -51,6 +51,8 @@
   fixed <- 8*(16*as.double(n)*(length(plan$gx)+length(plan$gy))+8*n*wave+
     6*sum(vapply(plan$indicator,function(z) as.double(length(z$standardized)),0))+
     24*m+12*as.double(B))
+  if (!is.null(plan[["x2"]]))
+    fixed <- fixed + .np_conditional_second_predictor_bytes(plan)
   per.row <- 8*(7*as.double(B)+8*wave)
   if (directional) {
     fixed <- fixed + 8*(8*as.double(m)+8*as.double(B))
