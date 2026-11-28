@@ -107,12 +107,15 @@ npconmode.formula <-
     dots$na.action <- NULL
     ev <- do.call(npconmode, c(cm.args, .np_formula_options(dots, "npconmode.formula")))
 
+    if (has.eval && has.ey && is.data.frame(ev$yeval))
+      names(ev$yeval) <- names(tydat)
+
     output.omit <- .np_formula_output_action(ev, umf, has.eval, native.restored = TRUE)
     ev <- .npConmodeRecordSampleOmissions(ev, train.omit,
       if (has.eval) eval.omit else ev[["eval.omit", exact = TRUE]])
     ev <- .npConmodePadRowOutputs(ev, output.omit)
 
-    return(ev)
+    return(.np_restore_grid_names(ev, match.call(expand.dots = FALSE), parent.frame()))
   }
 
 npconmode.call <-
@@ -122,8 +125,9 @@ npconmode.call <-
 
   .np_reject_native_data(substitute(list(...))[-1L])
 
-    do.call(npconmode, .np_retained_training_args(
+    result <- do.call(npconmode, .np_retained_training_args(
       bws, c(txdat = "xdat", tydat = "ydat"), .np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE), npconmode.conbandwidth))
+    .np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame())
   }
 
 npconmode.condbandwidth <-
@@ -529,6 +533,7 @@ npconmode.conbandwidth <-
             gradients = FALSE,
             level = NULL,
             ..., se = FALSE){
+  grid.vectors <- list()
     .np_reject_fit_subset(substitute(list(...))[-1L])
     .np_fit_na_preflight(bws, substitute(list(...))[-1L], environment(), "npconmode", native = TRUE)
 
@@ -538,7 +543,9 @@ npconmode.conbandwidth <-
     se <- npValidateScalarLogical(se, "se")
     probabilities <- npValidateScalarLogical(probabilities, "probabilities")
     gradients <- npValidateScalarLogical(gradients, "gradients")
+    grid.vectors$txdat <- .np_grid_vector(txdat)
     txdat = toFrame(txdat)
+    grid.vectors$tydat <- .np_grid_vector(tydat)
     tydat = toFrame(tydat)
     .np_require_paired_rows(txdat, tydat, "txdat", "tydat")
     bws <- .np_bws_retain_native_training(bws, xdat = txdat, ydat = tydat)
@@ -557,11 +564,15 @@ npconmode.conbandwidth <-
     no.ex = missing(exdat)
     no.ey = missing(eydat)
 
-    if (!no.ex)
+    if (!no.ex) {
+      grid.vectors$exdat <- .np_grid_vector(exdat)
       exdat = toFrame(exdat)
+    }
 
-    if (!no.ey)
+    if (!no.ey) {
+      grid.vectors$eydat <- .np_grid_vector(eydat)
       eydat = toFrame(eydat)
+    }
 
     if (!no.ex && !no.ey)
       .np_require_paired_rows(exdat, eydat, "exdat", "eydat")
@@ -785,9 +796,10 @@ npconmode.conbandwidth <-
     } else {
       con.mode <- .npConmodePadRowOutputs(con.mode, eval.omit)
     }
-    .npreg_finish_empty_rows(con.mode, empty.rows,
+    result <- .npreg_finish_empty_rows(con.mode, empty.rows,
       omitted = if (no.ex) train.omit else eval.omit,
       owner = "npconmode", row.labels = rownames(xeval))
+    .np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors)
   }
 
 npconmode.default <- function(bws, txdat, tydat,
@@ -798,6 +810,7 @@ npconmode.default <- function(bws, txdat, tydat,
                               gradients = FALSE,
                               level = NULL,
                               ..., se = FALSE){
+  grid.vectors <- list()
   se <- npValidateScalarLogical(se, "se")
   nomad <- npValidateNomadControl(nomad, "nomad")
   probabilities <- npValidateScalarLogical(probabilities, "probabilities")
@@ -826,6 +839,7 @@ npconmode.default <- function(bws, txdat, tydat,
     # Keep the caller's vector name; explicit frame/matrix names are authoritative.
     original.name <- if (is.null(dim(txdat)))
       paste(deparse(.np_formula_dot_expression(substitute(txdat), parent.frame())), collapse = "") else NULL
+    grid.vectors$txdat <- .np_grid_vector(txdat)
     txdat <- toFrame(txdat)
     if (!is.null(original.name)) names(txdat) <- original.name
   }
@@ -836,6 +850,7 @@ npconmode.default <- function(bws, txdat, tydat,
     # Keep the caller's vector name; explicit frame/matrix names are authoritative.
     original.name <- if (is.null(dim(tydat)))
       paste(deparse(.np_formula_dot_expression(substitute(tydat), parent.frame())), collapse = "") else NULL
+    grid.vectors$tydat <- .np_grid_vector(tydat)
     tydat <- toFrame(tydat)
     if (!is.null(original.name)) names(tydat) <- original.name
   }
@@ -950,5 +965,6 @@ npconmode.default <- function(bws, txdat, tydat,
   else .np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE)
   if (!is.null(tbw[["formula", exact = TRUE]]))
     call.args <- .np_formula_options(call.args, "npconmode.default")
-  do.call(npconmode, c(call.args, fit.dots))
+  result <- do.call(npconmode, c(call.args, fit.dots))
+  .np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors, keep.literal.training = TRUE)
 }

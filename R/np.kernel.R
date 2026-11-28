@@ -191,6 +191,7 @@ npksum.default <-
            permutation.operator = names(PERMUTATION_OPERATORS),
            return.kernel.weights = FALSE,
            ...){
+  grid.vectors <- list()
   .np_reject_native_data(substitute(list(...))[-1L])
   .np_reject_native_frame_args(substitute(list(...))[-1L])
 
@@ -272,6 +273,7 @@ npksum.default <-
 #    if(class(bws) != "kbandwidth")
     if(!isa(bws,"kbandwidth")) {
       if(is.numeric(bws) || is.integer(bws)) {
+        grid.vectors$exdat <- FALSE
         tydat.frame <- if(!miss.ty) toFrame(tydat) else NULL
         bws = kbandwidth.numeric(
           bw = as.numeric(bws),
@@ -295,6 +297,7 @@ npksum.default <-
       stop("invalid use of the internal weighted dual-power kernel-sum route")
 
     if (!miss.ex){
+      grid.vectors$exdat <- !identical(grid.vectors$exdat, FALSE) && .np_grid_vector(exdat)
       exdat = toFrame(exdat)
 
       if (! txdat %~% exdat )
@@ -738,7 +741,7 @@ npksum.default <-
                           ntrain = tnrow, trainiseval = miss.ex)
     if (internal.power12)
       result$ksum.power2 <- myout[["ksum.power2"]]
-    result
+    .np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors)
 
   }
 
