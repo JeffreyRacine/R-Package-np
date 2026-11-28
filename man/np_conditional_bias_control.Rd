@@ -734,7 +734,16 @@ Gaussian deletion. With unbounded uniform predictors and a known beta2
 response, adaptive CDF and generalized density support both constructions,
 and adaptive density supports Gaussian deletion. The remaining combinations
 can have an empty conditioning window or an undefined resampled density
-radius. The selected construction reports these failures explicitly. With two
+radius. The selected construction reports these failures explicitly.
+With a whole-line Gaussian2 response and two radial predictors, generalized
+nearest neighbours can also use bounded conditioning supports. Both axes
+may have finite bounds (known or fitted range), or both may have one finite
+end. Gaussian2 predictors support Gaussian deletion and the independent
+pairs intervals. Epanechnikov2 predictors support both constructions for
+density and Gaussian deletion for CDFs. Uniform predictors support Gaussian
+deletion for density when both axes have two finite ends. In these
+local-constant ratios the normalization for a fixed evaluation coordinate
+cancels; inference holds the original fitted bounds and counts fixed. With two
 uniform predictors and generalized neighbours, density inference supports
 Gaussian, Epanechnikov and uniform responses. CDF inference in that case supports the
 calibrated Gaussian interval with a Gaussian or Epanechnikov response. With

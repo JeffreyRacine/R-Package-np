@@ -1,5 +1,25 @@
 # Adaptive-NN paired observations. Radii belong to donors and exclude one
 # occurrence of that donor in the original or repeated training frame.
+.np_conditional_bounded_radial_x2 <- function(bws, gaussian, cdf) {
+  if (!identical(bws$type, "generalized_nn") ||
+      !identical(bws$cykertype, "gaussian") ||
+      !bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") ||
+      !bws$cxkerbound %in% c("fixed", "range"))
+    return(FALSE)
+  lower <- bws[["cxkerlb"]]
+  upper <- bws[["cxkerub"]]
+  if (length(lower) != 2L || length(upper) != 2L || anyNA(c(lower, upper)) ||
+      any(lower >= upper))
+    return(FALSE)
+  two.sided <- all(is.finite(lower) & is.finite(upper))
+  if (!two.sided && !all(xor(is.finite(lower), is.finite(upper))))
+    return(FALSE)
+  switch(bws$cxkertype,
+         gaussian = TRUE,
+         epanechnikov = !cdf || gaussian,
+         uniform = two.sided && !cdf && gaussian)
+}
+
 .np_conditional_ann_admit <- function(bws, method, law, calibration, gradients, quantreg, proper, gaussian = FALSE, cdf = FALSE) {
   spec <- npConditionalRegEngineSpec(bws, where = "conditional adaptive-NN pairs")
   if (bws$xndim == 2L) {
@@ -31,7 +51,8 @@
         epanechnikov = gaussian || adaptive,
         uniform = if (adaptive) cdf || gaussian else !cdf)
     } else {
-      kernel.pair <- unbounded.x && radial.response
+      kernel.pair <- radial.response && (unbounded.x ||
+        .np_conditional_bounded_radial_x2(bws, gaussian, cdf))
     }
     if ((pairs || jackknife) && !isTRUE(gradients) && !isTRUE(quantreg) &&
         !isTRUE(proper) && bws$type %in% c("adaptive_nn", "generalized_nn") &&
@@ -469,8 +490,12 @@
       identical(bws$cykertype,"beta") && identical(bws$cxkerbound,"range") &&
       rank$lookup[2L] <= 5L)
     stop("fitted beta conditioning support with a beta density response requires a response count above five",call.=FALSE)
-  if (bounded.x && any(c(x, gx) < bws$cxkerlb | c(x, gx) > bws$cxkerub))
-    stop("conditional nearest-pairs conditioning data and targets must lie in the fitted support", call. = FALSE)
+  if (bounded.x) {
+    outside <- function(observed, targets, axis)
+      min(observed, targets) < bws$cxkerlb[axis] || max(observed, targets) > bws$cxkerub[axis]
+    if (outside(x, gx, 1L) || (!is.null(other.x) && outside(other.x, grid$x2, 2L)))
+      stop("conditional nearest-pairs conditioning data and targets must lie in the fitted support", call. = FALSE)
+  }
   if (!is.null(other.x) && identical(bws$cxkertype, "beta")) {
     normalize.axis <- function(observed, at, dimension) {
       lower <- bws$cxkerlb[dimension]
@@ -726,7 +751,7 @@
     if (sample.range)
       result$conditioning <- paste(result$conditioning, "with fitted empirical response support held fixed")
   }
-  if (bounded.x && !cdf) {
+  if (bounded.x && !cdf && is.null(other.x)) {
     reference <- .np_conditional_density_spacing(x,y,gx,gy,axes[,1L],axes[,2L],
       c(-Inf,Inf),alpha,count,FALSE,include.ties=TRUE)$point
     # Beta response spacings are calculated on the unit support.
