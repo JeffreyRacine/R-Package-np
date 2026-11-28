@@ -270,7 +270,12 @@ kernel also supports a fitted sample range. With declared finite beta bounds,
 \code{errors="bootstrap"}, \code{bootstrap="inid"} and \code{interval="percentile"}
 give an empirical-reference percentile band. It uses the signed beta CDF and
 an empirical count interval at each coordinate. The simultaneous band contains
-the uniform empirical CDF band. Known support endpoints have zero width.
+the uniform empirical CDF band. With the same known support,
+\code{interval="symmetric-sd"} uses either the iid pairs SD or, for
+\code{errors="asymptotic"}, the complete delete-one covariance and a shared
+Gaussian process for the joint bands. Pointwise Gaussian limits use the
+normal critical value. These symmetric bands also enclose the empirical
+reference around the displayed center. Known support endpoints have zero width.
 Its upper-tail errors use survival
 probabilities before the intervals are reported on the CDF scale. It recomputes each
 radius within its pairs draw. The fitted support and neighbour count are held
