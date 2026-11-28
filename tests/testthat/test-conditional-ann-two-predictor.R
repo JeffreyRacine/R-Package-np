@@ -167,7 +167,7 @@ test_that("two-predictor adaptive Gaussian factors use each surviving donor's ra
   }
 })
 
-test_that("compact responses use independent pairs percentiles on two Gaussian predictors", {
+test_that("compact responses use qualified bootstrap and Gaussian intervals on two Gaussian predictors", {
   i <- seq_len(64L)
   d <- data.frame(x=sin(i/7), z=cos(i/3), y=sin(i/11))
   for (bw in c("generalized_nn", "adaptive_nn")) {
@@ -181,9 +181,9 @@ test_that("compact responses use independent pairs percentiles on two Gaussian p
       expect_true(admit())
       expect_error(admit(law="fixed"), "two-predictor")
       expect_error(admit(law="geom"), "two-predictor")
-      expect_error(admit(calibration="symmetric-sd"), "two-predictor")
-      expect_error(admit(calibration="asymmetric-sd"), "two-predictor")
-      expect_error(admit(law=NULL,gaussian=TRUE), "two-predictor")
+      expect_true(admit(calibration="symmetric-sd"))
+      expect_true(admit(calibration="asymmetric-sd"))
+      expect_true(admit(law=NULL,gaussian=TRUE))
       alternative <- b
       alternative$cykerorder <- 4L
       expect_error(admit(alternative), "two-predictor")
