@@ -189,6 +189,11 @@ response on the real line. Use fixed bandwidths, \code{xtrim=0.1} or
 interior targets within both predictors' sample deciles. Each displayed
 profile has its own simultaneous family. The fitted bounds and bandwidths
 are held fixed on every resample. These confidence bands are experimental.
+For conditional CDF profiles the same central-grid independent-pairs
+percentiles also support a second-order Epanechnikov, uniform or known-support
+beta response with two unbounded Gaussian2 or two known-support beta2
+predictors. Declare finite intervals for each beta variable. Hold the fitted
+bandwidths fixed while resampling observations jointly.
 Central intervals can be appreciably narrower than \code{"density-spacing"}
 on this route. Full-range intervals can be wider. Use \code{"density-spacing"}
 for scalar Gaussian simultaneous or Bonferroni bands.

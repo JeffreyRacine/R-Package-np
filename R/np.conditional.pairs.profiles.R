@@ -35,11 +35,14 @@
 .np_conditional_profile_inference <- function(bws, x, y, ex, ey, B, alpha, pointwise, simultaneous = NULL, density = FALSE) {
   compact.density <- density && ncol(x) == 2L && identical(bws$cxkertype, "epanechnikov")
   beta.profile <- ncol(x) == 2L && identical(bws$cxkertype, "beta")
-  if (compact.density || beta.profile) {
+  response.profile <- !density && ncol(x) == 2L && bws$xncon == 2L &&
+    bws$cykertype %in% c("beta", "epanechnikov", "uniform")
+  if (compact.density || beta.profile || response.profile) {
     for (j in seq_along(x)) {
       limits <- quantile(x[[j]], c(.1, .9), names = FALSE)
       if (min(ex[[j]]) < limits[1L] || max(ex[[j]]) > limits[2L])
-        stop(if (beta.profile) "beta conditional profiles require both predictors within their sample deciles; use xtrim=0.1 or interior targets"
+        stop(if (response.profile) "conditional CDF profiles require both predictors within their sample deciles; use xtrim=0.1 or interior targets"
+             else if (beta.profile) "beta conditional profiles require both predictors within their sample deciles; use xtrim=0.1 or interior targets"
              else "Epanechnikov conditional density profiles require both predictor coordinates within their sample deciles; use xtrim=0.1 or interior targets", call. = FALSE)
     }
   }
@@ -53,7 +56,7 @@
   allocation <- .np_conditional_workspace(training, y[[1L]], grid, h, B, TRUE)
   if (!is.numeric(alpha) || length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 || alpha >= .5)
     stop("alpha must lie in (0, 0.5)", call. = FALSE)
-  response.kernel <- if (density) bws$cykertype else "gaussian"
+  response.kernel <- if (density || response.profile) bws$cykertype else "gaussian"
   if (npLogicalOption("np.largeh", TRUE)) {
     tol <- getOption("np.largeh.rel.tol", 1e-3)
     if (!is.numeric(tol) || length(tol) != 1L || !is.finite(tol) || tol <= 0 || tol >= .1)
@@ -62,7 +65,7 @@
     x.cutoff <- if (identical(bws$cxkertype, "epanechnikov")) sqrt(2 * tol) else cutoff
     near <- vapply(continuous, function(j) diff(range(x[[j]], ex[[j]])) <= x.cutoff * hx[j], logical(1L))
     y.cutoff <- switch(response.kernel, uniform=sqrt(2), epanechnikov=sqrt(2 * tol), cutoff)
-    if ((!beta.profile && any(near)) || diff(range(y[[1L]], ey[[1L]])) <= y.cutoff * hy)
+    if ((!beta.profile && any(near)) || (!identical(response.kernel, "beta") && diff(range(y[[1L]], ey[[1L]])) <= y.cutoff * hy))
       stop(if (density) "conditional density inference does not admit the near-constant kernel substitution" else
         "experimental conditional CDF inference does not admit the near-constant kernel substitution", call. = FALSE)
   }
@@ -71,7 +74,9 @@
   answer <- .np_conditional_pairs_score(training, y[[1L]], grid, h, allocation$B, alpha,
     original = NULL, bytes = allocation$estimated.bytes, tile.size = allocation[["tile.size"]],
     pointwise = pointwise, profile.weights = prepare, simultaneous = simultaneous, density = density,
-    response.kernel = response.kernel)
+    response.kernel = response.kernel,
+    compact.cdf.profile = response.profile && !density,
+    response.bounds = if (identical(response.kernel, "beta")) c(bws$cykerlb, bws$cykerub))
   if (density && ncol(x) == 1L) {
     answer$scope <- "experimental pointwise LC conditional density, one Gaussian2 predictor and a Gaussian2 response"
     answer$bands <- answer$bands["pointwise"]
@@ -91,6 +96,8 @@
   if (beta.profile)
     answer$scope <- paste("experimental LC conditional", if (density) "density" else "CDF",
                           "with two fixed-bandwidth beta2 predictors on known finite intervals and a Gaussian2 response")
+  if (response.profile)
+    answer$scope <- sprintf("experimental fixed-bandwidth LC conditional CDF, two %s2 predictors and a %s2 response; central predictor profiles", bws$cxkertype, response.kernel)
   answer$physical.bandwidth <- c(hx, hy)
   answer$grid <- cbind(ex, ey)
   answer

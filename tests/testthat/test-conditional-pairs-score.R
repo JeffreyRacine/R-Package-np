@@ -834,3 +834,27 @@ test_that("fixed beta profile weights respect each predictor's physical support"
   expect_equal(unname(w$main),direct(1),tolerance=1e-11)
   expect_equal(unname(w$wide),direct(sqrt(2)),tolerance=1e-11)
 })
+
+
+test_that("compact CDF pairs use both supplied profile weight matrices", {
+  x <- seq(-1, 1, length.out = 31L)
+  y <- sin(x)
+  grid <- data.frame(x = c(.15, .15, .4), y = c(-.2, .5, .3))
+  h <- c(.42, .31)
+  targets <- unique(grid$x)
+  weights <- function(s) {
+    values <- dnorm(outer(x,targets,"-") / (s*h[1]))
+    sweep(values, 2L, colSums(values), "/")
+  }
+  profile <- list(targets=targets, main=weights(1), wide=weights(sqrt(2)))
+  for (kernel in c("epanechnikov","uniform")) {
+    scalar <- .np_conditional_pairs_prepare(x,y,grid,h,.05,kernel)
+    actual <- .np_conditional_pairs_prepare(x,y,grid,h,.05,kernel,conditioning=profile)
+    expect_equal(actual$plan$center,scalar$plan$center,tolerance=1e-12)
+    expect_equal(actual$score,scalar$score,tolerance=1e-12)
+    changed <- profile
+    changed$wide <- changed$wide[rev(seq_along(x)), , drop=FALSE]
+    other <- .np_conditional_pairs_prepare(x,y,grid,h,.05,kernel,conditioning=changed)
+    expect_gt(max(abs(other$plan$center-actual$plan$center)),1e-4)
+  }
+})

@@ -55,6 +55,29 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   npIsCanonicalLp0Spec(canonical, bws$xncon)
 }
 
+.np_conditional_fixed_profile_support <- function(bws, axis) {
+  if (axis == "x") {
+    kernel <- bws$cxkertype
+    support <- bws$cxkerbound
+    lower <- bws$cxkerlb
+    upper <- bws$cxkerub
+    dimensions <- 2L
+    radial <- identical(kernel, "gaussian")
+  } else {
+    kernel <- bws$cykertype
+    support <- bws$cykerbound
+    lower <- bws$cykerlb
+    upper <- bws$cykerub
+    dimensions <- 1L
+    radial <- kernel %in% c("epanechnikov", "uniform")
+  }
+  if (radial)
+    return(identical(support, "none") && !any(is.finite(c(lower, upper))))
+  identical(kernel, "beta") && identical(support, "fixed") &&
+    length(lower) == dimensions && length(upper) == dimensions &&
+    all(is.finite(c(lower, upper))) && all(lower < upper)
+}
+
 .np_conditional_control <- function(control, bws, cdf, method, center,
                                     calibration, law, gradients, quantreg, proper, gradient.order = 1L) {
   if (is.null(control)) {
@@ -235,6 +258,14 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     return(.np_conditional_strata_admit(bws,method,law,calibration,gradients,quantreg,proper,cdf))
   if (identical(control$construction, "nearest-pairs"))
     return(.np_conditional_ann_admit(bws, method, law, calibration, gradients, quantreg, proper, cdf=cdf))
+  if (isTRUE(cdf) && identical(control$construction, "pairs-score") &&
+      bws$xndim == 2L && bws$xncon == 2L && bws$yndim == 1L && bws$yncon == 1L &&
+      identical(bws$type, "fixed") && identical(bws$regtype, "lc") &&
+      bws$cxkerorder == 2L && bws$cykerorder == 2L &&
+      .np_conditional_fixed_profile_support(bws, "x") && .np_conditional_fixed_profile_support(bws, "y") &&
+      identical(method, "bootstrap") && identical(law, "inid") && identical(calibration, "default") &&
+      is.null(pointwise) && is.null(simultaneous) && !isTRUE(gradients) && !isTRUE(quantreg) && !isTRUE(proper))
+    return(TRUE)
   if (identical(control$construction, "pairs-score") && bws$xndim == 2L &&
       identical(bws$cxkertype, "beta") && bws$xncon == 2L &&
       identical(bws$type, "fixed") && identical(bws$regtype, "lc") &&
@@ -663,7 +694,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     else .np_conditional_time_reference(bws,x[[1L]],y[[1L]],grid,B,alpha,band,selection,cdf,calibration)
   } else if (isTRUE(cdf) && identical(construction,"pairs-score") &&
              (isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd")) ||
-              (identical(bws$cxkertype, "beta") && identical(calibration, "default") &&
+              (bws$xndim == 1L && identical(bws$cxkertype, "beta") && identical(calibration, "default") &&
                (bws$cykertype %in% c("epanechnikov", "uniform") ||
                 (identical(bws$cxkerbound, "range") && identical(bws$cykertype, "gaussian")))))) {
     a <- .np_conditional_bounded_response(bws,x[[1L]],y[[1L]],data.frame(x=ex[[1L]],y=ey[[1L]]),

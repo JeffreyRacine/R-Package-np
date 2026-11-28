@@ -230,8 +230,15 @@
   list(numerator = numerator, original = colSums(numerator) / total)
 }
 
-.np_conditional_pairs_prepare <- function(x, y, grid, h, alpha, response.kernel = "gaussian", design = FALSE) {
-  z <- .np_conditional_jack_context(.np_conditional_den_context(x, y, grid, h, pairs.score = TRUE))
+.np_conditional_pairs_prepare <- function(x, y, grid, h, alpha, response.kernel = "gaussian", design = FALSE, conditioning = NULL) {
+  if (is.null(conditioning)) {
+    z <- .np_conditional_jack_context(.np_conditional_den_context(x, y, grid, h, pairs.score = TRUE))
+  } else {
+    z <- .np_conditional_pairs_context(x, y, grid, h, conditioning)
+    z$gy <- unique(grid$y)
+    z$iy <- match(grid$y, z$gy)
+    z$H <- sqrt(2) * h
+  }
   delta <- outer(y, z$gy, function(a, b) b - a)
   primitive <- switch(response.kernel, gaussian = pnorm, epanechnikov = .np_conditional_epan_cdf,
     uniform = function(u) stats::punif(u, -1, 1),
@@ -325,7 +332,7 @@
   ans
 }
 
-.np_conditional_pairs_score <- function(x, y, grid, h, B, alpha, original, bytes, tile.size = NULL, response.kernel = "gaussian", pointwise = NULL, response.bounds = NULL, response.order = 2L, conditioning.bounds = NULL, profile.weights = NULL, simultaneous = NULL, density = FALSE, shape = NULL) {
+.np_conditional_pairs_score <- function(x, y, grid, h, B, alpha, original, bytes, tile.size = NULL, response.kernel = "gaussian", pointwise = NULL, response.bounds = NULL, response.order = 2L, conditioning.bounds = NULL, profile.weights = NULL, simultaneous = NULL, density = FALSE, shape = NULL, compact.cdf.profile = FALSE) {
   n <- length(x)
   m <- nrow(grid)
   tiled <- !is.null(tile.size)
@@ -423,6 +430,9 @@
     if (bytes > 256 * 1024^2)
       stop("beta pairs numerical workspace exceeds the 256 MiB budget", call. = FALSE)
     prepare <- .np_conditional_beta_pairs_provider(y, targets.y, h[2L], response.bounds, conditioning)
+  } else if (isTRUE(compact.cdf.profile) && !is.null(profile.weights) && response.kernel %in% c("epanechnikov", "uniform")) {
+    prepare <- function(x, y, grid, h, alpha, response.kernel)
+      .np_conditional_pairs_prepare(x, y, grid, h, alpha, response.kernel, conditioning = conditioning)
   } else if (is.null(conditioning)) {
     prepare <- .np_conditional_pairs_prepare
   } else {
@@ -608,6 +618,8 @@
   }
   if (identical(response.kernel, "beta"))
     ans$range.construction <- "conservative enclosure from monotone beta response intervals"
+  else if (!is.null(profile.weights) && response.kernel %in% c("epanechnikov", "uniform"))
+    ans$range.construction <- "exact extrema of each signed compact CDF contribution"
   else if (response.order > 2L || !is.null(conditioning))
     ans$range.construction <- "conservative chord enclosure of signed donor extrema"
   if (identical(pointwise, "local-wilson")) {
