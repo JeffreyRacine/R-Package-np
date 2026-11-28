@@ -675,8 +675,10 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   } else if (identical(construction, "stratified-pairs")) {
     a <- .np_conditional_strata_inference(bws,x,y,ex,ey,B,alpha,cdf)
   } else if (isTRUE(construction %in% c("nearest-pairs","nearest-jackknife"))) {
-    a <- .np_conditional_ann_inference(bws, x[[1L]], y[[1L]],
-      data.frame(x = ex[[1L]], y = ey[[1L]]), B, alpha, cdf,
+    grid <- data.frame(x = ex[[1L]], y = ey[[1L]])
+    if (ncol(x) == 2L) grid$x2 <- ex[[2L]]
+    a <- .np_conditional_ann_inference(bws, x[[1L]], y[[1L]], grid, B, alpha, cdf,
+      other.x = if (ncol(x) == 2L) x[[2L]],
       gaussian=identical(construction,"nearest-jackknife"),band=band,
       paired.sd=identical(method,"bootstrap") && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd")),
       asymmetric=identical(calibration,"asymmetric-sd"))

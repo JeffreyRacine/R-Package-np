@@ -2,6 +2,18 @@
 # occurrence of that donor in the original or repeated training frame.
 .np_conditional_ann_admit <- function(bws, method, law, calibration, gradients, quantreg, proper, gaussian = FALSE, cdf = FALSE) {
   spec <- npConditionalRegEngineSpec(bws, where = "conditional adaptive-NN pairs")
+  if (bws$xndim == 2L) {
+    if (!gaussian && identical(method, "bootstrap") && identical(law, "inid") &&
+        identical(calibration, "default") && !isTRUE(gradients) && !isTRUE(quantreg) &&
+        !isTRUE(proper) && identical(bws$type, "adaptive_nn") &&
+        identical(bws$regtype, "lc") && identical(spec$reg.engine, "lc") &&
+        bws$xncon == 2L && bws$yndim == 1L && bws$yncon == 1L &&
+        identical(bws$cxkertype, "gaussian") && identical(bws$cykertype, "gaussian") &&
+        bws$cxkerorder == 2L && bws$cykerorder == 2L &&
+        !any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub))))
+      return(TRUE)
+    stop("two-predictor conditional nearest-pairs requires independent percentile bands, adaptive bandwidths, unbounded Gaussian2 continuous variables and local-constant levels", call. = FALSE)
+  }
   beta <- identical(bws$cykertype, "beta")
   bounds <- c(bws$cykerlb, bws$cykerub)
   xb <- c(bws$cxkerlb, bws$cxkerub)
@@ -52,7 +64,14 @@
   if (any(!is.finite(rx)) || any(rx <= 0) || any(!is.finite(ry)) ||
       any(ry < 0) || (!plan$cdf && any(ry == 0)))
     stop("conditional nearest-pairs encountered an undefined physical density radius", call. = FALSE)
-  list(rx = rx, ry = ry, x = plan$x[keep], y = plan$y[keep], counts = counts[keep])
+  donors <- list(rx = rx, ry = ry, x = plan$x[keep], y = plan$y[keep], counts = counts[keep])
+  if (!is.null(plan[["x2"]])) {
+    donors$x2 <- plan$x2[keep]
+    donors$rx2 <- radius(plan$x2, plan$ox2, plan$rank2)
+    if (any(!is.finite(donors$rx2)) || any(donors$rx2 <= 0))
+      stop("conditional nearest-pairs encountered an undefined second predictor radius", call. = FALSE)
+  }
+  donors
 }
 
 .np_conditional_ann_layer <- function(plan, donors, scale, weights = FALSE, contributions = FALSE) {
@@ -77,6 +96,12 @@
         stop("unresolved adaptive conditioning kernel mass on the fitted support", call. = FALSE)
       W <- W/mass
     }
+  }
+  if (!is.null(donors[["rx2"]])) {
+    r2 <- scale * donors$rx2
+    if (any(!is.finite(r2)) || any(r2 <= 0))
+      stop("unrepresentable second predictor radius at the requested scale", call. = FALSE)
+    W <- W * (dnorm(outer(donors$x2, plan$gx2, "-") / r2) / r2)
   }
   total <- colSums(W)
   if (any(!is.finite(total)) || any(total <= 0))
@@ -288,15 +313,34 @@
        exact.constant=constant)
 }
 
-.np_conditional_ann_inference <- function(bws, x, y, grid, B, alpha, cdf, gaussian=FALSE, band="all", paired.sd=FALSE, asymmetric=FALSE, block.selection=NULL) {
+.np_conditional_ann_inference <- function(bws, x, y, grid, B, alpha, cdf, gaussian=FALSE, band="all", paired.sd=FALSE, asymmetric=FALSE, block.selection=NULL, other.x=NULL) {
   B <- .np_plot_gaussian_integer(B, "conditional nearest-pairs draws")
   if (B < 2L || !is.finite(alpha) || alpha <= 0 || alpha >= .5 ||
       !is.numeric(x) || !is.numeric(y) || length(x) != length(y) || length(x) < 4L ||
       !nrow(grid) || !all(is.finite(c(x,y,grid$x,grid$y))) || anyDuplicated(x) || anyDuplicated(y))
     stop("conditional nearest-pairs requires a finite untied continuous sample and valid grid", call. = FALSE)
   h <- c(.npcdhat_physical_bandwidth(bws,"x"), .npcdhat_physical_bandwidth(bws,"y"))
+  if (!is.null(other.x)) {
+    if (!is.numeric(other.x) || length(other.x) != length(x) || length(h) != 3L ||
+        length(grid$x2) != nrow(grid) || any(!is.finite(c(other.x, grid$x2))) || anyDuplicated(other.x))
+      stop("two-predictor conditional nearest-pairs requires a finite untied second predictor and valid targets", call. = FALSE)
+    inside <- function(v, at) {
+      bounds <- quantile(v, c(.1, .9), names = FALSE)
+      min(at) >= bounds[1L] && max(at) <= bounds[2L]
+    }
+    if (!inside(x, grid$x) || !inside(other.x, grid$x2))
+      stop("two-predictor conditional nearest-pairs requires both predictor coordinates within their sample deciles; use xtrim=0.1 or interior targets", call. = FALSE)
+  }
   rank <- .Call("C_np_plot_ann_rank_decode", as.double(h), as.integer(length(x)),
                 PACKAGE = getNamespaceName(environment(.np_physical_bandwidth)))
+  if (!is.null(other.x)) {
+    if (any(rank$extended) || any(rank$distance.scale != 1) ||
+        any(rank$lookup < 1L | rank$lookup >= length(x)))
+      stop("two-predictor conditional nearest-pairs requires three interior unscaled donor ranks", call. = FALSE)
+    rank2 <- rank$lookup[2L]
+    # The scalar X and response machinery continues to use its original two indices.
+    rank$lookup <- rank$lookup[c(1L, 3L)]
+  }
   extended.x <- isTRUE(rank$extended[1L])
   if (any(rank$extended) || any(rank$distance.scale != 1)) {
     # A pairs draw has the original sample size. The fitted extension
@@ -324,6 +368,11 @@
     stop("conditional adaptive deletion exceeds the remaining neighbour count",call.=FALSE)
   gx <- unique(grid$x); gy <- unique(grid$y)
   axes <- cbind(match(grid$x,gx),match(grid$y,gy))
+  if (!is.null(other.x)) {
+    targets <- .np_conditional_profile_rows(grid[c("x", "x2")])
+    gx <- grid$x[targets$first]
+    axes[, 1L] <- targets$index
+  }
   # Generalized radial X normalization is common to all donors at a target.
   # The factor cancels in each local-constant ratio, including each resample.
   bounded.x <- !identical(bws$cxkertype, "beta") &&
@@ -375,6 +424,13 @@
   layer <- .np_conditional_ann_layer
   family <- "nearest-pairs"
   extra <- 0
+  if (!is.null(other.x)) {
+    plan$x2 <- other.x
+    plan$ox2 <- order(other.x)
+    plan$gx2 <- grid$x2[targets$first]
+    plan$rank2 <- rank2
+    extra <- 8 * as.double(length(x)) * (3 * length(gx) + 4)
+  }
   plan$conditioning.kernel <- bws$cxkertype
   if (bounded.x && !gnn) plan$conditioning.bounds <- c(bws$cxkerlb,bws$cxkerub)
   plan$adaptive.delete <- gaussian && !gnn
