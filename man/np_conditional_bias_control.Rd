@@ -711,14 +711,15 @@ Zero interior bootstrap variance or an empty conditioning window can prevent
 inference. Population coverage and widths depend on the design.
 
 \code{"nearest-pairs"} also supports local-constant adaptive- and generalized-neighbour levels
-with two continuous unbounded Gaussian2 predictors and one continuous
-unbounded second-order Gaussian, Epanechnikov or uniform response. Gaussian
+with two continuous unbounded predictors of the same second-order radial kernel
+and one continuous unbounded second-order Gaussian, Epanechnikov or uniform response. Gaussian
 or Epanechnikov predictors support all three response kernels. With two
 uniform predictors and generalized neighbours, density inference supports
 Gaussian and Epanechnikov responses. CDF inference in that case supports the
 calibrated Gaussian interval with an Epanechnikov response. With adaptive
 neighbours and two uniform predictors the directional CDF interval with an
-Epanechnikov response requires separate tail qualification. All constructions
+Epanechnikov response forms upper-tail bootstrap errors from survival
+probabilities before reporting the interval on the CDF scale. All constructions
 require positive conditioning mass in every contributing calculation and
 interior unscaled fitted ranks. An interval can span the entire probability
 range on a displayed CDF profile.

@@ -223,8 +223,40 @@ test_that("two-predictor compact conditioning respects kernel faces and tested C
     expect_error(admit(FALSE,"fixed"),"two-predictor")
     expect_true(admit(FALSE,calibration="symmetric-sd"))
     expect_true(admit(FALSE,calibration="asymmetric-sd"))
+    if (bw == "adaptive_nn" && k == "uniform") {
+      epanechnikov <- b
+      epanechnikov$cykertype <- "epanechnikov"
+      expect_true(admit(TRUE, calibration="asymmetric-sd", obj=epanechnikov))
+    }
     alternative <- b
     alternative$cxkerlb <- 0
     expect_error(admit(FALSE,obj=alternative),"two-predictor")
   }
+})
+
+test_that("directional conditional CDF roots retain the upper-tail precision", {
+  # Fixed CV ranks from a 400-observation fit. The endpoint oracle integrates
+  # the Epanechnikov survivor directly on physically repeated observations.
+  n <- 400L
+  d <- .np_with_seed(81573222L, {
+    x <- rnorm(n)
+    z <- .35*x + sqrt(1-.35^2)*rnorm(n)
+    center <- .6*sin(1.4*x) + .22*x + .38*sin(1.3*z) + .29*tanh(x)*z
+    data.frame(x=x, z=z, y=center + (.60+.09*plogis(z))*rnorm(n))
+  })
+  b <- npcdistbw(y ~ x + z, data=d, bwtype="adaptive_nn", regtype="lc",
+                 cxkertype="uniform", cykertype="epanechnikov",
+                 bws=c(53, 89, 178), bandwidth.compute=FALSE)
+  grid <- data.frame(x=median(d$x), x2=median(d$z),
+                     y=seq(min(d$y), max(d$y), length.out=13L))
+  ans <- .np_with_seed(7186L, {
+    # The public call allocates an independent set of draws to each profile.
+    # Advance past the two conditioning profiles to reproduce the response plot.
+    prob <- rep(1/n, n)
+    for (i in 1:2) rmultinom(199L, n, prob)
+    .np_conditional_ann_inference(b, d$x, d$y, grid, 199L, .05, TRUE,
+                                  paired.sd=TRUE, asymmetric=TRUE,
+                                  band="all", other.x=d$z)
+  })
+  expect_equal(unname(ans$critical), 3.19098750617321, tolerance=1e-8)
 })

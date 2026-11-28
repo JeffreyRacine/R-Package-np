@@ -13,12 +13,9 @@
         bws$xncon == 2L && bws$yndim == 1L && bws$yncon == 1L &&
         bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") &&
         bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") &&
-        !(identical(bws$cxkertype, "uniform") && (
-          (identical(bws$type, "generalized_nn") &&
-           (if (cdf) !(jackknife && identical(bws$cykertype, "epanechnikov"))
-            else identical(bws$cykertype, "uniform"))) ||
-          (cdf && identical(bws$type, "adaptive_nn") && identical(bws$cykertype, "epanechnikov") &&
-           identical(calibration, "asymmetric-sd")))) &&
+        !(identical(bws$cxkertype, "uniform") && identical(bws$type, "generalized_nn") &&
+          (if (cdf) !(jackknife && identical(bws$cykertype, "epanechnikov"))
+           else identical(bws$cykertype, "uniform"))) &&
         bws$cxkerorder == 2L && bws$cykerorder == 2L &&
         !any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub))))
       return(TRUE)
@@ -576,7 +573,15 @@
   }
   score <- .np_conditional_ann_score(plan, d, a$w, wide$w, mu, alpha)
   if (paired.sd) {
-    sample <- .np_conditional_pairs_sd_draws(plan,mu,B,alpha,max(1L,count),family=family,directional=asymmetric)
+    bootstrap.center <- mu
+    if (asymmetric && cdf && !gnn && !is.null(other.x) &&
+        identical(plan$conditioning.kernel, "uniform") && identical(plan$kernel, "epanechnikov")) {
+      # Center the bootstrap roots on the same tail scale as the draws.
+      # Subtracting probabilities near one can create a spurious directional SD.
+      plan$survival <- which(plan$gy > median(plan$y))
+      bootstrap.center <- 2 * layer(plan, d, 1) - layer(plan, d, sqrt(2))
+    }
+    sample <- .np_conditional_pairs_sd_draws(plan,bootstrap.center,B,alpha,max(1L,count),family=family,directional=asymmetric)
     limits <- if (asymmetric) .np_conditional_directional_nn_limits(plan,mu,pilot,score,sample,alpha) else
       .np_conditional_gnn_symmetric_limits(plan,mu,pilot,score,sample$se,
       sample$crit,sample$marginal,sample$adjusted,alpha)
