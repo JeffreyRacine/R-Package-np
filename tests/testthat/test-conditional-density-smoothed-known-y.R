@@ -32,7 +32,16 @@ test_that("known-response pointwise conditional densities retain the fitted unit
    dd<-transform(d,y=3*y+4);w<-as.data.frame(run(b(dd,3,3*side+4)))
    expect_equal(3*w$bias_corrected,v$bias_corrected,tolerance=1e-11)
    expect_equal(3*w$std_error,v$std_error,tolerance=1e-11)
-   expect_error(run(bw,"all","symmetric-sd"),"asymptotic pointwise")
+   together <- run(bw,"all","symmetric-sd")
+   for (key in c("pointwise","bonferroni","simultaneous")) {
+     single <- run(bw,key,"symmetric-sd")
+     subset <- function(obj) {
+       z <- obj$panels[[1L]]$intervals
+       z[z$band==key,c("lower","upper"),drop=FALSE]
+     }
+     expect_equal(unname(as.matrix(subset(together))),unname(as.matrix(subset(single))),tolerance=0)
+     expect_identical(together$inference[[1L]]$components[[key]],single$inference[[1L]]$components[[key]])
+   }
    bon <- run(bw,"bonferroni","symmetric-sd")
    bv <- as.data.frame(bon)
    expect_identical(bon$inference[[1L]]$draws,0L)
