@@ -87,7 +87,8 @@
   bands <- if (identical(band, "all")) c("pointwise", "simultaneous", "bonferroni") else band
   literal <- identical(band,"pmzsd") && isTRUE(state$ann) && is.null(state[["kernel.order",exact=TRUE]]) &&
     ((identical(state$plot.calibration,"normal-sd") && identical(state$plot.law,"inid")) ||
-     (identical(state$kernel,"uniform") && identical(state$plot.law,"gaussian") && all(is.infinite(state$bounds))))
+     (identical(state$kernel,"uniform") && identical(state$plot.law,"gaussian") &&
+       (all(is.infinite(state$bounds)) || identical(state$empirical.bounds,FALSE))))
   if ((!literal && !all(bands %in% c("pointwise", "simultaneous", "bonferroni"))) ||
       length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 || alpha >= .5)
     stop("invalid nearest-pairs density scope or confidence level", call. = FALSE)
