@@ -86,11 +86,14 @@
   }
   .np_conditional_runtime_admit(nrow(x), allocation$B)
   prepare <- function() .np_conditional_profile_weights(bws, x, ex[coordinates$first, , drop = FALSE])
+  separate.peaks <- density && bounded.radial && bounded.response &&
+    identical(response.kernel, "epanechnikov") && all(is.finite(c(bws$cykerlb, bws$cykerub)))
   answer <- .np_conditional_pairs_score(training, y[[1L]], grid, h, allocation$B, alpha,
     original = NULL, bytes = allocation$estimated.bytes, tile.size = allocation[["tile.size"]],
     pointwise = pointwise, profile.weights = prepare, simultaneous = simultaneous, density = density,
     response.kernel = response.kernel,
     compact.cdf.profile = response.profile && !density,
+    separate.peaks = separate.peaks,
     fitted.response.bounds = bounded.response && identical(bws$cykerbound, "range"),
     response.bounds = if (bounded.response || identical(response.kernel, "beta")) c(bws$cykerlb, bws$cykerub))
   if (density && ncol(x) == 1L) {
@@ -138,6 +141,9 @@
                             if (density) "density" else "CDF", predictor, response)
     answer$conditioning <- paste(answer$conditioning, "fitted predictor supports held fixed in all pairs draws", sep = "; ")
   }
+  if (separate.peaks)
+    answer$endpoint.construction <- paste(answer$endpoint.construction,
+      "finite-support Epanechnikov density score bounded by the separate fitted and pilot peaks", sep = "; ")
   if (length(partial)) {
     answer$bands <- answer$bands[partial]
     answer$critical <- answer$critical.raw <- answer$critical.units <- NULL
@@ -161,7 +167,7 @@
 # The response density is target-normalized; the CDF integrates each donor
 # over the known support. Both use the same paired counts and conditioning weights.
 .np_conditional_bounded_radial_profile <- function(y, grid, h, alpha, conditioning,
-                                                  kernel, bounds, density, fitted.bounds = FALSE) {
+                                                  kernel, bounds, density, fitted.bounds = FALSE, separate.peaks = FALSE) {
   lo <- bounds[1L]
   hi <- bounds[2L]
   if (length(bounds) != 2L || anyNA(bounds) || !any(is.finite(bounds)) || lo >= hi ||
@@ -233,9 +239,9 @@
     if (density) {
       a <- a*first$peak[j]
       b <- b*second$peak[j]
-      if (half && kernel %in% c("gaussian", "uniform")) {
+      if (separate.peaks || (half && kernel %in% c("gaussian", "uniform"))) {
         outer <- score.interval(-b, a, idx)
-        if (identical(kernel, "uniform")) {
+        if (separate.peaks || identical(kernel, "uniform")) {
           score[idx,] <- outer
           next
         }

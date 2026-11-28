@@ -177,10 +177,12 @@ For two bounded Gaussian conditioning variables, the fixed-bandwidth pairs-score
 also supports a bounded second-order Gaussian, Epanechnikov or uniform response.
 Both predictors may have finite limits, fitted ranges, or one declared finite
 endpoint per predictor. Each fitted support is held fixed during resampling.
-For density, a Gaussian response on any of these supports admits all three
-scopes. An Epanechnikov or uniform response on a half-line also admits all
-three scopes. Compact response kernels on a finite or fitted interval remain
-outside the bounded-predictor density admission.
+For density, a Gaussian or Epanechnikov response on any of these supports
+admits all three scopes. On a finite or fitted response interval, the
+Epanechnikov density bounds each donor's signed score by the peak contribution
+at each of the two bandwidths separately. These experimental bands can be
+wider than intervals using the coupled peaks. A uniform response on a
+half-line also admits all three scopes.
 Positive polynomial degrees have their own derivative rules.
 Use \code{"jackknife-mp1"} for the separate asymmetric studentized
 conditional density bootstrap described below. Use \code{"pairs-score"} for the conditional CDF pairs bootstrap or the compact-response conditional density pairs bands described below.}

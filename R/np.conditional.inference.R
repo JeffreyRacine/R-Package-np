@@ -116,7 +116,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   partial <- c("pointwise", "bonferroni")
   full <- c(partial, "simultaneous", "all")
   if (.np_conditional_bounded_response_profile(bws)) {
-    if (cdf || identical(y, "gaussian") || !all(is.finite(c(bws$cykerlb, bws$cykerub))))
+    if (cdf || y %in% c("gaussian", "epanechnikov") || !all(is.finite(c(bws$cykerlb, bws$cykerub))))
       return(full)
     return(character())
   }

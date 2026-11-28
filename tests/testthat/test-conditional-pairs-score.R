@@ -1041,3 +1041,30 @@ test_that("fixed profiles honor both conditioning and response support and reque
   b$cxkerlb[2] <- 10
   expect_false(eligible(b, TRUE, "pointwise"))
 })
+
+
+test_that("the finite Epanechnikov density uses the separate weighted-peak score", {
+  y <- c(.1,.25,.55,.85)
+  w <- matrix(c(.40,.35,.20,.05), ncol=1L)
+  jw <- matrix(c(.32,.30,.23,.15), ncol=1L)
+  z <- list(targets=1L,main=w,wide=jw)
+  g <- data.frame(x=1,y=.25)
+  h <- c(.3,.18)
+  calc <- function(separate) .np_conditional_bounded_radial_profile(y,g,h,.05,z,
+    "epanechnikov",c(0,1),TRUE,separate.peaks=separate)
+  ordinary <- calc(FALSE)
+  wide <- calc(TRUE)
+  peak <- function(s) {
+    mass <- diff(.np_conditional_epan_cdf((c(0,1)-g$y)/s))
+    .75 / (sqrt(5)*s*mass)
+  }
+  lo <- -jw*peak(sqrt(2)*h[2L])
+  hi <- 2*w*peak(h[2L])
+  span <- sum(hi-lo)
+  q <- (hi-lo)/span
+  score <- .np_conditional_range_interval(wide$plan$center,
+    list(lower=sum(lo),span=span,q=q,qmax=max(q)),"sharp-score",.05)
+  expect_equal(unname(wide$score), unname(score))
+  expect_identical(wide$plan,ordinary$plan)
+  expect_true(diff(as.numeric(wide$score))>diff(as.numeric(ordinary$score)))
+})
