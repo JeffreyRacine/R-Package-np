@@ -5,14 +5,14 @@
   if (bws$xndim == 2L) {
     if (!gaussian && identical(method, "bootstrap") && identical(law, "inid") &&
         identical(calibration, "default") && !isTRUE(gradients) && !isTRUE(quantreg) &&
-        !isTRUE(proper) && identical(bws$type, "adaptive_nn") &&
+        !isTRUE(proper) && bws$type %in% c("adaptive_nn", "generalized_nn") &&
         identical(bws$regtype, "lc") && identical(spec$reg.engine, "lc") &&
         bws$xncon == 2L && bws$yndim == 1L && bws$yncon == 1L &&
         identical(bws$cxkertype, "gaussian") && identical(bws$cykertype, "gaussian") &&
         bws$cxkerorder == 2L && bws$cykerorder == 2L &&
         !any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub))))
       return(TRUE)
-    stop("two-predictor conditional nearest-pairs requires independent percentile bands, adaptive bandwidths, unbounded Gaussian2 continuous variables and local-constant levels", call. = FALSE)
+    stop("two-predictor conditional nearest-pairs requires independent percentile bands, adaptive or generalized bandwidths, unbounded Gaussian2 continuous variables and local-constant levels", call. = FALSE)
   }
   beta <- identical(bws$cykertype, "beta")
   bounds <- c(bws$cykerlb, bws$cykerub)
@@ -512,8 +512,9 @@
   }
   if (local.reference) {
     # Untied scalar X allows at most one additional donor at the distance boundary.
-    k <- min(length(x), max(4L, ceiling(plan$rank[1L]^0.8)) + 1L)
-    extra <- 8 * (8 * as.double(k) * nrow(grid) + 4 * as.double(B))
+    k <- if (is.null(other.x)) min(length(x), max(4L, ceiling(plan$rank[1L]^0.8)) + 1L) else length(x)
+    # Many distinct predictor pairs can lie on a single cutoff circle.
+    extra <- extra + 8 * (8 * as.double(k) * nrow(grid) + 4 * as.double(B))
   }
   space <- .np_conditional_ann_workspace(length(x), nrow(grid), length(gx), length(gy),
                                          B, alpha, max(1L,count), extra)
@@ -523,7 +524,8 @@
     reference.radius <- if (!cdf) {
       if (gnn) d$ry else .np_marginal_nn_radius(sort(y),gy,plan$rank[2L])
     }
-    plan$indicator <- .np_conditional_indicator_prepare(plan, reference.radius)
+    predictor.radii <- if (!is.null(other.x)) cbind(d$rx, d$rx2)
+    plan$indicator <- .np_conditional_indicator_prepare(plan, reference.radius, predictor.radii)
   }
   a <- layer(plan, d, 1, weights = TRUE)
   wide <- layer(plan, d, sqrt(2), weights = TRUE)
