@@ -315,6 +315,7 @@
         exdat = x.eval,
         bws = bws,
         cdf = FALSE,
+        interval.owns.se = isTRUE(bias.state[["nn.density", exact = TRUE]]),
         need.asymptotic = identical(plot.errors.method, "asymptotic") && is.null(compact.state) && is.null(beta.state) && is.null(fgd.state) && !.np_udens_m4_active(bias.state) && !.np_udens_uniform_normal_active(bias.state)
       )
 
@@ -697,6 +698,7 @@
           exdat = eval.slice,
           bws = bws,
           cdf = FALSE,
+          interval.owns.se = isTRUE(bias.state[["nn.density", exact = TRUE]]),
           need.asymptotic = identical(plot.errors.method, "asymptotic") && is.null(compact.state) && is.null(beta.state) && is.null(fgd.state) && !.np_udens_m4_active(bias.state) && !.np_udens_uniform_normal_active(bias.state)
         )
         plot.se <- tobj$derr
