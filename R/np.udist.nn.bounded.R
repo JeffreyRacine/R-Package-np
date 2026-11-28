@@ -47,6 +47,10 @@
       !is.numeric(grid[[1L]]) || any(!is.finite(grid[[1L]])) ||
       (bounded && any(grid[[1L]]<state$bounds[1L] | grid[[1L]]>state$bounds[2L])))
     stop("bounded nearest-neighbour CDF targets must lie in the fitted support",call.=FALSE)
+  domain <- state[["normal.domain",exact=TRUE]]
+  if (!is.null(domain) && (!identical(bands,"pointwise") ||
+      any(grid[[1L]]<domain[1L] | grid[[1L]]>domain[2L])))
+    stop("bounded nearest-neighbour CDF normal-SD requires pointwise targets between the 10th and 90th sample percentiles; use xtrim=.1",call.=FALSE)
   B <- .np_plot_gaussian_integer(B,"bounded nearest-neighbour CDF draws")
   if (B<2L || length(alpha)!=1L || !is.finite(alpha) || alpha<=0 || alpha>=.5)
     stop("invalid bounded nearest-neighbour CDF count or confidence level",call.=FALSE)
@@ -64,8 +68,8 @@
   mu <- .np_udist_nn_pairs_value(plan,ones,observed=TRUE)
   original <- .np_udist_nn_pairs_value(plan,ones,corrected=FALSE,observed=TRUE)
   directional <- identical(state$plot.calibration,"asymmetric-sd")
-  pilot <- if (bounded && !directional) .np_udist_nn_pairs_value(plan,ones,scale=1/sqrt(2),observed=TRUE) else mu
-  if (directional || higher.sd || (bounded && isTRUE(state$plot.calibration %in% c("symmetric-sd","tail-envelope"))))
+  pilot <- if (bounded && !directional && is.null(domain)) .np_udist_nn_pairs_value(plan,ones,scale=1/sqrt(2),observed=TRUE) else mu
+  if (directional || higher.sd || (bounded && isTRUE(state$plot.calibration %in% c("symmetric-sd","tail-envelope","normal-sd"))))
     return(.np_udist_bounded_nn_sd(state,plan,mu,original,pilot,space,alpha,B,bands))
   edges <- if (bounded) state$known & g %in% state$bounds else rep(FALSE,m)
   size <- length(unique(g[!edges]))
@@ -143,6 +147,17 @@
     }
     if (any(!is.finite(se)) || any(se[!faces] <= 0))
       stop("bounded nearest-neighbour CDF has unresolved interior sampling variation", call. = FALSE)
+  }
+  if (identical(state$plot.calibration,"normal-sd")) {
+    if (any(faces) || any(!is.finite(se) | se<=0))
+      stop("bounded nearest-neighbour CDF normal-SD requires positive interior variance at every target",call.=FALSE)
+    return(list(center=mu,original.center=original,se=se,intervals=list(),resolution=NULL,
+      settings=list(construction="bounded nearest-neighbour CDF with resampled radii",corrected=TRUE,
+        calibration="normal-sd",law=state$plot.law,alpha=alpha,B=B,draws=used,bwtype=state$type,
+        stochastic.family.size=size,per.process.bytes=space$budget,
+        bandwidth.procedure=list(rule="fixed fitted support and rank, recomputed physical radii"),
+        endpoint.construction=if (gaussian) "pointwise normal quantile with complete delete-one SE"
+          else "pointwise normal quantile with independent pairs-bootstrap SD")))
   }
   symmetric <- identical(state$plot.calibration, "symmetric-sd")
   directional <- identical(state$plot.calibration,"asymmetric-sd")

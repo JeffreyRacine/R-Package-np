@@ -73,7 +73,12 @@
   }
   fixed.sd <- (gaussian || symmetric || asymmetric) && identical(bws$type,"fixed") && ncol(x) %in% 1:5
   beta.range <- identical(bws$ckertype,"beta") && identical(bws$ckerbound,"range")
-  bounded.sd <- (gaussian || (identical(method,"bootstrap") && identical(law,"inid") &&
+  normal.nn <- identical(band,"pmzsd") && identical(center,"bias-corrected") &&
+    (gaussian || (identical(method,"bootstrap") && identical(law,"inid") && is.null(calibration))) &&
+    inherits(bws,"dbandwidth") && bws$type %in% c("adaptive_nn","generalized_nn") &&
+    bws$ckerbound %in% c("fixed","range") && isTRUE(bws$ckerorder==2L) &&
+    bws$ckertype %in% c("gaussian","epanechnikov","uniform") && is.data.frame(x) && ncol(x)==1L
+  bounded.sd <- normal.nn || (gaussian || (identical(method,"bootstrap") && identical(law,"inid") &&
     isTRUE(calibration %in% c("symmetric-sd","tail-envelope")))) &&
     inherits(bws,"dbandwidth") && bws$type %in% c("generalized_nn","adaptive_nn") &&
     bws$ckerbound %in% c("fixed","range") && bws$ckerorder == 2L &&
@@ -82,7 +87,7 @@
     bws$type %in% c("adaptive_nn","generalized_nn") && is.data.frame(x) && ncol(x)==1L &&
     identical(bws$ckerbound,"none") && bws$ckertype %in% c("gaussian","epanechnikov") &&
     bws$ckerorder %in% c(4L,6L,8L)
-  if (!identical(center,"bias-corrected") || identical(band,"pmzsd") || !(percentile || fixed.sd || bounded.sd || higher.sd))
+  if (!identical(center,"bias-corrected") || (identical(band,"pmzsd") && !normal.nn) || !(percentile || fixed.sd || bounded.sd || higher.sd))
     stop("orthant-envelope supports corrected iid percentile bands, fixed-bandwidth Gaussian, symmetric SD or directional paired SD bands, and bounded nearest-neighbour SD envelopes",call.=FALSE)
   if (inherits(bws,"dbandwidth") && bws$type %in% c("generalized_nn","adaptive_nn")) {
     mode <- bws[["ckerbound",exact=TRUE]]
@@ -103,6 +108,10 @@
     if (bounded.sd) {
       state$plot.calibration <- if (gaussian) "symmetric-sd" else calibration
       if (gaussian) state$plot.law <- "gaussian"
+    }
+    if (normal.nn) {
+      state$plot.calibration <- "normal-sd"
+      state$normal.domain <- quantile(x[[1L]],c(.1,.9),names=FALSE)
     }
     state$known <- identical(mode,"fixed")
     return(state)
