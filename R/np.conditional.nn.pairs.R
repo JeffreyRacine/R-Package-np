@@ -3,8 +3,10 @@
 .np_conditional_ann_admit <- function(bws, method, law, calibration, gradients, quantreg, proper, gaussian = FALSE, cdf = FALSE) {
   spec <- npConditionalRegEngineSpec(bws, where = "conditional adaptive-NN pairs")
   if (bws$xndim == 2L) {
+    paired.sd <- identical(bws$type, "generalized_nn") &&
+      isTRUE(calibration %in% c("symmetric-sd", "asymmetric-sd"))
     if (!gaussian && identical(method, "bootstrap") && identical(law, "inid") &&
-        identical(calibration, "default") && !isTRUE(gradients) && !isTRUE(quantreg) &&
+        (identical(calibration, "default") || paired.sd) && !isTRUE(gradients) && !isTRUE(quantreg) &&
         !isTRUE(proper) && bws$type %in% c("adaptive_nn", "generalized_nn") &&
         identical(bws$regtype, "lc") && identical(spec$reg.engine, "lc") &&
         bws$xncon == 2L && bws$yndim == 1L && bws$yncon == 1L &&
@@ -12,7 +14,7 @@
         bws$cxkerorder == 2L && bws$cykerorder == 2L &&
         !any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub))))
       return(TRUE)
-    stop("two-predictor conditional nearest-pairs requires independent percentile bands, adaptive or generalized bandwidths, unbounded Gaussian2 continuous variables and local-constant levels", call. = FALSE)
+    stop("two-predictor conditional nearest-pairs requires independent pairs, unbounded Gaussian2 continuous variables and local-constant levels; use percentile intervals with adaptive neighbours or percentile or SD intervals with generalized neighbours", call. = FALSE)
   }
   beta <- identical(bws$cykertype, "beta")
   bounds <- c(bws$cykerlb, bws$cykerub)
@@ -245,6 +247,11 @@
   result
 }
 
+# Additional live predictor vectors and kernel matrices for a two-predictor profile.
+.np_conditional_second_predictor_bytes <- function(plan) {
+  8 * as.double(length(plan[["x2"]])) * (3 * length(plan$gx) + 4)
+}
+
 .np_conditional_ann_workspace <- function(n, m, nx, ny, B, alpha, size, extra.bytes = 0) {
   positions <- as.integer(quantile(seq_len(B),
     c(alpha/(2*size), alpha/2, 1-alpha/2, 1-alpha/(2*size)), type = 1L, names = FALSE))
@@ -429,7 +436,7 @@
     plan$ox2 <- order(other.x)
     plan$gx2 <- grid$x2[targets$first]
     plan$rank2 <- rank2
-    extra <- 8 * as.double(length(x)) * (3 * length(gx) + 4)
+    extra <- .np_conditional_second_predictor_bytes(plan)
   }
   plan$conditioning.kernel <- bws$cxkertype
   if (bounded.x && !gnn) plan$conditioning.bounds <- c(bws$cxkerlb,bws$cxkerub)

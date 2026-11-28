@@ -53,3 +53,30 @@ test_that("Gaussian generalized pairs profiles use both query radii and refuse a
     expect_error(draw(bad,d$x),"singular local conditional-indicator design")
   }
 })
+
+test_that("two-predictor generalized pairs SD uses the requested calibration and budgets the second predictor", {
+  i <- seq_len(120L)
+  d <- data.frame(x = sin(.2*i)+.001*i, z = cos(.13*i)+.002*i, y = cos(.3*i)+sin(i))
+  g <- data.frame(x = c(-.2,.3), x2 = c(.32,.11), y = c(.1,.2))
+  for (cdf in c(TRUE,FALSE)) {
+    make <- if (cdf) npcdistbw else npcdensbw
+    bw <- make(y~x+z, data=d, regtype="lc", bwtype="generalized_nn",
+               bws=c(22,25,29), bandwidth.compute=FALSE)
+    for (asymmetric in c(FALSE,TRUE)) {
+      calibration <- if (asymmetric) "asymmetric-sd" else "symmetric-sd"
+      expect_true(.np_conditional_ann_admit(bw, "bootstrap", "inid", calibration, FALSE, FALSE, FALSE, cdf=cdf))
+      v <- .np_with_seed(163L, .np_conditional_ann_inference(bw,d$x,d$y,g,99L,.05,cdf,
+                         paired.sd=TRUE,asymmetric=asymmetric,other.x=d$z))
+      expect_identical(v$calibration,calibration)
+      expect_equal(v$B,99L)
+      expect_true(all(is.finite(v$se) & v$se>0))
+      for (band in v$bands) expect_true(all(band[,1L]<=v$center & v$center<=band[,2L]))
+    }
+  }
+  # Structural boundary targets permit a resource check without allocating draws.
+  plan <- list(x=numeric(1000),gx=numeric(1800),gy=0,indicator=list(),edge.index=1L)
+  budget <- function(p) .np_conditional_pairs_sd_draws(p,0,49L,.05,1L)$bytes
+  expect_lt(budget(plan),256*1024^2)
+  plan$x2 <- plan$x
+  expect_error(budget(plan),"256 MiB")
+})
