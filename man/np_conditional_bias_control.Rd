@@ -328,6 +328,16 @@ these independent-pairs percentile bands also support known finite ranges on
 both predictors, a known one-sided bound on each, or the fitted sample ranges.
 Each displayed predictor coordinate must lie within its own sample deciles.
 The fitted bandwidths and predictor supports are held fixed in the resamples.
+For the same predictor supports, two Gaussian predictors also admit an unbounded
+Epanechnikov or uniform response, or a beta response on a known finite interval.
+For a density with a uniform response and two one-sided Gaussian predictors,
+select pointwise or Bonferroni coverage. For two finite (declared or fitted)
+Epanechnikov predictor ranges, density bands admit a known-support beta response
+for all three scopes and an unbounded uniform response for pointwise or
+Bonferroni coverage. With two finite uniform predictor ranges, CDF bands
+admit a known-support beta response for pointwise coverage and an unbounded
+uniform response for pointwise or Bonferroni coverage. These experimental
+choices require positive conditioning mass in every requested resample.
 
 }
 \section{Bounded nearest-neighbour Gaussian inference}{
