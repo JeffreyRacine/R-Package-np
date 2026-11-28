@@ -41,18 +41,18 @@
     bws$cykertype %in% c("beta", "epanechnikov", "uniform") &&
     (!density || length(partial) > 0L || identical(bws$cxkertype, "beta") || identical(bws$cykertype, "beta") ||
        (compact.density && identical(bws$cykertype, "epanechnikov")))
-  bounded.gaussian <- ncol(x) == 2L && bws$xncon == 2L &&
-    identical(bws$cxkertype, "gaussian") && identical(bws$cykertype, "gaussian") &&
+  bounded.radial <- ncol(x) == 2L && bws$xncon == 2L &&
+    bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") &&
     bws$cxkerbound %in% c("fixed", "range")
-  if (compact.density || beta.profile || response.profile || bounded.gaussian) {
+  if (compact.density || beta.profile || response.profile || bounded.radial) {
     for (j in seq_along(x)) {
-      if (bounded.gaussian &&
+      if (bounded.radial &&
           (min(x[[j]], ex[[j]]) < bws$cxkerlb[j] || max(x[[j]], ex[[j]]) > bws$cxkerub[j]))
         stop("conditional profile data and targets must lie inside each fitted predictor support", call. = FALSE)
       limits <- quantile(x[[j]], c(.1, .9), names = FALSE)
       if (min(ex[[j]]) < limits[1L] || max(ex[[j]]) > limits[2L])
-        stop(if ((response.profile || bounded.gaussian) && density) "conditional density profiles require both predictors within their sample deciles; use xtrim=0.1 or interior targets"
-             else if (response.profile || bounded.gaussian) "conditional CDF profiles require both predictors within their sample deciles; use xtrim=0.1 or interior targets"
+        stop(if ((response.profile || bounded.radial) && density) "conditional density profiles require both predictors within their sample deciles; use xtrim=0.1 or interior targets"
+             else if (response.profile || bounded.radial) "conditional CDF profiles require both predictors within their sample deciles; use xtrim=0.1 or interior targets"
              else if (beta.profile) "beta conditional profiles require both predictors within their sample deciles; use xtrim=0.1 or interior targets"
              else "Epanechnikov conditional density profiles require both predictor coordinates within their sample deciles; use xtrim=0.1 or interior targets", call. = FALSE)
     }
@@ -104,17 +104,23 @@
   }
   if (compact.density)
     answer$scope <- "experimental LC conditional density, two fixed Epanechnikov2 predictors within their sample deciles and a Gaussian2 response"
-  if (bounded.gaussian) {
-    answer$scope <- paste("experimental fixed-bandwidth conditional", if (density) "density" else "CDF",
-                          "with two bounded Gaussian2 predictors within their sample deciles and an unbounded Gaussian2 response")
-    answer$conditioning <- paste(answer$conditioning, "fitted predictor supports held fixed in all pairs draws", sep = "; ")
-  }
   if (beta.profile)
     answer$scope <- paste("experimental LC conditional", if (density) "density" else "CDF",
                           "with two fixed-bandwidth beta2 predictors on known finite intervals and a Gaussian2 response")
   if (response.profile)
     answer$scope <- sprintf("experimental fixed-bandwidth LC conditional %s, two %s2 predictors and a %s2 response; central predictor profiles",
                             if (density) "density" else "CDF", bws$cxkertype, response.kernel)
+  if (bounded.radial) {
+    scopes <- .np_conditional_bounded_profile_scopes(bws, !density)
+    if (!("all" %in% scopes)) partial <- scopes
+    response <- if (identical(response.kernel, "beta"))
+      "a beta2 response on a known finite interval" else
+      sprintf("an unbounded %s2 response", if (identical(response.kernel, "gaussian")) "Gaussian" else response.kernel)
+    predictor <- if (identical(bws$cxkertype, "gaussian")) "Gaussian" else bws$cxkertype
+    answer$scope <- sprintf("experimental fixed-bandwidth conditional %s with two bounded %s2 predictors within their sample deciles and %s",
+                            if (density) "density" else "CDF", predictor, response)
+    answer$conditioning <- paste(answer$conditioning, "fitted predictor supports held fixed in all pairs draws", sep = "; ")
+  }
   if (length(partial)) {
     answer$bands <- answer$bands[partial]
     answer$critical <- answer$critical.raw <- answer$critical.units <- NULL

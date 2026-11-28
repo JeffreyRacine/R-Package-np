@@ -99,20 +99,47 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   npIsCanonicalLp0Spec(spec, bws$xncon)
 }
 
+# Scope checks for two bounded radial predictors in fixed-bandwidth LC profiles.
+.np_conditional_bounded_profile_scopes <- function(bws, cdf) {
+  x <- bws$cxkertype
+  y <- bws$cykertype
+  lower <- bws$cxkerlb
+  upper <- bws$cxkerub
+  if (length(lower) != 2L || length(upper) != 2L ||
+      anyNA(c(lower, upper)) || any(lower >= upper))
+    return(character())
+  finite <- all(is.finite(c(lower, upper)))
+  one.sided <- identical(bws$cxkerbound, "fixed") &&
+    all(xor(is.finite(lower), is.finite(upper)))
+  if (!finite && !one.sided)
+    return(character())
+  valid.y <- if (identical(y, "gaussian"))
+    identical(bws$cykerbound, "none") && !any(is.finite(c(bws$cykerlb, bws$cykerub)))
+  else .np_conditional_fixed_profile_support(bws, "y")
+  if (!valid.y)
+    return(character())
+  partial <- c("pointwise", "bonferroni")
+  full <- c(partial, "simultaneous", "all")
+  if (identical(x, "gaussian")) {
+    if (one.sided && !cdf && identical(y, "uniform")) return(partial)
+    return(full)
+  }
+  if (finite && !cdf && identical(x, "epanechnikov")) {
+    if (identical(y, "beta")) return(full)
+    if (identical(y, "uniform")) return(partial)
+  }
+  if (finite && cdf && identical(x, "uniform")) {
+    if (identical(y, "uniform")) return(partial)
+    if (identical(y, "beta")) return("pointwise")
+  }
+  character()
+}
+
 .np_conditional_fixed_profile_kernels <- function(bws, cdf, band = "all") {
   x <- bws$cxkertype
   y <- bws$cykertype
-  if (identical(x, "gaussian") && identical(y, "gaussian") &&
-      bws$cxkerbound %in% c("fixed", "range") &&
-      identical(bws$cykerbound, "none") && !any(is.finite(c(bws$cykerlb, bws$cykerub)))) {
-    lower <- bws$cxkerlb
-    upper <- bws$cxkerub
-    if (length(lower) != 2L || length(upper) != 2L ||
-        anyNA(c(lower, upper)) || any(lower >= upper))
-      return(FALSE)
-    return(all(is.finite(c(lower, upper))) ||
-           (identical(bws$cxkerbound, "fixed") && all(xor(is.finite(lower), is.finite(upper)))))
-  }
+  if (bws$cxkerbound %in% c("fixed", "range") && !identical(x, "beta"))
+    return(band %in% .np_conditional_bounded_profile_scopes(bws, cdf))
   if (x %in% c("epanechnikov", "uniform")) {
     full <- !cdf && (identical(y, "beta") ||
       (identical(x, "epanechnikov") && identical(y, "epanechnikov")))

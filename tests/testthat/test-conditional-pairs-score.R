@@ -973,3 +973,28 @@ test_that("fixed Gaussian profile bounds apply separately to each predictor", {
     expect_false(.np_conditional_fixed_profile_kernels(b, inherits(b,"condbandwidth")))
   }
 })
+
+test_that("bounded radial profiles return only qualified coverage scopes", {
+  b <- list(cxkertype="gaussian", cykertype="uniform", cxkerbound="fixed",
+            cxkerlb=c(0,-Inf), cxkerub=c(Inf,3), cykerbound="none",
+            cykerlb=-Inf, cykerub=Inf)
+  scopes <- function(cdf) .np_conditional_bounded_profile_scopes(b, cdf)
+  pb <- c("pointwise", "bonferroni")
+  expect_identical(scopes(FALSE), pb)
+  expect_true("all" %in% scopes(TRUE))
+  b$cxkertype <- "uniform"
+  expect_length(scopes(TRUE), 0L)
+  b$cxkerlb <- c(0,2)
+  b$cxkerub <- c(1,3)
+  expect_identical(scopes(TRUE), pb)
+  expect_length(scopes(FALSE), 0L)
+  b$cykertype <- "beta"
+  expect_length(scopes(TRUE), 0L)
+  b$cykerbound <- "fixed"
+  b$cykerlb <- 0
+  b$cykerub <- 1
+  expect_identical(scopes(TRUE), "pointwise")
+  b$cxkertype <- "epanechnikov"
+  expect_true("simultaneous" %in% scopes(FALSE))
+  expect_length(scopes(TRUE), 0L)
+})
