@@ -31,7 +31,7 @@
   list(targets = seq_len(nrow(ex)), main = weights(h), wide = weights(wide))
 }
 
-.np_conditional_profile_inference <- function(bws, x, y, ex, ey, B, alpha, pointwise, simultaneous = NULL) {
+.np_conditional_profile_inference <- function(bws, x, y, ex, ey, B, alpha, pointwise, simultaneous = NULL, density = FALSE) {
   coordinates <- .np_conditional_profile_rows(ex)
   grid <- data.frame(x = coordinates$index, y = ey[[1L]])
   hx <- .npcdhat_physical_bandwidth(bws, "x")
@@ -50,13 +50,14 @@
     x.cutoff <- if (identical(bws$cxkertype, "epanechnikov")) sqrt(2 * tol) else cutoff
     near <- vapply(continuous, function(j) diff(range(x[[j]], ex[[j]])) <= x.cutoff * hx[j], logical(1L))
     if (any(near) || diff(range(y[[1L]], ey[[1L]])) <= cutoff * hy)
-      stop("experimental conditional CDF inference does not admit the near-constant kernel substitution", call. = FALSE)
+      stop(if (density) "conditional density inference does not admit the near-constant kernel substitution" else
+        "experimental conditional CDF inference does not admit the near-constant kernel substitution", call. = FALSE)
   }
   .np_conditional_runtime_admit(nrow(x), allocation$B)
   prepare <- function() .np_conditional_profile_weights(bws, x, ex[coordinates$first, , drop = FALSE])
   answer <- .np_conditional_pairs_score(training, y[[1L]], grid, h, allocation$B, alpha,
     original = NULL, bytes = allocation$estimated.bytes, tile.size = allocation[["tile.size"]],
-    pointwise = pointwise, profile.weights = prepare, simultaneous = simultaneous)
+    pointwise = pointwise, profile.weights = prepare, simultaneous = simultaneous, density = density)
   if (ncol(x) == 1L)
     answer$scope <- sprintf("experimental LC conditional CDF, fixed %s2 X and Gaussian2 Y; positive mass in all requested pairs", bws$cxkertype)
   answer$physical.bandwidth <- c(hx, hy)
