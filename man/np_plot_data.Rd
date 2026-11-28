@@ -81,7 +81,9 @@ are absolute values on the target scale. Do not add the estimate or corrected
 estimate to them. The corrected estimate need not be the interval midpoint,
 particularly for percentile constructions. A standard error is a genuine
 available SE, never an interval width divided by a critical value; its reference
-is identified in the corresponding inference record. Unavailable values remain
+is identified in the corresponding inference record. For conditional density and distribution
+bootstrap normal-SD intervals, the reported SE describes the ordinary fitted
+estimate, including when the interval is centered on a bias-corrected value. Unavailable values remain
 \code{NA} with explicit status and their evaluation rows are retained.
 
 The object has these components:

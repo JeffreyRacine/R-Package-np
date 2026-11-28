@@ -1,9 +1,15 @@
-# Recompute each normalized conditional CDF under the same multinomial counts.
+# The coordinator and draw worker use the same zero-mass condition.
+.np_conditional_pairs_mass_error <- function(density) {
+  quantity <- if (isTRUE(density)) "density" else "CDF"
+  stop(sprintf("resampled conditional %s has zero or nonfinite predictor mass", quantity), call. = FALSE)
+}
+
+# Recompute each normalized conditional fit under the same multinomial counts.
 .np_conditional_pairs_block <- function(task, plan) {
   denominator <- function(weight) {
     total <- crossprod(task$value, weight)
     if (any(!is.finite(total)) || any(total <= 0))
-      stop("resampled conditional CDF has zero or nonfinite predictor mass", call. = FALSE)
+      .np_conditional_pairs_mass_error(plan[["density", exact = TRUE]])
     total[, plan$ix, drop = FALSE]
   }
   stable <- plan[["stable"]]
@@ -224,8 +230,15 @@
   list(numerator = numerator, original = colSums(numerator) / total)
 }
 
-.np_conditional_pairs_prepare <- function(x, y, grid, h, alpha, response.kernel = "gaussian", design = FALSE) {
-  z <- .np_conditional_jack_context(.np_conditional_den_context(x, y, grid, h, pairs.score = TRUE))
+.np_conditional_pairs_prepare <- function(x, y, grid, h, alpha, response.kernel = "gaussian", design = FALSE, conditioning = NULL) {
+  if (is.null(conditioning)) {
+    z <- .np_conditional_jack_context(.np_conditional_den_context(x, y, grid, h, pairs.score = TRUE))
+  } else {
+    z <- .np_conditional_pairs_context(x, y, grid, h, conditioning)
+    z$gy <- unique(grid$y)
+    z$iy <- match(grid$y, z$gy)
+    z$H <- sqrt(2) * h
+  }
   delta <- outer(y, z$gy, function(a, b) b - a)
   primitive <- switch(response.kernel, gaussian = pnorm, epanechnikov = .np_conditional_epan_cdf,
     uniform = function(u) stats::punif(u, -1, 1),
@@ -248,8 +261,7 @@
   list(plan = plan, score = score, scale = scale)
 }
 
-.np_conditional_pairs_allocation <- function(n, m, B) {
-  limit <- 256 * 1024^2
+.np_conditional_pairs_allocation <- function(n, m, B, limit = 256 * 1024^2) {
   # Four complete integer count banks allow for the coordinator list and its
   # transport copies. Coercion and worker temporaries use 128-draw blocks.
   fixed <- 2 * n * B + 12 * n * 128 + 256 * n + 16 * m + 8 * B
@@ -262,7 +274,17 @@
        tile.size = as.integer(tile))
 }
 
-.np_conditional_pairs_support <- function(x, targets, h, tasks = NULL, conditioning = NULL) {
+# Conditioning and response tables stay live when a projection resizes a tile.
+.np_conditional_pairs_shape_retile <- function(n, m, B, provider.bytes, projection.bytes) {
+  remaining <- 256 * 1024^2 - provider.bytes - projection.bytes
+  allocation <- .np_conditional_pairs_allocation(n, m, B, remaining)
+  if (is.null(allocation))
+    stop("a complete corrected proper CDF slice exceeds the numerical workspace", call. = FALSE)
+  allocation$estimated.bytes <- allocation$estimated.bytes + provider.bytes
+  allocation
+}
+
+.np_conditional_pairs_support <- function(x, targets, h, tasks = NULL, conditioning = NULL, density = FALSE) {
   for (scale in seq_len(2L)) {
     width <- if (scale == 1L) h else sqrt(2) * h
     for (target in targets) {
@@ -281,7 +303,7 @@
       for (task in tasks) {
         total <- crossprod(task$value, w)
         if (any(!is.finite(total) | total <= 0))
-          stop("resampled conditional CDF has zero or nonfinite predictor mass", call. = FALSE)
+          .np_conditional_pairs_mass_error(density)
       }
     }
   }
@@ -310,7 +332,7 @@
   ans
 }
 
-.np_conditional_pairs_score <- function(x, y, grid, h, B, alpha, original, bytes, tile.size = NULL, response.kernel = "gaussian", pointwise = NULL, response.bounds = NULL, response.order = 2L, conditioning.bounds = NULL, profile.weights = NULL, simultaneous = NULL) {
+.np_conditional_pairs_score <- function(x, y, grid, h, B, alpha, original, bytes, tile.size = NULL, response.kernel = "gaussian", pointwise = NULL, response.bounds = NULL, response.order = 2L, conditioning.bounds = NULL, profile.weights = NULL, simultaneous = NULL, density = FALSE, shape = NULL, compact.cdf.profile = FALSE) {
   n <- length(x)
   m <- nrow(grid)
   tiled <- !is.null(tile.size)
@@ -337,7 +359,8 @@
                  (!is.null(pointwise) && !identical(pointwise, "local-wilson")) ||
                  !is.null(conditioning.bounds) || !is.null(profile.weights)))
     stop("unsupported local-constant design-envelope calculation", call. = FALSE)
-  if (!is.null(simultaneous) && !design && !(rms.envelope && !is.null(profile.weights)))
+  sensitivity <- density && identical(simultaneous, "scale-sensitivity")
+  if (!is.null(simultaneous) && !sensitivity && !design && !(rms.envelope && !is.null(profile.weights)))
     stop("unsupported pairs-score simultaneous calculation", call. = FALSE)
   scaled <- design || rms.envelope
   if (scaled) {
@@ -371,6 +394,13 @@
     root.rms <- numeric(m)
   }
   if (design) design.scale <- numeric(m)
+  if (!is.null(shape)) before.providers <- bytes
+  if (density && !is.null(profile.weights) && identical(response.kernel, "beta")) {
+    # Two response tables per tile and their products with fitted weights.
+    bytes <- bytes + 8 * (10 * as.double(n) * tile.size + 32 * n + 16 * tile.size)
+    if (bytes > 256 * 1024^2)
+      stop("beta density profiles exceed the 256 MiB numerical workspace", call. = FALSE)
+  }
   conditioning <- NULL
   if (!is.null(conditioning.bounds) || !is.null(profile.weights)) {
     targets <- unique(grid$x)
@@ -379,7 +409,23 @@
       stop(if (is.null(profile.weights)) "beta conditioning numerical workspace exceeds the 256 MiB budget" else "conditioning profiles exceed the 256 MiB budget", call. = FALSE)
     conditioning <- if (is.null(profile.weights)) .np_conditional_beta_conditioning(x, targets, h[1L], conditioning.bounds) else profile.weights()
   }
-  if (response.order > 2L || (!is.null(conditioning) && identical(response.kernel, "gaussian"))) {
+  profile.density <- density && !is.null(profile.weights)
+  if (profile.density) {
+    prepare <- if (identical(response.kernel, "beta")) {
+      function(x, y, grid, h, alpha, response.kernel)
+        .np_conditional_beta_pdf_profile(y, grid, h, alpha, conditioning, response.bounds)
+    } else if (identical(response.kernel, "gaussian")) {
+      function(x, y, grid, h, alpha, response.kernel)
+        .np_conditional_gaussian_pdf_profile(y, grid, h[2L], alpha, conditioning)
+    } else {
+      function(x, y, grid, h, alpha, response.kernel)
+        .np_conditional_pdf_pairs_prepare(x, y, grid, h, alpha, response.kernel, FALSE, conditioning)
+    }
+  } else if (density) {
+    prepare <- function(x, y, grid, h, alpha, response.kernel)
+      .np_conditional_pdf_pairs_prepare(x, y, grid, h, alpha, response.kernel, sensitivity)
+    original <- pilot <- numeric(m)
+  } else if (response.order > 2L || (!is.null(conditioning) && identical(response.kernel, "gaussian"))) {
     targets.y <- unique(grid$y)
     # Two native response tables, their setup and the unit-scale support grid.
     bytes <- bytes + 8 * (8 * as.double(n) * length(targets.y) + 12 * n + 32 * 10000)
@@ -393,19 +439,63 @@
     if (bytes > 256 * 1024^2)
       stop("beta pairs numerical workspace exceeds the 256 MiB budget", call. = FALSE)
     prepare <- .np_conditional_beta_pairs_provider(y, targets.y, h[2L], response.bounds, conditioning)
+  } else if (isTRUE(compact.cdf.profile) && !is.null(profile.weights) && response.kernel %in% c("epanechnikov", "uniform")) {
+    prepare <- function(x, y, grid, h, alpha, response.kernel)
+      .np_conditional_pairs_prepare(x, y, grid, h, alpha, response.kernel, conditioning = conditioning)
   } else if (is.null(conditioning)) {
     prepare <- .np_conditional_pairs_prepare
   } else {
     stop("no qualified response range for the supplied conditioning weights", call. = FALSE)
   }
-  probs <- c(alpha / (2*m), alpha/2, 1-alpha/2, 1-alpha/(2*m))
+  # Repeated coordinates share a bootstrap root and one Bonferroni hypothesis.
+  family.size <- sum(.np_conditional_profile_rows(grid)$first)
+  tail <- alpha / (2 * family.size)
+  probs <- c(tail, alpha/2, 1-alpha/2, 1-tail)
+  # Every beta donor has CDF exactly zero or one on a declared response face.
+  # Keep every coordinate in the requested family and every denominator check.
+  face.value <- NULL
+  if (isTRUE(compact.cdf.profile) && !density && identical(response.kernel, "beta")) {
+    face <- match(grid$y, response.bounds)
+    if (any(!is.na(face))) face.value <- face - 1L
+  }
   if (!is.null(profile.weights)) original <- numeric(m)
   center <- se <- numeric(m)
   point <- matrix(NA_real_, m, 2L, dimnames = list(NULL, c("lower", "upper")))
   cuts <- matrix(NA_real_, 4L, m)
   draw.max <- numeric(B)
+  if (!is.null(shape)) {
+    if (density || scaled || !is.null(pointwise) || !(response.kernel %in% c("gaussian", "epanechnikov", "uniform", "beta")) ||
+        response.order!=2L || (!is.null(conditioning.bounds) && !(response.kernel %in% c("beta","gaussian"))) ||
+        !is.null(profile.weights))
+      stop("unsupported proper pairs-score construction",call.=FALSE)
+    if (identical(response.kernel, "beta"))
+      shape$response.bounds <- response.bounds
+    ny <- length(shape$y.grid)
+    # Keep each response curve inside one tile and reserve its projected
+    # draws alongside the existing paired-draw workspace.
+    reserved <- 8*(8*as.double(ny)*B+20*m+4*B)
+    local.reference <- !is.null(conditioning.bounds) && identical(response.kernel,"gaussian")
+    if (local.reference) {
+      # All n observations can tie at the outer local neighbourhood.
+      reserved <- reserved + 8 * (8*as.double(n)*ny + 12*n + 8*m)
+    }
+    if (bytes+reserved>256*1024^2) {
+      allocation <- .np_conditional_pairs_shape_retile(n, m, B, bytes - before.providers, reserved)
+      tile.size <- min(tile.size,allocation$tile.size)
+      bytes <- allocation$estimated.bytes
+      tiled <- TRUE
+    }
+    bytes <- bytes+reserved
+    tile.size <- as.integer(floor(tile.size/ny)*ny)
+    if (tile.size<ny || ceiling(m/tile.size)>12L)
+      stop("proper CDF requires too many complete-slice tiles",call.=FALSE)
+    ordering <- unlist(shape$slices,use.names=FALSE)
+    projected <- proj.se <- numeric(m)
+    proj.cuts <- matrix(0,4L,m); proj.max <- numeric(B)
+  }
   for (first in seq.int(1L, m, by = tile.size)) {
     idx <- seq.int(first, min(m, first + tile.size - 1L))
+    if (!is.null(shape)) idx <- ordering[idx]
     tile.grid <- grid[idx, , drop = FALSE]
     if (design) {
       tile <- .np_conditional_pairs_prepare(x, y, tile.grid, h, alpha, response.kernel, design = TRUE)
@@ -423,15 +513,30 @@
       attr(tasks, "rng_final_state") <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
     }
     if (first == 1L && (tiled || !is.null(conditioning)))
-      .np_conditional_pairs_support(x, unique(grid$x), h[1L], tasks, conditioning)
+      .np_conditional_pairs_support(x, unique(grid$x), h[1L], tasks, conditioning, density = density)
     if (tiled) {
       tile$plan$tile.label <- sprintf("Conditional inference, target tile %d of %d",
                                      (first - 1L) %/% tile.size + 1L, ceiling(m / tile.size))
     }
     roots <- .np_conditional_dispatch(tasks, tile$plan, "pairs-score",
                                       length(idx) * if (scaled) 2L else 1L)
-    if (!is.null(profile.weights)) original[idx] <- colSums(tile$plan$main)
+    if (density || !is.null(profile.weights)) original[idx] <- colSums(tile$plan$main)
     center[idx] <- tile$plan$center
+    if (!is.null(face.value)) {
+      rows <- which(!is.na(face.value[idx]))
+      if (length(rows)) {
+        value <- face.value[idx[rows]]
+        original[idx[rows]] <- center[idx[rows]] <- value
+        roots[rows, ] <- 0
+        tile$score[rows, ] <- value
+      }
+    }
+    if (!is.null(shape)) for (j in seq.int(1L,length(idx),by=ny)) {
+      rr <- seq.int(j,j+ny-1L); at <- idx[rr]
+      result <- .np_conditional_cdf_shape_draws(center[at],roots[rr,,drop=FALSE],shape,probs)
+      projected[at] <- result$center; proj.se[at] <- result$se
+      proj.cuts[,at] <- result$cuts; proj.max <- pmax(proj.max,result$maximum)
+    }
     if (tiled || scaled) {
       for (i in seq_along(idx)) {
         v <- roots[i, ]
@@ -445,8 +550,14 @@
         quantile(roots[i, ], probs, type = 1L, names = FALSE), numeric(4L))
       draw.max <- pmax(draw.max, apply(abs(roots), 2L, max))
     }
-    point[idx, 1L] <- pmin(center[idx] - cuts[3L, idx], tile$score[, 1L])
-    point[idx, 2L] <- pmax(center[idx] - cuts[2L, idx], tile$score[, 2L])
+    if (density && !profile.density) {
+      pilot[idx] <- tile$pilot
+      point[idx, 1L] <- pmin(center[idx], center[idx] + cuts[2L, idx], tile$score[, 1L], pilot[idx])
+      point[idx, 2L] <- pmax(center[idx], center[idx] + cuts[3L, idx], tile$score[, 2L], pilot[idx])
+    } else {
+      point[idx, 1L] <- pmin(center[idx] - cuts[3L, idx], tile$score[, 1L])
+      point[idx, 2L] <- pmax(center[idx] - cuts[2L, idx], tile$score[, 2L])
+    }
     if (scaled) {
       for (i in seq_along(idx)) {
         absolute <- abs(roots[length(idx) + i, ])
@@ -466,7 +577,7 @@
   if (design) {
     ans <- .np_conditional_design_intervals(center, point, design.scale, alpha, cuts,
                                             root.rms, se, draw.max, draw.rms.max)
-    resolution <- .np_conditional_design_resolution(B, m, alpha)
+    resolution <- .np_conditional_design_resolution(B, family.size, alpha)
     ans <- c(ans, list(original = original, alpha = alpha, B = B, physical.bandwidth = h,
       grid = grid, law = "inid", correction = "pairs-score", calibration = "percentile",
       primary = "fixed-X sharp-score and basic pairs pointwise envelope",
@@ -481,19 +592,25 @@
     return(ans)
   }
   raw <- unname(quantile(draw.max, 1-alpha, type = 1L))
+  if (density && !profile.density)
+    return(.np_conditional_pdf_pairs_bands(center, original, pilot, point, cuts, raw, se, h,
+      grid, B, alpha, bytes, response.kernel, sensitivity, family.size))
   radius <- max(raw, center - point[, 1L], point[, 2L] - center)
   joint <- cbind(lower = center - radius, upper = center + radius)
   bonf <- cbind(lower = pmin(center - cuts[4L, ], joint[, 1L]),
                 upper = pmax(center - cuts[1L, ], joint[, 2L]))
   ans <- list(center = center, original = original, se = se,
        bands = list(pointwise = point, simultaneous = joint, bonferroni = bonf),
-       critical = radius, critical.raw = raw, critical.units = "CDF",
+       critical = radius, critical.raw = raw, critical.units = if (profile.density) "density" else "CDF",
        alpha = alpha, B = B, physical.bandwidth = h, grid = grid,
        law = "inid", correction = "pairs-score", calibration = "percentile",
        primary = "fixed-X sharp-score envelope and basic inid pairs companion",
        conditioning = "bandwidths fixed; pairs resample X and Y jointly; marginal score conditions on X",
        endpoint.construction = "jackknife center; hull of sharp-score and signed basic pairs limits; one joint radius",
-       scope = if (!is.null(profile.weights))
+       scope = if (profile.density)
+         if (identical(response.kernel, "gaussian")) "experimental LC conditional density, two continuous Gaussian2 predictors and a Gaussian2 response"
+         else sprintf("experimental LC conditional density, two continuous Gaussian2 predictors and a %s response", response.kernel)
+       else if (!is.null(profile.weights))
          "experimental LC conditional CDF, two fixed-bandwidth predictors, Gaussian2 response; requested panel"
        else if (!is.null(conditioning))
          sprintf("experimental LC conditional CDF, fixed known-support beta2 X and %s2 Y, requested finite family", response.kernel)
@@ -506,9 +623,30 @@
        else if (identical(response.kernel, "epanechnikov"))
          "experimental LC conditional CDF, fixed Gaussian2 X and Epanechnikov2 Y, requested finite family"
        else "experimental LC conditional CDF, fixed Gaussian2, requested finite family",
-       resolution.limited = B*alpha/(2*m) < 1, estimated.numerical.bytes = bytes)
+       resolution.limited = B*tail < 1, estimated.numerical.bytes = bytes)
+  if (profile.density) {
+    ans$range.construction <- if (identical(response.kernel, "beta"))
+      "exact quadratic extrema of each signed beta density contribution on its fitted support"
+    else if (identical(response.kernel, "gaussian"))
+      "analytic extrema of each signed Gaussian density contribution"
+    else "exact extrema of each signed compact density contribution at support knots"
+    return(ans)
+  }
+  if (!is.null(shape)) {
+    ans <- .np_conditional_cdf_shape_bounds(ans,shape,projected,proj.se,proj.cuts,proj.max)
+    if (local.reference) {
+      gx <- unique(grid$x)
+      gy <- shape$y.grid
+      local <- .np_conditional_bounded_reference(x,y,gx,gy,match(grid$x,gx),match(grid$y,gy),
+                                                  alpha,family.size,FALSE,include.ties=TRUE)$point
+      ans <- .np_conditional_cdf_shape_local(ans, local, shape$slices)
+    }
+    return(ans)
+  }
   if (identical(response.kernel, "beta"))
     ans$range.construction <- "conservative enclosure from monotone beta response intervals"
+  else if (!is.null(profile.weights) && response.kernel %in% c("epanechnikov", "uniform"))
+    ans$range.construction <- "exact extrema of each signed compact CDF contribution"
   else if (response.order > 2L || !is.null(conditioning))
     ans$range.construction <- "conservative chord enclosure of signed donor extrema"
   if (identical(pointwise, "local-wilson")) {

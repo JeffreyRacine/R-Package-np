@@ -1,5 +1,5 @@
 # Family-specific controls; regression iterations and pilot controls do not apply.
-np_udens_bias_control <- function(construction = c("joint-scale", "positive-covariance", "legacy")) {
+np_udens_bias_control <- function(construction = c("joint-scale", "positive-covariance", "legacy", "nearest-pairs", "categorical-extrapolation", "bounded-polynomial", "pilot-range", "transformed-pilot")) {
   construction <- match.arg(construction)
   version <- if (identical(construction, "positive-covariance")) 1L else 3L
   structure(list(construction = construction, calibration = "absolute", version = version),
@@ -9,6 +9,26 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
 .np_udens_plot_prepare <- function(control, bws, x, center, method, bootstrap, band,
     calibration = NULL, blocklen = NULL, block.automatic = FALSE,
     alpha = .05, random.seed = 42L, compact.sd.explicit = FALSE) {
+  if (inherits(control,"np_udens_bias_control") && identical(control[["construction",exact=TRUE]],"transformed-pilot")) {
+    if (!identical(control,np_udens_bias_control("transformed-pilot"))) stop("invalid transformed-pilot control",call.=FALSE)
+    return(.np_udens_log_pilot_prepare(bws,x,center,method,bootstrap,calibration,band,blocklen,block.automatic))
+  }
+  if (identical(control,np_udens_bias_control("pilot-range")) && isTRUE(bootstrap %in% c("fixed","geom")) &&
+      identical(method,"bootstrap")) {
+    return(.np_udens_time_group_prepare(bws,x,center,bootstrap,calibration,band,blocklen,block.automatic))
+  }
+  if (identical(control, np_udens_bias_control("pilot-range")))
+    return(.np_udens_range_prepare(bws,x,center,method,bootstrap,calibration,band))
+  if (identical(control, np_udens_bias_control("bounded-polynomial")))
+    return(.np_udist_finite_prepare(bws,x,center,method,bootstrap,calibration,density=TRUE))
+  if (identical(control, np_udens_bias_control("categorical-extrapolation")))
+    return(.np_categorical_plot_prepare(bws, x, FALSE, method, bootstrap, center, calibration))
+  if (identical(control, np_udens_bias_control("nearest-pairs"))) {
+    if (is.data.frame(x) && ncol(x)==2L)
+      return(.np_udens_joint_nn_prepare(bws,x,center,method,bootstrap,calibration,band,blocklen,block.automatic))
+    if (identical(band,"pmzsd") && is.null(calibration)) calibration <- "normal-sd"
+    return(.np_udens_nn_pairs_prepare(bws, x, method, bootstrap, center, calibration))
+  }
   if (identical(bootstrap,"smoothed-beta-binomial")) {
     .np_udens_bb_options(list(bootstrap=bootstrap,errors=method,center=center,band=band,
       plot.errors.boot.calibration=calibration,bias.control=control,
@@ -108,6 +128,9 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
 
 .np_udens_plot_errors <- function(state, grid, alpha, B, band, design = NULL) {
   names(grid) <- names(state$x)
+  if (isTRUE(state[["nn.density", exact = TRUE]]) && !isTRUE(state[["joint.nn.density",exact=TRUE]]))
+    return(.np_plot_corrected_activity_run("Constructing nearest-neighbour density bands",
+      .np_udens_nn_pairs_public(state, grid, alpha, B, band)))
   if (.np_udens_bb_active(state))
     return(.np_udens_bb_public(state,grid,alpha,B,band))
   if (.np_udens_q6_q2_active(state))
@@ -130,7 +153,32 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
     return(.np_udens_beta_public_errors(state, grid, alpha, B, band))
   provider.band <- if (band == "pmzsd") "pointwise" else band
   inference <- .np_plot_corrected_activity_run("Constructing bias-corrected density intervals",
-    if (.np_udens_d8_active(state))
+    if (isTRUE(state[["block.point",exact=TRUE]]))
+      .np_marginal_block_point(state,grid,alpha,B,density=TRUE)
+    else if (isTRUE(state[["time.group.density",exact=TRUE]]))
+      .np_udist_block_reference(state,grid,alpha,B,
+        if(band=="all") c("pointwise","simultaneous","bonferroni") else provider.band)
+    else if (isTRUE(state[["joint.nn.density",exact=TRUE]]))
+      .np_udens_joint_nn_inference(state,grid,alpha,B,
+        if(band=="all") c("pointwise","simultaneous","bonferroni") else provider.band)
+    else if (isTRUE(state[["transformed.pilot", exact=TRUE]]))
+      .np_udens_log_inference(state,grid,alpha,B,
+        if (band=="all") c("pointwise","simultaneous","bonferroni") else provider.band)
+    else if (isTRUE(state[["profile.density",exact=TRUE]]))
+      .np_udens_profile_inference(state,grid,alpha,B,
+        if(band=="all") c("pointwise","simultaneous","bonferroni") else provider.band)
+    else if (isTRUE(state[["higher.density", exact = TRUE]]))
+      .np_udens_range_inference(state,grid,alpha,B,
+        if (band=="all") c("pointwise","simultaneous","bonferroni") else provider.band)
+    else if (isTRUE(state[["finite.polynomial", exact = TRUE]]))
+      .np_udist_finite_inference(state,grid,alpha,B,
+        if (band == "all") c("pointwise","simultaneous","bonferroni") else provider.band,
+        normal = band == "pmzsd")
+    else if (isTRUE(state[["categorical.extrapolation", exact = TRUE]]))
+      .np_categorical_plot_inference(state, grid, alpha, B,
+        if (band == "all") c("pointwise", "simultaneous", "bonferroni") else provider.band,
+        normal = band == "pmzsd")
+    else if (.np_udens_d8_active(state))
       .np_udens_d8_pilot_seeded(state, grid, alpha, B,
         pointwise.only = provider.band == "pointwise",
         random.seed = state$plot.random.seed)
