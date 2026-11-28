@@ -713,7 +713,12 @@ inference. Population coverage and widths depend on the design.
 \code{"nearest-pairs"} also supports local-constant adaptive- and generalized-neighbour levels
 with two continuous unbounded predictors of the same second-order radial kernel
 and one continuous unbounded second-order Gaussian, Epanechnikov or uniform response. Gaussian
-or Epanechnikov predictors support all three response kernels. With two
+or Epanechnikov predictors support all three response kernels. Two unbounded
+Gaussian2 predictors also support one beta2 response with known finite
+lower and upper bounds (\code{cykerbound="fixed"}), under either neighbour
+scheme. This applies to calibrated Gaussian deletion and to independent
+pairs percentile, symmetric-SD and asymmetric-SD intervals. Some CDF
+bands span the entire probability range. With two
 uniform predictors and generalized neighbours, density inference supports
 Gaussian, Epanechnikov and uniform responses. CDF inference in that case supports the
 calibrated Gaussian interval with a Gaussian or Epanechnikov response. With
