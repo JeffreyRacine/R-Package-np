@@ -136,6 +136,7 @@ the two-scale corrected center plus or minus a normal quantile times its
 empirical donor standard error. This experimental option supports second-order
 Gaussian, Epanechnikov and uniform kernels when every evaluation point lies
 between the observed 10th and 90th percentiles (for example, \code{xtrim=.1}).
+Identical signed contributions at a target have zero empirical variance.
 The asymptotic calculation requires positive empirical donor variance and uses
 no stochastic draws. On the same interior grid, \code{errors="bootstrap"} with
 \code{bootstrap="inid"} uses the sample standard deviation of the requested
