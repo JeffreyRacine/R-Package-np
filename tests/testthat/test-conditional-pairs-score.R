@@ -796,7 +796,11 @@ test_that("central conditional density pairs bands admit two Epanechnikov predic
   }
   expect_error(bands(bws(), 0), "within their sample deciles")
   expect_error(bands(bws("uniform"), .1), "pairs-score")
-  expect_error(bands(bws(ykernel="epanechnikov"), .1), "pairs-score")
+  compact <- bands(bws(ykernel="epanechnikov"), .1)
+  reference <- npcdensbw(xdat=x, ydat=y, bws=c(.45,.55,.6), bandwidth.compute=FALSE,
+                         regtype="lc", cxkertype="epanechnikov", cykertype="epanechnikov")
+  expect_identical(compact$panels, bands(reference, .1)$panels)
+  expect_error(bands(bws(ykernel="uniform"), .1), "pairs-score")
   expect_error(bands(bws(degree=c(1L,0L)), .1), "pairs-score")
 })
 
@@ -931,4 +935,22 @@ test_that("compact two-predictor scope qualifications are explicit", {
   expect_identical(scopes("uniform", "epanechnikov", FALSE), "pointwise")
   expect_length(scopes("uniform", "beta", FALSE), 0L)
   expect_length(scopes("epanechnikov", "uniform", TRUE), 0L)
+})
+
+test_that("fixed conditional profile levels require coherent all-zero LP degree", {
+  i <- seq_len(50L)
+  d <- data.frame(x = sin(i), z = cos(i), y = sin(i/9))
+  for (make in list(npcdensbw, npcdistbw)) {
+    bw <- function(degrees, bernstein)
+      make(y ~ x + z, data=d, bws=c(.3,.4,.5), bandwidth.compute=FALSE,
+           regtype="lp", degree=degrees, bernstein.basis=bernstein)
+    for (basis in c(FALSE, TRUE)) {
+      zero <- bw(c(0L,0L), basis)
+      expect_true(.np_conditional_fixed_profile_level(zero))
+      expect_false(.np_conditional_fixed_profile_level(bw(c(1L,0L), basis)))
+      expect_false(.np_conditional_fixed_profile_level(bw(c(0L,1L), basis)))
+      zero$degree <- c(0L,1L)
+      expect_error(.np_conditional_fixed_profile_level(zero), "incoherent")
+    }
+  }
 })

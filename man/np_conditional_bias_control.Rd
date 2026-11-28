@@ -319,6 +319,10 @@ Uniform conditioning with an Epanechnikov response supports pointwise bands.
 These are second-order kernels. The compact radial kernels use their unbounded
 domain. Select the desired coverage using \code{band}. The simultaneous and
 combined all-band choices remain unavailable for these five pairs.
+On these fixed two-continuous-predictor level profiles, including the previously
+qualified kernel pairs, \code{regtype="lp", degree=c(0L, 0L)} uses the same
+fitted level and bands as \code{regtype="lc"} with either polynomial basis
+representation. The selected scope, support and resampling restrictions still apply.
 }
 \section{Bounded nearest-neighbour Gaussian inference}{
 For a local-constant conditional density or CDF with a bounded second-order
