@@ -677,3 +677,26 @@ test_that("Gaussian conditional density profiles retain two coordinates and dens
   args$bias.control <- np_conditional_bias_control("pairs-score", simultaneous="scale-sensitivity")
   expect_error(do.call(plot,args),"Gaussian2")
 })
+
+test_that("compact conditional density profiles use the fitted response kernel", {
+  k <- seq_len(73)
+  d <- data.frame(x=sin(k), z=cos(2*k), y=cos(k/3)+.2*sin(k))
+  for (kernel in c("epanechnikov", "uniform")) {
+    b <- npcdensbw(y~x+z, data=d, regtype="lc", cykertype=kernel,
+                  bws=c(.33,.51,.48), bandwidth.compute=FALSE)
+    args <- list(x=b, xdat=d[c("x","z")], ydat=d["y"], center="bias-corrected",
+      errors="bootstrap", interval="percentile", bootstrap="inid", band="simultaneous",
+      bias.control=np_conditional_bias_control("pairs-score"), B=399L, neval=5L,
+      random.seed=309L, output="data")
+    bands <- do.call(plot,args)
+    for (i in seq_along(bands$panels)) {
+      out <- as.data.frame(bands,panel=i,target=1L,band="simultaneous")
+      expect_equal(out$estimate, fitted(npcdens(bws=b,txdat=d[c("x","z")],tydat=d["y"],
+        exdat=data.frame(x=out$eval_1,z=out$eval_2),eydat=data.frame(y=out$eval_3))), tolerance=1e-9)
+      expect_match(bands$inference[[i]]$scope,kernel)
+    }
+    args$x <- npcdensbw(y~x+z, data=d, regtype="lc", cykertype=kernel,
+                       bws=c(200,.51,.48), bandwidth.compute=FALSE)
+    expect_error(do.call(plot,args),"near-constant kernel substitution")
+  }
+})
