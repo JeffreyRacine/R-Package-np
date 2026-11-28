@@ -716,7 +716,9 @@ and one continuous unbounded second-order Gaussian, Epanechnikov or uniform resp
 or Epanechnikov predictors support all three response kernels. With two
 uniform predictors and generalized neighbours, density inference supports
 Gaussian, Epanechnikov and uniform responses. CDF inference in that case supports the
-calibrated Gaussian interval with an Epanechnikov response. With adaptive
+calibrated Gaussian interval with a Gaussian or Epanechnikov response. A
+zero conditioning mass in an original, pilot or leave-one sample prevents
+that calculation. With adaptive
 neighbours and two uniform predictors the directional CDF interval with an
 Epanechnikov response forms upper-tail bootstrap errors from survival
 probabilities before reporting the interval on the CDF scale. All constructions

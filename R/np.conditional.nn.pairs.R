@@ -14,7 +14,7 @@
         bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") &&
         bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") &&
         !(cdf && identical(bws$cxkertype, "uniform") && identical(bws$type, "generalized_nn") &&
-          !(jackknife && identical(bws$cykertype, "epanechnikov"))) &&
+          !(jackknife && bws$cykertype %in% c("gaussian", "epanechnikov"))) &&
         bws$cxkerorder == 2L && bws$cykerorder == 2L &&
         !any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub))))
       return(TRUE)
