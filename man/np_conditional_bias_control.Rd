@@ -346,7 +346,13 @@ bands hold the response limits fixed. Conditional density uses the signed
 extrema of the support-normalized kernel contributions. Conditional CDF
 uses a conservative enclosure of the two integrated kernels; at a declared
 endpoint its pointwise interval degenerates at the known probability. Poorly
-resolved normalization is refused.
+resolved normalization is refused. These two-predictor profiles also admit one
+known response bound or a fitted response range. At an estimated limit, the
+response CDF retains score protection because the population probability is
+unknown. On a declared half-line, uniform density uses separate bounds for
+the two normalized kernel peaks. Gaussian density retains its sharper
+pointwise band and encloses the separate peak bounds in its joint radius.
+The fitted support and selected bandwidths are held fixed in all draws.
 
 }
 \section{Bounded nearest-neighbour Gaussian inference}{
