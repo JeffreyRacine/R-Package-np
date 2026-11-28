@@ -743,7 +743,13 @@ pairs intervals. Epanechnikov2 predictors support both constructions for
 density and Gaussian deletion for CDFs. Uniform predictors support Gaussian
 deletion for density when both axes have two finite ends. In these
 local-constant ratios the normalization for a fixed evaluation coordinate
-cancels; inference holds the original fitted bounds and counts fixed. With two
+cancels; inference holds the original fitted bounds and counts fixed.
+For adaptive neighbours the conditioning mass depends on the donor. Each
+axis uses its own support and the donor's recomputed radius. With a
+whole-line Gaussian2 response, Gaussian2 predictors admit the independent
+pairs intervals and Gaussian deletion on these supports. Epanechnikov2
+predictors admit Gaussian deletion for density and CDF, and uniform
+predictors admit Gaussian deletion for density. With two
 uniform predictors and generalized neighbours, density inference supports
 Gaussian, Epanechnikov and uniform responses. CDF inference in that case supports the
 calibrated Gaussian interval with a Gaussian or Epanechnikov response. With
