@@ -29,3 +29,27 @@ test_that("Gaussian adaptive conditional pairs bands retain both predictor coord
     expect_error(.np_conditional_ann_admit(b, "bootstrap", "inid", "default", TRUE, FALSE, FALSE), "two-predictor")
   }
 })
+
+test_that("Gaussian generalized pairs profiles use both query radii and refuse a singular local design", {
+  t <- seq_len(120L)
+  d <- data.frame(x = sin(.2*t)+.001*t, z = cos(.13*t)+.002*t, y = cos(.3*t)+sin(t))
+  g <- data.frame(x = c(-.24,.30,.30,-.24), x2 = c(.32,.11,-.31,.32), y = c(.1,.2,.2,.1))
+  for (cdf in c(TRUE, FALSE)) {
+    make <- if (cdf) npcdistbw else npcdensbw
+    native <- if (cdf) npcdist else npcdens
+    b <- make(y ~ x + z, data = d, regtype = "lc", bwtype = "generalized_nn",
+              bws = c(22,25,29), bandwidth.compute = FALSE)
+    expect_true(.np_conditional_ann_admit(b,"bootstrap","inid","default",FALSE,FALSE,FALSE,cdf=cdf))
+    draw <- function(grid, other = d$z)
+      .np_with_seed(163L, .np_conditional_ann_inference(b,d$x,d$y,grid,49L,.05,cdf,other.x=other))
+    v <- draw(g)
+    expect_match(v$endpoint.construction,"local-linear")
+    raw <- fitted(native(bws=b,txdat=d[c("x","z")],tydat=d["y"],exdat=data.frame(x=g$x,z=g$x2),eydat=g["y"]))
+    expect_equal(v$original,as.numeric(raw),tolerance=1e-9)
+    reduced <- draw(g[1:3,])
+    for (scope in names(v$bands)) expect_equal(v$bands[[scope]][1:3,,drop=FALSE],reduced$bands[[scope]])
+    bad <- g
+    bad$x2 <- bad$x
+    expect_error(draw(bad,d$x),"singular local conditional-indicator design")
+  }
+})
