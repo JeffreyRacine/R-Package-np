@@ -32,7 +32,10 @@ test_that("bounded nearest-neighbour CDF SD intervals distinguish fitted and kno
       expect_equal(v[2L,,1L],v[4L,,1L])
       if (cal=="symmetric-sd") expect_equal(rowMeans(v[,,1L]),z$center,tolerance=1e-13)
     }
-    expect_error(.np_udist_orthant_prepare(b,d,"bias-corrected","bootstrap","inid",NULL,"pmzsd"),
+    literal <- .np_udist_orthant_prepare(b,d,"bias-corrected","bootstrap","inid",NULL,"pmzsd")
+    expect_identical(literal$plot.calibration,"normal-sd")
+    expect_error(.np_udist_nn_empirical_envelope(literal,g,.05,99L,"pointwise"),"10th and 90th")
+    expect_error(.np_udist_orthant_prepare(b,d,"bias-corrected","bootstrap","inid",cal,"pmzsd"),
                  "orthant-envelope")
   }
 })
