@@ -391,7 +391,7 @@
   gaussian.pairs <- bounded && !beta && paired && is.null(block.selection) &&
     identical(band,"simultaneous") && identical(bws$cxkerbound,"fixed") &&
     all(is.finite(c(bws$cxkerlb,bws$cxkerub,bws$cykerlb,bws$cykerub)))
-  gaussian.joint <- bounded && !beta && !paired && identical(band,"simultaneous") &&
+  gaussian.joint <- bounded && !beta && !paired && band %in% c("simultaneous","bonferroni") &&
     identical(bws$cxkerbound,"fixed") && all(is.finite(c(bws$cxkerlb,bws$cxkerub)))
   if (bounded && !beta && !gaussian.pairs && !gaussian.joint && (paired || !band %in% c("pmzsd","pointwise")))
     stop("smoothed-density with known response limits requires an asymptotic pointwise interval",call.=FALSE)
@@ -512,13 +512,15 @@
     scope <- "finite displayed coordinates within this panel and scalar target"
     calibration <- "symmetric-sd"
     endpoint <- "finite-grid quantile of the coherent standardized smoothed Gaussian maximum"
-    if (gaussian.joint) {
-      local <- .np_conditional_density_spacing(x,y,gx,gy,rows[,1L],rows[,2L],
-                                               bounds,alpha,m,FALSE,include.ties=TRUE)$point
-      radius <- pmax(critical*se,center-local[,1L],local[,2L]-center)
-      bands$simultaneous <- cbind(lower=center-radius,upper=center+radius)
-      endpoint <- "symmetric enclosure of the finite-grid Gaussian maximum and the local spacing interval"
-    }
+  }
+  if (gaussian.joint) {
+    local <- .np_conditional_density_spacing(x,y,gx,gy,rows[,1L],rows[,2L],
+                                             bounds,alpha,m,FALSE,include.ties=TRUE)$point
+    radius <- pmax(critical*se,center-local[,1L],local[,2L]-center)
+    bands[[band]] <- cbind(lower=center-radius,upper=center+radius)
+    endpoint <- if (band=="simultaneous")
+      "symmetric enclosure of the finite-grid Gaussian maximum and the local spacing interval" else
+      "symmetric enclosure of the Bonferroni Gaussian limits and the local spacing interval"
   }
   if (identical(band,"pointwise")) calibration <- "symmetric-sd"
   list(center=center,original=original,se=se,bands=bands,
