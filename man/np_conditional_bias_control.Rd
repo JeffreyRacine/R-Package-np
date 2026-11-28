@@ -875,9 +875,13 @@ the fitted sample range. With \code{construction="nearest-pairs"} and
 neighbours admit Gaussian2, Epanechnikov2 and uniform response kernels for
 densities and CDFs. Adaptive neighbours admit the same three for CDFs and
 uniform for densities. With one finite response limit they also admit Gaussian2 and Epanechnikov2 densities. Gaussian complete deletion also supports all three response kernels and both types of neighbours for densities and CDFs on these supports. 
-With Gaussian second-order kernels on all three coordinates, both conditioning
-predictors and the response may also have declared finite limits. The same
-central predictor grids and local-constant fit are required. Both neighbour types support Gaussian deletion and the three independent-pairs intervals.
+For two Gaussian conditioning predictors, both predictor supports may be
+finite (declared or fitted), or both may be declared one-sided. With these
+predictors the second-order Gaussian, Epanechnikov and uniform responses may
+also have finite or one-sided support. Gaussian deletion and the three
+independent-pairs intervals use the fitted supports and neighbour counts.
+The same central predictor grids and local-constant fit are required.
+The following adaptive density pairs combinations remain unqualified because repeated observations can collapse a fitted donor radius: epanechnikov response with fixed predictor and range response supports, gaussian response with half predictor and fixed response supports, epanechnikov response with half predictor and range response supports, gaussian response with half predictor and range response supports. Here half denotes declared one-sided limits on both predictors or on the response.
 At an extended fitted neighbour count the applicable
 last physical distance is rescaled after counting the repeated observations.
 Each displayed predictor coordinate must lie within its sample deciles.
