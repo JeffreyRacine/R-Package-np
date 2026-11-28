@@ -332,7 +332,7 @@
   ans
 }
 
-.np_conditional_pairs_score <- function(x, y, grid, h, B, alpha, original, bytes, tile.size = NULL, response.kernel = "gaussian", pointwise = NULL, response.bounds = NULL, response.order = 2L, conditioning.bounds = NULL, profile.weights = NULL, simultaneous = NULL, density = FALSE, shape = NULL, compact.cdf.profile = FALSE, fitted.response.bounds = FALSE, separate.peaks = FALSE) {
+.np_conditional_pairs_score <- function(x, y, grid, h, B, alpha, original, bytes, tile.size = NULL, response.kernel = "gaussian", pointwise = NULL, response.bounds = NULL, response.order = 2L, conditioning.bounds = NULL, profile.weights = NULL, simultaneous = NULL, density = FALSE, shape = NULL, compact.cdf.profile = FALSE, fitted.response.bounds = FALSE, separate.peaks = FALSE, scale.hull = FALSE) {
   n <- length(x)
   m <- nrow(grid)
   tiled <- !is.null(tile.size)
@@ -406,6 +406,8 @@
   if (bounded.radial) {
     if (separate.peaks && identical(response.kernel, "uniform"))
       bytes <- bytes + 8 * 4 * as.double(n) * tile.size
+    if (scale.hull)
+      bytes <- bytes + 8 * (2 * as.double(m) + 3 * as.double(n) * tile.size + 8 * tile.size)
     joint.protection <- 0
     bytes <- bytes + 8 * (20 * as.double(n) * tile.size + 32 * n + 16 * tile.size)
     if (bytes > 256 * 1024^2)
@@ -422,7 +424,7 @@
   profile.density <- density && !is.null(profile.weights)
   if (bounded.radial) {
     prepare <- function(x, y, grid, h, alpha, response.kernel)
-      .np_conditional_bounded_radial_profile(y, grid, h, alpha, conditioning, response.kernel, response.bounds, density, fitted.response.bounds, separate.peaks, family.size)
+      .np_conditional_bounded_radial_profile(y, grid, h, alpha, conditioning, response.kernel, response.bounds, density, fitted.response.bounds, separate.peaks, family.size, scale.hull)
   } else if (profile.density) {
     prepare <- if (identical(response.kernel, "beta")) {
       function(x, y, grid, h, alpha, response.kernel)
@@ -475,6 +477,7 @@
   center <- se <- numeric(m)
   point <- matrix(NA_real_, m, 2L, dimnames = list(NULL, c("lower", "upper")))
   cuts <- matrix(NA_real_, 4L, m)
+  if (scale.hull) scale.interval <- matrix(NA_real_, m, 2L)
   draw.max <- numeric(B)
   if (!is.null(shape)) {
     if (density || scaled || !is.null(pointwise) || !(response.kernel %in% c("gaussian", "epanechnikov", "uniform", "beta")) ||
@@ -516,6 +519,7 @@
     } else {
       tile <- prepare(x, y, tile.grid, h, alpha, response.kernel)
     }
+    if (scale.hull) scale.interval[idx, ] <- tile$scale.interval
     if (bounded.radial) joint.protection <- max(joint.protection, tile$joint.protection)
     if (first == 1L) {
       # Every target sees exactly the same coordinator-generated pairs draws.
@@ -614,6 +618,11 @@
   joint <- cbind(lower = center - radius, upper = center + radius)
   bonf <- cbind(lower = pmin(center - cuts[4L, ], joint[, 1L]),
                 upper = pmax(center - cuts[1L, ], joint[, 2L]))
+  if (scale.hull) {
+    # Preserve the qualified joint and Bonferroni bands; expand pointwise only within them.
+    point[, 1L] <- pmax(joint[, 1L], pmin(point[, 1L], scale.interval[, 1L]))
+    point[, 2L] <- pmin(joint[, 2L], pmax(point[, 2L], scale.interval[, 2L]))
+  }
   ans <- list(center = center, original = original, se = se,
        bands = list(pointwise = point, simultaneous = joint, bonferroni = bonf),
        critical = radius, critical.raw = raw, critical.units = if (profile.density) "density" else "CDF",

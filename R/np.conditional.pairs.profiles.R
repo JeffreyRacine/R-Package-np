@@ -88,12 +88,18 @@
   prepare <- function() .np_conditional_profile_weights(bws, x, ex[coordinates$first, , drop = FALSE])
   separate.peaks <- density && bounded.radial && bounded.response &&
     response.kernel %in% c("epanechnikov", "uniform") && all(is.finite(c(bws$cykerlb, bws$cykerub)))
+  # The previously qualified one-sided-X, fitted-Y interval keeps its original endpoints.
+  scale.hull <- separate.peaks && identical(response.kernel, "uniform") &&
+    identical(bws$cxkertype, "gaussian") &&
+    (is.null(band) || band %in% c("pointwise", "all")) &&
+    !(identical(bws$cykerbound, "range") &&
+      all(xor(is.finite(bws$cxkerlb), is.finite(bws$cxkerub))))
   answer <- .np_conditional_pairs_score(training, y[[1L]], grid, h, allocation$B, alpha,
     original = NULL, bytes = allocation$estimated.bytes, tile.size = allocation[["tile.size"]],
     pointwise = pointwise, profile.weights = prepare, simultaneous = simultaneous, density = density,
     response.kernel = response.kernel,
     compact.cdf.profile = response.profile && !density,
-    separate.peaks = separate.peaks,
+    separate.peaks = separate.peaks, scale.hull = scale.hull,
     fitted.response.bounds = bounded.response && identical(bws$cykerbound, "range"),
     response.bounds = if (bounded.response || identical(response.kernel, "beta")) c(bws$cykerlb, bws$cykerub))
   if (density && ncol(x) == 1L) {
@@ -163,6 +169,9 @@
   if (separate.peaks && identical(response.kernel, "uniform"))
     answer$endpoint.construction <- paste(answer$endpoint.construction,
       "Hoeffding protection from signed uniform donor ranges over the finite target family", sep = "; ")
+  if (scale.hull)
+    answer$endpoint.construction <- paste(answer$endpoint.construction,
+      "pointwise sensitivity to the fitted and wider response scales, bounded by the simultaneous band", sep = "; ")
   answer$physical.bandwidth <- c(hx, hy)
   answer$grid <- cbind(ex, ey)
   answer
@@ -171,7 +180,7 @@
 # The response density is target-normalized; the CDF integrates each donor
 # over the known support. Both use the same paired counts and conditioning weights.
 .np_conditional_bounded_radial_profile <- function(y, grid, h, alpha, conditioning,
-                                                  kernel, bounds, density, fitted.bounds = FALSE, separate.peaks = FALSE, family.size = NULL) {
+                                                  kernel, bounds, density, fitted.bounds = FALSE, separate.peaks = FALSE, family.size = NULL, scale.hull = FALSE) {
   lo <- bounds[1L]
   hi <- bounds[2L]
   if (length(bounds) != 2L || anyNA(bounds) || !any(is.finite(bounds)) || lo >= hi ||
@@ -217,6 +226,7 @@
   wide <- jw*second$observed[,iy,drop=FALSE]
   center <- 2*colSums(main)-colSums(wide)
   score <- matrix(0,length(center),2L)
+  scale.interval <- if (scale.hull) matrix(NA_real_, length(center), 2L)
   half <- any(!is.finite(bounds))
   joint.protection <- 0
   score.interval <- function(lower, upper, idx, allowance = NULL) {
@@ -256,6 +266,18 @@
           size <- peak * sqrt(colSums(sweep(ranges, 2L, peak, "/")^2) / 2)
           margin <- size * sqrt(log(2) - log(alpha))
           joint.protection <- max(joint.protection, size * sqrt(log(2 * family.size) - log(alpha)))
+          if (scale.hull) {
+            # Both normalized weights are positive and bounded by the signed range peak.
+            factor <- peak * sqrt((log(2) - log(alpha)) / 2)
+            main.radius <- (factor / 2) * sqrt(colSums(sweep(a, 2L, peak, "/")^2))
+            wide.radius <- factor * sqrt(colSums(sweep(b, 2L, peak, "/")^2))
+            fitted.mean <- colSums(main[, idx, drop = FALSE])
+            wide.mean <- colSums(wide[, idx, drop = FALSE])
+            scale.interval[idx, 1L] <- pmin(fitted.mean - main.radius, wide.mean - wide.radius)
+            scale.interval[idx, 2L] <- pmax(fitted.mean + main.radius, wide.mean + wide.radius)
+            if (any(!is.finite(scale.interval[idx, , drop = FALSE])))
+              stop("undefined two-scale conditional density interval", call. = FALSE)
+          }
           if (any(!is.finite(margin)) || !is.finite(joint.protection))
             stop("nonfinite uniform density concentration radius", call. = FALSE)
           outer[, 1L] <- pmin(outer[, 1L], center[idx] - margin)
@@ -287,5 +309,5 @@
     allowance <- if (density) 2e-13*(abs(lower)+abs(upper)+a+b)
     score[idx,] <- score.interval(lower, upper, idx, allowance)
   }
-  list(plan=list(ix=z$ix,w=z$w,jw=z$jw,main=main,wide=wide,center=center,density=density),score=score, joint.protection=joint.protection)
+  list(plan=list(ix=z$ix,w=z$w,jw=z$jw,main=main,wide=wide,center=center,density=density),score=score, joint.protection=joint.protection, scale.interval=scale.interval)
 }
