@@ -172,7 +172,8 @@
        B=if (simulate) B else 0L,physical.bandwidth=h,grid=grid,law="gaussian",
        correction="nearest-jackknife",calibration="symmetric-sd",
        conditioning="fitted ranks held fixed, physical radii recomputed for every deletion",
-       endpoint.construction=if (!adaptive && !plan$cdf && plan$kernel %in% c("gaussian","epanechnikov"))
+       endpoint.construction=if (isTRUE(plan[["studentized.outer"]]))
+         "complete delete-one Gaussian process, studentized finite-grid maximum, donor score and local HC3 envelope" else if (!adaptive && !plan$cdf && plan$kernel %in% c("gaussian","epanechnikov"))
          "complete delete-one Gaussian process, donor score, local HC3 and response-spacing envelopes" else
          "complete delete-one Gaussian process, raw and studentized finite-grid maxima, donor score and local HC3 envelope",
        scope=paste("experimental",if(adaptive)"adaptive-neighbour" else "generalized-neighbour",

@@ -439,6 +439,18 @@ The covariance uses those recomputed donors. The signed donor-score and local
 linear reference supplement the main process. The bands can be conservative,
 especially on the untrimmed grid. The local reference targets a smoothed
 quantity and does not remove all possible bias at a point.
+With two unbounded Gaussian predictors and an unbounded Gaussian response of
+order two, this explicit delete-one construction supports the observed
+predictor ranges, including the ordinary \code{xtrim=0} profile grid.
+Conditional densities support pointwise, simultaneous and Bonferroni bands
+for either nearest-neighbour bandwidth. Adaptive conditional CDF bands support
+the same scopes. On a profile that extends beyond either predictor's sample
+deciles, their simultaneous radius uses the studentized Gaussian maximum
+with the local HC3 and donor-score envelopes. Pointwise limits retain the
+usual construction. Generalized conditional CDF bands support pointwise
+and simultaneous scopes over the observed ranges. For Bonferroni or
+\code{band="all"}, use central predictor profiles such as \code{xtrim=0.1}.
+Boundary profiles can have wide experimental intervals.
 For a conditional CDF, \code{"slope-score"} also supplies experimental
 independent-pairs percentile bands for the first conditioning derivative with
 scalar adaptive or generalized nearest-neighbour Gaussian conditioning kernels
