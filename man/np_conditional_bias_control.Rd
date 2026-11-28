@@ -715,13 +715,16 @@ with two continuous unbounded predictors of the same second-order radial kernel
 and one continuous unbounded second-order Gaussian, Epanechnikov or uniform response. Gaussian
 or Epanechnikov predictors support all three response kernels. With two
 uniform predictors and generalized neighbours, density inference supports
-Gaussian and Epanechnikov responses. CDF inference in that case supports the
+Gaussian, Epanechnikov and uniform responses. CDF inference in that case supports the
 calibrated Gaussian interval with an Epanechnikov response. With adaptive
 neighbours and two uniform predictors the directional CDF interval with an
 Epanechnikov response forms upper-tail bootstrap errors from survival
 probabilities before reporting the interval on the CDF scale. All constructions
 require positive conditioning mass in every contributing calculation and
-interior unscaled fitted ranks. An interval can span the entire probability
+interior unscaled fitted ranks, except that an all-uniform conditional density
+can have one extended conditioning rank. Paired resamples preserve its fitted
+count and sample size. Gaussian deletion preserves the requested count and
+computes its physical radius at the reduced sample size. An interval can span the entire probability
 range on a displayed CDF profile.
 Both bandwidth types support independent pairs percentile intervals and
 \code{interval="symmetric-sd"} and \code{interval="asymmetric-sd"} with the

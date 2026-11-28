@@ -37,6 +37,11 @@
   if (!is.null(plan[["x2"]])) {
     donors$x2 <- plan$x2[keep]
     donors$rx2 <- radius(plan$x2, plan$ox2, plan$gx2, plan$rank2)
+    if (!is.null(plan[["second.distance.scale"]])) {
+      donors$rx2 <- donors$rx2 * plan$second.distance.scale
+      if (any(!is.finite(sqrt(2) * donors$rx2)))
+        stop("unrepresentable second conditioning radius at the pilot bandwidth", call. = FALSE)
+    }
     if (any(!is.finite(donors$rx2)) || any(donors$rx2 <= 0))
       stop("conditional generalized-neighbour pairs has an undefined second predictor radius", call. = FALSE)
   }

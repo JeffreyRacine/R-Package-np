@@ -192,8 +192,7 @@ test_that("compact responses use qualified independent intervals on two Gaussian
       expect_error(admit(alternative), "two-predictor")
       alternative <- b
       alternative$cxkertype <- "uniform"
-      if (bw == "generalized_nn" && kernel == "uniform") expect_error(admit(alternative), "two-predictor")
-      else expect_true(admit(alternative))
+      expect_true(admit(alternative))
     }
   }
 })
@@ -259,4 +258,22 @@ test_that("directional conditional CDF roots retain the upper-tail precision", {
                                   band="all", other.x=d$z)
   })
   expect_equal(unname(ans$critical), 3.19098750617321, tolerance=1e-8)
+})
+
+test_that("extended uniform conditioning ranks use the fitted size for paired data and n-1 for deletion", {
+  i <- seq_len(72L)
+  d <- data.frame(x=sin(i*.49)+i/300, z=cos(i*.31)+i/390, y=sin(i*.41)+i/200)
+  g <- data.frame(x=rep(median(d$x),3L), x2=median(d$z), y=as.numeric(quantile(d$y,c(.1,.4,.8))))
+  for (bw in c("adaptive_nn","generalized_nn")) {
+    b <- npcdensbw(y~x+z, data=d, regtype="lc", bwtype=bw, cxkertype="uniform",
+                   cykertype="uniform", bandwidth.compute=FALSE, bws=c(19,26,105))
+    out <- .np_with_seed(171L, .np_conditional_ann_inference(b,d$x,d$y,g,49L,.05,FALSE,
+                         gaussian=TRUE, band="pointwise", other.x=d$z))
+    ex <- data.frame(x=g$x,z=g$x2)
+    native <- fitted(npcdens(bws=b,txdat=d[c("x","z")],tydat=d["y"],exdat=ex,eydat=g["y"]))
+    expect_equal(out$original, as.numeric(native), tolerance=1e-10)
+    # The independent saved repeated-row deletion calculation supplies these SDs.
+    wanted <- if (bw=="adaptive_nn") c(0.65665041920446743,0.56026501511943894,0.44488871176915468) else c(0.34291736499583458,0.28938495151774002,0.64353788435968617)
+    expect_equal(unname(out$se), wanted, tolerance=1e-8)
+  }
 })

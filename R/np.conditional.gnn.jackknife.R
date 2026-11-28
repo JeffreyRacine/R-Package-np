@@ -24,9 +24,19 @@
 # first-predictor and response bits keep their places; the second predictor
 # contributes four to the conditioning state.
 .np_conditional_gnn_delete_layers_two <- function(plan, donors) {
-  next.x <- .np_marginal_nn_radius(plan$x[plan$ox], plan$gx, plan$rank[1L] + 1L)
-  next.z <- .np_marginal_nn_radius(plan$x2[plan$ox2], plan$gx2, plan$rank2 + 1L)
-  next.y <- .np_marginal_nn_radius(plan$y[plan$oy], plan$gy, plan$rank[2L] + 1L)
+  cutoff <- donors
+  if (!is.null(plan[["delete.request"]])) {
+    radii <- .np_conditional_two_delete_radii(plan, donors, FALSE)
+    donors <- radii$current
+    next.x <- radii$following$rx
+    next.z <- radii$following$rx2
+    next.y <- radii$following$ry
+    cutoff <- radii$cutoff
+  } else {
+    next.x <- .np_marginal_nn_radius(plan$x[plan$ox], plan$gx, plan$rank[1L] + 1L)
+    next.z <- .np_marginal_nn_radius(plan$x2[plan$ox2], plan$gx2, plan$rank2 + 1L)
+    next.y <- .np_marginal_nn_radius(plan$y[plan$oy], plan$gy, plan$rank[2L] + 1L)
+  }
   make <- function(scale) {
     changed <- donors
     changed$ry <- next.y
@@ -50,10 +60,10 @@
   }
   within.radius <- function(data, target, radius)
     sweep(abs(outer(data, target, "-")), 2L, radius, "<=")
-  change.x <- within.radius(plan$x, plan$gx, donors$rx) +
-    4L * within.radius(plan$x2, plan$gx2, donors$rx2)
+  change.x <- within.radius(plan$x, plan$gx, cutoff$rx) +
+    4L * within.radius(plan$x2, plan$gx2, cutoff$rx2)
   list(main = make(1), wide = make(sqrt(2)), change.x = change.x,
-       change.y = within.radius(plan$y, plan$gy, donors$ry))
+       change.y = within.radius(plan$y, plan$gy, cutoff$ry))
 }
 
 .np_conditional_gnn_delete_factor <- function(plan, cache, targets) {
@@ -159,4 +169,33 @@
                    if(plan$cdf)"conditional CDF" else "conditional density","on the returned grid"),
        structural.endpoints=as.integer(plan$edge.index),resolution.limited=FALSE,
        estimated.numerical.bytes=fixed+tile*per.target)
+}
+
+# Calibration at a fixed requested neighbour count uses n-1 training rows in
+# each deletion. The deleted donor changes the unscaled kth radius to either
+# its original or its next order statistic. Apply the distance multiplier
+# only to the kernel weights, after finding each unscaled membership cutoff.
+.np_conditional_two_delete_radii <- function(plan, donors, adaptive) {
+  size <- length(plan$x) - 1L
+  rank <- .Call("C_np_plot_ann_rank_decode", as.double(plan$delete.request), size,
+                PACKAGE = getNamespaceName(environment(.np_physical_bandwidth)))
+  values <- list(plan$x, plan$x2, plan$y)
+  targets <- if (adaptive) values else list(plan$gx, plan$gx2, plan$gy)
+  names(values) <- c("rx", "rx2", "ry")
+  current <- following <- donors
+  cutoff <- vector("list", length(values))
+  names(cutoff) <- names(values)
+  for (j in seq_along(values)) {
+    column <- names(values)[j]
+    sorted <- sort(values[[j]])
+    k <- rank$lookup[j] + as.integer(adaptive)
+    raw <- .np_marginal_nn_radius(sorted, targets[[j]], k)
+    advanced <- .np_marginal_nn_radius(sorted, targets[[j]], k + 1L)
+    cutoff[[column]] <- raw
+    current[[column]] <- raw * rank$distance.scale[j]
+    following[[column]] <- advanced * rank$distance.scale[j]
+    if (any(!is.finite(sqrt(2) * following[[column]])) || any(current[[column]] <= 0))
+      stop("conditional delete-one kernel radius is undefined or unrepresentable", call. = FALSE)
+  }
+  list(current=current, following=following, cutoff=cutoff)
 }
