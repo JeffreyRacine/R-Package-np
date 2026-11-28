@@ -94,3 +94,43 @@ test_that("two-predictor generalized pairs SD uses the requested calibration and
   plan$x2 <- plan$x
   expect_error(budget(plan),"256 MiB")
 })
+
+test_that("two-predictor generalized jackknife reproduces literal deletion", {
+  i <- seq_len(57L)
+  x <- i
+  z <- 100 * (i * 11L %% 59L)
+  y <- (i * 13L %% 61L)/9
+  p <- list(x=x, x2=z, y=y, ox=order(x), ox2=order(z), oy=order(y),
+            gx=c(21,36), gx2=c(1300,2600), gy=c(1.5,2.5),
+            index=cbind(1:2,1:2), rank=c(11L,9L), rank2=13L,
+            conditioning.kernel="gaussian", kernel="gaussian", physical.span=1)
+  for (cdf in c(FALSE,TRUE)) {
+    p$cdf <- cdf
+    p$response <- list(grid=p$gy, kernel="gaussian", ann=FALSE)
+    d <- .np_conditional_gnn_donors(p, rep(1L,length(i)))
+    factor <- .np_conditional_gnn_delete_factor(p,.np_conditional_gnn_delete_layers(p,d),1:2)
+    leave <- vapply(i,function(drop) vapply(1:2,function(j) {
+      dx <- x[-drop] - p$gx[j]
+      dz <- z[-drop] - p$gx2[j]
+      dy <- p$gy[j] - y[-drop]
+      h <- c(sort(abs(dx))[11],sort(abs(dz))[13],sort(abs(dy))[9])
+      level <- function(scale) {
+        w <- dnorm(dx/(scale*h[1L])) * dnorm(dz/(scale*h[2L]))
+        r <- scale*h[3L]
+        sum(w*(if(cdf) pnorm(dy/r) else dnorm(dy/r)/r))/sum(w)
+      }
+      2*level(1)-level(sqrt(2))
+    },0),numeric(2L))
+    expect_equal(factor,-sqrt((length(i)-1)/length(i))*(leave-rowMeans(leave)),tolerance=1e-11)
+  }
+})
+
+test_that("two-predictor Gaussian deletion states are charged to the workspace", {
+  plan <- list(x=numeric(1000L), gx=numeric(750L), gy=1, cdf=TRUE,
+               indicator=list(), edge.index=1L, gnn=TRUE)
+  budget <- function(p) .np_conditional_gnn_gaussian(p, NULL, data.frame(x=0,y=1),
+    c(4,5), 1, 1, 1, matrix(1,1L,2L), 99L, .05, "pointwise")
+  expect_lt(budget(plan)$estimated.numerical.bytes,256*1024^2)
+  plan$x2 <- plan$x
+  expect_error(budget(plan),"exceeds the 256 MiB")
+})
