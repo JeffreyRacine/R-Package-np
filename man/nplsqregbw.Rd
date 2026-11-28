@@ -13,30 +13,37 @@
   leave-one-out check loss.
 }
 \usage{
-nplsqregbw(bws, \dots)
+nplsqregbw(bws,
+           \dots)
 
-\method{nplsqregbw}{formula}(bws, data = NULL, tau = 0.5,
-       subset, na.action, \dots)
+\method{nplsqregbw}{formula}(bws,
+           data = NULL,
+           tau = 0.5,
+           subset,
+           na.action,
+           \dots)
 
-\method{nplsqregbw}{lsqregressionbandwidth}(bws, tau = bws$tau, \dots)
+\method{nplsqregbw}{lsqregressionbandwidth}(bws,
+           tau = bws$tau,
+           \dots)
 
 \method{nplsqregbw}{default}(bws,
-       xdat = stop("invoked without data 'xdat'"),
-       ydat = stop("invoked without data 'ydat'"),
-       tau = 0.5,
-       tau.search = c("full", "refined"),
-       delta = NULL,
-       scale = NULL,
-       regtype = c("lc", "ll", "lp"),
-       regtype.pilot = c("auto", "ll", "lc", "lp"),
-       nomad = FALSE,
-       nomad.pilot = FALSE,
-       pilot.args = list(),
-       bandwidth.compute = TRUE,
-       delta.bounds = c(1e-4, 1 - 1e-4),
-       optim.control = list(maxit = 50L),
-       \dots,
-       nomad.opts = list())
+           xdat = stop("invoked without data 'xdat'"),
+           ydat = stop("invoked without data 'ydat'"),
+           tau = 0.5,
+           tau.search = c("full", "refined"),
+           delta = NULL,
+           scale = NULL,
+           regtype = c("lc", "ll", "lp"),
+           regtype.pilot = c("auto", "ll", "lc", "lp"),
+           nomad = FALSE,
+           nomad.pilot = FALSE,
+           pilot.args = list(),
+           bandwidth.compute = TRUE,
+           delta.bounds = c(1e-4, 1 - 1e-4),
+           optim.control = list(maxit = 50L),
+           \dots,
+           nomad.opts = list())
 }
 \arguments{
 \subsection{Data, Bandwidth Inputs And Formula Interface}{
@@ -118,13 +125,6 @@ the location-scale transformation.
     differs from the original sample length.
   }
 
-  \item{regtype.pilot}{
-    regression type used for the pilot mean and residual-variance
-    smooths. The default \code{"auto"} uses local linear smoothing when
-    continuous predictors are present and local constant smoothing for
-    categorical-only designs.
-  }
-
   \item{nomad.pilot}{
     logical value indicating whether the pilot regressions should use the
     automatic NOMAD local-polynomial route when compatible with
@@ -136,15 +136,21 @@ the location-scale transformation.
     \code{\link{npreg}} calls.
   }
 
+  \item{regtype.pilot}{
+    regression type used for the pilot mean and residual-variance
+    smooths. The default \code{"auto"} uses local linear smoothing when
+    continuous predictors are present and local constant smoothing for
+    categorical-only designs.
+  }
+
 \subsection{Bandwidth, Delta And Degree Search}{
 These arguments control the main check-loss bandwidth and
 \code{delta} optimization.
 }
 
-  \item{regtype}{
-    regression type for the main transformed-response fit and check-loss
-    bandwidth search. This is independent of \code{regtype.pilot} and
-    follows \code{\link{npregbw}} semantics.
+  \item{bandwidth.compute}{
+    logical value indicating whether automatic bandwidth selection should
+    be performed. Defaults to \code{TRUE}.
   }
 
   \item{delta}{
@@ -173,14 +179,15 @@ These arguments control the main check-loss bandwidth and
     invalid or unsupported parameters are rejected before solver entry.
   }
 
-  \item{bandwidth.compute}{
-    logical value indicating whether automatic bandwidth selection should
-    be performed. Defaults to \code{TRUE}.
-  }
-
   \item{optim.control}{
     a list of controls passed to the Powell optimizer used for fixed
     degree searches and NOMAD hot-start refinement.
+  }
+
+  \item{regtype}{
+    regression type for the main transformed-response fit and check-loss
+    bandwidth search. This is independent of \code{regtype.pilot} and
+    follows \code{\link{npregbw}} semantics.
   }
 
   \item{\dots}{

@@ -10,12 +10,22 @@ probability of a binary response, depends on the covariates through one
 unknown linear index with an unrestricted link (Maistre and Patilea, 2019).
 }
 \usage{
-npindextest(object, bw.method = c("published", "maximum", "separate"),
-            B = 399L, random.seed = 42L)
-\method{print}{indextest}(x, ...)
-\method{summary}{indextest}(object, ...)
+npindextest(object,
+            bw.method = c("published", "maximum", "separate"),
+            B = 399L,
+            random.seed = 42L)
+
+\method{print}{indextest}(x,
+      ...)
+
+\method{summary}{indextest}(object,
+        ...)
 }
 \arguments{
+\subsection{Model And Test Result}{
+Supply the fitted single-index model or its bandwidth object to the test.
+}
+
   \item{object}{An \code{\link{npindex}} fit or \code{\link{npindexbw}}
     object obtained by joint estimation of the direction and link bandwidth
     on the retained training data. The default index fit is local constant.
@@ -23,16 +33,33 @@ npindextest(object, bw.method = c("published", "maximum", "separate"),
     basis stored in the supplied object. A fitted object with replacement training
     data must reproduce the stored search criterion. For \code{summary}, an \code{indextest}
     result.}
+
+  \item{x}{An \code{indextest} result.}
+
+\subsection{Test Bandwidth}{
+Choose the bandwidth procedure used to compute the statistic.
+}
+
   \item{bw.method}{Test bandwidth choice. \code{"published"} uses the
     authors' empirical factor one. \code{"maximum"} jointly calibrates three
     factors. \code{"separate"} sets a separate residual bandwidth and a
     narrower pairwise bandwidth. Choose one procedure before inspecting its
     p-value.}
+
+\subsection{Bootstrap Controls}{
+Set the number of draws and the random seed.
+}
+
   \item{B}{Number of bootstrap draws, an integer of at least 9.}
+
   \item{random.seed}{A nonnegative integer for temporary seeding. The
     caller's RNG state is restored on exit. \code{NULL} advances the current
     stream. See \code{\link{np_rng_scope}}.}
-  \item{x}{An \code{indextest} result.}
+
+\subsection{Additional Arguments}{
+Pass further arguments to the print or summary method.
+}
+
   \item{...}{Further arguments to the print or summary method.}
 }
 \details{

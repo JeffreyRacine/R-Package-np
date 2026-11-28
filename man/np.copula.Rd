@@ -21,7 +21,8 @@
 }
 
 \usage{
-npcopula(bws, \dots)
+npcopula(bws,
+         \dots)
 
 \method{npcopula}{formula}(bws,
          data = NULL,
@@ -31,7 +32,8 @@ npcopula(bws, \dots)
          neval = 30,
          n.quasi.inv = 1000,
          er.quasi.inv = 1,
-         \dots, se = FALSE)
+         \dots,
+         se = FALSE)
 
 \method{npcopula}{default}(bws,
          data,
@@ -41,7 +43,8 @@ npcopula(bws, \dots)
          neval = 30,
          n.quasi.inv = 1000,
          er.quasi.inv = 1,
-         \dots, se = FALSE)
+         \dots,
+         se = FALSE)
 
 \method{predict}{npcopula}(object,
         newdata = NULL,
@@ -76,7 +79,8 @@ npcopula(bws, \dots)
      zlim = NULL,
      gaussian.draws = 9999L,
      random.seed = 42L,
-     \dots, interval = NULL)
+     \dots,
+     interval = NULL)
 }
 
 \arguments{
@@ -110,50 +114,12 @@ These arguments control whether a copula distribution or density is
 estimated and where it is evaluated.
 }
 
-  \item{er.quasi.inv}{
-    fraction passed to \code{\link{extendrange}} when constructing the
-    marginal quasi-inverse grid used for supplied probability values
-    \code{u}. See Details.
-  }
-
-  \item{evaluation}{
-    evaluation route used when \code{bws} is a formula. The default
-    \code{"grid"} constructs a plot-ready two-dimensional probability
-    grid when \code{u} is omitted. Use \code{"sample"} to evaluate at
-    the sample realizations.
-  }
-
-  \item{n.quasi.inv}{
-    number of grid points used to compute each marginal quasi-inverse
-    when \code{u} is supplied or automatically generated.
-  }
-
   \item{newdata}{
     optional prediction data for \code{predict.npcopula}. This is a
     compatibility alias for probability coordinates in columns named
     \code{u1}, \code{u2}, .... It is not interpreted as raw data on the
     original variable scale. If both \code{u} and \code{newdata} are
     supplied, \code{u} takes precedence.
-  }
-
-  \item{neval}{
-    number of probability values per margin in the automatically
-    generated two-dimensional grid used when \code{bws} is a formula,
-    \code{evaluation="grid"}, and \code{u} is omitted.
-    This is a constructor argument; \code{plot} uses the object's stored
-    probability coordinates and rejects plot-level \code{neval}.
-    Nonempty \code{grid.control}, \code{xtrim} and \code{xq} requests
-    are also rejected; specify probability coordinates with \code{u} in
-    \code{npcopula()}. Saved plot-data replay cannot change these coordinates.
-  }
-
-  \item{target}{
-    target used when \code{bws} is a formula. The default
-    \code{"distribution"} estimates a copula distribution using
-    \code{\link{npudistbw}}; \code{"density"} estimates a copula
-    density using \code{\link{npudensbw}}. When \code{bws} is already a
-    bandwidth object, the target is inferred from that object and a
-    conflicting explicit \code{target} is rejected.
   }
 
   \item{u}{
@@ -180,6 +146,35 @@ estimated and where it is evaluated.
     an object of class \code{"npcopula"} returned by \code{npcopula}.
   }
 
+  \item{er.quasi.inv}{
+    fraction passed to \code{\link{extendrange}} when constructing the
+    marginal quasi-inverse grid used for supplied probability values
+    \code{u}. See Details.
+  }
+
+  \item{evaluation}{
+    evaluation route used when \code{bws} is a formula. The default
+    \code{"grid"} constructs a plot-ready two-dimensional probability
+    grid when \code{u} is omitted. Use \code{"sample"} to evaluate at
+    the sample realizations.
+  }
+
+  \item{n.quasi.inv}{
+    number of grid points used to compute each marginal quasi-inverse
+    when \code{u} is supplied or automatically generated.
+  }
+
+  \item{neval}{
+    number of probability values per margin in the automatically
+    generated two-dimensional grid used when \code{bws} is a formula,
+    \code{evaluation="grid"}, and \code{u} is omitted.
+    This is a constructor argument; \code{plot} uses the object's stored
+    probability coordinates and rejects plot-level \code{neval}.
+    Nonempty \code{grid.control}, \code{xtrim} and \code{xq} requests
+    are also rejected; specify probability coordinates with \code{u} in
+    \code{npcopula()}. Saved plot-data replay cannot change these coordinates.
+  }
+
   \item{se}{
     logical value; default \code{FALSE}. Compute and retain asymptotic
     standard errors only when \code{TRUE}. This is a named fitting
@@ -192,6 +187,15 @@ estimated and where it is evaluated.
     the required errors; prediction without new evaluation arguments
     reads the stored results and requires a fit made with \code{se=TRUE}.
     Object and data output retain their existing return shapes.
+  }
+
+  \item{target}{
+    target used when \code{bws} is a formula. The default
+    \code{"distribution"} estimates a copula distribution using
+    \code{\link{npudistbw}}; \code{"density"} estimates a copula
+    density using \code{\link{npudensbw}}. When \code{bws} is already a
+    bandwidth object, the target is inferred from that object and a
+    conflicting explicit \code{target} is rejected.
   }
 
 \subsection{Plot Display Controls}{
@@ -290,15 +294,17 @@ surface plots.
     number of bootstrap replications when \code{errors="bootstrap"}.
   }
 
-  \item{interval}{Interval construction for a supported plot. Omission retains
-    the copula default. Use \code{"normal-sd"} for a marginal normal interval or
-    \code{"percentile"} for empirical bootstrap bands.}
   \item{band}{
     interval type for plotted surfaces. Supported values are
     \code{"pointwise"}, \code{"bonferroni"},
     \code{"simultaneous"}, and \code{"all"}. The \code{"all"} option
     overlays pointwise, simultaneous, and Bonferroni wireframes where
     available.
+  }
+  \item{boot.control}{
+    optional \code{\link{np_boot_control}} object. For copula surfaces
+    the block length is used by the \code{"fixed"} and \code{"geom"}
+    block bootstrap routes.
   }
 
   \item{bootstrap}{
@@ -307,17 +313,18 @@ surface plots.
     \code{"geom"}. Wild bootstrap is not defined for copula surfaces.
   }
 
-  \item{boot.control}{
-    optional \code{\link{np_boot_control}} object. For copula surfaces
-    the block length is used by the \code{"fixed"} and \code{"geom"}
-    block bootstrap routes.
-  }
-
   \item{center}{
     centering convention for bootstrap intervals. Copula plots support
     \code{"estimate"} and \code{"bias-corrected"}. Copula plots do not
     currently have a validated oversmoothed pilot correction; unsupported
     bootstrap bias-correction combinations fail clearly.
+  }
+
+  \item{errors}{
+    interval route for \code{plot.npcopula}: \code{"none"},
+    \code{"asymptotic"}, or \code{"bootstrap"}. Intervals are available
+    for two-dimensional grid evaluation output and are drawn as
+    transparent wireframes over the copula surface.
   }
 
   \item{gaussian.draws, random.seed}{
@@ -332,12 +339,9 @@ surface plots.
     do not change bootstrap replication counts.
   }
 
-  \item{errors}{
-    interval route for \code{plot.npcopula}: \code{"none"},
-    \code{"asymptotic"}, or \code{"bootstrap"}. Intervals are available
-    for two-dimensional grid evaluation output and are drawn as
-    transparent wireframes over the copula surface.
-  }
+  \item{interval}{Interval construction for a supported plot. Omission retains
+    the copula default. Use \code{"normal-sd"} for a marginal normal interval or
+    \code{"percentile"} for empirical bootstrap bands.}
 
 \subsection{Additional Arguments}{
 Further arguments are passed to the bandwidth-selection counterpart,

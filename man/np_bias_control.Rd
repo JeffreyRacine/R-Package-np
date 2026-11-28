@@ -12,14 +12,24 @@ section below.
 }
 \usage{
 np_bias_control(construction = c("iterated", "legacy"),
-                iterations = 16L, degree = NULL, bernstein.basis = TRUE,
-                p0.scale = 4, p1.scale = 1.5,
-                operator.scale = 4/3, variance.scale = 4/3,
-                p0.bandwidth = NULL, p1.bandwidth = NULL,
-                operator.bandwidth = NULL, variance.bandwidth = NULL,
+                iterations = 16L,
+                degree = NULL,
+                bernstein.basis = TRUE,
+                p0.scale = 4,
+                p1.scale = 1.5,
+                operator.scale = 4/3,
+                variance.scale = 4/3,
+                p0.bandwidth = NULL,
+                p1.bandwidth = NULL,
+                operator.bandwidth = NULL,
+                variance.bandwidth = NULL,
                 adaptation = c("auto", "none", "local-to-global"))
 }
 \arguments{
+\subsection{Bias Correction}{
+Choose the correction, adaptation rule and iteration count.
+}
+
   \item{adaptation}{Coordinatewise local-to-global auxiliary correction.
     \code{"auto"} uses the validated transition for fixed Gaussian GLP
     models when P0, P1 and operator bandwidth controls are omitted. Mixed-data
@@ -39,9 +49,22 @@ np_bias_control(construction = c("iterated", "legacy"),
     operator and its full covariance. \code{"legacy"} explicitly requests
     the previous bootstrap centering construction; it requires bootstrap
     errors and cannot be combined with auxiliary overrides.}
+
   \item{iterations}{Positive integer number of residual correction iterations.
     The default is 16. Larger values increase computation and need not improve
     coverage monotonically.}
+
+\subsection{Auxiliary Polynomial}{
+Specify the polynomial basis and degree used for the auxiliary fits.
+}
+
+  \item{bernstein.basis}{Logical. Must be \code{TRUE} for auxiliary degree
+    greater than one. The canonical stable GLP representation (degree-graded shifted Legendre)
+    defines the auxiliary polynomial space and its local rank check. For an
+    identified univariate profile-specific P1 fit, weighted QR evaluates the
+    training mean and first derivative in an equivalent polynomial basis.
+    This control never changes the fitted main model basis.}
+
   \item{degree}{Auxiliary polynomial degree, distinct from the fitted model's
     degree. The default \code{NULL} resolves coordinate by coordinate to
     \code{pmax(5L, main.degree)}. A positive integer scalar applies to every
@@ -52,20 +75,20 @@ np_bias_control(construction = c("iterated", "legacy"),
     residual degrees of freedom in every profile; pooled auxiliaries require
     this for each profile main space and for their joint auxiliary space.
     Actual local rank checks also apply.}
-  \item{bernstein.basis}{Logical. Must be \code{TRUE} for auxiliary degree
-    greater than one. The canonical stable GLP representation (degree-graded shifted Legendre)
-    defines the auxiliary polynomial space and its local rank check. For an
-    identified univariate profile-specific P1 fit, weighted QR evaluates the
-    training mean and first derivative in an equivalent polynomial basis.
-    This control never changes the fitted main model basis.}
-  \item{p0.scale, p1.scale, operator.scale, variance.scale}{Positive auxiliary
-    bandwidth scale factors. Each may be a scalar, an unnamed vector in
-    continuous-predictor order, or a vector named for every continuous
-    predictor. The default rule is given below.}
+
+\subsection{Auxiliary Bandwidths}{
+Set auxiliary bandwidths in predictor units or through scale factors.
+}
+
   \item{p0.bandwidth, p1.bandwidth, operator.bandwidth, variance.bandwidth}{Optional
     positive bandwidths in predictor units, with the same vector conventions.
     For each role, an explicit bandwidth and an explicit scale are mutually
     exclusive. Raw bandwidths must be transformed when predictor units change.}
+
+  \item{p0.scale, p1.scale, operator.scale, variance.scale}{Positive auxiliary
+    bandwidth scale factors. Each may be a scalar, an unnamed vector in
+    continuous-predictor order, or a vector named for every continuous
+    predictor. The default rule is given below.}
 }
 \details{
   For one-sided Gaussian degree-zero nearest-neighbour regression with one

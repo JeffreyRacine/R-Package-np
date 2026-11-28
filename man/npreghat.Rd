@@ -12,7 +12,8 @@ bandwidth objects. The returned operator \eqn{H^{(s)}} maps responses to fitted
 values or derivative estimates via \eqn{H^{(s)} y}.
 }
 \usage{
-npreghat(bws, ...)
+npreghat(bws,
+         ...)
 
 \method{npreghat}{formula}(bws, 
          data = NULL, 
@@ -21,7 +22,8 @@ npreghat(bws, ...)
 
 \method{npreghat}{rbandwidth}(bws,
          txdat = stop("training data 'txdat' missing"),
-         exdat, y = NULL,
+         exdat,
+         y = NULL,
          output = c("matrix", "apply", "constraint"),
          basis = NULL,
          bernstein.basis = NULL,
@@ -38,7 +40,8 @@ npreghat(bws, ...)
          ...)
 
 \method{predict}{npreghat}(object, 
-        newdata = NULL, y = NULL,
+        newdata = NULL,
+        y = NULL,
         output = c("matrix", "apply", "constraint"),
         s = attr(object, "s"),
         leave.one.out = attr(object, "leave.one.out"),

@@ -359,6 +359,22 @@ These controls choose continuous, unordered, and ordered kernels.
 These controls set optimizer tolerances, restart behavior, invalid-candidate penalties, and bounded search transformations.
 }
 
+  \item{bwsolver}{
+    bandwidth optimizer for fixed-degree searches. The default
+    \code{"powell"} preserves the historical Powell route. \code{"mads"}
+    uses the native \pkg{crs} NOMAD C API over the bandwidth coordinates, and
+    \code{"mads+powell"} applies one Powell hot start from the MADS
+    solution. Advanced native NOMAD parameters may be supplied through the
+    explicit \code{nomad.opts} argument; invalid or unsupported parameters are
+    rejected by NOMAD rather than silently ignored.
+  }
+
+  \item{eval.only}{
+    internal logical flag used by solver wrappers to evaluate an
+    existing bandwidth candidate without running a bandwidth search.
+    Ordinary users should leave this at its default \code{FALSE}.
+  }
+
   \item{ftol}{
     fractional tolerance on the value of the cross-validation function
     evaluated at located minima (of order the machine precision or
@@ -383,6 +399,13 @@ These controls set optimizer tolerances, restart behavior, invalid-candidate pen
     the cross-validation function from different (random) initial points.
   }
 
+  \item{nomad.opts}{
+    optional named list of native NOMAD parameters forwarded to the
+    \pkg{crs} NOMAD C API for MADS/NOMAD-backed bandwidth searches.
+    \code{NULL} is treated as no extra NOMAD options. Non-list values and
+    unsupported native options are rejected before solver entry.
+  }
+
   \item{penalty.multiplier}{ a numeric multiplier applied to the
     baseline penalty when \code{invalid.penalty="baseline"}.
     Defaults to \code{10}.}
@@ -391,23 +414,6 @@ These controls set optimizer tolerances, restart behavior, invalid-candidate pen
     logical flag controlling Powell restart-from-minimum behavior. When
     \code{TRUE}, the Powell-style search restarts from the located minimum
     for a minor gain in accuracy. Defaults to \code{TRUE}.
-  }
-
-  \item{bwsolver}{
-    bandwidth optimizer for fixed-degree searches. The default
-    \code{"powell"} preserves the historical Powell route. \code{"mads"}
-    uses the native \pkg{crs} NOMAD C API over the bandwidth coordinates, and
-    \code{"mads+powell"} applies one Powell hot start from the MADS
-    solution. Advanced native NOMAD parameters may be supplied through the
-    explicit \code{nomad.opts} argument; invalid or unsupported parameters are
-    rejected by NOMAD rather than silently ignored.
-  }
-
-  \item{nomad.opts}{
-    optional named list of native NOMAD parameters forwarded to the
-    \pkg{crs} NOMAD C API for MADS/NOMAD-backed bandwidth searches.
-    \code{NULL} is treated as no extra NOMAD options. Non-list values and
-    unsupported native options are rejected before solver entry.
   }
 
   \item{small}{
@@ -429,12 +435,6 @@ These controls set optimizer tolerances, restart behavior, invalid-candidate pen
     applies an internal transformation that maps the unconstrained
     search to the feasible bandwidth domain. Defaults to
     \code{FALSE}.}
-
-  \item{eval.only}{
-    internal logical flag used by solver wrappers to evaluate an
-    existing bandwidth candidate without running a bandwidth search.
-    Ordinary users should leave this at its default \code{FALSE}.
-  }
 
 
 \subsection{Additional Arguments}{

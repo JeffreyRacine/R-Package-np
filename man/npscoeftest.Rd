@@ -5,22 +5,55 @@
 \title{Kernel Specification Test for a Smooth-Coefficient Regression}
 \description{Tests whether the conditional mean is affine in the slope regressors at each value of the modifiers. Both the intercept and the slopes may vary freely with the modifiers.}
 \usage{
-npscoeftest(object, method = c("wide", "jlwy"), B = 399L,
-            random.seed = 42L, h = NULL,
-            jlwy.bandwidth = c("application", "simulation"), trim = NULL, ...)
-\method{print}{scoeftest}(x, ...)
-\method{summary}{scoeftest}(object, ...)
+npscoeftest(object,
+            method = c("wide", "jlwy"),
+            B = 399L,
+            random.seed = 42L,
+            h = NULL,
+            jlwy.bandwidth = c("application", "simulation"),
+            trim = NULL,
+            ...)
+
+\method{print}{scoeftest}(x,
+      ...)
+
+\method{summary}{scoeftest}(object,
+        ...)
 }
 \arguments{
-\item{object}{A training-sample \code{\link{npscoef}} fit or \code{\link{npscoefbw}} object retaining separate continuous X and Z and a finite numeric response. Supply a non-iterated local-constant fit with fixed, unbounded, second-order Gaussian bandwidths. The summary method takes a test result.}
-\item{method}{\code{"wide"} uses the supplied null bandwidths, normally selected by cross-validation, and a signed, unstudentized off-diagonal score. \code{"jlwy"} uses the studentized statistic of Jansen, Li, Wang and Yang (2008) and refits the null at their bandwidth rule.}
-\item{B}{Number of fixed-design Mammen wild bootstrap draws, at least 9. The default P-value resolution is 1/399.}
-\item{random.seed}{Temporary integer seed in the caller's RNG kind. \code{NULL} consumes the current stream.}
-\item{h}{Optional positive pair bandwidths in physical units, one per coordinate of X followed by Z. A fully named vector is matched by unique column names. The defaults are given below.}
-\item{jlwy.bandwidth}{Bandwidth convention for \code{"jlwy"}. The \code{"application"} setting reproduces the rule of the paper's two-modifier application (equations 15--16). The \code{"simulation"} setting uses the rule from its scalar simulation (Section 3.3). Other dimensions extrapolate these rules. An explicit \code{h} replaces the pair bandwidths.}
-\item{trim}{Optional logical vector for \code{"jlwy"}. TRUE retains an observation in the pair sums. Use a fixed trimming region in covariate space. All observations still enter each null fit. The default retains every observation.}
-\item{x}{A test result.}
-\item{...}{Unused arguments to the test produce an error.}
+\subsection{Model And Test Result}{
+Supply the fitted smooth-coefficient model or its bandwidth object to the test.
+}
+
+  \item{object}{A training-sample \code{\link{npscoef}} fit or \code{\link{npscoefbw}} object retaining separate continuous X and Z and a finite numeric response. Supply a non-iterated local-constant fit with fixed, unbounded, second-order Gaussian bandwidths. The summary method takes a test result.}
+
+  \item{x}{A test result.}
+
+\subsection{Test Specification}{
+Choose the statistic, its bandwidths and any trimming region.
+}
+
+  \item{h}{Optional positive pair bandwidths in physical units, one per coordinate of X followed by Z. A fully named vector is matched by unique column names. The defaults are given below.}
+
+  \item{jlwy.bandwidth}{Bandwidth convention for \code{"jlwy"}. The \code{"application"} setting reproduces the rule of the paper's two-modifier application (equations 15--16). The \code{"simulation"} setting uses the rule from its scalar simulation (Section 3.3). Other dimensions extrapolate these rules. An explicit \code{h} replaces the pair bandwidths.}
+
+  \item{method}{\code{"wide"} uses the supplied null bandwidths, normally selected by cross-validation, and a signed, unstudentized off-diagonal score. \code{"jlwy"} uses the studentized statistic of Jansen, Li, Wang and Yang (2008) and refits the null at their bandwidth rule.}
+
+  \item{trim}{Optional logical vector for \code{"jlwy"}. TRUE retains an observation in the pair sums. Use a fixed trimming region in covariate space. All observations still enter each null fit. The default retains every observation.}
+
+\subsection{Bootstrap Controls}{
+Set the number of draws and the random seed.
+}
+
+  \item{B}{Number of fixed-design Mammen wild bootstrap draws, at least 9. The default P-value resolution is 1/399.}
+
+  \item{random.seed}{Temporary integer seed in the caller's RNG kind. \code{NULL} consumes the current stream.}
+
+\subsection{Additional Arguments}{
+The test checks additional arguments supplied through the method interface.
+}
+
+  \item{...}{Unused arguments to the test produce an error.}
 }
 \details{
 Write \eqn{W=(X,Z)} and let \eqn{e_i} denote the residuals under the smooth-coefficient null. With the product Gaussian \eqn{K_{ij}=\exp(-\sum_k[(W_{ik}-W_{jk})/h_k]^2/2)}, the default reports \eqn{Q=\sum_{i\ne j} K_{ij} e_i e_j}. This score can have either sign. A large positive value counts against the null. Each coordinate uses its own sample standard deviation \eqn{s_k}. The default pair widths are \eqn{h_k=\sqrt{2}\,s_k n^{-1/5}}. The supplied null bandwidths are held fixed. Holding a bandwidth fixed across bootstrap draws is distinct from using the same physical bandwidth as the sample size grows. For \code{"wide"}, use a null fit whose bandwidths resolve variation in the coefficient functions, ordinarily the cross-validated fit from \code{\link{npscoefbw}}. An overly large manual null bandwidth can leave systematic variation in the residuals and cause rejection under a correctly specified model. This concerns the null bandwidths on Z. The argument \code{h} controls the pair score.

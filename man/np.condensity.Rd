@@ -17,9 +17,13 @@
 }
 
 \usage{
-npcdens(bws, \dots)
+npcdens(bws,
+        \dots)
 
-\method{npcdens}{formula}(bws, data = NULL, newdata = NULL, \dots)
+\method{npcdens}{formula}(bws,
+        data = NULL,
+        newdata = NULL,
+        \dots)
 
 
 \method{npcdens}{conbandwidth}(bws,
@@ -35,7 +39,11 @@ npcdens(bws, \dots)
         \dots,
         se = FALSE)
 
-\method{npcdens}{default}(bws, txdat, tydat, nomad = FALSE, \dots)
+\method{npcdens}{default}(bws,
+        txdat,
+        tydat,
+        nomad = FALSE,
+        \dots)
 
 }
 
@@ -129,24 +137,10 @@ These arguments control where the fitted conditional density is evaluated and wh
   }
 
 
-  \item{se}{
-    logical scalar, default \code{FALSE}. If \code{TRUE}, compute and retain
-    available asymptotic standard errors of fitted values and, when
-    \code{gradients = TRUE}, of the requested gradients. If \code{FALSE},
-    skip uncertainty-only computation; point estimates and gradients are
-    unchanged. Unavailable derivative errors remain \code{NA} when requested.
-    To obtain errors without repeating bandwidth selection, refit using
-    \code{npcdens(bws = fit$bws, se = TRUE)}; also supply
-    \code{gradients = TRUE} for gradient errors. Explicit training data may
-    be supplied if they are no longer recoverable from the bandwidth object.
-    The argument must be named.
+  \item{newdata}{
+    An optional data frame in which to look for evaluation data. If
+    omitted, the training data are used.
   }
-
-  \item{gradients}{
-    a logical value specifying whether to return estimates of the
-    gradients at the evaluation points. Defaults to \code{FALSE}.
-  }
-
 
   \item{gradient.order}{
     derivative order for continuous explanatory-variable gradients when
@@ -164,9 +158,23 @@ These arguments control where the fitted conditional density is evaluated and wh
   }
 
 
-  \item{newdata}{
-    An optional data frame in which to look for evaluation data. If
-    omitted, the training data are used.
+  \item{gradients}{
+    a logical value specifying whether to return estimates of the
+    gradients at the evaluation points. Defaults to \code{FALSE}.
+  }
+
+
+  \item{se}{
+    logical scalar, default \code{FALSE}. If \code{TRUE}, compute and retain
+    available asymptotic standard errors of fitted values and, when
+    \code{gradients = TRUE}, of the requested gradients. If \code{FALSE},
+    skip uncertainty-only computation; point estimates and gradients are
+    unchanged. Unavailable derivative errors remain \code{NA} when requested.
+    To obtain errors without repeating bandwidth selection, refit using
+    \code{npcdens(bws = fit$bws, se = TRUE)}; also supply
+    \code{gradients = TRUE} for gradient errors. Explicit training data may
+    be supplied if they are no longer recoverable from the bandwidth object.
+    The argument must be named.
   }
 
 

@@ -22,29 +22,49 @@
   locally weighted quantile-kernel construction.
 }
 \usage{
-nplsqreg(bws, \dots)
+nplsqreg(bws,
+         \dots)
 
-\method{predict}{lsqregression}(object, se.fit = FALSE, \dots, tau = NULL)
+\method{predict}{lsqregression}(object,
+        se.fit = FALSE,
+        \dots,
+        tau = NULL)
 
-\method{nplsqreg}{formula}(bws, data = NULL, newdata = NULL, tau = 0.5,
-       gradients = FALSE, residuals = FALSE, subset, na.action,
-       gradient.order = 1L, se = FALSE, \dots)
+\method{nplsqreg}{formula}(bws,
+         data = NULL,
+         newdata = NULL,
+         tau = 0.5,
+         gradients = FALSE,
+         residuals = FALSE,
+         subset,
+         na.action,
+         gradient.order = 1L,
+         se = FALSE,
+         \dots)
 
-\method{nplsqreg}{lsqregressionbandwidth}(bws, txdat = NULL, tydat = NULL,
-       tau = bws$tau, se = FALSE, \dots)
+\method{nplsqreg}{lsqregressionbandwidth}(bws,
+         txdat = NULL,
+         tydat = NULL,
+         tau = bws$tau,
+         se = FALSE,
+         \dots)
 
 \method{nplsqreg}{default}(bws,
-       txdat = stop("training data 'txdat' missing"),
-       tydat = stop("training data 'tydat' missing"),
-       tau = 0.5,
-       exdat,
-       gradients = FALSE,
-       residuals = FALSE,
-       gradient.order = 1L,
-       se = FALSE,
-       \dots)
+         txdat = stop("training data 'txdat' missing"),
+         tydat = stop("training data 'tydat' missing"),
+         tau = 0.5,
+         exdat,
+         gradients = FALSE,
+         residuals = FALSE,
+         gradient.order = 1L,
+         se = FALSE,
+         \dots)
 }
 \arguments{
+\subsection{Prediction}{
+Supply a fitted model and choose whether to return prediction standard errors.
+}
+
   \item{object}{a fitted \code{lsqregression} object.}
   \item{se.fit}{logical; whether prediction standard errors are returned.
     Defaults to \code{FALSE}.}
@@ -119,18 +139,6 @@ fitted quantities are returned.
     argument takes precedence over \code{newdata} when both are supplied.
   }
 
-  \item{gradients}{
-    a logical value indicating whether gradients and categorical effects
-    of the conditional quantile with respect to the conditioning variables
-    should be computed and returned. Defaults to \code{FALSE}.
-  }
-
-  \item{se}{
-    a logical value indicating whether asymptotic standard errors should be
-    computed and retained. Defaults to \code{FALSE}. Request
-    \code{se=TRUE} when \code{se()} or gradient standard errors will be used.
-  }
-
   \item{gradient.order}{
     for a final \code{regtype="lp"} fit with \code{gradients=TRUE}, a
     positive integer scalar or one positive integer per continuous
@@ -140,9 +148,21 @@ fitted quantities are returned.
     existing first-difference effect semantics.
   }
 
+  \item{gradients}{
+    a logical value indicating whether gradients and categorical effects
+    of the conditional quantile with respect to the conditioning variables
+    should be computed and returned. Defaults to \code{FALSE}.
+  }
+
   \item{residuals}{
     a logical value indicating whether residuals should be returned for
     training-data fits. Defaults to \code{FALSE}.
+  }
+
+  \item{se}{
+    a logical value indicating whether asymptotic standard errors should be
+    computed and retained. Defaults to \code{FALSE}. Request
+    \code{se=TRUE} when \code{se()} or gradient standard errors will be used.
   }
 
 \subsection{Quantile Index And Additional Controls}{

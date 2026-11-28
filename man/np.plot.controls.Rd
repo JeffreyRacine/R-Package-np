@@ -16,34 +16,58 @@ section below.
 \usage{
 np_boot_control(nonfixed = c("exact", "frozen"),
                 wild = c("mammen", "rademacher"),
-                blocklen = NULL, ...)
+                blocklen = NULL,
+                ...)
 
-np_grid_control(xtrim = NULL, xq = NULL, slices = NULL)
+np_grid_control(xtrim = NULL,
+                xq = NULL,
+                slices = NULL)
 
 np_render_control(style = c("band", "bar"),
                   bar = c("|", "I"),
                   bar.num = NULL)
 }
 \arguments{
-  \item{nonfixed}{Bootstrap behavior for non-fixed bandwidth routes.
-    \code{"exact"} reconstructs each duplicate-row resample and recomputes
-    nearest-neighbour bandwidths; \code{"frozen"} reuses the bandwidths from
-    the fitted object.}
-  \item{wild}{Wild-bootstrap multiplier distribution. Mammen is the default;
-    Rademacher remains available explicitly.}
+\subsection{Bootstrap Controls}{
+Supply these arguments to \code{np_boot_control()}.
+}
+
   \item{blocklen}{Optional block length for block bootstrap methods.
   Corrected density providers reject fixed blocks whose length equals the
   training sample size: each resample then contains every observation exactly
   once and has no resampling variation. Geometric blocks are unaffected.}
+
+  \item{nonfixed}{Bootstrap behavior for non-fixed bandwidth routes.
+    \code{"exact"} reconstructs each duplicate-row resample and recomputes
+    nearest-neighbour bandwidths; \code{"frozen"} reuses the bandwidths from
+    the fitted object.}
+
+  \item{wild}{Wild-bootstrap multiplier distribution. Mammen is the default;
+    Rademacher remains available explicitly.}
+
   \item{...}{Reserved. Select the interval construction with \code{interval}
     in the plot call. Older controls containing \code{calibration} must be
     rebuilt with their original resampling settings.}
-  \item{xtrim}{Optional two-element trim range for evaluation grids.}
-  \item{xq}{Optional evaluation quantiles.}
+
+\subsection{Evaluation Grid}{
+Supply these arguments to \code{np_grid_control()}.
+}
+
   \item{slices}{Optional slice specification for routes that support it.}
-  \item{style}{Interval display style.}
+
+  \item{xq}{Optional evaluation quantiles.}
+
+  \item{xtrim}{Optional two-element trim range for evaluation grids.}
+
+\subsection{Interval Display}{
+Supply these arguments to \code{np_render_control()}.
+}
+
   \item{bar}{Bar style when \code{style = "bar"}.}
+
   \item{bar.num}{Optional number of bars.}
+
+  \item{style}{Interval display style.}
 }
 \details{
 The explicit density plot law \code{bootstrap="smoothed-beta-binomial"}

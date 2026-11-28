@@ -15,28 +15,64 @@ fitted estimator objects. These methods inspect, extract or replay that data
 without fitting, bandwidth selection, bootstrap simulation or RNG use.
 }
 \usage{
-\method{print}{np_plot_data}(x, ...)
-\method{as.data.frame}{np_plot_data}(x, row.names = NULL, optional = FALSE,
-  panel = NULL, target = NULL, band = NULL, ...)
-\method{plot}{np_plot_data}(x, y = NULL, ..., panel = NULL, target = NULL,
-  band = NULL, renderer = c("base", "rgl"))
+\method{print}{np_plot_data}(x,
+      ...)
+
+\method{as.data.frame}{np_plot_data}(x,
+              row.names = NULL,
+              optional = FALSE,
+              panel = NULL,
+              target = NULL,
+              band = NULL,
+              ...)
+
+\method{plot}{np_plot_data}(x,
+     y = NULL,
+     ...,
+     panel = NULL,
+     target = NULL,
+     band = NULL,
+     renderer = c("base", "rgl"))
 }
 \arguments{
-\item{x}{A plot-data object.}
-\item{y}{Unused; must be \code{NULL}.}
-\item{panel}{Panel identifier or one-based index. Extraction requires an explicit
-selection when there is more than one panel. Replay defaults to all panels.}
-\item{target}{Scalar target identifier or one-based index within the selected
-panel. Extraction requires a selection when multiple targets exist, for example
-several quantiles or derivative components. Replay defaults to all targets.}
-\item{band}{An available band name. Extraction requires a selection if several
+\subsection{Plot Data}{
+Supply the saved plot-data object.
+}
+
+  \item{x}{A plot-data object.}
+
+  \item{y}{Unused; must be \code{NULL}.}
+
+\subsection{Panel And Band Selection}{
+Select the part of the saved result to extract or plot.
+}
+
+  \item{band}{An available band name. Extraction requires a selection if several
 bands were computed. Replay defaults to all computed bands. This selects saved
 endpoints; it never computes a missing band.}
-\item{renderer}{Base graphics or the existing interactive \pkg{rgl} surface
+
+  \item{panel}{Panel identifier or one-based index. Extraction requires an explicit
+selection when there is more than one panel. Replay defaults to all panels.}
+
+  \item{target}{Scalar target identifier or one-based index within the selected
+panel. Extraction requires a selection when multiple targets exist, for example
+several quantiles or derivative components. Replay defaults to all targets.}
+
+\subsection{Output Controls}{
+Choose the plot renderer or supply data-frame method arguments.
+}
+
+  \item{renderer}{Base graphics or the existing interactive \pkg{rgl} surface
 renderer. One-dimensional, coefficient, contour and image replay use base graphics.}
-\item{row.names, optional}{Standard data-frame method arguments. \code{optional}
+
+  \item{row.names, optional}{Standard data-frame method arguments. \code{optional}
 is accepted for generic compatibility; column names remain the schema names.}
-\item{...}{Graphical overrides for replay, unused by \code{print}. Additional
+
+\subsection{Additional Arguments}{
+These arguments depend on the method used.
+}
+
+  \item{...}{Graphical overrides for replay, unused by \code{print}. Additional
 extraction arguments are rejected.}
 }
 \details{

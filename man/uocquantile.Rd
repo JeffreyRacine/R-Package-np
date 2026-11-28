@@ -1,7 +1,8 @@
 \name{uocquantile}
 \title{Compute Quantiles}
 \usage{
-uocquantile(x, prob)
+uocquantile(x,
+            prob)
 }
 \alias{uocquantile}
 \arguments{

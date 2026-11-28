@@ -9,21 +9,41 @@
 \alias{gradients.conmode}
 \alias{gradients.singleindex}
 \usage{
-gradients(x, \dots)
+gradients(x,
+          \dots)
 
-\method{gradients}{condensity}(x, se = FALSE, gradient.order = NULL, \dots)
+\method{gradients}{condensity}(x,
+          se = FALSE,
+          gradient.order = NULL,
+          \dots)
 
-\method{gradients}{condistribution}(x, se = FALSE, gradient.order = NULL, \dots)
+\method{gradients}{condistribution}(x,
+          se = FALSE,
+          gradient.order = NULL,
+          \dots)
 
-\method{gradients}{lsqregression}(x, se = FALSE, gradient.order = NULL, \dots)
+\method{gradients}{lsqregression}(x,
+          se = FALSE,
+          gradient.order = NULL,
+          \dots)
 
-\method{gradients}{npregression}(x, se = FALSE, gradient.order = NULL, \dots)
+\method{gradients}{npregression}(x,
+          se = FALSE,
+          gradient.order = NULL,
+          \dots)
 
-\method{gradients}{qregression}(x, se = FALSE, \dots)
+\method{gradients}{qregression}(x,
+          se = FALSE,
+          \dots)
 
-\method{gradients}{conmode}(x, level = NULL, se = FALSE, \dots)
+\method{gradients}{conmode}(x,
+          level = NULL,
+          se = FALSE,
+          \dots)
 
-\method{gradients}{singleindex}(x, se = FALSE, \dots)
+\method{gradients}{singleindex}(x,
+          se = FALSE,
+          \dots)
 }
 
 \arguments{
@@ -33,11 +53,11 @@ Object to interrogate and whether gradient standard errors are requested.
 
   \item{x}{an object for which the extraction of gradients is
     meaningful.}
-  \item{se}{ a logical value specifying whether or not standard
-    errors of gradients are desired. Defaults to \code{FALSE}.}
   \item{level}{for \code{conmode} objects, an optional dependent-variable
     class level identifying the stored class-probability gradients to extract.
     If supplied, it must match the level requested when the object was fitted.}
+  \item{se}{ a logical value specifying whether or not standard
+    errors of gradients are desired. Defaults to \code{FALSE}.}
 
 \subsection{Derivative Order Controls}{
 Optional local-polynomial derivative order controls.

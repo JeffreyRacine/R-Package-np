@@ -10,15 +10,36 @@ inference constructions. Existing plots and methods are unchanged when this
 control is omitted.}
 \usage{
 np_conditional_bias_control(construction = c("analytic", "jackknife",
-  "jackknife-mp1", "pairs-score"), pointwise = NULL, simultaneous = NULL)
+                              "jackknife-mp1", "pairs-score"),
+                            pointwise = NULL,
+                            simultaneous = NULL)
 }
 \arguments{
-\item{construction}{The corrected functional. Use \code{"analytic"} for
+\subsection{Bias Correction}{
+Choose the correction for the conditional density or distribution.
+}
+
+  \item{construction}{The corrected functional. Use \code{"analytic"} for
 conditional CDF inference and conditional density bootstrap inference;
 use \code{"jackknife"} for conditional density asymptotic inference.
 Use \code{"jackknife-mp1"} for the separate asymmetric studentized
 conditional density bootstrap described below. Use \code{"pairs-score"} for the conditional CDF pairs bootstrap.}
-\item{simultaneous}{The RMS calculation centers donor probabilities before forming ratios so small tail deviations retain their numerical precision. For qualified two-predictor Gaussian-response conditional CDF
+
+\subsection{Interval Calibration}{
+Choose how pointwise and simultaneous intervals are calibrated.
+}
+
+  \item{pointwise}{For pairs-score intervals, the default uses sharp-score pointwise protection.
+With fixed Gaussian conditioning and an unbounded Gaussian or Epanechnikov response kernel
+of order 2, 4, 6 or 8, a uniform response kernel, or a beta2 response on known finite support, explicitly
+select \code{"local-wilson"} to use a positive local-probability Wilson
+companion. The jackknife center and basic pairs interval are included.
+The common simultaneous band and Bonferroni endpoints expand where required
+for pointwise nesting. The Wilson scale assumes locally homogeneous conditional
+probabilities. Coverage is experimental; joint inference is for the finite
+requested grid. Known-support beta2 conditioning is also available with a Gaussian2 or known-support beta2 response. Fixed two-predictor profiles with a Gaussian2 response can use two unbounded Gaussian2 predictors, or one such predictor and an unordered Aitchison--Aitken or ordered Li--Racine predictor. Each displayed panel has its own finite simultaneous family. Categorical bandwidths are doubled at the wider scale and must remain admissible. For higher-order responses, bounded beta response or conditioning, and two-predictor profiles, the sharp-score calculation uses an outer bound on the donor range. The public inference field \code{endpoint_construction} identifies that bound. The strongest evidence is on trimmed explanatory grids.}
+
+  \item{simultaneous}{The RMS calculation centers donor probabilities before forming ratios so small tail deviations retain their numerical precision. For qualified two-predictor Gaussian-response conditional CDF
 pairs-score profiles and one continuous fixed Epanechnikov2 X
 with Gaussian2 Y, \code{"rms-envelope"} adds a second simultaneous bound
 using the maximum absolute bootstrap deviation divided by its pointwise
@@ -53,15 +74,6 @@ statistics, expected draws per tail and their ranks using denominator
 \eqn{B+1}. A 50-by-50 grid at 9,999 draws uses the sample extremes; these
 marginal quantiles do not resolve the requested 95\% family calibration.
 Reported endpoints retain their original scale.}
-\item{pointwise}{For pairs-score intervals, the default uses sharp-score pointwise protection.
-With fixed Gaussian conditioning and an unbounded Gaussian or Epanechnikov response kernel
-of order 2, 4, 6 or 8, a uniform response kernel, or a beta2 response on known finite support, explicitly
-select \code{"local-wilson"} to use a positive local-probability Wilson
-companion. The jackknife center and basic pairs interval are included.
-The common simultaneous band and Bonferroni endpoints expand where required
-for pointwise nesting. The Wilson scale assumes locally homogeneous conditional
-probabilities. Coverage is experimental; joint inference is for the finite
-requested grid. Known-support beta2 conditioning is also available with a Gaussian2 or known-support beta2 response. Fixed two-predictor profiles with a Gaussian2 response can use two unbounded Gaussian2 predictors, or one such predictor and an unordered Aitchison--Aitken or ordered Li--Racine predictor. Each displayed panel has its own finite simultaneous family. Categorical bandwidths are doubled at the wider scale and must remain admissible. For higher-order responses, bounded beta response or conditioning, and two-predictor profiles, the sharp-score calculation uses an outer bound on the donor range. The public inference field \code{endpoint_construction} identifies that bound. The strongest evidence is on trimmed explanatory grids.}
 }
 \value{A validated control object for the \code{bias.control} argument of
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}

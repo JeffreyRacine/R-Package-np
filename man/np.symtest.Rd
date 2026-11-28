@@ -42,15 +42,15 @@ These arguments identify the data, statistic variant, and any supplied bandwidth
 These arguments control bootstrap execution and reproducibility settings.
 }
 
-  \item{boot.method}{ a character string used to specify the
-    bootstrap method. Can be set as \code{iid} or \code{geom} (see below
-    for details). Defaults to \code{iid}.
-  }
-
-
   \item{B}{
     an integer value specifying the number of bootstrap
     replications to use. Defaults to \code{399}.
+  }
+
+
+  \item{boot.method}{ a character string used to specify the
+    bootstrap method. Can be set as \code{iid} or \code{geom} (see below
+    for details). Defaults to \code{iid}.
   }
 
 

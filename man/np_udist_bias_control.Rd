@@ -9,11 +9,11 @@ Selects the research CDF construction or legacy bootstrap centering.}
 \usage{np_udist_bias_control(construction = c("joint-process", "cdf", "legacy"),
                       calibration = c("default", "score-envelope", "boundary-rank"))}
 \arguments{
-\item{construction}{The joint corrected CDF process or legacy correction.}
 \item{calibration}{The default construction or the explicit, side-specific
 score envelope for supported fixed numeric Gaussian asymptotic bands.
 \code{"boundary-rank"} requests the anchored Gaussian construction for a continuous
 univariate CDF with exactly one known finite support endpoint.}
+\item{construction}{The joint corrected CDF process or legacy correction.}
 }
 \details{
 The experimental \code{"boundary-rank"} calibration requires a fixed second-order
