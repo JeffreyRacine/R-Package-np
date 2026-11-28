@@ -187,7 +187,8 @@
   original <- .np_udist_nn_pairs_value(plan, ones, corrected = FALSE, observed = TRUE)
   pilot <- .np_udist_nn_pairs_value(plan, ones, scale = 1/sqrt(2), observed = TRUE)
   edges <- if (is.null(state$bounds)) rep(FALSE, m) else grid[[1L]] %in% state$bounds
-  sample <- .np_marginal_nn_pairs_sample(plan, B, alpha, mu, edges, workspace)
+  size <- length(unique(grid[[1L]][!edges]))
+  sample <- .np_marginal_nn_pairs_sample(plan, B, alpha, mu, edges, workspace, family.size = size)
   se <- sample$se
   if (any(!is.finite(se)) || any(se[!edges] <= 0))
     stop("nearest-neighbour CDF bootstrap has unresolved interior variation", call. = FALSE)
@@ -205,7 +206,7 @@
     score[active, ] <- .np_udist_marginal_score(mu[active], effective, 1L, alpha, bounds)
   }
   intervals <- .np_marginal_nn_pairs_limits(mu, pilot, sample$cuts, sample$raw, bands, alpha, score, edges)
-  resolution <- .np_marginal_nn_resolution(B, length(active), alpha, bands, "CDF")
+  resolution <- .np_marginal_nn_resolution(B, size, alpha, bands, "CDF")
   list(center = mu, original.center = original, se = se, intervals = intervals, resolution = resolution,
        settings = list(construction = "nearest-neighbour CDF pairs percentiles", calibration = "pairs-percentile",
          law = "inid", alpha = alpha, B = B, corrected = TRUE, bwtype = state$type,

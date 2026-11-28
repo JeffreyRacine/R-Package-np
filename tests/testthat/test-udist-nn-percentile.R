@@ -64,3 +64,28 @@ test_that("new NN CDF percentiles enforce the selected bootstrap and support", {
   args$boot.control <- NULL;args$bootstrap <- "geom"
   expect_error(do.call(plot,args),"unqualified|parked|requires|unavailable")
 })
+
+test_that("duplicated CDF coordinates count once in nearest-neighbour percentile bands", {
+  d <- data.frame(x = seq(.01, .99, length.out = 60L))
+  b <- npudistbw(dat = d, bws = 7L, bwtype = "generalized_nn", bandwidth.compute = FALSE,
+                 ckertype = "epanechnikov", ckerbound = "fixed", ckerlb = 0, ckerub = 1)
+  scopes <- c("pointwise", "bonferroni", "simultaneous")
+  grid <- data.frame(x = c(0, .15, .4, .8, 1))
+  ix <- c(5L, 3L, 2L, 4L, 2L, 1L, 2L, 4L, 2L, 5L, 2L, 2L)
+  orthant <- .np_udist_orthant_prepare(b, d, "bias-corrected", "bootstrap",
+                                       "inid", "pairs-percentile", "all")
+  beta <- npudistbw(dat = d, bws = 7L, bwtype = "generalized_nn", bandwidth.compute = FALSE,
+                    ckertype = "beta", ckerbound = "fixed", ckerlb = 0, ckerub = 1)
+  ordinary <- .np_udist_nn_percentile_prepare(beta, d)
+  for (compute in list(function(g) .np_udist_nn_percentile(ordinary, g, .2, 199L, scopes),
+                       function(g) .np_udist_nn_empirical_envelope(orthant, g, .2, 199L, scopes))) {
+    unique.grid <- .np_with_seed(511L, compute(grid))
+    repeated <- .np_with_seed(511L, compute(grid[ix, , drop = FALSE]))
+    expect_true(all(repeated$resolution$m == 3L))
+    expect_identical(repeated$resolution, unique.grid$resolution)
+    for (scope in scopes) {
+      expect_equal(unname(repeated$intervals[[scope]][, , 1L]),
+                   unname(unique.grid$intervals[[scope]][ix, , 1L]), tolerance = 1e-12)
+    }
+  }
+})
