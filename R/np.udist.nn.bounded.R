@@ -151,6 +151,11 @@
   if (identical(state$plot.calibration,"normal-sd")) {
     if (any(faces) || any(!is.finite(se) | se<=0))
       stop("bounded nearest-neighbour CDF normal-SD requires positive interior variance at every target",call.=FALSE)
+    if (!is.null(plan$tail.pivot)) {
+      upper <- grid > plan$tail.pivot
+      mu[upper] <- 1 + mu[upper]
+      original[upper] <- 1 + original[upper]
+    }
     return(list(center=mu,original.center=original,se=se,intervals=list(),resolution=NULL,
       settings=list(construction="bounded nearest-neighbour CDF with resampled radii",corrected=TRUE,
         calibration="normal-sd",law=state$plot.law,alpha=alpha,B=B,draws=used,bwtype=state$type,
