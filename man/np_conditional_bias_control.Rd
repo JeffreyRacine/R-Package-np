@@ -167,7 +167,18 @@ likewise uses the derivative of the changing local-constant estimate.
 Positive polynomial degrees have their own derivative rules.
 Use \code{"jackknife-mp1"} for the separate asymmetric studentized
 conditional density bootstrap described below. Use \code{"pairs-score"} for the conditional CDF pairs bootstrap or the compact-response conditional density pairs bands described below.}
-\item{simultaneous}{For conditional density with one continuous predictor and response,
+\item{simultaneous}{For local-constant conditional density with two continuous
+unbounded Gaussian predictors, a continuous unbounded Gaussian response and
+fixed second-order bandwidths, \code{construction="pairs-score"} supports
+independent-pairs percentile bands without further calibration controls.
+The signed two-scale density uses the fitted and widened bandwidths.
+Each basic pairs pointwise interval includes the signed donor score interval.
+The simultaneous radius covers the largest absolute bootstrap displacement
+and each pointwise expansion in the displayed panel. Bonferroni limits use
+the signed basic tails and include that simultaneous band. Sparse predictor
+extremes can produce substantially wider bands than central predictor grids.
+The returned limits are in density units.
+For conditional density with one continuous predictor and response,
 fixed unbounded bandwidths, a local-constant fit, Gaussian2 X and Epanechnikov2
 or uniform Y, \code{"scale-sensitivity"} includes an auxiliary corrected density
 computed at 0.75 times both fitted bandwidths. This option is required for
