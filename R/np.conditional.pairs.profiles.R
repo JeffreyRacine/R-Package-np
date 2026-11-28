@@ -33,7 +33,7 @@
 }
 
 .np_conditional_profile_inference <- function(bws, x, y, ex, ey, B, alpha, pointwise, simultaneous = NULL, density = FALSE, band = NULL) {
-  bounded.response <- .np_conditional_finite_response_profile(bws)
+  bounded.response <- .np_conditional_bounded_response_profile(bws)
   compact.density <- density && ncol(x) == 2L && identical(bws$cxkertype, "epanechnikov")
   beta.profile <- ncol(x) == 2L && identical(bws$cxkertype, "beta")
   partial <- if (ncol(x) == 2L && bws$xncon == 2L)
@@ -91,6 +91,7 @@
     pointwise = pointwise, profile.weights = prepare, simultaneous = simultaneous, density = density,
     response.kernel = response.kernel,
     compact.cdf.profile = response.profile && !density,
+    fitted.response.bounds = bounded.response && identical(bws$cykerbound, "range"),
     response.bounds = if (bounded.response || identical(response.kernel, "beta")) c(bws$cykerlb, bws$cykerub))
   if (density && ncol(x) == 1L) {
     answer$scope <- "experimental pointwise LC conditional density, one Gaussian2 predictor and a Gaussian2 response"
@@ -116,9 +117,14 @@
                             if (density) "density" else "CDF", bws$cxkertype, response.kernel)
   if (bounded.response) {
     partial <- NULL
-    answer$scope <- sprintf("experimental fixed-bandwidth conditional %s with two Gaussian predictors within their sample deciles and a %s response on a known finite interval",
-                            if (density) "density" else "CDF", response.kernel)
-    answer$conditioning <- paste(answer$conditioning, "declared response support held fixed in all pairs draws", sep = "; ")
+    fitted.bounds <- identical(bws$cykerbound, "range")
+    support <- if (fitted.bounds) "its fitted sample range" else if (all(is.finite(c(bws$cykerlb, bws$cykerub))))
+      "a known finite interval" else "a declared half-line"
+    answer$scope <- sprintf("experimental fixed-bandwidth conditional %s with two Gaussian predictors within their sample deciles and a %s response on %s",
+                            if (density) "density" else "CDF", response.kernel, support)
+    fixed <- if (fitted.bounds) "fitted response support held fixed in all pairs draws" else
+      "declared response support held fixed in all pairs draws"
+    answer$conditioning <- paste(answer$conditioning, fixed, sep = "; ")
   }
   if (bounded.radial) {
     scopes <- .np_conditional_bounded_profile_scopes(bws, !density)
@@ -154,12 +160,12 @@
 # The response density is target-normalized; the CDF integrates each donor
 # over the known support. Both use the same paired counts and conditioning weights.
 .np_conditional_bounded_radial_profile <- function(y, grid, h, alpha, conditioning,
-                                                  kernel, bounds, density) {
+                                                  kernel, bounds, density, fitted.bounds = FALSE) {
   lo <- bounds[1L]
   hi <- bounds[2L]
-  if (length(bounds) != 2L || !all(is.finite(bounds)) || lo >= hi ||
+  if (length(bounds) != 2L || anyNA(bounds) || !any(is.finite(bounds)) || lo >= hi ||
       any(y < lo | y > hi) || any(grid$y < lo | grid$y > hi))
-    stop("bounded radial pairs require responses and targets on a known finite interval", call. = FALSE)
+    stop("bounded radial pairs require responses and targets inside the fitted support", call. = FALSE)
   z <- .np_conditional_pairs_context(NULL, y, grid, h, conditioning)
   target <- unique(grid$y)
   iy <- match(grid$y, target)
@@ -200,9 +206,24 @@
   wide <- jw*second$observed[,iy,drop=FALSE]
   center <- 2*colSums(main)-colSums(wide)
   score <- matrix(0,length(center),2L)
+  half <- any(!is.finite(bounds))
+  joint.protection <- 0
+  score.interval <- function(lower, upper, idx, allowance = NULL) {
+    ranges <- upper-lower
+    if (!is.null(allowance)) {
+      lower <- lower-allowance
+      ranges <- ranges+2*allowance
+    }
+    totals <- colSums(ranges)
+    if (any(!is.finite(totals) | totals<=0))
+      stop("undefined signed range on the response support", call. = FALSE)
+    q <- sweep(ranges,2L,totals,"/")
+    .np_conditional_range_interval(center[idx],list(lower=colSums(lower),
+      span=totals,q=q,qmax=apply(q,2L,max)),"sharp-score",alpha)
+  }
   for (j in seq_along(target)) {
     idx <- which(iy==j)
-    if (!density && (target[j]==lo || target[j]==hi)) {
+    if (!density && !fitted.bounds && (target[j]==lo || target[j]==hi)) {
       score[idx,] <- as.numeric(target[j]==hi)
       next
     }
@@ -211,6 +232,14 @@
     if (density) {
       a <- a*first$peak[j]
       b <- b*second$peak[j]
+      if (half && kernel %in% c("gaussian", "uniform")) {
+        outer <- score.interval(-b, a, idx)
+        if (identical(kernel, "uniform")) {
+          score[idx,] <- outer
+          next
+        }
+        joint.protection <- max(joint.protection, abs(outer-center[idx]))
+      }
       if (identical(kernel,"gaussian")) {
         # Relative to its wider peak, t lies in [0,1]. The narrow
         # Gaussian is t^2, so the signed contribution is a*t^2-b*t.
@@ -228,18 +257,8 @@
       lower <- -b
       upper <- a
     }
-    ranges <- upper-lower
-    if (density) {
-      allowance <- 2e-13*(abs(lower)+abs(upper)+a+b)
-      lower <- lower-allowance
-      ranges <- ranges+2*allowance
-    }
-    totals <- colSums(ranges)
-    if (any(!is.finite(totals) | totals<=0))
-      stop("undefined signed range on the declared response interval", call. = FALSE)
-    q <- sweep(ranges,2L,totals,"/")
-    score[idx,] <- .np_conditional_range_interval(center[idx],list(lower=colSums(lower),
-        span=totals,q=q,qmax=apply(q,2L,max)),"sharp-score",alpha)
+    allowance <- if (density) 2e-13*(abs(lower)+abs(upper)+a+b)
+    score[idx,] <- score.interval(lower, upper, idx, allowance)
   }
-  list(plan=list(ix=z$ix,w=z$w,jw=z$jw,main=main,wide=wide,center=center,density=density),score=score)
+  list(plan=list(ix=z$ix,w=z$w,jw=z$jw,main=main,wide=wide,center=center,density=density),score=score, joint.protection=joint.protection)
 }

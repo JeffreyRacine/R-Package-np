@@ -332,7 +332,7 @@
   ans
 }
 
-.np_conditional_pairs_score <- function(x, y, grid, h, B, alpha, original, bytes, tile.size = NULL, response.kernel = "gaussian", pointwise = NULL, response.bounds = NULL, response.order = 2L, conditioning.bounds = NULL, profile.weights = NULL, simultaneous = NULL, density = FALSE, shape = NULL, compact.cdf.profile = FALSE) {
+.np_conditional_pairs_score <- function(x, y, grid, h, B, alpha, original, bytes, tile.size = NULL, response.kernel = "gaussian", pointwise = NULL, response.bounds = NULL, response.order = 2L, conditioning.bounds = NULL, profile.weights = NULL, simultaneous = NULL, density = FALSE, shape = NULL, compact.cdf.profile = FALSE, fitted.response.bounds = FALSE) {
   n <- length(x)
   m <- nrow(grid)
   tiled <- !is.null(tile.size)
@@ -404,6 +404,7 @@
   bounded.radial <- !is.null(profile.weights) && !is.null(response.bounds) &&
     response.kernel %in% c("gaussian", "epanechnikov", "uniform")
   if (bounded.radial) {
+    joint.protection <- 0
     bytes <- bytes + 8 * (20 * as.double(n) * tile.size + 32 * n + 16 * tile.size)
     if (bytes > 256 * 1024^2)
       stop("finite-response profiles exceed the 256 MiB numerical workspace", call. = FALSE)
@@ -419,7 +420,7 @@
   profile.density <- density && !is.null(profile.weights)
   if (bounded.radial) {
     prepare <- function(x, y, grid, h, alpha, response.kernel)
-      .np_conditional_bounded_radial_profile(y, grid, h, alpha, conditioning, response.kernel, response.bounds, density)
+      .np_conditional_bounded_radial_profile(y, grid, h, alpha, conditioning, response.kernel, response.bounds, density, fitted.response.bounds)
   } else if (profile.density) {
     prepare <- if (identical(response.kernel, "beta")) {
       function(x, y, grid, h, alpha, response.kernel)
@@ -464,7 +465,7 @@
   # On their declared response faces these donor CDFs are exactly zero or one.
   # Keep every coordinate in the requested family and every denominator check.
   face.value <- NULL
-  if (!density && (bounded.radial || (isTRUE(compact.cdf.profile) && identical(response.kernel, "beta")))) {
+  if (!density && ((bounded.radial && !fitted.response.bounds) || (isTRUE(compact.cdf.profile) && identical(response.kernel, "beta")))) {
     face <- match(grid$y, response.bounds)
     if (any(!is.na(face))) face.value <- face - 1L
   }
@@ -513,6 +514,7 @@
     } else {
       tile <- prepare(x, y, tile.grid, h, alpha, response.kernel)
     }
+    if (bounded.radial) joint.protection <- max(joint.protection, tile$joint.protection)
     if (first == 1L) {
       # Every target sees exactly the same coordinator-generated pairs draws.
       prob <- rep(1 / n, n)
@@ -606,6 +608,7 @@
     return(.np_conditional_pdf_pairs_bands(center, original, pilot, point, cuts, raw, se, h,
       grid, B, alpha, bytes, response.kernel, sensitivity, family.size))
   radius <- max(raw, center - point[, 1L], point[, 2L] - center)
+  if (bounded.radial) radius <- max(radius, joint.protection)
   joint <- cbind(lower = center - radius, upper = center + radius)
   bonf <- cbind(lower = pmin(center - cuts[4L, ], joint[, 1L]),
                 upper = pmax(center - cuts[1L, ], joint[, 2L]))
@@ -635,8 +638,14 @@
        else "experimental LC conditional CDF, fixed Gaussian2, requested finite family",
        resolution.limited = B*tail < 1, estimated.numerical.bytes = bytes)
   if (bounded.radial) {
-    ans$range.construction <- if (density) "signed radial density extrema with target-specific support normalization" else
-      "outer enclosure of two donor-normalized CDFs on the declared interval"
+    ans$range.construction <- if (!density) {
+      if (fitted.response.bounds) "two donor-normalized CDFs; score protection at both estimated response limits" else
+        "outer enclosure of two donor-normalized CDFs on the declared interval"
+    } else if (any(!is.finite(response.bounds)) && identical(response.kernel, "gaussian")) {
+      "signed Gaussian density extrema pointwise; separate kernel-peak enclosure for the joint radius"
+    } else if (any(!is.finite(response.bounds)) && identical(response.kernel, "uniform")) {
+      "separate density-peak enclosures on the response half-line"
+    } else "signed radial density extrema with target-specific support normalization"
     return(ans)
   }
   if (profile.density) {

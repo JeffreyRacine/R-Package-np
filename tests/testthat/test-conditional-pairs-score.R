@@ -999,20 +999,24 @@ test_that("bounded radial profiles return only qualified coverage scopes", {
   expect_length(scopes(TRUE), 0L)
 })
 
-test_that("finite radial response profiles require a declared response interval", {
+test_that("bounded radial response profiles distinguish fitted and declared limits", {
   b <- list(cxkertype="gaussian", cykertype="gaussian", xncon=2L, xndim=2L,
             cxkerbound="none", cxkerlb=rep(-Inf, 2), cxkerub=rep(Inf, 2),
             cykerbound="fixed", cykerlb=2, cykerub=5)
   for (ky in c("gaussian", "epanechnikov", "uniform")) {
     b$cykertype <- ky
-    expect_true(.np_conditional_finite_response_profile(b))
+    expect_true(.np_conditional_bounded_response_profile(b))
   }
   b$cykerbound <- "range"
-  expect_false(.np_conditional_finite_response_profile(b))
-  b$cykerbound <- "fixed"
+  expect_true(.np_conditional_bounded_response_profile(b))
   b$cykerub <- Inf
-  expect_false(.np_conditional_finite_response_profile(b))
+  expect_false(.np_conditional_bounded_response_profile(b))
+  b$cykerbound <- "fixed"
+  expect_true(.np_conditional_bounded_response_profile(b))
+  b$cykerlb <- -Inf
+  expect_false(.np_conditional_bounded_response_profile(b))
+  b$cykerlb <- 2
   b$cykerub <- 5
   b$cxkertype <- "epanechnikov"
-  expect_false(.np_conditional_finite_response_profile(b))
+  expect_false(.np_conditional_bounded_response_profile(b))
 })
