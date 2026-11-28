@@ -173,6 +173,14 @@ likewise uses the derivative of the changing local-constant estimate.
 On the supported two-predictor conditional density and CDF pairs-score profiles,
 an explicit local polynomial with every continuous degree zero uses the same
 fitted values and level bands as the local-constant fit.
+For two bounded Gaussian conditioning variables, the fixed-bandwidth pairs-score CDF
+also supports a bounded second-order Gaussian, Epanechnikov or uniform response.
+Both predictors may have finite limits, fitted ranges, or one declared finite
+endpoint per predictor. Each fitted support is held fixed during resampling.
+For density, a Gaussian response on any of these supports admits all three
+scopes. An Epanechnikov or uniform response on a half-line also admits all
+three scopes. Compact response kernels on a finite or fitted interval remain
+outside the bounded-predictor density admission.
 Positive polynomial degrees have their own derivative rules.
 Use \code{"jackknife-mp1"} for the separate asymmetric studentized
 conditional density bootstrap described below. Use \code{"pairs-score"} for the conditional CDF pairs bootstrap or the compact-response conditional density pairs bands described below.}

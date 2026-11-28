@@ -113,13 +113,18 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     all(xor(is.finite(lower), is.finite(upper)))
   if (!finite && !one.sided)
     return(character())
+  partial <- c("pointwise", "bonferroni")
+  full <- c(partial, "simultaneous", "all")
+  if (.np_conditional_bounded_response_profile(bws)) {
+    if (cdf || identical(y, "gaussian") || !all(is.finite(c(bws$cykerlb, bws$cykerub))))
+      return(full)
+    return(character())
+  }
   valid.y <- if (identical(y, "gaussian"))
     identical(bws$cykerbound, "none") && !any(is.finite(c(bws$cykerlb, bws$cykerub)))
   else .np_conditional_fixed_profile_support(bws, "y")
   if (!valid.y)
     return(character())
-  partial <- c("pointwise", "bonferroni")
-  full <- c(partial, "simultaneous", "all")
   if (identical(x, "gaussian")) {
     if (one.sided && !cdf && identical(y, "uniform")) return(partial)
     return(full)
@@ -135,24 +140,24 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   character()
 }
 
-# Declared or fitted radial response support, with two whole-line Gaussian predictors.
+# Declared or fitted radial response support, with two continuous Gaussian predictors.
 .np_conditional_bounded_response_profile <- function(bws) {
-  bws$cykerbound %in% c("fixed", "range") && identical(bws$cxkerbound, "none") &&
+  bws$cykerbound %in% c("fixed", "range") && bws$cxkerbound %in% c("none", "fixed", "range") &&
     identical(bws$cxkertype, "gaussian") && bws$xncon == 2L && bws$xndim == 2L &&
     bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") &&
     length(bws$cykerlb) == 1L && length(bws$cykerub) == 1L &&
     !anyNA(c(bws$cykerlb, bws$cykerub)) && bws$cykerlb < bws$cykerub &&
     (if (identical(bws$cykerbound, "range")) all(is.finite(c(bws$cykerlb, bws$cykerub)))
      else any(is.finite(c(bws$cykerlb, bws$cykerub)))) &&
-    !any(is.finite(c(bws$cxkerlb, bws$cxkerub)))
+    (!identical(bws$cxkerbound, "none") || !any(is.finite(c(bws$cxkerlb, bws$cxkerub))))
 }
 
 .np_conditional_fixed_profile_kernels <- function(bws, cdf, band = "all") {
   x <- bws$cxkertype
   y <- bws$cykertype
-  if (.np_conditional_bounded_response_profile(bws)) return(TRUE)
   if (bws$cxkerbound %in% c("fixed", "range") && !identical(x, "beta"))
     return(band %in% .np_conditional_bounded_profile_scopes(bws, cdf))
+  if (.np_conditional_bounded_response_profile(bws)) return(TRUE)
   if (x %in% c("epanechnikov", "uniform")) {
     full <- !cdf && (identical(y, "beta") ||
       (identical(x, "epanechnikov") && identical(y, "epanechnikov")))
