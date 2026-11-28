@@ -37,8 +37,10 @@
   gaussian.width <- crit["standard"] * se
   if (!isTRUE(plan[["studentized.outer"]]))
     gaussian.width <- pmax(crit["raw"], gaussian.width)
-  jt <- pmax(pt,gaussian.width+gap,
-              distance(pmax(z,crit["local"])*local.sd))
+  local.cut <- pmax(z,crit["local"])
+  outer <- plan[["outer.local.targets", exact=TRUE]]
+  if (!is.null(outer)) local.cut <- ifelse(outer, local.cut, z)
+  jt <- pmax(pt, gaussian.width+gap, distance(local.cut*local.sd))
   bf <- pmax(jt,adjusted+gap)
   lapply(list(pointwise=pt,simultaneous=jt,bonferroni=bf),function(w) {
     w[plan$edge.index] <- 0

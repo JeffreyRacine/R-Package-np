@@ -507,6 +507,7 @@
   studentized.outer <- FALSE
   outer.density.pairs <- FALSE
   outer.cdf.percentile <- FALSE
+  outer.local.targets <- NULL
   if (!is.null(other.x)) {
     if (!is.numeric(other.x) || length(other.x) != length(x) || length(h) != 3L ||
         length(grid$x2) != nrow(grid) || any(!is.finite(c(other.x, grid$x2))) || anyDuplicated(other.x))
@@ -534,12 +535,14 @@
       if (gaussian && cdf && identical(bws$type, "generalized_nn") && band %in% c("bonferroni", "all"))
         stop("generalized-neighbour Gaussian CDF Bonferroni bands require central predictor profiles; use xtrim=0.1 or request pointwise or simultaneous bands", call. = FALSE)
       adaptive <- identical(bws$type, "adaptive_nn")
-      if (!gaussian && cdf && band != "pointwise") {
-        supported <- !paired.sd || !adaptive || asymmetric
-        if (!supported)
-          stop("this conditional CDF pairs band requires central predictor profiles; use xtrim=0.1 or request a pointwise band", call. = FALSE)
+      if (cdf && adaptive && !gaussian && paired.sd && !asymmetric && band != "pointwise") {
+        outside.deciles <- function(v, at) {
+          bounds <- quantile(v, c(.1,.9), names=FALSE)
+          at < bounds[1L] | at > bounds[2L]
+        }
+        outer.local.targets <- outside.deciles(x, grid$x) | outside.deciles(other.x, grid$x2)
       }
-      studentized.outer <- cdf && adaptive && (gaussian || (asymmetric && band != "pointwise"))
+      studentized.outer <- cdf && adaptive && (gaussian || (paired.sd && band != "pointwise"))
       outer.cdf.percentile <- cdf && !gaussian && !paired.sd && band != "pointwise"
       outer.density.pairs <- !cdf && !gaussian && adaptive && !paired.sd && band != "pointwise"
     }
@@ -699,6 +702,7 @@
   if (bounded.x && !gnn) plan$conditioning.bounds <- c(bws$cxkerlb[1L], bws$cxkerub[1L])
   plan$adaptive.delete <- gaussian && !gnn
   if (studentized.outer) plan$studentized.outer <- TRUE
+  if (!is.null(outer.local.targets)) plan$outer.local.targets <- outer.local.targets
   local.reference <- outer.cdf.percentile || outer.density.pairs || gaussian || paired.sd || gnn || bounded.x || !identical(plan$conditioning.kernel,"gaussian")
   if (gnn) {
     family <- "generalized-pairs"
@@ -834,7 +838,8 @@
       grid=grid,law="inid",correction="nearest-pairs",calibration=if (asymmetric) "asymmetric-sd" else "symmetric-sd",
       conditioning=if (sample.range) "fitted empirical response support and selected counts held fixed, physical radii recomputed on each paired resample" else
         "selected counts held fixed, physical radii recomputed on each paired resample",
-      endpoint.construction=if (isTRUE(plan[["studentized.outer"]]))
+      endpoint.construction=if (!is.null(outer.local.targets))
+        "symmetric paired errors, studentized finite-grid maximum and local HC3 maximum at outer predictor targets" else if (isTRUE(plan[["studentized.outer"]]))
         "directional paired errors, studentized finite-grid maximum, donor score and local reference" else if (asymmetric) "directional paired errors, raw and standardized grid maxima, donor score and local reference" else
         "empirical absolute marginal quantiles, paired raw and studentized maxima, donor score and local reference",
       scope=if (gnn) "experimental generalized-neighbour conditional levels on the returned grid" else
