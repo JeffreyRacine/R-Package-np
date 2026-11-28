@@ -23,8 +23,7 @@ test_that("Gaussian adaptive conditional pairs bands retain both predictor coord
     expect_equal(as.numeric(raw), a$original, tolerance=1e-10)
     out <- g
     out$x2[1L] <- max(d$z)
-    if (cdf) expect_error(run(out), "require|requires central predictor profiles") else
-      expect_true(all(is.finite(run(out)$bands$simultaneous)))
+    expect_true(all(is.finite(run(out)$bands$simultaneous)))
     out$x2[1L] <- max(d$z) + 1
     expect_error(run(out), "both observed predictor ranges")
     for (calibration in c("symmetric-sd", "asymmetric-sd")) {
@@ -617,4 +616,28 @@ test_that("Gaussian deletion guards separate the observed range from extrapolati
   expect_error(compute(g,"all"), "require central predictor profiles")
   expect_equal(compute(g,"pointwise")$B, 0L)
   expect_error(compute(transform(g,x2=max(d$z)+1),"pointwise"), "both observed predictor ranges")
+})
+
+test_that("joint percentile rectangles count complete draws and inclusive ties", {
+  for (B in c(9L, 20L, 49L, 199L)) {
+    i <- seq_len(B)
+    draws <- rbind(sin(i), cos(.35*i), (i %% 4L)/4, rep(1,B), sin(i))
+    for (alpha in c(.05, .2)) {
+      keep <- 1L+ceiling(B*alpha/2)
+      low <- t(apply(draws,1L,function(x) head(order(x),keep)))
+      high <- t(apply(draws,1L,function(x) head(order(-x),keep)))
+      rows <- seq_len(nrow(draws))
+      vals <- function(ids) t(vapply(rows,function(j) draws[j,ids[j,]],numeric(keep)))
+      answer <- .np_conditional_pairs_rectangle(vals(low), vals(high), low, high, B, alpha, ceiling(B*alpha/2))
+      ordered <- t(apply(draws,1L,sort))
+      for (k in seq(ceiling(B*alpha/2),1L)) {
+        covered <- colSums(draws<ordered[,k] | draws>ordered[,B+1L-k])==0L
+        if (sum(covered)>=min(B,ceiling((B+1L)*(1-alpha)))) break
+      }
+      expect_equal(answer$order,k)
+      expect_equal(answer$contained,sum(covered))
+      expect_equal(answer$lower,ordered[,k])
+      expect_equal(answer$upper,ordered[,B+1L-k])
+    }
+  }
 })

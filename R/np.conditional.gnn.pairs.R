@@ -198,14 +198,14 @@
   peak
 }
 
-.np_conditional_indicator_hull <- function(ends, plan, critical, alpha) {
+.np_conditional_indicator_hull <- function(ends, plan, critical, alpha, bounded.margin=TRUE) {
   for (part in plan$indicator) {
     rows <- part$rows
     use <- !(rows %in% plan$edge.index)
     if (!any(use)) next
     i <- rows[use]
     margin <- qnorm(1 - alpha/2) * part$se[use]
-    if (plan$cdf) margin <- pmax(margin, sqrt(log(2/alpha) * part$weight.squares/2))
+    if (plan$cdf && bounded.margin) margin <- pmax(margin, sqrt(log(2/alpha) * part$weight.squares/2))
     for (scope in names(ends)) {
       half <- if (scope == "pointwise") margin else pmax(margin, critical * part$se[use])
       low <- pmax(0, part$level[use] - part$gap[use] - half)

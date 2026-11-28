@@ -421,9 +421,28 @@
   .np_conditional_dispatch(tasks,plan,family,columns)
 }
 
-.np_conditional_ann_sample <- function(plan, mu, B, workspace, family = "nearest-pairs", draw=NULL) {
+# A draw is inside the signed rectangle when its inclusive rank on every
+# coordinate and both tails reaches the common cutoff. Values beyond the
+# retained tails cannot affect that cutoff, including ties at their boundary.
+.np_conditional_pairs_rectangle <- function(low, high, low.id, high.id, B, alpha, point.rank) {
+  keep <- ncol(low)
+  rank <- rep.int(keep, B)
+  for (i in seq_len(nrow(low))) {
+    id <- low.id[i, ]
+    rank[id] <- pmin(rank[id], findInterval(low[i, ], low[i, ]))
+    id <- high.id[i, ]
+    rank[id] <- pmin(rank[id], findInterval(-high[i, ], -high[i, ]))
+  }
+  content <- min(B, ceiling((B + 1) * (1 - alpha)))
+  k <- min(point.rank, sort.int(rank, partial=B-content+1L)[B-content+1L])
+  list(lower=low[, k], upper=high[, k], order=k, contained=sum(rank >= k))
+}
+
+.np_conditional_ann_sample <- function(plan, mu, B, workspace, family = "nearest-pairs", draw=NULL, rank.alpha=NULL) {
   n <- length(plan$x); m <- length(mu); keep <- workspace$keep
   low <- matrix(Inf, m, keep); high <- -low
+  ranked <- !is.null(rank.alpha)
+  if (ranked) low.id <- high.id <- matrix(0L, m, keep)
   avg <- ss <- numeric(m)
   indicator <- identical(family, "generalized-pairs") || !is.null(plan$indicator)
   auxiliary <- if (indicator) numeric(B)
@@ -441,11 +460,21 @@
     ss <- ss + rowSums((Z-cur)^2) + delta^2*((first-1L)*as.double(size)/total)
     avg <- avg + delta*(size/total)
     maxima[first + seq_len(size)-1L] <- apply(abs(Z-mu), 2L, max)
+    if (ranked) ids <- first + seq_len(size) - 1L
     for (i in seq_len(m)) {
       ll <- c(low[i, ], Z[i, ]); hh <- c(high[i, ], Z[i, ])
-      low[i, ] <- sort.int(ll, partial = keep)[seq_len(keep)]
-      upper <- length(hh)-keep+1L
-      high[i, ] <- sort.int(hh, partial = upper)[upper:length(hh)]
+      if (ranked) {
+        left <- order(ll, method="radix")[seq_len(keep)]
+        right <- order(hh, decreasing=TRUE, method="radix")[seq_len(keep)]
+        low.id[i, ] <- c(low.id[i, ], ids)[left]
+        high.id[i, ] <- c(high.id[i, ], ids)[right]
+        low[i, ] <- ll[left]
+        high[i, ] <- hh[right]
+      } else {
+        low[i, ] <- sort.int(ll, partial = keep)[seq_len(keep)]
+        upper <- length(hh)-keep+1L
+        high[i, ] <- sort.int(hh, partial = upper)[upper:length(hh)]
+      }
     }
   }
   ranks <- workspace$positions
@@ -461,8 +490,11 @@
     constant <- at[vapply(at,function(i) min(low[i,]) == mu[i] &&
                            max(high[i,]) == mu[i], logical(1))]
   }
-  list(cuts=cuts, se=sqrt(ss/(B-1)), maxima=maxima, auxiliary=auxiliary,
-       exact.constant=constant)
+  result <- list(cuts=cuts, se=sqrt(ss/(B-1)), maxima=maxima, auxiliary=auxiliary,
+                 exact.constant=constant)
+  if (ranked) result$rectangle <- .np_conditional_pairs_rectangle(
+    low, high, low.id, high.id, B, rank.alpha, ranks[2L])
+  result
 }
 
 .np_conditional_ann_inference <- function(bws, x, y, grid, B, alpha, cdf, gaussian=FALSE, band="all", paired.sd=FALSE, asymmetric=FALSE, block.selection=NULL, other.x=NULL) {
@@ -474,6 +506,7 @@
   h <- c(.npcdhat_physical_bandwidth(bws,"x"), .npcdhat_physical_bandwidth(bws,"y"))
   studentized.outer <- FALSE
   outer.density.pairs <- FALSE
+  outer.cdf.percentile <- FALSE
   if (!is.null(other.x)) {
     if (!is.numeric(other.x) || length(other.x) != length(x) || length(h) != 3L ||
         length(grid$x2) != nrow(grid) || any(!is.finite(c(other.x, grid$x2))) || anyDuplicated(other.x))
@@ -502,11 +535,12 @@
         stop("generalized-neighbour Gaussian CDF Bonferroni bands require central predictor profiles; use xtrim=0.1 or request pointwise or simultaneous bands", call. = FALSE)
       adaptive <- identical(bws$type, "adaptive_nn")
       if (!gaussian && cdf && band != "pointwise") {
-        supported <- paired.sd && (!adaptive || asymmetric)
+        supported <- !paired.sd || !adaptive || asymmetric
         if (!supported)
           stop("this conditional CDF pairs band requires central predictor profiles; use xtrim=0.1 or request a pointwise band", call. = FALSE)
       }
       studentized.outer <- cdf && adaptive && (gaussian || (asymmetric && band != "pointwise"))
+      outer.cdf.percentile <- cdf && !gaussian && !paired.sd && band != "pointwise"
       outer.density.pairs <- !cdf && !gaussian && adaptive && !paired.sd && band != "pointwise"
     }
   }
@@ -665,7 +699,7 @@
   if (bounded.x && !gnn) plan$conditioning.bounds <- c(bws$cxkerlb[1L], bws$cxkerub[1L])
   plan$adaptive.delete <- gaussian && !gnn
   if (studentized.outer) plan$studentized.outer <- TRUE
-  local.reference <- outer.density.pairs || gaussian || paired.sd || gnn || bounded.x || !identical(plan$conditioning.kernel,"gaussian")
+  local.reference <- outer.cdf.percentile || outer.density.pairs || gaussian || paired.sd || gnn || bounded.x || !identical(plan$conditioning.kernel,"gaussian")
   if (gnn) {
     family <- "generalized-pairs"
     donor <- .np_conditional_gnn_donors
@@ -747,6 +781,11 @@
     # Many distinct predictor pairs can lie on a single cutoff circle.
     extra <- extra + 8 * (8 * as.double(k) * nrow(grid) + 4 * as.double(B))
   }
+  if (outer.cdf.percentile) {
+    # Two ID tails per target, their working copies, wave order and inclusive ranks.
+    tail.size <- 1 + ceiling(B * alpha/2)
+    extra <- extra + 16 * as.double(nrow(grid)) * tail.size + 64 * as.double(B)
+  }
   space <- .np_conditional_ann_workspace(length(x), nrow(grid), length(gx), length(gy),
                                          B, alpha, max(1L,count), extra)
   d <- donor(plan, rep.int(1L, length(x)))
@@ -806,7 +845,8 @@
   if (gaussian)
     return(.np_conditional_gnn_gaussian(plan,d,grid,h,mu,pilot,a$val,score,B,alpha,band))
   used <- if (gnn && !count) 0L else B
-  sample <- if (used) .np_conditional_ann_sample(plan, mu, B, space, family) else
+  sample <- if (used) .np_conditional_ann_sample(plan, mu, B, space, family,
+    rank.alpha=if (outer.cdf.percentile) alpha) else
     list(cuts = matrix(rep(mu, each=4L),4L), maxima = 0, se = numeric(length(mu)), auxiliary = 0)
   raw <- unname(quantile(sample$maxima, 1-alpha, type = 1L))
   if (any(edges)) {
@@ -819,13 +859,28 @@
       (length(flat) && any(!is.finite(score[flat,,drop=FALSE]) |
                            (score[flat,2L] <= score[flat,1L]))))
     stop("conditional nearest-pairs has unresolved corrected sampling variation", call. = FALSE)
-  ends <- .np_marginal_nn_pairs_limits(mu, pilot, sample$cuts, raw,
+  ends <- .np_marginal_nn_pairs_limits(mu, pilot, sample$cuts, if (outer.cdf.percentile) 0 else raw,
     c("pointwise","simultaneous","bonferroni"), alpha, score, edges)
   if (local.reference && count) {
     indicator.critical <- unname(quantile(sample$auxiliary, 1-alpha, type=1L))
-    if (outer.density.pairs) marginal <- ends$pointwise
-    ends <- .np_conditional_indicator_hull(ends, plan, indicator.critical, alpha)
-    if (outer.density.pairs) ends$pointwise <- marginal
+    if (outer.cdf.percentile) {
+      # Retain the existing method-specific marginal intervals exactly.
+      if (gnn) ends$pointwise <- .np_conditional_indicator_hull(
+        ends["pointwise"], plan, indicator.critical, alpha)$pointwise
+      r <- sample$rectangle
+      lo <- pmin(ends$pointwise[,1L,1L], pmin(mu,r$lower) + pmin(0,pilot-mu))
+      hi <- pmax(ends$pointwise[,2L,1L], pmax(mu,r$upper) + pmax(0,pilot-mu))
+      for (scope in c("simultaneous","bonferroni")) {
+        ends[[scope]][,1L,1L] <- pmin(ends[[scope]][,1L,1L], lo)
+        ends[[scope]][,2L,1L] <- pmax(ends[[scope]][,2L,1L], hi)
+      }
+      if (!gnn) ends[c("simultaneous","bonferroni")] <- .np_conditional_indicator_hull(
+        ends[c("simultaneous","bonferroni")], plan, indicator.critical, alpha, bounded.margin=FALSE)
+    } else {
+      if (outer.density.pairs) marginal <- ends$pointwise
+      ends <- .np_conditional_indicator_hull(ends, plan, indicator.critical, alpha)
+      if (outer.density.pairs) ends$pointwise <- marginal
+    }
   }
   result <- list(center = mu, original = a$val, se = sample$se, bands = lapply(ends,
        function(v) matrix(v[, , 1L], nrow = length(mu), dimnames = list(NULL,c("lower","upper")))),
@@ -837,6 +892,13 @@
        scope = if (gnn) "experimental local-constant generalized-NN conditional levels on the requested finite grid" else "experimental local-constant adaptive-NN levels on the requested finite grid",
        structural.endpoints = which(edges),
        resolution.limited = count>0 && B*alpha/(2*max(1L,count))<1, estimated.numerical.bytes = space$bytes)
+  if (outer.cdf.percentile) {
+    result$critical <- sample$rectangle$order
+    result$critical.units <- "signed bootstrap order index"
+    result$endpoint.construction <- if (gnn)
+      "joint signed percentile rectangle, donor and local pointwise reference" else
+      "joint signed percentile rectangle, donor and local HC3 reference"
+  }
   if (sample.range)
     result$conditioning <- "fitted empirical response support and ranks held fixed; radii recomputed on paired observations"
   if (bounded.x) {
