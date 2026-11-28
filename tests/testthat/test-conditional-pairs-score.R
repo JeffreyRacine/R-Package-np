@@ -952,3 +952,24 @@ test_that("fixed conditional profile levels require coherent all-zero LP degree"
     }
   }
 })
+
+test_that("fixed Gaussian profile bounds apply separately to each predictor", {
+  i <- seq_len(60)
+  x <- data.frame(x = sin(i), z = 11 + cos(i))
+  y <- data.frame(y = sin(i/8))
+  for (make in list(npcdistbw, npcdensbw)) {
+    b <- make(xdat=x, ydat=y, bws=c(.4, .5, .3), bandwidth.compute=FALSE,
+              regtype="lc", cxkerbound="fixed", cxkerlb=c(-1, 10), cxkerub=c(1, 12))
+    expect_true(.np_conditional_fixed_profile_kernels(b, inherits(b,"condbandwidth")))
+    for (j in 1:2) {
+      at <- x[10:12, , drop=FALSE]
+      at[[1L]] <- median(x[[1L]])
+      at[[2L]] <- median(x[[2L]])
+      at[1L,j] <- b$cxkerub[j] + 1
+      expect_error(.np_conditional_profile_inference(b, x, y, at, y[1:3,,drop=FALSE],
+                     99L, .05, NULL), "inside each fitted predictor support")
+    }
+    b$cxkerub[1] <- Inf
+    expect_false(.np_conditional_fixed_profile_kernels(b, inherits(b,"condbandwidth")))
+  }
+})

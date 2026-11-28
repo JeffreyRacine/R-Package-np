@@ -323,6 +323,12 @@ On these fixed two-continuous-predictor level profiles, including the previously
 qualified kernel pairs, \code{regtype="lp", degree=c(0L, 0L)} uses the same
 fitted level and bands as \code{regtype="lc"} with either polynomial basis
 representation. The selected scope, support and resampling restrictions still apply.
+For two second-order Gaussian predictors and a whole-line Gaussian response,
+these independent-pairs percentile bands also support known finite ranges on
+both predictors, a known one-sided bound on each, or the fitted sample ranges.
+Each displayed predictor coordinate must lie within its own sample deciles.
+The fitted bandwidths and predictor supports are held fixed in the resamples.
+
 }
 \section{Bounded nearest-neighbour Gaussian inference}{
 For a local-constant conditional density or CDF with a bounded second-order

@@ -102,6 +102,17 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 .np_conditional_fixed_profile_kernels <- function(bws, cdf, band = "all") {
   x <- bws$cxkertype
   y <- bws$cykertype
+  if (identical(x, "gaussian") && identical(y, "gaussian") &&
+      bws$cxkerbound %in% c("fixed", "range") &&
+      identical(bws$cykerbound, "none") && !any(is.finite(c(bws$cykerlb, bws$cykerub)))) {
+    lower <- bws$cxkerlb
+    upper <- bws$cxkerub
+    if (length(lower) != 2L || length(upper) != 2L ||
+        anyNA(c(lower, upper)) || any(lower >= upper))
+      return(FALSE)
+    return(all(is.finite(c(lower, upper))) ||
+           (identical(bws$cxkerbound, "fixed") && all(xor(is.finite(lower), is.finite(upper)))))
+  }
   if (x %in% c("epanechnikov", "uniform")) {
     full <- !cdf && (identical(y, "beta") ||
       (identical(x, "epanechnikov") && identical(y, "epanechnikov")))
