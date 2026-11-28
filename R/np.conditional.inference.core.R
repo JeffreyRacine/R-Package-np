@@ -211,10 +211,9 @@
     (s$squares[k] - k * lambda[k]^2)/4
 }
 
-.np_conditional_bootstrap_slice <- function(center, root, group, mode, alpha = 0.05) {
+.np_conditional_bootstrap_slice <- function(center, root, group, mode, alpha = 0.05, family.size = nrow(root)) {
     stopifnot(is.matrix(root), nrow(root) == length(center), all(is.finite(root)), ncol(root) > 1)
     B <- ncol(root)
-    m <- nrow(root)
     se <- sqrt(rowSums((root - rowMeans(root))^2)/(B - 1))
     maximum <- vapply(split(se, group), max, 0)
     sg <- unname(maximum[as.character(group)])
@@ -223,7 +222,7 @@
     R <- root/sg
     if (mode == "symmetric-sd") {
         point <- apply(abs(root), 1, quantile, probs = 1 - alpha, type = 1, names = FALSE)
-        bonf <- apply(abs(root), 1, quantile, probs = 1 - alpha/m, type = 1, names = FALSE)
+        bonf <- apply(abs(root), 1, quantile, probs = 1 - alpha/family.size, type = 1, names = FALSE)
         critical <- quantile(apply(abs(R), 2, max), 1 - alpha, type = 1, names = FALSE)
         width <- critical * sg
         bands <- list(pointwise = cbind(center - point, center + point), simultaneous = cbind(center -
@@ -232,7 +231,7 @@
     }
     else if (mode == "asymmetric-sd") {
         k <- 1 + floor(B * alpha/2)
-        kb <- 1 + floor(B * alpha/(2 * m))
+        kb <- 1 + floor(B * alpha/(2 * family.size))
         v <- t(apply(root, 1, sort))
         mins <- sort(apply(R, 2, min))
         maxs <- sort(apply(R, 2, max))
