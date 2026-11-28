@@ -549,3 +549,26 @@ test_that("two-predictor bounded response pairs use each coordinate and fitted r
     }
   }
 })
+
+test_that("declared Gaussian support on both conditioning axes and response has its own domain", {
+  spec <- list(type="adaptive_nn",cxkertype="gaussian",cykertype="gaussian",
+               cxkerbound="fixed",cykerbound="fixed",cxkerlb=c(-2,10),cxkerub=c(3,14),
+               cykerlb=2,cykerub=5)
+  eligible <- .np_conditional_nn_bounded_radial_y2
+  expect_true(eligible(spec,TRUE,FALSE))
+  expect_true(eligible(spec,FALSE,TRUE))
+  expect_identical(eligible(spec,FALSE,FALSE),TRUE)
+  spec$type <- "generalized_nn"
+  expect_true(eligible(spec,FALSE,FALSE))
+  spec$cxkerbound <- "range"
+  expect_false(eligible(spec,TRUE,TRUE))
+  spec$cxkerbound <- "fixed"
+  spec$cykerub <- Inf
+  expect_false(eligible(spec,TRUE,TRUE))
+  spec$cykerub <- 5
+  spec$cxkerub[1] <- Inf
+  expect_false(eligible(spec,TRUE,TRUE))
+  spec$cxkerub[1] <- 3
+  spec$cykertype <- "epanechnikov"
+  expect_false(eligible(spec,TRUE,TRUE))
+})

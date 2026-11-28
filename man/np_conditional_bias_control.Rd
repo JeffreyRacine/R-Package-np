@@ -855,7 +855,11 @@ the fitted sample range. With \code{construction="nearest-pairs"} and
 \code{"symmetric-sd"} and \code{"asymmetric-sd"}. Generalized
 neighbours admit Gaussian2, Epanechnikov2 and uniform response kernels for
 densities and CDFs. Adaptive neighbours admit the same three for CDFs and
-uniform for densities. With one finite response limit they also admit Gaussian2 and Epanechnikov2 densities. Gaussian complete deletion also supports all three response kernels and both types of neighbours for densities and CDFs on these supports. At an extended fitted neighbour count the applicable
+uniform for densities. With one finite response limit they also admit Gaussian2 and Epanechnikov2 densities. Gaussian complete deletion also supports all three response kernels and both types of neighbours for densities and CDFs on these supports. 
+With Gaussian second-order kernels on all three coordinates, both conditioning
+predictors and the response may also have declared finite limits. The same
+central predictor grids and local-constant fit are required. Both neighbour types support Gaussian deletion and the three independent-pairs intervals.
+At an extended fitted neighbour count the applicable
 last physical distance is rescaled after counting the repeated observations.
 Each displayed predictor coordinate must lie within its sample deciles.
 References use both conditioning coordinates. Fitted response bounds stay
