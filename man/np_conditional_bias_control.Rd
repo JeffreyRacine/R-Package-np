@@ -338,6 +338,15 @@ Bonferroni coverage. With two finite uniform predictor ranges, CDF bands
 admit a known-support beta response for pointwise coverage and an unbounded
 uniform response for pointwise or Bonferroni coverage. These experimental
 choices require positive conditioning mass in every requested resample.
+For two continuous Gaussian predictors on the whole line, fixed-bandwidth LC
+and canonical degree-zero LP also admit a Gaussian, Epanechnikov or uniform
+second-order response on a declared finite interval, with both conditioning
+coordinates inside their sample deciles. Explicit iid pairs-score percentile
+bands hold the response limits fixed. Conditional density uses the signed
+extrema of the support-normalized kernel contributions. Conditional CDF
+uses a conservative enclosure of the two integrated kernels; at a declared
+endpoint its pointwise interval degenerates at the known probability. Poorly
+resolved normalization is refused.
 
 }
 \section{Bounded nearest-neighbour Gaussian inference}{

@@ -401,6 +401,13 @@
     if (bytes > 256 * 1024^2)
       stop("beta density profiles exceed the 256 MiB numerical workspace", call. = FALSE)
   }
+  bounded.radial <- !is.null(profile.weights) && !is.null(response.bounds) &&
+    response.kernel %in% c("gaussian", "epanechnikov", "uniform")
+  if (bounded.radial) {
+    bytes <- bytes + 8 * (20 * as.double(n) * tile.size + 32 * n + 16 * tile.size)
+    if (bytes > 256 * 1024^2)
+      stop("finite-response profiles exceed the 256 MiB numerical workspace", call. = FALSE)
+  }
   conditioning <- NULL
   if (!is.null(conditioning.bounds) || !is.null(profile.weights)) {
     targets <- unique(grid$x)
@@ -410,7 +417,10 @@
     conditioning <- if (is.null(profile.weights)) .np_conditional_beta_conditioning(x, targets, h[1L], conditioning.bounds) else profile.weights()
   }
   profile.density <- density && !is.null(profile.weights)
-  if (profile.density) {
+  if (bounded.radial) {
+    prepare <- function(x, y, grid, h, alpha, response.kernel)
+      .np_conditional_bounded_radial_profile(y, grid, h, alpha, conditioning, response.kernel, response.bounds, density)
+  } else if (profile.density) {
     prepare <- if (identical(response.kernel, "beta")) {
       function(x, y, grid, h, alpha, response.kernel)
         .np_conditional_beta_pdf_profile(y, grid, h, alpha, conditioning, response.bounds)
@@ -451,10 +461,10 @@
   family.size <- sum(.np_conditional_profile_rows(grid)$first)
   tail <- alpha / (2 * family.size)
   probs <- c(tail, alpha/2, 1-alpha/2, 1-tail)
-  # Every beta donor has CDF exactly zero or one on a declared response face.
+  # On their declared response faces these donor CDFs are exactly zero or one.
   # Keep every coordinate in the requested family and every denominator check.
   face.value <- NULL
-  if (isTRUE(compact.cdf.profile) && !density && identical(response.kernel, "beta")) {
+  if (!density && (bounded.radial || (isTRUE(compact.cdf.profile) && identical(response.kernel, "beta")))) {
     face <- match(grid$y, response.bounds)
     if (any(!is.na(face))) face.value <- face - 1L
   }
@@ -624,6 +634,11 @@
          "experimental LC conditional CDF, fixed Gaussian2 X and Epanechnikov2 Y, requested finite family"
        else "experimental LC conditional CDF, fixed Gaussian2, requested finite family",
        resolution.limited = B*tail < 1, estimated.numerical.bytes = bytes)
+  if (bounded.radial) {
+    ans$range.construction <- if (density) "signed radial density extrema with target-specific support normalization" else
+      "outer enclosure of two donor-normalized CDFs on the declared interval"
+    return(ans)
+  }
   if (profile.density) {
     ans$range.construction <- if (identical(response.kernel, "beta"))
       "exact quadratic extrema of each signed beta density contribution on its fitted support"

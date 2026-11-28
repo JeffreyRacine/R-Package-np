@@ -33,6 +33,7 @@
 }
 
 .np_conditional_profile_inference <- function(bws, x, y, ex, ey, B, alpha, pointwise, simultaneous = NULL, density = FALSE, band = NULL) {
+  bounded.response <- .np_conditional_finite_response_profile(bws)
   compact.density <- density && ncol(x) == 2L && identical(bws$cxkertype, "epanechnikov")
   beta.profile <- ncol(x) == 2L && identical(bws$cxkertype, "beta")
   partial <- if (ncol(x) == 2L && bws$xncon == 2L)
@@ -44,15 +45,15 @@
   bounded.radial <- ncol(x) == 2L && bws$xncon == 2L &&
     bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") &&
     bws$cxkerbound %in% c("fixed", "range")
-  if (compact.density || beta.profile || response.profile || bounded.radial) {
+  if (bounded.response || compact.density || beta.profile || response.profile || bounded.radial) {
     for (j in seq_along(x)) {
       if (bounded.radial &&
           (min(x[[j]], ex[[j]]) < bws$cxkerlb[j] || max(x[[j]], ex[[j]]) > bws$cxkerub[j]))
         stop("conditional profile data and targets must lie inside each fitted predictor support", call. = FALSE)
       limits <- quantile(x[[j]], c(.1, .9), names = FALSE)
       if (min(ex[[j]]) < limits[1L] || max(ex[[j]]) > limits[2L])
-        stop(if ((response.profile || bounded.radial) && density) "conditional density profiles require both predictors within their sample deciles; use xtrim=0.1 or interior targets"
-             else if (response.profile || bounded.radial) "conditional CDF profiles require both predictors within their sample deciles; use xtrim=0.1 or interior targets"
+        stop(if ((bounded.response || response.profile || bounded.radial) && density) "conditional density profiles require both predictors within their sample deciles; use xtrim=0.1 or interior targets"
+             else if (bounded.response || response.profile || bounded.radial) "conditional CDF profiles require both predictors within their sample deciles; use xtrim=0.1 or interior targets"
              else if (beta.profile) "beta conditional profiles require both predictors within their sample deciles; use xtrim=0.1 or interior targets"
              else "Epanechnikov conditional density profiles require both predictor coordinates within their sample deciles; use xtrim=0.1 or interior targets", call. = FALSE)
     }
@@ -67,7 +68,7 @@
   allocation <- .np_conditional_workspace(training, y[[1L]], grid, h, B, TRUE)
   if (!is.numeric(alpha) || length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 || alpha >= .5)
     stop("alpha must lie in (0, 0.5)", call. = FALSE)
-  response.kernel <- if (density || response.profile) bws$cykertype else "gaussian"
+  response.kernel <- if (density || response.profile || bounded.response) bws$cykertype else "gaussian"
   if (npLogicalOption("np.largeh", TRUE)) {
     tol <- getOption("np.largeh.rel.tol", 1e-3)
     if (!is.numeric(tol) || length(tol) != 1L || !is.finite(tol) || tol <= 0 || tol >= .1)
@@ -76,7 +77,10 @@
     x.cutoff <- if (identical(bws$cxkertype, "epanechnikov")) sqrt(2 * tol) else cutoff
     near <- vapply(continuous, function(j) diff(range(x[[j]], ex[[j]])) <= x.cutoff * hx[j], logical(1L))
     y.cutoff <- switch(response.kernel, uniform=sqrt(2), epanechnikov=sqrt(2 * tol), cutoff)
-    if ((!beta.profile && any(near)) || (!identical(response.kernel, "beta") && diff(range(y[[1L]], ey[[1L]])) <= y.cutoff * hy))
+    # On the finite radial-response LC route, native XY and X sums both
+    # retain their literal continuous kernel factors at either fitted width.
+    if (!bounded.response && ((!beta.profile && any(near)) ||
+        (!identical(response.kernel, "beta") && diff(range(y[[1L]], ey[[1L]])) <= y.cutoff * hy)))
       stop(if (density) "conditional density inference does not admit the near-constant kernel substitution" else
         "experimental conditional CDF inference does not admit the near-constant kernel substitution", call. = FALSE)
   }
@@ -87,7 +91,7 @@
     pointwise = pointwise, profile.weights = prepare, simultaneous = simultaneous, density = density,
     response.kernel = response.kernel,
     compact.cdf.profile = response.profile && !density,
-    response.bounds = if (identical(response.kernel, "beta")) c(bws$cykerlb, bws$cykerub))
+    response.bounds = if (bounded.response || identical(response.kernel, "beta")) c(bws$cykerlb, bws$cykerub))
   if (density && ncol(x) == 1L) {
     answer$scope <- "experimental pointwise LC conditional density, one Gaussian2 predictor and a Gaussian2 response"
     answer$bands <- answer$bands["pointwise"]
@@ -110,6 +114,12 @@
   if (response.profile)
     answer$scope <- sprintf("experimental fixed-bandwidth LC conditional %s, two %s2 predictors and a %s2 response; central predictor profiles",
                             if (density) "density" else "CDF", bws$cxkertype, response.kernel)
+  if (bounded.response) {
+    partial <- NULL
+    answer$scope <- sprintf("experimental fixed-bandwidth conditional %s with two Gaussian predictors within their sample deciles and a %s response on a known finite interval",
+                            if (density) "density" else "CDF", response.kernel)
+    answer$conditioning <- paste(answer$conditioning, "declared response support held fixed in all pairs draws", sep = "; ")
+  }
   if (bounded.radial) {
     scopes <- .np_conditional_bounded_profile_scopes(bws, !density)
     if (!("all" %in% scopes)) partial <- scopes
@@ -139,4 +149,97 @@
   answer$physical.bandwidth <- c(hx, hy)
   answer$grid <- cbind(ex, ey)
   answer
+}
+
+# The response density is target-normalized; the CDF integrates each donor
+# over the known support. Both use the same paired counts and conditioning weights.
+.np_conditional_bounded_radial_profile <- function(y, grid, h, alpha, conditioning,
+                                                  kernel, bounds, density) {
+  lo <- bounds[1L]
+  hi <- bounds[2L]
+  if (length(bounds) != 2L || !all(is.finite(bounds)) || lo >= hi ||
+      any(y < lo | y > hi) || any(grid$y < lo | grid$y > hi))
+    stop("bounded radial pairs require responses and targets on a known finite interval", call. = FALSE)
+  z <- .np_conditional_pairs_context(NULL, y, grid, h, conditioning)
+  target <- unique(grid$y)
+  iy <- match(grid$y, target)
+  cdf <- switch(kernel, gaussian=pnorm, epanechnikov=.np_conditional_epan_cdf,
+                uniform=function(u) punif(u,-1,1))
+  if (density) {
+    pdf <- switch(kernel, gaussian=dnorm, epanechnikov=function(u) .75/sqrt(5)*pmax(1-u*u/5,0),
+                  uniform=function(u) .5*(abs(u)<1))
+    layer <- function(width) {
+      mass <- cdf((hi-target)/width) - cdf((lo-target)/width)
+      if (any(!is.finite(mass) | mass <= sqrt(.Machine$double.eps)))
+        stop("unresolved density normalization on the declared response interval", call. = FALSE)
+      observed <- pdf(outer(y,target,"-")/width)
+      list(observed=sweep(observed,2L,width*mass,"/"), peak=pdf(0)/(width*mass))
+    }
+  } else {
+    donor <- y
+    layer <- function(width) {
+      a <- (lo-donor)/width
+      b <- (hi-donor)/width
+      mass <- cdf(b)-cdf(a)
+      if (any(!is.finite(mass) | mass <= sqrt(.Machine$double.eps)))
+        stop("unresolved donor probability on the declared response interval", call. = FALSE)
+      v <- vapply(target,function(t) {
+        if (t==lo) return(numeric(length(donor)))
+        if (t==hi) return(rep.int(1,length(donor)))
+        u <- (t-donor)/width
+        if ((t-lo)<=(hi-t)) (cdf(u)-cdf(a))/mass else 1-(cdf(-u)-cdf(-b))/mass
+      }, numeric(length(donor)))
+      list(observed=v)
+    }
+  }
+  first <- layer(h[2L])
+  second <- layer(sqrt(2)*h[2L])
+  w <- z$w[,z$ix,drop=FALSE]
+  jw <- z$jw[,z$ix,drop=FALSE]
+  main <- w*first$observed[,iy,drop=FALSE]
+  wide <- jw*second$observed[,iy,drop=FALSE]
+  center <- 2*colSums(main)-colSums(wide)
+  score <- matrix(0,length(center),2L)
+  for (j in seq_along(target)) {
+    idx <- which(iy==j)
+    if (!density && (target[j]==lo || target[j]==hi)) {
+      score[idx,] <- as.numeric(target[j]==hi)
+      next
+    }
+    a <- 2*w[,idx,drop=FALSE]
+    b <- jw[,idx,drop=FALSE]
+    if (density) {
+      a <- a*first$peak[j]
+      b <- b*second$peak[j]
+      if (identical(kernel,"gaussian")) {
+        # Relative to its wider peak, t lies in [0,1]. The narrow
+        # Gaussian is t^2, so the signed contribution is a*t^2-b*t.
+        limits <- .np_conditional_beta_pdf_range(a,b)
+        lower <- limits$lower
+        upper <- limits$upper
+      } else {
+        middle <- a-b
+        knot <- if (identical(kernel,"uniform")) -b else -b/2
+        lower <- pmin(middle,knot,0)
+        upper <- pmax(middle,knot,0)
+      }
+    } else {
+      # Each donor CDF is in [0,1] on the entire declared support.
+      lower <- -b
+      upper <- a
+    }
+    ranges <- upper-lower
+    if (density) {
+      allowance <- 2e-13*(abs(lower)+abs(upper)+a+b)
+      lower <- lower-allowance
+      ranges <- ranges+2*allowance
+    }
+    totals <- colSums(ranges)
+    if (any(!is.finite(totals) | totals<=0))
+      stop("undefined signed range on the declared response interval", call. = FALSE)
+    q <- sweep(ranges,2L,totals,"/")
+    score[idx,] <- .np_conditional_range_interval(center[idx],list(lower=colSums(lower),
+        span=totals,q=q,qmax=apply(q,2L,max)),"sharp-score",alpha)
+  }
+  list(plan=list(ix=z$ix,w=z$w,jw=z$jw,main=main,wide=wide,center=center,density=density),score=score)
 }
