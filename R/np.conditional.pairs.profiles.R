@@ -32,6 +32,14 @@
 }
 
 .np_conditional_profile_inference <- function(bws, x, y, ex, ey, B, alpha, pointwise, simultaneous = NULL, density = FALSE) {
+  compact.density <- density && ncol(x) == 2L && identical(bws$cxkertype, "epanechnikov")
+  if (compact.density) {
+    for (j in seq_along(x)) {
+      limits <- quantile(x[[j]], c(.1, .9), names = FALSE)
+      if (min(ex[[j]]) < limits[1L] || max(ex[[j]]) > limits[2L])
+        stop("Epanechnikov conditional density profiles require both predictor coordinates within their sample deciles; use xtrim=0.1 or interior targets", call. = FALSE)
+    }
+  }
   coordinates <- .np_conditional_profile_rows(ex)
   grid <- data.frame(x = coordinates$index, y = ey[[1L]])
   hx <- .npcdhat_physical_bandwidth(bws, "x")
@@ -75,6 +83,8 @@
     answer$scope <- paste("experimental LC conditional density, one Gaussian2 predictor, one",
                           discrete, "predictor and a Gaussian2 response")
   }
+  if (compact.density)
+    answer$scope <- "experimental LC conditional density, two fixed Epanechnikov2 predictors within their sample deciles and a Gaussian2 response"
   answer$physical.bandwidth <- c(hx, hy)
   answer$grid <- cbind(ex, ey)
   answer

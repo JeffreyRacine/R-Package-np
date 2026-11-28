@@ -9,6 +9,8 @@
   profile <- bws$xndim == 2L &&
     ((bws$xncon == 2L && kernel %in% c("gaussian", "epanechnikov", "uniform")) || mixed) &&
     is.null(simultaneous) && !any(is.finite(c(bws$cxkerlb, bws$cxkerub)))
+  epanechnikov.profile <- profile && bws$xncon == 2L &&
+    identical(kernel, "gaussian") && identical(bws$cxkertype, "epanechnikov")
   scalar.gaussian <- bws$xndim == 1L && bws$xncon == 1L && identical(kernel, "gaussian") &&
     is.null(simultaneous) && !any(is.finite(c(bws$cxkerlb, bws$cxkerub)))
   spec <- npConditionalRegEngineSpec(bws, where = "conditional density pairs bands")
@@ -17,7 +19,7 @@
       isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
       !.np_conditional_scalar_level(bws, spec, require.lc.label = TRUE, profile = profile) ||
       (!profile && (bws$xndim != 1L || bws$xncon != 1L)) || bws$yndim != 1L || bws$yncon != 1L ||
-      !identical(bws$type, "fixed") || !identical(bws$cxkertype, "gaussian") ||
+      !identical(bws$type, "fixed") || (!identical(bws$cxkertype, "gaussian") && !epanechnikov.profile) ||
       bws$cxkerorder != 2L || bws$cykerorder != 2L ||
       any(is.finite(c(bws$cykerlb, bws$cykerub))) ||
       !(scalar.gaussian || profile || identical(kernel, "epanechnikov") || (identical(kernel, "uniform") && sensitivity)))
@@ -25,6 +27,7 @@
       "fixed local-constant Gaussian2 X and Epanechnikov2 Y, or uniform Y ",
       "with simultaneous='scale-sensitivity', and one continuous X and Y without gradients or projection; ",
       "two continuous unbounded Gaussian2 predictors admit Gaussian2, Epanechnikov2 or uniform responses with ordinary pairs-score controls; ",
+      "central profiles with two continuous Epanechnikov2 predictors admit a Gaussian2 response; ",
       "a Gaussian2 response also admits one continuous Gaussian2 predictor and one Li-Racine ordered or Aitchison-Aitken unordered predictor; ",
       "one unbounded Gaussian2 predictor and Gaussian2 response admit pointwise pairs-score percentiles"), call. = FALSE)
   TRUE
