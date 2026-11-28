@@ -28,3 +28,20 @@ test_that("literal scalar radial density intervals use the finite fitted bounds"
  b<-npudensbw(dat=d,bws=9L,bwtype="adaptive_nn",ckertype="epanechnikov",bandwidth.compute=FALSE)
  expect_error(.np_udens_range_prepare(b,d,"bias-corrected","asymptotic",NULL,NULL,"pmzsd"),"pilot-range")
 })
+
+test_that("identical signed density donors cannot supply a positive pointwise scale", {
+  d <- data.frame(x=.np_with_seed(782477L, runif(160)))
+  g <- data.frame(x=unname(quantile(d$x, c(.25,.5,.75))))
+  wide <- npudensbw(dat=d,bws=2.51108179213637,ckertype="uniform",
+                    ckerbound="range",bandwidth.compute=FALSE)
+  ordinary <- npudensbw(dat=d,bws=.19,ckertype="uniform",
+                        ckerbound="range",bandwidth.compute=FALSE)
+  for (boot in c(FALSE, TRUE)) {
+    prepare <- function(b) .np_udens_range_prepare(b,d,"bias-corrected",
+      if (boot) "bootstrap" else "asymptotic",if (boot) "inid",NULL,"pmzsd")
+    calculate <- function(b) .np_with_seed(488L,
+      .np_udens_profile_inference(prepare(b),g,.05,99L,"pointwise"))
+    expect_error(calculate(wide), "positive empirical donor variance")
+    expect_true(all(calculate(ordinary)$se > 0))
+  }
+})
