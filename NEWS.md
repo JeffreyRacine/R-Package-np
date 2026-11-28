@@ -1,5 +1,13 @@
 # np 0.80-4
 
+* Native vector inputs again supply their names to bandwidth objects and
+  fitted evaluation grids. For example, `npreg(bw, exdat = x_grid)`
+  stores the coordinates in `fit$eval$x_grid` when assigned to `fit`.
+  Named data frames and matrices keep their column names. For a newly built
+  native bandwidth, use the fitted predictor name in named `newdata`.
+  A saved bandwidth continues to use the names it recorded. Conditional-mode
+  fits also preserve the formula response name when `newdata` supplies it.
+
 * `npindexbw()` now defaults to `optim.method = "auto"`. Searches that
   use `optim()` select Nelder-Mead below eight index columns and BFGS from
   eight columns onward. Set `optim.threshold` to change the cutoff or

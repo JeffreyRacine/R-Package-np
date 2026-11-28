@@ -2587,6 +2587,7 @@ npcdistbw.NULL <-
   function(xdat = stop("data 'xdat' missing"),
            ydat = stop("data 'ydat' missing"),
            bws, ...){
+    bw.labels <- list()
   .np_reject_native_data(substitute(list(...))[-1L])
 
     dots <- .np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE)
@@ -2596,9 +2597,11 @@ npcdistbw.NULL <-
     )
 
     ## maintain x names and 'toFrame'
+    bw.labels$x <- .np_bw_vector_label(xdat, substitute(xdat), parent.frame())
     xdat <- toFrame(xdat)
 
     ## maintain y names and 'toFrame'
+    bw.labels$y <- .np_bw_vector_label(ydat, substitute(ydat), parent.frame())
     ydat <- toFrame(ydat)
 
     ## do bandwidths
@@ -2612,7 +2615,7 @@ npcdistbw.NULL <-
     environment(mc) <- parent.frame()
     tbw$call <- .np_public_replay_call(mc, "npcdistbw")
 
-    tbw
+    .np_bw_finish_names(tbw, bw.labels)
   }
 
 npcdistbw.default <-
@@ -2684,14 +2687,17 @@ npcdistbw.default <-
            ## dummy arguments for condbandwidth() function call
            ...,
            nomad.opts = list()){
+    bw.labels <- list()
   .np_reject_native_data(substitute(list(...))[-1L])
 
 
     nomad.opts <- .np_nomad_normalize_user_opts(nomad.opts, "npcdistbw")
     ## maintain x names and 'toFrame'
+    bw.labels$x <- .np_bw_vector_label(xdat, substitute(xdat), parent.frame())
     xdat <- toFrame(xdat)
 
     ## maintain y names and 'toFrame'
+    bw.labels$y <- .np_bw_vector_label(ydat, substitute(ydat), parent.frame())
     ydat <- toFrame(ydat)
 
     x.info <- untangle(xdat)
@@ -3080,5 +3086,5 @@ npcdistbw.default <-
       tbw$bernstein.basis.engine <- public.spec$bernstein.basis.engine
     }
 
-    return(.np_bws_retain_native_training(tbw, xdat = xdat, ydat = ydat))
+    return(.np_bw_finish_names(.np_bws_retain_native_training(tbw, xdat = xdat, ydat = ydat), bw.labels))
   }

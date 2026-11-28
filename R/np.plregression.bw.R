@@ -57,14 +57,17 @@ npplregbw.NULL =
            ydat = stop("invoked without data `ydat'"),
            zdat = stop("invoked without data `zdat'"),
            bws, ...){
+    bw.labels <- list()
   .np_reject_native_data(substitute(list(...))[-1L])
   .np_reject_native_frame_args(substitute(list(...))[-1L])
 
 
     ## maintain x names and 'toFrame'
+    bw.labels$x <- .np_bw_vector_label(xdat, substitute(xdat), parent.frame())
     xdat <- toFrame(xdat)
 
     ## maintain z names and 'toFrame'
+    bw.labels$z <- .np_bw_vector_label(zdat, substitute(zdat), parent.frame())
     zdat <- toFrame(zdat)
 
     ## bandwidths
@@ -83,7 +86,7 @@ npplregbw.NULL =
       updateBwNameMetadata(nameList = list(ynames = .npplregbw_sanitize_yname(deparse(substitute(ydat)))),
                            bws = tbw)
 
-    tbw
+    .np_bw_finish_names(tbw, bw.labels)
   }
 
 npplregbw.plbandwidth =
@@ -746,15 +749,18 @@ npplregbw.default =
            scale.factor.search.lower = NULL,
            ftol, itmax, nmulti, nomad.remin, powell.remin, small, tol,
            ...){
+    bw.labels <- list()
   .np_reject_native_data(substitute(list(...))[-1L])
   .np_reject_native_frame_args(substitute(list(...))[-1L])
 
     bandwidth.compute <- npValidateScalarLogical(bandwidth.compute, "bandwidth.compute")
 
     ## maintain x names and 'toFrame'
+    bw.labels$x <- .np_bw_vector_label(xdat, substitute(xdat), parent.frame())
     xdat <- toFrame(xdat)
 
     ## maintain z names and 'toFrame'
+    bw.labels$z <- .np_bw_vector_label(zdat, substitute(zdat), parent.frame())
     zdat <- toFrame(zdat)
     .np_require_numeric_response(ydat, "npplregbw", "ydat")
 
@@ -1030,7 +1036,7 @@ npplregbw.default =
         environment(mc) <- parent.frame()
         tbw$call <- .np_public_replay_call(mc, "npplregbw")
         tbw <- .np_attach_nomad_shortcut(tbw, nomad.shortcut$metadata)
-        return(.np_bws_retain_native_training(tbw, xdat = xdat, ydat = ydat, zdat = zdat))
+        return(.np_bw_finish_names(.np_bws_retain_native_training(tbw, xdat = xdat, ydat = ydat, zdat = zdat), bw.labels))
       }
     }
 
@@ -1075,5 +1081,5 @@ npplregbw.default =
       ydat <- stored.data$ydat
       zdat <- stored.data$zdat
     }
-    return(.np_bws_retain_native_training(tbw, xdat = xdat, ydat = ydat, zdat = zdat))
+    return(.np_bw_finish_names(.np_bws_retain_native_training(tbw, xdat = xdat, ydat = ydat, zdat = zdat), bw.labels))
   }
