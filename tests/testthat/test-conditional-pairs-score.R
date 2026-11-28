@@ -797,3 +797,19 @@ test_that("central conditional density pairs bands admit two Epanechnikov predic
   expect_error(bands(bws(ykernel="epanechnikov"), .1), "pairs-score")
   expect_error(bands(bws(degree=c(1L,0L)), .1), "pairs-score")
 })
+
+test_that("both pairs owners identify the fitted quantity when a resample has no mass", {
+  w <- matrix(c(1, 0), ncol=1L)
+  conditioning <- list(targets=0, main=w, wide=w)
+  tasks <- list(list(value=matrix(c(0L, 2L), ncol=1L)))
+  for (density in c(TRUE, FALSE)) {
+    msg <- paste("resampled conditional", if (density) "density" else "CDF",
+                 "has zero or nonfinite predictor mass")
+    expect_error(.np_conditional_pairs_support(c(0,1), 0, .5, tasks, conditioning,
+                                               density=density), msg, fixed=TRUE)
+    plan <- list(w=w, jw=w, main=w, wide=w, ix=1L, center=1, density=density)
+    expect_error(.np_conditional_pairs_block(tasks[[1L]],plan), msg, fixed=TRUE)
+    positive <- list(value=matrix(c(1L,1L), ncol=1L))
+    expect_equal(as.numeric(.np_conditional_pairs_block(positive,plan)), 0)
+  }
+})

@@ -1,11 +1,15 @@
-# Recompute each normalized conditional CDF under the same multinomial counts.
+# The coordinator and draw worker use the same zero-mass condition.
+.np_conditional_pairs_mass_error <- function(density) {
+  quantity <- if (isTRUE(density)) "density" else "CDF"
+  stop(sprintf("resampled conditional %s has zero or nonfinite predictor mass", quantity), call. = FALSE)
+}
+
+# Recompute each normalized conditional fit under the same multinomial counts.
 .np_conditional_pairs_block <- function(task, plan) {
   denominator <- function(weight) {
     total <- crossprod(task$value, weight)
     if (any(!is.finite(total)) || any(total <= 0))
-      stop(if (isTRUE(plan[["density", exact = TRUE]]))
-        "resampled conditional density has zero or nonfinite predictor mass"
-        else "resampled conditional CDF has zero or nonfinite predictor mass", call. = FALSE)
+      .np_conditional_pairs_mass_error(plan[["density", exact = TRUE]])
     total[, plan$ix, drop = FALSE]
   }
   stable <- plan[["stable"]]
@@ -273,7 +277,7 @@
   allocation
 }
 
-.np_conditional_pairs_support <- function(x, targets, h, tasks = NULL, conditioning = NULL) {
+.np_conditional_pairs_support <- function(x, targets, h, tasks = NULL, conditioning = NULL, density = FALSE) {
   for (scale in seq_len(2L)) {
     width <- if (scale == 1L) h else sqrt(2) * h
     for (target in targets) {
@@ -292,7 +296,7 @@
       for (task in tasks) {
         total <- crossprod(task$value, w)
         if (any(!is.finite(total) | total <= 0))
-          stop("resampled conditional CDF has zero or nonfinite predictor mass", call. = FALSE)
+          .np_conditional_pairs_mass_error(density)
       }
     }
   }
@@ -483,7 +487,7 @@
       attr(tasks, "rng_final_state") <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
     }
     if (first == 1L && (tiled || !is.null(conditioning)))
-      .np_conditional_pairs_support(x, unique(grid$x), h[1L], tasks, conditioning)
+      .np_conditional_pairs_support(x, unique(grid$x), h[1L], tasks, conditioning, density = density)
     if (tiled) {
       tile$plan$tile.label <- sprintf("Conditional inference, target tile %d of %d",
                                      (first - 1L) %/% tile.size + 1L, ceiling(m / tile.size))
