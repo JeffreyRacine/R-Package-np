@@ -673,4 +673,12 @@ test_that("ordered conditional profiles retain both fitted conditioning coordina
   expect_error(.np_conditional_control(np_conditional_bias_control("block-reference"),
     b, FALSE, "bootstrap", "bias-corrected", "default", "geom", FALSE, FALSE, FALSE),
     "block-reference requires")
+  expect_true(.np_conditional_control(np_conditional_bias_control("block-reference"),
+    b, FALSE, "bootstrap", "bias-corrected", "default", "fixed", FALSE, FALSE, FALSE))
+  expect_error(.np_with_seed(9271L, .np_conditional_ann_inference(b,d$x,d$y,grid,
+    19L,.05,FALSE,other.x=d$z,block.selection=list(length=5L,law="fixed"))),
+    "all three fitted ranks")
+  admitted <- .np_with_seed(9271L, .np_conditional_ann_inference(b,d$x,d$y,grid,
+    19L,.05,FALSE,other.x=d$z,block.selection=list(length=6L,law="fixed")))
+  expect_true(all(is.finite(admitted$bands$simultaneous)))
 })

@@ -567,6 +567,13 @@
         (extended.pair && (!uniform.density || sum(rank$extended[1:2]) != 1L)))) ||
         any(rank$lookup < 1L | rank$lookup >= length(x)))
       stop("two-predictor conditional nearest-pairs requires three interior unscaled donor ranks", call. = FALSE)
+    if (!cdf && !is.null(block.selection) && identical(bws$type, "adaptive_nn")) {
+      # Each fixed circular block contains an original donor at most once.
+      # Excluding the donor itself leaves at most ceiling(n / L) - 1 copies.
+      if (!identical(block.selection$law, "fixed") ||
+          any(rank$lookup < ceiling(length(x) / block.selection$length)))
+        stop("two-predictor adaptive density block bands require fixed-length blocks and all three fitted ranks at least ceiling(n / block length)", call. = FALSE)
+    }
     rank2 <- rank$lookup[2L]
     rank$extended <- rank$extended[c(1L, 3L)]
     rank$distance.scale <- rank$distance.scale[c(1L, 3L)]
