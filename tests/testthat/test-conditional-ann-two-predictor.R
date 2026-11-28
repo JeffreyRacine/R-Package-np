@@ -600,3 +600,18 @@ test_that("the fitted beta response uses a Gaussian delete-one reference on two 
   expect_false(eligible(modifyList(spec, list(cykerub=Inf)), TRUE))
   expect_false(eligible(modifyList(spec, list(cykerub=2)), TRUE))
 })
+
+test_that("Gaussian deletion guards separate the observed range from extrapolation", {
+  i <- seq_len(100L)
+  d <- data.frame(x=sin(.2*i)+.001*i, z=cos(.13*i)+.002*i, y=cos(.3*i)+sin(i))
+  b <- npcdistbw(y~x+z, data=d, regtype="lc", bwtype="generalized_nn",
+                 bws=c(22,25,29), bandwidth.compute=FALSE)
+  g <- data.frame(x=min(d$x), x2=median(d$z), y=median(d$y))
+  compute <- function(grid, scope)
+    .np_with_seed(163L, .np_conditional_ann_inference(b,d$x,d$y,grid,49L,.05,TRUE,
+                   gaussian=TRUE,band=scope,other.x=d$z))
+  expect_error(compute(g,"bonferroni"), "require central predictor profiles")
+  expect_error(compute(g,"all"), "require central predictor profiles")
+  expect_equal(compute(g,"pointwise")$B, 0L)
+  expect_error(compute(transform(g,x2=max(d$z)+1),"pointwise"), "both observed predictor ranges")
+})

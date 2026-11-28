@@ -34,7 +34,10 @@
                        ref$upper-mu[ids]+part$gap)
     }
   }
-  jt <- pmax(pt,pmax(crit["raw"],crit["standard"]*se)+gap,
+  gaussian.width <- crit["standard"] * se
+  if (!isTRUE(plan[["studentized.outer"]]))
+    gaussian.width <- pmax(crit["raw"], gaussian.width)
+  jt <- pmax(pt,gaussian.width+gap,
               distance(pmax(z,crit["local"])*local.sd))
   bf <- pmax(jt,adjusted+gap)
   lapply(list(pointwise=pt,simultaneous=jt,bonferroni=bf),function(w) {

@@ -472,6 +472,7 @@
       !nrow(grid) || !all(is.finite(c(x,y,grid$x,grid$y))) || anyDuplicated(x) || anyDuplicated(y))
     stop("conditional nearest-pairs requires a finite untied continuous sample and valid grid", call. = FALSE)
   h <- c(.npcdhat_physical_bandwidth(bws,"x"), .npcdhat_physical_bandwidth(bws,"y"))
+  studentized.outer <- FALSE
   if (!is.null(other.x)) {
     if (!is.numeric(other.x) || length(other.x) != length(x) || length(h) != 3L ||
         length(grid$x2) != nrow(grid) || any(!is.finite(c(other.x, grid$x2))) || anyDuplicated(other.x))
@@ -488,7 +489,17 @@
     if (!inside(x, grid$x) || !inside(other.x, grid$x2)) {
       if (central)
         stop("all-uniform generalized-neighbour conditional CDF bands require both predictor coordinates within the central 60 percent; use xtrim=0.2 or interior targets", call. = FALSE)
-      stop("two-predictor conditional nearest-pairs requires both predictor coordinates within their sample deciles; use xtrim=0.1 or interior targets", call. = FALSE)
+      whole.gaussian <- gaussian && identical(bws$cxkertype, "gaussian") &&
+        identical(bws$cykertype, "gaussian") &&
+        !any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub)))
+      if (!whole.gaussian)
+        stop("two-predictor conditional nearest-pairs requires both predictor coordinates within their sample deciles; use xtrim=0.1 or interior targets", call. = FALSE)
+      within.sample <- function(v, at) min(at) >= min(v) && max(at) <= max(v)
+      if (!within.sample(x, grid$x) || !within.sample(other.x, grid$x2))
+        stop("two-predictor Gaussian deletion bands require targets within both observed predictor ranges", call. = FALSE)
+      if (cdf && identical(bws$type, "generalized_nn") && band %in% c("bonferroni", "all"))
+        stop("generalized-neighbour Gaussian CDF Bonferroni bands require central predictor profiles; use xtrim=0.1 or request pointwise or simultaneous bands", call. = FALSE)
+      studentized.outer <- cdf && identical(bws$type, "adaptive_nn")
     }
   }
   rank <- .Call("C_np_plot_ann_rank_decode", as.double(h), as.integer(length(x)),
@@ -645,6 +656,7 @@
   plan$conditioning.kernel <- bws$cxkertype
   if (bounded.x && !gnn) plan$conditioning.bounds <- c(bws$cxkerlb[1L], bws$cxkerub[1L])
   plan$adaptive.delete <- gaussian && !gnn
+  if (studentized.outer) plan$studentized.outer <- TRUE
   local.reference <- gaussian || paired.sd || gnn || bounded.x || !identical(plan$conditioning.kernel,"gaussian")
   if (gnn) {
     family <- "generalized-pairs"
