@@ -723,7 +723,18 @@ pairs percentile, symmetric-SD and asymmetric-SD intervals. Some CDF
 bands span the entire probability range. With a whole-line Gaussian2
 response, the two predictors can instead each use a beta2 kernel with
 their own known finite bounds (\code{cxkerbound="fixed"}). Each
-conditioning coordinate uses its own support and neighbour count. With two
+conditioning coordinate uses its own support and neighbour count. Two known finite beta2 predictors
+also admit a known finite beta2 response or a whole-line uniform response.
+With a whole-line Epanechnikov2 response, adaptive-neighbour density
+supports Gaussian deletion; the other family and bandwidth choices also
+support the independent pairs intervals. With a known finite beta2
+response and unbounded Epanechnikov2 predictors, the independent pairs
+intervals require adaptive neighbours; both neighbour types support
+Gaussian deletion. With unbounded uniform predictors and a known beta2
+response, adaptive CDF and generalized density support both constructions,
+and adaptive density supports Gaussian deletion. The remaining combinations
+can have an empty conditioning window or an undefined resampled density
+radius. The selected construction reports these failures explicitly. With two
 uniform predictors and generalized neighbours, density inference supports
 Gaussian, Epanechnikov and uniform responses. CDF inference in that case supports the
 calibrated Gaussian interval with a Gaussian or Epanechnikov response. With

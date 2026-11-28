@@ -10,21 +10,34 @@
     response.bounds <- c(bws$cykerlb, bws$cykerub)
     radial.response <- bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") &&
       !any(is.finite(response.bounds))
-    beta.response <- identical(bws$cykertype, "beta") && identical(bws$cxkertype, "gaussian") &&
+    beta.response <- identical(bws$cykertype, "beta") &&
       identical(bws$cykerbound, "fixed") && length(response.bounds) == 2L &&
       all(is.finite(response.bounds)) && is.finite(diff(response.bounds)) && diff(response.bounds) > 0
     known.beta.x <- identical(bws$cxkertype, "beta") && identical(bws$cxkerbound, "fixed") &&
       length(bws$cxkerlb) == 2L && length(bws$cxkerub) == 2L &&
       all(is.finite(bws$cxkerlb)) && all(is.finite(bws$cxkerub)) &&
-      all(is.finite(bws$cxkerub - bws$cxkerlb)) && all(bws$cxkerub > bws$cxkerlb) &&
-      identical(bws$cykertype, "gaussian") && !any(is.finite(response.bounds))
+      all(is.finite(bws$cxkerub - bws$cxkerlb)) && all(bws$cxkerub > bws$cxkerlb)
     unbounded.x <- bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") &&
       !any(is.finite(c(bws$cxkerlb, bws$cxkerub)))
+    adaptive <- identical(bws$type, "adaptive_nn")
+    if (known.beta.x) {
+      kernel.pair <- beta.response || (radial.response &&
+        (!identical(bws$cykertype, "epanechnikov") || gaussian || cdf || !adaptive))
+    } else if (beta.response) {
+      # Some compact predictor resamples have no conditioning mass. Only the
+      # verified laws and profiles can use these combinations.
+      kernel.pair <- unbounded.x && switch(bws$cxkertype,
+        gaussian = TRUE,
+        epanechnikov = gaussian || adaptive,
+        uniform = if (adaptive) cdf || gaussian else !cdf)
+    } else {
+      kernel.pair <- unbounded.x && radial.response
+    }
     if ((pairs || jackknife) && !isTRUE(gradients) && !isTRUE(quantreg) &&
         !isTRUE(proper) && bws$type %in% c("adaptive_nn", "generalized_nn") &&
         identical(bws$regtype, "lc") && identical(spec$reg.engine, "lc") &&
         bws$xncon == 2L && bws$yndim == 1L && bws$yncon == 1L &&
-        (known.beta.x || (unbounded.x && (radial.response || beta.response))) &&
+        kernel.pair &&
         !(cdf && identical(bws$cxkertype, "uniform") && identical(bws$type, "generalized_nn") &&
           !jackknife) &&
         bws$cxkerorder == 2L && bws$cykerorder == 2L)
