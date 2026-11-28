@@ -28,7 +28,7 @@ test_that("scalar bounded CDF normal intervals use the actual selected uncertain
   }
 })
 
-test_that("known beta central normal intervals retain CDF units across the tail pivot", {
+test_that("bounded beta central normal intervals retain CDF units across the tail pivot", {
   X <- data.frame(x = 2 + 3 * seq(.02, .98, length.out = 79L)^1.3)
   grid <- data.frame(x = as.numeric(quantile(X$x, c(.2, .5, .8))))
   for (type in c("adaptive_nn", "generalized_nn")) {
@@ -36,8 +36,8 @@ test_that("known beta central normal intervals retain CDF units across the tail 
       npudistbw(dat = X, bws = 12L, bwtype = type, ckertype = "beta",
                 ckerbound = mode, ckerlb = if (mode == "fixed") 2 else NULL,
                 ckerub = if (mode == "fixed") 5 else NULL, bandwidth.compute = FALSE)
-    b <- make("fixed")
-    for (paired in c(FALSE, TRUE)) {
+    for (mode in c("fixed", "range")) for (paired in c(FALSE, TRUE)) {
+      b <- make(mode)
       method <- if (paired) "bootstrap" else "asymptotic"
       law <- if (paired) "inid" else NULL
       prepare <- function(bw, calibration, scope)
@@ -52,7 +52,7 @@ test_that("known beta central normal intervals retain CDF units across the tail 
       expect_identical(literal$settings$draws, if (paired) 99L else 0L)
       expect_gt(literal$original.center[3L], .5)
       expect_error(.np_udist_nn_empirical_envelope(state, X[1L,,drop=FALSE], .05, 99L, "pointwise"), "10th and 90th")
-      expect_error(prepare(make("range"), NULL, "pmzsd"), "orthant-envelope")
+      expect_identical(state$known, identical(mode, "fixed"))
     }
   }
 })
