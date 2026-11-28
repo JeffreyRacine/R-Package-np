@@ -14,7 +14,7 @@
         bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") &&
         bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") &&
         !(cdf && identical(bws$cxkertype, "uniform") && identical(bws$type, "generalized_nn") &&
-          !(jackknife && bws$cykertype %in% c("gaussian", "epanechnikov"))) &&
+          !jackknife) &&
         bws$cxkerorder == 2L && bws$cykerorder == 2L &&
         !any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub))))
       return(TRUE)
@@ -358,12 +358,20 @@
     if (!is.numeric(other.x) || length(other.x) != length(x) || length(h) != 3L ||
         length(grid$x2) != nrow(grid) || any(!is.finite(c(other.x, grid$x2))) || anyDuplicated(other.x))
       stop("two-predictor conditional nearest-pairs requires a finite untied second predictor and valid targets", call. = FALSE)
+    # Complete-deletion bands for the doubly uniform GNN CDF are qualified
+    # on the central predictor grid. Inspect the actual displayed coordinates.
+    central <- gaussian && cdf && identical(bws$type, "generalized_nn") &&
+      identical(bws$cxkertype, "uniform") && identical(bws$cykertype, "uniform")
+    trim <- if (central) .2 else .1
     inside <- function(v, at) {
-      bounds <- quantile(v, c(.1, .9), names = FALSE)
+      bounds <- quantile(v, c(trim, 1-trim), names = FALSE)
       min(at) >= bounds[1L] && max(at) <= bounds[2L]
     }
-    if (!inside(x, grid$x) || !inside(other.x, grid$x2))
+    if (!inside(x, grid$x) || !inside(other.x, grid$x2)) {
+      if (central)
+        stop("all-uniform generalized-neighbour conditional CDF bands require both predictor coordinates within the central 60 percent; use xtrim=0.2 or interior targets", call. = FALSE)
       stop("two-predictor conditional nearest-pairs requires both predictor coordinates within their sample deciles; use xtrim=0.1 or interior targets", call. = FALSE)
+    }
   }
   rank <- .Call("C_np_plot_ann_rank_decode", as.double(h), as.integer(length(x)),
                 PACKAGE = getNamespaceName(environment(.np_physical_bandwidth)))
