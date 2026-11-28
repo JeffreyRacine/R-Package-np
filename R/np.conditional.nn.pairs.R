@@ -11,13 +11,18 @@
         !isTRUE(proper) && bws$type %in% c("adaptive_nn", "generalized_nn") &&
         identical(bws$regtype, "lc") && identical(spec$reg.engine, "lc") &&
         bws$xncon == 2L && bws$yndim == 1L && bws$yncon == 1L &&
-        identical(bws$cxkertype, "gaussian") &&
-        (identical(bws$cykertype, "gaussian") ||
-         bws$cykertype %in% c("epanechnikov", "uniform")) &&
+        bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") &&
+        bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") &&
+        !(identical(bws$cxkertype, "uniform") && (
+          (identical(bws$type, "generalized_nn") &&
+           (if (cdf) !(jackknife && identical(bws$cykertype, "epanechnikov"))
+            else identical(bws$cykertype, "uniform"))) ||
+          (cdf && identical(bws$type, "adaptive_nn") && identical(bws$cykertype, "epanechnikov") &&
+           identical(calibration, "asymmetric-sd")))) &&
         bws$cxkerorder == 2L && bws$cykerorder == 2L &&
         !any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub))))
       return(TRUE)
-    stop("two-predictor conditional neighbour inference requires documented unbounded second-order kernel combinations, local-constant levels and independent pairs or calibrated asymptotic SD intervals", call. = FALSE)
+    stop("two-predictor conditional neighbour inference requires a documented pair of unbounded second-order kernels, local-constant levels and a qualified Gaussian or independent-pairs interval", call. = FALSE)
   }
   beta <- identical(bws$cykertype, "beta")
   bounds <- c(bws$cykerlb, bws$cykerub)
@@ -79,6 +84,19 @@
   donors
 }
 
+# Generalized neighbour radii scale columns, adaptive neighbour radii scale rows.
+# Uniform support is strict on physical distances, including exact rank ties.
+.np_conditional_compact_predictor_values <- function(delta, radius, kernel, query) {
+  if (identical(kernel, "uniform")) {
+    inside <- if (query) sweep(abs(delta), 2L, radius, "<") else abs(delta) < radius
+    return(.5 * inside)
+  }
+  if (!identical(kernel, "epanechnikov"))
+    stop("unsupported compact conditioning kernel", call. = FALSE)
+  u <- if (query) sweep(delta, 2L, radius, "/") else delta / radius
+  (.75 / sqrt(5)) * pmax(1 - u^2 / 5, 0)
+}
+
 .np_conditional_ann_layer <- function(plan, donors, scale, weights = FALSE, contributions = FALSE) {
   rx <- donors$rx*scale
   ry <- donors$ry*scale
@@ -106,7 +124,12 @@
     r2 <- scale * donors$rx2
     if (any(!is.finite(r2)) || any(r2 <= 0))
       stop("unrepresentable second predictor radius at the requested scale", call. = FALSE)
-    W <- W * (dnorm(outer(donors$x2, plan$gx2, "-") / r2) / r2)
+    if (identical(plan$conditioning.kernel, "gaussian")) {
+      W <- W * (dnorm(outer(donors$x2, plan$gx2, "-") / r2) / r2)
+    } else {
+      delta <- outer(donors$x2, plan$gx2, "-")
+      W <- W * (.np_conditional_compact_predictor_values(delta, r2, plan$conditioning.kernel, FALSE) / r2)
+    }
   }
   total <- colSums(W)
   if (any(!is.finite(total)) || any(total <= 0))
