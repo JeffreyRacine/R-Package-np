@@ -9,6 +9,8 @@
   profile <- bws$xndim == 2L &&
     ((bws$xncon == 2L && kernel %in% c("gaussian", "epanechnikov", "uniform")) || mixed) &&
     is.null(simultaneous) && !any(is.finite(c(bws$cxkerlb, bws$cxkerub)))
+  scalar.gaussian <- bws$xndim == 1L && bws$xncon == 1L && identical(kernel, "gaussian") &&
+    is.null(simultaneous) && !any(is.finite(c(bws$cxkerlb, bws$cxkerub)))
   spec <- npConditionalRegEngineSpec(bws, where = "conditional density pairs bands")
   if (method != "bootstrap" || !identical(law, "inid") || !identical(calibration, "default") ||
       !is.null(pointwise) || (!is.null(simultaneous) && !sensitivity) ||
@@ -18,12 +20,13 @@
       !identical(bws$type, "fixed") || !identical(bws$cxkertype, "gaussian") ||
       bws$cxkerorder != 2L || bws$cykerorder != 2L ||
       any(is.finite(c(bws$cykerlb, bws$cykerub))) ||
-      !(profile || identical(kernel, "epanechnikov") || (identical(kernel, "uniform") && sensitivity)))
+      !(scalar.gaussian || profile || identical(kernel, "epanechnikov") || (identical(kernel, "uniform") && sensitivity)))
     stop(paste0("conditional density pairs-score requires an inid percentile bootstrap, ",
       "fixed local-constant Gaussian2 X and Epanechnikov2 Y, or uniform Y ",
       "with simultaneous='scale-sensitivity', and one continuous X and Y without gradients or projection; ",
       "two continuous unbounded Gaussian2 predictors admit Gaussian2, Epanechnikov2 or uniform responses with ordinary pairs-score controls; ",
-      "a Gaussian2 response also admits one continuous Gaussian2 predictor and one Li-Racine ordered or Aitchison-Aitken unordered predictor"), call. = FALSE)
+      "a Gaussian2 response also admits one continuous Gaussian2 predictor and one Li-Racine ordered or Aitchison-Aitken unordered predictor; ",
+      "one unbounded Gaussian2 predictor and Gaussian2 response admit pointwise pairs-score percentiles"), call. = FALSE)
   TRUE
 }
 
