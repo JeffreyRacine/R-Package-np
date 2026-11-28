@@ -222,6 +222,16 @@ test_that("two-predictor compact conditioning respects kernel faces and tested C
     expect_error(admit(FALSE,"fixed"),"two-predictor")
     expect_true(admit(FALSE,calibration="symmetric-sd"))
     expect_true(admit(FALSE,calibration="asymmetric-sd"))
+    if (bw == "generalized_nn" && k == "uniform") {
+      deletion <- function(obj)
+        .np_conditional_ann_admit(obj,"asymptotic",NULL,"default",FALSE,FALSE,FALSE,
+                                  gaussian=TRUE,cdf=TRUE)
+      expect_true(deletion(b))
+      alternative <- b
+      alternative$cykertype <- "uniform"
+      expect_error(deletion(alternative),"two-predictor")
+      expect_error(admit(TRUE,calibration="symmetric-sd"),"two-predictor")
+    }
     if (bw == "adaptive_nn" && k == "uniform") {
       epanechnikov <- b
       epanechnikov$cykertype <- "epanechnikov"
