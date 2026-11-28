@@ -26,9 +26,9 @@ Object and low-level MPI datatype sent or received by the broadcast.
 Sender rank, communicator, and buffer-unit controls.
 }
 
-  \item{rank}{the sender.}
-  \item{comm}{a communicator number.}
   \item{buffunit}{a buffer unit number.}
+  \item{comm}{a communicator number.}
+  \item{rank}{the sender.}
 }
 \value{
   \code{mpi.bcast} returns the message broadcasted by the sender 

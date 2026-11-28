@@ -26,18 +26,18 @@ Command sent from the master and optional arguments evaluated on workers.
 Sender rank, communicator, receiver polling, and caller-execution controls.
 }
 
-  \item{rank}{the sender}
+  \item{caller.execute}{a logical value indicating whether the master
+    node is additionally to execute the command}
 
   \item{comm}{a communicator number}
 
   \item{nonblock}{logical. If TRUE, a nonblock procedure is used on all receivers so that
 they will consume none or little CPUs while waiting.}
 
+  \item{rank}{the sender}
+
   \item{sleep}{a sleep interval, used when nonblock=TRUE. The smaller sleep is, the more responsive slaves
 are, the more CPUs consume.}
-
-  \item{caller.execute}{a logical value indicating whether the master
-    node is additionally to execute the command}
 
 \subsection{Additional Command Arguments}{
 Arguments supplied to the transmitted function command.

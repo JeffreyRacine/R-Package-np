@@ -113,7 +113,8 @@
 }
 
 \usage{
-npconmode(bws, \dots)
+npconmode(bws,
+          \dots)
 
 \method{npconmode}{formula}(bws, 
           data = NULL, 
@@ -147,12 +148,13 @@ npconmode(bws, \dots)
           se = FALSE)
 
 \method{predict}{conmode}(object,
-          newdata = NULL,
-          type = c("class", "prob"),
-          se.fit = FALSE,
-          \dots)
+        newdata = NULL,
+        type = c("class", "prob"),
+        se.fit = FALSE,
+        \dots)
 
-\method{plot}{conmode}(x, \dots)
+\method{plot}{conmode}(x,
+     \dots)
 
 }
 
@@ -233,22 +235,6 @@ These arguments control where the conditional mode is evaluated.
     omitted, the training data are used.
   }
 
-  \item{type}{
-    prediction type for \code{predict.conmode}. Use \code{"class"} to
-    return modal class predictions and \code{"prob"} to return the full
-    class-probability matrix. Probability prediction requires either a
-    stored probability matrix or an evaluation path with
-    \code{probabilities=TRUE}.
-  }
-
-  \item{se.fit}{
-    a logical value for \code{predict.conmode}. If \code{TRUE} and
-    \code{type="prob"}, return a list with components \code{fit} and
-    \code{se.fit}, containing the class-probability matrix and matching
-    asymptotic standard-error matrix. Standard errors are for the smooth
-    class-probability target, not for the discrete modal class label.
-  }
-
   \item{se}{
     a scalar logical controlling raw class-probability asymptotic
     standard errors. Defaults to \code{FALSE}; class selection, fitted
@@ -264,22 +250,27 @@ These arguments control where the conditional mode is evaluated.
     prediction without evaluation rows only extracts stored results.
   }
 
+  \item{se.fit}{
+    a logical value for \code{predict.conmode}. If \code{TRUE} and
+    \code{type="prob"}, return a list with components \code{fit} and
+    \code{se.fit}, containing the class-probability matrix and matching
+    asymptotic standard-error matrix. Standard errors are for the smooth
+    class-probability target, not for the discrete modal class label.
+  }
+
+  \item{type}{
+    prediction type for \code{predict.conmode}. Use \code{"class"} to
+    return modal class predictions and \code{"prob"} to return the full
+    class-probability matrix. Probability prediction requires either a
+    stored probability matrix or an evaluation path with
+    \code{probabilities=TRUE}.
+  }
+
 
 \subsection{Probability And Gradient Controls}{
 These arguments control stored class probabilities, proper probability
 normalization, and level-specific class-probability effects.
 }
-
-  \item{probabilities}{
-    a logical value. If \code{TRUE}, store the full matrix of fitted
-    probabilities over the discrete response support in the returned object.
-    This support is retained from the fitted training data. Response values
-    supplied for evaluation diagnostics, including unused or unseen factor
-    levels, do not enlarge or reorder the predicted class support.
-    The default \code{FALSE} keeps returned objects compact. If
-    \code{gradients=TRUE}, probabilities are stored automatically because
-    they are the object-fed target for \code{\link{plot.conmode}}.
-  }
 
   \item{gradients}{
     a logical value. If \code{TRUE}, compute and store
@@ -304,6 +295,17 @@ normalization, and level-specific class-probability effects.
     \code{plot.conmode} class-probability displays. If omitted, the default is
     the base/reference response level, \code{levels(y)[1]}, for both factor and
     ordered-factor responses.
+  }
+
+  \item{probabilities}{
+    a logical value. If \code{TRUE}, store the full matrix of fitted
+    probabilities over the discrete response support in the returned object.
+    This support is retained from the fitted training data. Response values
+    supplied for evaluation diagnostics, including unused or unseen factor
+    levels, do not enlarge or reorder the predicted class support.
+    The default \code{FALSE} keeps returned objects compact. If
+    \code{gradients=TRUE}, probabilities are stored automatically because
+    they are the object-fed target for \code{\link{plot.conmode}}.
   }
 
   \item{proper}{

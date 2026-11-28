@@ -21,17 +21,17 @@ Tuning constants from Politis and White (2004) and Patton, Politis, and
 White (2009).
 }
 
-  \item{Kn}{ See footnote c, page 59, Politis and White (2004). Defaults
-    to \code{ceiling(log10(n))}.}
-
-  \item{mmax}{See Politis and White (2004). Defaults to
-  \code{ceiling(sqrt(n))+Kn}.}
-
   \item{Bmax}{See Politis and White (2004). Defaults to
     \code{ceiling(min(3*sqrt(n),n/3))}.}
 
   \item{c}{See Politis and White (2004). Defaults to
   \code{qnorm(0.975)}.}
+
+  \item{Kn}{ See footnote c, page 59, Politis and White (2004). Defaults
+    to \code{ceiling(log10(n))}.}
+
+  \item{mmax}{See Politis and White (2004). Defaults to
+  \code{ceiling(sqrt(n))+Kn}.}
 
 \subsection{Output Rounding}{
 Control for rounding the selected block lengths.

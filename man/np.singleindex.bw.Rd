@@ -103,36 +103,6 @@ These arguments identify the data, formula interface, method label, and whether 
     in \code{bws}. Defaults to \code{TRUE}.
   }
 
-  \item{.certify.selected}{
-    internal logical control requiring one raw-objective replay of the
-    selected search point. This argument is used by package search owners
-    and is not intended for direct user control.
-  }
-
-  \item{.restore.first.start}{
-    internal logical control enabling bounded restoration of eligible
-    automatically generated raw-invalid first optimizer evaluations.
-    It is used by package search owners and is not intended for direct user control.
-  }
-
-  \item{.rng.collective}{
-    internal temporary-RNG agreement ownership. Package search owners use
-    local scopes only after collective admission and activation have succeeded
-    before entering a worker service. This argument is not intended for
-    direct user control; leave its context-dependent default unchanged.
-  }
-
-  \item{.indextest.leaf}{
-    Internal CV objective evaluator prepared by \code{\link{npindextest}} for
-    repeated bootstrap refits. The default uses the model's usual evaluator.
-  }
-
-  \item{.fixed.h.lower}{
-    internal physical-bandwidth floor passed from a NOMAD search to its
-    fixed-degree refinement. The default retains the direct-call scale-factor
-    domain. This argument is not intended for direct user control.
-  }
-
   \item{bws}{
     a bandwidth specification. This can be set as a
     \code{singleindexbandwidth}
@@ -527,6 +497,40 @@ These arguments control outer optimization behavior for the semiparametric searc
     replicability of the numerical search. Defaults to 42.
   }
 
+
+\subsection{Internal Search Controls}{
+The package uses these controls when evaluating and refitting an index model.
+}
+
+  \item{.certify.selected}{
+    internal logical control requiring one raw-objective replay of the
+    selected search point. This argument is used by package search owners
+    and is not intended for direct user control.
+  }
+
+  \item{.fixed.h.lower}{
+    internal physical-bandwidth floor passed from a NOMAD search to its
+    fixed-degree refinement. The default retains the direct-call scale-factor
+    domain. This argument is not intended for direct user control.
+  }
+
+  \item{.indextest.leaf}{
+    Internal CV objective evaluator prepared by \code{\link{npindextest}} for
+    repeated bootstrap refits. The default uses the model's usual evaluator.
+  }
+
+  \item{.restore.first.start}{
+    internal logical control enabling bounded restoration of eligible
+    automatically generated raw-invalid first optimizer evaluations.
+    It is used by package search owners and is not intended for direct user control.
+  }
+
+  \item{.rng.collective}{
+    internal temporary-RNG agreement ownership. Package search owners use
+    local scopes only after collective admission and activation have succeeded
+    before entering a worker service. This argument is not intended for
+    direct user control; leave its context-dependent default unchanged.
+  }
 
 \subsection{Additional Arguments}{
 These arguments collect remaining controls passed through S3 methods.

@@ -7,7 +7,9 @@ Compute pairwise nonparametric regressions and densities for a set of
 variables, then plot a pairs-style display with fitted smoothers.
 }
 \usage{
-np.pairs(y.vars, y.dat, ...)
+np.pairs(y.vars,
+         y.dat,
+         ...)
 np.pairs.plot(pair.list)
 }
 \arguments{

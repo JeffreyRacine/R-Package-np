@@ -679,6 +679,17 @@ These arguments control the optional NOMAD direct-search route for local-polynom
 These controls set optimizer tolerances, restart behavior, invalid-candidate penalties, memory blocking, and bounded search transformations.
 }
 
+  \item{bwsolver}{
+    bandwidth optimizer for fixed-degree searches. The default
+    \code{"powell"} preserves the historical Powell route. \code{"mads"}
+    uses the native \pkg{crs} NOMAD C API over the bandwidth coordinates, and
+    \code{"mads+powell"} applies one Powell hot start from the MADS
+    solution. Use \code{search.engine} rather than \code{bwsolver} for
+    automatic degree search. Advanced native NOMAD parameters may be supplied
+    through the explicit \code{nomad.opts} argument; invalid or unsupported
+    parameters are rejected by NOMAD rather than silently ignored.
+  }
+
   \item{ftol}{
     fractional tolerance on the value of the cross-validation function
     evaluated at located minima (of order the machine precision or
@@ -726,17 +737,6 @@ These controls set optimizer tolerances, restart behavior, invalid-candidate pen
     this controls only the final Powell bandwidth-polish step. The default
     is \code{TRUE} for ordinary Powell routes and \code{FALSE} for the
     Powell polish after NOMAD unless explicitly supplied.
-  }
-
-  \item{bwsolver}{
-    bandwidth optimizer for fixed-degree searches. The default
-    \code{"powell"} preserves the historical Powell route. \code{"mads"}
-    uses the native \pkg{crs} NOMAD C API over the bandwidth coordinates, and
-    \code{"mads+powell"} applies one Powell hot start from the MADS
-    solution. Use \code{search.engine} rather than \code{bwsolver} for
-    automatic degree search. Advanced native NOMAD parameters may be supplied
-    through the explicit \code{nomad.opts} argument; invalid or unsupported
-    parameters are rejected by NOMAD rather than silently ignored.
   }
 
   \item{small}{

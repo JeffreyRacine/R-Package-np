@@ -25,17 +25,23 @@ section below.
 }
 
 \usage{
-\method{plot}{bandwidth}(x, \dots)
+\method{plot}{bandwidth}(x,
+     \dots)
 
-\method{plot}{conbandwidth}(x, \dots)
+\method{plot}{conbandwidth}(x,
+     \dots)
 
-\method{plot}{plbandwidth}(x, \dots)
+\method{plot}{plbandwidth}(x,
+     \dots)
 
-\method{plot}{rbandwidth}(x, \dots)
+\method{plot}{rbandwidth}(x,
+     \dots)
 
-\method{plot}{scbandwidth}(x, \dots)
+\method{plot}{scbandwidth}(x,
+     \dots)
 
-\method{plot}{sibandwidth}(x, \dots)
+\method{plot}{sibandwidth}(x,
+     \dots)
 
 }
 \arguments{
@@ -136,6 +142,12 @@ Named options passed via \code{\dots} include:
         for the selected response level, computed by
         \code{npconmode(..., gradients=TRUE, level=...)}.
       }
+      \item{\code{layout}}{
+        \code{"auto"} or \code{TRUE} requests automatic
+        \code{par(mfrow=...)} management for multi-panel plots.
+        \code{"current"} or \code{FALSE} preserves the user's current
+        graphics layout.
+      }
       \item{\code{level}}{
         response level to plot for class-probability displays when supported,
         notably \code{plot.conmode}. If omitted, the default for
@@ -143,12 +155,6 @@ Named options passed via \code{\dots} include:
         \code{levels(y)[1]}. These plots require probabilities stored by
         \code{npconmode(..., probabilities=TRUE)}. Supported probability/effect intervals and surface grids use the
         selected response level; see \code{\link{npconmode}} for eligibility.
-      }
-      \item{\code{layout}}{
-        \code{"auto"} or \code{TRUE} requests automatic
-        \code{par(mfrow=...)} management for multi-panel plots.
-        \code{"current"} or \code{FALSE} preserves the user's current
-        graphics layout.
       }
       \item{\code{output}}{
         one of \code{"plot"}, \code{"data"}, or \code{"plot-data"}.
@@ -185,25 +191,12 @@ Named options passed via \code{\dots} include:
       \item{\code{B}}{
         the bootstrap replication count.
       }
-      \item{\code{interval}}{
-        Interval construction for plots that compute uncertainty. Omitting it
-        or supplying \code{NULL} preserves the provider's default. A selected
-        construction defaults to pointwise coverage on routes that allow an
-        omitted scope. Specialist smoothed density laws require an explicit scope.
-        See Interval constructions across families and Regression interval constructions below.
-      }
       \item{\code{band}}{
         Coverage scope. Choose \code{"pointwise"}, \code{"simultaneous"},
         \code{"bonferroni"} or \code{"all"} where supported. With both selectors
         omitted, bandwidth-engine plots retain their usual marginal normal-SD
         display. Copula and conditional-mode plots retain their pointwise default.
         Simultaneous coverage refers to the finite target family recorded for that component.
-      }
-      \item{\code{boot.control}}{
-        optional detailed bootstrap controls created by
-        \code{\link{np_boot_control}}. This controls non-fixed bootstrap
-        behavior, wild-bootstrap multipliers, and dependent-bootstrap
-        block length.
       }
       \item{\code{bias.control}}{
         regression auxiliary settings created by \code{\link{np_bias_control}},
@@ -215,6 +208,12 @@ Named options passed via \code{\dots} include:
         bootstrap correction. Density Gaussian/inid support, finite-draw
         restrictions and practical coverage limitations are detailed in
         \code{\link{np_udens_bias_control}}.
+      }
+      \item{\code{boot.control}}{
+        optional detailed bootstrap controls created by
+        \code{\link{np_boot_control}}. This controls non-fixed bootstrap
+        behavior, wild-bootstrap multipliers, and dependent-bootstrap
+        block length.
       }
       \item{\code{bootstrap}}{
         the bootstrap resampling scheme. Regression-family plots support
@@ -255,6 +254,13 @@ Named options passed via \code{\dots} include:
         Asymptotic errors use pointwise standard errors and normal
         quantiles where available.
       }
+      \item{\code{interval}}{
+        Interval construction for plots that compute uncertainty. Omitting it
+        or supplying \code{NULL} preserves the provider's default. A selected
+        construction defaults to pointwise coverage on routes that allow an
+        omitted scope. Specialist smoothed density laws require an explicit scope.
+        See Interval constructions across families and Regression interval constructions below.
+      }
     }
 
     \strong{Rendering and view controls}
@@ -272,19 +278,6 @@ Named options passed via \code{\dots} include:
         standard \code{points()} arguments passed via \code{...} (for
         example \code{pch}, \code{cex}, \code{col}, and \code{bg}).
         Default is \code{TRUE}.
-      }
-      \item{\code{legend}}{
-        legend control for legends drawn by the package, including
-        vector-\code{tau} \code{npqreg} level plots and
-        \code{band="all"} uncertainty legends. \code{TRUE} draws the
-        default legend,
-        \code{FALSE}, \code{NULL}, or \code{NA} suppresses it, a
-        single character string supplies the legend position, and a
-        list is merged into the default \code{\link{legend}} call for
-        custom labels, placement, or styling. For plot routes with
-        more than one package-drawn legend, named sublists such as
-        \code{legend=list(tau=list(x="topright"), bands=FALSE)} may
-        be used when a route distinguishes those legend roles.
       }
       \item{\code{data.rug}}{
         logical; when \code{TRUE}, draw a rug-style support cue for the
@@ -305,6 +298,19 @@ Named options passed via \code{\dots} include:
         regression-only 3D response overlay used on supported surface
         plots. On supported regression surfaces, both options may be
         used together. Default is \code{FALSE}.
+      }
+      \item{\code{legend}}{
+        legend control for legends drawn by the package, including
+        vector-\code{tau} \code{npqreg} level plots and
+        \code{band="all"} uncertainty legends. \code{TRUE} draws the
+        default legend,
+        \code{FALSE}, \code{NULL}, or \code{NA} suppresses it, a
+        single character string supplies the legend position, and a
+        list is merged into the default \code{\link{legend}} call for
+        custom labels, placement, or styling. For plot routes with
+        more than one package-drawn legend, named sublists such as
+        \code{legend=list(tau=list(x="topright"), bands=FALSE)} may
+        be used when a route distinguishes those legend roles.
       }
       \item{\code{perspective}}{
         a logical value specifying whether bivariate continuous surfaces

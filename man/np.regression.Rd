@@ -19,7 +19,8 @@
 }
 
 \usage{
-npreg(bws, \dots)
+npreg(bws,
+      \dots)
 
 \method{npreg}{formula}(bws, 
       data = NULL,
@@ -121,25 +122,11 @@ This argument controls the recommended automatic local-polynomial NOMAD route, w
 These arguments control where the regression is evaluated and which fitted quantities are returned.
 }
 
-  \item{se}{
-    a logical value indicating whether the residual-normalized sandwich
-    standard errors described below are computed and retained.
-    Defaults to \code{FALSE}.
-    With \code{se = FALSE}, fitted values and any requested
-    gradients are still computed, but the returned \code{merr} and
-    \code{gerr} components are \code{NULL}; \code{se()} and
-    \code{gradients(..., se = TRUE)} then fail with a message directing
-    the user to refit or re-evaluate with \code{se = TRUE}. This option
-    controls fit/evaluation output only and is not forwarded to bandwidth
-    selection.
-  }
-
   \item{exdat}{
     a \eqn{p}-variate data frame of points on which the regression will be
     estimated (evaluation data). By default,
     evaluation takes place on the data provided by \code{txdat}.
   }
-
 
   \item{eydat}{
     a one (1) dimensional numeric or integer vector of the true values
@@ -150,6 +137,12 @@ These arguments control where the regression is evaluated and which fitted quant
     performed for these diagnostics.
     When supplied, this response must also be numeric; factors and ordered
     factors are not supported.
+  }
+
+
+  \item{newdata}{
+    An optional data frame in which to look for evaluation data. If
+    omitted, the training data are used.
   }
 
 
@@ -182,16 +175,24 @@ These arguments control where the regression is evaluated and which fitted quant
   }
 
 
-  \item{newdata}{
-    An optional data frame in which to look for evaluation data. If
-    omitted, the training data are used.
-  }
-
-
   \item{residuals}{
     a logical value indicating that you want residuals computed and
     returned in the resulting \code{npregression} object. Defaults to
     \code{FALSE}.
+  }
+
+
+  \item{se}{
+    a logical value indicating whether the residual-normalized sandwich
+    standard errors described below are computed and retained.
+    Defaults to \code{FALSE}.
+    With \code{se = FALSE}, fitted values and any requested
+    gradients are still computed, but the returned \code{merr} and
+    \code{gerr} components are \code{NULL}; \code{se()} and
+    \code{gradients(..., se = TRUE)} then fail with a message directing
+    the user to refit or re-evaluate with \code{se = TRUE}. This option
+    controls fit/evaluation output only and is not forwarded to bandwidth
+    selection.
   }
 
 

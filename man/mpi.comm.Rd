@@ -1,7 +1,8 @@
 \name{mpi.comm.size}
 \title{MPI_Comm_dup, MPI_Comm_rank, and MPI_Comm_size APIs}
 \usage{
-  mpi.comm.dup(comm, newcomm)
+  mpi.comm.dup(comm,
+               newcomm)
   mpi.comm.rank(comm = 1)
   mpi.comm.size(comm = 1)
 }

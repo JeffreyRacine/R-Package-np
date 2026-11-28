@@ -19,7 +19,8 @@
 }
 
 \usage{
-npqreg(bws, \dots)
+npqreg(bws,
+       \dots)
 
 \method{npqreg}{formula}(bws, 
        data = NULL, 
@@ -46,9 +47,12 @@ npqreg(bws, \dots)
        \dots,
        se = FALSE)
 
-\method{predict}{qregression}(object, se.fit = FALSE, \dots)
+\method{predict}{qregression}(object,
+        se.fit = FALSE,
+        \dots)
 
-\method{plot}{qregression}(x, \dots)
+\method{plot}{qregression}(x,
+     \dots)
 
 }
 
@@ -140,22 +144,16 @@ These arguments control where the quantile regression is evaluated and which fit
   }
 
 
-  \item{gradients}{
-    a logical value indicating that you want gradients of the conditional
-    quantile with respect to the conditioning variables computed and returned
-    in the resulting \code{qregression} object. Defaults to \code{FALSE}.
-  }
-
-
   \item{newdata}{
     An optional data frame in which to look for evaluation data. If
     omitted, the training data are used.
   }
 
-  \item{se.fit}{
-    logical value. If \code{TRUE}, \code{predict.qregression} returns a
-    list with components \code{fit} and \code{se.fit}; otherwise it
-    returns fitted conditional quantiles.
+
+  \item{gradients}{
+    a logical value indicating that you want gradients of the conditional
+    quantile with respect to the conditioning variables computed and returned
+    in the resulting \code{qregression} object. Defaults to \code{FALSE}.
   }
 
   \item{se}{
@@ -170,6 +168,12 @@ These arguments control where the quantile regression is evaluated and which fit
     original training/evaluation data if needed. The bandwidth object avoids
     repeating search. \code{predict(..., se.fit=TRUE)} explicitly requests
     its required uncertainty during the existing prediction fit.
+  }
+
+  \item{se.fit}{
+    logical value. If \code{TRUE}, \code{predict.qregression} returns a
+    list with components \code{fit} and \code{se.fit}; otherwise it
+    returns fitted conditional quantiles.
   }
 
 

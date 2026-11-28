@@ -30,7 +30,8 @@ below for details). When \code{method="Landweber-Fridman"},
 polynomial kernel regression (Horowitz uses B-spline weighting).
 }
 \usage{
-npregiv(y, \dots)
+npregiv(y,
+        \dots)
 
 \method{npregiv}{default}(y,
         z,
@@ -80,9 +81,12 @@ npregiv(y, \dots)
         xeval = NULL,
         \dots)
 
-\method{plot}{npregiv}(x, gradients = FALSE,
-        data.overlay = TRUE, data.rug = FALSE,
-        output = c("plot", "data", "plot-data"), \dots)
+\method{plot}{npregiv}(x,
+     gradients = FALSE,
+     data.overlay = TRUE,
+     data.rug = FALSE,
+     output = c("plot", "data", "plot-data"),
+     \dots)
 }
 \arguments{
 \subsection{Data, Bandwidth Inputs And Formula Interface}{
@@ -155,14 +159,9 @@ These arguments identify the response, endogenous variables, instruments, exogen
     takes place on the data provided by \code{z}.
   }
 
-  \item{gradients}{
-    logical; display the stored first partial derivative instead of the
-    structural function. The current plot method supports one endogenous
-    coordinate. The default is \code{FALSE}.
-  }
-
-  \item{output}{Plot return mode: \code{"plot"} draws; \code{"data"}
-    returns \code{\link{np_plot_data}}; \code{"plot-data"} does both.}
+\subsection{Plot Controls}{
+Choose the displayed quantity, data overlays and plot output.
+}
 
   \item{data.overlay}{
     logical; overlay the training response on a structural-function display.
@@ -177,6 +176,15 @@ These arguments identify the response, endogenous variables, instruments, exogen
     \code{FALSE}. A rug may accompany either structural-function or derivative
     displays; categorical endogenous coordinates omit the numerical rug.
   }
+
+  \item{gradients}{
+    logical; display the stored first partial derivative instead of the
+    structural function. The current plot method supports one endogenous
+    coordinate. The default is \code{FALSE}.
+  }
+
+  \item{output}{Plot return mode: \code{"plot"} draws; \code{"data"}
+    returns \code{\link{np_plot_data}}; \code{"plot-data"} does both.}
 
 \subsection{Landweber-Fridman Iteration Controls}{
 These arguments control the Landweber-Fridman iteration path.
@@ -226,6 +234,18 @@ These arguments control the Landweber-Fridman iteration path.
 \subsection{Optimization Controls}{
 These arguments control numerical optimization for the inverse problem.
 }
+
+  \item{degree}{
+    one nonnegative integer supplied with \code{regtype="lp"}. The scalar
+    controls the existing local-polynomial \code{p} engine; vectors are not
+    recycled across IV stages.
+  }
+
+  \item{nomad}{
+    logical or \code{"auto"}. Only \code{FALSE} is currently supported by the
+    bespoke \code{npregiv} objective. \code{TRUE} and \code{"auto"} fail
+    explicitly rather than being silently ignored.
+  }
 
   \item{optim.abstol}{
     the absolute convergence tolerance used by \code{\link{optim}}. Only useful
@@ -284,18 +304,6 @@ These arguments control numerical optimization for the inverse problem.
     an optional modern fixed-degree spelling: \code{"lc"}, \code{"ll"}, or
     \code{"lp"}. Omitting both \code{regtype} and \code{degree} preserves the
     historical \code{p=1} default exactly.
-  }
-
-  \item{degree}{
-    one nonnegative integer supplied with \code{regtype="lp"}. The scalar
-    controls the existing local-polynomial \code{p} engine; vectors are not
-    recycled across IV stages.
-  }
-
-  \item{nomad}{
-    logical or \code{"auto"}. Only \code{FALSE} is currently supported by the
-    bespoke \code{npregiv} objective. \code{TRUE} and \code{"auto"} fail
-    explicitly rather than being silently ignored.
   }
 
 

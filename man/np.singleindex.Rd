@@ -19,14 +19,17 @@
 }
 
 \usage{
-npindex(bws, \dots, B = 399)
+npindex(bws,
+        \dots,
+        B = 399)
 
 \method{npindex}{formula}(bws,
         data = NULL,
         newdata = NULL,
         y.eval = NULL,
         se = TRUE,
-        \dots, se.type = c("asymptotic", "bootstrap"))
+        \dots,
+        se.type = c("asymptotic", "bootstrap"))
 
 
 \method{npindex}{default}(bws,
@@ -34,7 +37,8 @@ npindex(bws, \dots, B = 399)
         tydat,
         nomad = FALSE,
         se = TRUE,
-        \dots, se.type = c("asymptotic", "bootstrap"))
+        \dots,
+        se.type = c("asymptotic", "bootstrap"))
 
 \method{npindex}{sibandwidth}(bws,
         txdat = stop("training data 'txdat' missing"),
@@ -45,7 +49,8 @@ npindex(bws, \dots, B = 399)
         se = TRUE,
         gradients = FALSE,
         residuals = FALSE,
-        \dots, se.type = c("asymptotic", "bootstrap"),
+        \dots,
+        se.type = c("asymptotic", "bootstrap"),
         y.eval = NULL)
 }
 
@@ -178,6 +183,18 @@ These arguments control residuals, gradients, and asymptotic or bootstrap infere
   }
 
 
+  \item{gradients}{
+    a logical value indicating that you want gradients computed and returned.
+    Defaults to \code{FALSE}. Their standard errors additionally require
+    \code{se=TRUE}. Coefficient covariance does not require this flag.
+  }
+
+  \item{residuals}{
+    a logical value indicating that you want residuals computed and
+    returned in the resulting \code{singleindex} object. Defaults to
+    \code{FALSE}.
+  }
+
   \item{se}{
     a logical value requesting asymptotic coefficient covariance and standard
     errors for the conditional mean and, when \code{gradients=TRUE}, gradients.
@@ -185,6 +202,7 @@ These arguments control residuals, gradients, and asymptotic or bootstrap infere
     covariance and standard-error calculations, independently of whether
     gradient estimates are requested.
   }
+
 
   \item{se.type}{
     the standard-error method for the conditional mean and gradients:
@@ -194,19 +212,6 @@ These arguments control residuals, gradients, and asymptotic or bootstrap infere
     fitted-value/gradient bootstrap holds beta and the selected bandwidth fixed
     while resampling observations. No bootstrap is run when \code{se=FALSE}
     or \code{se.type="asymptotic"}.
-  }
-
-  \item{gradients}{
-    a logical value indicating that you want gradients computed and returned.
-    Defaults to \code{FALSE}. Their standard errors additionally require
-    \code{se=TRUE}. Coefficient covariance does not require this flag.
-  }
-
-
-  \item{residuals}{
-    a logical value indicating that you want residuals computed and
-    returned in the resulting \code{singleindex} object. Defaults to
-    \code{FALSE}.
   }
 
 

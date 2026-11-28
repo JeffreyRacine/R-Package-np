@@ -160,20 +160,6 @@ These arguments identify the data and whether bandwidths are supplied or compute
 These arguments control regression type, local-polynomial specification, and optional automatic degree search.
 }
 
-  \item{regtype}{
-    a character string specifying which type of kernel regression
-    estimator to use. \code{lc} specifies a local-constant estimator
-    (Nadaraya-Watson) and \code{ll} specifies a local-linear
-    estimator. \code{lp} specifies a local polynomial
-    estimator with polynomial degree(s) given by \code{degree} for
-    continuous predictors, or selected automatically when
-    \code{degree.select != "manual"}. \code{ll} and positive-degree
-    \code{lp} require at least one continuous predictor; for
-    categorical-only predictors use \code{lc} or \code{lp} with
-    \code{degree=0}. The beta associated-kernel route supports
-    \code{lc}, \code{ll}, and \code{lp}. Defaults to \code{lc}.
-  }
-
   \item{basis}{
     basis selector relevant only when \code{regtype="lp"}.
     Supported values are \code{"glp"}, \code{"additive"}, and
@@ -234,6 +220,33 @@ These arguments control regression type, local-polynomial specification, and opt
     optimizes only bandwidths.
   }
 
+  \item{degree.max}{
+    optional scalar or integer vector giving upper bounds for automatic
+    degree search when \code{degree.select != "manual"}. If scalar, the
+    value is recycled over continuous predictors.
+  }
+
+  \item{degree.max.cycles}{
+    positive integer giving the maximum number of coordinate-search
+    sweeps over the continuous-predictor degree vector. Ignored for
+    \code{degree.select="manual"} and \code{"exhaustive"}.
+  }
+
+  \item{degree.min}{
+    optional scalar or integer vector giving lower bounds for automatic
+    degree search when \code{degree.select != "manual"}. If scalar, the
+    value is recycled over continuous predictors.
+  }
+
+  \item{degree.restarts}{
+    non-negative integer giving the number of additional deterministic
+    restarts used by coordinate search with \code{search.engine="cell"}.
+    For a non-singleton candidate grid, an error is reported if the requested
+    number exceeds the distinct admissible starts remaining after exclusions.
+    Ignored for \code{degree.select="manual"}, \code{"exhaustive"}, a singleton
+    candidate grid, and the NOMAD search engines.
+  }
+
   \item{degree.select}{
     character string controlling local-polynomial degree handling when
     \code{regtype="lp"}. \code{"manual"} (default) treats
@@ -245,20 +258,28 @@ These arguments control regression type, local-polynomial specification, and opt
     and bandwidth coordinates.
   }
 
-  \item{search.engine}{
-    character string controlling the automatic local-polynomial search
-    backend when \code{regtype="lp"} and
-    \code{degree.select != "manual"}. \code{"nomad+powell"} (default)
-    performs direct joint mixed discrete/continuous search over fixed
-    bandwidths and the degree vector using the native \pkg{crs} NOMAD C API,
-    followed by one Powell hot start from the NOMAD solution.
-    \code{"nomad"} performs the direct joint NOMAD search without the
-    Powell refinement. \code{"cell"} uses the legacy profiled
-    degree-grid search built from repeated fixed-degree bandwidth
-    solves. NOMAD-based search supports \code{bwtype="fixed"},
-    \code{bwtype="generalized_nn"}, and \code{bwtype="adaptive_nn"};
-    it currently requires \code{degree.verify=FALSE} and the suggested
-    package \pkg{crs} to be installed.
+  \item{degree.start}{
+    optional starting degree vector for automatic degree search when
+    \code{degree.select="coordinate"}. If omitted, cell-based search starts
+    from the degree-zero local-constant baseline on the continuous
+    predictors, while NOMAD-based search starts from a clipped
+    degree-one vector on the searchable continuous predictors. For
+    NOMAD multistarts, later restart starts are generated
+    reproducibly from a conservative proposal box and screened using
+    \code{dim_basis()} so that the initial basis dimension remains well
+    below the training-sample limit. This avoids wasting starts on flat
+    penalty or heavily ridged designs while leaving the full user
+    requested degree search region unchanged.
+    For cell-based searches, the starting degree and initial baseline are
+    restricted to the requested \code{degree.min} and \code{degree.max} bounds.
+  }
+
+
+  \item{degree.verify}{
+    logical value indicating whether a coordinate-search solution should
+    be exhaustively verified over the admissible degree grid after the
+    heuristic phase completes. Available only for
+    \code{search.engine="cell"}.
   }
 
   \item{nomad}{
@@ -308,55 +329,34 @@ These arguments control regression type, local-polynomial specification, and opt
     use, while leaving this switch available for sensitivity checks.
   }
 
-
-  \item{degree.min}{
-    optional scalar or integer vector giving lower bounds for automatic
-    degree search when \code{degree.select != "manual"}. If scalar, the
-    value is recycled over continuous predictors.
+  \item{regtype}{
+    a character string specifying which type of kernel regression
+    estimator to use. \code{lc} specifies a local-constant estimator
+    (Nadaraya-Watson) and \code{ll} specifies a local-linear
+    estimator. \code{lp} specifies a local polynomial
+    estimator with polynomial degree(s) given by \code{degree} for
+    continuous predictors, or selected automatically when
+    \code{degree.select != "manual"}. \code{ll} and positive-degree
+    \code{lp} require at least one continuous predictor; for
+    categorical-only predictors use \code{lc} or \code{lp} with
+    \code{degree=0}. The beta associated-kernel route supports
+    \code{lc}, \code{ll}, and \code{lp}. Defaults to \code{lc}.
   }
 
-  \item{degree.max}{
-    optional scalar or integer vector giving upper bounds for automatic
-    degree search when \code{degree.select != "manual"}. If scalar, the
-    value is recycled over continuous predictors.
-  }
-
-  \item{degree.start}{
-    optional starting degree vector for automatic degree search when
-    \code{degree.select="coordinate"}. If omitted, cell-based search starts
-    from the degree-zero local-constant baseline on the continuous
-    predictors, while NOMAD-based search starts from a clipped
-    degree-one vector on the searchable continuous predictors. For
-    NOMAD multistarts, later restart starts are generated
-    reproducibly from a conservative proposal box and screened using
-    \code{dim_basis()} so that the initial basis dimension remains well
-    below the training-sample limit. This avoids wasting starts on flat
-    penalty or heavily ridged designs while leaving the full user
-    requested degree search region unchanged.
-    For cell-based searches, the starting degree and initial baseline are
-    restricted to the requested \code{degree.min} and \code{degree.max} bounds.
-  }
-
-  \item{degree.restarts}{
-    non-negative integer giving the number of additional deterministic
-    restarts used by coordinate search with \code{search.engine="cell"}.
-    For a non-singleton candidate grid, an error is reported if the requested
-    number exceeds the distinct admissible starts remaining after exclusions.
-    Ignored for \code{degree.select="manual"}, \code{"exhaustive"}, a singleton
-    candidate grid, and the NOMAD search engines.
-  }
-
-  \item{degree.max.cycles}{
-    positive integer giving the maximum number of coordinate-search
-    sweeps over the continuous-predictor degree vector. Ignored for
-    \code{degree.select="manual"} and \code{"exhaustive"}.
-  }
-
-  \item{degree.verify}{
-    logical value indicating whether a coordinate-search solution should
-    be exhaustively verified over the admissible degree grid after the
-    heuristic phase completes. Available only for
-    \code{search.engine="cell"}.
+  \item{search.engine}{
+    character string controlling the automatic local-polynomial search
+    backend when \code{regtype="lp"} and
+    \code{degree.select != "manual"}. \code{"nomad+powell"} (default)
+    performs direct joint mixed discrete/continuous search over fixed
+    bandwidths and the degree vector using the native \pkg{crs} NOMAD C API,
+    followed by one Powell hot start from the NOMAD solution.
+    \code{"nomad"} performs the direct joint NOMAD search without the
+    Powell refinement. \code{"cell"} uses the legacy profiled
+    degree-grid search built from repeated fixed-degree bandwidth
+    solves. NOMAD-based search supports \code{bwtype="fixed"},
+    \code{bwtype="generalized_nn"}, and \code{bwtype="adaptive_nn"};
+    it currently requires \code{degree.verify=FALSE} and the suggested
+    package \pkg{crs} to be installed.
   }
 
 \subsection{Bandwidth Criterion And Representation}{
@@ -403,9 +403,18 @@ These arguments choose the selection criterion and the way continuous bandwidths
 These controls set numerical search starts, kernel choices, and support bounds.
 }
 
-  \item{cfac.dir}{stretch factor for direction set search for Powell's algorithm for \code{numeric} variables. See Details}
+  \item{bwsolver}{
+    bandwidth optimizer for fixed-degree searches. The default
+    \code{"powell"} preserves the historical Powell route. \code{"mads"}
+    uses the native \pkg{crs} NOMAD C API over the bandwidth coordinates, and
+    \code{"mads+powell"} applies one Powell hot start from the MADS
+    solution. Use \code{search.engine} rather than \code{bwsolver} for
+    automatic degree search. Advanced native NOMAD parameters may be supplied
+    through the explicit \code{nomad.opts} argument; invalid or unsupported
+    parameters are rejected by NOMAD rather than silently ignored.
+  }
 
-  \item{scale.factor.init}{non-random initial scale factor for \code{numeric} variables for Powell's algorithm. If \code{scale.factor.search.lower} is larger, the effective first search start is raised to that floor. See Details}
+  \item{cfac.dir}{stretch factor for direction set search for Powell's algorithm for \code{numeric} variables. See Details}
 
   \item{ckerbound}{
     character string controlling continuous-kernel support handling.
@@ -455,8 +464,6 @@ These controls set numerical search starts, kernel choices, and support bounds.
     (1.0e+01*sqrt(.Machine$double.eps)).
   }
 
-  \item{scale.factor.init.upper}{upper endpoint for random scale-factor starts for \code{numeric} variables for Powell's algorithm. It must be no smaller than \code{max(scale.factor.init.lower, scale.factor.search.lower)}. See Details}
-
   \item{hbd.dir}{upper bound for direction set search for Powell's algorithm for categorical variables. See Details}
 
   \item{hbd.init}{upper bound for scale factors for categorical variables for Powell's algorithm. See Details}
@@ -479,8 +486,6 @@ These controls set numerical search starts, kernel choices, and support bounds.
   }
 
   \item{lbc.dir}{lower bound for direction set search for Powell's algorithm for \code{numeric} variables. See Details}
-
-  \item{scale.factor.init.lower}{lower endpoint for random scale-factor starts for \code{numeric} variables for Powell's algorithm. The effective lower endpoint is \code{max(scale.factor.init.lower, scale.factor.search.lower)}. See Details}
 
   \item{lbd.dir}{lower bound for direction set search for Powell's algorithm for categorical variables. See Details}
 
@@ -518,23 +523,11 @@ These controls set numerical search starts, kernel choices, and support bounds.
     Powell polish after NOMAD unless explicitly supplied.
   }
 
-  \item{bwsolver}{
-    bandwidth optimizer for fixed-degree searches. The default
-    \code{"powell"} preserves the historical Powell route. \code{"mads"}
-    uses the native \pkg{crs} NOMAD C API over the bandwidth coordinates, and
-    \code{"mads+powell"} applies one Powell hot start from the MADS
-    solution. Use \code{search.engine} rather than \code{bwsolver} for
-    automatic degree search. Advanced native NOMAD parameters may be supplied
-    through the explicit \code{nomad.opts} argument; invalid or unsupported
-    parameters are rejected by NOMAD rather than silently ignored.
-  }
+  \item{scale.factor.init}{non-random initial scale factor for \code{numeric} variables for Powell's algorithm. If \code{scale.factor.search.lower} is larger, the effective first search start is raised to that floor. See Details}
 
-  \item{scale.init.categorical.sample}{ a logical value that when set
-    to \code{TRUE} scales \code{lbd.dir}, \code{hbd.dir},
-    \code{dfac.dir}, and \code{initd.dir} by \eqn{n^{-2/(2P+l)}},
-    \eqn{n} the number of observations, \eqn{P}{P} the order of the
-    kernel, and \eqn{l}{l} the number of \code{numeric} variables. See
-    Details}
+  \item{scale.factor.init.lower}{lower endpoint for random scale-factor starts for \code{numeric} variables for Powell's algorithm. The effective lower endpoint is \code{max(scale.factor.init.lower, scale.factor.search.lower)}. See Details}
+
+  \item{scale.factor.init.upper}{upper endpoint for random scale-factor starts for \code{numeric} variables for Powell's algorithm. It must be no smaller than \code{max(scale.factor.init.lower, scale.factor.search.lower)}. See Details}
 
   \item{scale.factor.search.lower}{
     an optional nonnegative scalar controlling the hard lower bound used
@@ -545,6 +538,13 @@ These controls set numerical search starts, kernel choices, and support bounds.
     storage when \code{bandwidth.compute = FALSE} are not rewritten.
     Final fixed-bandwidth search candidates must also have a finite valid raw
     objective value.}
+
+  \item{scale.init.categorical.sample}{ a logical value that when set
+    to \code{TRUE} scales \code{lbd.dir}, \code{hbd.dir},
+    \code{dfac.dir}, and \code{initd.dir} by \eqn{n^{-2/(2P+l)}},
+    \eqn{n} the number of observations, \eqn{P}{P} the order of the
+    kernel, and \eqn{l}{l} the number of \code{numeric} variables. See
+    Details}
 
   \item{small}{
     a small number used to bracket a minimum (it is hopeless to ask for

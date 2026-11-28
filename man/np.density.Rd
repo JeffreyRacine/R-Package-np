@@ -37,9 +37,6 @@ npudens(bws,
 }
 
 \arguments{
-  \item{se}{Logical; compute and retain asymptotic standard errors when
-    \code{TRUE}. The default \code{FALSE} skips uncertainty-only computation
-    without changing the point estimates.}
 \subsection{Data, Bandwidth Inputs And Formula Interface}{
 These arguments identify the bandwidth specification, formula/data interface, and training data.
 }
@@ -94,6 +91,14 @@ These arguments control where the fitted density is evaluated.
     An optional data frame in which to look for evaluation data. If
     omitted, the training data are used.
   }
+
+\subsection{Standard Errors}{
+Choose whether the fit returns uncertainty estimates.
+}
+
+  \item{se}{Logical; compute and retain asymptotic standard errors when
+    \code{TRUE}. The default \code{FALSE} skips uncertainty-only computation
+    without changing the point estimates.}
 
 
 \subsection{Additional Arguments}{

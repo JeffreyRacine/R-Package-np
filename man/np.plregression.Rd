@@ -18,7 +18,8 @@
 }
 
 \usage{
-npplreg(bws, \dots)
+npplreg(bws,
+        \dots)
 
 \method{npplreg}{formula}(bws, 
         data = NULL, 
@@ -168,6 +169,12 @@ These arguments control where the partially linear regression is evaluated and w
   }
 
 
+  \item{residuals}{
+    a logical value indicating that you want residuals computed and
+    returned in the resulting \code{plregression} object. Defaults to
+    \code{FALSE}.
+  }
+
   \item{se}{
     a scalar logical value indicating whether to compute and retain
     coefficient standard errors and their asymptotic covariance matrix.
@@ -178,12 +185,6 @@ These arguments control where the partially linear regression is evaluated and w
     \code{npplreg(bws = object$bws, se = TRUE)} reuses the bandwidths
     without repeating search; supply the original training data if they
     are no longer recoverable from the bandwidth object.
-  }
-
-  \item{residuals}{
-    a logical value indicating that you want residuals computed and
-    returned in the resulting \code{plregression} object. Defaults to
-    \code{FALSE}.
   }
 
 

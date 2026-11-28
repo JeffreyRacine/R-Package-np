@@ -25,13 +25,13 @@ segment controls.
     basis family. One of \code{"additive"}, \code{"glp"}, or
     \code{"tensor"}.
   }
+  \item{degree}{
+    non-negative integer vector of local-polynomial degrees.
+  }
   \item{kernel}{
     logical indicating whether only the continuous-kernel basis should
     be counted. When \code{FALSE}, optional categorical augmentation
     controlled by \code{include} and \code{categories} is included.
-  }
-  \item{degree}{
-    non-negative integer vector of local-polynomial degrees.
   }
   \item{segments}{
     positive integer vector giving the number of segments for each
@@ -42,13 +42,13 @@ segment controls.
 Optional categorical-component controls used when \code{kernel = FALSE}.
 }
 
-  \item{include}{
-    non-negative integer vector indicating which categorical
-    components are included when \code{kernel = FALSE}.
-  }
   \item{categories}{
     non-negative integer vector giving category counts for included
     categorical components when \code{kernel = FALSE}.
+  }
+  \item{include}{
+    non-negative integer vector indicating which categorical
+    components are included when \code{kernel = FALSE}.
   }
 }
 \value{

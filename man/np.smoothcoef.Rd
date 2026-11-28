@@ -19,7 +19,8 @@
 }
 
 \usage{
-npscoef(bws, \dots)
+npscoef(bws,
+        \dots)
 
 \method{npscoef}{formula}(bws, 
         data = NULL, 
@@ -198,13 +199,6 @@ These arguments control returned coefficient estimates, errors, residuals, and i
   }
 
 
-  \item{se}{
-    a logical value indicating whether or not asymptotic standard errors
-    should be computed and returned in the resulting
-    \code{smoothcoefficient} object. Defaults to \code{FALSE}.
-  }
-
-
   \item{iterate}{
     a logical value indicating whether or not backfitted estimates
     should be iterated for self-consistency. Defaults to \code{TRUE}.
@@ -233,6 +227,13 @@ These arguments control returned coefficient estimates, errors, residuals, and i
     returned in the resulting \code{smoothcoefficient} object. Defaults to
     \code{FALSE}. Residuals refer to the training sample, including when
     evaluation data are supplied, and do not require \code{se = TRUE}.
+  }
+
+
+  \item{se}{
+    a logical value indicating whether or not asymptotic standard errors
+    should be computed and returned in the resulting
+    \code{smoothcoefficient} object. Defaults to \code{FALSE}.
   }
 
 

@@ -32,22 +32,28 @@ npRmpi.quit(force = FALSE,
 npRmpi.session.info(comm = 1)
 }
 \arguments{
-\subsection{Session And Worker Controls}{
-MPI startup, shutdown, worker-count, and worker-status controls.
+\subsection{Session And Worker Pool}{
+Select the worker count, communicator and session mode.
 }
 
   \item{nslaves}{Number of slaves to spawn for interactive execution (\code{mode="spawn"}); must be at least \code{1}. For serial workflows, use package \pkg{np}.}
+
   \item{comm}{Communicator used for the master+slaves pool (defaults to \code{1}).}
+
   \item{mode}{Startup/stop mode. \code{"spawn"} starts slaves from rank 0
     and is the session-mode code path. \code{"attach"} attaches to an
     already-launched MPI world (for example started with
     \code{mpiexec -n ...}) without spawning. \code{"auto"} selects
     \code{"attach"} when \code{mpi.comm.size(0) > 1}, otherwise
     \code{"spawn"}.}
+
+\subsection{Automatic Dispatch}{
+Control how the session dispatches work and synchronizes options.
+}
+
   \item{autodispatch}{Logical; if non-\code{NULL}, sets
     \code{options(npRmpi.autodispatch=...)} inside \code{npRmpi.init()}.}
-  \item{autodispatch.verify.options}{Logical; when \code{TRUE}, verify selected
-    synchronized options across ranks on each dispatch sync event.}
+
   \item{autodispatch.option.sync}{Option synchronization policy for
     auto-dispatch: \code{"onchange"} (default), \code{"always"}, or
     \code{"never"}. The synchronized options include \code{warn}, so
@@ -65,20 +71,42 @@ MPI startup, shutdown, worker-count, and worker-status controls.
     snapshot, but this does not certify the enclosing automatic call. \code{autodispatch.verify.options}
     verifies only an actual synchronization event. Use \code{"onchange"} or \code{"always"}
     for package-managed synchronization.}
-  \item{np.messages}{Logical; if non-\code{NULL}, sets
-    \code{options(np.messages=...)} inside \code{npRmpi.init()}.}
+
+  \item{autodispatch.verify.options}{Logical; when \code{TRUE}, verify selected
+    synchronized options across ranks on each dispatch sync event.}
+
+\subsection{Polling And Messages}{
+Configure worker polling and console messages.
+}
+
   \item{nonblock}{Logical passed to the worker-loop receive path in both spawn
     and attach modes.}
+
+  \item{np.messages}{Logical; if non-\code{NULL}, sets
+    \code{options(np.messages=...)} inside \code{npRmpi.init()}.}
+
+  \item{quiet}{Logical; suppress host-info printing when \code{FALSE}.}
+
   \item{sleep}{Polling sleep interval (seconds) for nonblocking worker-loop
     receives in both spawn and attach modes. The default is 0.1 seconds.
     For repeated small jobs, a smaller explicit value (for example,
     \code{sleep = 0.001}) reduces command latency at the cost of more frequent
     polling. This setting does not change numerical work or its rank ownership.}
-  \item{quiet}{Logical; suppress host-info printing when \code{FALSE}.}
+
+\subsection{Shutdown}{
+Control worker shutdown and log removal.
+}
+
+  \item{dellog}{Logical; when \code{TRUE}, remove slave log files (if applicable).}
+
   \item{force}{Logical; when \code{TRUE}, close slave daemons instead of keeping
     them for reuse, resuming pending cooperative cleanup if necessary. This is
     not a process kill or an MPI abort; see Details.}
-  \item{dellog}{Logical; when \code{TRUE}, remove slave log files (if applicable).}
+
+\subsection{Additional Arguments}{
+Additional arguments apply when spawning workers.
+}
+
   \item{\dots}{Additional arguments passed to \code{mpi.spawn.Rslaves()}.}
 }
 \details{

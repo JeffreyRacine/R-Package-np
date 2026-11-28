@@ -112,18 +112,18 @@ These arguments identify the model formula/data interface and explicit data inpu
 These arguments control the test statistic, bootstrap procedure, and reproducibility settings.
 }
 
+  \item{B}{
+    an integer value specifying the number of bootstrap replications to
+    use. Defaults to \code{399}.
+  }
+
+
   \item{boot.method}{
     a character string used to specify the bootstrap method.
     \code{iid} will generate independent identically distributed
     draws. \code{wild} will use a wild bootstrap. \code{wild-rademacher}
     will use a wild bootstrap with Rademacher variables. Defaults to
     \code{iid}.
-  }
-
-
-  \item{B}{
-    an integer value specifying the number of bootstrap replications to
-    use. Defaults to \code{399}.
   }
 
 

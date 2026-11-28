@@ -8,7 +8,8 @@
 }
 \usage{
 mpi.hostinfo(comm = 1)
-slave.hostinfo(comm = 1, short = TRUE)
+slave.hostinfo(comm = 1,
+               short = TRUE)
 }
 \arguments{
 \subsection{Host-Information Controls}{

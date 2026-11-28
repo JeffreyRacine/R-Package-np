@@ -18,15 +18,28 @@
 \usage{
 mpi.comm.is.null(comm)
 string(length)
-.docall(fun, args, envir = parent.frame())
-.force.type(x, type)
+.docall(fun,
+        args,
+        envir = parent.frame())
+.force.type(x,
+            type)
 .mpi.undefined()
-.mpi.worker.apply(n, tag)
+.mpi.worker.apply(n,
+                  tag)
 .mpi.worker.applyLB(n)
-.mpi.worker.exec(tag, ret, simplify)
-.mpi.worker.sim(n, nsim, run)
-.simplify(n, answer, simplify, len = 1, recursive = FALSE)
-.splitIndices(nx, ncl)
+.mpi.worker.exec(tag,
+                 ret,
+                 simplify)
+.mpi.worker.sim(n,
+                nsim,
+                run)
+.simplify(n,
+          answer,
+          simplify,
+          len = 1,
+          recursive = FALSE)
+.splitIndices(nx,
+              ncl)
 .typeindex(x)
 }
 \arguments{

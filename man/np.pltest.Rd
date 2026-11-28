@@ -10,27 +10,74 @@
   interaction between the linear and nuisance regressors.
 }
 \usage{
-nppltest(object, bw.method = c("sun", "cv", "object"),
-         boot.method = c("wild-rademacher", "wild"), B = 399L,
-         random.seed = 42L, projection.scale = c("original", "standardized"),
-         ..., boot.correction = c("none", "cv-pilot", "pilot-hc2", "cv-raw"),
-         integration = c("sobol", "exact"), directions = 2048L)
+nppltest(object,
+         bw.method = c("sun", "cv", "object"),
+         boot.method = c("wild-rademacher", "wild"),
+         B = 399L,
+         random.seed = 42L,
+         projection.scale = c("original", "standardized"),
+         ...,
+         boot.correction = c("none", "cv-pilot", "pilot-hc2", "cv-raw"),
+         integration = c("sobol", "exact"),
+         directions = 2048L)
 }
 \arguments{
+\subsection{Partially Linear Model}{
+Supply the fitted model or its bandwidth object.
+}
+
   \item{object}{A fitted \code{\link{npplreg}} or \code{\link{npplregbw}}
     object with recoverable training data. The response must be numeric.
     The test uses the aligned complete training observations, including when
     the fitted object contains separate evaluation data.}
+
+\subsection{Null-Model Bandwidths}{
+Choose how to obtain the bandwidths for the null fit.
+}
+
   \item{bw.method}{\code{"sun"} uses local-linear undersmoothing for the
     continuous nuisance coordinates and exact matching on nuisance factors.
     \code{"cv"} selects least-squares CV bandwidths separately for the
     conditional means of the response and each linear regressor.
     \code{"object"} uses the bandwidths and regression specification of
     \code{object}. The selected test bandwidths are held fixed across draws.}
+
+\subsection{Projection Controls}{
+Choose how to scale predictors and integrate over projection directions.
+}
+
+  \item{directions}{Positive integer number of Sobol directions. The default
+    is 2,048. Smaller counts reduce projection time. Larger counts extend
+    the same sequence. Omit this argument with \code{integration = "exact"}.}
+
+  \item{integration}{The default, \code{"sobol"}, averages over a fixed,
+    shifted Sobol sequence of projection directions. Select \code{"exact"}
+    for the analytical angular integration of Sun et al. (2021).}
+
+  \item{projection.scale}{Use original predictor units or standardize numeric
+    coordinates and ordered-factor scores for the projection geometry.
+    In the null fit, linear factors use the slope coding of
+    \code{\link{npplreg}}. In the projection, unordered levels are encoded so two different levels are distance one.
+    Scaling can affect power.}
+
+\subsection{Bootstrap Controls}{
+Choose the residual correction, multiplier distribution and number of draws.
+}
+
+  \item{B}{Integer number of draws, at least 9. Ties count as exceedances.}
+
+  \item{boot.correction}{\code{"none"} uses the fitted null mean and its raw
+    residuals. \code{"cv-pilot"} uses a separate CV partially linear fit for
+    the center and divides its residuals by their residual-operator row
+    norms (generalized HC2). \code{"cv-raw"} uses the same pilot and its raw
+    residuals. Select \code{boot.method = "wild"} as well to reproduce the
+    raw CV/Mammen recipe. \code{"pilot-hc2"} uses a leave-one-out-selected
+    restricted polynomial pilot of degree at most three and its HC2 residuals.}
+
   \item{boot.method}{Wild multiplier law. \code{"wild-rademacher"} uses
     independent equiprobable signs. \code{"wild"} uses Mammen's asymmetric
     two-point law with mean zero and unit variance.}
-  \item{B}{Integer number of draws, at least 9. Ties count as exceedances.}
+
   \item{random.seed}{An integer for temporary seeding. The caller's RNG
     state is restored on return or error. \code{NULL} uses the current stream
     and allows it to advance. A single seed covers bandwidth search and
@@ -41,11 +88,11 @@ nppltest(object, bw.method = c("sun", "cv", "object"),
     restorable generator kinds when the seed is NULL. All its ranks then
     adopt the master's current stream and leave with its advanced state. See \code{\link{np_rng_scope}} for supported
     temporary seed states.}
-  \item{projection.scale}{Use original predictor units or standardize numeric
-    coordinates and ordered-factor scores for the projection geometry.
-    In the null fit, linear factors use the slope coding of
-    \code{\link{npplreg}}. In the projection, unordered levels are encoded so two different levels are distance one.
-    Scaling can affect power.}
+
+\subsection{Additional Arguments}{
+Named smoothing controls apply when bandwidths are selected by cross-validation.
+}
+
   \item{\dots}{Named controls for \code{bw.method = "cv"} only:
     \code{bwtype}, \code{bwscaling}, \code{ckertype}, \code{ckerorder},
     \code{ckerbound}, \code{ckerlb}, \code{ckerub}, \code{ukertype},
@@ -53,19 +100,6 @@ nppltest(object, bw.method = c("sun", "cv", "object"),
     \code{tol}, \code{small}, \code{powell.remin}, and
     \code{scale.factor.search.lower}. These control the test smoother.
     The separate CV bootstrap pilot uses fixed bandwidths and one start.}
-  \item{boot.correction}{\code{"none"} uses the fitted null mean and its raw
-    residuals. \code{"cv-pilot"} uses a separate CV partially linear fit for
-    the center and divides its residuals by their residual-operator row
-    norms (generalized HC2). \code{"cv-raw"} uses the same pilot and its raw
-    residuals. Select \code{boot.method = "wild"} as well to reproduce the
-    raw CV/Mammen recipe. \code{"pilot-hc2"} uses a leave-one-out-selected
-    restricted polynomial pilot of degree at most three and its HC2 residuals.}
-  \item{integration}{The default, \code{"sobol"}, averages over a fixed,
-    shifted Sobol sequence of projection directions. Select \code{"exact"}
-    for the analytical angular integration of Sun et al. (2021).}
-  \item{directions}{Positive integer number of Sobol directions. The default
-    is 2,048. Smaller counts reduce projection time. Larger counts extend
-    the same sequence. Omit this argument with \code{integration = "exact"}.}
 }
 \details{
   Sun, Chen, Liang and Ruppert (2021) integrate a squared marked residual

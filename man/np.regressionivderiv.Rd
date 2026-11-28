@@ -24,7 +24,8 @@ function \eqn{\varphi'}{phi'} is the solution of an ill-posed inverse
 problem, and is computed using Landweber-Fridman regularization.
 }
 \usage{
-npregivderiv(y, \dots)
+npregivderiv(y,
+             \dots)
 
 \method{npregivderiv}{default}(y,
              z,
@@ -57,9 +58,12 @@ npregivderiv(y, \dots)
              xeval = NULL,
              ...)
 
-\method{plot}{npregivderiv}(x, gradients = TRUE,
-             data.overlay = TRUE, data.rug = FALSE,
-        output = c("plot", "data", "plot-data"), ...)
+\method{plot}{npregivderiv}(x,
+     gradients = TRUE,
+     data.overlay = TRUE,
+     data.rug = FALSE,
+     output = c("plot", "data", "plot-data"),
+     ...)
 }
 \arguments{
 \subsection{Data, Bandwidth Inputs And Formula Interface}{
@@ -138,15 +142,9 @@ These arguments identify the response, endogenous variables, instruments, exogen
     By default no separate evaluation surface is stored.
   }
 
-  \item{gradients}{
-    logical; display the structural derivative when \code{TRUE}, the default,
-    or the reconstructed training structural function when \code{FALSE}.
-    Derivative displays use \code{zeval} and \code{phi.prime.eval} when a
-    separate evaluation grid was supplied.
-  }
-
-  \item{output}{Plot return mode: \code{"plot"} draws; \code{"data"}
-    returns \code{\link{np_plot_data}}; \code{"plot-data"} does both.}
+\subsection{Plot Controls}{
+Choose the displayed quantity, data overlays and plot output.
+}
 
   \item{data.overlay}{
     logical; overlay the training response on a structural-function display.
@@ -161,6 +159,16 @@ These arguments identify the response, endogenous variables, instruments, exogen
     \code{FALSE}, and it applies to both derivative and structural-function
     displays.
   }
+
+  \item{gradients}{
+    logical; display the structural derivative when \code{TRUE}, the default,
+    or the reconstructed training structural function when \code{FALSE}.
+    Derivative displays use \code{zeval} and \code{phi.prime.eval} when a
+    separate evaluation grid was supplied.
+  }
+
+  \item{output}{Plot return mode: \code{"plot"} draws; \code{"data"}
+    returns \code{\link{np_plot_data}}; \code{"plot-data"} does both.}
 
 \subsection{Iteration Controls}{
 These arguments control derivative iteration and reproducibility settings.
@@ -240,16 +248,6 @@ These arguments control residual smoothing and the initial derivative path.
 These arguments control all internal \code{npreg} stages consistently.
 }
 
-  \item{regtype}{
-    a fixed regression type: \code{"ll"} (the default), \code{"lc"}, or
-    \code{"lp"}. The default applies local-linear, degree-one smoothing to
-    every internal stage containing continuous predictors, matching the
-    default polynomial order of \code{npregiv}. A categorical-only internal
-    stage uses local constant because no continuous polynomial term exists.
-    Supply \code{regtype="lc"} to recover the former omitted-default
-    computation.
-  }
-
   \item{degree}{
     one nonnegative integer required with \code{regtype="lp"}. It is expanded
     only across the continuous coordinates of each internal regression stage;
@@ -261,6 +259,16 @@ These arguments control all internal \code{npreg} stages consistently.
     logical or \code{"auto"}. Only \code{FALSE} is currently supported for
     the multi-stage derivative estimator. Other values fail explicitly until
     the stage-wise search/state contract is validated.
+  }
+
+  \item{regtype}{
+    a fixed regression type: \code{"ll"} (the default), \code{"lc"}, or
+    \code{"lp"}. The default applies local-linear, degree-one smoothing to
+    every internal stage containing continuous predictors, matching the
+    default polynomial order of \code{npregiv}. A categorical-only internal
+    stage uses local constant because no continuous polynomial term exists.
+    Supply \code{regtype="lc"} to recover the former omitted-default
+    computation.
   }
 
 

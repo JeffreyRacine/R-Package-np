@@ -97,6 +97,12 @@ These arguments identify the bandwidth object, formula/data interface, and expli
 These arguments control bootstrap execution, tested effects, and reproducibility settings.
 }
 
+  \item{B}{
+    an integer value specifying the number of bootstrap replications to
+    use. Defaults to \code{399}.
+  }
+
+
   \item{boot.method}{
     a character string used to specify the bootstrap method for
     determining the null distribution. \code{pairwise} resamples
@@ -105,12 +111,6 @@ These arguments control bootstrap execution, tested effects, and reproducibility
     distributed draws. \code{wild} will use a wild
     bootstrap. \code{wild-rademacher} will use a wild bootstrap with
     Rademacher variables. Defaults to \code{iid}.
-  }
-
-
-  \item{B}{
-    an integer value specifying the number of bootstrap replications to
-    use. Defaults to \code{399}.
   }
 
 
