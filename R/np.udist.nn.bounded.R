@@ -73,7 +73,7 @@
     return(.np_udist_bounded_nn_sd(state,plan,mu,original,pilot,space,alpha,B,bands))
   edges <- if (bounded) state$known & g %in% state$bounds else rep(FALSE,m)
   size <- length(unique(g[!edges]))
-  sample <- .np_marginal_nn_pairs_sample(plan,B,alpha,mu,edges,space)
+  sample <- .np_marginal_nn_pairs_sample(plan,B,alpha,mu,edges,space,family.size=size)
   if (!is.null(plan$tail.pivot)) {
     # Raw maxima and variances were formed on signed CDF differences.
     # Restore probability units before combining absolute endpoints.
