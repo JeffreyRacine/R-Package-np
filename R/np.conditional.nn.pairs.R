@@ -53,6 +53,18 @@
     !all(is.finite(bounds))
 }
 
+# The fitted beta faces belong to the sample, so their population uncertainty
+# remains in the local reference. Pairs have separate eligibility checks.
+.np_conditional_fitted_beta_gaussian_y2 <- function(bws, gaussian) {
+  bounds <- c(bws[["cykerlb"]], bws[["cykerub"]])
+  gaussian && identical(bws[["cykertype"]], "beta") &&
+    identical(bws[["cykerbound"]], "range") && length(bounds) == 2L &&
+    all(is.finite(bounds)) && is.finite(diff(bounds)) && bounds[1L] < bounds[2L] &&
+    identical(bws[["cxkertype"]], "gaussian") &&
+    identical(as.double(bws[["cxkerlb"]]), c(-Inf, -Inf)) &&
+    identical(as.double(bws[["cxkerub"]]), c(Inf, Inf))
+}
+
 .np_conditional_ann_admit <- function(bws, method, law, calibration, gradients, quantreg, proper, gaussian = FALSE, cdf = FALSE) {
   spec <- npConditionalRegEngineSpec(bws, where = "conditional adaptive-NN pairs")
   if (bws$xndim == 2L) {
@@ -76,6 +88,8 @@
     if (known.beta.x) {
       kernel.pair <- beta.response || (radial.response &&
         (!identical(bws$cykertype, "epanechnikov") || gaussian || cdf || !adaptive))
+    } else if (.np_conditional_fitted_beta_gaussian_y2(bws, gaussian)) {
+      kernel.pair <- TRUE
     } else if (beta.response) {
       # Some compact predictor resamples have no conditioning mass. Only the
       # verified laws and profiles can use these combinations.
@@ -486,9 +500,10 @@
       identical(bws$cykertype, "uniform") && is.null(block.selection) &&
       !any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub)))
     extended.y <- rank$extended[3L] || rank$distance.scale[3L] != 1
-    extended.radial <- (extended.pair || extended.y) && is.null(block.selection) &&
-      .np_conditional_nn_bounded_radial_y2(bws, cdf, gaussian)
-    if ((!extended.radial && (extended.y ||
+    extended.support <- (extended.pair || extended.y) && is.null(block.selection) &&
+      (.np_conditional_nn_bounded_radial_y2(bws, cdf, gaussian) ||
+       .np_conditional_fitted_beta_gaussian_y2(bws, gaussian))
+    if ((!extended.support && (extended.y ||
         (extended.pair && (!uniform.density || sum(rank$extended[1:2]) != 1L)))) ||
         any(rank$lookup < 1L | rank$lookup >= length(x)))
       stop("two-predictor conditional nearest-pairs requires three interior unscaled donor ranks", call. = FALSE)

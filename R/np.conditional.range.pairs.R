@@ -246,7 +246,8 @@
 
 # Distances for the reference use the fitted radii at each target, including
 # for an adaptive fit whose estimator weights themselves use donor radii.
-.np_conditional_pair_profile_reference <- function(p, response, gy, alpha, size, empirical) {
+.np_conditional_pair_profile_reference <- function(p, response, gy, alpha, size, empirical,
+                                                   bounds = p$response.bounds) {
   query.radius <- function(x, grid, rank, scale) {
     h <- .np_marginal_nn_radius(sort(x), grid, rank)
     if (!is.null(scale)) h <- h * scale
@@ -268,10 +269,10 @@
       .np_conditional_bounded_reference(distance,response,0,target,ix,iy,alpha,size,
                                         TRUE,include.ties=TRUE,offsets=offsets)
     } else {
-      .np_conditional_density_spacing(distance,response,0,target,ix,iy,p$response.bounds,
+      .np_conditional_density_spacing(distance,response,0,target,ix,iy,bounds,
                                       alpha,size,TRUE,estimated.hull=empirical,include.ties=TRUE)
     }
-    tail <- .np_conditional_nn_tail_reference(distance,response,0,target,ix,iy,p$response.bounds,
+    tail <- .np_conditional_nn_tail_reference(distance,response,0,target,ix,iy,bounds,
                                               empirical,p$cdf,alpha,size,offsets=offsets)
     point[rows,] <- cbind(pmin(ref$point[,1L],tail$point[,1L]),pmax(ref$point[,2L],tail$point[,2L]))
     joint[rows,] <- cbind(pmin(ref$joint[,1L],tail$joint[,1L]),pmax(ref$joint[,2L],tail$joint[,2L]))

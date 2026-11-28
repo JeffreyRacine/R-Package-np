@@ -881,6 +881,11 @@ predictors the second-order Gaussian, Epanechnikov and uniform responses may
 also have finite or one-sided support. Gaussian deletion and the three
 independent-pairs intervals use the fitted supports and neighbour counts.
 The same central predictor grids and local-constant fit are required.
+With two unbounded Gaussian predictors and a beta response on its fitted
+range, Gaussian delete-one intervals use joint conditioning distances and
+the fitted physical response limits for their local comparison. The fitted
+neighbour counts and response limits are held fixed under deletion. A sample
+extremum does not determine the population CDF at that coordinate.
 The following adaptive density pairs combinations remain unqualified because repeated observations can collapse a fitted donor radius: epanechnikov response with fixed predictor and range response supports, gaussian response with half predictor and fixed response supports, epanechnikov response with half predictor and range response supports, gaussian response with half predictor and range response supports. Here half denotes declared one-sided limits on both predictors or on the response.
 At an extended fitted neighbour count the applicable
 last physical distance is rescaled after counting the repeated observations.
