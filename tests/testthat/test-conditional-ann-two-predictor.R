@@ -423,3 +423,41 @@ test_that("two bounded beta predictors and a beta response keep independent supp
       expect_equal(unit$bands[[key]],scale*physical$bands[[key]],tolerance=1e-9)
   }
 })
+
+test_that("generalized-neighbour conditional bands respect each fitted radial predictor domain", {
+  i <- seq_len(100L)
+  x <- data.frame(x = -2 + 5 * plogis(sin(.27*i) + .002*i),
+                  z = 10 + 4 * plogis(cos(.19*i) + .004*i))
+  y <- data.frame(y = cos(.16*i) + .003*i)
+  grid <- data.frame(x = as.numeric(quantile(x$x,c(.3,.5,.7))),
+                     x2 = as.numeric(quantile(x$z,c(.5,.7,.3))), y = c(-.2,0,.3))
+  for (cdf in c(FALSE,TRUE)) {
+    make <- if (cdf) npcdistbw else npcdensbw
+    b <- make(xdat=x, ydat=y, bwtype="generalized_nn", regtype="lc",
+              cxkerbound="fixed", cxkerlb=c(-2,-Inf), cxkerub=c(Inf,14),
+              bws=c(22,28,31), bandwidth.compute=FALSE)
+    unbounded <- make(xdat=x, ydat=y, bwtype="generalized_nn", regtype="lc",
+                      bws=c(22,28,31), bandwidth.compute=FALSE)
+    admit <- function(object) .np_conditional_ann_admit(object,"asymptotic",NULL,"default",
+                                    FALSE,FALSE,FALSE,gaussian=TRUE,cdf=cdf)
+    expect_true(admit(b))
+    bad <- b
+    bad$cxkerub[2L] <- Inf
+    expect_error(admit(bad), "two-predictor")
+    bad <- b
+    bad$cxkerub[2L] <- NA_real_
+    expect_error(admit(bad))
+    bad <- b
+    bad$cxkerub <- 3
+    expect_error(admit(bad))
+    draw <- function(object, dat=x)
+      .np_with_seed(571L, .np_conditional_ann_inference(object,dat$x,y$y,grid,99L,.05,cdf,
+                                                        gaussian=TRUE,other.x=dat$z))
+    ref <- draw(unbounded)
+    a <- draw(b)
+    for (field in c("original","center","se","bands")) expect_identical(a[[field]],ref[[field]])
+    bad.data <- x
+    bad.data$z[1L] <- 15
+    expect_error(draw(b,bad.data),"fitted support")
+  }
+})
