@@ -13,16 +13,21 @@
     beta.response <- identical(bws$cykertype, "beta") && identical(bws$cxkertype, "gaussian") &&
       identical(bws$cykerbound, "fixed") && length(response.bounds) == 2L &&
       all(is.finite(response.bounds)) && is.finite(diff(response.bounds)) && diff(response.bounds) > 0
+    known.beta.x <- identical(bws$cxkertype, "beta") && identical(bws$cxkerbound, "fixed") &&
+      length(bws$cxkerlb) == 2L && length(bws$cxkerub) == 2L &&
+      all(is.finite(bws$cxkerlb)) && all(is.finite(bws$cxkerub)) &&
+      all(is.finite(bws$cxkerub - bws$cxkerlb)) && all(bws$cxkerub > bws$cxkerlb) &&
+      identical(bws$cykertype, "gaussian") && !any(is.finite(response.bounds))
+    unbounded.x <- bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") &&
+      !any(is.finite(c(bws$cxkerlb, bws$cxkerub)))
     if ((pairs || jackknife) && !isTRUE(gradients) && !isTRUE(quantreg) &&
         !isTRUE(proper) && bws$type %in% c("adaptive_nn", "generalized_nn") &&
         identical(bws$regtype, "lc") && identical(spec$reg.engine, "lc") &&
         bws$xncon == 2L && bws$yndim == 1L && bws$yncon == 1L &&
-        bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") &&
-        (radial.response || beta.response) &&
+        (known.beta.x || (unbounded.x && (radial.response || beta.response))) &&
         !(cdf && identical(bws$cxkertype, "uniform") && identical(bws$type, "generalized_nn") &&
           !jackknife) &&
-        bws$cxkerorder == 2L && bws$cykerorder == 2L &&
-        !any(is.finite(c(bws$cxkerlb, bws$cxkerub))))
+        bws$cxkerorder == 2L && bws$cykerorder == 2L)
       return(TRUE)
     stop("two-predictor conditional neighbour inference requires a documented pair of unbounded second-order kernels, local-constant levels and a qualified Gaussian or independent-pairs interval", call. = FALSE)
   }
@@ -104,15 +109,26 @@
   (.75 / sqrt(5)) * pmax(1 - u^2 / 5, 0)
 }
 
+.np_conditional_beta_predictor_weights <- function(x, target, radius, adaptive) {
+  precision <- (1/radius)^2
+  if (any(!is.finite(precision)) || any(precision <= 0)) {
+    message <- if (adaptive) "unrepresentable adaptive beta conditioning concentration" else
+      "unrepresentable generalized-neighbour beta conditioning concentration"
+    stop(message, call. = FALSE)
+  }
+  if (adaptive) {
+    at <- matrix(target, length(x), length(target), byrow = TRUE)
+    return(matrix(dbeta(x, 1 + at*precision, 1 + (1-at)*precision), nrow = length(x)))
+  }
+  t(matrix(dbeta(rep(x, each = length(target)), 1 + target*precision,
+                 1 + (1-target)*precision), nrow = length(target)))
+}
+
 .np_conditional_ann_layer <- function(plan, donors, scale, weights = FALSE, contributions = FALSE) {
   rx <- donors$rx*scale
   ry <- donors$ry*scale
   if (identical(plan$conditioning.kernel,"beta")) {
-    precision <- (1/rx)^2
-    if (any(!is.finite(precision)) || any(precision<=0))
-      stop("unrepresentable adaptive beta conditioning concentration",call.=FALSE)
-    t <- matrix(plan$gx,length(rx),length(plan$gx),byrow=TRUE)
-    W <- donors$counts*matrix(dbeta(donors$x,1+t*precision,1+(1-t)*precision),length(rx))
+    W <- donors$counts * .np_conditional_beta_predictor_weights(donors$x, plan$gx, rx, TRUE)
   } else {
     delta <- outer(donors$x,plan$gx,"-")
     kernel <- if (identical(plan$conditioning.kernel,"uniform")) .5*(abs(delta)<rx)
@@ -133,6 +149,8 @@
       stop("unrepresentable second predictor radius at the requested scale", call. = FALSE)
     if (identical(plan$conditioning.kernel, "gaussian")) {
       W <- W * (dnorm(outer(donors$x2, plan$gx2, "-") / r2) / r2)
+    } else if (identical(plan$conditioning.kernel, "beta")) {
+      W <- W * .np_conditional_beta_predictor_weights(donors$x2, plan$gx2, r2, TRUE)
     } else {
       delta <- outer(donors$x2, plan$gx2, "-")
       W <- W * (.np_conditional_compact_predictor_values(delta, r2, plan$conditioning.kernel, FALSE) / r2)
@@ -440,7 +458,29 @@
     stop("fitted beta conditioning support with a beta density response requires a response count above five",call.=FALSE)
   if (bounded.x && any(c(x, gx) < bws$cxkerlb | c(x, gx) > bws$cxkerub))
     stop("conditional nearest-pairs conditioning data and targets must lie in the fitted support", call. = FALSE)
-  if (identical(bws$cxkertype, "beta")) {
+  if (!is.null(other.x) && identical(bws$cxkertype, "beta")) {
+    normalize.axis <- function(observed, at, dimension) {
+      lower <- bws$cxkerlb[dimension]
+      upper <- bws$cxkerub[dimension]
+      width <- upper - lower
+      if (!is.finite(width) || width <= 0 || any(observed < lower | observed > upper) ||
+          any(at < lower | at > upper))
+        stop("beta conditioning observations and targets must lie in their declared support", call. = FALSE)
+      unit <- function(values) {
+        scaled <- (values - lower) / width
+        if (length(unique(scaled)) != length(unique(values)) ||
+            any(values > lower & values < upper & (scaled <= 0 | scaled >= 1)))
+          stop("conditional beta conditioning support normalization is not representable", call. = FALSE)
+        scaled
+      }
+      list(observed = unit(observed), at = unit(at))
+    }
+    first.axis <- normalize.axis(x, gx, 1L)
+    second.axis <- normalize.axis(other.x, grid$x2[targets$first], 2L)
+    x <- first.axis$observed
+    gx <- first.axis$at
+    other.x <- second.axis$observed
+  } else if (identical(bws$cxkertype, "beta")) {
     lo <- bws$cxkerlb; hi <- bws$cxkerub
     if (any(x < lo | x > hi) || any(gx < lo | gx > hi))
       stop("beta conditioning observations and targets must lie in their declared support", call. = FALSE)
@@ -481,7 +521,7 @@
   if (!is.null(other.x)) {
     plan$x2 <- other.x
     plan$ox2 <- order(other.x)
-    plan$gx2 <- grid$x2[targets$first]
+    plan$gx2 <- if (identical(bws$cxkertype, "beta")) second.axis$at else grid$x2[targets$first]
     plan$rank2 <- rank2
     if (conditioning.scale[2L] != 1) plan$second.distance.scale <- conditioning.scale[2L]
     extra <- .np_conditional_second_predictor_bytes(plan)
