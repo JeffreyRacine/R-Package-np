@@ -12,6 +12,7 @@
   limit <- 256*1024^2
   base <- 8*(20*as.double(n)+32*as.double(m)+8*as.double(B))
   raw.density <- sd.band && !plan$cdf && !gnn && identical(plan$kernel,"beta")
+  if (!is.null(plan[["x2"]])) base <- base + .np_conditional_second_predictor_bytes(plan) + 8*12*as.double(n)
   if (sd.band) base <- base + 8*20*as.double(m)
   if (raw.density) base <- base + 8*4*as.double(B)
   wave <- min(B,128L,floor((limit-base)/(8*8*as.double(n))))
@@ -208,6 +209,7 @@
   idx <- plan$index[at,,drop=FALSE]
   ix <- unique(idx[,1L]); iy <- unique(idx[,2L])
   p$gx <- plan$gx[ix]; p$gy <- plan$gy[iy]
+  if (!is.null(plan[["x2"]])) p$gx2 <- plan$gx2[ix]
   p$index <- cbind(match(idx[,1L],ix),match(idx[,2L],iy))
   if(gnn)p$response$grid <- p$gy
   p
@@ -216,6 +218,7 @@
 .np_conditional_range_reference <- function(p,response,gy,alpha,size,empirical) {
   radial <- !is.null(p$response.bounds)
   cdf <- p$cdf
+  if (!is.null(p[["x2"]])) return(.np_conditional_pair_profile_reference(p,response,gy,alpha,size,empirical))
   ref <- if(cdf) .np_conditional_bounded_reference(p$x,response,p$gx,gy,p$index[,1L],p$index[,2L],alpha,size,TRUE,include.ties=radial)
     else .np_conditional_density_spacing(p$x,response,p$gx,gy,p$index[,1L],p$index[,2L],if(radial) p$response.bounds else range(response),alpha,size,TRUE,estimated.hull=empirical,include.ties=radial)
   if(radial) {
@@ -239,4 +242,39 @@
     p$response$bounds <- p$response.bounds
   }
   p
+}
+
+# Distances for the reference use the fitted radii at each target, including
+# for an adaptive fit whose estimator weights themselves use donor radii.
+.np_conditional_pair_profile_reference <- function(p, response, gy, alpha, size, empirical) {
+  query.radius <- function(x, grid, rank, scale) {
+    h <- .np_marginal_nn_radius(sort(x), grid, rank)
+    if (!is.null(scale)) h <- h * scale
+    if (any(!is.finite(h)) || any(h <= 0))
+      stop("undefined local reference conditioning radius", call. = FALSE)
+    h
+  }
+  rx <- query.radius(p$x, p$gx, p$rank[1L], p[["conditioning.distance.scale"]])
+  rz <- query.radius(p$x2, p$gx2, p$rank2, p[["second.distance.scale"]])
+  point <- joint <- matrix(NA_real_, nrow(p$index), 2L)
+  for (j in seq_along(p$gx)) {
+    rows <- which(p$index[, 1L] == j)
+    target <- gy[p$index[rows, 2L]]
+    offsets <- cbind((p$x-p$gx[j])/rx[j], (p$x2-p$gx2[j])/rz[j])
+    distance <- rowSums(offsets^2)
+    ix <- rep.int(1L, length(rows))
+    iy <- seq_along(rows)
+    ref <- if (p$cdf) {
+      .np_conditional_bounded_reference(distance,response,0,target,ix,iy,alpha,size,
+                                        TRUE,include.ties=TRUE,offsets=offsets)
+    } else {
+      .np_conditional_density_spacing(distance,response,0,target,ix,iy,p$response.bounds,
+                                      alpha,size,TRUE,estimated.hull=empirical,include.ties=TRUE)
+    }
+    tail <- .np_conditional_nn_tail_reference(distance,response,0,target,ix,iy,p$response.bounds,
+                                              empirical,p$cdf,alpha,size,offsets=offsets)
+    point[rows,] <- cbind(pmin(ref$point[,1L],tail$point[,1L]),pmax(ref$point[,2L],tail$point[,2L]))
+    joint[rows,] <- cbind(pmin(ref$joint[,1L],tail$joint[,1L]),pmax(ref$joint[,2L],tail$joint[,2L]))
+  }
+  list(point=point,joint=joint)
 }
