@@ -6,9 +6,416 @@
 and not recommended for general-purpose inference.} See the experimental-status
 section below.
 Selects joint-scale bias-corrected density intervals, the earlier positive-covariance construction, or legacy bootstrap centering.}
-\usage{np_udens_bias_control(construction = c("joint-scale", "positive-covariance", "legacy"))}
+\usage{np_udens_bias_control(construction = c("joint-scale", "positive-covariance", "legacy", "nearest-pairs", "categorical-extrapolation", "bounded-polynomial", "pilot-range", "transformed-pilot"))}
 \arguments{\item{construction}{The joint-scale envelope, earlier positive-covariance construction, or existing smooth-bootstrap centering route.}}
 \details{
+For a scalar unbounded second-order Epanechnikov or uniform generalized
+nearest-neighbour density, the experimental \code{pilot-range} Gaussian
+construction keeps the local log-linear or equivalent fourth-order center
+used by the corresponding iid pairs intervals. A fixed-radius deletion
+accounts for donor variation. A centered rank sensitivity across neighboring
+order statistics accounts for movement of the fitted physical radius at the
+same selected count. Simultaneous limits use a common Gaussian draw across
+the requested grid. The pilot displacement and local density references
+also enter the bounds. Sparse samples, tied rank boundaries and singular
+local fits can limit availability. This construction has been assessed on a
+small set of fitted grids and does not establish uniform point-density coverage.
+
+For a continuous density on a known half-line, \code{construction="transformed-pilot"}
+offers experimental calibrated asymptotic bands with a fixed bandwidth and
+a second-order Gaussian, Epanechnikov or uniform kernel. Specify
+\code{interval="symmetric-sd"} and choose pointwise, simultaneous or Bonferroni
+coverage, or request all three. Observations must have strictly positive
+distance from the known support limit. The displayed grid must lie between
+the sample deciles (\code{xtrim=.1}). The original two-scale density center
+is retained. A Gaussian pilot fitted on log distance estimates its remaining
+physical-scale smoothing bias. Uncertainty includes the covariance between this
+estimate and the original density. Each band encloses the original and
+bias-adjusted donor intervals symmetrically about the displayed center.
+For ordered observations, the same control also supports pointwise
+bootstrap percentiles with fixed-length or geometric blocks at those targets.
+Specify \code{interval="percentile"}, \code{band="pointwise"} and
+\code{bootstrap="fixed"} or \code{bootstrap="geom"}. Each endpoint is the
+outer of the two corresponding empirical curve quantiles. The reported
+standard error is the bootstrap SD of the displayed corrected curve.
+The reported marginal standard error belongs to the displayed center.
+Simultaneous calibration uses the same Gaussian draws for both fitted
+processes on the displayed finite grid. Coverage has been studied on a
+limited number of positive-support populations.
+
+For a single continuous coordinate, \code{construction="pilot-range"} supports
+experimental Gaussian bands for order-two Gaussian, Epanechnikov and uniform
+densities with adaptive or generalized nearest neighbours on two-sided,
+one-sided or sample-range support. Adaptive nearest-neighbour fits also support
+the whole real line with these three kernels, using the same two-scale center
+as the independent pairs construction. A fitted sample range is held fixed for
+smoothing. The local mass interval accounts for uncertainty at observed extrema.
+The selected integer count is held fixed, and the radii are recomputed for
+each omitted observation. Inference uses the Gaussian process of the corrected
+density, the displacement of a second pilot and a local mass interval divided
+by its physical window length. The local mass estimates an average density
+on its window. Coverage is empirical on the requested finite grid. The count
+must exceed two and remain attainable under one deletion. The beta kernel
+uses its own physical density rows, with a known finite support or a fitted
+sample range and a neighbour count above five. At a declared face where the
+population density diverges, a finite band cannot cover the one-sided limit.
+
+For two continuous coordinates, \code{nearest-pairs} also accepts fixed and
+geometric blocks. Both coordinates use the same ordered rows in each draw.
+Pointwise bands enclose a local rectangular probability per volume based on
+eight consecutive groups and overlapping time windows. Simultaneous SD bands
+also enclose the raw bootstrap maximum. These finite-grid bands are experimental.
+
+For unbounded order-four, six and eight Gaussian or Epanechnikov densities,
+\code{construction="nearest-pairs"} also accepts generalized nearest neighbours
+with iid pairs percentiles. The query radius is recomputed on every draw. The
+simultaneous interval uses a partially standardized maximum on the whole grid
+and raw maxima across the lower tail, middle and upper tail of the original
+sample, with probability adjusted for the nonempty regions. The cut points
+are the original sample deciles. Marginal spacing references can widen
+intervals in sparse regions. The metadata record the regional critical values
+and whether the draw count can resolve their upper tail.
+
+On a scalar continuous series, \code{construction="pilot-range"} also
+accepts fixed-length or geometric block pairs with adaptive nearest-neighbour
+order-two Gaussian, Epanechnikov or uniform kernels. Both nearest-neighbour
+bandwidth types support beta kernels on declared or fitted sample-range
+support. The original beta support is held fixed throughout resampling.
+For a fitted range, local time-window counts account for uncertainty at
+the sample extremes. Both nearest-neighbour
+bandwidth types also support order-two radial kernels on a known one-sided
+or finite interval, or with fitted range bounds. Each block draw recomputes
+the truncated mass at the owner of its radius. A local time-window count
+supplies an additional spacing reference; empirical extremes remain uncertain.
+Choose percentile,
+symmetric SD or asymmetric SD intervals. The original time order and fitted
+neighbour count are retained; every sampled block sequence determines its own
+physical radii. A zero radius makes the requested resampling calculation
+undefined. The group and overlapping-window references use the original
+observations' two-scale pilot density contributions. These experimental bands
+assume weak temporal dependence.\cr
+
+On one-sided declared support, generalized Gaussian and Epanechnikov
+nearest-neighbour density percentiles also use the left and right halves of a
+complete local window. Their probability intervals describe local average
+densities. The resulting experimental reference can widen pointwise intervals
+in sparsely sampled tails.
+
+For scalar order-two Gaussian, Epanechnikov and uniform densities,
+\code{construction="nearest-pairs"} accepts one-sided, two-sided and fitted
+range bounds for independent pairs percentile intervals and the experimental
+\code{interval="symmetric-sd"} and \code{interval="asymmetric-sd"} envelopes.
+The SD methods calibrate signed bootstrap errors at each target, combine raw
+and scaled maxima on the requested grid, and retain pilot and local spacing
+sensitivity. The asymmetric construction requires positive scales on both sides.
+Adaptive densities
+normalize the truncated kernel at each donor; generalized densities normalize
+at each query. The selected support and neighbour count are held fixed during
+resampling. The partially standardized adaptive or raw generalized finite-grid
+maximum supplements inverted percentile limits. A local probability divided
+by its window length estimates an average density near the target. Its use for
+point density is experimental. Where the observations do not surround a query,
+the spacing lower limit includes zero. Small CV-selected neighbour counts and
+zero radii in repeated samples can preclude an interval.
+
+For a scalar unbounded adaptive-neighbour density, an explicit
+\code{interval="normal-sd"}, \code{band="pointwise"} and \code{xtrim=.1}
+give normal-quantile bounds at coordinates between the sample deciles.
+With second-order Gaussian or uniform kernels, use
+\code{construction="nearest-pairs"} and independent pairs resampling.
+With the uniform kernel, \code{construction="pilot-range"} and asymptotic
+errors use the complete observation-deletion standard error. This asymptotic
+uniform-kernel option also accepts a known lower bound, upper bound, or finite
+interval supplied with \code{ckerbound="fixed"}. It requires a fitted count
+that is available after deleting one observation. Each deletion or
+resample retains the fitted neighbour count and recomputes the physical radii.
+These experimental pointwise intervals can under-cover for particular populations.
+
+For a scalar fixed-bandwidth density with unbounded support or two finite
+ends (known bounds or fitted sample-range bounds), the explicit
+\code{construction="pilot-range"}, \code{errors="asymptotic"},
+\code{interval="normal-sd"} and \code{band="pointwise"} combination uses
+the two-scale corrected center plus or minus a normal quantile times its
+empirical donor standard error. This experimental option supports second-order
+Gaussian, Epanechnikov and uniform kernels when every evaluation point lies
+between the observed 10th and 90th percentiles (for example, \code{xtrim=.1}).
+Identical signed contributions at a target have zero empirical variance.
+The asymptotic calculation requires positive empirical donor variance and uses
+no stochastic draws. On the same interior grid, \code{errors="bootstrap"} with
+\code{bootstrap="inid"} uses the sample standard deviation of the requested
+\code{B} paired corrected estimates. Both bandwidths and the fitted support
+are held fixed, and each draw uses the same resampled observations at both
+scales. The bootstrap standard deviation must be positive at every target.
+Coverage can vary with the fitted bandwidth and population shape.
+
+For one continuous fixed-bandwidth density, \code{construction="pilot-range"}
+also accepts \code{interval="symmetric-sd"} or \code{interval="asymmetric-sd"}
+with fixed and geometric block resampling. It supports second-order
+Gaussian, Epanechnikov and uniform kernels on unbounded, two-sided,
+one-sided or fitted-range support and beta kernels on finite declared
+or fitted-range support. The standardized bootstrap process uses the original observation order.
+Contiguous groups and overlapping windows measure variability of the pilot
+density and of the empirical mass within a local response spacing. Symmetric
+intervals have equal distances from the corrected center. The method assumes
+weak dependence; its finite-grid bands can be conservative.
+
+For an adaptive nearest-neighbour Gaussian, Epanechnikov or uniform density on
+the real line, \code{construction="pilot-range"} also supports pointwise
+\code{interval="normal-sd"} with fixed or geometric blocks. Use second-order kernels
+and targets between the empirical deciles (\code{xtrim=.1}). For a uniform
+kernel on a declared finite interval, the same two block laws support both
+adaptive and generalized nearest neighbours. Every resample retains the fitted
+count and recomputes donor or query radii, respectively, with the fitted
+support held fixed. The limits use the
+standard deviation of the resulting corrected densities and an ordinary normal
+quantile. An unresolved resample radius prevents a finite interval.
+This experimental construction assumes weak dependence.
+
+For one continuous coordinate, the explicit \code{construction="pilot-range"}
+also offers fixed and geometric pairs resampling with the percentile interval.
+Use the original time order. The fixed second-order Gaussian, Epanechnikov,
+uniform or finite-support beta density is corrected by subtracting
+the fitted density from twice the density at bandwidth divided by
+\eqn{\sqrt{2}}. A finer-bandwidth estimate, eight consecutive time groups
+and overlapping subsamples supplement the literal bootstrap quantiles.
+For bounded radial and fitted-range beta kernels, a local mass reference
+also uses the time order. A window meeting a finite half-line face allows
+zero density. A fitted range can understate the physical window length.
+The reference assumes sufficiently weak temporal dependence and can give
+wide bands. It has no distribution-free point-density coverage guarantee.\cr
+For an unbounded second-order generalized nearest-neighbour density, the
+same ordered pairs control uses the existing Gaussian log-quadratic,
+Epanechnikov log-linear or uniform equivalent-kernel correction. Each
+block sample retains time order within blocks and recomputes radii at the
+fitted neighbour count. Local mass uncertainty is estimated from consecutive
+groups and overlapping windows. Small selected counts or unresolved local
+fits can prevent an interval from being returned.\cr
+
+For a single continuous coordinate with fixed bandwidth, the same explicit
+control offers Gaussian asymptotic bands and independent-pairs percentile,
+symmetric-SD and asymmetric-SD bands. Second-order Gaussian, Epanechnikov
+and uniform kernels support unbounded, declared and sample-range intervals.
+The second-order beta kernel requires a finite declared or fitted interval.
+The construction combines the signed kernel correction, a narrower pilot
+and an interval for the local mass divided by its physical window length.
+If the window reaches a sample extreme on fitted-range support, its lower
+reference allows zero density. The calculation conditions on fitted
+bandwidth and bounds. A window average can differ from point density,
+particularly near an unknown boundary.\cr
+For a density with two continuous predictors, explicit
+\code{construction="pilot-range"}, \code{errors="asymptotic"} and
+\code{interval="symmetric-sd"} also support adaptive and generalized
+nearest-neighbour bandwidths with second-order Gaussian, Epanechnikov,
+uniform and beta kernels and their supported fitted bounds. Each deletion
+recomputes both radii at the fitted neighbour counts. A common Gaussian
+multiplier drives the corrected process across the returned panel.
+Pilot displacement and local probability per unit area augment the bands.
+The spacing reference approximates a point density by a local average.
+Small neighbour counts and rapidly changing densities can limit accuracy.
+
+For an unbounded Gaussian generalized-nearest-neighbour density, explicit
+\code{construction="pilot-range"} with asymptotic calibrated symmetric bands
+uses the same local log-quadratic center as the corresponding pairs method.
+Its working relative standard error comes from the equivalent kernel of
+the local fit at a positive, locally flat interior density. A Gaussian
+process uses overlaps of these kernels at the fitted radii. Pointwise and
+joint intervals also include local probability content, a local log-linear
+companion and pilot displacement. A window average approximates density at
+its center. This experimental method can be conservative, and the working
+standard error can understate variation in sparse tails. The fitted count
+must exceed two. The pointwise-only construction uses no Gaussian draws.
+
+For a mixed nearest-neighbour density, explicit \code{construction="pilot-range"},
+\code{errors="asymptotic"} and \code{interval="symmetric-sd"} use the
+within-sample delete-one covariance of the corrected estimate. The fitted
+neighbour count stays fixed and each deletion recalculates the physical
+radius. One observation multiplier is shared across all coordinates in a
+displayed panel. Pointwise bands use the normal quantile, pilot displacement
+and a within-category spacing reference. The joint bands also protect the
+full set of displayed coordinates. This experimental construction supports
+one continuous coordinate with a whole-line second-order radial kernel or
+declared finite beta support, and one unordered Aitchison--Aitken or ordered
+Li--Racine coordinate with adequate within-category observations.
+
+For two coordinates, the experimental \code{construction="pilot-range"}
+can use fixed second-order smoothing for a joint density with two
+continuous variables or one continuous variable and one observed factor.
+The reference divides a local probability interval by physical window
+volume. The same reference supports two continuous coordinates and one
+ordered or unordered factor with independent-pairs percentile intervals.
+This three-variable option uses whole-line second-order Gaussian,
+Epanechnikov or uniform kernels, or second-order beta kernels on declared
+finite intervals. Its simultaneous band covers the coordinates in the
+displayed panel. The donor kernel and its pilots use the fitted physical bounds.
+Fixed-length and geometric pairs resample whole rows in their original order.
+For a factor profile, supply an explicit block length. The percentile and
+calibrated SD bands supplement the paired maximum with consecutive-group
+pilot estimates, standardized overlapping windows and the joint mass inside a
+local physical window. These experimental density bounds can be wide, even
+when they cover the complete panel.
+A reference window that reaches the finite boundary of a half-line also
+allows a zero point density. When bounds are estimated from the sample range, the
+lower reference also accounts for the full window beyond that range.
+Factor profiles also account for uncertainty in their frequencies.
+This estimates a window-average density; the bands can be conservative
+and the finite grid need not have nominal population coverage.
+Independent pairs also support \code{interval="symmetric-sd"} and
+\code{interval="asymmetric-sd"}. Both invert signed paired deviations
+and retain the pilot and local probability reference. For two continuous
+coordinates the directional simultaneous interval also encloses the raw
+maximum, which protects sparsely populated parts of a joint density surface.
+Gaussian and iid percentile envelopes retain the signed fitted donors
+across all targets. The Aitchison--Aitken unordered and Li--Racine ordered
+kernels use the same near-pooling behavior as the fitted density. The
+ordered smoothing parameter must be below one. Each declared
+profile must supply at least six observations with positive continuous
+interquartile range.
+
+For unbounded, scalar adaptive-neighbour Gaussian or Epanechnikov densities of
+orders four, six and eight, explicit nearest-pairs percentiles recompute donor
+radii in every iid pairs resample. Orders four and six use the next even order
+at the fitted radii; order eight uses a signed two-scale density. The basic
+percentile endpoints include a local probability-spacing reference. Its
+probabilities describe window-averaged density and give an approximate reference
+for point density. Simultaneous coverage refers to the finite grid.
+A resample with a zero density radius makes this construction unavailable.
+For both generalized and adaptive neighbours, the same whole-line kernels
+and orders also support \code{interval="symmetric-sd"} and
+\code{interval="asymmetric-sd"} with independent pairs. They calibrate
+the signed density errors on each requested coordinate and use raw and
+standardized maxima across the finite grid. The simultaneous and Bonferroni
+intervals also enclose multiplicity-adjusted local spacing limits.
+The symmetric construction takes equal distances from the corrected center.
+
+For a scalar whole-line Gaussian or Epanechnikov density of order four, six or eight,
+\code{construction="pilot-range"} also supports fixed-length or geometric
+block pairs at the fitted neighbour count. A sensitivity term retains the
+difference between the ordinary and corrected estimates. A local count
+reference uses contiguous time groups and overlapping windows under weak
+dependence. A zero density radius in a block sample prevents a finite band.
+
+For one untied continuous predictor and one unordered Aitchison--Aitken or
+unit-spaced ordered Li--Racine factor, the explicit nearest-pairs construction
+uses independent paired rows for percentile, symmetric-SD and asymmetric-SD
+intervals. The SD constructions standardize the corrected bootstrap process
+and apply the category-specific local reference at the requested coverage scope. Both nearest-neighbour bandwidth types admit
+second-order whole-line radial kernels or a beta kernel on declared finite
+support. Each draw reuses the fitted neighbour count and categorical bandwidth
+and recomputes the continuous radii. A joint local probability reference uses
+within-category spacings and the probability of that category. Sparse groups,
+near-complete categorical pooling and zero resampled radii can prevent the
+band from returning.
+
+For two untied continuous coordinates the explicit nearest-pairs construction
+also supports second-order Gaussian, Epanechnikov, uniform and beta kernels
+with generalized or adaptive nearest-neighbour bandwidths.
+Use iid pairs and percentile, symmetric-SD or asymmetric-SD intervals.
+Each resample uses common row multiplicities in both coordinates and recomputes
+the fitted marginal radii. The correction combines joint density estimates at
+two scales. The working local probability per rectangular volume can differ
+from point density under curvature. At an observed marginal extreme the
+lower reference includes zero. For the two SD constructions the finite-grid
+reference also allows for multiplicity. Both fitted counts must exceed five
+for radial kernels and nine for beta. A repeated row can produce a zero
+radius, in which case the requested band is unavailable. Coverage for these
+bands is experimental.
+
+On one continuous coordinate, the experimental nearest-pairs percentiles
+for an unbounded generalized-neighbour Epanechnikov density use a local
+log-linear likelihood with an exponential tilt of the fitted second-order
+kernel. The requested rank must exceed two. A fourth-order signed equivalent
+kernel and a local enclosed probability divided by window length supply
+working marginal and tail references. The joint maximum is taken over
+the displayed grid using the same resampled donors throughout.
+
+For unrestricted scalar generalized-neighbour Gaussian, Epanechnikov and uniform
+densities, the explicit nearest-pairs bootstrap also accepts
+\code{interval="symmetric-sd"} and \code{interval="asymmetric-sd"}.
+Each complete paired sample refits the selected local log-quadratic, compact
+local log-linear or signed uniform estimator, respectively. The bounds combine
+the common bootstrap grid maximum, bandwidth sensitivity and an order-statistic
+spacing reference. This reference estimates density averaged over a local
+window. The symmetric method encloses the references symmetrically about the
+corrected center. Undefined radii, local fits or directional scales can make
+a requested band unavailable.
+
+The experimental \code{construction="pilot-range"} supports an unbounded
+univariate density with a fixed Gaussian or Epanechnikov kernel of order
+four, six or eight. It retains the fitted kernel and bandwidth. Its signed
+two-scale correction uses the kernel order, and its uncertainty includes a
+bounded-donor comparison and a companion at half the fitted bandwidth.
+Choose \code{errors="asymptotic"} for a symmetric Gaussian-process envelope,
+or \code{errors="bootstrap"}, \code{bootstrap="inid"} and
+\code{interval="percentile"} for paired empirical limits. Both processes
+share observations across targets and scales. The range comparison concerns
+the smoothed mean. Coverage of the population density remains approximate,
+particularly with a large cross-validated bandwidth in a mixture.
+The experimental \code{construction="bounded-polynomial"} is available for
+one continuous variable, known finite bounds, and fixed second-order Gaussian,
+Epanechnikov or uniform bandwidths. It estimates density by the derivative at
+the evaluation point of a local polynomial fitted to the empirical CDF,
+subject to both CDF endpoint constraints. The correction and its uncertainty
+are in the original density units. Use interior evaluation coordinates.
+\code{errors="asymptotic"} uses the covariance of the corrected donor
+contributions. \code{bootstrap="inid"} with \code{interval="percentile"}
+uses the joint observation counts at all points and accounts for the change
+in the corrected center at a finer physical bandwidth. Sparse boundary
+regions can have wide density bands. The original estimate is retained.
+The experimental \code{construction="categorical-extrapolation"} admits one observed coordinate with an Aitchison--Aitken or Li--Racine unordered kernel, or a supported ordered mass kernel. Each declared category must be represented. At the fitted categorical bandwidth the corrected probability is twice the estimate at half that bandwidth minus the original estimate. The asymptotic construction uses its empirical contribution covariance; \code{interval="normal-sd"} is pointwise. With \code{bootstrap="inid"} and \code{interval="percentile"}, the forward percentiles include a marginal signed-donor score envelope. The simultaneous interval uses the maximum absolute draw departure over the requested levels. All inference holds the selected smoothing parameter fixed.\cr
+For a univariate beta generalized- or adaptive-neighbour density with
+\code{ckerbound="range"}, \code{construction="nearest-pairs"},
+\code{bootstrap="inid"} and \code{interval="percentile"} hold the fitted
+beta support and selected count fixed. Each paired sample recomputes all
+neighbour radii. A zero resampled radius makes this construction undefined.
+Targets must be within the observed range. Local spacings compare the full
+window with its intersection with the observed range under a connected-support
+assumption. These estimate average density in shrinking neighbourhoods;
+at a sample extreme they imply no positive lower limit on point density.
+The simultaneous maximum divides the error by the square root of its empirical
+standard deviation across the requested grid. This is an experimental
+population-density approximation. With a fitted neighbour count above five,
+\code{interval="symmetric-sd"} and \code{interval="asymmetric-sd"} calibrate
+the same paired draws using their joint raw and scaled maxima. Both include
+sample-range spacing uncertainty. The symmetric band reflects both limits
+about the corrected center. The asymmetric band uses separate error scales
+in each direction.\cr
+The experimental \code{construction="nearest-pairs"} selects a univariate
+Gaussian or uniform second-order generalized-nearest-neighbour density on the real line
+with \code{center="bias-corrected"}, \code{errors="bootstrap"},
+\code{bootstrap="inid"} and \code{interval="percentile"}. Observations must
+be untied. The original neighbour count is held fixed and each bootstrap draw
+recomputes its physical radius. For Gaussian smoothing the corrected estimate
+is the local log-quadratic density obtained by matching the two tilted
+Gaussian moments. A local log-linear fit at the selected radius and the
+log-quadratic fit at that radius divided by the square root of two give
+directional sensitivity limits. These are exploratory point-density bands
+and can be wide in the tails. For uniform smoothing the signed fourth-order equivalent kernel
+uses the fitted uniform kernel's strict support boundary. Marginal limits
+enclose the signed percentiles and smoothing sensitivity at radii divided by
+the square root of two. Simultaneous limits use the maximum absolute
+deviation on the requested finite grid; Bonferroni limits also enclose those
+limits. A zero radius in any required draw makes this statistic undefined.
+Small neighbour counts can produce such ties, particularly at sample extrema.
+The same explicit control supports second-order adaptive nearest-neighbour
+Gaussian, Epanechnikov, uniform and known finite-support beta densities,
+and generalized nearest-neighbour beta densities. These use twice the
+ordinary fit minus the fit at radii widened by the square root of two.
+With these signed two-scale centers, \code{interval="symmetric-sd"} and
+\code{interval="asymmetric-sd"} use paired bootstrap standard errors and
+common finite-grid maxima. For asymmetric bands the positive and negative
+root scales contribute to the lower and upper endpoints, respectively.
+Working references include pilot displacement and local probability per
+window length. These envelopes can be conservative.
+Each adaptive donor excludes one occurrence of itself when finding its
+neighbours in each resampled dataset. Endpoints include the finer-scale
+displacement and a local probability interval divided by window length.
+The latter describes window-average density; coverage for point density
+at sample-selected locations is empirical. Joint limits include the raw and
+standardized maxima of the full paired process. A tied zero radius in a
+required draw is reported explicitly.
+The count must exceed two for finite inverse-radius variance. A changing count
+or a redraw would define a different procedure.
+
 With \code{center="bias-corrected"}, \code{errors="asymptotic"}, and
 omitted or \code{NULL} \code{bias.control}, fixed unbounded second-order
 Gaussian density plots with one to three continuous numeric variables use the

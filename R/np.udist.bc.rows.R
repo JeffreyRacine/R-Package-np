@@ -28,11 +28,12 @@
     stop("corrected must be TRUE or FALSE", call. = FALSE)
   if (nrow(grid) > 25L) stop("CDF row provider requires bounded target tiles", call. = FALSE)
   .np_udist_bc_budget(state, nrow(grid), 1L, nrow(grid))
+  beta <- identical(state$metadata$kernel, "beta2")
   halfline <- identical(state$metadata$kernel, "gaussian2-halfline")
   if (halfline) {
     z <- .np_udist_halfline_rows(state$x[[1L]], grid[[1L]], state$h[1L], state$metadata$support)
     if (!corrected) z$corrected <- z$original
-  } else if (identical(state$metadata$kernel, "beta2")) {
+  } else if (beta) {
     component <- .np_udist_beta_rows(grid[[1L]], state$beta, state$beta$left, state$beta$right)
     z <- list(original = component$ordinary,
               corrected = if (corrected) 2*component$ordinary-component$wide else component$ordinary)
@@ -58,12 +59,34 @@
   }
   if (any(!is.finite(z$corrected))) stop("nonfinite CDF contributions", call. = FALSE)
   shifted <- z$corrected - z$corrected[, 1L]
+  if (beta) {
+    # At a fixed target the largest donor has the smallest beta CDF.
+    # If every donor is near one, subtraction loses half the significand or more.
+    last <- which.max(state$x[[1L]])
+    minimum <- component$ordinary[,last]
+    if (corrected) minimum <- pmin(minimum,component$wide[,last])
+    at <- which(minimum>=1-sqrt(.Machine$double.eps) & grid[[1L]]<state$beta$upper)
+    if (length(at)) {
+      tail <- .np_udist_beta_rows(grid[[1L]][at],state$beta,state$beta$left,state$beta$right,
+                                  survival=TRUE)
+      signed <- if (corrected) tail$wide-2*tail$ordinary else -tail$ordinary
+      shifted[at,] <- signed-signed[,1L]
+    }
+  }
   mean.shift <- rowMeans(shifted)
   z$center <- z$corrected[, 1L] + mean.shift
   divisor <- if (halfline) sqrt(as.double(state$n)*(state$n-1)) else state$n
   z$factor <- (shifted - mean.shift) / divisor
   z$original.center <- z$original[, 1L] + rowMeans(z$original - z$original[, 1L])
   z$se <- sqrt(rowSums(z$factor^2))
+  if (beta) {
+    # A tail SD can be representable even when its variance underflows.
+    for (i in which(z$se < sqrt(.Machine$double.xmin))) {
+      v <- z$factor[i, ]
+      peak <- max(abs(v))
+      if (peak > 0) z$se[i] <- peak * sqrt(sum((v / peak)^2))
+    }
+  }
   z
 }
 
