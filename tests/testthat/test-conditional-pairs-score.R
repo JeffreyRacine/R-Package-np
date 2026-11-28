@@ -773,3 +773,27 @@ test_that("qualified two-predictor level profiles accept the canonical zero-degr
     expect_error(bands(make("lp", c(0L,1L))),"pairs-score")
   }
 })
+
+test_that("central conditional density pairs bands admit two Epanechnikov predictors", {
+  i <- seq_len(96L)
+  x <- data.frame(a=sin(i/8), b=cos(i/7))
+  y <- data.frame(y=sin(i/11) + cos(i/5))
+  bws <- function(xkernel="epanechnikov", ykernel="gaussian", degree=c(0L, 0L))
+    npcdensbw(xdat=x, ydat=y, bws=c(.45,.55,.6), bandwidth.compute=FALSE,
+              regtype="lp", degree=degree, cxkertype=xkernel, cykertype=ykernel)
+  bands <- function(b, trim)
+    plot(b, xdat=x, ydat=y, center="bias-corrected", errors="bootstrap",
+         interval="percentile", bootstrap="inid", band="all",
+         bias.control=np_conditional_bias_control("pairs-score"),
+         neval=4L, xtrim=trim, B=399L, random.seed=273L, output="data")
+  result <- bands(bws(), .1)
+  expect_length(result$panels, 3L)
+  for (item in result$inference) {
+    expect_match(item$scope, "Epanechnikov2 predictors within their sample deciles")
+    expect_true(all(c("pointwise","simultaneous","bonferroni") %in% names(item$components)))
+  }
+  expect_error(bands(bws(), 0), "within their sample deciles")
+  expect_error(bands(bws("uniform"), .1), "pairs-score")
+  expect_error(bands(bws(ykernel="epanechnikov"), .1), "pairs-score")
+  expect_error(bands(bws(degree=c(1L,0L)), .1), "pairs-score")
+})
