@@ -51,12 +51,7 @@
 .np_conditional_gnn_layer <- function(plan, donors, scale, weights = FALSE, rows = FALSE) {
   radius <- scale * donors$rx
   if (identical(plan$conditioning.kernel, "beta")) {
-    precision <- (1/radius)^2
-    if (any(!is.finite(precision)) || any(precision <= 0))
-      stop("unrepresentable generalized-neighbour beta conditioning concentration", call. = FALSE)
-    kernel.values <- t(matrix(dbeta(rep(donors$x, each = length(radius)),
-                             1 + plan$gx*precision, 1 + (1-plan$gx)*precision),
-                        nrow = length(radius)))
+    kernel.values <- .np_conditional_beta_predictor_weights(donors$x, plan$gx, radius, FALSE)
   } else {
     delta <- outer(donors$x, plan$gx, "-")
     if (identical(plan$conditioning.kernel, "uniform"))
@@ -71,11 +66,16 @@
     r2 <- scale * donors$rx2
     if (any(!is.finite(r2)) || any(r2 <= 0))
       stop("unrepresentable generalized second predictor radius", call. = FALSE)
-    delta <- outer(donors$x2, plan$gx2, "-")
-    if (identical(plan$conditioning.kernel, "gaussian"))
-      kernel.values <- kernel.values * dnorm(sweep(delta, 2L, r2, "/"))
-    else
-      kernel.values <- kernel.values * .np_conditional_compact_predictor_values(delta, r2, plan$conditioning.kernel, TRUE)
+    if (identical(plan$conditioning.kernel, "beta")) {
+      kernel.values <- kernel.values *
+        .np_conditional_beta_predictor_weights(donors$x2, plan$gx2, r2, FALSE)
+    } else {
+      delta <- outer(donors$x2, plan$gx2, "-")
+      if (identical(plan$conditioning.kernel, "gaussian"))
+        kernel.values <- kernel.values * dnorm(sweep(delta, 2L, r2, "/"))
+      else
+        kernel.values <- kernel.values * .np_conditional_compact_predictor_values(delta, r2, plan$conditioning.kernel, TRUE)
+    }
   }
   w <- donors$counts * kernel.values
   mass <- colSums(w)

@@ -335,3 +335,51 @@ test_that("two Gaussian predictors preserve the physical scale of a bounded beta
     }
   }
 })
+
+test_that("known beta predictor supports follow their own axes and fitted counts", {
+  i <- seq_len(95L)
+  x <- plogis(sin(.39*i)+.003*i)
+  z <- plogis(cos(.27*i)-.002*i)
+  y <- sin(.21*i)+cos(.17*i)
+  for (cdf in c(FALSE, TRUE)) for (type in c("adaptive_nn","generalized_nn")) {
+    make <- if (cdf) npcdistbw else npcdensbw
+    draw <- function(lo, width, swap=FALSE) {
+      x1 <- lo[1]+width[1]*x
+      x2 <- lo[2]+width[2]*z
+      g <- data.frame(x=lo[1]+width[1]*c(.45,.55,.45),
+                      x2=lo[2]+width[2]*c(.55,.45,.55),y=c(.2,.3,.2))
+      h <- c(20,24,28)
+      if (swap) {
+        v <- x1; x1 <- x2; x2 <- v
+        g <- setNames(g[c("x2","x","y")],c("x","x2","y"))
+        lo <- rev(lo); width <- rev(width); h <- h[c(1,3,2)]
+      }
+      training <- data.frame(x=x1,z=x2)
+      b <- make(xdat=training,ydat=data.frame(y=y),bwtype=type,regtype="lc",
+                cxkertype="beta",cxkerbound="fixed",cxkerlb=lo,cxkerub=lo+width,
+                bws=h,bandwidth.compute=FALSE)
+      admit <- function(bw) .np_conditional_ann_admit(bw,"bootstrap","inid","default",
+                    FALSE,FALSE,FALSE,cdf=cdf)
+      expect_true(admit(b))
+      wrong <- b; wrong$cxkerbound <- "range"
+      expect_error(admit(wrong),"two-predictor")
+      wrong <- b; wrong$cxkerub[2] <- Inf
+      expect_error(admit(wrong),"two-predictor")
+      z <- .np_with_seed(238L,.np_conditional_ann_inference(b,x1,y,g,99L,.05,cdf,other.x=x2))
+      native <- if (cdf) npcdist else npcdens
+      original <- fitted(native(bws=b,txdat=training,tydat=data.frame(y=y),
+                       exdat=setNames(g[1:2],names(training)),eydat=g["y"]))
+      expect_equal(as.numeric(original),z$original,tolerance=5e-8)
+      z
+    }
+    unit <- draw(c(0,0),c(1,1))
+    physical <- draw(c(-2,10),c(5,4))
+    swapped <- draw(c(-2,10),c(5,4),TRUE)
+    for (ref in list(physical,swapped)) {
+      for (field in c("original","center","se"))
+        expect_equal(unit[[field]],ref[[field]],tolerance=1e-9)
+      for (scope in names(unit$bands))
+        expect_equal(unit$bands[[scope]],ref$bands[[scope]],tolerance=1e-9)
+    }
+  }
+})
