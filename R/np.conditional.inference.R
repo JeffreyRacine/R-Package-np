@@ -43,11 +43,13 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 
 # Conditional levels with one continuous X and Y use the native scalar
 # owner for both an LC request and an explicit all-zero LP request.
-.np_conditional_scalar_level <- function(bws, spec, require.lc.label = FALSE) {
+.np_conditional_scalar_level <- function(bws, spec, require.lc.label = FALSE, profile = FALSE) {
   if (identical(spec$reg.engine, "lc"))
     return(!require.lc.label || identical(bws[["regtype"]], "lc"))
   if (!identical(bws[["regtype"]], "lp") || any(spec$degree.engine != 0L) ||
-      bws$xndim != 1L || bws$xncon != 1L || bws$yndim != 1L || bws$yncon != 1L)
+      (!(profile && bws$xndim == 2L && bws$xncon >= 1L) &&
+       !(bws$xndim == 1L && bws$xncon == 1L)) ||
+      bws$yndim != 1L || bws$yncon != 1L)
     return(FALSE)
   canonical <- npValidatedConditionalRegSpec(bws, where = "conditional level bands")
   npIsCanonicalLp0Spec(canonical, bws$xncon)
@@ -300,7 +302,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     bws$cykerorder==2L &&
     !(identical(bws$cykertype,"gaussian") && sum(is.finite(c(bws$cxkerlb,bws$cxkerub)))==1L)
   if (isTRUE(gradients) || isTRUE(quantreg) || (isTRUE(proper) && !shape.allowed) ||
-      !.np_conditional_scalar_level(bws, spec) || (!profiles && bws$xndim != 1L) || bws$yndim != 1L ||
+      !.np_conditional_scalar_level(bws, spec, profile = profiles) || (!profiles && bws$xndim != 1L) || bws$yndim != 1L ||
       (!profiles && bws$xncon != 1L) || bws$yncon != 1L || !identical(bws$type, "fixed") ||
       (!identical(bws$cxkertype, "gaussian") && !beta.conditioning && !compact.x && !paired.sd) || (!identical(bws$cykertype, "gaussian") && !compact.response && !beta.response) ||
       bws$cxkerorder != 2L || (bws$cykerorder != 2L && !higher.response) ||
