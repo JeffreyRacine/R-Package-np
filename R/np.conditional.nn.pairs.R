@@ -7,16 +7,22 @@
     pairs <- !gaussian && identical(method, "bootstrap") && identical(law, "inid") &&
       (identical(calibration, "default") || paired.sd)
     jackknife <- gaussian && identical(method, "asymptotic") && identical(calibration, "default")
+    response.bounds <- c(bws$cykerlb, bws$cykerub)
+    radial.response <- bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") &&
+      !any(is.finite(response.bounds))
+    beta.response <- identical(bws$cykertype, "beta") && identical(bws$cxkertype, "gaussian") &&
+      identical(bws$cykerbound, "fixed") && length(response.bounds) == 2L &&
+      all(is.finite(response.bounds)) && is.finite(diff(response.bounds)) && diff(response.bounds) > 0
     if ((pairs || jackknife) && !isTRUE(gradients) && !isTRUE(quantreg) &&
         !isTRUE(proper) && bws$type %in% c("adaptive_nn", "generalized_nn") &&
         identical(bws$regtype, "lc") && identical(spec$reg.engine, "lc") &&
         bws$xncon == 2L && bws$yndim == 1L && bws$yncon == 1L &&
         bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") &&
-        bws$cykertype %in% c("gaussian", "epanechnikov", "uniform") &&
+        (radial.response || beta.response) &&
         !(cdf && identical(bws$cxkertype, "uniform") && identical(bws$type, "generalized_nn") &&
           !jackknife) &&
         bws$cxkerorder == 2L && bws$cykerorder == 2L &&
-        !any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub))))
+        !any(is.finite(c(bws$cxkerlb, bws$cxkerub))))
       return(TRUE)
     stop("two-predictor conditional neighbour inference requires a documented pair of unbounded second-order kernels, local-constant levels and a qualified Gaussian or independent-pairs interval", call. = FALSE)
   }

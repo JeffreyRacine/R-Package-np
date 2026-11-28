@@ -298,3 +298,40 @@ test_that("extended uniform conditioning ranks use the fitted size for paired da
     expect_equal(unname(out$se), wanted, tolerance=1e-8)
   }
 })
+
+test_that("two Gaussian predictors preserve the physical scale of a bounded beta response", {
+  i <- seq_len(95L)
+  d <- data.frame(x = sin(.27*i) + .003*i, z = cos(.21*i) - .001*i)
+  u <- plogis(.25*d$x + .5*d$z + cos(.63*i))
+  for (cdf in c(FALSE, TRUE)) for (type in c("adaptive_nn", "generalized_nn")) {
+    make <- if (cdf) npcdistbw else npcdensbw
+    draw <- function(lo, span) {
+      y <- lo + span*u
+      g <- data.frame(x = .1, x2 = -.1, y = lo + span*c(0, .45, 1))
+      bw <- make(xdat=d, ydat=data.frame(y=y), bwtype=type, regtype="lc",
+                 cykertype="beta", cykerbound="fixed", cykerlb=lo, cykerub=lo+span,
+                 bws=c(20,24,28), bandwidth.compute=FALSE)
+      admissible <- function(model) .np_conditional_ann_admit(model, "bootstrap", "inid",
+          "default", FALSE, FALSE, FALSE, cdf=cdf)
+      expect_true(admissible(bw))
+      wrong <- bw
+      wrong$cykerbound <- "range"
+      expect_error(admissible(wrong), "two-predictor")
+      wrong <- bw
+      wrong$cykerub <- Inf
+      expect_error(admissible(wrong), "two-predictor")
+      .np_with_seed(159L, .np_conditional_ann_inference(bw, d$x, y, g, 99L, .05, cdf, other.x=d$z))
+    }
+    unit <- draw(0,1)
+    physical <- draw(2,3)
+    factor <- if (cdf) 1 else 3
+    for (field in c("original", "center", "se"))
+      expect_equal(unit[[field]], factor*physical[[field]], tolerance=1e-9)
+    for (scope in names(unit$bands))
+      expect_equal(unit$bands[[scope]], factor*physical$bands[[scope]], tolerance=1e-9)
+    if (cdf) {
+      expect_equal(physical$center[c(1L,3L)], c(0,1), tolerance=0)
+      expect_equal(physical$se[c(1L,3L)], c(0,0), tolerance=0)
+    }
+  }
+})
