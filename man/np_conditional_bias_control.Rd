@@ -457,7 +457,12 @@ For adaptive percentiles the two joint scopes include a local-linear
 density comparison at outer profiles. Pointwise limits keep the signed
 percentile construction. For the conditional CDF, all three constructions
 support pointwise intervals. Generalized-neighbour CDFs also support
-simultaneous and Bonferroni symmetric-SD and asymmetric-SD bands. Adaptive CDF directional SD bands also support simultaneous and Bonferroni scopes. Their outer profile radii use the signed studentized maximum with the local reference. Other joint CDF pairs bands continue to require central predictor profiles.
+simultaneous and Bonferroni symmetric-SD and asymmetric-SD bands. Adaptive CDF directional SD bands also support simultaneous and Bonferroni scopes. Their outer profile radii use the signed studentized maximum with the local reference.
+For independent pairs percentiles at outer predictor profiles, both bandwidth
+types calibrate a signed percentile rectangle on whole bootstrap draws.
+The generalized band retains the local pointwise reference. The adaptive band
+also includes a local HC3 reference calibrated on the same draws. The
+adaptive symmetric-SD CDF joint bands still require central predictor profiles.
 For a conditional CDF, \code{"slope-score"} also supplies experimental
 independent-pairs percentile bands for the first conditioning derivative with
 scalar adaptive or generalized nearest-neighbour Gaussian conditioning kernels
