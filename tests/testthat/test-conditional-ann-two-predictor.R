@@ -36,6 +36,14 @@ test_that("Gaussian adaptive conditional pairs bands retain both predictor coord
       expect_equal(sd.fit$original, a$original, tolerance=1e-12)
       expect_equal(sd.fit$center, a$center, tolerance=1e-12)
       expect_true(all(is.finite(sd.fit$se) & sd.fit$se > 0))
+      if (cdf && calibration == "symmetric-sd") {
+        outer <- g
+        outer$x2[c(1L,4L)] <- max(d$z)
+        qualified <- sd.run(outer)
+        expect_match(qualified$endpoint.construction,"local HC3 maximum at outer predictor targets")
+        expect_equal(qualified$bands$simultaneous[1L,],qualified$bands$simultaneous[4L,])
+        expect_equal(rowMeans(qualified$bands$simultaneous),qualified$center,tolerance=1e-12)
+      }
       unique.fit <- sd.run(g[1:3, ])
       for (scope in names(sd.fit$bands))
         expect_equal(sd.fit$bands[[scope]][1:3,,drop=FALSE], unique.fit$bands[[scope]])

@@ -462,7 +462,10 @@ For independent pairs percentiles at outer predictor profiles, both bandwidth
 types calibrate a signed percentile rectangle on whole bootstrap draws.
 The generalized band retains the local pointwise reference. The adaptive band
 also includes a local HC3 reference calibrated on the same draws. The
-adaptive symmetric-SD CDF joint bands still require central predictor profiles.
+adaptive symmetric-SD CDF joint bands use a common studentized maximum for
+the fitted process. Their auxiliary local comparison uses the joint HC3
+maximum outside either predictor's sample deciles and the pointwise HC3
+radius elsewhere on the same profile.
 For a conditional CDF, \code{"slope-score"} also supplies experimental
 independent-pairs percentile bands for the first conditioning derivative with
 scalar adaptive or generalized nearest-neighbour Gaussian conditioning kernels
