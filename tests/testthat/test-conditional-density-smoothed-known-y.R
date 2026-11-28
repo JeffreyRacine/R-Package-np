@@ -32,7 +32,12 @@ test_that("known-response pointwise conditional densities retain the fitted unit
    dd<-transform(d,y=3*y+4);w<-as.data.frame(run(b(dd,3,3*side+4)))
    expect_equal(3*w$bias_corrected,v$bias_corrected,tolerance=1e-11)
    expect_equal(3*w$std_error,v$std_error,tolerance=1e-11)
-   for(s in c("bonferroni","all"))expect_error(run(bw,s,"symmetric-sd"),"asymptotic pointwise")
+   expect_error(run(bw,"all","symmetric-sd"),"asymptotic pointwise")
+   bon <- run(bw,"bonferroni","symmetric-sd")
+   bv <- as.data.frame(bon)
+   expect_identical(bon$inference[[1L]]$draws,0L)
+   expect_identical(bv$bias_corrected,v$bias_corrected)
+   expect_identical(bv$std_error,v$std_error)
    ex <- d["x"][c(4,7,4),,drop=FALSE];ey <- d["y"][c(4,7,4),,drop=FALSE]
    ex$x <- c(.45,.52,.45);ey$y <- c(.43,.51,.43)
    expect_warning(z <- .np_conditional_smooth_density(bw,d["x"],d["y"],ex,ey,.05,"simultaneous",399L),
@@ -43,6 +48,15 @@ test_that("known-response pointwise conditional densities retain the fitted unit
    expect_equal(z$bands$simultaneous[,2L],z$center+radius,tolerance=1e-12)
    expect_equal(z$bands$simultaneous[,1L],z$center-radius,tolerance=1e-12)
    expect_identical(z$grid.size,2L)
+   before <- .Random.seed
+   bon <- .np_conditional_smooth_density(bw,d["x"],d["y"],ex,ey,.05,"bonferroni")
+   expect_identical(.Random.seed,before)
+   expect_identical(bon$grid.size,2L)
+   expect_identical(bon$critical,qnorm(.05/4,lower.tail=FALSE))
+   brad <- pmax(bon$critical*bon$se,bon$center-local[,1L],local[,2L]-bon$center)
+   expect_equal(bon$bands$bonferroni[,1L],bon$center-brad,tolerance=1e-12)
+   expect_equal(bon$bands$bonferroni[,2L],bon$center+brad,tolerance=1e-12)
+   expect_true(all(brad>=radius-1e-12))
    expect_match(z$endpoint.construction,"spacing")
  }
 })
