@@ -655,3 +655,25 @@ test_that("repeated conditional coordinates count once for Bonferroni tails", {
     }
   }
 })
+
+test_that("Gaussian conditional density profiles retain two coordinates and density units", {
+  k <- seq_len(65)
+  d <- data.frame(x=sin(k), z=cos(2*k), y=cos(k/3)+.2*sin(k))
+  b <- npcdensbw(y~x+z, data=d, regtype="lc", bws=c(.31,.45,.6), bandwidth.compute=FALSE)
+  args <- list(x=b, xdat=d[c("x","z")], ydat=d["y"], center="bias-corrected",
+    errors="bootstrap", interval="percentile", bootstrap="inid", band="all", neval=4L,
+    bias.control=np_conditional_bias_control("pairs-score"), B=399L, random.seed=309L, output="data")
+  got <- do.call(plot,args)
+  expect_length(got$panels,3L)
+  for (i in seq_along(got$panels)) {
+    p <- as.data.frame(got, panel=i, target=1L, band="pointwise")
+    s <- as.data.frame(got, panel=i, target=1L, band="simultaneous")
+    bnf <- as.data.frame(got, panel=i, target=1L, band="bonferroni")
+    expect_true(all(s$lower<=p$lower+1e-12 & s$upper>=p$upper-1e-12))
+    expect_true(all(bnf$lower<=s$lower+1e-12 & bnf$upper>=s$upper-1e-12))
+    expect_equal(p$estimate, fitted(npcdens(bws=b, txdat=d[c("x","z")], tydat=d["y"],
+      exdat=data.frame(x=p$eval_1,z=p$eval_2), eydat=data.frame(y=p$eval_3))), tolerance=1e-9)
+  }
+  args$bias.control <- np_conditional_bias_control("pairs-score", simultaneous="scale-sensitivity")
+  expect_error(do.call(plot,args),"Gaussian2")
+})

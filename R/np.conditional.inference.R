@@ -696,7 +696,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       asymmetric=identical(calibration,"asymmetric-sd"))
   } else if (identical(construction, "pairs-score") &&
       (ncol(x) == 2L || identical(simultaneous, "rms-envelope"))) {
-    a <- .np_conditional_profile_inference(bws, x, y, ex, ey, B, alpha, pointwise, simultaneous)
+    a <- .np_conditional_profile_inference(bws, x, y, ex, ey, B, alpha, pointwise, simultaneous, density = !cdf)
   } else {
     grid <- data.frame(x=ex[[1L]], y=ey[[1L]])
     h <- c(.npcdhat_physical_bandwidth(bws,"x"), .npcdhat_physical_bandwidth(bws,"y"))
