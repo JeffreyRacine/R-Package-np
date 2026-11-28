@@ -23,7 +23,10 @@ test_that("Gaussian adaptive conditional pairs bands retain both predictor coord
     expect_equal(as.numeric(raw), a$original, tolerance=1e-10)
     out <- g
     out$x2[1L] <- max(d$z)
-    expect_error(run(out), "within their sample deciles")
+    if (cdf) expect_error(run(out), "require|requires central predictor profiles") else
+      expect_true(all(is.finite(run(out)$bands$simultaneous)))
+    out$x2[1L] <- max(d$z) + 1
+    expect_error(run(out), "both observed predictor ranges")
     for (calibration in c("symmetric-sd", "asymmetric-sd")) {
       expect_true(.np_conditional_ann_admit(b, "bootstrap", "inid", calibration, FALSE, FALSE, FALSE, cdf=cdf))
       sd.run <- function(at) .np_with_seed(862L, .np_conditional_ann_inference(

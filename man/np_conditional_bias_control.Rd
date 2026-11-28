@@ -451,6 +451,13 @@ usual construction. Generalized conditional CDF bands support pointwise
 and simultaneous scopes over the observed ranges. For Bonferroni or
 \code{band="all"}, use central predictor profiles such as \code{xtrim=0.1}.
 Boundary profiles can have wide experimental intervals.
+On these same Gaussian profiles, independent pairs density bands accept
+percentile, symmetric-SD and asymmetric-SD intervals at all three scopes.
+For adaptive percentiles the two joint scopes include a local-linear
+density comparison at outer profiles. Pointwise limits keep the signed
+percentile construction. For the conditional CDF, all three constructions
+support pointwise intervals. Generalized-neighbour CDFs also support
+simultaneous and Bonferroni symmetric-SD and asymmetric-SD bands. Adaptive CDF directional SD bands also support simultaneous and Bonferroni scopes. Their outer profile radii use the signed studentized maximum with the local reference. Other joint CDF pairs bands continue to require central predictor profiles.
 For a conditional CDF, \code{"slope-score"} also supplies experimental
 independent-pairs percentile bands for the first conditioning derivative with
 scalar adaptive or generalized nearest-neighbour Gaussian conditioning kernels
