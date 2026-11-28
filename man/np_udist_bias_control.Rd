@@ -280,6 +280,14 @@ CDF. Each deletion keeps the fitted support and neighbour count and reranks the
 physical distances in the reduced sample. The pointwise calculation uses
 Gaussian quantiles directly. Joint scopes use common Gaussian multipliers
 across the grid and enclose the uniform empirical CDF band.
+For a second-order Gaussian, Epanechnikov or uniform kernel with a known
+finite interval, one-sided support or fitted sample range, the explicit
+\code{interval="normal-sd"}, \code{band="pointwise"} option uses a normal
+quantile times the complete delete-one standard error, or the SD of the iid
+pairs draws when \code{errors="bootstrap"} and \code{bootstrap="inid"}.
+The fitted support and neighbour count are held fixed and physical radii
+are recomputed. All targets must lie between the empirical 10th and 90th
+percentiles. Coverage is experimental for these pointwise intervals.
 The integrated kernel is normalized at each donor, and its two-scale
 extrapolation is computed at each resampled radius. A zero resampled radius
 uses the limiting integrated kernel. A zero radius in the original fit
