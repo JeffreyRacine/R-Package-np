@@ -404,6 +404,8 @@
   bounded.radial <- !is.null(profile.weights) && !is.null(response.bounds) &&
     response.kernel %in% c("gaussian", "epanechnikov", "uniform")
   if (bounded.radial) {
+    if (separate.peaks && identical(response.kernel, "uniform"))
+      bytes <- bytes + 8 * 4 * as.double(n) * tile.size
     joint.protection <- 0
     bytes <- bytes + 8 * (20 * as.double(n) * tile.size + 32 * n + 16 * tile.size)
     if (bytes > 256 * 1024^2)
@@ -420,7 +422,7 @@
   profile.density <- density && !is.null(profile.weights)
   if (bounded.radial) {
     prepare <- function(x, y, grid, h, alpha, response.kernel)
-      .np_conditional_bounded_radial_profile(y, grid, h, alpha, conditioning, response.kernel, response.bounds, density, fitted.response.bounds, separate.peaks)
+      .np_conditional_bounded_radial_profile(y, grid, h, alpha, conditioning, response.kernel, response.bounds, density, fitted.response.bounds, separate.peaks, family.size)
   } else if (profile.density) {
     prepare <- if (identical(response.kernel, "beta")) {
       function(x, y, grid, h, alpha, response.kernel)
