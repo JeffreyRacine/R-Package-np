@@ -250,6 +250,7 @@
         exdat = x.eval,
         bws = bws,
         cdf = TRUE,
+        interval.owns.se = isTRUE(bias.state[["nn.percentile", exact = TRUE]]),
         need.asymptotic = identical(plot.errors.method, "asymptotic")
       )
 
@@ -593,6 +594,7 @@
           exdat = eval.slice,
           bws = bws,
           cdf = TRUE,
+          interval.owns.se = isTRUE(bias.state[["nn.percentile", exact = TRUE]]),
           need.asymptotic = identical(plot.errors.method, "asymptotic")
         )
         temp.dens[seq_len(xi.neval)] <- tobj$dist

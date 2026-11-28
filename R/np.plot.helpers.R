@@ -14233,7 +14233,8 @@ plotFactor <- function(f, y, ...){
                                         exdat,
                                         bws,
                                         cdf = FALSE,
-                                        need.asymptotic = FALSE) {
+                                        need.asymptotic = FALSE,
+                                        interval.owns.se = FALSE) {
   .np_plot_activity_run(
     if (isTRUE(need.asymptotic)) {
       if (isTRUE(cdf)) {
@@ -14248,6 +14249,17 @@ plotFactor <- function(f, y, ...){
     },
     {
       if (isTRUE(need.asymptotic)) {
+        if (interval.owns.se && identical(bws[["type", exact = TRUE]], "adaptive_nn") &&
+            bws[["ckerbound", exact = TRUE]] %in% c("fixed", "range")) {
+          # The bounded corrected interval supplies its own uncertainty.
+          fit <- if (isTRUE(cdf)) {
+            npudist(tdat = xdat, edat = exdat, bws = bws, se = FALSE)
+          } else {
+            npudens(tdat = xdat, edat = exdat, bws = bws, se = FALSE)
+          }
+          fit$derr <- rep.int(NA_real_, nrow(exdat))
+          return(fit)
+        }
         return(if (isTRUE(cdf)) {
           npudist(tdat = xdat, edat = exdat, bws = bws, se = TRUE)
         } else {
