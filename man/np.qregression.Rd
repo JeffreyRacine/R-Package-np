@@ -256,6 +256,9 @@ prediction/evaluation route, or plot route as appropriate.
   The center is twice the fitted quantile minus the quantile at bandwidths
   multiplied by \eqn{\sqrt{2}}. Both roots must be identifiable.
   Resampling calibrates the corrected CDF score at the fitted quantile roots.
+  With \code{errors="asymptotic"} and the same interval, independent Gaussian
+  multipliers approximate the joint root-score distribution. Use
+  \code{gaussian.draws} to set the number of multiplier vectors.
   Inversion uses a null Bernoulli scale and includes the displacement between
   the main and wider CDF. This allowance measures smoothing sensitivity.
   It does not give a uniform bound on remaining bias. The simultaneous family
@@ -265,6 +268,18 @@ prediction/evaluation route, or plot route as appropriate.
   Such limits remain in plot data; finite graph segments show the available
   part of the band. A known finite response support bounds the inversion.
   Sampling coverage depends on the law, target probability and local support.
+
+  With \code{interval="cdf-inversion"}, explicitly choose an eligible parent
+  using \code{np_conditional_bias_control("nearest-pairs")},
+  \code{np_conditional_bias_control("nearest-jackknife")} or
+  \code{np_conditional_bias_control("pairs-score")}. The parent must supply
+  a simultaneous CDF band for the fitted geometry. The confidence limits use
+  25 ordered response ordinates. A missing crossing retains the known
+  response-support endpoint or infinity. Interpolation of a unique crossing
+  locates the displayed corrected center only. Pointwise and Bonferroni
+  intervals calibrate over response at each predictor; simultaneous inference
+  calibrates over the whole joint grid. All calculations condition on the
+  fitted smoothing parameters.
 
   Conditional fitting and replay use the literal categorical kernels for
   both explanatory and response variables. Near-upper categorical bandwidths

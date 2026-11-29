@@ -523,6 +523,10 @@ np_render_control <- function(style = c("band", "bar"),
     as.character(dots$plot.errors.method)[1L]
   else
     "none"
+  # An explicit quantile score construction owns its Gaussian approximation.
+  quantile.score <- isTRUE(dots[[".np.interval.request", exact = TRUE]]$interval %in% c("score-envelope", "cdf-inversion")) &&
+    (identical(context, "plot.qregression") || isTRUE(dots[["quantreg", exact = TRUE]]))
+  allow_asymptotic_bias <- allow_asymptotic_bias || quantile.score
   boot.only <- c("plot.errors.boot.method", "plot.errors.boot.num",
                  "plot.errors.boot.nonfixed", "plot.errors.boot.wild",
                  "plot.errors.boot.blocklen", "plot.errors.boot.calibration")
@@ -688,6 +692,11 @@ np_render_control <- function(style = c("band", "bar"),
 
   family.request <- dots[[".np.interval.request", exact = TRUE]]
   dots$.np.interval.request <- NULL
+  if (identical(family.request$interval, "score-envelope") && isTRUE(dots$quantreg) &&
+      identical(dots$plot.errors.method, "asymptotic"))
+    dots$plot.errors.boot.calibration <- "score-envelope"
+  if (identical(family.request$interval, "cdf-inversion") && isTRUE(dots$quantreg))
+    dots$plot.errors.boot.calibration <- "cdf-inversion"
   if (!is.null(family.request)) attr(dots, "np.family.interval") <- family.request
   if (!is.null(.np.reg.request)) attr(dots,"np.reg.interval") <- .np.reg.request
   .np_plot_rng_replay_preflight(method, bws, dots)
