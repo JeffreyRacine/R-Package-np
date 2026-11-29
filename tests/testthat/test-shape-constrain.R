@@ -240,3 +240,72 @@ test_that("density derivative hats preserve sign, bandwidth units, RHS columns a
   ep <- npudensbw(dat = tx, bws = .6, ckertype = "epanechnikov", bandwidth.compute = FALSE)
   expect_error(npudenshat(ep, tx, s = 2), "Gaussian")
 })
+
+test_that("log-concavity restricts the returned Gaussian mixture on its nodes", {
+  x <- c(-1, 1)
+  fit <- npudens(npudensbw(dat = x, bws = .5, bandwidth.compute = FALSE))
+  for (distance in c("weights", "fits")) {
+    sc <- shape.constrain(fit, "log-concave", at = "grid", grid = 0, distance = distance)
+    expect_equal(sort(unname(weights(sc))), 1 + c(-1, 1) * sqrt(3)/2, tolerance = 1e-10)
+    density <- function(x) predict(sc, component = TRUE, grid = x)
+    step <- .0001
+    curv <- sum(c(1, -2, 1) * log(density(c(-step, 0, step)))) / step^2
+    expect_lt(abs(curv), 1e-5)
+    expect_identical(weights(refine_shape(sc, 0)), weights(sc))
+  }
+  # A slope equality can select a singleton at either log-curvature boundary.
+  for (direction in c(-1, 1)) {
+    exact <- 1 + direction * x * sqrt(3)/2
+    slope <- sum(x * dnorm(0, x, .5) * exact) / (2 * .5^2)
+    touch <- shape.constrain(fit, "log-concave", at = "grid", grid = 0,
+                             bounds = list(list(s = 1, lower = slope, upper = slope)))
+    expect_equal(unname(weights(touch)), exact, tolerance = 1e-12)
+  }
+  free <- shape.constrain(fit, "log-concave", at = "sample")
+  expect_identical(unname(weights(free)), c(1, 1))
+  expect_warning(plot(free, output = "data", neval = 3), "log-concave")
+  tightened <- refine_shape(free, 0)
+  expect_equal(sort(unname(weights(tightened))), 1 + c(-1, 1) * sqrt(3)/2)
+  expect_error(shape.constrain(fit, "log-concave", at = "grid", grid = 0,
+               bounds = list(list(s = 1, lower = 0, upper = 0))), "infeasible")
+})
+
+test_that("a specified modal node orders both sides and persists on refinement", {
+  fit <- npudens(npudensbw(dat = c(-1, 1), bws = .5, bandwidth.compute = FALSE))
+  g <- c(-1.2, 0, 1)
+  sc <- shape.constrain(fit, c("unimodal", "log-concave"), mode = -1, at = "grid", grid = g)
+  ord <- sc$shape$nodes
+  expect_equal(ord$x, c(-1.2, -1, 0, 1))
+  expect_true(all(diff(ord$fitted) * c(1, -1, -1) >= -1e-10))
+  expect_true(all(sc$shape$diagnostics$slack >= -sc$shape$diagnostics$tolerance))
+  added <- refine_shape(sc, -.5)
+  expect_equal(added$shape$mode, -1)
+  expect_true(-.5 %in% added$shape$nodes$x)
+  expect_equal(predict(sc, component = TRUE, grid = g),
+               drop(outer(g, c(-1, 1), function(a,b) dnorm(a, b, .5)) %*% weights(sc))/2)
+  expect_error(shape.constrain(fit, "unimodal"), "finite numeric mode")
+  expect_error(shape.constrain(fit, "unimodal", mode = c(0,1)), "finite numeric mode")
+  expect_error(shape.constrain(fit, "log-concave", mode = 0), "mode requires")
+  mode.only <- shape.constrain(fit, "unimodal", mode = -1, at = "grid", grid = g)
+  expect_true(mode.only$shape$solved)
+})
+
+test_that("three Gaussian centres satisfy joint curvature and slope at the analytic optimum", {
+  x <- c(rep(-1, 3), 0, rep(1, 3))
+  fit <- npudens(npudensbw(dat = x, bws = .5, bandwidth.compute = FALSE))
+  outer.mass <- 7 / (1 + 3 * exp(-2))
+  optimum <- ifelse(x == 0, 7 - outer.mass, outer.mass / 6)
+  for (distance in c("weights", "fits")) {
+    sc <- shape.constrain(fit, "log-concave", at = "grid", grid = 0, lower = 0,
+                          bounds = list(list(s = 1, lower = 0, upper = 0)),
+                          distance = distance)
+    expect_equal(unname(weights(sc)), optimum, tolerance = 2e-7)
+    search <- sc$shape$log.search
+    expect_lte(search$upper - search$lower, search$tolerance)
+    expect_equal(search$upper, sc$shape$objective)
+    expect_equal(sum(weights(sc)), 7)
+  }
+  withr::local_options(list(np.shape.log.max.nodes = 1))
+  expect_error(shape.constrain(fit, "log-concave", at = "grid", grid = 0),
+               "search limit.*could not be certified")
+})

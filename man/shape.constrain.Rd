@@ -21,7 +21,7 @@ coordinates and returns a new constrained fit.
 shape.constrain(object, constraint = NULL, lower = NULL, upper = NULL,
                 at = c("sample+grid", "sample", "grid"), grid = NULL,
                 ngrid = NULL, target = NULL, ...,
-                distance = c("weights", "fits"), bounds = NULL)
+                distance = c("weights", "fits"), bounds = NULL, mode = NULL)
 refine_shape(object, grid, lower = NULL, upper = NULL, bounds = NULL)
 }
 \arguments{
@@ -68,7 +68,9 @@ Choose the restricted quantity and supply the bounds it must satisfy.
     \code{"monotonic increasing"} and \code{"mono.incr"} name the
     nondecreasing restriction. \code{"antitonic"},
     \code{"monotonic decreasing"} and \code{"mono.decr"} name the
-    nonincreasing restriction. With \code{NULL}, supply a level bound.}
+    nonincreasing restriction. A univariate Gaussian density also accepts
+    \code{"log-concave"} and \code{"unimodal"}. With \code{NULL}, supply
+    a level or derivative bound.}
   \item{lower, upper}{Lower and upper bounds on the target level.
     Supply a scalar, a function of the scalar coordinate, or a numeric
     vector in the order of the supplied points. For the union, identify
@@ -77,6 +79,11 @@ Choose the restricted quantity and supply the bounds it must satisfy.
     specify separate sample and grid functions or scalars. At a shared
     coordinate the tightest bounds apply. Use \code{-Inf} for an open
     lower bound and \code{Inf} for an open upper bound.}
+
+  \item{mode}{One finite numeric coordinate for a density with
+    \code{constraint = "unimodal"}. The fit includes this coordinate in
+    its shape checks. Supply it among the sample or grid points to apply
+    the corresponding level or derivative bounds there as well.}
 
 \subsection{Weight Selection}{
 Choose which change to minimize subject to the restrictions.
@@ -135,7 +142,8 @@ Fit distance minimizes
 \eqn{(\Vert B\delta\Vert^2+\lambda\Vert\delta\Vert^2)/2}{(sum((B delta)^2) + lambda * sum(delta^2))/2},
 where \eqn{\lambda} is \code{sqrt(.Machine$double.eps)}.
 Each coordinate contributes once. The positive weight penalty gives a
-unique optimum even when several weight vectors produce identical levels.
+unique optimum for linear restrictions even when several weight vectors
+produce identical levels. Log-concavity can admit tied optima.
 Its size is fixed, so changing the units of the response can change the
 balance between the two terms. For a partially linear or smooth-coefficient
 model the level changes are those of the smooth component or selected
@@ -228,6 +236,40 @@ or slope units, recorded with each restriction. These checks apply to the
 listed coordinates. The curve can violate a restriction between them.
 }
 
+\subsection{Density Log-Concavity And A Specified Mode}{
+Use \code{"log-concave"} to impose nonpositive second derivative of the
+log of the fitted Gaussian mixture at each enforcement coordinate. For a
+Gaussian bandwidth \eqn{h}, let \eqn{V(x)} be the variance of the component
+centres in bandwidth units, with local probabilities proportional to each
+fitted weight times its kernel ordinate at \eqn{x}. The diagnostic slack
+is \eqn{1-V(x)=-h^2(\log f)''(x)}{1 - V(x) = -h^2 * (log f)''(x)}.
+This form also works in tails where an ordinary density ordinate rounds to
+zero. Level and derivative bounds supplied in the same call retain their
+ordinary density units. The weights remain nonnegative and sum to the
+retained sample size. The mixture integrates to one. The log-density
+adjustment in \code{\link{npuniden.sc}} uses a different parameterization.
+
+With two distinct centres the method searches the feasible intervals for
+the total mass at one centre. With more centres it bounds the chosen
+distance using convex relaxations on intervals of the local component
+means. Multiple optima are possible. The fit returns one set of weights
+and checks its restrictions. The numerical optimality gap for subdivision
+is at most \code{1e-12 + 1e-8 * objective}. The default search limit is
+4,096 regions. Set \code{options(np.shape.log.max.nodes = ...)} to change
+it. A search that reaches its limit or cannot certify the result raises
+an error. Narrow bandwidths and widely separated points can make the
+numerical search indeterminate.
+
+Use \code{constraint = "unimodal", mode = m} to require nondecreasing
+levels up to \eqn{m} and nonincreasing levels after \eqn{m}. Ties are
+allowed. The fit inserts \eqn{m} into the sorted shape coordinates.
+At an endpoint this gives one-sided monotonicity. The guarantee concerns
+the ordered fitted values at those coordinates. It allows a plateau and
+does not require a stationary point of the continuous mixture at \eqn{m}.
+Both density shapes can be combined. Plotting keeps the weights fixed.
+Use \code{refine_shape()} to enforce additional coordinates.
+}
+
 \subsection{Numerical Limits}{
 The fit reports an error if a required level is undefined or a solution
 fails the numerical checks. Very closely spaced coordinates can make a secant-slope comparison
@@ -299,6 +341,9 @@ records the restrictions and the solution. Its entries include
     one endpoint is finite.}
   \item{\code{diagnostics}}{Slack and numerical tolerance for each restriction.}
   \item{\code{distance}}{The selected distance criterion.}
+  \item{\code{log.search}}{For log-concavity, the solution method, region
+    count, numerical lower and upper objective bounds and tolerance.}
+  \item{\code{mode}}{The specified peak coordinate for unimodality.}
   \item{\code{nodes}}{Sorted coordinates, realized bounds and constrained fitted levels.}
   \item{\code{objective}}{The attained value of the selected criterion.}
   \item{\code{reference.nodes}}{For fit distance, the original coordinates
@@ -398,6 +443,17 @@ pdf.slope <- shape.constrain(pdf.fit, bounds = slope.band,
                              at = "grid", grid = 0)
 weights(pdf.slope)
 predict(pdf.slope, component = TRUE, grid = 0, gradient.order = 1L)
+
+# Equal Gaussian weights have positive log-curvature at the midpoint.
+lc <- shape.constrain(pdf.fit, "log-concave", at = "grid", grid = 0)
+sort(unname(weights(lc)))  # approximately 0.134 and 1.866
+lc$shape$diagnostics
+
+# Insert the chosen mode between supplied coordinates and combine restrictions.
+peak <- shape.constrain(pdf.fit, c("unimodal", "log-concave"), mode = -1,
+                        at = "grid", grid = c(-1.2, 0, 1))
+peak$shape$nodes
+weights(refine_shape(peak, grid = -.5))
 npRmpi.quit()
 }
 }
