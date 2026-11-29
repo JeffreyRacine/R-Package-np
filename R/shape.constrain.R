@@ -127,23 +127,56 @@ shape.constrain.default <- function(object, ...)
   if (density) add(diag(n), numeric(n))
   E <- do.call(rbind, eq)
   M <- if (length(ge)) rbind(E, do.call(rbind, ge)) else E
-  rhs <- c(unlist(be), unlist(bg)) - rowSums(M)
-  norm <- sqrt(rowSums(M^2))
-  equal <- seq_along(norm) <= nrow(E)
-  zero <- norm == 0
-  if (any(zero & ifelse(equal, abs(rhs) > 1e-12, rhs > 1e-12)))
-    stop("constraint has a zero response operator and an incompatible bound", call. = FALSE)
-  M <- M[!zero,,drop = FALSE] / norm[!zero]
-  rhs <- rhs[!zero] / norm[!zero]
-  neq <- sum(equal[!zero])
-  decomp <- qr(t(M[seq_len(neq),,drop = FALSE]), tol = 1e-12)
-  basis <- decomp$pivot[seq_len(decomp$rank)]
-  keep <- c(basis, which(seq_len(nrow(M)) > neq))
-  result <- tryCatch(quadprog::solve.QP(diag(n), numeric(n),
-    t(M[keep,,drop = FALSE]), rhs[keep], meq = length(basis), factorized = TRUE),
-    error = function(e) stop("could not certify a solution to the shape constraints: ",
-                             conditionMessage(e), call. = FALSE))
-  1 + result$solution
+  target <- c(unlist(be), unlist(bg))
+  eq.rows <- seq_len(nrow(M)) <= nrow(E)
+  # A binding zero mixture coefficient has an exact representation. Eliminate
+  # that coordinate and re-solve the original objective on its active face
+  # when floating-point arithmetic returns a tiny negative coefficient.
+  free <- seq_len(n)
+  repeat {
+    m <- M[,free,drop = FALSE]
+    rhs <- target - rowSums(m)
+    norm <- sqrt(rowSums(m^2))
+    zero <- norm == 0
+    if (any(zero & ifelse(eq.rows, abs(rhs) > 1e-12, rhs > 1e-12)))
+      stop("constraint has a zero response operator and an incompatible bound", call. = FALSE)
+    m <- m[!zero,,drop = FALSE] / norm[!zero]
+    rhs <- rhs[!zero] / norm[!zero]
+    neq <- sum(eq.rows[!zero])
+    decomp <- qr(t(m[seq_len(neq),,drop = FALSE]), tol = 1e-12)
+    basis <- decomp$pivot[seq_len(decomp$rank)]
+    inequalities <- which(seq_len(nrow(m)) > neq)
+    active <- if (n <= 64L) inequalities else integer()
+    repeat {
+      keep <- c(basis, active)
+      rows <- m[keep,,drop = FALSE]
+      # The minimum-distance displacement lies in the span of the active
+      # normals. Reduce the identity Hessian when that span is small.
+      Q <- if (nrow(rows) * 2L < ncol(rows))
+        qr.Q(qr(t(rows), LAPACK = TRUE)) else NULL
+      reduced <- if (is.null(Q)) rows else rows %*% Q
+      k <- ncol(reduced)
+      result <- tryCatch(quadprog::solve.QP(diag(k), numeric(k),
+        t(reduced), rhs[keep], meq = length(basis), factorized = TRUE),
+        error = function(e) stop("could not certify a solution to the shape constraints: ",
+                                 conditionMessage(e), call. = FALSE))
+      delta <- if (is.null(Q)) result$solution else drop(Q %*% result$solution)
+      gap <- drop(m %*% delta) - rhs
+      if (any(abs(gap[seq_len(neq)]) > 1e-8))
+        stop("dependent shape equalities could not be satisfied", call. = FALSE)
+      missing <- setdiff(inequalities, active)
+      violated <- missing[gap[missing] < -1e-12]
+      if (!length(violated)) break
+      add <- head(violated[order(gap[violated])], 16L)
+      active <- c(active, add)
+    }
+    w <- numeric(n)
+    w[free] <- 1 + delta
+    negative <- which(w < 0)
+    if (!density || !length(negative)) return(w)
+    if (any(w[negative] < -1e-8)) stop("mixture nonnegativity could not be certified", call. = FALSE)
+    free <- setdiff(free, negative)
+  }
 }
 
 .np_shape_certify <- function(level, env, shapes) {
@@ -164,8 +197,17 @@ shape.constrain.default <- function(object, ...)
   rows <- 1 + sum(is.finite(env$lower)) + sum(is.finite(env$upper)) +
     length(shape) * m + density * n
   bytes <- 8 * (6 * n * m + 5 * n * rows + 3 * n^2)
+  # A broadcast hat can form a full matrix on each participant. Include
+  # those row workspaces in the estimate before entering that collective.
+  if (isTRUE(getOption("npRmpi.mpi.initialized", FALSE))) {
+    workers <- max(0L, mpi.comm.size(1L) - 1L)
+    bytes <- bytes + workers * 8 * (6 * n * m)
+  }
   limit <- getOption("np.shape.max.bytes", 1024^3)
+  if (!is.numeric(limit) || length(limit) != 1L || is.na(limit) || limit <= 0)
+    stop("np.shape.max.bytes must be a positive byte limit", call. = FALSE)
   if (bytes > limit) stop(sprintf("dense shape problem needs an estimated %.1f MiB; use a smaller grid or raise options(np.shape.max.bytes=...) if memory permits", bytes/1024^2), call. = FALSE)
+  .np_shape_check_training(object, state, rep(1, n))
   A <- .np_shape_matrix(object, state, env$x)
   bad <- which(rowSums(!is.finite(A)) != 0L)
   if (length(bad)) stop(sprintf("undefined operator at %.16g; narrow the grid or refit", env$x[bad[1L]]), call. = FALSE)
@@ -176,8 +218,9 @@ shape.constrain.default <- function(object, ...)
     modeled <- drop(A %*% w)
     diagnostics <- .np_shape_certify(fitted, env, shape)
     qp <- .np_shape_certify(modeled, env, shape)
-    if (any(abs(fitted - modeled) > 1e-8 * pmax(1, abs(fitted), abs(modeled))))
-      stop("target operator and fixed-bandwidth evaluator disagree", call. = FALSE)
+    mismatch <- which(abs(fitted - modeled) > 1e-8 * pmax(1, abs(fitted), abs(modeled)))
+    if (length(mismatch)) stop(sprintf("target operator and fixed-bandwidth evaluator disagree at %.16g",
+                                        env$x[mismatch[1L]]), call. = FALSE)
     list(ok = all(qp$slack >= -qp$tolerance) &&
            all(diagnostics$slack >= -diagnostics$tolerance) &&
            abs(sum(w) - n) <= 1e-9 * n && (!density || all(w >= 0)),
@@ -186,10 +229,21 @@ shape.constrain.default <- function(object, ...)
   evaluated <- check(w)
   solved <- !evaluated$ok
   if (solved) {
-    w <- .np_shape_solve(A, env, shape, density)
+    w <- .np_shape_coordinator(.np_shape_solve(A, env, shape, density))
     evaluated <- check(w)
-    if (!evaluated$ok) stop("solution failed shape certification in original units", call. = FALSE)
+    if (!evaluated$ok) {
+      d <- evaluated$diagnostics
+      bad <- which(d$slack < -d$tolerance)
+      detail <- if (length(bad)) {
+        i <- bad[which.min(d$slack[bad] / d$tolerance[bad])]
+        sprintf(" for %s at %.16g (violation %.5g, tolerance %.5g)",
+                d$type[i], d$x[i], -d$slack[i], d$tolerance[i])
+      } else " for the operator or weight normalization"
+      stop("solution failed shape certification", detail,
+           "; inspect the spacing or try an explicit grid", call. = FALSE)
+    }
   }
+  if (any(w != 1)) .np_shape_check_training(object, state, w)
   state$weights <- setNames(w, row.names(state$x))
   state$parts <- parts
   state$bounds <- bounds
@@ -220,69 +274,26 @@ shape.constrain.default <- function(object, ...)
     if (is.null(grid)) grid <- .np_shape_grid(object, state, ngrid)
     parts$grid <- .np_shape_coordinates(grid)
   }
-  bounds <- list(lower = .np_shape_bounds(lower, parts, "lower"),
-                 upper = .np_shape_bounds(upper, parts, "upper"))
+  bounds <- .np_shape_coordinator(list(lower = .np_shape_bounds(lower, parts, "lower"),
+                 upper = .np_shape_bounds(upper, parts, "upper")))
   state$at <- at
   .np_shape_fit(object, state, parts, bounds)
 }
 
-shape.constrain.npregression <- .np_shape_method
+shape.constrain.npregression <- shape.constrain.singleindex <-
+  shape.constrain.plregression <- shape.constrain.smoothcoefficient <-
+  shape.constrain.npdensity <- .np_shape_method
 
 refine_shape <- function(object, grid, lower = NULL, upper = NULL) {
   s <- object[["shape", exact = TRUE]]
   if (is.null(s)) stop("refine_shape requires a constrained fit", call. = FALSE)
   new <- list(grid = .np_shape_coordinates(grid))
-  bounds <- s$bounds
-  for (side in c("lower", "upper")) {
-    supplied <- if (side == "lower") lower else upper
-    for (r in s$bounds[[side]]) {
-      if (r$kind == "function") {
-        if (!is.function(supplied)) stop("resupply the ", side, " function to extend its envelope", call. = FALSE)
-        old <- .np_shape_bounds(supplied, list(grid = r$x), side)[[1L]]
-        if (!identical(old$value, r$value)) stop("resupplied envelope differs at recorded coordinates", call. = FALSE)
-      }
-      if (r$kind == "scalar")
-        bounds[[side]] <- c(bounds[[side]], .np_shape_bounds(r$value[1L], new, side))
-    }
-    bounds[[side]] <- c(bounds[[side]], .np_shape_bounds(supplied, new, side))
-  }
+  bounds <- .np_shape_coordinator(.np_shape_extend_bounds(s, new, lower, upper))
   object <- .np_shape_unmark(object)
   .np_shape_fit(object, s, c(s$parts, new), bounds, s$weights)
 }
 
-.np_shape_state <- function(object, target, ...) {
-  .np_reject_unused_dots(list(...), "shape.constrain")
-  b <- object$bws
-  if (!is.null(target) && !identical(target, "mean"))
-    stop("npreg supports target='mean'", call. = FALSE)
-  x <- toFrame(.np_eval_bws_call_arg(b, "xdat"))
-  y <- .np_eval_bws_call_arg(b, "ydat")
-  ok <- complete.cases(x, y)
-  x <- x[ok,,drop = FALSE]
-  if (ncol(x) != 1L || !is.numeric(x[[1L]]) || !is.numeric(y))
-    stop("npreg needs one continuous predictor and a numeric response", call. = FALSE)
-  if (nrow(x) != object$ntrain) stop("cannot identify the retained training sample; refit the model", call. = FALSE)
-  list(version = 1L, family = "npreg", target = "mean", x = x,
-       sample = as.double(x[[1L]]), y = as.double(y[ok]))
-}
-
-.np_shape_grid <- function(object, s, ngrid) {
-  n <- if (is.null(ngrid)) formals(.np_plot_rbandwidth_engine)$neval else ngrid
-  n <- .np_plot_validate_neval(n, where = "shape.constrain")
-  limits <- trim.quantiles(s$sample, 0)
-  seq(limits[1L], limits[2L], length.out = n)
-}
-
 .np_shape_frame <- function(x, name) setNames(data.frame(x), name)
-
-.np_shape_matrix <- function(object, s, x) {
-  npreghat(object$bws, txdat = s$x, exdat = .np_shape_frame(x, names(s$x)), output = "matrix")
-}
-
-.np_shape_component <- function(object, s, x, w) {
-  fitted(npreg(object$bws, txdat = s$x, tydat = s$y * unname(w),
-               exdat = .np_shape_frame(x, names(s$x)), se = FALSE))
-}
 
 .np_shape_unmark <- function(object) {
   attr(object$bws, "np.shape.required") <- NULL
@@ -291,116 +302,11 @@ refine_shape <- function(object, grid, lower = NULL, upper = NULL) {
   object
 }
 
-.np_shape_finish <- function(object, s) {
-  x <- toFrame(object$eval)[[1L]]
-  value <- rep(NA_real_, length(x))
-  good <- is.finite(x)
-  value[good] <- .np_shape_component(object, s, x[good], s$weights)
-  object$mean <- value
-  training <- .np_shape_component(object, s, s$sample, s$weights)
-  object$resid <- s$y - training
-  if (isTRUE(object$trainiseval) && length(value) != length(object$resid)) {
-    padded <- value
-    padded[good] <- object$resid
-    object$resid <- padded
-  }
-  object$residuals <- TRUE
-  object$se <- object$gradients <- FALSE
-  object$merr <- object$grad <- object$gerr <- object$gradient.order <- NULL
-  scores <- c("R2", "MSE", "MAE", "MAPE", "CORR", "SIGN")
-  metrics <- list(RSQfunc, MSEfunc, MAEfunc, MAPEfunc, CORRfunc, SIGNfunc)
-  object[scores] <- if (isTRUE(object$trainiseval))
-    lapply(metrics, function(f) suppressWarnings(f(s$y, training))) else rep(list(NA_real_), 6L)
-  object$shape <- s
-  attr(object$bws, "np.shape.required") <- TRUE
-  object
-}
-
 .np_shape_guard <- function(x) {
   if (isTRUE(attr(x, "np.shape.required", exact = TRUE)) ||
-      (is.list(x) && !is.null(x[["shape", exact = TRUE]])))
+      (inherits(x, c("npregression", "singleindex", "plregression", "smoothcoefficient", "npdensity")) &&
+       !is.null(x[["shape", exact = TRUE]])))
     stop("this operation cannot use constrained bandwidth or inference; use the constrained fit for point prediction, or the original fit for unrestricted estimation", call. = FALSE)
-}
-
-.np_shape_predict <- function(object, se.fit, ...) {
-  if (!identical(se.fit, FALSE)) stop("constrained inference is unavailable", call. = FALSE)
-  dots <- list(...)
-  allowed <- c("newdata", "exdat", "na.action")
-  if (length(dots) && (is.null(names(dots)) || !all(names(dots) %in% allowed)))
-    stop("constrained prediction accepts evaluation data only", call. = FALSE)
-  s <- object$shape
-  if (is.null(dots$exdat) && is.null(dots$newdata)) return(fitted(object))
-  object <- .np_shape_unmark(object)
-  b <- object$bws
-  if (!is.null(dots$exdat)) dots$newdata <- NULL
-  if (!is.null(dots$newdata) && is.null(b$formula)) {
-    dots$exdat <- .np_native_newdata_parts(dots$newdata, list(exdat = b$xnames), "predict")$exdat
-    dots$newdata <- NULL
-  }
-  if (!is.null(dots$newdata)) {
-    tt <- stats::delete.response(b$terms)
-    npValidateNewdataFormula(dots$newdata, tt, include.response = FALSE)
-    frame <- .np_formula_model_frame(tt, dots$newdata, na.action = stats::na.pass)
-    dots$exdat <- frame[, .np_formula_term_names(attr(tt, "term.labels")),drop = FALSE]
-  }
-  x <- toFrame(dots$exdat)[[1L]]
-  if (ncol(toFrame(dots$exdat)) != 1L || !is.numeric(x)) stop("expected one continuous evaluation predictor", call. = FALSE)
-  good <- !is.na(x)
-  value <- rep(NA_real_, length(x))
-  if (any(good)) value[good] <- .np_shape_component(object, s, x[good], s$weights)
-  action <- dots$na.action
-  if (!is.null(action) && !all(good) && identical(match.fun(action), stats::na.fail))
-    stop("missing values in evaluation data", call. = FALSE)
-  if ((is.null(action) || identical(match.fun(action), stats::na.omit)) && any(!good))
-    value <- value[good]
-  value
-}
-
-.np_shape_plot <- function(object, ...) {
-  s <- object$shape
-  dots <- list(...)
-  if (any(names(dots) %in% c("tydat","txdat","ydat","xdat","zdat","bws","interval",
-                             "B","gradient.order","gradient.index")) ||
-      (!is.null(dots$errors) && !identical(dots$errors, "none")) ||
-      isTRUE(dots$gradients)) stop("constrained plots support point estimates with the original training data", call. = FALSE)
-  output <- if (is.null(dots$output)) "plot" else match.arg(dots$output, c("plot", "data", "plot-data"))
-  dots$output <- "data"
-  normal <- .np_shape_unmark(object)
-  # The ordinary plot provider owns viewport coordinates, overlay geometry and
-  # labels. Replace its estimate before replaying either renderer.
-  dots$xdat <- s$x
-  dots$ydat <- s$y
-  value <- do.call(plot, c(list(x = normal), dots))
-  panel <- value$panels[[1L]]
-  x <- panel$grid[[1L]]
-  level <- .np_shape_component(normal, s, x, s$weights)
-  panel$values$estimate <- level
-  value$panels[[1L]] <- panel
-  value$targets$label <- paste(value$targets$label, "(shape constrained)")
-  full <- sort(unique(c(s$nodes$x, x)))
-  display <- .np_shape_envelope(list(full), s$bounds)
-  for (side in c("lower", "upper"))
-    for (r in s$bounds[[side]]) if (r$kind == "scalar")
-      display[[side]] <- if (side == "lower") pmax(display[[side]], r$value[1L]) else
-        pmin(display[[side]], r$value[1L])
-  levels <- s$nodes$fitted[match(full, s$nodes$x)]
-  levels[match(x, full)] <- level
-  d <- .np_shape_slacks(levels, display, s$constraint)
-  value$diagnostics$shape <- list(target = s$target, restrictions = d,
-    undefined = full[!is.finite(levels)], nodes = s$nodes$x,
-    function.envelope.unavailable = any(!x %in% s$nodes$x) &&
-      any(vapply(c(s$bounds$lower,s$bounds$upper), function(r) r$kind == "function", logical(1))))
-  bad <- which(d$slack < -d$tolerance)
-  if (length(bad)) {
-    i <- bad[which.min(d$slack[bad])]
-    warning(sprintf("%s restriction violated at %.16g by %.5g; use refine_shape(fit, grid = ...) to enforce this grid",
-                    d$type[i], d$x[i], -d$slack[i]), call. = FALSE)
-  }
-  if (output != "data") {
-    rendered <- plot(value, renderer = if (is.null(dots$renderer)) "base" else dots$renderer)
-    if (output == "plot") return(invisible(rendered))
-  }
-  value
 }
 
 weights.npregression <- function(object, ...) {
@@ -412,4 +318,60 @@ weights.npregression <- function(object, ...) {
   cat("Shape-constrained", s$target, "on", nrow(s$nodes), "distinct coordinates\n")
   if (length(s$constraint)) cat("Shape:", paste(s$constraint, collapse = ", "), "\n")
   cat("Squared weight distance / 2:", format(s$objective), "\n")
+}
+
+weights.singleindex <- weights.plregression <- weights.smoothcoefficient <-
+  weights.npdensity <- weights.npregression
+
+update.rbandwidth <- update.sibandwidth <- update.plbandwidth <-
+  update.scbandwidth <- update.bandwidth <- update.npregression <- update.singleindex <- update.plregression <-
+  update.smoothcoefficient <- update.npdensity <- function(object, ...) {
+    .np_shape_guard(object)
+    NextMethod()
+  }
+
+.np_shape_extend_bounds <- function(s, new, lower, upper) {
+  bounds <- s$bounds
+  for (side in c("lower", "upper")) {
+    supplied <- if (side == "lower") lower else upper
+    split <- is.list(supplied)
+    if (split && (is.null(names(supplied)) || anyDuplicated(names(supplied)) ||
+                  !all(names(supplied) %in% c("sample", "grid"))))
+      stop("name refinement envelopes by their original sample or grid source", call. = FALSE)
+    scalars <- numeric()
+    for (r in s$bounds[[side]]) {
+      if (r$kind == "function") {
+        fn <- if (split) supplied[[r$part]] else supplied
+        if (!is.function(fn)) stop("resupply the ", side, " function for ", r$part, " to extend its envelope", call. = FALSE)
+        old <- .np_shape_bounds(fn, list(grid = r$x), side)[[1L]]
+        if (!identical(old$value, r$value)) stop("resupplied envelope differs at recorded coordinates", call. = FALSE)
+      }
+      if (r$kind == "scalar") scalars <- c(scalars, r$value[1L])
+    }
+    if (length(scalars)) {
+      b <- if (side == "lower") max(scalars) else min(scalars)
+      bounds[[side]] <- c(bounds[[side]], .np_shape_bounds(b, new, side))
+    }
+    if (split) {
+      for (part in names(supplied)) {
+        source <- setNames(new, part)
+        bounds[[side]] <- c(bounds[[side]], .np_shape_bounds(supplied[[part]], source, side))
+      }
+    } else bounds[[side]] <- c(bounds[[side]], .np_shape_bounds(supplied, new, side))
+  }
+  bounds
+}
+
+# The ordinary master call already owns one optimizer. When the caller
+# explicitly broadcasts the operation, agree on the result before the next
+# collective, including failures while evaluating user-supplied envelopes.
+.np_shape_coordinator <- function(expr) {
+  if (!.npRmpi_manual_bcast_in_context()) return(expr)
+  root <- mpi.comm.rank(1L) == 0L
+  packet <- if (root) tryCatch(list(ok = TRUE, value = expr),
+    error = function(e) list(ok = FALSE, message = conditionMessage(e)))
+  received <- mpi.bcast.Robj(packet, rank = 0L, comm = 1L)
+  if (!root) packet <- received
+  if (!packet$ok) stop(packet$message, call. = FALSE)
+  packet$value
 }

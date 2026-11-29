@@ -56,6 +56,7 @@ smoothcoefficient <-
   }
 
 print.smoothcoefficient <- function(x, digits=NULL, ...){
+  if (!is.null(x[["shape", exact = TRUE]])) .np_shape_print(x$shape)
   cat("\nSmooth Coefficient Model",
       "\nRegression data: ", x$ntrain, " training points,",
       if (x$trainiseval) "" else paste(" and ", x$nobs," evaluation points,", sep=""),
@@ -99,10 +100,12 @@ residuals.smoothcoefficient <- function(object, ...) {
   dots
 }
 se.smoothcoefficient <- function(x){
+  .np_shape_guard(x)
   .np_require_stored_se(x, x[["merr", exact = TRUE]], "npscoef",
                        expr = substitute(x))
 }
 predict.smoothcoefficient <- function(object, se.fit = FALSE, ...) {
+  if (!is.null(object[["shape", exact = TRUE]])) return(.np_shape_predict(object, se.fit, ...))
   se.fit <- npValidateScalarLogical(se.fit, "se.fit")
   dots <- list(...)
   npRejectLegacyBooleanErrors(dots, "predict.smoothcoefficient")
@@ -137,6 +140,7 @@ predict.smoothcoefficient <- function(object, se.fit = FALSE, ...) {
 }
 
 summary.smoothcoefficient <- function(object, ...){
+  if (!is.null(object[["shape", exact = TRUE]])) .np_shape_print(object$shape)
   cat("\nSmooth Coefficient Model",
       "\nRegression data: ", object$ntrain, " training points,",
       if (object$trainiseval) "" else paste(" and ", object$nobs," evaluation points,", sep=""),

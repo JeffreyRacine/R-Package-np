@@ -56,6 +56,7 @@ npdensity <-
     }
 
 print.npdensity <- function(x, digits=NULL, ...){
+  if (!is.null(x[["shape", exact = TRUE]])) .np_shape_print(x$shape)
   cat("\nDensity Data: ", x$ntrain, " training points,",
       if (x$trainiseval) "" else paste(" and ", x$nobs,
                                       " evaluation points,", sep=""),
@@ -79,6 +80,7 @@ fitted.npdensity <- function(object, ...){
  object$dens 
 }
 se.npdensity <- function(x) {
+  .np_shape_guard(x)
   .np_require_stored_se(
     x, x[["derr", exact = TRUE]], "npudens", expr = substitute(x),
     data.hint = if (is.null(x[["bws", exact = TRUE]][["call", exact = TRUE]]))
@@ -86,6 +88,7 @@ se.npdensity <- function(x) {
 }
 
 predict.npdensity <- function(object, se.fit = FALSE, ...) {
+  if (!is.null(object[["shape", exact = TRUE]])) return(.np_shape_predict(object, se.fit, ...))
   se.fit <- npValidateScalarLogical(se.fit, "se.fit")
   dots <- list(...)
   if ("se" %in% names(dots)) {
@@ -118,6 +121,7 @@ predict.npdensity <- function(object, se.fit = FALSE, ...) {
 
 
 summary.npdensity <- function(object, ...) {
+  if (!is.null(object[["shape", exact = TRUE]])) .np_shape_print(object$shape)
   cat("\nDensity Data: ", object$ntrain, " training points,",
       if (object$trainiseval) "" else paste(" and ", object$nobs,
                                       " evaluation points,", sep=""),

@@ -38,6 +38,7 @@ npscoefbw <-
                                      data_arg_names = c("xdat", "ydat", "zdat"),
                                      eval_env = parent.frame(),
                                      promise.frame = environment())
+    .np_shape_guard(target)
     UseMethod("npscoefbw", target)
   }
 
