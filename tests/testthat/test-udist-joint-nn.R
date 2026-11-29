@@ -298,3 +298,37 @@ test_that("mixed beta CDF Gaussian intervals retain uncertainty at fitted bounds
     expect_error(.np_udist_orthant_prepare(bw,d,"bias-corrected","bootstrap","inid","pairs-percentile","all"),"nearest-neighbour CDF percentiles require one untied numeric predictor")
   }
 })
+
+test_that("one mixed beta coordinate distinguishes fitted and population support", {
+  d <- data.frame(g=ordered(rep(1:3,24)), x=seq(3,8,length.out=72))
+  for (type in c("adaptive_nn","generalized_nn")) {
+    b <- npudistbw(dat=d,bws=c(.21,18),bwtype=type,ckertype="beta",
+                   ckerbound="range",bandwidth.compute=FALSE)
+    state <- .np_udist_orthant_prepare(b,d,"bias-corrected","asymptotic",NULL,NULL)
+    expect_false(state$known)
+    expect_identical(state$lower, b[["ckerlb"]][2L])
+    expect_identical(state$upper, b[["ckerub"]][2L])
+    expect_error(.np_udist_orthant_prepare(b,d,"bias-corrected","asymptotic",NULL,NULL,"pmzsd"),
+                 "require declared support bounds")
+    known <- npudistbw(dat=d,bws=c(.21,18),bwtype=type,ckertype="beta",ckerbound="fixed",
+                       ckerlb=2,ckerub=9,bandwidth.compute=FALSE)
+    expect_true(.np_udist_orthant_prepare(known,d,"bias-corrected","asymptotic",NULL,NULL,"pmzsd")$known)
+    grid <- data.frame(g=ordered(c(1,3),levels=1:3),x=c(state$lower,state$upper))
+    result <- .np_udist_joint_nn_inference(state,grid,.05,19L,"pointwise")
+    expect_true(all(result$intervals$pointwise[,2,1] > result$intervals$pointwise[,1,1]))
+    expect_equal(result$original.center,as.numeric(fitted(npudist(bws=b,tdat=d,edat=grid))),
+                 tolerance=2e-10)
+    for (ord in c(FALSE,TRUE)) {
+      x <- data.frame(x=d$x,g=factor(d$g,ordered=ord))
+      den <- npudensbw(dat=x,bws=c(18,.21),bwtype=type,ckertype="beta",
+                      ckerbound="range",bandwidth.compute=FALSE)
+      st <- .np_udens_joint_nn_state(den,x,"inid","pairs-percentile",mixed=TRUE)
+      expect_true(st$empirical.bounds)
+      expect_false(st$known)
+      expect_identical(st$lower,den[["ckerlb"]][1L])
+      expect_identical(st$upper,den[["ckerub"]][1L])
+      expect_error(.np_udens_joint_nn_prepare(den,x,"bias-corrected","bootstrap","geom",
+                                             "pairs-percentile","all"),"require independent pairs")
+    }
+  }
+})
