@@ -235,7 +235,7 @@ test_that("joint gathers preserve public root and worker results under ordinary 
     environment(gather)$gc <- function(...) stop("joint gather forced garbage collection")
     payload <- list(rank = rank, missing = NULL, bytes = as.raw(0:10))
     got <- gather(payload, 0L, 1L, simplify = FALSE)
-    reference <- mpi.gather.Robj(payload, simplify = FALSE)
+    reference <- npRmpi:::mpi.gather.Robj(payload, simplify = FALSE)
     stopifnot(identical(got, reference))
     if (!rank) stopifnot(identical(vapply(got, "[[", integer(1), "rank"), 0:1))
     TRUE
