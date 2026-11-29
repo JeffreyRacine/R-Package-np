@@ -2,7 +2,8 @@
 # address retained observations; rows in the certificate address distinct nodes.
 shape.constrain <- function(object, constraint = NULL, lower = NULL, upper = NULL,
                             at = c("sample+grid", "sample", "grid"), grid = NULL,
-                            ngrid = NULL, target = NULL, ...) UseMethod("shape.constrain")
+                            ngrid = NULL, target = NULL, ...,
+                            distance = c("weights", "fits")) UseMethod("shape.constrain")
 
 shape.constrain.default <- function(object, ...)
   stop("shape.constrain requires a supported fitted estimator", call. = FALSE)
@@ -96,7 +97,7 @@ shape.constrain.default <- function(object, ...)
   do.call(rbind, unname(out))
 }
 
-.np_shape_solve <- function(A, env, constraint, density) {
+.np_shape_solve <- function(A, env, constraint, density, reference = NULL) {
   n <- ncol(A)
   eq <- list(matrix(1, 1L, n)); be <- list(n)
   ge <- bg <- list()
@@ -132,10 +133,30 @@ shape.constrain.default <- function(object, ...)
   # A binding zero mixture coefficient has an exact representation. Eliminate
   # that coordinate and re-solve the original objective on its active face
   # when floating-point arithmetic returns a tiny negative coefficient.
+  B <- if (!is.null(reference)) {
+    if (identical(reference, seq_len(nrow(A)))) A else A[reference,,drop = FALSE]
+  }
   free <- seq_len(n)
   repeat {
     m <- M[,free,drop = FALSE]
     rhs <- target - rowSums(m)
+    if (!is.null(B)) {
+      # With w[pinned] = 0, their displacement from unit weights is -1.
+      # QR of the augmented component operator keeps the Gallery penalty
+      # even when the unregularized component rows are rank deficient.
+      pinned <- setdiff(seq_len(n), free)
+      k <- length(free)
+      design <- rbind(B[,free,drop = FALSE], diag(.Machine$double.eps^0.25, k))
+      metric <- qr(design, LAPACK = TRUE)
+      upper <- qr.R(metric)
+      if (length(pinned)) {
+        offset <- c(rowSums(B[,pinned,drop = FALSE]), numeric(k))
+        center <- drop(qr.coef(metric, offset))
+        rhs <- rhs - drop(m %*% center)
+      }
+      # z = R (delta - center)[pivot] has an identity Hessian.
+      m <- t(forwardsolve(t(upper), t(m[,metric$pivot,drop = FALSE])))
+    }
     norm <- sqrt(rowSums(m^2))
     zero <- norm == 0
     if (any(zero & ifelse(eq.rows, abs(rhs) > 1e-12, rhs > 1e-12)))
@@ -170,6 +191,10 @@ shape.constrain.default <- function(object, ...)
       add <- head(violated[order(gap[violated])], 16L)
       active <- c(active, add)
     }
+    if (!is.null(B)) {
+      delta[metric$pivot] <- backsolve(upper, delta)
+      if (length(pinned)) delta <- delta + center
+    }
     w <- numeric(n)
     w[free] <- 1 + delta
     negative <- which(w < 0)
@@ -194,9 +219,16 @@ shape.constrain.default <- function(object, ...)
     stop("too few distinct coordinates for the requested shape", call. = FALSE)
   n <- length(state$sample); m <- nrow(env)
   density <- state$family == "npudens"
+  # Older private fits used weight distance and did not store a selection.
+  if (is.null(state$distance)) state$distance <- "weights"
+  reference <- NULL
+  if (state$distance == "fits") {
+    if (is.null(state$reference.nodes)) state$reference.nodes <- env$x
+    reference <- match(state$reference.nodes, env$x)
+  }
   rows <- 1 + sum(is.finite(env$lower)) + sum(is.finite(env$upper)) +
     length(shape) * m + density * n
-  .np_shape_coordinator(.np_shape_memory_check(n, m, rows))
+  .np_shape_coordinator(.np_shape_memory_check(n, m, rows, length(reference)))
   .np_shape_check_training(object, state, rep(1, n))
   A <- .np_shape_matrix(object, state, env$x)
   bad <- which(rowSums(!is.finite(A)) != 0L)
@@ -219,7 +251,7 @@ shape.constrain.default <- function(object, ...)
   evaluated <- check(w)
   solved <- !evaluated$ok
   if (solved) {
-    w <- .np_shape_coordinator(.np_shape_solve(A, env, shape, density))
+    w <- .np_shape_coordinator(.np_shape_solve(A, env, shape, density, reference))
     evaluated <- check(w)
     if (!evaluated$ok) {
       d <- evaluated$diagnostics
@@ -239,22 +271,30 @@ shape.constrain.default <- function(object, ...)
   state$bounds <- bounds
   state$nodes <- transform(env, fitted = evaluated$levels)
   state$diagnostics <- evaluated$diagnostics
-  state$objective <- sum((w - 1)^2)/2
+  displacement <- w - 1
+  state$objective <- sum(displacement^2)/2
+  if (!is.null(reference)) {
+    change <- drop(A %*% displacement)[reference]
+    state$objective <- sum(change^2)/2 + sqrt(.Machine$double.eps) * state$objective
+  }
   state$solved <- solved
   .np_shape_finish(object, state)
 }
 
 .np_shape_method <- function(object, constraint = NULL, lower = NULL, upper = NULL,
                              at = c("sample+grid", "sample", "grid"), grid = NULL,
-                             ngrid = NULL, target = NULL, ...) {
+                             ngrid = NULL, target = NULL, ...,
+                             distance = c("weights", "fits")) {
   if (!is.null(object[["shape", exact = TRUE]]))
     stop("use refine_shape() to extend a constrained fit", call. = FALSE)
   at <- match.arg(at)
+  distance <- match.arg(distance)
   shapes <- .np_shape_names(constraint)
   if (!length(shapes) && is.null(lower) && is.null(upper))
     stop("supply a shape or a level bound", call. = FALSE)
   state <- .np_shape_state(object, target, ...)
   state$constraint <- shapes
+  state$distance <- distance
   if ((!is.null(grid) && !is.null(ngrid)) ||
       (at == "sample" && (!is.null(grid) || !is.null(ngrid))))
     stop("choose one grid specification and a grid-enabled 'at'", call. = FALSE)
@@ -307,7 +347,9 @@ weights.npregression <- function(object, ...) {
 .np_shape_print <- function(s) {
   cat("Shape-constrained", s$target, "on", nrow(s$nodes), "distinct coordinates\n")
   if (length(s$constraint)) cat("Shape:", paste(s$constraint, collapse = ", "), "\n")
-  cat("Squared weight distance / 2:", format(s$objective), "\n")
+  label <- if (identical(s$distance, "fits")) "Regularized squared component distance / 2:" else
+    "Squared weight distance / 2:"
+  cat(label, format(s$objective), "\n")
 }
 
 weights.singleindex <- weights.plregression <- weights.smoothcoefficient <-
@@ -366,8 +408,10 @@ update.rbandwidth <- update.sibandwidth <- update.plbandwidth <-
   packet$value
 }
 
-.np_shape_memory_check <- function(n, m, rows) {
+.np_shape_memory_check <- function(n, m, rows, nref) {
   bytes <- 8 * (6 * n * m + 5 * n * rows + 3 * n^2)
+  # The coordinator factors a dense augmented reference operator for fit distance.
+  if (nref > 0L) bytes <- bytes + 8 * (6 * n^2 + 4 * n * nref + 2 * n * rows)
   # A broadcast hat can form a full matrix on each participant. Include
   # those row workspaces in the estimate before entering that collective.
   if (isTRUE(getOption("npRmpi.mpi.initialized", FALSE))) {
