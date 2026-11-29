@@ -2246,6 +2246,11 @@
     return(invisible(TRUE))
   }
 
+  if (identical(event, "bandwidth_uniform_start") && identical(surface, "bandwidth")) {
+    .np_progress_bandwidth_notice(c("Retrying from a feasible uniform bandwidth", "Uniform CV restart"))
+    return(invisible(TRUE))
+  }
+
   invisible(FALSE)
 }
 

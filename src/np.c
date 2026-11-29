@@ -6571,6 +6571,93 @@ static void np_conditional_density_prepared_context_activate_matrix_view(
     np_conditional_density_prepared_context.matrix_xy_continuous_original;
 }
 
+/* Only an exhausted automatic search can request this starting point. */
+static int np_fixed_uniform_halfline_profile(void)
+{
+  if (BANDWIDTH_den_extern != BW_FIXED || KERNEL_reg_extern != 8 ||
+      np_lp_engine_extern != NP_LP_ENGINE_SCALAR ||
+      num_reg_continuous_extern == 0 || num_var_continuous_extern != 1 ||
+      vector_cxkerlb_extern == NULL || vector_cxkerub_extern == NULL ||
+      num_reg_unordered_extern || num_reg_ordered_extern ||
+      num_var_unordered_extern || num_var_ordered_extern ||
+      !(KERNEL_den_extern == 0 || KERNEL_den_extern == 4 || KERNEL_den_extern == 8 ||
+        (KERNEL_den_extern == NP_CKERNEL_COORDINATE_CODE && np_beta_cy_bw_order_extern == 2)))
+    return 0;
+
+  for (int d = 0; d < num_reg_continuous_extern; ++d) {
+    /* The native support payload represents an open end by +/-DBL_MAX. */
+    const int lower = fabs(vector_cxkerlb_extern[d]) < 0.5 * DBL_MAX;
+    const int upper = fabs(vector_cxkerub_extern[d]) < 0.5 * DBL_MAX;
+    if (lower == upper)
+      return 0;
+  }
+  return 1;
+}
+
+static int np_fixed_uniform_halfline_seed(double *candidate, int num_var,
+                                          const double *x, double *objective)
+{
+  const int q = num_reg_continuous_extern;
+  const int n = num_obs_train_extern;
+  double *width = (double *)R_alloc(q, sizeof(double));
+  double stretch = 0.0;
+
+  for (int d = 0; d < q; ++d) {
+    width[d] = bwm_use_transform ? bwm_safe_exp(candidate[d+1]) : candidate[d+1];
+    if (int_LARGE_SF == SF_NORMAL)
+      width[d] = width[d] * vector_continuous_stddev_extern[d] * nconfac_extern;
+    if (!R_FINITE(width[d]) || width[d] <= 0.0)
+      return 0;
+  }
+
+  /* max_i min_{j != i} max_d |x_id - x_jd| / h_d. Once row i has a
+   * donor below the running maximum, its exact distance is immaterial. */
+  for (int i = 0; i < n; ++i) {
+    double nearest = R_PosInf;
+    for (int j = 0; j < n; ++j) {
+      if (i == j)
+        continue;
+      double distance = 0.0;
+      for (int d = 0; d < q; ++d) {
+        const double *axis = x + (size_t)d * n;
+        distance = fmax(distance, fabs(axis[i] - axis[j]) / width[d]);
+        if (distance >= nearest)
+          break;
+      }
+      nearest = fmin(nearest, distance);
+      if (nearest < 1.0 || nearest <= stretch)
+        break;
+    }
+    stretch = fmax(stretch, nearest);
+  }
+  if (!R_FINITE(stretch) || stretch < 1.0)
+    return 0;
+
+  /* The uniform kernel has open support. The margin is applied only
+   * to the proposed seed, before the unchanged raw CV evaluation. */
+  stretch *= 1.0 + 32.0 * DBL_EPSILON;
+  double *seed = (double *)R_alloc(num_var + 1, sizeof(double));
+  np_copy_scale_factor(seed, candidate, num_var);
+  for (int d = 1; d <= q; ++d) {
+    seed[d] = bwm_use_transform ? candidate[d] + log(stretch) :
+                                  candidate[d] * stretch;
+    if (!R_FINITE(seed[d]))
+      return 0;
+  }
+
+  const double value = bwmfunc_raw_current_scale(seed, num_var);
+  bwm_eval_count += 1.0;
+  np_conditional_failure_raise();
+  if (!R_FINITE(value) || value == DBL_MAX) {
+    bwm_invalid_count += 1.0;
+    return 0;
+  }
+  np_progress_signal("bandwidth_uniform_start", "bandwidth", 0, 0);
+  np_copy_scale_factor(candidate, seed, num_var);
+  *objective = value;
+  return 1;
+}
+
 static void np_conditional_density_refresh_penalty_canonical(
   double * const vector_scale_factor,
   const int num_all_var,
@@ -16251,9 +16338,9 @@ static void np_density_conditional_bw_owned(double * c_uno, double * c_ord, doub
   int iMultistart, iMs_counter, iNum_Multistart, num_all_var, iImproved;
   int enforce_fixed_feasibility;
   int have_start_best, have_multistart_best;
-  int nn_retry_attempted = 0;
-  int nn_retry_history_index = 0;
-  int nn_retry_improved = 0;
+  int seed_retry_attempted = 0;
+  int seed_retry_history_index = 0;
+  int seed_retry_improved = 0;
   int itmax, iter;
   int ibwmfunc, scale_cat;
   const char *bw_error_msg = NULL;
@@ -16509,7 +16596,7 @@ conditional_density_powell_attempt:
   iImproved = (enforce_fixed_feasibility && have_start_best) ? (fret_start_best < fret_initial) : (fret < fret_best);
   *timing = timing_extern;
 
-  if (!nn_retry_attempted) {
+  if (!seed_retry_attempted) {
     objective_function_values[0]=-fret;
     objective_function_evals[0]=bwm_eval_count;
     objective_function_invalid[0]=bwm_invalid_count;
@@ -16517,18 +16604,18 @@ conditional_density_powell_attempt:
     fast_eval_total += bwm_fast_eval_count;
     guarded_eval_total += bwm_guarded_eval_count;
   } else {
-    objective_function_values[nn_retry_history_index]=-fret;
-    objective_function_evals[nn_retry_history_index] += bwm_eval_count;
-    objective_function_invalid[nn_retry_history_index] += bwm_invalid_count;
+    objective_function_values[seed_retry_history_index]=-fret;
+    objective_function_evals[seed_retry_history_index] += bwm_eval_count;
+    objective_function_invalid[seed_retry_history_index] += bwm_invalid_count;
     bwm_snapshot_fast_counters();
     fast_eval_total += bwm_fast_eval_count;
     guarded_eval_total += bwm_guarded_eval_count;
-    iImproved = nn_retry_improved;
+    iImproved = seed_retry_improved;
   }
   /* When multistarting save initial minimum of objective function and scale factors */
 
 
-  if((!eval_only) && (!nn_retry_attempted) &&
+  if((!eval_only) && (!seed_retry_attempted) &&
      (iMultistart == IMULTI_TRUE)){
     if (enforce_fixed_feasibility) {
       if (have_start_best) {
@@ -16755,11 +16842,12 @@ conditional_density_powell_attempt:
     final_raw = bwmfunc_raw_current_scale(vector_scale_factor, num_all_var);
     np_conditional_failure_raise();
     if (!R_FINITE(final_raw) || final_raw == DBL_MAX) {
-      if ((!nn_retry_attempted) &&
+      const int uniform_start = ibwmfunc == CBWM_CVLS && np_fixed_uniform_halfline_profile();
+      if ((!seed_retry_attempted) &&
           (!eval_only) &&
           (!myopti[CBW_USTARTI]) &&
-          ((BANDWIDTH_den_extern == BW_GEN_NN) ||
-           (BANDWIDTH_den_extern == BW_ADAP_NN)) &&
+          (uniform_start || BANDWIDTH_den_extern == BW_GEN_NN ||
+           BANDWIDTH_den_extern == BW_ADAP_NN) &&
           ((num_var_continuous_extern + num_reg_continuous_extern) > 0) &&
           (num_obs_train_extern >= 3)) {
         double finite_seed = DBL_MAX;
@@ -16768,17 +16856,21 @@ conditional_density_powell_attempt:
           BANDWIDTH_den_extern == BW_ADAP_NN || ibwmfunc == CBWM_CVML;
         const int maximum_k = num_obs_train_extern - (deleted_fit ? 2 : 1);
 
-        nn_retry_history_index = (iImproved > 0) ? iImproved - 1 : 0;
-        nn_retry_improved = iImproved;
+        seed_retry_history_index = (iImproved > 0) ? iImproved - 1 : 0;
+        seed_retry_improved = iImproved;
         bwm_reset_counters();
-        found_finite_seed = np_ordinary_nn_find_finite_raw_seed_domain(
-          vector_scale_factor,
-          num_var_continuous_extern + num_reg_continuous_extern,
-          num_obs_train_extern,
-          maximum_k,
-          num_all_var,
-          deleted_fit,
-          &finite_seed);
+        if (uniform_start)
+          found_finite_seed = np_fixed_uniform_halfline_seed(
+            vector_scale_factor, num_all_var, u_con, &finite_seed);
+        else
+          found_finite_seed = np_ordinary_nn_find_finite_raw_seed_domain(
+            vector_scale_factor,
+            num_var_continuous_extern + num_reg_continuous_extern,
+            num_obs_train_extern,
+            maximum_k,
+            num_all_var,
+            deleted_fit,
+            &finite_seed);
         if (np_bwm_get_deferred_error() != NULL) {
           bw_error_msg = np_bwm_get_deferred_error();
           goto cleanup_np_density_conditional_bw;
@@ -16812,7 +16904,7 @@ conditional_density_powell_attempt:
           np_copy_scale_factor(vector_scale_factor_startbest,
                                vector_scale_factor,
                                num_all_var);
-          nn_retry_attempted = 1;
+          seed_retry_attempted = 1;
           goto conditional_density_powell_attempt;
         }
       }
@@ -17398,9 +17490,9 @@ static void np_distribution_conditional_bw_mode_owned(double * c_uno, double * c
   int iMultistart, iMs_counter, iNum_Multistart, num_all_var, num_var_var, iImproved;
   int enforce_fixed_feasibility;
   int have_start_best, have_multistart_best;
-  int nn_retry_attempted = 0;
-  int nn_retry_history_index = 0;
-  int nn_retry_improved = 0;
+  int seed_retry_attempted = 0;
+  int seed_retry_history_index = 0;
+  int seed_retry_improved = 0;
   int itmax, iter;
   int int_use_starting_values, ibwmfunc;
   int cdfontrain;
@@ -18432,24 +18524,24 @@ conditional_distribution_powell_attempt:
   iImproved = (enforce_fixed_feasibility && have_start_best) ? (fret_start_best < fret_initial) : (fret < fret_best);
   *timing = timing_extern;
 
-  if (!nn_retry_attempted) {
+  if (!seed_retry_attempted) {
     objective_function_values[0]=fret;
     objective_function_evals[0]=bwm_eval_count;
     objective_function_invalid[0]=bwm_invalid_count;
     bwm_snapshot_fast_counters();
     fast_eval_total += bwm_fast_eval_count;
   } else {
-    objective_function_values[nn_retry_history_index]=fret;
-    objective_function_evals[nn_retry_history_index] += bwm_eval_count;
-    objective_function_invalid[nn_retry_history_index] += bwm_invalid_count;
+    objective_function_values[seed_retry_history_index]=fret;
+    objective_function_evals[seed_retry_history_index] += bwm_eval_count;
+    objective_function_invalid[seed_retry_history_index] += bwm_invalid_count;
     bwm_snapshot_fast_counters();
     fast_eval_total += bwm_fast_eval_count;
-    iImproved = nn_retry_improved;
+    iImproved = seed_retry_improved;
   }
   /* When multistarting save initial minimum of objective function and scale factors */
 
 
-  if((!eval_only) && (!nn_retry_attempted) &&
+  if((!eval_only) && (!seed_retry_attempted) &&
      (iMultistart == IMULTI_TRUE)){
     if (enforce_fixed_feasibility) {
       if (have_start_best) {
@@ -18671,12 +18763,13 @@ conditional_distribution_powell_attempt:
     final_raw = bwmfunc_raw_current_scale(vector_scale_factor, num_all_var);
     np_conditional_failure_raise();
     if (!R_FINITE(final_raw) || final_raw == DBL_MAX) {
-      if ((!nn_retry_attempted) &&
+      const int uniform_start = np_fixed_uniform_halfline_profile();
+      if ((!seed_retry_attempted) &&
           (!eval_only) &&
           (!degree_search) &&
           (!int_use_starting_values) &&
-          ((BANDWIDTH_den_extern == BW_GEN_NN) ||
-           (BANDWIDTH_den_extern == BW_ADAP_NN)) &&
+          (uniform_start || BANDWIDTH_den_extern == BW_GEN_NN ||
+           BANDWIDTH_den_extern == BW_ADAP_NN) &&
           ((num_var_continuous_extern + num_reg_continuous_extern) > 0) &&
           (num_obs_train_extern >= 3)) {
         double finite_seed = DBL_MAX;
@@ -18689,21 +18782,25 @@ conditional_distribution_powell_attempt:
           (BANDWIDTH_den_extern == BW_GEN_NN && !deleted_gnn_fold) ?
           num_obs_train_extern - 1 : num_obs_train_extern - 2;
 
-        nn_retry_history_index = (iImproved > 0) ? iImproved - 1 : 0;
-        nn_retry_improved = iImproved;
+        seed_retry_history_index = (iImproved > 0) ? iImproved - 1 : 0;
+        seed_retry_improved = iImproved;
         bwm_reset_counters();
-        found_finite_seed = deleted_gnn_fold ?
-          np_ordinary_nn_find_finite_raw_seed_domain(
+        if (uniform_start)
+          found_finite_seed = np_fixed_uniform_halfline_seed(
+            vector_scale_factor, num_all_var, u_con, &finite_seed);
+        else
+          found_finite_seed = deleted_gnn_fold ?
+            np_ordinary_nn_find_finite_raw_seed_domain(
+              vector_scale_factor,
+              num_var_continuous_extern + num_reg_continuous_extern,
+              num_obs_train_extern, maximum_k, num_all_var, 1,
+              &finite_seed) : np_ordinary_nn_find_finite_raw_seed(
             vector_scale_factor,
             num_var_continuous_extern + num_reg_continuous_extern,
-            num_obs_train_extern, maximum_k, num_all_var, 1,
-            &finite_seed) : np_ordinary_nn_find_finite_raw_seed(
-          vector_scale_factor,
-          num_var_continuous_extern + num_reg_continuous_extern,
-          num_obs_train_extern,
-          maximum_k,
-          num_all_var,
-          &finite_seed);
+            num_obs_train_extern,
+            maximum_k,
+            num_all_var,
+            &finite_seed);
         if (found_finite_seed &&
             bwm_penalty_mode == 1 &&
             (!(bwm_penalty_value > finite_seed))) {
@@ -18733,7 +18830,7 @@ conditional_distribution_powell_attempt:
           np_copy_scale_factor(vector_scale_factor_startbest,
                                vector_scale_factor,
                                num_all_var);
-          nn_retry_attempted = 1;
+          seed_retry_attempted = 1;
           goto conditional_distribution_powell_attempt;
         }
       }

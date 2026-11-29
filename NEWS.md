@@ -1,5 +1,10 @@
 # npRmpi 0.80-4
 
+* Automatic fixed-bandwidth least-squares cross-validation for conditional
+  density and CDF estimates can recover from empty leave-one-out windows
+  with uniform predictors on half-lines. The search checks a starting point
+  based on the observed predictor distances before resuming optimization.
+
 * On fixed-bandwidth local-constant fits with one unbounded continuous
   predictor and response and second-order Gaussian kernels, experimental
   bias-corrected independent-pairs percentile bands now use density-spacing
