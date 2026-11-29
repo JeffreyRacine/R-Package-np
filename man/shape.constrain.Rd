@@ -138,6 +138,26 @@ weight normalization and sign constraints. Fit distance can require more
 memory and computation.
 }
 
+\subsection{Specifying A Bound As A Function}{
+A bound such as \code{function(z) 2.5 + 0.2 * z} gives a level at each
+coordinate. The same function works with \code{at = "sample"},
+\code{at = "grid"} and \code{at = "sample+grid"}. With the union, the
+function is called separately on the sample vector and the grid vector.
+Write it pointwise so the bound at a coordinate is the same in either
+call.
+
+Each function receives one numeric vector. Its entries are predictor
+values for regression, fitted index values for a single-index model,
+smoothing-coordinate values for a component model, or evaluation points
+for a density. Extra parameters can have defaults or come from the
+function's environment. Return a numeric vector of the same length in
+the same order, or one number to apply throughout that call.
+Missing values, matrices and other lengths produce an error. Open bounds
+are allowed as described under \code{lower, upper}. After combining
+bounds at shared coordinates, the fit checks that the lower bound is at
+most the upper bound at every enforcement node.
+}
+
 \subsection{Shape On The Enforcement Grid}{
 Monotonicity compares adjacent levels on sorted distinct nodes. Convexity
 and concavity compare adjacent secant slopes using the actual spacings.
@@ -183,7 +203,9 @@ can change estimates even at old nodes. Scalars extend to new coordinates.
 Vector bounds stay attached to their original points. To extend a callable
 envelope, resupply the function. Its values must agree at the old points.
 If sample and grid have different functions, resupply them in a named list.
-Store the fit to preserve realized bounds and predictions.
+The fit stores the realized bound values. A new plot can check these
+values at saved nodes. To evaluate and enforce a function bound at
+additional nodes, use \code{refine_shape()} and resupply the function.
 }
 
 \subsection{Inference And Bandwidth Reuse}{
@@ -260,6 +282,13 @@ knots <- c(-.35, .05, .45)
 bounded <- shape.constrain(fit, constraint = c("nondecreasing", "concave"),
                            at = "grid", grid = knots, lower = 0)
 bounded$shape$nodes
+
+# Use the same pointwise bounds on the observations and the supplied grid.
+lo <- function(z, intercept = 2.5) intercept + 0.2 * z
+hi <- function(z) 5 + 0.2 * z
+enveloped <- shape.constrain(fit, lower = lo, upper = hi, grid = knots)
+enlarged <- refine_shape(enveloped, grid = .23, lower = lo, upper = hi)
+head(enlarged$shape$nodes)
 
 # Restrict the link along the fitted single index.
 si <- npindex(npindexbw(xdat = d[c("x","z")], ydat = y,
