@@ -184,8 +184,22 @@ supports the positive derivative orders available from its fitted degree
 and kernel. The degree-zero case uses the estimator's existing first-derivative
 route where available. For an Ichimura \code{npindex} fit, order one
 denotes the slope of the link with respect to the fitted scalar index.
-The smooth component of \code{npplreg}, the selected coefficient of
-\code{npscoef} and the univariate \code{npudens} fit support level bounds.
+For univariate \code{npudens}, orders one and two bound the first and
+second derivatives of the density itself. The fitted density must use
+an unbounded, fixed-bandwidth, second-order Gaussian kernel. For
+\eqn{z_i=(x-X_i)/h}{z_i = (x-X_i)/h}, the component contributions are
+\eqn{-z_i\phi(z_i)/h^2}{-z_i * phi(z_i) / h^2} and
+\eqn{(z_i^2-1)\phi(z_i)/h^3}{(z_i^2 - 1) * phi(z_i) / h^3}.
+These are the unbounded-support, ordinary density derivatives used in
+\code{\link{npuniden.sc}}. Their weighted averages give the fitted derivatives.
+Nonnegative multipliers
+summing to the retained sample size keep the density nonnegative with
+unit mass over the real line. Shape and derivative restrictions apply
+at the chosen nodes. For example, an upper bound of zero on the second
+derivative enforces pointwise curvature there. The named \code{"concave"}
+constraint compares adjacent secants. The smooth component of
+\code{npplreg} and the selected coefficient of \code{npscoef} support
+level bounds.
 
 All requested orders, named shapes and weight normalization use one common
 weight vector. Repeated bounds intersect at shared coordinates for the
@@ -366,6 +380,14 @@ pdf.fit <- npudens(npudensbw(dat = c(-1, 1), bws = .5,
 pdf.sc <- shape.constrain(pdf.fit, "nonincreasing", at = "sample")
 weights(pdf.sc)
 weights(refine_shape(pdf.sc, grid = 0))
+
+# A positive density slope at the midpoint shifts mass toward the right.
+slope.band <- list(list(s = 1L, lower = 0.1),
+                   list(s = 2L, lower = 0))
+pdf.slope <- shape.constrain(pdf.fit, bounds = slope.band,
+                             at = "grid", grid = 0)
+weights(pdf.slope)
+predict(pdf.slope, component = TRUE, grid = 0, gradient.order = 1L)
 }
 \keyword{nonparametric}
 \keyword{smooth}
