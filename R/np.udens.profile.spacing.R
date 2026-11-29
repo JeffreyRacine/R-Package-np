@@ -2,8 +2,9 @@
 # divided by physical window volume describes a local average density.
 .np_udens_two_continuous_profile <- function(bws, x, method, law, calibration) {
   is.data.frame(x) && ncol(x) == 3L && identical(bws$type, "fixed") &&
-    identical(method, "bootstrap") && identical(law, "inid") &&
-    isTRUE(calibration %in% c("pairs-percentile", "symmetric-sd", "asymmetric-sd")) &&
+    ((identical(method, "asymptotic") && is.null(calibration)) ||
+     (identical(method, "bootstrap") && identical(law, "inid") &&
+      isTRUE(calibration %in% c("pairs-percentile", "symmetric-sd", "asymmetric-sd")))) &&
     sum(vapply(x, is.numeric, logical(1))) == 2L &&
     sum(vapply(x, is.factor, logical(1))) == 1L &&
     (if (identical(bws$ckertype, "beta")) identical(bws$ckerbound, "fixed")
