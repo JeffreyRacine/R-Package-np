@@ -55,6 +55,29 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   npIsCanonicalLp0Spec(canonical, bws$xncon)
 }
 
+# Ordered profiles with Gaussian predictors and a beta response on declared bounds.
+.np_conditional_ordered_beta_profile <- function(bws) {
+  bws$type %in% c("generalized_nn", "adaptive_nn") &&
+    identical(bws$cykertype, "beta") && identical(bws$cxkertype, "gaussian") &&
+    identical(bws$cxkerbound, "none") && !any(is.finite(c(bws$cxkerlb, bws$cxkerub))) &&
+    .np_conditional_fixed_profile_support(bws, "y") && is.finite(bws$cykerub-bws$cykerlb)
+}
+
+.np_conditional_ordered_profile_kernels <- function(bws, cdf, law) {
+  if (.np_conditional_ordered_beta_profile(bws)) return(TRUE)
+  if (!identical(bws$cxkerbound, "none") || !identical(bws$cykerbound, "none") ||
+      any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub))))
+    return(FALSE)
+  ((identical(bws$cxkertype, "gaussian") && identical(bws$cykertype, "gaussian")) ||
+  .np_conditional_central_radial_blocks(bws, cdf, law) ||
+  (identical(bws$cxkertype, "epanechnikov") && identical(bws$cykertype, "gaussian") &&
+   ((identical(bws$type, "adaptive_nn") && (cdf || identical(law, "fixed"))) ||
+    (identical(bws$type, "generalized_nn") && (!cdf || identical(law, "geom"))))) ||
+  (identical(bws$type, "fixed") &&
+   bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") &&
+   bws$cykertype %in% c("gaussian", "epanechnikov", "uniform")))
+}
+
 # Additional central two-predictor block profiles beyond the Gaussian-response routes.
 .np_conditional_central_radial_blocks <- function(bws, cdf, law) {
   adaptive <- identical(bws$type, "adaptive_nn")
@@ -287,16 +310,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
        (cdf || identical(bws$type, "generalized_nn") || identical(law, "fixed")))) &&
       .np_conditional_scalar_level(bws, spec, require.lc.label = TRUE,
                                    profile = identical(bws$type, "fixed")) &&
-      ((identical(bws$cxkertype, "gaussian") && identical(bws$cykertype, "gaussian")) ||
-       .np_conditional_central_radial_blocks(bws, cdf, law) ||
-       (identical(bws$cxkertype, "epanechnikov") && identical(bws$cykertype, "gaussian") &&
-        ((identical(bws$type, "adaptive_nn") && (cdf || identical(law, "fixed"))) ||
-         (identical(bws$type, "generalized_nn") && (!cdf || identical(law, "geom"))))) ||
-       (identical(bws$type, "fixed") &&
-        bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") &&
-        bws$cykertype %in% c("gaussian", "epanechnikov", "uniform"))) &&
-      identical(bws$cxkerbound, "none") && identical(bws$cykerbound, "none") &&
-      !any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub)))
+      .np_conditional_ordered_profile_kernels(bws, cdf, law)
     beta.y <- identical(bws$cykertype,"beta") && bws$cykerbound %in% c("fixed","range")
     compact.x <- bws$cxkertype %in% c("epanechnikov","uniform") &&
       (identical(bws$type,"fixed") ||

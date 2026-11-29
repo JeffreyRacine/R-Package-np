@@ -128,3 +128,27 @@ test_that("bounded ordered CDFs count two-predictor work only when evaluating st
     }
   }
 })
+
+test_that("two-predictor ordered beta profiles distinguish observed targets from known CDF faces", {
+  i <- seq_len(90)
+  d <- data.frame(x=i/90, z=cos(i), y=2+3*plogis(sin(i/5)+i/120))
+  b <- npcdistbw(y~x+z, data=d, bws=c(24,25,22), bandwidth.compute=FALSE,
+    bwtype="generalized_nn", regtype="lc", cykertype="beta",
+    cykerbound="fixed", cykerlb=2, cykerub=5)
+  expect_true(.np_conditional_ordered_beta_profile(b))
+  fitted.support <- b
+  fitted.support$cykerbound <- "range"
+  expect_false(.np_conditional_ordered_beta_profile(fitted.support))
+  g <- data.frame(x=median(d$x),x2=median(d$z),y=c(2,5))
+  call <- function(grid, cdf) .np_conditional_ann_inference(b,d$x,d$y,grid,
+    29L,.05,cdf,other.x=d$z,block.selection=list(length=5L,law="fixed"))
+  got <- call(g, TRUE)
+  expect_equal(got$bands$simultaneous, cbind(lower=c(0,1),upper=c(0,1)),tolerance=0)
+  expect_identical(got$B, 0L)
+  expect_error(call(g,FALSE),"observed response range")
+  g$y <- (2+min(d$y))/2
+  expect_error(call(g,TRUE),"observed response range")
+  g$y <- median(d$y)
+  g$x2 <- min(d$z)
+  expect_error(call(g,TRUE),"central 60 percent")
+})
