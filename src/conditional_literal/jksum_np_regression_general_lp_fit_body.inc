@@ -352,10 +352,12 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
     const int beta_edge_row = has_beta_edge && np_linear_beta_ann_edge(linear_range, call->matrix_X_continuous_eval[0][j]);
     NPLPSupportRankContext support_rank = {0, owner->nterms, owner->active_design};
     double sk, ey, ey2, sigma2hat;
-    double * const hc0_kernel_row = categorical_pair ?
+    double * const hat_kernel = call->fit_projection == NULL ? NULL :
+      call->fit_projection->conditional_hat_kernel;
+    double * const hc0_kernel_row = hat_kernel != NULL ? hat_kernel : categorical_pair ?
       owner->categorical_base_kernel_row :
       ((call->conditional_cubic_qr || hc0_information_row || retain_precision_weights || beta_edge_row) ? owner->retained_kernel_row : NULL);
-    const int divide_retained_weights = retain_precision_weights || beta_edge_row || categorical_pair ||
+    const int divide_retained_weights = hat_kernel != NULL || retain_precision_weights || beta_edge_row || categorical_pair ||
       (hc0_information_row && !reuse_fit_kernel_row);
     const double hc0_kernel_divisor =
       reuse_fit_kernel_row && !categorical_pair ? call->bandwidth_product : 1.0;

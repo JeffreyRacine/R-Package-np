@@ -10497,6 +10497,8 @@ plotFactor <- function(f, y, ...){
     cat.se.request,
     se, allow.external, projection.request = projection.request
   )
+  if (identical(projection.request, "quadratic-cdf-hat"))
+    return(.npcdhat_copy_empty_rows(attr(myout, ".np.conditional.hat", exact = TRUE), myout))
 
   empty.rows <- attr(myout, ".np.empty.rows", exact = TRUE)
   base.rows <- attr(myout, ".np.empty.base.rows", exact = TRUE)

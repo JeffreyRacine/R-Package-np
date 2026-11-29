@@ -243,3 +243,27 @@ test_that("npcdisthat preserves bounded gaussian manual-bandwidth semantics", {
   expect_equal(as.vector(H %*% iota), as.vector(fit$condist), tolerance = 1e-8)
   expect_equal(as.vector(hy), as.vector(fit$condist), tolerance = 1e-8)
 })
+
+test_that("quadratic conditional CDF hats reuse the fitted row at sparse targets", {
+  # Rounded subset of the saved positive-ridge case. Repeated targets exercise
+  # the conditioning row at two different response thresholds.
+  x <- data.frame(x = c(-2.2428, -1.5472, -1.4870, 2.1341, 1.7818, -1.0366,
+                        1.1557, 0.2535, -1.4211, -0.9287, -0.6213, 1.4021,
+                        -0.4525, -1.0407, 1.1062, -1.2861, -1.0096, -0.4163,
+                        1.3681, -0.6528))
+  y <- data.frame(y = c(-0.1428, -0.3047, -0.8531, 0.9129, 0.4199, -0.3699,
+                        1.0029, 0.0186, -1.0188, -0.8383, -0.3170, 1.3760,
+                        -0.9366, -1.4449, 1.5450, -0.6387, -0.6510, -0.6578,
+                        1.6465, -0.3312))
+  ex <- data.frame(x = c(-2.7502, 0.25, -2.7502))
+  ey <- data.frame(y = c(-0.62, -0.62, 0))
+  bw <- npcdistbw(xdat = x, ydat = y, bws = c(0.2592, 0.1585), regtype = "lp",
+                  degree = 2L, bernstein.basis = TRUE, bandwidth.compute = FALSE)
+  rhs <- cbind(ones = 1, ramp = seq_len(nrow(x)) / nrow(x))
+  fit <- npcdist(bws = bw, txdat = x, tydat = y, exdat = ex, eydat = ey, se = FALSE)
+  H <- npcdisthat(bws = bw, txdat = x, tydat = y, exdat = ex, eydat = ey)
+  applied <- npcdisthat(bws = bw, txdat = x, tydat = y, exdat = ex, eydat = ey,
+                        y = rhs, output = "apply")
+  expect_equal(as.numeric(rowSums(H)), as.numeric(fitted(fit)), tolerance = 1e-10)
+  expect_equal(as.numeric(applied), as.numeric(H %*% rhs), tolerance = 1e-12)
+})

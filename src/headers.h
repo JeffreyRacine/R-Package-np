@@ -143,6 +143,8 @@ typedef struct {
   double *precision_policy; /* neval by 2: accepted ridge, positive anchor for QR replay */
   int inference_ncon;
   const int *donor_map, *eval_map;
+  /* Conditional mean hat request. The kernel scratch follows native donor order. */
+  double *conditional_hat_kernel, *conditional_hat_matrix;
 } NPRegressionFitProjection;
 
 /* Request-owned conditional inference only. Never installed by regression. */
