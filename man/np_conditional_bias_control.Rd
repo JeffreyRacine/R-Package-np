@@ -628,6 +628,12 @@ with a whole-line response. Both predictor intervals may have two finite ends
 be in the central 60 percent of their samples and the response in the central
 90 percent. These profiles support fixed or geometric blocks and the three
 calibrated interval constructions.
+The same three calibrations are available for adaptive-neighbour CDFs.
+For fixed blocks on fitted predictor ranges, both fitted predictor counts must
+be at least the number of sampled blocks. A longer explicitly chosen block
+can satisfy this condition. Adaptive densities require fixed blocks and the
+existing condition on all three fitted counts. The selected block length also
+determines which time dependence the resampling can represent.
 The reference neighbourhood uses both predictor bandwidths and preserves the
 original observation order for the local block count. The bootstrap holds fixed
 the fitted widths or neighbour counts. Fixed-length and

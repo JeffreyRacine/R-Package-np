@@ -598,6 +598,11 @@
           any(rank$lookup < ceiling(length(x) / block.selection$length)))
         stop("two-predictor adaptive density block bands require fixed-length blocks and all three fitted ranks at least ceiling(n / block length)", call. = FALSE)
     }
+    if (cdf && !is.null(block.selection) && identical(block.selection$law, "fixed") &&
+        identical(bws$type, "adaptive_nn") && identical(bws$cxkerbound, "range") &&
+        .np_conditional_ordered_bounded_gaussian(bws, cdf) &&
+        any(rank$lookup[1:2] < ceiling(length(x) / block.selection$length)))
+      stop("ordered adaptive CDF bands on fitted predictor ranges require both fitted predictor counts to be at least ceiling(n / block length); specify a longer fixed block", call. = FALSE)
     rank2 <- rank$lookup[2L]
     rank$extended <- rank$extended[c(1L, 3L)]
     rank$distance.scale <- rank$distance.scale[c(1L, 3L)]

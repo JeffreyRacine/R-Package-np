@@ -209,3 +209,36 @@ test_that("ordered Gaussian GNN levels honor the two fitted predictor supports",
     expect_error(admit(bounded.y), "block-reference")
   }
 })
+
+test_that("bounded adaptive blocks respect the fitted predictor counts and response role", {
+  i <- seq_len(120)
+  d <- data.frame(x = i/130, z = sin(i/9), y = cos(i/21))
+  ctrl <- np_conditional_bias_control("block-reference")
+  make <- function(cdf, counts) {
+    fun <- if (cdf) npcdistbw else npcdensbw
+    fun(y~x+z, data=d, bws=counts, bandwidth.compute=FALSE, regtype="lc",
+        bwtype="adaptive_nn", cxkerbound="range")
+  }
+  scope <- function(b, cdf, law) {
+    .np_conditional_control(ctrl, b, cdf, "bootstrap", "bias-corrected",
+                            "default", law, FALSE, FALSE, FALSE, band="all")
+  }
+  # At length ten each block can contribute one copy of each source row.
+  k <- 12L
+  at <- data.frame(x=median(d$x), x2=median(d$z), y=quantile(d$y,c(.4,.6),names=FALSE))
+  level <- function(b, cdf) {
+    .np_with_seed(301L, .np_conditional_ann_inference(b,d$x,d$y,at,99L,.05,cdf,
+      band="all",other.x=d$z,block.selection=list(length=10L,law="fixed")))
+  }
+  b <- make(TRUE,c(8L,k,k))
+  expect_true(scope(b, TRUE, "fixed"))
+  expect_true(scope(b, TRUE, "geom"))
+  expect_true(all(is.finite(level(b, TRUE)$center)))
+  for (counts in list(c(8L,k-1L,k),c(8L,k,k-1L)))
+    expect_error(level(make(TRUE,counts),TRUE), "both fitted predictor counts")
+  density <- make(FALSE,c(k,k,k))
+  expect_true(scope(density, FALSE, "fixed"))
+  expect_error(scope(density, FALSE, "geom"), "block-reference")
+  expect_true(all(is.finite(level(density, FALSE)$center)))
+  expect_error(level(make(FALSE,c(k-1L,k,k)),FALSE), "all three fitted ranks")
+})
