@@ -3,7 +3,9 @@
 .np_udens_two_continuous_profile <- function(bws, x, method, law, calibration) {
   is.data.frame(x) && ncol(x) == 3L && identical(bws$type, "fixed") &&
     identical(method, "bootstrap") && identical(law, "inid") &&
-    identical(calibration, "pairs-percentile") &&
+    (identical(calibration, "pairs-percentile") ||
+     (bws$ckertype %in% c("gaussian", "epanechnikov", "uniform") &&
+      isTRUE(calibration %in% c("symmetric-sd", "asymmetric-sd")))) &&
     sum(vapply(x, is.numeric, logical(1))) == 2L &&
     sum(vapply(x, is.factor, logical(1))) == 1L &&
     (if (identical(bws$ckertype, "beta")) identical(bws$ckerbound, "fixed")
