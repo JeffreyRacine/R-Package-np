@@ -579,7 +579,9 @@ Gaussian, Epanechnikov or uniform conditioning and response kernels. A compact
 conditioning window must have positive mass on the fitted and resampled grids.
 With Gaussian conditioning and response kernels, the CDF also supports generalized and
 adaptive nearest-neighbour bandwidths. The conditional density supports
-generalized nearest neighbours. With adaptive density bandwidths, fixed-length
+generalized nearest neighbours, including Epanechnikov conditioning with a
+Gaussian response. These density bands require joint positive conditioning
+mass on the fitted and resampled profiles. With adaptive density bandwidths, fixed-length
 blocks are also supported when all three fitted neighbour counts are at least
 \code{ceiling(n / blocklen)} for the selected block length. On untied data
 this bound keeps resampled donor radii positive after self-exclusion.

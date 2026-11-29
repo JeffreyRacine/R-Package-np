@@ -725,3 +725,25 @@ test_that("ordered fixed conditional profiles preserve compact kernel identity",
       "bootstrap","bias-corrected","default","geom",FALSE,FALSE,FALSE))
   }
 })
+
+test_that("ordered two-predictor Epanechnikov neighbour eligibility follows the fitted family", {
+  i <- seq_len(100L)
+  d <- data.frame(x = i / 101, z = ((13L * i) %% 103L) / 104)
+  d$y <- sin(d$x) + d$z + cos(i)
+  ctrl <- np_conditional_bias_control("block-reference")
+  eligible <- function(bws, cdf, law) {
+    .np_conditional_control(ctrl, bws, cdf, "bootstrap", "bias-corrected", "default",
+                            law, FALSE, FALSE, FALSE)
+  }
+  options <- list(formula = y ~ x + z, data = d, bws = c(21, 27, 25),
+                  bandwidth.compute = FALSE, regtype = "lc", bwtype = "generalized_nn",
+                  cxkertype = "epanechnikov", cykertype = "gaussian")
+  density <- do.call(npcdensbw, options)
+  distribution <- do.call(npcdistbw, options)
+  for (law in c("fixed", "geom")) {
+    expect_true(eligible(density, FALSE, law))
+    expect_error(eligible(distribution, TRUE, law), "block-reference requires")
+  }
+  options$bwtype <- "adaptive_nn"
+  expect_error(eligible(do.call(npcdensbw, options), FALSE, "fixed"), "block-reference requires")
+})
