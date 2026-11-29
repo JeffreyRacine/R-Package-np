@@ -1404,7 +1404,7 @@ npqreg.formula <-
         tbw$quantgerr <- .npqreg_napredict_eval(tbw$omit, tbw$quantgerr)
     }
 
-    return(tbw)
+    return(.np_restore_grid_names(tbw, match.call(expand.dots = FALSE), parent.frame()))
   }
 
 npqreg.call <-
@@ -1414,8 +1414,9 @@ npqreg.call <-
 
   .np_reject_native_data(substitute(list(...))[-1L])
 
-    do.call(npqreg, .np_retained_training_args(
+    result <- do.call(npqreg, .np_retained_training_args(
       bws, c(txdat = "xdat", tydat = "ydat"), .np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE), npqreg.condbandwidth))
+    .np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame())
   }
 
 npqreg.conbandwidth <-
@@ -1448,6 +1449,7 @@ npqreg.condbandwidth <-
            tol = 1.490116e-04,
            small = 1.490116e-05, itmax = 10000,
            ..., se = FALSE){
+  grid.vectors <- list()
     .np_reject_fit_subset(substitute(list(...))[-1L])
     .np_fit_na_preflight(bws, substitute(list(...))[-1L], environment(), "npqreg", native = TRUE)
 
@@ -1498,15 +1500,20 @@ npqreg.condbandwidth <-
     if (.npRmpi_npqreg_should_localize(bws) &&
         !isTRUE(getOption("npRmpi.local.regression.mode", FALSE)) &&
         !isTRUE(.npRmpi_autodispatch_in_context()) &&
-        !isTRUE(parallel.cond))
-      return(.npRmpi_npqreg_eval_local_no_dispatch(
+        !isTRUE(parallel.cond)) {
+      result <- .npRmpi_npqreg_eval_local_no_dispatch(
         .npRmpi_eval_without_dispatch(dispatch.call, parent.frame())
-      ))
-    if (.npRmpi_autodispatch_active() && !isTRUE(parallel.cond))
-      return(.npRmpi_autodispatch_call(dispatch.call, parent.frame(), owner.name = "npqreg.condbandwidth"))
+      )
+      return(.np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors))
+    }
+    if (.npRmpi_autodispatch_active() && !isTRUE(parallel.cond)) {
+      result <- .npRmpi_autodispatch_call(dispatch.call, parent.frame(), owner.name = "npqreg.condbandwidth")
+      return(.np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors))
+    }
 
     no.ex = missing(exdat)
 
+    grid.vectors$txdat <- .np_grid_vector(txdat)
     txdat = toFrame(txdat)
     tydat = toFrame(tydat)
     .np_require_paired_rows(txdat, tydat, "txdat", "tydat")
@@ -1519,6 +1526,7 @@ npqreg.condbandwidth <-
       stop("'tydat' has more than one column")
 
     if (!no.ex){
+      grid.vectors$exdat <- .np_grid_vector(exdat)
       exdat = toFrame(exdat)
       
       if (! txdat %~% exdat )
@@ -1734,12 +1742,14 @@ npqreg.condbandwidth <-
                 train.rows.omit = rows.omit,
                 eval.rows.omit = if (no.ex) integer(0) else eval.omit)
     fit <- .np_conditional_policy_stamp(fit)
-    .npreg_finish_empty_rows(fit, empty.flags, omitted = eval.omit,
+    result <- .npreg_finish_empty_rows(fit, empty.flags, omitted = eval.omit,
                              row.labels = empty.row.labels, owner = "npqreg")
+    .np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors)
   }
 
 
 npqreg.default <- function(bws, txdat, tydat, nomad = FALSE, ..., se = FALSE){
+  grid.vectors <- list()
   se <- npValidateScalarLogical(se, "se")
   nomad <- npValidateNomadControl(nomad, "nomad")
   early.dots <- .np_formula_dispatch_args(
@@ -1780,7 +1790,8 @@ npqreg.default <- function(bws, txdat, tydat, nomad = FALSE, ..., se = FALSE){
         substitute(list(...))[-1L], environment())
     }
     fit.dots <- .np_formula_options(fit.dots, "npqreg.default")
-    return(do.call(npqreg, c(list(bws = tbw, se = se, .np.formula.state = frame.state), fit.dots)))
+    result <- do.call(npqreg, c(list(bws = tbw, se = se, .np.formula.state = frame.state), fit.dots))
+    return(.np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors, keep.literal.training = TRUE))
   }
 
   named.formula <- missing(txdat) &&
@@ -1826,7 +1837,8 @@ npqreg.default <- function(bws, txdat, tydat, nomad = FALSE, ..., se = FALSE){
         substitute(list(...))[-1L], environment())
     }
     fit.dots <- .np_formula_options(fit.dots, "npqreg.default")
-    return(do.call(npqreg, c(list(bws = tbw, se = se, .np.formula.state = frame.state), fit.dots)))
+    result <- do.call(npqreg, c(list(bws = tbw, se = se, .np.formula.state = frame.state), fit.dots))
+    return(.np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors, keep.literal.training = TRUE))
   }
 
   .npRmpi_require_active_slave_pool(where = "npqreg()")
@@ -1852,12 +1864,16 @@ npqreg.default <- function(bws, txdat, tydat, nomad = FALSE, ..., se = FALSE){
       .npRmpi_npqreg_should_localize(bws) &&
       !isTRUE(getOption("npRmpi.local.regression.mode", FALSE)) &&
       !isTRUE(.npRmpi_autodispatch_in_context()) &&
-      !isTRUE(parallel.cond))
-    return(.npRmpi_npqreg_eval_local_no_dispatch(
+      !isTRUE(parallel.cond)) {
+    result <- .npRmpi_npqreg_eval_local_no_dispatch(
       .npRmpi_eval_without_dispatch(dispatch.call, parent.frame())
-    ))
-  if (.npRmpi_autodispatch_active() && !isTRUE(parallel.cond))
-    return(.npRmpi_autodispatch_call(dispatch.call, parent.frame(), owner.name = "npqreg.default"))
+    )
+    return(.np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors, keep.literal.training = TRUE))
+  }
+  if (.npRmpi_autodispatch_active() && !isTRUE(parallel.cond)) {
+    result <- .npRmpi_autodispatch_call(dispatch.call, parent.frame(), owner.name = "npqreg.default")
+    return(.np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors, keep.literal.training = TRUE))
+  }
 
   sc <- .np_formula_default_call(sys.call(), sys.function(), parent.frame())
   sc.names <- names(sc)
@@ -1884,6 +1900,7 @@ npqreg.default <- function(bws, txdat, tydat, nomad = FALSE, ..., se = FALSE){
     # Preserve vector syntax before coercion gives it the formal's name.
     original.name <- if (is.null(dim(txdat)))
       paste(deparse(.np_formula_dot_expression(substitute(txdat), parent.frame())), collapse = "") else NULL
+    grid.vectors$txdat <- .np_grid_vector(txdat)
     txdat <- toFrame(txdat)
     if (!is.null(original.name)) names(txdat) <- original.name
   }
@@ -1975,5 +1992,6 @@ npqreg.default <- function(bws, txdat, tydat, nomad = FALSE, ..., se = FALSE){
     fit.dots <- .npqreg_fit_dots(dots, allow.bandwidth.controls = TRUE)
   if (!is.null(tbw[["formula", exact = TRUE]]))
     fit.dots <- .np_formula_options(fit.dots, "npqreg.default")
-  do.call(npqreg, c(call.args, fit.dots))
+  result <- do.call(npqreg, c(call.args, fit.dots))
+  .np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors, keep.literal.training = TRUE)
 }

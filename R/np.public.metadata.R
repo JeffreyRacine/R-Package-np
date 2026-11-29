@@ -57,7 +57,8 @@
   }
   if (plan$producer %in% c("npcdensbw", "npcdistbw")) {
     value$call <- plan$call
-    if (is.null(plan[["formula", exact = TRUE]])) return(value)
+    if (is.null(plan[["formula", exact = TRUE]]))
+      return(.np_bw_finish_names(value, plan[["native.labels", exact = TRUE]]))
     value$formula <- plan$formula
     value$rows.omit <- as.vector(attr(plan$frame, "na.action"))
     value$nobs.omit <- length(value$rows.omit)
@@ -184,7 +185,7 @@
 }
 
 .npRmpi_native_name_plan <- function(definition, owner, caller, values,
-                                    identity.roles = character()) {
+                                    identity.roles = character(), literal.predictor = NULL) {
   if (!is.function(definition) ||
       inherits(values[["bws", exact = TRUE]], c("bandwidth", "dbandwidth")))
     return(list())
@@ -200,7 +201,8 @@
       expr <- .np_formula_dot_expression(expr, caller)
       # Public names belong to the original caller. Worker formatting options
       # must not affect the object that the publication certificate compares.
-      label <- if (name == "ynames") deparse(expr) else
+      label <- if (name == "xnames" && !is.null(literal.predictor) && !is.language(expr))
+        literal.predictor else if (name == "ynames") deparse(expr) else
         paste(deparse(expr), collapse = "")
       out[name] <- list(.npRmpi_native_label_pack(label))
     }
@@ -219,7 +221,10 @@
     if (!is.character(label) || length(label) != 1L ||
         !startsWith(label, ".__npRmpi_autod_")) next
     label <- .npRmpi_native_label_unpack(plan[[name]])
-    bandwidth <- updateBwNameMetadata(setNames(list(label), name), bandwidth)
+    if (name == "xnames" && inherits(bandwidth, c("rbandwidth", "sibandwidth")))
+      bandwidth <- .np_bw_axis_names(bandwidth, "x", label)
+    else
+      bandwidth <- updateBwNameMetadata(setNames(list(label), name), bandwidth)
     if (inherits(bandwidth, "plbandwidth")) {
       if (name == "ynames")
         bandwidth$bw$yzbw <- updateBwNameMetadata(list(ynames = label), bandwidth$bw$yzbw)

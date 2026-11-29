@@ -1314,6 +1314,8 @@
   if (!is.null(metadata)) {
     res <- .npRmpi_native_identity_apply(res, metadata$identity)
     res <- .npRmpi_native_names_apply(res, metadata$names)
+    if (length(metadata[["constructor.names", exact = TRUE]]))
+      res <- .np_bw_finish_names(res, lapply(metadata$constructor.names, .npRmpi_native_label_unpack))
     if (!is.null(metadata[["selector.native", exact = TRUE]]))
       res <- .np_bw_selector_finish(res, metadata[["selector.native", exact = TRUE]],
         public.names = metadata[["selector.names", exact = TRUE]])
@@ -3520,6 +3522,8 @@
     if (!is.null(public.metadata)) {
       result <- .npRmpi_native_identity_apply(result, public.metadata$identity)
       result <- .npRmpi_native_names_apply(result, public.metadata$names)
+      if (length(public.metadata[["constructor.names", exact = TRUE]]))
+        result <- .np_bw_finish_names(result, lapply(public.metadata$constructor.names, .npRmpi_native_label_unpack))
       if (!is.null(public.metadata[["selector.native", exact = TRUE]]))
         result <- .np_bw_selector_finish(result,
           public.metadata[["selector.native", exact = TRUE]],
@@ -3686,7 +3690,16 @@
                          "npcdensbw", "npcdistbw", "npudensbw", "npudistbw"))
     metadata$names <- .npRmpi_native_name_plan(definition, sys.frame(method),
       if (method > 0L) sys.frame(sys.parents()[[method]]) else globalenv(),
-      values = mc, identity.roles = names(metadata$identity))
+      values = mc, identity.roles = names(metadata$identity),
+      literal.predictor = if (producer %in% c("npregbw", "npindexbw")) "xdat")
+  # The native constructor may have consumed a vector before dispatch. Its
+  # label belongs on the successfully built bandwidth before lease publication.
+  if (!is.null(metadata) && length(owner.name) && owner.name %in% c("npcdensbw.default", "npcdistbw.default",
+      "npscoefbw.default", "npplregbw.default")) {
+    labels <- get0("bw.labels", envir = sys.frame(method), inherits = FALSE)
+    if (length(labels))
+      metadata$constructor.names <- lapply(labels, .npRmpi_native_label_pack)
+  }
   .npRmpi_with_deferred_package_warnings({
     result <- .npRmpi_distributed_call_impl(mc = mc, caller_env = caller_env,
       comm = comm, warn_nested = TRUE, public.metadata = metadata,
