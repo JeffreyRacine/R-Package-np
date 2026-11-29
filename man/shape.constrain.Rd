@@ -46,7 +46,10 @@ Choose where the restrictions must hold.
     the observations alone or \code{"grid"} for the grid alone.}
   \item{grid}{Optional numeric vector of finite coordinates on the
     target's scale. The default grid uses the coordinates of the ordinary
-    plot for that target. For \code{npindex}, supply index values.
+    plot for that target. In a sample-plus-generated grid, a generated value
+    within four relative machine epsilons of a sample coordinate takes the
+    nearest sample value. Bounds are evaluated there. A supplied grid retains
+    every distinct coordinate as given. For \code{npindex}, supply index values.
     For \code{refine_shape()}, supply the coordinates to add.}
   \item{ngrid}{Positive integer giving the number of equally spaced
     grid coordinates across the observed target-coordinate range.
@@ -187,12 +190,23 @@ most the upper bound at every enforcement node.
 }
 
 \subsection{Derivative Bounds And Joint Feasibility}{
-For \code{npreg} with one continuous predictor, a local-constant or
-local-linear fit supports its first derivative. A local-polynomial fit
-supports the positive derivative orders available from its fitted degree
-and kernel. The degree-zero case uses the estimator's existing first-derivative
-route where available. For an Ichimura \code{npindex} fit, order one
-denotes the slope of the link with respect to the fitted scalar index.
+For regression, positive orders bound the analytic derivative of the curve
+obtained by predicting with the final observation weights and bandwidths.
+A local polynomial produces both a level and Taylor coefficients at each
+query. As the query moves, the local fit also changes. Differentiating
+the predicted level includes this change. The Taylor coefficient returned
+by the ordinary gradient method can therefore give a different slope,
+including a different sign. Racine (2016) illustrates the distinction
+with the Canadian occupations data. A named monotonicity or curvature
+restriction compares successive fitted levels or secants on the specified
+grid. A slope or curvature bound acts on the derivative at each node.
+
+For \code{npreg}, local-constant and local-linear fits support order one,
+and a higher-degree fit supports orders through its fitted degree. The
+local systems must have a numerically full-rank, unregularized fitted-level
+representation. A kernel support or nearest-neighbour transition can make a
+two-sided derivative undefined. For an Ichimura \code{npindex} fit, order
+one measures the slope per unit of the fitted scalar index at fixed direction.
 For univariate \code{npudens}, orders one and two bound the first and
 second derivatives of the density itself. The fitted density must use
 an unbounded, fixed-bandwidth, second-order Gaussian kernel. For
@@ -215,9 +229,9 @@ part may contain several regressors. For multipliers \eqn{w_i}, let
 \eqn{\hat m'_{Y^*}(z) - \sum_j \hat\beta_j^* \hat m'_{X_j}(z)}.
 Each conditional mean uses its own original bandwidth. The partially linear
 regression re-estimates every \eqn{\hat\beta_j^*} from the adjusted response.
-Each slope is per unit of \eqn{z}. Local polynomial fits use the derivative
-reported by each child regression, which can differ from a numerical
-derivative of its fitted levels.
+Each slope is per unit of \eqn{z}. The calculation differentiates both
+conditional mean curves and holds the refitted linear coefficients fixed
+while varying \eqn{z}.
 
 For \code{npscoef}, \code{s = 1} bounds the derivative of the fitted curve
 for the named \code{coefficient}, including \code{"(Intercept)"}. A
@@ -240,8 +254,7 @@ When a derivative problem fails, a numerical certificate can identify
 conflicting rows, their orders and coordinates. If feasibility is numerically
 indeterminate, the function reports failure. Each accepted fit checks
 the weighted derivative hat against the fitted derivative, then checks
-the realized restrictions on the specified nodes. The reported derivatives
-are the package's derivative estimates at those points.
+the realized restrictions on the specified nodes. The saved values are derivatives of the fitted restricted component.
 
 Use \code{predict(object, component = TRUE, grid = x, gradient.order = 1L)}
 to evaluate a fitted slope with the stored weights. An order included in
@@ -260,14 +273,16 @@ listed coordinates. The curve can violate a restriction between them.
 }
 
 \subsection{Density Log-Concavity And A Specified Mode}{
-Use \code{"log-concave"} to impose nonpositive second derivative of the
+The experimental \code{"log-concave"} restriction imposes nonpositive second derivative of the
 log of the fitted Gaussian mixture at each enforcement coordinate. For a
 Gaussian bandwidth \eqn{h}, let \eqn{V(x)} be the variance of the component
 centres in bandwidth units, with local probabilities proportional to each
 fitted weight times its kernel ordinate at \eqn{x}. The diagnostic slack
 is \eqn{1-V(x)=-h^2(\log f)''(x)}{1 - V(x) = -h^2 * (log f)''(x)}.
 This form also works in tails where an ordinary density ordinate rounds to
-zero. Level and derivative bounds supplied in the same call retain their
+zero. The global search can exhaust its budget even on moderate samples
+from a normal density. In that event the fit reports an unresolved search.
+Level and derivative bounds supplied in the same call retain their
 ordinary density units. The weights remain nonnegative and sum to the
 retained sample size. The mixture integrates to one. The log-density
 adjustment in \code{\link{npuniden.sc}} uses a different parameterization.
@@ -323,7 +338,9 @@ restriction and returns a separate fit. If the saved optimum passes the
 enlarged certificate its weights are retained exactly. With fit distance,
 new coordinates enlarge the restrictions. The loss continues to use the
 original coordinates and the original unrestricted component. A binding addition
-can change estimates even at old nodes. Scalars extend to new coordinates.
+can change estimates even at old nodes. A new scalar bound first supplied
+at refinement applies to the newly supplied coordinates and carries forward
+to subsequent additions. Existing bounds retain their values at earlier nodes.
 Vector bounds stay attached to their original points. To extend a callable
 envelope, resupply the function. Its values must agree at the old points.
 If sample and grid have different functions, resupply them in a named list.
@@ -374,6 +391,10 @@ records the restrictions and the solution. Its entries include
 }
 }
 \references{
+Racine, J. S. (2016). Local Polynomial Derivative Estimation: Analytic or
+Taylor? \emph{Advances in Econometrics} \bold{36}, 617--633.
+\doi{10.1108/S0731-905320160000036027}.
+
 Du, P., C. F. Parmeter and J. S. Racine (2013).
 Nonparametric kernel regression with multiple predictors and multiple shape
 constraints. \emph{Statistica Sinica} \bold{23}, 1347--1371.
@@ -425,6 +446,10 @@ sc.slope <- shape.constrain(fit, constraint = "concave", lower = 0,
                             bounds = band, at = "grid", grid = knots)
 sc.slope$shape$derivatives[["1"]]
 predict(sc.slope, component = TRUE, grid = knots, gradient.order = 1L)
+# Compare the reported analytic slopes with the displayed fitted curve.
+delta <- 1e-5
+curve <- function(x) predict(sc.slope, component = TRUE, grid = x)
+(curve(knots + delta) - curve(knots - delta)) / (2 * delta)
 refined.slope <- refine_shape(sc.slope, grid = .23, bounds = band)
 
 # Use the same pointwise bounds on the observations and the supplied grid.
@@ -445,6 +470,9 @@ pl <- npplreg(npplregbw(xdat = d["x"], zdat = d["z"], ydat = y,
 pl.sc <- shape.constrain(pl, "nonincreasing", at = "grid", grid = knots,
                          distance = "fits")
 predict(pl.sc, component = TRUE, grid = knots)
+range(weights(pl.sc))
+cbind(original = coef(pl), constrained = coef(pl.sc))
+sqrt(mean((fitted(pl.sc) - fitted(pl))^2))
 
 # Cap the smooth slope at zero at the knots and inspect the refitted coefficients.
 pl.slope <- shape.constrain(pl, bounds = list(list(s = 1, upper = 0)),
