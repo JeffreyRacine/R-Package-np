@@ -264,7 +264,8 @@ test_that("generalized-neighbour block profiles respect known predictor and resp
         else expect_error(select(other), "block-reference")
         adaptive <- other
         adaptive$type <- "adaptive_nn"
-        expect_error(select(adaptive), "block-reference")
+        if (kernel == "epanechnikov") expect_true(select(adaptive))
+        else expect_error(select(adaptive), "block-reference")
       }
       other <- b
       other$cxkerbound <- "range"
