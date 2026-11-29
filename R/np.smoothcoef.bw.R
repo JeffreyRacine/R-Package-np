@@ -111,16 +111,20 @@ npscoefbw.NULL <-
            ydat = stop("invoked without data 'ydat'"),
            zdat = NULL,
            bws, ...){
+    bw.labels <- list()
   .np_reject_native_data(substitute(list(...))[-1L])
   .np_reject_native_frame_args(substitute(list(...))[-1L])
 
 
     miss.z <- missing(zdat)
 
+    bw.labels$x <- .np_bw_vector_label(xdat, substitute(xdat), parent.frame())
     xdat <- toFrame(xdat)
 
-    if(!miss.z)
+    if(!miss.z) {
+      bw.labels$z <- .np_bw_vector_label(zdat, substitute(zdat), parent.frame())
       zdat <- toFrame(zdat)
+    }
 
     n.bw <- if (miss.z) ncol(xdat) else ncol(zdat)
     bws <- double(n.bw)
@@ -139,7 +143,7 @@ npscoefbw.NULL <-
       updateBwNameMetadata(nameList = list(ynames = deparse(substitute(ydat))),
                            bws = tbw)
 
-    tbw
+    .np_bw_finish_names(tbw, bw.labels)
   }
 
 .npscoef_nn_candidate_bandwidth <- function(param, bwtype, nobs, icon = NULL) {
@@ -3007,6 +3011,7 @@ npscoefbw.default <-
            scale.factor.search.lower = NULL,
            ...,
            nomad.opts = list()){
+    bw.labels <- list()
   .np_reject_native_data(substitute(list(...))[-1L])
   .np_reject_native_frame_args(substitute(list(...))[-1L])
 
@@ -3022,6 +3027,7 @@ npscoefbw.default <-
       stop("bwmethod='manual' requires argument 'bws'")
 
     miss.z <- missing(zdat)
+    bw.labels$x <- .np_bw_vector_label(xdat, substitute(xdat), parent.frame())
     xdat <- toFrame(xdat)
     
     .np_require_numeric_response(ydat, "npscoefbw", "ydat")
@@ -3029,8 +3035,10 @@ npscoefbw.default <-
       stop("'ydat' must be a vector or a factor")
     .np_require_paired_rows(xdat, ydat, "xdat", "ydat")
 
-    if(!miss.z)
+    if(!miss.z) {
+      bw.labels$z <- .np_bw_vector_label(zdat, substitute(zdat), parent.frame())
       zdat <- toFrame(zdat)
+    }
     if (!miss.z)
       .np_require_paired_rows(xdat, zdat, "xdat", "zdat")
 
@@ -3289,7 +3297,7 @@ npscoefbw.default <-
     tbw$call <- .np_public_replay_call(mc, "npscoefbw")
     tbw <- .np_attach_nomad_shortcut(tbw, nomad.shortcut$metadata)
 
-    return(.np_bws_retain_native_training(tbw, xdat = xdat, ydat = ydat,
-      zdat = if (miss.z) NULL else zdat))
+    return(.np_bw_finish_names(.np_bws_retain_native_training(tbw, xdat = xdat, ydat = ydat,
+      zdat = if (miss.z) NULL else zdat), bw.labels))
     
   }

@@ -91,3 +91,126 @@
          call. = FALSE)
   lapply(groups, function(columns) nd[, columns, drop = FALSE])
 }
+
+# A successful fit can expose an external vector under a different name from
+# its fitted predictor. Consult only the invocation that owns the public result.
+# Shape flags survive conversions in that invocation without retaining data.
+.np_grid_vector <- function(x) {
+  !is.null(x) && is.atomic(x) && is.null(attr(x, "dim", exact = TRUE))
+}
+
+.np_restore_grid_names <- function(fit, call, caller, vectors = list(),
+                                   keep.literal.training = FALSE) {
+  if (!is.list(fit)) return(fit)
+  training <- isTRUE(fit[["trainiseval", exact = TRUE]])
+  type <- class(fit)[1L]
+  roles <- switch(type,
+    npdensity = , npdistribution = if (!training) "edat",
+    npregression = if (training) "txdat" else "exdat",
+    npkernelsum = if (!training) "exdat",
+    qregression = if (training) "txdat" else "exdat",
+    conmode = , condensity = , condistribution =
+      if (training) c("txdat", "tydat") else c("exdat", "eydat"),
+    plregression = , smoothcoefficient =
+      if (training) c("txdat", "tzdat") else c("exdat", "ezdat"))
+  if (!length(roles)) return(fit)
+
+  frame <- parent.frame()
+  dots <- as.list(call[["...", exact = TRUE]])
+  for (role in roles) {
+    expr <- call[[role, exact = TRUE]]
+    in.dots <- is.null(expr)
+    index <- if (in.dots) match(role, names(dots), nomatch = 0L) else 0L
+    if (in.dots && !index) next
+    if (in.dots) expr <- dots[[index]]
+    bare <- vectors[[role, exact = TRUE]]
+    if (is.null(bare)) {
+      value <- if (in.dots)
+        eval(substitute(...elt(I), list(I = index)), frame)
+      else get(role, envir = frame, inherits = FALSE)
+      bare <- .np_grid_vector(value)
+    }
+    if (!bare) next
+
+    expr <- .np_formula_dot_expression(expr, caller)
+    # When training is also the evaluation sample a materialized argument
+    # already carries the established training name on the fitted result.
+    if (training && keep.literal.training && !(is.symbol(expr) || is.call(expr))) next
+    label <- if (is.symbol(expr) || is.call(expr)) paste(deparse(expr), collapse = "") else role
+    axis <- substr(role, 2L, 2L)
+    if (type == "smoothcoefficient" && !is.data.frame(fit$eval)) {
+      field <- if (axis == "x") "exdat" else "ezdat"
+      if (is.data.frame(fit$eval[[field]]) && ncol(fit$eval[[field]]) == 1L &&
+          !identical(names(fit$eval[[field]]), label))
+        names(fit$eval[[field]]) <- label
+    } else if (type == "plregression") {
+      if (axis == "x" && ncol(fit$evalx) == 1L) {
+        names(fit$evalx) <- fit$data.xnames <- label
+        names(fit$xcoef) <- label
+        if (length(fit$xcoeferr)) names(fit$xcoeferr) <- label
+        if (length(fit$xcoefvcov)) dimnames(fit$xcoefvcov) <- list(label, label)
+      } else if (axis == "z" && ncol(fit$evalz) == 1L) {
+        names(fit$evalz) <- fit$data.znames <- label
+      }
+    } else {
+      field <- switch(type, qregression = , conmode = , condensity = , condistribution =
+        if (axis == "x") "xeval" else "yeval", "eval")
+      if (is.data.frame(fit[[field]]) && ncol(fit[[field]]) == 1L &&
+          !identical(names(fit[[field]]), label))
+        names(fit[[field]]) <- label
+    }
+  }
+  fit
+}
+
+# Native constructors own these names. Apply them only to a successful new
+# bandwidth, after validation has used the original data and diagnostic labels.
+.np_bw_vector_label <- function(value, expr, caller) {
+  if (!.np_grid_vector(value) || !(is.symbol(expr) || is.call(expr))) return(NULL)
+  expr <- .np_formula_dot_expression(expr, caller)
+  if (is.symbol(expr) || is.call(expr)) paste(deparse(expr), collapse = "")
+}
+
+.np_bw_axis_names <- function(bw, axis, label) {
+  field <- paste0(axis, "names")
+  old <- bw[[field, exact = TRUE]]
+  if (is.null(label) || length(old) != 1L || identical(old, label)) return(bw)
+  # A vector supplied for this role owns precisely one column. Names on the
+  # values inside a factor descriptor or on observations belong to the data.
+  rename <- function(value) {
+    if (!is.null(value) && identical(names(value), old)) names(value) <- label
+    value
+  }
+  bw <- updateBwNameMetadata(stats::setNames(list(label), field), bw)
+  descriptor <- paste0(axis, "dati")
+  if (is.list(bw[[descriptor, exact = TRUE]])) {
+    bw[[descriptor]] <- lapply(bw[[descriptor]], rename)
+    if (is.list(bw[["dati", exact = TRUE]][[axis, exact = TRUE]]))
+      bw$dati[[axis]] <- lapply(bw$dati[[axis]], rename)
+  }
+  conditional <- inherits(bw, c("conbandwidth", "condbandwidth"))
+  smooth.axis <- if (inherits(bw, c("scbandwidth", "plbandwidth")) &&
+                     length(bw[["znames", exact = TRUE]])) "z" else "x"
+  indexes <- if (conditional) paste0("i", axis, c("con", "uno", "ord")) else
+    if (axis == smooth.axis) c("icon", "iuno", "iord", "sdev")
+  for (key in intersect(indexes, names(bw))) bw[[key]] <- rename(bw[[key]])
+  training <- paste0(axis, "dat")
+  frame <- bw[[".np.native.training", exact = TRUE]][[training, exact = TRUE]]
+  if (is.data.frame(frame)) bw$.np.native.training[[training]] <- rename(frame)
+
+  if (inherits(bw, "plbandwidth")) {
+    if (axis == "z")
+      bw$bw <- lapply(bw$bw, .np_bw_axis_names, axis = "x", label = label)
+    if (axis == "x" && length(bw$bw) == 2L) {
+      bw$bw[[2L]] <- .np_bw_axis_names(bw$bw[[2L]], "y", label)
+      if (identical(names(bw$bw)[2L], old)) names(bw$bw)[2L] <- label
+    }
+  }
+  bw
+}
+
+.np_bw_finish_names <- function(bw, labels) {
+  for (axis in names(labels))
+    bw <- .np_bw_axis_names(bw, axis, labels[[axis]])
+  bw
+}
