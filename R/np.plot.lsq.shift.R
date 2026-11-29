@@ -113,6 +113,73 @@
   bounds
 }
 
+# Transport selected tuning only. Bandwidth objects can retain a training
+# reference; each rank already has the sample that this calculation needs.
+.np_plot_lsq_row_recipe <- function(bws) {
+  opt <- list(bws=as.numeric(bws$bandwidth$x), bwscaling=FALSE,
+    regtype=bws$regtype, bwtype=bws$type, ckertype=bws$ckertype,
+    ckerorder=bws$ckerorder, ckerbound=bws$ckerbound, bandwidth.compute=FALSE)
+  if (bws$ckerbound == "fixed") {
+    opt$ckerlb <- bws$ckerlb
+    opt$ckerub <- bws$ckerub
+  }
+  if (bws$regtype == "lp") {
+    opt$degree <- bws$degree
+    opt$basis <- bws$basis
+    opt$bernstein.basis <- bws$bernstein.basis
+  }
+  opt
+}
+
+.np_plot_lsq_native_bw <- function(recipe, x, y) {
+  if (is.null(recipe)) return(NULL)
+  do.call(npregbw, c(list(xdat=x, ydat=y), recipe))
+}
+
+.np_plot_lsq_native_profile <- function(job, counts, fit, pilot, variance) {
+  n <- length(job$x)
+  idx <- rep(seq_len(n), counts)
+  x <- data.frame(x=job$x)
+  xx <- x[idx,,drop=FALSE]
+  outside <- which(counts == 0L)
+  smooth <- function(bws, y) {
+    value <- fitted(npreg(bws=bws, txdat=xx, tydat=y[idx]))
+    ans <- as.numeric(value)[match(seq_len(n),idx)]
+    if (length(outside))
+      ans[outside] <- as.numeric(fitted(npreg(bws=bws, txdat=xx, tydat=y[idx],
+        exdat=x[outside,,drop=FALSE])))
+    ans
+  }
+  scale <- job$scale
+  if (!is.null(pilot)) {
+    residual <- job$y - smooth(pilot, job$y)
+    v <- smooth(variance, residual^2)
+    if (any(!is.finite(v))) stop("nonfinite resampled scale pilot", call. = FALSE)
+    scale <- sqrt(pmax(0,v))
+    if (any(v <= 0))
+      scale[v <= 0] <- .nplsqreg_finalize_scale_pilot(numeric(n), residual[idx])[1L]
+  }
+  response <- cbind(y=job$y[idx], scale=scale[idx])
+  loo <- npreghat(bws=fit, txdat=xx, y=response, output="apply", leave.one.out=TRUE)
+  if (!identical(dim(loo),dim(response)) || any(!is.finite(loo)))
+    stop("nonfinite fitted leave-one-out quantile row", call. = FALSE)
+  residual <- response[, 1L] - loo[, 1L]
+  slope <- loo[, 2L]
+  error <- residual-job$selected*slope
+  list(shift=.np_plot_lsq_shift_minimum(residual, slope, rep(1L,n), job$tau),
+       scale=scale, loss=mean(error*(job$tau-(error<0))))
+}
+
+.np_plot_lsq_native_batch <- function(job, counts) .npRmpi_with_local_regression({
+  x <- data.frame(x=job$x)
+  fit <- .np_plot_lsq_native_bw(job$recipe$fit, x, job$y)
+  pilot <- .np_plot_lsq_native_bw(job$recipe$pilot, x, job$y)
+  variance <- if (identical(job$recipe$pilot, job$recipe$variance)) pilot else
+    .np_plot_lsq_native_bw(job$recipe$variance, x, job$y)
+  lapply(seq_len(ncol(counts)), function(j)
+    .np_plot_lsq_native_profile(job, counts[,j], fit, pilot, variance))
+})
+
 .np_plot_lsq_counts <- function(size, n, law, blocklen) {
   if (identical(law, "inid")) return(rmultinom(size, n, rep(1 / n, n)))
   .np_block_counts_drawer(n, size, blocklen, law)(1L, size)
@@ -120,12 +187,18 @@
 
 .np_plot_lsq_shift_chunk <- function(size, job) {
   counts <- .np_plot_lsq_counts(size, length(job$x), job$law, job$blocklen)
-  scale <- .np_plot_lsq_scale_draws(job$x, job$y, job$scale, job$pilot, counts)
-  shifts <- .np_plot_lsq_shift_profile(job$x, job$y, scale, job$h, job$tau, counts)
+  if (is.null(job$recipe)) {
+    scale <- .np_plot_lsq_scale_draws(job$x, job$y, job$scale, job$pilot, counts)
+    shifts <- .np_plot_lsq_shift_profile(job$x, job$y, scale, job$h, job$tau, counts)
+  } else {
+    profiles <- .np_plot_lsq_native_batch(job, counts)
+    scale <- do.call(cbind, lapply(profiles, "[[", "scale"))
+    shifts <- vapply(profiles, "[[", numeric(1L), "shift")
+  }
   if (any(pnorm(shifts) <= job$bounds[1L] | pnorm(shifts) >= job$bounds[2L]))
     stop("resampled quantile shift reached a fitted check-loss search boundary", call. = FALSE)
-  change <- if (is.null(job$pilot))
-    drop(job$W %*% scale) %o% (shifts - job$observed)
+  change <- if (is.null(job$pilot) && is.null(job$recipe$pilot))
+    drop(job$W %*% job$scale) %o% (shifts - job$observed)
   else
     job$W %*% (sweep(scale, 2L, job$selected + shifts - job$observed, "*") -
                  job$selected * job$scale)
@@ -173,17 +246,33 @@
   factor <- sweep(W, 2L, state$residual, "*")
   factor <- factor - rowMeans(factor)
   x <- x[[1L]]
-  pilot <- .np_plot_lsq_pilot_bandwidths(bws)
-  original <- matrix(1L, n, 1L)
-  observed.scale <- .np_plot_lsq_scale_draws(x, y, scale, pilot, original)
+  supplied <- identical(bws[["scale.type", exact = TRUE]], "supplied")
+  job <- list(x=x, y=y, scale=scale, h=h, tau=tau, selected=qnorm(bws[["delta", exact=TRUE]]),
+              bounds=bounds, W=W, factor=factor, law=law, blocklen=blocklen)
+  original <- matrix(1L,n,1L)
+  if (reg$type == "fixed") {
+    job$pilot <- .np_plot_lsq_pilot_bandwidths(bws)
+    observed.scale <- .np_plot_lsq_scale_draws(x, y, scale, job$pilot, original)
+    observed <- .np_plot_lsq_shift_profile(x, y, scale, h, tau, original)
+  } else {
+    recipe <- function(fit) if (!is.null(fit)) .np_plot_lsq_row_recipe(fit$bws)
+    job$recipe <- list(fit=.np_plot_lsq_row_recipe(reg),
+                       pilot=recipe(bws[["mean.fit", exact=TRUE]]),
+                       variance=recipe(bws[["scale.fit", exact=TRUE]]))
+    if (!supplied && (is.null(job$recipe$pilot) || is.null(job$recipe$variance)))
+      stop("automatic scale uncertainty requires both saved pilot fits", call. = FALSE)
+    witness <- .np_plot_lsq_native_batch(job, original)[[1L]]
+    observed.scale <- witness$scale
+    observed <- witness$shift
+    if (!is.finite(witness$loss) || abs(witness$loss-bws$objective) > 1e-8*(1+abs(bws$objective)))
+      stop("reconstructed quantile check loss disagrees with the fitted object", call. = FALSE)
+  }
   if (max(abs(observed.scale - scale)) > 1e-8 * max(1, abs(scale)))
     stop("scale-pilot reconstruction disagrees with the fitted object", call. = FALSE)
-  observed <- .np_plot_lsq_shift_profile(x, y, scale, h, tau, original)
   if (pnorm(observed) <= bounds[1L] || pnorm(observed) >= bounds[2L])
     stop("observed quantile shift reached a fitted check-loss search boundary", call. = FALSE)
-  draws <- .np_plot_lsq_shift_draws(B, list(x = x, y = y, scale = scale, h = h,
-    tau = tau, selected = qnorm(bws[["delta", exact = TRUE]]), observed = observed,
-    bounds = bounds, pilot = pilot, W = W, factor = factor, law = law, blocklen = blocklen))
+  job$observed <- observed
+  draws <- .np_plot_lsq_shift_draws(B, job)
   raw <- draws[seq_len(m), , drop = FALSE]
   marginal <- if (identical(law, "inid")) apply(raw, 1L, sd) else sqrt(rowSums(factor^2))
   if (any(!is.finite(marginal) | marginal <= 0))
@@ -204,12 +293,44 @@
   .np_band_resolution_warn(resolution)
   list(err = widths[[if (band == "all") "simultaneous" else band]],
        all.err = lapply(widths, function(x) x[, 1:2, drop = FALSE]), se = se,
-       inference = list(construction = "location-scale-fitted-shift", calibration.method = "asymmetric-sd",
+       inference = list(se = se, construction = "location-scale-fitted-shift", calibration.method = "asymmetric-sd",
          law = law, target = if (gradients) "slope of the location-scale quantile curve" else "location-scale quantile curve",
-         conditioning = if (is.null(pilot)) "selected bandwidth, degree and supplied scale"
+         conditioning = if (supplied) "selected bandwidth, degree and supplied scale"
            else "selected bandwidths and degree; both scale pilot fits resampled",
-         settings = list(critical.components = list(shift = "common-draw profiled check loss", scale.pilot = pilot,
+         settings = list(critical.components = list(shift = "common-draw profiled check loss", scale.pilot = if (is.null(job$recipe)) job$pilot else job$recipe$pilot,
                                     block.length = if (law != "inid") blocklen)),
          scope = "displayed predictor grid at one fitted tau", draws = B, resolution = resolution,
          coverage.status = "experimental", grid.size = m))
+}
+
+.np_plot_lsq_shift_members <- function(bws, tau) {
+  idx <- .nplsqreg_match_plot_tau(tau, bws$tau)
+  members <- if (length(bws$tau) == 1L) list(bws) else bws[["tau.bws", exact = TRUE]]
+  if (length(members) < max(idx))
+    stop("vector nplsqreg bandwidth object lacks per-tau bandwidth state", call. = FALSE)
+  members[idx]
+}
+
+.np_plot_lsq_shift_panels <- function(members, x, y, grid, B, alpha, band,
+                                      gradients, law, blocklen) {
+  compute <- function(bws)
+    .np_plot_lsq_shift_interval(bws, x, y, grid, B, alpha, band, gradients, law, blocklen)
+  if (length(members) == 1L) return(compute(members[[1L]]))
+  saved <- .np_rng_scope_capture()
+  on.exit(.np_rng_scope_restore(saved), add = TRUE)
+  out <- lapply(members, function(member) {
+    .np_rng_scope_restore(saved)
+    compute(member)
+  })
+  labels <- .npqreg_tau_labels(vapply(members, "[[", numeric(1L), "tau"))
+  err <- array(unlist(lapply(out, "[[", "err"), use.names = FALSE),
+               c(nrow(grid), 3L, length(out)),
+               list(NULL, colnames(out[[1L]]$err), labels))
+  se <- do.call(cbind, lapply(out, "[[", "se"))
+  inf <- out[[1L]]$inference
+  inf$se <- se
+  inf$settings$critical.components <- setNames(lapply(out, function(z)
+    z$inference$settings$critical.components), labels)
+  list(err = err, se = se, inference = inf,
+       all.err = setNames(lapply(out, "[[", "all.err"), labels))
 }
