@@ -6,6 +6,9 @@
   if (n < 16L || B < 2L) stop("conditional block inference needs at least sixteen observations and two replicates",call.=FALSE)
   h <- c(.npcdhat_physical_bandwidth(bws,"x"),.npcdhat_physical_bandwidth(bws,"y"))
   if (!is.null(other.x)) {
+    compact.x <- bws$cxkertype %in% c("epanechnikov", "uniform")
+    # The guard applies its own wider pilot factor for compact kernels.
+    guard.scale <- if (!compact.x && identical(bws$cykertype, "gaussian")) sqrt(2) else 1
     observed <- list(x, other.x)
     targets <- list(grid$x, grid$x2)
     for (axis in seq_along(observed)) {
@@ -13,8 +16,8 @@
       if (min(targets[[axis]]) < limits[1L] || max(targets[[axis]]) > limits[2L])
         stop("two-predictor conditional fixed time-block bands require central predictor profiles; use xtrim=0.1 or interior targets", call.=FALSE)
       .np_conditional_pairs_kernel_guard(bws, data.frame(x=observed[[axis]]), data.frame(y),
-        data.frame(x=targets[[axis]]), data.frame(y=grid$y), sqrt(2)*h[axis],
-        sqrt(2)*h[3L], "ordered pairs")
+        data.frame(x=targets[[axis]]), data.frame(y=grid$y), guard.scale*h[axis],
+        guard.scale*h[3L], "ordered pairs", wide.compact.x=compact.x)
     }
     return(.np_conditional_fixed_time_process(bws, x, y, grid, B, alpha, band,
       selection, cdf, calibration, h, NULL, FALSE, other.x=other.x))
@@ -112,8 +115,14 @@
       ix <- coordinates$index
       x.weights <- function(x, gx, width) {
         second.width <- physical[2L] * (width / h[1L])
-        logw <- -.5 * ((outer(x, gx, "-")/width)^2 + (outer(other.x, gz, "-")/second.width)^2)
-        w <- exp(sweep(logw, 2L, apply(logw, 2L, max), "-"))
+        if (compact.x) {
+          first <- .np_conditional_compact_x_weights(x, gx, width, bws$cxkertype)
+          second <- .np_conditional_compact_x_weights(other.x, gz, second.width, bws$cxkertype)
+          w <- first * second
+        } else {
+          logw <- -.5 * ((outer(x, gx, "-")/width)^2 + (outer(other.x, gz, "-")/second.width)^2)
+          w <- exp(sweep(logw, 2L, apply(logw, 2L, max), "-"))
+        }
         total <- colSums(w)
         if (any(!is.finite(total)) || any(total <= 0))
           stop("two-predictor fixed time-block conditioning mass is unresolved", call.=FALSE)
@@ -121,7 +130,8 @@
       }
     }
     layer <- if (!is.null(other.x) && cdf) function(sc) {
-      .np_conditional_profile_cdf_layer(y, gy, ix, iy, h[2L]*sc, x.weights(x,gx,h[1L]*sc))
+      .np_conditional_profile_cdf_layer(y, gy, ix, iy, h[2L]*sc, x.weights(x,gx,h[1L]*sc),
+                                        bws$cykertype)
     } else if (beta.y) function(sc) {
       .np_conditional_fixed_beta_layer(y,gy,ix,iy,h[2L]*sc,bounds,cdf,x.weights(x,gx,h[1L]*sc))
     } else if (cdf)
@@ -340,12 +350,12 @@
   list(point=local,full=full)
 }
 
-# The native integral and its tail orientation are shared with the fitted CDF.
-.np_conditional_profile_cdf_layer <- function(y, gy, ix, iy, h, weights) {
-  values <- .np_conditional_high_integral(y, gy, h, "gaussian", 2L)
+# Use the native default order for each second-order profile, including uniform.
+.np_conditional_profile_cdf_layer <- function(y, gy, ix, iy, h, weights, kernel) {
+  values <- .np_conditional_high_integral(y, gy, h, kernel)
   upper <- gy >= median(y)
   if (any(upper))
-    values[, upper] <- -.np_conditional_high_integral(-y, -gy[upper], h, "gaussian", 2L)
+    values[, upper] <- -.np_conditional_high_integral(-y, -gy[upper], h, kernel)
   w <- weights[, ix, drop = FALSE]
   response <- values[, iy, drop = FALSE]
   mean <- colSums(w * response)

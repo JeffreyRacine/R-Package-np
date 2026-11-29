@@ -574,16 +574,18 @@ can be very wide at narrow selected bandwidths.
 
 With two continuous conditioning variables, \code{construction="block-reference"}
 also supports local-constant levels on central predictor profiles with unbounded
-second-order Gaussian kernels. Both the density and CDF support fixed bandwidths.
-The conditional CDF also supports generalized and
+second-order kernels. With fixed bandwidths, both the density and CDF admit
+Gaussian, Epanechnikov or uniform conditioning and response kernels. A compact
+conditioning window must have positive mass on the fitted and resampled grids.
+With Gaussian conditioning and response kernels, the CDF also supports generalized and
 adaptive nearest-neighbour bandwidths. The conditional density supports
 generalized nearest neighbours. With adaptive density bandwidths, fixed-length
 blocks are also supported when all three fitted neighbour counts are at least
 \code{ceiling(n / blocklen)} for the selected block length. On untied data
 this bound keeps resampled donor radii positive after self-exclusion.
-The reference neighbourhood uses both fitted
-predictor ranks and preserves the original observation order for the local
-block count. The bootstrap bandwidth ranks remain fixed. Fixed-length and
+The reference neighbourhood uses both predictor bandwidths and preserves the
+original observation order for the local block count. The bootstrap holds fixed
+the fitted widths or neighbour counts. Fixed-length and
 geometric pairs are experimental under short-range dependence. Pointwise,
 simultaneous and Bonferroni bands apply to the displayed panel.
 

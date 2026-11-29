@@ -704,3 +704,24 @@ test_that("fixed ordered conditional profiles use both conditioning coordinates"
     expect_error(call(outside),"central predictor profiles")
   }
 })
+
+test_that("ordered fixed conditional profiles preserve compact kernel identity", {
+  i <- seq_len(125L)
+  d <- data.frame(x=i/126,z=((23L*i) %% 127L)/128)
+  d$y <- sin(4*d$x) + d$z + .4*cos(i/3)
+  grid <- data.frame(x=c(.33,.58,.42), x2=c(.65,.42,.45), y=c(.3,.4,-.1))
+  for (cdf in c(TRUE,FALSE)) for (kx in c("gaussian","epanechnikov","uniform")) {
+    ky <- switch(kx,gaussian="uniform", epanechnikov="gaussian", uniform="epanechnikov")
+    make <- if(cdf) npcdistbw else npcdensbw
+    fit <- if(cdf) npcdist else npcdens
+    b <- make(y~x+z,data=d,bws=c(.28,.27,.21),bandwidth.compute=FALSE,cxkertype=kx,cykertype=ky)
+    get <- function() .np_with_seed(156L,.np_conditional_time_reference(b,d$x,d$y,grid,31L,.05,"all",
+        list(length=4L,law="fixed"),cdf,other.x=d$z))
+    actual <- get()
+    reference <- fit(bws=b,txdat=d[c("x","z")],tydat=d["y"],exdat=data.frame(x=grid$x,z=grid$x2),eydat=grid["y"])
+    expect_equal(actual$original,as.numeric(fitted(reference)),tolerance=5e-9)
+    expect_true(all(is.finite(actual$bands$simultaneous)))
+    expect_true(.np_conditional_control(np_conditional_bias_control("block-reference"),b,cdf,
+      "bootstrap","bias-corrected","default","geom",FALSE,FALSE,FALSE))
+  }
+})
