@@ -253,7 +253,10 @@ finite intervals. All four kernels support independent pairs with
 symmetric-SD or asymmetric-SD calibration. For a beta profile, the
 simultaneous interval retains the larger of the raw and standardized
 bootstrap expansions at each coordinate. Both use common draws across the
-panel. The simultaneous family consists of the coordinates in the
+panel. Asymptotic bands use the empirical covariance of the signed donor
+contributions. A simultaneous band uses common Gaussian draws on the
+displayed panel. Pointwise asymptotic bands require no draws.
+The simultaneous family consists of the coordinates in the
 displayed panel. The donor kernel and its pilots use the fitted physical bounds.
 Fixed-length and geometric pairs resample whole rows in their original order.
 For a factor profile, supply an explicit block length. The percentile and

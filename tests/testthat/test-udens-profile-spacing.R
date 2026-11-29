@@ -72,3 +72,22 @@ test_that("beta factor-profile SD bands retain the raw joint maximum", {
     expect_match(out$settings$endpoint.construction,"joint raw and standardized")
   }
 })
+
+test_that("a Gaussian factor profile uses deterministic pointwise intervals", {
+  i <- seq_len(120L)
+  d <- data.frame(g=ordered(i %% 3L), u=sin(i/5), v=cos(i/7))
+  b <- npudensbw(dat=d, bws=c(.22,.32,.36), bandwidth.compute=FALSE)
+  s <- .np_udens_plot_prepare(np_udens_bias_control("pilot-range"),b,d,
+                              "bias-corrected","asymptotic",NULL,"pointwise")
+  grid <- d[c(14L,39L,67L,82L),,drop=FALSE]
+  one <- .np_udens_profile_inference(s,grid,.05,99L,"pointwise")
+  other <- .np_udens_profile_inference(s,grid,.05,199L,"pointwise")
+  expect_identical(one$bands,other$bands)
+  expect_identical(one$settings$draws,0L)
+  for (draws in c(99L,199L)) {
+    both <- .np_with_seed(763L,.np_udens_profile_inference(s,grid,.05,draws,
+                                                c("pointwise","simultaneous")))
+    expect_identical(both$bands$pointwise,one$bands$pointwise)
+    expect_identical(both$settings$draws,draws)
+  }
+})
