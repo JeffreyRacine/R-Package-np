@@ -79,6 +79,8 @@
   y <- bws$cykertype
   whole.x <- identical(bws$cxkerbound, "none") && !any(is.finite(xb))
   whole.y <- identical(bws$cykerbound, "none") && !any(is.finite(yb))
+  if (identical(x, "beta") && identical(bws$cxkerbound, "fixed"))
+    return(whole.y && y %in% c("gaussian", "epanechnikov", "uniform"))
   if (!whole.x || !whole.y)
     return(FALSE)
   (identical(x, "gaussian") && y %in% c("gaussian", "epanechnikov", "uniform")) ||

@@ -203,3 +203,13 @@ test_that("proper nearest-neighbour CDF intervals preserve kernel and support ch
     }
   }
 })
+
+
+test_that("a proper scalar beta predictor uses its declared support", {
+  for (bw in c("adaptive_nn", "generalized_nn")) for (y in c("gaussian", "epanechnikov", "uniform")) {
+    b <- list(type=bw, cxkertype="beta", cykertype=y, cxkerbound="fixed", cykerbound="none")
+    expect_true(.np_conditional_nn_cdf_projection(b, c(0,1), c(-Inf,Inf)))
+    b$cxkerbound <- "range"
+    expect_false(.np_conditional_nn_cdf_projection(b, c(0,1), c(-Inf,Inf)))
+  }
+})
