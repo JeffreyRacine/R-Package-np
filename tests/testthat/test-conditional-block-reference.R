@@ -246,7 +246,7 @@ test_that("bounded adaptive blocks respect the fitted predictor counts and respo
 test_that("generalized-neighbour block profiles respect known predictor and response limits", {
   i <- seq_len(120)
   d <- data.frame(x=i/121, z=sin(i/8), y=2+3*plogis(cos(i/9)+i/120))
-  for (kernel in c("epanechnikov","uniform","beta")) {
+  for (kernel in c("gaussian","epanechnikov","uniform","beta")) {
     args <- list(formula=y~x+z, data=d, bws=c(43,35,38), bandwidth.compute=FALSE,
                  regtype="lc", bwtype="generalized_nn", cxkerbound="fixed",
                  cxkerlb=c(0,-1), cxkerub=c(1,1), cykertype=kernel)
@@ -260,11 +260,21 @@ test_that("generalized-neighbour block profiles respect known predictor and resp
       other$cxkerub[2L] <- Inf
       for (lb in c(-1, -Inf)) {
         other$cxkerlb[2L] <- lb
-        if (kernel == "epanechnikov") expect_true(select(other))
+        if (kernel %in% c("gaussian","epanechnikov")) expect_true(select(other))
         else expect_error(select(other), "block-reference")
+        if (kernel == "gaussian") {
+          expect_true(.np_conditional_ordered_bounded_x_profile(other))
+          for (support in c("fixed", "range")) {
+            bounded.y <- other
+            bounded.y$cykerbound <- support
+            bounded.y$cykerlb <- 2
+            bounded.y$cykerub <- 5
+            expect_error(select(bounded.y), "block-reference")
+          }
+        }
         adaptive <- other
         adaptive$type <- "adaptive_nn"
-        if (kernel == "epanechnikov") expect_true(select(adaptive))
+        if (kernel %in% c("gaussian","epanechnikov")) expect_true(select(adaptive))
         else expect_error(select(adaptive), "block-reference")
       }
       other <- b
