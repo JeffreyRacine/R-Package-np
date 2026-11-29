@@ -523,12 +523,17 @@
     central.geom <- !is.null(block.selection) && cdf && identical(bws$type, "generalized_nn") &&
       identical(block.selection$law, "geom") && identical(bws$cxkertype, "epanechnikov") &&
       identical(bws$cykertype, "gaussian")
-    trim <- if (central || central.geom) .2 else .1
+    central.density <- !is.null(block.selection) && !cdf && identical(bws$type, "adaptive_nn") &&
+      identical(block.selection$law, "fixed") && identical(bws$cxkertype, "epanechnikov") &&
+      identical(bws$cykertype, "gaussian")
+    trim <- if (central || central.geom || central.density) .2 else .1
     inside <- function(v, at) {
       bounds <- quantile(v, c(trim, 1-trim), names = FALSE)
       min(at) >= bounds[1L] && max(at) <= bounds[2L]
     }
     if (!inside(x, grid$x) || !inside(other.x, grid$x2)) {
+      if (central.density)
+        stop("Epanechnikov adaptive-neighbour conditional density bands with fixed blocks require both predictors within the central 60 percent; use xtrim=0.2 or interior targets", call. = FALSE)
       if (central.geom)
         stop("Epanechnikov generalized-neighbour conditional CDF bands with geometric blocks require both predictors within the central 60 percent; use xtrim=0.2 or interior targets", call. = FALSE)
       if (central)

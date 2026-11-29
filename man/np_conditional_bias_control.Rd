@@ -596,6 +596,10 @@ With adaptive density bandwidths, fixed-length
 blocks are also supported when all three fitted neighbour counts are at least
 \code{ceiling(n / blocklen)} for the selected block length. On untied data
 this bound keeps resampled donor radii positive after self-exclusion.
+For adaptive density bands with Epanechnikov predictors and a Gaussian
+response, fixed-length blocks additionally require both predictor coordinates
+within their sample quintiles (for example, \code{xtrim=0.2}). The chosen
+block length and all three fitted neighbour counts are used as supplied.
 The reference neighbourhood uses both predictor bandwidths and preserves the
 original observation order for the local block count. The bootstrap holds fixed
 the fitted widths or neighbour counts. Fixed-length and
