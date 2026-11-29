@@ -195,9 +195,7 @@ test_that("proper nearest-neighbour CDF intervals preserve kernel and support ch
   for (bw in c("adaptive_nn", "generalized_nn")) {
     for (x in kernels) for (y in kernels) {
       b <- list(type=bw, cxkertype=x, cykertype=y, cxkerbound="none", cykerbound="none")
-      allowed <- x == "gaussian" || y == "gaussian" ||
-        (bw == "adaptive_nn" && x == "uniform" && y == "uniform")
-      expect_identical(.np_conditional_nn_cdf_projection(b, whole, whole), allowed)
+      expect_true(.np_conditional_nn_cdf_projection(b, whole, whole))
       expect_false(.np_conditional_nn_cdf_projection(b, c(0,Inf), whole))
       expect_false(.np_conditional_nn_cdf_projection(b, whole, c(0,1)))
     }
