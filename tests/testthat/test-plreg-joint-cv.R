@@ -180,3 +180,33 @@ test_that("explicit Robinson retains replayable formula and bandwidth calls", {
   expect_identical(direct$call[[2L]], quote(f))
   expect_identical(direct$bws$call$formula, quote(f))
 })
+
+test_that("sparse joint tensor fits apply the ridge in the requested coordinates", {
+  set.seed(213)
+  z <- expand.grid(a = 6 + (0:9)/9, b = 3 + (0:7)/7)
+  x <- rnorm(nrow(z))
+  y <- sin(z$a) + x + rnorm(nrow(z))
+  h <- c(.13, .16)
+  rhs <- cbind(y, x)
+  for (bern in c(FALSE, TRUE)) {
+    bw <- npplregbw(xdat = x, ydat = y, zdat = z, plmethod = "joint.cv",
+                    bandwidth.compute = FALSE, bws = h, regtype = "lp",
+                    ckertype = "uniform", degree = c(2L, 2L), basis = "tensor",
+                    bernstein.basis = bern)
+    smooth <- .np_pljoint_apply(bw$smoother, z, rhs, folds = seq_len(nrow(z)))
+    penalty <- attr(smooth, "ridge.used")
+    design <- W.lp(z, degree = c(2L, 2L), basis = "tensor", bernstein.basis = bern)
+    k <- ncol(design)
+    for (i in c(1L, 15L, 40L)) {
+      w <- .25 * (abs(z$a - z$a[i]) < h[1L]) * (abs(z$b - z$b[i]) < h[2L])
+      w[i] <- 0
+      expect_gt(penalty[i], 0)
+      anchor <- matrix(0, k, ncol(rhs))
+      anchor[1L, ] <- drop(crossprod(w, rhs)) / sum(w)
+      a <- rbind(design * sqrt(w), sqrt(penalty[i]) * diag(k))
+      b <- rbind(rhs * sqrt(w), sqrt(penalty[i]) * anchor)
+      expected <- drop(design[i, , drop = FALSE] %*% qr.coef(qr(a, LAPACK = TRUE), b))
+      expect_equal(unname(smooth[i, ]), unname(expected), tolerance = 1e-9)
+    }
+  }
+})
