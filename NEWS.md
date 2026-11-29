@@ -9,7 +9,10 @@
   regularized changes in the restricted component at the original nodes.
   Partially linear fits with one continuous smoothing variable accept first-derivative
   bounds on the smooth component and re-estimate the linear coefficients from the
-  adjusted response. Univariate fixed Gaussian densities accept first- and second-derivative
+  adjusted response. A named smooth coefficient, including the intercept, also
+  accepts first-derivative bounds on its fitted curve for full-rank noniterated
+  fixed Gaussian fits in one continuous smoothing variable.
+  Univariate fixed Gaussian densities accept first- and second-derivative
   bounds, `"log-concave"` on the fitted mixture, and `"unimodal"` with a
   specified `mode`. Density restrictions apply at the enforcement coordinates.
 

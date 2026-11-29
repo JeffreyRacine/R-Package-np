@@ -16,10 +16,17 @@
       stop("bound order s must be a single nonnegative integer", call. = FALSE)
     max.order <- switch(state$family,
       npreg = max(1L, object$bws[["degree", exact = TRUE]]),
-      npindex = 1L, npplreg = 1L, npudens = 2L, 0L)
+      npindex = 1L, npplreg = 1L, npscoef = 1L, npudens = 2L, 0L)
     if (order > max.order)
       stop(sprintf("s = %d is unavailable for this %s fit (highest supported order %d)",
                    as.integer(order), state$family, max.order), call. = FALSE)
+    if (order == 1L && state$family == "npscoef") {
+      b <- object$bws
+      if (!(identical(b$type, "fixed") && identical(b$ckertype, "gaussian") &&
+            b$ckerorder == 2L && identical(b$ckerbound, "none")))
+        stop("coefficient slopes require a fixed, unbounded, second-order Gaussian kernel",
+             call. = FALSE)
+    }
     list(s = as.integer(order), lower = record[["lower"]], upper = record[["upper"]])
   })
 }
@@ -73,6 +80,7 @@
 
 # Both operators use the scalar coordinate of the restricted function.
 .np_shape_derivative_matrix <- function(object, state, x, order) {
+  if (state$family == "npscoef") return(.np_shape_scoef_slope(object, state, x))
   if (state$family == "npplreg")
     return(.np_shape_matrix(object, state, x, pl.order = order))
   if (state$family == "npudens")
@@ -87,6 +95,8 @@
 
 .np_shape_derivative <- function(object, state, x, w, order, plotting = FALSE,
                                  training = FALSE, beta = NULL) {
+  if (state$family == "npscoef")
+    return(.np_shape_scoef_slope(object, state, x, y = state$y * unname(w)))
   if (state$family == "npplreg") {
     # Each conditional mean uses its own fitted bandwidth and response coding.
     # beta comes from the ordinary partially linear fit to this weighted Y.
