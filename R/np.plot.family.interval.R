@@ -76,8 +76,26 @@
     available <- scope == "pointwise" || (method == "asymptotic" && !specialized && scope == "bonferroni")
     if (scope == "pointwise") scope <- "pmzsd"
   } else if (interval == "percentile") {
-    available <- method == "bootstrap" && (!specialized ||
-      (family == "npcdist" && identical(bias[["construction", exact = TRUE]], "pairs-score")))
+    marginal.pairs <- family == "npudist" && corrected &&
+      (is.null(bias) || identical(bias, np_udist_bias_control()))
+    if (family == "npudens" && corrected && (identical(bias, np_udens_bias_control("nearest-pairs")) ||
+        (scope=="pointwise" && identical(bias, np_udens_bias_control("transformed-pilot")))))
+      marginal.pairs <- TRUE
+    if (corrected && ((family == "npudens" && (identical(bias, np_udens_bias_control("categorical-extrapolation")) ||
+                                                identical(bias, np_udens_bias_control("bounded-polynomial")) ||
+                                                identical(bias, np_udens_bias_control("pilot-range")))) ||
+                      (family == "npudist" && (identical(bias, np_udist_bias_control("categorical-extrapolation")) ||
+                                                identical(bias, np_udist_bias_control("bounded-polynomial")) ||
+                                                identical(bias, np_udist_bias_control("block-reference")) ||
+                                                identical(bias, np_udist_bias_control("orthant-envelope"))))))
+      marginal.pairs <- TRUE
+    if (marginal.pairs) calibration <- "pairs-percentile"
+    available <- method == "bootstrap" && (!specialized || marginal.pairs ||
+      (family %in% c("npcdist","npcdens") && identical(bias[["construction", exact = TRUE]],"slope-score")) ||
+      (family == "npcdens" && isTRUE(bias[["construction", exact = TRUE]] %in% c("density-spacing","smoothed-density"))) ||
+      (family == "npcdist" && identical(bias[["construction", exact=TRUE]],"smoothed-variance")) ||
+      (family %in% c("npcdens","npcdist") && isTRUE(bias[["construction", exact = TRUE]] %in% c("block-reference","bounded-response"))) ||
+      (family %in% c("npcdens", "npcdist") && isTRUE(bias[["construction", exact = TRUE]] %in% c("pairs-score", "nearest-pairs", "stratified-pairs"))))
   } else if (interval == "score-envelope") {
     available <- corrected && method == "asymptotic" &&
       (is.null(bias) || identical(bias, np_udist_bias_control()) ||
@@ -118,7 +136,9 @@
       NA_character_
     } else if (normal) {
       "normal-sd"
-    } else if (identical(meta$correction, "pairs-score")) {
+    } else if (identical(meta$correction,"pairs-score") && isTRUE(actual %in% c("symmetric-sd","asymmetric-sd"))) {
+      actual
+    } else if (identical(meta$correction, "pairs-score") || identical(actual, "pairs-percentile")) {
       "percentile"
     } else if (identical(actual, "score-envelope")) {
       "score-envelope"
@@ -151,6 +171,10 @@
     if (is.data.frame(resolution) && "band" %in% names(resolution))
       resolution <- resolution[resolution$band == key, , drop = FALSE]
     endpoint <- meta$endpoint_construction
+    if (identical(meta$correction, "smoothed-density")) {
+      scoped <- meta$calibration_details$critical_components$endpoint[[key]]
+      if (!is.null(scoped)) endpoint <- scoped
+    }
     calibration <- actual
     studentization <- meta$studentization
     if (normal && !is.na(method)) {

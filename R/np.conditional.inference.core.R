@@ -211,10 +211,9 @@
     (s$squares[k] - k * lambda[k]^2)/4
 }
 
-.np_conditional_bootstrap_slice <- function(center, root, group, mode, alpha = 0.05) {
+.np_conditional_bootstrap_slice <- function(center, root, group, mode, alpha = 0.05, family.size = nrow(root)) {
     stopifnot(is.matrix(root), nrow(root) == length(center), all(is.finite(root)), ncol(root) > 1)
     B <- ncol(root)
-    m <- nrow(root)
     se <- sqrt(rowSums((root - rowMeans(root))^2)/(B - 1))
     maximum <- vapply(split(se, group), max, 0)
     sg <- unname(maximum[as.character(group)])
@@ -223,7 +222,7 @@
     R <- root/sg
     if (mode == "symmetric-sd") {
         point <- apply(abs(root), 1, quantile, probs = 1 - alpha, type = 1, names = FALSE)
-        bonf <- apply(abs(root), 1, quantile, probs = 1 - alpha/m, type = 1, names = FALSE)
+        bonf <- apply(abs(root), 1, quantile, probs = 1 - alpha/family.size, type = 1, names = FALSE)
         critical <- quantile(apply(abs(R), 2, max), 1 - alpha, type = 1, names = FALSE)
         width <- critical * sg
         bands <- list(pointwise = cbind(center - point, center + point), simultaneous = cbind(center -
@@ -232,7 +231,7 @@
     }
     else if (mode == "asymmetric-sd") {
         k <- 1 + floor(B * alpha/2)
-        kb <- 1 + floor(B * alpha/(2 * m))
+        kb <- 1 + floor(B * alpha/(2 * family.size))
         v <- t(apply(root, 1, sort))
         mins <- sort(apply(R, 2, min))
         maxs <- sort(apply(R, 2, max))
@@ -593,4 +592,17 @@
         out[ii, ] <- root[z$ix[ii], , drop = FALSE]
     }
     out
+}
+
+# Both tails of a signed binary contrast use nonnegative masses so known
+# structural probabilities are exactly representable before score inversion.
+.np_conditional_binary_design_limits <- function(weights,hits,alpha) {
+  total <- sum(abs(weights)); m <- ncol(hits)
+  if(!is.finite(total) || total<=0) stop("undefined signed binary design weights",call.=FALSE)
+  p <- abs(weights)/total
+  hits[weights<0,] <- 1-hits[weights<0,,drop=FALSE]
+  lower.mass <- colSums(p*hits); upper.mass <- colSums(p*(1-hits))
+  position <- ifelse(lower.mass<=upper.mass,lower.mass,1-upper.mass)
+  unit <- list(lower=numeric(m),span=rep(1,m),q=matrix(p,length(p),m),qmax=rep(max(p),m))
+  sum(pmin(weights,0))+total*.np_conditional_range_interval(position,unit,"sharp-score",alpha)
 }

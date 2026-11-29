@@ -631,3 +631,187 @@ test_that("RMS pairs preserve changes below one CDF rounding unit", {
   expect_identical(both[,seq_len(m),drop=FALSE],
                    .np_conditional_pairs_block(list(value=counts),plan))
 })
+
+test_that("repeated conditional coordinates count once for Bonferroni tails", {
+  x <- seq(-1, 1, length.out = 80L)
+  y <- sin(2*x) + .3*cos(seq_along(x))
+  g <- data.frame(x = c(-.1, .2, .2), y = c(.3, .3, .5))
+  ids <- rep(c(3L, 1L, 2L), 3L)
+  for (route in c("cdf", "design", "density")) {
+    calculate <- function(coords)
+      .np_with_seed(18L, .np_conditional_pairs_score(x, y, coords, c(.4, .3),
+        199L, .1, original = rep(.5, nrow(coords)), bytes = 0,
+        response.kernel = if (route == "density") "epanechnikov" else "gaussian",
+        density = route == "density",
+        simultaneous = if (route == "design") "design-envelope"))
+    reference <- calculate(g)
+    repeated <- calculate(g[ids, , drop = FALSE])
+    expect_false(repeated$resolution.limited)
+    if (route == "design") expect_identical(repeated$resolution, reference$resolution)
+    for (scope in names(reference$bands)) {
+      expect_equal(unname(repeated$bands[[scope]]),
+                   unname(reference$bands[[scope]][ids, , drop = FALSE]),
+                   tolerance = 1e-12)
+    }
+  }
+})
+
+test_that("Gaussian conditional density profiles retain two coordinates and density units", {
+  k <- seq_len(65)
+  d <- data.frame(x=sin(k), z=cos(2*k), y=cos(k/3)+.2*sin(k))
+  b <- npcdensbw(y~x+z, data=d, regtype="lc", bws=c(.31,.45,.6), bandwidth.compute=FALSE)
+  args <- list(x=b, xdat=d[c("x","z")], ydat=d["y"], center="bias-corrected",
+    errors="bootstrap", interval="percentile", bootstrap="inid", band="all", neval=4L,
+    bias.control=np_conditional_bias_control("pairs-score"), B=399L, random.seed=309L, output="data")
+  got <- do.call(plot,args)
+  expect_length(got$panels,3L)
+  for (i in seq_along(got$panels)) {
+    p <- as.data.frame(got, panel=i, target=1L, band="pointwise")
+    s <- as.data.frame(got, panel=i, target=1L, band="simultaneous")
+    bnf <- as.data.frame(got, panel=i, target=1L, band="bonferroni")
+    expect_true(all(s$lower<=p$lower+1e-12 & s$upper>=p$upper-1e-12))
+    expect_true(all(bnf$lower<=s$lower+1e-12 & bnf$upper>=s$upper-1e-12))
+    expect_equal(p$estimate, fitted(npcdens(bws=b, txdat=d[c("x","z")], tydat=d["y"],
+      exdat=data.frame(x=p$eval_1,z=p$eval_2), eydat=data.frame(y=p$eval_3))), tolerance=1e-9)
+  }
+  args$bias.control <- np_conditional_bias_control("pairs-score", simultaneous="scale-sensitivity")
+  expect_error(do.call(plot,args),"Gaussian2")
+})
+
+test_that("compact conditional density profiles use the fitted response kernel", {
+  k <- seq_len(73)
+  d <- data.frame(x=sin(k), z=cos(2*k), y=cos(k/3)+.2*sin(k))
+  for (kernel in c("epanechnikov", "uniform")) {
+    b <- npcdensbw(y~x+z, data=d, regtype="lc", cykertype=kernel,
+                  bws=c(.33,.51,.48), bandwidth.compute=FALSE)
+    args <- list(x=b, xdat=d[c("x","z")], ydat=d["y"], center="bias-corrected",
+      errors="bootstrap", interval="percentile", bootstrap="inid", band="simultaneous",
+      bias.control=np_conditional_bias_control("pairs-score"), B=399L, neval=5L,
+      random.seed=309L, output="data")
+    bands <- do.call(plot,args)
+    for (i in seq_along(bands$panels)) {
+      out <- as.data.frame(bands,panel=i,target=1L,band="simultaneous")
+      expect_equal(out$estimate, fitted(npcdens(bws=b,txdat=d[c("x","z")],tydat=d["y"],
+        exdat=data.frame(x=out$eval_1,z=out$eval_2),eydat=data.frame(y=out$eval_3))), tolerance=1e-9)
+      expect_match(bands$inference[[i]]$scope,kernel)
+    }
+    args$x <- npcdensbw(y~x+z, data=d, regtype="lc", cykertype=kernel,
+                       bws=c(200,.51,.48), bandwidth.compute=FALSE)
+    expect_error(do.call(plot,args),"near-constant kernel substitution")
+  }
+})
+
+test_that("mixed conditional density profiles respect fitted kernels and categorical bandwidth domains", {
+  i <- seq_len(75)
+  for (ordered in c(FALSE,TRUE)) {
+    d <- data.frame(x=sin(i), z=factor(i%%3,ordered=ordered), y=cos(i/4))
+    fit <- function(lambda) npcdensbw(y~z+x,data=d,regtype="lc",
+      bws=c(.4,lambda,.51), bandwidth.compute=FALSE,
+      oxkertype="liracine",uxkertype="aitchisonaitken")
+    args <- list(x=fit(.1), xdat=d[c("z","x")],ydat=d["y"], center="bias-corrected",
+      errors="bootstrap",bootstrap="inid",interval="percentile",band="simultaneous",
+      bias.control=np_conditional_bias_control("pairs-score"),B=399L,neval=4L,
+      random.seed=309L,output="data")
+    obj <- do.call(plot,args)
+    expect_equal(length(obj$panels),3L)
+    for (j in 1:3) {
+      z <- as.data.frame(obj,panel=j,target=1L,band="simultaneous")
+      ex <- data.frame(z=factor(as.character(z$eval_1),levels=levels(d$z),ordered=ordered),x=z$eval_2)
+      expect_equal(z$estimate,fitted(npcdens(bws=args$x,txdat=d[c("z","x")],tydat=d["y"],
+        exdat=ex,eydat=data.frame(y=z$eval_3))),tolerance=1e-9)
+      expect_match(obj$inference[[j]]$scope,if(ordered)"ordered Li-Racine" else "unordered Aitchison-Aitken")
+    }
+    args$x <- fit(if(ordered).60 else .40)
+    expect_error(do.call(plot,args),"widened categorical bandwidth")
+  }
+})
+
+test_that("scalar Gaussian pairs-score conditional density respects the requested scope",{
+  i <- seq_len(80)
+  d <- data.frame(x=sin(i), y=cos(i/3)+.35*sin(i))
+  b <- npcdensbw(y~x,data=d,regtype="lc",bws=c(.45,.38),bandwidth.compute=FALSE)
+  ar <- list(x=b,xdat=d["x"],ydat=d["y"],center="bias-corrected",errors="bootstrap",
+    bootstrap="inid",interval="percentile",band="pointwise",bias.control=np_conditional_bias_control("pairs-score"),
+    neval=4L,xtrim=.1,ytrim=.1,B=399L,random.seed=189L,output="data")
+  p <- do.call(plot,ar)
+  out <- as.data.frame(p,panel=1L,target=1L,band="pointwise")
+  expect_equal(out$estimate,fitted(npcdens(bws=b,txdat=d["x"],tydat=d["y"],
+    exdat=data.frame(x=out$eval_1),eydat=data.frame(y=out$eval_2))),tolerance=1e-9)
+  expect_identical(p$inference[[1L]]$critical_units,"density")
+  expect_match(p$inference[[1L]]$scope,"pointwise LC conditional density")
+  expect_false(p$inference[[1L]]$resolution_limited)
+  expect_null(p$inference[[1L]]$critical_value)
+  expect_identical(names(p$inference[[1L]]$components),"pointwise")
+  low <- ar
+  low$alpha <- .01
+  low$B <- 99L
+  expect_warning(do.call(plot,low),"Pointwise pairs tails have limited finite-draw resolution")
+
+  for (band in c("simultaneous","bonferroni","all")){
+    ar$band <- band
+    ar$B <- 999L
+    expect_error(do.call(plot,ar),"density-spacing for joint bands")
+  }
+})
+
+test_that("qualified two-predictor level profiles accept the canonical zero-degree fit", {
+  i <- seq_len(72)
+  d <- data.frame(x=sin(i/5), z=cos(i/7), y=cos(i/4) + sin(i/8))
+  for (family in c("npcdens", "npcdist")) {
+    make <- function(type, degree=NULL) {
+      a <- list(xdat=d[c("x","z")], ydat=d["y"], regtype=type,
+                bws=c(.5,.6,.7), bandwidth.compute=FALSE)
+      if (!is.null(degree)) a$degree <- degree
+      do.call(get(paste0(family,"bw")),a)
+    }
+    bands <- function(b) plot(b, xdat=d[c("x","z")], ydat=d["y"],
+      center="bias-corrected", errors="bootstrap", interval="percentile",
+      bootstrap="inid", band="all", bias.control=np_conditional_bias_control("pairs-score"),
+      B=399L, random.seed=91L, neval=4L, xtrim=.1, output="data")
+    a <- bands(make("lc"))
+    b <- bands(make("lp", c(0L,0L)))
+    expect_identical(b$panels,a$panels)
+    expect_identical(b$inference,a$inference)
+    expect_error(bands(make("lp", c(0L,1L))),"pairs-score")
+  }
+})
+
+test_that("central conditional density pairs bands admit two Epanechnikov predictors", {
+  i <- seq_len(96L)
+  x <- data.frame(a=sin(i/8), b=cos(i/7))
+  y <- data.frame(y=sin(i/11) + cos(i/5))
+  bws <- function(xkernel="epanechnikov", ykernel="gaussian", degree=c(0L, 0L))
+    npcdensbw(xdat=x, ydat=y, bws=c(.45,.55,.6), bandwidth.compute=FALSE,
+              regtype="lp", degree=degree, cxkertype=xkernel, cykertype=ykernel)
+  bands <- function(b, trim)
+    plot(b, xdat=x, ydat=y, center="bias-corrected", errors="bootstrap",
+         interval="percentile", bootstrap="inid", band="all",
+         bias.control=np_conditional_bias_control("pairs-score"),
+         neval=4L, xtrim=trim, B=399L, random.seed=273L, output="data")
+  result <- bands(bws(), .1)
+  expect_length(result$panels, 3L)
+  for (item in result$inference) {
+    expect_match(item$scope, "Epanechnikov2 predictors within their sample deciles")
+    expect_true(all(c("pointwise","simultaneous","bonferroni") %in% names(item$components)))
+  }
+  expect_error(bands(bws(), 0), "within their sample deciles")
+  expect_error(bands(bws("uniform"), .1), "pairs-score")
+  expect_error(bands(bws(ykernel="epanechnikov"), .1), "pairs-score")
+  expect_error(bands(bws(degree=c(1L,0L)), .1), "pairs-score")
+})
+
+test_that("both pairs owners identify the fitted quantity when a resample has no mass", {
+  w <- matrix(c(1, 0), ncol=1L)
+  conditioning <- list(targets=0, main=w, wide=w)
+  tasks <- list(list(value=matrix(c(0L, 2L), ncol=1L)))
+  for (density in c(TRUE, FALSE)) {
+    msg <- paste("resampled conditional", if (density) "density" else "CDF",
+                 "has zero or nonfinite predictor mass")
+    expect_error(.np_conditional_pairs_support(c(0,1), 0, .5, tasks, conditioning,
+                                               density=density), msg, fixed=TRUE)
+    plan <- list(w=w, jw=w, main=w, wide=w, ix=1L, center=1, density=density)
+    expect_error(.np_conditional_pairs_block(tasks[[1L]],plan), msg, fixed=TRUE)
+    positive <- list(value=matrix(c(1L,1L), ncol=1L))
+    expect_equal(as.numeric(.np_conditional_pairs_block(positive,plan)), 0)
+  }
+})

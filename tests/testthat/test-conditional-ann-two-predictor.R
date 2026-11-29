@@ -1,0 +1,198 @@
+test_that("Gaussian adaptive conditional pairs bands retain both predictor coordinates", {
+  n <- 105L
+  t <- seq_len(n)
+  d <- data.frame(x = (t + sin(t)/3)/n, z = ((t*19L) %% 107L)/107)
+  d$y <- sin(3*d$x) + d$z + cos(t)
+  g <- data.frame(x = c(.4,.4,.61,.4), y = c(.3,.3,.2,.3), x2 = c(.33,.67,.42,.33))
+  for (cdf in c(TRUE, FALSE)) {
+    make <- if (cdf) npcdistbw else npcdensbw
+    b <- make(y ~ x + z, data = d, bwtype = "adaptive_nn", regtype = "lc",
+              bws = c(24,20,29), bandwidth.compute = FALSE)
+    expect_true(.np_conditional_ann_admit(b, "bootstrap", "inid", "default", FALSE, FALSE, FALSE, cdf = cdf))
+    run <- function(grid)
+      .np_with_seed(431L, .np_conditional_ann_inference(b, d$x, d$y, grid, 49L, .05, cdf, other.x = d$z))
+    a <- run(g)
+    v <- run(g[1:3, ])
+    expect_equal(a$physical.bandwidth, c(.npcdhat_physical_bandwidth(b, "x"), .npcdhat_physical_bandwidth(b, "y")))
+    expect_equal(a$center[c(1L,4L)], rep(a$center[1L], 2L))
+    expect_gt(abs(a$center[1L]-a$center[2L]), 1e-4)
+    for (scope in names(a$bands)) expect_equal(a$bands[[scope]][1:3,,drop=FALSE], v$bands[[scope]])
+    native <- if (cdf) npcdist else npcdens
+    raw <- fitted(native(bws=b, txdat=d[c("x","z")], tydat=d["y"],
+                         exdat=data.frame(x=g$x,z=g$x2), eydat=g["y"]))
+    expect_equal(as.numeric(raw), a$original, tolerance=1e-10)
+    out <- g
+    out$x2[1L] <- max(d$z)
+    expect_error(run(out), "within their sample deciles")
+    for (calibration in c("symmetric-sd", "asymmetric-sd")) {
+      expect_true(.np_conditional_ann_admit(b, "bootstrap", "inid", calibration, FALSE, FALSE, FALSE, cdf=cdf))
+      sd.run <- function(at) .np_with_seed(862L, .np_conditional_ann_inference(
+        b, d$x, d$y, at, 99L, .05, cdf, paired.sd=TRUE,
+        asymmetric=identical(calibration, "asymmetric-sd"), other.x=d$z))
+      sd.fit <- sd.run(g)
+      expect_identical(sd.fit$calibration, calibration)
+      expect_equal(sd.fit$original, a$original, tolerance=1e-12)
+      expect_equal(sd.fit$center, a$center, tolerance=1e-12)
+      expect_true(all(is.finite(sd.fit$se) & sd.fit$se > 0))
+      unique.fit <- sd.run(g[1:3, ])
+      for (scope in names(sd.fit$bands))
+        expect_equal(sd.fit$bands[[scope]][1:3,,drop=FALSE], unique.fit$bands[[scope]])
+    }
+    expect_true(.np_conditional_ann_admit(b, "asymptotic", NULL, "default", FALSE, FALSE, FALSE, gaussian=TRUE, cdf=cdf))
+    expect_error(.np_conditional_ann_admit(b, "asymptotic", NULL, "default", TRUE, FALSE, FALSE, gaussian=TRUE, cdf=cdf), "two-predictor")
+    expect_error(.np_conditional_ann_admit(b, "bootstrap", "fixed", "default", FALSE, FALSE, FALSE), "two-predictor")
+    expect_error(.np_conditional_ann_admit(b, "bootstrap", "inid", "default", TRUE, FALSE, FALSE), "two-predictor")
+  }
+})
+
+test_that("Gaussian generalized pairs profiles use both query radii and refuse a singular local design", {
+  t <- seq_len(120L)
+  d <- data.frame(x = sin(.2*t)+.001*t, z = cos(.13*t)+.002*t, y = cos(.3*t)+sin(t))
+  g <- data.frame(x = c(-.24,.30,.30,-.24), x2 = c(.32,.11,-.31,.32), y = c(.1,.2,.2,.1))
+  for (cdf in c(TRUE, FALSE)) {
+    make <- if (cdf) npcdistbw else npcdensbw
+    native <- if (cdf) npcdist else npcdens
+    b <- make(y ~ x + z, data = d, regtype = "lc", bwtype = "generalized_nn",
+              bws = c(22,25,29), bandwidth.compute = FALSE)
+    expect_true(.np_conditional_ann_admit(b,"bootstrap","inid","default",FALSE,FALSE,FALSE,cdf=cdf))
+    draw <- function(grid, other = d$z)
+      .np_with_seed(163L, .np_conditional_ann_inference(b,d$x,d$y,grid,49L,.05,cdf,other.x=other))
+    v <- draw(g)
+    expect_match(v$endpoint.construction,"local-linear")
+    raw <- fitted(native(bws=b,txdat=d[c("x","z")],tydat=d["y"],exdat=data.frame(x=g$x,z=g$x2),eydat=g["y"]))
+    expect_equal(v$original,as.numeric(raw),tolerance=1e-9)
+    reduced <- draw(g[1:3,])
+    for (scope in names(v$bands)) expect_equal(v$bands[[scope]][1:3,,drop=FALSE],reduced$bands[[scope]])
+    bad <- g
+    bad$x2 <- bad$x
+    expect_error(draw(bad,d$x),"singular local conditional-indicator design")
+  }
+})
+
+test_that("two-predictor generalized pairs SD uses the requested calibration and budgets the second predictor", {
+  i <- seq_len(120L)
+  d <- data.frame(x = sin(.2*i)+.001*i, z = cos(.13*i)+.002*i, y = cos(.3*i)+sin(i))
+  g <- data.frame(x = c(-.2,.3), x2 = c(.32,.11), y = c(.1,.2))
+  for (cdf in c(TRUE,FALSE)) {
+    make <- if (cdf) npcdistbw else npcdensbw
+    bw <- make(y~x+z, data=d, regtype="lc", bwtype="generalized_nn",
+               bws=c(22,25,29), bandwidth.compute=FALSE)
+    for (asymmetric in c(FALSE,TRUE)) {
+      calibration <- if (asymmetric) "asymmetric-sd" else "symmetric-sd"
+      expect_true(.np_conditional_ann_admit(bw, "bootstrap", "inid", calibration, FALSE, FALSE, FALSE, cdf=cdf))
+      v <- .np_with_seed(163L, .np_conditional_ann_inference(bw,d$x,d$y,g,99L,.05,cdf,
+                         paired.sd=TRUE,asymmetric=asymmetric,other.x=d$z))
+      expect_identical(v$calibration,calibration)
+      expect_equal(v$B,99L)
+      expect_true(all(is.finite(v$se) & v$se>0))
+      for (band in v$bands) expect_true(all(band[,1L]<=v$center & v$center<=band[,2L]))
+    }
+  }
+  # Structural boundary targets permit a resource check without allocating draws.
+  plan <- list(x=numeric(1000),gx=numeric(1800),gy=0,indicator=list(),edge.index=1L)
+  budget <- function(p) .np_conditional_pairs_sd_draws(p,0,49L,.05,1L)$bytes
+  expect_lt(budget(plan),256*1024^2)
+  plan$x2 <- plan$x
+  expect_error(budget(plan),"256 MiB")
+})
+
+test_that("two-predictor generalized jackknife reproduces literal deletion", {
+  i <- seq_len(57L)
+  x <- i
+  z <- 100 * (i * 11L %% 59L)
+  y <- (i * 13L %% 61L)/9
+  p <- list(x=x, x2=z, y=y, ox=order(x), ox2=order(z), oy=order(y),
+            gx=c(21,36), gx2=c(1300,2600), gy=c(1.5,2.5),
+            index=cbind(1:2,1:2), rank=c(11L,9L), rank2=13L,
+            conditioning.kernel="gaussian", kernel="gaussian", physical.span=1)
+  for (cdf in c(FALSE,TRUE)) {
+    p$cdf <- cdf
+    p$response <- list(grid=p$gy, kernel="gaussian", ann=FALSE)
+    d <- .np_conditional_gnn_donors(p, rep(1L,length(i)))
+    factor <- .np_conditional_gnn_delete_factor(p,.np_conditional_gnn_delete_layers(p,d),1:2)
+    leave <- vapply(i,function(drop) vapply(1:2,function(j) {
+      dx <- x[-drop] - p$gx[j]
+      dz <- z[-drop] - p$gx2[j]
+      dy <- p$gy[j] - y[-drop]
+      h <- c(sort(abs(dx))[11],sort(abs(dz))[13],sort(abs(dy))[9])
+      level <- function(scale) {
+        w <- dnorm(dx/(scale*h[1L])) * dnorm(dz/(scale*h[2L]))
+        r <- scale*h[3L]
+        sum(w*(if(cdf) pnorm(dy/r) else dnorm(dy/r)/r))/sum(w)
+      }
+      2*level(1)-level(sqrt(2))
+    },0),numeric(2L))
+    expect_equal(factor,-sqrt((length(i)-1)/length(i))*(leave-rowMeans(leave)),tolerance=1e-11)
+  }
+})
+
+test_that("two-predictor Gaussian deletion states are charged to the workspace", {
+  plan <- list(x=numeric(1000L), gx=numeric(750L), gy=1, cdf=TRUE,
+               indicator=list(), edge.index=1L, gnn=TRUE)
+  budget <- function(p) .np_conditional_gnn_gaussian(p, NULL, data.frame(x=0,y=1),
+    c(4,5), 1, 1, 1, matrix(1,1L,2L), 99L, .05, "pointwise")
+  expect_lt(budget(plan)$estimated.numerical.bytes,256*1024^2)
+  plan$x2 <- plan$x
+  expect_error(budget(plan),"exceeds the 256 MiB")
+})
+
+test_that("two-predictor adaptive Gaussian factors use each surviving donor's radii", {
+  i <- seq_len(39L)
+  x <- i; z <- (7L*i %% 41L)*100; y <- (13L*i %% 41L)/9
+  p <- list(x=x, x2=z, y=y, ox=order(x), ox2=order(z), oy=order(y),
+            gx=c(13,25), gx2=c(2200,1500), gy=c(1.5,2.5), index=cbind(1:2,1:2),
+            rank=c(9L,8L), rank2=12L, conditioning.kernel="gaussian", kernel="gaussian", physical.span=1)
+  radius <- function(x,k) vapply(x,function(t)sort(abs(x-t))[k+1L],0)
+  for (cdf in c(FALSE,TRUE)) {
+    p$cdf <- cdf
+    donors <- .np_conditional_ann_donors(p,rep(1L,length(i)))
+    cache <- .np_conditional_ann_delete_layers(p,donors)
+    factor <- .np_conditional_ann_delete_factor(p,cache,1:2)
+    leave <- vapply(i,function(drop) {
+      u <- x[-drop]; v <- z[-drop]; t <- y[-drop]
+      rx <- radius(u,9L); rz <- radius(v,12L); ry <- radius(t,8L)
+      vapply(1:2,function(j) {
+        fit <- function(s) {
+          w <- (dnorm((u-p$gx[j])/(s*rx))/rx) * (dnorm((v-p$gx2[j])/(s*rz))/rz)
+          dy <- (p$gy[j]-t)/(s*ry)
+          weighted.mean(if(cdf) pnorm(dy) else dnorm(dy)/(s*ry),w)
+        }
+        2*fit(1)-fit(sqrt(2))
+      },0)
+    },numeric(2L))
+    expect_equal(factor,-sqrt((length(i)-1)/length(i))*(leave-rowMeans(leave)),tolerance=1e-11)
+    hi <- p
+    hi$rank2 <- length(i)-1L
+    expect_error(.np_conditional_ann_delete_layers(hi,donors),"exceeds the remaining neighbour count")
+  }
+})
+
+test_that("compact responses use qualified bootstrap and Gaussian intervals on two Gaussian predictors", {
+  i <- seq_len(64L)
+  d <- data.frame(x=sin(i/7), z=cos(i/3), y=sin(i/11))
+  for (bw in c("generalized_nn", "adaptive_nn")) {
+    for (kernel in c("epanechnikov", "uniform")) {
+      b <- npcdensbw(y~x+z, data=d, regtype="lc", bwtype=bw, cykertype=kernel,
+                     bandwidth.compute=FALSE, bws=c(16,14,15))
+      admit <- function(obj=b, law="inid", calibration="default", gaussian=FALSE) {
+        .np_conditional_ann_admit(obj, if (gaussian) "asymptotic" else "bootstrap",
+                                  law, calibration, FALSE, FALSE, FALSE, gaussian=gaussian)
+      }
+      expect_true(admit())
+      expect_error(admit(law="fixed"), "two-predictor")
+      expect_error(admit(law="geom"), "two-predictor")
+      expect_true(admit(calibration="symmetric-sd"))
+      expect_true(admit(calibration="asymmetric-sd"))
+      expect_true(admit(law=NULL,gaussian=TRUE))
+      alternative <- b
+      alternative$cykerorder <- 4L
+      expect_error(admit(alternative), "two-predictor")
+      alternative <- b
+      alternative$cykerub <- 1
+      expect_error(admit(alternative), "two-predictor")
+      alternative <- b
+      alternative$cxkertype <- "uniform"
+      expect_error(admit(alternative), "two-predictor")
+    }
+  }
+})

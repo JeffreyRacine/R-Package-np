@@ -26,3 +26,26 @@ test_that("conditional workspace guards precede random generation", {
   expect_error(.np_conditional_workspace(x,x,grid,c(.3,.3),1), "at least 2")
   expect_error(.np_conditional_workspace(x,x,data.frame(x=rep(0,257),y=1:257),c(.3,.3),20), "256 target")
 })
+
+test_that("conditional pilot Gaussian and bootstrap tails count distinct targets", {
+  C <- matrix(c(1, .25, .25, 2), 2L)
+  index <- c(1L, 2L, 1L, 2L, 1L)
+  mu <- c(.23, .72)
+  band <- function(ix) .np_with_seed(71L,
+    .np_conditional_gaussian(mu[ix], C[ix, ix, drop=FALSE], ix,
+                             99L, .05, !duplicated(ix), TRUE)$bands)
+  ordered <- 1:2
+  unique.bands <- band(ordered)
+  repeated.bands <- band(index)
+  for (scope in names(unique.bands))
+    expect_equal(repeated.bands[[scope]], unique.bands[[scope]][index, , drop=FALSE])
+  roots <- rbind(seq(-2, 1, length.out=99), seq(-.5, 3, length.out=99))
+  for (mode in c("symmetric-sd", "asymmetric-sd")) {
+    compute <- function(ix) .np_conditional_bootstrap_slice(mu[ix], roots[ix, , drop=FALSE],
+        ix, mode, alpha=.15, family.size=length(unique(ix)))$bands
+    distinct <- compute(ordered)
+    repeated <- compute(index)
+    for (scope in names(distinct))
+      expect_equal(repeated[[scope]], distinct[[scope]][index, , drop=FALSE])
+  }
+})

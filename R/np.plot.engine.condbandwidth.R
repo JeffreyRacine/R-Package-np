@@ -216,15 +216,19 @@
     new.conditional <- .np_conditional_control(bias.control, bws, cdf,
       error.request$method, as.character(plot.errors.center)[1L],
       plot.errors.boot.calibration, as.character(plot.errors.boot.method)[1L],
-      gradients, quantreg, proper)
-    conditional.label <- if (new.conditional) {
-      if (identical(bias.control[["pointwise", exact = TRUE]], "local-wilson")) "pairs-local-wilson"
-      else if (identical(bias.control$construction, "pairs-score")) "pairs-score" else "conditional-pilot"
-    }
+      gradients, quantreg, proper, gradient.order)
+    conditional.label <- if (new.conditional)
+      .np_conditional_display_construction(bias.control, plot.errors.boot.calibration, bws)
     if (new.conditional) {
-      if (!error.request$type %in% c("pointwise","simultaneous","bonferroni","all"))
+      if (identical(bias.control$construction, "smoothed-variance")) {
+        if (identical(error.request$method,"bootstrap")) {
+          if (!identical(error.request$type,"simultaneous") || !missing(gaussian.draws))
+            stop("smoothed-variance iid bootstrap requires a simultaneous percentile band; pointwise normal-SD requires asymptotic errors",call.=FALSE)
+        } else if (!identical(error.request$type, "pmzsd") || !missing(gaussian.draws))
+          stop("smoothed-variance requires interval='normal-sd' and pointwise scope without Gaussian draws", call.=FALSE)
+      } else if (!error.request$type %in% c("pointwise","simultaneous","bonferroni","all"))
         stop('conditional inference requires an explicit pointwise, simultaneous, bonferroni or all band',call.=FALSE)
-      if (isTRUE(plot.bxp) || !is.null(plot.errors.boot.blocklen) ||
+      if (isTRUE(plot.bxp) || (!is.null(plot.errors.boot.blocklen) && !identical(bias.control$construction,"block-reference")) ||
           !identical(as.character(plot.errors.boot.nonfixed)[1L],"exact"))
         stop("conditional inference does not admit boxplots, block lengths or frozen-nonfixed controls",call.=FALSE)
       .np_plot_gaussian_integer(if(error.request$method=="bootstrap") plot.errors.boot.num else gaussian.draws,
@@ -238,6 +242,7 @@
     quantile.joint <- joint.request && isTRUE(quantreg)
     if (joint.request)
       gaussian.draws <- .np_plot_gaussian_integer(gaussian.draws, "gaussian.draws")
+    conditional.block.automatic <- is.null(plot.errors.boot.blocklen)
     normalized.opts <- .np_plot_normalize_common_options(
       plot.behavior = plot.behavior,
       plot.errors.method = plot.errors.method,
@@ -424,6 +429,7 @@
       lerr.all <- NULL
       herr.all <- NULL
       
+      surface.boot.se <- NULL
       if (new.conditional) {
         conditional.interval <- .np_conditional_plot_interval(bws,xdat,ydat,
           x.eval[,1L,drop=FALSE],x.eval[,2L,drop=FALSE],cdf,plot.errors.method,
@@ -431,7 +437,9 @@
           if(plot.errors.method=="bootstrap") plot.errors.boot.num else gaussian.draws,
           plot.errors.alpha,plot.errors.type,construction=bias.control$construction,
           pointwise=bias.control[["pointwise", exact = TRUE]],
-          simultaneous=bias.control[["simultaneous", exact = TRUE]])
+          simultaneous=bias.control[["simultaneous", exact = TRUE]],
+          proper.control=if (isTRUE(proper.args$proper.requested)) proper.args$proper.control,
+          law=plot.errors.boot.method,blocklen=plot.errors.boot.blocklen,block.automatic=conditional.block.automatic)
         terr <- conditional.interval$err; terr.all <- conditional.interval$all.err
         center.val <- conditional.interval$inference$center
         lerr <- matrix(center.val-terr[,1L],x1.neval,x2.neval)
@@ -463,6 +471,7 @@
           proper.control = proper.args$proper.control,
           bws = bws)
         terr <- terr.obj[["boot.err"]]
+        surface.boot.se <- terr.obj[["bootstrap.se", exact = TRUE]]
         terr.all <- terr.obj[["boot.all.err"]]
 
         pc = (.np_plot_center_is_bias_corrected(plot.errors.center))
@@ -564,6 +573,7 @@
           }
         }
         cd1 <- do.call(ret.fun, ret.args)
+        if (!is.null(surface.boot.se)) cd1[[".plot_std_error"]] <- surface.boot.se
         if (joint.eligible || quantile.joint)
           cd1 <- .np_plot_density_band_fields(cd1, terr.obj)
         if (plot.errors && identical(plot.errors.type, "all"))
@@ -1051,6 +1061,7 @@
         for (j in seq_len(dsf)){
           grad.j <- gradient_component_index(i, j)
           component.available <- !isTRUE(gradients) || plot.gradient.available[grad.j]
+          component.boot.se <- NULL
           temp.boot = list()
           temp.all.err <- NULL
           temp.err <- matrix(data = NA, nrow = maxneval, ncol = 3)
@@ -1075,7 +1086,9 @@
                 if(plot.errors.method=="bootstrap") plot.errors.boot.num else gaussian.draws,
                 plot.errors.alpha,plot.errors.type,construction=bias.control$construction,
                 pointwise=bias.control[["pointwise", exact = TRUE]],
-                simultaneous=bias.control[["simultaneous", exact = TRUE]])
+                simultaneous=bias.control[["simultaneous", exact = TRUE]],
+          proper.control=if (isTRUE(proper.args$proper.requested)) proper.args$proper.control,
+          law=plot.errors.boot.method,blocklen=plot.errors.boot.blocklen,block.automatic=conditional.block.automatic)
               temp.err[seq_len(xi.neval),] <- conditional.interval$err
               temp.all.err <- conditional.interval$all.err
               if(plot.behavior!="plot") plot.out[[plot.index]] <-
@@ -1184,6 +1197,7 @@
                 temp.all.err <- temp.boot.raw[["boot.all.err"]]
                 temp.boot <- temp.boot.raw[["bxp"]]
               } else {
+                component.boot.se <- temp.boot.raw[["bootstrap.se", exact = TRUE]]
                 temp.err[seq_len(xi.neval),] <- temp.boot.raw[["boot.err"]]
                 temp.all.err <- temp.boot.raw[["boot.all.err"]]
                 temp.boot <- temp.boot.raw[["bxp"]]
@@ -1414,7 +1428,7 @@
             err.name <- if (gradients) paste("gc", grad.j, "err", sep = "") else if (quantreg) "quanterr" else "conderr"
             bias.name <- if (gradients) paste("gc", grad.j, "bias", sep = "") else "bias"
             corrected.name <- if (gradients) paste("gc", grad.j, "bias.corrected", sep = "") else "bias.corrected"
-            plot.out[[plot.index]][[err.name]] <- if (component.available) {
+            plot.out[[plot.index]][[err.name]] <- if (component.available && quantreg) {
               .np_plot_joint_interval_rows(
                 cbind(-temp.err[, 1], temp.err[, 2]), temp.dens,
                 joint.eligible || quantile.joint, plot.errors.type)
@@ -1432,7 +1446,7 @@
             plot.out[[plot.index]] <- .np_plot_data_publish_target(
               plot.out[[plot.index]], if (gradients) paste0("gradient", grad.j) else "value",
               corrected = temp.err[seq_len(xi.neval), 3L],
-              std_error = if (identical(plot.errors.method, "asymptotic")) err.extract(tobj, grad.j) else NULL,
+              std_error = if (identical(plot.errors.method, "asymptotic")) err.extract(tobj, grad.j) else component.boot.se,
               bands = if (identical(plot.errors.type, "all")) temp.all.err else NULL,
               boxplot = temp.boot)
           }
@@ -1531,6 +1545,7 @@
           for (j in seq_len(dsf)){
             component.available <- !isTRUE(gradients) || plot.gradient.available[j]
             temp.err[,] <- NA_real_
+            component.boot.se <- NULL
             temp.boot = list()
             temp.all.err <- NULL
             temp.dens[seq_len(xi.neval)] <- eval.extract(tobj, j)
@@ -1543,7 +1558,9 @@
                 if(plot.errors.method=="bootstrap") plot.errors.boot.num else gaussian.draws,
                 plot.errors.alpha,plot.errors.type,construction=bias.control$construction,
                 pointwise=bias.control[["pointwise", exact = TRUE]],
-                simultaneous=bias.control[["simultaneous", exact = TRUE]])
+                simultaneous=bias.control[["simultaneous", exact = TRUE]],
+          proper.control=if (isTRUE(proper.args$proper.requested)) proper.args$proper.control,
+          law=plot.errors.boot.method,blocklen=plot.errors.boot.blocklen,block.automatic=conditional.block.automatic)
               temp.err[seq_len(xi.neval),] <- conditional.interval$err
               temp.all.err <- conditional.interval$all.err
               if(plot.behavior!="plot") plot.out[[plot.index]] <-
@@ -1601,6 +1618,7 @@
                           proper.method = proper.args$proper.method,
                           proper.control = proper.args$proper.control,
                           bws = bws)
+                component.boot.se <- temp.boot[["bootstrap.se", exact = TRUE]]
                 temp.err[seq_len(xi.neval),] <- temp.boot[["boot.err"]]
                 temp.all.err <- temp.boot[["boot.all.err"]]
                 temp.boot <- temp.boot[["bxp"]]
@@ -1744,7 +1762,7 @@
               err.name <- if (gradients) paste("gc", j, "err", sep = "") else if (quantreg) "quanterr" else "conderr"
               bias.name <- if (gradients) paste("gc", j, "bias", sep = "") else "bias"
               corrected.name <- if (gradients) paste("gc", j, "bias.corrected", sep = "") else "bias.corrected"
-              plot.out[[plot.index]][[err.name]] <- if (component.available) {
+              plot.out[[plot.index]][[err.name]] <- if (component.available && quantreg) {
                 .np_plot_joint_interval_rows(
                 cbind(-temp.err[, 1], temp.err[, 2]), temp.dens,
                 joint.eligible || quantile.joint, plot.errors.type)
@@ -1762,7 +1780,7 @@
               plot.out[[plot.index]] <- .np_plot_data_publish_target(
                 plot.out[[plot.index]], if (gradients) paste0("gradient", j) else "value",
                 corrected = temp.err[seq_len(xi.neval), 3L],
-                std_error = if (identical(plot.errors.method, "asymptotic")) err.extract(tobj, j) else NULL,
+                std_error = if (identical(plot.errors.method, "asymptotic")) err.extract(tobj, j) else component.boot.se,
                 bands = if (identical(plot.errors.type, "all")) temp.all.err else NULL,
                 boxplot = temp.boot)
             }
