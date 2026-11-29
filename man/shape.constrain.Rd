@@ -14,7 +14,8 @@ prediction, plotting and explicit refinement.}
 \usage{
 shape.constrain(object, constraint = NULL, lower = NULL, upper = NULL,
                 at = c("sample+grid", "sample", "grid"), grid = NULL,
-                ngrid = NULL, target = NULL, ...)
+                ngrid = NULL, target = NULL, ...,
+                distance = c("weights", "fits"))
 refine_shape(object, grid, lower = NULL, upper = NULL)
 }
 \arguments{
@@ -41,6 +42,10 @@ spaced grid of a given length spanning the observed coordinate range. For
 \code{refine_shape}, \code{grid} contains additional coordinates.}
 \item{target}{The family target is \code{"mean"}, \code{"link"},
 \code{"smooth"}, \code{"coefficient"} or \code{"density"}, respectively.}
+\item{distance}{The default \code{"weights"} minimizes squared changes from
+unit observation weights. Choose \code{"fits"} to minimize regularized
+squared changes in the restricted component at the original distinct
+enforcement coordinates. Supply this argument by name.}
 \item{...}{For \code{npscoef}, supply \code{coefficient} by name, using
 \code{"(Intercept)"} for the intercept.}
 }
@@ -57,16 +62,34 @@ The intercept curve depends on how those predictors were coded or centered.
 
 \strong{What do the weights mean?}
 For response vector \eqn{y} and fixed level operator \eqn{H}, fitted values
-are \eqn{H\,\mathrm{diag}(y)w}{H diag(y) w}. The weights minimize
+are \eqn{H\,\mathrm{diag}(y)w}{H diag(y) w}. The default weights minimize
 \eqn{\sum_i(w_i-1)^2/2} subject to their sum equaling the retained sample
 size and all the requested restrictions. Regression multipliers may be
 negative. A zero response contributes zero for any multiplier. Adding a
 constant \eqn{c} to the response changes the curve at fixed weights by
 \eqn{cHw}, which can vary with the predictor. Choose the response origin
 deliberately. Multiplying all responses and level bounds by the same
-positive factor preserves the weighting problem. Density uses nonnegative
+positive factor preserves the default weighting problem. Density uses nonnegative
 weights and fixed unbounded second-order Gaussian kernels, giving a
 nonnegative mixture with unit integral.
+
+\strong{Which distance should I use?}
+Choose \code{"weights"} to keep the multipliers close to one. Choose
+\code{"fits"} to keep the estimated target close to its original curve.
+Let \eqn{\delta=w-1}{delta = w - 1} and let \eqn{B} map changes in weights
+to changes in the restricted levels at the original distinct coordinates.
+Fit distance minimizes
+\eqn{(\Vert B\delta\Vert^2+\lambda\Vert\delta\Vert^2)/2}
+{(sum((B delta)^2) + lambda * sum(delta^2))/2},
+where \eqn{\lambda} is \code{sqrt(.Machine$double.eps)}.
+Each coordinate contributes once. The positive weight penalty gives a
+unique optimum even when several weight vectors produce identical levels.
+Its size is fixed, so changing the units of the response can change the
+balance between the two terms. For a partially linear or smooth-coefficient
+model the level changes are those of the smooth component or selected
+coefficient. The full predicted mean can move more. For a density they
+are changes in density levels. The same mass and sign constraints apply
+under both distances. Dense factorization can make fit distance more costly.
 
 \strong{Where does the guarantee hold?}
 Monotonicity compares adjacent levels on sorted distinct nodes. Convexity
@@ -99,7 +122,9 @@ the full mean. Ordinary prediction returns the full mean or density.
 \strong{When should I refine?}
 \code{refine_shape(object, grid = x)} adds coordinates to every previous
 restriction and returns a separate fit. If the saved optimum passes the
-enlarged certificate its weights are retained exactly. A binding addition
+enlarged certificate its weights are retained exactly. With fit distance,
+new coordinates enlarge the restrictions. The loss continues to use the
+original coordinates and the original unrestricted component. A binding addition
 can change estimates even at old nodes. Scalars extend to new coordinates.
 Vector bounds stay attached to their original points. To extend a callable
 envelope, resupply the function. Its values must agree at the old points.
@@ -116,7 +141,9 @@ a marker so detached reuse can be diagnosed.
 retained observation, with its row identifier. \code{object$shape$nodes}
 gives the sorted coordinates, bounds and certified fitted levels.
 \code{object$shape$diagnostics} records slacks and tolerances, and
-\code{object$shape$objective} is the attained half squared weight distance.
+\code{object$shape$objective} gives the attained value of the selected
+criterion. \code{object$shape$distance} records its name. For fit distance,
+\code{object$shape$reference.nodes} records the fixed loss coordinates.
 Regression residuals use the observed response.}
 \references{
 Du, P., C. F. Parmeter and J. S. Racine (2013).
@@ -156,7 +183,8 @@ si.sc <- shape.constrain(si, "nonincreasing", at = "grid", grid = knots)
 
 pl <- npplreg(npplregbw(xdat = d["x"], zdat = d["z"], ydat = y,
               bws = matrix(c(.3, .45), 2), bandwidth.compute = FALSE))
-pl.sc <- shape.constrain(pl, "nonincreasing", at = "grid", grid = knots)
+pl.sc <- shape.constrain(pl, "nonincreasing", at = "grid", grid = knots,
+                         distance = "fits")
 predict(pl.sc, component = TRUE, grid = knots)
 
 vc <- npscoef(npscoefbw(xdat = d["x"], zdat = d["z"], ydat = y,
