@@ -527,7 +527,7 @@
       identical(block.selection$law, "fixed") && identical(bws$cxkertype, "epanechnikov") &&
       identical(bws$cykertype, "gaussian")
     uniform.blocks <- !is.null(block.selection) && .np_conditional_ordered_uniform_cdf(bws, cdf)
-    finite.profile <- !is.null(block.selection) && .np_conditional_ordered_finite_x_profile(bws, cdf)
+    finite.profile <- !is.null(block.selection) && .np_conditional_ordered_finite_x_profile(bws)
     central.radial <- !is.null(block.selection) &&
       (finite.profile || uniform.blocks || .np_conditional_ordered_bounded_gaussian(bws, cdf) ||
        .np_conditional_central_radial_blocks(bws, cdf, block.selection$law))
@@ -593,6 +593,11 @@
     extended.support <- (extended.pair || extended.y) && is.null(block.selection) &&
       (.np_conditional_nn_bounded_radial_y2(bws, cdf, gaussian) ||
        .np_conditional_fitted_beta_gaussian_y2(bws, gaussian))
+    if (extended.pair && !extended.y && sum(rank$extended[1:2]) == 1L &&
+        !is.null(block.selection) && !cdf && identical(bws$type, "generalized_nn") &&
+        identical(bws$cxkertype, "gaussian") && identical(bws$cykertype, "uniform") &&
+        (finite.profile || .np_conditional_central_radial_blocks(bws, cdf, block.selection$law)))
+      extended.support <- TRUE
     if ((!extended.support && (extended.y ||
         (extended.pair && (!uniform.density || sum(rank$extended[1:2]) != 1L)))) ||
         any(rank$lookup < 1L | rank$lookup >= length(x)))
