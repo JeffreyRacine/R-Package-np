@@ -273,7 +273,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       identical(spec$reg.engine, "lc") && identical(bws[["regtype"]], "lc") &&
       ((identical(bws$cxkertype, "gaussian") && identical(bws$cykertype, "gaussian")) ||
        (identical(bws$cxkertype, "epanechnikov") && identical(bws$cykertype, "gaussian") &&
-        ((cdf && identical(bws$type, "adaptive_nn")) ||
+        ((identical(bws$type, "adaptive_nn") && (cdf || identical(law, "fixed"))) ||
          (identical(bws$type, "generalized_nn") && (!cdf || identical(law, "geom"))))) ||
        (identical(bws$type, "fixed") &&
         bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") &&
