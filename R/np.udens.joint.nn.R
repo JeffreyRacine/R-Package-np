@@ -1,8 +1,12 @@
 # Two continuous density coordinates may share a single fitted factor bandwidth.
-.np_udens_radial_nn_factor_profile <- function(bws, x) {
-  ncol(x)==3L && isTRUE(bws$ckerorder==2L) && identical(bws$ckerbound,"none") &&
-    bws$ckertype %in% c("gaussian","epanechnikov","uniform") &&
-    sum(vapply(x,is.numeric,logical(1)))==2L && sum(vapply(x,is.factor,logical(1)))==1L
+.np_udens_nn_factor_profile <- function(bws, x, calibration = NULL) {
+  if (ncol(x) != 3L || !isTRUE(bws$ckerorder == 2L) ||
+      sum(vapply(x, is.numeric, logical(1))) != 2L ||
+      sum(vapply(x, is.factor, logical(1))) != 1L)
+    return(FALSE)
+  if (identical(bws$ckertype, "beta"))
+    return(identical(calibration, "pairs-percentile") && identical(bws$ckerbound, "fixed"))
+  identical(bws$ckerbound, "none") && bws$ckertype %in% c("gaussian", "epanechnikov", "uniform")
 }
 
 .np_udens_joint_nn_prepare <- function(bws,x,center,method,law,calibration,band,blocklen=NULL,automatic=FALSE) {

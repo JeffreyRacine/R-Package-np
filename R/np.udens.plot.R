@@ -27,7 +27,7 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
     if (is.data.frame(x) && (ncol(x)==2L ||
         (identical(method,"bootstrap") && identical(bootstrap,"inid") &&
          isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd")) &&
-         .np_udens_radial_nn_factor_profile(bws,x))))
+         .np_udens_nn_factor_profile(bws,x,calibration))))
       return(.np_udens_joint_nn_prepare(bws,x,center,method,bootstrap,calibration,band,blocklen,block.automatic))
     if (identical(band,"pmzsd") && is.null(calibration)) calibration <- "normal-sd"
     return(.np_udens_nn_pairs_prepare(bws, x, method, bootstrap, center, calibration))
