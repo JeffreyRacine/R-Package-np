@@ -71,7 +71,7 @@
   seq(limits[1L], limits[2L], length.out = n)
 }
 
-.np_shape_matrix <- function(object, s, x) {
+.np_shape_matrix <- function(object, s, x, pl.order = NULL) {
   b <- object$bws
   coord <- if (is.null(s$z)) s$x else s$z
   e <- .np_shape_frame(x, names(coord)[1L])
@@ -82,7 +82,7 @@
                                                     data.frame(index = x)),
     npplreg = .np_plreghat_core(b, txdat = s$x, tzdat = s$z,
       exdat = s$x[rep(1L, length(x)),,drop = FALSE], ezdat = e,
-      output = "matrix", component = TRUE),
+      output = "matrix", component = TRUE, component.order = pl.order),
     npscoef = {
       ref <- if (is.null(s$z)) e else s$x[rep(1L, length(x)),,drop = FALSE]
       state <- .np_scoef_fit_internal(b, txdat = s$x, tydat = s$y, tzdat = s$z,
@@ -105,16 +105,23 @@
   do.call(switch(s$family, npreg = npreg, npplreg = npplreg, npscoef = npscoef, npindex = npindex), args)
 }
 
-.np_shape_component <- function(object, s, x, w) {
+# Evaluate at one observed linear profile so factor coding is retained.
+.np_shape_component_fit <- function(object, s, x, w) {
+  coord <- if (is.null(s$z)) s$x else s$z
+  e <- .np_shape_frame(x, names(coord)[1L])
+  ref <- if (is.null(s$z)) e else s$x[rep(1L, length(x)),,drop = FALSE]
+  .np_shape_full(object, s, ref, e, w)
+}
+
+.np_shape_component <- function(object, s, x, w, fit = NULL) {
   if (s$family == "npindex")
     return(as.double(.np_plot_singleindex_hat_apply_index(object$bws, data.frame(index = s$sample),
       data.frame(index = x), s$y * unname(w), allow.empty.rows = TRUE)))
-  coord <- if (is.null(s$z)) s$x else s$z
-  e <- .np_shape_frame(x, names(coord)[1L])
-  if (s$family == "npudens")
+  if (s$family == "npudens") {
+    e <- .np_shape_frame(x, names(s$x)[1L])
     return(as.double(npudenshat(object$bws, tdat = s$x, edat = e, y = unname(w), output = "apply")))
-  ref <- if (is.null(s$z)) e else s$x[rep(1L, length(x)),,drop = FALSE]
-  fit <- .np_shape_full(object, s, ref, e, w)
+  }
+  if (is.null(fit)) fit <- .np_shape_component_fit(object, s, x, w)
   if (s$family == "npscoef") return(as.double(fit$beta[,s$index]))
   if (s$family == "npplreg") {
     design <- vapply(seq_along(s$x), function(j) {
@@ -218,7 +225,8 @@
           !is.finite(order) || !order %in% c(0, as.numeric(names(s$derivatives))))
         stop("choose gradient.order = 0 or a derivative order included in the constrained fit", call. = FALSE)
       if (order > 0)
-        return(.np_shape_derivative(normal, s, .np_shape_coordinates(grid), s$weights, as.integer(order)))
+        return(.np_shape_derivative(normal, s, .np_shape_coordinates(grid), s$weights, as.integer(order),
+                                    beta = normal$xcoef))
     }
     return(.np_shape_component(normal, s, .np_shape_coordinates(grid), s$weights))
   }
@@ -291,7 +299,7 @@
     value <- s$derivatives[[key]]$fitted[match(full, s$derivatives[[key]]$x)]
     needed <- fresh & (is.finite(denv$lower) | is.finite(denv$upper))
     if (any(needed)) value[needed] <- .np_shape_derivative(object, s, full[needed], s$weights,
-                                                          order, plotting = TRUE)
+                                                          order, plotting = TRUE, beta = object$xcoef)
     undefined.derivatives[[key]] <- full[needed & !is.finite(value)]
     d <- rbind(d, .np_shape_derivative_slacks(value, denv, order))
   }
@@ -381,11 +389,13 @@
 # A fitted sample may exclude the observation itself when choosing its
 # generalized-NN radius. An explicit evaluation at its coordinate can then
 # use a different window. Both contracts must describe one constrained curve.
+.np_shape_has_generalized_nn <- function(b, family) {
+  children <- if (family == "npplreg") b$bw else list(b)
+  any(vapply(children, function(child) identical(child$type, "generalized_nn"), logical(1L)))
+}
+
 .np_shape_check_training <- function(object, s, w) {
-  b <- object$bws
-  children <- if (s$family == "npplreg") b$bw else list(b)
-  if (!any(vapply(children, function(child) identical(child$type, "generalized_nn"),
-                  logical(1L)))) return(invisible(NULL))
+  if (!.np_shape_has_generalized_nn(object$bws, s$family)) return(invisible(NULL))
   training <- .np_shape_full(object, s, w = w)
   explicit <- .np_shape_full(object, s, s$x, s$z, w)
   a <- as.double(fitted(training))

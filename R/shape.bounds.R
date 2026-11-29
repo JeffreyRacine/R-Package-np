@@ -16,7 +16,7 @@
       stop("bound order s must be a single nonnegative integer", call. = FALSE)
     max.order <- switch(state$family,
       npreg = max(1L, object$bws[["degree", exact = TRUE]]),
-      npindex = 1L, npudens = 2L, 0L)
+      npindex = 1L, npplreg = 1L, npudens = 2L, 0L)
     if (order > max.order)
       stop(sprintf("s = %d is unavailable for this %s fit (highest supported order %d)",
                    as.integer(order), state$family, max.order), call. = FALSE)
@@ -73,6 +73,8 @@
 
 # Both operators use the scalar coordinate of the restricted function.
 .np_shape_derivative_matrix <- function(object, state, x, order) {
+  if (state$family == "npplreg")
+    return(.np_shape_matrix(object, state, x, pl.order = order))
   if (state$family == "npudens")
     return(npudenshat(object$bws, tdat = state$x, edat = .np_shape_frame(x, names(state$x)),
                       s = order, output = "matrix"))
@@ -83,7 +85,27 @@
            s = order, output = "matrix")
 }
 
-.np_shape_derivative <- function(object, state, x, w, order, plotting = FALSE, training = FALSE) {
+.np_shape_derivative <- function(object, state, x, w, order, plotting = FALSE,
+                                 training = FALSE, beta = NULL) {
+  if (state$family == "npplreg") {
+    # Each conditional mean uses its own fitted bandwidth and response coding.
+    # beta comes from the ordinary partially linear fit to this weighted Y.
+    children <- object$bws$bw
+    e <- if (!training) .np_shape_frame(x, names(state$z))
+    slope <- function(bw, y) {
+      # MPI may dispatch through the numeric public regression entry on workers.
+      y <- .np_plreg_numeric_response(y, bw$ydati)
+      args <- list(bws = bw, txdat = state$z, tydat = y, gradients = TRUE,
+                   gradient.order = order)
+      if (!training) args$exdat <- e
+      fit <- do.call(if (plotting) .np_regression_direct else .npreg_auxiliary, args)
+      as.double(fit$grad[, 1L])
+    }
+    value <- slope(children$yzbw, state$y * unname(w))
+    for (j in seq_along(state$x))
+      value <- value - beta[j] * slope(children[[j + 1L]], state$x[[j]])
+    return(value)
+  }
   if (state$family == "npudens")
     return(npudenshat(object$bws, tdat = state$x, edat = .np_shape_frame(x, names(state$x)),
                       y = unname(w), s = order, output = "apply"))

@@ -7,7 +7,9 @@
   fitted weights. Use `refine_shape()` to add enforcement coordinates. The default
   criterion minimizes weight changes. Set `distance = "fits"` to minimize
   regularized changes in the restricted component at the original nodes.
-  Univariate fixed Gaussian densities accept first- and second-derivative
+  Partially linear fits with one continuous smoothing variable accept first-derivative
+  bounds on the smooth component and re-estimate the linear coefficients from the
+  adjusted response. Univariate fixed Gaussian densities accept first- and second-derivative
   bounds, `"log-concave"` on the fitted mixture, and `"unimodal"` with a
   specified `mode`. Density restrictions apply at the enforcement coordinates.
 
