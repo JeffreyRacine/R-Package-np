@@ -5,6 +5,12 @@
   with uniform predictors on half-lines. The search checks a starting point
   based on the observed predictor distances before resuming optimization.
 
+* Experimental conditional density and CDF fixed-block percentile bands can
+  check the adaptive nearest-neighbour radii on each realized draw. This
+  opt-in applies to two Gaussian predictors and a beta response on declared
+  finite supports. An undefined radius stops the plot. See
+  `np_conditional_bias_control(block.check = "realized", construction = "block-reference")`.
+
 * On fixed-bandwidth local-constant fits with one unbounded continuous
   predictor and response and second-order Gaussian kernels, experimental
   bias-corrected independent-pairs percentile bands now use density-spacing
