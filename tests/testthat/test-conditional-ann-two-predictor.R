@@ -682,3 +682,25 @@ test_that("ordered conditional profiles retain both fitted conditioning coordina
     19L,.05,FALSE,other.x=d$z,block.selection=list(length=6L,law="fixed")))
   expect_true(all(is.finite(admitted$bands$simultaneous)))
 })
+
+test_that("fixed ordered conditional profiles use both conditioning coordinates", {
+  t <- seq_len(105L)
+  d <- data.frame(x=(t+sin(t)/3)/105, z=((19L*t) %% 107L)/107)
+  d$y <- sin(3*d$x)+d$z+cos(t)
+  grid <- data.frame(x=rep(.49,4L),x2=c(.35,.65,.35,.65),y=c(.2,.2,.5,.5))
+  for(cdf in c(TRUE,FALSE)){
+    make <- if(cdf)npcdistbw else npcdensbw
+    b <- make(y~x+z,data=d,bwtype="fixed",bws=c(.31,.12,.16),bandwidth.compute=FALSE)
+    expect_true(.np_conditional_control(np_conditional_bias_control("block-reference"),
+      b,cdf,"bootstrap","bias-corrected","default","geom",FALSE,FALSE,FALSE))
+    call <- function(g) .np_with_seed(9271L,.np_conditional_time_reference(b,d$x,d$y,g,
+      19L,.05,"all",list(length=4L,law="geom"),cdf,other.x=d$z))
+    fit <- call(grid)
+    expect_equal(unname(fit$physical.bandwidth),c(.12,.16,.31))
+    expect_true(abs(fit$original[1L]-fit$original[2L])>1e-4)
+    expect_true(all(is.finite(fit$bands$simultaneous)))
+    outside <- grid
+    outside$x2[1L] <- min(d$z)
+    expect_error(call(outside),"central predictor profiles")
+  }
+})

@@ -68,7 +68,7 @@
 }
 
 .np_conditional_time_profile_reference <- function(plan, grid, selection, alpha, tail,
-                                                   joint, generalized) {
+                                                   joint, generalized, widths = NULL) {
   n <- length(plan$x)
   count <- min(n, max(14L, ceiling(n^(2/3))))
   if (generalized) {
@@ -80,8 +80,13 @@
     rows <- which(plan$index[, 1L] == target)
     dx <- abs(plan$x - plan$gx[target])
     dz <- abs(plan$x2 - plan$gx2[target])
-    hx <- sort.int(dx, partial = plan$rank[1L])[plan$rank[1L]]
-    hz <- sort.int(dz, partial = plan$rank2)[plan$rank2]
+    if (is.null(widths)) {
+      hx <- sort.int(dx, partial = plan$rank[1L])[plan$rank[1L]]
+      hz <- sort.int(dz, partial = plan$rank2)[plan$rank2]
+    } else {
+      hx <- widths[1L]
+      hz <- widths[2L]
+    }
     if (!all(is.finite(c(hx, hz))) || min(hx, hz) <= 0)
       stop("conditional time-block reference has an unresolved predictor radius", call. = FALSE)
     distance <- sqrt((dx / hx)^2 + (dz / hz)^2)

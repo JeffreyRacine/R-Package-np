@@ -574,7 +574,8 @@ can be very wide at narrow selected bandwidths.
 
 With two continuous conditioning variables, \code{construction="block-reference"}
 also supports local-constant levels on central predictor profiles with unbounded
-second-order Gaussian kernels. The conditional CDF supports generalized and
+second-order Gaussian kernels. Both the density and CDF support fixed bandwidths.
+The conditional CDF also supports generalized and
 adaptive nearest-neighbour bandwidths. The conditional density supports
 generalized nearest neighbours. With adaptive density bandwidths, fixed-length
 blocks are also supported when all three fitted neighbour counts are at least
