@@ -95,6 +95,8 @@ test_that("joint CV distinguishes a reproduced regressor from nearby identified 
 })
 
 test_that("joint CV checks local support and weakly identified search winners", {
+  if (!spawn_mpi_slaves(1L)) skip("MPI pool unavailable")
+  on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   set.seed(1)
   m <- 80L
   d <- data.frame(a = c(runif(m), runif(m, 3, 4)), b = rnorm(2L*m))
@@ -115,6 +117,8 @@ test_that("joint CV checks local support and weakly identified search winners", 
 })
 
 test_that("joint identification and predictions are invariant to the origin of X", {
+  if (!spawn_mpi_slaves(1L)) skip("MPI pool unavailable")
+  on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   set.seed(41)
   d <- data.frame(z = runif(90), x = rnorm(90))
   d$y <- d$x + cos(2*d$z) + rnorm(90, sd = .2)
