@@ -242,3 +242,46 @@ test_that("bounded adaptive blocks respect the fitted predictor counts and respo
   expect_true(all(is.finite(level(density, FALSE)$center)))
   expect_error(level(make(FALSE,c(k-1L,k,k)),FALSE), "all three fitted ranks")
 })
+
+test_that("generalized-neighbour block profiles respect known predictor and response limits", {
+  i <- seq_len(120)
+  d <- data.frame(x=i/121, z=sin(i/8), y=2+3*plogis(cos(i/9)+i/120))
+  for (kernel in c("epanechnikov","uniform","beta")) {
+    args <- list(formula=y~x+z, data=d, bws=c(43,35,38), bandwidth.compute=FALSE,
+                 regtype="lc", bwtype="generalized_nn", cxkerbound="fixed",
+                 cxkerlb=c(0,-1), cxkerub=c(1,1), cykertype=kernel)
+    if (kernel == "beta") args <- c(args, list(cykerbound="fixed", cykerlb=2, cykerub=5))
+    for (cdf in c(FALSE, TRUE)) {
+      b <- do.call(if (cdf) npcdistbw else npcdensbw, args)
+      select <- function(bandwidth) .np_conditional_control(np_conditional_bias_control("block-reference"),
+               bandwidth, cdf, "bootstrap","bias-corrected","default","fixed",FALSE,FALSE,FALSE,band="all")
+      if (!cdf && kernel=="uniform") {
+        expect_error(select(b), "block-reference")
+        next
+      }
+      expect_true(select(b))
+      other <- b
+      other$cxkerub[2L] <- Inf
+      expect_error(select(other), "block-reference")
+      other <- b
+      other$cxkerbound <- "range"
+      expect_error(select(other), "block-reference")
+      other <- b
+      other$type <- "adaptive_nn"
+      expect_error(select(other), "block-reference")
+      calc <- function(grid,bw=b) .np_conditional_ann_inference(bw,d$x,d$y,grid,99L,.05,cdf,
+        other.x=d$z,block.selection=list(law="fixed",length=5))
+      g <- data.frame(x=median(d$x),x2=median(d$z),y=min(d$y))
+      expect_error(calc(g), "central 90 percent")
+      g$y <- median(d$y)
+      g$x2 <- min(d$z)
+      expect_error(calc(g), "central 60 percent")
+      if (kernel == "beta" && cdf) {
+        faces <- data.frame(x=median(d$x),x2=median(d$z),y=c(2,5))
+        v <- calc(faces)
+        expect_identical(v$B,0L)
+        expect_equal(unname(v$bands$simultaneous),matrix(c(0,1,0,1),2),tolerance=0)
+      }
+    }
+  }
+})
