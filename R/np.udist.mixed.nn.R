@@ -4,7 +4,7 @@
       sum(vapply(x, is.numeric, logical(1))) != 2L ||
       sum(vapply(x, is.ordered, logical(1))) != 1L) return(FALSE)
   if (identical(bws$ckertype, "beta"))
-    return(gaussian && identical(bws$ckerbound, "fixed"))
+    return(gaussian && bws$ckerbound %in% c("fixed", "range"))
   identical(bws$ckerbound, "none") && bws$ckertype %in% c("gaussian", "epanechnikov", "uniform") &&
     (gaussian || identical(bws$type, "adaptive_nn") || identical(bws$ckertype, "uniform"))
 }
@@ -34,11 +34,12 @@
     stop(if (density) "mixed nearest-neighbour density requires untied observations, occupied categories and unit-spaced ordered levels"
          else "mixed nearest-neighbour CDF pairs require untied continuous observations and occupied unit-spaced ordered levels", call. = FALSE)
   beta <- identical(bws$ckertype, "beta")
+  fitted.beta <- three.cdf && beta && identical(bws$ckerbound, "range")
   lower <- bws$ckerlb[numeric.col]
   upper <- bws$ckerub[numeric.col]
   if (length(lower)!=length(continuous) || length(upper)!=length(continuous) ||
       anyNA(c(lower,upper)) || any(lower>=upper) ||
-      (if (beta) !identical(bws$ckerbound, "fixed") || any(!is.finite(upper-lower)) ||
+      (if (beta) (!identical(bws$ckerbound, "fixed") && !fitted.beta) || any(!is.finite(upper-lower)) ||
         any(vapply(seq_along(continuous), function(j)
           any(continuous[[j]] <= lower[j] | continuous[[j]] >= upper[j]), logical(1))) else !identical(bws$ckerbound,"none")))
     stop("mixed nearest-neighbour ", if (density) "density" else "CDF",
@@ -62,7 +63,7 @@
   list(joint.nn.cdf=!density, mixed.nn.cdf=!density, mixed.nn.density=density, x=x, n=n, ann=ann,
        rank=ranks, lambda=lambda, kernel=bws$ckertype,
        numeric.coordinate=numeric.col, lower=lower, upper=upper,
-       known=beta, plot.law=if (gaussian) "gaussian" else "inid", plot.calibration=calibration)
+       known=beta && !fitted.beta, plot.law=if (gaussian) "gaussian" else "inid", plot.calibration=calibration)
 }
 
 .np_udist_mixed_nn_ordered <- function(target, levels, lambda, upper) {
