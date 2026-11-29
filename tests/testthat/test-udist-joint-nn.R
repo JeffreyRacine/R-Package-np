@@ -195,7 +195,14 @@ test_that("mixed three-coordinate NN CDFs preserve the actual fitted radii and o
       expect_equal(z$intervals$simultaneous[2L,,],z$intervals$simultaneous[3L,,],tolerance=0)
       expect_true(all(z$intervals$simultaneous[,1,]<=z$intervals$pointwise[,1,] &
                       z$intervals$bonferroni[,2,]>=z$intervals$simultaneous[,2,]))
-      expect_error(prep(b,cal="symmetric-sd"))
+      for (cal in c("symmetric-sd","asymmetric-sd")) {
+        s <- prep(b,cal=cal)
+        result <- .np_with_seed(891L,.np_udist_joint_nn_inference(s,g,.05,59L,c("pointwise","simultaneous","bonferroni")))
+        expect_identical(result$settings$calibration,cal)
+        expect_equal(result$se,z$se,tolerance=1e-12)
+        expect_true(all(result$intervals$simultaneous[,1L,]<=result$intervals$pointwise[,1L,] &
+                        result$intervals$simultaneous[,2L,]>=result$intervals$pointwise[,2L,]))
+      }
       expect_error(prep(b,law="fixed"))
       expect_error(prep(b,band="pmzsd"))
     }
