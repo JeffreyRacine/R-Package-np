@@ -240,7 +240,13 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  of those inputs can give a rank error even when the centered ratio alone
  exceeds the cutoff. Above the rank floor, ratios at or below \eqn{\sqrt{\epsilon}}
  produce a warning for user-fixed tuning. An automatic search stops if
- its winner falls in that range. These are numerical diagnostics of the
+ its winner falls in that range. The final diagnostic
+ \code{rank.without.ridge} gives the numerical rank of the residualized
+ linear regressors on deleted rows whose local fit used no ridge.
+ A rank below the number of linear regressors means that at least one
+ slope direction depends entirely on ridged rows. A fixed-tuning fit then
+ warns and returns its estimate. An automatic search stops at winner
+ certification. Candidate scores use all deleted rows. These are numerical diagnostics of the
  chosen smoother. Population identification also requires independent
  variation in the linear regressors given the smoothing variables. Saved tuning
  on replacement data recomputes the slope and score. For a refit, an original
