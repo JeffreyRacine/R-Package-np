@@ -1,4 +1,5 @@
 .sct_setup <- function(object, method, jlwy.bandwidth, h, trim) {
+  .np_shape_guard(object)
   fit <- inherits(object, "smoothcoefficient")
   if (!fit && !inherits(object, "scbandwidth"))
     stop("Supply an npscoef training fit or npscoefbw bandwidth object.", call. = FALSE)

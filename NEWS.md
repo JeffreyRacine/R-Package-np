@@ -1,5 +1,11 @@
 # np 0.80-4
 
+* `shape.constrain()` fits level restrictions and envelopes for regression,
+  single-index, partially linear, smooth-coefficient and univariate Gaussian
+  density estimates. The fitted class is preserved. By default the retained
+  sample and default plot grid are certified together. Plotting reuses the
+  fitted weights. Use `refine_shape()` to add enforcement coordinates.
+
 * On fixed-bandwidth local-constant fits with one unbounded continuous
   predictor and response and second-order Gaussian kernels, experimental
   bias-corrected independent-pairs percentile bands now use density-spacing

@@ -1,5 +1,6 @@
 npscoef <-
   function(bws, ...){
+  if (!missing(bws)) .np_shape_guard(bws)
     mc <- match.call(expand.dots = FALSE)
     .np_validate_public_dots(mc[["..."]], "npscoef")
     if (!missing(bws) && "na.action" %in% names(mc[["..."]]))
@@ -1072,7 +1073,7 @@ npscoef.default <- function(bws, txdat, tydat, tzdat, nomad = FALSE,
       j <- .np_coefficient_projection
       if (iterate || se || leave.one.out || length(j) != 1L ||
           !is.numeric(j) || !is.finite(j) || j != floor(j) ||
-          j < 1L || j >= nrow(coef.mat))
+          j < 0L || j >= nrow(coef.mat))
         stop("invalid private smooth coefficient projection request", call. = FALSE)
       if (isTRUE(fit.progress.active)) {
         fit.progress <- .np_progress_end(fit.progress)

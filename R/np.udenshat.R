@@ -3,6 +3,7 @@ npudenshat <- function(bws,
                        edat,
                        y = NULL,
                        output = c("matrix", "apply")) {
+  if (!missing(bws)) .np_shape_guard(bws)
   output <- match.arg(output)
 
   if (!inherits(bws, "bandwidth")) {
