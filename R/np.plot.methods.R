@@ -550,6 +550,7 @@ np_render_control <- function(style = c("band", "bar"),
 
 .np_plot_call_method <- function(method, bws, ..., .plot_dots_call = NULL, .np.reg.request = NULL,
                                  .plot_context = "plot") {
+  .np_shape_guard(bws)
   .np_plot_validate_public_dots(
     .plot_dots_call,
     method = method,
@@ -887,6 +888,7 @@ np_render_control <- function(style = c("band", "bar"),
 }
 
 .np_plot_npregression <- function(object, ..., .plot_dots_call = NULL) {
+  if (!is.null(object[["shape", exact = TRUE]])) return(.np_shape_plot(object, ...))
   .np_plot_validate_public_dots(
     .plot_dots_call,
     method = .np_plot_compat_dispatch,

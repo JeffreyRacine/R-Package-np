@@ -17,6 +17,7 @@
 
 npreghat <-
   function(bws, ...){
+  if (!missing(bws)) .np_shape_guard(bws)
     args <- .np_formula_dispatch_args(
       NULL, substitute(list(...))[-1L], environment(),
       data.roles = c("txdat", "y"), call = sys.call(), caller = parent.frame(),
