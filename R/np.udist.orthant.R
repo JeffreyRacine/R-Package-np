@@ -25,6 +25,10 @@
       isTRUE(bws$ckerorder==2L) && bws$ckertype %in% c("gaussian","epanechnikov","uniform") &&
       is.data.frame(x) && ncol(x) %in% 3:5 && all(vapply(x,is.numeric,logical(1))))
     return(.np_udist_joint_nn_prepare(bws,x,calibration,dimension.pairs=TRUE))
+  if (percentile && !identical(band, "pmzsd") && identical(center, "bias-corrected") &&
+      inherits(bws, "dbandwidth") && is.data.frame(x) && ncol(x) == 3L &&
+      .np_udist_two_cont_ordered_pairs(bws, x))
+    return(.np_udist_mixed_nn_prepare(bws, x, calibration))
   mixed.normal <- identical(band,"pmzsd") && gaussian && is.data.frame(x) &&
     ncol(x)==2L && any(vapply(x,is.ordered,logical(1)))
   if (inherits(bws,"dbandwidth") && bws$type %in% c("adaptive_nn","generalized_nn") &&

@@ -76,9 +76,11 @@
 # A population-quantile lattice of K^d corners brackets every threshold.
 # Its marginal spacings cost at most d/K in probability. Choose K from n,d
 # and alpha only, before observing any fitted coordinates or counts.
-.np_udist_dimension_gnn_bracket <- function(count,n,d,alpha) {
+.np_udist_dimension_gnn_bracket <- function(count,n,d,alpha,ordered.levels=NULL) {
   limits <- function(count,K) {
-    logtail <- log(alpha/2)-log(expm1(d*log(K)))
+    # A cut below the top ordered category need not give mass one at the upper corner.
+    logtail <- if (is.null(ordered.levels)) log(alpha/2)-log(expm1(d*log(K)))
+               else log(alpha/(2*ordered.levels))-d*log1p(K)
     lo <- numeric(length(count));hi <- rep(1,length(count))
     l <- count>0;u <- count<n
     lo[l] <- qbeta(logtail,count[l],n-count[l]+1,log.p=TRUE)

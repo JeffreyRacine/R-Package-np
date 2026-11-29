@@ -165,3 +165,39 @@ test_that("Gaussian extrema CDFs retain marginal precision on a lower face", {
   expect_identical(full$intervals$pointwise, plain$intervals$pointwise)
   expect_lte(full$intervals$pointwise[1,1,1], 0)
 })
+
+test_that("mixed three-coordinate NN CDFs preserve the actual fitted radii and ordered tail", {
+  n <- 72L
+  x <- data.frame(g=ordered(rep(1:3,24L)), b=((seq_len(n)*37L) %% 79L)/11,
+                  a=seq(-2,2,length.out=n))
+  make <- function(k,t) npudistbw(dat=x,bws=c(.19,17,15),ckertype=k,bwtype=t,
+                                    bandwidth.compute=FALSE)
+  prep <- function(b,law="inid",cal="pairs-percentile",band="all")
+    .np_udist_orthant_prepare(b,x,"bias-corrected","bootstrap",law,cal,band)
+  for (type in c("adaptive_nn","generalized_nn")) {
+    for (kernel in c("gaussian","epanechnikov","uniform")) {
+      b <- make(kernel,type)
+      if (type=="generalized_nn" && kernel!="uniform") {
+        expect_error(prep(b))
+        next
+      }
+      st <- prep(b)
+      g <- x[c(6L,57L,57L,71L),]
+      g$g <- ordered(c(3,2,2,1),levels=levels(x$g))
+      ct <- rep.int(1L,n)
+      ct[2:3] <- c(0L,2L)
+      plan <- .np_udist_mixed_nn_plan(st,g)
+      offset <- as.numeric(rowSums(plan$upper)==3L)
+      val <- .np_udist_joint_nn_value(plan,ct,corrected=FALSE)+offset
+      expect_equal(val,as.numeric(fitted(npudist(bws=b,tdat=x[rep(seq_len(n),ct),],edat=g))),tolerance=2e-8)
+      z <- .np_with_seed(891L,.np_udist_joint_nn_inference(st,g,.05,59L,c("pointwise","simultaneous","bonferroni")))
+      expect_identical(z$settings$stochastic.family.size,3L)
+      expect_equal(z$intervals$simultaneous[2L,,],z$intervals$simultaneous[3L,,],tolerance=0)
+      expect_true(all(z$intervals$simultaneous[,1,]<=z$intervals$pointwise[,1,] &
+                      z$intervals$bonferroni[,2,]>=z$intervals$simultaneous[,2,]))
+      expect_error(prep(b,cal="symmetric-sd"))
+      expect_error(prep(b,law="fixed"))
+      expect_error(prep(b,band="pmzsd"))
+    }
+  }
+})
