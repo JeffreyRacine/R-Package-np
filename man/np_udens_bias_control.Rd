@@ -231,7 +231,7 @@ must exceed two. The pointwise-only construction uses no Gaussian draws.
 
 For two continuous variables and one ordered Li--Racine or unordered
 Aitchison--Aitken factor, experimental \code{construction="nearest-pairs"}
-supports independent bootstrap percentile intervals with second-order
+supports independent bootstrap percentile, symmetric-SD and asymmetric-SD intervals with second-order
 Gaussian, Epanechnikov or uniform kernels on the whole line. Each draw
 uses the same sampled rows for both continuous radii and the categorical
 weight. Both fitted neighbour counts must exceed five. The local

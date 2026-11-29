@@ -2,7 +2,7 @@
 # ordered Li-Racine kernel. The latter integrates over the integer lattice.
 .np_udist_mixed_nn_prepare <- function(bws, x, calibration = "pairs-percentile", density = FALSE) {
   numeric.col <- vapply(x, is.numeric, logical(1))
-  three <- density && ncol(x)==3L && identical(calibration,"pairs-percentile") &&
+  three <- density && ncol(x)==3L && isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd")) &&
     bws$ckertype %in% c("gaussian","epanechnikov","uniform") && identical(bws$ckerbound,"none")
   if ((!three && ncol(x)!=2L) || sum(!numeric.col)!=1L || !is.factor(x[[which(!numeric.col)]]) ||
       (if (is.ordered(x[[which(!numeric.col)]])) !identical(bws$okertype, "liracine")

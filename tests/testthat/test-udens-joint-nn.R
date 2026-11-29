@@ -117,7 +117,15 @@ test_that("mixed radial density percentile resampling shares both ranks and one 
       st <- setup("pairs-percentile","inid")
       expect_identical(unname(st$numeric.col),unname(numeric.axis))
       expect_identical(unname(st$rank),c(17L,21L)+as.integer(type=="adaptive_nn"))
-      expect_error(setup("symmetric-sd","inid"))
+      for (cal in c("symmetric-sd","asymmetric-sd")) {
+        ss <- setup(cal,"inid")
+        expect_identical(ss$plot.calibration,cal)
+        zsd <- .np_with_seed(217L,.np_udens_joint_nn_inference(ss,d[c(2,20,37),,drop=FALSE],.05,49L,"pointwise"))
+        expect_identical(zsd$settings$calibration,cal)
+        expect_true(all(is.finite(zsd$bands$pointwise)))
+        if (cal=="symmetric-sd") expect_equal(zsd$center-zsd$bands$pointwise[,1,1],zsd$bands$pointwise[,2,1]-zsd$center,tolerance=1e-12)
+      }
+      expect_error(.np_udens_joint_nn_state(b,d,"gaussian","symmetric-sd",mixed=TRUE),"independent pairs")
       expect_error(setup("pairs-percentile","geom"))
       grid <- d[c(2,20,37,68),,drop=FALSE]
       plan <- .np_udist_mixed_nn_plan(st,grid)
