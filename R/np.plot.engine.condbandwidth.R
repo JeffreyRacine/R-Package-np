@@ -439,6 +439,7 @@
           plot.errors.alpha,plot.errors.type,construction=bias.control$construction,
           pointwise=bias.control[["pointwise", exact = TRUE]],
           simultaneous=bias.control[["simultaneous", exact = TRUE]],
+          cdf.constraint=bias.control[["cdf.constraint", exact = TRUE]],
           block.check=bias.control[["block.check", exact = TRUE]],
           proper.control=if (isTRUE(proper.args$proper.requested)) proper.args$proper.control,
           law=plot.errors.boot.method,blocklen=plot.errors.boot.blocklen,block.automatic=conditional.block.automatic)
@@ -1089,6 +1090,7 @@
                 plot.errors.alpha,plot.errors.type,construction=bias.control$construction,
                 pointwise=bias.control[["pointwise", exact = TRUE]],
                 simultaneous=bias.control[["simultaneous", exact = TRUE]],
+                cdf.constraint=bias.control[["cdf.constraint", exact = TRUE]],
                 block.check=bias.control[["block.check", exact = TRUE]],
           proper.control=if (isTRUE(proper.args$proper.requested)) proper.args$proper.control,
           law=plot.errors.boot.method,blocklen=plot.errors.boot.blocklen,block.automatic=conditional.block.automatic)
@@ -1562,6 +1564,7 @@
                 plot.errors.alpha,plot.errors.type,construction=bias.control$construction,
                 pointwise=bias.control[["pointwise", exact = TRUE]],
                 simultaneous=bias.control[["simultaneous", exact = TRUE]],
+                cdf.constraint=bias.control[["cdf.constraint", exact = TRUE]],
                 block.check=bias.control[["block.check", exact = TRUE]],
           proper.control=if (isTRUE(proper.args$proper.requested)) proper.args$proper.control,
           law=plot.errors.boot.method,blocklen=plot.errors.boot.blocklen,block.automatic=conditional.block.automatic)

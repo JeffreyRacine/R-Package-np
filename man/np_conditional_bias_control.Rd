@@ -21,13 +21,25 @@ np_conditional_bias_control(construction = c("analytic", "jackknife",
                               "density-spacing", "smoothed-variance",
                               "smoothed-density"),
                             pointwise = NULL,
-                            simultaneous = NULL, block.check = NULL)
+                            simultaneous = NULL, block.check = NULL,
+                            cdf.constraint = NULL)
 }
 \arguments{
 \subsection{Bias Correction}{
 Choose the correction for the conditional density or distribution.
 }
 
+  \item{cdf.constraint}{For \code{"nearest-pairs"}, \code{"raw-sd"} requests
+    experimental shape-constrained confidence limits for a proper conditional
+    CDF. Use \code{proper=TRUE}, independent pairs, and \code{interval="symmetric-sd"}
+    or \code{"asymmetric-sd"}. The method supports local-constant levels with one
+    continuous predictor and response, unbounded second-order Gaussian kernels,
+    and adaptive or generalized nearest-neighbour bandwidths. The reported
+    standard errors and critical values come from the unprojected pairs draws.
+    The corrected center is bounded and isotonic. Pointwise limits are bounded
+    and include that center. Simultaneous and Bonferroni limits also use CDF
+    ordering within each response grid and enclose the preceding scope.
+    Final limits can be asymmetric under either calibration.}
   \item{block.check}{For \code{"block-reference"}, the default
 \code{"full-law"} checks the fitted counts against all possible fixed-block
 resamples where required. The experimental \code{"realized"} option checks
@@ -1313,6 +1325,13 @@ needs a common ordered response grid at each predictor value. It projects
 the corrected center and each bootstrap CDF curve along the response axis.
 A simultaneous band covers the complete finite surface. This construction
 is experimental.
+
+For two unbounded second-order Gaussian kernels, an alternative uses
+\code{np_conditional_bias_control("nearest-pairs", cdf.constraint="raw-sd")}
+with \code{proper=TRUE} and either SD interval. This reports raw paired
+standard errors and imposes the CDF constraints on the center and endpoints
+after calibration. The percentile construction above projects the draws.
+Both use the same common response-grid requirement.
 }
 \examples{
 \dontrun{

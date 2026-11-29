@@ -1,7 +1,15 @@
 # Explicit experimental conditional inference; incumbent NULL controls are unchanged.
 np_conditional_bias_control <- function(construction = c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response", "block-reference", "density-spacing", "smoothed-variance", "smoothed-density"),
-                                        pointwise = NULL, simultaneous = NULL, block.check = NULL) {
+                                        pointwise = NULL, simultaneous = NULL, block.check = NULL,
+                                        cdf.constraint = NULL) {
   construction <- match.arg(construction)
+  if (!is.null(cdf.constraint)) {
+    if (!identical(cdf.constraint, "raw-sd") || !identical(construction, "nearest-pairs") ||
+        !is.null(pointwise) || !is.null(simultaneous) || !is.null(block.check))
+      stop("cdf.constraint = 'raw-sd' requires nearest-pairs with its standard scope controls", call. = FALSE)
+    return(structure(list(construction = construction, cdf.constraint = cdf.constraint,
+                          version = 8L), class = "np_conditional_bias_control"))
+  }
   if (!is.null(block.check)) {
     if (!identical(construction, "block-reference") ||
         !is.null(pointwise) || !is.null(simultaneous) ||
@@ -312,6 +320,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   }
   simultaneous <- if (is.list(control)) control[["simultaneous", exact = TRUE]]
   pointwise <- if (is.list(control)) control[["pointwise", exact = TRUE]]
+  cdf.constraint <- if (is.list(control)) control[["cdf.constraint", exact = TRUE]]
   block.check <- if (is.list(control)) control[["block.check", exact = TRUE]]
   if (!inherits(control, "np_conditional_bias_control") ||
       !is.list(control) || !identical(control[["construction", exact = TRUE]] %in%
@@ -321,7 +330,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       (!is.null(simultaneous) && !((identical(simultaneous, "rms-envelope") || identical(simultaneous, "design-envelope") ||
                                     identical(simultaneous, "scale-sensitivity")) &&
         identical(control[["construction", exact = TRUE]], "pairs-score"))) ||
-      !identical(control, np_conditional_bias_control(control[["construction", exact = TRUE]], pointwise, simultaneous, block.check)))
+      !identical(control, np_conditional_bias_control(control[["construction", exact = TRUE]], pointwise, simultaneous, block.check, cdf.constraint)))
     stop("invalid np_conditional_bias_control object", call. = FALSE)
   if (!identical(center, "bias-corrected") ||
       !method %in% c("bootstrap", "asymptotic"))
@@ -495,6 +504,17 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   }
   if (identical(control$construction, "stratified-pairs"))
     return(.np_conditional_strata_admit(bws,method,law,calibration,gradients,quantreg,proper,cdf))
+  if (!is.null(cdf.constraint)) {
+    if (!isTRUE(cdf) || !isTRUE(proper) || !identical(bws$regtype, "lc") ||
+        bws$xndim != 1L || !identical(bws$cxkertype, "gaussian") ||
+        !identical(bws$cykertype, "gaussian") ||
+        !identical(bws$cxkerbound, "none") || !identical(bws$cykerbound, "none") ||
+        !calibration %in% c("symmetric-sd", "asymmetric-sd") ||
+        !band %in% c("pointwise", "simultaneous", "bonferroni", "all"))
+      stop("cdf.constraint = 'raw-sd' requires a proper local-constant CDF with unbounded Gaussian2 X and Y and independent nearest-pairs SD bands", call. = FALSE)
+    # The shape constraint acts on the confidence limits after the raw pairs calculation.
+    return(.np_conditional_ann_admit(bws, method, law, calibration, gradients, quantreg, proper = FALSE, cdf = TRUE))
+  }
   if (identical(control$construction, "nearest-pairs"))
     return(.np_conditional_ann_admit(bws, method, law, calibration, gradients, quantreg, proper, cdf=cdf))
   if (identical(control$construction, "pairs-score") &&
@@ -866,6 +886,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 
 # Both conditional plot engines use the same construction to name a band.
 .np_conditional_display_construction <- function(control, calibration, bws=NULL) {
+  if (identical(control[["cdf.constraint", exact = TRUE]], "raw-sd"))
+    return("shape-constrained-sd")
   if (identical(control[["pointwise", exact = TRUE]], "local-wilson"))
     return("pairs-local-wilson")
   construction <- control[["construction", exact = TRUE]]
@@ -898,7 +920,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 }
 
 .np_conditional_plot_interval <- function(bws, x, y, ex, ey, cdf, method,
-                                          calibration, B, alpha, band, construction=NULL, pointwise=NULL, simultaneous=NULL, proper.control=NULL, law=NULL, blocklen=NULL, block.automatic=FALSE, block.check=NULL) {
+                                          calibration, B, alpha, band, construction=NULL, pointwise=NULL, simultaneous=NULL, proper.control=NULL, law=NULL, blocklen=NULL, block.automatic=FALSE, block.check=NULL,
+                                          cdf.constraint=NULL) {
   .np_plot_corrected_activity_run("Preparing conditional inference", {
   ex <- toFrame(ex); ey <- toFrame(ey)
   if (identical(construction, "pairs-score") && ncol(x)==1L &&
@@ -967,7 +990,10 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       other.x = if (ncol(x) == 2L) x[[2L]],
       gaussian=identical(construction,"nearest-jackknife"),band=band,
       paired.sd=identical(method,"bootstrap") && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd")),
-      asymmetric=identical(calibration,"asymmetric-sd"),shape=shape)
+      asymmetric=identical(calibration,"asymmetric-sd"),
+      shape=if (is.null(cdf.constraint)) shape)
+    if (!is.null(cdf.constraint))
+      a <- .np_conditional_cdf_shape_raw_sd(a, shape)
   } else if (identical(construction, "pairs-score") &&
       (scalar.gaussian.density || ncol(x) == 2L || identical(simultaneous, "rms-envelope"))) {
     a <- .np_conditional_profile_inference(bws, x, y, ex, ey, B, alpha, pointwise, simultaneous, density = !cdf, band = band)
@@ -1008,7 +1034,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   a <- interval$inference; object$inference <- a
   if (isTRUE(a$projection.applied)) {
     object$proper.requested <- object$proper.applied <- TRUE
-    object$proper.status <- "corrected center and bootstrap replicates projected"
+    object$proper.status <- if (is.null(a[["proper.status", exact = TRUE]]))
+      "corrected center and bootstrap replicates projected" else a[["proper.status", exact = TRUE]]
     object$proper.method <- "isotonic"
   }
   object$bias.corrected <- a$center; object$bias <- a$original-a$center
