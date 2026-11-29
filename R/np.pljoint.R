@@ -46,7 +46,7 @@
 # Check identification in the polynomial space before interpreting finite-
 # precision delete-one residuals. A local solve can leave roundoff-sized
 # remnants of a reproduced regressor, especially at a narrow bandwidth.
-.np_pljoint_identified <- function(z, x, smoother) {
+.np_pljoint_identified <- function(z, x, smoother, input.error) {
   widths <- .np_physical_bandwidth(smoother)
   exact <- !smoother$icon & widths == 0
   groups <- if (any(exact)) {
@@ -66,13 +66,19 @@
   }
   # Compare against the scale before projection. A relative rank test on
   # the residual alone can promote pure roundoff to a slope direction.
-  d <- svd(residual, nu = 0L, nv = 0L)$d
-  min(d) > max(dim(x), ncol(basis)) * .Machine$double.eps *
+  projection.error <- max(dim(x), ncol(basis)) * .Machine$double.eps *
     max(sqrt(colSums(x^2)))
+  # Centering preserves representable variation but cannot recover bits
+  # lost when the caller formed a regressor with a large offset.
+  uncertainty <- pmax(input.error / size, projection.error)
+  min(svd(sweep(residual, 2L, uncertainty, "/"), nu = 0L, nv = 0L)$d) > 1
 }
 
 .np_pljoint_evaluator <- function(d, rhs, rows) {
   identified <- new.env(parent = emptyenv())
+  original <- toMatrix(d$x)
+  input.error <- vapply(seq_len(ncol(original)), function(j)
+    .Machine$double.eps * norm(original[, j, drop = FALSE], "F"), 0.0)
   function(smoother) {
     smoothed <- rows(smoother)
     # Cache the global basis check. The candidate-specific check on the
@@ -80,13 +86,13 @@
     exact <- which(!smoother$icon & .np_physical_bandwidth(smoother) == 0)
     key <- paste(paste(smoother$degree.engine, collapse = ","), paste(exact, collapse = ","), sep = "/")
     if (is.null(identified[[key]]))
-      identified[[key]] <- .np_pljoint_identified(d$z, rhs[, -1L, drop = FALSE], smoother)
+      identified[[key]] <- .np_pljoint_identified(d$z, rhs[, -1L, drop = FALSE], smoother, input.error)
     if (!identified[[key]]) .np_pljoint_invalid("residualized X is rank deficient")
-    .np_pljoint_profile(rhs, smoothed)
+    .np_pljoint_profile(rhs, smoothed, input.error)
   }
 }
 
-.np_pljoint_profile <- function(rhs, smooth) {
+.np_pljoint_profile <- function(rhs, smooth, input.error) {
   transformed <- rhs - smooth
   a <- transformed[, -1L, drop = FALSE]
   b <- transformed[, 1L]
@@ -100,10 +106,19 @@
   accuracy <- max(dim(a)) * .Machine$double.eps
   if (q$rank < ncol(a) || any(source.norm == 0))
     .np_pljoint_invalid("residualized X is rank deficient")
-  scaled.r <- sweep(qr.R(q), 2L, source.norm[q$pivot], "/")
+  r <- qr.R(q)
+  scaled.r <- sweep(r, 2L, source.norm[q$pivot], "/")
   ratio <- min(svd(scaled.r, nu = 0L, nv = 0L)$d)
   if (ratio <= accuracy)
     .np_pljoint_invalid("residualized X is rank deficient")
+  # The ordinary cutoff already covers input precision for centered data.
+  # Large input offsets can dominate that cutoff in only some columns.
+  floor <- accuracy * source.norm
+  if (any(input.error > floor)) {
+    uncertainty <- pmax(floor, input.error)
+    resolved <- svd(sweep(r, 2L, uncertainty[q$pivot], "/"), nu = 0L, nv = 0L)$d
+    if (min(resolved) <= 1) .np_pljoint_invalid("residualized X is rank deficient")
+  }
   beta <- as.vector(qr.coef(q, b))
   score <- mean((b - drop(a %*% beta))^2)
   if (!is.finite(score)) .np_pljoint_invalid("nonfinite profiled objective")
