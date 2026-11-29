@@ -27119,14 +27119,15 @@ int np_regression_lp_leave_one_out_influence(
   int n_rhs,
   double *weights_out,
   double *fitted_out,
-  double *ridge_used_out){
+  double *ridge_used_out,
+  const int *fold_rows, int output_rows){
   const int num_train = num_obs_train_extern;
   const int num_eval = num_obs_eval_extern;
   NPConditionalXRowCtx xctx;
   double *row = NULL;
   int prepare_status;
   int status = NP_REGRESSION_LP_MATRIX_ERROR;
-  int i, j, rhs;
+  int k, j, rhs;
 
   memset(&xctx, 0, sizeof(xctx));
   np_lp_solve_workspace_init(&xctx.regression_solve_workspace);
@@ -27157,7 +27158,8 @@ int np_regression_lp_leave_one_out_influence(
   if(row == NULL)
     goto cleanup_regression_loo_influence;
 
-  for(i = 0; i < num_eval; i++){
+  for(k = 0; k < output_rows; k++){
+    const int i = fold_rows == NULL ? k : fold_rows[k] - 1;
     NPLPSolvePolicyDiagnostics diagnostics = {0, 0.0};
 
     if(BANDWIDTH_den_extern == BW_ADAP_NN &&
@@ -27171,11 +27173,11 @@ int np_regression_lp_leave_one_out_influence(
       goto cleanup_regression_loo_influence;
     }
     if(ridge_used_out != NULL)
-      ridge_used_out[i] = diagnostics.ridge_total;
+      ridge_used_out[k] = diagnostics.ridge_total;
 
     if(weights_out != NULL)
       for(j = 0; j < num_train; j++)
-        weights_out[(size_t)i + (size_t)num_eval*(size_t)j] = row[j];
+        weights_out[(size_t)k + (size_t)output_rows*(size_t)j] = row[j];
 
     if(fitted_out != NULL){
       for(rhs = 0; rhs < n_rhs; rhs++){
@@ -27184,7 +27186,7 @@ int np_regression_lp_leave_one_out_influence(
           value += row[j]*rhs_cols[rhs][j];
         if(!R_FINITE(value))
           goto cleanup_regression_loo_influence;
-        fitted_out[(size_t)i + (size_t)num_eval*(size_t)rhs] = value;
+        fitted_out[(size_t)k + (size_t)output_rows*(size_t)rhs] = value;
       }
     }
   }

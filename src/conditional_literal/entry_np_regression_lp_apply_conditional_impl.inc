@@ -54,7 +54,12 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
   int return_hat_flag = asLogical(return_hat);
   const int has_geometry_context = train_is_eval != R_NilValue;
   int train_is_eval_flag = has_geometry_context ? asLogical(train_is_eval) : FALSE;
-  int leave_one_out_flag =
+  /* A private joint request supplies held training occurrences. Existing
+     scalar logical requests continue to evaluate the full identity grid. */
+  const int joint_request = TYPEOF(leave_one_out) == VECSXP;
+  const int *fold_rows = NULL;
+  int output_rows;
+  int leave_one_out_flag = joint_request ? TRUE :
     leave_one_out != R_NilValue ? asLogical(leave_one_out) : FALSE;
   int sigtest_mode_flag =
     sigtest_mode != R_NilValue ? asInteger(sigtest_mode) : 0;
@@ -150,6 +155,21 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
      (nrow_exord > 0 && nrow_exord != num_obs_eval) ||
      (nrow_excon > 0 && nrow_excon != num_obs_eval))
     error("C_np_regression_lp_apply_conditional: evaluation inputs must share the same row count");
+  output_rows = num_obs_eval;
+  if(joint_request){
+    if(XLENGTH(leave_one_out) != 1 || TYPEOF(VECTOR_ELT(leave_one_out, 0)) != INTSXP ||
+       return_hat_flag || !train_is_eval_flag || asInteger(bwtype) != BW_FIXED)
+      error("invalid fixed-bandwidth joint fold request");
+    SEXP rows = VECTOR_ELT(leave_one_out, 0);
+    if(XLENGTH(rows) < 1 || XLENGTH(rows) > num_obs_train)
+      error("invalid joint fold count");
+    output_rows = LENGTH(rows);
+    fold_rows = INTEGER(rows);
+    for(i = 0; i < output_rows; ++i)
+      if(fold_rows[i] < 1 || fold_rows[i] > num_obs_train ||
+         (i > 0 && fold_rows[i] <= fold_rows[i-1]))
+        error("joint fold indices must be increasing training occurrences");
+  }
   if(return_hat_flag == NA_LOGICAL)
     error("C_np_regression_lp_apply_conditional: invalid return-hat flag");
   if(has_geometry_context && train_is_eval_flag == NA_LOGICAL)
@@ -443,7 +463,7 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
         error("C_np_regression_lp_apply_conditional: unsupported leave-one-out route");
       compute_status = np_regression_lp_leave_one_out_influence(
         REAL(rbw_r), NULL, 0, REAL(out), NULL,
-        (ridge_used != R_NilValue) ? REAL(ridge_used) : NULL);
+        (ridge_used != R_NilValue) ? REAL(ridge_used) : NULL, NULL, num_obs_eval);
     } else {
       compute_status = np_regression_lp_hat_matrix(
         REAL(rbw_r), derivative_variable, derivative_order, REAL(out),
@@ -469,16 +489,17 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
     for(i = 0; i < ncol_rhs; i++)
       rhs_cols[i] = REAL(rhs_r) + ((size_t)i * (size_t)nrow_rhs);
 
-    out = PROTECT(allocMatrix(REALSXP, num_obs_eval, ncol_rhs));
+    out = PROTECT(allocMatrix(REALSXP, output_rows, ncol_rhs));
     nprotect++;
     if(leave_one_out_flag){
       if(descriptor.family != NP_CKERNEL_FAMILY_LEGACY ||
          derivative_order != 0)
         error("C_np_regression_lp_apply_conditional: unsupported leave-one-out route");
-      ridge_used = PROTECT(allocVector(REALSXP, num_obs_eval));
+      ridge_used = PROTECT(allocVector(REALSXP, output_rows));
       nprotect++;
       compute_status = np_regression_lp_leave_one_out_influence(
-        REAL(rbw_r), rhs_cols, ncol_rhs, NULL, REAL(out), REAL(ridge_used));
+        REAL(rbw_r), rhs_cols, ncol_rhs, NULL, REAL(out), REAL(ridge_used),
+        fold_rows, output_rows);
       if(compute_status == NP_REGRESSION_LP_MATRIX_OK)
         setAttrib(out, install("ridge.used"), ridge_used);
     } else {
@@ -543,6 +564,8 @@ cleanup_lp_apply_wrapper:
     setAttrib(out, install(".np.empty.rows"), empty_flags);
   UNPROTECT(nprotect);
   if(compute_status != NP_REGRESSION_LP_MATRIX_OK || failure_message != NULL) {
+    if(joint_request && compute_status == NP_REGRESSION_LP_MATRIX_ZERO_MASS)
+      return R_NilValue; /* Known infeasible candidate, after native cleanup. */
     if(compute_status == NP_REGRESSION_LP_MATRIX_ZERO_RADIUS)
       np_nn_zero_radius_error(&zero_radius_info);
     if(descriptor.family == NP_CKERNEL_FAMILY_BETA &&

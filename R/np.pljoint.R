@@ -1,0 +1,375 @@
+# Li and Racine (2007), criterion following (7.15).
+.np_pljoint_invalid <- function(reason) {
+  stop(errorCondition(paste("joint CV:", reason), class = "np_pljoint_invalid",
+                      call = NULL, reason = reason))
+}
+
+.np_pljoint_data <- function(x, y, z) {
+  x <- toFrame(x)
+  z <- toFrame(z)
+  .np_require_numeric_response(y, "joint CV", "ydat")
+  .np_require_paired_rows(x, y, "xdat", "ydat")
+  .np_require_paired_rows(x, z, "xdat", "zdat")
+  if (!ncol(x) || !ncol(z)) stop("joint CV requires linear and smoothing variables")
+  valid <- function(v) (is.numeric(v) || is.factor(v)) && is.null(dim(v))
+  if (!all(vapply(c(x, z), valid, TRUE)))
+    stop("joint CV predictors must be numeric, unordered factors or ordered factors")
+  keep <- complete.cases(x, y, z)
+  if (sum(keep) <= ncol(x)) stop("too few complete training rows for joint CV")
+  if (any(is.infinite(y)) || any(vapply(c(x, z), function(v)
+      is.numeric(v) && any(is.infinite(v)), TRUE)))
+    stop("joint CV requires finite training values")
+  list(x = x[keep, , drop = FALSE], y = as.double(y[keep]),
+       z = z[keep, , drop = FALSE], keep = keep)
+}
+
+.np_pljoint_apply <- function(b, z, rhs, ez = NULL, folds = NULL) {
+  spec <- npValidatedConditionalRegSpec(b, where = "joint CV", ncon.field = "ncon")
+  result <- .npreghat_exact_lp_apply_from_regression_core(
+    bws = b, txdat = z, exdat = ez, y = rhs, basis = spec$basis.engine,
+    degree = spec$degree.engine, bernstein.basis = spec$bernstein.basis.engine,
+    leave.one.out = !is.null(folds), fold.rows = folds)
+  if (is.null(result)) .np_pljoint_invalid("zero effective mass in a deleted row")
+  result
+}
+
+.np_pljoint_run <- function(z, rhs, evaluate) {
+  evaluate(function(b) .np_pljoint_apply(b, z, rhs, folds = seq_len(nrow(z))))
+}
+
+.np_pljoint_profile <- function(rhs, smooth) {
+  transformed <- rhs - smooth
+  a <- transformed[, -1L, drop = FALSE]
+  b <- transformed[, 1L]
+  q <- qr(a, tol = .Machine$double.eps)
+  formation <- vapply(seq_len(ncol(a)), function(j)
+    .np_plreg_residual_formation_error(rhs[, j+1L], smooth[, j+1L]), 0.0)
+  .np_plreg_check_residualized_rank(q, ncol(a), "joint CV", formation,
+    on.deficient = function() .np_pljoint_invalid("residualized X is rank deficient"))
+  beta <- as.vector(qr.coef(q, b))
+  score <- mean((b - drop(a %*% beta))^2)
+  if (!is.finite(score)) .np_pljoint_invalid("nonfinite profiled objective")
+  list(beta = beta, score = score)
+}
+
+.np_pljoint_bandwidth <- function(xdat, ydat, zdat, bws = NULL, ...,
+                                  plmethod = "joint.cv", bandwidth.compute = TRUE, nomad = FALSE,
+                                  search.engine = "nomad", degree.select = "manual",
+                                  degree.min = NULL, degree.max = NULL, degree.start = NULL,
+                                  nmulti = 1L, random.seed = 42L, nomad.opts = list()) {
+  d <- .np_pljoint_data(xdat, ydat, zdat)
+  if (!is.null(bws) && (!is.numeric(bws) || !is.null(dim(bws)) ||
+      length(bws) != ncol(d$z) || any(!is.finite(bws))))
+    stop("joint CV needs one finite bandwidth per smoothing variable")
+  compute <- npValidateScalarLogical(bandwidth.compute, "bandwidth.compute")
+  options <- list(...)
+  if (!is.null(options$bwscaling))
+    options$bwscaling <- npValidateScalarLogical(options$bwscaling, "bwscaling")
+  shortcut <- npValidateNomadControl(nomad, "nomad") != "false"
+  automatic <- shortcut || identical(degree.select, "coordinate")
+  if (!identical(search.engine, "nomad") || !degree.select %in% c("coordinate", "manual"))
+    stop("joint CV supports the NOMAD search engine with manual or coordinate degree selection")
+  if (!compute && (automatic || !missing(nomad.opts) || !missing(nmulti) ||
+                   !missing(random.seed) || !missing(search.engine)))
+    stop("search controls require bandwidth.compute=TRUE")
+  if (!automatic && !all(vapply(list(degree.min, degree.max, degree.start), is.null, TRUE)))
+    stop("degree bounds and starts require automatic degree selection")
+  if (shortcut && !missing(degree.select) && identical(degree.select, "manual"))
+    stop("nomad=TRUE requires automatic degree selection; omit degree.select or use 'coordinate'")
+  if (automatic && (!is.null(options$degree) || (!is.null(options$regtype) &&
+                                                !identical(options$regtype, "lp"))))
+    stop("automatic joint CV degree selection requires regtype='lp' without an explicit degree")
+  degrees <- NULL
+  if (automatic) {
+    options$regtype <- "lp"
+    if (shortcut && is.null(degree.max)) degree.max <- 10L
+    degrees <- .npplregbw_degree_search_controls("lp", TRUE, compute,
+      sum(vapply(d$z, is.numeric, TRUE)), nrow(d$z), options$basis, "coordinate",
+      "nomad", degree.min, degree.max, degree.start, 0L, 20L, FALSE,
+      options$bernstein.basis, !is.null(options$bernstein.basis))
+    options$degree <- degrees$start.degree
+    options$bernstein.basis <- degrees$bernstein.basis
+  }
+  allowed <- c("regtype", "degree", "basis", "bernstein.basis", "bwmethod",
+               "bwtype", "bwscaling", "ckertype", "ckerorder", "ckerbound",
+               "okertype", "ukertype", "scale.factor.search.lower")
+  if (length(options) && (is.null(names(options)) || any(!names(options) %in% allowed)))
+    stop("unsupported joint CV options: ", paste(setdiff(names(options), allowed), collapse = ", "))
+  if (!is.null(options$bwtype) && !identical(options$bwtype, "fixed") ||
+      !is.null(options$bwmethod) && !identical(options$bwmethod, "cv.ls") ||
+      !is.null(options$ckertype) && !options$ckertype %in% c("gaussian","epanechnikov","uniform") ||
+      !is.null(options$ckerorder) && options$ckerorder != 2 ||
+      !is.null(options$ckerbound) && !identical(options$ckerbound, "none") ||
+      !any(vapply(d$z, is.numeric, TRUE)))
+    stop("joint CV requires fixed second-order unbounded Gaussian, Epanechnikov or uniform smoothing with at least one continuous variable")
+  meta <- list(nobs = nrow(d$z), xdati = untangle(d$z), ydati = untangle(data.frame(y = d$y)),
+               xnames = names(d$z), ynames = "y")
+  state <- function(width, degree = options$degree, physical = NULL) {
+    args <- options
+    args$degree <- degree
+    obj <- do.call(rbandwidth, c(meta, args, list(bw = width, bandwidth.compute = is.null(physical),
+                                          bandwidth = if (is.null(physical)) NA_real_ else physical)))
+    if (!is.null(options$scale.factor.search.lower))
+      obj$scale.factor.search.lower <- npResolveScaleFactorLowerBound(options$scale.factor.search.lower)
+    obj
+  }
+  template <- state(numeric(ncol(d$z)))
+  setup <- .npregbw_nomad_bw_setup(d$z, template)
+  if (compute && any(!is.finite(setup$cont_scale) | setup$cont_scale <= 0))
+    stop("joint bandwidth search requires positive continuous-variable scales")
+  scales <- rep(setup$ncatfac, ncol(d$z))
+  scales[setup$cont_idx] <- setup$cont_scale
+  candidate <- function(width, degree = options$degree) {
+    physical <- if (isTRUE(template$scaling)) width * scales else width
+    if (any(!is.finite(physical)) || any(physical[setup$cont_idx] <= 0))
+      .np_pljoint_invalid("continuous bandwidth must be positive and finite")
+    state(width, degree, physical)
+  }
+  selected <- if (compute) {
+    .np_pljoint_search(template, setup, bws, degrees, candidate, d,
+                       npValidateNmulti(nmulti), npValidateNonNegativeInteger(random.seed, "random.seed"), nomad.opts)
+  } else {
+    if (is.null(bws)) stop("supply bws with bandwidth.compute=FALSE")
+    list(smoother = candidate(bws), search = NULL)
+  }
+  structure(list(plmethod = "joint.cv", smoother = selected$smoother, training = d,
+                 xnames = names(d$x), znames = names(d$z), nobs = nrow(d$x),
+                 search = selected$search), class = "pljointbandwidth")
+}
+
+.np_pljoint_formula_bw <- function(bws, spec, formula, frame, roles) {
+  bws$formula <- formula
+  bws$terms <- attr(roles$yz, "terms")
+  bws$xterms <- attr(roles$x, "terms")
+  bws$chromoly <- spec$chromoly
+  bws$omit <- attr(frame, "na.action")
+  bws
+}
+
+.np_pljoint_newdata <- function(b, data, response = FALSE, na.action = na.pass) {
+  if (is.null(b$formula)) stop("newdata requires a formula fit; supply exdat and ezdat")
+  tt <- .np_plreg_formula_terms(b)
+  npValidateNewdataFormula(data, tt, include.response = response)
+  yz <- b$terms
+  if (!response) {
+    tt <- delete.response(tt)
+    yz <- delete.response(yz)
+  }
+  f <- .np_formula_model_frame(tt, data = data, na.action = na.action)
+  roles <- .np_plreg_formula_split(f, yz, b$xterms)
+  list(x = roles$x, z = roles$yz[, b$znames, drop = FALSE],
+       y = if (response) model.response(roles$yz))
+}
+
+.np_pljoint_predict <- function(b, d, beta, ex, ez) {
+  ex <- toFrame(ex)
+  ez <- toFrame(ez)
+  .np_require_paired_rows(ex, ez, "exdat", "ezdat")
+  if (any(vapply(c(ex, ez), function(v) is.numeric(v) && any(is.infinite(v)), TRUE)))
+    stop("joint CV requires finite evaluation values")
+  if (!(ex %~% d$x) || !(ez %~% d$z)) stop("evaluation variables must match the training data")
+  keep <- complete.cases(ex, ez)
+  out <- rep(NA_real_, nrow(ex))
+  if (!any(keep)) return(list(mean = out, g = out))
+  xe <- toMatrix(adjustLevels(ex[keep, , drop = FALSE], untangle(d$x)))
+  r <- d$y - drop(toMatrix(d$x) %*% beta)
+  g <- out
+  g[keep] <- fitted(.npreg_auxiliary(bws = b$smoother, txdat = d$z, tydat = r,
+                                     exdat = ez[keep, , drop = FALSE]))
+  out[keep] <- drop(xe %*% beta) + g[keep]
+  list(mean = out, g = g)
+}
+
+.np_pljoint_fit <- function(bws = NULL, txdat, tydat, tzdat, ..., plmethod = "joint.cv",
+                            formula, data, subset, na.action, exdat = NULL, ezdat = NULL,
+                            newdata = NULL, se = FALSE, residuals = TRUE) {
+  if (npValidateScalarLogical(se, "se")) .np_pljoint_no_se()
+  residuals <- npValidateScalarLogical(residuals, "residuals")
+  saved <- inherits(bws, "pljointbandwidth")
+  if (!saved) {
+    cl <- match.call()
+    cl[[1L]] <- quote(npplregbw)
+    for (name in intersect(names(cl), c("newdata","exdat","ezdat","se","residuals"))) cl[[name]] <- NULL
+    if (inherits(bws, "formula")) {
+      cl$formula <- bws
+      cl$bws <- NULL
+    } else if (!missing(txdat) && missing(tydat) && missing(tzdat) && inherits(txdat, "formula")) {
+      if (!missing(formula)) stop("supply a single partially linear formula")
+      cl$formula <- txdat
+      cl$txdat <- NULL
+      if (!is.null(bws) && is.null(cl$bandwidth.compute)) cl$bandwidth.compute <- FALSE
+    } else if (!is.null(bws) && is.null(cl$bandwidth.compute)) cl$bandwidth.compute <- FALSE
+    names(cl) <- sub("^t(xdat|ydat|zdat)$", "\\1", names(cl))
+    cl$plmethod <- "joint.cv"
+    # Resolve the generic in this namespace, data expressions in the caller.
+    cl[[1L]] <- npplregbw
+    bws <- eval(cl, parent.frame())
+    d <- bws$training
+  } else {
+    if (!missing(formula)) .np_check_saved_bandwidth_formula(bws, list(formula = formula), "npplreg")
+    if (...length() || !missing(subset) || !missing(na.action))
+      stop("saved joint bandwidths fix tuning; supply training data to refit")
+    d <- bws$training
+    replacing <- !missing(data) || !missing(txdat) || !missing(tydat) || !missing(tzdat)
+    if (!missing(data)) {
+      if (!missing(txdat) || !missing(tydat) || !missing(tzdat))
+        stop("supply replacement data or all three native training arguments")
+      replacement <- .np_pljoint_newdata(bws, data, response = TRUE)
+      d <- .np_pljoint_data(replacement$x, replacement$y, replacement$z)
+      bws$omit <- NULL
+    } else if (!missing(txdat) || !missing(tydat) || !missing(tzdat)) {
+      if (missing(txdat) || missing(tydat) || missing(tzdat))
+        stop("a joint refit requires txdat, tydat and tzdat together")
+      d <- .np_pljoint_data(txdat, tydat, tzdat)
+      bws$omit <- NULL
+    }
+    if (replacing) {
+      if (!(d$x %~% bws$training$x) || !(d$z %~% bws$training$z))
+        stop("replacement training variables must match the joint bandwidth")
+      d$x <- adjustLevels(d$x, untangle(bws$training$x))
+      d$z <- adjustLevels(d$z, bws$smoother$xdati)
+      sm <- bws$smoother
+      spec <- sm[c("regtype", "ckertype", "ckerorder", "ukertype", "okertype")]
+      if (identical(sm$regtype, "lp"))
+        spec <- c(spec, sm[c("degree", "basis", "bernstein.basis")])
+      fresh <- do.call(.np_pljoint_bandwidth, c(list(xdat = d$x, ydat = d$y, zdat = d$z,
+        bws = sm$bw, bwscaling = sm$scaling, bandwidth.compute = FALSE), spec))
+      bws$smoother <- fresh$smoother
+      bws$nobs <- nrow(d$z)
+      bws$training <- d
+    }
+  }
+  rhs <- cbind(d$y, toMatrix(d$x))
+  fit <- .np_pljoint_run(d$z, rhs, function(rows)
+    .np_pljoint_profile(rhs, rows(bws$smoother)))
+  names(fit$beta) <- names(d$x)
+  train <- .np_pljoint_predict(bws, d, fit$beta, d$x, d$z)
+  pad <- function(v) napredict(bws$omit, .np_plreg_pad_eval_vector(v, d$keep))
+  prediction <- lapply(train, pad)
+  object <- structure(list(bws = bws, formula = bws$formula, coef = fit$beta, fval = fit$score,
+    mean = prediction$mean, g = prediction$g, fitted.values = prediction$mean,
+    residuals = if (residuals) pad(d$y - train$mean)), class = "pljointregression")
+  if (!is.null(exdat) || !is.null(ezdat) || !is.null(newdata)) {
+    at <- .np_pljoint_eval(object, newdata, exdat, ezdat)
+    object$mean <- at$mean
+    object$g <- at$g
+  }
+  object
+}
+
+.np_pljoint_eval <- function(object, newdata, exdat, ezdat) {
+  b <- object$bws
+  if (is.null(exdat) && is.null(ezdat)) {
+    evaluation <- .np_pljoint_newdata(b, newdata)
+    exdat <- evaluation$x
+    ezdat <- evaluation$z
+  }
+  if (is.null(exdat) || is.null(ezdat)) stop("supply both exdat and ezdat")
+  .np_pljoint_predict(b, b$training, object$coef, exdat, ezdat)
+}
+
+.np_pljoint_no_se <- function() stop("joint CV inference is unavailable", call. = FALSE)
+coef.pljointregression <- function(object, se = FALSE, ...) {
+  if (npValidateScalarLogical(se, "se")) .np_pljoint_no_se()
+  object$coef
+}
+vcov.pljointregression <- function(object, ...) .np_pljoint_no_se()
+se.pljointregression <- function(x) .np_pljoint_no_se()
+fitted.pljointregression <- function(object, ...) object$mean
+residuals.pljointregression <- function(object, ...) object$residuals
+predict.pljointregression <- function(object, newdata = NULL, ..., exdat = NULL,
+                                      ezdat = NULL, se.fit = FALSE) {
+  if (npValidateScalarLogical(se.fit, "se.fit")) .np_pljoint_no_se()
+  if (...length()) stop("unsupported joint prediction argument")
+  if (is.null(newdata) && is.null(exdat) && is.null(ezdat)) return(object$mean)
+  .np_pljoint_eval(object, newdata, exdat, ezdat)$mean
+}
+print.pljointbandwidth <- function(x, ...) {
+  cat("Joint CV partially linear bandwidths\n")
+  print(setNames(x$smoother$bw, x$znames))
+  invisible(x)
+}
+summary.pljointbandwidth <- function(object, ...) {
+  list(bandwidth = setNames(object$smoother$bw, object$znames),
+       degree = object$smoother$degree, search = object$search)
+}
+predict.pljointbandwidth <- function(object, ...) predict(npplreg(object), ...)
+plot.pljointbandwidth <- function(x, ...) plot(npplreg(x), ...)
+print.pljointregression <- function(x, ...) {
+  cat("Joint CV partially linear regression\n")
+  print(x$coef)
+  cat("Profiled CV mean squared error", format(x$fval), "\n")
+  invisible(x)
+}
+summary.pljointregression <- function(object, ...) {
+  list(coefficients = object$coef, CV = object$fval, inference = "unavailable")
+}
+plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
+  if (!identical(plot.errors.method, "none")) .np_pljoint_no_se()
+  if (is.null(x$residuals)) stop("a residual plot requires residuals=TRUE")
+  graphics::plot(x$fitted.values, x$residuals, xlab = "Fitted value", ylab = "Residual", ...)
+}
+
+.np_pljoint_search <- function(template, setup, start, degrees, candidate, d,
+                               nmulti, seed, nomad.opts) {
+  rhs <- cbind(d$y, toMatrix(d$x))
+  bw.index <- seq_along(template$bw)
+  bounds <- .npregbw_nomad_bw_bounds(template, setup)
+  initial <- .np_nomad_bw_restart_start_bounds(bounds, setup,
+    opt.value = function(name, default) default, where = "joint CV")
+  user.start <- if (!is.null(start)) .npregbw_nomad_bw_to_point(start, template, setup)
+  bw.start <- .npregbw_nomad_complete_bw_start_point(user.start, bounds, setup,
+                                                     initial = initial$initial, where = "joint CV")
+  x0 <- c(bw.start, degrees$start.degree)
+  lower <- c(bounds$lower, degrees$lower)
+  upper <- c(bounds$upper, degrees$upper)
+  free <- which(lower < upper)
+  kind <- c(bounds$bbin, rep.int(1L, length(degrees$lower)))
+  roles <- .np_nomad_coordinate_roles(bounds, degrees)
+  start.lower <- c(initial$lower, degrees$lower)
+  start.upper <- c(initial$upper, degrees$upper)
+  degree.index <- length(bw.index) + seq_along(degrees$lower)
+  decode <- function(point) {
+    full <- x0
+    full[free] <- point
+    width <- .npregbw_nomad_point_to_bw(full[bw.index], template, setup)
+    degree <- if (length(degree.index)) as.integer(full[degree.index]) else template$degree
+    candidate(width, degree)
+  }
+  .np_pljoint_run(d$z, rhs, function(rows) {
+    rejects <- character()
+    evaluate <- function(point) {
+      b <- decode(point)
+      fit <- .np_pljoint_profile(rhs, rows(b))
+      list(objective = fit$score, degree = as.integer(b$degree), smoother = b)
+    }
+    rejected <- function(e) {
+      rejects <<- c(rejects, conditionMessage(e))
+      list(objective = .Machine$double.xmax, degree = integer(), admissible = FALSE)
+    }
+    objective <- function(point) {
+      result <- tryCatch(evaluate(point), np_pljoint_invalid = rejected,
+                         np_degree_candidate_invalid = rejected)
+      result$smoother <- NULL
+      result
+    }
+    solver <- .np_nomad_search(engine = "nomad", baseline_record = NULL,
+      start_degree = template$degree, x0 = x0[free], lb = lower[free], ub = upper[free],
+      coordinate.roles = roles[free], start.lower = start.lower[free],
+      start.upper = start.upper[free], bbin = kind[free], nmulti = nmulti, random.seed = seed, nomad.opts = nomad.opts,
+      eval_fun = objective, native.r.bridge = TRUE, preserve.eval.error = TRUE,
+      build_payload = function(point, best_record, solution, interrupted) {
+        if (interrupted) stop("interrupted joint CV search", call. = FALSE)
+        res <- evaluate(point)
+        if (!isTRUE(all.equal(res$objective, best_record$objective, tolerance = 1e-12)))
+          stop("joint CV winner failed raw score certification")
+        res$smoother
+      }, progress_label = "Joint partially linear CV")
+    list(smoother = solver$best_payload,
+         search = list(engine = "nomad", objective = solver$best$objective, nobs = nrow(d$z),
+           degree = solver$best$degree, evaluations = solver$n.visits,
+           rejected = table(rejects), starts = solver$restart.starts,
+           random.seed = seed, bounds = list(lower = lower, upper = upper),
+           controls = nomad.opts, free.coordinates = free, certified = TRUE))
+  })
+}
