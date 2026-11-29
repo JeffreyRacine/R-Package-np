@@ -741,6 +741,14 @@
     }
     if (!is.null(block.selection)) plan$empirical.response <- identical(bws$cykerbound,"range")
   }
+  if (!is.null(block.selection)) {
+    reference.bytes <- 0
+    if (!is.null(other.x)) {
+      # Joint distances and the local response-window tile coexist with the two-predictor plan.
+      columns <- if (cdf) 0L else min(16L, nrow(grid))
+      reference.bytes <- extra + 8 * as.double(length(x)) * (10 + 6 * columns)
+    }
+  }
   if (!cdf && identical(plan$kernel,"beta") && !is.null(block.selection)) {
     # A beta density at a selected support face can grow as the inverse square
     # radius. Allow one coincident observation when requiring a second moment.
@@ -748,7 +756,7 @@
       stop("ordered beta density requires a fitted response neighbour count above five", call.=FALSE)
     plan$empirical.response <- sample.range
     return(.np_conditional_nn_time_sd(plan,grid,h,B,alpha,band,block.selection,
-      donor,layer,family,asymmetric,percentile=!paired.sd))
+      donor,layer,family,asymmetric,boundary.bytes=reference.bytes,percentile=!paired.sd))
   }
   if (cdf && identical(plan$kernel,"beta") && !is.null(block.selection)) {
     # The fitted beta rows, survival pivot and local comparison share unit
@@ -761,21 +769,15 @@
     plan$edge.index <- integer()
     plan$edge.value <- numeric()
     z <- .np_conditional_bounded_time_cdf(plan,unit.grid,h,B,alpha,band,block.selection,
-      donor,layer,family,paired.sd,asymmetric,response.bounds=c(0,1))
+      donor,layer,family,paired.sd,asymmetric,response.bounds=c(0,1),reference.bytes=reference.bytes)
     z$grid <- grid
     return(z)
   }
   if (bounded.y && cdf && !is.null(block.selection)) {
     return(.np_conditional_bounded_time_cdf(plan,grid,h,B,alpha,band,block.selection,
-      donor,layer,family,paired.sd,asymmetric))
+      donor,layer,family,paired.sd,asymmetric,reference.bytes=reference.bytes))
   }
   if (!is.null(block.selection)) {
-    reference.bytes <- 0
-    if (!is.null(other.x)) {
-      # Joint distances and the local response-window tile coexist with the two-predictor plan.
-      columns <- if (cdf) 0L else min(16L, nrow(grid))
-      reference.bytes <- extra + 8 * as.double(length(x)) * (10 + 6 * columns)
-    }
     if (paired.sd)
       return(.np_conditional_nn_time_sd(plan, grid, h, B, alpha, band, block.selection,
         donor, layer, family, asymmetric, boundary.bytes = reference.bytes))

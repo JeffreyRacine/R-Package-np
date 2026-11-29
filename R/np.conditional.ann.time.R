@@ -186,11 +186,12 @@
 # choosing the multiplicity correction or drawing any block counts.
 .np_conditional_bounded_time_cdf <- function(plan, grid, h, B, alpha, band, selection,
                                               donor, layer, family, paired.sd, asymmetric,
-                                              response.bounds=plan$response.bounds) {
+                                              response.bounds=plan$response.bounds, reference.bytes=0) {
   plan$time.pivot <- median(plan$y)
   generalized <- identical(family,"generalized-pairs")
   if (generalized) plan$response$tail.pivot <- plan$time.pivot
   evaluate <- function(active, g, boundary.bytes) {
+    boundary.bytes <- boundary.bytes + reference.bytes
     p <- if (length(active) == nrow(grid)) plan else .np_conditional_range_tile(plan,active,generalized)
     if (paired.sd || (identical(plan$kernel,"beta") && identical(plan$conditioning.kernel,"beta")))
       .np_conditional_nn_time_sd(p,g,h,B,alpha,band,selection,donor,layer,family,
