@@ -73,6 +73,19 @@
     identical(as.double(bws[["cxkerub"]]), c(Inf, Inf))
 }
 
+# Kernel combinations with qualified pointwise and joint proper CDF surfaces.
+.np_conditional_nn_cdf_projection <- function(bws, xb, yb) {
+  x <- bws$cxkertype
+  y <- bws$cykertype
+  whole.x <- identical(bws$cxkerbound, "none") && !any(is.finite(xb))
+  whole.y <- identical(bws$cykerbound, "none") && !any(is.finite(yb))
+  if (!whole.x || !whole.y)
+    return(FALSE)
+  (identical(x, "gaussian") && y %in% c("gaussian", "epanechnikov", "uniform")) ||
+    (identical(y, "gaussian") && x %in% c("epanechnikov", "uniform")) ||
+    (identical(bws$type, "adaptive_nn") && identical(x, "uniform") && identical(y, "uniform"))
+}
+
 .np_conditional_ann_admit <- function(bws, method, law, calibration, gradients, quantreg, proper, gaussian = FALSE, cdf = FALSE) {
   spec <- npConditionalRegEngineSpec(bws, where = "conditional adaptive-NN pairs")
   if (bws$xndim == 2L) {
@@ -142,9 +155,7 @@
   allowed.law <- if (gaussian) identical(method,"asymptotic") && identical(calibration,"default") else
     identical(method,"bootstrap") && identical(law,"inid")
   projection.allowed <- !isTRUE(proper) || (cdf && !gaussian && identical(calibration, "default") &&
-    identical(bws$regtype, "lc") && identical(bws$cxkertype, "epanechnikov") &&
-    identical(bws$cykertype, "gaussian") && identical(bws$cxkerbound, "none") &&
-    identical(bws$cykerbound, "none") && !any(is.finite(c(xb, bounds))))
+    identical(bws$regtype, "lc") && .np_conditional_nn_cdf_projection(bws, xb, bounds))
   if (!allowed.law || !projection.allowed ||
       (!identical(calibration, "default") && !paired.sd) || isTRUE(gradients) || isTRUE(quantreg) ||
       !(bws$type %in% c("adaptive_nn", "generalized_nn")) || !.np_conditional_scalar_level(bws, spec) ||

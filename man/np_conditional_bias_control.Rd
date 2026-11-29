@@ -1284,8 +1284,9 @@ further experimentation.
 \section{Proper nearest-neighbour conditional CDF}{
 For a local-constant conditional CDF with one continuous predictor, the
 explicit \code{"nearest-pairs"} construction accepts \code{proper = TRUE}
-with iid percentile bands, a whole-line second-order Epanechnikov predictor
-kernel and a whole-line Gaussian response kernel. Both generalized and
+with iid percentile bands on two whole-line second-order radial kernels
+(Gaussian, Epanechnikov or uniform) when either variable uses Gaussian.
+Two uniform kernels are also supported with adaptive neighbours. Both generalized and
 adaptive nearest-neighbour bandwidths hold the fitted neighbour ranks fixed and recompute the distances on each resample. The plot
 needs a common ordered response grid at each predictor value. It projects
 the corrected center and each bootstrap CDF curve along the response axis.
