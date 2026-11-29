@@ -654,13 +654,15 @@
       # Each fixed circular block contains an original donor at most once.
       # Excluding the donor itself leaves at most ceiling(n / L) - 1 copies.
       if (!identical(block.selection$law, "fixed") ||
-          any(rank$lookup < ceiling(length(x) / block.selection$length)))
+          (!identical(block.selection[["block.check"]], "realized") &&
+           any(rank$lookup < ceiling(length(x) / block.selection$length))))
         stop("two-predictor adaptive density block bands require fixed-length blocks and all three fitted ranks at least ceiling(n / block length)", call. = FALSE)
     }
     if (cdf && !is.null(block.selection) && identical(block.selection$law, "fixed") &&
         identical(bws$type, "adaptive_nn") &&
         (bounded.profile || (identical(bws$cxkerbound, "range") &&
                              .np_conditional_ordered_bounded_gaussian(bws, cdf))) &&
+        !identical(block.selection[["block.check"]], "realized") &&
         any(rank$lookup[1:2] < ceiling(length(x) / block.selection$length))) {
       domain <- if (bounded.profile) "bounded predictor domains" else "fitted predictor ranges"
       stop("ordered adaptive CDF bands on ", domain,

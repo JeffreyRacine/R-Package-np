@@ -1,7 +1,16 @@
 # Explicit experimental conditional inference; incumbent NULL controls are unchanged.
 np_conditional_bias_control <- function(construction = c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response", "block-reference", "density-spacing", "smoothed-variance", "smoothed-density"),
-                                        pointwise = NULL, simultaneous = NULL) {
+                                        pointwise = NULL, simultaneous = NULL, block.check = NULL) {
   construction <- match.arg(construction)
+  if (!is.null(block.check)) {
+    if (!identical(construction, "block-reference") ||
+        !is.null(pointwise) || !is.null(simultaneous) ||
+        !(identical(block.check, "full-law") || identical(block.check, "realized")))
+      stop("block.check requires block-reference and either 'full-law' or 'realized'", call. = FALSE)
+    if (identical(block.check, "realized"))
+      return(structure(list(construction = construction, block.check = block.check, version = 7L),
+                       class = "np_conditional_bias_control"))
+  }
   if (!is.null(pointwise) &&
       !(identical(construction, "pairs-score") && identical(pointwise, "local-wilson")))
     stop("pointwise = 'local-wilson' requires construction = 'pairs-score'", call. = FALSE)
@@ -303,6 +312,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   }
   simultaneous <- if (is.list(control)) control[["simultaneous", exact = TRUE]]
   pointwise <- if (is.list(control)) control[["pointwise", exact = TRUE]]
+  block.check <- if (is.list(control)) control[["block.check", exact = TRUE]]
   if (!inherits(control, "np_conditional_bias_control") ||
       !is.list(control) || !identical(control[["construction", exact = TRUE]] %in%
         c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response", "block-reference", "density-spacing", "smoothed-variance", "smoothed-density"), TRUE) ||
@@ -311,7 +321,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       (!is.null(simultaneous) && !((identical(simultaneous, "rms-envelope") || identical(simultaneous, "design-envelope") ||
                                     identical(simultaneous, "scale-sensitivity")) &&
         identical(control[["construction", exact = TRUE]], "pairs-score"))) ||
-      !identical(control, np_conditional_bias_control(control[["construction", exact = TRUE]], pointwise, simultaneous)))
+      !identical(control, np_conditional_bias_control(control[["construction", exact = TRUE]], pointwise, simultaneous, block.check)))
     stop("invalid np_conditional_bias_control object", call. = FALSE)
   if (!identical(center, "bias-corrected") ||
       !method %in% c("bootstrap", "asymptotic"))
@@ -387,6 +397,13 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     return(TRUE)
   }
   if (identical(control$construction,"block-reference")) {
+    if (identical(block.check, "realized") &&
+        !(identical(bws$type, "adaptive_nn") && identical(law, "fixed") &&
+          identical(calibration, "default") && bws$xndim == 2L && bws$xncon == 2L &&
+          identical(bws$cxkertype, "gaussian") && identical(bws$cykertype, "beta") &&
+          identical(bws$cxkerbound, "fixed") && identical(bws$cykerbound, "fixed") &&
+          all(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub)))))
+      stop("realized block checks require fixed-block adaptive-NN percentile bands with two Gaussian predictors and a beta response on declared finite supports", call. = FALSE)
     spec <- npConditionalRegEngineSpec(bws,where="conditional ordered-pairs intervals")
     nearest <- bws$type %in% c("adaptive_nn","generalized_nn")
     profile <- bws$xndim == 2L && bws$xncon == 2L &&
@@ -881,7 +898,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 }
 
 .np_conditional_plot_interval <- function(bws, x, y, ex, ey, cdf, method,
-                                          calibration, B, alpha, band, construction=NULL, pointwise=NULL, simultaneous=NULL, proper.control=NULL, law=NULL, blocklen=NULL, block.automatic=FALSE) {
+                                          calibration, B, alpha, band, construction=NULL, pointwise=NULL, simultaneous=NULL, proper.control=NULL, law=NULL, blocklen=NULL, block.automatic=FALSE, block.check=NULL) {
   .np_plot_corrected_activity_run("Preparing conditional inference", {
   ex <- toFrame(ex); ey <- toFrame(ey)
   if (identical(construction, "pairs-score") && ncol(x)==1L &&
@@ -897,6 +914,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (isTRUE(construction %in% c("block-reference","smoothed-density")) &&
       identical(method,"bootstrap") && isTRUE(law %in% c("fixed","geom"))) {
     selection <- .np_udist_bc_block_request(x,law,blocklen)
+    if (identical(block.check, "realized")) selection$block.check <- block.check
     if (block.automatic && !is.null(blocklen)) {
       selection$automatic <- TRUE
       selection$source <- "b.star(xdat, round=TRUE)[1,1]"
