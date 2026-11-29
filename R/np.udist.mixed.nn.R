@@ -13,7 +13,8 @@
   three <- density && ncol(x)==3L &&
     isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd")) &&
     .np_udens_nn_factor_profile(bws, x, calibration)
-  three.cdf <- !density && ncol(x) == 3L && identical(calibration, "pairs-percentile") &&
+  three.cdf <- !density && ncol(x) == 3L &&
+    calibration %in% c("pairs-percentile", "symmetric-sd", "asymmetric-sd") &&
     .np_udist_two_cont_ordered_pairs(bws, x)
   if ((!three && !three.cdf && ncol(x)!=2L) || sum(!numeric.col)!=1L || !is.factor(x[[which(!numeric.col)]]) ||
       (if (is.ordered(x[[which(!numeric.col)]])) !identical(bws$okertype, "liracine")

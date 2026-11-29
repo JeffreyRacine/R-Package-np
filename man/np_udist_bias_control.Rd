@@ -549,7 +549,8 @@ factor boxplots remain unqualified for this private corrected route and fail
 clearly. Their legacy routes remain available. No explicit law is substituted.
 
 For two untied continuous variables and one ordered Li--Racine variable,
-the explicit orthant envelope supports independent-pairs percentile intervals
+the explicit orthant envelope supports independent-pairs percentile, symmetric-SD
+and asymmetric-SD intervals
 with adaptive second-order Gaussian, Epanechnikov or uniform kernels, or
 a generalized-neighbour uniform kernel. The numeric supports are unbounded.
 Each resample recomputes both radii and uses the same rows for the ordered
