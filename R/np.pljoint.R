@@ -149,6 +149,12 @@
       !is.null(options$ckerbound) && !identical(options$ckerbound, "none") ||
       !any(vapply(d$z, is.numeric, TRUE)))
     stop("joint CV requires fixed second-order unbounded Gaussian, Epanechnikov or uniform smoothing with at least one continuous variable")
+  # rbandwidth is a low-level constructor. Apply the public regression
+  # contract before it normalizes controls that a caller supplied explicitly.
+  controls <- options[intersect(names(options), c("regtype", "basis", "degree", "bernstein.basis"))]
+  do.call(npResolveCanonicalConditionalRegSpec, c(controls, list(
+    mc.names = names(controls), ncon = sum(vapply(d$z, is.numeric, TRUE)),
+    where = "joint CV")))
   meta <- list(nobs = nrow(d$z), xdati = untangle(d$z), ydati = untangle(data.frame(y = d$y)),
                xnames = names(d$z), ynames = "y")
   state <- function(width, degree = options$degree, physical = NULL) {
