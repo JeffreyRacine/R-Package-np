@@ -141,8 +141,12 @@
     bws$cxkertype %in% c("gaussian","epanechnikov","uniform","beta")
   allowed.law <- if (gaussian) identical(method,"asymptotic") && identical(calibration,"default") else
     identical(method,"bootstrap") && identical(law,"inid")
-  if (!allowed.law ||
-      (!identical(calibration, "default") && !paired.sd) || isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) ||
+  projection.allowed <- !isTRUE(proper) || (cdf && !gaussian && identical(calibration, "default") &&
+    identical(bws$regtype, "lc") && identical(bws$cxkertype, "epanechnikov") &&
+    identical(bws$cykertype, "gaussian") && identical(bws$cxkerbound, "none") &&
+    identical(bws$cykerbound, "none") && !any(is.finite(c(xb, bounds))))
+  if (!allowed.law || !projection.allowed ||
+      (!identical(calibration, "default") && !paired.sd) || isTRUE(gradients) || isTRUE(quantreg) ||
       !(bws$type %in% c("adaptive_nn", "generalized_nn")) || !.np_conditional_scalar_level(bws, spec) ||
       bws$xndim != 1L || bws$yndim != 1L || bws$xncon != 1L || bws$yncon != 1L ||
       bws$cxkerorder != 2L || bws$cykerorder != 2L || !x.allowed ||
@@ -446,8 +450,15 @@
   list(lower=low[, k], upper=high[, k], order=k, contained=sum(rank >= k))
 }
 
-.np_conditional_ann_sample <- function(plan, mu, B, workspace, family = "nearest-pairs", draw=NULL, rank.alpha=NULL) {
-  n <- length(plan$x); m <- length(mu); keep <- workspace$keep
+.np_conditional_ann_sample <- function(plan, mu, B, workspace, family = "nearest-pairs", draw=NULL, rank.alpha=NULL, shape=NULL) {
+  n <- length(plan$x); raw.size <- length(mu); keep <- workspace$keep
+  raw.center <- mu
+  if (!is.null(shape)) {
+    projected <- .np_condist_project_values_with_plan(mu, shape)
+    mu <- c(mu, projected)
+    projected.max <- numeric(B)
+  }
+  m <- length(mu)
   low <- matrix(Inf, m, keep); high <- -low
   ranked <- !is.null(rank.alpha)
   if (ranked) low.id <- high.id <- matrix(0L, m, keep)
@@ -457,17 +468,22 @@
   maxima <- numeric(B)
   for (first in seq.int(1L, B, by = workspace$wave)) {
     size <- min(workspace$wave, B-first+1L)
-    Z <- .np_conditional_pairs_wave(plan,n,size,family,m+as.integer(indicator),draw,first-1L)
+    Z <- .np_conditional_pairs_wave(plan,n,size,family,raw.size+as.integer(indicator),draw,first-1L)
     if (indicator) {
-      auxiliary[first + seq_len(size)-1L] <- Z[m+1L, ]
-      Z <- Z[seq_len(m), , drop = FALSE]
+      auxiliary[first + seq_len(size)-1L] <- Z[raw.size+1L, ]
+      Z <- Z[seq_len(raw.size), , drop = FALSE]
+    }
+    maxima[first + seq_len(size)-1L] <- apply(abs(Z-raw.center), 2L, max)
+    if (!is.null(shape)) {
+      curves <- t(.np_condist_project_values_with_plan(t(Z), shape))
+      projected.max[first + seq_len(size)-1L] <- apply(abs(curves-projected), 2L, max)
+      Z <- rbind(Z, curves)
     }
     cur <- rowMeans(Z)
     delta <- cur-avg
     total <- first-1L+size
     ss <- ss + rowSums((Z-cur)^2) + delta^2*((first-1L)*as.double(size)/total)
     avg <- avg + delta*(size/total)
-    maxima[first + seq_len(size)-1L] <- apply(abs(Z-mu), 2L, max)
     if (ranked) ids <- first + seq_len(size) - 1L
     for (i in seq_len(m)) {
       ll <- c(low[i, ], Z[i, ]); hh <- c(high[i, ], Z[i, ])
@@ -500,12 +516,20 @@
   }
   result <- list(cuts=cuts, se=sqrt(ss/(B-1)), maxima=maxima, auxiliary=auxiliary,
                  exact.constant=constant)
+  if (!is.null(shape)) {
+    raw <- seq_len(raw.size)
+    projected.rows <- raw.size + raw
+    result$shape <- list(center=projected, se=result$se[projected.rows],
+      cuts=cuts[,projected.rows,drop=FALSE], maximum=projected.max)
+    result$se <- result$se[raw]
+    result$cuts <- cuts[,raw,drop=FALSE]
+  }
   if (ranked) result$rectangle <- .np_conditional_pairs_rectangle(
     low, high, low.id, high.id, B, rank.alpha, ranks[2L])
   result
 }
 
-.np_conditional_ann_inference <- function(bws, x, y, grid, B, alpha, cdf, gaussian=FALSE, band="all", paired.sd=FALSE, asymmetric=FALSE, block.selection=NULL, other.x=NULL) {
+.np_conditional_ann_inference <- function(bws, x, y, grid, B, alpha, cdf, gaussian=FALSE, band="all", paired.sd=FALSE, asymmetric=FALSE, block.selection=NULL, other.x=NULL, shape=NULL) {
   B <- .np_plot_gaussian_integer(B, "conditional nearest-pairs draws")
   if (B < 2L || !is.finite(alpha) || alpha <= 0 || alpha >= .5 ||
       !is.numeric(x) || !is.numeric(y) || length(x) != length(y) || length(x) < 4L ||
@@ -864,7 +888,13 @@
     tail.size <- 1 + ceiling(B * alpha/2)
     extra <- extra + 16 * as.double(nrow(grid)) * tail.size + 64 * as.double(B)
   }
-  space <- .np_conditional_ann_workspace(length(x), nrow(grid), length(gx), length(gy),
+  # Shape projection streams a second set of rows through the same bounded tail reducer.
+  rows <- nrow(grid)
+  if (!is.null(shape)) {
+    rows <- 2 * as.double(rows)
+    extra <- extra + 8*(as.double(B) + 3*rows)
+  }
+  space <- .np_conditional_ann_workspace(length(x), rows, length(gx), length(gy),
                                          B, alpha, max(1L,count), extra)
   d <- donor(plan, rep.int(1L, length(x)))
   if (gnn) plan$gnn <- TRUE
@@ -925,7 +955,7 @@
     return(.np_conditional_gnn_gaussian(plan,d,grid,h,mu,pilot,a$val,score,B,alpha,band))
   used <- if (gnn && !count) 0L else B
   sample <- if (used) .np_conditional_ann_sample(plan, mu, B, space, family,
-    rank.alpha=if (outer.cdf.percentile) alpha) else
+    rank.alpha=if (outer.cdf.percentile) alpha, shape=shape) else
     list(cuts = matrix(rep(mu, each=4L),4L), maxima = 0, se = numeric(length(mu)), auxiliary = 0)
   raw <- unname(quantile(sample$maxima, 1-alpha, type = 1L))
   if (any(edges)) {
@@ -1000,5 +1030,11 @@
       "and local conditional response spacing")
   }
   if (length(flat)) result$constant.empirical.rows <- flat
+  if (!is.null(shape)) {
+    projected <- sample$shape
+    result$original <- .np_condist_project_values_with_plan(result$original, shape)
+    result <- .np_conditional_cdf_shape_bounds(result, shape, projected$center,
+      projected$se, projected$cuts, projected$maximum)
+  }
   result
 }

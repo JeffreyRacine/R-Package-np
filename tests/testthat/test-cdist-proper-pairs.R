@@ -145,3 +145,42 @@ test_that("projected Gaussian CDF pairs with a known beta predictor protect loca
   expect_error(.np_conditional_bounded_reference(rep(1,30),1:30,1,15,1L,1L,.05,1L,
                                                   FALSE,include.ties=TRUE),"zero conditioning range")
 })
+
+
+test_that("proper neighbour CDF inference uses a common ordered surface", {
+  x <- seq(-1.8,1.8,length.out=100L)
+  y <- sin(2*x)+.4*cos(24*x)
+  for (type in c("generalized_nn", "adaptive_nn")) {
+    b <- npcdistbw(y~x, bwtype=type, cxkertype="epanechnikov",
+                   bws=c(24L,28L), bandwidth.compute=FALSE)
+    args <- list(x=b, errors="bootstrap", bootstrap="inid", interval="percentile",
+                 bias.control=np_conditional_bias_control("nearest-pairs"), center="bias-corrected",
+                 band="all", B=99L, neval=7L, xtrim=.1, random.seed=810L, output="data")
+    raw <- suppressWarnings(do.call(plot,args))
+    args$proper <- TRUE
+    z <- suppressWarnings(do.call(plot,args))
+    expect_true(z$inference[[1L]]$projection$applied)
+    bands <- lapply(c("pointwise","simultaneous","bonferroni"),function(scope)
+      as.data.frame(z, panel=1L, target=1L, band=scope))
+    joint <- bands[[2L]]
+    prior <- as.data.frame(raw,panel=1L,target=1L,band="simultaneous")
+    shape <- .np_conditional_cdf_shape_plan(data.frame(x=prior$eval_1),
+      data.frame(y=prior$eval_2), list(mode="grid",apply="evaluation",tol=1e-8))
+    expect_equal(joint$estimate, .np_condist_project_values_with_plan(prior$estimate,shape))
+    expect_true(any(abs(joint$lower-prior$lower)>1e-6 | abs(joint$upper-prior$upper)>1e-6))
+    expect_true(all(joint$lower>=0 & joint$upper<=1))
+    for (i in split(seq_len(nrow(joint)),joint$eval_1)) {
+      i <- i[order(joint$eval_2[i])]
+      expect_true(all(diff(joint$bias_corrected[i])>=-1e-10 &
+                      diff(joint$lower[i])>=-1e-10 & diff(joint$upper[i])>=-1e-10))
+    }
+    for (j in 2:3)
+      expect_true(all(bands[[j]]$lower<=bands[[j-1L]]$lower+1e-12 &
+                      bands[[j]]$upper>=bands[[j-1L]]$upper-1e-12))
+    args$perspective <- FALSE
+    expect_error(do.call(plot,args),"common ordered Y grid")
+    args$perspective <- NULL
+    args$interval <- "asymmetric-sd"
+    expect_error(do.call(plot,args),"conditional nearest-pairs")
+  }
+})
