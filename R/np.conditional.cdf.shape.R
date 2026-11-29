@@ -84,3 +84,23 @@
                                      "with a tie-inclusive local conditional probability reference")
   ans
 }
+
+# Preserve the pointwise event at each coordinate and intersect joint confidence
+# sets with the ordering of a CDF within each conditioning slice.
+.np_conditional_cdf_shape_raw_sd <- function(ans, plan) {
+  ans$center <- .np_condist_project_values_with_plan(ans$center, plan)
+  ans$original <- .np_condist_project_values_with_plan(ans$original, plan)
+  previous <- NULL
+  for (scope in c("pointwise", "simultaneous", "bonferroni")) {
+    raw <- ans$bands[[scope]]
+    lower <- pmax(0, pmin(raw[, 1L], ans$center))
+    upper <- pmin(1, pmax(raw[, 2L], ans$center))
+    previous <- .np_conditional_cdf_shape_nest(lower, upper, previous, plan$slices)
+    ans$bands[[scope]] <- previous
+  }
+  ans$endpoint.construction <- paste(ans$endpoint.construction,
+    "with raw pairs SD and CDF shape constraints on the limits")
+  ans$projection.applied <- TRUE
+  ans$proper.status <- "center projected; confidence limits constrained using raw pairs SD"
+  ans
+}

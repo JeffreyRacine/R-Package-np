@@ -287,3 +287,54 @@ test_that("proper Gaussian conditioning distinguishes declared and fitted bounds
     }
   }
 })
+
+test_that("proper raw-SD CDF limits retain raw uncertainty and identify the constraint", {
+  x <- seq(-1, 1, length.out = 90)
+  y <- sin(3*x) + 0.4*cos(19*x)
+  b <- npcdistbw(y ~ x, bwtype = "adaptive_nn", bws = c(17L, 20L),
+                 bandwidth.compute = FALSE)
+  args <- list(x = b, xdat = data.frame(x), ydat = data.frame(y),
+               center = "bias-corrected", errors = "bootstrap", bootstrap = "inid",
+               interval = "symmetric-sd", band = "all", B = 99L, neval = 6L,
+               output = "data", random.seed = 370L,
+               bias.control = np_conditional_bias_control("nearest-pairs"))
+  raw <- suppressWarnings(do.call(plot, args))
+  args$proper <- TRUE
+  expect_error(suppressWarnings(do.call(plot, args)), "nearest-pairs")
+  args$bias.control <- np_conditional_bias_control("nearest-pairs", cdf.constraint = "raw-sd")
+  shaped <- suppressWarnings(do.call(plot, args))
+  expect_match(shaped$inference[[1L]]$projection$status, "raw pairs SD", fixed = TRUE)
+  lo <- NULL
+  for (scope in c("pointwise", "simultaneous", "bonferroni")) {
+    ref <- as.data.frame(raw, panel = 1L, target = 1L, band = scope)
+    out <- as.data.frame(shaped, panel = 1L, target = 1L, band = scope)
+    expect_identical(out$std_error, ref$std_error)
+    expect_true(all(0 <= out$lower & out$lower <= out$bias_corrected &
+                    out$bias_corrected <= out$upper & out$upper <= 1))
+    if (!is.null(lo)) {
+      expect_true(all(out$lower <= lo & out$upper >= hi))
+      for (i in split(seq_len(nrow(out)), out$eval_1)) {
+        i <- i[order(out$eval_2[i])]
+        expect_true(all(diff(out$lower[i]) >= -1e-14 & diff(out$upper[i]) >= -1e-14))
+      }
+    }
+    lo <- out$lower
+    hi <- out$upper
+  }
+  profile <- args
+  profile$perspective <- FALSE
+  expect_error(suppressWarnings(do.call(plot, profile)), "common ordered Y grid")
+  display <- .np_conditional_display_construction(args$bias.control, "symmetric-sd", b)
+  subtitle <- .np_plot_variability_descriptor("bootstrap", "simultaneous", .05,
+                 "bias-corrected", construction = display)$candidates
+  expect_true(all(grepl("raw pairs SD", subtitle, fixed = TRUE)))
+  expect_match(.np_plot_all_band_legend_labels("bootstrap", display)[["simultaneous"]],
+               "shape-constrained CDF", fixed = TRUE)
+  args$proper <- FALSE
+  expect_error(do.call(plot, args), "cdf.constraint", fixed = TRUE)
+  args$proper <- TRUE
+  args$interval <- "percentile"
+  expect_error(do.call(plot, args), "cdf.constraint", fixed = TRUE)
+  expect_error(np_conditional_bias_control("pairs-score", cdf.constraint = "raw-sd"),
+               "requires nearest-pairs")
+})
