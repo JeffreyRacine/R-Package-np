@@ -3,6 +3,9 @@
 
 #include "regression_residual.h"
 
+/* Internal kernel-response targets; ordinary regression retains value one. */
+enum { NP_RESPONSE_KERNEL, NP_RESPONSE_ORDINARY, NP_RESPONSE_CUBIC_CDF };
+
 /*
  * Standard-error algebra belongs to the regression response consumer, not to
  * a continuous-kernel family.  Ordinary regression retains its local-

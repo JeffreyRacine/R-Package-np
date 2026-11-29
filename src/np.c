@@ -7816,7 +7816,8 @@ void np_density_conditional(double * tyuno, double * tyord, double * tycon,
                             NPRegressionLPEmptyRows *empty_rows,
                             int gnn_lp_fit_tree,
                             NPRegressionFitProjection *fit_projection,
-                            int *projection_constant, NPConditionalPlotCapture *plot_capture);
+                            int *projection_constant, NPConditionalPlotCapture *plot_capture,
+                            int cubic_cdf_qr);
 void np_density_bw(double * myuno, double * myord, double * mycon,
                    double * mysd, int * myopti, double * myoptd, double * myans, double * fval,
                    double * objective_function_values, double * objective_function_evals,
@@ -9737,6 +9738,7 @@ static SEXP np_density_conditional_call(SEXP tyuno,
   SEXP out_variance=R_NilValue;
   SEXP projection_basis=R_NilValue, projection_rows=R_NilValue;
   SEXP projection_constant=R_NilValue, projection_result=R_NilValue;
+  SEXP cubic_policy=R_NilValue;
   SEXP projection_names=R_NilValue;
   NPRegressionFitProjection fit_projection = {0};
   NPConditionalPlotCapture plot_capture = {0};
@@ -9989,6 +9991,20 @@ static SEXP np_density_conditional_call(SEXP tyuno,
     memset(REAL(out_variance), 0, (size_t)en * 4 * sizeof(double));
   }
 
+  /* The same domain governs both the native solve and its optional replay.
+   * All-large and regularized rows remain with their accepted owners. */
+  const int *opt = INTEGER(myopti_i);
+  const int cubic_cdf_qr = opt[CD_DODENI] == NP_DO_DIST &&
+    np_lp_engine_extern == NP_LP_ENGINE_GENERAL && opt[CD_DENI] == BW_FIXED &&
+    active_x_route == NULL && active_y_route == NULL &&
+    opt[CD_CXKRNEVI] == 0 && opt[CD_CYKRNEVI] == 0 &&
+    ncon_x == 1 && ncon_y == 1 &&
+    !opt[CD_UNUNOI] && !opt[CD_UNORDI] && !opt[CD_CNUNOI] && !opt[CD_CNORDI] &&
+    int_glp_bernstein_extern && int_glp_basis_extern == 1 &&
+    vector_glp_degree_extern != NULL && vector_glp_degree_extern[0] == 3 &&
+    !np_has_finite_cker_bounds(cxkerlb_p, cxkerub_p, ncon_x) &&
+    !np_has_finite_cker_bounds(cykerlb_p, cykerub_p, ncon_y);
+
   if(projection_request != R_NilValue) {
     const int width = INTEGER(projection_request)[0];
     const int ntrain = INTEGER(myopti_i)[CD_TNOBSI];
@@ -10002,7 +10018,7 @@ static SEXP np_density_conditional_call(SEXP tyuno,
       INTEGER(glp_basis_i)[0],width);
     const int slots=ncon_x+1;
     /* Integer metadata and pointer scratch are conservatively charged as doubles. */
-    const double capture_cells=64 + 2.0*ntrain*en +
+    const double capture_cells=64 + (cubic_cdf_qr ? 2.0*en : 0.0) + 2.0*ntrain*en +
       2.0*en*slots*width + ntrain + (double)width*(width+2) + width+2 +
       2.0*en*slots + 2.0*en + ntrain;
     if(en > INT_MAX/slots || !R_FINITE(capture_cells) ||
@@ -10020,6 +10036,11 @@ static SEXP np_density_conditional_call(SEXP tyuno,
     fit_projection = (NPRegressionFitProjection){
       .ntrain = ntrain, .neval = en, .width = width,
       .basis = REAL(projection_basis), .projection = REAL(projection_rows)};
+    if(cubic_cdf_qr) {
+      PROTECT(cubic_policy=allocMatrix(REALSXP,en,2)); ++projection_protected;
+      memset(REAL(cubic_policy),0,(size_t)en*2*sizeof(double));
+      fit_projection.precision_policy=REAL(cubic_policy);
+    }
     fit_projection_ptr = &fit_projection;
     PROTECT(capture_weights=allocMatrix(REALSXP,ntrain,en)); ++projection_protected;
     PROTECT(capture_directions=allocMatrix(REALSXP,width,en*slots)); ++projection_protected;
@@ -10069,7 +10090,7 @@ static SEXP np_density_conditional_call(SEXP tyuno,
                            allow_empty ? &external_rows : NULL,
                            gnn_lp_fit_tree, fit_projection_ptr,
                            fit_projection_ptr != NULL ? INTEGER(projection_constant) : NULL,
-                           fit_projection_ptr != NULL ? &plot_capture : NULL);
+                           fit_projection_ptr != NULL ? &plot_capture : NULL, cubic_cdf_qr);
 
   PROTECT(out = allocVector(VECSXP, export_variance ? 6 : 5));
   SET_VECTOR_ELT(out, 0, out_cond);
@@ -10110,6 +10131,8 @@ static SEXP np_density_conditional_call(SEXP tyuno,
     SET_VECTOR_ELT(projection_result,9,capture_donor);
     SET_VECTOR_ELT(projection_result,10,capture_response);
     SET_VECTOR_ELT(projection_result,11,capture_logscale);
+    if(cubic_policy != R_NilValue)
+      setAttrib(projection_result,install(".np.fit.precision"),cubic_policy);
     SET_STRING_ELT(projection_names,3,mkChar("weights"));
     SET_STRING_ELT(projection_names,4,mkChar("directions"));
     SET_STRING_ELT(projection_names,5,mkChar("adjoints"));
@@ -18314,7 +18337,8 @@ void np_density_conditional(double * tc_uno, double * tc_ord, double * tc_con,
                             NPRegressionLPEmptyRows *empty_rows,
                             int gnn_lp_fit_tree,
                             NPRegressionFitProjection *fit_projection,
-                            int *projection_constant, NPConditionalPlotCapture *plot_capture){
+                            int *projection_constant, NPConditionalPlotCapture *plot_capture,
+                            int cubic_cdf_qr){
   /* Likelihood bandwidth selection for density estimation */
   int cat_se_status = 0;
   NPRegressionFailure row_failure = {0};
@@ -19306,7 +19330,7 @@ void np_density_conditional(double * tc_uno, double * tc_ord, double * tc_con,
                                                                (lp_engine_eff == NP_LP_ENGINE_SCALAR) ?
                                                                  NP_REGRESSION_STDERR_CONDITIONAL_INFLUENCE :
                                                                  NP_REGRESSION_STDERR_LOCAL_RESIDUAL,
-                                                               0, /* conditional kernel-response target */
+                                                               cubic_cdf_qr ? NP_RESPONSE_CUBIC_CDF : NP_RESPONSE_KERNEL,
                                                                prepared_x_bandwidth_ptr,
                                                                row_nn_geometry_context_ptr,
                                                                NULL, empty_rows != NULL ? &row_empty : NULL, first_se_request,
