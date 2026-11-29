@@ -290,10 +290,11 @@
                                             output = c("matrix", "apply"),
                                             target.dist = NULL,
                                             what = fun.name,
-                                            comm = 1L) {
+                                            comm = 1L, s = 0L) {
   output <- match.arg(output)
 
-  if (!fun.name %in% c("npudisthat", "npudenshat") || !identical(output, "apply"))
+  if (!fun.name %in% c("npudisthat", "npudenshat")
+      || (!identical(output, "apply") && !(fun.name == "npudenshat" && s > 0L)))
     return(NULL)
 
   if (!isTRUE(getOption("npRmpi.hat.operator.fanout", TRUE)) ||
@@ -317,7 +318,7 @@
     return(NULL)
 
   work.size <- as.double(nrow(tdat)) * as.double(neval) *
-    if (is.null(y)) 1.0 else as.double(ncol(as.matrix(y)))
+    if (identical(output, "matrix") || is.null(y)) 1.0 else as.double(ncol(as.matrix(y)))
   min.work <- suppressWarnings(as.numeric(getOption("npRmpi.hat.operator.fanout.min.work", 2e7))[1L])
   if (!is.finite(min.work) || is.na(min.work) || min.work < 0)
     min.work <- 2e7
@@ -357,10 +358,10 @@
       )
     } else {
       .np_udenshat_local_chunk(
-        bws = bws,
+        bws = bws, s = s,
         tdat = tdat,
         edat = edat[rows, , drop = FALSE],
-        y = y,
+        y = if (identical(output, "apply")) y else NULL,
         output = output,
         n.train = nrow(tdat)
       )
@@ -382,18 +383,17 @@
     comm = comm,
     prefer.local.single_worker = FALSE,
     master_local_chunk = TRUE,
-    required.bindings = list(
-      fun.name = fun.name,
+    required.bindings = c(if (identical(output, "apply")) list(y = y), list(
+      fun.name = fun.name, s = s,
       bws = bws,
       tdat = tdat,
       edat = edat,
-      y = y,
       output = output,
       target.dist = if (is.null(target.dist)) NA_real_ else target.dist,
       ncol.out = ncol.out,
       .np_udisthat_local_chunk = .np_udisthat_local_chunk,
       .np_udenshat_local_chunk = .np_udenshat_local_chunk
-    )
+    ))
   )
 }
 

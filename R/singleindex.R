@@ -64,6 +64,7 @@ singleindex =
   }
 
 print.singleindex <- function(x, digits=NULL, ...){
+  if (!is.null(x[["shape", exact = TRUE]])) .np_shape_print(x$shape)
   cat("\nSingle Index Model",
       "\nRegression data: ", x$ntrain, " training points,",
       if (x$trainiseval) "" else paste(" and ", x$nobs,
@@ -88,6 +89,7 @@ coef.singleindex <- function(object, ...) {
   return(tc)
 }
 vcov.singleindex <- function(object, ...) {
+  .np_shape_guard(object)
   tc <- object$betavcov
   if(!is.null(tc)) {
     return(tc)
@@ -104,6 +106,7 @@ residuals.singleindex <- function(object, ...) {
  if(object$residuals) { return(object$resid) } else { return(npindex(bws = object$bws, residuals =TRUE)$resid) } 
 }
 predict.singleindex <- function(object, se.fit = FALSE, ...) {
+  if (!is.null(object[["shape", exact = TRUE]])) return(.np_shape_predict(object, se.fit, ...))
   se.fit <- npValidateScalarLogical(se.fit, "se.fit")
   dots <- list(...)
   has.formula.route <- !is.null(object$bws$formula)
@@ -153,12 +156,14 @@ predict.singleindex <- function(object, se.fit = FALSE, ...) {
   fitted(tr)
 }
 se.singleindex <- function(x){
+  .np_shape_guard(x)
   if (!isTRUE(x$se) || is.null(x$merr) || !length(x$merr))
     stop(paste("standard errors were not computed.",
                .np_index_refit_hint(substitute(x), se = TRUE)), call. = FALSE)
   x$merr
 }
 gradients.singleindex <- function(x, se = FALSE, ...) {
+  .np_shape_guard(x)
   .np_reject_gradient_order_alias(substitute(list(...))[-1L],
                                   "gradients.singleindex", suggest = TRUE)
   dots <- list(...)
@@ -178,6 +183,7 @@ gradients.singleindex <- function(x, se = FALSE, ...) {
 }
 
 summary.singleindex <- function(object, ...){
+  if (!is.null(object[["shape", exact = TRUE]])) .np_shape_print(object$shape)
   cat("\nSingle Index Model",
       "\nRegression Data: ", object$ntrain, " training points,",
       if (object$trainiseval) "" else paste(" and ", object$nobs,

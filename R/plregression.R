@@ -71,6 +71,7 @@ plregression =
   }
 
 print.plregression <- function(x, digits=NULL, ...){
+  if (!is.null(x[["shape", exact = TRUE]])) .np_shape_print(x$shape)
   obj.bws <- .np_plreg_bws(x, where = "print.plregression")
 
   cat("\nPartially Linear Model",
@@ -121,6 +122,7 @@ coef.plregression <- function(object, se = FALSE, ...) {
 }
 
 vcov.plregression <- function(object,...) {
+  .np_shape_guard(object)
   .np_require_stored_se(
     object, object[["xcoefvcov", exact = TRUE]], family = "npplreg",
     what = "coefficient covariance estimates", expr = substitute(object),
@@ -241,6 +243,7 @@ residuals.plregression <- function(object, ...) {
 }
 
 predict.plregression <- function(object, se.fit = FALSE, ...) {
+  if (!is.null(object[["shape", exact = TRUE]])) return(.np_shape_predict(object, se.fit, ...))
   se.fit <- npValidateScalarLogical(se.fit, "se.fit")
   obj.bws <- .np_plreg_bws(object, where = "predict.plregression")
   dots <- list(...)
@@ -270,6 +273,7 @@ predict.plregression <- function(object, se.fit = FALSE, ...) {
   fit
 }
 summary.plregression <- function(object, ...){
+  if (!is.null(object[["shape", exact = TRUE]])) .np_shape_print(object$shape)
   obj.bws <- .np_plreg_bws(object, where = "summary.plregression")
 
   cat("\nPartially Linear Model",

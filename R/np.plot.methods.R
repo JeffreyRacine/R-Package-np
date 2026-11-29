@@ -562,6 +562,7 @@ np_render_control <- function(style = c("band", "bar"),
 .np_plot_call_method <- function(method, bws, ..., where = "plot()",
                                  .plot_dots_call = NULL, .np.reg.request = NULL,
                                  .plot_context = where) {
+  .np_shape_guard(bws)
   .np_plot_validate_public_dots(
     .plot_dots_call,
     method = method,
@@ -923,6 +924,7 @@ np_render_control <- function(style = c("band", "bar"),
 }
 
 .np_plot_npregression <- function(object, ..., .plot_dots_call = NULL) {
+  if (!is.null(object[["shape", exact = TRUE]])) return(.np_shape_plot(object, ...))
   .np_plot_validate_public_dots(
     .plot_dots_call,
     method = .np_plot_compat_dispatch,
@@ -964,6 +966,7 @@ np_render_control <- function(style = c("band", "bar"),
   do.call(.np_plot_from_slot, .np_plot_literal_labels(plot.args))
 }
 .np_plot_npdensity <- function(object, ..., .plot_dots_call = NULL) {
+  if (!is.null(object[["shape", exact = TRUE]])) return(.np_shape_plot(object, ...))
   .np_plot_validate_public_dots(
     .plot_dots_call,
     method = .np_plot_compat_dispatch,
@@ -2586,10 +2589,12 @@ np_render_control <- function(style = c("band", "bar"),
   invisible(NULL)
 }
 .np_plot_singleindex <- function(object, ..., .plot_dots_call = NULL)
+  if (!is.null(object[["shape", exact = TRUE]])) .np_shape_plot(object, ...) else
   .np_plot_from_slot(object, "bws", ...,
                      .plot_dots_call = .plot_dots_call,
                      .plot_context = "plot.singleindex")
 .np_plot_smoothcoefficient <- function(object, ..., .plot_dots_call = NULL) {
+  if (!is.null(object[["shape", exact = TRUE]])) return(.np_shape_plot(object, ...))
   obj.bws <- .np_plot_restore_bandwidth_from_call(
     object = object,
     bws = object$bws,
@@ -2627,6 +2632,7 @@ np_render_control <- function(style = c("band", "bar"),
           .np_plot_literal_labels(c(list(method = .np_plot_compat_dispatch, bws = obj.bws), dots)))
 }
 .np_plot_plregression <- function(object, ..., .plot_dots_call = NULL) {
+  if (!is.null(object[["shape", exact = TRUE]])) return(.np_shape_plot(object, ...))
   obj.bws <- .np_plot_restore_bandwidth_from_call(
     object = object,
     bws = .np_plreg_bws(object, where = "plot.plregression"),

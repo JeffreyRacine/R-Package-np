@@ -385,6 +385,7 @@
 
 npindextest <- function(object, bw.method = c("published", "maximum", "separate"),
                         B = 399L, random.seed = 42L) {
+  .np_shape_guard(object)
   started <- proc.time()[["elapsed"]]
   call <- match.call()
   absent <- missing(object)

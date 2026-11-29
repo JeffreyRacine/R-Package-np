@@ -23,6 +23,22 @@
   finite supports. An undefined radius stops the plot. See
   `np_conditional_bias_control(block.check = "realized", construction = "block-reference")`.
 
+* `shape.constrain()` fits level restrictions and envelopes for regression,
+  single-index, partially linear, smooth-coefficient and univariate Gaussian
+  density estimates. The fitted class is preserved. By default the retained
+  sample and default plot grid are certified together. Plotting reuses the
+  fitted weights. Use `refine_shape()` to add enforcement coordinates. The default
+  criterion minimizes weight changes. Set `distance = "fits"` to minimize
+  regularized changes in the restricted component at the original nodes.
+  Partially linear fits with one continuous smoothing variable accept first-derivative
+  bounds on the smooth component and re-estimate the linear coefficients from the
+  adjusted response. A named smooth coefficient, including the intercept, also
+  accepts first-derivative bounds on its fitted curve for full-rank noniterated
+  fixed Gaussian fits in one continuous smoothing variable.
+  Univariate fixed Gaussian densities accept first- and second-derivative
+  bounds, `"log-concave"` on the fitted mixture, and `"unimodal"` with a
+  specified `mode`. Density restrictions apply at the enforcement coordinates.
+
 * On fixed-bandwidth local-constant fits with one unbounded continuous
   predictor and response and second-order Gaussian kernels, experimental
   bias-corrected independent-pairs percentile bands now use density-spacing

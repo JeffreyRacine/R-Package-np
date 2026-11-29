@@ -74,6 +74,7 @@ npregression <-
     }
 
 print.npregression <- function(x, digits=NULL, ...){
+  if (!is.null(x[["shape", exact = TRUE]])) .np_shape_print(x$shape)
   cat("\nRegression Data: ", x$ntrain, " training points,",
       if (x$trainiseval) "" else paste(" and ", x$nobs," evaluation points,",
                                       sep=""),
@@ -109,11 +110,13 @@ residuals.npregression <- function(object, ...) {
  }
 }
 se.npregression <- function(x) {
+  .np_shape_guard(x)
   if (!isTRUE(x$se) || is.null(x$merr))
     .np_stop_missing_output(substitute(x), "npreg")
   x$merr
 }
 gradients.npregression <- function(x, se = FALSE, gradient.order = NULL, ...) {
+  .np_shape_guard(x)
   .np_reject_gradient_order_alias(substitute(list(...))[-1L],
                                   "gradients.npregression", suggest = TRUE)
   npRejectLegacyBooleanErrors(list(...), "gradients.npregression")
@@ -284,6 +287,7 @@ gradients.npregression <- function(x, se = FALSE, gradient.order = NULL, ...) {
 }
 
 predict.npregression <- function(object, se.fit = FALSE, ...) {
+  if (!is.null(object[["shape", exact = TRUE]])) return(.np_shape_predict(object, se.fit, ...))
   se.fit <- npValidateScalarLogical(se.fit, "se.fit")
   dots <- list(...)
   npRejectLegacyBooleanErrors(dots, "predict.npregression")
@@ -346,6 +350,7 @@ predict.npregression <- function(object, se.fit = FALSE, ...) {
 }
 
 summary.npregression <- function(object, ...) {
+  if (!is.null(object[["shape", exact = TRUE]])) .np_shape_print(object$shape)
   cat("\nRegression Data: ", object$ntrain, " training points,",
       if (object$trainiseval) "" else paste(" and ", object$nobs," evaluation points,",
                                       sep=""),
