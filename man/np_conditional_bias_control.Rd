@@ -581,7 +581,11 @@ With Gaussian conditioning and response kernels, the CDF also supports generaliz
 adaptive nearest-neighbour bandwidths. The conditional density supports
 generalized nearest neighbours, including Epanechnikov conditioning with a
 Gaussian response. These density bands require joint positive conditioning
-mass on the fitted and resampled profiles. With adaptive density bandwidths, fixed-length
+mass on the fitted and resampled profiles. For the conditional CDF, this
+Epanechnikov-conditioning and Gaussian-response combination supports geometric
+blocks on the central 60 percent of each predictor (for example, \code{xtrim=0.2}).
+Every requested resample still needs positive joint conditioning mass.
+With adaptive density bandwidths, fixed-length
 blocks are also supported when all three fitted neighbour counts are at least
 \code{ceiling(n / blocklen)} for the selected block length. On untied data
 this bound keeps resampled donor radii positive after self-exclusion.
