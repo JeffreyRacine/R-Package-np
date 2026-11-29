@@ -2,8 +2,9 @@
 # ordered Li-Racine kernel. The latter integrates over the integer lattice.
 .np_udist_mixed_nn_prepare <- function(bws, x, calibration = "pairs-percentile", density = FALSE) {
   numeric.col <- vapply(x, is.numeric, logical(1))
-  three <- density && ncol(x)==3L && isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd")) &&
-    bws$ckertype %in% c("gaussian","epanechnikov","uniform") && identical(bws$ckerbound,"none")
+  three <- density && ncol(x)==3L &&
+    isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd")) &&
+    .np_udens_nn_factor_profile(bws, x, calibration)
   if ((!three && ncol(x)!=2L) || sum(!numeric.col)!=1L || !is.factor(x[[which(!numeric.col)]]) ||
       (if (is.ordered(x[[which(!numeric.col)]])) !identical(bws$okertype, "liracine")
        else !density || !identical(bws$ukertype, "aitchisonaitken")) || !isTRUE(bws$ckerorder == 2L) ||
@@ -25,8 +26,9 @@
   upper <- bws$ckerub[numeric.col]
   if (length(lower)!=length(continuous) || length(upper)!=length(continuous) ||
       anyNA(c(lower,upper)) || any(lower>=upper) ||
-      (if (beta) !identical(bws$ckerbound, "fixed") || !is.finite(upper-lower) ||
-        any(continuous[[1L]]<=lower | continuous[[1L]]>=upper) else !identical(bws$ckerbound,"none")))
+      (if (beta) !identical(bws$ckerbound, "fixed") || any(!is.finite(upper-lower)) ||
+        any(vapply(seq_along(continuous), function(j)
+          any(continuous[[j]] <= lower[j] | continuous[[j]] >= upper[j]), logical(1))) else !identical(bws$ckerbound,"none")))
     stop("mixed nearest-neighbour ", if (density) "density" else "CDF",
          " pairs require whole-line radial or declared finite beta support", call. = FALSE)
   h <- .np_physical_bandwidth(bws)

@@ -156,3 +156,40 @@ test_that("mixed radial density percentile resampling shares both ranks and one 
     }
   }
 })
+
+test_that("mixed beta NN density uses each known support and its fitted count", {
+  n <- 96L
+  d <- data.frame(group=factor(rep(1:3,32L)), a=3+seq_len(n)/40,
+                  b=-11+((seq_len(n)*37L) %% 101L)/11)
+  make <- function(type, ranks=c(15L,20L)) {
+    npudensbw(dat=d, bws=c(.16,ranks), bwtype=type, ckertype="beta",
+              ckerbound="fixed", ckerlb=c(3,-11), ckerub=c(6,-1), bandwidth.compute=FALSE)
+  }
+  for (type in c("generalized_nn","adaptive_nn")) {
+    b <- make(type)
+    prepare <- function(b, data=d) .np_udens_joint_nn_prepare(
+      b,data,"bias-corrected","bootstrap","inid","pairs-percentile","all")
+    st <- prepare(b)
+    expect_equal(unname(st$lower),c(3,-11))
+    expect_equal(unname(st$upper),c(6,-1))
+    expect_false(.np_udens_nn_factor_profile(b,d,"symmetric-sd"))
+    expect_false(.np_udens_nn_factor_profile(b,d))
+    expect_error(prepare(make(type,c(15,9))),"above 9")
+    bad <- d
+    bad$b[1] <- -11
+    expect_error(prepare(b,bad),"support")
+    grid <- d[c(3L,19L,43L),,drop=FALSE]
+    grid$a[c(1L,3L)] <- c(3,6)
+    grid$b[c(1L,3L)] <- c(-11,-1)
+    plan <- .np_udist_mixed_nn_plan(st,grid)
+    ct <- rep.int(1L,n)
+    ct[c(1L,2L)] <- c(0L,2L)
+    sel <- rep(seq_len(n),ct)
+    expect_equal(.np_udist_joint_nn_value(plan,ct,corrected=FALSE),
+                 as.numeric(fitted(npudens(bws=b,tdat=d[sel,,drop=FALSE],edat=grid))),
+                 tolerance=2e-8)
+    z <- .np_with_seed(667L,.np_udens_joint_nn_inference(st,grid,.05,59L,"all"))
+    expect_identical(z$settings$calibration,"pairs-percentile")
+    expect_true(all(is.finite(unlist(z$bands))))
+  }
+})
