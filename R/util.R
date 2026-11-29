@@ -1643,7 +1643,7 @@ npCheckRegressionDesignCondition <- function(reg.code,
                                              basis = "glp",
                                              degree = NULL,
                                              bernstein.basis = FALSE,
-                                             where = "npregbw") {
+                                             where = "npregbw", on.invalid = NULL) {
   kappa.warn <- 1e8
   kappa.stop <- 1e12
 
@@ -1672,6 +1672,7 @@ npCheckRegressionDesignCondition <- function(reg.code,
   tol.rank <- max(dim(B)) * max(sv) * .Machine$double.eps
   r <- sum(sv > tol.rank)
   if (r < p) {
+    if (!is.null(on.invalid)) on.invalid("polynomial design is rank deficient")
     stop(sprintf("%s: regression design matrix is numerically rank deficient in the selected basis (rank=%d < p=%d). For a raw basis, consider centring/scaling continuous predictors or using regtype='lp' with bernstein.basis=TRUE. Reduce polynomial degree or remove genuinely redundant predictors if needed.",
                  where, r, p))
   }
@@ -1681,6 +1682,7 @@ npCheckRegressionDesignCondition <- function(reg.code,
     kB <- Inf
 
   if (kB > kappa.stop) {
+    if (!is.null(on.invalid)) on.invalid("polynomial design is severely ill-conditioned")
     stop(sprintf("%s: regression design matrix is severely ill-conditioned (kappa(B)=%.3e > %.1e). For a raw basis, consider centring/scaling continuous predictors or using regtype='lp' with bernstein.basis=TRUE. Reduce polynomial degree or remove genuinely redundant predictors if needed.",
                  where, kB, kappa.stop))
   }

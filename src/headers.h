@@ -550,7 +550,8 @@ int np_regression_lp_sigtest_iid(
   double *statistic_out);
 int np_regression_lp_leave_one_out_influence(
   double *vector_scale_factor, double **rhs_cols, int n_rhs,
-  double *weights_out, double *fitted_out, double *ridge_used_out);
+  double *weights_out, double *fitted_out, double *ridge_used_out,
+  const int *fold_rows, int output_rows);
 int np_bounded_cvls_conditional_quad_context_prepare_extern(void);
 void np_bounded_cvls_conditional_quad_context_clear_extern(void);
 int np_bounded_cvls_build_conditional_grid_1d_extern(

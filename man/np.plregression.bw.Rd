@@ -378,6 +378,33 @@ These arguments collect remaining controls passed through S3 methods.
 }
 
 \details{
+ \subsection{Joint cross-validation}{
+ The default \code{plmethod="robinson"} selects separate nuisance smoothers.
+ Supply \code{plmethod="joint.cv"} through \code{...} to use a single smoother
+ for the response and all linear regressors. At each candidate the fit
+ residualizes both against their leave-one-out predictions, obtains the common
+ slope by QR, and scores the mean squared residual. The final smooth component
+ uses the full training sample to smooth the partial response at that slope.
+
+ Supply one bandwidth per smoothing variable in input order and
+ \code{bandwidth.compute=FALSE} for fixed tuning. Bandwidth search uses one
+ NOMAD objective. With \code{nomad=TRUE}, integer degrees and the continuous
+ and categorical bandwidth coordinates are searched together. Supply
+ \code{degree.min}, \code{degree.max}, \code{nmulti}, \code{random.seed}
+ and \code{nomad.opts} to control this search. A fixed-degree search uses
+ \code{nomad=FALSE}. The joint method supports \code{search.engine="nomad"}.
+
+ This private method supports fixed bandwidths, second-order Gaussian,
+ Epanechnikov and uniform kernels, at least one continuous smoothing
+ variable, and mixed ordered and unordered factors. It supports LC, LL and
+ additive, generalized and tensor local polynomials. It returns a
+ \code{pljointbandwidth} or a \code{pljointregression} point fit. The fit
+ stores the smooth component in \code{g} and the raw CV objective in
+ \code{fval}. On selected bandwidths, \code{search} records the optimizer
+ evidence. Standard errors, confidence bands and specification tests are
+ unavailable for joint CV. The residual plot supports point estimates.
+ }
+
   Use \code{\link{nppltest}} to test whether the designated parametric regressors enter linearly and additively given the nuisance covariates.
 
   The primary response must be a one-dimensional numeric (integer or double)

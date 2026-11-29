@@ -374,6 +374,9 @@ nppltest <- function(object, bw.method = c("sun", "cv", "object"),
                      random.seed = 42L, projection.scale = c("original", "standardized"), ...,
                      boot.correction = c("none", "cv-pilot", "pilot-hc2", "cv-raw"),
                      integration = c("sobol", "exact"), directions = 2048L) {
+  if (inherits(object, c("pljointbandwidth", "pljointregression")))
+    stop("joint CV specification-test inference is unavailable", call. = FALSE)
+
   started <- proc.time()[["elapsed"]]
   call <- match.call()
   dot.names <- names(match.call(expand.dots = FALSE)$...)

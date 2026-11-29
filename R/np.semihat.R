@@ -1369,6 +1369,8 @@ npplreghat <-
            output = c("apply", "matrix", "constraint"),
            ...){
 
+    if (inherits(bws, "pljointbandwidth"))
+      stop("the joint CV hat operator is unavailable", call. = FALSE)
     .np_reject_unused_dots(list(...), "npplreghat")
     output <- match.arg(output)
     constraint.output <- identical(output, "constraint")
