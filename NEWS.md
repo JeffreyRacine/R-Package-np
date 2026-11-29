@@ -1,5 +1,8 @@
 # np 0.80-4
 
+* `npreghat()` now reports a conflicting formula before computing the regression
+  hat operator for a saved bandwidth object.
+
 * `npsigtest()` now reports a conflicting formula before running the significance
   test for a saved bandwidth object.
 

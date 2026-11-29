@@ -157,6 +157,10 @@ Further arguments are passed to methods.
 
 }
 \details{
+  When reusing a regression bandwidth object, omit \code{formula} or supply
+  the original formula by name in its original environment. To use a
+  different formula, select bandwidths for that model first.
+
   With a formula-derived bandwidth object, supplying only \code{y}
   replaces the evaluated response in retained-training-sample order: one row
   per observation retained after the original subset and missing-value selection.
