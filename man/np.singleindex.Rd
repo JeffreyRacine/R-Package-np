@@ -68,7 +68,9 @@ These arguments identify the bandwidth specification, formula/data interface, an
     where the first element is normalized to 1, and a scalar bandwidth
     (h).
     When refitting a saved bandwidth object, an additional formula must match
-    the stored formula and its environment. To fit another formula, select
+    the stored formula and its environment. A matching formula uses the
+    bandwidth object's training rows unless replacement data are supplied.
+    To fit another formula, select
     bandwidths for that formula. A bandwidth object built from native training
     data can be reused by omitting the formula.
   }
