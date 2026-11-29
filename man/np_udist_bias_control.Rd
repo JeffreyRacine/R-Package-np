@@ -6,8 +6,13 @@
 and not recommended for general-purpose inference.} See the experimental-status
 section below.
 Selects the research CDF construction or legacy bootstrap centering.}
-\usage{np_udist_bias_control(construction = c("joint-process", "cdf", "legacy", "categorical-extrapolation", "bounded-polynomial", "orthant-envelope", "nearest-pairs", "block-reference", "nearest-jackknife"),
-                      calibration = c("default", "score-envelope", "boundary-rank"))}
+\usage{
+np_udist_bias_control(construction = c("joint-process", "cdf", "legacy",
+                        "categorical-extrapolation", "bounded-polynomial",
+                        "orthant-envelope", "nearest-pairs", "block-reference",
+                        "nearest-jackknife"),
+                      calibration = c("default", "score-envelope", "boundary-rank"))
+}
 \arguments{
 \item{calibration}{The default construction or the explicit, side-specific
 score envelope for supported fixed numeric Gaussian asymptotic bands.
