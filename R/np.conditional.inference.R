@@ -267,8 +267,9 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control$construction,"block-reference")) {
     spec <- npConditionalRegEngineSpec(bws,where="conditional ordered-pairs intervals")
     nearest <- bws$type %in% c("adaptive_nn","generalized_nn")
-    profile <- bws$xndim == 2L && bws$xncon == 2L && nearest &&
-      (cdf || identical(bws$type, "generalized_nn") || identical(law, "fixed")) &&
+    profile <- bws$xndim == 2L && bws$xncon == 2L &&
+      (identical(bws$type, "fixed") || (nearest &&
+       (cdf || identical(bws$type, "generalized_nn") || identical(law, "fixed")))) &&
       identical(spec$reg.engine, "lc") && identical(bws[["regtype"]], "lc") &&
       identical(bws$cxkertype, "gaussian") && identical(bws$cykertype, "gaussian") &&
       identical(bws$cxkerbound, "none") && identical(bws$cykerbound, "none") &&
@@ -814,7 +815,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     a <- if (!identical(bws$type,"fixed"))
       .np_conditional_ann_inference(bws,x[[1L]],y[[1L]],grid,B,alpha,cdf,band=band,block.selection=selection,
         other.x=if (ncol(x) == 2L) x[[2L]], paired.sd=calibration %in% c("symmetric-sd","asymmetric-sd"),asymmetric=identical(calibration,"asymmetric-sd"))
-    else .np_conditional_time_reference(bws,x[[1L]],y[[1L]],grid,B,alpha,band,selection,cdf,calibration)
+    else .np_conditional_time_reference(bws,x[[1L]],y[[1L]],grid,B,alpha,band,selection,cdf,calibration,
+      other.x=if (ncol(x) == 2L) x[[2L]])
   } else if (isTRUE(cdf) && identical(construction,"pairs-score") &&
              (isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd")) ||
               (bws$xndim == 1L && identical(bws$cxkertype, "beta") && identical(calibration, "default") &&

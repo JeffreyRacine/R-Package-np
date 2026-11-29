@@ -1,10 +1,24 @@
 # Ordered pairs and contiguous-time score references for a single conditional
 # density or CDF panel. A single count stream is shared by main and pilot smoothers and
 # by every target, including when the full panel requires several tiles.
-.np_conditional_time_reference <- function(bws,x,y,grid,B,alpha,band,selection,cdf=TRUE,calibration="default") {
+.np_conditional_time_reference <- function(bws,x,y,grid,B,alpha,band,selection,cdf=TRUE,calibration="default",other.x=NULL) {
   n <- length(y)
   if (n < 16L || B < 2L) stop("conditional block inference needs at least sixteen observations and two replicates",call.=FALSE)
   h <- c(.npcdhat_physical_bandwidth(bws,"x"),.npcdhat_physical_bandwidth(bws,"y"))
+  if (!is.null(other.x)) {
+    observed <- list(x, other.x)
+    targets <- list(grid$x, grid$x2)
+    for (axis in seq_along(observed)) {
+      limits <- quantile(observed[[axis]], c(.1,.9), names=FALSE)
+      if (min(targets[[axis]]) < limits[1L] || max(targets[[axis]]) > limits[2L])
+        stop("two-predictor conditional fixed time-block bands require central predictor profiles; use xtrim=0.1 or interior targets", call.=FALSE)
+      .np_conditional_pairs_kernel_guard(bws, data.frame(x=observed[[axis]]), data.frame(y),
+        data.frame(x=targets[[axis]]), data.frame(y=grid$y), sqrt(2)*h[axis],
+        sqrt(2)*h[3L], "ordered pairs")
+    }
+    return(.np_conditional_fixed_time_process(bws, x, y, grid, B, alpha, band,
+      selection, cdf, calibration, h, NULL, FALSE, other.x=other.x))
+  }
   xb <- c(bws$cxkerlb,bws$cxkerub)
   yb <- c(bws$cykerlb,bws$cykerub)
   bounded.x <- any(is.finite(xb))
@@ -30,9 +44,11 @@
 }
 
 .np_conditional_fixed_time_process <- function(bws,x,y,grid,B,alpha,band,selection,cdf,calibration,
-                                               h,bounds,empirical,boundary.bytes=0) {
+                                               h,bounds,empirical,boundary.bytes=0,other.x=NULL) {
   n <- length(y)
   m <- nrow(grid)
+  physical <- h
+  if (!is.null(other.x)) h <- physical[c(1L,3L)]
   size <- nrow(unique(grid))
   sd.band <- calibration %in% c("symmetric-sd", "asymmetric-sd")
   asymmetric <- identical(calibration, "asymmetric-sd")
@@ -50,6 +66,11 @@
   fixed <- boundary.bytes + 8*(as.double(n)*(24+6*min(B,128L))+20*m+5*as.double(B))
   if (sd.band) fixed <- fixed + 8*(4*as.double(m)+9*as.double(B))
   per <- 8*(36*as.double(n)+10*as.double(B)+1024)
+  if (!is.null(other.x)) {
+    # Reserve both predictor matrices, response-kernel work and the local distance tile.
+    fixed <- fixed + 8*as.double(n)*(10 + if (cdf) 0 else 6*min(m,16L))
+    per <- per + 8*18*as.double(n)
+  }
   tile <- floor(min(128L,(256*1024^2-fixed)/per))
   if (!is.finite(tile) || tile<1L)stop("conditional ordered pairs exceed the 256 MiB numerical workspace",call.=FALSE)
   center <- original <- pilot <- se <- scale.draw <- scale.window <- group.se <- numeric(m)
@@ -83,7 +104,25 @@
     at <- seq.int(first,min(m,first+tile-1L))
     gx <- unique(grid$x[at]); gy <- unique(grid$y[at])
     ix <- match(grid$x[at],gx); iy <- match(grid$y[at],gy)
-    layer <- if (beta.y) function(sc) {
+    if (!is.null(other.x)) {
+      coordinates <- .np_conditional_profile_rows(grid[at,c("x","x2"),drop=FALSE])
+      first.row <- at[coordinates$first]
+      gx <- grid$x[first.row]
+      gz <- grid$x2[first.row]
+      ix <- coordinates$index
+      x.weights <- function(x, gx, width) {
+        second.width <- physical[2L] * (width / h[1L])
+        logw <- -.5 * ((outer(x, gx, "-")/width)^2 + (outer(other.x, gz, "-")/second.width)^2)
+        w <- exp(sweep(logw, 2L, apply(logw, 2L, max), "-"))
+        total <- colSums(w)
+        if (any(!is.finite(total)) || any(total <= 0))
+          stop("two-predictor fixed time-block conditioning mass is unresolved", call.=FALSE)
+        sweep(w, 2L, total, "/")
+      }
+    }
+    layer <- if (!is.null(other.x) && cdf) function(sc) {
+      .np_conditional_profile_cdf_layer(y, gy, ix, iy, h[2L]*sc, x.weights(x,gx,h[1L]*sc))
+    } else if (beta.y) function(sc) {
       .np_conditional_fixed_beta_layer(y,gy,ix,iy,h[2L]*sc,bounds,cdf,x.weights(x,gx,h[1L]*sc))
     } else if (cdf)
       function(sc) .np_conditional_bounded_layer(x,y,gx,gy,ix,iy,h*sc,cdf.bounds,bws$cykertype,
@@ -161,9 +200,16 @@
         max.draw <- update.max(max.draw,draws,scale.draw[at])
       }
     }
-    reference <- .np_conditional_time_local(x,y,gx,gy,ix,iy,cdf,alpha,tail,L,joint,bounds=bounds,empirical=empirical)
+    if (is.null(other.x)) {
+      reference <- .np_conditional_time_local(x,y,gx,gy,ix,iy,cdf,alpha,tail,L,joint,bounds=bounds,empirical=empirical)
+      if (joint) full[at,] <- reference$full
+    } else {
+      p <- list(x=x, x2=other.x, y=y, cdf=cdf, index=cbind(ix,iy), gx=gx, gx2=gz)
+      reference <- .np_conditional_time_profile_reference(p, grid[at,,drop=FALSE], selection,
+        alpha, tail, joint, FALSE, widths=physical[1:2])
+      if (joint) full[at,] <- reference$joint
+    }
     local[at,] <- reference$point
-    if (joint) full[at,] <- reference$full
   }
   assign(".Random.seed",ending,.GlobalEnv)
   low <- pmin(center,pilot);high <- pmax(center,pilot)
@@ -200,7 +246,7 @@
   bands <- if (joint) lapply(list(pointwise=pp,simultaneous=jj,bonferroni=bf),keep) else list(pointwise=keep(pp))
   if(any(!is.finite(c(se,center,unlist(bands,use.names=FALSE)))))stop("nonfinite conditional time-block inference",call.=FALSE)
   list(center=center,original=original,se=se,bands=bands,critical=critical,critical.units=if(sd.band) "standard deviations" else if(cdf)"square root of CDF units" else "square root of density units",
-       B=B,alpha=alpha,law=selection$law,grid=grid,physical.bandwidth=h,correction="block-reference",
+       B=B,alpha=alpha,law=selection$law,grid=grid,physical.bandwidth=physical,correction="block-reference",
        block.selection=selection,calibration=if(sd.band) calibration else "pairs-percentile",estimated.numerical.bytes=fixed+tile*per,
        scope=if(cdf)"experimental finite-panel weak-dependence conditional CDF bands" else "experimental finite-panel weak-dependence conditional density bands",
        endpoint.construction=if(sd.band) paste(calibration, "ordered-pairs errors, time-block and local references") else if(cdf)"ordered pairs, consecutive windows, time-group scores and a local probability reference" else
@@ -292,4 +338,17 @@
     }
   }
   list(point=local,full=full)
+}
+
+# The native integral and its tail orientation are shared with the fitted CDF.
+.np_conditional_profile_cdf_layer <- function(y, gy, ix, iy, h, weights) {
+  values <- .np_conditional_high_integral(y, gy, h, "gaussian", 2L)
+  upper <- gy >= median(y)
+  if (any(upper))
+    values[, upper] <- -.np_conditional_high_integral(-y, -gy[upper], h, "gaussian", 2L)
+  w <- weights[, ix, drop = FALSE]
+  response <- values[, iy, drop = FALSE]
+  mean <- colSums(w * response)
+  list(mean = mean + upper[iy], weight = weights,
+       factor = w * sweep(response, 2L, mean, "-"))
 }
