@@ -172,7 +172,14 @@ test_that("mixed beta NN density uses each known support and its fitted count", 
     st <- prepare(b)
     expect_equal(unname(st$lower),c(3,-11))
     expect_equal(unname(st$upper),c(6,-1))
-    expect_false(.np_udens_nn_factor_profile(b,d,"symmetric-sd"))
+    for (method in c("symmetric-sd", "asymmetric-sd")) {
+      s <- .np_udens_joint_nn_prepare(b,d,"bias-corrected","bootstrap","inid",method,"all")
+      g <- d[c(3L,19L,43L),,drop=FALSE]
+      z <- .np_with_seed(664L,.np_udens_joint_nn_inference(s,g,.05,59L,c("pointwise","simultaneous","bonferroni")))
+      jj <- z$intervals$simultaneous[,,1L]
+      expect_true(all(z$se > 0) && all(jj[,1L] < z$center & jj[,2L] > z$center))
+      if (method == "symmetric-sd") expect_equal(jj[,1L]+jj[,2L],2*z$center,tolerance=1e-12,ignore_attr=TRUE)
+    }
     expect_false(.np_udens_nn_factor_profile(b,d))
     expect_error(prepare(make(type,c(15,9))),"above 9")
     bad <- d
@@ -188,8 +195,9 @@ test_that("mixed beta NN density uses each known support and its fitted count", 
     expect_equal(.np_udist_joint_nn_value(plan,ct,corrected=FALSE),
                  as.numeric(fitted(npudens(bws=b,tdat=d[sel,,drop=FALSE],edat=grid))),
                  tolerance=2e-8)
-    z <- .np_with_seed(667L,.np_udens_joint_nn_inference(st,grid,.05,59L,"all"))
+    z <- .np_with_seed(667L,.np_udens_joint_nn_inference(st,grid,.05,59L,c("pointwise","simultaneous","bonferroni")))
     expect_identical(z$settings$calibration,"pairs-percentile")
+    expect_identical(names(z$bands),c("pointwise","simultaneous","bonferroni"))
     expect_true(all(is.finite(unlist(z$bands))))
   }
 })
