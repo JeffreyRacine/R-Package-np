@@ -107,7 +107,8 @@ The model family determines which curve the restrictions apply to.
   \item{\code{npindex}}{The link along the fitted scalar index.
     The direction of the Ichimura index stays fixed.}
   \item{\code{npplreg}}{The smooth component in one continuous variable.
-    The linear coefficients are recomputed from the adjusted response.}
+    Level bounds restrict the smooth component and order-one bounds restrict
+    its slope. The linear coefficients are recomputed from the adjusted response.}
   \item{\code{npscoef}}{One named coefficient in one continuous smoothing
     variable. All coefficient curves are recomputed from the same adjusted
     response. The intercept curve depends on how the regressors are coded
@@ -205,9 +206,19 @@ summing to the retained sample size keep the density nonnegative with
 unit mass over the real line. Shape and derivative restrictions apply
 at the chosen nodes. For example, an upper bound of zero on the second
 derivative enforces pointwise curvature there. The named \code{"concave"}
-constraint compares adjacent secants. The smooth component of
-\code{npplreg} and the selected coefficient of \code{npscoef} support
-level bounds.
+constraint compares adjacent secants.
+
+For \code{npplreg}, use \code{s = 1} to bound the slope of the smooth
+component in its single continuous smoothing variable \eqn{z}. The linear
+part may contain several regressors. For multipliers \eqn{w_i}, let
+\eqn{Y_i^* = w_i Y_i}. The slope estimate is
+\eqn{\hat m'_{Y^*}(z) - \sum_j \hat\beta_j^* \hat m'_{X_j}(z)}.
+Each conditional mean uses its own original bandwidth. The partially linear
+regression re-estimates every \eqn{\hat\beta_j^*} from the adjusted response.
+Each slope is per unit of \eqn{z}. Local polynomial fits use the derivative
+reported by each child regression, which can differ from a numerical
+derivative of its fitted levels. The selected coefficient of \code{npscoef}
+supports level bounds.
 
 All requested orders, named shapes and weight normalization use one common
 weight vector. Repeated bounds intersect at shared coordinates for the
@@ -412,6 +423,12 @@ pl <- npplreg(npplregbw(xdat = d["x"], zdat = d["z"], ydat = y,
 pl.sc <- shape.constrain(pl, "nonincreasing", at = "grid", grid = knots,
                          distance = "fits")
 predict(pl.sc, component = TRUE, grid = knots)
+
+# Cap the smooth slope at zero at the knots and inspect the refitted coefficients.
+pl.slope <- shape.constrain(pl, bounds = list(list(s = 1, upper = 0)),
+                            at = "grid", grid = knots)
+predict(pl.slope, component = TRUE, grid = knots, gradient.order = 1)
+cbind(original = coef(pl), constrained = coef(pl.slope))
 
 # Select one smooth coefficient by name.
 vc <- npscoef(npscoefbw(xdat = d["x"], zdat = d["z"], ydat = y,

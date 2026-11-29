@@ -339,7 +339,9 @@ shape.constrain.default <- function(object, ...)
     .np_shape_log_geometry(state$sample, env$x, .np_physical_bandwidth(object$bws))
   w <- if (is.null(initial)) rep(1, n) else unname(initial)
   check <- function(w) {
-    fitted <- .np_shape_component(object, state, env$x, w)
+    pl <- if (state$family == "npplreg" && length(derivatives))
+      .np_shape_component_fit(object, state, env$x, w)
+    fitted <- .np_shape_component(object, state, env$x, w, fit = pl)
     modeled <- drop(A %*% w)
     diagnostics <- .np_shape_certify(fitted, env, shape, state$mode)
     qp <- .np_shape_certify(modeled, env, shape, state$mode)
@@ -351,11 +353,11 @@ shape.constrain.default <- function(object, ...)
     values <- list()
     for (d in derivatives) {
       dx <- d$env$x
-      fitted.d <- if (length(dx)) .np_shape_derivative(object, state, dx, w, d$s) else numeric()
+      fitted.d <- if (length(dx)) .np_shape_derivative(object, state, dx, w, d$s, beta = pl$xcoef) else numeric()
       modeled.d <- drop(d$A %*% w)
       .np_shape_agree(fitted.d, modeled.d, dx, d$s, "derivative operator and evaluator disagree")
-      if (identical(object$bws$type, "generalized_nn") && any(state$sample %in% dx)) {
-        train <- .np_shape_derivative(object, state, state$sample, w, d$s, training = TRUE)
+      if (any(state$sample %in% dx) && .np_shape_has_generalized_nn(object$bws, state$family)) {
+        train <- .np_shape_derivative(object, state, state$sample, w, d$s, training = TRUE, beta = pl$xcoef)
         idx <- match(state$sample, dx)
         keep <- !is.na(idx)
         .np_shape_agree(train[keep], fitted.d[idx[keep]], state$sample[keep], d$s,

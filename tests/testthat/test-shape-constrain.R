@@ -309,3 +309,45 @@ test_that("three Gaussian centres satisfy joint curvature and slope at the analy
   expect_error(shape.constrain(fit, "log-concave", at = "grid", grid = 0),
                "search limit.*could not be certified")
 })
+
+test_that("partially linear slope bounds refit every linear coefficient", {
+  z <- seq(-1, 1, length.out = 27)
+  x <- cos(7*z) + .4*z
+  group <- rep(c(2, 9, 5), length.out = length(z))
+  X <- data.frame(x, group = ordered(group))
+  Z <- data.frame(z)
+  y <- 2 + sin(2*z) + .6*x - .3*group + .14*cos(8*z)
+  h <- c(.31, .47, .39)
+  b <- npplregbw(xdat = X, ydat = y, zdat = Z, regtype = "ll",
+                 bws = matrix(h, 3), bandwidth.compute = FALSE)
+  fit <- npplreg(b, txdat = X, tydat = y, tzdat = Z)
+  # Independent local-linear intercept and slope rows in the original z units.
+  rows <- function(at, bw, j) t(vapply(at, function(u) {
+    design <- cbind(1, z - u)
+    weighted <- dnorm((z - u)/bw) * design
+    solve(crossprod(design, weighted), t(weighted))[j, ]
+  }, numeric(length(z))))
+  residual.x <- cbind(x - rows(z, h[2], 1) %*% x,
+                      group - rows(z, h[3], 1) %*% group)
+  C <- qr.solve(residual.x, diag(length(z)) - rows(z, h[1], 1))
+  G <- function(at) rows(at, h[1], 2) -
+    cbind(rows(at, h[2], 2) %*% x, rows(at, h[3], 2) %*% group) %*% C
+  a <- drop(G(.15)) * y
+  cap <- sum(a) - .4
+  centered <- a - mean(a)
+  expected <- 1 - .4 * centered / sum(centered^2)
+  sc <- shape.constrain(fit, at = "grid", grid = .15,
+                        bounds = list(list(s = 1, upper = cap)))
+  expect_equal(unname(weights(sc)), expected, tolerance = 1e-8)
+  expect_equal(as.numeric(coef(sc)), drop(C %*% (expected * y)), tolerance = 1e-8)
+  expect_true(all(abs(coef(sc) - coef(fit)) > 1e-4))
+  at <- c(-.3, .15, .42)
+  expect_equal(predict(sc, component = TRUE, grid = at, gradient.order = 1),
+               drop(G(at) %*% (expected*y)), tolerance = 1e-8)
+  expect_equal(sc$shape$derivatives[["1"]]$fitted, cap, tolerance = 1e-8)
+  refit <- npplreg(b, txdat = X, tydat = y*expected, tzdat = Z)
+  expect_identical(class(sc), class(fit))
+  expect_equal(fitted(sc), fitted(refit), tolerance = 1e-8)
+  expect_error(shape.constrain(fit, bounds = list(list(s = 2, upper = 0))),
+               "s = 2 is unavailable for this npplreg fit")
+})

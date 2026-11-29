@@ -1252,7 +1252,8 @@ npplreghat <-
            output = c("apply", "matrix", "constraint"),
            ...){
 
-    .np_plreghat_core(bws, txdat, tzdat, exdat, ezdat, y, match.arg(output), ...)
+    .np_plreghat_core(bws, txdat, tzdat, exdat, ezdat, y, match.arg(output), ...,
+                      component.order = NULL)
   }
 
 .np_plreghat_core <-
@@ -1263,7 +1264,7 @@ npplreghat <-
            ezdat = tzdat,
            y = NULL,
            output = c("apply", "matrix", "constraint"),
-           ..., component = FALSE){
+           ..., component = FALSE, component.order = NULL){
 
     .np_reject_unused_dots(list(...), "npplreghat")
     output <- match.arg(output)
@@ -1322,10 +1323,12 @@ npplreghat <-
     formation.error <- numeric(p)
 
     if (matrix.output) {
+      # Differentiate only evaluation smoothers. The training residualization
+      # maps each weighted response to its own linear coefficients.
       H.y.eval <- .npreghat_complete(
         bws = bws$bw$yzbw,
         txdat = tzdat,
-        exdat = ezdat,
+        exdat = ezdat, s = component.order,
         output = "matrix"
       )
 
@@ -1334,7 +1337,7 @@ npplreghat <-
         xhat.eval <- as.vector(.npreghat_complete(
           bws = bws$bw[[j + 1L]],
           txdat = tzdat,
-          exdat = ezdat,
+          exdat = ezdat, s = component.order,
           y = x.train.num[, j],
           output = "apply"
         ))
