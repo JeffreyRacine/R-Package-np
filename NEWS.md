@@ -1,5 +1,8 @@
 # np 0.80-4
 
+* `npsigtest()` now reports a conflicting formula before running the significance
+  test for a saved bandwidth object.
+
 * A conflicting formula now gives an error when refitting a saved bandwidth
   object with `npreg()`, `npudens()`, `npudist()`, `npcdens()`, `npcdist()`,
   `npconmode()`, `npplreg()` or `npscoef()`. Use the bandwidth object alone to
