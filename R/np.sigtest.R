@@ -331,6 +331,8 @@ npsigtest <-
 
     if (!missing(bws)){
       if (is.recursive(bws)){
+        if (length(args) && inherits(bws, "rbandwidth"))
+          .np_check_saved_bandwidth_formula(bws, args, "npsigtest")
         if (!is.null(bws$formula) && is.null(args$xdat))
           UseMethod("npsigtest",bws$formula)
         else if (is.null(bws$call) && !is.null(bws[[".np.native.training", exact = TRUE]]) &&
@@ -984,9 +986,11 @@ npsigtest.rbandwidth <- function(bws,
                                  joint = FALSE,
                                  index = seq_len(ncol(xdat)),
                                  random.seed = 42,
-                                 ...) {
+                                 ..., formula = NULL) {
   started <- proc.time()[["elapsed"]]
-    .np_reject_fit_subset(substitute(list(...))[-1L])
+  if (!missing(formula))
+    .np_check_saved_bandwidth_formula(bws, list(formula = formula), "npsigtest")
+  .np_reject_fit_subset(substitute(list(...))[-1L])
 
   .np_reject_native_data(substitute(list(...))[-1L])
 
@@ -1034,6 +1038,10 @@ npsigtest.rbandwidth <- function(bws,
   .np_npsig_validate_lp_degree(bws = bws, xdat = xdat, index = index)
 
   extra.args <- .np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE)
+  # An explicit formula belongs to the original model. A named NULL keeps
+  # the established bootstrap owner and bandwidth-reselection call shape.
+  if (!missing(formula))
+    extra.args["formula"] <- list(NULL)
   npRejectLegacyBootstrapCount(names(extra.args), "npsigtest")
   boot.type <- match.arg(boot.type)
   boot.method <- match.arg(boot.method)
