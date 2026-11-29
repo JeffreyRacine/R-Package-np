@@ -5,7 +5,8 @@
       sum(vapply(x, is.factor, logical(1))) != 1L)
     return(FALSE)
   if (identical(bws$ckertype, "beta"))
-    return(identical(calibration, "pairs-percentile") && identical(bws$ckerbound, "fixed"))
+    return(isTRUE(calibration %in% c("pairs-percentile", "symmetric-sd", "asymmetric-sd")) &&
+           identical(bws$ckerbound, "fixed"))
   identical(bws$ckerbound, "none") && bws$ckertype %in% c("gaussian", "epanechnikov", "uniform")
 }
 

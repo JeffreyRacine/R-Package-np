@@ -242,8 +242,8 @@ asymptotic intervals use the covariance from deleting one observation at
 a time, with both radii updated together. A pointwise request uses no
 Gaussian draws. Joint intervals use one common multiplier per observation
 across the displayed targets.
-For this three-variable profile, the independent-pairs percentile interval
-also supports a second-order beta kernel with declared finite bounds and a
+For this three-variable profile, the independent-pairs percentile, symmetric-SD
+and asymmetric-SD intervals also support a second-order beta kernel with declared finite bounds and a
 fitted neighbour count above nine in each continuous coordinate. Training
 values must lie inside their respective supports. The bandwidth remains
 at its fitted value, and the plot can refuse a CV-selected rank below this
