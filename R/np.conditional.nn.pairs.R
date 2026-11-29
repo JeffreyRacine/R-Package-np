@@ -86,9 +86,8 @@
     return(whole.y && y %in% c("gaussian", "epanechnikov", "uniform"))
   if (!whole.x || !whole.y)
     return(FALSE)
-  (identical(x, "gaussian") && y %in% c("gaussian", "epanechnikov", "uniform")) ||
-    (identical(y, "gaussian") && x %in% c("epanechnikov", "uniform")) ||
-    (identical(bws$type, "adaptive_nn") && identical(x, "uniform") && identical(y, "uniform"))
+  radial <- c("gaussian", "epanechnikov", "uniform")
+  x %in% radial && y %in% radial
 }
 
 .np_conditional_ann_admit <- function(bws, method, law, calibration, gradients, quantreg, proper, gaussian = FALSE, cdf = FALSE) {
