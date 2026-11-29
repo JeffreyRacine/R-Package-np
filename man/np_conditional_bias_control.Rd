@@ -588,7 +588,10 @@ Gaussian response. These density bands require joint positive conditioning
 mass on the fitted and resampled profiles. For the conditional CDF, this
 Epanechnikov-conditioning and Gaussian-response combination supports geometric
 blocks on the central 60 percent of each predictor (for example, \code{xtrim=0.2}).
-Every requested resample still needs positive joint conditioning mass.
+With adaptive neighbours, the conditional CDF supports both fixed-length
+and geometric blocks for this kernel combination on the central 80 percent
+of each predictor. Every requested resample still needs positive joint
+conditioning mass.
 With adaptive density bandwidths, fixed-length
 blocks are also supported when all three fitted neighbour counts are at least
 \code{ceiling(n / blocklen)} for the selected block length. On untied data
