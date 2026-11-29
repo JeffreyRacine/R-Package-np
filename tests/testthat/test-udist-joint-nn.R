@@ -271,3 +271,30 @@ test_that("mixed uniform adaptive normal intervals require a central median slic
   d$g <- ordered(rep(1:4,length.out=nrow(d)))
   expect_error(prep(d,"asymptotic","gaussian"), "two or three")
 })
+
+test_that("mixed beta CDF Gaussian intervals retain uncertainty at fitted bounds", {
+  d <- data.frame(x=seq(.12,.81,length.out=54), group=ordered(rep(1:3,18)),
+                  y=sin(seq_len(54)*1.57))
+  for (type in c("adaptive_nn", "generalized_nn")) {
+    bw <- npudistbw(dat=d, bws=c(14L,.19,16L), bwtype=type, ckertype="beta",
+                    ckerbound="range", bandwidth.compute=FALSE)
+    state <- .np_udist_orthant_prepare(bw,d,"bias-corrected","asymptotic","gaussian","default","all")
+    expect_false(state$known)
+    expect_identical(state$lower,bw[["ckerlb"]][c(1L,3L)])
+    expect_identical(state$upper,bw[["ckerub"]][c(1L,3L)])
+    targets <- d[c(1L,2L,2L),]
+    targets$x <- c(state$lower[1L],state$upper[1L],state$upper[1L])
+    targets$y <- c(median(d$y),state$upper[2L],state$upper[2L])
+    targets$group <- ordered(rep(3L,3L),levels=1:3)
+    endpoints <- .np_with_seed(82L,.np_udist_joint_nn_inference(
+      state,targets,.05,59L,c("pointwise","simultaneous","bonferroni")))
+    expect_equal(endpoints$original.center, as.numeric(fitted(npudist(bws=bw,tdat=d,edat=targets))),tolerance=1e-12)
+    for (limits in endpoints$intervals) {
+      expect_true(all(limits[,2L,1L]>limits[,1L,1L]))
+      expect_identical(unname(limits[2L,,1L]),unname(limits[3L,,1L]))
+    }
+    targets$x[1L] <- state$lower[1L]-.1
+    expect_error(.np_udist_joint_nn_inference(state,targets,.05,59L,"pointwise"),"inside the fitted support")
+    expect_error(.np_udist_orthant_prepare(bw,d,"bias-corrected","bootstrap","inid","pairs-percentile","all"),"nearest-neighbour CDF percentiles require one untied numeric predictor")
+  }
+})

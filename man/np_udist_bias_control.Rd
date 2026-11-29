@@ -560,7 +560,10 @@ all levels of the declared ordered support. The marginal count interval
 at an individual threshold is exact when the threshold was fixed in advance.
 For either nearest-neighbour bandwidth, Gaussian inference on this profile
 also supports all three whole-line radial kernels and a second-order beta
-kernel with two declared finite supports. Each leave-one-out calculation
+kernel with declared finite supports or \code{ckerbound="range"}. With fitted
+ranges, the calculation holds both support intervals from the bandwidth
+object fixed. The estimated endpoints retain sampling uncertainty and
+targets must lie within the fitted ranges. Each leave-one-out calculation
 retains the selected ranks and updates both radii on the same remaining
 observations. The Gaussian process uses the complete deletion covariance.
 For the second-order whole-line uniform adaptive-neighbour fit, \code{interval="normal-sd"}

@@ -135,6 +135,12 @@
   m <- nrow(grid); n <- state$n
   mixed <- isTRUE(state[["mixed.nn.cdf",exact=TRUE]])
   multidimensional <- ncol(grid)>2L
+  if (mixed && identical(state$kernel, "beta") && !state$known) {
+    numeric.grid <- grid[state$numeric.coordinate]
+    outside <- vapply(seq_along(numeric.grid), function(j)
+      any(numeric.grid[[j]] < state$lower[j] | numeric.grid[[j]] > state$upper[j]), logical(1L))
+    if (any(outside)) stop("mixed beta CDF targets must lie inside the fitted support", call. = FALSE)
+  }
   joint.gaussian <- isTRUE(state[["gaussian.joint.nn",exact=TRUE]])
   gaussian <- (mixed || joint.gaussian) && identical(state$plot.law,"gaussian")
   domain <- state[["normal.domain",exact=TRUE]]
