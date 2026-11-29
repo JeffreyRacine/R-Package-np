@@ -1,5 +1,16 @@
 # np 0.80-4
 
+* On fixed-bandwidth local-constant fits with one unbounded continuous
+  predictor and response and second-order Gaussian kernels, experimental
+  bias-corrected independent-pairs percentile bands now use density-spacing
+  for conditional density and pairs-score for the conditional CDF. CDF
+  projection remains an explicit choice. See `np_conditional_bias_control()`.
+
+* Experimental marginal density and CDF bands cover additional mixed
+  beta-kernel designs. Conditional density and CDF plots also support
+  additional ordered block-bootstrap bands with mixed Gaussian predictor
+  domains. The bias-control help pages give the supported combinations.
+
 * Experimental conditional density and CDF plots offer additional explicit
   nearest-neighbour pairs and jackknife bands. See
   `np_conditional_bias_control()` for supported kernels, grids and bandwidths.
