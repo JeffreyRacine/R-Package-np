@@ -181,6 +181,18 @@ test_that("mixed beta NN density uses each known support and its fitted count", 
       if (method == "symmetric-sd") expect_equal(jj[,1L]+jj[,2L],2*z$center,tolerance=1e-12,ignore_attr=TRUE)
     }
     expect_false(.np_udens_nn_factor_profile(b,d))
+    state <- .np_udens_range_prepare(b,d,"bias-corrected","asymptotic",NULL,NULL,"all")
+    g <- d[c(3L,19L,43L),,drop=FALSE]
+    plan <- .np_udist_mixed_nn_plan(state,g)
+    j <- .np_udist_joint_nn_jackknife(plan)
+    ones <- rep.int(1L,n)
+    leave <- vapply(seq_len(n),function(i) {
+      counts <- ones
+      counts[i] <- 0L
+      .np_udist_joint_nn_value(plan,counts)
+    },numeric(nrow(g)))
+    expect_equal(unname(j),unname(-sqrt((n-1)/n)*(leave-rowMeans(leave))),tolerance=2e-8)
+    expect_identical(state$plot.law,"gaussian")
     expect_error(prepare(make(type,c(15,9))),"above 9")
     bad <- d
     bad$b[1] <- -11
