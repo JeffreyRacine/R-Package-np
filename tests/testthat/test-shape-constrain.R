@@ -87,9 +87,16 @@ test_that("regression derivative bands share the level weights and reproduce a p
   grid <- c(-.35, 0, .35)
   # Local weighted least squares in powers centered at each evaluation point.
   row <- function(z, s) {
-    X <- outer(x - z, 0:2, "^")
-    WX <- dnorm((x-z)/h) * X
-    factorial(s) * solve(crossprod(X, WX), t(WX))[s+1L, ] * y
+    level <- function(u) {
+      U <- outer(x-u,0:2,"^")
+      W <- dnorm((x-u)/h)*U
+      solve(crossprod(U,W),t(W))[1L,]*y
+    }
+    # Five-point differences of independent fitted levels.
+    step <- .0005
+    switch(s+1L, level(z),
+      (level(z-2*step)-8*level(z-step)+8*level(z+step)-level(z+2*step))/(12*step),
+      (-level(z+2*step)+16*level(z+step)-30*level(z)+16*level(z-step)-level(z-2*step))/(12*step^2))
   }
   B <- t(vapply(grid, row, numeric(length(x)), s = 0L))
   E <- rbind(rep(1, length(x)), B[1, ], row(0, 1), row(.35, 2))
@@ -172,15 +179,18 @@ test_that("single-index bounds constrain the link slope at fixed index weights",
   manual <- vapply(grid, function(z) {
     X <- cbind(1, index - z)
     WX <- dnorm((index-z)/h)*X
-    solve(crossprod(X, WX), crossprod(WX, y * weights(sc)))[2L]
+    M <- crossprod(X,WX)
+    theta <- solve(M,crossprod(WX,y*weights(sc)))
+    dtheta <- solve(M,crossprod(WX,(index-z)/h^2*(y*weights(sc)-drop(X%*%theta))))
+    theta[2L]+dtheta[1L]
   }, numeric(1))
   expect_equal(slope, manual, tolerance = 1e-8)
   expect_true(all(slope <= .6 + 1e-8))
   expect_true(sc$shape$solved)
   expect_equal(sc$beta, fit$beta)
-  public <- npindex(fit$bws, txdat = x, tydat = y * unname(weights(sc)),
-                    exdat = data.frame(a = grid, b = 0), gradients = TRUE, se = FALSE)
-  expect_equal(as.numeric(public$grad), as.numeric(slope %o% beta), tolerance = 1e-8)
+  level <- function(u) predict(sc,newdata=data.frame(a=u,b=0))
+  step <- 1e-5
+  expect_equal((level(grid+step)-level(grid-step))/(2*step), slope, tolerance=1e-7)
   expect_error(shape.constrain(fit, bounds = list(list(s = 2, lower = 0))), "unavailable")
 })
 
@@ -325,7 +335,11 @@ test_that("partially linear slope bounds refit every linear coefficient", {
   rows <- function(at, bw, j) t(vapply(at, function(u) {
     design <- cbind(1, z - u)
     weighted <- dnorm((z - u)/bw) * design
-    solve(crossprod(design, weighted), t(weighted))[j, ]
+    M <- crossprod(design,weighted)
+    H <- solve(M,t(weighted))
+    if (j==1L) return(H[1L,])
+    dW <- (z-u)/bw^2*weighted
+    H[2L,]+solve(M, t(dW)-crossprod(design,dW)%*%H)[1L,]
   }, numeric(length(z))))
   residual.x <- cbind(x - rows(z, h[2], 1) %*% x,
                       group - rows(z, h[3], 1) %*% group)
@@ -412,4 +426,35 @@ test_that("a regressor can also be the coefficient smoothing coordinate", {
   eps <- 1e-5
   expect_equal(predict(sc, component = TRUE, grid = g, gradient.order = 1L),
                (curve(g+eps)-curve(g-eps))/(2*eps), tolerance = 1e-7)
+})
+
+test_that("factor index uses retained contrasts for the certified link", {
+  d <- data.frame(x=seq(-1,1,length.out=45), g=ordered(rep(letters[1:3],15)))
+  contrasts(d$g) <- contr.sum(3)
+  d$y <- 2+sin(3*d$x)+.7*as.numeric(d$g)
+  direction <- c(1,.63,-.42)
+  axis <- drop(model.matrix(~x+g,d)[,-1]%*%direction)
+  fit <- npindex(npindexbw(y~x+g,data=d,bws=c(direction,.35),bandwidth.compute=FALSE))
+  old <- options(contrasts=c("contr.treatment","contr.helmert"))
+  on.exit(options(old))
+  identity <- shape.constrain(fit,lower=-1e3)
+  expect_equal(identity$shape$sample,unname(axis))
+  expect_equal(fitted(identity),fitted(fit))
+  expect_equal(unname(weights(identity)),rep(1,nrow(d)))
+  sc <- shape.constrain(fit,"nonincreasing")
+  expect_equal(predict(sc,newdata=d),predict(sc,component=TRUE,grid=axis),tolerance=1e-8)
+  expect_true(any(abs(weights(sc)-1)>1e-6))
+})
+
+test_that("density prediction preserves excluded and repeated evaluation rows", {
+  d <- data.frame(x=seq(-1,1,length.out=15))
+  f <- npudens(npudensbw(~x,data=d,bws=.3,bandwidth.compute=FALSE))
+  sc <- shape.constrain(f,at="grid",grid=0,upper=.4)
+  new <- data.frame(x=c(.1,NA,.9,.1))
+  old <- options(na.action="na.exclude")
+  on.exit(options(old))
+  expected <- predict(sc,component=TRUE,grid=new$x[-2L])
+  expect_equal(as.numeric(predict(sc,newdata=new)),c(expected[1],NA,expected[-1]))
+  options(na.action="na.omit")
+  expect_equal(as.numeric(predict(sc,newdata=new)),expected)
 })

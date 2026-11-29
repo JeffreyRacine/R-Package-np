@@ -102,18 +102,15 @@ shape.constrain.default <- function(object, ...)
 }
 
 .np_shape_solve <- function(A, env, constraint, density, reference = NULL, derivatives = list(),
-                            mode = NULL, log.geometry = NULL) {
+                            mode = NULL, log.geometry = NULL, polish = FALSE) {
   n <- ncol(A)
   eq <- list(matrix(1, 1L, n)); be <- list(n)
   ge <- bg <- list()
-  labels.needed <- length(derivatives) > 0L || !is.null(log.geometry)
   label <- list(eq = "weight normalization", ge = character())
   add <- function(mat, b, equality = FALSE, type = NULL, x = NULL) {
     if (!nrow(mat)) return()
-    if (labels.needed) {
-      side <- if (equality) "eq" else "ge"
-      label[[side]] <<- c(label[[side]], paste(type, "at", format(x, digits = 12L)))
-    }
+    side <- if (equality) "eq" else "ge"
+    label[[side]] <<- c(label[[side]], paste(type, "at", format(x, digits = 12L)))
     if (equality) {
       eq[[length(eq) + 1L]] <<- mat
       be[[length(be) + 1L]] <<- b
@@ -153,13 +150,13 @@ shape.constrain.default <- function(object, ...)
   B <- if (!is.null(reference)) {
     if (identical(reference, seq_len(nrow(A)))) A else A[reference,,drop = FALSE]
   }
-  labels <- if (labels.needed) unlist(label, use.names = FALSE)
+  labels <- unlist(label, use.names = FALSE)
   if (!is.null(log.geometry))
     return(.np_shape_log_solve(log.geometry, M, target, nrow(E), labels, B))
-  .np_shape_project(M, target, nrow(E), labels, B, density)
+  .np_shape_project(M, target, nrow(E), labels, B, density, polish = polish)
 }
 
-.np_shape_project <- function(M, target, n.equal, labels, B, density, dual = FALSE) {
+.np_shape_project <- function(M, target, n.equal, labels, B, density, dual = FALSE, polish = FALSE) {
   n <- ncol(M)
   eq.rows <- seq_len(nrow(M)) <= n.equal
   failure <- function(message) {
@@ -219,7 +216,10 @@ shape.constrain.default <- function(object, ...)
     basis <- decomp$pivot[seq_len(decomp$rank)]
     inequalities <- which(seq_len(nrow(m)) > neq)
     active <- if (n <= 64L) inequalities else integer()
+    progress <- .np_progress_activity_begin(NULL, "Shape constraints", "projecting weights")
+    on.exit(.np_progress_activity_end(progress), add = TRUE)
     repeat {
+      .np_progress_activity_step(progress, detail = sprintf("solving with %d active inequalities",length(active)))
       keep <- c(basis, active)
       rows <- m[keep,,drop = FALSE]
       # The minimum-distance displacement lies in the span of the active
@@ -228,10 +228,19 @@ shape.constrain.default <- function(object, ...)
         qr.Q(qr(t(rows), LAPACK = TRUE)) else NULL
       reduced <- if (is.null(Q)) rows else rows %*% Q
       k <- ncol(reduced)
-      result <- tryCatch(quadprog::solve.QP(diag(k), numeric(k),
+      result <- if (!polish) tryCatch(quadprog::solve.QP(diag(k), numeric(k),
         t(reduced), rhs[keep], meq = length(basis), factorized = TRUE),
-        error = function(e) failure(paste0("could not certify a solution to the shape constraints: ",
-                                         conditionMessage(e))))
+        error = function(e) NULL)
+      if (is.null(result)) {
+        # The equalities and all inequalities define the same projection.
+        # A QP pivot failure alone says nothing about joint feasibility.
+        delta <- if (!dual) .np_shape_ldp(m[c(basis,inequalities),,drop=FALSE],
+                                           rhs[c(basis,inequalities)],length(basis),progress)
+        if (is.null(delta)) failure("the numerical projection could not be resolved")
+        if (any(abs(drop(m[seq_len(neq),,drop=FALSE] %*% delta)-rhs[seq_len(neq)])>1e-8))
+          failure("dependent shape equalities could not be satisfied")
+        break
+      }
       delta <- if (is.null(Q)) result$solution else drop(Q %*% result$solution)
       gap <- drop(m %*% delta) - rhs
       if (any(abs(gap[seq_len(neq)]) > 1e-8))
@@ -265,7 +274,20 @@ shape.constrain.default <- function(object, ...)
       multipliers[!eq.rows] <- pmax(0, multipliers[!eq.rows])
       return(.np_shape_log_bound(w, M, target, multipliers, B))
     }
-    if (any(w[negative] < -1e-8)) stop("mixture nonnegativity could not be certified", call. = FALSE)
+    if (any(w[negative] < -1e-8)) {
+      # Certify the same whitened convex projection before selecting a face.
+      keep <- c(basis, inequalities)
+      repaired <- if (!dual) .np_shape_ldp(m[keep,,drop=FALSE],rhs[keep],length(basis),progress)
+      if (is.null(repaired)) failure("mixture nonnegativity could not be certified")
+      if (!is.null(B)) {
+        repaired[metric$pivot] <- backsolve(upper,repaired)
+        if (length(pinned)) repaired <- repaired + center
+      }
+      w[free] <- 1 + repaired
+      negative <- which(w<0)
+      if (!length(negative)) return(w)
+      if (any(w[negative] < -1e-8)) failure("mixture nonnegativity could not be certified")
+    }
     free <- setdiff(free, negative)
   }
 }
@@ -314,9 +336,7 @@ shape.constrain.default <- function(object, ...)
   bytes <- 8 * (6 * n * m * (1 + extra.operators) + 5 * n * rows + 3 * n^2)
   # The coordinator factors a dense augmented reference operator for fit distance.
   if (length(reference) > 0L) bytes <- bytes + 8 * (6 * n^2 + 4 * n * length(reference) + 2 * n * rows)
-  limit <- getOption("np.shape.max.bytes", 1024^3)
-  if (!is.numeric(limit) || length(limit) != 1L || is.na(limit) || limit <= 0)
-    stop("np.shape.max.bytes must be a positive byte limit", call. = FALSE)
+  limit <- .np_shape_byte_limit()
   if (bytes > limit) stop(sprintf("dense shape problem needs an estimated %.1f MiB; use a smaller grid or raise options(np.shape.max.bytes=...) if memory permits", bytes/1024^2), call. = FALSE)
   .np_shape_check_training(object, state, rep(1, n))
   A <- .np_shape_matrix(object, state, env$x)
@@ -382,6 +402,13 @@ shape.constrain.default <- function(object, ...)
       state$log.search <- result$certificate
     } else w <- result
     evaluated <- check(w)
+    if (!evaluated$ok && !log.shape) {
+      # Reconstruct the optimum on its active face when a QP solution
+      # loses precision on replay in the original curve/derivative units.
+      w <- .np_shape_coordinator(.np_shape_solve(A, env, shape, density, reference,
+        derivatives, state$mode, polish = TRUE))
+      evaluated <- check(w)
+    }
     if (!evaluated$ok) {
       d <- evaluated$diagnostics
       bad <- which(d$slack < -d$tolerance)
@@ -440,7 +467,16 @@ shape.constrain.default <- function(object, ...)
   parts <- list()
   if (at != "grid") parts$sample <- state$sample
   if (at != "sample") {
-    if (is.null(grid)) grid <- .np_shape_grid(object, state, ngrid)
+    if (is.null(grid)) {
+      grid <- .np_shape_grid(object, state, ngrid)
+      if (at == "sample+grid") {
+        mapped <- .np_shape_snap_generated(grid, state$sample)
+        changed <- mapped != grid
+        if (any(changed))
+          state$grid.alias <- data.frame(generated=grid[changed], coordinate=mapped[changed])
+        grid <- mapped
+      }
+    }
     parts$grid <- .np_shape_coordinates(grid)
   }
   if (!is.null(bounds))
@@ -459,6 +495,10 @@ shape.constrain.npregression <- shape.constrain.singleindex <-
 refine_shape <- function(object, grid, lower = NULL, upper = NULL, bounds = NULL) {
   s <- object[["shape", exact = TRUE]]
   if (is.null(s)) stop("refine_shape requires a constrained fit", call. = FALSE)
+  if (isTRUE(s$version < 2L) && length(s$derivatives) &&
+      s$family %in% c("npreg", "npindex", "npplreg"))
+    stop("reapply shape.constrain() to the original fit to replace legacy Taylor derivative bounds", call. = FALSE)
+  s$version <- 2L
   new <- list(grid = .np_shape_coordinates(grid))
   if (!is.null(bounds) || length(s[["envelopes", exact = TRUE]])) {
     specs <- .np_shape_coordinator(.np_shape_bound_records(bounds, object, s))

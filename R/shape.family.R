@@ -25,7 +25,9 @@
   if (family == "npindex") {
     if (!identical(b$method, "ichimura") || !identical(as.double(b$beta), as.double(object$beta)))
       stop("shape constraints require an Ichimura fit with its fitted direction", call. = FALSE)
-    sample <- as.vector(toMatrix(adjustLevels(x, b$xdati)) %*% b$beta)
+    design <- b[["index.design", exact = TRUE]]
+    encoded <- if (is.null(design)) x else .np_index_design_apply(design, x)
+    sample <- as.vector(toMatrix(adjustLevels(encoded, b$xdati)) %*% b$beta)
   } else {
     coord <- if (is.null(z)) x else z
     if (ncol(coord) != 1L || !is.numeric(coord[[1L]]))
@@ -50,7 +52,7 @@
       stop("choose one named coefficient: ", paste(labels, collapse = ", "), call. = FALSE)
     index <- match(coefficient, labels)
   } else if (!is.null(coefficient)) stop("coefficient applies to npscoef", call. = FALSE)
-  list(version = 1L, family = family, target = target.name, coefficient = coefficient,
+  list(version = 2L, family = family, target = target.name, coefficient = coefficient,
        index = index, x = x, z = z, sample = sample, y = as.double(y[ok]))
 }
 
@@ -60,10 +62,8 @@
   if (!is.numeric(n) || length(n) != 1L || !is.finite(n) || n < 1 ||
       n != floor(n) || n > .Machine$integer.max) stop("ngrid must be a positive integer", call. = FALSE)
   n <- as.integer(n)
-  if (8 * as.double(n) * length(s$sample) > getOption("np.shape.max.bytes", 1024^3))
+  if (8 * as.double(n) * length(s$sample) > .np_shape_byte_limit())
     stop("requested grid exceeds the dense shape memory limit", call. = FALSE)
-  if (s$family == "npindex")
-    return(.np_plot_singleindex_eval_grid(object$bws, s$x, n)$index.eval)
   limits <- trim.quantiles(s$sample, 0)
   seq(limits[1L], limits[2L], length.out = n)
 }
@@ -255,11 +255,20 @@
   ok <- is.finite(coords)
   result <- rep(NA_real_, length(coords))
   if (any(ok)) result[ok] <- .np_shape_component(normal, s, coords[ok], s$weights)
+  if (length(result) != length(ordinary$dens) && inherits(ordinary$omit, "exclude"))
+    result <- stats::napredict(ordinary$omit, result)
   result
 }
 
 .np_shape_plot_check <- function(object, s, x) {
-  full <- sort(unique(c(s$nodes$x, x[is.finite(x)])))
+  x <- x[is.finite(x)]
+  alias <- s[["grid.alias", exact = TRUE]]
+  if (length(alias)) {
+    i <- match(x,alias$generated)
+    hit <- !is.na(i) & !x %in% s$nodes$x
+    x[hit] <- alias$coordinate[i[hit]]
+  }
+  full <- sort(unique(c(s$nodes$x, x)))
   fresh <- !full %in% s$nodes$x
   display.bounds <- function(records, order) {
     env <- .np_shape_envelope(list(full), records, order)

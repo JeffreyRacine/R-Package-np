@@ -37,7 +37,9 @@
   fixed Gaussian fits in one continuous smoothing variable.
   Univariate fixed Gaussian densities accept first- and second-derivative
   bounds, `"log-concave"` on the fitted mixture, and `"unimodal"` with a
-  specified `mode`. Density restrictions apply at the enforcement coordinates.
+  specified `mode`. Log-concavity is experimental. Positive-order bounds
+  differentiate the fitted component as its evaluation point moves.
+  Density restrictions apply at the enforcement coordinates.
 
 * On fixed-bandwidth local-constant fits with one unbounded continuous
   predictor and response and second-order Gaussian kernels, experimental

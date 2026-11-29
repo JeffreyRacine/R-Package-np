@@ -86,28 +86,26 @@
   if (state$family == "npudens")
     return(npudenshat(object$bws, tdat = state$x, edat = .np_shape_frame(x, names(state$x)),
                       s = order, output = "matrix"))
-  if (state$family == "npindex")
-    return(.np_plot_singleindex_hat_matrix_index(object$bws, data.frame(index = state$sample),
-                                                  data.frame(index = x), s = order))
-  npreghat(object$bws, txdat = state$x, exdat = .np_shape_frame(x, names(state$x)),
-           s = order, output = "matrix")
+  bw <- if (state$family == "npindex") .np_indexhat_rbw(object$bws, data.frame(index = state$sample)) else object$bws
+  .np_shape_curve_rows(bw, state$sample, x, order)
 }
 
 .np_shape_derivative <- function(object, state, x, w, order, plotting = FALSE,
                                  training = FALSE, beta = NULL) {
+  if (isTRUE(state$version < 2L) && state$family %in% c("npreg", "npindex", "npplreg"))
+    stop("this fit stores Taylor derivative bounds; reapply shape.constrain() to the original fit", call. = FALSE)
   if (state$family == "npscoef")
     return(.np_shape_scoef_slope(object, state, x, y = state$y * unname(w)))
   if (state$family == "npplreg") {
     # Each conditional mean uses its own fitted bandwidth and response coding.
     # beta comes from the ordinary partially linear fit to this weighted Y.
     children <- object$bws$bw
-    e <- if (!training) .np_shape_frame(x, names(state$z))
     slope <- function(bw, y) {
-      args <- list(bws = bw, txdat = state$z, tydat = y, gradients = TRUE,
-                   gradient.order = order)
-      if (!training) args$exdat <- e
-      fit <- do.call(if (plotting) .np_regression_direct else .npreg_auxiliary, args)
-      as.double(fit$grad[, 1L])
+      if (is.factor(y)) {
+        codes <- .np_regression_response_levels(toFrame(y), bw$ydati)
+        y <- bw$ydati$all.dlev[[1L]][as.integer(codes[, 1L])]
+      }
+      drop(.np_shape_curve_rows(bw, state$sample, x, order, response = as.double(y)))
     }
     value <- slope(children$yzbw, state$y * unname(w))
     for (j in seq_along(state$x))
@@ -117,18 +115,8 @@
   if (state$family == "npudens")
     return(npudenshat(object$bws, tdat = state$x, edat = .np_shape_frame(x, names(state$x)),
                       y = unname(w), s = order, output = "apply"))
-  b <- object$bws
-  tx <- state$x
-  if (state$family == "npindex") {
-    tx <- data.frame(index = state$sample)
-    b <- .np_indexhat_rbw(b, tx)
-  }
-  args <- list(bws = b, txdat = tx, tydat = state$y * unname(w),
-               gradients = TRUE, gradient.order = order)
-  if (!training) args$exdat <- .np_shape_frame(x, names(tx))
-  fit <- if (plotting) do.call(.np_regression_direct, args) else
-    do.call(npreg, c(args, list(se = FALSE)))
-  as.double(fit$grad[, 1L])
+  bw <- if (state$family == "npindex") .np_indexhat_rbw(object$bws, data.frame(index = state$sample)) else object$bws
+  drop(.np_shape_curve_rows(bw, state$sample, x, order, response = state$y * unname(w)))
 }
 
 .np_shape_agree <- function(a, b, x, order, what) {

@@ -1325,16 +1325,17 @@ npplreghat <-
     if (matrix.output) {
       # Differentiate only evaluation smoothers. The training residualization
       # maps each weighted response to its own linear coefficients.
-      H.y.eval <- .npreghat_complete(
-        bws = bws$bw$yzbw,
-        txdat = tzdat,
-        exdat = ezdat, s = component.order,
-        output = "matrix"
-      )
+      eval.rows <- function(child) {
+        if (!is.null(component.order))
+          return(.np_shape_curve_rows(child, tzdat[[1L]], ezdat[[1L]], component.order))
+        .npreghat_complete(bws = child, txdat = tzdat, exdat = ezdat, output = "matrix")
+      }
+      H.y.eval <- eval.rows(bws$bw$yzbw)
 
       for (j in seq_len(p)) {
         xhat.train <- .np_plreghat_training_mean(bws$bw[[j + 1L]], tzdat, x.train.num[, j])
-        xhat.eval <- as.vector(.npreghat_complete(
+        xhat.eval <- if (!is.null(component.order))
+          drop(eval.rows(bws$bw[[j + 1L]]) %*% x.train.num[, j]) else as.vector(.npreghat_complete(
           bws = bws$bw[[j + 1L]],
           txdat = tzdat,
           exdat = ezdat, s = component.order,
