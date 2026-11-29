@@ -78,3 +78,26 @@ test_that("ordered two-predictor beta density references use physical response u
     expect_equal(unit$point[c(3L, 5L), 1L], c(0, 0), tolerance=0)
   }
 })
+
+test_that("bounded ordered CDFs count two-predictor work only when evaluating stochastic rows", {
+  stub <- function(...) stop("draw allocation began before the resource check")
+  plan <- list(x=1:30, y=seq(.01, .99, length.out=30), gx=.4, gy=.5,
+               cdf=TRUE, kernel="beta", conditioning.kernel="gaussian",
+               rank=c(6L, 8L), empirical.response=FALSE)
+  grid <- data.frame(x=.4, y=.5)
+  limit <- 256 * 1024^2
+  checked <- function(at, paired) {
+    grid$y <- at
+    .np_conditional_bounded_time_cdf(plan, grid, c(6, 7, 8), 99L, .05,
+      "all", list(length=5L, law="fixed"), stub, stub, "nearest-pairs",
+      paired, FALSE, response.bounds=c(0, 1), reference.bytes=limit)
+  }
+  for (paired in c(FALSE, TRUE)) {
+    expect_error(checked(.5, paired), "256 MiB")
+    for (at in c(0, 1)) {
+      face <- checked(at, paired)
+      expect_identical(face$B, 0L)
+      expect_equal(face$bands$simultaneous, cbind(lower=at, upper=at), tolerance=0)
+    }
+  }
+})
