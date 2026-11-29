@@ -1285,7 +1285,8 @@ further experimentation.
 For a local-constant conditional CDF with one continuous predictor, the
 explicit \code{"nearest-pairs"} construction accepts \code{proper = TRUE}
 with iid percentile bands on two whole-line second-order radial kernels
-(Gaussian, Epanechnikov or uniform) in any combination. With compact kernels,
+(Gaussian, Epanechnikov or uniform) in any combination. A Gaussian predictor
+may also have a known finite interval or one known endpoint with a whole-line Gaussian response. With compact kernels,
 a finite resample bank can be constant at an interior target. At such a target
 the interval requires positive width from the independent score reference.
 A beta predictor
