@@ -1,6 +1,6 @@
 # Adaptive-NN paired observations. Radii belong to donors and exclude one
 # occurrence of that donor in the original or repeated training frame.
-.np_conditional_bounded_radial_x2 <- function(bws, gaussian, cdf) {
+.np_conditional_bounded_radial_x2 <- function(bws, gaussian, cdf, independent = FALSE) {
   if (!bws$type %in% c("generalized_nn", "adaptive_nn") ||
       !identical(bws$cykertype, "gaussian") ||
       !bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform") ||
@@ -11,7 +11,11 @@
   if (length(lower) != 2L || length(upper) != 2L || anyNA(c(lower, upper)) ||
       any(lower >= upper))
     return(FALSE)
-  two.sided <- all(is.finite(lower) & is.finite(upper))
+  finite <- is.finite(lower) & is.finite(upper)
+  if (independent && identical(bws$cxkertype, "gaussian") &&
+      identical(bws$cxkerbound, "fixed") && sum(finite) == 1L)
+    return(TRUE)
+  two.sided <- all(finite)
   if (!two.sided && !all(xor(is.finite(lower), is.finite(upper))))
     return(FALSE)
   adaptive <- identical(bws$type, "adaptive_nn")
@@ -103,7 +107,7 @@
         uniform = if (adaptive) cdf || gaussian else !cdf)
     } else {
       kernel.pair <- (radial.response && (unbounded.x ||
-        .np_conditional_bounded_radial_x2(bws, gaussian, cdf))) ||
+        .np_conditional_bounded_radial_x2(bws, gaussian, cdf, independent = TRUE))) ||
         ((pairs || jackknife) && .np_conditional_nn_bounded_radial_y2(bws, cdf, gaussian))
     }
     if ((pairs || jackknife) && !isTRUE(gradients) && !isTRUE(quantreg) &&
