@@ -634,11 +634,12 @@ be at least the number of sampled blocks. A longer explicitly chosen block
 can satisfy this condition. Adaptive densities require fixed blocks and the
 existing condition on all three fitted counts. The selected block length also
 determines which time dependence the resampling can represent.
-With generalized neighbours and two known finite Gaussian predictor intervals,
+With generalized neighbours and two Gaussian predictor intervals (both finite, both
+one-sided, or both fitted from the data),
 these central profiles also support whole-line Epanechnikov and uniform
 responses or a beta response with known finite limits. For a whole-line uniform
 response density, generalized neighbours allow one extended Gaussian predictor
-bandwidth on the whole line or two known finite predictor intervals. Both the
+bandwidth on the whole line, two one-sided or finite intervals, or fitted predictor ranges. Both the
 resamples and the local reference use the fitted physical distance factor. Stochastic
 response targets must lie in the central 90 percent. At the known beta CDF
 limits the bands have the exact probabilities zero and one.
