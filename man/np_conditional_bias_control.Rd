@@ -6,8 +6,13 @@
 and not recommended for general-purpose inference.} See the experimental-status
 section below.
 Selects explicitly experimental conditional
-inference constructions. Existing plots and methods are unchanged when this
-control is omitted.}
+inference constructions. For independent-pairs percentile bands on fixed-bandwidth
+local-constant levels with one continuous predictor and one continuous response,
+both with unbounded second-order Gaussian kernels, omitting this control selects
+\code{"density-spacing"} for density or \code{"pairs-score"} for the CDF.
+Each supplies its own corrected center. Explicit block lengths and frozen-nonfixed controls retain their previous construction. Request CDF shape projection with
+\code{proper=TRUE}. Omitting both \code{interval} and \code{band} retains the
+usual pointwise normal-SD request.}
 \usage{
 np_conditional_bias_control(construction = c("analytic", "jackknife",
                               "jackknife-mp1", "pairs-score", "nearest-pairs",
@@ -1249,7 +1254,7 @@ For 2,500 targets and 9,999 draws, nominal 95\\% Bonferroni limits
 have only 0.10 expected draws per tail. For example, \code{neval=9} requests an 81-point surface.
 On 32 saved cross-validated samples with 25 targets, nominal 95\% simultaneous
 coverage was 31/32 for \code{"pairs-score"} and 0/32 for the ordinary corrected
-inid percentile construction selected by omitting \code{bias.control}. On the corresponding
+inid percentile construction used before this default change. On the corresponding
 50-by-50 grids, the earlier untiled calculation used 797 draws at n=150 and
 283 at n=400. The simultaneous band covered all 32 untrimmed surfaces, with
 a width exceeding one CDF unit in every sample (mean 1.81). Trimming the

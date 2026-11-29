@@ -252,6 +252,43 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     .np_conditional_fixed_profile_support(bws, "y")
 }
 
+# Resolve the ordinary corrected percentile request before bootstrap controls
+# and MPI plot ownership are normalized. An omitted band and interval is normal-SD.
+.np_conditional_percentile_default <- function(bws, dots) {
+  if (!is.null(dots[["bias.control", exact = TRUE]]) ||
+      !identical(as.character(dots[["center", exact = TRUE]]), "bias-corrected") ||
+      !identical(as.character(dots[["errors", exact = TRUE]]), "bootstrap"))
+    return(dots)
+  interval <- dots[["interval", exact = TRUE]]
+  band <- dots[["band", exact = TRUE]]
+  if (is.null(interval) && !isTRUE(as.character(band) %in% c("pointwise", "simultaneous", "bonferroni", "all")))
+    return(dots)
+  if ((!is.null(interval) && !identical(as.character(interval), "percentile")) ||
+      !identical(as.character(.np_plot_data_field(dots, "bootstrap", "inid")), "inid") ||
+      isTRUE(dots[["gradients", exact = TRUE]]) || isTRUE(dots[["quantreg", exact = TRUE]]) ||
+      isTRUE(dots[["factor.boxplot", exact = TRUE]]))
+    return(dots)
+
+  boot <- dots[["boot.control", exact = TRUE]]
+  if (inherits(boot, "np_boot_control") &&
+      (identical(boot[["nonfixed", exact = TRUE]], "frozen") ||
+       !is.null(boot[["blocklen", exact = TRUE]])))
+    return(dots)
+
+  cdf <- inherits(bws, "condbandwidth")
+  if ((!cdf && isTRUE(dots[["proper", exact = TRUE]])) ||
+      !identical(bws[["regtype"]], "lc") || !identical(bws[["type"]], "fixed") ||
+      !isTRUE(bws[["xncon"]] == 1L && bws[["xndim"]] == 1L &&
+              bws[["yncon"]] == 1L && bws[["yndim"]] == 1L) ||
+      !identical(bws[["cxkertype"]], "gaussian") || !identical(bws[["cykertype"]], "gaussian") ||
+      !isTRUE(bws[["cxkerorder"]] == 2L && bws[["cykerorder"]] == 2L) ||
+      !identical(bws[["cxkerbound"]], "none") || !identical(bws[["cykerbound"]], "none") ||
+      any(is.finite(c(bws[["cxkerlb"]], bws[["cxkerub"]], bws[["cykerlb"]], bws[["cykerub"]]))))
+    return(dots)
+  dots$bias.control <- np_conditional_bias_control(if (cdf) "pairs-score" else "density-spacing")
+  dots
+}
+
 .np_conditional_control <- function(control, bws, cdf, method, center,
                                     calibration, law, gradients, quantreg, proper, gradient.order = 1L,
                                     band = "all") {
