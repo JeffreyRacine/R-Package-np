@@ -78,7 +78,7 @@
     b <- mpi.bcast.Robj(rank = 0L, comm = 1L)
     if (is.null(b)) break
     packet <- .np_pljoint_mpi_part(b, data, folds)
-    mpi.gather.Robj(packet, root = 0L, comm = 1L, simplify = FALSE)
+    .npRmpi_gather_object(packet, root = 0L, comm = 1L, simplify = FALSE)
   }
   invisible(NULL)
 }
@@ -103,7 +103,7 @@
   .npRmpi_bcast_prepared(training, comm = 1L)
   rows <- function(b) {
     mpi.bcast.Robj(b, rank = 0L, comm = 1L)
-    parts <- mpi.gather.Robj(NULL, root = 0L, comm = 1L, simplify = FALSE)[-1L]
+    parts <- .npRmpi_gather_object(NULL, root = 0L, comm = 1L, simplify = FALSE)[-1L]
     failures <- Filter(function(part) inherits(part, "condition"), parts)
     if (length(failures)) {
       # A fatal failure has precedence over a concurrent candidate rejection.
