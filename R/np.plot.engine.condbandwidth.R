@@ -217,8 +217,26 @@
       error.request$method, as.character(plot.errors.center)[1L],
       plot.errors.boot.calibration, as.character(plot.errors.boot.method)[1L],
       gradients, quantreg, proper, gradient.order, band = error.request$type)
+    fitted.shift <- quantreg && inherits(bws, "lsqregressionbandwidth") &&
+      identical(plot.errors.boot.calibration, "asymmetric-sd")
+    if (fitted.shift) {
+      reg <- bws[["reg.bws", exact = TRUE]]
+      if (length(tau) != 1L || length(bws$tau) != 1L || tau != bws$tau ||
+          ncol(xdat) != 1L || bws$xncon != 1L ||
+          !identical(reg$type, "fixed") || !identical(reg$ckertype, "gaussian") ||
+          reg$ckerorder != 2L || !identical(reg$ckerbound, "none") ||
+          !identical(as.integer(bws$degree.engine), 1L) ||
+          !identical(error.request$method, "bootstrap") ||
+          !as.character(plot.errors.boot.method)[1L] %in% c("inid", "fixed", "geom") ||
+          isTRUE(plot.bxp) ||
+          !identical(as.character(plot.errors.boot.nonfixed)[1L], "exact") ||
+          !error.request$type %in% c("pointwise", "simultaneous", "bonferroni", "all"))
+        stop("fitted-shift bands require one fitted quantile, one continuous predictor, fixed unbounded Gaussian order two, local linear fitting and independent or block pairs", call. = FALSE)
+      .np_plot_gaussian_integer(plot.errors.boot.num, "fitted-shift draws", maximum = .Machine$integer.max)
+    }
     conditional.label <- if (new.conditional)
       .np_conditional_display_construction(bias.control, plot.errors.boot.calibration, bws)
+    if (fitted.shift) conditional.label <- "experimental profiled location-scale band"
     if (new.conditional) {
       if (identical(bias.control$construction, "smoothed-variance")) {
         if (identical(error.request$method,"bootstrap")) {
@@ -1081,7 +1099,17 @@
           }
           
           if (plot.errors && component.available){
-            if (new.conditional) {
+            if (fitted.shift) {
+              slice <- subcol(exdat, ei, i)[seq_len(xi.neval), , drop = FALSE]
+              result <- .np_plot_lsq_shift_interval(bws, xdat, ydat, slice,
+                  plot.errors.boot.num, plot.errors.alpha, plot.errors.type, gradients,
+                  as.character(plot.errors.boot.method)[1L], plot.errors.boot.blocklen)
+              if (multi.eval) temp.err.arr <- result$err
+              else temp.err[seq_len(xi.neval), ] <- result$err
+              temp.all.err <- result$all.err
+              component.boot.se <- result$se
+              if (plot.behavior != "plot") plot.out[[plot.index]]$inference <- result$inference
+            } else if (new.conditional) {
               conditional.interval <- .np_conditional_plot_interval(bws,xdat,ydat,
                 subcol(exdat,ei,i)[seq_len(xi.neval),,drop=FALSE],eydat[seq_len(xi.neval),,drop=FALSE],cdf,plot.errors.method,
                 plot.errors.boot.calibration,

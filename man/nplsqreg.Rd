@@ -194,6 +194,21 @@ selection, prediction, or plotting route.
   }
 }
 \details{
+  An experimental fitted-shift band uses \code{center="bias-corrected"},
+  \code{errors="bootstrap"}, \code{bootstrap="inid"} and
+  \code{interval="asymmetric-sd"}. It applies to a fitted scalar quantile
+  with a check-loss-selected shift, one continuous predictor and a fixed
+  unbounded second-order Gaussian local-linear fit. Common pairs draws
+  propagate the final regression score, both fitted scale-pilot stages and
+  the shift estimated by leave-one-out check loss. Inference conditions on
+  selected bandwidths and degree. A supplied scale is held fixed.
+  Fixed-length and geometric blocks use the selected block resampling law.
+  The target is the level or slope of the location-scale quantile curve.
+  Its population interpretation assumes a common standardized error quantile
+  across predictors. Pointwise, simultaneous and Bonferroni bands refer
+  to the displayed predictor coordinates at the fitted probability.
+  Resampled fits must identify the shift inside its fitted bounds.
+
   The \code{tau} prediction argument must be named. Selecting one stored
   quantile returns the ordinary scalar prediction vector (or the scalar
   prediction list when \code{se.fit = TRUE}). Selecting several returns
