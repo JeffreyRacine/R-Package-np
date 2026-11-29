@@ -13,7 +13,10 @@
   left <- observed[pmax(1L, i)]
   right <- observed[pmin(length(observed), i + 1L)]
   near <- ifelse(abs(grid - left) <= abs(grid - right), left, right)
-  same <- abs(grid - near) <= 4 * .Machine$double.eps * pmax(abs(grid), abs(near))
+  # seq() evaluates start+i*step. Its addition can cancel near zero,
+  # so the rounding scale includes the endpoints even at an interior node.
+  span.scale <- max(abs(observed[1L]),abs(tail(observed,1L)))
+  same <- abs(grid - near) <= 4 * .Machine$double.eps * span.scale
   grid[same] <- near[same]
   grid
 }

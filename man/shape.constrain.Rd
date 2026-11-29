@@ -47,7 +47,8 @@ Choose where the restrictions must hold.
   \item{grid}{Optional numeric vector of finite coordinates on the
     target's scale. The default grid uses the coordinates of the ordinary
     plot for that target. In a sample-plus-generated grid, a generated value
-    within four relative machine epsilons of a sample coordinate takes the
+    within four machine epsilons times the largest absolute sample coordinate
+    of a sample value takes the
     nearest sample value. Bounds are evaluated there. A supplied grid retains
     every distinct coordinate as given. For \code{npindex}, supply index values.
     For \code{refine_shape()}, supply the coordinates to add.}
@@ -205,7 +206,10 @@ For \code{npreg}, local-constant and local-linear fits support order one,
 and a higher-degree fit supports orders through its fitted degree. The
 local systems must have a numerically full-rank, unregularized fitted-level
 representation. A kernel support or nearest-neighbour transition can make a
-two-sided derivative undefined. For an Ichimura \code{npindex} fit, order
+two-sided derivative undefined. For a uniform kernel the curve can jump
+between enforcement nodes even when all reported slopes are nonnegative.
+Some very large bandwidths select a global approximation. A failure to
+reproduce its fitted levels prevents certification of the local derivative. For an Ichimura \code{npindex} fit, order
 one measures the slope per unit of the fitted scalar index at fixed direction.
 For univariate \code{npudens}, orders one and two bound the first and
 second derivatives of the density itself. The fitted density must use
@@ -378,6 +382,8 @@ records the restrictions and the solution. Its entries include
   \item{\code{mode}}{The specified peak coordinate for unimodality.}
   \item{\code{nodes}}{Sorted coordinates, realized bounds and constrained fitted levels.}
   \item{\code{objective}}{The attained value of the selected criterion.}
+  \item{\code{optimality}}{For a linear projection, the numerical dual lower
+    bound, attained objective and tolerance for their agreement.}
   \item{\code{reference.nodes}}{For fit distance, the original coordinates
     used to measure changes in the restricted function.}
 }
@@ -422,6 +428,19 @@ w.original <- weights(shape.constrain(fit, "nonincreasing", at = "grid",
 w.shifted <- weights(shape.constrain(shifted, "nonincreasing", at = "grid",
                                      grid = c(-.4, 0, .4)))
 max(abs(w.original - w.shifted)) # approximately 0.35
+
+# Prestige example from the analytic-versus-Taylor comparison.
+if (requireNamespace("carData", quietly = TRUE)) {
+  occupations <- transform(carData::Prestige, income = income / 1000)
+  bw.p <- npregbw(log(prestige) ~ income, data = occupations,
+                  regtype = "ll", bws = 3.48, bandwidth.compute = FALSE)
+  p <- shape.constrain(npreg(bw.p), bounds = list(list(s = 1, lower = 0)))
+  u.p <- p$shape$nodes$x
+  levels.p <- function(x) predict(p, newdata = data.frame(income = x))
+  step.p <- 1e-4
+  slope.p <- (levels.p(u.p + step.p) - levels.p(u.p - step.p)) / (2 * step.p)
+  stopifnot(min(slope.p) > -1e-7)
+}
 
 # Combine two shape restrictions and a lower bound on a supplied grid.
 knots <- c(-.35, .05, .45)

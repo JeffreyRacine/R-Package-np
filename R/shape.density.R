@@ -53,7 +53,7 @@
   gradient <- delta
   if (!is.null(B))
     gradient <- drop(crossprod(B, B %*% delta)) + sqrt(.Machine$double.eps) * delta
-  value <- .np_shape_log_objective(w, B)
+  value <- .np_shape_loss(w, B)
   residual <- gradient - drop(crossprod(M, y))
   correction <- sum(y * (target - drop(M %*% w))) +
     length(w) * min(residual) - sum(residual * w)
@@ -163,12 +163,12 @@
   costs <- abs(stats::plogis(odds) - n.right / n)
   winner <- odds[which.min(costs)]
   w <- ifelse(right, n * stats::plogis(winner) / n.right, n * stats::plogis(-winner) / (n - n.right))
-  value <- .np_shape_log_objective(w, B)
+  value <- .np_shape_loss(w, B)
   list(weights = w, certificate = list(method = "two-centre intervals", regions = sum(ok),
        lower = value, upper = value, tolerance = 0))
 }
 
-.np_shape_log_objective <- function(w, B) {
+.np_shape_loss <- function(w, B) {
   delta <- w - 1
   if (is.null(B)) return(sum(delta^2) / 2)
   (sum((B %*% delta)^2) + sqrt(.Machine$double.eps) * sum(delta^2)) / 2
@@ -201,7 +201,7 @@
     w <- length(take) * take / sum(take)
     residual <- drop(M %*% w) - target
     if (all(residual >= 0) && all(residual[seq_len(neq)] == 0)) {
-      value <- .np_shape_log_objective(w, B)
+      value <- .np_shape_loss(w, B)
       if (value < best) {
         best <- value
         best.w <- w
