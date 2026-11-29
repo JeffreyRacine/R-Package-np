@@ -26,7 +26,7 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
   if (identical(control, np_udens_bias_control("nearest-pairs"))) {
     if (is.data.frame(x) && (ncol(x)==2L ||
         (ncol(x)==3L && identical(method,"bootstrap") && identical(bootstrap,"inid") &&
-         identical(calibration,"pairs-percentile") && isTRUE(bws$ckerorder==2L) &&
+         isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd")) && isTRUE(bws$ckerorder==2L) &&
          bws$ckertype %in% c("gaussian","epanechnikov","uniform") && identical(bws$ckerbound,"none") &&
          sum(vapply(x,is.numeric,logical(1)))==2L && sum(vapply(x,is.factor,logical(1)))==1L)))
       return(.np_udens_joint_nn_prepare(bws,x,center,method,bootstrap,calibration,band,blocklen,block.automatic))

@@ -12,6 +12,8 @@
 }
 
 .np_udens_joint_nn_state <- function(bws,x,law,calibration,mixed,blocklen=NULL,automatic=FALSE) {
+  if (ncol(x)==3L && (!mixed || !identical(law,"inid")))
+    stop("three-variable mixed nearest-neighbour density bands require independent pairs",call.=FALSE)
   state <- if (mixed) .np_udist_mixed_nn_prepare(bws,x,calibration,density=TRUE)
            else .np_udist_joint_nn_prepare(bws,x,calibration,measure="density")
   # Allow a sample-selected query and correlated marginal radii. The product
