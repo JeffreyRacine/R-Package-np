@@ -21,13 +21,22 @@ np_conditional_bias_control(construction = c("analytic", "jackknife",
                               "density-spacing", "smoothed-variance",
                               "smoothed-density"),
                             pointwise = NULL,
-                            simultaneous = NULL)
+                            simultaneous = NULL, block.check = NULL)
 }
 \arguments{
 \subsection{Bias Correction}{
 Choose the correction for the conditional density or distribution.
 }
 
+  \item{block.check}{For \code{"block-reference"}, the default
+\code{"full-law"} checks the fitted counts against all possible fixed-block
+resamples where required. The experimental \code{"realized"} option checks
+donor radii on the draws actually used. It applies to fixed-block percentile
+bands for adaptive-neighbour local-constant fits with two continuous Gaussian
+predictors and a continuous beta-kernel response, each on declared finite
+support. A draw with an undefined required radius stops the entire plot.
+Availability can therefore depend on the seed, draw count and block length.
+Successful plots use every requested draw.}
   \item{construction}{The corrected functional.
 For second-order Gaussian conditional density estimation with one continuous
 predictor and an unbounded continuous response, \code{"smoothed-density"}
