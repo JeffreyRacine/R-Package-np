@@ -253,18 +253,22 @@
     fitted.shift <- quantreg && inherits(bws, "lsqregressionbandwidth") &&
       identical(plot.errors.boot.calibration, "asymmetric-sd")
     if (fitted.shift) {
-      reg <- bws[["reg.bws", exact = TRUE]]
-      if (length(tau) != 1L || length(bws$tau) != 1L || tau != bws$tau ||
-          ncol(xdat) != 1L || bws$xncon != 1L ||
-          !identical(reg$type, "fixed") || !identical(reg$ckertype, "gaussian") ||
-          reg$ckerorder != 2L || !identical(reg$ckerbound, "none") ||
-          !identical(as.integer(bws$degree.engine), 1L) ||
+      members <- .np_plot_lsq_shift_members(bws, tau)
+      law <- as.character(plot.errors.boot.method)[1L]
+      eligible <- vapply(members, function(one) {
+        reg <- one[["reg.bws", exact = TRUE]]
+        reg$type %in% c("fixed", "adaptive_nn", "generalized_nn") &&
+          identical(reg$ckertype, "gaussian") && reg$ckerorder == 2L &&
+          identical(reg$ckerbound, "none") && identical(as.integer(one$degree.engine), 1L) &&
+          (identical(reg$type, "fixed") || identical(law, "inid"))
+      }, logical(1L))
+      if (ncol(xdat) != 1L || bws$xncon != 1L || !all(eligible) ||
           !identical(error.request$method, "bootstrap") ||
           !as.character(plot.errors.boot.method)[1L] %in% c("inid", "fixed", "geom") ||
           isTRUE(plot.bxp) ||
           !identical(as.character(plot.errors.boot.nonfixed)[1L], "exact") ||
           !error.request$type %in% c("pointwise", "simultaneous", "bonferroni", "all"))
-        stop("fitted-shift bands require one fitted quantile, one continuous predictor, fixed unbounded Gaussian order two, local linear fitting and independent or block pairs", call. = FALSE)
+        stop("fitted-shift bands require fitted quantiles, one continuous predictor, unbounded Gaussian order two, local linear fitting and independent pairs (fixed bandwidths also admit block pairs)", call. = FALSE)
       .np_plot_gaussian_integer(plot.errors.boot.num, "fitted-shift draws", maximum = .Machine$integer.max)
     }
     conditional.label <- if (new.conditional)
@@ -1153,7 +1157,7 @@
             if (fitted.shift || quantile.score || quantile.parent) {
               slice <- subcol(exdat, ei, i)[seq_len(xi.neval), , drop = FALSE]
               result <- if (quantile.parent) parent.interval(slice) else if (fitted.shift)
-                .np_plot_lsq_shift_interval(bws, xdat, ydat, slice,
+                .np_plot_lsq_shift_panels(members, xdat, ydat, slice,
                   plot.errors.boot.num, plot.errors.alpha, plot.errors.type, gradients,
                   as.character(plot.errors.boot.method)[1L], plot.errors.boot.blocklen) else
                 .np_plot_quantile_score_interval(bws, xdat, ydat, slice, tau,

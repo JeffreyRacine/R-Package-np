@@ -197,8 +197,12 @@ selection, prediction, or plotting route.
   An experimental fitted-shift band uses \code{center="bias-corrected"},
   \code{errors="bootstrap"}, \code{bootstrap="inid"} and
   \code{interval="asymmetric-sd"}. It applies to a fitted scalar quantile
-  with a check-loss-selected shift, one continuous predictor and a fixed
-  unbounded second-order Gaussian local-linear fit. Common pairs draws
+  with a check-loss-selected shift, one continuous predictor and an
+  unbounded second-order Gaussian local-linear fit. For independent pairs,
+  fixed, adaptive and generalized nearest-neighbour bandwidths use their
+  fitted smoothing policy. NN radii are recomputed on each resample.
+  Multiple fitted quantiles use separate bands per panel and share the resampling draws.
+  A tied sample can give a zero radius and make the requested band unavailable. Common pairs draws
   propagate the final regression score, both fitted scale-pilot stages and
   the shift estimated by leave-one-out check loss. Inference conditions on
   selected bandwidths and degree. A supplied scale is held fixed.
