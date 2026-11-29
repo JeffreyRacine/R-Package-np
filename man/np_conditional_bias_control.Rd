@@ -615,6 +615,12 @@ nearest-neighbour bandwidth. Both predictors must lie inside their sample
 quintiles. Stochastic response coordinates can range between the observed
 extremes. Known CDF endpoints have probabilities zero and one. For density,
 the local reference and interval endpoints use the physical response units.
+With uniform second-order kernels for all three variables, generalized
+nearest-neighbour CDF profiles on these central predictor and response grids
+also admit fixed or geometric blocks. Pointwise bands accept each calibration.
+Simultaneous bands accept percentiles or asymmetric SD; Bonferroni bands
+and the combined display accept asymmetric SD. Each block resample needs
+positive joint conditioning mass on every displayed coordinate.
 The reference neighbourhood uses both predictor bandwidths and preserves the
 original observation order for the local block count. The bootstrap holds fixed
 the fitted widths or neighbour counts. Fixed-length and

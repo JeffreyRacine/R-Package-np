@@ -526,8 +526,9 @@
     central.density <- !is.null(block.selection) && !cdf && identical(bws$type, "adaptive_nn") &&
       identical(block.selection$law, "fixed") && identical(bws$cxkertype, "epanechnikov") &&
       identical(bws$cykertype, "gaussian")
+    uniform.blocks <- !is.null(block.selection) && .np_conditional_ordered_uniform_cdf(bws, cdf)
     central.radial <- !is.null(block.selection) &&
-      .np_conditional_central_radial_blocks(bws, cdf, block.selection$law)
+      (uniform.blocks || .np_conditional_central_radial_blocks(bws, cdf, block.selection$law))
     central.beta <- !is.null(block.selection) && .np_conditional_ordered_beta_profile(bws)
     trim <- if (central || central.geom || central.density || central.radial || central.beta) .2 else .1
     inside <- function(v, at, fraction = trim) {
@@ -793,8 +794,11 @@
     if (paired.sd)
       return(.np_conditional_nn_time_sd(plan, grid, h, B, alpha, band, block.selection,
         donor, layer, family, asymmetric, boundary.bytes = reference.bytes))
-    return(.np_conditional_nn_time(plan, grid, h, B, alpha, band, block.selection,
-      donor, layer, family, boundary.bytes = reference.bytes))
+    z <- .np_conditional_nn_time(plan, grid, h, B, alpha, band, block.selection,
+      donor, layer, family, boundary.bytes = reference.bytes)
+    if (!is.null(other.x) && uniform.blocks)
+      z$bands <- z$bands[intersect(names(z$bands), .np_conditional_ordered_uniform_scopes("default"))]
+    return(z)
   }
   if (bounded.y) {
     if (gaussian) return(.np_conditional_bounded_gaussian(plan,grid,y,h,B,alpha,band,gnn,
