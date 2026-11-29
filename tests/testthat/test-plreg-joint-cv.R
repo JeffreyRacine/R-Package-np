@@ -90,6 +90,26 @@ test_that("joint CV distinguishes a reproduced regressor from nearby identified 
   expect_true(all(is.finite(coef(fit(x, 1L, .35)))))
 })
 
+test_that("joint CV checks local support and weakly identified search winners", {
+  set.seed(1)
+  m <- 80L
+  d <- data.frame(a = c(runif(m), runif(m, 3, 4)), b = rnorm(2L*m))
+  d$x1 <- rnorm(2L*m) + d$b
+  d$x2 <- as.double(d$a > 2)
+  d$y <- d$x1 + .5*d$x2 + sin(d$a) + rnorm(2L*m, sd = .3)
+  f <- y ~ x1 + x2 | a + b
+  fixed <- function(h, kernel, data = d)
+    npplreg(f, data = data, bws = h, plmethod = "joint.cv", ckertype = kernel)
+  expect_error(fixed(c(.9, 3), "uniform"), class = "np_pljoint_invalid")
+  expect_error(npplregbw(f, data = d, plmethod = "joint.cv"),
+               "weakly identified slopes", class = "np_pljoint_invalid")
+  d$x2 <- d$x2 + 1e-5*rnorm(2L*m)
+  control <- fixed(c(.9, 3), "uniform")
+  expect_gt(control$diagnostics$identification.ratio, sqrt(.Machine$double.eps))
+  expect_identical(control$diagnostics$ridge.rows, 0L)
+  expect_true(all(is.finite(coef(control))))
+})
+
 test_that("joint native prediction and residual extractors retain the training roles", {
   set.seed(211)
   price <- rnorm(50)
@@ -195,6 +215,7 @@ test_that("sparse joint tensor fits apply the ridge in the requested coordinates
                     bernstein.basis = bern)
     smooth <- .np_pljoint_apply(bw$smoother, z, rhs, folds = seq_len(nrow(z)))
     penalty <- attr(smooth, "ridge.used")
+    expect_identical(npplreg(bw)$diagnostics$ridge.rows, sum(penalty > 0))
     design <- W.lp(z, degree = c(2L, 2L), basis = "tensor", bernstein.basis = bern)
     k <- ncol(design)
     for (i in c(1L, 15L, 40L)) {

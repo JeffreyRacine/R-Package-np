@@ -227,7 +227,18 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  slope by QR, and scores the mean squared residual. The final smooth component
  uses the full training sample to smooth the partial response at that slope.
  The fit rejects unidentified slopes, including linear combinations reproduced
- by the chosen polynomial basis within unsmoothed factor cells. Saved tuning
+ by the chosen polynomial basis within unsmoothed factor cells. The
+ \code{diagnostics} list on a fit and on a search winner gives
+ \code{ridge.rows}, the number of deleted rows using the local ridge, and
+ \code{identification.ratio}, the smallest singular value of the
+ residualized linear design after scaling each column by the larger of
+ its original and smoothed Euclidean norms. The numerical rank cutoff is
+ \eqn{\max(n,p)\epsilon}, where \eqn{\epsilon} is double precision machine
+ epsilon. Above that cutoff, ratios at or below \eqn{\sqrt{\epsilon}}
+ produce a warning for user-fixed tuning. An automatic search stops if
+ its winner falls in that range. These are numerical diagnostics of the
+ chosen smoother. Population identification also requires independent
+ variation in the linear regressors given the smoothing variables. Saved tuning
  on replacement data recomputes the slope and score. For a refit, an original
  search record is retained in \code{selection.search} on the bandwidth
  object. Its \code{search} field describes selection on the current sample.

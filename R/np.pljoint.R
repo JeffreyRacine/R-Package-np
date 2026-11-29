@@ -69,8 +69,8 @@
   identified <- new.env(parent = emptyenv())
   function(smoother) {
     smoothed <- rows(smoother)
-    # At fixed degree, only zero categorical bandwidths change the
-    # reproduced space. Cache the decision, including rejected degrees.
+    # Cache the global basis check. The candidate-specific check on the
+    # actual residualized columns also sees locally disconnected support.
     exact <- which(!smoother$icon & .np_physical_bandwidth(smoother) == 0)
     key <- paste(paste(smoother$degree.engine, collapse = ","), paste(exact, collapse = ","), sep = "/")
     if (is.null(identified[[key]]))
@@ -85,14 +85,25 @@
   a <- transformed[, -1L, drop = FALSE]
   b <- transformed[, 1L]
   q <- qr(a, tol = .Machine$double.eps)
-  formation <- vapply(seq_len(ncol(a)), function(j)
-    .np_plreg_residual_formation_error(rhs[, j+1L], smooth[, j+1L]), 0.0)
-  .np_plreg_check_residualized_rank(q, ncol(a), "joint CV", formation,
-    on.deficient = function() .np_pljoint_invalid("residualized X is rank deficient"))
+  # Compare the small QR factor to the scale of the two operands before
+  # subtraction. A relative test on the residual alone can treat smoother
+  # roundoff as information, including combinations of several slopes.
+  source.norm <- vapply(seq_len(ncol(a)), function(j)
+    max(norm(rhs[, j+1L, drop = FALSE], "F"),
+        norm(smooth[, j+1L, drop = FALSE], "F")), 0.0)
+  accuracy <- max(dim(a)) * .Machine$double.eps
+  if (q$rank < ncol(a) || any(source.norm == 0))
+    .np_pljoint_invalid("residualized X is rank deficient")
+  scaled.r <- sweep(qr.R(q), 2L, source.norm[q$pivot], "/")
+  ratio <- min(svd(scaled.r, nu = 0L, nv = 0L)$d)
+  if (ratio <= accuracy)
+    .np_pljoint_invalid("residualized X is rank deficient")
   beta <- as.vector(qr.coef(q, b))
   score <- mean((b - drop(a %*% beta))^2)
   if (!is.finite(score)) .np_pljoint_invalid("nonfinite profiled objective")
-  list(beta = beta, score = score)
+  diagnostics <- list(identification.ratio = ratio,
+                      ridge.rows = sum(attr(smooth, "ridge.used", exact = TRUE) > 0))
+  list(beta = beta, score = score, diagnostics = diagnostics)
 }
 
 .np_pljoint_bandwidth <- function(xdat, ydat, zdat, bws = NULL, ...,
@@ -325,11 +336,14 @@
   rhs <- cbind(d$y, toMatrix(d$x))
   fit <- .np_pljoint_run(d$z, rhs, function(rows)
     .np_pljoint_evaluator(d, rhs, rows)(bws$smoother))
+  if (fit$diagnostics$identification.ratio <= sqrt(.Machine$double.eps))
+    warning("joint CV: the fixed bandwidth gives weakly identified slopes", call. = FALSE)
   names(fit$beta) <- names(d$x)
   train <- .np_pljoint_predict(bws, d, fit$beta, d$x, d$z)
   pad <- function(v) napredict(bws$omit, .np_plreg_pad_eval_vector(v, d$keep))
   prediction <- lapply(train, pad)
   object <- structure(list(bws = bws, formula = bws$formula, coef = fit$beta, fval = fit$score,
+    diagnostics = fit$diagnostics,
     mean = prediction$mean, g = prediction$g, fitted.values = prediction$mean,
     residuals = if (residuals) pad(d$y - train$mean)), class = "pljointregression")
   if (!is.null(exdat) || !is.null(ezdat) || !is.null(newdata)) {
@@ -394,7 +408,8 @@ print.pljointregression <- function(x, ...) {
   invisible(x)
 }
 summary.pljointregression <- function(object, ...) {
-  list(coefficients = object$coef, CV = object$fval, inference = "unavailable")
+  list(coefficients = object$coef, CV = object$fval, diagnostics = object$diagnostics,
+       inference = "unavailable")
 }
 plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
   if (!identical(plot.errors.method, "none")) .np_pljoint_no_se()
@@ -441,7 +456,8 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
     evaluate <- function(point) {
       b <- decode(point)
       fit <- profile(b)
-      list(objective = fit$score, degree = as.integer(b$degree), smoother = b)
+      list(objective = fit$score, degree = as.integer(b$degree), smoother = b,
+           diagnostics = fit$diagnostics)
     }
     rejected <- function(e) {
       rejects <<- c(rejects, conditionMessage(e))
@@ -475,8 +491,10 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
         distance[i] <- Inf
         farthest <- max(farthest, min(distance))
       }
+      # For a Gaussian product, keep the nearest donor's squared relative
+      # weight in the normal double range without imposing a six-sigma cutoff.
       radius <- switch(template$ckertype, uniform = 1, epanechnikov = sqrt(5),
-                       gaussian = 6 / sqrt(length(continuous)))
+                       gaussian = sqrt(-log(.Machine$double.xmin) / length(continuous)))
       factor <- max(1, 1.05 * farthest / radius)
       full[continuous] <- pmin(upper[continuous], factor * full[continuous])
       list(found = any(full[free] != point), point = full[free])
@@ -500,12 +518,17 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
         res <- evaluate(point)
         if (!isTRUE(all.equal(res$objective, best_record$objective, tolerance = 1e-12)))
           stop("joint CV winner failed raw score certification")
-        res$smoother
+        # Refuse a numerically weak winner at publication. Penalizing it in
+        # the objective would just move the optimum along the rank boundary.
+        if (res$diagnostics$identification.ratio <= sqrt(.Machine$double.eps))
+          .np_pljoint_invalid("selected bandwidth gives weakly identified slopes")
+        list(smoother = res$smoother, diagnostics = res$diagnostics)
       }, progress_label = "Joint partially linear CV")
-    list(smoother = solver$best_payload,
+    list(smoother = solver$best_payload$smoother,
          search = list(engine = "nomad", objective = solver$best$objective, nobs = nrow(d$z),
            degree = solver$best$degree, evaluations = solver$n.visits,
            rejected = table(rejects), starts = solver$restart.starts,
+           diagnostics = solver$best_payload$diagnostics,
            recovery.used = any(vapply(solver$restart.results, function(x) isTRUE(x$recovery), TRUE)),
            random.seed = seed, bounds = list(lower = lower, upper = upper),
            bandwidth.bounds = list(lower = physical.bound(bounds$lower),
