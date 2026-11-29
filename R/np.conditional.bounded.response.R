@@ -137,6 +137,14 @@
   list(point=point,joint=panel)
 }
 
+.np_conditional_density_dispatch_size <- function(n, tile, remaining) {
+  # Allow four copies of the integer counts, eight of the numeric roots,
+  # and additional task metadata per draw beyond the existing wave.
+  per.draw <- 16 * as.double(n) + 64 * tile + 1024
+  extra <- floor(max(0, remaining) / (128 * per.draw))
+  as.integer(128 * min(32, 1 + extra))
+}
+
 .np_conditional_bounded_response <- function(bws,x,y,grid,B,alpha,band,method,cdf=TRUE,density.spacing=FALSE,calibration="default",score.cdf=FALSE,cdf.jackknife=FALSE) {
   bd <- c(bws$cykerlb,bws$cykerub); m <- nrow(grid);n <- length(x)
   if(any(grid$x<bws$cxkerlb | grid$x>bws$cxkerub | grid$y<bd[1L] | grid$y>bd[2L]))
@@ -178,6 +186,14 @@
   if (score.cdf) per <- per + 8*12*as.double(n)
   tile <- floor(min(128L,(256*1024^2-fixed)/per))
   if (!is.finite(tile) || tile<1L)stop("bounded-response inference exceeds the 256 MiB numerical workspace",call.=FALSE)
+  dispatch.size <- 128L
+  if (B > 128L && density.spacing && !cdf && paired && identical(calibration,"default") &&
+      identical(bws$regtype,"lc") && identical(bws$type,"fixed") && gaussian.response &&
+      identical(bws$cxkertype,"gaussian") && identical(bws$cxkerbound,"none") &&
+      bws$cxkerorder == 2L && bws$cykerorder == 2L) {
+    remaining <- 256*1024^2 - fixed - tile*per
+    dispatch.size <- .np_conditional_density_dispatch_size(n, tile, remaining)
+  }
   if (grouped) {
     curve.raw <- curve.std <- matrix(0,ncurve,B)
     max.partial <- numeric(B)
@@ -240,9 +256,9 @@
       }
       stream <- .np_bias_stream(initial,if(!paired) .np_bias_process_draws(t(F),B,"gaussian",1L) else {
         roots <- matrix(0,length(ids),B)
-        for(i in seq.int(1L,B,by=128L)){
-          take <- seq.int(i,min(B,i+127L))
-          roots[,take] <- .np_conditional_pairs_wave(plan,n,length(take),"pairs-score",length(ids),draw=draw.counts)
+        for(i in seq.int(1L,B,by=dispatch.size)){
+          take <- seq.int(i,min(B,as.double(i)+dispatch.size-1L))
+          roots[,take] <- .np_conditional_pairs_wave(plan,n,length(take),"pairs-score",length(ids),draw=draw.counts,logical.wave=128L)
         }
         roots
       })

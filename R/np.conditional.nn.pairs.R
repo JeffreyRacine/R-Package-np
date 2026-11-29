@@ -440,13 +440,20 @@
   list(positions = positions, keep = keep, wave = as.integer(wave), bytes = base+wave*per.draw)
 }
 
-.np_conditional_pairs_wave <- function(plan,n,size,family,columns,draw=NULL,offset=0L) {
+.np_conditional_pairs_wave <- function(plan,n,size,family,columns,draw=NULL,offset=0L,
+                                       logical.wave=size) {
   if (is.null(draw)) prob <- rep.int(1/n,n)
-  tasks <- lapply(seq.int(1L,size,by=24L),function(i) {
-    count <- min(24L,size-i+1L)
-    value <- if (is.null(draw)) rmultinom(count,n,prob) else draw(offset+i,offset+i+count-1L)
-    list(start=i,bsz=count,value=value)
-  })
+  blocks <- function(first,last) {
+    lapply(seq.int(first,last,by=24L),function(i) {
+      count <- min(24L,last-i+1L)
+      value <- if (is.null(draw)) rmultinom(count,n,prob) else draw(offset+i,offset+i+count-1L)
+      list(start=i,bsz=count,value=value)
+    })
+  }
+  # Keep the shorter last task of every original logical wave.
+  tasks <- if (size <= logical.wave) blocks(1L,size) else
+    unlist(lapply(seq.int(1L,size,by=logical.wave),function(first)
+      blocks(first,min(size,first+logical.wave-1L))),recursive=FALSE,use.names=FALSE)
   attr(tasks,"rng_final_state") <- get(".Random.seed",envir=.GlobalEnv,inherits=FALSE)
   .np_conditional_dispatch(tasks,plan,family,columns)
 }

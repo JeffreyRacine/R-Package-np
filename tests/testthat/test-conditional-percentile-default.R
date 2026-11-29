@@ -41,3 +41,43 @@ test_that("ordinary conditional percentiles use the qualified scalar LC construc
     expect_identical(.np_conditional_percentile_default(bw,neither),neither)
   }
 })
+
+test_that("conditional density MPI batches preserve logical blocks and the workspace allowance", {
+  expect_identical(.np_conditional_density_dispatch_size(120L,128L,0),128L)
+  expect_identical(.np_conditional_density_dispatch_size(120L,128L,Inf),4096L)
+  per.draw <- 16*120 + 64*128 + 1024
+  for (blocks in c(1L,2L,13L,31L)) {
+    extra <- blocks*128L*per.draw
+    expect_equal(.np_conditional_density_dispatch_size(120L,128L,extra-1),128L*blocks)
+    expect_equal(.np_conditional_density_dispatch_size(120L,128L,extra),128L*(blocks+1L))
+  }
+})
+
+test_that("grouped density dispatch preserves original multinomial tasks and offsets", {
+  local_mocked_bindings(.np_conditional_dispatch=function(tasks,plan,family,m) tasks,
+                        .package="npRmpi")
+  n <- 7L
+  sizes <- c(128L,128L,128L,128L,1L)
+  set.seed(752L)
+  reference <- list()
+  base <- 0L
+  for (size in sizes) {
+    part <- .np_conditional_pairs_wave(NULL,n,size,"pairs-score",1L)
+    for (task in part) {
+      task$start <- task$start + base
+      reference[[length(reference)+1L]] <- task
+    }
+    base <- base + size
+  }
+  end <- .Random.seed
+  set.seed(752L)
+  combined <- .np_conditional_pairs_wave(NULL,n,513L,"pairs-score",1L,logical.wave=128L)
+  expect_identical(.Random.seed,end)
+  expect_identical(attr(combined,"rng_final_state"),end)
+  attr(combined,"rng_final_state") <- NULL
+  expect_identical(combined,reference)
+  from <- function(first,last) matrix(rep(seq.int(first,last),each=n),n)
+  tasks <- .np_conditional_pairs_wave(NULL,n,513L,"pairs-score",1L,draw=from,offset=12L,
+                                      logical.wave=128L)
+  expect_equal(unname(unlist(lapply(tasks,function(t) t$value[1,]))),13:525)
+})
