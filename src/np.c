@@ -10755,7 +10755,8 @@ static SEXP np_density_conditional_call(SEXP tyuno,
 
   if(return_hat) {
     const int n = opt[CD_TNOBSI];
-    if(opt[CD_DODENI] != NP_DO_DIST || np_lp_engine_extern != NP_LP_ENGINE_GENERAL ||
+    if((opt[CD_DODENI] != NP_DO_DIST && opt[CD_DODENI] != NP_DO_DENS) ||
+       np_lp_engine_extern != NP_LP_ENGINE_GENERAL ||
        opt[CD_DENI] != BW_FIXED || active_x_route != NULL || active_y_route != NULL ||
        opt[CD_CXKRNEVI] != 0 || opt[CD_CYKRNEVI] != 0 || ncon_x != 1 || ncon_y != 1 ||
        opt[CD_UNUNOI] || opt[CD_UNORDI] || opt[CD_CNUNOI] || opt[CD_CNORDI] ||
@@ -10763,7 +10764,7 @@ static SEXP np_density_conditional_call(SEXP tyuno,
        vector_glp_degree_extern == NULL || vector_glp_degree_extern[0] != 2 ||
        np_has_finite_cker_bounds(cxkerlb_p,cxkerub_p,1) ||
        np_has_finite_cker_bounds(cykerlb_p,cykerub_p,1) || do_merr || n < 1 || en < 1)
-      error("invalid fitted quadratic conditional CDF hat request");
+      error("invalid fitted quadratic conditional hat request");
 #ifdef MPI2
     if(!np_mpi_local_regression_active() && iNum_Processors > 1)
       error("conditional hat row capture requires a local evaluation scope");
@@ -20233,9 +20234,9 @@ void np_density_conditional(double * tc_uno, double * tc_ord, double * tc_con,
         const int empty = empty_rows != NULL && empty_rows->base_flags[row];
         if(!empty && row_projection.emitted != 1) {
           np_regression_failure_message(&row_failure, NP_REGRESSION_FAILURE_CONDITIONAL, 1,
-                                        "conditional CDF hat missing its fitted row");
+                                        "conditional hat missing its fitted row");
           status = NP_REGRESSION_FIT_ERR_DEFERRED;
-          lp_error = "conditional CDF hat missing its fitted row";
+          lp_error = "conditional hat missing its fitted row";
           break;
         }
         for(int i = 0; i < row_projection.ntrain; ++i) {

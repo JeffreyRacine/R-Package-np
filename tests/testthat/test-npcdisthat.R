@@ -254,7 +254,7 @@ test_that("npcdisthat preserves bounded gaussian manual-bandwidth semantics", {
   expect_equal(as.vector(hy), as.vector(fit$condist), tolerance = 1e-8)
 })
 
-test_that("quadratic conditional CDF hats reuse the fitted row at sparse targets", {
+test_that("quadratic conditional density and CDF hats reuse the fitted row at sparse targets", {
   skip_if_not(spawn_mpi_slaves(1), "MPI pool unavailable")
   on.exit(close_mpi_slaves(), add = TRUE)
 
@@ -279,4 +279,19 @@ test_that("quadratic conditional CDF hats reuse the fitted row at sparse targets
                         y = rhs, output = "apply")
   expect_equal(as.numeric(rowSums(H)), as.numeric(fitted(fit)), tolerance = 1e-10)
   expect_equal(as.numeric(applied), as.numeric(H %*% rhs), tolerance = 1e-12)
+
+  density <- function(y, ey, hy) {
+    bw <- npcdensbw(xdat = x, ydat = y, bws = c(hy, 0.1585), regtype = "lp",
+                    degree = 2L, bernstein.basis = TRUE, bandwidth.compute = FALSE)
+    H <- npcdenshat(bws = bw, txdat = x, tydat = y, exdat = ex, eydat = ey)
+    fit <- npcdens(bws = bw, txdat = x, tydat = y, exdat = ex, eydat = ey, se = FALSE)
+    applied <- npcdenshat(bws = bw, txdat = x, tydat = y, exdat = ex, eydat = ey,
+                          y = rhs, output = "apply")
+    expect_equal(as.numeric(rowSums(H)), as.numeric(fitted(fit)), tolerance = 1e-10)
+    expect_equal(as.numeric(applied), as.numeric(H %*% rhs), tolerance = 1e-12)
+    as.numeric(H)
+  }
+  original <- density(y, ey, 0.2592)
+  rescaled <- density(3 * y + 2, 3 * ey + 2, 3 * 0.2592)
+  expect_equal(3 * rescaled, original, tolerance = 1e-10)
 })
