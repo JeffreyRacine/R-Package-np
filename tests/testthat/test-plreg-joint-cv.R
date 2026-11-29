@@ -242,3 +242,17 @@ test_that("joint gathers preserve public root and worker results under ordinary 
   })), comm = 1L, caller.execute = TRUE)
   expect_true(isTRUE(result))
 })
+
+test_that("joint CV enforces canonical LC and LL polynomial controls", {
+  d <- data.frame(z = seq_len(40), x = rep(1:4, 10), y = rep(7:11, 8))
+  f <- y ~ x | z
+  fixed <- function(regtype, ...)
+    npplregbw(f, data = d, bws = .28, bandwidth.compute = FALSE,
+              plmethod = "joint.cv", regtype = regtype, ...)
+  expect_error(fixed("lc", degree = 2L), "does not accept")
+  expect_error(fixed("ll", degree = 2L), "canonical LP")
+  expect_error(fixed("ll", basis = "tensor"), "canonical basis")
+  expect_error(fixed("ll", bernstein.basis = TRUE), "canonical bernstein")
+  expect_equal(fixed("ll", degree = 1L, basis = "glp")$smoother$bw,
+               fixed("ll")$smoother$bw)
+})
