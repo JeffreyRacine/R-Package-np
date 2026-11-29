@@ -47,7 +47,7 @@
   if (is.null(interval)) return(dots)
   choices <- c("normal-sd", "percentile", "symmetric-sd", "asymmetric-sd",
                "asymmetric-sd-envelope", "outer-calibrated-percentile")
-  if (family == "npudist") choices <- c(choices, "score-envelope")
+  if (family %in% c("npudist", "npqreg")) choices <- c(choices, "score-envelope")
   if (family == "npudens")
     choices <- c(choices, "absolute", "separate-tails", "percentile-tails")
   if (!is.character(interval) || length(interval) != 1L || is.na(interval) ||
@@ -97,10 +97,15 @@
       (family %in% c("npcdens","npcdist") && isTRUE(bias[["construction", exact = TRUE]] %in% c("block-reference","bounded-response"))) ||
       (family %in% c("npcdens", "npcdist") && isTRUE(bias[["construction", exact = TRUE]] %in% c("pairs-score", "nearest-pairs", "stratified-pairs"))))
   } else if (interval == "score-envelope") {
-    available <- corrected && method == "asymptotic" &&
-      (is.null(bias) || identical(bias, np_udist_bias_control()) ||
-         identical(bias, np_udist_bias_control(calibration = "score-envelope")))
-    if (available) dots$bias.control <- np_udist_bias_control(calibration = "score-envelope")
+    if (family == "npqreg") {
+      available <- corrected && method == "bootstrap" && is.null(bias)
+      calibration <- "score-envelope"
+    } else {
+      available <- corrected && method == "asymptotic" &&
+        (is.null(bias) || identical(bias, np_udist_bias_control()) ||
+           identical(bias, np_udist_bias_control(calibration = "score-envelope")))
+      if (available) dots$bias.control <- np_udist_bias_control(calibration = "score-envelope")
+    }
   } else if (method == "asymptotic") {
     available <- interval == "symmetric-sd" && (specialized || scope == "simultaneous")
     if (identical(bias[["calibration", exact = TRUE]], "score-envelope")) available <- FALSE
