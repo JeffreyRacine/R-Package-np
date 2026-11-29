@@ -165,12 +165,15 @@
   min(svd(sweep(residual, 2L, uncertainty, "/"), nu = 0L, nv = 0L)$d) > 1
 }
 
+.np_pljoint_col_norms <- function(x) {
+  vapply(seq_len(ncol(x)), function(j) norm(x[, j, drop = FALSE], "F"), 0.0)
+}
+
 .np_pljoint_evaluator <- function(d, rhs, rows) {
   identified <- new.env(parent = emptyenv())
   original <- toMatrix(d$x)
-  input.error <- vapply(seq_len(ncol(original)), function(j)
-    .Machine$double.eps * norm(original[, j, drop = FALSE], "F"), 0.0)
-  function(smoother) {
+  input.error <- .Machine$double.eps * .np_pljoint_col_norms(original)
+  function(smoother, final = FALSE) {
     smoothed <- rows(smoother)
     # Cache the global basis check. The candidate-specific check on the
     # actual residualized columns also sees locally disconnected support.
@@ -179,11 +182,25 @@
     if (is.null(identified[[key]]))
       identified[[key]] <- .np_pljoint_identified(d$z, rhs[, -1L, drop = FALSE], smoother, input.error)
     if (!identified[[key]]) .np_pljoint_invalid("residualized X is rank deficient")
-    .np_pljoint_profile(rhs, smoothed, input.error)
+    .np_pljoint_profile(rhs, smoothed, input.error, if (final) original)
   }
 }
 
-.np_pljoint_profile <- function(rhs, smooth, input.error) {
+# Assess the retained design on its own scale, using the same two precision
+# floors as the full profile. The training origin stays fixed when rows drop.
+.np_pljoint_unridged_rank <- function(a, rhs, smooth, original, keep) {
+  if (!any(keep)) return(0L)
+  a <- a[keep, , drop = FALSE]
+  source.norm <- pmax(.np_pljoint_col_norms(rhs[keep, -1L, drop = FALSE]),
+                      .np_pljoint_col_norms(smooth[keep, -1L, drop = FALSE]))
+  tolerance <- .Machine$double.eps * pmax(max(dim(a)) * source.norm,
+                                         .np_pljoint_col_norms(original[keep, , drop = FALSE]))
+  # An exactly zero column contributes no rank.
+  tolerance[tolerance == 0] <- 1
+  sum(svd(sweep(a, 2L, tolerance, "/"), nu = 0L, nv = 0L)$d > 1)
+}
+
+.np_pljoint_profile <- function(rhs, smooth, input.error, original = NULL) {
   transformed <- rhs - smooth
   a <- transformed[, -1L, drop = FALSE]
   b <- transformed[, 1L]
@@ -213,8 +230,12 @@
   beta <- as.vector(qr.coef(q, b))
   score <- mean((b - drop(a %*% beta))^2)
   if (!is.finite(score)) .np_pljoint_invalid("nonfinite profiled objective")
-  diagnostics <- list(identification.ratio = ratio,
-                      ridge.rows = sum(attr(smooth, "ridge.used", exact = TRUE) > 0))
+  ridged <- attr(smooth, "ridge.used", exact = TRUE) > 0
+  diagnostics <- list(identification.ratio = ratio, ridge.rows = sum(ridged))
+  if (!is.null(original)) {
+    diagnostics$rank.without.ridge <- if (diagnostics$ridge.rows > 0L)
+      .np_pljoint_unridged_rank(a, rhs, smooth, original, !ridged) else ncol(a)
+  }
   list(beta = beta, score = score, diagnostics = diagnostics)
 }
 
@@ -452,8 +473,11 @@
   }
   rhs <- .np_pljoint_rhs(d)
   fit <- .np_pljoint_run(d$z, rhs, function(rows)
-    .np_pljoint_evaluator(d, rhs, rows)(bws$smoother))
-  if (fit$diagnostics$identification.ratio <= sqrt(.Machine$double.eps))
+    .np_pljoint_evaluator(d, rhs, rows)(bws$smoother, final = TRUE))
+  if (fit$diagnostics$rank.without.ridge < length(fit$beta))
+    warning("joint CV: at least one slope direction is identified only by ridged delete-one rows",
+            call. = FALSE)
+  else if (fit$diagnostics$identification.ratio <= sqrt(.Machine$double.eps))
     warning("joint CV: the fixed bandwidth gives weakly identified slopes", call. = FALSE)
   names(fit$beta) <- names(d$x)
   train <- .np_pljoint_predict(bws, d, fit$beta, d$x, d$z)
@@ -570,9 +594,9 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
   .np_pljoint_run(d$z, rhs, function(rows) {
     profile <- .np_pljoint_evaluator(d, rhs, rows)
     rejects <- character()
-    evaluate <- function(point) {
+    evaluate <- function(point, final = FALSE) {
       b <- decode(point)
-      fit <- profile(b)
+      fit <- profile(b, final = final)
       list(objective = fit$score, degree = as.integer(b$degree), smoother = b,
            diagnostics = fit$diagnostics)
     }
@@ -633,11 +657,13 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
       .rng.collective = FALSE,
       build_payload = function(point, best_record, solution, interrupted) {
         if (interrupted) stop("interrupted joint CV search", call. = FALSE)
-        res <- evaluate(point)
+        res <- evaluate(point, final = TRUE)
         if (!isTRUE(all.equal(res$objective, best_record$objective, tolerance = 1e-12)))
           stop("joint CV winner failed raw score certification")
         # Refuse a numerically weak winner at publication. Penalizing it in
         # the objective would just move the optimum along the rank boundary.
+        if (res$diagnostics$rank.without.ridge < ncol(d$x))
+          .np_pljoint_invalid("selected bandwidth identifies at least one slope direction only by ridged delete-one rows")
         if (res$diagnostics$identification.ratio <= sqrt(.Machine$double.eps))
           .np_pljoint_invalid("selected bandwidth gives weakly identified slopes")
         list(smoother = res$smoother, diagnostics = res$diagnostics)

@@ -116,6 +116,41 @@ test_that("joint CV checks local support and weakly identified search winners", 
   expect_true(all(is.finite(coef(control))))
 })
 
+test_that("the final slope reports rank lost on ridged delete-one rows", {
+  if (!spawn_mpi_slaves(1L)) skip("MPI pool unavailable")
+  on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
+  set.seed(1)
+  m <- 80L
+  d <- data.frame(a = c(runif(m), runif(m, 3, 4)), b = rnorm(2L*m))
+  d$x1 <- rnorm(2L*m) + d$b
+  d$y <- d$x1 + sin(d$a) + rnorm(2L*m, sd = .3)
+  # Each column varies on clean rows. Only their difference is reproduced.
+  d$x2 <- d$x1 + ifelse(d$a < 2, 2*(d$a - .5), -3*(d$a - 3.5))
+  tuning <- function(data, search) {
+    args <- list(formula = y ~ x1+x2 | a+b, data = data, bws = c(.25, .9),
+                 ckertype = "uniform", regtype = "ll", plmethod = "joint.cv",
+                 bandwidth.compute = search)
+    if (search) args$nomad.opts <- list(MAX_BB_EVAL = 1L)
+    do.call(npplregbw, args)
+  }
+  for (offset in c(0, 1e9)) {
+    moved <- d
+    moved$x2 <- moved$x2 + offset
+    expect_warning(fit <- npplreg(tuning(moved, FALSE)), "only by ridged delete-one rows")
+    expect_identical(fit$diagnostics$rank.without.ridge, 1L)
+    expect_identical(fit$diagnostics$ridge.rows, 1L)
+    expect_true(all(is.finite(coef(fit))))
+    expect_error(tuning(moved, TRUE), "only by ridged delete-one rows", class = "np_pljoint_invalid")
+  }
+  d$x2 <- d$x2 + rnorm(2L*m, sd = .01)
+  expect_no_warning(control <- npplreg(tuning(d, FALSE)))
+  selected <- tuning(d, TRUE)
+  expect_identical(control$diagnostics$ridge.rows, 1L)
+  expect_identical(control$diagnostics$rank.without.ridge, 2L)
+  expect_equal(selected$search$diagnostics, control$diagnostics)
+  expect_equal(selected$search$objective, control$fval, tolerance = 1e-12)
+})
+
 test_that("joint identification and predictions are invariant to the origin of X", {
   if (!spawn_mpi_slaves(1L)) skip("MPI pool unavailable")
   on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
@@ -255,7 +290,10 @@ test_that("sparse joint tensor fits apply the ridge in the requested coordinates
                     bernstein.basis = bern)
     smooth <- .np_pljoint_apply(bw$smoother, z, rhs, folds = seq_len(nrow(z)))
     penalty <- attr(smooth, "ridge.used")
-    expect_identical(npplreg(bw)$diagnostics$ridge.rows, sum(penalty > 0))
+    expect_true(all(penalty > 0))
+    expect_warning(fit <- npplreg(bw), "only by ridged delete-one rows")
+    expect_identical(fit$diagnostics$ridge.rows, sum(penalty > 0))
+    expect_identical(fit$diagnostics$rank.without.ridge, 0L)
     design <- W.lp(z, degree = c(2L, 2L), basis = "tensor", bernstein.basis = bern)
     k <- ncol(design)
     for (i in c(1L, 15L, 40L)) {
