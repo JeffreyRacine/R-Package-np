@@ -86,8 +86,10 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 }
 
 .np_conditional_ordered_bounded_x_profile <- function(bws) {
+  gaussian.y <- identical(bws$cykertype, "gaussian") && identical(bws$cykerbound, "none") &&
+    !any(is.finite(c(bws$cykerlb, bws$cykerub)))
   if (!bws$type %in% c("generalized_nn", "adaptive_nn") || !identical(bws$cxkertype, "gaussian") ||
-      !.np_conditional_fixed_profile_support(bws, "y") ||
+      (!gaussian.y && !.np_conditional_fixed_profile_support(bws, "y")) ||
       (identical(bws$cykertype, "beta") && !is.finite(bws$cykerub - bws$cykerlb)))
     return(FALSE)
   if (!bws$cxkerbound %in% c("fixed", "range")) return(FALSE)
@@ -96,6 +98,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (length(lower) != 2L || length(upper) != 2L || anyNA(c(lower, upper)) || any(lower >= upper))
     return(FALSE)
   finite <- is.finite(lower) & is.finite(upper)
+  # The other Gaussian geometries retain their existing bounded-Gaussian route.
+  if (gaussian.y) return(identical(bws$cxkerbound, "fixed") && sum(finite) == 1L)
   if (all(finite)) return(TRUE)
   if (!identical(bws$cxkerbound, "fixed")) return(FALSE)
   if (all(xor(is.finite(lower), is.finite(upper)))) return(TRUE)
