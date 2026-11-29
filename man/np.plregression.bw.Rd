@@ -394,7 +394,10 @@ These arguments collect remaining controls passed through S3 methods.
  its original and smoothed Euclidean norms after centering at the training
  means. The numerical rank cutoff is
  \eqn{\max(n,p)\epsilon}, where \eqn{\epsilon} is double precision machine
- epsilon. Above that cutoff, ratios at or below \eqn{\sqrt{\epsilon}}
+ epsilon. The rank check also accounts for the precision of the stored
+ linear regressors before centering. Variation consistent with rounding
+ of those inputs can give a rank error even when the centered ratio alone
+ exceeds the cutoff. Above the rank floor, ratios at or below \eqn{\sqrt{\epsilon}}
  produce a warning for user-fixed tuning. An automatic search stops if
  its winner falls in that range. These are numerical diagnostics of the
  chosen smoother. Population identification also requires independent

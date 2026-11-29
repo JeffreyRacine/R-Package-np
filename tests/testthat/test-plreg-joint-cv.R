@@ -125,6 +125,11 @@ test_that("joint identification and predictions are invariant to the origin of X
   f <- y ~ x | z
   fit <- function(data) npplreg(f, data = data, plmethod = "joint.cv", regtype = "ll")
   ref <- fit(d)
+  aliased <- d
+  aliased$x <- aliased$z + 1e9
+  expect_error(npplreg(f, data = aliased, bws = .2, regtype = "ll", plmethod = "joint.cv"),
+               class = "np_pljoint_invalid")
+  expect_error(fit(aliased), "rank deficient")
   moved <- d
   moved$x <- moved$x + 1e9
   translated <- fit(moved)
