@@ -908,7 +908,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       other.x = if (ncol(x) == 2L) x[[2L]],
       gaussian=identical(construction,"nearest-jackknife"),band=band,
       paired.sd=identical(method,"bootstrap") && isTRUE(calibration %in% c("symmetric-sd","asymmetric-sd")),
-      asymmetric=identical(calibration,"asymmetric-sd"))
+      asymmetric=identical(calibration,"asymmetric-sd"),shape=shape)
   } else if (identical(construction, "pairs-score") &&
       (scalar.gaussian.density || ncol(x) == 2L || identical(simultaneous, "rms-envelope"))) {
     a <- .np_conditional_profile_inference(bws, x, y, ex, ey, B, alpha, pointwise, simultaneous, density = !cdf, band = band)

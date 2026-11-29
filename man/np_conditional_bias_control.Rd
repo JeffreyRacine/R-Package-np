@@ -1281,6 +1281,17 @@ selection uncertainty. Fresh paired Gaussian studies of asymmetric MP1 at n=400 
 a general coverage or optimality guarantee. The options are intended for
 further experimentation.
 }
+\section{Proper nearest-neighbour conditional CDF}{
+For a local-constant conditional CDF with one continuous predictor, the
+explicit \code{"nearest-pairs"} construction accepts \code{proper = TRUE}
+with iid percentile bands, a whole-line second-order Epanechnikov predictor
+kernel and a whole-line Gaussian response kernel. Both generalized and
+adaptive nearest-neighbour bandwidths hold the fitted neighbour ranks fixed and recompute the distances on each resample. The plot
+needs a common ordered response grid at each predictor value. It projects
+the corrected center and each bootstrap CDF curve along the response axis.
+A simultaneous band covers the complete finite surface. This construction
+is experimental.
+}
 \examples{
 \dontrun{
 set.seed(42)
