@@ -391,7 +391,8 @@ These arguments collect remaining controls passed through S3 methods.
  \code{ridge.rows}, the number of deleted rows using the local ridge, and
  \code{identification.ratio}, the smallest singular value of the
  residualized linear design after scaling each column by the larger of
- its original and smoothed Euclidean norms. The numerical rank cutoff is
+ its original and smoothed Euclidean norms after centering at the training
+ means. The numerical rank cutoff is
  \eqn{\max(n,p)\epsilon}, where \eqn{\epsilon} is double precision machine
  epsilon. Above that cutoff, ratios at or below \eqn{\sqrt{\epsilon}}
  produce a warning for user-fixed tuning. An automatic search stops if

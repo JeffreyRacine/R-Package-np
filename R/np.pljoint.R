@@ -23,6 +23,12 @@
        z = z[keep, , drop = FALSE], keep = keep)
 }
 
+# An intercept is reproduced by every admitted smoother, including an
+# anchored ridge row. Remove the arbitrary origins before forming (I-S).
+.np_pljoint_rhs <- function(d) {
+  scale(cbind(d$y, toMatrix(d$x)), center = TRUE, scale = FALSE)
+}
+
 .np_pljoint_apply <- function(b, z, rhs, ez = NULL, folds = NULL) {
   spec <- npValidatedConditionalRegSpec(b, where = "joint CV", ncon.field = "ncon")
   result <- .npreghat_exact_lp_apply_from_regression_core(
@@ -243,7 +249,9 @@
   out <- rep(NA_real_, nrow(ex))
   if (!any(keep)) return(list(mean = out, g = out))
   xe <- toMatrix(adjustLevels(ex[keep, , drop = FALSE], untangle(d$x)))
-  r <- d$y - drop(toMatrix(d$x) %*% beta)
+  rhs <- .np_pljoint_rhs(d)
+  origin <- attr(rhs, "scaled:center")
+  r <- rhs[, 1L] - drop(rhs[, -1L, drop = FALSE] %*% beta)
   g <- out
   g[keep] <- if (any(b$smoother$degree.engine > 0L)) {
     sm <- b$smoother
@@ -261,7 +269,10 @@
     fitted(.npreg_auxiliary(bws = b$smoother, txdat = d$z, tydat = r,
                                      exdat = ez[keep, , drop = FALSE]))
   }
-  out[keep] <- drop(xe %*% beta) + g[keep]
+  # Reconstruct the mean in centered coordinates. Restoring the original
+  # origin of g separately avoids canceling two large terms in predictions.
+  out[keep] <- origin[1L] + drop(sweep(xe, 2L, origin[-1L], "-") %*% beta) + g[keep]
+  g[keep] <- g[keep] + (origin[1L] - sum(origin[-1L] * beta))
   list(mean = out, g = g)
 }
 
@@ -333,7 +344,7 @@
       bws$training <- d
     }
   }
-  rhs <- cbind(d$y, toMatrix(d$x))
+  rhs <- .np_pljoint_rhs(d)
   fit <- .np_pljoint_run(d$z, rhs, function(rows)
     .np_pljoint_evaluator(d, rhs, rows)(bws$smoother))
   if (fit$diagnostics$identification.ratio <= sqrt(.Machine$double.eps))
@@ -418,7 +429,7 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
 
 .np_pljoint_search <- function(template, setup, start, degrees, candidate, d,
                                nmulti, seed, nomad.opts) {
-  rhs <- cbind(d$y, toMatrix(d$x))
+  rhs <- .np_pljoint_rhs(d)
   bw.index <- seq_along(template$bw)
   bounds <- .npregbw_nomad_bw_bounds(template, setup)
   physical.bound <- function(point) {
