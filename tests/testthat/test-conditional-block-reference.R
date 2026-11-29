@@ -261,6 +261,12 @@ test_that("generalized-neighbour block profiles respect known predictor and resp
       expect_error(select(other), "block-reference")
       other <- b
       other$cxkerbound <- "range"
+      expect_true(select(other))
+      other <- b
+      other$cxkerlb[2L] <- -Inf
+      other$cxkerub[1L] <- Inf
+      expect_true(select(other))
+      other$cxkerbound <- "range"
       expect_error(select(other), "block-reference")
       other <- b
       other$type <- "adaptive_nn"
@@ -310,4 +316,26 @@ test_that("ordered uniform density uses its fitted extended predictor distance",
   expect_error(get.band(fits(c(22,100,81))),"unscaled donor ranks")
   expect_error(get.band(fits(c(81,23,19))),"unscaled donor ranks")
   expect_error(get.band(fits(c(2,23,19))),"above two")
+})
+
+test_that("ordered generalized-neighbour profiles honor reflected one-sided predictor supports", {
+  i <- seq_len(110)
+  d <- data.frame(x=i/120,z=sin(i/19),y=2+3*plogis(cos(i/13)+i/120))
+  get.cdf <- function(d,lower,upper) {
+    b <- npcdistbw(xdat=d[c("x","z")],ydat=d["y"],regtype="lc",bwtype="generalized_nn",
+      bws=c(36,44,28),bandwidth.compute=FALSE,cxkerbound="fixed",cxkerlb=lower,
+      cxkerub=upper,cykertype="beta",cykerbound="fixed",cykerlb=2,cykerub=5)
+    grid <- data.frame(x=median(d$x),x2=median(d$z),y=c(2,quantile(d$y,c(.35,.6),names=FALSE),5))
+    .np_with_seed(3109L,.np_conditional_ann_inference(b,d$x,d$y,grid,99L,.05,TRUE,
+       other.x=d$z,paired.sd=TRUE,asymmetric=TRUE,band="all",block.selection=list(law="geom",length=5L)))
+  }
+  a <- get.cdf(d,c(0,-Inf),c(Inf,1))
+  d$x <- -d$x
+  b <- get.cdf(d,c(-Inf,-Inf),c(0,1))
+  expect_equal(a$center,b$center,tolerance=1e-11)
+  expect_equal(a$se,b$se,tolerance=1e-11)
+  for (sc in c("simultaneous","pointwise","bonferroni")) {
+    expect_equal(a$bands[[sc]],b$bands[[sc]],tolerance=1e-11)
+    expect_equal(unname(a$bands[[sc]][c(1L,4L),,drop=FALSE]),matrix(c(0,1,0,1),2L),tolerance=0)
+  }
 })
