@@ -26910,6 +26910,7 @@ typedef struct {
   int categorical_point_invariant;
   int all_large_kernel_rows;
   int ordinary_response;
+  int conditional_cubic_qr;
   double *mean;
   double **gradient;
   double *mean_stderr;

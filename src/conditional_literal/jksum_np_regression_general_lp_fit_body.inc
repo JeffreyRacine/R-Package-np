@@ -207,7 +207,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
   if(moment_errors)
     owner->power2_moments = (double *)malloc(
       (size_t)owner->nterms*(size_t)owner->nterms*sizeof(double));
-  if(retain_precision_weights || has_beta_edge || (moment_errors && reuse_fit_kernel_row) ||
+  if(call->conditional_cubic_qr || retain_precision_weights || has_beta_edge || (moment_errors && reuse_fit_kernel_row) ||
      (hc0_information_row && !categorical_pair))
     owner->retained_kernel_row = (double *)malloc(
       (size_t)num_obs_train*sizeof(double));
@@ -250,7 +250,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
      (include_response_square && owner->squared_response == NULL) ||
      owner->moments == NULL ||
      (moment_errors && owner->power2_moments == NULL) ||
-     ((retain_precision_weights || has_beta_edge || (moment_errors && reuse_fit_kernel_row) ||
+     ((call->conditional_cubic_qr || retain_precision_weights || has_beta_edge || (moment_errors && reuse_fit_kernel_row) ||
        (hc0_information_row && !categorical_pair)) &&
       owner->retained_kernel_row == NULL) ||
      owner->coefficient == NULL ||
@@ -369,9 +369,10 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
     NPLPSolvePolicyDiagnostics solve_diagnostics = {0, 0.0};
     int have_vcov = 0;
     int precise = 0;
+    double cubic_mean_norm2 = 0.0, cubic_gradient_norm2 = 0.0;
     double * const hc0_kernel_row = categorical_pair ?
       owner->categorical_base_kernel_row :
-      ((hc0_information_row || retain_precision_weights || beta_edge_row) ? owner->retained_kernel_row : NULL);
+      ((call->conditional_cubic_qr || hc0_information_row || retain_precision_weights || beta_edge_row) ? owner->retained_kernel_row : NULL);
     const int divide_retained_weights = retain_precision_weights || beta_edge_row || categorical_pair ||
       (hc0_information_row && !reuse_fit_kernel_row);
     const double hc0_kernel_divisor =
@@ -1232,10 +1233,16 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
         (local_cubic && support_rank.count == owner->nterms)) && solve_diagnostics.ridge_total == 0.0)) &&
       ((beta_edge_row && np_linear_beta_ann_at_training_limit(linear_range, call->matrix_X_continuous_eval[0][j])) ||
        np_regression_precision_needed(&owner->solve_workspace,owner->nterms));
+    const int cubic_qr = call->conditional_cubic_qr && solve_diagnostics.ridge_total == 0.0;
+    if(cubic_qr && !np_regression_precision_factor(&owner->precision, owner->basis,
+         hc0_kernel_row, num_obs_train, owner->nterms, 0.0, pristine_anchor)) {
+      execution->status=NP_REGRESSION_GENERAL_LP_FIT_ERR_SOLVE;return R_NilValue;
+    }
     if(precise && !np_regression_precision_prepare(call,owner,hc0_kernel_row,
          hc0_kernel_divisor,solve_diagnostics.ridge_total,pristine_anchor)) {
       execution->status=NP_REGRESSION_GENERAL_LP_FIT_ERR_SOLVE;return R_NilValue;
     }
+    precise = precise || cubic_qr;
     for(i = 0; i < owner->nterms; ++i)
       owner->coefficient[i] = owner->solve_workspace.rhs_work[i];
 
@@ -1257,13 +1264,15 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
     if(precise && !defer_epa_mean_row && !np_regression_precision_row(&owner->precision,owner->eval_basis)) {
       execution->status=NP_REGRESSION_GENERAL_LP_FIT_ERR_SOLVE;return R_NilValue;
     }
+    if(cubic_qr && call->do_merr)
+      cubic_mean_norm2 = np_regression_precision_apply(&owner->precision,owner->precision.row);
     if(!preserve_point) {
       call->mean[j] = 0.0;
       for(i = 0; i < owner->nterms; ++i)
         call->mean[j] += owner->eval_basis[i]*owner->coefficient[i];
       if(precise)call->mean[j]=np_regression_precision_apply(&owner->precision,call->vector_Y);
     }
-    if(precise && call->fit_projection!=NULL) {
+    if((precise || call->conditional_cubic_qr) && call->fit_projection!=NULL) {
       NPRegressionFitProjection *out=call->fit_projection;
       out->precision_policy[out->eval_map[j]]=solve_diagnostics.ridge_total;
       out->precision_policy[out->eval_map[j]+out->neval]=pristine_anchor;
@@ -1278,7 +1287,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
            pristine_anchor, &solve_diagnostics) != NP_LP_SOLVE_POLICY_OK)
         error("accepted fit projection solve failed");
       np_fit_projection_row(call->fit_projection,
-                            precise ? owner->eval_basis : owner->solve_workspace.rhs_work, j);
+                            precise && !cubic_qr ? owner->eval_basis : owner->solve_workspace.rhs_work, j);
     }
     if(hc0_residual_preparing) {
       for(i = 0; i < owner->nterms; ++i)
@@ -1419,6 +1428,8 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
                 execution->status=NP_REGRESSION_GENERAL_LP_FIT_ERR_SOLVE;return R_NilValue;
               }
               call->gradient[l][j]=np_regression_precision_apply(&owner->precision,call->vector_Y);
+              if(cubic_qr && call->do_gerr)
+                cubic_gradient_norm2 = np_regression_precision_apply(&owner->precision,owner->precision.row);
             }
           } else if(!active)
             call->gradient[l][j] = NA_REAL;
@@ -1513,7 +1524,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
             return R_NilValue;
           }
         } else {
-          const double q = np_lp_variance_quadratic(
+          const double q = cubic_qr ? cubic_mean_norm2 : np_lp_variance_quadratic(
             owner->solve_workspace.rhs_work,
             owner->power2_moments,
             owner->power2_projection,
@@ -1545,7 +1556,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
                   return R_NilValue;
                 }
               } else {
-                const double grad_q = np_lp_variance_quadratic(
+                const double grad_q = cubic_qr ? cubic_gradient_norm2 : np_lp_variance_quadratic(
                   projection,
                   owner->power2_moments,
                   owner->power2_projection,
@@ -1590,7 +1601,14 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
             double q;
             if(!call->first_se_request->se[l])
               continue;
-            q = np_lp_variance_quadratic(
+            if(cubic_qr) {
+              const double *direction = owner->solve_workspace.rhs_source +
+                (size_t)rhs*(size_t)owner->nterms;
+              if(!np_regression_precision_row(&owner->precision,direction)) {
+                execution->status=NP_REGRESSION_GENERAL_LP_FIT_ERR_SOLVE;return R_NilValue;
+              }
+              q = np_regression_precision_apply(&owner->precision,owner->precision.row);
+            } else q = np_lp_variance_quadratic(
               owner->solve_workspace.rhs_work +
                 (size_t)rhs*(size_t)owner->nterms,
               owner->power2_moments, owner->power2_projection, owner->nterms);

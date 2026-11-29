@@ -34,7 +34,7 @@ const NPContinuousKernelRoute *kernel_route,
 NPContinuousKernelDerivativeDiagnostics *kernel_route_diagnostics,
 int categorical_compress,
 NPRegressionStandardErrorMode standard_error_mode,
-int ordinary_response,
+int response_kind,
 const NPContinuousPreparedBandwidthView *prepared_bandwidth,
 const NPNNGeometryContext *nn_geometry_context,
 const NPRegressionHC0Context *hc0_context,
@@ -98,7 +98,8 @@ NPRegressionFitProjection *fit_projection){
   const int do_grad = (gradient != NULL);
   const int do_gerr = (gradient_stderr != NULL);
   const int lp_engine_est = lp_engine;
-  if(ordinary_response != 0 && ordinary_response != 1)
+  const int ordinary_response = response_kind == NP_RESPONSE_ORDINARY;
+  if(response_kind < NP_RESPONSE_KERNEL || response_kind > NP_RESPONSE_CUBIC_CDF)
     NP_REGRESSION_RETURN_FAILURE(NP_REGRESSION_FAILURE_VALIDATION, 3, "invalid internal regression response owner");
   if((lp_engine_est != NP_LP_ENGINE_SCALAR) && (lp_engine_est != NP_LP_ENGINE_GENERAL))
     NP_REGRESSION_RETURN_FAILURE(NP_REGRESSION_FAILURE_VALIDATION, 2, "invalid internal regression engine");
@@ -1436,6 +1437,7 @@ NPRegressionFitProjection *fit_projection){
         categorical_base_requires_refit,
       .categorical_point_invariant = categorical_point_invariant,
       .all_large_kernel_rows = all_large_kernel_rows,
+      .conditional_cubic_qr = response_kind == NP_RESPONSE_CUBIC_CDF && !all_large_kernel_rows,
       .ordinary_response = ordinary_response,
       .mean = mean,
       .gradient = gradient,

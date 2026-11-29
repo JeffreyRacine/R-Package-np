@@ -957,6 +957,7 @@
   projection <- attr(value, ".np.conditional.projection", exact = TRUE)
   if (!is.list(projection) || !identical(dim(projection$responses), c(n, m)))
     stop("missing accepted conditional response/projection", call. = FALSE)
+  policy <- attr(projection, ".np.fit.precision", exact = TRUE)
   A <- matrix(NA_real_, m, n); reconstructed <- center <- numeric(m)
   target <- if (is.null(gradient)) fitted(value) else gradients(value)[, gradient]
   marginal <- if (is.null(gradient)) se(value) else gradients(value, se = TRUE)[, gradient]
@@ -985,6 +986,12 @@
       col <- (j - 1L) * nrow(projection$coordinate) + slots
       P <- matrix(projection$adjoints[, col], nrow = 1L)
       }
+    }
+    if (!is.null(policy) && policy[j, 1L] == 0 && policy[j, 2L] > 0) {
+      slot <- if (is.null(gradient)) 1L else slots
+      col <- (j - 1L) * nrow(projection$coordinate) + slot
+      P <- matrix(projection$directions[, col], nrow = 1L)
+      attr(P, ".np.fit.precision") <- policy[j, , drop = FALSE]
     }
     if (is.null(gradient) || !constant) H <- .Call("C_np_plot_projection_apply", projection$basis, P,
       if (constant) NULL else matrix(K, ncol = 1L), PACKAGE = "npRmpi")
