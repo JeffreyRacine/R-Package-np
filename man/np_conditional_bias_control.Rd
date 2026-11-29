@@ -951,7 +951,11 @@ With a whole-line Gaussian2 response and two radial predictors, generalized
 nearest neighbours can also use bounded conditioning supports. Both axes
 may have finite bounds (known or fitted range), or both may have one finite
 end. Gaussian2 predictors support Gaussian deletion and the independent
-pairs intervals. Epanechnikov2 predictors support both constructions for
+pairs intervals. With two Gaussian2 predictors and a whole-line Gaussian2
+response, one predictor can have a known finite interval and the other
+can be unrestricted or have a single known bound. This applies to both
+nearest-neighbour bandwidth types on the central predictor profiles.
+Epanechnikov2 predictors support both constructions for
 density and Gaussian deletion for CDFs. Uniform predictors support Gaussian
 deletion for density when both axes have two finite ends. In these
 local-constant ratios the normalization for a fixed evaluation coordinate

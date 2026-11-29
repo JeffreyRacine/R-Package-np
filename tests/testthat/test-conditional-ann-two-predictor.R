@@ -451,6 +451,25 @@ test_that("generalized-neighbour conditional bands respect each fitted radial pr
     admit <- function(object) .np_conditional_ann_admit(object,"asymptotic",NULL,"default",
                                     FALSE,FALSE,FALSE,gaussian=TRUE,cdf=cdf)
     expect_true(admit(b))
+    for (type in c("generalized_nn", "adaptive_nn")) {
+      mixed <- b
+      mixed$type <- type
+      for (lower in c(-Inf, 10)) {
+        mixed$cxkerlb <- c(-2, lower)
+        mixed$cxkerub <- c(3, Inf)
+        expect_true(admit(mixed))
+        expect_true(.np_conditional_ann_admit(mixed, "bootstrap", "inid", "default",
+                                              FALSE, FALSE, FALSE, cdf = cdf))
+        expect_false(.np_conditional_ordered_bounded_gaussian(mixed, cdf))
+        reversed <- mixed
+        reversed$cxkerlb <- -rev(mixed$cxkerub)
+        reversed$cxkerub <- -rev(mixed$cxkerlb)
+        expect_true(admit(reversed))
+        compact <- mixed
+        compact$cxkertype <- "epanechnikov"
+        expect_error(admit(compact), "two-predictor")
+      }
+    }
     bad <- b
     bad$cxkerub[2L] <- Inf
     expect_error(admit(bad), "two-predictor")
