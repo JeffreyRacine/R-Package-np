@@ -79,8 +79,7 @@ Choose \code{"weights"} to keep the multipliers close to one. Choose
 Let \eqn{\delta=w-1}{delta = w - 1} and let \eqn{B} map changes in weights
 to changes in the restricted levels at the original distinct coordinates.
 Fit distance minimizes
-\eqn{(\Vert B\delta\Vert^2+\lambda\Vert\delta\Vert^2)/2}
-{(sum((B delta)^2) + lambda * sum(delta^2))/2},
+\eqn{(\Vert B\delta\Vert^2+\lambda\Vert\delta\Vert^2)/2}{(sum((B delta)^2) + lambda * sum(delta^2))/2},
 where \eqn{\lambda} is \code{sqrt(.Machine$double.eps)}.
 Each coordinate contributes once. The positive weight penalty gives a
 unique optimum even when several weight vectors produce identical levels.
