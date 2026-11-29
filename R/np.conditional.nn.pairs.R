@@ -79,7 +79,10 @@
   y <- bws$cykertype
   whole.x <- identical(bws$cxkerbound, "none") && !any(is.finite(xb))
   whole.y <- identical(bws$cykerbound, "none") && !any(is.finite(yb))
-  if (identical(x, "beta") && identical(bws$cxkerbound, "fixed"))
+  known.x <- identical(x, "beta") && identical(bws$cxkerbound, "fixed")
+  if (identical(y, "beta") && identical(bws$cykerbound, "fixed"))
+    return(known.x || (whole.x && x %in% c("gaussian", "epanechnikov", "uniform")))
+  if (known.x)
     return(whole.y && y %in% c("gaussian", "epanechnikov", "uniform"))
   if (!whole.x || !whole.y)
     return(FALSE)
@@ -1044,7 +1047,9 @@
   }
   if (length(flat)) result$constant.empirical.rows <- flat
   if (!is.null(shape)) {
-    projected <- sample$shape
+    if (any(edges)) shape$response.bounds <- c(bws$cykerlb, bws$cykerub)
+    projected <- if (used) sample$shape else
+      list(center=mu, se=sample$se, cuts=sample$cuts, maximum=0)
     result$original <- .np_condist_project_values_with_plan(result$original, shape)
     result <- .np_conditional_cdf_shape_bounds(result, shape, projected$center,
       projected$se, projected$cuts, projected$maximum, reference=result$endpoint.construction)

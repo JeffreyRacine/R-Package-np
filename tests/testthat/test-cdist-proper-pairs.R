@@ -213,3 +213,37 @@ test_that("a proper scalar beta predictor uses its declared support", {
     expect_false(.np_conditional_nn_cdf_projection(b, c(0,1), c(-Inf,Inf)))
   }
 })
+
+
+test_that("projected nearest-neighbour CDFs fix known beta response endpoints", {
+  n <- 100L
+  x <- seq_len(n)/(n+1)
+  y <- 2+3*plogis(sin(seq_len(n)))
+  for (bw in c("adaptive_nn", "generalized_nn")) {
+    b <- npcdistbw(y~x, bwtype=bw, cykertype="beta", cykerbound="fixed",
+                   cykerlb=2, cykerub=5, bws=c(30,28), bandwidth.compute=FALSE)
+    for (yy in list(c(2,5), c(2,3.5,5))) {
+      grid <- expand.grid(x=c(.4,.6), y=yy)
+      plan <- .np_conditional_cdf_shape_plan(grid["x"], grid["y"],
+                    list(mode="grid", apply="evaluation", tol=1e-8))
+      z <- .np_with_seed(817L,.np_conditional_ann_inference(b,x,y,grid,29L,.05,TRUE,shape=plan))
+      i <- which(grid$y %in% c(2,5))
+      value <- as.double(grid$y[i]==5)
+      expect_equal(z$center[i], value, tolerance=0)
+      expect_true(all(z$se[i]==0))
+      for (interval in z$bands) {
+        expect_equal(unname(interval[i,1]),value,tolerance=0)
+        expect_equal(unname(interval[i,2]),value,tolerance=0)
+      }
+      if (bw=="generalized_nn" && length(yy)==2L) expect_equal(z$B,0)
+    }
+    for (xk in c("gaussian","epanechnikov","uniform","beta")) {
+      b <- list(type=bw,cxkertype=xk,cykertype="beta",
+                cxkerbound=if(xk=="beta") "fixed" else "none",cykerbound="fixed")
+      xb <- if(xk=="beta") c(0,1) else c(-Inf,Inf)
+      expect_true(.np_conditional_nn_cdf_projection(b,xb,c(2,5)))
+      b$cykerbound <- "range"
+      expect_false(.np_conditional_nn_cdf_projection(b,xb,c(2,5)))
+    }
+  }
+})
