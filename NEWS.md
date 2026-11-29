@@ -1,5 +1,11 @@
 # np 0.80-4
 
+* `npcdenshat()` and `npcdisthat()` now use the fitted conditioning weights
+  for quadratic Bernstein fits with one continuous predictor and response and
+  fixed, unbounded second-order Gaussian kernels. The hat matrix and its
+  application now reproduce the fitted density or CDF at sparse evaluation
+  points where the fit uses ridge regularization.
+
 * For a cubic Bernstein conditional CDF fit with one continuous predictor
   and response and fixed, unbounded second-order Gaussian kernels,
   `npcdist()` computes zero-ridge fits, slopes and their standard errors
