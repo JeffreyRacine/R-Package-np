@@ -114,6 +114,23 @@ test_that("joint CV checks local support and weakly identified search winners", 
   expect_true(all(is.finite(coef(control))))
 })
 
+test_that("joint identification and predictions are invariant to the origin of X", {
+  set.seed(41)
+  d <- data.frame(z = runif(90), x = rnorm(90))
+  d$y <- d$x + cos(2*d$z) + rnorm(90, sd = .2)
+  f <- y ~ x | z
+  fit <- function(data) npplreg(f, data = data, plmethod = "joint.cv", regtype = "ll")
+  ref <- fit(d)
+  moved <- d
+  moved$x <- moved$x + 1e9
+  translated <- fit(moved)
+  expect_equal(coef(translated), coef(ref), tolerance = 2e-6)
+  expect_equal(translated$diagnostics$identification.ratio,
+               ref$diagnostics$identification.ratio, tolerance = 1e-5)
+  expect_equal(predict(translated, newdata = moved), fitted(ref), tolerance = 1e-5)
+  expect_equal(translated$g + 1e9*unname(coef(translated)), ref$g, tolerance = 1e-5)
+})
+
 test_that("joint native prediction and residual extractors retain the training roles", {
   if (!spawn_mpi_slaves(1L)) skip("MPI pool unavailable")
   on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
