@@ -2686,7 +2686,8 @@
                              prepare_starts = NULL,
                              preserve.eval.error = FALSE,
                              .native.callback.transaction = NULL,
-                             .rng.collective = .npRmpi_rng_scope_collective()) {
+                             .rng.collective = .npRmpi_rng_scope_collective(),
+                             no.admissible.message = "automatic degree search failed to obtain any admissible fitted model") {
   engine <- match.arg(engine)
   direction <- match.arg(direction)
   if (!is.null(recover_start) && !is.function(recover_start))
@@ -3361,7 +3362,7 @@
 
   if (is.null(state$best_point))
     stop(if (is.null(state$error)) {
-      "automatic degree search failed to obtain any admissible fitted model"
+      no.admissible.message
     } else {
       state$error
     })

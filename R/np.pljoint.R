@@ -102,8 +102,12 @@
   }
   .npRmpi_bcast_prepared(training, comm = 1L)
   rows <- function(b) {
-    mpi.bcast.Robj(b, rank = 0L, comm = 1L)
-    parts <- .npRmpi_gather_object(NULL, root = 0L, comm = 1L, simplify = FALSE)[-1L]
+    # Once the workers receive a candidate they enter its gather. Deliver
+    # a coordinator interrupt at the next boundary, when all ranks can stop.
+    parts <- suspendInterrupts({
+      mpi.bcast.Robj(b, rank = 0L, comm = 1L)
+      .npRmpi_gather_object(NULL, root = 0L, comm = 1L, simplify = FALSE)
+    })[-1L]
     failures <- Filter(function(part) inherits(part, "condition"), parts)
     if (length(failures)) {
       # A fatal failure has precedence over a concurrent candidate rejection.
@@ -536,11 +540,48 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
       result$smoother <- NULL
       result
     }
+    # The solver offers one recovery restart after every requested start
+    # fails. Widen only an automatically generated, unbudgeted search whose
+    # candidates actually lost donor support. Preserve the initial degree.
+    recover <- function(point) {
+      if (!any(rejects == "joint CV: zero effective mass in a deleted row"))
+        return(list(found = FALSE))
+      full <- x0
+      full[free] <- point
+      continuous <- seq_along(setup$cont_idx)
+      z <- d$z[setup$cont_idx]
+      width <- full[continuous] * setup$cont_scale
+      # The largest distance to a nearest distinct occurrence gives a start
+      # just inside the supported region. A range-wide uniform kernel may
+      # put NOMAD on a flat objective. Stream distances a row at a time.
+      farthest <- 0
+      for (i in seq_len(nrow(z))) {
+        distance <- numeric(nrow(z))
+        for (j in seq_along(z))
+          distance <- pmax(distance, abs(z[[j]] - z[[j]][i]) / width[j])
+        distance[i] <- Inf
+        farthest <- max(farthest, min(distance))
+      }
+      radius <- switch(template$ckertype, uniform = 1, epanechnikov = sqrt(5),
+                       gaussian = 6 / sqrt(length(continuous)))
+      factor <- max(1, 1.05 * farthest / radius)
+      full[continuous] <- pmin(upper[continuous], factor * full[continuous])
+      list(found = any(full[free] != point), point = full[free])
+    }
+    failure.message <- function() {
+      counts <- table(rejects)
+      reasons <- if (length(counts))
+        paste0(sub("^joint CV: ", "", names(counts)), " (", as.integer(counts), ")", collapse = ", ")
+      else "no admissible evaluations"
+      paste0("joint CV found no admissible bandwidth in this search: ", reasons)
+    }
     solver <- .np_nomad_search(engine = "nomad", baseline_record = NULL,
       start_degree = template$degree, x0 = x0[free], lb = lower[free], ub = upper[free],
       coordinate.roles = roles[free], start.lower = start.lower[free],
       start.upper = start.upper[free], bbin = kind[free], nmulti = nmulti, random.seed = seed, nomad.opts = nomad.opts,
       eval_fun = objective, native.r.bridge = TRUE, preserve.eval.error = TRUE,
+      recover_start = if (is.null(start) && !length(nomad.opts)) recover,
+      no.admissible.message = failure.message(),
       .rng.collective = FALSE,
       build_payload = function(point, best_record, solution, interrupted) {
         if (interrupted) stop("interrupted joint CV search", call. = FALSE)
@@ -553,6 +594,7 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
          search = list(engine = "nomad", objective = solver$best$objective, nobs = nrow(d$z),
            degree = solver$best$degree, evaluations = solver$n.visits,
            rejected = table(rejects), starts = solver$restart.starts,
+           recovery.used = any(vapply(solver$restart.results, function(x) isTRUE(x$recovery), TRUE)),
            random.seed = seed, bounds = list(lower = lower, upper = upper),
            bandwidth.bounds = list(lower = physical.bound(bounds$lower),
                                    upper = physical.bound(bounds$upper)),
