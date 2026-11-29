@@ -785,6 +785,41 @@
   value
 }
 
+.npcdhat_fitted_quadratic_cdf <- function(bws, operator, s) {
+  identical(operator, "integral") && !.npcdhat_has_x_derivative(s) &&
+    identical(bws[["type"]], "fixed") && identical(bws[["regtype"]], "lp") &&
+    identical(bws[["basis"]], "glp") && isTRUE(bws[["bernstein.basis"]]) &&
+    length(bws[["degree"]]) == 1L && bws[["degree"]] == 2L &&
+    bws$xndim == 1L && bws$yndim == 1L && bws$xncon == 1L && bws$yncon == 1L &&
+    identical(bws[["cxkertype"]], "gaussian") && identical(bws[["cykertype"]], "gaussian") &&
+    bws$cxkerorder == 2L && bws$cykerorder == 2L &&
+    identical(bws[["cxkerbound"]], "none") && identical(bws[["cykerbound"]], "none")
+}
+
+.npcdhat_quadratic_cdf_matrix <- function(bws, txdat, tydat, exdat, eydat, allow.empty.rows) {
+  # With fixed bandwidths the fitted conditioning weights depend only on x.
+  # Keep the joint training data and its original order for the fitted solve.
+  unique.x <- !duplicated(exdat[[1L]])
+  unique.y <- !duplicated(eydat[[1L]])
+  Hx <- .np_conditional_eval_selected(bws, txdat, tydat,
+    exdat[unique.x, , drop = FALSE], eydat[unique.x, , drop = FALSE], cdf = TRUE,
+    gradients = FALSE, categorical.effects = FALSE, se = FALSE,
+    allow.external = allow.empty.rows, projection.request = "quadratic-cdf-hat")
+  Gy <- .np_conditional_literal_kernel_matrix(.npcdhat_make_ybw(bws, tydat), tydat,
+    eydat[unique.y, , drop = FALSE], operator = "integral")
+  flags <- attr(Hx, ".np.empty.rows", exact = TRUE)
+  if (!all(unique.x)) {
+    index <- match(exdat[[1L]], exdat[[1L]][unique.x])
+    Hx <- Hx[index, , drop = FALSE]
+    flags <- flags[index]
+  }
+  if (!all(unique.y))
+    Gy <- Gy[match(eydat[[1L]], eydat[[1L]][unique.y]), , drop = FALSE]
+  out <- Hx * Gy
+  if (!is.null(flags)) attr(out, ".np.empty.rows") <- flags
+  out
+}
+
 .npcdhat_exact_matrix <- function(bws,
                                   txdat,
                                   tydat,
@@ -794,6 +829,9 @@
                                   x.s = NULL,
                                   train.is.eval = FALSE,
                                   allow.empty.rows = FALSE) {
+  if (.npcdhat_fitted_quadratic_cdf(bws, operator, x.s))
+    return(.npcdhat_quadratic_cdf_matrix(bws, txdat, tydat, exdat, eydat, allow.empty.rows))
+
   if (.npcdhat_use_adaptive_ratio(bws = bws, x.s = x.s)) {
     return(.npcdhat_ratio_matrix(
       bws = bws,
@@ -838,6 +876,11 @@
                                  train.is.eval = FALSE,
                                  allow.empty.rows = FALSE,
                                  return.norm = FALSE) {
+  if (!return.norm && .npcdhat_fitted_quadratic_cdf(bws, operator, x.s)) {
+    H <- .npcdhat_quadratic_cdf_matrix(bws, txdat, tydat, exdat, eydat, allow.empty.rows)
+    return(.npcdhat_copy_empty_rows(H %*% rhs, H))
+  }
+
   if (.npcdhat_use_adaptive_ratio(bws = bws, x.s = x.s)) {
     H <- .npcdhat_ratio_matrix(
       bws = bws,

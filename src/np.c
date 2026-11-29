@@ -10485,7 +10485,8 @@ static SEXP np_density_conditional_call(SEXP tyuno,
   SEXP out_variance=R_NilValue;
   SEXP projection_basis=R_NilValue, projection_rows=R_NilValue;
   SEXP projection_constant=R_NilValue, projection_result=R_NilValue;
-  SEXP cubic_policy=R_NilValue;
+  SEXP cubic_policy=R_NilValue, conditional_hat=R_NilValue;
+  const int return_hat = projection_request != R_NilValue && XLENGTH(projection_request) == 3;
   SEXP projection_names=R_NilValue;
   NPRegressionFitProjection fit_projection = {0};
   NPConditionalPlotCapture plot_capture = {0};
@@ -10752,7 +10753,31 @@ static SEXP np_density_conditional_call(SEXP tyuno,
     !np_has_finite_cker_bounds(cxkerlb_p, cxkerub_p, ncon_x) &&
     !np_has_finite_cker_bounds(cykerlb_p, cykerub_p, ncon_y);
 
-  if(projection_request != R_NilValue) {
+  if(return_hat) {
+    const int n = opt[CD_TNOBSI];
+    if(opt[CD_DODENI] != NP_DO_DIST || np_lp_engine_extern != NP_LP_ENGINE_GENERAL ||
+       opt[CD_DENI] != BW_FIXED || active_x_route != NULL || active_y_route != NULL ||
+       opt[CD_CXKRNEVI] != 0 || opt[CD_CYKRNEVI] != 0 || ncon_x != 1 || ncon_y != 1 ||
+       opt[CD_UNUNOI] || opt[CD_UNORDI] || opt[CD_CNUNOI] || opt[CD_CNORDI] ||
+       !int_glp_bernstein_extern || int_glp_basis_extern != 1 ||
+       vector_glp_degree_extern == NULL || vector_glp_degree_extern[0] != 2 ||
+       np_has_finite_cker_bounds(cxkerlb_p,cxkerub_p,1) ||
+       np_has_finite_cker_bounds(cykerlb_p,cykerub_p,1) || do_merr || n < 1 || en < 1)
+      error("invalid fitted quadratic conditional CDF hat request");
+#ifdef MPI2
+    if(!np_mpi_local_regression_active() && iNum_Processors > 1)
+      error("conditional hat row capture requires a local evaluation scope");
+#endif
+    PROTECT(conditional_hat = allocMatrix(REALSXP, en, n));
+    ++projection_protected;
+    fit_projection = (NPRegressionFitProjection){
+      .ntrain=n, .neval=en, .width=3,
+      .basis=(double *)R_alloc((size_t)n*3, sizeof(double)),
+      .projection=(double *)R_alloc((size_t)en*3, sizeof(double)),
+      .conditional_hat_kernel=(double *)R_alloc(n, sizeof(double)),
+      .conditional_hat_matrix=REAL(conditional_hat)};
+    fit_projection_ptr = &fit_projection;
+  } else if(projection_request != R_NilValue) {
     const int width = INTEGER(projection_request)[0];
     const int ntrain = INTEGER(myopti_i)[CD_TNOBSI];
     if(width < 1 || ntrain < 1 || en < 1 || ncon_x < 1 ||
@@ -10836,8 +10861,8 @@ static SEXP np_density_conditional_call(SEXP tyuno,
                            export_variance ? REAL(out_variance) : NULL,
                            allow_empty ? &external_rows : NULL,
                            gnn_lp_fit_tree, fit_projection_ptr,
-                           fit_projection_ptr != NULL ? INTEGER(projection_constant) : NULL,
-                           fit_projection_ptr != NULL ? &plot_capture : NULL, cubic_cdf_qr);
+                           projection_constant != R_NilValue ? INTEGER(projection_constant) : NULL,
+                           projection_constant != R_NilValue ? &plot_capture : NULL, cubic_cdf_qr);
 
   PROTECT(out = allocVector(VECSXP, export_variance ? 6 : 5));
   SET_VECTOR_ELT(out, 0, out_cond);
@@ -10856,7 +10881,9 @@ static SEXP np_density_conditional_call(SEXP tyuno,
   if(export_variance)
     SET_STRING_ELT(out_names, 5, mkChar("variance_metadata"));
   setAttrib(out, R_NamesSymbol, out_names);
-  if(fit_projection_ptr != NULL) {
+  if(return_hat)
+    setAttrib(out, install(".np.conditional.hat"), conditional_hat);
+  else if(fit_projection_ptr != NULL) {
     if(fit_projection.emitted != en)
       error("conditional plot projection returned incomplete rows");
     PROTECT(projection_result = allocVector(VECSXP, 12));
@@ -11060,7 +11087,10 @@ SEXP C_np_density_conditional_projection(SEXP tyuno,
                               SEXP allow_external,
                               SEXP projection_request)
 {
-  if(TYPEOF(projection_request) != INTSXP || XLENGTH(projection_request) != 2 ||
+  if(TYPEOF(projection_request) != INTSXP ||
+     (XLENGTH(projection_request) != 2 &&
+      !(XLENGTH(projection_request) == 3 && INTEGER(projection_request)[0] == 3 &&
+        INTEGER(projection_request)[1] == 0 && INTEGER(projection_request)[2] == 1)) ||
      INTEGER(projection_request)[0] == NA_INTEGER ||
      (INTEGER(projection_request)[1] != 0 && INTEGER(projection_request)[1] != 1))
     error("invalid conditional plot projection request");
@@ -20138,6 +20168,8 @@ void np_density_conditional(double * tc_uno, double * tc_ord, double * tc_con,
         row_projection.emitted = 0;
         row_projection.constant = 0;
         row_projection_ptr = &row_projection;
+      }
+      if(plot_capture != NULL) {
         plot_capture->row=ipe_XY[j];
         plot_capture->donor_map=ipt_XY;
         for(int ii=0;ii<plot_capture->n;++ii) plot_capture->donor_order[ii]=ipt_XY[ii];
@@ -20196,7 +20228,28 @@ void np_density_conditional(double * tc_uno, double * tc_ord, double * tc_con,
       if(status != 0)
         break;
 
-      if(fit_projection != NULL) {
+      if(row_projection.conditional_hat_matrix != NULL) {
+        const int row = ipe_XY[j];
+        const int empty = empty_rows != NULL && empty_rows->base_flags[row];
+        if(!empty && row_projection.emitted != 1) {
+          np_regression_failure_message(&row_failure, NP_REGRESSION_FAILURE_CONDITIONAL, 1,
+                                        "conditional CDF hat missing its fitted row");
+          status = NP_REGRESSION_FIT_ERR_DEFERRED;
+          lp_error = "conditional CDF hat missing its fitted row";
+          break;
+        }
+        for(int i = 0; i < row_projection.ntrain; ++i) {
+          const int donor = ipt_XY[i];
+          double *value = &row_projection.conditional_hat_matrix[row + (size_t)donor*row_projection.neval];
+          if(empty) { *value = NA_REAL; continue; }
+          double coefficient = 0.0;
+          for(int k = 0; k < row_projection.width; ++k)
+            coefficient += row_projection.basis[donor + (size_t)k*row_projection.ntrain] *
+              row_projection.projection[row + (size_t)k*row_projection.neval];
+          if(!row_projection.constant) coefficient *= row_projection.conditional_hat_kernel[i];
+          *value = coefficient;
+        }
+      } else if(fit_projection != NULL) {
         if(row_projection.emitted != 1 || plot_capture->failed) {
           np_regression_failure_message(&row_failure,
             NP_REGRESSION_FAILURE_CONDITIONAL, 1,
