@@ -247,3 +247,28 @@ test_that("projected nearest-neighbour CDFs fix known beta response endpoints", 
     }
   }
 })
+
+
+test_that("flat finite CDF draws retain pointwise uncertainty at a compact-kernel tail", {
+  set.seed(714531L)
+  n <- 600L
+  x <- runif(n,-1.8,1.8)
+  p <- plogis(1.3*x-.4)
+  u <- runif(n)
+  y <- rnorm(n,.65*sin(1.5*x)+.25*x+ifelse(u<p,.8,-.5),.37+.25*plogis(x))
+  for (bw in c("adaptive_nn","generalized_nn")) {
+    k <- if (bw=="adaptive_nn") c(31L,69L) else c(23L,79L)
+    b <- npcdistbw(y~x,bwtype=bw,cxkertype="epanechnikov",cykertype="epanechnikov",
+                  bws=k,bandwidth.compute=FALSE)
+    v <- suppressWarnings(plot(b,xdat=data.frame(x),ydat=data.frame(y),
+              center="bias-corrected",bias.control=np_conditional_bias_control("nearest-pairs"),
+              errors="bootstrap",bootstrap="inid",interval="percentile",band="all",
+              neval=11L,xtrim=.1,ytrim=0,B=199L,random.seed=390L,output="data"))
+    z <- as.data.frame(v,panel=1L,band="pointwise")
+    at <- v$inference[[1L]]$calibration_details$constant_empirical_rows
+    expect_gt(length(at),0)
+    expect_identical(which(z$std_error==0),as.integer(at))
+    expect_true(all(z$bias_corrected[at] %in% c(0,1)))
+    expect_true(all(z$upper[at]>z$lower[at]))
+  }
+})
