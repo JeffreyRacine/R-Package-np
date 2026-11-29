@@ -1,0 +1,411 @@
+.np_shape_state <- function(object, target, coefficient = NULL, ...) {
+  .np_reject_unused_dots(list(...), "shape.constrain")
+  family <- switch(class(object)[1L], npregression = "npreg", singleindex = "npindex",
+    plregression = "npplreg", smoothcoefficient = "npscoef", npdensity = "npudens")
+  target.name <- switch(family, npreg = "mean", npindex = "link", npplreg = "smooth",
+                        npscoef = "coefficient", npudens = "density")
+  if (!is.null(target) && !identical(target, target.name))
+    stop(family, " supports target='", target.name, "'", call. = FALSE)
+  b <- object$bws
+  density <- family == "npudens"
+  x <- toFrame(.np_eval_bws_call_arg(b, if (density) "dat" else "xdat"))
+  y <- if (density) rep(1, nrow(x)) else .np_eval_bws_call_arg(b, "ydat")
+  if (!is.numeric(y)) stop("a numeric response is required", call. = FALSE)
+  z <- NULL
+  if (family %in% c("npplreg", "npscoef")) {
+    has.z <- !is.null(b[[".np.native.training"]][["zdat"]]) ||
+      (!is.null(b$formula) && "zdat" %in% names(.np_bws_formula_roles(b))) ||
+      !is.null(b$call[["zdat"]])
+    if (has.z) z <- toFrame(.np_eval_bws_call_arg(b, "zdat"))
+  }
+  ok <- if (is.null(z)) complete.cases(x,y) else complete.cases(x,y,z)
+  x <- x[ok,,drop = FALSE]
+  if (!is.null(z)) z <- z[ok,,drop = FALSE]
+  if (nrow(x) != object$ntrain) stop("cannot identify the retained training sample; refit the model", call. = FALSE)
+  if (family == "npindex") {
+    if (!identical(b$method, "ichimura") || !identical(as.double(b$beta), as.double(object$beta)))
+      stop("shape constraints require an Ichimura fit with its fitted direction", call. = FALSE)
+    sample <- as.vector(toMatrix(adjustLevels(x, b$xdati)) %*% b$beta)
+  } else {
+    coord <- if (is.null(z)) x else z
+    if (ncol(coord) != 1L || !is.numeric(coord[[1L]]))
+      stop(family, " requires one continuous smoothing coordinate", call. = FALSE)
+    sample <- as.double(coord[[1L]])
+  }
+  if (density && !(identical(b$type, "fixed") && identical(b$ckertype, "gaussian") &&
+                   b$ckerorder == 2L && identical(b$ckerbound, "none")))
+    stop("density requires a fixed, unbounded, second-order Gaussian kernel", call. = FALSE)
+  index <- NULL
+  if (family == "npscoef") {
+    zz <- if (is.null(z)) x else z
+    spec <- .npscoef_canonical_spec(source = b, zdat = zz, where = "shape.constrain")
+    controls <- object[["fit.controls", exact = TRUE]]
+    if (is.null(controls) || isTRUE(controls$leave.one.out) ||
+        (isTRUE(controls$iterate) && !is.null(b$bw.fitted) && isTRUE(object$trainiseval) &&
+         npIsCanonicalLp0Spec(spec, ncon = b$ncon)))
+      stop("shape constraints require a retained, noniterated full-sample smooth coefficient fit", call. = FALSE)
+    labels <- c("(Intercept)", names(x))
+    if (!is.character(coefficient) || length(coefficient) != 1L ||
+        is.na(coefficient) || sum(labels == coefficient) != 1L)
+      stop("choose one named coefficient: ", paste(labels, collapse = ", "), call. = FALSE)
+    index <- match(coefficient, labels)
+  } else if (!is.null(coefficient)) stop("coefficient applies to npscoef", call. = FALSE)
+  list(version = 1L, family = family, target = target.name, coefficient = coefficient,
+       index = index, x = x, z = z, sample = sample, y = as.double(y[ok]))
+}
+
+.np_shape_grid <- function(object, s, ngrid) {
+  engine <- .np_plot_engine_for_bws(object$bws)
+  n <- if (is.null(ngrid)) formals(engine)$neval else ngrid
+  if (!is.numeric(n) || length(n) != 1L || !is.finite(n) || n < 1 ||
+      n != floor(n) || n > .Machine$integer.max) stop("ngrid must be a positive integer", call. = FALSE)
+  n <- as.integer(n)
+  if (8 * as.double(n) * length(s$sample) > getOption("np.shape.max.bytes", 1024^3))
+    stop("requested grid exceeds the dense shape memory limit", call. = FALSE)
+  if (s$family == "npindex")
+    return(.np_plot_singleindex_eval_grid(object$bws, s$x, n)$index.eval)
+  limits <- trim.quantiles(s$sample, 0)
+  seq(limits[1L], limits[2L], length.out = n)
+}
+
+.np_shape_matrix <- function(object, s, x, pl.order = NULL) {
+  b <- object$bws
+  coord <- if (is.null(s$z)) s$x else s$z
+  e <- .np_shape_frame(x, names(coord)[1L])
+  switch(s$family,
+    npreg = npreghat(b, txdat = s$x, exdat = e, output = "matrix"),
+    npudens = npudenshat(b, tdat = s$x, edat = e, output = "matrix"),
+    npindex = .np_plot_singleindex_hat_matrix_index(b, data.frame(index = s$sample),
+                                                    data.frame(index = x)),
+    npplreg = .np_plreghat_core(b, txdat = s$x, tzdat = s$z,
+      exdat = s$x[rep(1L, length(x)),,drop = FALSE], ezdat = e,
+      output = "matrix", component = TRUE, component.order = pl.order),
+    npscoef = .npscoef_coefficient_projection_block(
+      .np_shape_scoef_projection(object, s, e, s$y), 1L, length(x)))
+}
+
+.np_shape_scoef_projection <- function(object, s, e, y) {
+  ref <- if (is.null(s$z)) e else s$x[rep(1L, nrow(e)), , drop = FALSE]
+  .np_scoef_fit_internal(object$bws, txdat = s$x, tydat = y, tzdat = s$z,
+    exdat = ref, ezdat = e, iterate = FALSE, .np_coefficient_projection = s$index - 1L)
+}
+
+.np_shape_full <- function(object, s, x, z, w) {
+  args <- list(bws = object$bws, txdat = s$x, tydat = s$y * unname(w), se = FALSE)
+  if (!missing(x)) args$exdat <- x
+  if (!is.null(s$z)) {
+    args$tzdat <- s$z
+    if (!missing(z)) args$ezdat <- z
+  }
+  if (s$family == "npscoef") {
+    args$betas <- TRUE
+    args$iterate <- FALSE
+  }
+  do.call(switch(s$family, npreg = npreg, npplreg = npplreg, npscoef = npscoef, npindex = npindex), args)
+}
+
+# Evaluate at one observed linear profile so factor coding is retained.
+.np_shape_component_fit <- function(object, s, x, w) {
+  coord <- if (is.null(s$z)) s$x else s$z
+  e <- .np_shape_frame(x, names(coord)[1L])
+  ref <- if (is.null(s$z)) e else s$x[rep(1L, length(x)),,drop = FALSE]
+  .np_shape_full(object, s, ref, e, w)
+}
+
+.np_shape_component <- function(object, s, x, w, fit = NULL) {
+  if (s$family == "npindex")
+    return(as.double(.np_plot_singleindex_hat_apply_index(object$bws, data.frame(index = s$sample),
+      data.frame(index = x), s$y * unname(w), allow.empty.rows = TRUE)))
+  if (s$family == "npudens") {
+    e <- .np_shape_frame(x, names(s$x)[1L])
+    return(as.double(npudenshat(object$bws, tdat = s$x, edat = e, y = unname(w), output = "apply")))
+  }
+  if (is.null(fit)) fit <- .np_shape_component_fit(object, s, x, w)
+  if (s$family == "npscoef") return(as.double(fit$beta[,s$index]))
+  if (s$family == "npplreg") {
+    design <- vapply(seq_along(s$x), function(j) {
+      v <- s$x[[j]]
+      if (!is.factor(v)) return(as.double(v[1L]))
+      yd <- object$bws$bw[[j + 1L]]$ydati
+      encoded <- .np_regression_response_levels(s$x[,j,drop = FALSE], yd)
+      yd$all.dlev[[1L]][as.integer(encoded[1L,1L])]
+    }, numeric(1))
+    return(as.double(fit$mean - sum(design * fit$xcoef)))
+  }
+  as.double(fit$mean)
+}
+
+.np_shape_eval_parts <- function(object, s) {
+  if (s$family == "npplreg") return(list(x = object$evalx, z = object$evalz))
+  if (s$family == "npscoef" && !is.data.frame(object$eval) && is.list(object$eval))
+    return(list(x = object$eval$exdat, z = object$eval$ezdat))
+  list(x = if (s$family == "npindex") data.frame(index = object$index) else toFrame(object$eval),
+       z = NULL)
+}
+
+.np_shape_finish <- function(object, s) {
+  parts <- .np_shape_eval_parts(object, s)
+  ok <- if (is.null(parts$z)) complete.cases(parts$x) else complete.cases(parts$x, parts$z)
+  x <- parts$x[ok,,drop = FALSE]; z <- if (!is.null(parts$z)) parts$z[ok,,drop = FALSE]
+  w <- s$weights
+  if (s$family %in% c("npscoef", "npplreg")) {
+    value <- .np_shape_full(object, s, x, z, w)
+    level <- value$mean
+    if (s$family == "npplreg") {
+      object$xcoef <- value$xcoef
+      object$xcoeferr <- object$xcoefvcov <- NULL
+    } else {
+      object$betas <- TRUE
+      object$beta <- matrix(NA_real_, nrow(parts$x), ncol(value$beta))
+      object$beta[ok,] <- value$beta
+      object$grad <- object$beta[,-1L,drop = FALSE]
+    }
+  } else level <- .np_shape_component(object, s, x[[1L]], w)
+  extended <- rep(NA_real_, length(ok))
+  extended[ok] <- level
+  original <- if (s$family == "npudens") object$dens else object$mean
+  if (length(original) != length(extended)) {
+    # Some formula methods pad only values after na.exclude, leaving the
+    # evaluation frame compact. Preserve exactly that public row contract.
+    omitted <- if (isTRUE(object$trainiseval)) object$train.rows.omit else object$eval.rows.omit
+    omitted <- as.integer(omitted[!is.na(omitted)])
+    if (length(omitted) + length(extended) != length(original))
+      stop("cannot recover the fitted evaluation row map; refit the original model", call. = FALSE)
+    action <- structure(omitted, class = "exclude")
+    extended <- stats::napredict(action, extended)
+    if (s$family == "npscoef") {
+      object$beta <- stats::napredict(action, object$beta)
+      object$grad <- object$beta[,-1L,drop = FALSE]
+    }
+  }
+  object$se <- FALSE
+  if (s$family == "npudens") {
+    object$dens <- extended; object$derr <- NULL
+    object$log_likelihood <- sum(log(level))
+  } else {
+    object$mean <- extended
+    train <- if (s$family %in% c("npplreg","npscoef"))
+      .np_shape_full(object, s, s$x, s$z, w)$mean else .np_shape_component(object, s, s$sample, w)
+    err <- s$y - train
+    omit <- attr(object$bws[[".np.formula.training"]][["frame"]], "na.action")
+    object$resid <- if (inherits(omit, "exclude")) stats::naresid(omit, err) else err
+    object$residuals <- TRUE
+    if (s$family != "npscoef") object$grad <- NULL
+    object$merr <- object$gerr <- object$gradient.order <- NULL
+    if (!is.null(object$gradients)) object$gradients <- FALSE
+    if (s$family == "npindex") {
+      object$betavcov <- object$mean.grad <- object$mean.gerr <- NULL
+      object$se.type <- NULL
+    }
+    scores <- c("R2", "MSE", "MAE", "MAPE", "CORR", "SIGN")
+    metrics <- list(RSQfunc, MSEfunc, MAEfunc, MAPEfunc, CORRfunc, SIGNfunc)
+    object[scores] <- if (isTRUE(object$trainiseval))
+      lapply(metrics, function(f) suppressWarnings(f(s$y, train))) else rep(list(NA_real_), 6L)
+    if ("training.MSE" %in% names(object)) object$training.MSE <- MSEfunc(s$y, train)
+  }
+  object$shape <- s
+  attr(object$bws, "np.shape.required") <- TRUE
+  if (s$family == "npplreg") object$bw <- object$bws
+  object
+}
+
+.np_shape_predict <- function(object, se.fit, component = FALSE, grid = NULL, ...) {
+  if (!identical(se.fit, FALSE)) stop("constrained inference is unavailable", call. = FALSE)
+  dots <- list(...)
+  s <- object$shape
+  normal <- .np_shape_unmark(object)
+  if (isTRUE(component)) {
+    if (length(dots) && !identical(names(dots), "gradient.order"))
+      stop("component prediction takes a scalar-coordinate grid and optional gradient.order", call. = FALSE)
+    if (is.null(grid)) grid <- s$nodes$x
+    if (length(dots)) {
+      order <- dots[["gradient.order"]]
+      if (!is.numeric(order) || !is.null(dim(order)) || length(order) != 1L ||
+          !is.finite(order) || !order %in% c(0, as.numeric(names(s$derivatives))))
+        stop("choose gradient.order = 0 or a derivative order included in the constrained fit", call. = FALSE)
+      if (order > 0)
+        return(.np_shape_derivative(normal, s, .np_shape_coordinates(grid), s$weights, as.integer(order),
+                                    beta = normal$xcoef))
+    }
+    return(.np_shape_component(normal, s, .np_shape_coordinates(grid), s$weights))
+  }
+  if (!is.null(grid)) stop("use component=TRUE for a scalar-coordinate grid", call. = FALSE)
+  allowed <- switch(s$family, npudens = "edat", npplreg = , npscoef = c("exdat","ezdat"), "exdat")
+  if (length(dots) && (is.null(names(dots)) || !all(names(dots) %in% c(allowed,"newdata","na.action"))))
+    stop("constrained prediction accepts evaluation data only", call. = FALSE)
+  if (!any(c(allowed,"newdata") %in% names(dots))) return(fitted(object))
+  b <- normal$bws
+  if (any(allowed %in% names(dots))) dots$newdata <- NULL
+  if (s$family != "npudens") {
+    # Retain the weighted training response on this temporary replay object.
+    # Formula prediction and native evaluation consequently use the family's
+    # normal coding, NA restoration, and evaluation-argument precedence.
+    b <- .np_bws_retain_native_training(b, xdat = s$x, ydat = s$y * unname(s$weights), zdat = s$z)
+    normal$bws <- b
+    if (s$family == "npplreg") normal$bw <- b
+    if (s$family == "npscoef") dots$iterate <- FALSE
+    return(do.call(predict, c(list(object = normal, se.fit = FALSE), dots)))
+  }
+  if (!is.null(dots$newdata) && is.null(b$formula)) {
+    dots$edat <- .np_native_newdata_parts(dots$newdata, list(edat = b$xnames), "predict")$edat
+    dots$newdata <- NULL
+  }
+  ordinary <- do.call(npudens, c(list(bws = b, se = FALSE), dots))
+  coords <- toFrame(ordinary$eval)[[1L]]
+  ok <- is.finite(coords)
+  result <- rep(NA_real_, length(coords))
+  if (any(ok)) result[ok] <- .np_shape_component(normal, s, coords[ok], s$weights)
+  result
+}
+
+.np_shape_plot_check <- function(object, s, x) {
+  full <- sort(unique(c(s$nodes$x, x[is.finite(x)])))
+  fresh <- !full %in% s$nodes$x
+  display.bounds <- function(records, order) {
+    env <- .np_shape_envelope(list(full), records, order)
+    for (side in c("lower", "upper"))
+      for (r in records[[side]]) if (r$kind == "scalar")
+        env[[side]][fresh] <- if (side == "lower") pmax(env[[side]][fresh], r$value[1L]) else
+          pmin(env[[side]][fresh], r$value[1L])
+    env
+  }
+  env <- display.bounds(s$bounds, 0L)
+  level <- s$nodes$fitted[match(full, s$nodes$x)]
+  if (any(fresh)) level[fresh] <- .np_shape_component(object, s, full[fresh], s$weights)
+  d <- .np_shape_slacks(level, env, s$constraint, s$mode)
+  if ("log-concave" %in% s$constraint) {
+    saved <- s$diagnostics[s$diagnostics$type == "log-concave", , drop = FALSE]
+    new <- full[fresh]
+    if (length(new)) {
+      h <- .np_physical_bandwidth(object$bws)
+      block <- max(1L, floor(65536 / length(s$weights)))
+      pieces <- split(new, ceiling(seq_along(new) / block))
+      added <- lapply(pieces, function(x)
+        .np_shape_log_diagnostics(.np_shape_log_geometry(s$sample, x, h), s$weights))
+      saved <- rbind(saved, do.call(rbind, unname(added)))
+    }
+    d <- rbind(d, saved[order(saved$x), , drop = FALSE])
+  }
+  unavailable <- function(records)
+    any(vapply(c(records$lower, records$upper), function(r) r$kind == "function", logical(1)))
+  missing.function <- unavailable(s$bounds)
+  undefined.derivatives <- list()
+  for (key in names(s$derivatives)) {
+    order <- as.integer(key)
+    records <- .np_shape_collect(s$envelopes, order)
+    missing.function <- missing.function || unavailable(records)
+    denv <- display.bounds(records, order)
+    value <- s$derivatives[[key]]$fitted[match(full, s$derivatives[[key]]$x)]
+    needed <- fresh & (is.finite(denv$lower) | is.finite(denv$upper))
+    if (any(needed)) value[needed] <- .np_shape_derivative(object, s, full[needed], s$weights,
+                                                          order, plotting = TRUE, beta = object$xcoef)
+    undefined.derivatives[[key]] <- full[needed & !is.finite(value)]
+    d <- rbind(d, .np_shape_derivative_slacks(value, denv, order))
+  }
+  bad <- which(d$slack < -d$tolerance)
+  if (length(bad)) {
+    i <- bad[which.min(d$slack[bad])]
+    warning(sprintf("%s restriction violated at %.16g by %.5g; use refine_shape(fit, grid = ...) to enforce this grid",
+                    d$type[i], d$x[i], -d$slack[i]), call. = FALSE)
+  }
+  list(target = s$target, coefficient = s$coefficient, restrictions = d,
+       undefined = full[!is.finite(level)], nodes = s$nodes$x,
+       undefined.derivatives = undefined.derivatives,
+       function.envelope.unavailable = any(fresh) && missing.function)
+}
+
+.np_shape_plot <- function(object, ..., component = FALSE) {
+  s <- object$shape
+  dots <- list(...)
+  if (any(names(dots) %in% c("tydat","txdat","ydat","xdat","zdat","bws","B",
+                             "gradient.order","gradient.index","data","plot.behavior","behavior")) ||
+      (!is.null(dots$interval) && !identical(dots$interval, "none")) ||
+      (!is.null(dots$errors) && !identical(dots$errors, "none")) ||
+      isTRUE(dots$gradients)) stop("constrained plots support point estimates with the original training data", call. = FALSE)
+  output <- if (is.null(dots$output)) "plot" else match.arg(dots$output, c("plot", "data", "plot-data"))
+  dots$output <- "data"
+  normal <- .np_shape_unmark(object)
+  # The ordinary plot provider owns viewport coordinates, observed overlays,
+  # styles and labels. Replace estimates before replaying either renderer.
+  dots$xdat <- s$x
+  if (s$family != "npudens") dots$ydat <- s$y * unname(s$weights)
+  if (!is.null(s$z)) dots$zdat <- s$z
+  value <- do.call(plot, c(list(x = normal), dots))
+  if (any(vapply(value$panels, function(p) nrow(p$intervals) > 0L, logical(1L))))
+    stop("constrained plot intervals are unavailable", call. = FALSE)
+  checked <- numeric()
+  semiparam <- s$family %in% c("npplreg","npscoef")
+  name <- if (is.null(s$coefficient)) s$target else s$coefficient
+  for (i in seq_along(value$panels)) {
+    p <- value$panels[[i]]
+    coord <- p$grid
+    names(coord) <- p$variables$name
+    if (s$family == "npplreg" && isTRUE(dots$coef)) {
+      p$values$estimate <- as.double(object$xcoef)
+    } else if (semiparam) {
+      x <- coord[,p$variables$role == "X",drop = FALSE]
+      z <- if (is.null(s$z)) x else coord[,p$variables$role == "Z",drop = FALSE]
+      if (component) {
+        checked <- c(checked, z[[1L]])
+      } else {
+        j <- if (is.null(dots$coef.index)) 1L else dots$coef.index
+        if (s$family == "npplreg" || (isTRUE(dots$coef) && j == s$index))
+          checked <- c(checked, z[[1L]])
+      }
+    } else {
+      x <- coord[[1L]]
+      if (s$family == "npudens")
+        p$values$estimate <- .np_shape_component(normal, s, x, s$weights)
+      checked <- c(checked, x)
+    }
+    if (s$family != "npudens" && !is.null(p$display$overlay)) {
+      if (length(p$display$overlay$value) != length(s$y))
+        stop("observed overlay and retained training rows disagree", call. = FALSE)
+      p$display$overlay$value <- s$y
+    }
+    p$values$status <- ifelse(is.finite(p$values$estimate), "available", "undefined")
+    value$panels[[i]] <- p
+  }
+  if (component && semiparam) {
+    coords <- sort(unique(checked))
+    if (!length(coords)) stop("choose a component curve plot", call. = FALSE)
+    target <- .np_plot_data_target("target_1", s$target, name)
+    values <- .np_plot_data_values(.np_shape_component(normal, s, coords, s$weights), "target_1")
+    p <- .np_plot_data_panel(.np_shape_frame(coords, if (is.null(s$z)) names(s$x) else names(s$z)),
+      "Z", values, .np_plot_data_empty_intervals(), list(kind = "curve"))
+    value <- .np_plot_data(s$family, value$request, list(panel_1 = p), target)
+  }
+  value$targets$label <- paste0(value$targets$label, " (constrained ", name, ")")
+  value$diagnostics$shape <- if (length(checked)) .np_shape_plot_check(normal, s, checked) else
+    list(target = name, applicable = FALSE)
+  if (output != "data") {
+    rendered <- plot(value, renderer = if (is.null(dots$renderer)) "base" else dots$renderer)
+    if (output == "plot") return(invisible(rendered))
+  }
+  value
+}
+
+# A fitted sample may exclude the observation itself when choosing its
+# generalized-NN radius. An explicit evaluation at its coordinate can then
+# use a different window. Both contracts must describe one constrained curve.
+.np_shape_has_generalized_nn <- function(b, family) {
+  children <- if (family == "npplreg") b$bw else list(b)
+  any(vapply(children, function(child) identical(child$type, "generalized_nn"), logical(1L)))
+}
+
+.np_shape_check_training <- function(object, s, w) {
+  if (!.np_shape_has_generalized_nn(object$bws, s$family)) return(invisible(NULL))
+  training <- .np_shape_full(object, s, w = w)
+  explicit <- .np_shape_full(object, s, s$x, s$z, w)
+  a <- as.double(fitted(training))
+  b <- as.double(fitted(explicit))
+  bad <- which(!is.finite(a) | !is.finite(b) | abs(a - b) > 1e-8 * pmax(1, abs(a), abs(b)))
+  if (length(bad)) {
+    i <- bad[1L]
+    stop(sprintf(paste0("generalized nearest-neighbour training and explicit evaluation ",
+                        "disagree at %.16g (%.8g versus %.8g); a single constrained curve ",
+                        "cannot reproduce both; refit with a qualified bandwidth type"),
+                 s$sample[i], a[i], b[i]), call. = FALSE)
+  }
+  invisible(NULL)
+}

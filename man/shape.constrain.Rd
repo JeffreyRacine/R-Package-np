@@ -1,0 +1,484 @@
+\name{shape.constrain}
+\alias{shape.constrain}
+\alias{shape.constrain.default}
+\alias{shape.constrain.npregression}
+\alias{shape.constrain.singleindex}
+\alias{shape.constrain.plregression}
+\alias{shape.constrain.smoothcoefficient}
+\alias{shape.constrain.npdensity}
+\alias{refine_shape}
+\title{Impose Shape Restrictions on a Fitted Scalar Function}
+\description{
+Impose monotonicity, curvature, level bounds or supported derivative bounds on the scalar function
+estimated by a fitted model. \code{shape.constrain()} adjusts observation
+weights at the fitted bandwidths and returns an object of the original
+class. Use \code{plot()} and \code{predict()} on the result.
+For example, \code{shape.constrain(fit, constraint = "concave")} fits a
+concave curve on the enforcement grid. \code{refine_shape()} adds
+coordinates and returns a new constrained fit.
+}
+\usage{
+shape.constrain(object, constraint = NULL, lower = NULL, upper = NULL,
+                at = c("sample+grid", "sample", "grid"), grid = NULL,
+                ngrid = NULL, target = NULL, ...,
+                distance = c("weights", "fits"), bounds = NULL, mode = NULL)
+refine_shape(object, grid, lower = NULL, upper = NULL, bounds = NULL)
+}
+\arguments{
+\subsection{Fitted Object And Target}{
+Choose the fitted model and identify the scalar function to constrain.
+}
+  \item{object}{For \code{shape.constrain()}, a fitted \code{npreg},
+    Ichimura \code{npindex}, \code{npplreg}, noniterated \code{npscoef}
+    or univariate \code{npudens} object. For \code{refine_shape()},
+    the constrained fit returned by either function.}
+  \item{target}{The default \code{NULL} selects the target from the
+    model family. The corresponding explicit values are \code{"mean"}
+    for \code{npreg}, \code{"link"} for \code{npindex}, \code{"smooth"}
+    for \code{npplreg}, \code{"coefficient"} for \code{npscoef} and
+    \code{"density"} for \code{npudens}.}
+
+\subsection{Grid Coordinates}{
+Choose where the restrictions must hold.
+}
+  \item{at}{The default \code{"sample+grid"} uses the union of the
+    retained training coordinates and the grid. Use \code{"sample"} for
+    the observations alone or \code{"grid"} for the grid alone.}
+  \item{grid}{Optional numeric vector of finite coordinates on the
+    target's scale. The default grid uses the coordinates of the ordinary
+    plot for that target. For \code{npindex}, supply index values.
+    For \code{refine_shape()}, supply the coordinates to add.}
+  \item{ngrid}{Positive integer giving the number of equally spaced
+    grid coordinates across the observed target-coordinate range.
+    Specify either \code{grid} or \code{ngrid}. Both apply to
+    \code{shape.constrain()} when \code{at} includes a grid.}
+
+\subsection{Shape And Bounds}{
+Choose the restricted quantity and supply the bounds it must satisfy.
+}
+  \item{bounds}{A list of records, each with derivative order \code{s} and
+    at least one of \code{lower} and \code{upper}. For example,
+    \code{list(list(s = 1L, lower = 0, upper = u))} bounds the estimated
+    slope between zero and \code{u(x)}. Order zero denotes the level.
+    Each endpoint accepts the same inputs as the top-level level bounds.
+    Multiple records for one order impose their intersection.}
+  \item{constraint}{A character vector containing \code{"nondecreasing"},
+    \code{"nonincreasing"}, \code{"convex"} or \code{"concave"}.
+    The monotone restrictions allow ties. \code{"isotonic"},
+    \code{"monotonic increasing"} and \code{"mono.incr"} name the
+    nondecreasing restriction. \code{"antitonic"},
+    \code{"monotonic decreasing"} and \code{"mono.decr"} name the
+    nonincreasing restriction. A univariate Gaussian density also accepts
+    \code{"log-concave"} and \code{"unimodal"}. With \code{NULL}, supply
+    a level or derivative bound.}
+  \item{lower, upper}{Lower and upper bounds on the target level.
+    Supply a scalar, a function of the scalar coordinate, or a numeric
+    vector in the order of the supplied points. For the union, identify
+    the source of a vector bound, for example \code{lower = list(sample = y)}
+    with \code{y} in retained training order. A named list can also
+    specify separate sample and grid functions or scalars. At a shared
+    coordinate the tightest bounds apply. Use \code{-Inf} for an open
+    lower bound and \code{Inf} for an open upper bound.}
+
+  \item{mode}{One finite numeric coordinate for a density with
+    \code{constraint = "unimodal"}. The fit includes this coordinate in
+    its shape checks. Supply it among the sample or grid points to apply
+    the corresponding level or derivative bounds there as well.}
+
+\subsection{Weight Selection}{
+Choose which change to minimize subject to the restrictions.
+}
+  \item{distance}{The default \code{"weights"} minimizes squared
+    changes from unit observation weights. \code{"fits"} minimizes
+    regularized squared changes in the restricted component at the
+    original distinct enforcement coordinates. Supply this argument by name.}
+
+\subsection{Additional Arguments}{
+Identify the coefficient in a smooth-coefficient fit.
+}
+  \item{...}{For \code{npscoef}, supply \code{coefficient} as a single
+    coefficient name. Use \code{coefficient = "(Intercept)"} for the intercept.}
+}
+\details{
+\subsection{Restricted Function}{
+The model family determines which curve the restrictions apply to.
+\describe{
+  \item{\code{npreg}}{The conditional mean in one continuous predictor.}
+  \item{\code{npindex}}{The link along the fitted scalar index.
+    The direction of the Ichimura index stays fixed.}
+  \item{\code{npplreg}}{The smooth component in one continuous variable.
+    Level bounds restrict the smooth component and order-one bounds restrict
+    its slope. The linear coefficients are recomputed from the adjusted response.}
+  \item{\code{npscoef}}{One named coefficient in one continuous smoothing
+    variable. All coefficient curves are recomputed from the same adjusted
+    response. The intercept curve depends on how the regressors are coded
+    or centered.}
+  \item{\code{npudens}}{The univariate density estimated with a fixed
+    bandwidth and an unbounded, second-order Gaussian kernel.}
+}
+The semiparametric models can have several ordinary regressors.
+}
+
+\subsection{Interpretation Of The Weights}{
+For response vector \eqn{y} and fixed level operator \eqn{H}, fitted values
+are \eqn{H\,\mathrm{diag}(y)p}{H diag(y) p}, where \eqn{p} is the vector of
+observation weights. The default weights minimize
+\eqn{\sum_i(p_i-1)^2/2} subject to their sum equaling the retained sample
+size and all the requested restrictions. Regression multipliers may be
+negative. A zero response contributes zero for any multiplier. Adding a
+constant \eqn{c} to the response changes the curve at fixed weights by
+\eqn{cHp}, which can vary with the predictor. Choose the response origin
+deliberately. Multiplying all responses and level bounds by the same
+positive factor preserves the default weighting problem. Density uses nonnegative
+weights and fixed unbounded second-order Gaussian kernels, giving a
+nonnegative mixture with unit integral.
+}
+
+\subsection{Weight Distance And Fit Distance}{
+Choose \code{"weights"} to keep the multipliers close to one. Choose
+\code{"fits"} to keep the estimated target close to its original curve.
+Let \eqn{\delta=p-1}{delta = p - 1} and let \eqn{B} map changes in weights
+to changes in the restricted levels at the original distinct coordinates.
+Fit distance minimizes
+\eqn{(\Vert B\delta\Vert^2+\lambda\Vert\delta\Vert^2)/2}{(sum((B delta)^2) + lambda * sum(delta^2))/2},
+where \eqn{\lambda} is \code{sqrt(.Machine$double.eps)}.
+Each coordinate contributes once. The positive weight penalty gives a
+unique optimum for linear restrictions even when several weight vectors
+produce identical levels. Log-concavity can admit tied optima.
+Its size is fixed, so changing the units of the response can change the
+balance between the two terms. For a partially linear or smooth-coefficient
+model the level changes are those of the smooth component or selected
+coefficient. The full predicted mean can move more. For a density they
+are changes in density levels. Both distances retain the model family's
+weight normalization and sign constraints. Fit distance can require more
+memory and computation.
+}
+
+\subsection{Specifying A Bound As A Function}{
+For a regression, let \eqn{p} denote the observation weights and
+\eqn{\hat g(x\mid p)}{g_hat(x | p)} the constrained fitted level.
+The general derivative-bound notation is
+\eqn{l(x) \le \hat g^{(s)}(x\mid p) \le u(x)}{l(x) <= g_hat^(s)(x | p) <= u(x)}.
+Here \code{lower = l} and \code{upper = u} implement the level case,
+\eqn{s=0}. At each enforcement point they impose
+\eqn{l(x) \le \hat g(x\mid p) \le u(x)}{l(x) <= g_hat(x | p) <= u(x)}.
+For a component model, use the selected component in place of the
+regression mean. When monotonicity and concavity are requested together,
+both named shapes are imposed on the fitted levels and these envelopes
+still bound the level of that same function. Use \code{bounds} to impose
+a band on a different derivative order in the same call.
+
+A pointwise function works with \code{at = "sample"}, \code{at = "grid"}
+and \code{at = "sample+grid"}. With the union, the
+function is called separately on the sample vector and the grid vector.
+Write it pointwise so the bound at a coordinate is the same in either
+call.
+
+Each function receives one numeric vector. Its entries are predictor
+values for regression, fitted index values for a single-index model,
+smoothing-coordinate values for a component model, or evaluation points
+for a density. Extra parameters can have defaults or come from the
+function's environment. Return a numeric vector of the same length in
+the same order, or one number to apply throughout that call.
+Missing values, matrices and other lengths produce an error. Open bounds
+are allowed as described under \code{lower, upper}. After combining
+bounds at shared coordinates, the fit checks that the lower bound is at
+most the upper bound at every enforcement node.
+}
+
+\subsection{Derivative Bounds And Joint Feasibility}{
+For \code{npreg} with one continuous predictor, a local-constant or
+local-linear fit supports its first derivative. A local-polynomial fit
+supports the positive derivative orders available from its fitted degree
+and kernel. The degree-zero case uses the estimator's existing first-derivative
+route where available. For an Ichimura \code{npindex} fit, order one
+denotes the slope of the link with respect to the fitted scalar index.
+For univariate \code{npudens}, orders one and two bound the first and
+second derivatives of the density itself. The fitted density must use
+an unbounded, fixed-bandwidth, second-order Gaussian kernel. For
+\eqn{z_i=(x-X_i)/h}{z_i = (x-X_i)/h}, the component contributions are
+\eqn{-z_i\phi(z_i)/h^2}{-z_i * phi(z_i) / h^2} and
+\eqn{(z_i^2-1)\phi(z_i)/h^3}{(z_i^2 - 1) * phi(z_i) / h^3}.
+These are the unbounded-support, ordinary density derivatives used in
+\code{\link{npuniden.sc}}. Their weighted averages give the fitted derivatives.
+Nonnegative multipliers
+summing to the retained sample size keep the density nonnegative with
+unit mass over the real line. Shape and derivative restrictions apply
+at the chosen nodes. For example, an upper bound of zero on the second
+derivative enforces pointwise curvature there. The named \code{"concave"}
+constraint compares adjacent secants.
+
+For \code{npplreg}, use \code{s = 1} to bound the slope of the smooth
+component in its single continuous smoothing variable \eqn{z}. The linear
+part may contain several regressors. For multipliers \eqn{w_i}, let
+\eqn{Y_i^* = w_i Y_i}. The slope estimate is
+\eqn{\hat m'_{Y^*}(z) - \sum_j \hat\beta_j^* \hat m'_{X_j}(z)}.
+Each conditional mean uses its own original bandwidth. The partially linear
+regression re-estimates every \eqn{\hat\beta_j^*} from the adjusted response.
+Each slope is per unit of \eqn{z}. Local polynomial fits use the derivative
+reported by each child regression, which can differ from a numerical
+derivative of its fitted levels.
+
+For \code{npscoef}, \code{s = 1} bounds the derivative of the fitted curve
+for the named \code{coefficient}, including \code{"(Intercept)"}. A
+noniterated fit in one continuous smoothing variable requires a fixed,
+unbounded, second-order Gaussian kernel and a numerically full-rank local
+fit with zero ridge at each derivative evaluation point. The global
+large-bandwidth approximation is outside this derivative method.
+As \eqn{z} moves, both the evaluation basis and the local coefficient
+estimates can change. The derivative includes both changes. Its units are
+coefficient units per unit of \eqn{z}, with regressor coding held fixed.
+Every coefficient curve and the full fitted mean use the same adjusted
+response. Use \code{predict(..., component = TRUE, gradient.order = 1L)}
+on the constrained fit for the selected slope.
+
+All requested orders, named shapes and weight normalization use one common
+weight vector. Repeated bounds intersect at shared coordinates for the
+same quantity. The fit checks crossing endpoints, level bounds inconsistent
+with a monotone direction, and joint feasibility for the fitted smoother.
+When a derivative problem fails, a numerical certificate can identify
+conflicting rows, their orders and coordinates. If feasibility is numerically
+indeterminate, the function reports failure. Each accepted fit checks
+the weighted derivative hat against the fitted derivative, then checks
+the realized restrictions on the specified nodes. The reported derivatives
+are the package's derivative estimates at those points.
+
+Use \code{predict(object, component = TRUE, grid = x, gradient.order = 1L)}
+to evaluate a fitted slope with the stored weights. An order included in
+the fit can also be inspected in \code{object$shape$derivatives}.
+}
+
+\subsection{Shape On The Enforcement Grid}{
+Monotonicity compares adjacent levels on sorted distinct nodes. Convexity
+and concavity compare adjacent secant slopes using the actual spacings.
+Both monotone directions impose constancy, and both curvatures impose an
+affine sequence. A monotone constraint requires at least two distinct
+coordinates and a curvature constraint requires three. Equal lower and
+upper bounds fix a level. The node certificate uses tolerances in level
+or slope units, recorded with each restriction. These checks apply to the
+listed coordinates. The curve can violate a restriction between them.
+}
+
+\subsection{Density Log-Concavity And A Specified Mode}{
+Use \code{"log-concave"} to impose nonpositive second derivative of the
+log of the fitted Gaussian mixture at each enforcement coordinate. For a
+Gaussian bandwidth \eqn{h}, let \eqn{V(x)} be the variance of the component
+centres in bandwidth units, with local probabilities proportional to each
+fitted weight times its kernel ordinate at \eqn{x}. The diagnostic slack
+is \eqn{1-V(x)=-h^2(\log f)''(x)}{1 - V(x) = -h^2 * (log f)''(x)}.
+This form also works in tails where an ordinary density ordinate rounds to
+zero. Level and derivative bounds supplied in the same call retain their
+ordinary density units. The weights remain nonnegative and sum to the
+retained sample size. The mixture integrates to one. The log-density
+adjustment in \code{\link{npuniden.sc}} uses a different parameterization.
+
+With two distinct centres the method searches the feasible intervals for
+the total mass at one centre. With more centres it bounds the chosen
+distance using convex relaxations on intervals of the local component
+means. Multiple optima are possible. The fit returns one set of weights
+and checks its restrictions. The numerical optimality gap for subdivision
+is at most \code{1e-12 + 1e-8 * objective}. The default search limit is
+4,096 regions. Set \code{options(np.shape.log.max.nodes = ...)} to change
+it. A search that reaches its limit or cannot certify the result raises
+an error. Narrow bandwidths and widely separated points can make the
+numerical search indeterminate.
+
+Use \code{constraint = "unimodal", mode = m} to require nondecreasing
+levels up to \eqn{m} and nonincreasing levels after \eqn{m}. Ties are
+allowed. The fit inserts \eqn{m} into the sorted shape coordinates.
+At an endpoint this gives one-sided monotonicity. The guarantee concerns
+the ordered fitted values at those coordinates. It allows a plateau and
+does not require a stationary point of the continuous mixture at \eqn{m}.
+Both density shapes can be combined. Plotting keeps the weights fixed.
+Use \code{refine_shape()} to enforce additional coordinates.
+}
+
+\subsection{Numerical Limits}{
+The fit reports an error if a required level is undefined or a solution
+fails the numerical checks. Very closely spaced coordinates can make a secant-slope comparison
+indeterminate at the recorded tolerance. An explicit grid can improve
+conditioning. Its certificate applies to that grid.
+A generalized nearest-neighbour bandwidth can give different windows for a
+training observation and an explicit evaluation at the same coordinate.
+Construction checks both and reports a disagreement before returning a fit.
+\code{getOption("np.shape.max.bytes", 1024^3)} controls the estimated
+working-storage limit in bytes.
+}
+
+\subsection{Plotting And Prediction}{
+\code{plot(object)} evaluates the fitted weights on the ordinary plot
+coordinates. Changing resolution can reveal a violation between certified
+nodes. When a check detects a violation, the plot draws the fitted curve and warns
+with the coordinate and magnitude. \code{plot(object, output = "data")$diagnostics$shape}
+records the checks. For component restrictions the default display shows
+the full mean. Use \code{plot(object, component = TRUE)} to display the
+restricted component or \code{predict(object, component = TRUE, grid = x)}
+to obtain its values. A restriction on one coefficient need not hold for
+the full mean. Ordinary prediction returns the full mean or density.
+}
+
+\subsection{Refinement}{
+\code{refine_shape(object, grid = x)} adds coordinates to every previous
+restriction and returns a separate fit. If the saved optimum passes the
+enlarged certificate its weights are retained exactly. With fit distance,
+new coordinates enlarge the restrictions. The loss continues to use the
+original coordinates and the original unrestricted component. A binding addition
+can change estimates even at old nodes. Scalars extend to new coordinates.
+Vector bounds stay attached to their original points. To extend a callable
+envelope, resupply the function. Its values must agree at the old points.
+If sample and grid have different functions, resupply them in a named list.
+For a callable in \code{bounds}, resupply its record at the same position
+among records with that order. Reusing the original \code{bounds} list
+works for scalar and function endpoints. For vector endpoints, retain
+the old values on their original nodes and supply new values for the new
+grid if desired.
+The fit stores the realized bound values. A new plot can check these
+values at saved nodes. To evaluate and enforce a function bound at
+additional nodes, use \code{refine_shape()} and resupply the function.
+}
+
+\subsection{Inference And Bandwidth Reuse}{
+The fit supplies point estimates. Standard
+errors, intervals and tests require a separate constrained inference theory.
+Use the constrained fit for prediction and the original fit's bandwidth for
+an unrestricted refit. The bandwidth embedded in the constrained fit carries
+a marker so detached reuse can be diagnosed.
+}
+}
+\value{
+A fitted object of the original class. \code{weights(object)} returns one
+multiplier for each retained observation, named by its row identifier.
+Regression residuals use the observed response. The \code{shape} component
+records the restrictions and the solution. Its entries include
+\describe{
+  \item{\code{derivatives}}{Tables keyed by the positive order, with
+    coordinates, intersected bounds and fitted derivatives where at least
+    one endpoint is finite.}
+  \item{\code{diagnostics}}{Slack and numerical tolerance for each restriction.}
+  \item{\code{distance}}{The selected distance criterion.}
+  \item{\code{log.search}}{For log-concavity, the solution method, region
+    count, numerical lower and upper objective bounds and tolerance.}
+  \item{\code{mode}}{The specified peak coordinate for unimodality.}
+  \item{\code{nodes}}{Sorted coordinates, realized bounds and constrained fitted levels.}
+  \item{\code{objective}}{The attained value of the selected criterion.}
+  \item{\code{reference.nodes}}{For fit distance, the original coordinates
+    used to measure changes in the restricted function.}
+}
+}
+\references{
+Du, P., C. F. Parmeter and J. S. Racine (2013).
+Nonparametric kernel regression with multiple predictors and multiple shape
+constraints. \emph{Statistica Sinica} \bold{23}, 1347--1371.
+\url{https://www3.stat.sinica.edu.tw/statistica/oldpdf/A23n317.pdf}.
+
+Du, P., C. F. Parmeter and J. S. Racine (2024).
+Shape-constrained kernel PDF and PMF estimation.
+\emph{Statistica Sinica} \bold{34}, 257--289. \doi{10.5705/ss.202021.0112}.
+}
+\seealso{
+\code{\link{npreg}}, \code{\link{npindex}}, \code{\link{npplreg}},
+\code{\link{npscoef}} and \code{\link{npudens}} fit the supported models.
+See \code{\link{plot.np}} for plot controls and \code{\link{npuniden.sc}}
+for the related univariate density procedure.
+}
+\examples{
+z <- c(-1, -.68, -.36, -.13, .09, .34, .63, .89, 1.07)
+x <- c(.2, 1.1, -.4, .7, .31, 1.2, -.6, .9, .17)
+y <- 2 + sin(3*z) + x * (1 + .5*cos(3*z))
+d <- data.frame(x, y, z)
+fit <- npreg(npregbw(y ~ z, data = d, bws = .4, regtype = "ll",
+                     bandwidth.compute = FALSE))
+sc <- shape.constrain(fit, constraint = "concave")
+head(sc$shape$nodes)
+plot(sc)
+refined <- refine_shape(sc, grid = .23)
+predict(refined, newdata = data.frame(z = .23))
+
+# The same bandwidth and a different response origin can give different weights.
+shifted <- npreg(fit$bws, txdat = d["z"], tydat = d$y + 3, se = FALSE)
+w.original <- weights(shape.constrain(fit, "nonincreasing", at = "grid",
+                                      grid = c(-.4, 0, .4)))
+w.shifted <- weights(shape.constrain(shifted, "nonincreasing", at = "grid",
+                                     grid = c(-.4, 0, .4)))
+max(abs(w.original - w.shifted)) # approximately 0.35
+
+# Combine two shape restrictions and a lower bound on a supplied grid.
+knots <- c(-.35, .05, .45)
+bounded <- shape.constrain(fit, constraint = c("nondecreasing", "concave"),
+                           at = "grid", grid = knots, lower = 0)
+bounded$shape$nodes
+
+# Bound the fitted slope as well as the levels of a concave regression.
+slope.cap <- function(z) 1.5 + 0.2 * z
+band <- list(list(s = 1L, lower = 0, upper = slope.cap))
+sc.slope <- shape.constrain(fit, constraint = "concave", lower = 0,
+                            bounds = band, at = "grid", grid = knots)
+sc.slope$shape$derivatives[["1"]]
+predict(sc.slope, component = TRUE, grid = knots, gradient.order = 1L)
+refined.slope <- refine_shape(sc.slope, grid = .23, bounds = band)
+
+# Use the same pointwise bounds on the observations and the supplied grid.
+l <- function(x, intercept = 2.5) intercept + 0.2 * x
+u <- function(x) 5 + 0.2 * x
+enveloped <- shape.constrain(fit, lower = l, upper = u, grid = knots)
+enlarged <- refine_shape(enveloped, grid = .23, lower = l, upper = u)
+head(enlarged$shape$nodes)
+
+# Restrict the link along the fitted single index.
+si <- npindex(npindexbw(xdat = d[c("x","z")], ydat = y,
+              bws = c(1, -.45, .36), bandwidth.compute = FALSE))
+si.sc <- shape.constrain(si, "nonincreasing", at = "grid", grid = knots)
+
+# Measure changes in the partially linear smooth component.
+pl <- npplreg(npplregbw(xdat = d["x"], zdat = d["z"], ydat = y,
+              bws = matrix(c(.3, .45), 2), bandwidth.compute = FALSE))
+pl.sc <- shape.constrain(pl, "nonincreasing", at = "grid", grid = knots,
+                         distance = "fits")
+predict(pl.sc, component = TRUE, grid = knots)
+
+# Cap the smooth slope at zero at the knots and inspect the refitted coefficients.
+pl.slope <- shape.constrain(pl, bounds = list(list(s = 1, upper = 0)),
+                            at = "grid", grid = knots)
+predict(pl.slope, component = TRUE, grid = knots, gradient.order = 1)
+cbind(original = coef(pl), constrained = coef(pl.slope))
+
+# Select one smooth coefficient by name.
+vc <- npscoef(npscoefbw(xdat = d["x"], zdat = d["z"], ydat = y,
+              bws = .34, bandwidth.compute = FALSE), iterate = FALSE)
+vc.sc <- shape.constrain(vc, "nonincreasing", coefficient = "(Intercept)",
+                         at = "grid", grid = knots)
+
+# Cap the rate of change in the coefficient on x at the sample and plot grid.
+vc.slope <- shape.constrain(vc, coefficient = "x",
+                            bounds = list(list(s = 1L, upper = 0)))
+head(predict(vc.slope, component = TRUE, gradient.order = 1L))
+plot(vc.slope, component = TRUE)
+
+# Adding the midpoint changes the two Gaussian mixture weights.
+pdf.fit <- npudens(npudensbw(dat = c(-1, 1), bws = .5,
+                             bandwidth.compute = FALSE))
+pdf.sc <- shape.constrain(pdf.fit, "nonincreasing", at = "sample")
+weights(pdf.sc)
+weights(refine_shape(pdf.sc, grid = 0))
+
+# A positive density slope at the midpoint shifts mass toward the right.
+slope.band <- list(list(s = 1L, lower = 0.1),
+                   list(s = 2L, lower = 0))
+pdf.slope <- shape.constrain(pdf.fit, bounds = slope.band,
+                             at = "grid", grid = 0)
+weights(pdf.slope)
+predict(pdf.slope, component = TRUE, grid = 0, gradient.order = 1L)
+
+# Equal Gaussian weights have positive log-curvature at the midpoint.
+lc <- shape.constrain(pdf.fit, "log-concave", at = "grid", grid = 0)
+sort(unname(weights(lc)))  # approximately 0.134 and 1.866
+lc$shape$diagnostics
+
+# Insert the chosen mode between supplied coordinates and combine restrictions.
+peak <- shape.constrain(pdf.fit, c("unimodal", "log-concave"), mode = -1,
+                        at = "grid", grid = c(-1.2, 0, 1))
+peak$shape$nodes
+weights(refine_shape(peak, grid = -.5))
+}
+\keyword{nonparametric}
+\keyword{smooth}

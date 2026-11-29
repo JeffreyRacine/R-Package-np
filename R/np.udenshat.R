@@ -1,8 +1,69 @@
+.np_udenshat_order <- function(s, bws, tdat) {
+  if (!is.numeric(s) || !is.null(dim(s)) || length(s) != 1L ||
+      is.na(s) || !s %in% 0:2)
+    stop("s must be 0, 1 or 2 for npudenshat", call. = FALSE)
+  if (s > 0 && !(ncol(tdat) == 1L && is.numeric(tdat[[1L]]) &&
+                 bws$ncon == 1L && identical(bws$type, "fixed") &&
+                 identical(bws$ckertype, "gaussian") && bws$ckerorder == 2L &&
+                 identical(bws$ckerbound, "none")))
+    stop("density derivatives require one continuous variable and a fixed, unbounded, second-order Gaussian kernel",
+         call. = FALSE)
+  as.integer(s)
+}
+
+# An unbounded Gaussian component has derivative factors -z and z^2 - 1,
+# with z = (evaluation - observation)/h. Use log magnitudes so a tiny
+# bandwidth or underflowed ordinate does not destroy a representable derivative.
+.np_udenshat_derivative_rows <- function(bws, tdat, edat, y, output, s) {
+  h <- as.double(.np_physical_bandwidth(bws))
+  if (length(h) != 1L || !is.finite(h) || h <= 0)
+    stop("density derivatives require a positive finite physical bandwidth", call. = FALSE)
+  train <- as.double(tdat[[1L]])
+  eval <- as.double(edat[[1L]])
+  if (any(!is.finite(train)) || any(!is.finite(eval)))
+    stop("density derivatives require finite coordinates", call. = FALSE)
+  n <- length(train)
+  apply <- identical(output, "apply")
+  if (apply && is.null(y))
+    stop("argument 'y' is required when output='apply'", call. = FALSE)
+  ans <- matrix(0, length(eval), if (apply) ncol(y) else n)
+  block <- max(1L, floor(65536 / n))
+  log.scale <- (s + 1) * log(h) + log(n)
+  for (first in seq.int(1L, length(eval), by = block)) {
+    rows <- seq.int(first, min(first + block - 1, length(eval)))
+    delta <- outer(eval[rows], train, "-")
+    z <- delta / h
+    # Subtract after scaling only where subtraction of finite inputs overflowed.
+    if (any(is.infinite(delta))) {
+      ij <- which(is.infinite(delta), arr.ind = TRUE)
+      z[ij] <- eval[rows[ij[, 1L]]] / h - train[ij[, 2L]] / h
+    }
+    log.kernel <- dnorm(z, log = TRUE)
+    root <- if (s == 1L) 0 else 1
+    keep <- is.finite(log.kernel) & abs(z) != root
+    u <- z[keep]
+    if (s == 1L) {
+      direction <- -sign(u)
+      log.factor <- log(abs(u))
+    } else {
+      direction <- sign(abs(u) - 1)
+      log.factor <- log(abs(abs(u) - 1)) + log1p(abs(u))
+    }
+    weights <- matrix(0, length(rows), n)
+    weights[keep] <- direction * exp(log.kernel[keep] + log.factor - log.scale)
+    if (any(!is.finite(weights)))
+      stop("density derivative exceeds the finite numeric range", call. = FALSE)
+    ans[rows, ] <- if (apply) weights %*% y else weights
+  }
+  if (apply && ncol(ans) == 1L) as.vector(ans) else ans
+}
+
 npudenshat <- function(bws,
                        tdat = stop("training data 'tdat' missing"),
                        edat,
                        y = NULL,
-                       output = c("matrix", "apply")) {
+                       output = c("matrix", "apply"), s = 0L) {
+  if (!missing(bws)) .np_shape_guard(bws)
   output <- match.arg(output)
 
   if (!inherits(bws, "bandwidth")) {
@@ -10,6 +71,7 @@ npudenshat <- function(bws,
   }
 
   tdat <- toFrame(tdat)
+  if (!missing(s)) s <- .np_udenshat_order(s, bws, tdat)
   no.e <- missing(edat)
 
   if (!no.e) {
@@ -57,7 +119,10 @@ npudenshat <- function(bws,
   }
 
   n.train <- nrow(tdat)
-  if (identical(output, "apply")) {
+  if (s > 0L) {
+    H <- .np_udenshat_derivative_rows(bws, tdat, if (no.e) tdat else edat, y, output, s)
+    if (identical(output, "apply")) return(H)
+  } else if (identical(output, "apply")) {
     if (is.null(y))
       stop("argument 'y' is required when output='apply'")
 
@@ -107,9 +172,7 @@ npudenshat <- function(bws,
     if (ncol(out) == 1L)
       return(as.vector(out))
     return(out)
-  }
-
-  if (identical(bws$type, "fixed")) {
+  } else if (identical(bws$type, "fixed")) {
     H <- .np_direct_operator_matrix(
       kbw = bws,
       txdat = tdat,
@@ -130,6 +193,7 @@ npudenshat <- function(bws,
   }
 
   class(H) <- c("npudenshat", "matrix")
+  if (s > 0L) attr(H, "s") <- s
   attr(H, "bws") <- bws
   attr(H, "tdat") <- tdat
   attr(H, "edat") <- if (no.e) tdat else edat

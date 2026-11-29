@@ -1,0 +1,322 @@
+# Signed first differences on a grid containing the specified peak.
+.np_shape_mode_sign <- function(x, mode) ifelse(x[-1L] <= mode, 1, -1)
+
+# With u_i = (X_i - origin)/h and posterior component probabilities
+# proportional to w_i K_h(x-X_i), h^2 (log f_w)'' = Var(u | x) - 1.
+# Kernel log ratios remove the common tail exponent before exponentiation.
+.np_shape_log_geometry <- function(sample, x, h) {
+  h <- as.double(h)
+  if (length(h) != 1L || !is.finite(h) || h <= 0)
+    stop("log-concavity requires a finite positive bandwidth", call. = FALSE)
+  origin <- min(sample) / 2 + max(sample) / 2
+  u <- (sample - origin) / h
+  t <- (x - origin) / h
+  if (any(!is.finite(t)) || any(!is.finite(u^2)))
+    stop("log-curvature exceeds the numerical coordinate range", call. = FALSE)
+  logk <- matrix(0, length(x), length(u))
+  limits <- range(u)
+  for (i in seq_along(x)) {
+    pivot <- if (t[i] <= limits[1L]) limits[1L] else if (t[i] >= limits[2L]) limits[2L] else
+      u[which.min(abs(t[i] - u))]
+    logk[i, ] <- (u - pivot) * (t[i] - (u + pivot) / 2)
+    logk[i, ] <- logk[i, ] - max(logk[i, ])
+  }
+  if (anyNA(logk) || any(logk == Inf))
+    stop("Gaussian log-kernel ratios could not be certified", call. = FALSE)
+  list(x = x, u = u, logk = logk)
+}
+
+.np_shape_log_moments <- function(g, w) {
+  use <- which(w > 0)
+  u <- g$u[use]
+  logp <- sweep(g$logk[, use, drop = FALSE], 2L, log(w[use]), "+")
+  peak <- apply(logp, 1L, max)
+  if (any(!is.finite(peak)))
+    stop("weighted log-curvature exceeds the numerical range", call. = FALSE)
+  p <- exp(logp - peak)
+  p <- p / rowSums(p)
+  mean <- drop(p %*% u)
+  deviation <- sweep(matrix(u, nrow(p), length(u), byrow = TRUE), 1L, mean)
+  list(mean = mean, variance = rowSums(p * deviation^2))
+}
+
+.np_shape_log_diagnostics <- function(g, w) {
+  v <- .np_shape_log_moments(g, w)$variance
+  data.frame(type = "log-concave", x = g$x, slack = 1 - v, tolerance = 1e-8)
+}
+
+# Convexity of each distance gives a supporting plane at w. Subtract the
+# constraint multipliers and minimize the residual linear function over the
+# simplex. This is a lower bound even for numerically imperfect multipliers.
+.np_shape_log_bound <- function(w, M, target, y, B) {
+  delta <- w - 1
+  gradient <- delta
+  if (!is.null(B))
+    gradient <- drop(crossprod(B, B %*% delta)) + sqrt(.Machine$double.eps) * delta
+  value <- .np_shape_log_objective(w, B)
+  residual <- gradient - drop(crossprod(M, y))
+  correction <- sum(y * (target - drop(M %*% w))) +
+    length(w) * min(residual) - sum(residual * w)
+  scale <- abs(value) + sum(abs(y * target)) +
+    length(w) * max(abs(gradient) + drop(crossprod(abs(M), abs(y))))
+  rounding <- 8 * .Machine$double.eps * max(dim(M)) * scale
+  lower <- value + correction - rounding
+  if (!is.finite(lower)) lower <- 0  # every admissible distance is nonnegative
+  list(weights = w, value = value, lower = max(0, lower))
+}
+
+# For a posterior mean in [a,b], m^2 <= (a+b)m-ab. Thus the exact
+# variance restriction implies E[(u-a)(u-b)] <= 1. All three relaxation
+# rows become linear in the original weights after multiplying by sum(w K).
+.np_shape_log_rows <- function(g, k, region) {
+  idx <- which(region[, 1L] > min(g$u) | region[, 2L] < max(g$u))
+  C <- matrix(0, 3L * length(idx), length(g$u))
+  for (j in seq_along(idx)) {
+    i <- idx[j]
+    left <- g$u - region[i, 1L]
+    right <- region[i, 2L] - g$u
+    C[3L * j - 2:0, ] <- rbind(left, right, 1 + left * right) *
+      rep(k[i, ], each = 3L)
+  }
+  if (nrow(C)) {
+    scale <- apply(abs(C), 1L, max)
+    C <- C / ifelse(scale > 0, scale, 1)
+  }
+  C
+}
+
+# With two distinct centres the single mixing proportion identifies the whole
+# curve. Equal multipliers within each tied group minimize the weight penalty.
+# Work in log odds to resolve mixtures very close to either simplex vertex.
+.np_shape_log_two <- function(g, M, target, neq, B) {
+  right <- g$u == max(g$u)
+  n <- length(right)
+  n.right <- sum(right)
+  left.value <- n * rowMeans(M[, !right, drop = FALSE])
+  right.value <- n * rowMeans(M[, right, drop = FALSE])
+  lo <- -Inf
+  hi <- Inf
+  empty <- function()
+    stop("joint log-concavity restrictions are numerically infeasible on the supplied nodes", call. = FALSE)
+  for (i in seq_along(target)) {
+    target.i <- target[i]
+    a <- left.value[i]
+    b <- right.value[i]
+    tol <- 32 * .Machine$double.eps * max(abs(a), abs(b), abs(target.i), .Machine$double.xmin)
+    if (abs(a - target.i) <= tol) a <- target.i
+    if (abs(b - target.i) <= tol) b <- target.i
+    fixed <- i <= neq
+    if (a == b) {
+      if (target.i > a || (fixed && target.i != a)) empty()
+      next
+    }
+    if (target.i > max(a, b) || (fixed && target.i < min(a, b))) empty()
+    if (!fixed && target.i <= min(a, b)) next
+    odds <- log(abs(target.i - a)) - log(abs(b - target.i))
+    if (fixed || b > a) lo <- max(lo, odds)
+    if (fixed || b < a) hi <- min(hi, odds)
+  }
+  # Equalities and Gaussian log odds can reach a common endpoint through
+  # different floating-point expressions. Preserve isolated feasible points.
+  touching <- function(a, b)
+    is.finite(a) & is.finite(b) & abs(a - b) <= 64 * .Machine$double.eps * pmax(1, abs(a), abs(b))
+  if (lo > hi) {
+    if (!touching(lo, hi)) empty()
+    lo <- hi <- lo / 2 + hi / 2
+  }
+  gap <- diff(range(g$u))
+  # For posterior right mass q the standardized variance is gap^2 q(1-q).
+  # Each node excludes one OPEN interval in the prior log odds.
+  left.ends <- right.ends <- numeric()
+  if (gap > 2) {
+    shift <- g$logk[, which(right)[1L]] - g$logk[, which(!right)[1L]]
+    if (any(!is.finite(shift)))
+      stop("log-odds range could not be certified for the two-centre mixture", call. = FALSE)
+    radius <- 2 * acosh(gap / 2)
+    idx <- order(-shift)
+    left.ends <- -shift[idx] - radius
+    right.ends <- -shift[idx] + radius
+  }
+  initial <- log(n.right) - log(n - n.right)
+  # A closest feasible point is the original mass or an interval endpoint.
+  # Merging strictly overlapping holes preserves isolated feasible endpoints.
+  starts <- ends <- numeric(length(left.ends))
+  j <- 0L
+  for (i in seq_along(left.ends)) {
+    if (j && left.ends[i] < ends[j] && !touching(left.ends[i], ends[j])) {
+      ends[j] <- max(ends[j], right.ends[i])
+    } else {
+      j <- j + 1L
+      starts[j] <- left.ends[i]
+      ends[j] <- right.ends[i]
+    }
+  }
+  lower <- pmax(lo, c(-Inf, ends[seq_len(j)]))
+  upper <- pmin(hi, c(starts[seq_len(j)], Inf))
+  contact <- lower > upper & touching(lower, upper)
+  lower[contact] <- upper[contact] <- lower[contact] / 2 + upper[contact] / 2
+  ok <- lower <= upper
+  if (!any(ok)) empty()
+  odds <- pmin(upper[ok], pmax(lower[ok], initial))
+  # The loss is proportional to the squared mass displacement. Compare on
+  # the probability scale, then use both logistic tails to build the weights.
+  costs <- abs(stats::plogis(odds) - n.right / n)
+  winner <- odds[which.min(costs)]
+  w <- ifelse(right, n * stats::plogis(winner) / n.right, n * stats::plogis(-winner) / (n - n.right))
+  value <- .np_shape_log_objective(w, B)
+  list(weights = w, certificate = list(method = "two-centre intervals", regions = sum(ok),
+       lower = value, upper = value, tolerance = 0))
+}
+
+.np_shape_log_objective <- function(w, B) {
+  delta <- w - 1
+  if (is.null(B)) return(sum(delta^2) / 2)
+  (sum((B %*% delta)^2) + sqrt(.Machine$double.eps) * sum(delta^2)) / 2
+}
+
+.np_shape_log_solve <- function(g, M, target, neq, labels, B) {
+  limit <- getOption("np.shape.log.max.nodes", 4096L)
+  if (!is.numeric(limit) || length(limit) != 1L || !is.finite(limit) ||
+      limit < 1 || limit > .Machine$integer.max || limit != floor(limit))
+    stop("np.shape.log.max.nodes must be a positive integer", call. = FALSE)
+  u <- sort(unique(g$u))
+  if (length(u) == 2L) return(.np_shape_log_two(g, M, target, neq, B))
+  k <- exp(g$logk)
+  if (any(k < .Machine$double.xmin))
+    stop("relative kernel weights underflow in the log-concavity search; joint optimality could not be certified",
+         call. = FALSE)
+  m <- length(g$x)
+  root <- cbind(rep(min(u), m), rep(max(u), m))
+  # Store only the changed interval per child. Siblings share their prior path.
+  queue <- list(list(path = NULL, lower = 0))
+  unresolved <- Inf
+  visited <- 0L
+  best <- bound <- Inf
+  best.w <- NULL
+  tolerance <- function(value) 1e-12 + 1e-8 * value
+  # Each single-centre Gaussian is log-concave everywhere. Feasible vertices
+  # provide upper bounds while the relaxations certify the selected optimum.
+  for (center in u) {
+    take <- g$u == center
+    w <- length(take) * take / sum(take)
+    residual <- drop(M %*% w) - target
+    if (all(residual >= 0) && all(residual[seq_len(neq)] == 0)) {
+      value <- .np_shape_log_objective(w, B)
+      if (value < best) {
+        best <- value
+        best.w <- w
+      }
+    }
+  }
+  progress <- .np_progress_begin("Density log-concavity search")
+  on.exit(if (!is.null(progress)) .np_progress_abort(progress), add = TRUE)
+  while (length(queue)) {
+    if (visited >= limit)
+      stop("log-concavity search limit reached; joint optimality could not be certified (np.shape.log.max.nodes)",
+           call. = FALSE)
+    visited <- visited + 1L
+    if (progress$enabled)
+      progress <- .np_progress_step(progress, detail = sprintf("region %d, %d pending", visited, length(queue)))
+    top <- which.min(vapply(queue, "[[", numeric(1L), "lower"))
+    box <- queue[[top]]
+    queue[[top]] <- NULL
+    if (is.finite(best) && box$lower >= best - tolerance(best)) {
+      bound <- min(bound, box$lower)
+      next
+    }
+    region <- root
+    path <- box$path
+    while (!is.null(path)) {
+      i <- path$node
+      region[i, 1L] <- max(region[i, 1L], path$lo)
+      region[i, 2L] <- min(region[i, 2L], path$hi)
+      path <- path$parent
+    }
+    extra <- .np_shape_log_rows(g, k, region)
+    nr <- nrow(extra)
+    ans <- tryCatch(.np_shape_project(rbind(M, extra), c(target, numeric(nr)), neq,
+                    c(labels, rep("log-concavity relaxation", nr)), B, TRUE, dual = TRUE),
+                    error = function(e) e)
+    if (inherits(ans, "np_shape_empty_region")) next
+    if (inherits(ans, "error")) {
+      if (!inherits(ans, "np_shape_unresolved_region")) stop(ans)
+      unresolved <- min(unresolved, box$lower)
+      next
+    }
+    ans$lower <- max(box$lower, ans$lower)
+    if (is.finite(best) && ans$lower >= best - tolerance(best)) {
+      bound <- min(bound, ans$lower)
+      next
+    }
+    moments <- .np_shape_log_moments(g, ans$weights)
+    i <- which.max(moments$variance)
+    if (moments$variance[i] <= 1 + 1e-9) {
+      if (ans$value < best) {
+        best <- ans$value
+        best.w <- ans$weights
+      }
+      bound <- min(bound, ans$lower)
+      next
+    }
+    # Between adjacent donors a,b, E[(u-a)(u-b)] >= 0. If a gap
+    # exceeds two bandwidths, exclude the analytically impossible means.
+    center <- moments$mean[i]
+    j <- findInterval(center, u)
+    middle <- mean(region[i, ])
+    cut <- rep(middle, 2L)
+    if (j > 0L && j < length(u)) {
+      gap <- u[j + 1L] - u[j]
+      if (gap > 2) {
+        offset <- 2 / (gap + sqrt(gap - 2) * sqrt(gap + 2))
+        hole <- c(u[j] + offset, u[j + 1L] - offset)
+        if (hole[1L] < center && center < hole[2L]) cut <- hole
+      }
+    }
+    if (cut[1L] >= region[i, 2L] || cut[2L] <= region[i, 1L]) {
+      unresolved <- min(unresolved, ans$lower)
+      next
+    }
+    # Lower means enter the queue first for deterministic ordering of ties.
+    if (cut[1L] >= region[i, 1L]) {
+      child <- list(node = i, lo = region[i, 1L], hi = cut[1L], parent = box$path)
+      queue[[length(queue) + 1L]] <- list(path = child, lower = ans$lower)
+    }
+    if (cut[2L] <= region[i, 2L]) {
+      child <- list(node = i, lo = cut[2L], hi = region[i, 2L], parent = box$path)
+      queue[[length(queue) + 1L]] <- list(path = child, lower = ans$lower)
+    }
+  }
+  bound <- min(bound, unresolved)
+  if ((is.finite(best) && !is.finite(bound)) ||
+      (is.finite(bound) && (!is.finite(best) || best - bound > tolerance(best))))
+    stop("joint log-concavity optimum could not be certified at the numerical tolerance", call. = FALSE)
+  if (is.null(best.w))
+    stop("joint log-concavity restrictions are numerically infeasible on the supplied nodes", call. = FALSE)
+  .np_progress_end(progress, detail = sprintf("%d regions", visited))
+  progress <- NULL
+  list(weights = best.w, certificate = list(method = "posterior mean subdivision", regions = visited,
+       lower = min(best, bound), upper = best, tolerance = tolerance(best)))
+}
+
+.np_shape_log_separate <- function(M, target, neq) {
+  # Phase I has a strictly feasible point for every finite system: one common
+  # slack relaxes the normalized rows. Its dual weights propose a separator.
+  # Verify that separator over the original simplex before discarding a box.
+  n <- ncol(M)
+  E <- seq_len(neq)
+  C <- rbind(M, -M[E, , drop = FALSE])
+  b <- c(target, -target[E])
+  scale <- pmax(apply(abs(C), 1L, max), abs(b) / n, .Machine$double.xmin)
+  C <- C / scale
+  b <- b / scale
+  rows <- rbind(cbind(C, 1), c(numeric(n), 1))
+  D <- diag(c(rep(1e-12 / n^2, n), 1))
+  phase <- tryCatch(quadprog::solve.QP(D, c(numeric(n), -1), t(rows),
+                                       c(b, 0)), error = function(e) NULL)
+  if (is.null(phase)) return(FALSE)
+  y <- pmax(0, head(phase$Lagrangian, nrow(C)))
+  upper <- n * max(drop(crossprod(C, y)))
+  lower <- sum(b * y)
+  scale <- sum(abs(b * y)) + n * max(drop(crossprod(abs(C), y)))
+  is.finite(scale) && lower - upper > max(128, 8 * nrow(C)) * .Machine$double.eps * scale
+}

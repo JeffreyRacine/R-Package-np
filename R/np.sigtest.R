@@ -7,6 +7,7 @@
 
 npsigtest <-
   function(bws, ..., B = 399){
+  if (!missing(bws)) .np_shape_guard(bws)
     args <- .np_formula_dispatch_args(
       NULL, substitute(list(...))[-1L], environment(),
       data.roles = c("xdat", "ydat"),

@@ -8,6 +8,7 @@ npindexbw <-
                                      data_arg_names = c("xdat", "ydat"),
                                      eval_env = parent.frame(),
                                      promise.frame = environment())
+    .np_shape_guard(target)
     UseMethod("npindexbw", target)
   }
 

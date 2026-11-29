@@ -1,4 +1,5 @@
 .np_semihat_require_class <- function(bws, class.name, fn.name) {
+  if (!missing(bws)) .np_shape_guard(bws)
   if (!inherits(bws, class.name))
     stop(sprintf("argument 'bws' must inherit from class '%s' in %s()", class.name, fn.name))
 }
@@ -1251,6 +1252,20 @@ npplreghat <-
            output = c("apply", "matrix", "constraint"),
            ...){
 
+    .np_plreghat_core(bws, txdat, tzdat, exdat, ezdat, y, match.arg(output), ...,
+                      component.order = NULL)
+  }
+
+.np_plreghat_core <-
+  function(bws,
+           txdat = stop("training data 'txdat' missing"),
+           tzdat = stop("training data 'tzdat' missing"),
+           exdat = txdat,
+           ezdat = tzdat,
+           y = NULL,
+           output = c("apply", "matrix", "constraint"),
+           ..., component = FALSE, component.order = NULL){
+
     .np_reject_unused_dots(list(...), "npplreghat")
     output <- match.arg(output)
     constraint.output <- identical(output, "constraint")
@@ -1308,10 +1323,12 @@ npplreghat <-
     formation.error <- numeric(p)
 
     if (matrix.output) {
+      # Differentiate only evaluation smoothers. The training residualization
+      # maps each weighted response to its own linear coefficients.
       H.y.eval <- .npreghat_complete(
         bws = bws$bw$yzbw,
         txdat = tzdat,
-        exdat = ezdat,
+        exdat = ezdat, s = component.order,
         output = "matrix"
       )
 
@@ -1320,13 +1337,13 @@ npplreghat <-
         xhat.eval <- as.vector(.npreghat_complete(
           bws = bws$bw[[j + 1L]],
           txdat = tzdat,
-          exdat = ezdat,
+          exdat = ezdat, s = component.order,
           y = x.train.num[, j],
           output = "apply"
         ))
 
         resx.train[, j] <- x.train.num[, j] - xhat.train
-        resx.eval[, j] <- x.eval.num[, j] - xhat.eval
+        resx.eval[, j] <- if (component) -xhat.eval else x.eval.num[, j] - xhat.eval
         formation.error[j] <- .np_plreg_residual_formation_error(x.train.num[, j], xhat.train)
       }
 

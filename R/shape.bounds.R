@@ -1,0 +1,187 @@
+# Keep each envelope's source so refinement can replay scalar bounds and
+# validate resupplied functions, including multiple bands on the same order.
+.np_shape_bound_records <- function(bounds, object, state) {
+  if (is.null(bounds)) return(list())
+  if (!is.list(bounds) || !length(bounds))
+    stop("bounds must be a nonempty list of records with s and lower or upper", call. = FALSE)
+  lapply(bounds, function(record) {
+    fields <- names(record)
+    if (!is.list(record) || anyDuplicated(fields) || !"s" %in% fields ||
+        !all(fields %in% c("s", "lower", "upper")) ||
+        (is.null(record[["lower"]]) && is.null(record[["upper"]])))
+      stop("each bounds record needs s and at least one of lower and upper", call. = FALSE)
+    order <- record[["s"]]
+    if (!is.numeric(order) || length(order) != 1L || !is.null(dim(order)) ||
+        !is.finite(order) || order < 0 || order > .Machine$integer.max || order != floor(order))
+      stop("bound order s must be a single nonnegative integer", call. = FALSE)
+    max.order <- switch(state$family,
+      npreg = max(1L, object$bws[["degree", exact = TRUE]]),
+      npindex = 1L, npplreg = 1L, npscoef = 1L, npudens = 2L, 0L)
+    if (order > max.order)
+      stop(sprintf("s = %d is unavailable for this %s fit (highest supported order %d)",
+                   as.integer(order), state$family, max.order), call. = FALSE)
+    if (order == 1L && state$family == "npscoef") {
+      b <- object$bws
+      if (!(identical(b$type, "fixed") && identical(b$ckertype, "gaussian") &&
+            b$ckerorder == 2L && identical(b$ckerbound, "none")))
+        stop("coefficient slopes require a fixed, unbounded, second-order Gaussian kernel",
+             call. = FALSE)
+    }
+    list(s = as.integer(order), lower = record[["lower"]], upper = record[["upper"]])
+  })
+}
+
+.np_shape_realize <- function(record, parts) {
+  list(s = record$s, lower = .np_shape_bounds(record$lower, parts, "lower"),
+       upper = .np_shape_bounds(record$upper, parts, "upper"))
+}
+
+.np_shape_collect <- function(records, order, initial = list(lower = list(), upper = list())) {
+  for (r in records) if (r$s == order) {
+    initial$lower <- c(initial$lower, r$lower)
+    initial$upper <- c(initial$upper, r$upper)
+  }
+  initial
+}
+
+.np_shape_extend_records <- function(old, supplied, new) {
+  orders <- vapply(old, "[[", integer(1L), "s")
+  incoming <- vapply(supplied, "[[", integer(1L), "s")
+  out <- list()
+  for (order in unique(c(orders, incoming))) {
+    before <- old[orders == order]
+    after <- supplied[incoming == order]
+    for (i in seq_len(max(length(before), length(after)))) {
+      spec <- if (i <= length(after)) after[[i]]
+      if (i <= length(before)) {
+        extended <- .np_shape_extend_bounds(list(bounds = before[[i]]), new, spec$lower, spec$upper)
+        record <- list(s = order, lower = extended$lower, upper = extended$upper)
+      } else record <- .np_shape_realize(spec, new)
+      out[[length(out) + 1L]] <- record
+    }
+  }
+  out
+}
+
+.np_shape_monotone_bounds <- function(env, shapes) {
+  for (shape in intersect(shapes, c("nondecreasing", "nonincreasing"))) {
+    increasing <- shape == "nondecreasing"
+    lo <- if (increasing) env$lower else -env$upper
+    hi <- if (increasing) env$upper else -env$lower
+    bad <- which(cummax(lo) > hi)
+    if (length(bad)) {
+      j <- bad[1L]
+      i <- which.max(lo[seq_len(j)])
+      stop(sprintf("infeasible %s level bounds at %.16g and %.16g",
+                   shape, env$x[i], env$x[j]), call. = FALSE)
+    }
+  }
+}
+
+# Both operators use the scalar coordinate of the restricted function.
+.np_shape_derivative_matrix <- function(object, state, x, order) {
+  if (state$family == "npscoef") return(.np_shape_scoef_slope(object, state, x))
+  if (state$family == "npplreg")
+    return(.np_shape_matrix(object, state, x, pl.order = order))
+  if (state$family == "npudens")
+    return(npudenshat(object$bws, tdat = state$x, edat = .np_shape_frame(x, names(state$x)),
+                      s = order, output = "matrix"))
+  if (state$family == "npindex")
+    return(.np_plot_singleindex_hat_matrix_index(object$bws, data.frame(index = state$sample),
+                                                  data.frame(index = x), s = order))
+  npreghat(object$bws, txdat = state$x, exdat = .np_shape_frame(x, names(state$x)),
+           s = order, output = "matrix")
+}
+
+.np_shape_derivative <- function(object, state, x, w, order, plotting = FALSE,
+                                 training = FALSE, beta = NULL) {
+  if (state$family == "npscoef")
+    return(.np_shape_scoef_slope(object, state, x, y = state$y * unname(w)))
+  if (state$family == "npplreg") {
+    # Each conditional mean uses its own fitted bandwidth and response coding.
+    # beta comes from the ordinary partially linear fit to this weighted Y.
+    children <- object$bws$bw
+    e <- if (!training) .np_shape_frame(x, names(state$z))
+    slope <- function(bw, y) {
+      args <- list(bws = bw, txdat = state$z, tydat = y, gradients = TRUE,
+                   gradient.order = order)
+      if (!training) args$exdat <- e
+      fit <- do.call(if (plotting) .np_regression_direct else .npreg_auxiliary, args)
+      as.double(fit$grad[, 1L])
+    }
+    value <- slope(children$yzbw, state$y * unname(w))
+    for (j in seq_along(state$x))
+      value <- value - beta[j] * slope(children[[j + 1L]], state$x[[j]])
+    return(value)
+  }
+  if (state$family == "npudens")
+    return(npudenshat(object$bws, tdat = state$x, edat = .np_shape_frame(x, names(state$x)),
+                      y = unname(w), s = order, output = "apply"))
+  b <- object$bws
+  tx <- state$x
+  if (state$family == "npindex") {
+    tx <- data.frame(index = state$sample)
+    b <- .np_indexhat_rbw(b, tx)
+  }
+  args <- list(bws = b, txdat = tx, tydat = state$y * unname(w),
+               gradients = TRUE, gradient.order = order)
+  if (!training) args$exdat <- .np_shape_frame(x, names(tx))
+  fit <- if (plotting) do.call(.np_regression_direct, args) else
+    do.call(npreg, c(args, list(se = FALSE)))
+  as.double(fit$grad[, 1L])
+}
+
+.np_shape_agree <- function(a, b, x, order, what) {
+  if (length(a) != length(x) || length(b) != length(x))
+    stop("derivative evaluator returned the wrong number of values", call. = FALSE)
+  bad <- which(!is.finite(a) | !is.finite(b) |
+               abs(a - b) > 1e-8 * pmax(1, abs(a), abs(b)))
+  if (length(bad))
+    stop(sprintf("s = %d %s at %.16g (%.8g versus %.8g)",
+                 order, what, x[bad[1L]], a[bad[1L]], b[bad[1L]]), call. = FALSE)
+}
+
+.np_shape_derivative_slacks <- function(value, env, order) {
+  d <- .np_shape_slacks(value, env, character())
+  if (nrow(d)) d$type <- paste0(d$type, "(s=", order, ")")
+  d
+}
+
+# On an optimizer failure, look for a numerical Farkas certificate for the
+# original rows: M' a = 0, b' a = 1, with nonnegative inequality multipliers.
+# A failure to find and verify a witness is not evidence of inconsistency.
+.np_shape_conflict <- function(M, b, neq, labels, simplex = FALSE) {
+  nr <- nrow(M)
+  budget <- getOption("np.shape.max.bytes", 1024^3)
+  if (8 * (6 * as.double(nr)^2 + 4 * length(M)) > budget) return(NULL)
+  scale <- pmax(1, abs(b), apply(abs(M), 1L, max))
+  C <- cbind(M / scale, b / scale)
+  target <- c(numeric(ncol(M)), 1)
+  dec <- qr(C, tol = 1e-13)
+  basis <- dec$pivot[seq_len(dec$rank)]
+  nonnegative <- seq_len(nr) > neq
+  ans <- tryCatch(quadprog::solve.QP(diag(nr), numeric(nr),
+    cbind(C[, basis, drop = FALSE], diag(nr)[, nonnegative, drop = FALSE]),
+    c(target[basis], numeric(sum(nonnegative))), meq = length(basis),
+    factorized = TRUE), error = function(e) NULL)
+  if (is.null(ans)) return(NULL)
+  a <- ans$solution
+  tol <- 64 * .Machine$double.eps
+  if (any(a[nonnegative] < -tol * max(1, abs(a)))) return(NULL)
+  a[nonnegative] <- pmax(0, a[nonnegative])
+  residual <- drop(crossprod(C, a)) - target
+  denom <- pmax(1, drop(crossprod(abs(C), abs(a))))
+  if (any(!is.finite(residual)) || any(abs(residual) > tol * denom) ||
+      abs(tail(residual, 1L)) > 1e-8) return(NULL)
+  if (simplex) {
+    # For a density, bound the residual over every weight vector in the simplex.
+    n <- ncol(M)
+    prod <- drop(crossprod(C, a))
+    margin <- prod[n + 1L] - n * max(prod[seq_len(n)])
+    scale <- denom[n + 1L] + n * max(denom[seq_len(n)])
+    if (margin <= 16 * .Machine$double.eps * nr * scale) return(NULL)
+  }
+  used <- which(abs(a) > tol * max(abs(a)))
+  if (!length(used)) return(NULL)
+  paste(head(unique(labels[used]), 8L), collapse = ", ")
+}

@@ -7,7 +7,8 @@ npudensbw <- function(...){
                                    data_arg_names = "dat",
                                      eval_env = parent.frame(),
                                      promise.frame = environment())
-  UseMethod("npudensbw", target)
+  .np_shape_guard(target)
+    UseMethod("npudensbw", target)
 }
 
 .npudensbw_method_name <- function(bws, where = "npudensbw") {

@@ -100,6 +100,7 @@
 
 npreg <-
   function(bws, ...){
+  if (!missing(bws)) .np_shape_guard(bws)
     mc <- match.call(expand.dots = FALSE)
     .np_validate_public_dots(mc[["..."]], "npreg")
     if (!missing(bws) && "na.action" %in% names(mc[["..."]]))

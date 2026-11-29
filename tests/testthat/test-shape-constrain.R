@@ -1,0 +1,415 @@
+test_that("a binding scalar restriction adjusts the original fitted smoother", {
+  x <- c(-1, -.58, -.26, -.04, .31, .63, .97)
+  y <- c(1.7, 2.3, 3.4, 2.8, 1.9, .97, 1.2)
+  b <- npregbw(xdat = data.frame(x), ydat = y, bws = .4, regtype = "ll",
+               bandwidth.compute = FALSE)
+  fit <- npreg(b)
+  sc <- shape.constrain(fit, "isotonic", at = "grid", grid = c(-.5, .5))
+  level.row <- function(z) {
+    X <- cbind(1, x - z)
+    weighted <- dnorm((x - z)/.4) * X
+    solve(crossprod(X, weighted), t(weighted))[1L, ]
+  }
+  row <- (level.row(.5) - level.row(-.5)) * y
+  centered <- row - mean(row)
+  w <- 1 - sum(row) * centered / sum(centered^2)
+  expect_identical(class(sc), class(fit))
+  expect_equal(unname(weights(sc)), w, tolerance = 1e-8)
+  expect_equal(predict(sc, exdat = data.frame(x = .12)),
+               sum(level.row(.12) * w * y), tolerance = 1e-8)
+  expect_error(npreg(sc$bws), "constrained")
+  expect_error(se(sc), "constrained")
+  expect_identical(weights(refine_shape(sc, .5)), weights(sc))
+})
+
+test_that("Gaussian refinement changes the fitted mixture only on request", {
+  b <- npudensbw(dat = data.frame(z = c(-1, 1)), bws = .5, bandwidth.compute = FALSE)
+  fit <- shape.constrain(npudens(b), "antitonic", at = "sample")
+  expect_identical(unname(weights(fit)), c(1, 1))
+  expect_warning(p <- plot(fit, output = "data", neval = 3), "refine_shape")
+  expect_lt(p$panels[[1L]]$values$estimate[2L], p$panels[[1L]]$values$estimate[3L])
+  s <- refine_shape(fit, 0)
+  w2 <- 2 * (exp(-2) - exp(-8)) / (1 - exp(-8))
+  expect_equal(unname(weights(s)), c(2 - w2, w2), tolerance = 1e-10)
+  expect_identical(unname(weights(fit)), c(1, 1))
+})
+
+test_that("fit distance uses the original component levels on refinement", {
+  x <- c(-1, -.58, -.26, -.04, .31, .63, .97)
+  y <- c(1.7, 2.3, 3.4, 2.8, 1.9, .97, 1.2)
+  b <- npregbw(xdat = data.frame(x), ydat = y, bws = .4, regtype = "lc",
+               bandwidth.compute = FALSE)
+  fit <- npreg(b)
+  grid <- c(-.5, -.1, .3)
+  level <- function(z) {
+    k <- dnorm(outer(z, x, "-") / .4)
+    sweep(k / rowSums(k), 2L, y, "*")
+  }
+  B <- level(grid)
+  target <- sum(B[2L, ]) + .05
+  constrained <- function(...) shape.constrain(fit, at = "grid", grid = grid,
+    lower = c(-Inf, target, -Inf), upper = c(Inf, target, Inf), ...)
+  sc <- constrained(distance = "fits")
+  sw <- constrained()
+  expect_identical(weights(sw), weights(constrained(distance = "weights")))
+  newer <- refine_shape(sc, grid = .7)
+  expect_identical(weights(newer), weights(sc))
+  expect_identical(newer$shape$reference.nodes, grid)
+  expect_error(constrained(distance = "unknown"), "arg")
+
+  # Solve the equality-constrained quadratic by its Lagrange multipliers.
+  kkt <- function(rows, rhs) {
+    D <- crossprod(B) + diag(sqrt(.Machine$double.eps), length(x))
+    inv <- solve(D, t(rows))
+    1 + drop(inv %*% solve(rows %*% inv, rhs))
+  }
+  E <- rbind(1 + numeric(length(x)), B[2L, ])
+  expect_equal(unname(weights(sc)), kkt(E, c(0, .05)), tolerance = 1e-7)
+  loss <- function(w) sum((B %*% (w - 1))^2) / 2 +
+    sqrt(.Machine$double.eps) * sum((w - 1)^2) / 2
+  expect_lt(loss(weights(sc)), loss(weights(sw)))
+  expect_equal(sc$shape$objective, loss(weights(sc)), tolerance = 1e-10)
+  a <- level(.8)
+  bound <- drop(a %*% weights(sc)) + .02
+  r <- refine_shape(newer, .8, lower = bound, upper = bound)
+  expect_equal(unname(weights(r)), kkt(rbind(E, a), c(0, .05, bound - sum(a))),
+               tolerance = 2e-7)
+  expect_identical(r$shape$reference.nodes, grid)
+})
+
+test_that("regression derivative bands share the level weights and reproduce a polynomial oracle", {
+  x <- seq(-1, 1, length.out = 12)
+  y <- 2 + .4*x + .3*x^2 + .04*sin(4*x)
+  h <- .4
+  dat <- data.frame(x, y)
+  model <- npreg(npregbw(y ~ x, data = dat, bws = h, regtype = "lp",
+                         degree = 2L, bandwidth.compute = FALSE))
+  grid <- c(-.35, 0, .35)
+  # Local weighted least squares in powers centered at each evaluation point.
+  row <- function(z, s) {
+    X <- outer(x - z, 0:2, "^")
+    WX <- dnorm((x-z)/h) * X
+    factorial(s) * solve(crossprod(X, WX), t(WX))[s+1L, ] * y
+  }
+  B <- t(vapply(grid, row, numeric(length(x)), s = 0L))
+  E <- rbind(rep(1, length(x)), B[1, ], row(0, 1), row(.35, 2))
+  delta <- c(0, .02, -.05, .07)
+  target <- rowSums(E) + delta
+  lower <- c(target[2L], -Inf, -Inf)
+  upper <- c(target[2L], Inf, Inf)
+  bounds <- list(list(s = 1L, lower = c(-Inf,target[3],-Inf),
+                      upper = c(Inf,target[3],Inf)),
+                 list(s = 2L, lower = c(-Inf,-Inf,target[4]),
+                      upper = c(Inf,Inf,target[4])))
+  for (metric in c("weights", "fits")) {
+    sc <- shape.constrain(model, at = "grid", grid = grid, lower = lower, upper = upper,
+                          bounds = bounds, distance = metric)
+    D <- if (metric == "weights") diag(length(x)) else
+      crossprod(B) + sqrt(.Machine$double.eps) * diag(length(x))
+    inv <- solve(D, t(E))
+    expected <- 1 + drop(inv %*% solve(E %*% inv, delta))
+    expect_equal(unname(weights(sc)), expected, tolerance = 2e-7)
+    for (s in 1:2) {
+      direct <- vapply(grid, function(z) sum(row(z, s) * weights(sc)), numeric(1))
+      expect_equal(predict(sc, component = TRUE, grid = grid, gradient.order = s),
+                   direct, tolerance = 1e-8)
+    }
+    expect_equal(predict(sc, newdata = data.frame(x = grid)), drop(B %*% weights(sc)), tolerance = 1e-8)
+    expect_true(all(sc$shape$diagnostics$slack >= -sc$shape$diagnostics$tolerance))
+  }
+  sc0 <- shape.constrain(model, at = "grid", grid = grid, lower = lower, upper = upper)
+  named <- shape.constrain(model, at = "grid", grid = grid,
+                           bounds = list(list(s = 0, lower = lower, upper = upper)))
+  expect_identical(weights(sc0), weights(named))
+})
+
+test_that("joint feasibility, refinement and finite-grid derivative diagnostics are explicit", {
+  x <- seq(-1, 1, length.out = 14)
+  y <- 2 + .6*x + .3*x^2
+  model <- npreg(npregbw(xdat = data.frame(x), ydat = y, regtype = "ll",
+                        bws = .35, bandwidth.compute = FALSE))
+  ceiling <- function(x, intercept = .4) intercept + .05*x
+  constraints <- list(list(s = 1, lower = -1), list(s = 1, upper = ceiling))
+  g <- c(-.5, .15, .5)
+  sc <- shape.constrain(model, "nondecreasing", at = "grid", grid = g,
+                        lower = 0, bounds = constraints)
+  expect_error(refine_shape(sc, .3), "resupply")
+  expect_error(refine_shape(sc, .3, bounds = list(list(s = 1, lower = -1),
+               list(s = 1, upper = function(x) ceiling(x) + 1))), "differs")
+  extended <- refine_shape(sc, .3, bounds = constraints)
+  fresh <- shape.constrain(model, "nondecreasing", at = "grid", grid = c(g,.3),
+                           lower = 0, bounds = constraints)
+  expect_equal(weights(extended), weights(fresh), tolerance = 1e-7)
+  expect_true(all(extended$shape$derivatives[["1"]]$fitted <= ceiling(sort(c(g,.3))) + 1e-8))
+  expect_identical(weights(sc), weights(refine_shape(sc, g, bounds = constraints)))
+  expect_error(shape.constrain(model, bounds = list(list(s = 2, upper = 0))), "unavailable")
+  expect_error(shape.constrain(model, bounds = list(list(s = .5, upper = 0))), "integer")
+  expect_error(shape.constrain(model, bounds = list(list(s = 1, lower = 2), list(s = 1, upper = 1))),
+               "incompatible.*s = 1")
+  expect_error(shape.constrain(model, "nondecreasing", at = "grid", grid = c(0,1),
+                               lower = c(1,0), upper = c(1,0)), "infeasible.*0 and 1")
+
+  global <- npreg(npregbw(xdat = data.frame(x), ydat = y, regtype = "ll",
+                          bws = 10, ckertype = "uniform", bandwidth.compute = FALSE))
+  expect_error(shape.constrain(global, c("nondecreasing", "nonincreasing"), at = "grid",
+               grid = g, bounds = list(list(s = 1, lower = .5))),
+               "infeasible.*lower\\(s=1\\)")
+})
+
+test_that("single-index bounds constrain the link slope at fixed index weights", {
+  t <- seq(-1, 1, length.out = 14)
+  x <- data.frame(a = t, b = sin(2*t))
+  beta <- c(1, -.2)
+  index <- drop(as.matrix(x) %*% beta)
+  y <- 2 + index + .4 * index^2
+  h <- .35
+  fit <- npindex(npindexbw(xdat = x, ydat = y, bws = c(beta,h), regtype = "ll",
+                           bandwidth.compute = FALSE))
+  grid <- c(-.4, .1, .45)
+  band <- list(list(s = 1L, upper = .6))
+  sc <- shape.constrain(fit, at = "grid", grid = grid, bounds = band)
+  slope <- predict(sc, component = TRUE, grid = grid, gradient.order = 1L)
+  manual <- vapply(grid, function(z) {
+    X <- cbind(1, index - z)
+    WX <- dnorm((index-z)/h)*X
+    solve(crossprod(X, WX), crossprod(WX, y * weights(sc)))[2L]
+  }, numeric(1))
+  expect_equal(slope, manual, tolerance = 1e-8)
+  expect_true(all(slope <= .6 + 1e-8))
+  expect_true(sc$shape$solved)
+  expect_equal(sc$beta, fit$beta)
+  public <- npindex(fit$bws, txdat = x, tydat = y * unname(weights(sc)),
+                    exdat = data.frame(a = grid, b = 0), gradients = TRUE, se = FALSE)
+  expect_equal(as.numeric(public$grad), as.numeric(slope %o% beta), tolerance = 1e-8)
+  expect_error(shape.constrain(fit, bounds = list(list(s = 2, lower = 0))), "unavailable")
+})
+
+test_that("Gaussian density slope and curvature bounds use a common proper mixture", {
+  x <- c(-1, .15, 1)
+  g <- c(-.3, 0, .35)
+  h <- 1.2
+  w <- c(.6, 1.3, 1.1)
+  model <- npudens(npudensbw(dat = data.frame(x), bws = h, bandwidth.compute = FALSE))
+  z <- outer(g, x, "-") / h
+  K <- dnorm(z) / (length(x) * h)
+  slope <- drop((-z * K / h) %*% w)
+  curvature <- drop(((z^2 - 1) * K / h^2) %*% w)
+  bounds <- list(list(s = 1L, lower = c(-Inf, slope[2], -Inf), upper = c(Inf, slope[2], Inf)),
+                 list(s = 2L, lower = c(-Inf, -Inf, curvature[3]), upper = c(Inf, Inf, curvature[3])))
+  for (metric in c("weights", "fits")) {
+    sc <- shape.constrain(model, "concave", lower = 0, at = "grid", grid = g,
+                          bounds = bounds, distance = metric)
+    expect_equal(unname(weights(sc)), w, tolerance = 1e-8)
+    expect_equal(predict(sc, component = TRUE, grid = g, gradient.order = 1), slope)
+    expect_equal(predict(sc, component = TRUE, grid = g, gradient.order = 2), curvature)
+    expect_equal(predict(sc, edat = data.frame(x = g)), drop(K %*% w))
+    expect_equal(integrate(function(t) predict(sc, component = TRUE, grid = t),
+                           -Inf, Inf)$value, 1, tolerance = 1e-7)
+    expect_identical(class(sc), class(model))
+  }
+  # Each kernel has a finite maximum slope; the simplex cannot exceed it.
+  expect_error(shape.constrain(model, at = "grid", grid = 0,
+               bounds = list(list(s = 1, lower = 2))), "infeasible")
+  expect_error(shape.constrain(model, bounds = list(list(s = 3, upper = 0))), "unavailable")
+})
+
+test_that("density derivative hats preserve sign, bandwidth units, RHS columns and omitted rows", {
+  x <- c(-1, .1, .8, 1.3)
+  tx <- data.frame(x)
+  e <- c(-.4, 0, .3, .3)
+  bw <- npudensbw(dat = tx, bws = .9, bwscaling = TRUE, bandwidth.compute = FALSE)
+  h <- bw$bandwidth$x
+  rhs <- cbind(c(.8, .7, 1, 1.5), c(1, 0, 2, 1))
+  for (s in 1:2) {
+    z <- outer(e, x, "-") / h
+    K <- dnorm(z) / (length(x) * h)
+    A <- if (s == 1) -z*K/h else (z^2-1)*K/h^2
+    H <- npudenshat(bw, tdat = data.frame(x = c(x, NA_real_)),
+                    edat = data.frame(x = c(e, NA_real_)), s = s, y = rbind(rhs, c(0,0)))
+    expect_equal(unname(as.vector(H)), as.vector(A), tolerance = 1e-10)
+    expect_equal(attr(H, "Hy"), A %*% rhs, tolerance = 1e-10)
+    expect_identical(attr(H, "s"), as.integer(s))
+    expect_equal(npudenshat(bw, tx, data.frame(x = e), s = s, y = rhs, output = "apply"),
+                 A %*% rhs, tolerance = 1e-10)
+    expect_equal(npudenshat(bw, tx, s = s, y = rhs[,1], output = "apply"),
+                 as.vector(npudenshat(bw, tx, tx, s = s) %*% rhs[,1]))
+  }
+  expect_equal(npudenshat(bw, tx, s = 2, edat = data.frame(x = 1e200),
+                          output = "apply", y = rhs[,1]), 0)
+  expect_error(npudenshat(bw, tx, s = 1.5), "s must be")
+  ep <- npudensbw(dat = tx, bws = .6, ckertype = "epanechnikov", bandwidth.compute = FALSE)
+  expect_error(npudenshat(ep, tx, s = 2), "Gaussian")
+})
+
+test_that("log-concavity restricts the returned Gaussian mixture on its nodes", {
+  x <- c(-1, 1)
+  fit <- npudens(npudensbw(dat = x, bws = .5, bandwidth.compute = FALSE))
+  for (distance in c("weights", "fits")) {
+    sc <- shape.constrain(fit, "log-concave", at = "grid", grid = 0, distance = distance)
+    expect_equal(sort(unname(weights(sc))), 1 + c(-1, 1) * sqrt(3)/2, tolerance = 1e-10)
+    density <- function(x) predict(sc, component = TRUE, grid = x)
+    step <- .0001
+    curv <- sum(c(1, -2, 1) * log(density(c(-step, 0, step)))) / step^2
+    expect_lt(abs(curv), 1e-5)
+    expect_identical(weights(refine_shape(sc, 0)), weights(sc))
+  }
+  # A slope equality can select a singleton at either log-curvature boundary.
+  for (direction in c(-1, 1)) {
+    exact <- 1 + direction * x * sqrt(3)/2
+    slope <- sum(x * dnorm(0, x, .5) * exact) / (2 * .5^2)
+    touch <- shape.constrain(fit, "log-concave", at = "grid", grid = 0,
+                             bounds = list(list(s = 1, lower = slope, upper = slope)))
+    expect_equal(unname(weights(touch)), exact, tolerance = 1e-12)
+  }
+  free <- shape.constrain(fit, "log-concave", at = "sample")
+  expect_identical(unname(weights(free)), c(1, 1))
+  expect_warning(plot(free, output = "data", neval = 3), "log-concave")
+  tightened <- refine_shape(free, 0)
+  expect_equal(sort(unname(weights(tightened))), 1 + c(-1, 1) * sqrt(3)/2)
+  expect_error(shape.constrain(fit, "log-concave", at = "grid", grid = 0,
+               bounds = list(list(s = 1, lower = 0, upper = 0))), "infeasible")
+})
+
+test_that("a specified modal node orders both sides and persists on refinement", {
+  fit <- npudens(npudensbw(dat = c(-1, 1), bws = .5, bandwidth.compute = FALSE))
+  g <- c(-1.2, 0, 1)
+  sc <- shape.constrain(fit, c("unimodal", "log-concave"), mode = -1, at = "grid", grid = g)
+  ord <- sc$shape$nodes
+  expect_equal(ord$x, c(-1.2, -1, 0, 1))
+  expect_true(all(diff(ord$fitted) * c(1, -1, -1) >= -1e-10))
+  expect_true(all(sc$shape$diagnostics$slack >= -sc$shape$diagnostics$tolerance))
+  added <- refine_shape(sc, -.5)
+  expect_equal(added$shape$mode, -1)
+  expect_true(-.5 %in% added$shape$nodes$x)
+  expect_equal(predict(sc, component = TRUE, grid = g),
+               drop(outer(g, c(-1, 1), function(a,b) dnorm(a, b, .5)) %*% weights(sc))/2)
+  expect_error(shape.constrain(fit, "unimodal"), "finite numeric mode")
+  expect_error(shape.constrain(fit, "unimodal", mode = c(0,1)), "finite numeric mode")
+  expect_error(shape.constrain(fit, "log-concave", mode = 0), "mode requires")
+  mode.only <- shape.constrain(fit, "unimodal", mode = -1, at = "grid", grid = g)
+  expect_true(mode.only$shape$solved)
+})
+
+test_that("three Gaussian centres satisfy joint curvature and slope at the analytic optimum", {
+  x <- c(rep(-1, 3), 0, rep(1, 3))
+  fit <- npudens(npudensbw(dat = x, bws = .5, bandwidth.compute = FALSE))
+  outer.mass <- 7 / (1 + 3 * exp(-2))
+  optimum <- ifelse(x == 0, 7 - outer.mass, outer.mass / 6)
+  for (distance in c("weights", "fits")) {
+    sc <- shape.constrain(fit, "log-concave", at = "grid", grid = 0, lower = 0,
+                          bounds = list(list(s = 1, lower = 0, upper = 0)),
+                          distance = distance)
+    expect_equal(unname(weights(sc)), optimum, tolerance = 2e-7)
+    search <- sc$shape$log.search
+    expect_lte(search$upper - search$lower, search$tolerance)
+    expect_equal(search$upper, sc$shape$objective)
+    expect_equal(sum(weights(sc)), 7)
+  }
+  withr::local_options(list(np.shape.log.max.nodes = 1))
+  expect_error(shape.constrain(fit, "log-concave", at = "grid", grid = 0),
+               "search limit.*could not be certified")
+})
+
+test_that("partially linear slope bounds refit every linear coefficient", {
+  z <- seq(-1, 1, length.out = 27)
+  x <- cos(7*z) + .4*z
+  group <- rep(c(2, 9, 5), length.out = length(z))
+  X <- data.frame(x, group = ordered(group))
+  Z <- data.frame(z)
+  y <- 2 + sin(2*z) + .6*x - .3*group + .14*cos(8*z)
+  h <- c(.31, .47, .39)
+  b <- npplregbw(xdat = X, ydat = y, zdat = Z, regtype = "ll",
+                 bws = matrix(h, 3), bandwidth.compute = FALSE)
+  fit <- npplreg(b, txdat = X, tydat = y, tzdat = Z)
+  # Independent local-linear intercept and slope rows in the original z units.
+  rows <- function(at, bw, j) t(vapply(at, function(u) {
+    design <- cbind(1, z - u)
+    weighted <- dnorm((z - u)/bw) * design
+    solve(crossprod(design, weighted), t(weighted))[j, ]
+  }, numeric(length(z))))
+  residual.x <- cbind(x - rows(z, h[2], 1) %*% x,
+                      group - rows(z, h[3], 1) %*% group)
+  C <- qr.solve(residual.x, diag(length(z)) - rows(z, h[1], 1))
+  G <- function(at) rows(at, h[1], 2) -
+    cbind(rows(at, h[2], 2) %*% x, rows(at, h[3], 2) %*% group) %*% C
+  a <- drop(G(.15)) * y
+  cap <- sum(a) - .4
+  centered <- a - mean(a)
+  expected <- 1 - .4 * centered / sum(centered^2)
+  sc <- shape.constrain(fit, at = "grid", grid = .15,
+                        bounds = list(list(s = 1, upper = cap)))
+  expect_equal(unname(weights(sc)), expected, tolerance = 1e-8)
+  expect_equal(as.numeric(coef(sc)), drop(C %*% (expected * y)), tolerance = 1e-8)
+  expect_true(all(abs(coef(sc) - coef(fit)) > 1e-4))
+  at <- c(-.3, .15, .42)
+  expect_equal(predict(sc, component = TRUE, grid = at, gradient.order = 1),
+               drop(G(at) %*% (expected*y)), tolerance = 1e-8)
+  expect_equal(sc$shape$derivatives[["1"]]$fitted, cap, tolerance = 1e-8)
+  refit <- npplreg(b, txdat = X, tydat = y*expected, tzdat = Z)
+  expect_identical(class(sc), class(fit))
+  expect_equal(fitted(sc), fitted(refit), tolerance = 1e-8)
+  expect_error(shape.constrain(fit, bounds = list(list(s = 2, upper = 0))),
+               "s = 2 is unavailable for this npplreg fit")
+})
+
+test_that("a selected smooth slope differentiates the moving coefficient fit", {
+  z <- seq(-1, 1, length.out = 31)
+  X <- data.frame(x = sin(8*z) + .2*z, v = cos(6*z) - .1*z)
+  Z <- data.frame(z)
+  y <- .7*cos(2*z) + X$x*(1 + sin(3*z)) + X$v*(.6*z^2 - .3)
+  h <- .37
+  bw <- npscoefbw(xdat = X, ydat = y, zdat = Z, bws = h, regtype = "ll",
+                  bandwidth.compute = FALSE)
+  fit <- npscoef(bw, txdat = X, tydat = y, tzdat = Z, iterate = FALSE, betas = TRUE)
+  D <- cbind(1, z, X$x, X$x*z, X$v, X$v*z)
+  # Differentiate independent Gaussian weighted least squares on unit responses.
+  rows <- function(u, j) {
+    k <- dnorm((z-u)/h)
+    dk <- (z-u)*k/h^2
+    M <- crossprod(D, k*D)
+    theta <- solve(M, t(k*D))
+    dtheta <- solve(M, t(dk*D) - crossprod(D, dk*D) %*% theta)
+    basis.slope <- theta[2*j, ]
+    rbind(curve = basis.slope + dtheta[2*j-1L, ] + u*dtheta[2*j, ],
+          basis = basis.slope)
+  }
+  for (j in 1:2) {
+    name <- c("(Intercept)", "x")[j]
+    r <- rows(.2, j)
+    a <- r[1L, ] * y
+    cap <- sum(a) - .35
+    centered <- a - mean(a)
+    w <- 1 - .35*centered / sum(centered^2)
+    sc <- shape.constrain(fit, coefficient = name, at = "grid", grid = .2,
+                          bounds = list(list(s = 1, upper = cap)))
+    expect_identical(class(sc), class(fit))
+    expect_equal(unname(weights(sc)), w, tolerance = 1e-8)
+    expect_equal(sc$shape$derivatives[["1"]]$fitted, cap, tolerance = 1e-8)
+    at <- c(.2, -.42, .57, .2)
+    slopes <- predict(sc, component = TRUE, grid = at, gradient.order = 1)
+    expect_equal(slopes, vapply(at, function(u) sum(rows(u,j)[1L, ]*w*y), numeric(1)),
+                 tolerance = 1e-8)
+    expect_gt(abs(sum(r[2L, ] * w*y) - cap), .01)
+    weighted <- npscoef(bw, txdat = X, tydat = y*w, tzdat = Z, iterate = FALSE, betas = TRUE)
+    expect_equal(sc$beta, unname(weighted$beta), ignore_attr = TRUE, tolerance = 1e-8)
+    expect_equal(fitted(sc), fitted(weighted), tolerance = 1e-8)
+  }
+  expect_error(shape.constrain(fit, coefficient = "x", bounds = list(list(s=2, upper=0))),
+               "s = 2 is unavailable")
+})
+
+test_that("a regressor can also be the coefficient smoothing coordinate", {
+  z <- seq(-1, 1, length.out = 19)
+  Z <- data.frame(z)
+  y <- 1 + z + sin(2.1*z)
+  bw <- npscoefbw(xdat = Z, ydat = y, bws = .38, bandwidth.compute = FALSE)
+  fit <- npscoef(bw, txdat = Z, tydat = y, iterate = FALSE)
+  g <- c(-.4, .21, .62)
+  sc <- shape.constrain(fit, coefficient = "z", at = "grid", grid = g,
+                        bounds = list(list(s = 1L, upper = .5)))
+  curve <- function(u) npscoef(bw, txdat = Z, tydat = y*weights(sc),
+    exdat = data.frame(z = u), iterate = FALSE, betas = TRUE)$beta[, 2L]
+  eps <- 1e-5
+  expect_equal(predict(sc, component = TRUE, grid = g, gradient.order = 1L),
+               (curve(g+eps)-curve(g-eps))/(2*eps), tolerance = 1e-7)
+})
