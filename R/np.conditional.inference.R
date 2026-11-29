@@ -78,8 +78,16 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   "pointwise"
 }
 
+.np_conditional_ordered_bounded_gaussian <- function(bws, cdf) {
+  identical(bws$type, "generalized_nn") && identical(bws$cxkertype, "gaussian") &&
+    identical(bws$cykerbound, "none") && !any(is.finite(c(bws$cykerlb, bws$cykerub))) &&
+    (!identical(bws$cxkerbound, "range") || all(is.finite(c(bws$cxkerlb, bws$cxkerub)))) &&
+    .np_conditional_bounded_radial_x2(bws, gaussian = TRUE, cdf = cdf)
+}
+
 .np_conditional_ordered_profile_kernels <- function(bws, cdf, law, calibration, band) {
   if (.np_conditional_ordered_beta_profile(bws)) return(TRUE)
+  if (.np_conditional_ordered_bounded_gaussian(bws, cdf)) return(TRUE)
   if (.np_conditional_ordered_uniform_cdf(bws, cdf))
     return(band %in% .np_conditional_ordered_uniform_scopes(calibration))
   if (!identical(bws$cxkerbound, "none") || !identical(bws$cykerbound, "none") ||

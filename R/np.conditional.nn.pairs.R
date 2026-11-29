@@ -528,7 +528,8 @@
       identical(bws$cykertype, "gaussian")
     uniform.blocks <- !is.null(block.selection) && .np_conditional_ordered_uniform_cdf(bws, cdf)
     central.radial <- !is.null(block.selection) &&
-      (uniform.blocks || .np_conditional_central_radial_blocks(bws, cdf, block.selection$law))
+      (uniform.blocks || .np_conditional_ordered_bounded_gaussian(bws, cdf) ||
+       .np_conditional_central_radial_blocks(bws, cdf, block.selection$law))
     central.beta <- !is.null(block.selection) && .np_conditional_ordered_beta_profile(bws)
     trim <- if (central || central.geom || central.density || central.radial || central.beta) .2 else .1
     inside <- function(v, at, fraction = trim) {
