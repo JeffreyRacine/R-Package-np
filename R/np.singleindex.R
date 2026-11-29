@@ -27,6 +27,13 @@ npindex <-
     npRejectLegacyBootstrapCount(names(args), "npindex")
     .np_singleindex_reject_higher_gradient_order(args, where = "npindex")
 
+    if (!missing(bws) && length(args) && inherits(bws, "sibandwidth")) {
+      # The index interface also accepts the formula as the first argument after bws.
+      if (!("formula" %in% names(args)) && inherits(args[[1L]], "formula") &&
+          is.null(args$txdat))
+        names(args)[1L] <- "formula"
+      .np_check_saved_bandwidth_formula(bws, args, "npindex")
+    }
     formula.input <- args[["formula", exact = TRUE]]
     if (inherits(formula.input, "formula") && is.null(args$txdat)) {
       args$formula <- NULL
