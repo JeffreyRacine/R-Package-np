@@ -43,5 +43,7 @@ test_that("joint percentile density uses the physical rectangle in each factor l
   expect_equal(evaluate(d[c(2L,3L,1L)],g[c(2L,3L,1L)]),ref,tolerance=1e-12)
   d$v <- 4+3*d$v; g$v <- 4+3*g$v
   expect_equal(evaluate(d,g),ref/3,tolerance=1e-12)
-  expect_error(evaluate(d,g,"symmetric-sd"),"pilot-range")
+  for (calibration in c("symmetric-sd", "asymmetric-sd"))
+    expect_equal(evaluate(d, g, calibration), ref / 3, tolerance = 1e-12)
+  expect_error(evaluate(d, g, "tail-envelope"), "pilot-range")
 })
