@@ -634,7 +634,7 @@ be at least the number of sampled blocks. A longer explicitly chosen block
 can satisfy this condition. Adaptive densities require fixed blocks and the
 existing condition on all three fitted counts. The selected block length also
 determines which time dependence the resampling can represent.
-With generalized neighbours and two Gaussian predictor intervals (both finite, both
+With either nearest-neighbour bandwidth and two Gaussian predictor intervals (both finite, both
 one-sided, or both fitted from the data),
 these central profiles also support whole-line Epanechnikov and uniform
 responses or a beta response with known finite limits. For a whole-line uniform
@@ -643,6 +643,11 @@ bandwidth on the whole line, two one-sided or finite intervals, or fitted predic
 resamples and the local reference use the fitted physical distance factor. Stochastic
 response targets must lie in the central 90 percent. At the known beta CDF
 limits the bands have the exact probabilities zero and one.
+For these adaptive-neighbour fits, each conditioning weight uses the mass
+inside the corresponding donor's predictor interval at each smoothing scale.
+Fixed-block CDFs require both fitted predictor counts to be at least
+the number of sampled blocks. Fixed-block density bands require this for
+all three counts. Geometric blocks are available for CDFs.
 The reference neighbourhood uses both predictor bandwidths and preserves the
 original observation order for the local block count. The bootstrap holds fixed
 the fitted widths or neighbour counts. Fixed-length and
