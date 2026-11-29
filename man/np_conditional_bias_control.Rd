@@ -579,7 +579,9 @@ can be very wide at narrow selected bandwidths.
 With two continuous conditioning variables, \code{construction="block-reference"}
 also supports local-constant levels on central predictor profiles with unbounded
 second-order kernels. With fixed bandwidths, both the density and CDF admit
-Gaussian, Epanechnikov or uniform conditioning and response kernels. A compact
+Gaussian, Epanechnikov or uniform conditioning and response kernels. These
+fixed-bandwidth level bands also accept a local polynomial with degree zero
+in both conditioning variables, using either basis. A compact
 conditioning window must have positive mass on the fitted and resampled grids.
 With Gaussian conditioning and response kernels, the CDF also supports generalized and
 adaptive nearest-neighbour bandwidths. The conditional density supports

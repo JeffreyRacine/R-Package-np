@@ -25,3 +25,29 @@ test_that("ordered conditional pairs require a compatible law and retain cluster
   expect_true(all(all$bands$bonferroni[,2]>=all$bands$simultaneous[,2]))
   expect_identical(before,.Random.seed)
 })
+
+test_that("fixed ordered level bands recognize two zero polynomial degrees", {
+  i <- seq_len(80L)
+  d <- data.frame(x=sin(i/11), z=cos(i/13), y=sin(i/15))
+  control <- np_conditional_bias_control("block-reference")
+  for (cdf in c(FALSE, TRUE)) {
+    make <- if (cdf) npcdistbw else npcdensbw
+    for (bwtype in c("fixed", "generalized_nn", "adaptive_nn")) {
+      for (degree in list(c(0L, 0L), c(1L, 0L), c(0L, 1L))) {
+        b <- make(y~x+z, data=d, bwtype=bwtype, regtype="lp", degree=degree,
+                  bws=if (bwtype=="fixed") rep(.35,3) else rep(18,3), bandwidth.compute=FALSE)
+        call <- function(law, gradient=FALSE)
+          .np_conditional_control(control, b, cdf, "bootstrap", "bias-corrected",
+                                  "default", law, gradient, FALSE, FALSE)
+        for (law in c("geom","fixed")) {
+          if (bwtype=="fixed" && all(degree==0L)) {
+            expect_true(call(law))
+            expect_error(call(law,TRUE), "block-reference requires")
+          } else {
+            expect_error(call(law), "block-reference requires")
+          }
+        }
+      }
+    }
+  }
+})

@@ -270,7 +270,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     profile <- bws$xndim == 2L && bws$xncon == 2L &&
       (identical(bws$type, "fixed") || (nearest &&
        (cdf || identical(bws$type, "generalized_nn") || identical(law, "fixed")))) &&
-      identical(spec$reg.engine, "lc") && identical(bws[["regtype"]], "lc") &&
+      .np_conditional_scalar_level(bws, spec, require.lc.label = TRUE,
+                                   profile = identical(bws$type, "fixed")) &&
       ((identical(bws$cxkertype, "gaussian") && identical(bws$cykertype, "gaussian")) ||
        (identical(bws$cxkertype, "epanechnikov") && identical(bws$cykertype, "gaussian") &&
         ((identical(bws$type, "adaptive_nn") && (cdf || identical(law, "fixed"))) ||
@@ -291,8 +292,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     beta.response <- beta.y && (radial.beta.y || beta.x) && (nearest || identical(bws$type,"fixed"))
     if (isTRUE(gradients) || isTRUE(quantreg) || isTRUE(proper) || method!="bootstrap" ||
         !law %in% c("fixed","geom") || !calibration %in% c("default","symmetric-sd","asymmetric-sd") ||
-        (!identical(bws$type,"fixed") && !nearest) || !.np_conditional_scalar_level(bws, spec) ||
-        (!profile && (bws$xndim!=1L || bws$xncon!=1L)) || bws$yndim!=1L || bws$yncon!=1L ||
+        (!identical(bws$type,"fixed") && !nearest) ||
+        (!profile && (bws$xndim!=1L || bws$xncon!=1L || !.np_conditional_scalar_level(bws, spec))) || bws$yndim!=1L || bws$yncon!=1L ||
         (!identical(bws$cxkertype,"gaussian") && !compact.x && !beta.x) || (!beta.response && !bws$cykertype %in% c("gaussian","epanechnikov","uniform")) ||
         bws$cxkerorder!=2L || bws$cykerorder!=2L)
       stop("block-reference requires fixed or geometric pairs percentiles or paired SD intervals for LC levels with Gaussian2 X and Gaussian2, Epanechnikov2 or uniform Y; fixed bandwidths also support compact radial X; nearest-neighbour fits also support Epanechnikov2 or uniform X with a radial Y on its fitted support, while beta2 X on declared or fitted finite bounds admits second-order radial Y on its fitted support for fixed or nearest-neighbour fits; beta2 responses support radial X on its fitted support or beta2 X on declared or fitted finite bounds for either nearest-neighbour bandwidth or fixed widths",call.=FALSE)
