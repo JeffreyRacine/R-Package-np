@@ -85,9 +85,9 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     .np_conditional_bounded_radial_x2(bws, gaussian = TRUE, cdf = cdf)
 }
 
-.np_conditional_ordered_finite_x_profile <- function(bws, cdf) {
+.np_conditional_ordered_finite_x_profile <- function(bws) {
   if (!identical(bws$type, "generalized_nn") || !identical(bws$cxkertype, "gaussian") ||
-      !identical(bws$cxkerbound, "fixed") || (!cdf && identical(bws$cykertype, "uniform")) ||
+      !identical(bws$cxkerbound, "fixed") ||
       !.np_conditional_fixed_profile_support(bws, "y"))
     return(FALSE)
   lower <- bws[["cxkerlb"]]
@@ -99,7 +99,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 .np_conditional_ordered_profile_kernels <- function(bws, cdf, law, calibration, band) {
   if (.np_conditional_ordered_beta_profile(bws)) return(TRUE)
   if (.np_conditional_ordered_bounded_gaussian(bws, cdf)) return(TRUE)
-  if (.np_conditional_ordered_finite_x_profile(bws, cdf)) return(TRUE)
+  if (.np_conditional_ordered_finite_x_profile(bws)) return(TRUE)
   if (.np_conditional_ordered_uniform_cdf(bws, cdf))
     return(band %in% .np_conditional_ordered_uniform_scopes(calibration))
   if (!identical(bws$cxkerbound, "none") || !identical(bws$cykerbound, "none") ||

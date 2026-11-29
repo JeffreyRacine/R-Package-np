@@ -255,10 +255,6 @@ test_that("generalized-neighbour block profiles respect known predictor and resp
       b <- do.call(if (cdf) npcdistbw else npcdensbw, args)
       select <- function(bandwidth) .np_conditional_control(np_conditional_bias_control("block-reference"),
                bandwidth, cdf, "bootstrap","bias-corrected","default","fixed",FALSE,FALSE,FALSE,band="all")
-      if (!cdf && kernel=="uniform") {
-        expect_error(select(b), "block-reference")
-        next
-      }
       expect_true(select(b))
       other <- b
       other$cxkerub[2L] <- Inf
@@ -284,4 +280,34 @@ test_that("generalized-neighbour block profiles respect known predictor and resp
       }
     }
   }
+})
+
+test_that("ordered uniform density uses its fitted extended predictor distance", {
+  i <- seq_len(80L)
+  data <- data.frame(x=i/82,z=sin(i/11),y=cos(i/7)+i/130)
+  fits <- function(widths, swap=FALSE, bound=TRUE) {
+    vars <- if(swap)c("z","x") else c("x","z")
+    extra <- if(bound)list(cxkerbound="fixed",cxkerlb=if(swap)c(-1,0)else c(0,-1),
+                          cxkerub=if(swap)c(1,1)else c(1,1))else list()
+    do.call(npcdensbw,c(list(xdat=data[vars],ydat=data["y"],bws=widths,bandwidth.compute=FALSE,
+             regtype="lc",bwtype="generalized_nn",cxkertype="gaussian",cykertype="uniform"),extra))
+  }
+  get.band <- function(b,swapped=FALSE) {
+    x <- if(swapped)data$z else data$x
+    z <- if(swapped)data$x else data$z
+    grid <- data.frame(x=median(x),x2=median(z),y=quantile(data$y,c(.3,.5,.7),names=FALSE))
+    .np_with_seed(410L,.np_conditional_ann_inference(b,x,data$y,grid,99L,.05,FALSE,
+          band="all",paired.sd=TRUE,other.x=z,block.selection=list(length=5L,law="fixed")))
+  }
+  b <- fits(c(22,100,19))
+  c <- get.band(b)
+  identical.axes <- get.band(fits(c(22,19,100),TRUE),TRUE)
+  expect_equal(c$center,identical.axes$center,tolerance=1e-12)
+  for(scope in c("simultaneous","pointwise","bonferroni"))
+    expect_equal(c$bands[[scope]],identical.axes$bands[[scope]],tolerance=1e-11)
+  plain <- get.band(fits(c(22,100,19),bound=FALSE))
+  expect_equal(plain$bands,c$bands,tolerance=1e-11)
+  expect_error(get.band(fits(c(22,100,81))),"unscaled donor ranks")
+  expect_error(get.band(fits(c(81,23,19))),"unscaled donor ranks")
+  expect_error(get.band(fits(c(2,23,19))),"above two")
 })

@@ -78,6 +78,8 @@
     fitted.count <- round(sqrt(as.double(plan$rank[1L]) * plan$rank2))
     count <- unique(c(count, min(n, max(4L, fitted.count))))
   }
+  first.scale <- plan[["conditioning.distance.scale"]]
+  second.scale <- plan[["second.distance.scale"]]
   point <- full <- matrix(NA_real_, nrow(grid), 2L)
   for (target in unique(plan$index[, 1L])) {
     rows <- which(plan$index[, 1L] == target)
@@ -86,6 +88,8 @@
     if (is.null(widths)) {
       hx <- sort.int(dx, partial = plan$rank[1L])[plan$rank[1L]]
       hz <- sort.int(dz, partial = plan$rank2)[plan$rank2]
+      if (!is.null(first.scale)) hx <- hx * first.scale
+      if (!is.null(second.scale)) hz <- hz * second.scale
     } else {
       hx <- widths[1L]
       hz <- widths[2L]
