@@ -1287,7 +1287,10 @@ explicit \code{"nearest-pairs"} construction accepts \code{proper = TRUE}
 with iid percentile bands on two whole-line second-order radial kernels
 (Gaussian, Epanechnikov or uniform) when either variable uses Gaussian.
 Two uniform kernels are also supported with adaptive neighbours. A beta predictor
-with known finite bounds can be combined with any of these whole-line response kernels. Both generalized and
+with known finite bounds can be combined with any of these whole-line response kernels.
+A beta response with known finite bounds accepts a whole-line radial predictor or a
+beta predictor with known bounds. Its CDF and all interval endpoints equal zero or
+one on the corresponding response boundary. Both generalized and
 adaptive nearest-neighbour bandwidths hold the fitted neighbour ranks fixed and recompute the distances on each resample. The plot
 needs a common ordered response grid at each predictor value. It projects
 the corrected center and each bootstrap CDF curve along the response axis.
