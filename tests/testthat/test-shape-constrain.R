@@ -76,3 +76,110 @@ test_that("fit distance uses the original component levels on refinement", {
                tolerance = 2e-7)
   expect_identical(r$shape$reference.nodes, grid)
 })
+
+test_that("regression derivative bands share the level weights and reproduce a polynomial oracle", {
+  x <- seq(-1, 1, length.out = 12)
+  y <- 2 + .4*x + .3*x^2 + .04*sin(4*x)
+  h <- .4
+  dat <- data.frame(x, y)
+  model <- npreg(npregbw(y ~ x, data = dat, bws = h, regtype = "lp",
+                         degree = 2L, bandwidth.compute = FALSE))
+  grid <- c(-.35, 0, .35)
+  # Local weighted least squares in powers centered at each evaluation point.
+  row <- function(z, s) {
+    X <- outer(x - z, 0:2, "^")
+    WX <- dnorm((x-z)/h) * X
+    factorial(s) * solve(crossprod(X, WX), t(WX))[s+1L, ] * y
+  }
+  B <- t(vapply(grid, row, numeric(length(x)), s = 0L))
+  E <- rbind(rep(1, length(x)), B[1, ], row(0, 1), row(.35, 2))
+  delta <- c(0, .02, -.05, .07)
+  target <- rowSums(E) + delta
+  lower <- c(target[2L], -Inf, -Inf)
+  upper <- c(target[2L], Inf, Inf)
+  bounds <- list(list(s = 1L, lower = c(-Inf,target[3],-Inf),
+                      upper = c(Inf,target[3],Inf)),
+                 list(s = 2L, lower = c(-Inf,-Inf,target[4]),
+                      upper = c(Inf,Inf,target[4])))
+  for (metric in c("weights", "fits")) {
+    sc <- shape.constrain(model, at = "grid", grid = grid, lower = lower, upper = upper,
+                          bounds = bounds, distance = metric)
+    D <- if (metric == "weights") diag(length(x)) else
+      crossprod(B) + sqrt(.Machine$double.eps) * diag(length(x))
+    inv <- solve(D, t(E))
+    expected <- 1 + drop(inv %*% solve(E %*% inv, delta))
+    expect_equal(unname(weights(sc)), expected, tolerance = 2e-7)
+    for (s in 1:2) {
+      direct <- vapply(grid, function(z) sum(row(z, s) * weights(sc)), numeric(1))
+      expect_equal(predict(sc, component = TRUE, grid = grid, gradient.order = s),
+                   direct, tolerance = 1e-8)
+    }
+    expect_equal(predict(sc, newdata = data.frame(x = grid)), drop(B %*% weights(sc)), tolerance = 1e-8)
+    expect_true(all(sc$shape$diagnostics$slack >= -sc$shape$diagnostics$tolerance))
+  }
+  sc0 <- shape.constrain(model, at = "grid", grid = grid, lower = lower, upper = upper)
+  named <- shape.constrain(model, at = "grid", grid = grid,
+                           bounds = list(list(s = 0, lower = lower, upper = upper)))
+  expect_identical(weights(sc0), weights(named))
+})
+
+test_that("joint feasibility, refinement and finite-grid derivative diagnostics are explicit", {
+  x <- seq(-1, 1, length.out = 14)
+  y <- 2 + .6*x + .3*x^2
+  model <- npreg(npregbw(xdat = data.frame(x), ydat = y, regtype = "ll",
+                        bws = .35, bandwidth.compute = FALSE))
+  ceiling <- function(x, intercept = .4) intercept + .05*x
+  constraints <- list(list(s = 1, lower = -1), list(s = 1, upper = ceiling))
+  g <- c(-.5, .15, .5)
+  sc <- shape.constrain(model, "nondecreasing", at = "grid", grid = g,
+                        lower = 0, bounds = constraints)
+  expect_error(refine_shape(sc, .3), "resupply")
+  expect_error(refine_shape(sc, .3, bounds = list(list(s = 1, lower = -1),
+               list(s = 1, upper = function(x) ceiling(x) + 1))), "differs")
+  extended <- refine_shape(sc, .3, bounds = constraints)
+  fresh <- shape.constrain(model, "nondecreasing", at = "grid", grid = c(g,.3),
+                           lower = 0, bounds = constraints)
+  expect_equal(weights(extended), weights(fresh), tolerance = 1e-7)
+  expect_true(all(extended$shape$derivatives[["1"]]$fitted <= ceiling(sort(c(g,.3))) + 1e-8))
+  expect_identical(weights(sc), weights(refine_shape(sc, g, bounds = constraints)))
+  expect_error(shape.constrain(model, bounds = list(list(s = 2, upper = 0))), "unavailable")
+  expect_error(shape.constrain(model, bounds = list(list(s = .5, upper = 0))), "integer")
+  expect_error(shape.constrain(model, bounds = list(list(s = 1, lower = 2), list(s = 1, upper = 1))),
+               "incompatible.*s = 1")
+  expect_error(shape.constrain(model, "nondecreasing", at = "grid", grid = c(0,1),
+                               lower = c(1,0), upper = c(1,0)), "infeasible.*0 and 1")
+
+  global <- npreg(npregbw(xdat = data.frame(x), ydat = y, regtype = "ll",
+                          bws = 10, ckertype = "uniform", bandwidth.compute = FALSE))
+  expect_error(shape.constrain(global, c("nondecreasing", "nonincreasing"), at = "grid",
+               grid = g, bounds = list(list(s = 1, lower = .5))),
+               "infeasible.*lower\\(s=1\\)")
+})
+
+test_that("single-index bounds constrain the link slope at fixed index weights", {
+  t <- seq(-1, 1, length.out = 14)
+  x <- data.frame(a = t, b = sin(2*t))
+  beta <- c(1, -.2)
+  index <- drop(as.matrix(x) %*% beta)
+  y <- 2 + index + .4 * index^2
+  h <- .35
+  fit <- npindex(npindexbw(xdat = x, ydat = y, bws = c(beta,h), regtype = "ll",
+                           bandwidth.compute = FALSE))
+  grid <- c(-.4, .1, .45)
+  band <- list(list(s = 1L, upper = .6))
+  sc <- shape.constrain(fit, at = "grid", grid = grid, bounds = band)
+  slope <- predict(sc, component = TRUE, grid = grid, gradient.order = 1L)
+  manual <- vapply(grid, function(z) {
+    X <- cbind(1, index - z)
+    WX <- dnorm((index-z)/h)*X
+    solve(crossprod(X, WX), crossprod(WX, y * weights(sc)))[2L]
+  }, numeric(1))
+  expect_equal(slope, manual, tolerance = 1e-8)
+  expect_true(all(slope <= .6 + 1e-8))
+  expect_true(sc$shape$solved)
+  expect_equal(sc$beta, fit$beta)
+  public <- npindex(fit$bws, txdat = x, tydat = y * unname(weights(sc)),
+                    exdat = data.frame(a = grid, b = 0), gradients = TRUE, se = FALSE)
+  expect_equal(as.numeric(public$grad), as.numeric(slope %o% beta), tolerance = 1e-8)
+  expect_error(shape.constrain(fit, bounds = list(list(s = 2, lower = 0))), "unavailable")
+})

@@ -9,7 +9,7 @@
 \alias{refine_shape}
 \title{Impose Shape Restrictions on a Fitted Scalar Function}
 \description{
-Impose monotonicity, curvature or level bounds on the scalar function
+Impose monotonicity, curvature, level bounds or supported derivative bounds on the scalar function
 estimated by a fitted model. \code{shape.constrain()} adjusts observation
 weights at the fitted bandwidths and returns an object of the original
 class. Use \code{plot()} and \code{predict()} on the result.
@@ -21,8 +21,8 @@ coordinates and returns a new constrained fit.
 shape.constrain(object, constraint = NULL, lower = NULL, upper = NULL,
                 at = c("sample+grid", "sample", "grid"), grid = NULL,
                 ngrid = NULL, target = NULL, ...,
-                distance = c("weights", "fits"))
-refine_shape(object, grid, lower = NULL, upper = NULL)
+                distance = c("weights", "fits"), bounds = NULL)
+refine_shape(object, grid, lower = NULL, upper = NULL, bounds = NULL)
 }
 \arguments{
 \subsection{Fitted Object And Target}{
@@ -53,9 +53,15 @@ Choose where the restrictions must hold.
     Specify either \code{grid} or \code{ngrid}. Both apply to
     \code{shape.constrain()} when \code{at} includes a grid.}
 
-\subsection{Shape And Level Bounds}{
-Supply a named shape, a level bound or a combination.
+\subsection{Shape And Bounds}{
+Choose the restricted quantity and supply the bounds it must satisfy.
 }
+  \item{bounds}{A list of records, each with derivative order \code{s} and
+    at least one of \code{lower} and \code{upper}. For example,
+    \code{list(list(s = 1L, lower = 0, upper = u))} bounds the estimated
+    slope between zero and \code{u(x)}. Order zero denotes the level.
+    Each endpoint accepts the same inputs as the top-level level bounds.
+    Multiple records for one order impose their intersection.}
   \item{constraint}{A character vector containing \code{"nondecreasing"},
     \code{"nonincreasing"}, \code{"convex"} or \code{"concave"}.
     The monotone restrictions allow ties. \code{"isotonic"},
@@ -150,8 +156,8 @@ Here \code{lower = l} and \code{upper = u} implement the level case,
 For a component model, use the selected component in place of the
 regression mean. When monotonicity and concavity are requested together,
 both named shapes are imposed on the fitted levels and these envelopes
-still bound the level of that same function. A bound on the magnitude of
-an estimated derivative would require a separate derivative restriction.
+still bound the level of that same function. Use \code{bounds} to impose
+a band on a different derivative order in the same call.
 
 A pointwise function works with \code{at = "sample"}, \code{at = "grid"}
 and \code{at = "sample+grid"}. With the union, the
@@ -169,6 +175,32 @@ Missing values, matrices and other lengths produce an error. Open bounds
 are allowed as described under \code{lower, upper}. After combining
 bounds at shared coordinates, the fit checks that the lower bound is at
 most the upper bound at every enforcement node.
+}
+
+\subsection{Derivative Bounds And Joint Feasibility}{
+For \code{npreg} with one continuous predictor, a local-constant or
+local-linear fit supports its first derivative. A local-polynomial fit
+supports the positive derivative orders available from its fitted degree
+and kernel. The degree-zero case uses the estimator's existing first-derivative
+route where available. For an Ichimura \code{npindex} fit, order one
+denotes the slope of the link with respect to the fitted scalar index.
+The smooth component of \code{npplreg}, the selected coefficient of
+\code{npscoef} and the univariate \code{npudens} fit support level bounds.
+
+All requested orders, named shapes and weight normalization use one common
+weight vector. Repeated bounds intersect at shared coordinates for the
+same quantity. The fit checks crossing endpoints, level bounds inconsistent
+with a monotone direction, and joint feasibility for the fitted smoother.
+When a derivative problem fails, a numerical certificate can identify
+conflicting rows, their orders and coordinates. If feasibility is numerically
+indeterminate, the function reports failure. Each accepted fit checks
+the weighted derivative hat against the fitted derivative, then checks
+the realized restrictions on the specified nodes. The reported derivatives
+are the package's derivative estimates at those points.
+
+Use \code{predict(object, component = TRUE, grid = x, gradient.order = 1L)}
+to evaluate a fitted slope with the stored weights. An order included in
+the fit can also be inspected in \code{object$shape$derivatives}.
 }
 
 \subsection{Shape On The Enforcement Grid}{
@@ -216,6 +248,11 @@ can change estimates even at old nodes. Scalars extend to new coordinates.
 Vector bounds stay attached to their original points. To extend a callable
 envelope, resupply the function. Its values must agree at the old points.
 If sample and grid have different functions, resupply them in a named list.
+For a callable in \code{bounds}, resupply its record at the same position
+among records with that order. Reusing the original \code{bounds} list
+works for scalar and function endpoints. For vector endpoints, retain
+the old values on their original nodes and supply new values for the new
+grid if desired.
 The fit stores the realized bound values. A new plot can check these
 values at saved nodes. To evaluate and enforce a function bound at
 additional nodes, use \code{refine_shape()} and resupply the function.
@@ -243,6 +280,9 @@ multiplier for each retained observation, named by its row identifier.
 Regression residuals use the observed response. The \code{shape} component
 records the restrictions and the solution. Its entries include
 \describe{
+  \item{\code{derivatives}}{Tables keyed by the positive order, with
+    coordinates, intersected bounds and fitted derivatives where at least
+    one endpoint is finite.}
   \item{\code{diagnostics}}{Slack and numerical tolerance for each restriction.}
   \item{\code{distance}}{The selected distance criterion.}
   \item{\code{nodes}}{Sorted coordinates, realized bounds and constrained fitted levels.}
@@ -295,6 +335,15 @@ knots <- c(-.35, .05, .45)
 bounded <- shape.constrain(fit, constraint = c("nondecreasing", "concave"),
                            at = "grid", grid = knots, lower = 0)
 bounded$shape$nodes
+
+# Bound the fitted slope as well as the levels of a concave regression.
+slope.cap <- function(z) 1.5 + 0.2 * z
+band <- list(list(s = 1L, lower = 0, upper = slope.cap))
+sc.slope <- shape.constrain(fit, constraint = "concave", lower = 0,
+                            bounds = band, at = "grid", grid = knots)
+sc.slope$shape$derivatives[["1"]]
+predict(sc.slope, component = TRUE, grid = knots, gradient.order = 1L)
+refined.slope <- refine_shape(sc.slope, grid = .23, bounds = band)
 
 # Use the same pointwise bounds on the observations and the supplied grid.
 l <- function(x, intercept = 2.5) intercept + 0.2 * x
