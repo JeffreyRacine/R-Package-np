@@ -51,3 +51,30 @@ test_that("fixed ordered level bands recognize two zero polynomial degrees", {
     }
   }
 })
+
+test_that("ordered two-predictor beta density references use physical response units", {
+  i <- seq_len(100L)
+  x <- sin(i * .25) + i / 1000
+  z <- cos(i * .20) - i / 900
+  y <- plogis(sin(i * .35) + .25 * x)
+  at <- c(.5, .05, 1, .5, 0)
+  plan <- list(x=x, x2=z, y=y, gx=c(-.1, .2), gx2=c(.15, 0),
+               gy=unique(at), index=cbind(c(1L, 2L, 2L, 1L, 2L), match(at, unique(at))),
+               rank=c(20L, 25L), rank2=22L, cdf=FALSE, kernel="beta")
+  reference <- function(lower, span, generalized, empirical) {
+    plan$physical.span <- span
+    plan$empirical.response <- empirical
+    grid <- data.frame(x=plan$gx[plan$index[, 1L]], x2=plan$gx2[plan$index[, 1L]],
+                       y=lower + span * at)
+    .np_conditional_time_profile_reference(plan, grid, list(length=5L), .05,
+                                           .05 / (2 * nrow(unique(grid))), TRUE, generalized)
+  }
+  for (generalized in c(FALSE, TRUE)) for (empirical in c(FALSE, TRUE)) {
+    unit <- reference(0, 1, generalized, empirical)
+    physical <- reference(2, 3, generalized, empirical)
+    expect_equal(3 * physical$point, unit$point, tolerance=1e-12)
+    expect_equal(3 * physical$joint, unit$joint, tolerance=1e-12)
+    expect_equal(unit$point[1L, ], unit$point[4L, ], tolerance=0)
+    expect_equal(unit$point[c(3L, 5L), 1L], c(0, 0), tolerance=0)
+  }
+})
