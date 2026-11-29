@@ -138,7 +138,19 @@
   joint.gaussian <- isTRUE(state[["gaussian.joint.nn",exact=TRUE]])
   gaussian <- (mixed || joint.gaussian) && identical(state$plot.law,"gaussian")
   domain <- state[["normal.domain",exact=TRUE]]
-  if (!is.null(domain)) {
+  if (!is.null(domain) && multidimensional) {
+    continuous <- grid[state$numeric.coordinate]
+    inside <- vapply(seq_along(continuous), function(j)
+      all(is.finite(continuous[[j]]) & continuous[[j]] >= domain$continuous[1L,j] &
+          continuous[[j]] <= domain$continuous[3L,j]), logical(1L))
+    at.median <- vapply(seq_along(continuous), function(j)
+      all(continuous[[j]] == domain$continuous[2L,j]), logical(1L))
+    ordered <- grid[[which(!state$numeric.coordinate)]]
+    if (!identical(bands, "pointwise") || !all(inside) ||
+        sum(!at.median) + any(as.character(ordered) != domain$ordered) > 1L)
+      stop("mixed uniform adaptive normal-SD requires a central pointwise median slice; use xq=.5 and xtrim=.1",
+           call. = FALSE)
+  } else if (!is.null(domain)) {
     targets <- grid[[which(state$numeric.coordinate)]]
     if (!identical(bands,"pointwise") || any(!is.finite(targets)) ||
         any(targets < domain[1L] | targets > domain[2L]))

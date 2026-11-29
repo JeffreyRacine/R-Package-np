@@ -234,6 +234,40 @@ test_that("Gaussian mixed CDF uses both deletion radii and preserves the fitted 
     expect_identical(z$settings$law,"gaussian")
     expect_true(all(z$intervals$simultaneous[,1L,]<=z$intervals$pointwise[,1L,] &
                     z$intervals$bonferroni[,2L,]>=z$intervals$simultaneous[,2L,]))
-    expect_error(.np_udist_orthant_prepare(b,dat,"bias-corrected","asymptotic","gaussian","default","pmzsd"))
+    if (kernel=="uniform" && type=="adaptive_nn") {
+      literal <- .np_udist_orthant_prepare(b,dat,"bias-corrected","asymptotic","gaussian","default","pmzsd")
+      expect_equal(literal$normal.domain$ordered, uocquantile(dat$g,.5))
+    } else {
+      expect_error(.np_udist_orthant_prepare(b,dat,"bias-corrected","asymptotic","gaussian","default","pmzsd"))
+    }
   }
+})
+
+test_that("mixed uniform adaptive normal intervals require a central median slice", {
+  d <- data.frame(g = ordered(rep(c("a","c"), each=30)), u = seq_len(60), v = rev(seq_len(60)))
+  prep <- function(d, method, law, calibration = NULL) {
+    b <- npudistbw(dat=d, bws=c(.17,16,13), ckertype="uniform", bwtype="adaptive_nn",
+                   bandwidth.compute=FALSE)
+    .np_udist_orthant_prepare(b,d,"bias-corrected",method,law,calibration,"pmzsd")
+  }
+  g <- d[1:3,]
+  g$g <- ordered(rep("a",3),levels=levels(d$g))
+  g$v <- median(d$v)
+  g$u <- as.numeric(quantile(d$u,c(.1,.5,.9)))
+  for (law in c("gaussian","inid")) {
+    state <- prep(d,if(law=="inid") "bootstrap" else "asymptotic",law)
+    calc <- function(grid, scope="pointwise")
+      .np_with_seed(134L,.np_udist_joint_nn_inference(state,grid,.05,59L,scope))
+    z <- calc(g)
+    expect_identical(z$settings$law,law)
+    mapped <- .np_plot_bias_normal(z,.05)
+    expect_equal(as.numeric(mapped$bands$pmzsd[,1L,1L]), z$center-qnorm(.975)*z$se)
+    expect_equal(as.numeric(mapped$bands$pmzsd[,2L,1L]), z$center+qnorm(.975)*z$se)
+    expect_error(calc(transform(g,v=median(d$v)+1)), "median slice")
+    expect_error(calc(transform(g,u=min(d$u))), "median slice")
+    expect_error(calc(transform(g,g=ordered(rep("c",3),levels=levels(d$g)))), "median slice")
+    expect_error(calc(g,"simultaneous"), "median slice")
+  }
+  d$g <- ordered(rep(1:4,length.out=nrow(d)))
+  expect_error(prep(d,"asymptotic","gaussian"), "two or three")
 })
