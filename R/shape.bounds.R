@@ -120,7 +120,7 @@
 # On an optimizer failure, look for a numerical Farkas certificate for the
 # original rows: M' a = 0, b' a = 1, with nonnegative inequality multipliers.
 # A failure to find and verify a witness is not evidence of inconsistency.
-.np_shape_conflict <- function(M, b, neq, labels) {
+.np_shape_conflict <- function(M, b, neq, labels, simplex = FALSE) {
   nr <- nrow(M)
   budget <- getOption("np.shape.max.bytes", 1024^3)
   if (8 * (6 * as.double(nr)^2 + 4 * length(M)) > budget) return(NULL)
@@ -143,6 +143,14 @@
   denom <- pmax(1, drop(crossprod(abs(C), abs(a))))
   if (any(!is.finite(residual)) || any(abs(residual) > tol * denom) ||
       abs(tail(residual, 1L)) > 1e-8) return(NULL)
+  if (simplex) {
+    # For a density, bound the residual over every weight vector in the simplex.
+    n <- ncol(M)
+    prod <- drop(crossprod(C, a))
+    margin <- prod[n + 1L] - n * max(prod[seq_len(n)])
+    scale <- denom[n + 1L] + n * max(denom[seq_len(n)])
+    if (margin <= 16 * .Machine$double.eps * nr * scale) return(NULL)
+  }
   used <- which(abs(a) > tol * max(abs(a)))
   if (!length(used)) return(NULL)
   paste(head(unique(labels[used]), 8L), collapse = ", ")

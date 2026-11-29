@@ -262,7 +262,20 @@
   env <- display.bounds(s$bounds, 0L)
   level <- s$nodes$fitted[match(full, s$nodes$x)]
   if (any(fresh)) level[fresh] <- .np_shape_component(object, s, full[fresh], s$weights)
-  d <- .np_shape_slacks(level, env, s$constraint)
+  d <- .np_shape_slacks(level, env, s$constraint, s$mode)
+  if ("log-concave" %in% s$constraint) {
+    saved <- s$diagnostics[s$diagnostics$type == "log-concave", , drop = FALSE]
+    new <- full[fresh]
+    if (length(new)) {
+      h <- .np_physical_bandwidth(object$bws)
+      block <- max(1L, floor(65536 / length(s$weights)))
+      pieces <- split(new, ceiling(seq_along(new) / block))
+      added <- lapply(pieces, function(x)
+        .np_shape_log_diagnostics(.np_shape_log_geometry(s$sample, x, h), s$weights))
+      saved <- rbind(saved, do.call(rbind, unname(added)))
+    }
+    d <- rbind(d, saved[order(saved$x), , drop = FALSE])
+  }
   unavailable <- function(records)
     any(vapply(c(records$lower, records$upper), function(r) r$kind == "function", logical(1)))
   missing.function <- unavailable(s$bounds)
