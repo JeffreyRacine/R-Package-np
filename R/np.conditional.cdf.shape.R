@@ -32,7 +32,8 @@
   list(center=mu,se=apply(draws,1L,sd),cuts=cuts,maximum=apply(abs(draws-mu),2L,max))
 }
 
-.np_conditional_cdf_shape_bounds <- function(ans, plan, mu, se, cuts, maximum) {
+.np_conditional_cdf_shape_bounds <- function(ans, plan, mu, se, cuts, maximum,
+                                             reference = "sharp-score") {
   radius <- quantile(maximum,1-ans$alpha,type=1L,names=FALSE)
   companions <- list(pointwise=t(cuts[2:3,,drop=FALSE]),
                      simultaneous=cbind(mu-radius,mu+radius),
@@ -54,7 +55,8 @@
   ans$center <- mu; ans$se <- se
   ans$critical <- radius
   ans$critical.units <- "projected CDF maximum before the endpoint hull"
-  ans$endpoint.construction <- "bounded isotonic pairs replicates and sharp-score hull; monotone intersection of simultaneous and Bonferroni limits"
+  ans$endpoint.construction <- paste0("bounded isotonic pairs replicates and ", reference,
+    " hull; monotone intersection of simultaneous and Bonferroni limits")
   ans$projection.applied <- TRUE
   ans
 }

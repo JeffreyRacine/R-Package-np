@@ -8,6 +8,7 @@ test_that("proper pairs bands preserve CDF order and coverage-scope nesting", {
   original <- suppressWarnings(do.call(plot,ar))
   ar$proper <- TRUE
   z <- suppressWarnings(do.call(plot,ar))
+  expect_match(z$inference[[1L]]$endpoint_construction, "sharp-score hull", fixed=TRUE)
   limits <- lapply(c("pointwise","simultaneous","bonferroni"),function(s)
     as.data.frame(z,panel=1,target=1,band=s))
   expect_true(z$inference[[1L]]$projection$applied)
@@ -160,6 +161,8 @@ test_that("proper neighbour CDF inference uses a common ordered surface", {
     args$proper <- TRUE
     z <- suppressWarnings(do.call(plot,args))
     expect_true(z$inference[[1L]]$projection$applied)
+    expect_true(grepl(raw$inference[[1L]]$endpoint_construction,
+                      z$inference[[1L]]$endpoint_construction, fixed=TRUE))
     bands <- lapply(c("pointwise","simultaneous","bonferroni"),function(scope)
       as.data.frame(z, panel=1L, target=1L, band=scope))
     joint <- bands[[2L]]

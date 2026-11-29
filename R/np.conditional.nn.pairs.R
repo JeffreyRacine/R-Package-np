@@ -1034,7 +1034,7 @@
     projected <- sample$shape
     result$original <- .np_condist_project_values_with_plan(result$original, shape)
     result <- .np_conditional_cdf_shape_bounds(result, shape, projected$center,
-      projected$se, projected$cuts, projected$maximum)
+      projected$se, projected$cuts, projected$maximum, reference=result$endpoint.construction)
   }
   result
 }
