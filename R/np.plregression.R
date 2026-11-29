@@ -11,6 +11,8 @@ npplreg <-
 
     if (!missing(bws)){
       if (is.recursive(bws)){
+        if (length(args) && inherits(bws, "plbandwidth"))
+          .np_check_saved_bandwidth_formula(bws, args, "npplreg")
         if (!is.null(bws$formula) && is.null(args$txdat))
           UseMethod("npplreg",bws$formula)
         else if (!is.null(bws$call) && is.null(args$txdat))
