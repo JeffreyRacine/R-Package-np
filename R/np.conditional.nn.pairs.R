@@ -526,12 +526,18 @@
     central.density <- !is.null(block.selection) && !cdf && identical(bws$type, "adaptive_nn") &&
       identical(block.selection$law, "fixed") && identical(bws$cxkertype, "epanechnikov") &&
       identical(bws$cykertype, "gaussian")
-    trim <- if (central || central.geom || central.density) .2 else .1
-    inside <- function(v, at) {
-      bounds <- quantile(v, c(trim, 1-trim), names = FALSE)
+    central.radial <- !is.null(block.selection) &&
+      .np_conditional_central_radial_blocks(bws, cdf, block.selection$law)
+    trim <- if (central || central.geom || central.density || central.radial) .2 else .1
+    inside <- function(v, at, fraction = trim) {
+      bounds <- quantile(v, c(fraction, 1-fraction), names = FALSE)
       min(at) >= bounds[1L] && max(at) <= bounds[2L]
     }
+    if (central.radial && !inside(y, grid$y, .05))
+      stop("these two-predictor ordered kernel bands require response targets within the central 90 percent; use ytrim=0.05 or interior targets", call. = FALSE)
     if (!inside(x, grid$x) || !inside(other.x, grid$x2)) {
+      if (central.radial)
+        stop("these two-predictor ordered kernel bands require both predictors within the central 60 percent; use xtrim=0.2 or interior targets", call. = FALSE)
       if (central.density)
         stop("Epanechnikov adaptive-neighbour conditional density bands with fixed blocks require both predictors within the central 60 percent; use xtrim=0.2 or interior targets", call. = FALSE)
       if (central.geom)

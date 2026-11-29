@@ -51,3 +51,30 @@ test_that("fixed ordered level bands recognize two zero polynomial degrees", {
     }
   }
 })
+
+test_that("ordered radial profiles preserve the requested law and screen all displayed axes", {
+  i <- seq_len(100)
+  d <- data.frame(x=i/100, z=cos(i), y=sin(i/7)+i/200)
+  b <- npcdistbw(y~x+z, data=d, regtype="lc", bwtype="generalized_nn",
+                 cxkertype="epanechnikov", cykertype="uniform",
+                 bws=c(25,23,27), bandwidth.compute=FALSE)
+  expect_true(.np_conditional_central_radial_blocks(b, TRUE, "geom"))
+  expect_false(.np_conditional_central_radial_blocks(b, TRUE, "fixed"))
+  expect_true(.np_conditional_central_radial_blocks(b, FALSE, "fixed"))
+  u <- b
+  u$cxkertype <- "uniform"
+  u$type <- "adaptive_nn"
+  expect_false(.np_conditional_central_radial_blocks(u, FALSE, "fixed"))
+  u$cykertype <- "gaussian"
+  expect_true(.np_conditional_central_radial_blocks(u, FALSE, "fixed"))
+  expect_false(.np_conditional_central_radial_blocks(u, FALSE, "geom"))
+  expect_false(.np_conditional_central_radial_blocks(u, TRUE, "fixed"))
+  g <- data.frame(x=median(d$x), x2=median(d$z), y=median(d$y))
+  call <- function(grid) .np_conditional_ann_inference(b,d$x,d$y,grid,29L,.05,TRUE,
+    other.x=d$z, block.selection=list(length=4L,law="geom"))
+  for (axis in c("x","x2","y")) {
+    shown <- g
+    shown[[axis]] <- min(d[[if (axis=="x2") "z" else axis]])
+    expect_error(call(shown), if (axis=="y") "central 90 percent" else "central 60 percent")
+  }
+})
