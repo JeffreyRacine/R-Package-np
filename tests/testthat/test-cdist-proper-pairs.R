@@ -187,3 +187,19 @@ test_that("proper neighbour CDF inference uses a common ordered surface", {
     expect_error(do.call(plot,args),"conditional nearest-pairs")
   }
 })
+
+
+test_that("proper nearest-neighbour CDF intervals preserve kernel and support choices", {
+  kernels <- c("gaussian", "epanechnikov", "uniform")
+  whole <- c(-Inf, Inf)
+  for (bw in c("adaptive_nn", "generalized_nn")) {
+    for (x in kernels) for (y in kernels) {
+      b <- list(type=bw, cxkertype=x, cykertype=y, cxkerbound="none", cykerbound="none")
+      allowed <- x == "gaussian" || y == "gaussian" ||
+        (bw == "adaptive_nn" && x == "uniform" && y == "uniform")
+      expect_identical(.np_conditional_nn_cdf_projection(b, whole, whole), allowed)
+      expect_false(.np_conditional_nn_cdf_projection(b, c(0,Inf), whole))
+      expect_false(.np_conditional_nn_cdf_projection(b, whole, c(0,1)))
+    }
+  }
+})
