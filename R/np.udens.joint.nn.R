@@ -30,7 +30,9 @@
     state$groups <- split(seq_len(state$n),x[[state$cat.col]])
     if (any(lengths(state$groups)<8L))
       stop("mixed density spacing requires at least eight observations in each category",call.=FALSE)
-    state$scales <- lapply(state$groups,function(ids) IQR(x[[which(state$numeric.col)]][ids]))
+    state$scales <- if (sum(state$numeric.col)==1L)
+      lapply(state$groups,function(ids) IQR(x[[which(state$numeric.col)]][ids]))
+    else lapply(state$groups,function(ids) vapply(x[state$numeric.col],function(v) IQR(v[ids]),0))
     if (any(!is.finite(unlist(state$scales)) | unlist(state$scales)<=0))
       stop("undefined within-category scale for mixed density spacing",call.=FALSE)
     state$half.line <- FALSE
@@ -90,6 +92,7 @@
   tile <- min(25L,m)
   if (tile<1L) stop("joint density requires a nonempty evaluation grid",call.=FALSE)
   work <- .np_marginal_nn_workspace(n,tile,B)
+  if (ncol(state$x)==3L) work$budget <- work$budget + 8*(4*as.double(n)*tile + 4*as.double(n))
   if (work$budget+8*(40*as.double(m)+12*as.double(B))>256*1024^2)
     stop("joint nearest-neighbour density exceeds its per-process workspace",call.=FALSE)
   percentile <- identical(state$plot.calibration,"pairs-percentile")
@@ -106,7 +109,7 @@
   global.ref <- if (!ordered && !percentile && joint) .np_udens_profile_window(state,grid,alpha/size) else point.ref
   mixed <- isTRUE(state[["mixed.nn.density",exact=TRUE]])
   make.plan <- if (mixed) .np_udist_mixed_nn_plan else .np_udist_joint_nn_plan
-  evaluate <- if (mixed) .np_udist_mixed_nn_value else .np_udist_joint_nn_value
+  evaluate <- if (mixed && ncol(state$x)==2L) .np_udist_mixed_nn_value else .np_udist_joint_nn_value
   exterior <- Reduce(`|`,Map(function(g,x) g<=min(x) | g>=max(x),grid[state$numeric.col],state$x[state$numeric.col]))
   point.ref[exterior,1L] <- global.ref[exterior,1L] <- 0
   original <- mu <- pilot <- se <- numeric(m)

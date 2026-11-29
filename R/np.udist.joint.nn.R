@@ -36,6 +36,13 @@
   active <- which(counts>0L)
   weights <- counts[active]
   density <- isTRUE(plan[["joint.density",exact=TRUE]])
+  # An extra categorical donor row uses the same observation counts and
+  # half-bandwidth steps as the existing continuous-plus-factor correction.
+  grouped <- !is.null(plan[["ordinal",exact=TRUE]])
+  if (grouped) {
+    group.layer <- if (!corrected) 1L else if (scale==1) 2L else if (scale==1/sqrt(2)) 3L
+    if (is.null(group.layer)) stop("unrecognized mixed density correction scale",call.=FALSE)
+  }
   layers <- vector("list",length(plan$axis))
   for (j in seq_along(layers)) {
     axis <- plan$axis[[j]]
@@ -43,14 +50,21 @@
     sample <- rep.int(axis$x[lookup],counts[lookup])
     x <- axis$x[active]
     at <- if (axis$ann) x else axis$grid
-    h <- .np_marginal_nn_radius(sample,at,axis$rank)*scale
+    radius <- .np_marginal_nn_radius(sample,at,axis$rank)
+    h <- radius*scale
     if (any(!is.finite(h)) || any(h<=0))
       stop("zero or undefined literal joint nearest-neighbour ",if(density)"density" else "CDF"," radius",call.=FALSE)
     delta <- outer(axis$grid,x,"-")
     rows <- if (density) function(r) .np_udens_joint_nn_rows(axis,x,delta,r)
             else function(r) .np_udist_nn_kernel_rows(axis,x,delta,r,FALSE)
-    layers[[j]] <- list(main=rows(h))
-    if (corrected) layers[[j]]$wide <- rows(sqrt(2)*h)
+    if (grouped && corrected) {
+      # Keep the fitted radius exact at compact-kernel discontinuities.
+      narrow <- if (group.layer==2L) radius/sqrt(2) else radius/2
+      layers[[j]] <- list(main=rows(narrow),wide=rows(h))
+    } else {
+      layers[[j]] <- list(main=rows(h))
+      if (corrected) layers[[j]]$wide <- rows(sqrt(2)*h)
+    }
   }
   product <- function(which) {
     if (length(layers)>2L) {
@@ -66,7 +80,14 @@
     }
     a <- layers[[1L]][[which]][plan$axis[[1L]]$map,,drop=FALSE]
     b <- layers[[2L]][[which]][plan$axis[[2L]]$map,,drop=FALSE]
-    if (density) return(drop((a*b) %*% weights)/sum(weights))
+    if (density) {
+      product <- a*b
+      if (grouped) {
+        i <- group.layer-as.integer(which=="wide")
+        product <- product*plan$ordinal[[i]][plan$group.map,plan$group[active],drop=FALSE]
+      }
+      return(drop(product %*% weights)/sum(weights))
+    }
     # Each upper coordinate stores minus its survival. Expand the product
     # with the known unit term removed to retain very small upper-tail errors.
     drop((a*b+plan$upper[,1L]*b+plan$upper[,2L]*a) %*% weights)/sum(weights)
