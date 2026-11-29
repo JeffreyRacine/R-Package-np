@@ -527,8 +527,9 @@
       identical(block.selection$law, "fixed") && identical(bws$cxkertype, "epanechnikov") &&
       identical(bws$cykertype, "gaussian")
     uniform.blocks <- !is.null(block.selection) && .np_conditional_ordered_uniform_cdf(bws, cdf)
+    finite.profile <- !is.null(block.selection) && .np_conditional_ordered_finite_x_profile(bws, cdf)
     central.radial <- !is.null(block.selection) &&
-      (uniform.blocks || .np_conditional_ordered_bounded_gaussian(bws, cdf) ||
+      (finite.profile || uniform.blocks || .np_conditional_ordered_bounded_gaussian(bws, cdf) ||
        .np_conditional_central_radial_blocks(bws, cdf, block.selection$law))
     central.beta <- !is.null(block.selection) && .np_conditional_ordered_beta_profile(bws)
     trim <- if (central || central.geom || central.density || central.radial || central.beta) .2 else .1
@@ -541,8 +542,13 @@
       if (any(grid$y[stochastic] < min(y) | grid$y[stochastic] > max(y)))
         stop("ordered beta-response bands require stochastic targets within the observed response range", call. = FALSE)
     }
-    if (central.radial && !inside(y, grid$y, .05))
-      stop("these two-predictor ordered kernel bands require response targets within the central 90 percent; use ytrim=0.05 or interior targets", call. = FALSE)
+    if (central.radial) {
+      response.targets <- grid$y
+      if (finite.profile && cdf && identical(bws$cykertype, "beta"))
+        response.targets <- response.targets[!response.targets %in% c(bws$cykerlb, bws$cykerub)]
+      if (length(response.targets) && !inside(y, response.targets, .05))
+        stop("these two-predictor ordered kernel bands require response targets within the central 90 percent; use ytrim=0.05 or interior targets", call. = FALSE)
+    }
     if (!inside(x, grid$x) || !inside(other.x, grid$x2)) {
       if (central.radial || central.beta)
         stop("these two-predictor ordered kernel bands require both predictors within the central 60 percent; use xtrim=0.2 or interior targets", call. = FALSE)
