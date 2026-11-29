@@ -217,8 +217,20 @@ Each conditional mean uses its own original bandwidth. The partially linear
 regression re-estimates every \eqn{\hat\beta_j^*} from the adjusted response.
 Each slope is per unit of \eqn{z}. Local polynomial fits use the derivative
 reported by each child regression, which can differ from a numerical
-derivative of its fitted levels. The selected coefficient of \code{npscoef}
-supports level bounds.
+derivative of its fitted levels.
+
+For \code{npscoef}, \code{s = 1} bounds the derivative of the fitted curve
+for the named \code{coefficient}, including \code{"(Intercept)"}. A
+noniterated fit in one continuous smoothing variable requires a fixed,
+unbounded, second-order Gaussian kernel and a numerically full-rank local
+fit with zero ridge at each derivative evaluation point. The global
+large-bandwidth approximation is outside this derivative method.
+As \eqn{z} moves, both the evaluation basis and the local coefficient
+estimates can change. The derivative includes both changes. Its units are
+coefficient units per unit of \eqn{z}, with regressor coding held fixed.
+Every coefficient curve and the full fitted mean use the same adjusted
+response. Use \code{predict(..., component = TRUE, gradient.order = 1L)}
+on the constrained fit for the selected slope.
 
 All requested orders, named shapes and weight normalization use one common
 weight vector. Repeated bounds intersect at shared coordinates for the
@@ -445,6 +457,12 @@ vc <- npscoef(npscoefbw(xdat = d["x"], zdat = d["z"], ydat = y,
               bws = .34, bandwidth.compute = FALSE), iterate = FALSE)
 vc.sc <- shape.constrain(vc, "nonincreasing", coefficient = "(Intercept)",
                          at = "grid", grid = knots)
+
+# Cap the rate of change in the coefficient on x at the sample and plot grid.
+vc.slope <- shape.constrain(vc, coefficient = "x",
+                            bounds = list(list(s = 1L, upper = 0)))
+head(predict(vc.slope, component = TRUE, gradient.order = 1L))
+plot(vc.slope, component = TRUE)
 
 # Adding the midpoint changes the two Gaussian mixture weights.
 pdf.fit <- npudens(npudensbw(dat = c(-1, 1), bws = .5,

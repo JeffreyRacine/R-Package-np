@@ -351,3 +351,65 @@ test_that("partially linear slope bounds refit every linear coefficient", {
   expect_error(shape.constrain(fit, bounds = list(list(s = 2, upper = 0))),
                "s = 2 is unavailable for this npplreg fit")
 })
+
+test_that("a selected smooth slope differentiates the moving coefficient fit", {
+  z <- seq(-1, 1, length.out = 31)
+  X <- data.frame(x = sin(8*z) + .2*z, v = cos(6*z) - .1*z)
+  Z <- data.frame(z)
+  y <- .7*cos(2*z) + X$x*(1 + sin(3*z)) + X$v*(.6*z^2 - .3)
+  h <- .37
+  bw <- npscoefbw(xdat = X, ydat = y, zdat = Z, bws = h, regtype = "ll",
+                  bandwidth.compute = FALSE)
+  fit <- npscoef(bw, txdat = X, tydat = y, tzdat = Z, iterate = FALSE, betas = TRUE)
+  D <- cbind(1, z, X$x, X$x*z, X$v, X$v*z)
+  # Differentiate independent Gaussian weighted least squares on unit responses.
+  rows <- function(u, j) {
+    k <- dnorm((z-u)/h)
+    dk <- (z-u)*k/h^2
+    M <- crossprod(D, k*D)
+    theta <- solve(M, t(k*D))
+    dtheta <- solve(M, t(dk*D) - crossprod(D, dk*D) %*% theta)
+    basis.slope <- theta[2*j, ]
+    rbind(curve = basis.slope + dtheta[2*j-1L, ] + u*dtheta[2*j, ],
+          basis = basis.slope)
+  }
+  for (j in 1:2) {
+    name <- c("(Intercept)", "x")[j]
+    r <- rows(.2, j)
+    a <- r[1L, ] * y
+    cap <- sum(a) - .35
+    centered <- a - mean(a)
+    w <- 1 - .35*centered / sum(centered^2)
+    sc <- shape.constrain(fit, coefficient = name, at = "grid", grid = .2,
+                          bounds = list(list(s = 1, upper = cap)))
+    expect_identical(class(sc), class(fit))
+    expect_equal(unname(weights(sc)), w, tolerance = 1e-8)
+    expect_equal(sc$shape$derivatives[["1"]]$fitted, cap, tolerance = 1e-8)
+    at <- c(.2, -.42, .57, .2)
+    slopes <- predict(sc, component = TRUE, grid = at, gradient.order = 1)
+    expect_equal(slopes, vapply(at, function(u) sum(rows(u,j)[1L, ]*w*y), numeric(1)),
+                 tolerance = 1e-8)
+    expect_gt(abs(sum(r[2L, ] * w*y) - cap), .01)
+    weighted <- npscoef(bw, txdat = X, tydat = y*w, tzdat = Z, iterate = FALSE, betas = TRUE)
+    expect_equal(sc$beta, unname(weighted$beta), ignore_attr = TRUE, tolerance = 1e-8)
+    expect_equal(fitted(sc), fitted(weighted), tolerance = 1e-8)
+  }
+  expect_error(shape.constrain(fit, coefficient = "x", bounds = list(list(s=2, upper=0))),
+               "s = 2 is unavailable")
+})
+
+test_that("a regressor can also be the coefficient smoothing coordinate", {
+  z <- seq(-1, 1, length.out = 19)
+  Z <- data.frame(z)
+  y <- 1 + z + sin(2.1*z)
+  bw <- npscoefbw(xdat = Z, ydat = y, bws = .38, bandwidth.compute = FALSE)
+  fit <- npscoef(bw, txdat = Z, tydat = y, iterate = FALSE)
+  g <- c(-.4, .21, .62)
+  sc <- shape.constrain(fit, coefficient = "z", at = "grid", grid = g,
+                        bounds = list(list(s = 1L, upper = .5)))
+  curve <- function(u) npscoef(bw, txdat = Z, tydat = y*weights(sc),
+    exdat = data.frame(z = u), iterate = FALSE, betas = TRUE)$beta[, 2L]
+  eps <- 1e-5
+  expect_equal(predict(sc, component = TRUE, grid = g, gradient.order = 1L),
+               (curve(g+eps)-curve(g-eps))/(2*eps), tolerance = 1e-7)
+})

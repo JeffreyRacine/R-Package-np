@@ -83,12 +83,14 @@
     npplreg = .np_plreghat_core(b, txdat = s$x, tzdat = s$z,
       exdat = s$x[rep(1L, length(x)),,drop = FALSE], ezdat = e,
       output = "matrix", component = TRUE, component.order = pl.order),
-    npscoef = {
-      ref <- if (is.null(s$z)) e else s$x[rep(1L, length(x)),,drop = FALSE]
-      state <- .np_scoef_fit_internal(b, txdat = s$x, tydat = s$y, tzdat = s$z,
-        exdat = ref, ezdat = e, iterate = FALSE, .np_coefficient_projection = s$index - 1L)
-      .npscoef_coefficient_projection_block(state, 1L, length(x))
-    })
+    npscoef = .npscoef_coefficient_projection_block(
+      .np_shape_scoef_projection(object, s, e, s$y), 1L, length(x)))
+}
+
+.np_shape_scoef_projection <- function(object, s, e, y) {
+  ref <- if (is.null(s$z)) e else s$x[rep(1L, nrow(e)), , drop = FALSE]
+  .np_scoef_fit_internal(object$bws, txdat = s$x, tydat = y, tzdat = s$z,
+    exdat = ref, ezdat = e, iterate = FALSE, .np_coefficient_projection = s$index - 1L)
 }
 
 .np_shape_full <- function(object, s, x, z, w) {
