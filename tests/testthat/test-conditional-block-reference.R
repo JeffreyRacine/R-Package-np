@@ -172,3 +172,40 @@ test_that("ordered all-uniform CDFs qualify each requested scope separately", {
     band="simultaneous", other.x=d$z,block.selection=list(length=4L,law="fixed")))
   expect_identical(names(z$bands),c("pointwise","simultaneous"))
 })
+
+test_that("ordered Gaussian GNN levels honor the two fitted predictor supports", {
+  i <- seq_len(121)
+  d <- data.frame(x=i/130, z=sin(i), y=cos(i/13))
+  control <- np_conditional_bias_control("block-reference")
+  for (cdf in c(TRUE, FALSE)) {
+    make <- if (cdf) npcdistbw else npcdensbw
+    bw <- make(y~x+z, data=d, bws=c(35,37,39), bandwidth.compute=FALSE,
+               regtype="lc", bwtype="generalized_nn", cxkerbound="fixed",
+               cxkerlb=c(0,-Inf), cxkerub=c(Inf,1))
+    admit <- function(b, law="fixed", calibration="default", gradient=FALSE)
+      .np_conditional_control(control, b, cdf, "bootstrap", "bias-corrected",
+                              calibration, law, gradient, FALSE, FALSE, band="all")
+    for (law in c("fixed", "geom")) {
+      for (cal in c("default", "symmetric-sd", "asymmetric-sd"))
+        expect_true(admit(bw, law, cal))
+    }
+    expect_error(admit(bw, "inid"), "block-reference")
+    expect_error(admit(bw, calibration="normal-sd"), "block-reference")
+    expect_error(admit(bw, gradient=TRUE), "block-reference")
+    outside <- function(x, y) {
+      grid <- data.frame(x=x, x2=median(d$z), y=y)
+      .np_conditional_ann_inference(bw,d$x,d$y,grid,99L,.05,cdf,band="all",
+        other.x=d$z, block.selection=list(length=4L,law="fixed"))
+    }
+    expect_error(outside(min(d$x), median(d$y)), "central 60 percent")
+    expect_error(outside(median(d$x), max(d$y)), "central 90 percent")
+    invalid.range <- bw
+    invalid.range$cxkerbound <- "range"
+    expect_error(admit(invalid.range), "block-reference")
+    bounded.y <- bw
+    bounded.y$cykerbound <- "fixed"
+    bounded.y$cykerlb <- -1
+    bounded.y$cykerub <- 1
+    expect_error(admit(bounded.y), "block-reference")
+  }
+})

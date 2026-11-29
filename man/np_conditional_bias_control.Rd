@@ -621,6 +621,13 @@ also admit fixed or geometric blocks. Pointwise bands accept each calibration.
 Simultaneous bands accept percentiles or asymmetric SD; Bonferroni bands
 and the combined display accept asymmetric SD. Each block resample needs
 positive joint conditioning mass on every displayed coordinate.
+For Gaussian conditioning and response kernels, generalized nearest-neighbour
+local-constant density and CDF profiles also support two bounded predictors
+with a whole-line response. Both predictor intervals may have two finite ends
+(known or fitted), or each may have one known finite end. Both predictors must
+be in the central 60 percent of their samples and the response in the central
+90 percent. These profiles support fixed or geometric blocks and the three
+calibrated interval constructions.
 The reference neighbourhood uses both predictor bandwidths and preserves the
 original observation order for the local block count. The bootstrap holds fixed
 the fitted widths or neighbour counts. Fixed-length and
