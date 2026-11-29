@@ -148,3 +148,23 @@ test_that("unconditional hat apply fanout is gated away from small or unsupporte
     target.dist = seq_len(8)
   ))
 })
+
+test_that("density derivative matrix fanout needs no response binding", {
+  testthat::local_mocked_bindings(.npRmpi_session_fact = getOption, .package = "npRmpi")
+  local_mocked_bindings(
+    mpi.comm.rank = function(comm = 1L) 0L,
+    .npRmpi_bootstrap_worker_count = function(comm = 1L) 2L,
+    .npRmpi_autodispatch_called_from_bcast = function() FALSE,
+    .npRmpi_bootstrap_run_fanout = function(tasks, ncol.out, required.bindings, ...) {
+      expect_false("y" %in% names(required.bindings))
+      expect_identical(required.bindings$s, 2L)
+      expect_equal(ncol.out, 3L)
+      matrix(0, sum(vapply(tasks, "[[", integer(1), "bsz")), ncol.out)
+    }, .package = "npRmpi")
+  withr::local_options(list(npRmpi.mpi.initialized = TRUE, npRmpi.hat.operator.fanout = TRUE,
+                            npRmpi.hat.operator.fanout.min.work = 0,
+                            npRmpi.autodispatch.context = FALSE, npRmpi.autodispatch.disable = FALSE))
+  x <- data.frame(x = 1:3)
+  value <- .npRmpi_hat_operator_row_fanout("npudenshat", list(), x, x, output = "matrix", s = 2L)
+  expect_identical(dim(value), c(3L, 3L))
+})

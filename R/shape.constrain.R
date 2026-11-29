@@ -285,7 +285,7 @@ shape.constrain.default <- function(object, ...)
     H <- .np_shape_derivative_matrix(object, state, dx, d$s)
     if (!identical(dim(H), c(length(dx), n)) || any(!is.finite(H)))
       stop("undefined derivative operator for s = ", d$s, call. = FALSE)
-    derivatives[[j]]$A <- sweep(H, 2L, state$y, "*")
+    derivatives[[j]]$A <- if (density) H else sweep(H, 2L, state$y, "*")
   }
   w <- if (is.null(initial)) rep(1, n) else unname(initial)
   check <- function(w) {

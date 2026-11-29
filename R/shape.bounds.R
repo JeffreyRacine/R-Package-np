@@ -16,7 +16,7 @@
       stop("bound order s must be a single nonnegative integer", call. = FALSE)
     max.order <- switch(state$family,
       npreg = max(1L, object$bws[["degree", exact = TRUE]]),
-      npindex = 1L, 0L)
+      npindex = 1L, npudens = 2L, 0L)
     if (order > max.order)
       stop(sprintf("s = %d is unavailable for this %s fit (highest supported order %d)",
                    as.integer(order), state$family, max.order), call. = FALSE)
@@ -73,6 +73,9 @@
 
 # Both operators use the scalar coordinate of the restricted function.
 .np_shape_derivative_matrix <- function(object, state, x, order) {
+  if (state$family == "npudens")
+    return(npudenshat(object$bws, tdat = state$x, edat = .np_shape_frame(x, names(state$x)),
+                      s = order, output = "matrix"))
   if (state$family == "npindex")
     return(.np_plot_singleindex_hat_matrix_index(object$bws, data.frame(index = state$sample),
                                                   data.frame(index = x), s = order))
@@ -81,6 +84,9 @@
 }
 
 .np_shape_derivative <- function(object, state, x, w, order, plotting = FALSE, training = FALSE) {
+  if (state$family == "npudens")
+    return(npudenshat(object$bws, tdat = state$x, edat = .np_shape_frame(x, names(state$x)),
+                      y = unname(w), s = order, output = "apply"))
   b <- object$bws
   tx <- state$x
   if (state$family == "npindex") {

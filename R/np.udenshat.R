@@ -1,11 +1,72 @@
+.np_udenshat_order <- function(s, bws, tdat) {
+  if (!is.numeric(s) || !is.null(dim(s)) || length(s) != 1L ||
+      is.na(s) || !s %in% 0:2)
+    stop("s must be 0, 1 or 2 for npudenshat", call. = FALSE)
+  if (s > 0 && !(ncol(tdat) == 1L && is.numeric(tdat[[1L]]) &&
+                 bws$ncon == 1L && identical(bws$type, "fixed") &&
+                 identical(bws$ckertype, "gaussian") && bws$ckerorder == 2L &&
+                 identical(bws$ckerbound, "none")))
+    stop("density derivatives require one continuous variable and a fixed, unbounded, second-order Gaussian kernel",
+         call. = FALSE)
+  as.integer(s)
+}
+
+# An unbounded Gaussian component has derivative factors -z and z^2 - 1,
+# with z = (evaluation - observation)/h. Use log magnitudes so a tiny
+# bandwidth or underflowed ordinate does not destroy a representable derivative.
+.np_udenshat_derivative_rows <- function(bws, tdat, edat, y, output, s) {
+  h <- as.double(.np_physical_bandwidth(bws))
+  if (length(h) != 1L || !is.finite(h) || h <= 0)
+    stop("density derivatives require a positive finite physical bandwidth", call. = FALSE)
+  train <- as.double(tdat[[1L]])
+  eval <- as.double(edat[[1L]])
+  if (any(!is.finite(train)) || any(!is.finite(eval)))
+    stop("density derivatives require finite coordinates", call. = FALSE)
+  n <- length(train)
+  apply <- identical(output, "apply")
+  if (apply && is.null(y))
+    stop("argument 'y' is required when output='apply'", call. = FALSE)
+  ans <- matrix(0, length(eval), if (apply) ncol(y) else n)
+  block <- max(1L, floor(65536 / n))
+  log.scale <- (s + 1) * log(h) + log(n)
+  for (first in seq.int(1L, length(eval), by = block)) {
+    rows <- seq.int(first, min(first + block - 1, length(eval)))
+    delta <- outer(eval[rows], train, "-")
+    z <- delta / h
+    # Subtract after scaling only where subtraction of finite inputs overflowed.
+    if (any(is.infinite(delta))) {
+      ij <- which(is.infinite(delta), arr.ind = TRUE)
+      z[ij] <- eval[rows[ij[, 1L]]] / h - train[ij[, 2L]] / h
+    }
+    log.kernel <- dnorm(z, log = TRUE)
+    root <- if (s == 1L) 0 else 1
+    keep <- is.finite(log.kernel) & abs(z) != root
+    u <- z[keep]
+    if (s == 1L) {
+      direction <- -sign(u)
+      log.factor <- log(abs(u))
+    } else {
+      direction <- sign(abs(u) - 1)
+      log.factor <- log(abs(abs(u) - 1)) + log1p(abs(u))
+    }
+    weights <- matrix(0, length(rows), n)
+    weights[keep] <- direction * exp(log.kernel[keep] + log.factor - log.scale)
+    if (any(!is.finite(weights)))
+      stop("density derivative exceeds the finite numeric range", call. = FALSE)
+    ans[rows, ] <- if (apply) weights %*% y else weights
+  }
+  if (apply && ncol(ans) == 1L) as.vector(ans) else ans
+}
+
 .np_udenshat_local_chunk <- function(bws,
                                      tdat,
                                      edat,
                                      y = NULL,
                                      output = c("matrix", "apply"),
                                      n.train = nrow(tdat),
-                                     train.is.eval = FALSE) {
+                                     train.is.eval = FALSE, s = 0L) {
   output <- match.arg(output)
+  if (s > 0L) return(.np_udenshat_derivative_rows(bws, tdat, edat, y, output, s))
 
   if (identical(output, "apply")) {
     if (is.null(y))
@@ -84,7 +145,7 @@ npudenshat <- function(bws,
                        tdat = stop("training data 'tdat' missing"),
                        edat,
                        y = NULL,
-                       output = c("matrix", "apply")) {
+                       output = c("matrix", "apply"), s = 0L) {
   if (!missing(bws)) .np_shape_guard(bws)
   output <- match.arg(output)
 
@@ -93,6 +154,7 @@ npudenshat <- function(bws,
   }
 
   tdat <- toFrame(tdat)
+  if (!missing(s)) s <- .np_udenshat_order(s, bws, tdat)
   no.e <- missing(edat)
 
   if (!no.e) {
@@ -142,34 +204,35 @@ npudenshat <- function(bws,
   n.train <- nrow(tdat)
   edat.full <- if (no.e) tdat else edat
 
-  fanout <- if (no.e) NULL else .npRmpi_hat_operator_row_fanout(
+  fanout <- if (no.e && s == 0L) NULL else .npRmpi_hat_operator_row_fanout(
     fun.name = "npudenshat",
     bws = bws,
     tdat = tdat,
     edat = edat.full,
     y = y,
     output = output,
-    what = "npudenshat"
+    what = "npudenshat", s = s
   )
-  if (!is.null(fanout)) {
+  if (!is.null(fanout) && identical(output, "apply")) {
     if (ncol(fanout) == 1L)
       return(as.vector(fanout))
     return(fanout)
   }
 
-  H <- .np_udenshat_local_chunk(
+  H <- if (!is.null(fanout)) fanout else .np_udenshat_local_chunk(
     bws = bws,
     tdat = tdat,
     edat = edat.full,
     y = y,
     output = output,
     n.train = n.train,
-    train.is.eval = no.e
+    train.is.eval = no.e, s = s
   )
   if (identical(output, "apply"))
     return(H)
 
   class(H) <- c("npudenshat", "matrix")
+  if (s > 0L) attr(H, "s") <- s
   attr(H, "bws") <- bws
   attr(H, "tdat") <- tdat
   attr(H, "edat") <- edat.full

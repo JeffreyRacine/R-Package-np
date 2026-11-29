@@ -183,3 +183,60 @@ test_that("single-index bounds constrain the link slope at fixed index weights",
   expect_equal(as.numeric(public$grad), as.numeric(slope %o% beta), tolerance = 1e-8)
   expect_error(shape.constrain(fit, bounds = list(list(s = 2, lower = 0))), "unavailable")
 })
+
+test_that("Gaussian density slope and curvature bounds use a common proper mixture", {
+  x <- c(-1, .15, 1)
+  g <- c(-.3, 0, .35)
+  h <- 1.2
+  w <- c(.6, 1.3, 1.1)
+  model <- npudens(npudensbw(dat = data.frame(x), bws = h, bandwidth.compute = FALSE))
+  z <- outer(g, x, "-") / h
+  K <- dnorm(z) / (length(x) * h)
+  slope <- drop((-z * K / h) %*% w)
+  curvature <- drop(((z^2 - 1) * K / h^2) %*% w)
+  bounds <- list(list(s = 1L, lower = c(-Inf, slope[2], -Inf), upper = c(Inf, slope[2], Inf)),
+                 list(s = 2L, lower = c(-Inf, -Inf, curvature[3]), upper = c(Inf, Inf, curvature[3])))
+  for (metric in c("weights", "fits")) {
+    sc <- shape.constrain(model, "concave", lower = 0, at = "grid", grid = g,
+                          bounds = bounds, distance = metric)
+    expect_equal(unname(weights(sc)), w, tolerance = 1e-8)
+    expect_equal(predict(sc, component = TRUE, grid = g, gradient.order = 1), slope)
+    expect_equal(predict(sc, component = TRUE, grid = g, gradient.order = 2), curvature)
+    expect_equal(predict(sc, edat = data.frame(x = g)), drop(K %*% w))
+    expect_equal(integrate(function(t) predict(sc, component = TRUE, grid = t),
+                           -Inf, Inf)$value, 1, tolerance = 1e-7)
+    expect_identical(class(sc), class(model))
+  }
+  # Each kernel has a finite maximum slope; the simplex cannot exceed it.
+  expect_error(shape.constrain(model, at = "grid", grid = 0,
+               bounds = list(list(s = 1, lower = 2))), "infeasible")
+  expect_error(shape.constrain(model, bounds = list(list(s = 3, upper = 0))), "unavailable")
+})
+
+test_that("density derivative hats preserve sign, bandwidth units, RHS columns and omitted rows", {
+  x <- c(-1, .1, .8, 1.3)
+  tx <- data.frame(x)
+  e <- c(-.4, 0, .3, .3)
+  bw <- npudensbw(dat = tx, bws = .9, bwscaling = TRUE, bandwidth.compute = FALSE)
+  h <- bw$bandwidth$x
+  rhs <- cbind(c(.8, .7, 1, 1.5), c(1, 0, 2, 1))
+  for (s in 1:2) {
+    z <- outer(e, x, "-") / h
+    K <- dnorm(z) / (length(x) * h)
+    A <- if (s == 1) -z*K/h else (z^2-1)*K/h^2
+    H <- npudenshat(bw, tdat = data.frame(x = c(x, NA_real_)),
+                    edat = data.frame(x = c(e, NA_real_)), s = s, y = rbind(rhs, c(0,0)))
+    expect_equal(unname(as.vector(H)), as.vector(A), tolerance = 1e-10)
+    expect_equal(attr(H, "Hy"), A %*% rhs, tolerance = 1e-10)
+    expect_identical(attr(H, "s"), as.integer(s))
+    expect_equal(npudenshat(bw, tx, data.frame(x = e), s = s, y = rhs, output = "apply"),
+                 A %*% rhs, tolerance = 1e-10)
+    expect_equal(npudenshat(bw, tx, s = s, y = rhs[,1], output = "apply"),
+                 as.vector(npudenshat(bw, tx, tx, s = s) %*% rhs[,1]))
+  }
+  expect_equal(npudenshat(bw, tx, s = 2, edat = data.frame(x = 1e200),
+                          output = "apply", y = rhs[,1]), 0)
+  expect_error(npudenshat(bw, tx, s = 1.5), "s must be")
+  ep <- npudensbw(dat = tx, bws = .6, ckertype = "epanechnikov", bandwidth.compute = FALSE)
+  expect_error(npudenshat(ep, tx, s = 2), "Gaussian")
+})
