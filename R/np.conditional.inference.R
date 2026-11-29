@@ -63,8 +63,25 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     .np_conditional_fixed_profile_support(bws, "y") && is.finite(bws$cykerub-bws$cykerlb)
 }
 
-.np_conditional_ordered_profile_kernels <- function(bws, cdf, law) {
+.np_conditional_ordered_uniform_cdf <- function(bws, cdf) {
+  cdf && identical(bws$type, "generalized_nn") &&
+    identical(bws$cxkertype, "uniform") && identical(bws$cykertype, "uniform") &&
+    identical(bws$cxkerbound, "none") && identical(bws$cykerbound, "none") &&
+    !any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub)))
+}
+
+.np_conditional_ordered_uniform_scopes <- function(calibration) {
+  if (identical(calibration, "asymmetric-sd"))
+    return(c("pointwise", "simultaneous", "bonferroni", "all"))
+  if (identical(calibration, "default"))
+    return(c("pointwise", "simultaneous"))
+  "pointwise"
+}
+
+.np_conditional_ordered_profile_kernels <- function(bws, cdf, law, calibration, band) {
   if (.np_conditional_ordered_beta_profile(bws)) return(TRUE)
+  if (.np_conditional_ordered_uniform_cdf(bws, cdf))
+    return(band %in% .np_conditional_ordered_uniform_scopes(calibration))
   if (!identical(bws$cxkerbound, "none") || !identical(bws$cykerbound, "none") ||
       any(is.finite(c(bws$cxkerlb, bws$cxkerub, bws$cykerlb, bws$cykerub))))
     return(FALSE)
@@ -310,7 +327,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
        (cdf || identical(bws$type, "generalized_nn") || identical(law, "fixed")))) &&
       .np_conditional_scalar_level(bws, spec, require.lc.label = TRUE,
                                    profile = identical(bws$type, "fixed")) &&
-      .np_conditional_ordered_profile_kernels(bws, cdf, law)
+      .np_conditional_ordered_profile_kernels(bws, cdf, law, calibration, band)
     beta.y <- identical(bws$cykertype,"beta") && bws$cykerbound %in% c("fixed","range")
     compact.x <- bws$cxkertype %in% c("epanechnikov","uniform") &&
       (identical(bws$type,"fixed") ||

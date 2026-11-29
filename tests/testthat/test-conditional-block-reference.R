@@ -152,3 +152,23 @@ test_that("two-predictor ordered beta profiles distinguish observed targets from
   g$x2 <- min(d$z)
   expect_error(call(g,TRUE),"central 60 percent")
 })
+
+test_that("ordered all-uniform CDFs qualify each requested scope separately", {
+  i <- seq_len(105)
+  d <- data.frame(x=i/105, z=cos(i), y=sin(i/7)+i/220)
+  bw <- npcdistbw(y~x+z,data=d,bws=c(39,40,42),bandwidth.compute=FALSE,
+    regtype="lc",bwtype="generalized_nn",cxkertype="uniform",cykertype="uniform")
+  ctrl <- np_conditional_bias_control("block-reference")
+  for (law in c("fixed","geom")) for (cal in c("default","symmetric-sd","asymmetric-sd")) {
+    check <- function(scope) .np_conditional_control(ctrl,bw,TRUE,"bootstrap",
+      "bias-corrected",cal,law,FALSE,FALSE,FALSE,band=scope)
+    for (scope in c("pointwise","simultaneous","bonferroni","all")) {
+      ok <- scope=="pointwise" || cal=="asymmetric-sd" || (cal=="default" && scope=="simultaneous")
+      if (ok) expect_true(check(scope)) else expect_error(check(scope),"block-reference")
+    }
+  }
+  g <- data.frame(x=median(d$x),x2=median(d$z),y=quantile(d$y,c(.4,.6),names=FALSE))
+  z <- .np_with_seed(189L, .np_conditional_ann_inference(bw,d$x,d$y,g,99L,.05,TRUE,
+    band="simultaneous", other.x=d$z,block.selection=list(length=4L,law="fixed")))
+  expect_identical(names(z$bands),c("pointwise","simultaneous"))
+})
