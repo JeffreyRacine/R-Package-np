@@ -59,6 +59,7 @@ npindexbw.NULL <-
   function(xdat = stop("training data xdat missing"),
            ydat = stop("training data ydat missing"),
            bws, ...){
+    bw.labels <- list()
   .np_reject_native_data(substitute(list(...))[-1L])
   .np_reject_native_frame_args(substitute(list(...))[-1L])
 
@@ -124,6 +125,7 @@ npindexbw.NULL <-
                                xdat, ydat, parent.frame(),
                                owner.name = "npindexbw.NULL"))
 
+    bw.labels$x <- .np_bw_vector_label(xdat, substitute(xdat), parent.frame())
     xdat <- toFrame(xdat)
 
     tbw <- npindexbw.default(xdat = xdat, ydat = ydat, ...)
@@ -136,7 +138,7 @@ npindexbw.NULL <-
                                 list(ynames = deparse(substitute(ydat))),
                                 bws = tbw)
 
-    tbw
+    .np_bw_finish_names(tbw, bw.labels)
   }
 
 .npindex_resolve_spec <- function(source, where = "npindex") {
@@ -2812,6 +2814,7 @@ npindexbw.default <-
            scale.factor.search.lower = NULL,
            ...,
            nomad.opts = list()){
+    bw.labels <- list()
   .np_reject_native_data(substitute(list(...))[-1L])
   .np_reject_native_frame_args(substitute(list(...))[-1L])
 
@@ -2877,6 +2880,7 @@ npindexbw.default <-
                                xdat, ydat, parent.frame(),
                                owner.name = "npindexbw.default"))
 
+    bw.labels$x <- .np_bw_vector_label(xdat, substitute(xdat), parent.frame())
     xdat <- toFrame(xdat)
 
     if (!(is.vector(ydat) || is.factor(ydat)))
@@ -3199,7 +3203,7 @@ npindexbw.default <-
     tbw <- .np_attach_nomad_shortcut(tbw, nomad.shortcut$metadata)
 
     if (!is.null(prepared)) tbw[["index.design"]] <- prepared$schema
-    return(.np_bws_retain_native_training(tbw, xdat = raw.xdat, ydat = ydat))
+    return(.np_bw_finish_names(.np_bws_retain_native_training(tbw, xdat = raw.xdat, ydat = ydat), bw.labels))
   }
 
 npindexbw.sibandwidth <-

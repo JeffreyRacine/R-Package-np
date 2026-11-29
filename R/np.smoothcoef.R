@@ -12,6 +12,8 @@ npscoef <-
 
     if (!missing(bws)){
       if (is.recursive(bws)){
+        if (length(args) && inherits(bws, "scbandwidth"))
+          .np_check_saved_bandwidth_formula(bws, args, "npscoef")
         if (!is.null(bws$formula) && is.null(args$txdat))
           UseMethod("npscoef",bws$formula)
         else if (!is.null(bws$call) && is.null(args$txdat))
@@ -130,7 +132,7 @@ npscoef.formula <-
     if(ev$residuals){
         ev$resid <- naresid(attr(tmf, "na.action"), ev$resid)
     }    
-    return(ev)
+    return(.np_restore_grid_names(ev, match.call(expand.dots = FALSE), parent.frame()))
   }
 
 npscoef.call <-
@@ -143,7 +145,8 @@ npscoef.call <-
     roles <- c(txdat = "xdat", tydat = "ydat")
     if (!is.null(bws$zdati))
       roles <- c(roles, tzdat = "zdat")
-    do.call(npscoef, .np_retained_training_args(bws, roles, .np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE), npscoef.scbandwidth))
+    result <- do.call(npscoef, .np_retained_training_args(bws, roles, .np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE), npscoef.scbandwidth))
+    .np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame())
   }
 
 .np_scoef_fit_progress_begin <- function(handoff = FALSE, detail = NULL) {
@@ -168,6 +171,7 @@ npscoef.call <-
 
 npscoef.default <- function(bws, txdat, tydat, tzdat, nomad = FALSE,
                             se = FALSE, ...) {
+  grid.vectors <- list()
   .npRmpi_require_active_slave_pool(where = "npscoef()")
   if (.npRmpi_master_local_entry_needed()) {
     .np.local.entry <- new.env(parent=emptyenv())
@@ -197,15 +201,19 @@ npscoef.default <- function(bws, txdat, tydat, tzdat, nomad = FALSE,
   }
   if (!missing(bws) &&
       .npRmpi_npscoef_should_localize(bws) &&
-      !isTRUE(getOption("npRmpi.local.regression.mode", FALSE)))
-    return(.npRmpi_with_local_regression(.npRmpi_eval_without_dispatch(match.call(), parent.frame())))
+      !isTRUE(getOption("npRmpi.local.regression.mode", FALSE))) {
+    result <- .npRmpi_with_local_regression(.npRmpi_eval_without_dispatch(match.call(), parent.frame()))
+    return(.np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors, keep.literal.training = TRUE))
+  }
   sc <- .np_formula_default_call(sys.call(), sys.function(), parent.frame(),
                                required.training = c("txdat", "tydat"))
   if (.npRmpi_autodispatch_active() &&
       (missing(bws) || "bws" %in% names(sc)) &&
       !formula.forwarded && !formula.only &&
-      (explicit.scbandwidth || identical(degree.select.value, "manual")))
-    return(.npRmpi_autodispatch_call(.np_omit_missing_na_call(match.call(), environment()), parent.frame(), owner.name = "npscoef.default"))
+      (explicit.scbandwidth || identical(degree.select.value, "manual"))) {
+    result <- .npRmpi_autodispatch_call(.np_omit_missing_na_call(match.call(), environment()), parent.frame(), owner.name = "npscoef.default")
+    return(.np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors, keep.literal.training = TRUE))
+  }
 
   sc.names <- names(sc)
 
@@ -232,6 +240,7 @@ npscoef.default <- function(bws, txdat, tydat, tzdat, nomad = FALSE,
     # Preserve vector syntax before coercion gives it the formal's name.
     original.name <- if (is.null(dim(txdat)))
       paste(deparse(.np_formula_dot_expression(substitute(txdat), parent.frame())), collapse = "") else NULL
+    grid.vectors$txdat <- .np_grid_vector(txdat)
     txdat <- toFrame(txdat)
     if (!is.null(original.name)) names(txdat) <- original.name
   }
@@ -245,6 +254,7 @@ npscoef.default <- function(bws, txdat, tydat, tzdat, nomad = FALSE,
     # Preserve vector syntax before coercion gives it the formal's name.
     original.name <- if (is.null(dim(tzdat)))
       paste(deparse(.np_formula_dot_expression(substitute(tzdat), parent.frame())), collapse = "") else NULL
+    grid.vectors$tzdat <- .np_grid_vector(tzdat)
     tzdat <- toFrame(tzdat)
     if (!is.null(original.name)) names(tzdat) <- original.name
   }
@@ -339,7 +349,8 @@ npscoef.default <- function(bws, txdat, tydat, tzdat, nomad = FALSE,
     .np_formula_options(.np_formula_dispatch_args(
       NULL, substitute(list(...))[-1L], environment()), "npscoef.default")
   else .np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE)
-  do.call(npscoef, c(call.args, list(se = se), fit.dots))
+  result <- do.call(npscoef, c(call.args, list(se = se), fit.dots))
+  .np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors, keep.literal.training = TRUE)
 
 }
 
@@ -1471,8 +1482,10 @@ npscoef.scbandwidth <-
       .npRmpi_local_entry_begin(.np.local.entry)
     }
     if (.npRmpi_npscoef_should_localize(bws) &&
-        !isTRUE(getOption("npRmpi.local.regression.mode", FALSE)))
-      return(.npRmpi_with_local_regression(.npRmpi_eval_without_dispatch(match.call(), parent.frame())))
+        !isTRUE(getOption("npRmpi.local.regression.mode", FALSE))) {
+      result <- .npRmpi_with_local_regression(.npRmpi_eval_without_dispatch(match.call(), parent.frame()))
+      return(.np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame()))
+    }
     dots <- .np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE)
     fit.progress.allow <- !isFALSE(dots$.np_fit_progress_allow)
     use.master.fit.progress <- .npRmpi_autodispatch_active() &&
@@ -1489,13 +1502,14 @@ npscoef.scbandwidth <-
         bws$zdati <- NULL
         bws <- .np_scbandwidth_role_metadata(bws)
       }
-      return(.npRmpi_restore_nomad_fit_bws_metadata(result, bws))
+      result <- .npRmpi_restore_nomad_fit_bws_metadata(result, bws)
+      return(.np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame()))
     }
 
     .np_require_numeric_response(tydat, "npscoef", "tydat")
     if (!missing(eydat))
       .np_require_numeric_response(eydat, "npscoef", "eydat")
-    .np_scoef_fit_internal(
+    result <- .np_scoef_fit_internal(
       bws = bws,
       txdat = txdat,
       tydat = tydat,
@@ -1513,4 +1527,5 @@ npscoef.scbandwidth <-
       .np_allow_undefined = TRUE,
       ...
     )
+    .np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame())
   }

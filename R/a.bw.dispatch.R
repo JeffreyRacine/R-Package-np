@@ -318,7 +318,11 @@
           text <- deparse(expressions[[name]])
           if (field != "ynames") paste(text, collapse = "") else text
         }
-        result <- updateBwNameMetadata(stats::setNames(list(label), field), result)
+        result <- if (inherits(result, c("rbandwidth", "sibandwidth", "conbandwidth",
+                                      "condbandwidth", "scbandwidth", "plbandwidth")) &&
+                      length(label) == 1L)
+          .np_bw_axis_names(result, substr(field, 1L, 1L), label)
+        else updateBwNameMetadata(stats::setNames(list(label), field), result)
       }
     }
   }

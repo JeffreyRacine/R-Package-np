@@ -331,6 +331,8 @@ npsigtest <-
 
     if (!missing(bws)){
       if (is.recursive(bws)){
+        if (length(args) && inherits(bws, "rbandwidth"))
+          .np_check_saved_bandwidth_formula(bws, args, "npsigtest")
         if (!is.null(bws$formula) && is.null(args$xdat))
           UseMethod("npsigtest",bws$formula)
         else if (is.null(bws$call) && !is.null(bws[[".np.native.training", exact = TRUE]]) &&
@@ -984,9 +986,11 @@ npsigtest.rbandwidth <- function(bws,
                                  joint = FALSE,
                                  index = seq_len(ncol(xdat)),
                                  random.seed = 42,
-                                 ...) {
+                                 ..., formula = NULL) {
   started <- proc.time()[["elapsed"]]
-    .np_reject_fit_subset(substitute(list(...))[-1L])
+  if (!missing(formula))
+    .np_check_saved_bandwidth_formula(bws, list(formula = formula), "npsigtest")
+  .np_reject_fit_subset(substitute(list(...))[-1L])
 
   .np_reject_native_data(substitute(list(...))[-1L])
 
@@ -1037,6 +1041,11 @@ npsigtest.rbandwidth <- function(bws,
   npRejectLegacyBootstrapCount(names(extra.args), "npsigtest")
   boot.type <- match.arg(boot.type)
   boot.method <- match.arg(boot.method)
+  # A validated model assertion has no role in resampling. Preserve the
+  # historical Bootstrap I behavior for an explicitly supplied NULL.
+  if (boot.type == "I" && !missing(formula) && is.null(formula))
+    extra.args["formula"] <- list(NULL)
+
   structural <- .np_npsig_structure(bws, xdat, index)
   bootstrap.executed <- rep.int(as.integer(B), if (joint) 1L else length(index))
   bootstrap.reason <- rep.int(NA_character_, length(bootstrap.executed))

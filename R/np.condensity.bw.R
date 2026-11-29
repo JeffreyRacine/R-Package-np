@@ -3893,6 +3893,7 @@ npcdensbw.NULL <-
   function(xdat = stop("data 'xdat' missing"),
            ydat = stop("data 'ydat' missing"),
            bws, ...){
+    bw.labels <- list()
   .np_reject_native_data(substitute(list(...))[-1L])
 
     dots <- .np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE)
@@ -3901,9 +3902,11 @@ npcdensbw.NULL <-
       "native npcdens NOMAD route"
     )
     ## maintain x names and 'toFrame'
+    bw.labels$x <- .np_bw_vector_label(xdat, substitute(xdat), parent.frame())
     xdat <- toFrame(xdat)
 
     ## maintain y names and 'toFrame'
+    bw.labels$y <- .np_bw_vector_label(ydat, substitute(ydat), parent.frame())
     ydat <- toFrame(ydat)
 
     ## do bandwidths
@@ -3916,7 +3919,7 @@ npcdensbw.NULL <-
     public.call <- .np_public_replay_call(mc, "npcdensbw")
     public.call <- .np_bw_selector_formula_call(public.call, "npcdensbw",
       environment(), method.name = "NULL")
-    .npRmpi.bw.metadata <- list(producer = "npcdensbw", call = public.call,
+    .npRmpi.bw.metadata <- list(native.labels = bw.labels, producer = "npcdensbw", call = public.call,
       temporary = .npRmpi_bw_publication_temporary("npcdensbw", environment()))
 
     tbw <- do.call(npcdensbw.default, c(list(xdat = xdat, ydat = ydat, bws = bws), dots))
@@ -3994,13 +3997,16 @@ npcdensbw.default <-
            ## dummy arguments for conbandwidth() function call
            ...,
            nomad.opts = list()){
+    bw.labels <- list()
   .np_reject_native_data(substitute(list(...))[-1L])
 
     nomad.opts <- .np_nomad_normalize_user_opts(nomad.opts, "npcdensbw")
     ## maintain x names and 'toFrame'
+    bw.labels$x <- .np_bw_vector_label(xdat, substitute(xdat), parent.frame())
     xdat <- toFrame(xdat)
 
     ## maintain y names and 'toFrame'
+    bw.labels$y <- .np_bw_vector_label(ydat, substitute(ydat), parent.frame())
     ydat <- toFrame(ydat)
 
     x.info <- untangle(xdat)
@@ -4433,5 +4439,5 @@ npcdensbw.default <-
     tbw$call <- .np_public_replay_call(mc, "npcdensbw")
     tbw <- .np_attach_nomad_shortcut(tbw, nomad.shortcut$metadata)
 
-    return(.np_bws_retain_native_training(tbw, xdat = xdat, ydat = ydat))
+    return(.np_bw_finish_names(.np_bws_retain_native_training(tbw, xdat = xdat, ydat = ydat), bw.labels))
   }

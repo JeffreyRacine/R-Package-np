@@ -239,6 +239,7 @@ npksum.default <-
            permutation.operator = names(PERMUTATION_OPERATORS),
            return.kernel.weights = FALSE,
            ...){
+  grid.vectors <- list()
   .np_reject_native_data(substitute(list(...))[-1L])
   .np_reject_native_frame_args(substitute(list(...))[-1L])
 
@@ -286,13 +287,16 @@ npksum.default <-
       on.exit(.npRmpi_local_entry_end(.np.local.entry), add=TRUE)
       .npRmpi_local_entry_begin(.np.local.entry)
     }
+    if (is.numeric(bws)) grid.vectors$exdat <- FALSE
     if (.npRmpi_npksum_should_localize(bws, dots) &&
         !isTRUE(getOption("npRmpi.local.regression.mode", FALSE))) {
-      if (is.null(internal.entry.guard))
-        return(.npRmpi_with_local_regression(.npRmpi_eval_without_dispatch(match.call(), parent.frame())))
+      if (is.null(internal.entry.guard)) {
+        result <- .npRmpi_with_local_regression(.npRmpi_eval_without_dispatch(match.call(), parent.frame()))
+        return(.np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors))
+      }
       reentry.call <- match.call()
       reentry.env <- parent.frame()
-      return(.npRmpi_with_local_regression({
+      result <- .npRmpi_with_local_regression({
         # Preserve the existing invocation and lookup precedence. The guard
         # retains only an error escaping re-entry, before command evaluation
         # can simplify an ordinary condition to its message.
@@ -310,12 +314,15 @@ npksum.default <-
           stop(e)
         })
         .npRmpi_eval_without_dispatch(as.call(list(retain, reentry.call)), reentry.env)
-      }))
+      })
+      return(.np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors))
     }
-    if (.npRmpi_autodispatch_active())
-      return(.npRmpi_autodispatch_call(
+    if (.npRmpi_autodispatch_active()) {
+      result <- .npRmpi_autodispatch_call(
         .npRmpi_npksum_owned_call(match.call(expand.dots = FALSE), .np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE)),
-        parent.frame(), owner.name = "npksum.default"))
+        parent.frame(), owner.name = "npksum.default")
+      return(.np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors))
+    }
 
     miss.ty <- missing(tydat)
     miss.ex <- missing(exdat)
@@ -359,6 +366,7 @@ npksum.default <-
 #    if(class(bws) != "kbandwidth")
     if(!isa(bws,"kbandwidth")) {
       if(is.numeric(bws) || is.integer(bws)) {
+        grid.vectors$exdat <- FALSE
         tydat.frame <- if(!miss.ty) toFrame(tydat) else NULL
         bws = kbandwidth.numeric(
           bw = as.numeric(bws),
@@ -382,6 +390,7 @@ npksum.default <-
       stop("invalid use of the internal weighted dual-power kernel-sum route")
 
     if (!miss.ex){
+      grid.vectors$exdat <- !identical(grid.vectors$exdat, FALSE) && .np_grid_vector(exdat)
       exdat = toFrame(exdat)
 
       if (! txdat %~% exdat )
@@ -836,7 +845,7 @@ npksum.default <-
                           ntrain = tnrow, trainiseval = miss.ex)
     if (internal.power12)
       result$ksum.power2 <- myout[["ksum.power2"]]
-    result
+    .np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors)
 
   }
 

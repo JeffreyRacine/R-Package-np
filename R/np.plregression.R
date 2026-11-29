@@ -11,6 +11,8 @@ npplreg <-
 
     if (!missing(bws)){
       if (is.recursive(bws)){
+        if (length(args) && inherits(bws, "plbandwidth"))
+          .np_check_saved_bandwidth_formula(bws, args, "npplreg")
         if (!is.null(bws$formula) && is.null(args$txdat))
           UseMethod("npplreg",bws$formula)
         else if (!is.null(bws$call) && is.null(args$txdat))
@@ -90,13 +92,13 @@ npplreg.formula <-
         if (has.eval) evaluation$x else roles$x)
     # Native evaluation already owns its row omissions and padding.
     if (native.eval)
-      return(ev)
+      return(.np_restore_grid_names(ev, match.call(expand.dots = FALSE), parent.frame()))
     ev$omit <- attr(umf, "na.action")
     ev$rows.omit <- as.vector(ev$omit)
     ev$nobs.omit <- length(ev$rows.omit)
     ev$mean <- napredict(ev$omit, ev$mean)
     ev$merr <- napredict(ev$omit, ev$merr)
-    ev
+    .np_restore_grid_names(ev, match.call(expand.dots = FALSE), parent.frame())
   }
 
 npplreg.call <-
@@ -109,7 +111,7 @@ npplreg.call <-
     ev <- do.call(npplreg, .np_retained_training_args(
       bws, c(txdat = "xdat", tydat = "ydat", tzdat = "zdat"), .np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE), npplreg.plbandwidth))
     ev$call <- .np_public_replay_call(match.call(expand.dots = FALSE), "npplreg")
-    ev
+    .np_restore_grid_names(ev, match.call(expand.dots = FALSE), parent.frame())
   }
 
 .np_plreg_fit_progress_targets <- function(xnames) {
@@ -513,6 +515,7 @@ npplreg.plbandwidth <-
            tydat = stop("training data tydat missing"),
            tzdat = stop("training data tzdat missing"),
            exdat, eydat, ezdat, residuals = FALSE, ..., se = FALSE){
+  grid.vectors <- list()
     .np_reject_fit_subset(substitute(list(...))[-1L])
     .np_fit_na_preflight(bws, substitute(list(...))[-1L], environment(), "npplreg", native = TRUE)
 
@@ -542,11 +545,14 @@ npplreg.plbandwidth <-
       dispatch.call$se <- se
       dispatch.call$.np.defer.empty.rows <- TRUE
       result <- .npRmpi_autodispatch_call(dispatch.call, parent.frame(), owner.name = "npplreg.plbandwidth")
-      return(.npreg_finish_empty_rows(.npRmpi_restore_nomad_fit_bws_metadata(result, bws),
-        defer = isTRUE(dots[[".np.defer.empty.rows", exact = TRUE]]), owner = "npplreg"))
+      result <- .npreg_finish_empty_rows(.npRmpi_restore_nomad_fit_bws_metadata(result, bws),
+        defer = isTRUE(dots[[".np.defer.empty.rows", exact = TRUE]]), owner = "npplreg")
+      return(.np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors))
     }
 
+    grid.vectors$txdat <- .np_grid_vector(txdat)
     txdat = toFrame(txdat)
+    grid.vectors$tzdat <- .np_grid_vector(tzdat)
     tzdat = toFrame(tzdat)
     .np_require_numeric_response(tydat, "npplreg", "tydat")
     if (!missing(eydat))
@@ -589,7 +595,9 @@ npplreg.plbandwidth <-
     }
 
     if (!no.exz){
+      grid.vectors$exdat <- .np_grid_vector(exdat)
       exdat = toFrame(exdat)
+      grid.vectors$ezdat <- .np_grid_vector(ezdat)
       ezdat = toFrame(ezdat)
       .np_require_paired_rows(exdat, ezdat, "exdat", "ezdat")
       if (!no.ey)
@@ -796,14 +804,16 @@ npplreg.plbandwidth <-
     environment(ev$call) <- parent.frame()
     fit.progress <- .np_progress_end(fit.progress)
     fit.progress.active <- FALSE
-    return(.npreg_finish_empty_rows(ev, empty.state$rows,
+    result <- .npreg_finish_empty_rows(ev, empty.state$rows,
       omitted = if(no.exz) integer(0) else which(!keep.eval),
       defer = isTRUE(.np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE)[[".np.defer.empty.rows", exact = TRUE]]),
-      owner = "npplreg", row.labels = if(no.exz) NULL else row.names(exdat)))
+      owner = "npplreg", row.labels = if(no.exz) NULL else row.names(exdat))
+    return(.np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors))
   }
 
 
 npplreg.default <- function(bws, txdat, tydat, tzdat, nomad = FALSE, ..., se = FALSE) {
+  grid.vectors <- list()
   .npRmpi_require_active_slave_pool(where = "npplreg()")
   if (.npRmpi_master_local_entry_needed()) {
     .np.local.entry <- new.env(parent=emptyenv())
@@ -838,7 +848,8 @@ npplreg.default <- function(bws, txdat, tydat, tzdat, nomad = FALSE, ..., se = F
       !isTRUE(.npRmpi_autodispatch_called_from_bcast())) {
     dispatch.call <- .np_omit_missing_na_call(match.call(), environment())
     dispatch.call$se <- se
-    return(.npRmpi_autodispatch_call(dispatch.call, parent.frame(), owner.name = "npplreg.default"))
+    result <- .npRmpi_autodispatch_call(dispatch.call, parent.frame(), owner.name = "npplreg.default")
+    return(.np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors, keep.literal.training = TRUE))
   }
 
   sc.names <- names(sc)
@@ -866,6 +877,7 @@ npplreg.default <- function(bws, txdat, tydat, tzdat, nomad = FALSE, ..., se = F
     # Preserve vector syntax before coercion gives it the formal's name.
     original.name <- if (is.null(dim(txdat)))
       paste(deparse(.np_formula_dot_expression(substitute(txdat), parent.frame())), collapse = "") else NULL
+    grid.vectors$txdat <- .np_grid_vector(txdat)
     txdat <- toFrame(txdat)
     if (!is.null(original.name)) names(txdat) <- original.name
   }
@@ -876,6 +888,7 @@ npplreg.default <- function(bws, txdat, tydat, tzdat, nomad = FALSE, ..., se = F
     # Preserve vector syntax before coercion gives it the formal's name.
     original.name <- if (is.null(dim(tzdat)))
       paste(deparse(.np_formula_dot_expression(substitute(tzdat), parent.frame())), collapse = "") else NULL
+    grid.vectors$tzdat <- .np_grid_vector(tzdat)
     tzdat <- toFrame(tzdat)
     if (!is.null(original.name)) names(tzdat) <- original.name
   }
@@ -967,5 +980,5 @@ npplreg.default <- function(bws, txdat, tydat, tzdat, nomad = FALSE, ..., se = F
   ev <- do.call(npplreg, c(call.args, fit.dots))
   ev$call <- .np_public_replay_call(match.call(definition = function(...) NULL,
     call = sys.call(), expand.dots = FALSE, envir = parent.frame()), "npplreg")
-  ev
+  .np_restore_grid_names(ev, match.call(expand.dots = FALSE), parent.frame(), grid.vectors, keep.literal.training = TRUE)
 }
