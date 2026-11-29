@@ -26020,7 +26020,7 @@ static int np_conditional_deleted_admitted(void)
 static int np_conditional_deleted_influence(
   double **basis, double *kw, double *weighted_design, double *mean_row,
   NPLPSolveWorkspace *work, NPConditionalQRDeleted *qr,
-  int eval_pos, double *row_out)
+  int eval_pos, double *row_out, NPLPSolvePolicyDiagnostics *used)
 {
   const int num_train = num_obs_train_extern;
   const int k = np_glp_cv_cache.nterms;
@@ -26112,6 +26112,7 @@ static int np_conditional_deleted_influence(
        local_status == NP_CQR_LOCAL_DEFICIENT ? 0 :
          np_lp_rank_upper_bound_from_weights(kw, num_train, k),
        &diagnostics) != NP_LP_SOLVE_POLICY_OK) return 1;
+  if(used != NULL) *used = diagnostics;
   if(np_cqr_deleted_row(qr, num_train, k, kw, basis, eval_pos,
        diagnostics.ridge_total, anchor, mean_row, NULL, NULL)) return 1;
   for(j = 0; j < num_train; ++j)
@@ -26352,7 +26353,7 @@ static int np_conditional_deleted_from_ctx_core(NPConditionalXRowCtx *ctx,
 
       if(np_conditional_deleted_influence(
            ctx->basis, ctx->kw, ctx->weighted_design, ctx->mean_row,
-           &ctx->regression_solve_workspace, qr, eval_pos, row_out) != 0)
+           &ctx->regression_solve_workspace, qr, eval_pos, row_out, diagnostics) != 0)
         goto cleanup_xrow_from_ctx;
 complete_xrow_influence:
       ;
@@ -27124,6 +27125,10 @@ int np_regression_lp_leave_one_out_influence(
   const int num_train = num_obs_train_extern;
   const int num_eval = num_obs_eval_extern;
   NPConditionalXRowCtx xctx;
+  NPConditionalQRDeleted deleted_qr = {0};
+  /* Only the private occurrence-indexed fixed LP request uses the stable
+     centered design. Logical full-grid requests retain their original owner. */
+  const int joint_qr = fold_rows != NULL && np_conditional_deleted_admitted();
   double *row = NULL;
   int prepare_status;
   int status = NP_REGRESSION_LP_MATRIX_ERROR;
@@ -27140,6 +27145,8 @@ int np_regression_lp_leave_one_out_influence(
   if(BANDWIDTH_den_extern == BW_ADAP_NN)
     prepare_status = np_regression_xrow_ctx_prepare_adaptive_fold(
       vector_scale_factor, &xctx);
+  else if(joint_qr)
+    prepare_status = np_conditional_xrow_ctx_prepare(vector_scale_factor, &xctx);
   else
     prepare_status = np_regression_xrow_ctx_prepare(
       vector_scale_factor,
@@ -27150,7 +27157,7 @@ int np_regression_lp_leave_one_out_influence(
       status = NP_REGRESSION_LP_MATRIX_ZERO_RADIUS;
     goto cleanup_regression_loo_influence;
   }
-  if(xctx.lp_engine == NP_LP_ENGINE_GENERAL &&
+  if(!joint_qr && xctx.lp_engine == NP_LP_ENGINE_GENERAL &&
      np_conditional_xrow_ctx_prepare_canonical_influence(&xctx) != 0)
     goto cleanup_regression_loo_influence;
 
@@ -27165,10 +27172,13 @@ int np_regression_lp_leave_one_out_influence(
     if(BANDWIDTH_den_extern == BW_ADAP_NN &&
        np_conditional_xrow_ctx_select_adaptive_fold(&xctx, i) != 0)
       goto cleanup_regression_loo_influence;
-    const int row_status = np_conditional_xrow_from_ctx_diagnostics(
-      &xctx, i, row, &diagnostics);
+    const int row_status = joint_qr ?
+      np_conditional_deleted_from_ctx_core(&xctx, &deleted_qr, i, 1, 0,
+                                           row, &diagnostics) :
+      np_conditional_xrow_from_ctx_diagnostics(&xctx, i, row, &diagnostics);
     if(row_status != 0){
-      if(row_status == NP_REGRESSION_LP_MATRIX_ZERO_MASS)
+      if(row_status == NP_REGRESSION_LP_MATRIX_ZERO_MASS ||
+         (joint_qr && deleted_qr.local_status == NP_CQR_LOCAL_EMPTY))
         status = NP_REGRESSION_LP_MATRIX_ZERO_MASS;
       goto cleanup_regression_loo_influence;
     }
@@ -27194,6 +27204,7 @@ int np_regression_lp_leave_one_out_influence(
   status = NP_REGRESSION_LP_MATRIX_OK;
 
 cleanup_regression_loo_influence:
+  np_cqr_deleted_clear(&deleted_qr);
   if(row != NULL)
     free(row);
   np_conditional_xrow_ctx_clear(&xctx);
@@ -27327,7 +27338,7 @@ int np_regression_lp_apply_matrix(double *vector_scale_factor,
                                   NPContinuousKernelDerivativeDiagnostics *kernel_route_diagnostics,
                                   int categorical_compress,
                                   const NPNNGeometryContext *nn_geometry_context,
-                                  NPRegressionLPEmptyRows *empty_rows){
+                                  NPRegressionLPEmptyRows *empty_rows, int joint_prediction){
   const int num_train = num_obs_train_extern;
   const int num_eval = num_obs_eval_extern;
   const int num_reg_tot = num_reg_continuous_extern + num_reg_unordered_extern + num_reg_ordered_extern;
@@ -27342,6 +27353,7 @@ int np_regression_lp_apply_matrix(double *vector_scale_factor,
   double **matrix_bandwidth_x = NULL, **matrix_bandwidth_eval_one = NULL;
   double **TCON = NULL, **TUNO = NULL, **TORD = NULL;
   NPLPSolveWorkspace solve_workspace;
+  NPConditionalQRFast joint_qr = {0};
   NPLPDesignSupport design_support = {0};
   NPReghatLPWorkspace reghat_workspace;
   NPBetaScaledRowContext beta_row_context;
@@ -27720,6 +27732,47 @@ int np_regression_lp_apply_matrix(double *vector_scale_factor,
     for(l = 0; l < num_reg_ordered_extern; l++)
       TORD[l][0] = matrix_X_ordered_eval_extern[l][j];
 
+    if(joint_prediction){
+      NPConditionalBoundState bounds_state;
+      double mean_weight = 0.0;
+      if(kw == NULL) kw = alloc_vecd(num_train);
+      if(kw == NULL) goto cleanup_lp_apply;
+      np_conditional_push_bounds(int_cxker_bound_extern, vector_cxkerlb_extern,
+                                 vector_cxkerub_extern, &bounds_state);
+      const int weight_status = np_conditional_kernel_row(
+        kernel_cx, kernel_ux, kernel_ox, x_operator, BANDWIDTH_den_extern,
+        num_train, num_reg_unordered_extern, num_reg_ordered_extern,
+        num_reg_continuous_extern, matrix_X_unordered_train_extern,
+        matrix_X_ordered_train_extern, matrix_X_continuous_train_extern,
+        TUNO, TORD, TCON, vector_scale_factor, 1,
+        matrix_bandwidth_x, matrix_bandwidth_eval_one, lambdax,
+        num_categories_extern_X, matrix_categorical_vals_extern_X,
+        int_TREE_X, kdt_extern_X, kw, &mean_weight);
+      np_conditional_pop_bounds(&bounds_state);
+      if(weight_status != 0) goto cleanup_lp_apply;
+      const NPConditionalLocalQRStatus local = np_cqr_local_row_at(
+        &joint_qr, &solve_workspace, num_train, num_reg_continuous_extern,
+        np_glp_cv_cache.nterms, np_glp_cv_cache.terms,
+        matrix_X_continuous_train_extern, kw, -1, TCON, 0, kw, NULL);
+      if(local == NP_CQR_LOCAL_FULL){
+        double value = 0.0;
+        for(int donor = 0; donor < num_train; ++donor){
+          const int orig = int_TREE_X == NP_TREE_TRUE ? ipt_extern_X[donor] : donor;
+          value += kw[donor] * rhs_cols[0][orig];
+        }
+        if(!R_FINITE(value)) goto cleanup_lp_apply;
+        fitted_out[j] = value;
+        continue;
+      }
+      if(local == NP_CQR_LOCAL_EMPTY &&
+         np_lp_record_empty_row(kw, num_train, j, num_eval, n_rhs,
+                                fitted_out, NULL, empty_rows)) continue;
+      /* Preserve the existing original-coordinate ridge and anchor policy
+         for a deficient or numerically ambiguous local design. */
+      if(local != NP_CQR_LOCAL_DEFICIENT && local != NP_CQR_LOCAL_AMBIGUOUS)
+        goto cleanup_lp_apply;
+    }
+
     if(kernel_weighted_sum_np_ctx_ex(kernel_cx,
                                   kernel_ux,
                                   kernel_ox,
@@ -27874,6 +27927,7 @@ int np_regression_lp_apply_matrix(double *vector_scale_factor,
   status = NP_REGRESSION_LP_MATRIX_OK;
 
 cleanup_lp_apply:
+  np_cqr_fast_clear(&joint_qr);
   np_lp_solve_workspace_clear(&solve_workspace);
   np_reghat_lp_workspace_clear(&reghat_workspace);
   np_beta_scaled_row_context_clear(&beta_row_context);
@@ -29123,7 +29177,7 @@ static int np_conditional_x_weight_row_stream_core_impl(double *vector_scale_fac
     }
    } else if(drop_eval_self && np_conditional_deleted_admitted()) {
     if(np_conditional_deleted_influence(np_glp_cv_cache.basis, kw, NULL,
-         mean_row, &solve_workspace, &deleted_qr, eval_pos, row_out))
+         mean_row, &solve_workspace, &deleted_qr, eval_pos, row_out, NULL))
       goto cleanup_xweight_row;
   } else {
     const int k = np_glp_cv_cache.nterms;
@@ -33663,7 +33717,7 @@ static int np_conditional_deleted_block(double *vector_scale_factor,
     } else {
       if(np_conditional_deleted_influence(np_glp_cv_cache.basis, kw,
            use_weighted_blas ? weighted_design : NULL, mean_row,
-           &solve_workspace, &deleted_qr, eval_pos, rows_out[i]))
+           &solve_workspace, &deleted_qr, eval_pos, rows_out[i], NULL))
         goto cleanup_xweight_block;
     }
   }

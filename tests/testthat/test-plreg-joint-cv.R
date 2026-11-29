@@ -64,3 +64,119 @@ test_that("joint CV retains the common delete-one slope through fitting and sele
   expect_true(selected$search$evaluations > 1L)
   expect_equal(selected$search$objective, certified$fval, tolerance=1e-12)
 })
+
+test_that("joint CV distinguishes a reproduced regressor from nearby identified variation", {
+  set.seed(40)
+  n <- 100L
+  z <- sort(runif(n))
+  u <- factor(rep(letters[1:2], n/2L))
+  noise <- rnorm(n)
+  y <- rnorm(n)
+  fit <- function(x, degree, lambda)
+    npplreg(txdat = x, tydat = y, tzdat = data.frame(z, u),
+            plmethod = "joint.cv", bws = c(.16, lambda), regtype = "lp",
+            degree = degree, basis = "additive")
+  expect_error(fit(z, 1L, .35), class = "np_pljoint_invalid")
+  cell <- z^2 * as.integer(u)
+  expect_error(fit(cell, 2L, 0), class = "np_pljoint_invalid")
+  expect_true(is.finite(coef(fit(cell, 2L, .35))))
+  # An alias can involve several slope columns even when each column
+  # individually has substantial variation outside the nuisance space.
+  x <- data.frame(a = noise, b = .3*noise - 1.5*z)
+  expect_error(fit(x, 1L, .35), class = "np_pljoint_invalid")
+  x$b <- x$b + 1e-7*rnorm(n)
+  expect_true(all(is.finite(coef(fit(x, 1L, .35)))))
+  x$a <- 1e-12*x$a
+  expect_true(all(is.finite(coef(fit(x, 1L, .35)))))
+})
+
+test_that("joint native prediction and residual extractors retain the training roles", {
+  set.seed(211)
+  price <- rnorm(50)
+  area <- runif(50)
+  y <- price + cos(area) + rnorm(50)
+  bw <- npplregbw(xdat = price, ydat = y, zdat = area, bws = .22,
+                  bandwidth.compute = FALSE, plmethod = "joint.cv")
+  frame <- data.frame(price, area, y)
+  form <- y ~ price | area
+  positional <- npplreg(form, frame, bws = .22, plmethod = "joint.cv")
+  expect_equal(unname(coef(positional)), unname(coef(npplreg(bw))))
+  expect_identical(bw$xnames, "price")
+  expect_identical(bw$znames, "area")
+  fit <- npplreg(bw, residuals = FALSE)
+  i <- c(7L, 3L, 7L)
+  expect_equal(predict(fit, newdata = data.frame(area = area[i], price = price[i])),
+               fitted(fit)[i])
+  expect_equal(residuals(fit), y - fitted(fit))
+  expect_error(nppltest(fit), "joint CV")
+})
+
+test_that("a concentrated tensor polynomial agrees with literal weighted QR", {
+  set.seed(20261129L)
+  n <- 150L
+  a <- runif(n, -1, 2)
+  b <- rnorm(n)
+  z <- data.frame(a, b)
+  x <- rnorm(n)
+  y <- x + sin(a) + rnorm(n)
+  h <- c(1.1, 1.4)
+  rhs <- cbind(y, x)
+  at <- function(query, omit = NULL) {
+    t(vapply(seq_len(nrow(query)), function(i) {
+      u <- (a - query$a[i]) / h[1L]
+      v <- (b - query$b[i]) / h[2L]
+      keep <- abs(u) < 1 & abs(v) < 1
+      if (length(omit)) keep[omit[i]] <- FALSE
+      design <- do.call(cbind, lapply(0:2, function(k)
+        cbind(1, u, u^2, u^3) * v^k))
+      qr.coef(qr(design[keep, , drop = FALSE]), rhs[keep, , drop = FALSE])[1L, ]
+    }, numeric(2L)))
+  }
+  deleted <- rhs - at(z, seq_len(n))
+  beta <- drop(crossprod(deleted[, 2L], deleted[, 1L]) / crossprod(deleted[, 2L]))
+  full <- at(z)
+  for (bern in c(FALSE, TRUE)) {
+    fit <- npplreg(txdat = x, tydat = y, tzdat = z, bws = h, plmethod = "joint.cv",
+                   regtype = "lp", degree = c(3L, 2L), basis = "tensor",
+                   bernstein.basis = bern, ckertype = "uniform")
+    expect_equal(unname(coef(fit)), beta, tolerance = 1e-9)
+    expect_equal(fit$fval, mean((deleted[, 1L] - beta*deleted[, 2L])^2), tolerance = 1e-9)
+    expect_equal(fit$g, full[, 1L] - beta*full[, 2L], tolerance = 1e-9)
+    ez <- z[c(15L, 40L, 15L), ]
+    ez$a <- ez$a + .015
+    expected <- at(ez)
+    expect_equal(predict(fit, exdat = rep(1, 3L), ezdat = ez),
+                 beta + expected[, 1L] - beta*expected[, 2L], tolerance = 1e-9)
+  }
+  z$a[1L] <- 100
+  expect_error(npplreg(txdat = x, tydat = y, tzdat = z, bws = h, plmethod = "joint.cv",
+                       regtype = "ll", ckertype = "uniform"), class = "np_pljoint_invalid")
+})
+
+test_that("joint NOMAD and supplied bandwidths use the same factor support", {
+  set.seed(31)
+  x <- rnorm(54)
+  y <- 2*x + rnorm(54)
+  z <- data.frame(group = factor(rep(1:3, 18L), levels = 1:4), value = runif(54))
+  b <- npplregbw(xdat = x, ydat = y, zdat = z, plmethod = "joint.cv",
+                 bwscaling = TRUE, nomad.opts = list(MAX_BB_EVAL = 10L))
+  expect_equal(unname(b$search$bandwidth.bounds$upper["group"]), .75)
+  i <- seq_len(45L)
+  refit <- npplreg(b, txdat = x[i], tydat = y[i], tzdat = z[i, ])
+  expect_null(refit$bws$search)
+  expect_identical(refit$bws$selection.search, b$search)
+})
+
+test_that("explicit Robinson retains replayable formula and bandwidth calls", {
+  set.seed(331)
+  d <- data.frame(x = rnorm(40), z = runif(40), y = rnorm(40))
+  f <- y ~ x | z
+  b <- npplregbw(f, data = d, nmulti = 1)
+  implicit <- npplreg(b)
+  explicit <- npplreg(b, plmethod = "robinson")
+  expect_identical(explicit$call[[2L]], quote(b))
+  expect_equal(coef(explicit), coef(implicit))
+  direct <- npplreg(f, data = d, nmulti = 1, plmethod = "robinson")
+  expect_identical(direct$call[[2L]], quote(f))
+  expect_identical(direct$bws$call$formula, quote(f))
+})

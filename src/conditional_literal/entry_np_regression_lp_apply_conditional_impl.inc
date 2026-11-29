@@ -56,10 +56,12 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
   int train_is_eval_flag = has_geometry_context ? asLogical(train_is_eval) : FALSE;
   /* A private joint request supplies held training occurrences. Existing
      scalar logical requests continue to evaluate the full identity grid. */
-  const int joint_request = TYPEOF(leave_one_out) == VECSXP;
+  const int joint_packet = TYPEOF(leave_one_out) == VECSXP;
+  const int joint_prediction = joint_packet && XLENGTH(leave_one_out) == 0;
+  const int joint_request = joint_packet && !joint_prediction;
   const int *fold_rows = NULL;
   int output_rows;
-  int leave_one_out_flag = joint_request ? TRUE :
+  int leave_one_out_flag = joint_packet ? joint_request :
     leave_one_out != R_NilValue ? asLogical(leave_one_out) : FALSE;
   int sigtest_mode_flag =
     sigtest_mode != R_NilValue ? asInteger(sigtest_mode) : 0;
@@ -156,6 +158,10 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
      (nrow_excon > 0 && nrow_excon != num_obs_eval))
     error("C_np_regression_lp_apply_conditional: evaluation inputs must share the same row count");
   output_rows = num_obs_eval;
+  if(joint_prediction && (return_hat_flag || train_is_eval_flag ||
+     asInteger(bwtype) != BW_FIXED || descriptor.family != NP_CKERNEL_FAMILY_LEGACY ||
+     ncol_rhs != 1))
+    error("invalid joint polynomial prediction request");
   if(joint_request){
     if(XLENGTH(leave_one_out) != 1 || TYPEOF(VECTOR_ELT(leave_one_out, 0)) != INTSXP ||
        return_hat_flag || !train_is_eval_flag || asInteger(bwtype) != BW_FIXED)
@@ -506,7 +512,7 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
       compute_status = np_regression_lp_apply_matrix(
         REAL(rbw_r), rhs_cols, ncol_rhs, REAL(out),
         active_route, active_diagnostics, categorical_compress_flag,
-        nn_geometry_context_ptr, empty_rows_ptr);
+        nn_geometry_context_ptr, empty_rows_ptr, joint_prediction);
     }
     if(compute_status != NP_REGRESSION_LP_MATRIX_OK)
       failure_message = compute_status == NP_REGRESSION_LP_MATRIX_ZERO_RADIUS ?
