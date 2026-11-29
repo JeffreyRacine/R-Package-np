@@ -161,11 +161,12 @@
   crit <- 0
   if (size) {
     g <- grid[take,,drop=FALSE]
-    if (joint.gaussian) {
+    if (joint.gaussian || (gaussian && multidimensional)) {
       values <- .np_udist_joint_nn_gaussian_values(state,g,if (simulate) B else 1L)
       main <- values$main
       pilot <- values$pilot
-      offset <- as.numeric(g[[1L]]>median(state$x[[1L]]) & g[[2L]]>median(state$x[[2L]]))
+      offset <- if (mixed) values$offset else
+        as.numeric(g[[1L]]>median(state$x[[1L]]) & g[[2L]]>median(state$x[[2L]]))
       original[take] <- values$first+offset
       mu[take] <- main+offset
       se[take] <- values$se
@@ -263,6 +264,11 @@
         point <- pmax(qnorm(1-alpha/2)*se[take]+gap,main-local[,1L],local[,2L]-main)
         envelope <- .np_udist_nn_gaussian_envelope(main,se[take],point,gap,maximum[["raw"]],
           maximum[["standardized"]],guard,family[,1L],family[,2L],alpha,size)
+      } else if (multidimensional) {
+        gap <- abs(main-pilot)
+        point <- pmax(qnorm(1-alpha/2)*se[take]+gap,main-local[,1L],local[,2L]-main)
+        envelope <- .np_udist_nn_gaussian_envelope(main,se[take],point,gap,maximum[["raw"]],
+          maximum[["standardized"]],guard,global[,1L],global[,2L],alpha,size)
       } else envelope <- .np_udist_mixed_nn_gaussian(plan,main,pilot,se[take],Z,k,n,local,guard,alpha,size)
       pts <- envelope$point
       joint <- envelope$joint
@@ -312,6 +318,7 @@
            "Gaussian delete-one process with marginal extremes, extrema-conditional pointwise and uniform simultaneous and Bonferroni orthant bounds"
          else if (joint.gaussian)
            "Gaussian delete-one process with local pointwise counts and marginal extreme limits; simultaneous and Bonferroni bands include uniform orthant bounds"
+         else if (gaussian && multidimensional) "Gaussian two-radius delete-one process with pilot displacement and uniform lower-orthant bounds across ordered thresholds"
          else if (gaussian) "Gaussian delete-one process, pilot displacement and uniform empirical CDF limits across ordered cutoffs"
          else if (multidimensional) "joint pairs with fitted sample-specific radii, pilot displacement and uniform orthant bounds"
                                else "joint pairs with pilot displacement, orthant counts and marginal extreme bounds"))

@@ -75,7 +75,15 @@
     # Both radius updates and their intersection belong to the same retained donor.
     narrow.weight <- plan$ordinal[[2L]][plan$group.map,plan$group,drop=FALSE]
     fitted.weight <- plan$ordinal[[1L]][plan$group.map,plan$group,drop=FALSE]
-    z <- Map(function(x,y)2*(x*narrow.weight)-y*fitted.weight,first,wide)
+    if (density) {
+      z <- Map(function(x,y)2*(x*narrow.weight)-y*fitted.weight,first,wide)
+    } else {
+      upper <- plan$upper[,3L]
+      z <- Map(function(x,y)2*x*(upper+narrow.weight)-y*(upper+fitted.weight),first,wide)
+      # The two continuous factors removed their common upper-tail unit.
+      # Its product with the ordered residual still varies across donors.
+      z$base <- z$base + (plan$upper[,1L]*plan$upper[,2L])*(2*narrow.weight-fitted.weight)
+    }
   } else z <- Map(function(x,y)2*x-y,first,wide)
   sums <- function(mat) rowSums(mat)-mat
   total <- sums(z$base)
@@ -100,17 +108,24 @@
     stop("joint Gaussian CDF workspace exceeds 256 MiB per process",call.=FALSE)
   factor <- matrix(0,m,n)
   first <- main <- pilot <- numeric(m)
+  mixed <- isTRUE(state[["mixed.nn.cdf", exact=TRUE]])
+  offset <- if (mixed) numeric(m)
   ones <- rep.int(1L,n)
   for (start in seq.int(1L,m,by=tile)) {
     at <- seq.int(start,min(start+tile-1L,m))
-    plan <- .np_udist_joint_nn_plan(state,grid[at,,drop=FALSE])
+    if (mixed) {
+      plan <- .np_udist_mixed_nn_plan(state,grid[at,,drop=FALSE])
+      offset[at] <- as.numeric(rowSums(plan$upper)==ncol(grid))
+    } else plan <- .np_udist_joint_nn_plan(state,grid[at,,drop=FALSE])
     first[at] <- .np_udist_joint_nn_value(plan,ones,corrected=FALSE)
     main[at] <- .np_udist_joint_nn_value(plan,ones)
     pilot[at] <- .np_udist_joint_nn_value(plan,ones,scale=1/sqrt(2))
     factor[at,] <- .np_udist_joint_nn_jackknife(plan)
   }
   se <- sqrt(rowSums(factor^2))
-  list(first=first,main=main,pilot=pilot,factor=factor,se=se,wave=wave)
+  result <- list(first=first,main=main,pilot=pilot,factor=factor,se=se,wave=wave)
+  if (mixed) result$offset <- offset
+  result
 }
 
 .np_udist_joint_nn_gaussian_maximum <- function(factor,se,B,wave,alpha) {

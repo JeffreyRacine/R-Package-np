@@ -1,21 +1,22 @@
-# A joint lower orthant with one continuous nearest-neighbour radius and one
-# ordered Li-Racine kernel. The latter integrates over the integer lattice.
-.np_udist_two_cont_ordered_pairs <- function(bws, x) {
-  isTRUE(bws$ckerorder == 2L) && identical(bws$ckerbound, "none") &&
-    sum(vapply(x, is.numeric, logical(1))) == 2L &&
-    sum(vapply(x, is.ordered, logical(1))) == 1L &&
-    ((identical(bws$type, "adaptive_nn") && bws$ckertype %in% c("gaussian", "epanechnikov", "uniform")) ||
-     (identical(bws$type, "generalized_nn") && identical(bws$ckertype, "uniform")))
+# The ordered Li-Racine kernel integrates over the integer lattice.
+.np_udist_two_cont_ordered_profile <- function(bws, x, gaussian) {
+  if (!isTRUE(bws$ckerorder == 2L) || !bws$type %in% c("adaptive_nn", "generalized_nn") ||
+      sum(vapply(x, is.numeric, logical(1))) != 2L ||
+      sum(vapply(x, is.ordered, logical(1))) != 1L) return(FALSE)
+  if (identical(bws$ckertype, "beta"))
+    return(gaussian && identical(bws$ckerbound, "fixed"))
+  identical(bws$ckerbound, "none") && bws$ckertype %in% c("gaussian", "epanechnikov", "uniform") &&
+    (gaussian || identical(bws$type, "adaptive_nn") || identical(bws$ckertype, "uniform"))
 }
 
-.np_udist_mixed_nn_prepare <- function(bws, x, calibration = "pairs-percentile", density = FALSE) {
+.np_udist_mixed_nn_prepare <- function(bws, x, calibration = "pairs-percentile", density = FALSE, gaussian = FALSE) {
   numeric.col <- vapply(x, is.numeric, logical(1))
   three <- density && ncol(x)==3L &&
     isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd")) &&
     .np_udens_nn_factor_profile(bws, x, calibration)
   three.cdf <- !density && ncol(x) == 3L &&
     calibration %in% c("pairs-percentile", "symmetric-sd", "asymmetric-sd") &&
-    .np_udist_two_cont_ordered_pairs(bws, x)
+    .np_udist_two_cont_ordered_profile(bws, x, gaussian)
   if ((!three && !three.cdf && ncol(x)!=2L) || sum(!numeric.col)!=1L || !is.factor(x[[which(!numeric.col)]]) ||
       (if (is.ordered(x[[which(!numeric.col)]])) !identical(bws$okertype, "liracine")
        else !density || !identical(bws$ukertype, "aitchisonaitken")) || !isTRUE(bws$ckerorder == 2L) ||
@@ -61,7 +62,7 @@
   list(joint.nn.cdf=!density, mixed.nn.cdf=!density, mixed.nn.density=density, x=x, n=n, ann=ann,
        rank=ranks, lambda=lambda, kernel=bws$ckertype,
        numeric.coordinate=numeric.col, lower=lower, upper=upper,
-       known=beta, plot.law="inid", plot.calibration=calibration)
+       known=beta, plot.law=if (gaussian) "gaussian" else "inid", plot.calibration=calibration)
 }
 
 .np_udist_mixed_nn_ordered <- function(target, levels, lambda, upper) {
