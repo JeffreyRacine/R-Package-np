@@ -6,7 +6,7 @@
     return(FALSE)
   if (identical(bws$ckertype, "beta"))
     return(isTRUE(calibration %in% c("pairs-percentile", "symmetric-sd", "asymmetric-sd")) &&
-           identical(bws$ckerbound, "fixed"))
+           bws$ckerbound %in% c("fixed", "range"))
   identical(bws$ckerbound, "none") && bws$ckertype %in% c("gaussian", "epanechnikov", "uniform")
 }
 
@@ -50,7 +50,7 @@
     if (any(!is.finite(unlist(state$scales)) | unlist(state$scales)<=0))
       stop("undefined within-category scale for mixed density spacing",call.=FALSE)
     state$half.line <- FALSE
-    state$empirical.bounds <- FALSE
+    state$empirical.bounds <- identical(bws$ckerbound, "range")
     return(state)
   }
   state$groups <- list(seq_len(state$n))
