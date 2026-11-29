@@ -60,8 +60,11 @@
   if (!is.numeric(n) || length(n) != 1L || !is.finite(n) || n < 1 ||
       n != floor(n) || n > .Machine$integer.max) stop("ngrid must be a positive integer", call. = FALSE)
   n <- as.integer(n)
-  if (8 * as.double(n) * length(s$sample) > getOption("np.shape.max.bytes", 1024^3))
-    stop("requested grid exceeds the dense shape memory limit", call. = FALSE)
+  .np_shape_coordinator({
+    if (8 * as.double(n) * length(s$sample) > getOption("np.shape.max.bytes", 1024^3))
+      stop("requested grid exceeds the dense shape memory limit", call. = FALSE)
+    invisible(TRUE)
+  })
   if (s$family == "npindex")
     return(.np_plot_singleindex_eval_grid(object$bws, s$x, n)$index.eval)
   limits <- trim.quantiles(s$sample, 0)

@@ -196,17 +196,7 @@ shape.constrain.default <- function(object, ...)
   density <- state$family == "npudens"
   rows <- 1 + sum(is.finite(env$lower)) + sum(is.finite(env$upper)) +
     length(shape) * m + density * n
-  bytes <- 8 * (6 * n * m + 5 * n * rows + 3 * n^2)
-  # A broadcast hat can form a full matrix on each participant. Include
-  # those row workspaces in the estimate before entering that collective.
-  if (isTRUE(getOption("npRmpi.mpi.initialized", FALSE))) {
-    workers <- max(0L, mpi.comm.size(1L) - 1L)
-    bytes <- bytes + workers * 8 * (6 * n * m)
-  }
-  limit <- getOption("np.shape.max.bytes", 1024^3)
-  if (!is.numeric(limit) || length(limit) != 1L || is.na(limit) || limit <= 0)
-    stop("np.shape.max.bytes must be a positive byte limit", call. = FALSE)
-  if (bytes > limit) stop(sprintf("dense shape problem needs an estimated %.1f MiB; use a smaller grid or raise options(np.shape.max.bytes=...) if memory permits", bytes/1024^2), call. = FALSE)
+  .np_shape_coordinator(.np_shape_memory_check(n, m, rows))
   .np_shape_check_training(object, state, rep(1, n))
   A <- .np_shape_matrix(object, state, env$x)
   bad <- which(rowSums(!is.finite(A)) != 0L)
@@ -374,4 +364,19 @@ update.rbandwidth <- update.sibandwidth <- update.plbandwidth <-
   if (!root) packet <- received
   if (!packet$ok) stop(packet$message, call. = FALSE)
   packet$value
+}
+
+.np_shape_memory_check <- function(n, m, rows) {
+  bytes <- 8 * (6 * n * m + 5 * n * rows + 3 * n^2)
+  # A broadcast hat can form a full matrix on each participant. Include
+  # those row workspaces in the estimate before entering that collective.
+  if (isTRUE(getOption("npRmpi.mpi.initialized", FALSE))) {
+    workers <- max(0L, mpi.comm.size(1L) - 1L)
+    bytes <- bytes + workers * 8 * (6 * n * m)
+  }
+  limit <- getOption("np.shape.max.bytes", 1024^3)
+  if (!is.numeric(limit) || length(limit) != 1L || is.na(limit) || limit <= 0)
+    stop("np.shape.max.bytes must be a positive byte limit", call. = FALSE)
+  if (bytes > limit) stop(sprintf("dense shape problem needs an estimated %.1f MiB; use a smaller grid or raise options(np.shape.max.bytes=...) if memory permits", bytes/1024^2), call. = FALSE)
+  invisible(TRUE)
 }
