@@ -413,6 +413,7 @@
           if(plot.errors.method=="bootstrap") plot.errors.boot.num else gaussian.draws,
           plot.errors.alpha,plot.errors.type,construction=bias.control$construction,
             simultaneous=bias.control[["simultaneous", exact = TRUE]],
+            block.check=bias.control[["block.check", exact = TRUE]],
             law=plot.errors.boot.method,blocklen=plot.errors.boot.blocklen,block.automatic=conditional.block.automatic)
         terr <- conditional.interval$err; terr.all <- conditional.interval$all.err
         center.val <- conditional.interval$inference$center
@@ -923,6 +924,7 @@
                 if(plot.errors.method=="bootstrap") plot.errors.boot.num else gaussian.draws,
                 plot.errors.alpha,plot.errors.type,construction=bias.control$construction,
             simultaneous=bias.control[["simultaneous", exact = TRUE]],
+            block.check=bias.control[["block.check", exact = TRUE]],
             law=plot.errors.boot.method,blocklen=plot.errors.boot.blocklen,block.automatic=conditional.block.automatic)
               temp.err[seq_len(xi.neval),] <- conditional.interval$err
               temp.all.err <- conditional.interval$all.err
@@ -1269,6 +1271,7 @@
                 if(plot.errors.method=="bootstrap") plot.errors.boot.num else gaussian.draws,
                 plot.errors.alpha,plot.errors.type,construction=bias.control$construction,
             simultaneous=bias.control[["simultaneous", exact = TRUE]],
+            block.check=bias.control[["block.check", exact = TRUE]],
             law=plot.errors.boot.method,blocklen=plot.errors.boot.blocklen,block.automatic=conditional.block.automatic)
               temp.err[seq_len(xi.neval),] <- conditional.interval$err
               temp.all.err <- conditional.interval$all.err
