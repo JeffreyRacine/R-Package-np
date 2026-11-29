@@ -31,7 +31,15 @@
   list(targets = seq_len(nrow(ex)), main = weights(h), wide = weights(wide))
 }
 
-.np_conditional_profile_inference <- function(bws, x, y, ex, ey, B, alpha, pointwise, simultaneous = NULL) {
+.np_conditional_profile_inference <- function(bws, x, y, ex, ey, B, alpha, pointwise, simultaneous = NULL, density = FALSE) {
+  compact.density <- density && ncol(x) == 2L && identical(bws$cxkertype, "epanechnikov")
+  if (compact.density) {
+    for (j in seq_along(x)) {
+      limits <- quantile(x[[j]], c(.1, .9), names = FALSE)
+      if (min(ex[[j]]) < limits[1L] || max(ex[[j]]) > limits[2L])
+        stop("Epanechnikov conditional density profiles require both predictor coordinates within their sample deciles; use xtrim=0.1 or interior targets", call. = FALSE)
+    }
+  }
   coordinates <- .np_conditional_profile_rows(ex)
   grid <- data.frame(x = coordinates$index, y = ey[[1L]])
   hx <- .npcdhat_physical_bandwidth(bws, "x")
@@ -42,6 +50,7 @@
   allocation <- .np_conditional_workspace(training, y[[1L]], grid, h, B, TRUE)
   if (!is.numeric(alpha) || length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 || alpha >= .5)
     stop("alpha must lie in (0, 0.5)", call. = FALSE)
+  response.kernel <- if (density) bws$cykertype else "gaussian"
   if (npLogicalOption("np.largeh", TRUE)) {
     tol <- getOption("np.largeh.rel.tol", 1e-3)
     if (!is.numeric(tol) || length(tol) != 1L || !is.finite(tol) || tol <= 0 || tol >= .1)
@@ -49,16 +58,33 @@
     cutoff <- sqrt(2) * sqrt(-2 * log(1 - tol))
     x.cutoff <- if (identical(bws$cxkertype, "epanechnikov")) sqrt(2 * tol) else cutoff
     near <- vapply(continuous, function(j) diff(range(x[[j]], ex[[j]])) <= x.cutoff * hx[j], logical(1L))
-    if (any(near) || diff(range(y[[1L]], ey[[1L]])) <= cutoff * hy)
-      stop("experimental conditional CDF inference does not admit the near-constant kernel substitution", call. = FALSE)
+    y.cutoff <- switch(response.kernel, uniform=sqrt(2), epanechnikov=sqrt(2 * tol), cutoff)
+    if (any(near) || diff(range(y[[1L]], ey[[1L]])) <= y.cutoff * hy)
+      stop(if (density) "conditional density inference does not admit the near-constant kernel substitution" else
+        "experimental conditional CDF inference does not admit the near-constant kernel substitution", call. = FALSE)
   }
   .np_conditional_runtime_admit(nrow(x), allocation$B)
   prepare <- function() .np_conditional_profile_weights(bws, x, ex[coordinates$first, , drop = FALSE])
   answer <- .np_conditional_pairs_score(training, y[[1L]], grid, h, allocation$B, alpha,
     original = NULL, bytes = allocation$estimated.bytes, tile.size = allocation[["tile.size"]],
-    pointwise = pointwise, profile.weights = prepare, simultaneous = simultaneous)
-  if (ncol(x) == 1L)
+    pointwise = pointwise, profile.weights = prepare, simultaneous = simultaneous, density = density,
+    response.kernel = response.kernel)
+  if (density && ncol(x) == 1L) {
+    answer$scope <- "experimental pointwise LC conditional density, one Gaussian2 predictor and a Gaussian2 response"
+    answer$bands <- answer$bands["pointwise"]
+    answer$critical <- answer$critical.raw <- NULL
+    answer$endpoint.construction <- "pointwise hull of sharp-score and signed basic pairs limits"
+    answer$resolution.limited <- B * alpha / 2 < 1
+  }
+  if (!density && ncol(x) == 1L)
     answer$scope <- sprintf("experimental LC conditional CDF, fixed %s2 X and Gaussian2 Y; positive mass in all requested pairs", bws$cxkertype)
+  if (density && length(continuous) == 1L && ncol(x) == 2L) {
+    discrete <- if (bws$xnord == 1L) "ordered Li-Racine" else "unordered Aitchison-Aitken"
+    answer$scope <- paste("experimental LC conditional density, one Gaussian2 predictor, one",
+                          discrete, "predictor and a Gaussian2 response")
+  }
+  if (compact.density)
+    answer$scope <- "experimental LC conditional density, two fixed Epanechnikov2 predictors within their sample deciles and a Gaussian2 response"
   answer$physical.bandwidth <- c(hx, hy)
   answer$grid <- cbind(ex, ey)
   answer

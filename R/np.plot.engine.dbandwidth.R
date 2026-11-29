@@ -164,6 +164,9 @@
     bias.state <- .np_udist_plot_prepare(bias.control, bws, xdat,
       plot.errors.center, plot.errors.method, plot.errors.boot.method, plot.errors.type,
       plot.errors.boot.blocklen, block.automatic, plot.errors.boot.calibration)
+    if (isTRUE(bias.state[["nn.percentile", exact = TRUE]]) &&
+        !identical(as.character(plot.errors.boot.nonfixed)[1L], "exact"))
+      stop("nearest-neighbour CDF percentiles require exact resampled radii", call. = FALSE)
     new.bias <- !is.null(bias.state)
     joint.eligible <- joint.eligible && !new.bias
     if (new.bias && isTRUE(plot.bxp))
@@ -224,6 +227,11 @@
       }
 
       x.eval <- expand.grid(x1.eval, x2.eval)
+      if (isTRUE(bias.state[["gaussian.joint.nn",exact=TRUE]])) {
+        bias.state$extrema.surface <- is.numeric(xtrim) && all(xtrim==0)
+        bias.state$extrema.pointwise <- (is.numeric(xtrim) && all(xtrim %in% c(0, 1))) ||
+          (is.list(xtrim) && all(vapply(xtrim, function(p) identical(as.numeric(p), c(0, 1)), logical(1))))
+      }
 
       ##x.eval = as.data.frame(matrix(data = NA, ncol = 2, nrow = x1.neval*x2.neval))
       ##x.eval[,1] = rep(x1.eval, times = x2.neval)
@@ -240,6 +248,7 @@
         exdat = x.eval,
         bws = bws,
         cdf = TRUE,
+        interval.owns.se = isTRUE(bias.state[["nn.percentile", exact = TRUE]]),
         need.asymptotic = identical(plot.errors.method, "asymptotic")
       )
 
@@ -570,6 +579,7 @@
           exdat = eval.slice,
           bws = bws,
           cdf = TRUE,
+          interval.owns.se = isTRUE(bias.state[["nn.percentile", exact = TRUE]]),
           need.asymptotic = identical(plot.errors.method, "asymptotic")
         )
         temp.dens[seq_len(xi.neval)] <- tobj$dist

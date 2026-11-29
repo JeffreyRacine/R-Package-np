@@ -224,6 +224,9 @@
       block.automatic = density.block.automatic, alpha = plot.errors.alpha,
       random.seed = if (missing(random.seed)) 42L else random.seed,
       compact.sd.explicit = compact.sd.explicit)
+    if ((isTRUE(bias.state[["nn.density", exact = TRUE]]) || isTRUE(bias.state[["block.point",exact=TRUE]])) &&
+        !identical(as.character(plot.errors.boot.nonfixed)[1L], "exact"))
+      stop("nearest-pairs density requires exact resampled radii", call. = FALSE)
     new.bias <- !is.null(bias.state)
     # Presentation only: percentile endpoints are not a maximum-root band.
     annotation.construction <- if (new.bias) {
@@ -310,6 +313,7 @@
         exdat = x.eval,
         bws = bws,
         cdf = FALSE,
+        interval.owns.se = isTRUE(bias.state[["nn.density", exact = TRUE]]),
         need.asymptotic = identical(plot.errors.method, "asymptotic") && is.null(compact.state) && is.null(beta.state) && is.null(fgd.state) && !.np_udens_m4_active(bias.state) && !.np_udens_uniform_normal_active(bias.state)
       )
 
@@ -317,12 +321,14 @@
       if (!new.bias && identical(plot.errors.method, "asymptotic"))
         plot.se <- .np_plot_density_marginal_se(bws, x.eval, tobj$dens, plot.se)
 
-      tdens = matrix(data = tobj$dens,
-        nrow = x1.neval, ncol = x2.neval, byrow = FALSE)
-
       bias.raw <- if (new.bias) .np_udens_plot_errors(bias.state, x.eval,
         plot.errors.alpha, if (identical(plot.errors.method, "asymptotic"))
           gaussian.draws else plot.errors.boot.num, plot.errors.type, design = list(vary = seq_len(ncol(xdat)), xtrim = xtrim, xq = xq)) else NULL
+      if (isTRUE(bias.state[["near.pool", exact=TRUE]]))
+        tobj$dens <- bias.raw$inference$original.center
+      tdens = matrix(data = tobj$dens,
+        nrow = x1.neval, ncol = x2.neval, byrow = FALSE)
+
       terr.payload <- if (new.bias) .np_udens_plot_payload(bias.raw) else .np_plot_interval_payload(
         estimate = tobj$dens,
         se = plot.se,
@@ -398,7 +404,7 @@
 
       if (plot.behavior != "plot"){
         d1 <- npdensity(bws = bws, eval = x.eval, dens = tobj$dens,
-                        derr = if (new.bias && (.np_udens_bb_active(bias.state) || .np_udens_q6_q2_active(bias.state) || .np_udens_compact_active(bias.state) || .np_udens_fgd_active(bias.state) || .np_udens_beta_active(bias.state) || .np_udens_d8_active(bias.state) || bias.state$plot.control.version %in% c(2L, 3L)))
+                        derr = if (new.bias && (isTRUE(bias.state[["nn.density", exact = TRUE]]) || .np_udens_bb_active(bias.state) || .np_udens_q6_q2_active(bias.state) || .np_udens_compact_active(bias.state) || .np_udens_fgd_active(bias.state) || .np_udens_beta_active(bias.state) || .np_udens_d8_active(bias.state) || bias.state$plot.control.version %in% c(2L, 3L)))
                           cbind(-terr[,1L], terr[,2L]) else terr[,1:2],
                         ntrain = nrow(xdat), se = plot.errors)
         if (joint.eligible)
@@ -679,6 +685,7 @@
           exdat = eval.slice,
           bws = bws,
           cdf = FALSE,
+          interval.owns.se = isTRUE(bias.state[["nn.density", exact = TRUE]]),
           need.asymptotic = identical(plot.errors.method, "asymptotic") && is.null(compact.state) && is.null(beta.state) && is.null(fgd.state) && !.np_udens_m4_active(bias.state) && !.np_udens_uniform_normal_active(bias.state)
         )
         plot.se <- tobj$derr
@@ -693,6 +700,10 @@
             seq.int((i-1L)*neval+1L, i*neval)) else if (new.bias) .np_udens_plot_errors(bias.state, eval.slice,
             plot.errors.alpha, if (identical(plot.errors.method, "asymptotic"))
           gaussian.draws else plot.errors.boot.num, plot.errors.type, design = list(vary = i, xtrim = xtrim, xq = xq)) else NULL
+          if (isTRUE(bias.state[["near.pool", exact=TRUE]])) {
+            tobj$dens <- bias.raw$inference$original.center
+            temp.dens[seq_len(xi.neval)] <- tobj$dens
+          }
           temp.payload <- if (new.bias) .np_udens_plot_payload(bias.raw) else .np_plot_interval_payload(
             estimate = temp.dens[seq_len(xi.neval)],
             se = plot.se,

@@ -17,7 +17,15 @@ test_that("fixed uniform CDF primitive, process and range agree with signed inte
   expect_equal(tcrossprod(rows$factor), tcrossprod(factor), tolerance = 1e-13)
   expect_equal(unname(.np_udist_marginal_range(1L, "uniform2")),
                vapply(c(-1, 1)*sqrt(3/5), primitive, 0.0), tolerance = 1e-13)
-  for (law in c("inid", "fixed", "geom"))
+  set.seed(37)
+  counts <- rmultinom(99L, length(x), rep(1/length(x), length(x)))
+  roots <- J %*% counts / length(x) - rowMeans(J)
+  ending <- .Random.seed
+  set.seed(37)
+  pairs <- .np_udist_joint_inference(state, g, law = "inid", B = 99L)
+  expect_equal(pairs$process.maximum, apply(abs(roots), 2L, max), tolerance = 1e-13)
+  expect_identical(.Random.seed, ending)
+  for (law in c("fixed", "geom"))
     expect_error(.np_udist_joint_inference(state, g, law = law), "uniform CDF")
   old <- options(np.largeh = TRUE)
   on.exit(options(old))

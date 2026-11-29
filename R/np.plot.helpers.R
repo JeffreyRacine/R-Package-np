@@ -742,8 +742,41 @@
       sprintf("%s %s beta-binomial; corrected center",level,band))
   }
 
+  if (isTRUE(construction %in% c("nearest-pairs", "stratified-pairs"))) {
+    label <- if (identical(construction, "nearest-pairs")) "nearest-neighbour" else "stratified"
+    candidates <- sprintf("%s %s %s pairs percentile band with a local reference", level, band, label)
+  }
+  if (identical(construction,"nearest-directional-sd"))
+    candidates <- sprintf("%s %s directional pairs SD band with a local reference",level,band)
+  if (isTRUE(construction %in% c("nearest-jackknife","nearest-sd"))) {
+    label <- if (identical(construction,"nearest-jackknife")) "Gaussian delete-one" else "pairs SD"
+    candidates <- sprintf("%s %s %s band with a local envelope",level,band,label)
+  }
+  if (isTRUE(construction %in% c("block-symmetric-sd", "block-asymmetric-sd")))
+    candidates <- sprintf("%s %s ordered-pairs %s band with a time-block reference",
+                          level, band, sub("^block-", "", construction))
+  if (identical(construction,"block-reference"))
+    candidates <- sprintf("%s %s ordered-pairs band with a time-block reference",level,band)
+  if (identical(construction, "stratified-density-jackknife"))
+    candidates <- sprintf("%s %s within-category Gaussian density band with a finite donor range adjustment", level, band)
+  if (identical(construction, "cdf-jackknife"))
+    candidates <- sprintf("%s %s Gaussian jackknife band with a local probability envelope", level, band)
+  if (identical(construction,"bounded-nearest-jackknife"))
+    candidates <- sprintf("%s %s Gaussian delete-one band with a bounded-response reference",level,band)
+  if (isTRUE(construction %in% c("bounded-nearest-symmetric-sd","bounded-nearest-asymmetric-sd")))
+    candidates <- sprintf("%s %s nearest-neighbour pairs %s band with a bounded-response reference",
+                          level, band, sub("^bounded-nearest-","",construction))
+  if (isTRUE(construction %in% c("density-spacing","density-spacing-sd")))
+    candidates <- sprintf("%s %s conditional density band with local response spacing",level,band)
+  if (identical(construction,"bounded-response"))
+    candidates <- sprintf("%s %s bounded-response conditional band; local reference",level,band)
+  if (identical(construction,"slope-score"))
+    candidates <- sprintf("%s %s first conditioning derivative band; %s and local score%s",
+      level,band,if(method=="bootstrap") "pairs" else "Gaussian",if(band %in% c("simultaneous","all")) "; finite panel" else "")
   if (identical(construction, "pairs-local-wilson"))
     candidates <- sprintf("%s %s local Wilson and pairs band; nested joint bounds", level, band)
+  if (identical(construction,"pairs-score-sd"))
+    candidates <- sprintf("%s %s pairs SD band with sharp-score reference",level,band)
   if (identical(construction, "pairs-score"))
     candidates <- c(sprintf("%s %s sharp-score band with inid pairs companion; jackknife-corrected center", level, band),
       sprintf("%s %s score and pairs band; corrected center", level, band))
@@ -762,7 +795,10 @@
       candidates <- sub(" simultaneous ", paste0(" ", display.scope, " "),
                         candidates, fixed = TRUE)
     } else if (isTRUE(construction %in% c("guide-region", "smoothed-beta-binomial",
-                                          "conditional-pilot", "pairs-score", "pairs-local-wilson"))) {
+                                          "conditional-pilot", "cdf-jackknife", "stratified-density-jackknife", "pairs-score", "pairs-score-sd", "pairs-local-wilson", "slope-score", "bounded-response", "density-spacing", "density-spacing-sd",
+                                          "nearest-jackknife", "bounded-nearest-jackknife", "nearest-sd", "nearest-directional-sd", "bounded-nearest-symmetric-sd", "bounded-nearest-asymmetric-sd",
+                                          "nearest-pairs", "stratified-pairs", "block-reference",
+                                          "block-symmetric-sd", "block-asymmetric-sd"))) {
       candidates <- sub(paste0(" ", band, " "), paste0(" ", display.scope, " "),
                         candidates, fixed = TRUE)
     }
@@ -807,7 +843,16 @@
     if (!is.null(construction)) compact.method <- switch(construction,
       "guide-region" = "guide/residual", "smoothed-percentile" = "smoothed-percentile",
       "smoothed-q6" = "Q6 bootstrap", "smoothed-beta-binomial" = "beta-binomial bootstrap",
-      "conditional-pilot" = "conditional-pilot", compact.method)
+      "conditional-pilot" = "conditional-pilot", "cdf-jackknife" = "Gaussian jackknife",
+      "stratified-density-jackknife" = "within-category Gaussian density",
+      "nearest-pairs" = "nearest-neighbour pairs", "stratified-pairs" = "stratified pairs",
+      "bounded-nearest-jackknife" = "bounded Gaussian delete-one", "nearest-jackknife" = "Gaussian delete-one", "nearest-sd" = "pairs SD", "nearest-directional-sd" = "directional pairs SD",
+      "bounded-nearest-symmetric-sd" = "symmetric pairs SD", "bounded-nearest-asymmetric-sd" = "asymmetric pairs SD",
+      "density-spacing-sd" = "pairs density SD",
+      "density-spacing" = if (method == "bootstrap") "pairs density" else "Gaussian density",
+      "bounded-response" = if (method == "bootstrap") "bounded pairs" else "bounded Gaussian",
+      "block-symmetric-sd" = "ordered symmetric SD", "block-asymmetric-sd" = "ordered asymmetric SD",
+      "block-reference" = "ordered pairs", "slope-score" = if(method=="bootstrap") "pairs slope score" else "Gaussian slope score", compact.method)
     family <- if (band %in% c("simultaneous", "bonferroni", "all") && isTRUE(per.quantile))
       "; within each quantile curve" else
       if (band %in% c("simultaneous", "all") && identical(construction, "guide-region"))
@@ -8499,10 +8544,71 @@ plotFactor <- function(f, y, ...){
     return(c(pointwise = "Pointwise (guide + residual envelope)",
       simultaneous = "Simultaneous (guide + residual envelope, finite family)",
       bonferroni = "Bonferroni (guide + residual envelope)"))
+  if (isTRUE(construction %in% c("nearest-pairs", "stratified-pairs")))
+    return(c(pointwise = "Pointwise (pairs percentiles and local reference)",
+             simultaneous = "Simultaneous (pairs maximum and local reference, finite grid)",
+             bonferroni = "Bonferroni (adjusted marginal and joint envelope)"))
+  if (isTRUE(construction %in% c("bounded-nearest-symmetric-sd","bounded-nearest-asymmetric-sd")))
+    return(c(pointwise="Pointwise (standardized pairs and bounded-response reference)",
+      simultaneous="Simultaneous (standardized pairs maximum, finite grid)",
+      bonferroni="Bonferroni (adjusted marginal and joint envelope)"))
+  if (identical(construction, "stratified-density-jackknife"))
+    return(c(pointwise="Pointwise (Gaussian SD, pilot and donor range)",
+      simultaneous="Simultaneous (standardized Gaussian maximum, finite grid)",
+      bonferroni="Bonferroni (adjusted Gaussian and joint envelope)"))
+  if (identical(construction, "cdf-jackknife"))
+    return(c(pointwise="Pointwise (Gaussian SD and local probability envelope)",
+      simultaneous="Simultaneous (raw and standardized Gaussian maxima, finite grid)",
+      bonferroni="Bonferroni (adjusted marginal and joint envelope)"))
+  if (identical(construction,"bounded-nearest-jackknife"))
+    return(c(pointwise="Pointwise (Gaussian SD and bounded-response reference)",
+      simultaneous="Simultaneous (standardized Gaussian maximum, finite grid)",
+      bonferroni="Bonferroni (adjusted marginal and joint envelope)"))
+  if (identical(construction,"nearest-directional-sd"))
+    return(c(pointwise="Pointwise (directional pairs SD and local reference)",
+      simultaneous="Simultaneous (raw and directional standardized maxima, finite grid)",
+      bonferroni="Bonferroni (adjusted marginal and joint envelope)"))
+  if (isTRUE(construction %in% c("nearest-jackknife","nearest-sd")))
+    return(c(pointwise="Pointwise (symmetric local envelope)",
+      simultaneous="Simultaneous (raw and standardized maxima, finite grid)",
+      bonferroni="Bonferroni (adjusted marginal and joint envelope)"))
+  if (isTRUE(construction %in% c("block-symmetric-sd", "block-asymmetric-sd")))
+    return(c(pointwise="Pointwise (standardized ordered pairs and local reference)",
+      simultaneous="Simultaneous (standardized pairs and time-block maxima, finite panel)",
+      bonferroni="Bonferroni (adjusted standardized errors and joint envelope)"))
+  if (identical(construction,"block-reference"))
+    return(c(pointwise="Pointwise (ordered pairs and local reference)",
+      simultaneous="Simultaneous (pairs and time-block maxima, finite panel)",
+      bonferroni="Bonferroni (adjusted tails and joint envelope)"))
+  if (identical(construction,"density-spacing-sd"))
+    return(c(pointwise="Pointwise (pairs SD and local response spacing)",
+      simultaneous="Simultaneous (raw and standardized pairs maxima, finite grid)",
+      bonferroni="Bonferroni (adjusted marginal and joint envelope)"))
+  if (identical(construction,"density-spacing"))
+    return(c(pointwise="Pointwise (local density spacing and pilot sensitivity)",
+      simultaneous=if (method=="bootstrap") "Simultaneous (whole panel and conditioning-curve maxima)"
+        else "Simultaneous (Gaussian maxima and local spacing)",
+      bonferroni="Bonferroni (adjusted marginal and joint envelope)"))
+  if (identical(construction,"bounded-response"))
+    return(c(pointwise="Pointwise (bounded response and local reference)",
+      simultaneous="Simultaneous (finite-panel maxima and local score)",
+      bonferroni="Bonferroni (adjusted tails and joint envelope)"))
+  if (identical(construction,"slope-score") && method=="bootstrap")
+    return(c(pointwise="Pointwise (signed pairs percentiles and local slope score)",
+      simultaneous="Simultaneous (partially studentized pairs maximum, finite panel)",
+      bonferroni="Bonferroni (adjusted pairs tails and joint envelope)"))
+  if (identical(construction,"slope-score"))
+    return(c(pointwise="Pointwise (signed derivative score envelope)",
+      simultaneous="Simultaneous (partially studentized maximum, finite panel)",
+      bonferroni="Bonferroni (normal tails and joint envelope)"))
   if (identical(construction, "pairs-local-wilson"))
     return(c(pointwise = "Pointwise (local Wilson and basic pairs)",
       simultaneous = "Simultaneous (nested sharp-score and pairs, finite grid)",
       bonferroni = "Bonferroni (basic pairs tails and nested joint envelope)"))
+  if (identical(construction,"pairs-score-sd"))
+    return(c(pointwise="Pointwise (standardized pairs and sharp score)",
+      simultaneous="Simultaneous (raw and standardized pairs maxima)",
+      bonferroni="Bonferroni (adjusted pairs and sharp score)"))
   if (identical(construction, "pairs-score"))
     return(c(pointwise = "Pointwise (sharp score and basic pairs)",
       simultaneous = "Simultaneous (score and pairs, finite grid)",
@@ -9403,7 +9509,8 @@ plotFactor <- function(f, y, ...){
                                         exdat,
                                         bws,
                                         cdf = FALSE,
-                                        need.asymptotic = FALSE) {
+                                        need.asymptotic = FALSE,
+                                        interval.owns.se = FALSE) {
   .np_plot_activity_run(
     label = if (isTRUE(need.asymptotic)) {
       if (isTRUE(cdf)) {
@@ -9418,6 +9525,17 @@ plotFactor <- function(f, y, ...){
     },
     expr = {
       if (isTRUE(need.asymptotic)) {
+        if (interval.owns.se && identical(bws[["type", exact = TRUE]], "adaptive_nn") &&
+            bws[["ckerbound", exact = TRUE]] %in% c("fixed", "range")) {
+          # The bounded corrected interval supplies its own uncertainty.
+          fit <- if (isTRUE(cdf)) {
+            npudist(tdat = xdat, edat = exdat, bws = bws, se = FALSE)
+          } else {
+            npudens(tdat = xdat, edat = exdat, bws = bws, se = FALSE)
+          }
+          fit$derr <- rep.int(NA_real_, nrow(exdat))
+          return(fit)
+        }
         return(if (isTRUE(cdf)) {
           npudist(tdat = xdat, edat = exdat, bws = bws, se = TRUE)
         } else {
@@ -13789,7 +13907,10 @@ compute.bootstrap.errors.conbandwidth =
         oversmooth.boot = oversmooth.boot
       )
     }
-    list(boot.err = boot.err, bxp = all.bp, boot.all.err = boot.all.err)
+    result <- list(boot.err = boot.err, bxp = all.bp, boot.all.err = boot.all.err)
+    if (!quantreg && identical(plot.errors.type, "pmzsd"))
+      result[["bootstrap.se"]] <- boot.sd
+    result
   }
 
 compute.bootstrap.errors.condbandwidth =

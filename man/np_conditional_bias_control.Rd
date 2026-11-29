@@ -10,7 +10,11 @@ inference constructions. Existing plots and methods are unchanged when this
 control is omitted.}
 \usage{
 np_conditional_bias_control(construction = c("analytic", "jackknife",
-                              "jackknife-mp1", "pairs-score"),
+                              "jackknife-mp1", "pairs-score", "nearest-pairs",
+                              "stratified-pairs", "nearest-jackknife",
+                              "slope-score", "bounded-response", "block-reference",
+                              "density-spacing", "smoothed-variance",
+                              "smoothed-density"),
                             pointwise = NULL,
                             simultaneous = NULL)
 }
@@ -19,11 +23,163 @@ np_conditional_bias_control(construction = c("analytic", "jackknife",
 Choose the correction for the conditional density or distribution.
 }
 
-  \item{construction}{The corrected functional. Use \code{"analytic"} for
+  \item{construction}{The corrected functional.
+For second-order Gaussian conditional density estimation with one continuous
+predictor and an unbounded continuous response, \code{"smoothed-density"}
+provides experimental confidence intervals on the finite displayed grid.
+The predictor may be unbounded or have known fixed lower, upper or two-sided
+limits. On known support the evaluation coordinates must be strictly interior.
+At a fixed predictor coordinate the truncation factor cancels from each
+local-constant ratio, including ratios fitted to repeated observations.
+With two finite known predictor limits, this construction also supports an
+asymptotic pointwise interval for a Gaussian response with one or two known
+limits. Set \code{cykerbound="fixed"} and give the response limits. The
+fitted density uses the response kernel normalized at the evaluation point;
+the uncertainty calculation normalizes the Gaussian jitter at each training
+response. Both coordinates must lie inside the central sample deciles and
+strictly inside their known support. Coverage can fall below nominal in
+sparse tails. When both variables have two finite declared limits, the
+iid-pairs simultaneous percentile band uses the two query-normalized
+Gaussian response kernels in every resampled fit. The half-line response
+case retains the pointwise asymptotic scope for this construction.
+For simultaneous bands on known response supports the separately
+qualified \code{"bounded-response"} construction is available.
+For a second-order beta response kernel on a known finite interval and a
+second-order Gaussian predictor kernel on the real line or known finite support,
+\code{"smoothed-density"} also admits pointwise and Bonferroni asymptotic
+intervals, and an \code{interval="percentile"} simultaneous band under
+\code{bootstrap="inid"}. The calculation integrates products of the fitted
+beta response kernels against a common beta donor distribution. The joint
+pairs band resamples whole observations and uses the largest standardized discrepancy
+over the displayed coordinates. With two finite declared predictor limits,
+\code{errors="asymptotic"} with \code{interval="symmetric-sd"}
+also supports simultaneous bands. For Gaussian responses on a known finite interval or half-line and a finite
+declared predictor interval, the simultaneous symmetric Gaussian band also
+encloses the local response-spacing interval about the corrected center.
+The corresponding \code{band="bonferroni"} uses the analytic two-sided
+Gaussian quantile adjusted for the number of distinct displayed coordinates.
+It uses the same local spacing protection and requires no Gaussian draws.
+On these supports, \code{band="all"} returns the pointwise Gaussian interval
+and both protected joint bands on the same grid. It computes the spacing
+reference once and uses Gaussian draws only for the simultaneous critical value.
+The reported Gaussian critical value describes the Gaussian component.
+Each Gaussian draw for beta responses shares the beta response
+and random-predictor contributions across both scales and all displayed coordinates. With Gaussian conditioning on a known half-line,
+the beta-response pointwise asymptotic interval uses its fitted standard
+error. The simultaneous Gaussian and Bonferroni bands each enclose their
+Gaussian limits and a local response-spacing interval about the corrected
+center. Use \code{band="all"} to obtain all three together. The simultaneous
+iid-pairs percentile band uses its own standardized pairs maximum with the
+same local spacing reference.
+These bands use the same interior restrictions.
+They remain experimental, especially for sparse conditional mixtures. For pointwise normal intervals use \code{center="bias-corrected"},
+\code{errors="asymptotic"}, \code{interval="normal-sd"} and
+\code{band="pointwise"}. Both coordinates must lie between their respective 10th and 90th sample
+percentiles, for example with \code{xtrim=.1} and \code{ytrim=.1}. The raw
+estimate uses the fitted bandwidths. The corrected center is twice the
+local-constant density with both bandwidths divided by the square root of
+two, minus that raw estimate. The Gaussian conditional pilot uses the
+original fitted widths and leaves each observation out of its own predictor
+weights. Its variance includes both response variation and the random
+predictor contribution at the two signed scales. The normal quantile is
+pointwise. Use \code{interval="symmetric-sd"} with \code{band="simultaneous"}
+or \code{band="all"} to calibrate a Gaussian maximum over all displayed
+coordinates in each panel. One draw shares the same conditional response
+and random-predictor contributions across these coordinates and both scales.
+\code{gaussian.draws} controls the number of these draws. Bonferroni uses
+the two-sided normal quantile for the number of distinct displayed coordinates.
+The joint calculation uses bounded workspaces and reproducible 32-draw blocks.
+For an experimental iid-pairs simultaneous band use \code{errors="bootstrap"},
+\code{bootstrap="inid"}, \code{interval="percentile"} and \code{band="simultaneous"}.
+Each draw resamples whole observations and refits both kernel ratios. The
+critical value is the empirical quantile of the largest absolute change from
+the two-scale estimate, divided at each coordinate by the original smoothed
+standard error. The reported standard errors are those fitted scales.
+Use \code{bootstrap="fixed"} for circular fixed-length blocks and
+\code{bootstrap="geom"} for stationary geometric blocks on time-ordered pairs.
+Both preserve the displayed coordinates and the two fitted smoothing scales.
+The block maximum uses the same fitted standard errors for scaling, with
+dependence represented by the resampling law. The package selects block
+length from the first predictor or uses \code{np_boot_control(blocklen=...)}
+when supplied. \code{B} controls the number of bootstrap draws. Bandwidth-selection uncertainty
+is held fixed.
+
+For a fixed-bandwidth local-constant conditional CDF with one continuous
+Gaussian order-two predictor (unbounded, fixed or sample-range support)
+and one whole-line continuous Gaussian, Epanechnikov or uniform
+second-order response, or a Gaussian predictor
+with known finite bounds and either a second-order beta response on a
+finite interval, or a second-order Gaussian response on a finite interval
+or a half-line (including sample-range response bounds), \code{"smoothed-variance"}
+offers experimental \code{errors="asymptotic"}, \code{interval="normal-sd"},
+\code{band="pointwise"} inference. The center is twice the fitted CDF minus
+the CDF at bandwidths multiplied by the square root of two. The standard
+error includes leave-one-out conditional response variation under a pilot with the fitted
+response kernel at the fitted bandwidth and random conditioning-design variation.
+Restrict both displayed coordinates to the empirical central deciles, for
+example with \code{xtrim=.1, ytrim=.1}. These pointwise intervals are intended
+for independent observations and do not adjust for bandwidth selection.
+For an experimental simultaneous CDF band, select \code{errors="bootstrap"},
+\code{bootstrap="inid"}, \code{interval="percentile"} and
+\code{band="simultaneous"} with \code{"smoothed-variance"}.
+With an unbounded Gaussian response, the Gaussian predictor may be unbounded
+or have known fixed limits. With a Gaussian response on a known interval or
+half-line, specify known finite limits for the Gaussian predictor.
+Use strictly interior grid coordinates. Each whole-pair resample refits both
+kernel ratios at the original physical bandwidths and support limits.
+With a second-order Gaussian predictor on the real line or a declared finite interval, and a beta response on
+a known finite interval, \code{"smoothed-variance"} also supports the
+pointwise asymptotic normal interval or the simultaneous iid-pairs percentile
+band on the interior central-decile grid. The latter varies only the beta
+response donor width between the two variance pilots and includes the local
+count limits. For a Gaussian predictor with one known finite endpoint and a beta response on a declared finite interval, the pointwise asymptotic normal interval is also available on the central-decile grid. These experimental intervals assume independent observations.
+For the Gaussian-response construction, two studentized grid maxima use the fitted variance pilot and a broader
+pilot. The band encloses both sets of limits. On known response support it
+also encloses local pointwise count limits to protect sparse response tails.
+The count reference assumes approximate local homogeneity. The raw band
+can extend outside the probability range. Its coverage is experimental and
+applies to the displayed finite grid under independent sampling. Use \code{"analytic"} for
 conditional CDF inference and conditional density bootstrap inference;
 use \code{"jackknife"} for conditional density asymptotic inference.
+For conditional CDF levels, \code{"jackknife"} also offers asymptotic
+\code{interval="symmetric-sd"} for scalar, fixed-bandwidth local-constant fits.
+A whole-line Gaussian, Epanechnikov or uniform response admits a Gaussian,
+Epanechnikov or uniform predictor on its fitted support, including declared
+one-sided and two-sided bounds or an estimated range. With a whole-line
+Gaussian response and radial predictor, the calculation uses the fitted
+kernel weights and retains small survival probabilities when computing
+influence and variance. A beta predictor on a declared finite interval admits all three whole-line
+radial responses. A beta predictor on a fitted range admits each of these three whole-line
+responses for the jackknife and for unprojected iid
+pairs-score percentiles with the ordinary pointwise and simultaneous controls.
+For a Gaussian response with a fitted beta predictor range, the iid score
+band also encloses local pointwise probability limits at each target.
+The fitted numerical predictor bounds stay fixed during inference. All kernels
+are second order. The center is twice the CDF at the fitted bandwidths minus
+the CDF at bandwidths multiplied by the square root of two. Gaussian
+influence limits include a finer-pilot displacement and a local probability
+reference. Simultaneous limits use raw and standardized maxima on the returned
+finite grid. Equal-sided limits around the corrected center may extend outside
+the unit interval. These bands can be wide near the boundary. With beta
+conditioning the mean width on some full grids exceeded one probability unit.
+Coverage of the population CDF is experimental.
+For levels with one continuous predictor and one continuous response,
+an explicit \code{regtype="lp", degree=0} fit uses the same scalar
+estimator as \code{regtype="lc"}. Its qualified local-constant level
+bands accept either fit, subject to the same kernel, bandwidth, interval
+and resampling requirements. For example, independent-pairs percentile
+bands can use \code{"density-spacing"} for a fixed Gaussian density,
+\code{"pairs-score"} for the corresponding CDF, and \code{"nearest-pairs"}
+with nearest-neighbour bandwidths. The CDF retains the same projection
+options. For the qualified fixed-bandwidth Gaussian-predictor
+\code{"slope-score"} methods, the first X derivative of a degree-zero fit
+likewise uses the derivative of the changing local-constant estimate.
+On the supported two-predictor conditional density and CDF pairs-score profiles,
+an explicit local polynomial with every continuous degree zero uses the same
+fitted values and level bands as the local-constant fit.
+Positive polynomial degrees have their own derivative rules.
 Use \code{"jackknife-mp1"} for the separate asymmetric studentized
-conditional density bootstrap described below. Use \code{"pairs-score"} for the conditional CDF pairs bootstrap.}
+conditional density bootstrap described below. Use \code{"pairs-score"} for the conditional CDF pairs bootstrap or the compact-response conditional density pairs bands described below.}
 
 \subsection{Interval Calibration}{
 Choose how pointwise and simultaneous intervals are calibrated.
@@ -39,7 +195,46 @@ for pointwise nesting. The Wilson scale assumes locally homogeneous conditional
 probabilities. Coverage is experimental; joint inference is for the finite
 requested grid. Known-support beta2 conditioning is also available with a Gaussian2 or known-support beta2 response. Fixed two-predictor profiles with a Gaussian2 response can use two unbounded Gaussian2 predictors, or one such predictor and an unordered Aitchison--Aitken or ordered Li--Racine predictor. Each displayed panel has its own finite simultaneous family. Categorical bandwidths are doubled at the wider scale and must remain admissible. For higher-order responses, bounded beta response or conditioning, and two-predictor profiles, the sharp-score calculation uses an outer bound on the donor range. The public inference field \code{endpoint_construction} identifies that bound. The strongest evidence is on trimmed explanatory grids.}
 
-  \item{simultaneous}{The RMS calculation centers donor probabilities before forming ratios so small tail deviations retain their numerical precision. For qualified two-predictor Gaussian-response conditional CDF
+  \item{simultaneous}{For local-constant conditional density with two continuous
+unbounded Gaussian predictors, a continuous unbounded response with Gaussian,
+Epanechnikov or uniform kernel, and
+fixed second-order bandwidths, \code{construction="pairs-score"} supports
+independent-pairs percentile bands without further calibration controls.
+A Gaussian response also admits two continuous, unbounded Epanechnikov2
+predictors when every requested conditioning coordinate lies within that
+predictor's observed deciles (for example, \code{xtrim=0.1}). Each panel has
+its own simultaneous family. Both smoothing scales require positive conditioning
+mass in the original sample and in every requested pairs resample.
+For a single unbounded Gaussian predictor and response the same
+control supports \code{band="pointwise"} with \code{interval="percentile"}.
+Central intervals can be appreciably narrower than \code{"density-spacing"}
+on this route. Full-range intervals can be wider. Use \code{"density-spacing"}
+for scalar Gaussian simultaneous or Bonferroni bands.
+The signed two-scale density uses the fitted and widened bandwidths.
+Each basic pairs pointwise interval includes the signed donor score interval.
+The simultaneous radius covers the largest absolute bootstrap displacement
+and each pointwise expansion in the displayed panel. Bonferroni limits use
+the signed basic tails and include that simultaneous band. Sparse predictor
+extremes can produce substantially wider bands than central predictor grids.
+For a Gaussian response one predictor may instead be an ordered
+Li--Racine or unordered Aitchison--Aitken factor. The correction doubles its
+fitted smoothing parameter. Values outside the categorical kernel domain
+are refused. The returned limits are in density units.
+For conditional density with one continuous predictor and response,
+fixed unbounded bandwidths, a local-constant fit, Gaussian2 X and Epanechnikov2
+or uniform Y, \code{"scale-sensitivity"} includes an auxiliary corrected density
+computed at 0.75 times both fitted bandwidths. This option is required for
+uniform Y. Use \code{construction="pairs-score"}, \code{errors="bootstrap"},
+\code{bootstrap="inid"} and \code{interval="percentile"}. Each pairs draw
+recomputes the normalized density at the fitted and widened bandwidths.
+Pointwise limits contain the signed bootstrap percentiles and a bounded-donor
+score interval. Simultaneous limits use the maximum absolute centered density
+displacement over the requested finite panel. With scale sensitivity the same
+radius is applied about both corrected centers. Bonferroni limits contain the
+joint band and the coordinatewise adjusted percentiles. The sensitivity
+comparison is empirical protection against residual smoothing bias.
+
+The RMS calculation centers donor probabilities before forming ratios so small tail deviations retain their numerical precision. For qualified two-predictor Gaussian-response conditional CDF
 pairs-score profiles and one continuous fixed Epanechnikov2 X
 with Gaussian2 Y, \code{"rms-envelope"} adds a second simultaneous bound
 using the maximum absolute bootstrap deviation divided by its pointwise
@@ -67,6 +262,26 @@ marginal interval. In the same 18 samples, interior pointwise coverage was
 97.2\% untrimmed and 97.8\% trimmed, compared with about 99\% for sharp-score
 pointwise limits. The local Wilson component assumes local homogeneity.
 
+For a whole-line fixed Gaussian2 predictor and Gaussian2, Epanechnikov2 or uniform2
+response, \code{"pairs-score"} with independent pairs also supports
+\code{interval="symmetric-sd"} and \code{interval="asymmetric-sd"}.
+The score reference, finite-grid raw and standardized bootstrap maxima, and
+pilot displacement protect the intervals. Bonferroni uses its own score level.
+Sparse predictor regions can give wide bands. Symmetric intervals may extend
+beyond the probability range. These options apply to unprojected scalar
+local-constant conditional CDF levels. The same two SD constructions are
+available for a second-order Epanechnikov or uniform predictor with a
+whole-line Gaussian, Epanechnikov or uniform response of order two. A beta predictor on a declared or fitted finite interval can also
+use either paired SD construction with a whole-line second-order Gaussian,
+Epanechnikov or uniform response. With beta conditioning on a declared finite
+interval and a whole-line Epanechnikov or uniform response, independent pairs
+also admit \code{interval="percentile"}. Each draw renormalizes the fitted
+and wider-bandwidth donor weights. Marginal bounds include signed-score
+limits and finer-pilot displacement. Simultaneous bounds include raw and
+standardized whole-panel maxima. Bonferroni also includes the adjusted
+marginal percentiles and score limits. For the qualified pairs of radial kernels,
+the predictor may have one-sided, two-sided or fitted limits. Each resample
+must retain positive conditioning mass.
 Selected bandwidths can leave residual smoothing bias. The sharp-score component
 concerns the smoothed functional. Coverage of the population CDF is empirical.
 The \code{resolution} field gives the two actual type-1 Bonferroni order
@@ -75,9 +290,576 @@ statistics, expected draws per tail and their ranks using denominator
 marginal quantiles do not resolve the requested 95\% family calibration.
 Reported endpoints retain their original scale.}
 }
+\section{Bounded nearest-neighbour Gaussian inference}{
+For a local-constant conditional density or CDF with a bounded second-order
+radial response kernel, \code{construction="nearest-jackknife"} also admits
+\code{errors="asymptotic"}. Each observation is deleted in turn with both
+nearest-neighbour radii recomputed. The Gaussian maximum is taken over the
+returned stochastic coordinates. Local response and conditioning-tail
+references plus movement under the pilot bandwidth can widen these experimental
+bands. The pointwise interval uses the normal quantile and these references.
+A known CDF endpoint has exact probability; a sample extreme can retain
+uncertainty.}
+
+\section{Proper conditional CDF bands}{
+For a continuous Gaussian predictor and a Gaussian, Epanechnikov or uniform
+continuous response, use second-order kernels, fixed bandwidths, a whole-line
+response and local-constant conditional CDFs. The Gaussian predictor may be
+unbounded or have a declared or fitted finite range. At a one-sided predictor
+limit, the qualified response kernels are Epanechnikov and uniform.
+A second-order beta response on a declared finite interval also permits an
+unbounded Gaussian predictor or a second-order beta predictor with declared
+finite support. With a beta predictor on a declared finite interval and a
+whole-line second-order Gaussian response, the projected bands additionally
+enclose a local conditional probability reference. Neighbours tied at the
+distance cutoff are included. The observed response extremes have sampling
+uncertainty. For a continuous response, all band
+endpoints equal zero at its declared lower support limit and one at its
+declared upper limit. Observed sample extrema inside the support retain
+uncertainty. The explicit
+iid \code{pairs-score} percentiles can be requested with \code{proper=TRUE}
+on a common evaluation grid with \code{proper.control$apply="evaluation"}. At each predictor value, the corrected center
+and each paired bootstrap replicate are projected onto bounded nondecreasing
+curves, using the response integration weights and the requested tolerance.
+Reported standard errors come from the projected curves. Joint bands enclose the narrower coverage scopes and respect the order of the response grid. Pointwise limits
+include the working raw score interval at that threshold and the projected
+percentiles, intersected with probability support. The simultaneous and
+Bonferroni confidence sets also use monotonicity across the requested
+thresholds. The bootstrap maximum alone does not describe the final width.
+}
+\section{Generalized nearest-neighbour Gaussian CDF bands}{
+The experimental \code{construction="nearest-jackknife"} supports asymptotic
+symmetric intervals for a local-constant conditional CDF or density with one
+continuous second-order Gaussian, Epanechnikov, uniform or known finite-support
+beta predictor and one continuous second-order
+Gaussian, Epanechnikov, uniform or known finite-support beta response. The
+original fit and corrected two-scale fit retain their selected ranks.
+Each jackknife deletion reselects both physical radii. A common Gaussian
+multiplier vector drives the complete delete-one process and a local
+conditional-indicator HC3 reference. The marginal and simultaneous intervals
+also include the donor-score and smaller-bandwidth displacements. Sparse
+profiles can give wide bands. For a conditional density the local linear
+reference uses the signed response kernel. For a Gaussian or Epanechnikov
+response, the intervals also include a working local response probability divided
+by the physical width of its neighbourhood. This is an approximation for the
+density at the target. The family consists of the returned panel.
+Both generalized and adaptive bandwidths admit these kernel combinations.
+Radial predictors may be unbounded or use fixed or sample-range support.
+Radial responses require unbounded support for this construction. Finite
+beta response bounds must be known. With adaptive bandwidths the local
+reference and the complete delete-one process have distinct roles.
+Deleting one observation changes both radii for each affected training donor.
+The covariance uses those recomputed donors. The signed donor-score and local
+linear reference supplement the main process. The bands can be conservative,
+especially on the untrimmed grid. The local reference targets a smoothed
+quantity and does not remove all possible bias at a point.
+For a conditional CDF, \code{"slope-score"} also supplies experimental
+independent-pairs percentile bands for the first conditioning derivative with
+scalar adaptive or generalized nearest-neighbour Gaussian conditioning kernels
+and bounded Gaussian, Epanechnikov or uniform responses of order two.
+Use \code{xtrim=0.1} or interior conditioning coordinates within the central
+sample deciles. Each bootstrap sample recomputes the physical radii at the
+fitted neighbour counts. Within each layer the derivative holds these radii
+fixed. The simultaneous family is the requested finite panel. Coverage on
+untrimmed conditioning tails was poor in numerical studies.
+
+For conditional density and CDF levels, independent-pairs percentile,
+symmetric-SD and asymmetric-SD bands accept an extended adaptive or generalized
+conditioning count with an Epanechnikov or uniform predictor kernel and a
+bounded second-order Gaussian, Epanechnikov or uniform response kernel. Each draw scales the last
+available conditioning distance by the fitted multiplier. The response count
+must remain ordinary and the conditioning grid must lie within the observed
+range. These experimental intervals may be wide.
+
+With the same kernels and either bandwidth type, the explicit nearest-pairs
+construction and an iid bootstrap symmetric-sd interval use paired fitted
+densities or CDFs throughout. The pointwise and adjusted quantiles are
+computed from absolute bootstrap errors. Simultaneous limits include the
+raw and standardized maxima from the same draws. Each pair retains its
+conditioning and response values. The selected neighbour ranks stay fixed and
+the physical radii are recalculated on each paired sample. An unresolved
+interior bootstrap variance is reported explicitly.
+For a bounded Gaussian, Epanechnikov or uniform response, nearest-pairs can
+also use symmetric or asymmetric SD bands with either nearest-neighbour
+bandwidth. The paired draws keep the original selected ranks and support.
+In the asymmetric method positive and negative roots have separate scales.
+The observed local probabilities or density spacings and a conditioning-tail
+reference supplement the standardized paired maximum. Limits can be wide
+and can extend outside the response functional's range. The estimated
+probability at an observed sample minimum or maximum still has uncertainty.
+Only known CDF endpoints have zero-width intervals by construction.
+}
 \value{A validated control object for the \code{bias.control} argument of
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}
 \details{
+For raw interior conditional CDF levels, \code{construction="smoothed-variance"}
+also supports \code{errors="bootstrap"}, \code{bootstrap="inid"},
+\code{interval="percentile"} and \code{band="simultaneous"} with two fixed
+second-order Gaussian kernels. The response must be unbounded. The predictor
+can be unbounded or have a known lower, upper, or pair of limits. On a known
+support, displayed predictor values must be strictly interior. At fixed evaluation
+coordinates the support normalization cancels from each local-constant ratio.
+Each draw resamples whole observations.
+The finite-grid envelope includes both maximum bands obtained by scaling the same
+paired deviations using the fitted variance pilot and a pilot wider by
+\eqn{\sqrt{2}} in both coordinates. The center uses the original smoothing widths.
+The standard errors describe the fitted variance pilot. Both critical values are
+in \code{calibration_details$critical_components}. This experimental option is
+restricted to the marginal sample deciles on both axes.
+
+The experimental \code{bounded-response} construction accepts a bounded
+second-order Gaussian, Epanechnikov or uniform response, or a beta response on
+finite support, for fixed-bandwidth local-constant density and CDF levels.
+The predictor may use Gaussian or compact radial conditioning, or beta
+conditioning on declared or fitted finite support. The fitted response range or declared bounds are
+held fixed across independent pairs or Gaussian draws. A declared CDF
+face has a structural probability. A sample-range face retains population
+uncertainty. For fixed beta conditioning with a beta response, independent and
+ordered block intervals hold the fitted predictor bounds fixed in each draw.
+An estimated predictor endpoint does not determine the conditional response.
+Missing conditioning mass can prevent a full-grid band. For a beta response
+and an unbounded Gaussian predictor, the independent-pairs percentile density
+band also admits a predictor bandwidth so large that the fitted kernel has
+exactly constant weights at every target and all three smoothing scales.
+The local spacing reference still uses predictor neighbourhoods. Strong
+conditional variation can be missed if bandwidth selection oversmooths it.
+
+For local-constant conditional levels with an unbounded Gaussian conditioning
+variable, \code{construction="nearest-jackknife"} also accepts a beta response
+with \code{cykerbound="range"}. The fitted ranks and physical support remain
+fixed during each full-observation deletion. Fitted extrema still have sampling
+uncertainty. Intervals combine the Gaussian process for the corrected fit with
+a local probability or density-spacing reference and pilot displacement.
+For density the fitted response neighbour count must exceed five. The empirical
+evidence concerns finite grids and ordinary selected bandwidths.
+
+With fixed bandwidths, \code{construction="block-reference"} also supports
+local-constant conditional density and distribution with a beta response on
+known finite or fitted range bounds. Gaussian, Epanechnikov and uniform
+conditioning kernels may use whole-line, one-sided, two-sided or fitted range
+support. The fixed predictor normalization cancels from each local-constant
+ratio. Beta conditioning uses declared or fitted finite bounds. A zero
+conditioning mass in a block resample prevents construction of that band.
+
+With \code{construction="block-reference"}, local-constant conditional densities
+also support a beta response on known finite or observed sample bounds with
+Gaussian, Epanechnikov or uniform conditioning at either nearest-neighbour bandwidth type.
+Radial predictor limits may be one-sided, two-sided or estimated from the sample.
+Adaptive fits normalize at each donor. Generalized fits normalize at the query. Both conditional families also admit a beta conditioning kernel on a declared
+finite interval or a finite interval fitted from the training range. The
+selected predictor bounds are held fixed when resampling. With two beta
+kernels the density band can be very wide at a sparse response boundary,
+even when interior intervals are informative. Conditional distribution also
+admits radial conditioning on its fitted support with the same beta
+response and ordered pairs laws. With beta kernels on both coordinates the simultaneous CDF maximum uses a separate scale at each target. Some selected ranks still give intervals spanning most of the probability range. The fitted
+response count must exceed five. The experimental fixed or geometric block
+bands recompute both radii on each draw. To prevent a support-edge fluctuation
+from imposing a common absolute width across the grid, simultaneous percentile
+bands scale by the root mean square of each coordinate's bootstrap deviations; paired
+SD bands use the chosen symmetric or directional scale. Boundary intervals
+can be very wide at narrow selected bandwidths.
+
+For time-ordered observations, \code{construction="block-reference"} offers
+fixed-block and geometric-block pairs percentile, symmetric-SD and asymmetric-SD intervals for scalar
+fixed-bandwidth local-constant conditional CDFs and densities with Gaussian2 X and Gaussian2,
+Epanechnikov2 or uniform Y. All three intervals also accept adaptive- and
+generalized-neighbour bandwidths with a Gaussian conditioning kernel on an
+unbounded, known two-sided, one-sided or fitted-range support. In adaptive
+fits, each donor uses its own support mass at each resampled radius. In
+generalized fits the query-specific mass cancels in the local-constant ratio.
+With fixed bandwidths the same ordered intervals also support Epanechnikov2
+or uniform conditioning with Gaussian2, Epanechnikov2 or uniform responses.
+Conditioning and response supports may be unrestricted, declared or estimated
+from the data. The conditioning normalization cancels in each local-constant
+ratio. An empty compact conditioning window in the original, pilot or
+resampled calculation makes the band unavailable.
+For nearest-neighbour bandwidths, Epanechnikov2 and uniform conditioning
+kernels are also available with unbounded, known or fitted-range conditioning support
+and a Gaussian2, Epanechnikov2 or uniform response kernel on its unbounded,
+declared or fitted support. With a bounded radial response, the response count must be interior.
+An extended compact conditioning count multiplies the last available conditioning
+radius in each resample and requires targets inside the observed predictor range.
+With a beta2 conditioning kernel on a declared finite interval or the fitted
+predictor range, fixed and nearest-neighbour block bands admit Gaussian2,
+Epanechnikov2 or uniform responses on their unbounded, declared or fitted support. Each resample uses
+the fitted support. Fixed-bandwidth plots keep the physical widths fixed.
+For nearest-neighbour plots, the bootstrap keeps the fitted ranks and recomputes the physical
+neighbour distances on each ordered resample. Full-grid density bands
+can be wide, particularly near the conditioning limits.
+A grid point with no positive compact conditioning weight, either in a
+fitted pilot or in a required resample, cannot return this interval.
+With fixed or nearest-neighbour bandwidths, both coordinates may have known finite,
+one-sided or fitted-range support. Each response kernel uses the fitted support.
+For a CDF, declared continuous response endpoints have exact probability zero or
+one and are excluded from the simultaneous family. Sample extrema retain their
+local probability reference. Upper tails are accumulated as survival
+probabilities before centering. Fixed-bandwidth and nearest-neighbour densities use the support-adjusted response kernel.
+The local count window is intersected with the fitted support. For a fitted range, its full
+width is used for the lower density reference. For the
+nearest-neighbour SD intervals, pointwise limits invert the standardized paired
+errors. Simultaneous and Bonferroni limits also enclose the unstandardized
+finite-grid maximum. Symmetric limits use the larger half-width on both sides.
+Sparse conditioning tails can still undercover. They recompute the radii using
+the fixed fitted ranks in each time-block sample and combine the paired roots
+with a local block-count interval. For generalized neighbours the local
+reference also uses the fitted conditioning rank and a smaller neighbourhood
+at unbracketed conditioning values. A density window that crosses the range
+of its local responses includes zero in its lower reference. These working
+references can give wide intervals on dependent or multimodal data.
+For an unbounded Gaussian conditioning variable and a bounded radial response,
+these ordered pairs density and CDF bands
+also retain an extended fitted conditioning rank. The physical radius uses
+the fitted distance multiplier in each resample. The response rank must
+remain interior. For an unbounded second-order radial response, Epanechnikov
+or uniform conditioning also admits an extended conditioning rank on the
+observed conditioning range. The density band adds the smaller local
+response-spacing reference at each conditioning target. Sparse tails can
+still give wide intervals or miss the underlying curve.
+For a conditional CDF, one unbounded Gaussian2 conditioning coordinate can
+be combined with a beta2 response on two finite fitted bounds. The signed
+upper-tail probability is evaluated in the fitted beta coordinates.
+At externally known support endpoints the CDF is exact. Fitted sample extrema
+remain in the uncertainty calculation. The reported grid uses the physical
+response coordinates. Both nearest-neighbour bandwidth types support this
+experimental time-block construction.
+A resampled zero conditioning radius is
+undefined and causes an explicit refusal. Each fixed-bandwidth draw recomputes both conditional ratios with
+the same time-block multiplicities. Contiguous groups and overlapping windows
+measure sensitivity to time dependence. The local probability reference uses a
+working effective sample size. For a density, the local reference estimates
+average density in a response spacing around the target. This extra approximation
+can give wide bounds and does not supply a finite-sample guarantee for point
+density. These are weak-dependence approximations, and
+the selected bandwidths and block length are held fixed within the original
+series. The SD variants invert the ordered-pairs error divided by its bootstrap
+scale. The asymmetric variant uses separate positive and negative root-mean-square
+scales. Joint bounds use the maximum across the requested panel for each draw.
+The symmetric interval contains the local and time-based references at equal
+distances from the corrected center, which can produce wide bounds outside
+probability support. Structural changes and long memory have not been qualified.
+
+For fixed local-constant conditional density with one unbounded Gaussian2
+predictor and an unbounded Gaussian or Epanechnikov response of order
+2, 4, 6 or 8, or an unbounded order-two uniform response, \code{construction="density-spacing"} offers asymptotic
+symmetric-SD and independent pairs percentile bands. The wider conditioning
+and response scales are multiplied by \eqn{\sqrt{2}} and \eqn{2^{1/p}},
+respectively, where \eqn{p} is the response order. The pointwise limits include
+pilot sensitivity and a density reference based on local spacings. The Gaussian
+interval is symmetric about its corrected center. For pairs percentiles the
+simultaneous band uses the partially standardized maximum over the panel and
+family-adjusted maxima along conditioning curves. With few draws the adjusted
+quantiles can be limited by the bootstrap extremes. These finite-grid bands
+can be wide at sparse predictor values. Population coverage is empirical.
+For the same whole-line Gaussian or Epanechnikov responses of order 2, 4, 6 or 8,
+or an order-two uniform response,
+\code{bootstrap="inid"} also admits \code{interval="symmetric-sd"} and
+\code{interval="asymmetric-sd"}. Each whole-row resample recomputes both
+conditional denominators at fixed bandwidths. The finite-grid bands include
+the raw and standardized maxima, the finer pilot and local density spacings.
+Pointwise and Bonferroni critical values use their respective marginal
+levels. The existing percentile construction retains its curve calibration.
+For an unbounded Epanechnikov or uniform predictor, the same four constructions
+are available with an unbounded Gaussian, Epanechnikov or uniform response,
+all of order two. Each iid resample must have positive conditioning mass.
+Plots including sparse predictor extremes can therefore refuse a band. A
+finite beta predictor, with declared or fitted bounds, also admits these four
+density-spacing constructions with an unbounded second-order radial response.
+Its weights use the fitted beta density and keep the physical limits fixed.
+For the same second-order radial response choices, the radial conditioning
+kernel can also use declared one-sided or two-sided limits, or fitted limits.
+At fixed bandwidth the predictor normalization cancels from each local-constant
+ratio. A plot target must lie inside the fitted support.
+
+For a continuous bounded response, \code{construction="bounded-response"}
+uses a fixed-bandwidth local-constant conditional density or CDF with one
+continuous predictor and one continuous response. Each can use a second-order
+Gaussian, Epanechnikov or uniform kernel. Compact predictor kernels require
+positive conditioning mass at the original and pilot bandwidths. An iid pairs
+band also requires positive mass in every resample. Sparse predictor tails
+can therefore give a refusal; no resamples are replaced. Set \code{errors="asymptotic"}
+and \code{interval="symmetric-sd"}, or use \code{errors="bootstrap"},
+\code{bootstrap="inid"} with \code{interval="percentile"},
+\code{"symmetric-sd"} or \code{"asymmetric-sd"}. Paired SD intervals
+standardize the simultaneous maximum over stochastic coordinates and include
+the raw maximum and the local reference. The symmetric choice has equal
+half-widths. The directional choice uses separate lower and upper scales.
+The response may
+have a known lower or upper endpoint, two known endpoints, or fitted range
+bounds. In the CDF each observation's integrated kernel is normalized on the fitted
+response support. The Gaussian influence and complete pairs bootstrap use the
+same two-scale corrected center. Limits include estimates from two local
+conditioning neighbourhoods and a signed local-linear score for joint
+inference. Known endpoints are exact; limits at sample extrema retain
+uncertainty. For densities, the kernel normalizes at the evaluation point.
+A local response-spacing interval estimates average density within an observed
+window. At a target outside or on the edge of the local response sample its
+lower limit includes zero. A known support boundary alone does not determine
+density at the boundary. The joint interval allows for all evaluated targets.
+This experimental construction estimates coverage on the finite
+returned panel, conditional on smoothing choices. It can produce wide bands.
+
+For a first derivative of a local-constant conditional CDF with respect to its
+continuous conditioning variable, \code{construction="slope-score"} uses
+\code{gradients=TRUE}, fixed unbounded Gaussian conditioning, second-order
+Gaussian, Epanechnikov or uniform response smoothing, and either asymptotic symmetric SD
+or independent pairs percentile inference.
+The same option accepts first conditioning derivatives of a local-constant
+conditional density with fixed, unbounded Gaussian order-two kernels on both
+variables. Its local derivative reference uses the signed density contributions
+at the two response bandwidths, with an algebraic bound on each contribution.
+For Epanechnikov or uniform order-two response densities with Gaussian
+conditioning, a second local slope uses the probability in a nearest-response
+window divided by its width. Both references share the same draws. Joint
+limits also enclose maxima within the lower, middle and upper parts of the
+varying coordinate, with an adjustment for the number of represented regions.
+These experimental bands can cover a wide range of slopes, particularly in
+sparse regions. The uncertainty concerns the fitted smoothing choices and each
+displayed panel.
+The conditional derivative at the fitted and widened bandwidths supplies the
+two-scale corrected center. A local quadratic derivative, its signed
+design-weight probability range and a bandwidth sensitivity comparison augment
+the pointwise limits. Independent pairs recompute both normalized derivatives
+on the same resampled rows and use signed empirical tails. The simultaneous
+construction uses the same pairs counts or Gaussian multipliers for both
+derivative processes, partially studentized by the
+square root of their respective standard errors. Coverage refers to each
+returned finite panel separately. This experimental confidence band can be
+wide at sparse conditioning values.
+
+For fixed local-constant fits with one Gaussian conditioning coordinate,
+the experimental \code{pairs-score} bootstrap also accepts finite,
+one-sided or fitted-range conditioning support on its qualified
+second-order radial response routes. At each displayed conditioning
+coordinate the same support normalization divides every donor, so it
+cancels in the fitted ratio and in each pairs resample. Hold the selected
+bandwidth and the fitted support fixed. Requests outside fitted
+conditioning support are unavailable. Response support has a different
+normalization.
+
+For the explicit adaptive uniform-predictor and uniform-response conditional
+CDF pairs percentile, all valid draws can coincide at zero or one on an
+observed tail. Its empirical standard error is then zero. The percentile
+band retains its positive-width donor-score and local-design reference;
+such rows are identified separately from known support endpoints.
+For iid adaptive density percentiles with a bounded uniform predictor and a
+whole-line uniform response, all draws and the corrected center can coincide
+at zero. These rows retain the donor and response-spacing bounds and are
+identified in the same output field.
+An undefined resampled fit still makes the request unavailable.
+
+With one unbounded Gaussian2 conditioning variable, the iid nearest-pairs percentile
+band also accepts \code{cykerbound="range"} for second-order beta response CDFs
+and densities under adaptive and generalized neighbours. The empirical support and selected ranks are held fixed during
+resampling. Each paired draw recomputes the physical neighbour radii. A local
+response reference and a partially standardized maximum cover the returned
+panel for both CDFs and adaptive densities. The generalized-neighbour density
+uses the existing signed percentile, pairs maxima and local-linear density
+reference at the fitted support. In sparse conditioning tails this produced
+wider intervals. A fitted CDF value of zero or one at an estimated boundary can have
+positive uncertainty. On twelve independent test series the construction was
+conservative overall. Coverage of conditional density in sparse tails remains
+experimental.
+
+For a conditional CDF with these fitted beta limits, \code{interval="symmetric-sd"}
+and \code{interval="asymmetric-sd"} also accept independent pairs. Both use the
+standardized maximum on the displayed grid, a local indicator reference and
+the change at the finer pilot bandwidth. The directional interval uses separate
+scales for positive and negative errors. Both retain uncertainty at observed
+extremes. Signed upper-tail probabilities are used to compute small deviations.
+
+For a generalized-neighbour conditional density on the same fitted beta
+support, the two independent pairs SD intervals use the density calculation
+for the corresponding numerical bounds. The response neighbour count must
+exceed five. A local density reference, donor score, pilot displacement and
+both raw and standardized grid maxima supplement the paired deviations.
+Sparse conditioning tails can produce wide intervals.
+For adaptive neighbours these two intervals use local response spacings
+together with the pilot displacement. The joint limits take the larger of
+the raw paired maximum and the corresponding standardized width. Both use
+the same paired draws and preserve physical density units.
+
+For Gaussian delete-one intervals, paired percentile intervals and both independent pairs SD intervals with fitted beta response limits,
+the second-order conditioning kernel can be Gaussian, Epanechnikov or uniform
+on unrestricted, lower, upper, two-sided or sample-range support. Adaptive
+neighbour fits recompute each donor's truncated conditioning-kernel mass.
+Generalized neighbours share the same conditioning normalization at a target.
+When the predictor has a beta kernel, its fitted range can be used with a
+whole-line second-order Gaussian, Epanechnikov or uniform response for
+independent nearest-neighbour constructions. The numerical predictor limits
+and the selected counts are held fixed during inference.
+Independent pairs percentiles allow an unbounded order-two Epanechnikov or
+uniform response with bounded radial conditioning. In sparse adaptive-neighbour
+tails the interval can be unavailable when a resample has no conditioning mass
+or the corrected draws have unresolved variability.
+When both kernels are beta, the independent nearest-neighbour constructions
+allow either fixed or sample-range limits for each variable. The predictor
+and response limits are held at their fitted values during resampling. Only
+known CDF response faces represent exact probability zero or one. Density
+bands on these added sample-range combinations require a response neighbour
+count above five. Sparse tails may produce wide intervals.
+With bounded conditioning the new fitted-range beta density bands, and iid pairs
+percentiles with a declared beta response support, require a fitted response
+neighbour count above five. A compact kernel requires positive conditioning mass at each requested target
+on every resample. Sparse outer targets can therefore prevent a band from being
+computed for the requested grid.
+
+For a local-constant generalized- or adaptive-neighbour fit with an unbounded order-two
+Gaussian response, the explicit iid pairs percentile also supports a radial
+conditioning kernel on declared lower, upper, two-sided or fitted sample-range
+bounds. The conditioning targets must lie inside the fitted support. For generalized neighbours each
+target has one kernel normalization shared by all observations, which cancels
+in each local-constant ratio. For adaptive neighbours the calculation recomputes
+each donor's radius and support normalization on every resample.
+For densities, the experimental pointwise interval also includes a local
+response spacing interval based on the observations nearest the conditioning
+target. It estimates average response density in that window. Simultaneous
+and Bonferroni bands contain the resulting pointwise limits.
+For both nearest-neighbour bandwidth types, a bounded second-order Gaussian, Epanechnikov or uniform response can be combined with one Gaussian, Epanechnikov or uniform conditioning variable on unrestricted, fixed or sample-range support, or with a beta conditioning kernel on a declared or fitted finite interval. The Gaussian and independent-pairs constructions hold the fitted beta predictor bounds fixed. The explicit nearest-pairs percentile construction holds the fitted support and neighbour counts fixed and recomputes the physical radii and normalizers in every paired draw. At one-sided conditioning targets the band also encloses a local quadratic indicator reference. For a density the response window is chosen on a separate subset of neighbours. These experimental bands can be wide near a conditioning boundary. Declared response endpoints are exact for a continuous CDF. An observed sample extreme does not have that interpretation.
+
+With a whole-line second-order radial response or a beta response on declared
+finite bounds, \code{interval="asymmetric-sd"} uses separate root-mean-square
+scales for the positive and negative paired errors. The lower endpoint uses
+the positive-error scale. The joint band uses both the raw and standardized
+maxima on the returned grid, together with pilot, donor-score and local
+references. Levels use the fitted neighbour counts in every resample.
+Beta density requires a response neighbour count above five for this interval.
+Zero interior bootstrap variance or an empty conditioning window can prevent
+inference. Population coverage and widths depend on the design.
+
+\code{"nearest-pairs"} also supports local-constant adaptive- and generalized-neighbour levels
+with two continuous unbounded Gaussian2 predictors and one continuous
+unbounded Gaussian2 response. These interval constructions also support an
+unbounded Epanechnikov2 or uniform response with two Gaussian2 predictors.
+In small samples, an interval can cover the entire probability range at every
+coordinate of a displayed CDF profile.
+Both bandwidth types support independent pairs percentile intervals and
+\code{interval="symmetric-sd"} and \code{interval="asymmetric-sd"} with the
+independent pairs bootstrap. Directional CDF widths depend on the profile and
+can be smaller than the signed percentile widths. The SD density bands may be wider. Keep both
+predictor coordinates between their fitted sample deciles. With either bandwidth
+type, \code{construction="nearest-jackknife"} with asymptotic errors and
+\code{interval="symmetric-sd"} uses a Gaussian process on the complete
+delete-one fits. Each omitted observation can change both predictor radii
+and the response radius. For adaptive neighbours these changes are determined
+separately for each remaining donor. Pointwise limits include the calibrated
+local reference. Each
+displayed profile has its own simultaneous or Bonferroni family. All three
+fitted neighbour counts are held fixed and donor radii are recomputed
+jointly on each resample. With generalized neighbours the bands also enclose
+a local-linear response reference in both predictor coordinates, scaled by
+their fitted query radii. It requires a full-rank local design. These
+experimental bands can be wide.
+
+For generalized and adaptive nearest-neighbour pairs levels the conditioning kernel may also be order-two Epanechnikov, uniform, or beta on declared finite bounds. The nearest-pairs construction recomputes the native conditioning radii on each pairs draw. Adaptive radii belong to individual donors. For compact or beta conditioning, a local-linear reference accompanies the pairs band; empty compact resamples can make the full request unavailable. An empty compact window or unrepresentable beta transformation raises an error. Coverage is experimental for each response and conditioning combination.
+
+The experimental \code{construction="stratified-pairs"} estimates a conditional
+CDF or density for one factor predictor and one continuous response, with a
+fixed local-constant fit. Select \code{bootstrap="inid"} and
+\code{interval="percentile"}. The original fit retains smoothing across factor
+levels. The corrected estimate extrapolates two response bandwidths within
+each displayed level. Pairs resampling recomputes the number of observations in
+each group. Every displayed group must occur in each draw. The response kernel
+can be whole-line Gaussian, Epanechnikov or uniform of order two, or a
+second-order beta on a known interval. The three radial kernels also admit declared lower, upper or two-sided
+response bounds. The density bands use the range of the truncated donor and
+expand their endpoints by the signed change obtained from a kernel that
+reproduces linear densities at a support boundary. The fitted estimate,
+corrected center and bootstrap standard error retain their original definitions.
+CDF bands have zero width at a known finite support endpoint.
+With two categorical predictors, one ordered and one unordered, the percentile
+construction also supports unbounded second-order Gaussian, Epanechnikov
+and uniform responses. The original fit uses both fitted smoothing parameters. Correction
+and resampling use counts within each displayed combination of factor levels.
+A displayed combination needs at least two observations in the training sample
+and at least one in each resample. For the same two-predictor CDF geometry,
+asymptotic jackknife bands use within-cell delete-one variances and shared
+Gaussian multipliers. Counts for the training cells stay fixed in the
+Gaussian calculation. Both two-predictor CDF constructions also support
+second-order Gaussian, Epanechnikov, uniform and beta responses with two
+known finite support bounds. Two ordered predictors with Li--Racine kernels
+or two unordered predictors with Aitchison--Aitken kernels support the same
+CDF constructions. For these pairs of predictors, whole-line Gaussian,
+Epanechnikov and uniform responses are also supported. Their CDF bands collapse to zero width at
+the known endpoints. For one ordered and one unordered predictor, both
+CDF constructions also support a finite response range estimated from the
+observations. They retain uncertainty at the observed extrema. Coverage
+on sparse training cells remains experimental.
+With one ordered and one unordered predictor, the iid pairs percentile
+density band also accepts the three second-order radial response kernels on
+a known finite interval. It includes the same boundary correction used for
+a density with one factor predictor. The explicit Gaussian jackknife also
+supports this two-factor finite-interval density. For joint bands it scales
+the pointwise donor-range protection by the Gaussian maximum critical value
+relative to the pointwise normal critical value. Both constructions retain the
+native smoothed estimate. For the same mixed categorical predictors, the iid
+pairs density method also accepts one known finite response endpoint. At that
+endpoint it adds a nonnegative reference obtained from two adjacent half-bins
+of total width equal to the narrowest pilot bandwidth. The signed contrast
+is exact for a locally linear population density. Curvature and bandwidth
+selection can affect coverage. Coverage remains experimental.
+For a density with one factor predictor, or one ordered and one unordered
+predictor, and a fixed bandwidth, the whole-line
+second-order Gaussian, Epanechnikov and uniform response kernels also admit
+asymptotic jackknife bands. The standard error is the within-category delete-one
+standard error of the corrected density estimate. The symmetric limits
+include the finer-pilot displacement and the finite donor range adjustment.
+The joint calibration uses the largest standardized Gaussian draw over the
+displayed targets. This experimental adjustment offers no uniform guarantee
+against smoothing bias.
+For densities with one factor predictor and a fitted response range, the
+Gaussian, Epanechnikov and uniform constructions include the largest
+directional displacement among a linear boundary correction and whole-line
+smoothing at the fitted and finer pilot scales. The original bandwidth and
+range stay fixed in the iid pairs draws.
+For CDFs, all four kernels with one factor predictor also accept a response range estimated from the
+training sample. This range stays fixed during resampling. Its extremes are
+sample-dependent and retain uncertainty about the population CDF.
+For a CDF with one factor predictor, the radial response kernels admit the
+whole line and declared or fitted support. The beta response kernel admits
+declared finite bounds and a fitted range. On these domains, \code{construction="jackknife"}
+also supports \code{errors="asymptotic"} and an explicit pointwise,
+simultaneous or Bonferroni band. The variance is the within-category
+delete-one variance of the corrected mean. The simultaneous Gaussian
+multipliers are shared across the displayed coordinates. Each symmetric
+band also includes the finer-bandwidth shift and the applicable empirical
+conditional CDF limits. The fitted range stays fixed during evaluation. At a declared support limit
+the continuous response CDF is exactly zero or one, with zero standard error;
+such targets are excluded from the simultaneous calibration. With a Gaussian or beta
+response kernel, an interior threshold can have tail variation smaller than
+the numerical representation permits. The calculation reports this limitation. CDF limits also contain within-group
+binomial bounds at each fixed threshold. Simultaneous and Bonferroni CDF bands
+include a uniform empirical CDF confidence band with the error probability
+allocated across displayed groups. These group guarantees condition on the
+observed factor values and assume independent observations and fixed displayed
+groups. The density uses a finite-donor range adjustment and has no
+corresponding exact probability bound.
+The experimental \code{construction="nearest-pairs"} computes corrected
+local-constant conditional levels for a continuous Gaussian conditioning
+coordinate and a continuous Gaussian, Epanechnikov or uniform response (order two,
+unbounded adaptive nearest-neighbour fits), or a beta2 response with known finite bounds. The beta density and integrated beta kernel retain their respective query and donor orientation. Its two fixed CDF endpoints have zero uncertainty. Use \code{errors="bootstrap"},
+\code{bootstrap="inid"} and \code{interval="percentile"}. The observations
+must be untied. Selected donor-neighbour counts are held fixed, and both
+physical radii and the conditional normalization are recomputed in each paired
+draw. The signed correction compares the selected physical radii with radii
+multiplied by the square root of two. The pointwise limits include a working
+signed-donor score and a scale-sensitivity companion. The simultaneous band
+uses the raw maximum over the requested grid. Full grids in sparse
+conditioning tails can produce wide bands. A draw with an undefined density
+radius or unresolved conditioning mass stops explicitly.
+For a generalized-neighbour conditional CDF the same explicit construction
+uses target-specific physical radii and a second local-linear estimate of
+the unsmoothed response indicators near each conditioning value. The
+envelope includes the local HC3 pairs process and a conditional-design
+bound for the weighted indicator average. The extrapolation from that
+average to the conditional probability remains approximate. This
+protection can materially widen bands near sparse conditioning values.
+Exact CDF endpoints of a declared beta support remain deterministic.
+For a generalized-neighbour density the auxiliary local-linear fit uses
+the signed kernel density contributions at the selected response radius.
+Its HC3 uncertainty uses the same pairs draws. The envelope includes
+observed differences from the local constant and uncorrected density fits.
+Density units and non-unit beta support scales are retained.
+
 The analytic and jackknife constructions use local-constant fits, one
 continuous explanatory variable and one continuous response, with fixed
 unbounded second-order Gaussian kernels. The pairs constructions admit the

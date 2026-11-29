@@ -1,0 +1,99 @@
+test_that("joint NN density bands preserve the fitted level and physical support", {
+  d <- data.frame(x=seq(.01,.99,length.out=82),z=plogis(sin(1:82)+cos((1:82)/7)))
+  g <- d[c(3,25,41),]
+  for (type in c("generalized_nn","adaptive_nn")) for (kernel in c("gaussian","beta")) {
+    minimum <- if (kernel=="beta") 10L else 6L
+    opt <- list(dat=d,bws=c(18L,20L),bwtype=type,bandwidth.compute=FALSE,ckertype=kernel)
+    if (kernel=="beta") {
+      opt$ckerbound <- "fixed"; opt$ckerlb <- c(0,0); opt$ckerub <- c(1,1)
+    }
+    fit <- do.call(npudensbw,opt)
+    state <- .np_udens_joint_nn_prepare(fit,d,"bias-corrected","bootstrap","inid","pairs-percentile","all")
+    z <- .np_with_seed(723L,.np_udens_joint_nn_inference(state,g,.05,79L,c("pointwise","simultaneous","bonferroni")))
+    expect_equal(z$original.center,as.numeric(fitted(npudens(bws=fit,tdat=d,edat=g))),tolerance=1e-8)
+    expect_true(all(z$intervals$simultaneous[,1L,1L]<=z$intervals$pointwise[,1L,1L]))
+    expect_error(.np_udens_joint_nn_prepare(fit,d,"bias-corrected","bootstrap","inid","symmetric-sd","pmzsd"),"paired SD bands")
+    opt$bws <- c(minimum-1L,20L)
+    small <- do.call(npudensbw,opt)
+    expect_error(.np_udens_joint_nn_prepare(small,d,"bias-corrected","bootstrap","inid","pairs-percentile","all"),"count above")
+    opt$bws[1L] <- minimum
+    edge <- .np_udens_joint_nn_prepare(do.call(npudensbw,opt),d,"bias-corrected","bootstrap","inid","pairs-percentile","all")
+    degenerate <- function(first,last) matrix(c(nrow(d),rep(0L,nrow(d)-1L)),ncol=1L)
+    plan <- .np_udist_joint_nn_plan(edge,d[1,,drop=FALSE])
+    expect_error(.np_udist_joint_nn_check_draw(edge,plan,degenerate)(1L,1L),"zero literal")
+  }
+})
+
+test_that("mixed NN density uses a common index for continuous and categorical donors",{
+  d <- data.frame(x=seq(-1,1,length.out=91),
+                  g=factor(rep(1:4,length.out=91),levels=1:4))
+  for (type in c("adaptive_nn","generalized_nn")) for (ord in c(FALSE,TRUE)) {
+    dat <- d
+    dat$g <- factor(dat$g,levels=levels(d$g),ordered=ord)
+    if (ord) dat <- dat[2:1]
+    b <- npudensbw(dat=dat,bws=if(ord)c(.23,14)else c(14,.23),bwtype=type,bandwidth.compute=FALSE)
+    get.state <- function(law,cal) .np_udens_joint_nn_prepare(b,dat,"bias-corrected","bootstrap",law,cal,"all")
+    st <- get.state("inid","pairs-percentile")
+    expect_true(st$mixed.nn.density)
+    expect_error(get.state("fixed","pairs-percentile"),"independent pairs")
+    for (cal in c("symmetric-sd", "asymmetric-sd")) {
+      expect_identical(get.state("inid",cal)$plot.calibration,cal)
+      expect_error(get.state("geom",cal),"independent pairs")
+    }
+    grid <- dat[c(1,32,76),,drop=FALSE]
+    z <- .np_with_seed(410L,.np_udens_joint_nn_inference(st,grid,.05,59L,c("pointwise","simultaneous","bonferroni")))
+    expect_equal(z$original.center,as.numeric(fitted(npudens(bws=b,tdat=dat,edat=grid))),tolerance=2e-8)
+    pt <- z$bands$pointwise[,,1]
+    si <- z$bands$simultaneous[,,1]
+    bo <- z$bands$bonferroni[,,1]
+    expect_true(all(bo[,1]<=si[,1] & si[,1]<=pt[,1] & pt[,2]<=si[,2] & si[,2]<=bo[,2]))
+    plan <- .np_udist_mixed_nn_plan(st,grid)
+    no.radius <- function(first,last) matrix(c(nrow(dat),rep(0L,nrow(dat)-1L)),ncol=1L)
+    expect_error(.np_udist_joint_nn_check_draw(st,plan,no.radius)(1L,1L),"zero literal")
+  }
+})
+
+test_that("mixed NN Gaussian density uses observation-aligned full deletions", {
+  d <- data.frame(x=seq_len(61L)/62, g=factor(rep(1:3,length.out=61)))
+  grid <- d[c(5L,23L,51L),,drop=FALSE]
+  for (type in c("adaptive_nn","generalized_nn")) {
+    bw <- npudensbw(dat=d,bws=c(12L,.18),bwtype=type,bandwidth.compute=FALSE)
+    state <- .np_udens_range_prepare(bw,d,"bias-corrected","asymptotic",NULL,NULL,"pointwise")
+    plan <- .np_udist_mixed_nn_plan(state,grid)
+    leave <- vapply(seq_len(nrow(d)),function(i) {
+      counts <- rep.int(1L,nrow(d))
+      counts[i] <- 0L
+      .np_udist_mixed_nn_value(plan,counts)
+    },numeric(nrow(grid)))
+    expected <- -sqrt((nrow(d)-1)/nrow(d))*(leave-rowMeans(leave))
+    expect_equal(.np_udist_mixed_nn_jackknife(plan),expected,tolerance=1e-12)
+    z <- .np_udens_joint_nn_inference(state,grid,.05,99L,"pointwise")
+    expect_identical(z$settings$draws,0L)
+    expect_identical(z$settings$law,"gaussian")
+    expect_equal(z$se,sqrt(rowSums(expected^2)),tolerance=1e-12)
+    expect_error(.np_udens_joint_nn_prepare(bw,d,"bias-corrected","asymptotic",NULL,NULL,"pointwise"),"nearest-pairs")
+    expect_error(.np_udens_joint_nn_inference(state,grid,.05,9000000L,"simultaneous"),"256 MiB")
+  }
+})
+
+test_that("two continuous Gaussian density bands use both delete-one radii", {
+  d <- data.frame(x=seq(.02,.97,length.out=48L),y=(seq_len(48)*17 %% 53)/54)
+  g <- d[c(2L,17L,40L),]
+  for (type in c("generalized_nn","adaptive_nn")) {
+    bw <- npudensbw(dat=d,bws=c(11L,15L),bwtype=type,bandwidth.compute=FALSE)
+    state <- .np_udens_range_prepare(bw,d,"bias-corrected","asymptotic",NULL,NULL,"pointwise")
+    plan <- .np_udist_joint_nn_plan(state,g)
+    leave <- vapply(seq_len(nrow(d)),function(i) {
+      counts <- rep.int(1L,nrow(d)); counts[i] <- 0L
+      .np_udist_joint_nn_value(plan,counts)
+    },numeric(nrow(g)))
+    expected <- -sqrt((nrow(d)-1L)/nrow(d))*(leave-rowMeans(leave))
+    expect_equal(.np_udist_joint_nn_jackknife(plan),expected,tolerance=1e-12)
+    z <- .np_udens_joint_nn_inference(state,g,.05,99L,"pointwise")
+    expect_identical(z$settings$draws,0L)
+    expect_identical(z$settings$law,"gaussian")
+    expect_equal(z$se,sqrt(rowSums(expected^2)),tolerance=1e-12)
+    expect_equal(z$center,.np_udist_joint_nn_value(plan,rep.int(1L,nrow(d))))
+    expect_error(.np_udens_joint_nn_inference(state,g,.05,9000000L,"simultaneous"),"256 MiB")
+  }
+})
