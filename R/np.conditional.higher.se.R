@@ -14,7 +14,7 @@
           rbw, ymcv, ypadnum, xmcv, xpadnum, nconfac, ncatfac,
           mysd, myopti, enrow, xndim, ckerlbx, ckerubx, ckerlby, ckeruby,
           regtype, glp_degree, glp_bernstein, glp_basis, first_se, cat_se_request, se_request,
-          allow.external, if (identical(projection.request, "quadratic-cdf-hat")) c(3L, 0L, 1L) else
+          allow.external, if (identical(projection.request, "quadratic-conditional-hat")) c(3L, 0L, 1L) else
             as.integer(c(projection.request, !is.null(higher.se.request))),
           PACKAGE = "np"))
   # Fixed signatures keep registration/count checks effective for both entries.
