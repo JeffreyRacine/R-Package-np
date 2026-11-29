@@ -243,8 +243,12 @@ a time, with both radii updated together. A pointwise request uses no
 Gaussian draws. Joint intervals use one common multiplier per observation
 across the displayed targets.
 For this three-variable profile, the independent-pairs percentile, symmetric-SD
-and asymmetric-SD intervals also support a second-order beta kernel with declared finite bounds and a
-fitted neighbour count above nine in each continuous coordinate. Training
+and asymmetric-SD intervals also support a second-order beta kernel with
+declared finite bounds or fitted ranges and a
+fitted neighbour count above nine in each continuous coordinate. When
+\code{ckerbound="range"}, each fit and resample uses the two support intervals
+from the original bandwidth. The lower spacing reference uses the full
+window volume because the population support is unknown. Training
 values must lie inside their respective supports. The bandwidth remains
 at its fitted value, and the plot can refuse a CV-selected rank below this
 threshold. The explicit pilot-range Gaussian construction supports the same beta

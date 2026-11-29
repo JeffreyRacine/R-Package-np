@@ -34,7 +34,7 @@
     stop(if (density) "mixed nearest-neighbour density requires untied observations, occupied categories and unit-spaced ordered levels"
          else "mixed nearest-neighbour CDF pairs require untied continuous observations and occupied unit-spaced ordered levels", call. = FALSE)
   beta <- identical(bws$ckertype, "beta")
-  fitted.beta <- three.cdf && beta && identical(bws$ckerbound, "range")
+  fitted.beta <- (three || three.cdf) && beta && identical(bws$ckerbound, "range")
   lower <- bws$ckerlb[numeric.col]
   upper <- bws$ckerub[numeric.col]
   if (length(lower)!=length(continuous) || length(upper)!=length(continuous) ||

@@ -213,3 +213,30 @@ test_that("mixed beta NN density uses each known support and its fitted count", 
     expect_true(all(is.finite(unlist(z$bands))))
   }
 })
+
+test_that("two beta density axes retain their fitted bounds in the spacing calculation", {
+  d <- data.frame(x=seq(.12,.85,length.out=72), g=factor(rep(1:3,24)),
+                  v=cos(seq_len(72)*.71))
+  for (ordered.factor in c(FALSE,TRUE)) for (type in c("adaptive_nn","generalized_nn")) {
+    d$g <- factor(d$g,levels=1:3,ordered=ordered.factor)
+    b <- npudensbw(dat=d,bws=c(24,.2,17),ckertype="beta",ckerbound="range",
+                   bwtype=type,bandwidth.compute=FALSE)
+    for (law in c("gaussian","inid")) {
+      s <- .np_udens_joint_nn_state(b,d,law,"symmetric-sd",mixed=TRUE)
+      expect_true(s$empirical.bounds)
+      expect_identical(s$lower,b[["ckerlb"]][c(1L,3L)])
+      expect_identical(s$upper,b[["ckerub"]][c(1L,3L)])
+      targets <- d[c(1L,2L),]
+      targets$x <- c(s$lower[1L],median(d$x))
+      targets$v <- median(d$v)
+      fitted.ref <- .np_udens_profile_window(s,targets,.05)
+      known <- s
+      known$empirical.bounds <- FALSE
+      known.ref <- .np_udens_profile_window(known,targets,.05)
+      expect_lt(fitted.ref[1L,1L],known.ref[1L,1L])
+      expect_identical(fitted.ref[,2L],known.ref[,2L])
+      expect_equal(.np_udist_joint_nn_value(.np_udist_mixed_nn_plan(s,targets),rep(1L,nrow(d)),corrected=FALSE),
+                   as.numeric(fitted(npudens(bws=b,tdat=d,edat=targets))),tolerance=2e-10)
+    }
+  }
+})
