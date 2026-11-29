@@ -224,3 +224,20 @@ test_that("joint CV enforces canonical LC and LL polynomial controls", {
   expect_equal(fixed("ll", degree = 1L, basis = "glp")$smoother$bw,
                fixed("ll")$smoother$bw)
 })
+
+test_that("NOMAD recovers from empty supports and respects an explicit budget", {
+  set.seed(963)
+  z <- c(seq(0, 1, length.out = 48L), 60)
+  x <- rnorm(length(z))
+  y <- x + sin(z) + rnorm(length(z))
+  select <- function(kernel, ...)
+    npplregbw(xdat = x, ydat = y, zdat = z, plmethod = "joint.cv", ckertype = kernel, ...)
+  for (kernel in c("uniform", "gaussian")) {
+    b <- select(kernel)
+    expect_true(b$search$recovery.used)
+    expect_length(b$search$starts, 2L)
+    expect_equal(b$search$objective, npplreg(b)$fval)
+  }
+  expect_error(select("uniform", nomad.opts = list(MAX_BB_EVAL = 5L)),
+               "no admissible bandwidth.*zero effective mass")
+})

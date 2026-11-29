@@ -243,6 +243,10 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  coordinates for \code{bounds} and \code{starts}. The named \code{bandwidth.bounds}
  values are in physical bandwidth units and variable order. A fixed-degree search uses
  \code{nomad=FALSE}. The joint method supports \code{search.engine="nomad"}.
+ After every requested start fails, a search using automatic starts and default NOMAD
+ controls may try one broader start if any candidate had an empty deleted neighborhood.
+ \code{search$recovery.used} records whether that restart ran. Supplying starting
+ bandwidths or NOMAD options preserves the requested search schedule.
 
  This private method supports fixed bandwidths, second-order Gaussian,
  Epanechnikov and uniform kernels, at least one continuous smoothing
