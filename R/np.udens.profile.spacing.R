@@ -3,9 +3,7 @@
 .np_udens_two_continuous_profile <- function(bws, x, method, law, calibration) {
   is.data.frame(x) && ncol(x) == 3L && identical(bws$type, "fixed") &&
     identical(method, "bootstrap") && identical(law, "inid") &&
-    (identical(calibration, "pairs-percentile") ||
-     (bws$ckertype %in% c("gaussian", "epanechnikov", "uniform") &&
-      isTRUE(calibration %in% c("symmetric-sd", "asymmetric-sd")))) &&
+    isTRUE(calibration %in% c("pairs-percentile", "symmetric-sd", "asymmetric-sd")) &&
     sum(vapply(x, is.numeric, logical(1))) == 2L &&
     sum(vapply(x, is.factor, logical(1))) == 1L &&
     (if (identical(bws$ckertype, "beta")) identical(bws$ckerbound, "fixed")
@@ -176,7 +174,9 @@
   gaussian <- identical(state$plot.law,"gaussian")
   paired.sd <- !gaussian && state$plot.calibration %in% c("symmetric-sd","asymmetric-sd")
   directional <- identical(state$plot.calibration,"asymmetric-sd")
-  raw.guard <- directional && !length(state$cat.col)
+  beta.profile <- paired.sd && ncol(state$x) == 3L &&
+    identical(state$kernels[[1L]]$ckertype, "beta")
+  raw.guard <- beta.profile || (directional && !length(state$cat.col))
   simulate <- !gaussian || any(bands!="pointwise")
   fixed <- 8*(20*as.double(m)+if(simulate) 10*as.double(B)+8*as.double(n)*min(B,128L) else 0)
   per <- 8*(18*as.double(n)+if(simulate) 12*as.double(B) else 0)
@@ -277,5 +277,5 @@
     settings=list(construction=if(ncol(state$x)==1L) "fixed scalar density with a local spacing reference" else "fixed joint density with a local profile probability per volume",corrected=TRUE,
       calibration=state$plot.calibration,law=state$plot.law,alpha=alpha,B=B,draws=if(simulate)B else 0L,
       critical=if (paired.sd) crit else raw,critical.units=if (paired.sd) "standardized paired deviations" else "joint density",standardized.critical=crit,stochastic.family.size=family,
-      endpoint.construction=if (paired.sd && raw.guard) "directional pairs, pilot displacement, local volume and raw and standardized maxima" else if (paired.sd) "standardized pairs, pilot displacement and local probability per volume" else "signed donor process, scale sensitivity, local probability per volume and joint raw and standardized maxima"))
+      endpoint.construction=if (beta.profile) "paired SD with local volume, pilot displacement and joint raw and standardized maxima" else if (paired.sd && raw.guard) "directional pairs, pilot displacement, local volume and raw and standardized maxima" else if (paired.sd) "standardized pairs, pilot displacement and local probability per volume" else "signed donor process, scale sensitivity, local probability per volume and joint raw and standardized maxima"))
 }

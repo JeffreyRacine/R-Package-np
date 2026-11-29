@@ -47,3 +47,28 @@ test_that("joint percentile density uses the physical rectangle in each factor l
     expect_equal(evaluate(d, g, calibration), ref / 3, tolerance = 1e-12)
   expect_error(evaluate(d, g, "tail-envelope"), "pilot-range")
 })
+
+test_that("beta factor-profile SD bands retain the raw joint maximum", {
+  i <- seq_len(120L)
+  d <- data.frame(u=plogis(sin(i)), g=factor(i %% 3L), v=plogis(cos(i/3)))
+  b <- npudensbw(dat=d, bws=c(.14,.22,.16), ckertype="beta",
+                 ckerbound="fixed", ckerlb=c(0,0), ckerub=c(1,1),
+                 bandwidth.compute=FALSE)
+  g <- d[c(3L,18L,43L,76L,115L),,drop=FALSE]
+  for (law in c("symmetric-sd","asymmetric-sd")) {
+    s <- .np_udens_plot_prepare(np_udens_bias_control("pilot-range"),b,d,
+                                "bias-corrected","bootstrap","inid","all",law)
+    at <- function(k) .np_udens_profile_donor(s$kernels[[k]],d,g,rep("normal",3L))
+    signed <- 2*at(2L)-at(1L)
+    mu <- rowMeans(signed)
+    pilot <- rowMeans(2*at(3L)-at(2L))
+    boots <- .np_with_seed(761L,rmultinom(199L,nrow(d),rep(1/nrow(d),nrow(d))))
+    critical <- unname(quantile(apply(abs((signed-mu)%*%boots/nrow(d)),2L,max),.95,type=1))
+    out <- .np_with_seed(761L,.np_udens_profile_inference(s,g,.05,199L,
+                                      c("pointwise","simultaneous","bonferroni")))
+    sci <- out$bands$simultaneous[,,1L]
+    expect_true(all(sci[,1L]<=pmin(mu,pilot)-critical+1e-12))
+    expect_true(all(sci[,2L]>=pmax(mu,pilot)+critical-1e-12))
+    expect_match(out$settings$endpoint.construction,"joint raw and standardized")
+  }
+})
