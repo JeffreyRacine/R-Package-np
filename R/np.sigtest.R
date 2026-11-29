@@ -701,9 +701,9 @@ npsigtest.rbandwidth <- function(bws,
 
   boot.type <- match.arg(boot.type)
   boot.method <- match.arg(boot.method)
-  # Bootstrap I retains its established explicit-formula owner. In Bootstrap
-  # II an assertion must not redirect reselection away from the saved model.
-  if (!missing(formula) && boot.type == "I")
+  # A validated model assertion has no role in resampling. Preserve the
+  # historical Bootstrap I behavior for an explicitly supplied NULL.
+  if (boot.type == "I" && !missing(formula) && is.null(formula))
     extra.args["formula"] <- list(NULL)
 
   structural <- .np_npsig_structure(bws, xdat, index)

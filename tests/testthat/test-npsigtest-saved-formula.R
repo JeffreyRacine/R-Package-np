@@ -16,6 +16,7 @@ test_that("npsigtest validates the formula of a saved bandwidth before computati
   saved <- npsigtest(bw, B = 9L, random.seed = 81L)
   asserted <- npsigtest(bw, formula = f, B = 9L, random.seed = 81L)
   expect_identical(asserted$In, saved$In)
+  expect_identical(asserted$In.bootstrap, saved$In.bootstrap)
   expect_identical(asserted$P, saved$P)
   # Under Bootstrap II each restricted refit selects its own bandwidths.
   d$z <- cos(7 * d$x)
