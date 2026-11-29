@@ -480,6 +480,8 @@ Further plotting controls are passed through \code{\dots} to the relevant plot m
   conditional CDF or the conditional density. In a separate conditional CDF
   confirmation on 32 grids of the same size, \code{"pairs-score"} covered 31
   and the ordinary inid percentile construction covered zero.
+  A bias-corrected conditional CDF interval can lie entirely below zero
+  or entirely above one at a boundary coordinate.
   Read the control help for correction differences, finite-grid
   limits, signed returned offsets and known coverage limitations.
 
