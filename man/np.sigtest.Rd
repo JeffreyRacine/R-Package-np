@@ -42,7 +42,7 @@ npsigtest(bws,
           joint=FALSE,
           index = seq_len(ncol(xdat)),
           random.seed = 42,
-          \dots)
+          \dots, formula = NULL)
 
 }
 
@@ -51,6 +51,8 @@ npsigtest(bws,
 These arguments identify the bandwidth object, formula/data interface, and explicit data inputs.
 }
 
+  \item{formula}{Formula used to select bandwidths. When reusing a saved
+    bandwidth object, an explicitly named formula must match its model.}
   \item{bws}{
     a bandwidth specification. This can be set as a \code{rbandwidth}
     object returned from a previous invocation, or as a vector of
@@ -173,6 +175,10 @@ Further arguments are passed to the bandwidth-selection routines used by the tes
 
 }
 \details{
+  When reusing a regression bandwidth object, omit \code{formula} or supply
+  the original formula by name in its original environment. To use a
+  different formula, select bandwidths for that model first.
+
   Documentation guide: see \code{\link{np.kernels}} for kernels, \code{\link{np.options}} for global options, and \code{\link{plot}} for plotting options.
 
 

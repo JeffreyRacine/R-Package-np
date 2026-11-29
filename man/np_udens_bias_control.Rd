@@ -6,7 +6,11 @@
 and not recommended for general-purpose inference.} See the experimental-status
 section below.
 Selects joint-scale bias-corrected density intervals, the earlier positive-covariance construction, or legacy bootstrap centering.}
-\usage{np_udens_bias_control(construction = c("joint-scale", "positive-covariance", "legacy", "nearest-pairs", "categorical-extrapolation", "bounded-polynomial", "pilot-range", "transformed-pilot"))}
+\usage{
+np_udens_bias_control(construction = c("joint-scale", "positive-covariance", "legacy",
+                        "nearest-pairs", "categorical-extrapolation",
+                        "bounded-polynomial", "pilot-range", "transformed-pilot"))
+}
 \arguments{\item{construction}{The joint-scale envelope, earlier positive-covariance construction, or existing smooth-bootstrap centering route.}}
 \details{
 For a scalar unbounded second-order Epanechnikov or uniform generalized

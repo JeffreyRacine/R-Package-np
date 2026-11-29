@@ -28,6 +28,8 @@ npreghat <-
       if (inherits(bws, "npregression"))
         UseMethod("npreghat", bws)
       if (is.recursive(bws)){
+        if (length(args) && inherits(bws, "rbandwidth"))
+          .np_check_saved_bandwidth_formula(bws, args, "npreghat")
         if (!is.null(bws$formula) && is.null(args$txdat))
           UseMethod("npreghat", bws$formula)
         else if (is.null(bws$call) && !is.null(bws[[".np.native.training", exact = TRUE]]) && is.null(args$txdat))

@@ -27,14 +27,28 @@ npindex <-
     npRejectLegacyBootstrapCount(names(args), "npindex")
     .np_singleindex_reject_higher_gradient_order(args, where = "npindex")
 
+    if (!missing(bws) && length(args) && inherits(bws, "sibandwidth")) {
+      # The index interface also accepts the formula as the first argument after bws.
+      if (!("formula" %in% names(args)) && inherits(args[[1L]], "formula") &&
+          is.null(args$txdat))
+        names(args)[1L] <- "formula"
+      .np_check_saved_bandwidth_formula(bws, args, "npindex")
+    }
     formula.input <- args[["formula", exact = TRUE]]
     if (inherits(formula.input, "formula") && is.null(args$txdat)) {
       args$formula <- NULL
       if (!missing(bws)) args$.np_index_explicit_bws <- bws
       args$B <- B
-      return(.np_formula_dispatch_call(npindex.formula,
+      fit <- .np_formula_dispatch_call(npindex.formula,
                      c(list(bws = formula.input), args),
-                     substitute(list(...))[-1L], envir = environment()))
+                     substitute(list(...))[-1L], envir = environment())
+      if (!missing(bws) && inherits(bws, "sibandwidth")) {
+        # Record the user's bandwidth expression, not a literal copy of the object.
+        fit$call <- .np_public_replay_call(mc, "npindex")
+        environment(fit$call) <- .np_call_owner_environment(
+          parent.frame(), replacement = environment(formula.input))
+      }
+      return(fit)
     }
 
     if (!missing(bws)){
@@ -71,6 +85,13 @@ npindex <-
 npindex.formula <-
     function(bws, data = NULL, newdata = NULL, y.eval = NULL,
              se = TRUE, ..., se.type = c("asymptotic", "bootstrap")){
+    # The generic already checked the assertion. With no replacement data,
+    # use the saved model frame just as an unadorned bandwidth refit does.
+    if (inherits(bws, "formula")) {
+      supplied <- match(".np_index_explicit_bws", ...names(), nomatch = 0L)
+      if (supplied && inherits(...elt(supplied), "sibandwidth") && is.null(data))
+        bws <- ...elt(supplied)
+    }
     if (!inherits(bws, "formula"))
       .np_reject_fit_subset(substitute(list(...))[-1L])
     .np_fit_na_preflight(bws, substitute(list(...))[-1L], environment(), "npindex", data = data, newdata = newdata)

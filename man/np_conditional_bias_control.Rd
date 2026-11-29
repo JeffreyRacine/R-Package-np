@@ -10,7 +10,11 @@ inference constructions. Existing plots and methods are unchanged when this
 control is omitted.}
 \usage{
 np_conditional_bias_control(construction = c("analytic", "jackknife",
-                              "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response", "block-reference", "density-spacing", "smoothed-variance", "smoothed-density"),
+                              "jackknife-mp1", "pairs-score", "nearest-pairs",
+                              "stratified-pairs", "nearest-jackknife",
+                              "slope-score", "bounded-response", "block-reference",
+                              "density-spacing", "smoothed-variance",
+                              "smoothed-density"),
                             pointwise = NULL,
                             simultaneous = NULL)
 }

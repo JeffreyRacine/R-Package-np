@@ -200,6 +200,46 @@
   args
 }
 
+.np_check_saved_bandwidth_formula <- function(bws, args, where) {
+  labels <- names(args)
+  positional <- if (is.null(labels)) seq_along(args) else which(labels == "")
+  for (i in positional) {
+    if (inherits(args[[i]], "formula"))
+      stop(where, ": omit the positional formula when using a saved bandwidth object. ",
+           "Use ", where, "(bws = bw) to refit, or select bandwidths for the new formula.",
+           call. = FALSE)
+  }
+  named <- which(labels == "formula")
+  if (!length(named)) return(invisible(NULL))
+  if (length(named) > 1L)
+    stop(where, ": supply only one named formula with a saved bandwidth object.", call. = FALSE)
+  supplied <- args[[named]]
+  if (is.null(supplied)) return(invisible(NULL))
+  if (!inherits(supplied, "formula") || !is.call(supplied) ||
+      !identical(supplied[[1L]], quote(`~`)) || !(length(supplied) %in% c(2L, 3L)))
+    stop(where, ": supply a formula object or omit formula when refitting.", call. = FALSE)
+  stored <- bws[["formula", exact = TRUE]]
+  if (!inherits(stored, "formula"))
+    stop(where, ": this bandwidth object has no stored formula. ",
+         "Omit formula to reuse it, or select bandwidths for the new formula.", call. = FALSE)
+
+  # Compare the actual language without evaluating either model. Top-level
+  # source annotations do not specify a model; its lexical environment does.
+  supplied.env <- attr(supplied, ".Environment", exact = TRUE)
+  stored.env <- attr(stored, ".Environment", exact = TRUE)
+  attributes(supplied) <- NULL
+  attributes(stored) <- NULL
+  if (!identical(supplied, stored))
+    stop(where, ": the supplied formula conflicts with the saved bandwidth object's formula. ",
+         "Omit formula to refit the saved model, or select bandwidths for the new formula.",
+         call. = FALSE)
+  if (!is.environment(stored.env) || !identical(supplied.env, stored.env))
+    stop(where, ": the matching formula has a different environment or its scope cannot be verified. ",
+         "Omit formula to refit the saved model, or select bandwidths in the intended scope.",
+         call. = FALSE)
+  invisible(NULL)
+}
+
 # Only materialized option values are inspected here. An ordinary caller
 # expression has already evaluated in its original owner; it is not syntax
 # for us to evaluate again. Structural formulas/subset/NA policies are handled
