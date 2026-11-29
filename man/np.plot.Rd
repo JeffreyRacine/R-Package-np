@@ -475,15 +475,19 @@ Further plotting controls are passed through \code{\dots} to the relevant plot m
   transporting actual innovations and normal-free task streams are unchanged.
 
   Experimental local-constant conditional CDF and density corrected bands are
-  available through \code{\link{np_conditional_bias_control}}. They require
-  explicit selection and preserve existing methods. Their bootstrap response law
+  available through \code{\link{np_conditional_bias_control}}. The conditional-pilot methods require explicit selection. Their bootstrap response law
   is selected explicitly by \code{bootstrap="conditional-pilot"}, with
   \code{interval="symmetric-sd"} or \code{"asymmetric-sd"}; it is not pairs
   resampling. For conditional CDFs, the separate \code{"pairs-score"}
   construction uses \code{bootstrap="inid"} and \code{interval="percentile"}.
-  With \code{center="bias-corrected"}, omitting \code{bias.control} selects
-  the ordinary inid percentile construction when \code{bootstrap="inid"} and
-  \code{interval="percentile"}. At nominal 95\%, it covered none of 32
+  For \code{center="bias-corrected"} with fixed local-constant levels
+  and one unbounded second-order Gaussian continuous predictor and response,
+  independent-pairs percentiles default to \code{"density-spacing"} for density
+  and \code{"pairs-score"} for the CDF. These methods supply the corrected
+  curve as well as its bands. CDF projection requires a request for
+  \code{proper=TRUE} at fitting or plotting. Omitting both \code{band} and
+  \code{interval} retains the usual pointwise normal-SD request.
+  At nominal 95\%, the previous ordinary percentile construction covered none of 32
   five-by-five grids in a saved two-design comparison for either the
   conditional CDF or the conditional density. In a separate conditional CDF
   confirmation on 32 grids of the same size, \code{"pairs-score"} covered 31

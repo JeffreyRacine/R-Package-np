@@ -596,6 +596,8 @@ np_render_control <- function(style = c("band", "bar"),
   }
   if (!is.null(dots[["bias.control", exact = TRUE]]))
     .np_udist_score_scope(dots[["bias.control", exact = TRUE]], inherits(bws, "dbandwidth"))
+  if (.plot_context %in% c("plot.conbandwidth", "plot.condbandwidth"))
+    dots <- .np_conditional_percentile_default(bws, dots)
   conditional.optin <- inherits(dots[["bias.control", exact=TRUE]], "np_conditional_bias_control")
   if (conditional.optin && !inherits(bws,c("conbandwidth","condbandwidth")))
     stop("np_conditional_bias_control requires conditional density/distribution plots",call.=FALSE)
@@ -980,9 +982,10 @@ np_render_control <- function(style = c("band", "bar"),
   .np_plot_validate_public_dots(dots.call, method = .np_plot_compat_dispatch,
                                 bws = object$bws, context = context)
   dots <- .np_plot_unique_args(dots)
-  dots <- .np_plot_normalize_public_dots(dots, context = context,
+  dots <- .np_conditional_replay_proper(object, dots)
+  dots <- .np_conditional_percentile_default(object$bws, dots)
+  .np_plot_normalize_public_dots(dots, context = context,
     allow_asymptotic_bias = inherits(dots[["bias.control", exact = TRUE]], "np_conditional_bias_control"))
-  .np_conditional_replay_proper(object, dots)
 }
 .np_plot_condensity <- function(object, ..., .plot_dots_call = NULL) {
   dots <- .np_plot_conditional_fitted_dots(object, list(...), .plot_dots_call, "plot.condensity")
