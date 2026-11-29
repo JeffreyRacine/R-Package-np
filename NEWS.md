@@ -1,5 +1,11 @@
 # npRmpi 0.80-4
 
+* Experimental conditional density and CDF plots offer additional explicit
+  nearest-neighbour pairs and jackknife bands. See
+  `np_conditional_bias_control()` for supported kernels, grids and bandwidths.
+  Conditional bootstrap plots using `interval = "normal-sd"` also report the
+  bootstrap standard error in the returned plot data.
+
 * `npreghat()` now reports a conflicting formula before computing the regression
   hat operator for a saved bandwidth object.
 
