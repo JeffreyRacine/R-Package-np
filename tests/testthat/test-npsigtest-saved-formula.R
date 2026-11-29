@@ -22,9 +22,16 @@ test_that("npsigtest validates the formula of a saved bandwidth before computati
   # Under Bootstrap II each restricted refit selects its own bandwidths.
   d$z <- cos(7 * d$x)
   full <- y ~ x + z
-  both <- npregbw(full, data = d, bws = c(.25, .35), bandwidth.compute = FALSE)
-  run <- function(assertion)
+  both <- npregbw(full, data = d, bws = c(.25, .35), regtype = "ll",
+                  bandwidth.compute = FALSE)
+  run <- function(...)
     npsigtest(both, index = 2L, B = 9L, boot.method = "iid", boot.type = "II",
-              random.seed = 81L, formula = assertion)
-  expect_identical(run(full)$In.bootstrap, run(NULL)$In.bootstrap)
+              random.seed = 81L, ...)
+  reference <- run()
+  asserted <- run(formula = full)
+  expect_identical(asserted$In.bootstrap, reference$In.bootstrap)
+  expect_identical(asserted$P, reference$P)
+  null <- run(formula = NULL)
+  expect_identical(null$In.bootstrap, reference$In.bootstrap)
+  expect_identical(null$P, reference$P)
 })
