@@ -4,6 +4,7 @@
   m <- nrow(plan$grid)
   ann <- plan$axis[[1L]]$ann
   density <- isTRUE(plan[["joint.density", exact=TRUE]])
+  grouped <- !is.null(plan[["ordinal",exact=TRUE]])
   axes <- lapply(plan$axis,function(axis) {
     x <- axis$x
     ordered <- x[axis$order]
@@ -18,12 +19,13 @@
     delta <- outer(axis$grid,x,"-")
     kernel.rows <- if (density) function(width) .np_udens_joint_nn_rows(axis,x,delta,width)
                    else function(width) .np_udist_nn_kernel_rows(axis,x,delta,width,FALSE)
-    row <- function(s) {
-      a <- kernel.rows(s*h)
-      d <- kernel.rows(s*hn)-a
+    row <- function(width,next.width) {
+      a <- kernel.rows(width)
+      d <- kernel.rows(next.width)-a
       list(a=a[axis$map,,drop=FALSE],d=d[axis$map,,drop=FALSE])
     }
-    list(main=row(1),wide=row(sqrt(2)), inside=if (!ann) (abs(delta)<=h)[axis$map,,drop=FALSE],
+    list(main=if (grouped) row(h/sqrt(2),hn/sqrt(2)) else row(h,hn),
+         wide=if (grouped) row(h,hn) else row(sqrt(2)*h,sqrt(2)*hn), inside=if (!ann) (abs(delta)<=h)[axis$map,,drop=FALSE],
          begin=begin,end=end,position=order(axis$order),by.pos=axis$order)
   })
   a <- axes[[1L]]; b <- axes[[2L]]
@@ -69,7 +71,12 @@
     list(base=A$a*B$a+ax*B$a+ay*A$a,x=A$d*(B$a+ay),y=B$d*(A$a+ax),xy=A$d*B$d)
   }
   first <- coeff("main"); wide <- coeff("wide")
-  z <- Map(function(x,y)2*x-y,first,wide)
+  if (grouped) {
+    # Both radius updates and their intersection belong to the same retained donor.
+    narrow.weight <- plan$ordinal[[2L]][plan$group.map,plan$group,drop=FALSE]
+    fitted.weight <- plan$ordinal[[1L]][plan$group.map,plan$group,drop=FALSE]
+    z <- Map(function(x,y)2*(x*narrow.weight)-y*fitted.weight,first,wide)
+  } else z <- Map(function(x,y)2*x-y,first,wide)
   sums <- function(mat) rowSums(mat)-mat
   total <- sums(z$base)
   if (ann) {
