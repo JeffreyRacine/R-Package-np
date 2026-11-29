@@ -84,6 +84,9 @@
     return(known.x || (whole.x && x %in% c("gaussian", "epanechnikov", "uniform")))
   if (known.x)
     return(whole.y && y %in% c("gaussian", "epanechnikov", "uniform"))
+  if (identical(x, "gaussian") && identical(y, "gaussian") && whole.y &&
+      identical(bws$cxkerbound, "fixed") && any(is.finite(xb)))
+    return(TRUE)
   if (!whole.x || !whole.y)
     return(FALSE)
   radial <- c("gaussian", "epanechnikov", "uniform")

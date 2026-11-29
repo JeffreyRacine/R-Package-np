@@ -270,3 +270,20 @@ test_that("flat finite CDF draws retain pointwise uncertainty at a compact-kerne
     expect_true(all(z$upper[at]>z$lower[at]))
   }
 })
+
+
+test_that("proper Gaussian conditioning distinguishes declared and fitted bounds", {
+  for (bw in c("adaptive_nn","generalized_nn")) {
+    b <- list(type=bw,cxkertype="gaussian",cykertype="gaussian",cxkerbound="fixed",cykerbound="none")
+    for (xb in list(c(-Inf,0),c(0,Inf),c(0,1))) {
+      expect_true(.np_conditional_nn_cdf_projection(b,xb,c(-Inf,Inf)))
+      fitted.range <- b
+      fitted.range$cxkerbound <- "range"
+      expect_false(.np_conditional_nn_cdf_projection(fitted.range,xb,c(-Inf,Inf)))
+      restricted <- b
+      restricted$cykertype <- "uniform"
+      expect_false(.np_conditional_nn_cdf_projection(restricted,xb,c(-Inf,Inf)))
+      expect_false(.np_conditional_nn_cdf_projection(b,xb,c(-Inf,1)))
+    }
+  }
+})
