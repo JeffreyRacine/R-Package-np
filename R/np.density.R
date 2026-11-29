@@ -11,6 +11,8 @@ npudens <-
 
     if (!missing(bws)){
       if (is.recursive(bws)){
+        if (length(args) && inherits(bws, "bandwidth"))
+          .np_check_saved_bandwidth_formula(bws, args, "npudens")
         if (!is.null(bws$formula) && is.null(args$tdat))
           UseMethod("npudens",bws$formula)
         else if (!is.null(bws$call) && is.null(args$tdat))

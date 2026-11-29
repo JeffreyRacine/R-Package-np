@@ -11,6 +11,8 @@ npconmode <-
 
     if (!missing(bws)){
       if (is.recursive(bws)){
+        if (length(args) && inherits(bws, "conbandwidth"))
+          .np_check_saved_bandwidth_formula(bws, args, "npconmode")
         if (!is.null(bws$formula) && is.null(args$txdat))
           UseMethod("npconmode",bws$formula)
         else if (!is.null(bws$call) && is.null(args$txdat))

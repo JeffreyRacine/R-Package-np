@@ -11,6 +11,8 @@ npcdist <-
 
     if (!missing(bws)){
       if (is.recursive(bws)){
+        if (length(args) && inherits(bws, "condbandwidth"))
+          .np_check_saved_bandwidth_formula(bws, args, "npcdist")
         if (!is.null(bws$formula) && is.null(args$txdat))
           UseMethod("npcdist",bws$formula)
         else if (!is.null(bws$call) && is.null(args$txdat))

@@ -12,6 +12,8 @@ npscoef <-
 
     if (!missing(bws)){
       if (is.recursive(bws)){
+        if (length(args) && inherits(bws, "scbandwidth"))
+          .np_check_saved_bandwidth_formula(bws, args, "npscoef")
         if (!is.null(bws$formula) && is.null(args$txdat))
           UseMethod("npscoef",bws$formula)
         else if (!is.null(bws$call) && is.null(args$txdat))

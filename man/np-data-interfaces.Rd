@@ -11,6 +11,14 @@ through a bandwidth object retaining a formula also accept replacement
 \code{data}; their established omitted-data and \code{data = NULL} behavior
 is unchanged.
 
+For \code{npreg}, \code{npudens}, \code{npudist}, \code{npcdens},
+\code{npcdist}, \code{npconmode}, \code{npplreg} and \code{npscoef}, use the saved bandwidth object alone to refit its model,
+for example \code{npreg(bws = bw)}. An additional named \code{formula}
+must have the same model expression and evaluation environment as the
+stored formula. If the bandwidth object has no stored formula, omit
+\code{formula}. To change the model, select bandwidths for the new
+formula. A formula with numeric bandwidths is an ordinary formula fit.
+
 Native interfaces use explicitly supplied vectors, matrices or data frames.
 Where \code{data} is not a native input, even explicitly supplying
 \code{data = NULL} is an error. Omit it, supply inputs such as

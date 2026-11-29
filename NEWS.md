@@ -1,5 +1,10 @@
 # np 0.80-4
 
+* A conflicting formula now gives an error when refitting a saved bandwidth
+  object with `npreg()`, `npudens()`, `npudist()`, `npcdens()`, `npcdist()`,
+  `npconmode()`, `npplreg()` or `npscoef()`. Use the bandwidth object alone to
+  refit its model.
+
 * `npindexbw()` now defaults to `optim.method = "auto"`. Searches that
   use `optim()` select Nelder-Mead below eight index columns and BFGS from
   eight columns onward. Set `optim.threshold` to change the cutoff or

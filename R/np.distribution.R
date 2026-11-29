@@ -11,6 +11,8 @@ npudist <-
 
     if (!missing(bws)){
       if (is.recursive(bws)){
+        if (length(args) && inherits(bws, "dbandwidth"))
+          .np_check_saved_bandwidth_formula(bws, args, "npudist")
         if (!is.null(bws$formula) && is.null(args$tdat))
           UseMethod("npudist",bws$formula)
         else if (!is.null(bws$call) && is.null(args$tdat))
