@@ -466,7 +466,8 @@
   list(lower=low[, k], upper=high[, k], order=k, contained=sum(rank >= k))
 }
 
-.np_conditional_ann_sample <- function(plan, mu, B, workspace, family = "nearest-pairs", draw=NULL, rank.alpha=NULL, shape=NULL) {
+.np_conditional_ann_sample <- function(plan, mu, B, workspace, family = "nearest-pairs", draw=NULL, rank.alpha=NULL, shape=NULL,
+                                       compact.cdf=FALSE) {
   n <- length(plan$x); raw.size <- length(mu); keep <- workspace$keep
   raw.center <- mu
   if (!is.null(shape)) {
@@ -521,9 +522,10 @@
   cuts <- vapply(seq_len(m), function(i) c(sort(low[i, ])[ranks[1:2]],
       sort(high[i, ])[ranks[3:4]-(B-keep)]), numeric(4L))
   constant <- integer()
-  if (identical(family,"nearest-pairs") &&
+  if ((identical(family,"nearest-pairs") &&
       (isTRUE(plan$cdf) || (is.null(draw) && !is.null(plan$conditioning.bounds) && is.null(plan$response.bounds))) &&
-      identical(plan$kernel,"uniform") && identical(plan$conditioning.kernel,"uniform")) {
+      identical(plan$kernel,"uniform") && identical(plan$conditioning.kernel,"uniform")) ||
+      (any(ss == 0) && compact.cdf)) {
     # A zero sum of squares is not proof of an exactly constant draw law.
     # The retained order statistics include both extrema of every finite row.
     at <- which(ss == 0 & (mu == 0 | (isTRUE(plan$cdf) & mu == 1)))
@@ -971,7 +973,10 @@
     return(.np_conditional_gnn_gaussian(plan,d,grid,h,mu,pilot,a$val,score,B,alpha,band))
   used <- if (gnn && !count) 0L else B
   sample <- if (used) .np_conditional_ann_sample(plan, mu, B, space, family,
-    rank.alpha=if (outer.cdf.percentile) alpha, shape=shape) else
+    rank.alpha=if (outer.cdf.percentile) alpha, shape=shape,
+    compact.cdf=cdf && is.null(other.x) && is.null(block.selection) &&
+      identical(bws$cxkerbound, "none") && identical(bws$cykerbound, "none") &&
+      bws$cxkertype %in% c("epanechnikov", "uniform") && bws$cykertype %in% c("epanechnikov", "uniform")) else
     list(cuts = matrix(rep(mu, each=4L),4L), maxima = 0, se = numeric(length(mu)), auxiliary = 0)
   raw <- unname(quantile(sample$maxima, 1-alpha, type = 1L))
   if (any(edges)) {
