@@ -1,5 +1,11 @@
 # npRmpi 0.80-4
 
+* For a cubic Bernstein conditional CDF fit with one continuous predictor
+  and response and fixed, unbounded second-order Gaussian kernels,
+  `npcdist()` computes zero-ridge fits, slopes and their standard errors
+  more accurately at sparsely supported evaluation points. Plot grids
+  reuse the calculation when response values share a conditioning point.
+
 * Automatic fixed-bandwidth least-squares cross-validation for conditional
   density and CDF estimates can recover from empty leave-one-out windows
   with uniform predictors on half-lines. The search checks a starting point
