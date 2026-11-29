@@ -30,6 +30,21 @@
       is.data.frame(x) && ncol(x) == 3L && .np_udist_two_cont_ordered_profile(bws, x, gaussian))
     return(.np_udist_mixed_nn_prepare(bws, x, if (gaussian) "symmetric-sd" else calibration,
                                       gaussian = gaussian))
+  if (identical(band, "pmzsd") && identical(center, "bias-corrected") &&
+      (gaussian || (identical(method, "bootstrap") && identical(law, "inid") && is.null(calibration))) &&
+      inherits(bws, "dbandwidth") && identical(bws$type, "adaptive_nn") &&
+      identical(bws$ckertype, "uniform") && is.data.frame(x) && ncol(x) == 3L &&
+      .np_udist_two_cont_ordered_profile(bws, x, gaussian)) {
+    ordered.axis <- which(vapply(x, is.ordered, logical(1)))
+    if (!nlevels(x[[ordered.axis]]) %in% 2:3)
+      stop("mixed uniform adaptive normal-SD is qualified for two or three ordered categories", call. = FALSE)
+    state <- .np_udist_mixed_nn_prepare(bws, x, "symmetric-sd", gaussian = gaussian)
+    state$normal.domain <- list(
+      continuous = vapply(x[state$numeric.coordinate], quantile, numeric(3L),
+                          probs = c(.1, .5, .9), names = FALSE),
+      ordered = uocquantile(x[[ordered.axis]], .5))
+    return(state)
+  }
   mixed.normal <- identical(band,"pmzsd") && gaussian && is.data.frame(x) &&
     ncol(x)==2L && any(vapply(x,is.ordered,logical(1)))
   if (inherits(bws,"dbandwidth") && bws$type %in% c("adaptive_nn","generalized_nn") &&

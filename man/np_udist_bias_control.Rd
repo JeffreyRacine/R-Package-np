@@ -563,6 +563,14 @@ also supports all three whole-line radial kernels and a second-order beta
 kernel with two declared finite supports. Each leave-one-out calculation
 retains the selected ranks and updates both radii on the same remaining
 observations. The Gaussian process uses the complete deletion covariance.
+For the second-order whole-line uniform adaptive-neighbour fit, \code{interval="normal-sd"}
+and \code{band="pointwise"} report the corrected CDF plus or minus a normal
+quantile times its full-deletion or independent-pairs standard error. Use
+\code{xq=.5} and \code{xtrim=.1} for the three median slices. Both
+continuous coordinates must stay between their 10th and 90th sample
+percentiles. Empirical qualification used two or three occupied ordered
+categories. Coverage can deteriorate on untrimmed grids or at rare joint
+events.
 
 The finite family is the returned grid within each panel. Above two input
 variables, ordinary plots return slices; their bands do not establish simultaneous
