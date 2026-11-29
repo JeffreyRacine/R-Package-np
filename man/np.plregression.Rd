@@ -226,13 +226,22 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  residualizes both against their leave-one-out predictions, obtains the common
  slope by QR, and scores the mean squared residual. The final smooth component
  uses the full training sample to smooth the partial response at that slope.
+ The fit rejects unidentified slopes, including linear combinations reproduced
+ by the chosen polynomial basis within unsmoothed factor cells. Saved tuning
+ on replacement data recomputes the slope and score. For a refit, an original
+ search record is retained in \code{selection.search} on the bandwidth
+ object. Its \code{search} field describes selection on the current sample.
+ Native prediction with \code{newdata} uses the training variable names to
+ identify the linear and smoothing variables.
 
  Supply one bandwidth per smoothing variable in input order and
  \code{bandwidth.compute=FALSE} for fixed tuning. Bandwidth search uses one
  NOMAD objective. With \code{nomad=TRUE}, integer degrees and the continuous
  and categorical bandwidth coordinates are searched together. Supply
  \code{degree.min}, \code{degree.max}, \code{nmulti}, \code{random.seed}
- and \code{nomad.opts} to control this search. A fixed-degree search uses
+ and \code{nomad.opts} to control this search. Search records use solver
+ coordinates for \code{bounds} and \code{starts}. The named \code{bandwidth.bounds}
+ values are in physical bandwidth units and variable order. A fixed-degree search uses
  \code{nomad=FALSE}. The joint method supports \code{search.engine="nomad"}.
 
  This private method supports fixed bandwidths, second-order Gaussian,

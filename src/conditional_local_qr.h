@@ -72,11 +72,11 @@ static void np_cqr_local_apply_q(NPConditionalQRFast *fast, int count, int k)
   }
 }
 
-static NPConditionalLocalQRStatus np_cqr_local_factor(
+static NPConditionalLocalQRStatus np_cqr_local_factor_at(
   NPConditionalQRFast *fast, NPLPSolveWorkspace *policy,
   int n, int dimensions, int terms_count, const int *terms,
   double * const *x, const double *weights, int position,
-  int *count_out, double *ratio_out)
+  double * const *eval, int eval_index, int *count_out, double *ratio_out)
 {
   const int one = 1;
   const int k = terms_count;
@@ -87,7 +87,7 @@ static NPConditionalLocalQRStatus np_cqr_local_factor(
   if(count_out) *count_out = 0;
   if(ratio_out) *ratio_out = NA_REAL;
   if(!fast || !policy || !terms || !x || !weights || !count_out ||
-     n < 2 || dimensions < 1 || k < 1 || position < 0 || position >= n ||
+     n < 2 || dimensions < 1 || k < 1 || position < -1 || position >= n || !eval || eval_index < 0 ||
      k > INT_MAX/5 || policy->p_capacity < k ||
      !policy->gram_work || !policy->rank_values || !policy->rank_work ||
      policy->rank_work_capacity < 5U*(size_t)k)
@@ -131,8 +131,8 @@ static NPConditionalLocalQRStatus np_cqr_local_factor(
       if(terms[(size_t)t*dimensions+d]) active = 1;
     if(!active) continue;
     const double *coordinate = x[d];
-    if(!coordinate || !isfinite(coordinate[position])) return NP_CQR_LOCAL_NONFINITE;
-    const double center = coordinate[position];
+    if(!coordinate || !eval[d] || !isfinite(eval[d][eval_index])) return NP_CQR_LOCAL_NONFINITE;
+    const double center = eval[d][eval_index];
     double radius = 0.0;
     for(int i = 0; i < count; ++i){
       const double delta = coordinate[fast->row_index[i]] - center;
@@ -185,11 +185,22 @@ static NPConditionalLocalQRStatus np_cqr_local_factor(
   return NP_CQR_LOCAL_FULL;
 }
 
-static NPConditionalLocalQRStatus np_cqr_local_row(
+/* Deleted regression and conditional owners center on the held occurrence.
+ * A full-sample query supplies its own coordinate and excludes no donor. */
+static NPConditionalLocalQRStatus np_cqr_local_factor(
+  NPConditionalQRFast *fast, NPLPSolveWorkspace *policy,
+  int n, int dimensions, int k, const int *terms, double * const *x,
+  const double *weights, int position, int *count, double *ratio)
+{
+  return np_cqr_local_factor_at(fast, policy, n, dimensions, k, terms, x,
+                                weights, position, x, position, count, ratio);
+}
+
+static NPConditionalLocalQRStatus np_cqr_local_row_at(
   NPConditionalQRFast *fast, NPLPSolveWorkspace *policy,
   int n, int dimensions, int terms_count, const int *terms,
   double * const *x, const double *weights, int position,
-  double *row, double *ratio_out)
+  double * const *eval, int eval_index, double *row, double *ratio_out)
 {
   if(!row){
     if(ratio_out) *ratio_out = NA_REAL;
@@ -197,8 +208,8 @@ static NPConditionalLocalQRStatus np_cqr_local_row(
   }
   int count = 0;
   const int k = terms_count;
-  const NPConditionalLocalQRStatus status = np_cqr_local_factor(
-    fast, policy, n, dimensions, k, terms, x, weights, position, &count, ratio_out);
+  const NPConditionalLocalQRStatus status = np_cqr_local_factor_at(
+    fast, policy, n, dimensions, k, terms, x, weights, position, eval, eval_index, &count, ratio_out);
   if(status != NP_CQR_LOCAL_FULL) return status;
   memset(fast->v, 0, (size_t)count*sizeof(double));
   for(int i = 0; i < k; ++i){
@@ -217,5 +228,13 @@ static NPConditionalLocalQRStatus np_cqr_local_row(
   for(int i = 0; i < count; ++i)
     row[fast->row_index[i]] = fast->sqrtw[i]*fast->v[i];
   return NP_CQR_LOCAL_FULL;
+}
+static NPConditionalLocalQRStatus np_cqr_local_row(
+  NPConditionalQRFast *fast, NPLPSolveWorkspace *policy,
+  int n, int dimensions, int k, const int *terms, double * const *x,
+  const double *weights, int position, double *row, double *ratio)
+{
+  return np_cqr_local_row_at(fast, policy, n, dimensions, k, terms, x,
+                             weights, position, x, position, row, ratio);
 }
 #endif

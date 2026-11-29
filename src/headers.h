@@ -541,7 +541,7 @@ int np_regression_lp_apply_matrix(
   NPContinuousKernelDerivativeDiagnostics *kernel_route_diagnostics,
   int categorical_compress,
   const NPNNGeometryContext *nn_geometry_context,
-  NPRegressionLPEmptyRows *empty_rows);
+  NPRegressionLPEmptyRows *empty_rows, int joint_prediction);
 int np_regression_lp_sigtest_iid(
   double *vector_scale_factor, const double *donor_index, int n_rhs,
   const double *null_mean, const double *residual_pool,

@@ -19,7 +19,14 @@ npplreg <-
         value$call <- .np_public_replay_call(mc, "npplreg")
         return(value)
       }
-      return(eval(cl, caller))
+      value <- eval(cl, caller)
+      replay <- match.call(definition = function(...) NULL, call = sys.call(),
+                           expand.dots = FALSE, envir = parent.frame())
+      replay$...$plmethod <- NULL
+      value$call <- .np_public_replay_call(replay, "npplreg")
+      if (!missing(bws) && inherits(bws, "formula") && !is.null(value$bws$call$formula))
+        value$bws$call$formula <- mc$bws
+      return(value)
     }
     if (!missing(bws) && "na.action" %in% names(mc[["..."]]))
       .np_fit_na_preflight(bws, substitute(list(...))[-1L], environment(), "npplreg")
