@@ -752,5 +752,12 @@ test_that("ordered two-predictor Epanechnikov neighbour eligibility follows the 
   expect_error(.np_conditional_ann_inference(distribution, d$x, d$y, grid, 19L, .05, TRUE,
     other.x = d$z, block.selection = list(length = 4L, law = "geom")), "central 60 percent")
   options$bwtype <- "adaptive_nn"
-  expect_error(eligible(do.call(npcdensbw, options), FALSE, "fixed"), "block-reference requires")
+  adaptive.cdf <- do.call(npcdistbw, options)
+  for (law in c("fixed", "geom")) {
+    expect_true(eligible(adaptive.cdf, TRUE, law))
+    expect_error(eligible(do.call(npcdensbw, options), FALSE, law), "block-reference requires")
+  }
+  grid$x <- min(d$x)
+  expect_error(.np_conditional_ann_inference(adaptive.cdf, d$x, d$y, grid, 19L, .05, TRUE,
+    other.x = d$z, block.selection = list(length = 4L, law = "fixed")), "sample deciles")
 })
