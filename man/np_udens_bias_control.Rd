@@ -249,10 +249,11 @@ volume. The same reference supports two continuous coordinates and one
 ordered or unordered factor with independent-pairs percentile intervals.
 This three-variable option uses whole-line second-order Gaussian,
 Epanechnikov or uniform kernels, or second-order beta kernels on declared
-finite intervals. The three whole-line radial kernels also support independent
-pairs with symmetric-SD or asymmetric-SD calibration. Their simultaneous
-maximum uses the common resampling draws across the panel. The simultaneous family
-consists of the coordinates in the
+finite intervals. All four kernels support independent pairs with
+symmetric-SD or asymmetric-SD calibration. For a beta profile, the
+simultaneous interval retains the larger of the raw and standardized
+bootstrap expansions at each coordinate. Both use common draws across the
+panel. The simultaneous family consists of the coordinates in the
 displayed panel. The donor kernel and its pilots use the fitted physical bounds.
 Fixed-length and geometric pairs resample whole rows in their original order.
 For a factor profile, supply an explicit block length. The percentile and
