@@ -339,8 +339,10 @@ unit-spaced ordered Li--Racine factor, the explicit nearest-pairs construction
 uses independent paired rows for percentile, symmetric-SD and asymmetric-SD
 intervals. The SD constructions standardize the corrected bootstrap process
 and apply the category-specific local reference at the requested coverage scope. Both nearest-neighbour bandwidth types admit
-second-order whole-line radial kernels or a beta kernel on declared finite
-support. Each draw reuses the fitted neighbour count and categorical bandwidth
+second-order whole-line radial kernels or a beta kernel with declared bounds
+or a fitted range. With a fitted range both endpoints stay fixed under pairs
+and Gaussian deletion. The lower spacing bound uses the full window length.
+Each draw reuses the fitted neighbour count and categorical bandwidth
 and recomputes the continuous radii. A joint local probability reference uses
 within-category spacings and the probability of that category. Sparse groups,
 near-complete categorical pooling and zero resampled radii can prevent the

@@ -51,6 +51,8 @@
       is.data.frame(x) && ncol(x)==2L && identical(center,"bias-corrected") &&
       (!identical(band,"pmzsd") || mixed.normal)) {
     if (any(vapply(x,is.ordered,logical(1))) && (gaussian || percentile || symmetric || asymmetric)) {
+      if (mixed.normal && identical(bws$ckertype, "beta") && identical(bws$ckerbound, "range"))
+        stop("mixed beta CDF normal-SD intervals require declared support bounds", call. = FALSE)
       value <- .np_udist_mixed_nn_prepare(bws,x,if (gaussian) "symmetric-sd" else if (percentile) "pairs-percentile" else calibration)
       if (gaussian) value$plot.law <- "gaussian"
       if (mixed.normal)

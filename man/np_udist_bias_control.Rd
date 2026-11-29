@@ -124,7 +124,12 @@ symmetric-SD and asymmetric-SD bands are available under \code{"orthant-envelope
 adaptive or generalized nearest-neighbour rank. The default Li--Racine ordered
 kernel requires occupied unit-spaced levels and smoothing below near pooling.
 The continuous variable may use a whole-line second-order radial kernel or a
-beta kernel on declared finite bounds. Each paired sample retains the ordered
+beta kernel on declared finite bounds or a fitted range. With a fitted range,
+the original fitted endpoints stay fixed during resampling and deletion.
+They retain uncertainty about the population CDF at those endpoints. With a
+small selected rank a pairs sample may repeat a donor enough times to give a
+zero radius. The literal pointwise normal-SD beta option requires declared
+bounds. Each paired sample retains the ordered
 smoothing parameter and recomputes the continuous radii. An actual zero radius
 is reported. The finite-grid empirical reference is a count interval at each
 joint threshold. Its fixed-threshold interpretation does not cover arbitrary
