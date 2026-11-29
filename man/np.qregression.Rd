@@ -247,6 +247,25 @@ prediction/evaluation route, or plot route as appropriate.
   }
 }
 \details{
+  An experimental independent-pairs score band is available with
+  \code{center="bias-corrected"}, \code{errors="bootstrap"},
+  \code{bootstrap="inid"} and \code{interval="score-envelope"}.
+  It targets central quantiles (0.25 through 0.75) for a fixed-bandwidth
+  second-order local-constant fit with one continuous predictor. Independent
+  pairs and fixed-length or geometric block pairs use the selected law.
+  The center is twice the fitted quantile minus the quantile at bandwidths
+  multiplied by \eqn{\sqrt{2}}. Both roots must be identifiable.
+  Resampling calibrates the corrected CDF score at the fitted quantile roots.
+  Inversion uses a null Bernoulli scale and includes the displacement between
+  the main and wider CDF. This allowance measures smoothing sensitivity.
+  It does not give a uniform bound on remaining bias. The simultaneous family
+  is the displayed predictor grid at each requested probability separately.
+  Pointwise and Bonferroni use the same predictor coordinates. Sparse
+  neighbourhoods can yield infinite limits on unbounded response supports.
+  Such limits remain in plot data; finite graph segments show the available
+  part of the band. A known finite response support bounds the inversion.
+  Sampling coverage depends on the law, target probability and local support.
+
   Conditional fitting and replay use the literal categorical kernels for
   both explanatory and response variables. Near-upper categorical bandwidths
   are not replaced by approximate constant factors. The same target is used

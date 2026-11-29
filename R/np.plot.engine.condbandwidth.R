@@ -220,6 +220,26 @@
       error.request$method, as.character(plot.errors.center)[1L],
       plot.errors.boot.calibration, as.character(plot.errors.boot.method)[1L],
       gradients, quantreg, proper, gradient.order, band = error.request$type)
+    quantile.score <- quantreg && inherits(bws, "condbandwidth") &&
+      identical(plot.errors.boot.calibration, "score-envelope")
+    if (quantile.score) {
+      spec <- npConditionalRegEngineSpec(bws, where = "quantile score plot")
+      if (!length(tau) || any(!is.finite(tau) | tau < 0.25 | tau > 0.75) ||
+          ncol(xdat) != 1L || bws$xncon != 1L || bws$yncon != 1L || gradients ||
+          !.np_conditional_scalar_level(bws, spec) || !identical(bws$type, "fixed") ||
+          !bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform", "beta") ||
+          !bws$cykertype %in% c("gaussian", "epanechnikov", "uniform", "beta") ||
+          bws$cxkerorder != 2L || bws$cykerorder != 2L ||
+          !bws$cxkerbound %in% c("none", "fixed") || !bws$cykerbound %in% c("none", "fixed") ||
+          (bws$cxkertype == "beta" && !all(is.finite(c(bws$cxkerlb, bws$cxkerub)))) ||
+          (bws$cykerbound == "fixed" && !all(is.finite(c(bws$cykerlb, bws$cykerub)))) ||
+          isTRUE(proper) || isTRUE(plot.bxp) ||
+          !as.character(plot.errors.boot.method)[1L] %in% c("inid", "fixed", "geom") ||
+          !identical(as.character(plot.errors.boot.nonfixed)[1L], "exact") ||
+          !error.request$type %in% c("pointwise", "simultaneous", "bonferroni", "all"))
+        stop("quantile score bands require central probabilities from 0.25 to 0.75, one continuous predictor, fixed second-order local-constant kernels and independent or block pairs", call. = FALSE)
+      .np_plot_gaussian_integer(plot.errors.boot.num, "quantile score draws", maximum = .Machine$integer.max)
+    }
     fitted.shift <- quantreg && inherits(bws, "lsqregressionbandwidth") &&
       identical(plot.errors.boot.calibration, "asymmetric-sd")
     if (fitted.shift) {
@@ -240,6 +260,7 @@
     conditional.label <- if (new.conditional)
       .np_conditional_display_construction(bias.control, plot.errors.boot.calibration, bws)
     if (fitted.shift) conditional.label <- "experimental profiled location-scale band"
+    if (quantile.score) conditional.label <- "experimental quantile score inversion"
     if (new.conditional) {
       if (identical(bias.control$construction, "smoothed-variance")) {
         if (identical(error.request$method,"bootstrap")) {
@@ -1100,10 +1121,14 @@
           }
           
           if (plot.errors && component.available){
-            if (fitted.shift) {
+            if (fitted.shift || quantile.score) {
               slice <- subcol(exdat, ei, i)[seq_len(xi.neval), , drop = FALSE]
-              result <- .np_plot_lsq_shift_interval(bws, xdat, ydat, slice,
+              result <- if (fitted.shift)
+                .np_plot_lsq_shift_interval(bws, xdat, ydat, slice,
                   plot.errors.boot.num, plot.errors.alpha, plot.errors.type, gradients,
+                  as.character(plot.errors.boot.method)[1L], plot.errors.boot.blocklen) else
+                .np_plot_quantile_score_interval(bws, xdat, ydat, slice, tau,
+                  plot.errors.boot.num, plot.errors.alpha, plot.errors.type,
                   as.character(plot.errors.boot.method)[1L], plot.errors.boot.blocklen)
               if (multi.eval) temp.err.arr <- result$err
               else temp.err[seq_len(xi.neval), ] <- result$err

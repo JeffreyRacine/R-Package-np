@@ -616,8 +616,11 @@ np_render_control <- function(style = c("band", "bar"),
       dots[["plot.errors.type", exact=TRUE]])
   if (identical(dots[["plot.errors.boot.method",exact=TRUE]],"smoothed-beta-binomial"))
     .np_udens_bb_spec(bws)
+  quantile.score <- inherits(bws, "condbandwidth") && isTRUE(dots[["quantreg", exact = TRUE]]) &&
+    identical(selection$interval, "score-envelope") &&
+    identical(dots[["plot.errors.boot.calibration", exact = TRUE]], "score-envelope")
   if (!is.null(dots[["plot.errors.boot.calibration", exact = TRUE]]) &&
-      !inherits(bws, c("rbandwidth", "bandwidth", "dbandwidth")) && !conditional.optin)
+      !inherits(bws, c("rbandwidth", "bandwidth", "dbandwidth")) && !conditional.optin && !quantile.score)
     stop("explicit bootstrap calibration currently requires bias-corrected regression or supported density/distribution inference", call. = FALSE)
   if (isTRUE(dots[["plot.errors.boot.calibration", exact = TRUE]] %in%
              c("basic-envelope", "basic-local-envelope")) &&
