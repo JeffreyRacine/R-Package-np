@@ -602,6 +602,13 @@ For adaptive density bands with Epanechnikov predictors and a Gaussian
 response, fixed-length blocks additionally require both predictor coordinates
 within their sample quintiles (for example, \code{xtrim=0.2}). The chosen
 block length and all three fitted neighbour counts are used as supplied.
+On the central 60 percent of both predictors and central 90 percent of the
+response, Gaussian or Epanechnikov conditioning also supports Epanechnikov or
+uniform responses with either nearest-neighbour bandwidth. The generalized
+CDF with Epanechnikov conditioning requires geometric blocks for these two
+responses. Uniform conditioning also supports fixed-block adaptive densities
+with Gaussian or Epanechnikov responses. The adaptive density block length
+and count requirements above apply throughout.
 The reference neighbourhood uses both predictor bandwidths and preserves the
 original observation order for the local block count. The bootstrap holds fixed
 the fitted widths or neighbour counts. Fixed-length and

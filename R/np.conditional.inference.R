@@ -55,6 +55,21 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   npIsCanonicalLp0Spec(canonical, bws$xncon)
 }
 
+# Additional central two-predictor block profiles beyond the Gaussian-response routes.
+.np_conditional_central_radial_blocks <- function(bws, cdf, law) {
+  adaptive <- identical(bws$type, "adaptive_nn")
+  if ((!adaptive && !identical(bws$type, "generalized_nn")) ||
+      !law %in% c("fixed", "geom") || (!cdf && adaptive && law != "fixed") ||
+      !identical(bws$cxkerbound, "none") || !identical(bws$cykerbound, "none"))
+    return(FALSE)
+  if (identical(bws$cxkertype, "uniform"))
+    return(!cdf && adaptive && bws$cykertype %in% c("gaussian", "epanechnikov"))
+  if (!bws$cykertype %in% c("epanechnikov", "uniform"))
+    return(FALSE)
+  identical(bws$cxkertype, "gaussian") ||
+    (identical(bws$cxkertype, "epanechnikov") && (!cdf || adaptive || law == "geom"))
+}
+
 .np_conditional_fixed_profile_support <- function(bws, axis) {
   if (axis == "x") {
     kernel <- bws$cxkertype
@@ -273,6 +288,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       .np_conditional_scalar_level(bws, spec, require.lc.label = TRUE,
                                    profile = identical(bws$type, "fixed")) &&
       ((identical(bws$cxkertype, "gaussian") && identical(bws$cykertype, "gaussian")) ||
+       .np_conditional_central_radial_blocks(bws, cdf, law) ||
        (identical(bws$cxkertype, "epanechnikov") && identical(bws$cykertype, "gaussian") &&
         ((identical(bws$type, "adaptive_nn") && (cdf || identical(law, "fixed"))) ||
          (identical(bws$type, "generalized_nn") && (!cdf || identical(law, "geom"))))) ||
