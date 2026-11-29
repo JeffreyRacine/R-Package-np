@@ -107,12 +107,13 @@ The semiparametric models can have several ordinary regressors.
 
 \subsection{Interpretation Of The Weights}{
 For response vector \eqn{y} and fixed level operator \eqn{H}, fitted values
-are \eqn{H\,\mathrm{diag}(y)w}{H diag(y) w}. The default weights minimize
-\eqn{\sum_i(w_i-1)^2/2} subject to their sum equaling the retained sample
+are \eqn{H\,\mathrm{diag}(y)p}{H diag(y) p}, where \eqn{p} is the vector of
+observation weights. The default weights minimize
+\eqn{\sum_i(p_i-1)^2/2} subject to their sum equaling the retained sample
 size and all the requested restrictions. Regression multipliers may be
 negative. A zero response contributes zero for any multiplier. Adding a
 constant \eqn{c} to the response changes the curve at fixed weights by
-\eqn{cHw}, which can vary with the predictor. Choose the response origin
+\eqn{cHp}, which can vary with the predictor. Choose the response origin
 deliberately. Multiplying all responses and level bounds by the same
 positive factor preserves the default weighting problem. Density uses nonnegative
 weights and fixed unbounded second-order Gaussian kernels, giving a
@@ -122,7 +123,7 @@ nonnegative mixture with unit integral.
 \subsection{Weight Distance And Fit Distance}{
 Choose \code{"weights"} to keep the multipliers close to one. Choose
 \code{"fits"} to keep the estimated target close to its original curve.
-Let \eqn{\delta=w-1}{delta = w - 1} and let \eqn{B} map changes in weights
+Let \eqn{\delta=p-1}{delta = p - 1} and let \eqn{B} map changes in weights
 to changes in the restricted levels at the original distinct coordinates.
 Fit distance minimizes
 \eqn{(\Vert B\delta\Vert^2+\lambda\Vert\delta\Vert^2)/2}{(sum((B delta)^2) + lambda * sum(delta^2))/2},
@@ -139,9 +140,21 @@ memory and computation.
 }
 
 \subsection{Specifying A Bound As A Function}{
-A bound such as \code{function(z) 2.5 + 0.2 * z} gives a level at each
-coordinate. The same function works with \code{at = "sample"},
-\code{at = "grid"} and \code{at = "sample+grid"}. With the union, the
+For a regression, let \eqn{p} denote the observation weights and
+\eqn{\hat g(x\mid p)}{g_hat(x | p)} the constrained fitted level.
+The general derivative-bound notation is
+\eqn{l(x) \le \hat g^{(s)}(x\mid p) \le u(x)}{l(x) <= g_hat^(s)(x | p) <= u(x)}.
+Here \code{lower = l} and \code{upper = u} implement the level case,
+\eqn{s=0}. At each enforcement point they impose
+\eqn{l(x) \le \hat g(x\mid p) \le u(x)}{l(x) <= g_hat(x | p) <= u(x)}.
+For a component model, use the selected component in place of the
+regression mean. When monotonicity and concavity are requested together,
+both named shapes are imposed on the fitted levels and these envelopes
+still bound the level of that same function. A bound on the magnitude of
+an estimated derivative would require a separate derivative restriction.
+
+A pointwise function works with \code{at = "sample"}, \code{at = "grid"}
+and \code{at = "sample+grid"}. With the union, the
 function is called separately on the sample vector and the grid vector.
 Write it pointwise so the bound at a coordinate is the same in either
 call.
@@ -284,10 +297,10 @@ bounded <- shape.constrain(fit, constraint = c("nondecreasing", "concave"),
 bounded$shape$nodes
 
 # Use the same pointwise bounds on the observations and the supplied grid.
-lo <- function(z, intercept = 2.5) intercept + 0.2 * z
-hi <- function(z) 5 + 0.2 * z
-enveloped <- shape.constrain(fit, lower = lo, upper = hi, grid = knots)
-enlarged <- refine_shape(enveloped, grid = .23, lower = lo, upper = hi)
+l <- function(x, intercept = 2.5) intercept + 0.2 * x
+u <- function(x) 5 + 0.2 * x
+enveloped <- shape.constrain(fit, lower = l, upper = u, grid = knots)
+enlarged <- refine_shape(enveloped, grid = .23, lower = l, upper = u)
 head(enlarged$shape$nodes)
 
 # Restrict the link along the fitted single index.
