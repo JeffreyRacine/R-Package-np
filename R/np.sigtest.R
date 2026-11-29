@@ -696,15 +696,16 @@ npsigtest.rbandwidth <- function(bws,
   .np_npsig_validate_lp_degree(bws = bws, xdat = xdat, index = index)
 
   extra.args <- .np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE)
-  # An explicit formula belongs to the original model. A named NULL keeps
-  # the established bootstrap owner and bandwidth-reselection call shape.
-  if (!missing(formula))
-    extra.args["formula"] <- list(NULL)
   npRejectLegacyBootstrapCount(names(extra.args), "npsigtest")
 
 
   boot.type <- match.arg(boot.type)
   boot.method <- match.arg(boot.method)
+  # Bootstrap I retains its established explicit-formula owner. In Bootstrap
+  # II an assertion must not redirect reselection away from the saved model.
+  if (!missing(formula) && boot.type == "I")
+    extra.args["formula"] <- list(NULL)
+
   structural <- .np_npsig_structure(bws, xdat, index)
   bootstrap.executed <- rep.int(as.integer(B), if (joint) 1L else length(index))
   bootstrap.reason <- rep.int(NA_character_, length(bootstrap.executed))
