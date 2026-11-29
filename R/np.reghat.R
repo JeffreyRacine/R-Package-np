@@ -1258,7 +1258,8 @@ npreghat <-
         return.hat = return.hat,
         leave.one.out = leave.one.out,
         sigtest = sigtest,
-        allow.empty.rows = allow.empty.rows, fold.rows = fold.rows
+        allow.empty.rows = allow.empty.rows, fold.rows = fold.rows,
+        joint.prediction = joint.prediction
       )
     ))
   }
