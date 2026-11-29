@@ -548,6 +548,16 @@ bounded or higher-order kernels, large-bandwidth limits and
 factor boxplots remain unqualified for this private corrected route and fail
 clearly. Their legacy routes remain available. No explicit law is substituted.
 
+For two untied continuous variables and one ordered Li--Racine variable,
+the explicit orthant envelope supports independent-pairs percentile intervals
+with adaptive second-order Gaussian, Epanechnikov or uniform kernels, or
+a generalized-neighbour uniform kernel. The numeric supports are unbounded.
+Each resample recomputes both radii and uses the same rows for the ordered
+threshold. A zero resampled radius causes an error. Simultaneous and
+Bonferroni bands include a probability bound over the numeric plane and
+all levels of the declared ordered support. The marginal count interval
+at an individual threshold is exact when the threshold was fixed in advance.
+
 The finite family is the returned grid within each panel. Above two input
 variables, ordinary plots return slices; their bands do not establish simultaneous
 coverage over the union of panels or a full multidimensional rectangle. Ordered

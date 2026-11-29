@@ -90,7 +90,13 @@
     }
     # Each upper coordinate stores minus its survival. Expand the product
     # with the known unit term removed to retain very small upper-tail errors.
-    drop((a*b+plan$upper[,1L]*b+plan$upper[,2L]*a) %*% weights)/sum(weights)
+    residual <- a*b+plan$upper[,1L]*b+plan$upper[,2L]*a
+    if (grouped) {
+      i <- group.layer-as.integer(which=="wide")
+      ordered <- plan$ordinal[[i]][plan$group.map,plan$group[active],drop=FALSE]
+      residual <- residual*(plan$upper[,3L]+ordered) + (plan$upper[,1L]*plan$upper[,2L])*ordered
+    }
+    drop(residual %*% weights)/sum(weights)
   }
   main <- product("main")
   if (corrected) 2*main-product("wide") else main
@@ -175,7 +181,7 @@
           stop("joint CDF pairs workspace exceeds 256 MiB per process",call.=FALSE)
       }
       plan <- if (mixed) .np_udist_mixed_nn_plan(state,g) else .np_udist_joint_nn_plan(state,g)
-      evaluate <- if (mixed) .np_udist_mixed_nn_value else .np_udist_joint_nn_value
+      evaluate <- if (mixed && !multidimensional) .np_udist_mixed_nn_value else .np_udist_joint_nn_value
       offset <- if (multidimensional) as.numeric(rowSums(plan$upper)==ncol(g)) else as.numeric(plan$upper[,1L] & plan$upper[,2L])
       ones <- rep.int(1L,n)
       first <- evaluate(plan,ones,corrected=FALSE)
@@ -199,9 +205,16 @@
       k <- vapply(seq_len(nrow(g)),function(i) {
         sum(Reduce(`&`,lapply(seq_along(g),function(j) state$x[[j]]<=g[[j]][i])))
       },integer(1L))
-      local <- .np_udist_orthant_extreme_limits(.np_orthant_count_limits(k,n,alpha/2),
-        state$x,g,alpha)-offset
-      guard <- global <- .np_udist_dimension_gnn_bracket(k,n,ncol(g),alpha)-offset
+      local <- .np_orthant_count_limits(k,n,alpha/2)
+      if (mixed) {
+        levels <- nlevels(state$x[[which(!state$numeric.coordinate)]])
+        family <- .np_udist_dimension_gnn_bracket(k,n,2L,alpha,ordered.levels=levels)
+      } else {
+        local <- .np_udist_orthant_extreme_limits(local,state$x,g,alpha)
+        family <- .np_udist_dimension_gnn_bracket(k,n,ncol(g),alpha)
+      }
+      local <- local-offset
+      guard <- global <- family-offset
     } else {
       k <- vapply(seq_len(nrow(g)),function(i) sum(state$x[[1L]]<=g[[1L]][i] & state$x[[2L]]<=g[[2L]][i]),integer(1))
       local <- .np_orthant_count_limits(k,n,alpha/2)-offset
