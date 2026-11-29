@@ -558,6 +558,11 @@ threshold. A zero resampled radius causes an error. Simultaneous and
 Bonferroni bands include a probability bound over the numeric plane and
 all levels of the declared ordered support. The marginal count interval
 at an individual threshold is exact when the threshold was fixed in advance.
+For either nearest-neighbour bandwidth, Gaussian inference on this profile
+also supports all three whole-line radial kernels and a second-order beta
+kernel with two declared finite supports. Each leave-one-out calculation
+retains the selected ranks and updates both radii on the same remaining
+observations. The Gaussian process uses the complete deletion covariance.
 
 The finite family is the returned grid within each panel. Above two input
 variables, ordinary plots return slices; their bands do not establish simultaneous

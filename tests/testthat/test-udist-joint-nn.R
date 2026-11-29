@@ -208,3 +208,32 @@ test_that("mixed three-coordinate NN CDFs preserve the actual fitted radii and o
     }
   }
 })
+
+test_that("Gaussian mixed CDF uses both deletion radii and preserves the fitted beta support", {
+  n <- 49L
+  dat <- data.frame(x=seq(-1,1,length.out=n), g=ordered(rep(1:3,length.out=n)),
+                    y=sin(seq_len(n)*1.17))
+  for (type in c("generalized_nn","adaptive_nn")) for (kernel in c("gaussian","epanechnikov","uniform","beta")) {
+    args <- list(dat=dat,bws=c(8,.26,11),ckertype=kernel,bwtype=type,bandwidth.compute=FALSE)
+    if (kernel=="beta") args <- c(args,list(ckerbound="fixed",ckerlb=c(-2,-3),ckerub=c(3,2)))
+    b <- do.call(npudistbw,args)
+    st <- .np_udist_orthant_prepare(b,dat,"bias-corrected","asymptotic","gaussian","default","all")
+    g <- dat[c(2L,17L,48L,39L),]
+    g$g <- ordered(c(3,2,3,1),levels=levels(dat$g))
+    plan <- .np_udist_mixed_nn_plan(st,g)
+    factor <- .np_udist_joint_nn_jackknife(plan)
+    loo <- vapply(seq_len(n),function(i){
+      counts <- rep.int(1L,n)
+      counts[i] <- 0L
+      .np_udist_joint_nn_value(plan,counts)
+    },numeric(nrow(g)))
+    expected <- -sqrt((n-1)/n)*(loo-rowMeans(loo))
+    expect_equal(unname(factor),unname(expected),tolerance=1e-10)
+    z <- .np_with_seed(129L,.np_udist_joint_nn_inference(st,g,.05,49L,c("pointwise","simultaneous","bonferroni")))
+    expect_equal(z$se,sqrt(rowSums(expected^2)),tolerance=1e-10,ignore_attr=TRUE)
+    expect_identical(z$settings$law,"gaussian")
+    expect_true(all(z$intervals$simultaneous[,1L,]<=z$intervals$pointwise[,1L,] &
+                    z$intervals$bonferroni[,2L,]>=z$intervals$simultaneous[,2L,]))
+    expect_error(.np_udist_orthant_prepare(b,dat,"bias-corrected","asymptotic","gaussian","default","pmzsd"))
+  }
+})
