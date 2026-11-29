@@ -237,6 +237,11 @@ uses the same sampled rows for both continuous radii and the categorical
 weight. Both fitted neighbour counts must exceed five. The local
 probability reference uses the observed category. Sparse levels and
 smoothing at or near complete pooling are refused.
+For this profile, \code{construction="pilot-range"} and symmetric
+asymptotic intervals use the covariance from deleting one observation at
+a time, with both radii updated together. A pointwise request uses no
+Gaussian draws. Joint intervals use one common multiplier per observation
+across the displayed targets.
 
 For a mixed nearest-neighbour density, explicit \code{construction="pilot-range"},
 \code{errors="asymptotic"} and \code{interval="symmetric-sd"} use the

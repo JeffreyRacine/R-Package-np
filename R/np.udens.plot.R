@@ -25,10 +25,9 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
     return(.np_categorical_plot_prepare(bws, x, FALSE, method, bootstrap, center, calibration))
   if (identical(control, np_udens_bias_control("nearest-pairs"))) {
     if (is.data.frame(x) && (ncol(x)==2L ||
-        (ncol(x)==3L && identical(method,"bootstrap") && identical(bootstrap,"inid") &&
-         isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd")) && isTRUE(bws$ckerorder==2L) &&
-         bws$ckertype %in% c("gaussian","epanechnikov","uniform") && identical(bws$ckerbound,"none") &&
-         sum(vapply(x,is.numeric,logical(1)))==2L && sum(vapply(x,is.factor,logical(1)))==1L)))
+        (identical(method,"bootstrap") && identical(bootstrap,"inid") &&
+         isTRUE(calibration %in% c("pairs-percentile","symmetric-sd","asymmetric-sd")) &&
+         .np_udens_radial_nn_factor_profile(bws,x))))
       return(.np_udens_joint_nn_prepare(bws,x,center,method,bootstrap,calibration,band,blocklen,block.automatic))
     if (identical(band,"pmzsd") && is.null(calibration)) calibration <- "normal-sd"
     return(.np_udens_nn_pairs_prepare(bws, x, method, bootstrap, center, calibration))

@@ -125,7 +125,20 @@ test_that("mixed radial density percentile resampling shares both ranks and one 
         expect_true(all(is.finite(zsd$bands$pointwise)))
         if (cal=="symmetric-sd") expect_equal(zsd$center-zsd$bands$pointwise[,1,1],zsd$bands$pointwise[,2,1]-zsd$center,tolerance=1e-12)
       }
-      expect_error(.np_udens_joint_nn_state(b,d,"gaussian","symmetric-sd",mixed=TRUE),"independent pairs")
+      expect_error(.np_udens_joint_nn_state(b,d,"gaussian","asymmetric-sd",mixed=TRUE),"symmetric Gaussian")
+      gst <- .np_udens_range_prepare(b,d,"bias-corrected","asymptotic",NULL,NULL,"all")
+      gg <- d[c(2L,20L,37L),,drop=FALSE]
+      gp <- .np_udist_mixed_nn_plan(gst,gg)
+      leaves <- vapply(seq_len(N),function(i) {
+        counts <- rep.int(1L,N)
+        counts[i] <- 0L
+        .np_udist_joint_nn_value(gp,counts)
+      },numeric(nrow(gg)))
+      expected <- -sqrt((N-1L)/N)*(leaves-rowMeans(leaves))
+      expect_equal(.np_udist_joint_nn_jackknife(gp),expected,tolerance=2e-10)
+      gaussian <- .np_udens_joint_nn_inference(gst,gg,.05,59L,"pointwise")
+      expect_identical(gaussian$settings$draws,0L)
+      expect_equal(gaussian$se,sqrt(rowSums(expected^2)),tolerance=2e-10)
       expect_error(setup("pairs-percentile","geom"))
       grid <- d[c(2,20,37,68),,drop=FALSE]
       plan <- .np_udist_mixed_nn_plan(st,grid)

@@ -1,4 +1,10 @@
-# Level and derivative-free point densities on a two-coordinate product grid.
+# Two continuous density coordinates may share a single fitted factor bandwidth.
+.np_udens_radial_nn_factor_profile <- function(bws, x) {
+  ncol(x)==3L && isTRUE(bws$ckerorder==2L) && identical(bws$ckerbound,"none") &&
+    bws$ckertype %in% c("gaussian","epanechnikov","uniform") &&
+    sum(vapply(x,is.numeric,logical(1)))==2L && sum(vapply(x,is.factor,logical(1)))==1L
+}
+
 .np_udens_joint_nn_prepare <- function(bws,x,center,method,law,calibration,band,blocklen=NULL,automatic=FALSE) {
   if (!inherits(bws,"bandwidth") || !bws$type %in% c("adaptive_nn","generalized_nn") ||
       !identical(center,"bias-corrected") || !identical(method,"bootstrap") ||
@@ -12,8 +18,9 @@
 }
 
 .np_udens_joint_nn_state <- function(bws,x,law,calibration,mixed,blocklen=NULL,automatic=FALSE) {
-  if (ncol(x)==3L && (!mixed || !identical(law,"inid")))
-    stop("three-variable mixed nearest-neighbour density bands require independent pairs",call.=FALSE)
+  if (ncol(x)==3L && (!mixed || !isTRUE(law %in% c("inid","gaussian")) ||
+      (identical(law,"gaussian") && !identical(calibration,"symmetric-sd"))))
+    stop("three-variable mixed nearest-neighbour densities require independent pairs or symmetric Gaussian inference",call.=FALSE)
   state <- if (mixed) .np_udist_mixed_nn_prepare(bws,x,calibration,density=TRUE)
            else .np_udist_joint_nn_prepare(bws,x,calibration,measure="density")
   # Allow a sample-selected query and correlated marginal radii. The product
@@ -218,6 +225,7 @@
   wave <- if (joint) min(B, max(32L, 32L*floor(8*1024^2/(8*32*m)))) else 0L
   bytes <- 8*(if (joint) 3*as.double(n)*m else 0) +
     8*(40*as.double(n)*tile + 6*as.double(m)*wave + 64*as.double(n) + 40*as.double(m) + if (joint) 8*as.double(B) else 0)
+  if (ncol(state$x)==3L) bytes <- bytes+8*(3*as.double(n)*tile+4*as.double(n))
   if (!is.finite(bytes) || bytes > 256*1024^2)
     stop("joint nearest-neighbour Gaussian density exceeds 256 MiB per process", call.=FALSE)
   original <- center <- pilot <- se <- numeric(m)
@@ -225,8 +233,9 @@
   unit <- rep.int(1L, n)
   mixed <- isTRUE(state[["mixed.nn.density", exact=TRUE]])
   make.plan <- if (mixed) .np_udist_mixed_nn_plan else .np_udist_joint_nn_plan
-  evaluate <- if (mixed) .np_udist_mixed_nn_value else .np_udist_joint_nn_value
-  covariance <- if (mixed) .np_udist_mixed_nn_jackknife else .np_udist_joint_nn_jackknife
+  one.continuous <- mixed && ncol(state$x)==2L
+  evaluate <- if (one.continuous) .np_udist_mixed_nn_value else .np_udist_joint_nn_value
+  covariance <- if (one.continuous) .np_udist_mixed_nn_jackknife else .np_udist_joint_nn_jackknife
   for (start in seq.int(1L, m, by=tile)) {
     i <- seq.int(start, min(start+tile-1L, m))
     plan <- make.plan(state, grid[i,,drop=FALSE])
