@@ -146,8 +146,11 @@ predict(refined, newdata = data.frame(z = .23))
 
 # The same bandwidth and a different response origin can give different weights.
 shifted <- npreg(fit$bws, txdat = d["z"], tydat = d$y + 3, se = FALSE)
-weights(shape.constrain(shifted, "concave", at = "grid", grid = c(-.4, 0, .4)))
-weights(shape.constrain(fit, "concave", at = "grid", grid = c(-.4, 0, .4)))
+w.original <- weights(shape.constrain(fit, "nonincreasing", at = "grid",
+                                      grid = c(-.4, 0, .4)))
+w.shifted <- weights(shape.constrain(shifted, "nonincreasing", at = "grid",
+                                     grid = c(-.4, 0, .4)))
+max(abs(w.original - w.shifted)) # approximately 0.35
 
 knots <- c(-.35, .05, .45)
 si <- npindex(npindexbw(xdat = d[c("x","z")], ydat = y,
