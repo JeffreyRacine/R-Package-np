@@ -99,9 +99,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (all(finite)) return(TRUE)
   if (!identical(bws$cxkerbound, "fixed")) return(FALSE)
   if (all(xor(is.finite(lower), is.finite(upper)))) return(TRUE)
-  # In a local-constant GNN ratio, each predictor mass is common to all donors.
-  identical(bws$type, "generalized_nn") && identical(bws$cykertype, "epanechnikov") &&
-    sum(finite) == 1L
+  identical(bws$cykertype, "epanechnikov") && sum(finite) == 1L
 }
 
 .np_conditional_ordered_profile_kernels <- function(bws, cdf, law, calibration, band) {

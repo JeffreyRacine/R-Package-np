@@ -648,7 +648,7 @@ inside the corresponding donor's predictor interval at each smoothing scale.
 Fixed-block CDFs require both fitted predictor counts to be at least
 the number of sampled blocks. Fixed-block density bands require this for
 all three counts. Geometric blocks are available for CDFs.
-With generalized neighbours and a whole-line second-order Epanechnikov
+With generalized or adaptive neighbours and a whole-line second-order Epanechnikov
 response, one Gaussian predictor may have a declared finite interval while
 the other has a one-sided or unrestricted domain.
 The reference neighbourhood uses both predictor bandwidths and preserves the
