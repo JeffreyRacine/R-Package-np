@@ -510,3 +510,17 @@ test_that("semiparametric constraints preserve the original excluded rows", {
     }
   }
 })
+
+test_that("the smooth-component fit metric preserves weight normalization after whitening", {
+  z <- c(-1, -.68, -.36, -.13, .09, .34, .63, .89, 1.07)
+  x <- c(.2, 1.1, -.4, .7, .31, 1.2, -.6, .9, .17)
+  y <- 2 + sin(3*z) + x*(1 + .5*cos(3*z))
+  knots <- c(-.35, .05, .45)
+  bw <- npplregbw(xdat=data.frame(x), zdat=data.frame(z), ydat=y,
+                  bws=matrix(c(.3,.45),2), bandwidth.compute=FALSE)
+  sc <- shape.constrain(npplreg(bw), "nonincreasing", at="grid", grid=knots, distance="fits")
+  expect_equal(sum(weights(sc)), length(y), tolerance=1e-13)
+  expect_true(all(diff(predict(sc, component=TRUE, grid=knots)) <= 1e-8))
+  cert <- sc$shape$optimality
+  expect_lte(abs(cert$upper-cert$lower), cert$tolerance)
+})

@@ -70,7 +70,12 @@
       repeat {
         z <- if (rank) drop(qr.qy(equal,c(numeric(rank),residual))) else residual
         if (!is.null(B)) z[metric$pivot] <- backsolve(R,z)
-        w <- z/fraction
+        # Recover the normalization from the reconstructed coordinates.
+        # This avoids magnifying a whitening/backsolve error when the
+        # fit-distance metric has a nearly flat direction.
+        weight.sum <- sum(z)
+        if (!is.finite(weight.sum) || weight.sum <= 0) return(NULL)
+        w <- n*z/weight.sum
         if (density) {
           if (any(w < -1e-8)) return(NULL)
           w <- pmax(w,0)
