@@ -42,7 +42,7 @@ NPRegressionLPEmptyRows *empty_rows,
 const NPConditionalLPFirstSERequest *first_se_request,
 double *conditional_variance,
 NPRegressionFailure *failure,
-NPLPDesignSupport *prepared_design,
+NPConditionalFitDesign *prepared_design,
 const double *prepared_ann_row,
 NPRegressionFitProjection *fit_projection){
 

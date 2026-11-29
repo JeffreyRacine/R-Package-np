@@ -288,8 +288,12 @@ int np_regression_precision_row(NPRegressionPrecision *q, const double *directio
 double np_regression_precision_apply(const NPRegressionPrecision *q,
   const double *response)
 {
+  return np_regression_precision_dot(q->row, response, q->n);
+}
+double np_regression_precision_dot(const double *row, const double *response, int n)
+{
   NPContrastNumber sum={0};
-  for(int i=0;i<q->n;++i)
-    sum=np_contrast_add(sum,np_contrast_two_product(q->row[i],response[i]));
+  for(int i=0;i<n;++i)
+    sum=np_contrast_add(sum,np_contrast_two_product(row[i],response[i]));
   return np_contrast_value(sum);
 }
