@@ -458,3 +458,55 @@ test_that("density prediction preserves excluded and repeated evaluation rows", 
   options(na.action="na.omit")
   expect_equal(as.numeric(predict(sc,newdata=new)),expected)
 })
+
+test_that("tailed conditions return a certified projection below a feasible constant curve", {
+  set.seed(770002)
+  x <- rt(200,3)
+  y <- 3+2*pnorm(x)+sin(3*x)/5+rnorm(200,sd=.25)
+  # Expose the roundoff-sensitive tail at the bandwidth in the audit fixture.
+  fit <- npreg(npregbw(xdat=data.frame(x),ydat=y,bws=.1504,regtype="lc",bandwidth.compute=FALSE))
+  sc <- shape.constrain(fit,"nondecreasing")
+  witness <- length(x)/(y*sum(1/y))
+  expect_lt(sc$shape$objective,sum((witness-1)^2)/2)
+  cert <- sc$shape$optimality
+  expect_lte(abs(cert$upper-cert$lower),cert$tolerance)
+  expect_true(all(diff(predict(sc,component=TRUE)) >= -1e-8))
+})
+
+test_that("only automatically generated nodes acquire rounding aliases", {
+  x <- c(-.3,-.23,0,.11,.4)
+  y <- 2+x
+  fit <- npreg(npregbw(xdat=data.frame(x),ydat=y,bws=.3,regtype="ll",bandwidth.compute=FALSE))
+  near <- 2^(-56)
+  explicit <- shape.constrain(fit,grid=c(0,near),lower=0)
+  expect_true(all(c(0,near) %in% explicit$shape$nodes$x))
+  expect_identical(.np_shape_snap_generated(near,x),0)
+})
+
+test_that("semiparametric constraints preserve the original excluded rows", {
+  old <- options(na.action="na.exclude")
+  on.exit(options(old))
+  set.seed(211)
+  n <- 47L
+  d <- data.frame(x=runif(n), z=runif(n), g=factor(rep(letters[1:3], length.out=n)))
+  d$y <- 1 + sin(3*d$z) + d$x*(1+d$z)
+  d$x[c(6,9)] <- NA
+  d$y[c(3,7)] <- NA
+  models <- list(
+    index=npindex(npindexbw(y~x+g, data=d, subset=z>.05, bws=c(1,.6,-.3,.29), bandwidth.compute=FALSE)),
+    partial=npplreg(npplregbw(y~x|z, data=d, subset=z>.05, bws=matrix(c(.21,.31),2), bandwidth.compute=FALSE)),
+    coefficient=npscoef(npscoefbw(y~x|z, data=d, subset=z>.05, bws=.35, bandwidth.compute=FALSE), iterate=FALSE))
+  for (name in names(models)) {
+    f <- models[[name]]
+    args <- if (name=="coefficient") list(coefficient="x") else list()
+    unit <- do.call(shape.constrain, c(list(object=f, lower=-1e3), args))
+    expect_identical(is.na(fitted(unit)), is.na(fitted(f)))
+    expect_equal(as.numeric(fitted(unit)), as.numeric(fitted(f)), tolerance=1e-8)
+    sc <- do.call(shape.constrain, c(list(object=f, constraint="nonincreasing"), args))
+    expect_identical(is.na(fitted(sc)), is.na(fitted(f)))
+    if (name=="coefficient") {
+      expect_equal(nrow(sc$beta), length(fitted(f)))
+      expect_true(all(is.na(sc$beta[is.na(fitted(f)),])))
+    }
+  }
+})
