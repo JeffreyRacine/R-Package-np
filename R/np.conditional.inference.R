@@ -79,7 +79,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 }
 
 .np_conditional_ordered_bounded_gaussian <- function(bws, cdf) {
-  identical(bws$type, "generalized_nn") && identical(bws$cxkertype, "gaussian") &&
+  bws$type %in% c("generalized_nn", "adaptive_nn") && identical(bws$cxkertype, "gaussian") &&
     identical(bws$cykerbound, "none") && !any(is.finite(c(bws$cykerlb, bws$cykerub))) &&
     (!identical(bws$cxkerbound, "range") || all(is.finite(c(bws$cxkerlb, bws$cxkerub)))) &&
     .np_conditional_bounded_radial_x2(bws, gaussian = TRUE, cdf = cdf)
