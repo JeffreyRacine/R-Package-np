@@ -2,26 +2,31 @@
 # ordered Li-Racine kernel. The latter integrates over the integer lattice.
 .np_udist_mixed_nn_prepare <- function(bws, x, calibration = "pairs-percentile", density = FALSE) {
   numeric.col <- vapply(x, is.numeric, logical(1))
-  if (ncol(x) != 2L || sum(numeric.col) != 1L || !is.factor(x[[which(!numeric.col)]]) ||
+  three <- density && ncol(x)==3L && identical(calibration,"pairs-percentile") &&
+    bws$ckertype %in% c("gaussian","epanechnikov","uniform") && identical(bws$ckerbound,"none")
+  if ((!three && ncol(x)!=2L) || sum(!numeric.col)!=1L || !is.factor(x[[which(!numeric.col)]]) ||
       (if (is.ordered(x[[which(!numeric.col)]])) !identical(bws$okertype, "liracine")
        else !density || !identical(bws$ukertype, "aitchisonaitken")) || !isTRUE(bws$ckerorder == 2L) ||
       !bws$ckertype %in% c("gaussian", "epanechnikov", "uniform", "beta"))
     stop(if (density) "mixed nearest-neighbour density pairs require one continuous and one AA or ordered Li-Racine coordinate"
          else "mixed nearest-neighbour CDF pairs require one continuous coordinate and one ordered Li-Racine coordinate", call. = FALSE)
   group <- x[[which(!numeric.col)]]
-  values <- x[[which(numeric.col)]]
+  continuous <- x[numeric.col]
   support <- bws$xdati$all.dlev[[which(!numeric.col)]]
-  if (nrow(x) < 3L || anyNA(group) || any(!is.finite(values)) || anyDuplicated(values) ||
+  if (nrow(x) < 3L || anyNA(group) || any(vapply(continuous, function(v)
+      any(!is.finite(v)) || anyDuplicated(v)>0L, logical(1))) ||
       length(support) != nlevels(group) || length(support) < 2L ||
       any(!is.finite(support)) || (is.ordered(group) && any(diff(support) != 1)) ||
       any(tabulate(as.integer(group), nlevels(group)) == 0L))
     stop(if (density) "mixed nearest-neighbour density requires untied observations, occupied categories and unit-spaced ordered levels"
          else "mixed nearest-neighbour CDF pairs require untied continuous observations and occupied unit-spaced ordered levels", call. = FALSE)
   beta <- identical(bws$ckertype, "beta")
-  limits <- c(bws$ckerlb[numeric.col], bws$ckerub[numeric.col])
-  if (length(limits) != 2L || anyNA(limits) || limits[1L] >= limits[2L] ||
-      (if (beta) !identical(bws$ckerbound, "fixed") || !is.finite(diff(limits)) ||
-        any(values <= limits[1L] | values >= limits[2L]) else !identical(bws$ckerbound, "none")))
+  lower <- bws$ckerlb[numeric.col]
+  upper <- bws$ckerub[numeric.col]
+  if (length(lower)!=length(continuous) || length(upper)!=length(continuous) ||
+      anyNA(c(lower,upper)) || any(lower>=upper) ||
+      (if (beta) !identical(bws$ckerbound, "fixed") || !is.finite(upper-lower) ||
+        any(continuous[[1L]]<=lower | continuous[[1L]]>=upper) else !identical(bws$ckerbound,"none")))
     stop("mixed nearest-neighbour ", if (density) "density" else "CDF",
          " pairs require whole-line radial or declared finite beta support", call. = FALSE)
   h <- .np_physical_bandwidth(bws)
@@ -33,13 +38,16 @@
          else "near-pooling ordered smoothing is unqualified for mixed nearest-neighbour CDF pairs", call. = FALSE)
   ann <- identical(bws$type, "adaptive_nn")
   n <- nrow(x)
-  rank <- .Call("C_np_plot_ann_rank_decode", as.double(h[numeric.col]), as.integer(n),
-                PACKAGE = getNamespaceName(environment(.np_physical_bandwidth)))
-  if (rank$extended || rank$distance.scale != 1 || rank$lookup < 1L || rank$lookup+ann > n)
-    stop("mixed nearest-neighbour ", if (density) "density" else "CDF", " pairs require an unscaled fitted rank", call. = FALSE)
+  pkg <- getNamespaceName(environment(.np_physical_bandwidth))
+  ranks <- vapply(h[numeric.col],function(value) {
+    rank <- .Call("C_np_plot_ann_rank_decode",as.double(value),as.integer(n),PACKAGE=pkg)
+    if (rank$extended || rank$distance.scale!=1 || rank$lookup<1L || rank$lookup+ann>n)
+      stop("mixed nearest-neighbour ",if (density) "density" else "CDF"," pairs require an unscaled fitted rank",call.=FALSE)
+    as.integer(rank$lookup+ann)
+  },integer(1),USE.NAMES=FALSE)
   list(joint.nn.cdf=!density, mixed.nn.cdf=!density, mixed.nn.density=density, x=x, n=n, ann=ann,
-       rank=as.integer(rank$lookup+ann), lambda=lambda, kernel=bws$ckertype,
-       numeric.coordinate=numeric.col, lower=limits[1L], upper=limits[2L],
+       rank=ranks, lambda=lambda, kernel=bws$ckertype,
+       numeric.coordinate=numeric.col, lower=lower, upper=upper,
        known=beta, plot.law="inid", plot.calibration=calibration)
 }
 
@@ -60,11 +68,10 @@
 
 .np_udist_mixed_nn_plan <- function(state, grid) {
   j <- which(state$numeric.coordinate)
-  x <- state$x[[j]]
-  target <- unique(grid[[j]])
-  group <- state$x[[3L-j]]
+  category <- which(!state$numeric.coordinate)
+  group <- state$x[[category]]
   levels <- seq_len(nlevels(group))
-  thresholds <- unique(as.integer(grid[[3L-j]]))
+  thresholds <- unique(as.integer(grid[[category]]))
   upper <- thresholds > (length(levels)+1)/2
   density <- isTRUE(state[["mixed.nn.density",exact=TRUE]])
   if (density) {
@@ -77,8 +84,21 @@
     ordinal <- lapply(c(1,.5,.25), function(scale)
       .np_udist_mixed_nn_ordered(thresholds, levels, scale*state$lambda, upper))
   }
+  group.map <- match(as.integer(grid[[category]]),thresholds)
+  if (length(j)==2L) {
+    # Both radii use the complete resampled population, including the other levels.
+    continuous <- state
+    continuous$x <- state$x[j]
+    plan <- .np_udist_joint_nn_plan(continuous,grid[j])
+    plan$grid <- grid
+    plan$ordinal <- ordinal
+    plan$group <- as.integer(group)
+    plan$group.map <- group.map
+    return(plan)
+  }
+  x <- state$x[[j]]
+  target <- unique(grid[[j]])
   map <- match(grid[[j]],target)
-  group.map <- match(as.integer(grid[[3L-j]]),thresholds)
   axis <- list(x=x, grid=target, order=order(x), map=map, ann=state$ann,
                rank=state$rank, bounds=c(state$lower,state$upper), bounded=TRUE,
                kernel=state$kernel, tail.pivot=median(x))

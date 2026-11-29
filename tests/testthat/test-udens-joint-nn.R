@@ -97,3 +97,41 @@ test_that("two continuous Gaussian density bands use both delete-one radii", {
     expect_error(.np_udens_joint_nn_inference(state,g,.05,9000000L,"simultaneous"),"256 MiB")
   }
 })
+
+test_that("mixed radial density percentile resampling shares both ranks and one category", {
+  N <- 88L
+  u <- sin(seq_len(N)) + seq_len(N)/100
+  v <- cos(seq_len(N)*1.2) + seq_len(N)/400
+  group <- factor(rep(1:3,length.out=N))
+  for (type in c("adaptive_nn","generalized_nn")) {
+    d <- if (type=="adaptive_nn") data.frame(v=v,group=ordered(group),u=u)
+         else data.frame(group=group,u=u,v=v)
+    numeric.axis <- vapply(d,is.numeric,logical(1))
+    widths <- numeric(3L)
+    widths[numeric.axis] <- c(17L,21L)
+    widths[!numeric.axis] <- .2
+    for (kernel in c("epanechnikov","gaussian","uniform")) {
+      b <- npudensbw(dat=d,bws=widths,ckertype=kernel,bwtype=type,bandwidth.compute=FALSE)
+      setup <- function(cal,law) .np_udens_plot_prepare(np_udens_bias_control("nearest-pairs"),
+          b,d,"bias-corrected","bootstrap",law,"all",cal)
+      st <- setup("pairs-percentile","inid")
+      expect_identical(unname(st$numeric.col),unname(numeric.axis))
+      expect_identical(unname(st$rank),c(17L,21L)+as.integer(type=="adaptive_nn"))
+      expect_error(setup("symmetric-sd","inid"))
+      expect_error(setup("pairs-percentile","geom"))
+      grid <- d[c(2,20,37,68),,drop=FALSE]
+      plan <- .np_udist_mixed_nn_plan(st,grid)
+      expect_length(plan$axis,2L)
+      counts <- rep.int(1L,N)
+      counts[c(1L,2L)] <- c(0L,2L)
+      expected <- fitted(npudens(bws=b,tdat=d[rep(seq_len(N),counts),,drop=FALSE],edat=grid))
+      expect_equal(.np_udist_joint_nn_value(plan,counts,corrected=FALSE),as.numeric(expected),tolerance=2e-8)
+      state <- .np_with_seed(217L,.np_udens_joint_nn_inference(st,grid,.05,49L,"pointwise"))
+      expect_equal(state$original.center,as.numeric(fitted(npudens(bws=b,tdat=d,edat=grid))),tolerance=2e-8)
+      expect_true(all(is.finite(state$bands$pointwise)))
+      tied <- d
+      tied[[which(numeric.axis)[2L]]][2L] <- tied[[which(numeric.axis)[2L]]][1L]
+      expect_error(.np_udens_joint_nn_prepare(b,tied,"bias-corrected","bootstrap","inid","pairs-percentile","all"),"untied")
+    }
+  }
+})

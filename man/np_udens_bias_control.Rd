@@ -229,6 +229,15 @@ its center. This experimental method can be conservative, and the working
 standard error can understate variation in sparse tails. The fitted count
 must exceed two. The pointwise-only construction uses no Gaussian draws.
 
+For two continuous variables and one ordered Li--Racine or unordered
+Aitchison--Aitken factor, experimental \code{construction="nearest-pairs"}
+supports independent bootstrap percentile intervals with second-order
+Gaussian, Epanechnikov or uniform kernels on the whole line. Each draw
+uses the same sampled rows for both continuous radii and the categorical
+weight. Both fitted neighbour counts must exceed five. The local
+probability reference uses the observed category. Sparse levels and
+smoothing at or near complete pooling are refused.
+
 For a mixed nearest-neighbour density, explicit \code{construction="pilot-range"},
 \code{errors="asymptotic"} and \code{interval="symmetric-sd"} use the
 within-sample delete-one covariance of the corrected estimate. The fitted
