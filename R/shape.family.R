@@ -206,8 +206,17 @@
   s <- object$shape
   normal <- .np_shape_unmark(object)
   if (isTRUE(component)) {
-    if (length(dots)) stop("component prediction takes a scalar-coordinate grid", call. = FALSE)
+    if (length(dots) && !identical(names(dots), "gradient.order"))
+      stop("component prediction takes a scalar-coordinate grid and optional gradient.order", call. = FALSE)
     if (is.null(grid)) grid <- s$nodes$x
+    if (length(dots)) {
+      order <- dots[["gradient.order"]]
+      if (!is.numeric(order) || !is.null(dim(order)) || length(order) != 1L ||
+          !is.finite(order) || !order %in% c(0, as.numeric(names(s$derivatives))))
+        stop("choose gradient.order = 0 or a derivative order included in the constrained fit", call. = FALSE)
+      if (order > 0)
+        return(.np_shape_derivative(normal, s, .np_shape_coordinates(grid), s$weights, as.integer(order)))
+    }
     return(.np_shape_component(normal, s, .np_shape_coordinates(grid), s$weights))
   }
   if (!is.null(grid)) stop("use component=TRUE for a scalar-coordinate grid", call. = FALSE)
@@ -241,15 +250,35 @@
 
 .np_shape_plot_check <- function(object, s, x) {
   full <- sort(unique(c(s$nodes$x, x[is.finite(x)])))
-  env <- .np_shape_envelope(list(full), s$bounds)
   fresh <- !full %in% s$nodes$x
-  for (side in c("lower", "upper"))
-    for (r in s$bounds[[side]]) if (r$kind == "scalar")
-      env[[side]][fresh] <- if (side == "lower") pmax(env[[side]][fresh], r$value[1L]) else
-        pmin(env[[side]][fresh], r$value[1L])
+  display.bounds <- function(records, order) {
+    env <- .np_shape_envelope(list(full), records, order)
+    for (side in c("lower", "upper"))
+      for (r in records[[side]]) if (r$kind == "scalar")
+        env[[side]][fresh] <- if (side == "lower") pmax(env[[side]][fresh], r$value[1L]) else
+          pmin(env[[side]][fresh], r$value[1L])
+    env
+  }
+  env <- display.bounds(s$bounds, 0L)
   level <- s$nodes$fitted[match(full, s$nodes$x)]
   if (any(fresh)) level[fresh] <- .np_shape_component(object, s, full[fresh], s$weights)
   d <- .np_shape_slacks(level, env, s$constraint)
+  unavailable <- function(records)
+    any(vapply(c(records$lower, records$upper), function(r) r$kind == "function", logical(1)))
+  missing.function <- unavailable(s$bounds)
+  undefined.derivatives <- list()
+  for (key in names(s$derivatives)) {
+    order <- as.integer(key)
+    records <- .np_shape_collect(s$envelopes, order)
+    missing.function <- missing.function || unavailable(records)
+    denv <- display.bounds(records, order)
+    value <- s$derivatives[[key]]$fitted[match(full, s$derivatives[[key]]$x)]
+    needed <- fresh & (is.finite(denv$lower) | is.finite(denv$upper))
+    if (any(needed)) value[needed] <- .np_shape_derivative(object, s, full[needed], s$weights,
+                                                          order, plotting = TRUE)
+    undefined.derivatives[[key]] <- full[needed & !is.finite(value)]
+    d <- rbind(d, .np_shape_derivative_slacks(value, denv, order))
+  }
   bad <- which(d$slack < -d$tolerance)
   if (length(bad)) {
     i <- bad[which.min(d$slack[bad])]
@@ -258,8 +287,8 @@
   }
   list(target = s$target, coefficient = s$coefficient, restrictions = d,
        undefined = full[!is.finite(level)], nodes = s$nodes$x,
-       function.envelope.unavailable = any(fresh) &&
-         any(vapply(c(s$bounds$lower,s$bounds$upper), function(r) r$kind == "function", logical(1))))
+       undefined.derivatives = undefined.derivatives,
+       function.envelope.unavailable = any(fresh) && missing.function)
 }
 
 .np_shape_plot <- function(object, ..., component = FALSE) {
