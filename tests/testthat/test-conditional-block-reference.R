@@ -78,3 +78,53 @@ test_that("ordered radial profiles preserve the requested law and screen all dis
     expect_error(call(shown), if (axis=="y") "central 90 percent" else "central 60 percent")
   }
 })
+
+test_that("ordered two-predictor beta density references use physical response units", {
+  i <- seq_len(100L)
+  x <- sin(i * .25) + i / 1000
+  z <- cos(i * .20) - i / 900
+  y <- plogis(sin(i * .35) + .25 * x)
+  at <- c(.5, .05, 1, .5, 0)
+  plan <- list(x=x, x2=z, y=y, gx=c(-.1, .2), gx2=c(.15, 0),
+               gy=unique(at), index=cbind(c(1L, 2L, 2L, 1L, 2L), match(at, unique(at))),
+               rank=c(20L, 25L), rank2=22L, cdf=FALSE, kernel="beta")
+  reference <- function(lower, span, generalized, empirical) {
+    plan$physical.span <- span
+    plan$empirical.response <- empirical
+    grid <- data.frame(x=plan$gx[plan$index[, 1L]], x2=plan$gx2[plan$index[, 1L]],
+                       y=lower + span * at)
+    .np_conditional_time_profile_reference(plan, grid, list(length=5L), .05,
+                                           .05 / (2 * nrow(unique(grid))), TRUE, generalized)
+  }
+  for (generalized in c(FALSE, TRUE)) for (empirical in c(FALSE, TRUE)) {
+    unit <- reference(0, 1, generalized, empirical)
+    physical <- reference(2, 3, generalized, empirical)
+    expect_equal(3 * physical$point, unit$point, tolerance=1e-12)
+    expect_equal(3 * physical$joint, unit$joint, tolerance=1e-12)
+    expect_equal(unit$point[1L, ], unit$point[4L, ], tolerance=0)
+    expect_equal(unit$point[c(3L, 5L), 1L], c(0, 0), tolerance=0)
+  }
+})
+
+test_that("bounded ordered CDFs count two-predictor work only when evaluating stochastic rows", {
+  stub <- function(...) stop("draw allocation began before the resource check")
+  plan <- list(x=1:30, y=seq(.01, .99, length.out=30), gx=.4, gy=.5,
+               cdf=TRUE, kernel="beta", conditioning.kernel="gaussian",
+               rank=c(6L, 8L), empirical.response=FALSE)
+  grid <- data.frame(x=.4, y=.5)
+  limit <- 256 * 1024^2
+  checked <- function(at, paired) {
+    grid$y <- at
+    .np_conditional_bounded_time_cdf(plan, grid, c(6, 7, 8), 99L, .05,
+      "all", list(length=5L, law="fixed"), stub, stub, "nearest-pairs",
+      paired, FALSE, response.bounds=c(0, 1), reference.bytes=limit)
+  }
+  for (paired in c(FALSE, TRUE)) {
+    expect_error(checked(.5, paired), "256 MiB")
+    for (at in c(0, 1)) {
+      face <- checked(at, paired)
+      expect_identical(face$B, 0L)
+      expect_equal(face$bands$simultaneous, cbind(lower=at, upper=at), tolerance=0)
+    }
+  }
+})
