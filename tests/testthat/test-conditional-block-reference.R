@@ -270,7 +270,7 @@ test_that("generalized-neighbour block profiles respect known predictor and resp
       expect_error(select(other), "block-reference")
       other <- b
       other$type <- "adaptive_nn"
-      expect_error(select(other), "block-reference")
+      expect_true(select(other))
       calc <- function(grid,bw=b) .np_conditional_ann_inference(bw,d$x,d$y,grid,99L,.05,cdf,
         other.x=d$z,block.selection=list(law="fixed",length=5))
       g <- data.frame(x=median(d$x),x2=median(d$z),y=min(d$y))
@@ -337,5 +337,31 @@ test_that("ordered generalized-neighbour profiles honor reflected one-sided pred
   for (sc in c("simultaneous","pointwise","bonferroni")) {
     expect_equal(a$bands[[sc]],b$bands[[sc]],tolerance=1e-11)
     expect_equal(unname(a$bands[[sc]][c(1L,4L),,drop=FALSE]),matrix(c(0,1,0,1),2L),tolerance=0)
+  }
+})
+
+test_that("bounded adaptive block CDFs use both fitted predictor counts", {
+  n <- 120L
+  i <- seq_len(n)
+  d <- data.frame(x = sin(i / 8), z = cos(i / 11), y = 2 + 3 * plogis(sin(i / 8) + i / n))
+  support <- list(cxkerbound = "fixed", cxkerlb = c(-1, -Inf), cxkerub = c(Inf, 1))
+  grid <- data.frame(x = median(d$x), x2 = median(d$z), y = quantile(d$y, c(.35, .65), names = FALSE))
+  fit <- function(k, support) {
+    do.call(npcdistbw, c(list(xdat = d[c("x", "z")], ydat = d["y"], regtype = "lc",
+      bwtype = "adaptive_nn", bws = k, bandwidth.compute = FALSE, cykertype = "beta",
+      cykerbound = "fixed", cykerlb = 2, cykerub = 5), support))
+  }
+  evaluate <- function(b) .np_with_seed(301L, .np_conditional_ann_inference(
+    b, d$x, d$y, grid, 99L, .05, TRUE, band = "all", other.x = d$z,
+    block.selection = list(length = 10L, law = "fixed")))
+  for (domain in list(support, list(cxkerbound = "range"))) {
+    for (counts in list(c(8L, 11L, 12L), c(8L, 12L, 11L))) {
+      expect_error(evaluate(fit(counts, domain)), "both fitted predictor counts")
+    }
+    b <- fit(c(8L, 12L, 12L), domain)
+    result <- evaluate(b)
+    native <- npcdist(bws = b, txdat = d[c("x", "z")], tydat = d["y"],
+      exdat = setNames(grid[c("x", "x2")], c("x", "z")), eydat = grid["y"])
+    expect_equal(as.numeric(result$original), as.numeric(fitted(native)), tolerance = 1e-9)
   }
 })

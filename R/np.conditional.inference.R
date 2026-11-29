@@ -86,7 +86,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 }
 
 .np_conditional_ordered_bounded_x_profile <- function(bws) {
-  if (!identical(bws$type, "generalized_nn") || !identical(bws$cxkertype, "gaussian") ||
+  if (!bws$type %in% c("generalized_nn", "adaptive_nn") || !identical(bws$cxkertype, "gaussian") ||
       !.np_conditional_fixed_profile_support(bws, "y") ||
       (identical(bws$cykertype, "beta") && !is.finite(bws$cykerub - bws$cykerlb)))
     return(FALSE)
