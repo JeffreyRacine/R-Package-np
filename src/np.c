@@ -18788,7 +18788,7 @@ void np_density_conditional(double * tc_uno, double * tc_ord, double * tc_con,
     int num_x_vars = num_reg_continuous_extern + num_reg_unordered_extern + num_reg_ordered_extern;
     /* The X design/order is fixed across kernel-response rows. Borrow one
      * invocation-local identity map instead of allocating one per response. */
-    NPLPDesignSupport conditional_design = {0};
+    NPConditionalFitDesign conditional_design = {0};
     NPANNFitBatch *ann_fit_batch = NULL;
 
     np_beta_scaled_row_context_init(&beta_y_row_context);
@@ -19104,6 +19104,10 @@ void np_density_conditional(double * tc_uno, double * tc_ord, double * tc_con,
       status = NP_REGRESSION_FIT_ERR_DEFERRED;
       goto cleanup_conditional_lp;
     }
+
+    if(cubic_cdf_qr)
+      np_conditional_cubic_prepare(&conditional_design, matrix_XY_continuous_eval_extern[0], num_obs_eval_extern,
+                                   num_obs_train_extern, do_grad || first_se_request != NULL);
 
     for(j = 0; j < num_obs_eval_extern; j++){
       double beta_y_log_scale = 0.0;

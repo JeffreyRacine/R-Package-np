@@ -43,3 +43,33 @@ test_that("zero-ridge cubic CDF levels, slopes and SEs use the accepted weighted
   check(dat["x"])
   check(data.frame(x = rep(c(0, .5, 1), length.out = nrow(dat))), TRUE)
 })
+
+test_that("repeated conditioning coordinates keep their response-specific cubic fits", {
+  previous <- options(np.messages = FALSE, np.tree = FALSE)
+  on.exit(options(previous))
+  x <- seq(-1, 1, length.out = 80L)
+  tx <- data.frame(x = x)
+  ty <- data.frame(y = sin(3*x) + x/4)
+  b <- npcdistbw(xdat = tx, ydat = ty, bws = c(.23, .19),
+                 regtype = "lp", degree = 3L, bernstein.basis = TRUE,
+                 bandwidth.compute = FALSE)
+  grid <- expand.grid(x = c(-.6, .23, .23 + 1e-12), y = c(-.5, .17, .72))
+  grid <- grid[c(2L, 1L, 5L, 9L, 3L, 4L, 7L, 6L, 8L), ]
+  evaluate <- function(g) {
+    obj <- .np_conditional_eval_selected(b, tx, ty, g["x"], g["y"], cdf = TRUE,
+      gradients = TRUE, categorical.effects = FALSE, gradient.order = 1L,
+      se = TRUE, allow.external = TRUE, projection.request = 4L)
+    pr <- attr(obj, ".np.conditional.projection", exact = TRUE)
+    cbind(as.numeric(fitted(obj)), as.numeric(gradients(obj)),
+          as.numeric(se(obj)), as.numeric(gradients(obj, se = TRUE)),
+          unname(attr(pr, ".np.fit.precision", exact = TRUE)))
+  }
+  for (tree in c(FALSE, TRUE)) {
+    options(np.tree = tree)
+    batch <- evaluate(grid)
+    singles <- do.call(rbind, lapply(seq_len(nrow(grid)), function(i)
+      evaluate(grid[i, , drop = FALSE])))
+    expect_identical(batch, singles)
+    expect_true(all(is.finite(batch)) && all(batch[, 5L] == 0))
+  }
+})

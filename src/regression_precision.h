@@ -31,6 +31,7 @@ int np_regression_precision_factor(NPRegressionPrecision *q,
   double ridge, double anchor);
 int np_regression_precision_row(NPRegressionPrecision *q,
   const double *direction);
+double np_regression_precision_dot(const double *row, const double *response, int n);
 double np_regression_precision_apply(const NPRegressionPrecision *q,
   const double *response);
 #endif

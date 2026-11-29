@@ -23885,7 +23885,7 @@ typedef struct {
   NPRegressionLPEmptyRows *empty_rows;
   const NPConditionalLPFirstSERequest *first_se_request;
   double *conditional_variance;
-  NPLPDesignSupport *prepared_design;
+  NPConditionalFitDesign *prepared_design;
   NPRegressionGradientRange continuous_range;
   NPRegressionGradientRange unordered_range;
   NPRegressionGradientRange ordered_range;
@@ -24790,7 +24790,7 @@ NPRegressionLPEmptyRows *empty_rows,
 const NPConditionalLPFirstSERequest *first_se_request,
 double *conditional_variance,
 NPRegressionFailure *failure,
-NPLPDesignSupport *prepared_design,
+NPConditionalFitDesign *prepared_design,
 const double *prepared_ann_row,
 NPRegressionFitProjection *fit_projection);
 

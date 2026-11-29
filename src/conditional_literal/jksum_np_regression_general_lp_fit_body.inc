@@ -329,7 +329,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
     np_fit_projection_basis(call->fit_projection, owner->basis, owner->nterms);
 
   if(call->prepared_design != NULL)
-    owner->active_design = call->prepared_design;
+    owner->active_design = &call->prepared_design->support;
   if(owner->active_design->n == 0)
     np_lp_design_support_prepare(owner->active_design, owner->basis,
                                   num_obs_train, owner->nterms);
@@ -1008,9 +1008,15 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
       ((beta_edge_row && np_linear_beta_ann_at_training_limit(linear_range, call->matrix_X_continuous_eval[0][j])) ||
        np_regression_precision_needed(&owner->solve_workspace,owner->nterms));
     const int cubic_qr = call->conditional_cubic_qr && solve_diagnostics.ridge_total == 0.0;
-    if(cubic_qr && !np_regression_precision_factor(&owner->precision, owner->basis,
-         hc0_kernel_row, num_obs_train, owner->nterms, 0.0, pristine_anchor)) {
-      execution->status=NP_REGRESSION_GENERAL_LP_FIT_ERR_SOLVE;return R_NilValue;
+    NPConditionalCubicTarget cubic_target;
+    NPConditionalCubicTarget *reuse = NULL;
+    if(cubic_qr) {
+      cubic_target = (NPConditionalCubicTarget){
+        .entry = np_conditional_cubic_lookup(call->prepared_design,
+                   call->matrix_X_continuous_eval[0][j], hc0_kernel_row, pristine_anchor, num_obs_train),
+        .basis = owner->basis, .weights = hc0_kernel_row, .n = num_obs_train, .anchor = pristine_anchor
+      };
+      reuse = &cubic_target;
     }
     if(precise && !np_regression_precision_prepare(call,owner,hc0_kernel_row,
          hc0_kernel_divisor,solve_diagnostics.ridge_total,pristine_anchor)) {
@@ -1035,16 +1041,20 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
                                  call->matrix_X_continuous_eval,
                                  j,
                                  owner->eval_basis);
-    if(precise && !defer_epa_mean_row && !np_regression_precision_row(&owner->precision,owner->eval_basis)) {
-      execution->status=NP_REGRESSION_GENERAL_LP_FIT_ERR_SOLVE;return R_NilValue;
+    const double *level_row = NULL;
+    if(precise && !defer_epa_mean_row) {
+      level_row = np_conditional_cubic_row(reuse, &owner->precision, owner->eval_basis, 0);
+      if(!level_row) {
+        execution->status=NP_REGRESSION_GENERAL_LP_FIT_ERR_SOLVE;return R_NilValue;
+      }
     }
     if(cubic_qr && call->do_merr)
-      cubic_mean_norm2 = np_regression_precision_apply(&owner->precision,owner->precision.row);
+      cubic_mean_norm2 = np_regression_precision_dot(level_row, level_row, num_obs_train);
     if(!preserve_point) {
       call->mean[j] = 0.0;
       for(i = 0; i < owner->nterms; ++i)
         call->mean[j] += owner->eval_basis[i]*owner->coefficient[i];
-      if(precise)call->mean[j]=np_regression_precision_apply(&owner->precision,call->vector_Y);
+      if(precise)call->mean[j]=np_regression_precision_dot(level_row, call->vector_Y, num_obs_train);
     }
     if((precise || call->conditional_cubic_qr) && call->fit_projection!=NULL) {
       NPRegressionFitProjection *out=call->fit_projection;
@@ -1198,12 +1208,13 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
             for(i = 0; i < owner->nterms; ++i)
               call->gradient[l][j] += direction[i]*owner->coefficient[i];
             if(precise && !pooled_beta) {
-              if(!np_regression_precision_row(&owner->precision,direction)) {
+              const double *slope_row = np_conditional_cubic_row(reuse, &owner->precision, direction, 1);
+              if(!slope_row) {
                 execution->status=NP_REGRESSION_GENERAL_LP_FIT_ERR_SOLVE;return R_NilValue;
               }
-              call->gradient[l][j]=np_regression_precision_apply(&owner->precision,call->vector_Y);
+              call->gradient[l][j]=np_regression_precision_dot(slope_row, call->vector_Y, num_obs_train);
               if(cubic_qr && call->do_gerr)
-                cubic_gradient_norm2 = np_regression_precision_apply(&owner->precision,owner->precision.row);
+                cubic_gradient_norm2 = np_regression_precision_dot(slope_row, slope_row, num_obs_train);
             }
           } else if(!active)
             call->gradient[l][j] = NA_REAL;
@@ -1378,10 +1389,11 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
             if(cubic_qr) {
               const double *direction = owner->solve_workspace.rhs_source +
                 (size_t)rhs*(size_t)owner->nterms;
-              if(!np_regression_precision_row(&owner->precision,direction)) {
+              const double *se_row = np_conditional_cubic_row(reuse, &owner->precision, direction, 1);
+              if(!se_row) {
                 execution->status=NP_REGRESSION_GENERAL_LP_FIT_ERR_SOLVE;return R_NilValue;
               }
-              q = np_regression_precision_apply(&owner->precision,owner->precision.row);
+              q = np_regression_precision_dot(se_row, se_row, num_obs_train);
             } else q = np_lp_variance_quadratic(
               owner->solve_workspace.rhs_work +
                 (size_t)rhs*(size_t)owner->nterms,
