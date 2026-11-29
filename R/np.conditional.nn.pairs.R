@@ -528,15 +528,21 @@
       identical(bws$cykertype, "gaussian")
     central.radial <- !is.null(block.selection) &&
       .np_conditional_central_radial_blocks(bws, cdf, block.selection$law)
-    trim <- if (central || central.geom || central.density || central.radial) .2 else .1
+    central.beta <- !is.null(block.selection) && .np_conditional_ordered_beta_profile(bws)
+    trim <- if (central || central.geom || central.density || central.radial || central.beta) .2 else .1
     inside <- function(v, at, fraction = trim) {
       bounds <- quantile(v, c(fraction, 1-fraction), names = FALSE)
       min(at) >= bounds[1L] && max(at) <= bounds[2L]
     }
+    if (central.beta) {
+      stochastic <- if (cdf) !grid$y %in% c(bws$cykerlb, bws$cykerub) else rep(TRUE, nrow(grid))
+      if (any(grid$y[stochastic] < min(y) | grid$y[stochastic] > max(y)))
+        stop("ordered beta-response bands require stochastic targets within the observed response range", call. = FALSE)
+    }
     if (central.radial && !inside(y, grid$y, .05))
       stop("these two-predictor ordered kernel bands require response targets within the central 90 percent; use ytrim=0.05 or interior targets", call. = FALSE)
     if (!inside(x, grid$x) || !inside(other.x, grid$x2)) {
-      if (central.radial)
+      if (central.radial || central.beta)
         stop("these two-predictor ordered kernel bands require both predictors within the central 60 percent; use xtrim=0.2 or interior targets", call. = FALSE)
       if (central.density)
         stop("Epanechnikov adaptive-neighbour conditional density bands with fixed blocks require both predictors within the central 60 percent; use xtrim=0.2 or interior targets", call. = FALSE)

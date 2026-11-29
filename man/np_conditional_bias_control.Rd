@@ -609,6 +609,12 @@ CDF with Epanechnikov conditioning requires geometric blocks for these two
 responses. Uniform conditioning also supports fixed-block adaptive densities
 with Gaussian or Epanechnikov responses. The adaptive density block length
 and count requirements above apply throughout.
+Two Gaussian conditioning variables and a beta response on declared finite
+bounds also support these ordered local-constant profiles with either
+nearest-neighbour bandwidth. Both predictors must lie inside their sample
+quintiles. Stochastic response coordinates can range between the observed
+extremes. Known CDF endpoints have probabilities zero and one. For density,
+the local reference and interval endpoints use the physical response units.
 The reference neighbourhood uses both predictor bandwidths and preserves the
 original observation order for the local block count. The bootstrap holds fixed
 the fitted widths or neighbour counts. Fixed-length and
