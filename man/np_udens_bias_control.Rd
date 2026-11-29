@@ -247,7 +247,12 @@ and asymmetric-SD intervals also support a second-order beta kernel with declare
 fitted neighbour count above nine in each continuous coordinate. Training
 values must lie inside their respective supports. The bandwidth remains
 at its fitted value, and the plot can refuse a CV-selected rank below this
-threshold. This beta extension is experimental.
+threshold. The explicit pilot-range Gaussian construction supports the same beta
+profile with symmetric-SD intervals. It uses a complete delete-one density
+covariance at the two fitted ranks. Pointwise limits use a Gaussian quantile
+and simultaneous limits use shared observation-level Gaussian multipliers.
+A fitted rank must still exist after a deletion. These beta extensions are
+experimental.
 
 For a mixed nearest-neighbour density, explicit \code{construction="pilot-range"},
 \code{errors="asymptotic"} and \code{interval="symmetric-sd"} use the
