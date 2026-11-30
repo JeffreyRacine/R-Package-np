@@ -290,7 +290,10 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  The bandwidth types \code{fixed}, \code{generalized_nn} and \code{adaptive_nn}
  use the same joint objective. For either NN type, supply integer neighbour
  counts for continuous variables, including when \code{bwscaling=TRUE}.
- NOMAD searches these coordinates as integers. A generalized radius is taken
+ NOMAD searches these coordinates as integers. The raw score is certified
+ at the selected counts. A finite search can stop at a local minimum,
+ particularly for adaptive NN with a compact kernel. Increasing
+ \code{nmulti} explores additional starts. A generalized radius is taken
  at the held-out query among its donors. For adaptive NN, each donor's radius
  is recomputed with both the donor and the held-out occurrence excluded.
  The ordinary upper count in a deleted sample is \eqn{n-2}; larger counts

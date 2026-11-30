@@ -480,3 +480,28 @@ test_that("subnormal deleted mass rejects one candidate and permits a certified 
     expect_error(npplreg(fixed), class="np_pljoint_invalid")
   }
 })
+
+test_that("uniform joint NN starts recover under extended and ordinary bounds", {
+  old <- options(np.messages=FALSE)
+  on.exit(options(old), add=TRUE)
+  old.extended <- getOption("np.extendednn")
+  on.exit(options(np.extendednn=old.extended), add=TRUE)
+  set.seed(1001)
+  n <- 60L
+  a <- runif(n)
+  b <- rnorm(n)
+  x1 <- a + .5*b + rnorm(n)
+  x2 <- rnorm(n) + a
+  d <- data.frame(y=x1-x2+sin(4*a)+.5*b^2+rnorm(n,sd=.3), x1,x2,a,b)
+  for (extended in c(TRUE,FALSE)) {
+    options(np.extendednn=extended)
+    bw <- npplregbw(y ~ x1+x2 | a+b, data=d, plmethod="joint.cv", bwtype="adaptive_nn",
+                    regtype="ll", ckertype="uniform")
+    expect_true(bw$search$certified)
+    expect_equal(npplreg(bw)$fval,bw$search$objective,tolerance=1e-12)
+  }
+  d$a <- d$a + 1e4
+  bad <- npplregbw(y ~ x1+x2 | a, data=d, plmethod="joint.cv", regtype="lp", degree=2,
+                   bernstein.basis=FALSE,bws=.35,bandwidth.compute=FALSE)
+  expect_error(npplreg(bad),"centring/scaling continuous predictors")
+})
