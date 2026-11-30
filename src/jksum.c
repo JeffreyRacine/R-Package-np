@@ -19694,7 +19694,7 @@ static int np_regression_cv_lp_continuous_route_body(
      vector_scale_factor == NULL || kernel_route == NULL ||
      kernel_route_diagnostics == NULL ||
      (bwm != RBWM_CVLS && bwm != RBWM_CVAIC && bwm != RBWM_CVCHECK) ||
-     (bwm == RBWM_CVCHECK && (BANDWIDTH_reg == BW_ADAP_NN || vector_lsq_loss_extern == NULL)) ||
+     (bwm == RBWM_CVCHECK && vector_lsq_loss_extern == NULL) ||
      (BANDWIDTH_reg != BW_FIXED && BANDWIDTH_reg != BW_GEN_NN &&
       BANDWIDTH_reg != BW_ADAP_NN) ||
      (categorical_compress != 0 && categorical_compress != 1))
@@ -20394,8 +20394,7 @@ static int np_regression_cv_lp_nn_continuous_route_parallel_body(
      call->scale_factor == NULL || call->kernel_route == NULL ||
      call->kernel_route_diagnostics == NULL ||
      (call->bwm != RBWM_CVLS && call->bwm != RBWM_CVAIC && call->bwm != RBWM_CVCHECK) ||
-     (call->bwm == RBWM_CVCHECK &&
-      (call->bandwidth_mode != BW_GEN_NN || vector_lsq_loss_extern == NULL)) ||
+     (call->bwm == RBWM_CVCHECK && vector_lsq_loss_extern == NULL) ||
      (call->bandwidth_mode != BW_GEN_NN &&
       call->bandwidth_mode != BW_ADAP_NN) ||
      (call->categorical_compress != 0 && call->categorical_compress != 1) ||
@@ -20792,7 +20791,7 @@ const int categorical_compress)
            &objective) != 0)
         return DBL_MAX;
     } else if(np_objective_outer_rows_enabled(
-                (bwm == RBWM_CVLS || bwm == RBWM_CVAIC) &&
+                (bwm == RBWM_CVLS || bwm == RBWM_CVAIC || bwm == RBWM_CVCHECK) &&
                 BANDWIDTH_reg == BW_ADAP_NN)) {
       if(np_regression_cv_lp_ann_continuous_route_parallel(
            bwm, KERNEL_unordered_reg, KERNEL_ordered_reg, BANDWIDTH_reg,

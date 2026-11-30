@@ -44,6 +44,4 @@ test_that("beta GNN check loss deletes one donor before selecting each radius", 
   expect_lt(abs(large[["objective"]] - score(FALSE, folded)), 1e-10)
   expect_error(do.call(nplsqregbw, c(modifyList(native, list(bws = k + 0.25)), cfg)),
                "integer")
-  expect_error(do.call(nplsqregbw, c(native, modifyList(cfg, list(bwtype = "adaptive_nn")))),
-               "beta check loss")
 })
