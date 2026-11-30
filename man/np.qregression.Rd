@@ -269,10 +269,31 @@ prediction/evaluation route, or plot route as appropriate.
   part of the band. A known finite response support bounds the inversion.
   Sampling coverage depends on the law, target probability and local support.
 
-  With \code{interval="cdf-inversion"}, explicitly choose an eligible parent
+  For a first derivative, \code{gradients=TRUE} with
+  \code{interval="smoothing-envelope"} resamples pairs, recomputes each
+  quantile root and evaluates the implicit slope there. The signed bootstrap
+  limits widen by the absolute slope change at the wider bandwidth.
+  This experimental sensitivity allowance was studied for central quantiles
+  of fixed, unbounded Gaussian local-constant fits with one predictor.
+  Sparse resamples can lack an interior root. Slope bands can be wide.
+
+  With \code{interval="cdf-inversion"} and no parent control, the experimental
+  independent-pairs route refits the main and wider polynomial conditional CDF
+  in every draw. It uses signed fitted rows with the estimator's selected
+  rank and ridge, and inverts a joint CDF band including a smoothing allowance.
+  It supports central quantiles with one continuous predictor, fixed unbounded
+  Gaussian kernels at degree one or two, and Epanechnikov kernels at degree
+  one, using the Bernstein GLP fit. The response grid can give an ambiguous
+  crossing, in which case the requested band is unavailable.
+  For other fitted geometries, explicitly choose an eligible parent
   using \code{np_conditional_bias_control("nearest-pairs")},
   \code{np_conditional_bias_control("nearest-jackknife")} or
-  \code{np_conditional_bias_control("pairs-score")}. The parent must supply
+  \code{np_conditional_bias_control("pairs-score")}. Eligible joint parents
+  also include \code{"stratified-pairs"} for categorical predictors,
+  \code{"jackknife"} for Gaussian inference, \code{"bounded-response"} for
+  declared response support and \code{"block-reference"} for fixed or
+  geometric blocks. For strong dependence these last bands can be unbounded
+  on one or both sides at the outer quantiles. The parent must supply
   a simultaneous CDF band for the fitted geometry. The confidence limits use
   25 ordered response ordinates. A missing crossing retains the known
   response-support endpoint or infinity. Interpolation of a unique crossing
