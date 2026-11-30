@@ -293,8 +293,7 @@
       )
     }
     if (joint.cv && with.errors) {
-      provenance <- fit$inference$tuning.provenance
-      if (is.null(provenance)) provenance <- .np_pljoint_tuning_provenance(fit$bws)
+      provenance <- .np_pljoint_tuning_provenance(fit$bws)
       normal.sd <- identical(plot.errors.type, "pmzsd") || isTRUE(attr(bws, "np.plot.normal.sd"))
       bonferroni <- identical(plot.errors.type, "bonferroni")
       known <- is.null(fit$inference$scale)

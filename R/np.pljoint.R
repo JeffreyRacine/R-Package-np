@@ -582,11 +582,10 @@
       d <- .np_pljoint_data(txdat, tydat, tzdat)
       bws$omit <- NULL
     }
+    # Discard obsolete selection snapshots when reading an earlier refit.
+    bws$selection.sample <- NULL
+    bws$selection.response <- NULL
     if (replacing) {
-      # Keep complete selection rows across point-only and chained refits.
-      # R shares these columns with the original fit until they are modified.
-      if (!is.null(bws$search))
-        bws$selection.sample <- bws$training[c("x", "y", "z")]
       if (!(d$x %~% bws$training$x) || !(d$z %~% bws$training$z))
         stop("replacement training variables must match the joint bandwidth")
       names(d$x) <- bws$xnames
@@ -789,7 +788,8 @@ print.pljointregression <- function(x, ...) {
 summary.pljointregression <- function(object, ...) {
   list(coefficients = object$coef, CV = object$fval, diagnostics = object$diagnostics,
        inference = if (is.null(object$inference)) "not requested" else
-         object$inference[c("target", "variance.method", "df")])
+         c(object$inference[c("target", "variance.method", "df")],
+           list(tuning.provenance = .np_pljoint_tuning_provenance(object$bws))))
 }
 plot.pljointregression <- function(x, ...) {
   bws <- x$bws

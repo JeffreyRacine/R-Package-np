@@ -338,12 +338,12 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  evidence. For inference, use a fit with \code{se=TRUE} and bandwidths
  fixed independently of the responses used for estimation. For example, pass the
  bandwidth selected on a training sample to \code{npplreg(bws, data=heldout,
- se=TRUE)} on an independent sample. A search and inference on the same responses
- require a different sampling analysis. The original selection sample is retained
- across refits. Exact reuse of a complete selection row, or reuse of the same
- response vector, prevents inference. This check cannot establish independence;
- the caller supplies independent observations. For older selected refits without
- the selection rows, refit from the original bandwidth object.
+ se=TRUE)} on an independent sample. Supplying replacement \code{data},
+ or all three of \code{txdat}, \code{tydat} and \code{tzdat}, places
+ responsibility for this independence assumption with the caller. Matching
+ values can occur in independent samples. With a searched bandwidth and no
+ replacement training data, point estimates and predictor plots are available.
+ Fixed-tuning inference requires an independent sample in this case.
 
  The coefficient and mean targets are the expected values of the fixed-tuning
  estimators conditional on the design. These may differ from the structural slope
