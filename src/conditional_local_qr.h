@@ -76,7 +76,7 @@ static NPConditionalLocalQRStatus np_cqr_local_factor_at(
   NPConditionalQRFast *fast, NPLPSolveWorkspace *policy,
   int n, int dimensions, int terms_count, const int *terms,
   double * const *x, const double *weights, int position,
-  double * const *eval, int eval_index, int *count_out, double *ratio_out)
+  double * const *eval, int eval_index, int order_by_weight, int *count_out, double *ratio_out)
 {
   const int one = 1;
   const int k = terms_count;
@@ -119,6 +119,7 @@ static NPConditionalLocalQRStatus np_cqr_local_factor_at(
     fast->row_index[count] = i;
     fast->sqrtw[count++] = sqrt(weights[i]/maxw);
   }
+  if(order_by_weight) revsort(fast->sqrtw, fast->row_index, count);
   for(int t = 0; t < k; ++t){
     double *column = fast->a + (size_t)fast->capacity*t;
     memcpy(column, fast->sqrtw, (size_t)count*sizeof(double));
@@ -193,14 +194,14 @@ static NPConditionalLocalQRStatus np_cqr_local_factor(
   const double *weights, int position, int *count, double *ratio)
 {
   return np_cqr_local_factor_at(fast, policy, n, dimensions, k, terms, x,
-                                weights, position, x, position, count, ratio);
+                                weights, position, x, position, 0, count, ratio);
 }
 
 static NPConditionalLocalQRStatus np_cqr_local_row_at(
   NPConditionalQRFast *fast, NPLPSolveWorkspace *policy,
   int n, int dimensions, int terms_count, const int *terms,
   double * const *x, const double *weights, int position,
-  double * const *eval, int eval_index, double *row, double *ratio_out)
+  double * const *eval, int eval_index, int refine_graded, double *row, double *ratio_out)
 {
   if(!row){
     if(ratio_out) *ratio_out = NA_REAL;
@@ -208,8 +209,16 @@ static NPConditionalLocalQRStatus np_cqr_local_row_at(
   }
   int count = 0;
   const int k = terms_count;
-  const NPConditionalLocalQRStatus status = np_cqr_local_factor_at(
-    fast, policy, n, dimensions, k, terms, x, weights, position, eval, eval_index, &count, ratio_out);
+  double ratio = NA_REAL;
+  NPConditionalLocalQRStatus status = np_cqr_local_factor_at(
+    fast, policy, n, dimensions, k, terms, x, weights, position, eval, eval_index, 0, &count, &ratio);
+  /* On an ill-conditioned joint NN row, tiny early rows can lose the
+     contribution of dominant donors during Householder QR. Put the largest
+     square-root weights first before forming the influence row. */
+  if(refine_graded && status == NP_CQR_LOCAL_FULL && ratio < sqrt(DBL_EPSILON))
+    status = np_cqr_local_factor_at(fast, policy, n, dimensions, k, terms, x,
+      weights, position, eval, eval_index, 1, &count, &ratio);
+  if(ratio_out) *ratio_out = ratio;
   if(status != NP_CQR_LOCAL_FULL) return status;
   memset(fast->v, 0, (size_t)count*sizeof(double));
   for(int i = 0; i < k; ++i){
@@ -235,6 +244,6 @@ static NPConditionalLocalQRStatus np_cqr_local_row(
   const double *weights, int position, double *row, double *ratio)
 {
   return np_cqr_local_row_at(fast, policy, n, dimensions, k, terms, x,
-                             weights, position, x, position, row, ratio);
+                             weights, position, x, position, 0, row, ratio);
 }
 #endif

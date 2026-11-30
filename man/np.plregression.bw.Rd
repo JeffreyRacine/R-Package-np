@@ -405,7 +405,11 @@ These arguments collect remaining controls passed through S3 methods.
  A rank below the number of linear regressors means that at least one
  slope direction depends entirely on ridged rows. A fixed-tuning fit then
  warns and returns its estimate. An automatic search stops at winner
- certification. Candidate scores use all deleted rows. These are numerical diagnostics of the
+ certification. Candidate scores use all deleted rows. The local ridge penalizes
+ coefficients in the requested polynomial basis. Changing the basis, origin
+ or units of a smoothing variable can therefore change a ridged fit and its
+ profiled slope, even when the remaining rows identify every slope.
+ These are numerical diagnostics of the
  chosen smoother. Population identification also requires independent
  variation in the linear regressors given the smoothing variables. Saved tuning
  on replacement data recomputes the slope and score. For a refit, an original
@@ -426,7 +430,11 @@ These arguments collect remaining controls passed through S3 methods.
  For fixed bandwidths, after every requested start fails, automatic starts and default NOMAD
  controls permit one broader start if any candidate had an empty deleted neighborhood.
  \code{search$recovery.used} records whether that restart ran. Supplying starting
- bandwidths or NOMAD options preserves the requested search schedule.
+ bandwidths or NOMAD options preserves the requested search schedule. For NN bandwidths, if all automatic starts fail with a zero radius
+ or an empty deleted row, the package probes larger ordinary counts using
+ the joint score before restarting. The counts are tested at the starting
+ degree and categorical bandwidths. The total candidate count includes
+ these probes, whose count is also recorded in \code{recovery.evaluations}.
 
  The bandwidth types \code{fixed}, \code{generalized_nn} and \code{adaptive_nn}
  use the same joint objective. For either NN type, supply integer neighbour
@@ -436,7 +444,11 @@ These arguments collect remaining controls passed through S3 methods.
  is recomputed with both the donor and the held-out occurrence excluded.
  The ordinary upper count in a deleted sample is \eqn{n-2}; larger counts
  follow the package's \code{np.extendednn} option. A zero radius makes the
- candidate infeasible. In the full fit, training queries use training
+ candidate infeasible. For all joint bandwidth types, a deleted row with
+ total donor weight at or below \code{.Machine$double.xmin} has zero
+ effective mass and its candidate is rejected. If all search coordinates have identical lower and
+ upper bounds, joint CV scores and certifies the sole candidate directly.
+ In the full fit, training queries use training
  occurrence identities. Explicit \code{newdata} supplies external queries,
  including when its coordinates match training rows.
 

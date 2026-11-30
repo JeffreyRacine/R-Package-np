@@ -440,3 +440,93 @@ test_that("a singleton joint NN search certifies the sole candidate", {
     expect_equal(bw$search$objective, fixed$fval)
   }
 })
+
+test_that("joint NN polynomial rows retain precision with strongly graded donor weights", {
+  if (!spawn_mpi_slaves(1L)) skip("MPI pool unavailable")
+  on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
+  old <- options(np.messages = FALSE, np.extendednn = FALSE, np.tree = FALSE)
+  on.exit(options(old), add = TRUE)
+  set.seed(6021)
+  n <- 110L
+  a <- runif(n, -1, 2)
+  a[2:4] <- a[1]
+  a[20:34] <- round(a[20:34], 1)
+  a[60] <- a[61]
+  b <- rnorm(n)
+  b[7:8] <- b[6]
+  b[40:47] <- round(b[40:47], 1)
+  u <- factor(sample(c("red", "green", "blue"), n, TRUE, prob = c(.5, .3, .2)))
+  o <- ordered(sample(1:3, n, TRUE))
+  x1 <- .6*a - .4*b + .3*(u == "red") + rnorm(n, sd = .5)
+  x2 <- as.double(runif(n) < plogis(a - .5*as.integer(o) + 1))
+  y <- 1.2*x1 - .8*x2 + sin(2*a) + .5*b^2 + c(0, .4, -.3)[as.integer(u)] +
+    .2*as.integer(o) + rnorm(n, sd = .3)
+  z <- data.frame(a, b, u, o)
+  d <- data.frame(y, x1, x2, z)
+  rhs <- scale(cbind(y, x1, x2), center = TRUE, scale = FALSE)
+  # Literal deletion and 85/110-digit WLS agree on these unpenalized rows.
+  target <- rbind(c(-935.5319658690399, -523.4182710708199, 574.8577464952584),
+                  c(.7516460709900583, 1.541328459628809, -.04228449129393014))
+  for (tree in c(FALSE, TRUE)) {
+    options(np.tree = tree)
+    bw <- npplregbw(y ~ x1+x2 | a+b+u+o, data = d, plmethod = "joint.cv",
+                    bws = c(6,7,.05,.1), bandwidth.compute = FALSE, bwtype = "generalized_nn",
+                    regtype = "lp", degree = c(2,2), basis = "tensor", bernstein.basis = FALSE)
+    rows <- .np_pljoint_apply(bw$smoother, z, rhs, folds = c(3L,30L))
+    expect_true(max(abs(rows-target)) < 2e-8)
+    fit <- npplreg(bw)
+    expect_true(max(abs(coef(fit)-c(.746326684801861,-.940644424215533))) < 3e-10)
+    expect_true(abs(fit$fval-12.52076621382913) < 3e-9)
+  }
+})
+
+test_that("automatic joint NN starts recover from ties on the ordinary count domain", {
+  if (!spawn_mpi_slaves(1L)) skip("MPI pool unavailable")
+  on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
+  old <- options(np.messages = FALSE, np.extendednn = FALSE)
+  on.exit(options(old), add = TRUE)
+  set.seed(9722)
+  d <- data.frame(a = c(rep(0,44), seq(.1,1,length.out=36)), x = rnorm(80))
+  d$y <- 1.2*d$x + sin(2*d$a) + rnorm(80, sd=.27)
+  for (type in c("generalized_nn", "adaptive_nn")) {
+    args <- list(formula=y~x|a, data=d, regtype="ll", bwtype=type, plmethod="joint.cv")
+    bw <- do.call(npplregbw, args)
+    expect_true(bw$search$certified && bw$search$recovery.used)
+    expect_gt(bw$search$recovery.evaluations, 0L)
+    expect_gte(bw$smoother$bw[1L], 44)
+    expect_equal(npplreg(bw)$fval, bw$search$objective)
+    expect_error(do.call(npplregbw, c(args, list(nomad.opts=list(MAX_BB_EVAL=1L)))),
+                 "no admissible bandwidth")
+    expect_error(do.call(npplregbw, c(args,list(bws=2))), "no admissible bandwidth")
+  }
+})
+
+test_that("subnormal deleted mass rejects one candidate and permits a certified search", {
+  if (!spawn_mpi_slaves(1L)) skip("MPI pool unavailable")
+  on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
+  old <- options(np.extendednn = FALSE, np.messages = FALSE)
+  on.exit(options(old), add = TRUE)
+  set.seed(1005)
+  n <- 60L
+  a <- runif(n)
+  b <- rnorm(n)
+  x1 <- a + .5*b + rnorm(n)
+  x2 <- rnorm(n) + a
+  d <- data.frame(y = x1 - x2 + sin(4*a) + .5*b^2 + rnorm(n, sd=.3), x1, x2, a, b)
+  for (tree in c(FALSE, TRUE)) {
+    options(np.tree = tree)
+    bad <- npplregbw(y ~ x1+x2 | a+b, data=d, plmethod="joint.cv", bwtype="generalized_nn",
+                     regtype="ll", bws=c(2,2), bandwidth.compute=FALSE)
+    expect_error(npplreg(bad), class="np_pljoint_invalid")
+    good <- npplregbw(y ~ x1+x2 | a+b, data=d, plmethod="joint.cv", bwtype="generalized_nn",
+                      regtype="ll")
+    expect_true(good$search$certified)
+    expect_equal(good$search$objective, npplreg(good)$fval)
+  }
+  d$a <- c(seq(0, 1, length.out=n-1L), 3)
+  for (type in c("lc","ll")) {
+    fixed <- npplregbw(y ~ x1+x2 | a, data=d, plmethod="joint.cv", bws=2/sqrt(2*730),
+                       regtype=type, bandwidth.compute=FALSE)
+    expect_error(npplreg(fixed), class="np_pljoint_invalid")
+  }
+})
