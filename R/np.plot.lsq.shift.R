@@ -237,14 +237,26 @@
   reg <- bws[["reg.bws",exact=TRUE]]
   effective <- .np_bias_regression_calibration(reg, interval, method, band,
     law, wild, gradients, 1L)
-  state <- .np_bias_regression_prepare(reg, x, bws[["qdat",exact=TRUE]], np_bias_control(),
-    adapt=TRUE, law=if (method=="asymptotic") "gaussian" else if (law=="wild") wild else law,
+  outer <- identical(interval,"smoothed-percentile")
+  control <- if (outer) np_bias_control(adaptation="none") else np_bias_control()
+  if (outer) {
+    .np_reg_percentile_admit(reg, control, alpha, B, law, blocklen)
+    if (!identical(wild,"mammen"))
+      stop("wild weight controls do not apply to regression smoothed-percentile",call.=FALSE)
+  }
+  routes <- if (interval %in% c("basic-envelope","basic-local-envelope","tail-envelope"))
+    .np_plot_regression_envelope_routes(reg, TRUE, interval, effective, method, band,
+      law, wild, gradients, rep.int(1L,length(reg$icon)))
+  state <- .np_bias_regression_prepare(reg, x, bws[["qdat",exact=TRUE]], control,
+    explicit.nn=isTRUE(routes$nn), explicit.ann.mean=isTRUE(routes$ann) && !gradients,
+    explicit.ann.slope=isTRUE(routes$ann) && gradients,
+    adapt=TRUE, law=if (outer) "mammen" else if (method=="asymptotic") "gaussian" else if (law=="wild") wild else law,
     calibration=effective, gradient.order=if (gradients) rep.int(1L,reg$ncon))
   target <- if (!gradients) "mean" else if (reg$icon[component])
     paste0("d",match(component,which(reg$icon))) else paste0("c",component)
   capture <- !is.null(state$adaptation) || !is.null(state$local.inference) || !is.null(state$main.capture)
   fit <- .np_plot_regression_eval(reg, x, bws[["qdat", exact=TRUE]], grid,
-    gradients=gradients, need.bias.capture=capture)
+    gradients=gradients || outer, need.bias.capture=capture)
   result <- .np_bias_plot_errors(state, grid, target, method,
     law, wild, alpha, B, gaussian.draws, blocklen, band, fit=fit, calibration=interval, effective.calibration=effective)
   inf <- result$inference

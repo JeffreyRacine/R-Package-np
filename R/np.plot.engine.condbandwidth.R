@@ -338,18 +338,24 @@
         "quantile score draws", maximum = .Machine$integer.max)
     }
     fitted.shift <- quantreg && inherits(bws, "lsqregressionbandwidth") &&
-      isTRUE(plot.errors.boot.calibration %in% c("symmetric-sd","asymmetric-sd","smoothing-envelope","rank-envelope"))
+      isTRUE(plot.errors.boot.calibration %in% c("symmetric-sd","asymmetric-sd","smoothing-envelope","rank-envelope",
+        "tail-envelope","basic-envelope","basic-local-envelope","smoothed-percentile"))
     gaussian.shift <- fitted.shift && error.request$method=="asymptotic" &&
       plot.errors.boot.calibration %in% c("smoothing-envelope","symmetric-sd")
     fixed.response <- FALSE
     if (fitted.shift) {
       members <- .np_plot_lsq_shift_members(bws, tau)
       fixed.response <- all(vapply(members, .np_plot_lsq_fixed_target, logical(1L)))
+      child.envelope <- plot.errors.boot.calibration %in% c("tail-envelope","basic-envelope","basic-local-envelope","smoothed-percentile")
+      residual.envelope <- identical(plot.errors.boot.calibration,"smoothed-percentile")
+      if (residual.envelope && missing(plot.errors.boot.method)) plot.errors.boot.method <- "residual"
+      if (child.envelope && !fixed.response)
+        stop("this regression bootstrap envelope requires a fixed transformed response for every requested quantile", call.=FALSE)
       law <- as.character(plot.errors.boot.method)[1L]
       eligible <- vapply(members, function(one) {
         reg <- one[["reg.bws", exact = TRUE]]
         if (.np_plot_lsq_fixed_target(one))
-          return(plot.errors.boot.calibration %in% c("asymmetric-sd", "symmetric-sd"))
+          return(child.envelope || plot.errors.boot.calibration %in% c("asymmetric-sd", "symmetric-sd"))
         if (gaussian.shift)
           return(ncol(xdat)==1L && bws$xncon==1L &&
             isTRUE(as.integer(one$degree.engine) %in% 0:1) &&
@@ -379,7 +385,7 @@
       if (!all(eligible) || bws$xncon < 1L ||
           (gradients && !is.null(gradient.order) && any(as.integer(gradient.order)!=1L)) ||
           !error.request$method %in% c("bootstrap",if(fixed.response || gaussian.shift) "asymptotic") ||
-          (!gaussian.shift && !law %in% c("inid","fixed","geom",if(fixed.response) "wild")) ||
+          (!gaussian.shift && !law %in% c("inid","fixed","geom",if(fixed.response) "wild", if(residual.envelope) "residual")) ||
           isTRUE(plot.bxp) ||
           !identical(as.character(plot.errors.boot.nonfixed)[1L], "exact") ||
           !error.request$type %in% c("pointwise", "simultaneous", "bonferroni", "all",
@@ -435,6 +441,7 @@
       ylim = ylim,
       allow_asymptotic_simultaneous = joint.eligible || quantile.joint || new.conditional || quantile.parent || quantile.score || fixed.response || gaussian.shift,
       allow_asymptotic_bias = new.conditional || quantile.score || quantile.parent || fixed.response || gaussian.shift,
+      allow_residual = fitted.shift && residual.envelope,
       allow_conditional_pilot = new.conditional,
       error.request = error.request
     )

@@ -89,11 +89,13 @@ test_that("public local envelopes enclose both constituents without changing poi
 })
 
 
-test_that("only explicit regression normalization admits the local envelope", {
+test_that("the local envelope is limited to regression and fixed transformed responses", {
   dots<-list(errors="bootstrap",center="bias-corrected",bootstrap="inid",
     interval="basic-local-envelope")
-  for (family in unname(.np_plot_interval_families))
+  for (family in setdiff(unname(.np_plot_interval_families), "nplsqreg"))
     expect_error(.np_plot_family_interval_request(dots, family), "unsupported interval")
+  expect_identical(.np_plot_family_interval_request(dots, "nplsqreg")$plot.errors.boot.calibration,
+                   "basic-local-envelope")
   z <- .np_reg_interval_request(dots)$dots
   expect_identical(z$plot.errors.boot.calibration,"basic-local-envelope")
 })
