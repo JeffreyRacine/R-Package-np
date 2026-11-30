@@ -289,13 +289,16 @@
     }
     fitted.shift <- quantreg && inherits(bws, "lsqregressionbandwidth") &&
       isTRUE(plot.errors.boot.calibration %in% c("symmetric-sd","asymmetric-sd","smoothing-envelope","rank-envelope"))
+    fixed.response <- FALSE
     if (fitted.shift) {
       members <- .np_plot_lsq_shift_members(bws, tau)
+      fixed.response <- all(vapply(members, .np_plot_lsq_fixed_target, logical(1L)))
       law <- as.character(plot.errors.boot.method)[1L]
       eligible <- vapply(members, function(one) {
         reg <- one[["reg.bws", exact = TRUE]]
         if (.np_plot_lsq_fixed_target(one))
           return(plot.errors.boot.calibration %in% c("asymmetric-sd", "symmetric-sd"))
+        if (ncol(xdat)!=1L || bws$xncon!=1L || law=="wild" || error.request$method!="bootstrap") return(FALSE)
         degree <- as.integer(one$degree.engine)
         if (reg$ckertype == "gaussian" && reg$ckerorder == 2L && reg$ckerbound == "fixed")
           return(identical(degree,1L) && reg$type=="fixed" && law=="inid" &&
@@ -308,19 +311,21 @@
         plot.errors.boot.calibration=="smoothing-envelope" && law=="inid" &&
           (degree %in% c(0L,2L) || (degree==3L && reg$type=="fixed"))
       }, logical(1L))
-      if (ncol(xdat) != 1L || bws$xncon != 1L || !all(eligible) ||
-          (gradients && !is.null(gradient.order) && !identical(as.integer(gradient.order),1L)) ||
-          !identical(error.request$method, "bootstrap") ||
-          !as.character(plot.errors.boot.method)[1L] %in% c("inid", "fixed", "geom") ||
+      if (!all(eligible) || bws$xncon < 1L ||
+          (gradients && !is.null(gradient.order) && any(as.integer(gradient.order)!=1L)) ||
+          !error.request$method %in% c("bootstrap",if(fixed.response) "asymptotic") ||
+          !law %in% c("inid","fixed","geom",if(fixed.response) "wild") ||
           isTRUE(plot.bxp) ||
           !identical(as.character(plot.errors.boot.nonfixed)[1L], "exact") ||
-          !error.request$type %in% c("pointwise", "simultaneous", "bonferroni", "all"))
+          !error.request$type %in% c("pointwise", "simultaneous", "bonferroni", "all",
+              if (fixed.response && error.request$method=="asymptotic") "pmzsd"))
         stop("the requested location-scale band requires a qualified fitted shift, pilot, resampling law and derivative order; see the nplsqreg plot details", call. = FALSE)
-      .np_plot_gaussian_integer(plot.errors.boot.num, "fitted-shift draws", maximum = .Machine$integer.max)
+      if (error.request$method=="bootstrap")
+        .np_plot_gaussian_integer(plot.errors.boot.num, "fitted-shift draws", maximum = .Machine$integer.max)
     }
     conditional.label <- if (new.conditional)
       .np_conditional_display_construction(bias.control, plot.errors.boot.calibration, bws)
-    if (fitted.shift) conditional.label <- "experimental profiled location-scale band"
+    if (fitted.shift) conditional.label <- if (fixed.response) "fixed transformed-response band" else "experimental profiled location-scale band"
     if (quantile.parent) conditional.label <- "inverted simultaneous conditional CDF"
     if (quantile.rank) conditional.label <- "experimental refitted quantile rank band"
     if (quantile.slope) conditional.label <- "experimental quantile slope sensitivity band"
@@ -345,7 +350,7 @@
     if (!missing(gaussian.draws) && !joint.request && !new.conditional && !quantile.score && !quantile.parent)
       stop("gaussian.draws requires asymptotic simultaneous or all bands", call. = FALSE)
     joint.eligible <- joint.request && !quantreg && !isTRUE(proper) && !new.conditional
-    quantile.joint <- joint.request && isTRUE(quantreg) && !quantile.parent && !quantile.score
+    quantile.joint <- joint.request && isTRUE(quantreg) && !quantile.parent && !quantile.score && !fixed.response
     if (joint.request)
       gaussian.draws <- .np_plot_gaussian_integer(gaussian.draws, "gaussian.draws")
     conditional.block.automatic <- is.null(plot.errors.boot.blocklen)
@@ -363,8 +368,8 @@
       xdat = xdat,
       common.scale = common.scale,
       ylim = ylim,
-      allow_asymptotic_simultaneous = joint.eligible || quantile.joint || new.conditional || quantile.parent || quantile.score,
-      allow_asymptotic_bias = new.conditional || quantile.score || quantile.parent,
+      allow_asymptotic_simultaneous = joint.eligible || quantile.joint || new.conditional || quantile.parent || quantile.score || fixed.response,
+      allow_asymptotic_bias = new.conditional || quantile.score || quantile.parent || fixed.response,
       allow_conditional_pilot = new.conditional,
       error.request = error.request
     )
@@ -384,6 +389,14 @@
     plot.errors.bar <- normalized.opts$plot.errors.bar
     common.scale <- normalized.opts$common.scale
 
+    if (fitted.shift) lsq.interval <- function(grid, component=1L) {
+      wild <- dots[["plot.errors.boot.wild",exact=TRUE]]
+      if (is.null(wild)) wild <- "mammen"
+      .np_plot_lsq_shift_panels(members, xdat, ydat, grid, plot.errors.boot.num,
+        plot.errors.alpha, plot.errors.type, gradients, plot.errors.boot.method,
+        plot.errors.boot.blocklen, plot.errors.boot.calibration, component,
+        plot.errors.method, gaussian.draws, wild)
+    }
     if (quantile.parent) parent.interval <- function(grid) {
       if (quantile.polynomial) return(.np_plot_quantile_polynomial(bws,xdat,ydat,grid,
         tau,plot.errors.boot.num,plot.errors.alpha,plot.errors.type))
@@ -542,8 +555,9 @@
       herr.all <- NULL
       
       surface.boot.se <- NULL
-      if (quantile.parent) {
-        result <- parent.interval(x.eval)
+      if (quantile.parent || fixed.response) {
+        result <- if (fixed.response) lsq.interval(x.eval) else parent.interval(x.eval)
+        if (fixed.response) surface.boot.se <- result$se
         terr <- result$err
         terr.all <- result$all.err
         center.val <- terr[, 3L]
@@ -712,7 +726,7 @@
         if (.np_plot_center_is_bias_corrected(plot.errors.center))
           cd1 <- .np_plot_add_bias_fields(cd1, tcomp, terr[,3])
         
-        if (quantile.parent) cd1$inference <- result$inference
+        if (quantile.parent || fixed.response) cd1$inference <- result$inference
         if(new.conditional)
           cd1 <- .np_conditional_plot_fields(cd1,conditional.interval,plot.errors.type)
         if (plot.behavior == "data")
@@ -1212,10 +1226,7 @@
                 .np_plot_quantile_slope_interval(bws, xdat, ydat, slice, tau, plot.errors.boot.num,
                   plot.errors.alpha, plot.errors.type, as.character(plot.errors.boot.method)[1L],
                   plot.errors.boot.blocklen, level=quantile.rank) else if (quantile.parent) parent.interval(slice) else if (fitted.shift)
-                .np_plot_lsq_shift_panels(members, xdat, ydat, slice,
-                  plot.errors.boot.num, plot.errors.alpha, plot.errors.type, gradients,
-                  as.character(plot.errors.boot.method)[1L], plot.errors.boot.blocklen,
-                  interval = plot.errors.boot.calibration) else
+                lsq.interval(slice, grad.j) else
                 .np_plot_quantile_score_interval(bws, xdat, ydat, slice, tau,
                   if (gaussian.score) gaussian.draws else plot.errors.boot.num, plot.errors.alpha, plot.errors.type,
                   if (gaussian.score) "gaussian" else as.character(plot.errors.boot.method)[1L], plot.errors.boot.blocklen)
@@ -1593,7 +1604,7 @@
             plot.out[[plot.index]] <- .np_plot_data_publish_target(
               plot.out[[plot.index]], if (gradients) paste0("gradient", grad.j) else "value",
               corrected = temp.err[seq_len(xi.neval), 3L],
-              std_error = if (identical(plot.errors.method, "asymptotic")) err.extract(tobj, grad.j) else component.boot.se,
+              std_error = if (fixed.response) component.boot.se else if (identical(plot.errors.method, "asymptotic")) err.extract(tobj, grad.j) else component.boot.se,
               bands = if (identical(plot.errors.type, "all")) temp.all.err else NULL,
               boxplot = temp.boot)
           }

@@ -205,6 +205,13 @@ selection, prediction, or plotting route.
   the stored check loss and scale pilots can be reproduced.
   For fixed degree-one Gaussian fits, \code{interval="symmetric-sd"} uses the
   absolute standardized joint bootstrap process with independent pairs.
+  When the bandwidth search was explicitly disabled and the scale supplied,
+  the fitted transformation is fixed. The corrected regression provider then
+  supplies intervals for its conditional mean and supported slopes or factor
+  contrasts, including predictor slices and eligible level surfaces. Explicit
+  symmetric SD intervals admit the Gaussian approximation and the supported
+  bootstrap laws of that regression, including residual multipliers. These
+  intervals condition on the supplied scale and shift.
   Degree one also supports the signed intervals. With the same unbounded,
   independent-pairs fit, \code{interval="rank-envelope"} uses empirical
   two-sided ranks of the joint fitted-shift process. Its endpoints enclose

@@ -972,6 +972,10 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
   )
   family.request <- args[[".np.interval.request", exact = TRUE]]
   args$.np.interval.request <- NULL
+  if (identical(args$plot.errors.method,"asymptotic") &&
+      identical(args$plot.errors.center,"bias-corrected") &&
+      isTRUE(family.request$interval %in% c("symmetric-sd","normal-sd")))
+    args$plot.errors.boot.calibration <- "symmetric-sd"
   attr(args, "np.family.interval") <- family.request
   publisher <- .npreg_plot_empty_publisher("plot.nplsqreg")
   args$.np.empty.report <- publisher$record

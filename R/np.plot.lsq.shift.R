@@ -224,18 +224,21 @@
     identical(bws[["scale.type",exact=TRUE]],"supplied")
 }
 
-.np_plot_lsq_fixed_interval <- function(bws, x, grid, gradients, law, B, alpha, band, blocklen, interval) {
+.np_plot_lsq_fixed_interval <- function(bws, x, grid, gradients, law, B, alpha, band, blocklen, interval,
+                                        component, method, gaussian.draws, wild) {
   reg <- bws[["reg.bws",exact=TRUE]]
-  effective <- .np_bias_regression_calibration(reg, interval, "bootstrap", band,
-    law, "mammen", gradients, 1L)
+  effective <- .np_bias_regression_calibration(reg, interval, method, band,
+    law, wild, gradients, 1L)
   state <- .np_bias_regression_prepare(reg, x, bws[["qdat",exact=TRUE]], np_bias_control(),
-    adapt=TRUE, law=law, calibration=effective, gradient.order=if (gradients) 1L)
-  target <- if (gradients) "d1" else "mean"
+    adapt=TRUE, law=if (method=="asymptotic") "gaussian" else if (law=="wild") wild else law,
+    calibration=effective, gradient.order=if (gradients) rep.int(1L,reg$ncon))
+  target <- if (!gradients) "mean" else if (reg$icon[component])
+    paste0("d",match(component,which(reg$icon))) else paste0("c",component)
   capture <- !is.null(state$adaptation) || !is.null(state$local.inference) || !is.null(state$main.capture)
   fit <- .np_plot_regression_eval(reg, x, bws[["qdat", exact=TRUE]], grid,
     gradients=gradients, need.bias.capture=capture, bias.state=state, bias.target=target)
-  result <- .np_bias_plot_errors(state, grid, target, "bootstrap",
-    law, "mammen", alpha, B, NULL, blocklen, band, fit=fit, calibration=interval, effective.calibration=effective)
+  result <- .np_bias_plot_errors(state, grid, target, method,
+    law, wild, alpha, B, gaussian.draws, blocklen, band, fit=fit, calibration=interval, effective.calibration=effective)
   inf <- result$inference
   inf$target <- "conditional mean of the specified location-scale transformed response"
   inf$conditioning <- "supplied scale, evaluated shift and selected regression tuning"
@@ -248,9 +251,11 @@
   list(err=err,all.err=all,se=inf$se,inference=inf)
 }
 
-.np_plot_lsq_shift_interval <- function(bws, x, y, grid, B, alpha, band, gradients = FALSE, law = "inid", blocklen = NULL, interval = "asymmetric-sd") {
+.np_plot_lsq_shift_interval <- function(bws, x, y, grid, B, alpha, band, gradients = FALSE, law = "inid", blocklen = NULL, interval = "asymmetric-sd",
+       component=1L, method="bootstrap", gaussian.draws=NULL, wild="mammen") {
   if (.np_plot_lsq_fixed_target(bws))
-    return(.np_plot_lsq_fixed_interval(bws, x, grid, gradients, law, B, alpha, band, blocklen, interval))
+    return(.np_plot_lsq_fixed_interval(bws, x, grid, gradients, law, B, alpha, band, blocklen,
+                                       interval, component, method, gaussian.draws, wild))
   bounds <- .np_plot_lsq_shift_bounds(bws)
   reg <- bws[["reg.bws", exact = TRUE]]
   h <- reg[["bandwidth", exact = TRUE]][["x", exact = TRUE]]
@@ -357,9 +362,11 @@
 }
 
 .np_plot_lsq_shift_panels <- function(members, x, y, grid, B, alpha, band,
-                                      gradients, law, blocklen, interval = "asymmetric-sd") {
+                                      gradients, law, blocklen, interval = "asymmetric-sd", component=1L,
+                                      method="bootstrap", gaussian.draws=NULL, wild="mammen") {
   compute <- function(bws)
-    .np_plot_lsq_shift_interval(bws, x, y, grid, B, alpha, band, gradients, law, blocklen, interval)
+    .np_plot_lsq_shift_interval(bws, x, y, grid, B, alpha, band, gradients, law, blocklen, interval,
+                                component, method, gaussian.draws, wild)
   if (length(members) == 1L) return(compute(members[[1L]]))
   saved <- .np_rng_scope_capture()
   on.exit(.np_rng_scope_restore(saved), add = TRUE)

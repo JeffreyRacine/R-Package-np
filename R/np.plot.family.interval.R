@@ -122,7 +122,8 @@
       if (available) dots$bias.control <- np_udist_bias_control(calibration = "score-envelope")
     }
   } else if (method == "asymptotic") {
-    available <- interval == "symmetric-sd" && (specialized || scope == "simultaneous")
+    available <- interval == "symmetric-sd" && (specialized || scope == "simultaneous" ||
+      (family=="nplsqreg" && corrected && is.null(bias)))
     if (identical(bias[["calibration", exact = TRUE]], "score-envelope")) available <- FALSE
   } else {
     available <- specialized || (family == "nplsqreg" && corrected && is.null(bias) &&
