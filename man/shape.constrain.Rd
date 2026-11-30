@@ -142,15 +142,16 @@ nonnegative mixture with unit integral.
 Choose \code{"weights"} to keep the multipliers close to one. Choose
 \code{"fits"} to keep the estimated target close to its original curve.
 Let \eqn{\delta=p-1}{delta = p - 1} and let \eqn{B} map changes in weights
-to changes in the restricted levels at the original distinct coordinates.
+to changes in the restricted levels at the original distinct coordinates,
+divided by the original level scale \eqn{S} defined below.
 Fit distance minimizes
 \eqn{(\Vert B\delta\Vert^2+\lambda\Vert\delta\Vert^2)/2}{(sum((B delta)^2) + lambda * sum(delta^2))/2},
 where \eqn{\lambda} is \code{sqrt(.Machine$double.eps)}.
 Each coordinate contributes once. The positive weight penalty gives a
 unique optimum for linear restrictions even when several weight vectors
 produce identical levels. Log-concavity can admit tied optima.
-Its size is fixed, so changing the units of the response can change the
-balance between the two terms. For a partially linear or smooth-coefficient
+Expressing changes in level as fractions of \eqn{S} keeps the balance
+between the two terms under a positive change of response units. For a partially linear or smooth-coefficient
 model the level changes are those of the smooth component or selected
 coefficient. The full predicted mean can move more. For a density they
 are changes in density levels. Both distances retain the model family's
@@ -268,12 +269,40 @@ the fit can also be inspected in \code{object$shape$derivatives}.
 \subsection{Shape On The Enforcement Grid}{
 Monotonicity compares adjacent levels on sorted distinct nodes. Convexity
 and concavity compare adjacent secant slopes using the actual spacings.
-Both monotone directions impose constancy, and both curvatures impose an
-affine sequence. A monotone constraint requires at least two distinct
-coordinates and a curvature constraint requires three. Equal lower and
-upper bounds fix a level. The node certificate uses tolerances in level
-or slope units, recorded with each restriction. These checks apply to the
-listed coordinates. The curve can violate a restriction between them.
+A monotone constraint requires two distinct coordinates. A curvature
+constraint requires three. Opposite directions bound departures from a
+constant or affine sequence by the allowed slack in each comparison.
+All restrictions apply at the listed coordinates. A curve can violate
+a restriction between them.
+}
+
+\subsection{Scale And Allowable Slack}{
+The linear optimization minimizes the selected distance subject to the
+following finite-grid inequalities. Let \eqn{S} be the largest absolute
+unadjusted target level on the original enforcement nodes and let
+\eqn{L} be the range of the retained smoothing coordinate. If all baseline
+levels vanish, use the largest sum of absolute contributions to a level.
+If these also vanish, the level scale is zero. The relative allowance
+is \eqn{r=10^{-9}}{r = 1e-9}.
+
+An adjacent level comparison permits a shortfall of \eqn{rS}, including
+the comparisons on either side of a specified mode. A comparison of
+adjacent secant slopes permits \eqn{rS/L}. For a one-sided bound \eqn{b}
+of order \eqn{s}, the allowance is
+\eqn{r\max(S/L^s, |b|)}{r * max(S / L^s, abs(b))}, with \eqn{s=0}
+for a level. A zero coordinate range uses \eqn{S} as the reference.
+Matching lower and upper bounds impose an equality. Endpoints supplied
+for the same coordinate must be ordered. Weight normalization and
+nonnegative density weights remain exact constraints.
+
+The \code{diagnostics} table gives each unrelaxed signed \code{slack},
+its modeled \code{tolerance} in the same units, and a separate numerical
+\code{roundoff} allowance for replaying the returned curve. Secant replay
+propagates level rounding through both neighboring spacings.
+The scale is fixed when the fit is constructed. A positive change of
+units gives the same mathematical weights when bandwidth, bounds, mode
+and coordinates are converted consistently. Numerical conditioning limits
+the precision of that agreement.
 }
 
 \subsection{Density Log-Concavity And A Specified Mode}{
@@ -283,6 +312,7 @@ Gaussian bandwidth \eqn{h}, let \eqn{V(x)} be the variance of the component
 centres in bandwidth units, with local probabilities proportional to each
 fitted weight times its kernel ordinate at \eqn{x}. The diagnostic slack
 is \eqn{1-V(x)=-h^2(\log f)''(x)}{1 - V(x) = -h^2 * (log f)''(x)}.
+The modeled allowance is \eqn{10^{-9}} in these dimensionless units.
 This form also works in tails where an ordinary density ordinate rounds to
 zero. The global search can exhaust its budget even on moderate samples
 from a normal density. In that event the fit reports an unresolved search.
@@ -316,10 +346,16 @@ Use \code{refine_shape()} to enforce additional coordinates.
 The fit reports an error if a required level is undefined or a solution
 fails the numerical checks. Very closely spaced coordinates can make a secant-slope comparison
 indeterminate at the recorded tolerance. An explicit grid can improve
-conditioning. Its certificate applies to that grid.
+conditioning. Distinct user-supplied nodes only a few machine spacings
+apart can be impossible to distinguish for a secant comparison. The error
+reports their coordinates. A hat row that fails constant reproduction can
+likewise identify a sparse tail where the ordinary smoother is unreliable.
+An explicit grid can exclude that region. Its certificate applies there.
 A generalized nearest-neighbour bandwidth can give different windows for a
 training observation and an explicit evaluation at the same coordinate.
 Construction checks both and reports a disagreement before returning a fit.
+The ordinary native evaluator can also reject an unsupported
+nearest-neighbour window before a shape problem can be assembled.
 \code{getOption("np.shape.max.bytes", 1024^3)} controls the estimated
 working-storage limit in bytes.
 }
@@ -339,7 +375,10 @@ the full mean. Ordinary prediction returns the full mean or density.
 \subsection{Refinement}{
 \code{refine_shape(object, grid = x)} adds coordinates to every previous
 restriction and returns a separate fit. If the saved optimum passes the
-enlarged certificate its weights are retained exactly. With fit distance,
+enlarged certificate its weights are retained exactly.
+Refinement preserves both the original adjacent comparisons and the
+comparisons on the enlarged grid. With positive slack the new adjacent
+comparisons alone would permit the old comparison to drift. With fit distance,
 new coordinates enlarge the restrictions. The loss continues to use the
 original coordinates and the original unrestricted component. A binding addition
 can change estimates even at old nodes. A new scalar bound first supplied
@@ -380,10 +419,11 @@ multiplier for each retained observation, named by its row identifier.
 Regression residuals use the observed response. The \code{shape} component
 records the restrictions and the solution. Its entries include
 \describe{
+  \item{\code{comparison.grids}}{Coordinates of the original and refined adjacency comparisons.}
   \item{\code{derivatives}}{Tables keyed by the positive order, with
     coordinates, intersected bounds and fitted derivatives where at least
     one endpoint is finite.}
-  \item{\code{diagnostics}}{Slack and numerical tolerance for each restriction.}
+  \item{\code{diagnostics}}{Signed slack, modeled allowance and floating-point replay allowance for each restriction.}
   \item{\code{distance}}{The selected distance criterion.}
   \item{\code{log.search}}{For log-concavity, the solution method, region
     count, numerical lower and upper objective bounds and tolerance.}
@@ -391,9 +431,10 @@ records the restrictions and the solution. Its entries include
   \item{\code{nodes}}{Sorted coordinates, realized bounds and constrained fitted levels.}
   \item{\code{objective}}{The attained value of the selected criterion.}
   \item{\code{optimality}}{For a linear projection, the numerical dual lower
-    bound, attained objective and tolerance for their agreement.}
+    bound and attained objective for the same relaxed rows, with the tolerance used to check their agreement.}
   \item{\code{reference.nodes}}{For fit distance, the original coordinates
     used to measure changes in the restricted function.}
+  \item{\code{scale}}{Original level scale, coordinate range and relative allowance.}
 }
 }
 \references{
@@ -430,6 +471,13 @@ head(sc$shape$nodes)
 plot(sc)
 refined <- refine_shape(sc, grid = .23)
 predict(refined, newdata = data.frame(z = .23))
+
+# A positive change of response units preserves the concavity weights.
+units.fit <- npreg(npregbw(I(100*y) ~ z, data = d, bws = .4,
+                           regtype = "ll", bandwidth.compute = FALSE))
+units.sc <- shape.constrain(units.fit, constraint = "concave")
+stopifnot(max(abs(weights(sc) - weights(units.sc))) < 1e-6)
+head(sc$shape$diagnostics)
 
 # The same bandwidth and a different response origin can give different weights.
 shifted <- npreg(fit$bws, txdat = d["z"], tydat = d$y + 3, se = FALSE)
