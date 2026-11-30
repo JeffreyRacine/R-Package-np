@@ -18,11 +18,24 @@ concave curve on the enforcement grid. \code{npshaperefine()} adds
 coordinates and returns a new constrained fit.
 }
 \usage{
-npshape(object, constraint = NULL, lower = NULL, upper = NULL,
-                at = c("sample+grid", "sample", "grid"), grid = NULL,
-                ngrid = NULL, target = NULL, ...,
-                distance = c("weights", "fits"), bounds = NULL, mode = NULL)
-npshaperefine(object, grid, lower = NULL, upper = NULL, bounds = NULL)
+npshape(object,
+        constraint = NULL,
+        lower = NULL,
+        upper = NULL,
+        at = c("sample+grid", "sample", "grid"),
+        grid = NULL,
+        ngrid = NULL,
+        target = NULL,
+        ...,
+        distance = c("weights", "fits"),
+        bounds = NULL,
+        mode = NULL)
+
+npshaperefine(object,
+              grid,
+              lower = NULL,
+              upper = NULL,
+              bounds = NULL)
 }
 \arguments{
 \subsection{Fitted Object And Target}{
@@ -626,7 +639,7 @@ peak <- npshape(pdf.fit, c("unimodal", "log-concave"), mode = -1,
 peak$shape$nodes
 weights(npshaperefine(peak, grid = -.5))
 npRmpi.quit()
-}
+} % enddontrun
 }
 \keyword{nonparametric}
 \keyword{smooth}
