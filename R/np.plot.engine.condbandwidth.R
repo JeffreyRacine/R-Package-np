@@ -281,7 +281,7 @@
         "quantile score draws", maximum = .Machine$integer.max)
     }
     fitted.shift <- quantreg && inherits(bws, "lsqregressionbandwidth") &&
-      identical(plot.errors.boot.calibration, "asymmetric-sd")
+      isTRUE(plot.errors.boot.calibration %in% c("asymmetric-sd","smoothing-envelope"))
     if (fitted.shift) {
       members <- .np_plot_lsq_shift_members(bws, tau)
       law <- as.character(plot.errors.boot.method)[1L]
@@ -289,7 +289,12 @@
         reg <- one[["reg.bws", exact = TRUE]]
         reg$type %in% c("fixed", "adaptive_nn", "generalized_nn") &&
           identical(reg$ckertype, "gaussian") && reg$ckerorder == 2L &&
-          identical(reg$ckerbound, "none") && identical(as.integer(one$degree.engine), 1L) &&
+          identical(reg$ckerbound, "none") && (if (.np_plot_lsq_fixed_target(one))
+            identical(plot.errors.boot.calibration, "asymmetric-sd") else
+              identical(as.integer(one$degree.engine), 1L) ||
+              (identical(plot.errors.boot.calibration, "smoothing-envelope") && identical(law,"inid") &&
+               (identical(as.integer(one$degree.engine), 2L) ||
+                (identical(reg$type,"fixed") && identical(as.integer(one$degree.engine),0L))))) &&
           (identical(reg$type, "fixed") || identical(law, "inid"))
       }, logical(1L))
       if (ncol(xdat) != 1L || bws$xncon != 1L || !all(eligible) ||
@@ -1198,7 +1203,8 @@
                   plot.errors.boot.blocklen) else if (quantile.parent) parent.interval(slice) else if (fitted.shift)
                 .np_plot_lsq_shift_panels(members, xdat, ydat, slice,
                   plot.errors.boot.num, plot.errors.alpha, plot.errors.type, gradients,
-                  as.character(plot.errors.boot.method)[1L], plot.errors.boot.blocklen) else
+                  as.character(plot.errors.boot.method)[1L], plot.errors.boot.blocklen,
+                  sensitivity = identical(plot.errors.boot.calibration, "smoothing-envelope")) else
                 .np_plot_quantile_score_interval(bws, xdat, ydat, slice, tau,
                   if (gaussian.score) gaussian.draws else plot.errors.boot.num, plot.errors.alpha, plot.errors.type,
                   if (gaussian.score) "gaussian" else as.character(plot.errors.boot.method)[1L], plot.errors.boot.blocklen)

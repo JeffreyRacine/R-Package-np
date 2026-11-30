@@ -220,7 +220,43 @@
     progress.label = "Resampling the fitted quantile shift", job = job))
 }
 
-.np_plot_lsq_shift_interval <- function(bws, x, y, grid, B, alpha, band, gradients = FALSE, law = "inid", blocklen = NULL) {
+# A literal no-search call plus a supplied scale certifies a deterministic
+# transformed response. An unevaluated promise is not a certificate.
+.np_plot_lsq_fixed_target <- function(bws) {
+  cl <- bws[["call",exact=TRUE]]
+  work <- bws[["optim",exact=TRUE]]
+  is.call(cl) && identical(cl[["bandwidth.compute",exact=TRUE]], FALSE) &&
+    isTRUE(work[["num.feval",exact=TRUE]] == 1) &&
+    identical(bws[["scale.type",exact=TRUE]],"supplied")
+}
+
+.np_plot_lsq_fixed_interval <- function(bws, x, grid, gradients, law, B, alpha, band, blocklen) {
+  reg <- bws[["reg.bws",exact=TRUE]]
+  effective <- .np_bias_regression_calibration(reg, "asymmetric-sd", "bootstrap", band,
+    law, "mammen", gradients, 1L)
+  state <- .np_bias_regression_prepare(reg, x, bws[["qdat",exact=TRUE]], np_bias_control(),
+    adapt=TRUE, law=law, calibration=effective, gradient.order=if (gradients) 1L)
+  target <- if (gradients) "d1" else "mean"
+  capture <- !is.null(state$adaptation) || !is.null(state$local.inference) || !is.null(state$main.capture)
+  fit <- .np_plot_regression_eval(reg, x, bws[["qdat", exact=TRUE]], grid,
+    gradients=gradients, need.bias.capture=capture)
+  result <- .np_bias_plot_errors(state, grid, target, "bootstrap",
+    law, "mammen", alpha, B, NULL, blocklen, band, fit=fit, calibration="asymmetric-sd", effective.calibration=effective)
+  inf <- result$inference
+  inf$target <- "conditional mean of the specified location-scale transformed response"
+  inf$conditioning <- "supplied scale, evaluated shift and selected regression tuning"
+  # The child stores per-band arrays for its own adapter. Use its endpoint
+  # widths with the quantile plot adapter, preserving its full inference law.
+  all <- result$boot.all.err
+  err <- result$boot.err
+  if (band == "all") err <- cbind(all$simultaneous, inf$center)
+  inf$bands <- NULL
+  list(err=err,all.err=all,se=inf$se,inference=inf)
+}
+
+.np_plot_lsq_shift_interval <- function(bws, x, y, grid, B, alpha, band, gradients = FALSE, law = "inid", blocklen = NULL, sensitivity = FALSE) {
+  if (.np_plot_lsq_fixed_target(bws))
+    return(.np_plot_lsq_fixed_interval(bws, x, grid, gradients, law, B, alpha, band, blocklen))
   bounds <- .np_plot_lsq_shift_bounds(bws)
   reg <- bws[["reg.bws", exact = TRUE]]
   h <- reg[["bandwidth", exact = TRUE]][["x", exact = TRUE]]
@@ -250,7 +286,7 @@
   job <- list(x=x, y=y, scale=scale, h=h, tau=tau, selected=qnorm(bws[["delta", exact=TRUE]]),
               bounds=bounds, W=W, factor=factor, law=law, blocklen=blocklen)
   original <- matrix(1L,n,1L)
-  if (reg$type == "fixed") {
+  if (reg$type == "fixed" && identical(as.integer(bws$degree.engine),1L)) {
     job$pilot <- .np_plot_lsq_pilot_bandwidths(bws)
     observed.scale <- .np_plot_lsq_scale_draws(x, y, scale, job$pilot, original)
     observed <- .np_plot_lsq_shift_profile(x, y, scale, h, tau, original)
@@ -285,19 +321,23 @@
   tails <- .np_band_tail_prepare(B, map, alpha)
   tails <- .np_band_tail_finish(.np_band_tail_update(tails, process/se, map, seq_len(B)))
   endpoints <- .np_band_rank_invert(center, se, tails$limits)
+  allowance <- if (sensitivity)
+    abs(center - unlist(lapply(pieces, "[[", "original_center"), use.names=FALSE)) else 0
   widths <- lapply(endpoints, function(v)
-    cbind(lower = center - v[, 1L, 1L], upper = v[, 2L, 1L] - center, center = center))
+    cbind(lower = center - v[, 1L, 1L] + allowance,
+          upper = v[, 2L, 1L] - center + allowance, center = center))
   scopes <- if (band == "all") names(widths) else band
   resolution <- .np_band_resolution(B, map$target, alpha, se > 0, scopes, signed = TRUE,
     simultaneous.index = matrix(tails$kS, 1L))
   .np_band_resolution_warn(resolution)
   list(err = widths[[if (band == "all") "simultaneous" else band]],
        all.err = lapply(widths, function(x) x[, 1:2, drop = FALSE]), se = se,
-       inference = list(se = se, construction = "location-scale-fitted-shift", calibration.method = "asymmetric-sd",
+       inference = list(se = se, construction = "location-scale-fitted-shift", calibration.method = if (sensitivity) "smoothing-envelope" else "asymmetric-sd",
          law = law, target = if (gradients) "slope of the location-scale quantile curve" else "location-scale quantile curve",
          conditioning = if (supplied) "selected bandwidth, degree and supplied scale"
            else "selected bandwidths and degree; both scale pilot fits resampled",
          settings = list(critical.components = list(shift = "common-draw profiled check loss", scale.pilot = if (is.null(job$recipe)) job$pilot else job$recipe$pilot,
+                                    smoothing.sensitivity = if (sensitivity) allowance,
                                     block.length = if (law != "inid") blocklen)),
          scope = "displayed predictor grid at one fitted tau", draws = B, resolution = resolution,
          coverage.status = "experimental", grid.size = m))
@@ -312,9 +352,9 @@
 }
 
 .np_plot_lsq_shift_panels <- function(members, x, y, grid, B, alpha, band,
-                                      gradients, law, blocklen) {
+                                      gradients, law, blocklen, sensitivity = FALSE) {
   compute <- function(bws)
-    .np_plot_lsq_shift_interval(bws, x, y, grid, B, alpha, band, gradients, law, blocklen)
+    .np_plot_lsq_shift_interval(bws, x, y, grid, B, alpha, band, gradients, law, blocklen, sensitivity)
   if (length(members) == 1L) return(compute(members[[1L]]))
   saved <- .np_rng_scope_capture()
   on.exit(.np_rng_scope_restore(saved), add = TRUE)
