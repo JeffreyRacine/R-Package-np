@@ -160,6 +160,10 @@
 
   policy <- .np_public_dots_policy(route)
   unused <- setdiff(dot.names, policy$allowed)
+  # Explicit Robinson re-enters the generic without plmethod. Only the
+  # joint selector consumes the optional polishing budget.
+  if (length(unused) && route %in% c("npplregbw", "npplreg") && "plmethod" %in% dot.names)
+    unused <- setdiff(unused, "powell.maxeval")
   if (!length(unused))
     return(invisible(TRUE))
 
