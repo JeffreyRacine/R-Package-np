@@ -237,11 +237,11 @@ Further arguments are passed to \code{\link{npregbw}} when bandwidths are comput
   evaluates the derivative kernel at each observed distance. It can therefore
   be nonzero where the fitted level is constant. The first-derivative hat
   reproduces this reported gradient and supplies the operator for its wild
-  bootstrap intervals. A derivative bound in \code{\link{shape.constrain}}
+  bootstrap intervals. A derivative bound in \code{\link{npshape}}
   uses the slope of the fitted level, which is zero on a constant segment.
   For kernel-weighted evaluation throughout, set
   \code{options(np.largeh = FALSE)} before fitting and retain that setting
-  for prediction and for \code{\link{shape.constrain}}.
+  for prediction and for \code{\link{npshape}}.
   }
   With generalized nearest-neighbor bandwidths, query identity matters when
   selecting a radius: a training observation excludes its own occurrence,

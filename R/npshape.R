@@ -1,12 +1,12 @@
 # Post-fit restrictions on a scalar target. Rows in the optimization problem
 # address retained observations; rows in the certificate address distinct nodes.
-shape.constrain <- function(object, constraint = NULL, lower = NULL, upper = NULL,
-                            at = c("sample+grid", "sample", "grid"), grid = NULL,
-                            ngrid = NULL, target = NULL, ...,
-                            distance = c("weights", "fits"), bounds = NULL, mode = NULL) UseMethod("shape.constrain")
+npshape <- function(object, constraint = NULL, lower = NULL, upper = NULL,
+                    at = c("sample+grid", "sample", "grid"), grid = NULL,
+                    ngrid = NULL, target = NULL, ...,
+                    distance = c("weights", "fits"), bounds = NULL, mode = NULL) UseMethod("npshape")
 
-shape.constrain.default <- function(object, ...)
-  stop("shape.constrain requires a supported fitted estimator", call. = FALSE)
+npshape.default <- function(object, ...)
+  stop("npshape requires a supported fitted estimator", call. = FALSE)
 
 .np_shape_names <- function(x) {
   aliases <- c(nondecreasing = "nondecreasing", isotonic = "nondecreasing",
@@ -17,7 +17,7 @@ shape.constrain.default <- function(object, ...)
     "log-concave" = "log-concave", unimodal = "unimodal")
   if (is.null(x)) return(character())
   if (!is.character(x) || anyNA(match(x, names(aliases))))
-    stop("unknown constraint; see ?shape.constrain for the supported names", call. = FALSE)
+    stop("unknown constraint; see ?npshape for the supported names", call. = FALSE)
   unique(unname(aliases[x]))
 }
 
@@ -561,7 +561,7 @@ shape.constrain.default <- function(object, ...)
                              ngrid = NULL, target = NULL, ...,
                              distance = c("weights", "fits"), bounds = NULL, mode = NULL) {
   if (!is.null(object[["shape", exact = TRUE]]))
-    stop("use refine_shape() to extend a constrained fit", call. = FALSE)
+    stop("use npshaperefine() to extend a constrained fit", call. = FALSE)
   at <- match.arg(at)
   distance <- match.arg(distance)
   shapes <- .np_shape_names(constraint)
@@ -601,18 +601,18 @@ shape.constrain.default <- function(object, ...)
   .np_shape_fit(object, state, parts, bounds)
 }
 
-shape.constrain.npregression <- shape.constrain.singleindex <-
-  shape.constrain.plregression <- shape.constrain.smoothcoefficient <-
-  shape.constrain.npdensity <- .np_shape_method
+npshape.npregression <- npshape.singleindex <-
+  npshape.plregression <- npshape.smoothcoefficient <-
+  npshape.npdensity <- .np_shape_method
 
-refine_shape <- function(object, grid, lower = NULL, upper = NULL, bounds = NULL) {
+npshaperefine <- function(object, grid, lower = NULL, upper = NULL, bounds = NULL) {
   s <- object[["shape", exact = TRUE]]
-  if (is.null(s)) stop("refine_shape requires a constrained fit", call. = FALSE)
+  if (is.null(s)) stop("npshaperefine requires a constrained fit", call. = FALSE)
   if (isTRUE(s$version < 2L) && length(s$derivatives) &&
       s$family %in% c("npreg", "npindex", "npplreg"))
-    stop("reapply shape.constrain() to the original fit to replace legacy Taylor derivative bounds", call. = FALSE)
+    stop("reapply npshape() to the original fit to replace legacy Taylor derivative bounds", call. = FALSE)
   if (is.null(s$scale))
-    stop("reapply shape.constrain() to the original fit before refining legacy fixed-tolerance constraints",call.=FALSE)
+    stop("reapply npshape() to the original fit before refining legacy fixed-tolerance constraints",call.=FALSE)
   new <- list(grid = .np_shape_coordinates(grid))
   if (!is.null(bounds) || length(s[["envelopes", exact = TRUE]])) {
     specs <- .np_shape_coordinator(.np_shape_bound_records(bounds, object, s))

@@ -48,11 +48,11 @@
   finite supports. An undefined radius stops the plot. See
   `np_conditional_bias_control(block.check = "realized", construction = "block-reference")`.
 
-* `shape.constrain()` fits level restrictions and envelopes for regression,
+* `npshape()` fits level restrictions and envelopes for regression,
   single-index, partially linear, smooth-coefficient and univariate Gaussian
   density estimates. The fitted class is preserved. By default the retained
   sample and default plot grid are certified together. Plotting reuses the
-  fitted weights. Use `refine_shape()` to add enforcement coordinates. The default
+  fitted weights. Use `npshaperefine()` to add enforcement coordinates. The default
   criterion minimizes weight changes. Set `distance = "fits"` to minimize
   regularized changes in the restricted component at the original nodes.
   Partially linear fits with one continuous smoothing variable accept first-derivative

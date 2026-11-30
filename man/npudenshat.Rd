@@ -57,7 +57,7 @@ The calculation uses the fitted bandwidth in the variable's units.
 With a vector of ones, \code{output = "apply"} gives the ordinary KDE
 derivative. Supplying observation multipliers gives the derivative of
 that weighted KDE. A derivative matrix records its order in attribute
-\code{"s"}. See \code{\link{shape.constrain}} for fitting an envelope.
+\code{"s"}. See \code{\link{npshape}} for fitting an envelope.
 
 This helper is intended for object-fed repeated evaluation once a bandwidth
 object has already been constructed. It does not perform bandwidth selection.

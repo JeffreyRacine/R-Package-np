@@ -210,6 +210,8 @@ Jeffrey S. Racine \email{racinej@mcmaster.ca}
 }
 
 \seealso{
+  To impose shape restrictions on an existing univariate \code{npudens} fit,
+  see \code{\link{npshape}}.
   \code{\link{np.kernels}}, \code{\link{np.options}}, \code{\link{plot}}
   The \pkg{logcondens}, \pkg{LogConDEAD}, and \pkg{scdensity} packages,
   and the function \code{\link{npuniden.boundary}}.

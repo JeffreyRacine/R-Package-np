@@ -3,7 +3,7 @@ test_that("the public constrained slope is the derivative of predictions", {
   y <- 2 + sin(3*x)
   fit <- npreg(npregbw(xdat=data.frame(x),ydat=y,bws=.42,regtype="ll",bandwidth.compute=FALSE))
   grid <- c(-.4,.12,.55)
-  sc <- shape.constrain(fit,at="grid",grid=grid,bounds=list(list(s=1,upper=.4)))
+  sc <- npshape(fit,at="grid",grid=grid,bounds=list(list(s=1,upper=.4)))
   delta <- 1e-5
   level <- function(z) predict(sc,newdata=data.frame(x=z))
   slope <- (level(grid+delta)-level(grid-delta))/(2*delta)

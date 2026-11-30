@@ -11,7 +11,7 @@
     stop(sprintf("coefficient slope requires an unregularized full-rank local fit at z = %.16g",
                  x[bad[1L]]), call. = FALSE)
 
-  spec <- .npscoef_canonical_spec(source = object$bws, zdat = z, where = "shape.constrain")
+  spec <- .npscoef_canonical_spec(source = object$bws, zdat = z, where = "npshape")
   dbasis <- W.lp(xdat = state$z.train, exdat = state$z.eval, degree = spec$degree.engine,
                  basis = spec$basis.engine, bernstein.basis = spec$bernstein.basis.engine,
                  gradient.vec = 1L)

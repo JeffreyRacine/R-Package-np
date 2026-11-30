@@ -1,36 +1,36 @@
-\name{shape.constrain}
-\alias{shape.constrain}
-\alias{shape.constrain.default}
-\alias{shape.constrain.npregression}
-\alias{shape.constrain.singleindex}
-\alias{shape.constrain.plregression}
-\alias{shape.constrain.smoothcoefficient}
-\alias{shape.constrain.npdensity}
-\alias{refine_shape}
+\name{npshape}
+\alias{npshape}
+\alias{npshape.default}
+\alias{npshape.npregression}
+\alias{npshape.singleindex}
+\alias{npshape.plregression}
+\alias{npshape.smoothcoefficient}
+\alias{npshape.npdensity}
+\alias{npshaperefine}
 \title{Impose Shape Restrictions on a Fitted Scalar Function}
 \description{
 Impose monotonicity, curvature, level bounds or supported derivative bounds on the scalar function
-estimated by a fitted model. \code{shape.constrain()} adjusts observation
+estimated by a fitted model. \code{npshape()} adjusts observation
 weights at the fitted bandwidths and returns an object of the original
 class. Use \code{plot()} and \code{predict()} on the result.
-For example, \code{shape.constrain(fit, constraint = "concave")} fits a
-concave curve on the enforcement grid. \code{refine_shape()} adds
+For example, \code{npshape(fit, constraint = "concave")} fits a
+concave curve on the enforcement grid. \code{npshaperefine()} adds
 coordinates and returns a new constrained fit.
 }
 \usage{
-shape.constrain(object, constraint = NULL, lower = NULL, upper = NULL,
+npshape(object, constraint = NULL, lower = NULL, upper = NULL,
                 at = c("sample+grid", "sample", "grid"), grid = NULL,
                 ngrid = NULL, target = NULL, ...,
                 distance = c("weights", "fits"), bounds = NULL, mode = NULL)
-refine_shape(object, grid, lower = NULL, upper = NULL, bounds = NULL)
+npshaperefine(object, grid, lower = NULL, upper = NULL, bounds = NULL)
 }
 \arguments{
 \subsection{Fitted Object And Target}{
 Choose the fitted model and identify the scalar function to constrain.
 }
-  \item{object}{For \code{shape.constrain()}, a fitted \code{npreg},
+  \item{object}{For \code{npshape()}, a fitted \code{npreg},
     Ichimura \code{npindex}, \code{npplreg}, noniterated \code{npscoef}
-    or univariate \code{npudens} object. For \code{refine_shape()},
+    or univariate \code{npudens} object. For \code{npshaperefine()},
     the constrained fit returned by either function.}
   \item{target}{The default \code{NULL} selects the target from the
     model family. The corresponding explicit values are \code{"mean"}
@@ -51,11 +51,11 @@ Choose where the restrictions must hold.
     of a sample value takes the
     nearest sample value. Bounds are evaluated there. A supplied grid retains
     every distinct coordinate as given. For \code{npindex}, supply index values.
-    For \code{refine_shape()}, supply the coordinates to add.}
+    For \code{npshaperefine()}, supply the coordinates to add.}
   \item{ngrid}{Positive integer giving the number of equally spaced
     grid coordinates across the observed target-coordinate range.
     Specify either \code{grid} or \code{ngrid}. Both apply to
-    \code{shape.constrain()} when \code{at} includes a grid.}
+    \code{npshape()} when \code{at} includes a grid.}
 
 \subsection{Shape And Bounds}{
 Choose the restricted quantity and supply the bounds it must satisfy.
@@ -359,7 +359,7 @@ At an endpoint this gives one-sided monotonicity. The guarantee concerns
 the ordered fitted values at those coordinates. It allows a plateau and
 does not require a stationary point of the continuous mixture at \eqn{m}.
 Both density shapes can be combined. Plotting keeps the weights fixed.
-Use \code{refine_shape()} to enforce additional coordinates.
+Use \code{npshaperefine()} to enforce additional coordinates.
 }
 
 \subsection{Numerical Limits}{
@@ -405,7 +405,7 @@ the full mean. Ordinary prediction returns the full mean or density.
 }
 
 \subsection{Refinement}{
-\code{refine_shape(object, grid = x)} adds coordinates to every previous
+\code{npshaperefine(object, grid = x)} adds coordinates to every previous
 restriction and returns a separate fit. If the saved optimum passes the
 enlarged certificate its weights are retained exactly.
 Refinement preserves both the original adjacent comparisons and the
@@ -426,7 +426,7 @@ the old values on their original nodes and supply new values for the new
 grid if desired.
 The fit stores the realized bound values. A new plot can check these
 values at saved nodes. To evaluate and enforce a function bound at
-additional nodes, use \code{refine_shape()} and resupply the function.
+additional nodes, use \code{npshaperefine()} and resupply the function.
 }
 
 \subsection{Inference And Bandwidth Reuse}{
@@ -488,24 +488,24 @@ y <- 2 + sin(3*z) + x * (1 + .5*cos(3*z))
 d <- data.frame(x, y, z)
 fit <- npreg(npregbw(y ~ z, data = d, bws = .4, regtype = "ll",
                      bandwidth.compute = FALSE))
-sc <- shape.constrain(fit, constraint = "concave")
+sc <- npshape(fit, constraint = "concave")
 head(sc$shape$nodes)
 plot(sc)
-refined <- refine_shape(sc, grid = .23)
+refined <- npshaperefine(sc, grid = .23)
 predict(refined, newdata = data.frame(z = .23))
 
 # A positive change of response units preserves the concavity weights.
 units.fit <- npreg(npregbw(I(100*y) ~ z, data = d, bws = .4,
                            regtype = "ll", bandwidth.compute = FALSE))
-units.sc <- shape.constrain(units.fit, constraint = "concave")
+units.sc <- npshape(units.fit, constraint = "concave")
 stopifnot(max(abs(weights(sc) - weights(units.sc))) < 1e-6)
 head(sc$shape$diagnostics)
 
 # The same bandwidth and a different response origin can give different weights.
 shifted <- npreg(fit$bws, txdat = d["z"], tydat = d$y + 3, se = FALSE)
-w.original <- weights(shape.constrain(fit, "nonincreasing", at = "grid",
+w.original <- weights(npshape(fit, "nonincreasing", at = "grid",
                                       grid = c(-.4, 0, .4)))
-w.shifted <- weights(shape.constrain(shifted, "nonincreasing", at = "grid",
+w.shifted <- weights(npshape(shifted, "nonincreasing", at = "grid",
                                      grid = c(-.4, 0, .4)))
 max(abs(w.original - w.shifted)) # approximately 0.35
 
@@ -514,7 +514,7 @@ if (requireNamespace("carData", quietly = TRUE)) {
   occupations <- transform(carData::Prestige, income = income / 1000)
   bw.p <- npregbw(log(prestige) ~ income, data = occupations,
                   regtype = "ll", bws = 3.48, bandwidth.compute = FALSE)
-  p <- shape.constrain(npreg(bw.p), bounds = list(list(s = 1, lower = 0)))
+  p <- npshape(npreg(bw.p), bounds = list(list(s = 1, lower = 0)))
   u.p <- p$shape$nodes$x
   levels.p <- function(x) predict(p, newdata = data.frame(income = x))
   step.p <- 1e-4
@@ -527,20 +527,20 @@ bw.mean <- npregbw(y ~ z, data = d, regtype = "lc", bws = 100,
                    bandwidth.compute = FALSE)
 mean.fit <- npreg(bw.mean, gradients = TRUE)
 mean.fit$grad[1L]
-sc.mean <- shape.constrain(mean.fit, bounds = list(list(s = 1L, lower = 0,
+sc.mean <- npshape(mean.fit, bounds = list(list(s = 1L, lower = 0,
                                                         upper = 0)))
 predict(sc.mean, component = TRUE, grid = 0, gradient.order = 1L) # zero
 
 # Combine two shape restrictions and a lower bound on a supplied grid.
 knots <- c(-.35, .05, .45)
-bounded <- shape.constrain(fit, constraint = c("nondecreasing", "concave"),
+bounded <- npshape(fit, constraint = c("nondecreasing", "concave"),
                            at = "grid", grid = knots, lower = 0)
 bounded$shape$nodes
 
 # Bound the fitted slope as well as the levels of a concave regression.
 slope.cap <- function(z) 1.5 + 0.2 * z
 band <- list(list(s = 1L, lower = 0, upper = slope.cap))
-sc.slope <- shape.constrain(fit, constraint = "concave", lower = 0,
+sc.slope <- npshape(fit, constraint = "concave", lower = 0,
                             bounds = band, at = "grid", grid = knots)
 sc.slope$shape$derivatives[["1"]]
 predict(sc.slope, component = TRUE, grid = knots, gradient.order = 1L)
@@ -548,24 +548,24 @@ predict(sc.slope, component = TRUE, grid = knots, gradient.order = 1L)
 delta <- 1e-5
 curve <- function(x) predict(sc.slope, component = TRUE, grid = x)
 (curve(knots + delta) - curve(knots - delta)) / (2 * delta)
-refined.slope <- refine_shape(sc.slope, grid = .23, bounds = band)
+refined.slope <- npshaperefine(sc.slope, grid = .23, bounds = band)
 
 # Use the same pointwise bounds on the observations and the supplied grid.
 l <- function(x, intercept = 2.5) intercept + 0.2 * x
 u <- function(x) 5 + 0.2 * x
-enveloped <- shape.constrain(fit, lower = l, upper = u, grid = knots)
-enlarged <- refine_shape(enveloped, grid = .23, lower = l, upper = u)
+enveloped <- npshape(fit, lower = l, upper = u, grid = knots)
+enlarged <- npshaperefine(enveloped, grid = .23, lower = l, upper = u)
 head(enlarged$shape$nodes)
 
 # Restrict the link along the fitted single index.
 si <- npindex(npindexbw(xdat = d[c("x","z")], ydat = y,
               bws = c(1, -.45, .36), bandwidth.compute = FALSE))
-si.sc <- shape.constrain(si, "nonincreasing", at = "grid", grid = knots)
+si.sc <- npshape(si, "nonincreasing", at = "grid", grid = knots)
 
 # Measure changes in the partially linear smooth component.
 pl <- npplreg(npplregbw(xdat = d["x"], zdat = d["z"], ydat = y,
               bws = matrix(c(.3, .45), 2), bandwidth.compute = FALSE))
-pl.sc <- shape.constrain(pl, "nonincreasing", at = "grid", grid = knots,
+pl.sc <- npshape(pl, "nonincreasing", at = "grid", grid = knots,
                          distance = "fits")
 predict(pl.sc, component = TRUE, grid = knots)
 range(weights(pl.sc))
@@ -573,7 +573,7 @@ cbind(original = coef(pl), constrained = coef(pl.sc))
 sqrt(mean((fitted(pl.sc) - fitted(pl))^2))
 
 # Cap the smooth slope at zero at the knots and inspect the refitted coefficients.
-pl.slope <- shape.constrain(pl, bounds = list(list(s = 1, upper = 0)),
+pl.slope <- npshape(pl, bounds = list(list(s = 1, upper = 0)),
                             at = "grid", grid = knots)
 predict(pl.slope, component = TRUE, grid = knots, gradient.order = 1)
 cbind(original = coef(pl), constrained = coef(pl.slope))
@@ -581,11 +581,11 @@ cbind(original = coef(pl), constrained = coef(pl.slope))
 # Select one smooth coefficient by name.
 vc <- npscoef(npscoefbw(xdat = d["x"], zdat = d["z"], ydat = y,
               bws = .34, bandwidth.compute = FALSE), iterate = FALSE)
-vc.sc <- shape.constrain(vc, "nonincreasing", coefficient = "(Intercept)",
+vc.sc <- npshape(vc, "nonincreasing", coefficient = "(Intercept)",
                          at = "grid", grid = knots)
 
 # Cap the rate of change in the coefficient on x at the sample and plot grid.
-vc.slope <- shape.constrain(vc, coefficient = "x",
+vc.slope <- npshape(vc, coefficient = "x",
                             bounds = list(list(s = 1L, upper = 0)))
 head(predict(vc.slope, component = TRUE, gradient.order = 1L))
 plot(vc.slope, component = TRUE)
@@ -593,28 +593,28 @@ plot(vc.slope, component = TRUE)
 # Adding the midpoint changes the two Gaussian mixture weights.
 pdf.fit <- npudens(npudensbw(dat = c(-1, 1), bws = .5,
                              bandwidth.compute = FALSE))
-pdf.sc <- shape.constrain(pdf.fit, "nonincreasing", at = "sample")
+pdf.sc <- npshape(pdf.fit, "nonincreasing", at = "sample")
 weights(pdf.sc)
-weights(refine_shape(pdf.sc, grid = 0))
+weights(npshaperefine(pdf.sc, grid = 0))
 
 # A positive density slope at the midpoint shifts mass toward the right.
 slope.band <- list(list(s = 1L, lower = 0.1),
                    list(s = 2L, lower = 0))
-pdf.slope <- shape.constrain(pdf.fit, bounds = slope.band,
+pdf.slope <- npshape(pdf.fit, bounds = slope.band,
                              at = "grid", grid = 0)
 weights(pdf.slope)
 predict(pdf.slope, component = TRUE, grid = 0, gradient.order = 1L)
 
 # Equal Gaussian weights have positive log-curvature at the midpoint.
-lc <- shape.constrain(pdf.fit, "log-concave", at = "grid", grid = 0)
+lc <- npshape(pdf.fit, "log-concave", at = "grid", grid = 0)
 sort(unname(weights(lc)))  # approximately 0.134 and 1.866
 lc$shape$diagnostics
 
 # Insert the chosen mode between supplied coordinates and combine restrictions.
-peak <- shape.constrain(pdf.fit, c("unimodal", "log-concave"), mode = -1,
+peak <- npshape(pdf.fit, c("unimodal", "log-concave"), mode = -1,
                         at = "grid", grid = c(-1.2, 0, 1))
 peak$shape$nodes
-weights(refine_shape(peak, grid = -.5))
+weights(npshaperefine(peak, grid = -.5))
 }
 \keyword{nonparametric}
 \keyword{smooth}
