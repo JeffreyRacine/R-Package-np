@@ -33,3 +33,15 @@ test_that("vector quantiles retain the owner of an estimated common scale", {
   b$fit.order <- c(2L,2L,1L)
   expect_error(.np_plot_lsq_shift_members(b,.25),"cannot identify")
 })
+
+test_that("vector plot resolution retains the index for each fitted probability", {
+  one <- function(prob) {
+    diag <- data.frame(band="simultaneous",order_index=as.integer(4*prob))
+    list(err=matrix(0,1,3),se=1,all.err=list(),
+         inference=list(resolution=diag,settings=list()))
+  }
+  p <- c(.75,.25)
+  both <- .np_plot_quantile_common_panels(as.list(p),p,1L,one)
+  expect_identical(both$inference$resolution$tau,p)
+  expect_identical(both$inference$resolution$order_index,c(3L,1L))
+})

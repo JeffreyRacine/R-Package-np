@@ -429,6 +429,15 @@
   se <- do.call(cbind, lapply(out, "[[", "se"))
   inf <- out[[1L]]$inference
   inf$se <- se
+  # The empirical rank and its resolution can differ across probabilities.
+  resolution <- lapply(out, function(z) z$inference[["resolution",exact=TRUE]])
+  if (all(vapply(resolution,is.data.frame,logical(1L)))) {
+    inf$resolution <- do.call(rbind,Map(function(table,prob) {
+      table$tau <- prob
+      table
+    },resolution,tau))
+    rownames(inf$resolution) <- NULL
+  }
   inf$settings$critical.components <- setNames(lapply(out, function(z)
     z$inference$settings$critical.components), labels)
   list(err = err, se = se, inference = inf,
