@@ -293,7 +293,7 @@ prediction/evaluation route, or plot route as appropriate.
   nearest-neighbour bandwidth on known finite support.
   Each refit holds the selected neighbour counts fixed. It widens each
   direction separately and uses the realized change in each count. The
-  adaptive Gaussian slope remains unavailable for this construction.
+  adaptive Gaussian slope supports degree zero.
 
   For central probabilities with unbounded, second-order fixed Gaussian
   local-constant kernels, \code{interval="rank-envelope"} recomputes the main
@@ -307,6 +307,9 @@ prediction/evaluation route, or plot route as appropriate.
   quartile, Gaussian predictors also admit the two compact response kernels,
   and uniform predictors admit Gaussian response smoothing. Every resample
   needs positive conditioning mass and an interior regular root.
+  The median rank envelope also supports local-constant Gaussian nearest-neighbour
+  fits and finite-support beta fits with fixed or nearest-neighbour bandwidths.
+  These use the fitted conditional CDF at each resampled root.
   An unbracketed root prevents the band from being computed.
 
   With \code{interval="cdf-inversion"} and no parent control, the experimental

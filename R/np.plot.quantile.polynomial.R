@@ -7,20 +7,20 @@
 }
 
 .np_plot_quantile_polynomial_fit <- function(job, bw, ix) {
-  if (isTRUE(job$slope)) {
+  if (isTRUE(job$slope) || isTRUE(job$root)) {
     x <- job$x[ix,,drop=FALSE]
     y <- job$y[ix,,drop=FALSE]
     q <- .npqreg_invert_selected_cdf(bw, x, y, job$ex, job$tau, 1e-12, 1e-13, 10000L)
-    if (any(.npqreg_quantile_clamp(q)!="none"))
-      stop("a refitted quantile slope has a clamped root",call.=FALSE)
+    if (length(q)!=nrow(job$ex) || any(!is.finite(q)) || any(.npqreg_quantile_clamp(q)!="none"))
+      stop("a refitted quantile requires a finite interior root",call.=FALSE)
     delta <- .npqreg_quantile_delta_from_conditional(bw, x, y, job$ex, q,
-      gradients=TRUE, tau=job$tau, se=FALSE)
+      gradients=isTRUE(job$slope), tau=job$tau, se=FALSE)
     if (length(delta$cdf$condist)!=nrow(job$ex) || length(delta$dens$condens)!=nrow(job$ex) ||
-        length(delta$quantgrad)!=nrow(job$ex) || any(!is.finite(delta$cdf$condist)) || any(abs(delta$cdf$condist-job$tau)>1e-5) ||
+        any(!is.finite(delta$cdf$condist)) || any(abs(delta$cdf$condist-job$tau)>1e-5) ||
         any(!is.finite(delta$dens$condens) | delta$dens$condens<=0) ||
-        any(!is.finite(delta$quantgrad)))
-      stop("a refitted quantile slope requires an interior root with positive conditional density",call.=FALSE)
-    return(as.numeric(delta$quantgrad))
+        (isTRUE(job$slope) && (length(delta$quantgrad)!=nrow(job$ex) || any(!is.finite(delta$quantgrad)))))
+      stop("a refitted quantile requires an interior root with positive conditional density",call.=FALSE)
+    return(if(isTRUE(job$slope)) as.numeric(delta$quantgrad) else as.numeric(q))
   }
   a <- .np_conditional_eval_selected(bw, job$x[ix,,drop=FALSE], job$y[ix,,drop=FALSE],
     job$ex, job$ey, cdf=TRUE, gradients=FALSE, categorical.effects=FALSE, se=FALSE)
@@ -67,7 +67,7 @@
   }
   t(.npRmpi_bootstrap_run_fanout(tasks,worker,ncol.out=nrow(job$ex),
     what="polynomial quantile bands",profile.where="mpi.applyLB:quantile-polynomial",
-    progress.label=if(isTRUE(job$slope)) "Resampling fitted quantile derivatives" else "Resampling fitted conditional CDFs",job=job))
+    progress.label=if(isTRUE(job$slope)) "Resampling fitted quantile derivatives" else if(isTRUE(job$root)) "Resampling fitted quantile roots" else "Resampling fitted conditional CDFs",job=job))
 }
 
 .np_plot_quantile_polynomial <- function(bws,x,y,grid,tau,B,alpha,band) {

@@ -263,6 +263,7 @@
         (gaussian && linear && all(tau %in% c(.5,.75))))
       neighbour.slope <- all(tau==.5) &&
         ((gaussian && (lc || linear) && bws$type=="generalized_nn") ||
+         (gaussian && lc && bws$type=="adaptive_nn") ||
          (beta && bws$type %in% c("generalized_nn","adaptive_nn")))
       rank.lc <- lc && bws$type=="fixed" && interior &&
         (gaussian ||
@@ -271,8 +272,11 @@
          (all(tau %in% c(.5,.75)) &&
           ((bws$cxkertype=="gaussian" && bws$cykertype %in% c("epanechnikov","uniform")) ||
            (bws$cxkertype=="uniform" && bws$cykertype=="gaussian"))))
+      neighbour.rank <- lc && all(tau == .5) &&
+        ((gaussian && bws$type %in% c("generalized_nn", "adaptive_nn")) ||
+         (beta && bws$type %in% c("fixed", "generalized_nn", "adaptive_nn")))
       if (!identical(isTRUE(gradients),quantile.slope) || !length(tau) || isTRUE(proper) ||
-          (if (quantile.rank) !rank.lc else !(compact || native || neighbour.slope)) ||
+          (if (quantile.rank) !(rank.lc || neighbour.rank) else !(compact || native || neighbour.slope)) ||
           any(!is.finite(tau) | tau < .25 | tau > .75) ||
           (!is.null(gradient.order) && !identical(as.numeric(gradient.order), 1)) ||
           bws$xndim!=1L || bws$xncon!=1L || bws$yncon!=1L ||
@@ -280,7 +284,7 @@
           error.request$method!="bootstrap" || as.character(plot.errors.boot.method)[1L]!="inid" ||
           !is.null(plot.errors.boot.blocklen) || as.character(plot.errors.boot.nonfixed)[1L]!="exact" ||
           isTRUE(plot.bxp) || !error.request$type %in% c("pointwise","simultaneous","bonferroni","all"))
-        stop("the requested quantile envelope requires qualified central probabilities, a second-order fit and independent pairs", call. = FALSE)
+        stop("the requested quantile envelope requires a qualified probability, second-order fit and pairs law", call. = FALSE)
       .np_plot_gaussian_integer(plot.errors.boot.num, "quantile derivative draws", maximum=.Machine$integer.max)
     }
     gaussian.score <- quantile.score && identical(error.request$method, "asymptotic")
