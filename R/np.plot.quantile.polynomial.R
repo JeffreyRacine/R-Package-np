@@ -82,14 +82,14 @@
   ry <- range(y[[1L]])
   yy <- seq(ry[1L]-.15*diff(ry),ry[2L]+.15*diff(ry),length.out=25L)
   recipe <- bws[c("degree","regtype","basis","bernstein.basis","cxkertype","cykertype")]
-  higher.order <- bws$cxkerorder > 2L
-  if (higher.order) {
+  local.constant <- identical(bws$regtype,"lc") || isTRUE(bws$degree == 0L)
+  if (local.constant) {
     recipe$cxkerorder <- bws$cxkerorder
     if (bws$regtype != "lp") recipe[c("basis", "degree", "bernstein.basis")] <- NULL
   }
   recipe$bwtype <- bws$type
   h <- vapply(c("y","x"),function(k).npcdhat_physical_bandwidth(bws,k),numeric(1L))
-  power <- c(2, if (higher.order) bws$cxkerorder else 2*ceiling((bws$degree+1)/2))
+  power <- c(2, if (local.constant) bws$cxkerorder else 2*ceiling((bws$degree+1)/2))
   wide <- h * 2^(1/power)
   ratio <- NULL
   if (bws$type == "fixed") {
@@ -135,10 +135,13 @@
   resolution <- .np_band_resolution(B, rep("quantile",m), alpha,
     rep(TRUE,m), scopes, signed=FALSE)
   .np_band_resolution_warn(resolution)
-  inf <- list(resolution=resolution,construction=if (higher.order) "higher-order-conditional-CDF-band-inversion" else "polynomial-conditional-CDF-band-inversion",calibration.method="cdf-inversion",
+  construction <- if (bws$cxkerorder > 2L) "higher-order-conditional-CDF-band-inversion"
+    else if (local.constant) "local-constant-conditional-CDF-band-inversion"
+    else "polynomial-conditional-CDF-band-inversion"
+  inf <- list(resolution=resolution,construction=construction,calibration.method="cdf-inversion",
     law="inid",draws=B,target="conditional quantile",conditioning="selected bandwidths and polynomial degree",
     scope="displayed predictors and response grid within each quantile panel",coverage.status="experimental",
-    settings=list(critical.components=list(parent=if (higher.order) "refitted higher-order predictor CDF" else "refitted polynomial CDF",ordinates=yy,
+    settings=list(critical.components=list(parent=if (bws$cxkerorder > 2L) "refitted higher-order predictor CDF" else if (local.constant) "refitted local-constant CDF" else "refitted polynomial CDF",ordinates=yy,
       support=support,wide.bandwidth=if (bws$type=="fixed") pilots[[1L]] else pilots,
       neighbour.bias.ratios=ratio)))
   .np_plot_quantile_parent_pack(lapply(setNames(scopes,scopes),one),band,tau,m,inf)
