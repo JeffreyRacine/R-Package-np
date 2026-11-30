@@ -605,11 +605,7 @@ nplsqregbw <-
     int_RESTART_FROM_MIN = if (remin) RE_MIN_TRUE else RE_MIN_FALSE,
     int_MINIMIZE_IO = if (isTRUE(getOption("np.messages"))) IO_MIN_FALSE else IO_MIN_TRUE,
     bwmethod = BWM_CVLS,
-    kerneval = switch(bws$ckertype,
-      gaussian = CKER_GAUSS + bws$ckerorder / 2 - 1,
-      epanechnikov = CKER_EPAN + bws$ckerorder / 2 - 1,
-      uniform = CKER_UNI
-),
+    kerneval = npContinuousKernelCode(bws),
     ukerneval = switch(bws$ukertype,
       aitchisonaitken = UKER_AIT,
       liracine = UKER_LR),
@@ -1496,6 +1492,18 @@ nplsqregbw.default <-
     }
     opt.args <- utils::modifyList(dots, controls)
 
+    # Reject unqualified beta searches before an automatic scale or bandwidth pilot.
+    incomplete.tuning <- bandwidth.compute || missing(bws) || is.null(delta) || is.null(scale)
+    if (incomplete.tuning) {
+      kernel <- if (!missing(bws) && inherits(bws, "rbandwidth")) {
+        bws[["ckertype"]]
+      } else {
+        reg.dots[["ckertype"]]
+      }
+      if (identical(kernel, "beta"))
+        stop("beta check loss requires supplied fixed bandwidth, delta and scale", call. = FALSE)
+    }
+
     if (is.null(scale)) {
       pilot <- .nplsqreg_scale_pilot(
         xdat = xdat,
@@ -1538,6 +1546,13 @@ nplsqregbw.default <-
 
     if (!(start.bws$type %in% c("fixed", "adaptive_nn", "generalized_nn")))
       stop("nplsqregbw requires bwtype='fixed', 'adaptive_nn', or 'generalized_nn'",
+           call. = FALSE)
+
+    if (identical(start.bws[["ckertype"]], "beta") &&
+        (incomplete.tuning ||
+         !identical(start.bws[["ckerbound"]], "fixed") ||
+         !all(is.finite(start.bws[["bw"]]) & start.bws[["bw"]] > 0)))
+      stop("beta check loss requires supplied fixed bandwidth, delta, scale and known support",
            call. = FALSE)
 
     if (is.null(delta))
