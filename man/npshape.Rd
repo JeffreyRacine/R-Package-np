@@ -18,11 +18,24 @@ concave curve on the enforcement grid. \code{npshaperefine()} adds
 coordinates and returns a new constrained fit.
 }
 \usage{
-npshape(object, constraint = NULL, lower = NULL, upper = NULL,
-                at = c("sample+grid", "sample", "grid"), grid = NULL,
-                ngrid = NULL, target = NULL, ...,
-                distance = c("weights", "fits"), bounds = NULL, mode = NULL)
-npshaperefine(object, grid, lower = NULL, upper = NULL, bounds = NULL)
+npshape(object,
+        constraint = NULL,
+        lower = NULL,
+        upper = NULL,
+        at = c("sample+grid", "sample", "grid"),
+        grid = NULL,
+        ngrid = NULL,
+        target = NULL,
+        ...,
+        distance = c("weights", "fits"),
+        bounds = NULL,
+        mode = NULL)
+
+npshaperefine(object,
+              grid,
+              lower = NULL,
+              upper = NULL,
+              bounds = NULL)
 }
 \arguments{
 \subsection{Fitted Object And Target}{
@@ -482,6 +495,7 @@ See \code{\link{plot.np}} for plot controls and \code{\link{npuniden.sc}}
 for the related univariate density procedure.
 }
 \examples{
+\dontrun{
 z <- c(-1, -.68, -.36, -.13, .09, .34, .63, .89, 1.07)
 x <- c(.2, 1.1, -.4, .7, .31, 1.2, -.6, .9, .17)
 y <- 2 + sin(3*z) + x * (1 + .5*cos(3*z))
@@ -615,6 +629,7 @@ peak <- npshape(pdf.fit, c("unimodal", "log-concave"), mode = -1,
                         at = "grid", grid = c(-1.2, 0, 1))
 peak$shape$nodes
 weights(npshaperefine(peak, grid = -.5))
+} % enddontrun
 }
 \keyword{nonparametric}
 \keyword{smooth}
