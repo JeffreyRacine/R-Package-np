@@ -257,7 +257,8 @@
     joint.interval <- inherits(bws, "pljointbandwidth") && !is.null(raw$endpoints)
     if (joint.interval) {
       intervals <- .np_plot_data_intervals(setNames(list(raw$endpoints), request$band),
-                                           id, request$alpha, "family_1")
+                                           id, request$alpha, "family_1",
+        display.only = identical(raw$inference$coverage.status, "normal-SD variability"))
     } else if (request$errors != "none" && all(is.finite(raw$coefficient.stderr)))
       intervals <- .np_plot_data_intervals(list(std_error = cbind(
         raw$coefficients - raw$coefficient.stderr, raw$coefficients + raw$coefficient.stderr)),
@@ -431,7 +432,8 @@
       members <- data.frame(panel_id = panel_id, row_id = seq_len(n), target_id = id)
       families[[family_id]] <- list(event = "coverage of the requested finite target rows",
         scope = meta$scope, members = members)
-      interval <- .np_plot_data_intervals(bands, id, request$alpha, family_id)
+      interval <- .np_plot_data_intervals(bands, id, request$alpha, family_id,
+        display.only = identical(meta$coverage_status, "normal-SD variability"))
       if (isTRUE(meta$calibration_details$diagnostic_only) ||
           identical(meta$calibration_details$attainable, FALSE))
         interval$status <- rep("diagnostic_only", nrow(interval))
@@ -469,6 +471,8 @@
   if (identical(method, .np_plot_compat_dispatch)) method <- .np_plot_engine_for_bws(bws)
   result <- .np_plot_data_from_engine(value, bws, options, method)
   result$request$random_seed <- random_seed
+  support <- attr(value, "np.plot.factor.support", exact = TRUE)
+  if (!is.null(support)) result$diagnostics$factor_support <- support
   result
 }
 

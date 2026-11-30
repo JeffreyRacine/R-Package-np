@@ -53,7 +53,7 @@
 
 .np_plot_data_intervals <- function(bands, target_id, alpha,
                                     family_id = NA_character_,
-                                    status = NULL) {
+                                    status = NULL, display.only = FALSE) {
   if (!length(bands)) return(.np_plot_data_empty_intervals())
   out <- lapply(names(bands), function(band) {
     endpoints <- bands[[band]]
@@ -64,6 +64,7 @@
       ifelse(is.finite(endpoints[, 1L]) & is.finite(endpoints[, 2L]),
              "available", "undefined")
     } else rep_len(status, n)
+    if (display.only) state[state == "available"] <- "display_only"
     data.frame(row_id = seq_len(n), target_id = target_id, band = band,
       alpha = as.double(alpha), lower = as.double(endpoints[, 1L]),
       upper = as.double(endpoints[, 2L]), family_id = family_id, status = state,
@@ -269,6 +270,13 @@ as.data.frame.np_plot_data <- function(x, row.names = NULL, optional = FALSE,
     intervals <- intervals[key, setdiff(names(intervals), c("row_id", "target_id")), drop = FALSE]
     names(intervals)[names(intervals) == "status"] <- "interval_status"
     out <- cbind(out, intervals)
+    owner <- x$targets$inference_id[match(target_id, x$targets$target_id)]
+    meta <- if (!is.na(owner)) x$inference[[owner]]
+    if (!is.null(meta$degrees_of_freedom)) {
+      out$interval <- meta$components[[band_id]]$interval
+      out$reference_law <- meta$reference_law
+      out$scale_df <- rep_len(meta$degrees_of_freedom, nrow(out))
+    }
   } else if (!is.null(band)) {
     stop("no intervals were computed for this target", call. = FALSE)
   }

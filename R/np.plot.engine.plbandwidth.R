@@ -65,13 +65,16 @@
         main = main, sub = sub, xlim = xlim, ylim = ylim, col = col,
         lty = lty, lwd = lwd, type = type,
         theta = theta, phi = phi, zlab = zlab, zlim = zlim)
-    publish.plot <- function(value) .np_plot_data_publish_display(value,
+    publish.plot <- function(value) {
+      if (joint.cv) attr(value, "np.plot.factor.support") <- .np_pljoint_plot_support(xdat, zdat)
+      .np_plot_data_publish_display(value,
       coordinates = cbind(xdat, zdat), roles = c(rep("X", ncol(xdat)), rep("Z", if (is.null(zdat)) 0L else ncol(zdat))), response = ydat,
       overlay = isTRUE(plot.data.overlay) && !coef, rug = plot.rug,
       style = utils::modifyList(plot.user.args, saved.plot.style),
       points_args = points.user.args, boxplot = plot.bxp,
       interval_style = list(style = plot.errors.style, bar = plot.errors.bar,
         bar_num = plot.errors.bar.num, boxplot_outliers = plot.bxp.out))
+    }
 
     sub.supplied <- !missing(sub)
 
@@ -303,6 +306,7 @@
         sub.supplied <- TRUE
       }
       interval.info <- list(
+        coverage.status = if (normal.sd && !known) "normal-SD variability" else "confidence interval",
         tuning.provenance = provenance, target = fit$inference$target, conditioning = "fixed design and independently fixed tuning",
         marginal.scale = fit$inference$variance.method,
         construction = "joint fixed-tuning linear response",
@@ -410,6 +414,7 @@
         interval.info$degrees.of.freedom <- fit$inference$df
         out$inference <- interval.info
       }
+      if (joint.cv) attr(out, "np.plot.factor.support") <- .np_pljoint_plot_support(xdat, zdat)
       return(out)
     }
 
@@ -630,7 +635,7 @@
           zlab = zlab.val,
           theta = rgl.view$theta,
           phi = rgl.view$phi,
-          main = main.val,
+          main = main.val, sub = sub,
           par3d.args = rgl.controls$par3d,
           view3d.args = rgl.controls$view3d,
           persp3d.args = rgl.controls$persp3d,
@@ -717,6 +722,7 @@
                              theta = i,
                              phi = phi,
                              main = main.val)
+          if (!is.null(sub)) persp.args$sub <- sub
           persp.args <- .np_plot_merge_user_args(persp.args, persp.user.args)
           persp.args <- .np_plot_apply_limits(persp.args, xlim, ylim)
           persp.mat <- .np_plot_render_surface_base_frame(

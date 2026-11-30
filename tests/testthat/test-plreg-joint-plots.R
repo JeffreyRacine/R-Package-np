@@ -8,6 +8,7 @@ test_that("joint bandwidth and fitted plots evaluate the same predictor slices",
   p <- plot(bw, output = "data", neval = 5L)
   expect_s3_class(p, "np_plot_data")
   expect_length(p$panels, 4L)
+  expect_identical(p$diagnostics$factor_support$training_n, c(27L,27L,18L,18L,18L))
   expect_identical(p$panels, plot(fit, output = "data", neval = 5L)$panels)
   for (panel in p$panels) {
     grid <- setNames(panel$grid, panel$variables$name)
@@ -35,6 +36,13 @@ test_that("joint plot intervals use independently fixed response uncertainty", {
       expect_identical(out$inference[[1L]]$reference_law, if (is.null(v)) "Student t" else "Gaussian")
     }
   }
+  fixed <- npplreg(bw, se = TRUE)
+  variability <- plot(fixed, errors = "asymptotic", interval = "normal-sd",
+                      output = "data", neval = 3L)
+  tab <- as.data.frame(variability, panel = 1L)
+  expect_true(all(tab$interval == "normal-sd" & tab$interval_status == "display_only"))
+  expect_true(all(is.na(tab$family_id)))
+  expect_length(variability$coverage_families, 0L)
   sel <- npplregbw(y ~ x | z, data = d, plmethod = "joint.cv", nmulti = 1L,
                    nomad.opts = list(MAX_BB_EVAL = 3L))
   same <- npplreg(sel, data = d)

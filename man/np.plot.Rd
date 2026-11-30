@@ -83,7 +83,12 @@ the joint prediction or coefficient confidence interval. Explicit
 one panel or the displayed coefficients. These use normal critical values
 for supplied variances and Student critical values for estimated common
 variance. With the band omitted, or with \code{interval="normal-sd"},
-the display uses normal critical values. \code{alpha} is the two-sided
+the display uses normal critical values. With estimated scale these normal-SD
+rows have status \code{display_only} and no confidence-family membership.
+Extracting a joint interval panel with \code{as.data.frame} includes the
+construction, reference law and scale degrees of freedom. The
+\code{diagnostics$factor_support} table reports each declared level, its
+complete training count, and the numeric code for linear-part factors. \code{alpha} is the two-sided
 noncoverage level. Each published interval records its construction.
 Maximum-calibrated simultaneous bands, bootstrap intervals and bias-corrected
 centers are unavailable for joint CV. A linear-part factor retains the
