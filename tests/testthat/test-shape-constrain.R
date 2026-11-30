@@ -705,3 +705,47 @@ test_that("npshape dispatches on a fitted object's class", {
   npshape.shapeprobe <- function(object, ...) "dispatched"
   expect_identical(npshape(structure(list(), class = "shapeprobe")), "dispatched")
 })
+
+test_that("shape regression plots use observed responses and leave unrestricted inference intact", {
+  old <- options(np.messages = FALSE, np.plot.progress = FALSE)
+  on.exit(options(old), add = TRUE)
+  d <- data.frame(income = seq(-.9, .9, length.out = 60L))
+  d$spending <- 2 + sin(3 * d$income) + .15 * cos(seq_len(nrow(d)))
+  fit <- npreg(npregbw(spending ~ income, data = d, regtype = "ll", bws = .45,
+                       bandwidth.compute = FALSE))
+  grid <- seq(-.9, .9, length.out = 13L)
+  sc <- npshape(fit, at = "grid", grid = grid, upper = replace(rep(Inf, 13L), 7L, 1.85))
+  run <- function(shape = NULL) plot(fit, shape = shape, errors = "bootstrap",
+    center = "bias-corrected", band = "simultaneous", B = 199L, alpha = .1,
+    neval = 13L, random.seed = 173L, output = "data")
+  reference <- run()
+  comparison <- run(sc)
+  p <- comparison$panels[[1L]]
+  expect_identical(p$values, reference$panels[[1L]]$values)
+  expect_identical(p$intervals, reference$panels[[1L]]$intervals)
+  expect_true(all(is.finite(c(p$intervals$lower, p$intervals$upper, p$values$bias_corrected))))
+  expect_identical(comparison$inference, reference$inference)
+  expect_identical(p$display$shape$interval_owner, "unrestricted")
+  expected <- as.double(predict(sc, newdata = data.frame(income = p$grid$eval_1)))
+  expect_equal(as.data.frame(comparison)$constrained, expected, tolerance = 1e-10)
+  expect_gt(max(abs(expected - p$values$estimate)), .05)
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  alone <- plot(sc, neval = 13L, output = "plot-data")
+  a <- alone$panels[[1L]]
+  expect_equal(a$values$estimate, expected, tolerance = 1e-10)
+  expect_identical(a$display$overlay, reference$panels[[1L]]$display$overlay)
+  expect_identical(a$display$overlay$value, d$spending)
+  expect_identical(a$display$style$xlab, "income")
+  expect_identical(trimws(a$display$style$ylab), "spending")
+  expect_equal(nrow(a$intervals), 0L)
+  custom <- plot(sc, sub = expression(alpha + beta), xlab = "Income", xlim = c(-.4, .7),
+                 data.overlay = FALSE, output = "plot-data")
+  expect_identical(custom$panels[[1L]]$display$style$sub, expression(alpha + beta))
+  expect_identical(custom$panels[[1L]]$display$style$xlim, c(-.4, .7))
+  expect_null(custom$panels[[1L]]$display$overlay)
+  expect_silent(plot(comparison, legend = FALSE))
+  expect_error(plot(fit, shape = fit), "constrained regression")
+  expect_error(plot(fit, shape = sc, gradients = TRUE), "levels only")
+  expect_error(plot(sc, errors = "bootstrap"), "unrestricted bands")
+})

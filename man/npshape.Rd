@@ -410,7 +410,18 @@ working-storage limit in bytes.
 coordinates. Changing resolution can reveal a violation between certified
 nodes. When a check detects a violation, the plot draws the fitted curve and warns
 with the coordinate and magnitude. \code{plot(object, output = "data")$diagnostics$shape}
-records the checks. For component restrictions the default display shows
+records the checks.
+
+For a one-predictor regression, \code{plot(sc)} draws the constrained
+mean with the usual regression axes and the original observations.
+The ordinary graphics arguments apply, including \code{sub}, \code{xlim},
+\code{xlab} and \code{data.overlay}. To compare both level curves, use
+\code{plot(fit, shape = sc)} with the original fit. Any intervals and
+bias-corrected center belong to the unrestricted estimator.
+\code{as.data.frame()} on the saved comparison plot data includes
+the constrained curve in \code{constrained}.
+
+For component restrictions the default display shows
 the full mean. Use \code{plot(object, component = TRUE)} to display the
 restricted component or \code{predict(object, component = TRUE, grid = x)}
 to obtain its values. A restriction on one coefficient need not hold for
@@ -505,6 +516,7 @@ fit <- npreg(npregbw(y ~ z, data = d, bws = .4, regtype = "ll",
 sc <- npshape(fit, constraint = "concave")
 head(sc$shape$nodes)
 plot(sc)
+plot(fit, shape = sc)
 refined <- npshaperefine(sc, grid = .23)
 predict(refined, newdata = data.frame(z = .23))
 

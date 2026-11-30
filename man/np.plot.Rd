@@ -5,6 +5,7 @@
 \alias{plot.bandwidth}
 \alias{plot.conbandwidth}
 \alias{plot.plbandwidth}
+\alias{plot.npregression}
 \alias{plot.rbandwidth}
 \alias{plot.scbandwidth}
 \alias{plot.sibandwidth}
@@ -34,6 +35,10 @@ section below.
 \method{plot}{plbandwidth}(x,
      \dots)
 
+\method{plot}{npregression}(x,
+     \dots,
+     shape = NULL)
+
 \method{plot}{rbandwidth}(x,
      \dots)
 
@@ -61,6 +66,14 @@ This argument identifies the object to plot.
     supported when plotting should construct the fitted object.
   }
 
+
+  \item{shape}{
+    For a one-predictor regression level plot, supply a constrained fit
+    from \code{\link{npshape}} to add its mean on the same evaluation
+    grid. The intervals and bias-corrected center describe the
+    unrestricted regression. Use \code{plot(sc)} to draw the constrained
+    fit alone with the usual axes, observed data and graphics arguments.
+  }
 
 \subsection{Joint partially linear plots}{
 For \code{plmethod="joint.cv"}, bandwidth and fitted objects share the

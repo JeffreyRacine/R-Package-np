@@ -237,7 +237,7 @@ np_render_control <- function(style = c("band", "bar"),
     method <- .np_plot_engine_for_bws(bws)
   if (is.null(method))
     return(character())
-  args <- setdiff(names(formals(method)), c("bws", "...", ".np.empty.report"))
+  args <- setdiff(names(formals(method)), c("bws", "...", ".np.empty.report", ".np.shape"))
   if (identical(method, .np_plot_sibandwidth_engine))
     args <- c(args, "gradient.order")
   args
@@ -906,18 +906,47 @@ np_render_control <- function(style = c("band", "bar"),
   out
 }
 
-.np_plot_npregression <- function(object, ..., .plot_dots_call = NULL) {
-  if (!is.null(object[["shape", exact = TRUE]])) return(.np_shape_plot(object, ...))
+.np_plot_npregression <- function(object, ..., shape = NULL, .plot_dots_call = NULL) {
+  constrained <- !is.null(object[["shape", exact = TRUE]])
+  if (constrained) {
+    if (!is.null(shape)) stop("supply shape with the unrestricted regression fit", call. = FALSE)
+    shape <- object
+    object <- .np_shape_unmark(shape)
+    if ("component" %in% names(.plot_dots_call))
+      .plot_dots_call <- .plot_dots_call[names(.plot_dots_call) != "component"]
+  }
   .np_plot_validate_public_dots(
     .plot_dots_call,
     method = .np_plot_compat_dispatch,
     bws = object$bws,
     context = "plot.npregression"
   )
-  resolved <- .np_reg_interval_request(.np_plot_unique_args(list(...)))
+  supplied <- .np_plot_unique_args(list(...))
+  if (!is.null(shape)) {
+    s <- if (inherits(shape, "npregression")) shape[["shape", exact = TRUE]]
+    if (!identical(s$family, "npreg") || object$bws$ndim != 1L || object$bws$ncon != 1L)
+      stop("shape requires a constrained regression on one continuous predictor", call. = FALSE)
+    if (any(c("gradient.order", "gradient.index") %in% names(supplied)) ||
+        (!is.null(supplied$gradients) && !identical(supplied$gradients, FALSE)))
+      stop("shape plots support regression levels only", call. = FALSE)
+    if (constrained) {
+      supplied$component <- NULL  # For npreg the constrained component is the mean.
+      if (any(c("xdat", "ydat", "fit.mean.train", "B") %in% names(supplied)) ||
+          (!is.null(supplied$errors) && !identical(supplied$errors, "none")) ||
+          (!is.null(supplied$interval) && !identical(supplied$interval, "none")))
+        stop("constrained plots support point estimates with the original training data. Use plot(fit, shape = sc) for unrestricted bands", call. = FALSE)
+      supplied$interval <- NULL
+      supplied$xdat <- s$x
+      supplied$ydat <- s$y * unname(s$weights)
+    } else if (!isTRUE(all.equal(object$bws, .np_shape_unmark(shape)$bws, tolerance = 0, check.environment = FALSE))) {
+      stop("shape must come from this unrestricted regression fit", call. = FALSE)
+    }
+  }
+  resolved <- .np_reg_interval_request(supplied)
   dots <- resolved$dots
   dots <- .np_plot_normalize_public_dots(dots, context = "plot.npregression",
     allow_asymptotic_bias = TRUE, allow_basic_local_envelope = TRUE)
+  if (!is.null(shape)) dots$.np.shape <- list(state = s, only = constrained)
   if (is.null(dots$xdat) && is.null(dots$ydat))
     object$bws <- .np_plot_restore_bandwidth_from_call(
       object, object$bws, caller_env = parent.frame(2L)
@@ -2679,8 +2708,8 @@ plot.scbandwidth <- function(x, ...)
                        .plot_dots_call = match.call(expand.dots = FALSE)$...,
                        .plot_context = "plot.scbandwidth")
 
-plot.npregression <- function(x, ...)
-  .np_plot_npregression(x, ...,
+plot.npregression <- function(x, ..., shape = NULL)
+  .np_plot_npregression(x, ..., shape = shape,
                         .plot_dots_call = match.call(expand.dots = FALSE)$...)
 plot.npdensity <- function(x, ...)
   .np_plot_npdensity(x, ...,
