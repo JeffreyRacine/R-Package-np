@@ -324,7 +324,7 @@
                                   plmethod = "joint.cv", bandwidth.compute = TRUE, nomad = FALSE,
                                   search.engine = "nomad", degree.select = "manual",
                                   degree.min = NULL, degree.max = NULL, degree.start = NULL,
-                                  nmulti = 1L, random.seed = 42L, nomad.opts = list(),
+                                  nmulti, nomad.nmulti = 0L, random.seed = 42L, nomad.opts = list(),
                                   powell.maxeval = 200L) {
   d <- .np_pljoint_data(xdat, ydat, zdat)
   x.label <- .np_bw_vector_label(xdat, substitute(xdat), parent.frame())
@@ -336,6 +336,12 @@
     stop("joint CV needs one finite bandwidth per smoothing variable")
   compute <- npValidateScalarLogical(bandwidth.compute, "bandwidth.compute")
   options <- list(...)
+  start.names <- c("scale.factor.init", "scale.factor.init.lower", "scale.factor.init.upper",
+                   "dfac.init", "lbd.init", "hbd.init")
+  start.controls <- options[names(options) %in% start.names]
+  if (anyDuplicated(names(start.controls)))
+    stop("duplicate joint CV search-start control")
+  options[names(start.controls)] <- NULL
   if (!is.null(options$bwscaling))
     options$bwscaling <- npValidateScalarLogical(options$bwscaling, "bwscaling")
   shortcut <- npValidateNomadControl(nomad, "nomad") != "false"
@@ -352,8 +358,12 @@
     powell.maxeval <- npValidatePositiveInteger(powell.maxeval, "powell.maxeval")
   }
   if (!compute && (automatic || !missing(nomad.opts) || !missing(nmulti) ||
+                   !missing(nomad.nmulti) || length(start.controls) ||
                    !missing(random.seed) || !missing(search.engine)))
     stop("search controls require bandwidth.compute=TRUE")
+  inner.nmulti <- npValidateNonNegativeInteger(nomad.nmulti, "nomad.nmulti")
+  if (!missing(nomad.nmulti) && !automatic)
+    stop("nomad.nmulti is only supported with automatic NOMAD degree search")
   if (!automatic && !all(vapply(list(degree.min, degree.max, degree.start), is.null, TRUE)))
     stop("degree bounds and starts require automatic degree selection")
   if (shortcut && !missing(degree.select) && identical(degree.select, "manual"))
@@ -437,9 +447,10 @@
   }
   if (nn && compute && !is.null(bws)) candidate(bws, template$degree)
   selected <- if (compute) {
+    if (missing(nmulti)) nmulti <- npDefaultNmulti(ncol(d$z))
     .np_pljoint_search(template, setup, bws, degrees, candidate, d,
                        npValidateNmulti(nmulti), npValidateNonNegativeInteger(random.seed, "random.seed"),
-                       nomad.opts, search.engine, powell.maxeval)
+                       nomad.opts, search.engine, powell.maxeval, start.controls, inner.nmulti)
   } else {
     if (is.null(bws)) stop("supply bws with bandwidth.compute=FALSE")
     list(smoother = candidate(bws), search = NULL)
@@ -767,7 +778,8 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
 }
 
 .np_pljoint_search <- function(template, setup, start, degrees, candidate, d,
-                               nmulti, seed, nomad.opts, search.engine, powell.maxeval) {
+                               nmulti, seed, nomad.opts, search.engine, powell.maxeval,
+                               start.controls, inner.nmulti) {
   rhs <- .np_pljoint_rhs(d)
   bw.index <- seq_along(template$bw)
   bounds <- .npregbw_nomad_bw_bounds(template, setup, degree.search = degrees)
@@ -786,8 +798,10 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
     }
     setNames(width, names(d$z))
   }
-  initial <- .np_nomad_bw_restart_start_bounds(bounds, setup,
-    opt.value = function(name, default) default, where = "joint CV")
+  opt.value <- function(name, default) {
+    if (is.null(start.controls[[name]])) default else start.controls[[name]]
+  }
+  initial <- .np_nomad_bw_restart_start_bounds(bounds, setup, opt.value, where = "joint CV")
   user.start <- if (!is.null(start)) .npregbw_nomad_bw_to_point(start, template, setup)
   bw.start <- .npregbw_nomad_complete_bw_start_point(user.start, bounds, setup,
                                                      initial = initial$initial, where = "joint CV")
@@ -800,6 +814,17 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
   start.lower <- c(initial$lower, degrees$lower)
   start.upper <- c(initial$upper, degrees$upper)
   degree.index <- length(bw.index) + seq_along(degrees$lower)
+  # Plan polynomial degrees in the full basis, then project onto the coordinates
+  # optimized by this solver. Fixed degrees still affect multivariate start policy.
+  variable.degree <- which(degree.index %in% free)
+  prepare.starts <- if (length(variable.degree)) function(starts) {
+    degree.starts <- .np_lp_nomad_build_degree_starts(
+      initial = degrees$start.degree, lower = degrees$lower, upper = degrees$upper,
+      basis = degrees$basis, nobs = degrees$nobs, nmulti = nmulti,
+      random.seed = seed, user_supplied = degrees$start.user)
+    starts[, match(degree.index[variable.degree], free)] <- degree.starts[, variable.degree, drop = FALSE]
+    starts
+  }
   decode <- function(point) {
     full <- x0
     full[free] <- point
@@ -915,6 +940,7 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
       start_degree = template$degree, x0 = x0[free], lb = lower[free], ub = upper[free],
       coordinate.roles = roles[free], start.lower = start.lower[free],
       start.upper = start.upper[free], bbin = kind[free], nmulti = nmulti, random.seed = seed, nomad.opts = nomad.opts,
+      nomad.inner.nmulti = inner.nmulti, prepare_starts = prepare.starts,
       eval_fun = objective, native.r.bridge = TRUE, preserve.eval.error = TRUE,
       recover_start = if (is.null(start) && !length(nomad.opts)) recover,
       recover_first_start = !identical(template$type, "fixed"),
