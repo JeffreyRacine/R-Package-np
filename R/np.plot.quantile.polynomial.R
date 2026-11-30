@@ -15,14 +15,27 @@
   z
 }
 
+# Frozen counts imply different realized widening ratios in Y and X.
+# Correct each direction separately for NN; fixed fits retain their joint step.
+.np_plot_quantile_polynomial_correct <- function(job, bw, wider, ix) {
+  main <- .np_plot_quantile_polynomial_fit(job, bw, ix)
+  if (identical(job$recipe$bwtype, "fixed")) {
+    wide <- .np_plot_quantile_polynomial_fit(job, wider[[1L]], ix)
+    return(list(center=2*main-wide, allowance=abs(main-wide)))
+  }
+  change.y <- (main - .np_plot_quantile_polynomial_fit(job, wider[[1L]], ix))/job$ratio[1L]
+  change.x <- (main - .np_plot_quantile_polynomial_fit(job, wider[[2L]], ix))/job$ratio[2L]
+  list(center=main+change.x+change.y, allowance=abs(change.x)+abs(change.y))
+}
+
 .np_plot_quantile_polynomial_chunk <- function(size, job) {
   n <- nrow(job$x)
   counts <- .np_plot_lsq_counts(size,n,"inid",NULL)
   bw <- .np_plot_quantile_polynomial_bw(job,job$h)
-  wide <- .np_plot_quantile_polynomial_bw(job,job$wide)
+  wider <- lapply(job$wide, function(h) .np_plot_quantile_polynomial_bw(job,h))
   vapply(seq_len(size), function(j) {
     ix <- rep(seq_len(n),counts[,j])
-    2*.np_plot_quantile_polynomial_fit(job,bw,ix) - .np_plot_quantile_polynomial_fit(job,wide,ix)
+    .np_plot_quantile_polynomial_correct(job,bw,wider,ix)$center
   },numeric(nrow(job$ex)))
 }
 
@@ -43,19 +56,33 @@
   ry <- range(y[[1L]])
   yy <- seq(ry[1L]-.15*diff(ry),ry[2L]+.15*diff(ry),length.out=25L)
   recipe <- bws[c("degree","regtype","basis","bernstein.basis","cxkertype","cykertype")]
-  recipe$bwtype <- "fixed"
+  recipe$bwtype <- bws$type
   h <- vapply(c("y","x"),function(k).npcdhat_physical_bandwidth(bws,k),numeric(1L))
+  power <- c(2, 2*ceiling((bws$degree+1)/2))
+  wide <- h * 2^(1/power)
+  ratio <- NULL
+  if (bws$type == "fixed") {
+    pilots <- list(wide)
+  } else {
+    wide <- ceiling(wide)
+    if (any(h != round(h)) || any(wide >= n | wide <= h))
+      stop("wider quantile neighbour counts exceed the available donor ranks",call.=FALSE)
+    ratio <- (wide/h)^power - 1
+    pilots <- list(c(wide[1L],h[2L]), c(h[1L],wide[2L]))
+  }
   job <- list(x=x,y=y,recipe=recipe,ex=grid[rep(seq_len(m),each=length(yy)),,drop=FALSE],
-      ey=y[rep(1L,length(yy)*m),,drop=FALSE],h=h,
-      wide=h*c(sqrt(2),2^(1/(2*ceiling((bws$degree+1)/2)))))
+      ey=y[rep(1L,length(yy)*m),,drop=FALSE],h=h,wide=pilots,ratio=ratio)
   job$ey[[1L]] <- rep(yy,m)
-  ix <- seq_len(n)
-  main <- .np_plot_quantile_polynomial_fit(job,bws,ix)
-  wide <- .np_plot_quantile_polynomial_fit(job,.np_plot_quantile_polynomial_bw(job,job$wide),ix)
-  center <- 2*main-wide
+  wider <- lapply(pilots,function(h) .np_plot_quantile_polynomial_bw(job,h))
+  observed <- .np_plot_quantile_polynomial_correct(job,bws,wider,seq_len(n))
+  center <- observed$center
   draws <- .np_plot_quantile_polynomial_draws(B,job)
   se <- apply(draws,1L,sd)
   if(any(!is.finite(se))) stop("nonfinite uncertainty for a polynomial conditional CDF",call.=FALSE)
+  zero <- se == 0
+  if (any(zero) && any(abs(draws[zero,1L]-center[zero]) >
+      64*.Machine$double.eps*pmax(1,abs(center[zero]))))
+    stop("a constant resampled CDF ordinate differs from the observed center",call.=FALSE)
   # Keep deterministic response ordinates in the inversion. Each predictor
   # must have at least one stochastic ordinate to calibrate its family.
   mx <- vapply(seq_len(m),function(i) {
@@ -71,13 +98,14 @@
     cut <- if(scope=="simultaneous")
       rep(unname(quantile(apply(mx,1L,max),1-alpha,type=1)),m)
     else apply(mx,2L,quantile,probs=1-alpha/(if(scope=="bonferroni")m else 1L),names=FALSE,type=1)
-    radius <- matrix(rep(cut,each=length(yy))*se+abs(main-wide),length(yy),m)
+    radius <- matrix(rep(cut,each=length(yy))*se+observed$allowance,length(yy),m)
     lapply(tau,function(t)t(.np_plot_quantile_parent_rows(yy,mu,mu-radius,mu+radius,t,support)))
   }
   inf <- list(construction="polynomial-conditional-CDF-band-inversion",calibration.method="cdf-inversion",
     law="inid",draws=B,target="conditional quantile",conditioning="selected bandwidths and polynomial degree",
     scope="displayed predictors and response grid within each quantile panel",coverage.status="experimental",
     settings=list(critical.components=list(parent="refitted polynomial CDF",ordinates=yy,
-      support=support,wide.bandwidth=job$wide)))
+      support=support,wide.bandwidth=if (bws$type=="fixed") pilots[[1L]] else pilots,
+      neighbour.bias.ratios=ratio)))
   .np_plot_quantile_parent_pack(lapply(setNames(scopes,scopes),one),band,tau,m,inf)
 }

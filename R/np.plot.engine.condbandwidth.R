@@ -229,16 +229,16 @@
     quantile.polynomial <- quantile.parent && is.null(bias.control)
     if (quantile.polynomial) {
       spec <- npConditionalRegEngineSpec(bws, where="polynomial quantile inversion")
-      if (error.request$method != "bootstrap" || bws$type!="fixed" ||
+      if (error.request$method != "bootstrap" || !bws$type %in% c("fixed","generalized_nn","adaptive_nn") ||
           bws$xndim!=1L || bws$xncon!=1L || bws$cxkerorder!=2L || bws$cykerorder!=2L ||
           bws$cxkerbound!="none" || bws$cykerbound!="none" ||
           !identical(spec$reg.engine,"lp") || !identical(spec$basis.engine,"glp") ||
           !isTRUE(spec$bernstein.engine) || length(spec$degree.engine)!=1L ||
           !isTRUE(spec$degree.engine %in% 1:2) ||
           !identical(bws$cxkertype,bws$cykertype) ||
-          !(bws$cxkertype=="gaussian" || (bws$cxkertype=="epanechnikov" && spec$degree.engine==1L)) ||
+          !(bws$cxkertype=="gaussian" || (bws$type=="fixed" && bws$cxkertype %in% c("epanechnikov","uniform"))) ||
           any(tau<.25 | tau>.75))
-        stop("CDF inversion without a parent control requires a central quantile and a qualified fixed unbounded polynomial fit",call.=FALSE)
+        stop("CDF inversion without a parent control requires a central quantile and a qualified unbounded polynomial fit",call.=FALSE)
       .np_plot_gaussian_integer(plot.errors.boot.num,"polynomial CDF draws",maximum=.Machine$integer.max)
     }
     new.conditional <- !quantile.parent && .np_conditional_control(bias.control, bws, cdf,
