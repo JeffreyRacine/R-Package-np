@@ -20,13 +20,7 @@
     if (order > max.order)
       stop(sprintf("s = %d is unavailable for this %s fit (highest supported order %d)",
                    as.integer(order), state$family, max.order), call. = FALSE)
-    if (order == 1L && state$family == "npscoef") {
-      b <- object$bws
-      if (!(identical(b$type, "fixed") && identical(b$ckertype, "gaussian") &&
-            b$ckerorder == 2L && identical(b$ckerbound, "none")))
-        stop("coefficient slopes require a fixed, unbounded, second-order Gaussian kernel",
-             call. = FALSE)
-    }
+    if (order == 1L && state$family == "npscoef") .np_shape_check_scoef_slope(object$bws)
     list(s = as.integer(order), lower = record[["lower"]], upper = record[["upper"]])
   })
 }
@@ -200,4 +194,11 @@
   used <- which(abs(a) > tol * max(abs(a)))
   if (!length(used)) return(NULL)
   paste(head(unique(labels[used]), 8L), collapse = ", ")
+}
+
+.np_shape_check_scoef_slope <- function(b) {
+  if (!(identical(b$type, "fixed") && identical(b$ckertype, "gaussian") &&
+        b$ckerorder == 2L && identical(b$ckerbound, "none")))
+    stop("coefficient slopes require a fixed, unbounded, second-order Gaussian kernel",
+         call. = FALSE)
 }

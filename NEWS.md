@@ -83,6 +83,11 @@
   specified `mode`. Log-concavity is experimental. Positive-order bounds
   differentiate the fitted component as its evaluation point moves.
   Density restrictions apply at the enforcement coordinates.
+  Plotting the constrained fit now overlays the unrestricted and constrained
+  estimates with a legend. Both `plot(sc)` and `plot(fit, shape = sc)`
+  support levels and first gradients for all five families, including the
+  partially linear smooth-component slope and the univariate density derivative.
+  Bands and bias-corrected centers refer to the unrestricted fit.
 
 * On fixed-bandwidth local-constant fits with one unbounded continuous
   predictor and response and second-order Gaussian kernels, experimental
