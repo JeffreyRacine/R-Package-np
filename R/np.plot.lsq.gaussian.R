@@ -1,0 +1,104 @@
+# The intercept and its derivative with respect to donor frequencies. Removing
+# one occurrence from the training fit reproduces the fitted check-loss owner.
+.np_plot_lsq_linear_derivative <- function(x, y, h, leave.one.out=FALSE) {
+  u <- outer(x,x,function(at,donor) (donor-at)/h)
+  kernel <- exp(-0.5*u^2)
+  weights <- kernel
+  if (leave.one.out) diag(weights) <- diag(weights)-1
+  mass <- rowSums(weights)
+  first <- rowSums(weights*u)
+  second <- rowSums(weights*u^2)
+  det <- mass*second-first^2
+  if (any(!is.finite(det) | mass<=0 | det<=128*.Machine$double.eps*abs(mass*second)))
+    stop("the fitted Gaussian shift requires identified local-linear rows",call.=FALSE)
+  row <- (second-first*u)/det
+  H <- weights*row
+  value <- drop(H%*%y)
+  slope <- (mass*drop((weights*u)%*%y)-first*drop(weights%*%y))/det
+  residual <- matrix(y,length(y),length(y),byrow=TRUE)-value-u*slope
+  list(value=value, H=H, derivative=kernel*row*residual)
+}
+
+# Project frequency derivatives onto the requested final rows. This avoids
+# composing two n-by-n derivative matrices to form a full pilot Jacobian.
+.np_plot_lsq_gaussian_factor <- function(bws, x, y, W, child, child.se) {
+  n <- length(y)
+  hs <- .np_plot_lsq_pilot_bandwidths(bws)
+  h <- bws$reg.bws$bandwidth$x
+  a <- qnorm(bws$delta)
+  mu <- .np_plot_lsq_linear_derivative(x,y,hs[1L])
+  residual <- y-mu$value
+  vv <- .np_plot_lsq_linear_derivative(x,residual^2,hs[2L])
+  if (any(abs(vv$value)<=128*.Machine$double.eps*max(abs(vv$value))))
+    stop("the variance pilot is at its nondifferentiable scale boundary",call.=FALSE)
+  sigma <- .nplsqreg_finalize_scale_pilot(vv$value,residual)
+  if (max(abs(sigma-bws$scale))>1e-8*max(1,sigma))
+    stop("the Gaussian calculation does not reproduce the fitted scale",call.=FALSE)
+  project.scale <- function(rows) {
+    positive <- vv$value>0
+    mult <- sweep(rows[,positive,drop=FALSE],2L,2*sigma[positive],"/")
+    ans <- mult%*%vv$derivative[positive,,drop=FALSE] -
+      sweep(mult%*%vv$H[positive,,drop=FALSE],2L,2*residual,"*")%*%mu$derivative
+    if (any(!positive)) {
+      rms <- sqrt(mean(residual^2))
+      d.rms <- (residual^2-rms^2-2*drop(crossprod(residual,mu$derivative)))/(2*rms*n)
+      ans <- ans + rowSums(rows[,!positive,drop=FALSE]) %o% (sqrt(.Machine$double.eps)*d.rms)
+    }
+    ans
+  }
+  leave.y <- .np_plot_lsq_linear_derivative(x,y,h,TRUE)
+  leave.s <- .np_plot_lsq_linear_derivative(x,sigma,h,TRUE)
+  error <- y-leave.y$value-a*leave.s$value
+  loss <- mean(error*(bws$tau-(error<0)))
+  if (abs(loss-bws$objective)>1e-8*(1+abs(bws$objective)))
+    stop("the Gaussian calculation does not reproduce fitted quantile check loss",call.=FALSE)
+  bounds <- .np_plot_lsq_shift_bounds(bws)
+  profiled <- .np_plot_lsq_shift_minimum(y-leave.y$value,leave.s$value,rep(1L,n),bws$tau)
+  if (pnorm(profiled)<=bounds[1L] || pnorm(profiled)>=bounds[2L])
+    stop("the fitted quantile shift reached its search boundary",call.=FALSE)
+  smooth <- .9*min(sd(error),stats::IQR(error)/1.349)*n^(-1/5)
+  if (!is.finite(smooth) || smooth<=0)
+    stop("the fitted-shift residual score has no positive smoothing scale",call.=FALSE)
+  score <- bws$tau-pnorm(-error/smooth)
+  density <- dnorm(error/smooth)/smooth
+  jacobian <- sum(leave.s$value^2*density)
+  if (!is.finite(jacobian) || jacobian<=0)
+    stop("the fitted shift has no positive score derivative",call.=FALSE)
+  k <- leave.s$value*density
+  weight <- score-a*k
+  d.shift <- leave.s$value*score -
+    drop(crossprod(k,leave.y$derivative)) + drop(crossprod(weight,leave.s$derivative)) +
+    drop(project.scale(crossprod(weight,leave.s$H)))
+  pilot <- (drop(W%*%sigma) %o% (d.shift/jacobian)) + a*project.scale(W)
+  pilot <- pilot-rowMeans(pilot)
+  norm <- sqrt(rowSums(child^2))
+  if (any(!is.finite(norm) | norm<=0))
+    stop("the Gaussian fitted-shift calculation requires positive regression variance",call.=FALSE)
+  list(factor=child*(child.se/norm)+pilot,score.bandwidth=smooth,jacobian=jacobian)
+}
+
+.np_plot_lsq_gaussian_band <- function(bws,x,y,W,factor,child.se,center,original,alpha,band,draws) {
+  joint <- .np_plot_lsq_gaussian_factor(bws,x,y,W,factor,child.se)
+  se <- sqrt(rowSums(joint$factor^2))
+  if(any(!is.finite(se) | se<=0))
+    stop("the Gaussian fitted-shift calculation requires positive joint variance",call.=FALSE)
+  m <- length(se)
+  scopes <- if(band=="all") c("pointwise","simultaneous","bonferroni") else band
+  radius <- function(scope) {
+    cut <- if(scope=="simultaneous"){
+      sample <- .np_plot_quantile_score_draws(draws,joint$factor/se,"gaussian",NULL)
+      unname(quantile(apply(sample,1L,max),1-alpha,type=1))
+    } else qnorm(1-alpha/(2*(if(scope=="bonferroni") m else 1L)))
+    half <- cut*se + abs(center-original)
+    cbind(lower=half,upper=half,center=center)
+  }
+  limits <- lapply(setNames(scopes,scopes),radius)
+  list(err=limits[[if (band=="all")"simultaneous"else band]],
+       all.err=lapply(limits,function(z)z[,1:2,drop=FALSE]),se=se,
+       inference=list(construction="location-scale-Gaussian-profile",calibration.method="smoothing-envelope",
+         law="gaussian",se=se,draws=if("simultaneous"%in%scopes)draws else 0L,
+         scope="displayed predictors for one quantile and one target",coverage.status="experimental",
+         conditioning="selected bandwidths and degree; both scale pilots and the profiled shift contribute",
+         settings=list(critical.components=list(score.bandwidth=joint$score.bandwidth,
+             shift.jacobian=joint$jacobian,smoothing.sensitivity=abs(center-original)))))
+}

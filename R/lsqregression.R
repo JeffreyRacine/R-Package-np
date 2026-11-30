@@ -976,6 +976,9 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
       identical(args$plot.errors.center,"bias-corrected") &&
       isTRUE(family.request$interval %in% c("symmetric-sd","normal-sd")))
     args$plot.errors.boot.calibration <- "symmetric-sd"
+  if (identical(args$plot.errors.method,"asymptotic") &&
+      identical(family.request$interval,"smoothing-envelope"))
+    args$plot.errors.boot.calibration <- "smoothing-envelope"
   attr(args, "np.family.interval") <- family.request
   publisher <- .npreg_plot_empty_publisher("plot.nplsqreg")
   args$.np.empty.report <- publisher$record

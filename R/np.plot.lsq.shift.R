@@ -268,8 +268,13 @@
   # Match the finite workspace used by the existing signed-process reducer.
   if (max(8 * as.double(m) * (B + n) * 5, 8 * as.double(n) * 64 * 12) > 128 * 1024^2)
     stop("fitted-shift band workspace exceeds the bounded plot calculation", call. = FALSE)
+  gaussian <- method=="asymptotic"
+  if (gaussian && 8*(24*as.double(n)^2 + 8*m*as.double(n) +
+      (if(band %in% c("all","simultaneous")) as.double(gaussian.draws)*m else 0)) > 128*1024^2)
+    stop("the fitted-shift Gaussian factor exceeds the bounded plot workspace",call.=FALSE)
   state <- .np_bias_regression_prepare(reg, x, bws[["qdat", exact = TRUE]],
-    np_bias_control(), adapt = TRUE, law = "inid", calibration = "separate-tails",
+    np_bias_control(), adapt = TRUE, law = if(gaussian) "gaussian" else "inid",
+    calibration = if(gaussian) "symmetric-sd" else "separate-tails",
     gradient.order = if (gradients) rep.int(1L,reg$ncon))
   target <- if (!gradients) "mean" else if (reg$icon[component])
     paste0("d",match(component,which(reg$icon))) else paste0("c",component)
@@ -283,6 +288,11 @@
   child.se <- unlist(lapply(pieces, "[[", "se"), use.names = FALSE)
   factor <- sweep(W, 2L, state$residual, "*")
   factor <- factor - rowMeans(factor)
+  if (gaussian) {
+    original <- unlist(lapply(pieces,"[[","original_center"),use.names=FALSE)
+    return(.np_plot_lsq_gaussian_band(bws,x[[1L]],y,W,factor,child.se,center,original,
+      alpha,band,gaussian.draws))
+  }
   supplied <- identical(bws[["scale.type", exact = TRUE]], "supplied")
   job <- list(x=x, y=y, scale=scale, h=h, tau=tau, selected=qnorm(bws[["delta", exact=TRUE]]),
               bounds=bounds, W=W, factor=factor, law=law, blocklen=blocklen)

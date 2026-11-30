@@ -297,6 +297,8 @@
     }
     fitted.shift <- quantreg && inherits(bws, "lsqregressionbandwidth") &&
       isTRUE(plot.errors.boot.calibration %in% c("symmetric-sd","asymmetric-sd","smoothing-envelope","rank-envelope"))
+    gaussian.shift <- fitted.shift && error.request$method=="asymptotic" &&
+      identical(plot.errors.boot.calibration,"smoothing-envelope")
     fixed.response <- FALSE
     if (fitted.shift) {
       members <- .np_plot_lsq_shift_members(bws, tau)
@@ -306,6 +308,10 @@
         reg <- one[["reg.bws", exact = TRUE]]
         if (.np_plot_lsq_fixed_target(one))
           return(plot.errors.boot.calibration %in% c("asymmetric-sd", "symmetric-sd"))
+        if (gaussian.shift)
+          return(ncol(xdat)==1L && bws$xncon==1L && identical(as.integer(one$degree.engine),1L) &&
+            reg$type=="fixed" && reg$ckertype=="gaussian" && reg$ckerorder==2L &&
+            reg$ckerbound=="none" && one$tau==.75 && !identical(one$scale.type,"supplied"))
         if (law=="wild" || error.request$method!="bootstrap") return(FALSE)
         if (ncol(xdat)>1L)
           return(bws$xncon>=1L && reg$type=="fixed" && reg$ckertype=="gaussian" &&
@@ -326,8 +332,8 @@
       }, logical(1L))
       if (!all(eligible) || bws$xncon < 1L ||
           (gradients && !is.null(gradient.order) && any(as.integer(gradient.order)!=1L)) ||
-          !error.request$method %in% c("bootstrap",if(fixed.response) "asymptotic") ||
-          !law %in% c("inid","fixed","geom",if(fixed.response) "wild") ||
+          !error.request$method %in% c("bootstrap",if(fixed.response || gaussian.shift) "asymptotic") ||
+          (!gaussian.shift && !law %in% c("inid","fixed","geom",if(fixed.response) "wild")) ||
           isTRUE(plot.bxp) ||
           !identical(as.character(plot.errors.boot.nonfixed)[1L], "exact") ||
           !error.request$type %in% c("pointwise", "simultaneous", "bonferroni", "all",
@@ -363,7 +369,7 @@
     if (!missing(gaussian.draws) && !joint.request && !new.conditional && !quantile.score && !quantile.parent)
       stop("gaussian.draws requires asymptotic simultaneous or all bands", call. = FALSE)
     joint.eligible <- joint.request && !quantreg && !isTRUE(proper) && !new.conditional
-    quantile.joint <- joint.request && isTRUE(quantreg) && !quantile.parent && !quantile.score && !fixed.response
+    quantile.joint <- joint.request && isTRUE(quantreg) && !quantile.parent && !quantile.score && !fixed.response && !gaussian.shift
     if (joint.request)
       gaussian.draws <- .np_plot_gaussian_integer(gaussian.draws, "gaussian.draws")
     conditional.block.automatic <- is.null(plot.errors.boot.blocklen)
@@ -381,8 +387,8 @@
       xdat = xdat,
       common.scale = common.scale,
       ylim = ylim,
-      allow_asymptotic_simultaneous = joint.eligible || quantile.joint || new.conditional || quantile.parent || quantile.score || fixed.response,
-      allow_asymptotic_bias = new.conditional || quantile.score || quantile.parent || fixed.response,
+      allow_asymptotic_simultaneous = joint.eligible || quantile.joint || new.conditional || quantile.parent || quantile.score || fixed.response || gaussian.shift,
+      allow_asymptotic_bias = new.conditional || quantile.score || quantile.parent || fixed.response || gaussian.shift,
       allow_conditional_pilot = new.conditional,
       error.request = error.request
     )
@@ -1617,7 +1623,7 @@
             plot.out[[plot.index]] <- .np_plot_data_publish_target(
               plot.out[[plot.index]], if (gradients) paste0("gradient", grad.j) else "value",
               corrected = temp.err[seq_len(xi.neval), 3L],
-              std_error = if (fixed.response) component.boot.se else if (identical(plot.errors.method, "asymptotic")) err.extract(tobj, grad.j) else component.boot.se,
+              std_error = if (fixed.response || gaussian.shift) component.boot.se else if (identical(plot.errors.method, "asymptotic")) err.extract(tobj, grad.j) else component.boot.se,
               bands = if (identical(plot.errors.type, "all")) temp.all.err else NULL,
               boxplot = temp.boot)
           }
