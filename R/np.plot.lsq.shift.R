@@ -215,14 +215,15 @@
   draws
 }
 
-# A literal no-search call plus a supplied scale certifies a deterministic
-# transformed response. An unevaluated promise is not a certificate.
+# When the shift is fixed at zero, its estimated scale drops out of the
+# median response. Require the literal no-search call even in that case.
 .np_plot_lsq_fixed_target <- function(bws) {
   cl <- bws[["call",exact=TRUE]]
   work <- bws[["optim",exact=TRUE]]
   is.call(cl) && identical(cl[["bandwidth.compute",exact=TRUE]], FALSE) &&
     isTRUE(work[["num.feval",exact=TRUE]] == 1) &&
-    identical(bws[["scale.type",exact=TRUE]],"supplied")
+    (identical(bws[["scale.type",exact=TRUE]],"supplied") ||
+     (isTRUE(bws[["tau",exact=TRUE]] == 0.5) && isTRUE(bws[["delta",exact=TRUE]] == 0.5)))
 }
 
 .np_plot_lsq_fixed_interval <- function(bws, x, grid, gradients, law, B, alpha, band, blocklen, interval,
@@ -242,7 +243,9 @@
     law, wild, alpha, B, gaussian.draws, blocklen, band, fit=fit, calibration=interval, effective.calibration=effective)
   inf <- result$inference
   inf$target <- "conditional mean of the specified location-scale transformed response"
-  inf$conditioning <- "supplied scale, evaluated shift and selected regression tuning"
+  inf$conditioning <- if (identical(bws[["scale.type",exact=TRUE]],"supplied"))
+    "supplied scale, evaluated shift and selected regression tuning" else
+    "fixed zero shift and selected regression tuning"
   # The child stores per-band arrays for its own adapter. Use its endpoint
   # widths with the quantile plot adapter, preserving its full inference law.
   all <- result$boot.all.err

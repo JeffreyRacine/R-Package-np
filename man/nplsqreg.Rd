@@ -204,6 +204,11 @@ selection, prediction, or plotting route.
   symmetric and asymmetric SD intervals can reuse the corrected regression bounds for the
   specified transformed response. Their target is its conditional mean, with
   the recorded shift and scale held fixed.
+  With the search disabled and both \code{tau} and \code{delta} equal to
+  0.5, the shift multiplier is zero. Even with an estimated scale the
+  transformed response then equals the original response. These same bounds
+  target its conditional mean, which is also its median under conditional
+  symmetry. A shift estimated by the search retains its sampling uncertainty.
   With \code{interval="smoothing-envelope"}, selected-shift bands also include
   the absolute difference between the ordinary and corrected curves.
   Independent pairs admit degrees zero and two with fixed or nearest-neighbour
