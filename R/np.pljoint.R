@@ -268,7 +268,8 @@
                                   plmethod = "joint.cv", bandwidth.compute = TRUE, nomad = FALSE,
                                   search.engine = "nomad", degree.select = "manual",
                                   degree.min = NULL, degree.max = NULL, degree.start = NULL,
-                                  nmulti = 1L, random.seed = 42L, nomad.opts = list()) {
+                                  nmulti = 1L, random.seed = 42L, nomad.opts = list(),
+                                  powell.maxeval = 200L) {
   d <- .np_pljoint_data(xdat, ydat, zdat)
   x.label <- .np_bw_vector_label(xdat, substitute(xdat), parent.frame())
   z.label <- .np_bw_vector_label(zdat, substitute(zdat), parent.frame())
@@ -283,8 +284,17 @@
     options$bwscaling <- npValidateScalarLogical(options$bwscaling, "bwscaling")
   shortcut <- npValidateNomadControl(nomad, "nomad") != "false"
   automatic <- shortcut || identical(degree.select, "coordinate")
-  if (!identical(search.engine, "nomad") || !degree.select %in% c("coordinate", "manual"))
-    stop("joint CV supports the NOMAD search engine with manual or coordinate degree selection")
+  polish <- identical(search.engine, "nomad+powell")
+  if ((!identical(search.engine, "nomad") && !polish) ||
+      !degree.select %in% c("coordinate", "manual"))
+    stop("joint CV supports nomad and nomad+powell with manual or coordinate degree selection")
+  if (!missing(powell.maxeval) && !polish)
+    stop("powell.maxeval requires search.engine='nomad+powell'")
+  if (polish) {
+    if (is.numeric(powell.maxeval) && any(powell.maxeval > .Machine$integer.max, na.rm = TRUE))
+      stop("powell.maxeval exceeds the integer range")
+    powell.maxeval <- npValidatePositiveInteger(powell.maxeval, "powell.maxeval")
+  }
   if (!compute && (automatic || !missing(nomad.opts) || !missing(nmulti) ||
                    !missing(random.seed) || !missing(search.engine)))
     stop("search controls require bandwidth.compute=TRUE")
@@ -372,7 +382,8 @@
   if (nn && compute && !is.null(bws)) candidate(bws, template$degree)
   selected <- if (compute) {
     .np_pljoint_search(template, setup, bws, degrees, candidate, d,
-                       npValidateNmulti(nmulti), npValidateNonNegativeInteger(random.seed, "random.seed"), nomad.opts)
+                       npValidateNmulti(nmulti), npValidateNonNegativeInteger(random.seed, "random.seed"),
+                       nomad.opts, search.engine, powell.maxeval)
   } else {
     if (is.null(bws)) stop("supply bws with bandwidth.compute=FALSE")
     list(smoother = candidate(bws), search = NULL)
@@ -609,7 +620,7 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
 }
 
 .np_pljoint_search <- function(template, setup, start, degrees, candidate, d,
-                               nmulti, seed, nomad.opts) {
+                               nmulti, seed, nomad.opts, search.engine, powell.maxeval) {
   rhs <- .np_pljoint_rhs(d)
   bw.index <- seq_along(template$bw)
   bounds <- .npregbw_nomad_bw_bounds(template, setup, degree.search = degrees)
@@ -720,10 +731,9 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
       else "no admissible evaluations"
       paste0("joint CV found no admissible bandwidth in this search: ", reasons)
     }
-    finalize <- function(point, best_record, solution, interrupted) {
-      if (interrupted) stop("interrupted joint CV search", call. = FALSE)
+    certify <- function(point, score) {
       res <- evaluate(point, final = TRUE)
-      if (!isTRUE(all.equal(res$objective, best_record$objective, tolerance = 1e-12)))
+      if (!isTRUE(all.equal(res$objective, score, tolerance = 1e-12)))
         stop("joint CV winner failed raw score certification")
       # Refuse a numerically weak winner at publication. Penalizing it in
       # the objective would just move the optimum along the rank boundary.
@@ -731,7 +741,18 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
         .np_pljoint_invalid("selected bandwidth identifies at least one slope direction only by ridged delete-one rows")
       if (res$diagnostics$identification.ratio <= sqrt(.Machine$double.eps))
         .np_pljoint_invalid("selected bandwidth gives weakly identified slopes")
-      list(smoother = res$smoother, diagnostics = res$diagnostics)
+      res
+    }
+    finalize <- function(point, best_record, solution, interrupted) {
+      if (interrupted) stop("interrupted joint CV search", call. = FALSE)
+      res <- certify(point, best_record$objective)
+      if (identical(search.engine, "nomad+powell")) {
+        refined <- .np_pljoint_polish(point, roles[free], lower[free], upper[free],
+                                      res, evaluate, certify, powell.maxeval)
+        res <- refined$fit
+        res$polish <- refined$record
+      }
+      res
     }
     solver <- if (!length(free)) {
       # A deleted sample can have exactly one permissible NN count.
@@ -742,7 +763,8 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
       if (identical(best$admissible, FALSE)) stop(failure.message(), call. = FALSE)
       list(best = best, best_payload = finalize(point, best, NULL, FALSE),
            n.visits = 1L, restart.starts = list(), restart.results = list())
-    } else .np_nomad_search(engine = "nomad", baseline_record = NULL,
+    } else .np_nomad_search(engine = search.engine, baseline_record = NULL,
+      handoff_before_build = identical(search.engine, "nomad+powell"),
       start_degree = template$degree, x0 = x0[free], lb = lower[free], ub = upper[free],
       coordinate.roles = roles[free], start.lower = start.lower[free],
       start.upper = start.upper[free], bbin = kind[free], nmulti = nmulti, random.seed = seed, nomad.opts = nomad.opts,
@@ -751,16 +773,94 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
       no.admissible.message = failure.message(),
       .rng.collective = FALSE,
       build_payload = finalize, progress_label = "Joint partially linear CV")
-    list(smoother = solver$best_payload$smoother,
-         search = list(engine = "nomad", objective = solver$best$objective, nobs = nrow(d$z),
+    selected <- solver$best_payload
+    search <- list(engine = search.engine, objective = selected$objective, nobs = nrow(d$z),
            degree = solver$best$degree, evaluations = solver$n.visits + recovery.evaluations,
            rejected = table(rejects), starts = solver$restart.starts,
-           diagnostics = solver$best_payload$diagnostics,
+           diagnostics = selected$diagnostics,
            recovery.used = any(vapply(solver$restart.results, function(x) isTRUE(x$recovery), TRUE)),
            recovery.evaluations = recovery.evaluations,
            random.seed = seed, bounds = list(lower = lower, upper = upper),
            bandwidth.bounds = list(lower = physical.bound(bounds$lower),
                                    upper = physical.bound(bounds$upper)),
-           controls = nomad.opts, free.coordinates = free, certified = TRUE))
+           controls = nomad.opts, free.coordinates = free, certified = TRUE)
+    if (!is.null(selected$polish)) search$polish <- selected$polish
+    list(smoother = selected$smoother, search = search)
   }, nn = !identical(template$type, "fixed"))
+}
+
+.np_pljoint_polish <- function(point, roles, lower, upper, direct, evaluate, certify, maxeval) {
+  real <- which(roles %in% c("continuous_fixed_scale", "categorical_lambda"))
+  origin <- point[real]
+  lo <- lower[real]
+  hi <- upper[real]
+  best.point <- point
+  best <- direct$objective
+  selected <- direct
+  calls <- evaluations <- rejected <- 0L
+  budget.hit <- FALSE
+  reason <- "no improvement"
+
+  if (!length(real)) {
+    reason <- "no continuous coordinates"
+  } else if (best == 0) {
+    reason <- "zero incumbent score"
+  } else {
+    # Use scale-factor units for physical widths and a fraction of the
+    # admissible interval for lambdas. Start toward the longer feasible side.
+    step <- ifelse(roles[real] == "categorical_lambda", (hi-lo)/4, pmax(1, abs(origin))/4)
+    step <- pmin(step, (hi-lo)/2) * ifelse(hi-origin >= origin-lo, 1, -1)
+    value <- function(offset) {
+      if (calls >= maxeval)
+        stop(errorCondition("joint Powell evaluation budget reached", class = "np_pljoint_powell_budget"))
+      calls <<- calls + 1L
+      raw <- origin + step*offset
+      if (any(!is.finite(raw))) return(1e40)
+      trial <- point
+      trial[real] <- pmax(lo, pmin(hi, raw))
+      outside <- any(raw < lo | raw > hi)
+      if (all(trial == point)) {
+        score <- direct$objective
+      } else if (all(trial == best.point)) {
+        score <- best
+      } else {
+        evaluations <<- evaluations + 1L
+        fit <- tryCatch(evaluate(trial), np_pljoint_invalid = identity,
+                        np_degree_candidate_invalid = identity, np_nn_zero_radius = identity)
+        if (inherits(fit, "condition")) {
+          rejected <<- rejected + 1L
+          return(1e40)
+        }
+        score <- fit$objective
+        if (score < best) {
+          best <<- score
+          best.point <<- trial
+        }
+      }
+      # A crossing samples the exact box face, but cannot take the solver
+      # beyond it. Scale the solver score to the incumbent's response units.
+      if (outside) 1e40 else min(score/direct$objective, 1e30)
+    }
+    .np_nomad_with_powell_progress(direct$degree, {
+      tryCatch(.Call(C_np_pljoint_powell, value, length(real)),
+               np_pljoint_powell_budget = function(e) budget.hit <<- TRUE)
+      list(num.feval = calls)
+    }, best_record = direct)
+    if (best < direct$objective) {
+      verified <- tryCatch(certify(best.point, best), np_pljoint_invalid = identity,
+                           np_degree_candidate_invalid = identity, np_nn_zero_radius = identity)
+      if (inherits(verified, "condition")) {
+        reason <- conditionMessage(verified)
+      } else if (verified$objective < direct$objective) {
+        selected <- verified
+        reason <- "improved"
+      }
+    }
+  }
+
+  list(fit = selected,
+       record = list(nomad.bandwidth = direct$smoother$bw, nomad.objective = direct$objective,
+                     objective = selected$objective, accepted = identical(reason, "improved"),
+                     reason = reason, calls = calls, evaluations = evaluations, rejected = rejected,
+                     maxeval = maxeval, budget.exhausted = budget.hit))
 }

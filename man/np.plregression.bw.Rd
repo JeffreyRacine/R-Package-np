@@ -430,7 +430,17 @@ These arguments collect remaining controls passed through S3 methods.
  and \code{nomad.opts} to control this search. Search records use solver
  coordinates for \code{bounds} and \code{starts}. The named \code{bandwidth.bounds}
  values are in physical bandwidth units and variable order. A fixed-degree search uses
- \code{nomad=FALSE}. The joint method supports \code{search.engine="nomad"}.
+ \code{nomad=FALSE}. Joint search defaults to \code{search.engine="nomad"}.
+ With \code{search.engine="nomad+powell"}, a final direction-set search
+ can refine fixed continuous bandwidths and categorical smoothing parameters.
+ It holds the selected integer neighbour counts and polynomial degrees fixed.
+ The returned bandwidth changes only when a fresh profile and identification
+ check certify a strictly smaller raw joint CV score. An all-integer solution
+ or a zero incumbent score needs no extra evaluations. The optional
+ \code{powell.maxeval} (default 200) limits Powell objective calls separately
+ from the NOMAD budget. The \code{search$polish} record gives the original
+ NOMAD bandwidth and score, final score, acceptance, reason, calls, actual
+ candidate evaluations excluding cached incumbents, and budget status.
  For fixed bandwidths, after every requested start fails, automatic starts and default NOMAD
  controls permit one broader start if any candidate had an empty deleted neighborhood.
  \code{search$recovery.used} records whether that restart ran. Supplying starting
