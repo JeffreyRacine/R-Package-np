@@ -275,17 +275,22 @@
       neighbour.rank <- lc && all(tau == .5) &&
         ((gaussian && bws$type %in% c("generalized_nn", "adaptive_nn")) ||
          (beta && bws$type %in% c("fixed", "generalized_nn", "adaptive_nn")))
+      factor.slope <- quantile.slope && identical(spec$reg.engine, "lc") &&
+        bws$xndim == 1L && is.factor(xdat[[1L]]) && nlevels(xdat[[1L]]) >= 2L &&
+        bws$type == "fixed" && bws$cykertype == "gaussian" && interior &&
+        all(tau == .75) && ((bws$xnuno == 1L && bws$uxkertype == "aitchisonaitken") ||
+                              (bws$xnord == 1L && bws$oxkertype == "liracine"))
       pairs.law <- as.character(plot.errors.boot.method)[1L]
       block <- pairs.law %in% c("fixed", "geom")
       pairs.ok <- if (block)
-        gaussian && lc && bws$type=="fixed" && all(tau == .5) &&
+        gaussian && lc && bws$xncon == 1L && bws$type=="fixed" && all(tau == .5) &&
           (quantile.slope || pairs.law=="fixed")
       else pairs.law=="inid" && is.null(plot.errors.boot.blocklen)
       if (!identical(isTRUE(gradients),quantile.slope) || !length(tau) || isTRUE(proper) ||
-          (if (quantile.rank) !(rank.lc || neighbour.rank) else !(compact || native || neighbour.slope)) ||
+          (if (quantile.rank) !(rank.lc || neighbour.rank) else !(compact || native || neighbour.slope || factor.slope)) ||
           any(!is.finite(tau) | tau < .25 | tau > .75) ||
           (!is.null(gradient.order) && !identical(as.numeric(gradient.order), 1)) ||
-          bws$xndim!=1L || bws$xncon!=1L || bws$yncon!=1L ||
+          bws$xndim!=1L || (bws$xncon!=1L && !factor.slope) || bws$yncon!=1L ||
           bws$cxkerorder!=2L || bws$cykerorder!=2L ||
           error.request$method!="bootstrap" || !pairs.ok || as.character(plot.errors.boot.nonfixed)[1L]!="exact" ||
           isTRUE(plot.bxp) || !error.request$type %in% c("pointwise","simultaneous","bonferroni","all"))

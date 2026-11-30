@@ -132,16 +132,25 @@
   m <- nrow(grid)
   if (8*(as.double(nrow(x))*320 + as.double(B)*m*5) > 128*1024^2)
     stop("quantile derivative bands exceed the bounded plot workspace", call. = FALSE)
-  if (bws$type!="fixed" || bws$cxkertype=="beta" ||
+  factor.slope <- !level && ncol(x) == 1L && is.factor(x[[1L]])
+  if (factor.slope || bws$type!="fixed" || bws$cxkertype=="beta" ||
       !.np_conditional_scalar_level(bws,npConditionalRegEngineSpec(bws))) {
     # Reuse the fitted inversion and its public density/derivative operator on
     # every literal donor sample. The counts and wider fits share one owner.
     recipe <- bws[c("regtype","basis","degree","bernstein.basis","cxkertype","cykertype",
                     "cxkerbound","cxkerlb","cxkerub","cykerbound","cykerlb","cykerub")]
     if (bws$regtype != "lp") recipe[c("basis", "degree", "bernstein.basis")] <- NULL
+    if (factor.slope) recipe <- c(recipe, bws[c("uxkertype", "oxkertype")])
     recipe$bwtype <- bws$type
     h <- vapply(c("y","x"), function(k) .npcdhat_physical_bandwidth(bws,k), numeric(1L))
     wide <- sqrt(2)*h
+    if (factor.slope) {
+      # Leading categorical smoothing bias is linear in lambda.
+      wide[2L] <- 2*h[2L]
+      bound <- if (is.ordered(x[[1L]])) 1 else 1 - 1/nlevels(x[[1L]])
+      if (wide[2L] > bound)
+        stop("the wider categorical bandwidth exceeds its fitted kernel domain", call.=FALSE)
+    }
     ratio <- NULL
     if (bws$type=="fixed") {
       pilots <- list(wide)
@@ -170,7 +179,15 @@
     process <- .np_plot_quantile_slope_draws(B, job) - center
   }
   se <- apply(process, 1L, sd)
-  if (any(!is.finite(se) | se <= 0))
+  self <- rep(FALSE, m)
+  if (factor.slope) {
+    contrast <- npCategoricalFirstDifferenceFrames(grid, 1L, "conditional quantile effect")
+    self <- contrast$upper[[1L]] == contrast$lower[[1L]]
+    if (any(self) && (any(center[self] != 0 | sensitivity[self] != 0) ||
+                      any(process[self,,drop=FALSE] != 0)))
+      stop("the reference category must have an exact zero contrast", call.=FALSE)
+  }
+  if (any(!is.finite(se) | (se <= 0 & !self)) || all(self))
     stop("quantile derivative pairs bands require positive fitted slope variation", call. = FALSE)
   map <- data.frame(row=seq_len(m), target=if (level) "quantile" else "quantile slope")
   if (level) {
@@ -178,10 +195,12 @@
     unit <- rep(1, m)
   } else {
     tails <- .np_band_tail_prepare(B, map, alpha)
-    tails <- .np_band_tail_finish(.np_band_tail_update(tails, process/se, map, seq_len(B)))
+    divisor <- se
+    divisor[self] <- 1
+    tails <- .np_band_tail_finish(.np_band_tail_update(tails, process/divisor, map, seq_len(B)))
     unit <- se
   }
-  bands <- lapply(.np_band_rank_invert(center,unit,tails$limits), function(v)
+  bands <- lapply(.np_band_rank_invert(center,unit,tails$limits,deterministic=self), function(v)
     cbind(lower=center-v[,1L,1L]+sensitivity, upper=v[,2L,1L]-center+sensitivity,center=center))
   scopes <- if (band == "all") names(bands) else band
   resolution <- .np_band_resolution(B, map$target, alpha, se>0, scopes, signed=TRUE,
@@ -191,7 +210,7 @@
        all.err=lapply(bands, function(z) z[,1:2,drop=FALSE]),se=se,
        inference=list(se=se,construction=if (level) "conditional-quantile-refitted-roots" else "conditional-quantile-slope-pairs",
          calibration.method=if (level) "rank-envelope" else "smoothing-envelope",law=law,draws=B,
-         scope="displayed predictor grid at one quantile",target=if (level) "conditional quantile" else "first conditional quantile derivative",
+         scope="displayed predictor grid at one quantile",target=if (level) "conditional quantile" else if (factor.slope) "conditional quantile categorical effect" else "first conditional quantile derivative",
          settings=list(critical.components=list(smoothing.sensitivity=sensitivity,
            block.length=if(law %in% c("fixed","geom")) blocklen)),
          resolution=resolution,coverage.status="experimental"))
