@@ -289,6 +289,14 @@ prediction/evaluation route, or plot route as appropriate.
   its native gradient and density at every resampled root. Each draw requires
   an interior root within its own observed response range. Slope bands can be wide.
 
+  For the upper quartile of a fixed-bandwidth local-constant fit, an
+  independent-pairs band also supports a single unordered Aitchison--Aitken
+  or ordered Li--Racine predictor with a Gaussian response. It recomputes the
+  categorical CDF difference at the same response ordinate and divides its
+  negative by the conditional density at that quantile. The wider fit doubles
+  the categorical smoothing parameter within its admissible range. An
+  unordered reference level has an exactly zero contrast and band.
+
   At the median the slope also admits generalized-neighbour Gaussian fits
   of degree zero or one and local-constant beta fits with either
   nearest-neighbour bandwidth on known finite support.
