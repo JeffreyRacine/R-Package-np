@@ -1,11 +1,19 @@
 # The intercept and its derivative with respect to donor frequencies. Removing
 # one occurrence from the training fit reproduces the fitted check-loss owner.
-.np_plot_lsq_linear_derivative <- function(x, y, h, leave.one.out=FALSE) {
+.np_plot_lsq_linear_derivative <- function(x, y, h, leave.one.out=FALSE, local.constant=FALSE) {
   u <- outer(x,x,function(at,donor) (donor-at)/h)
   kernel <- exp(-0.5*u^2)
   weights <- kernel
   if (leave.one.out) diag(weights) <- diag(weights)-1
   mass <- rowSums(weights)
+  if (local.constant) {
+    if (any(!is.finite(mass) | mass <= 0))
+      stop("the fitted Gaussian shift requires positive local-constant mass", call.=FALSE)
+    H <- weights / mass
+    value <- drop(H %*% y)
+    residual <- matrix(y,length(y),length(y),byrow=TRUE) - value
+    return(list(value=value, H=H, derivative=(kernel / mass) * residual))
+  }
   first <- rowSums(weights*u)
   second <- rowSums(weights*u^2)
   det <- mass*second-first^2
@@ -50,8 +58,9 @@
       ans
     }
   }
-  leave.y <- .np_plot_lsq_linear_derivative(x,y,h,TRUE)
-  leave.s <- .np_plot_lsq_linear_derivative(x,sigma,h,TRUE)
+  local.constant <- identical(as.integer(bws$degree.engine), 0L)
+  leave.y <- .np_plot_lsq_linear_derivative(x,y,h,TRUE,local.constant)
+  leave.s <- .np_plot_lsq_linear_derivative(x,sigma,h,TRUE,local.constant)
   error <- y-leave.y$value-a*leave.s$value
   loss <- mean(error*(bws$tau-(error<0)))
   if (abs(loss-bws$objective)>1e-8*(1+abs(bws$objective)))
