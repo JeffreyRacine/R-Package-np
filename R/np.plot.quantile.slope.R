@@ -140,15 +140,18 @@
     recipe <- bws[c("regtype","basis","degree","bernstein.basis","cxkertype","cykertype",
                     "cxkerbound","cxkerlb","cxkerub","cykerbound","cykerlb","cykerub")]
     if (bws$regtype != "lp") recipe[c("basis", "degree", "bernstein.basis")] <- NULL
-    if (factor.slope) recipe <- c(recipe, bws[c("uxkertype", "oxkertype")])
+    categorical <- which(vapply(x, is.factor, logical(1L)))
+    if (length(categorical)) recipe <- c(recipe, bws[c("uxkertype", "oxkertype")])
     recipe$bwtype <- bws$type
-    h <- vapply(c("y","x"), function(k) .npcdhat_physical_bandwidth(bws,k), numeric(1L))
+    h <- c(.npcdhat_physical_bandwidth(bws,"y"), .npcdhat_physical_bandwidth(bws,"x"))
     wide <- sqrt(2)*h
-    if (factor.slope) {
-      # Leading categorical smoothing bias is linear in lambda.
-      wide[2L] <- 2*h[2L]
-      bound <- if (is.ordered(x[[1L]])) 1 else 1 - 1/nlevels(x[[1L]])
-      if (wide[2L] > bound)
+    if (length(categorical)) {
+      # The selected bandwidth object uses response then predictor order.
+      coord <- 1L + categorical
+      factor.x <- x[[categorical]]
+      wide[coord] <- 2*h[coord]
+      bound <- if (is.ordered(factor.x)) 1 else 1 - 1/nlevels(factor.x)
+      if (wide[coord] > bound)
         stop("the wider categorical bandwidth exceeds its fitted kernel domain", call.=FALSE)
     }
     ratio <- NULL
