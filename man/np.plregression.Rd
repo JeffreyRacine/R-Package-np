@@ -355,7 +355,7 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  pointwise intervals or \code{interval="simultaneous"} for a Bonferroni band
  on the supplied finite grid. Both accept \code{level}. The band covers the
  fixed-tuning mean targets at supported grid rows. Joint specification tests
- and plot bands remain unavailable. The residual plot supports point estimates.
+ remain unavailable. See \code{\link{plot.np}} for joint predictor plots and fixed-tuning intervals.
  }
 
   Use \code{\link{nppltest}} to test whether the designated parametric regressors enter linearly and additively given the nuisance covariates.

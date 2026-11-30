@@ -100,7 +100,9 @@
 
 .np_pljoint_uncertainty <- function(object, error.variance = NULL, block.size = NULL, design = NULL) {
   b <- object$bws
-  if (!is.null(b$search))
+  if (!is.null(b$selection.search) && is.null(b$selection.response))
+    stop("joint inference on this older refit requires the original selected bandwidth and an independent inference sample", call. = FALSE)
+  if (!is.null(b$search) || identical(b$training$y, b$selection.response))
     stop("joint inference requires tuning independent of the inference responses; select on separate data and refit on the inference sample", call. = FALSE)
   if (isTRUE(object$diagnostics$saturated) ||
       object$diagnostics$rank.without.ridge < length(object$coef) ||

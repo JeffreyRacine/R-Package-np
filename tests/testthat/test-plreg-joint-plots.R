@@ -15,3 +15,34 @@ test_that("joint bandwidth and fitted plots evaluate the same predictor slices",
                      as.numeric(predict(fit, exdat = grid[c("x","a")], ezdat = grid[c("z","u")])))
   }
 })
+
+test_that("joint plot intervals use independently fixed response uncertainty", {
+  set.seed(801)
+  d <- data.frame(x = rnorm(48), z = runif(48), y = rnorm(48))
+  bw <- npplregbw(y ~ x | z, data = d, plmethod = "joint.cv",
+                  bws = .3, bandwidth.compute = FALSE)
+  for (v in list(NULL, seq(.3, 1.1, length.out = nrow(d)))) {
+    fit <- npplreg(bw, se = TRUE, error.variance = v)
+    for (band in c("pointwise", "bonferroni")) {
+      out <- plot(fit, errors = "asymptotic", band = band, alpha = .1,
+                  output = "data", neval = 4L)
+      panel <- out$panels[[1L]]
+      grid <- setNames(panel$grid, panel$variables$name)
+      target <- predict(fit, exdat = grid["x"], ezdat = grid["z"], level = .9,
+                        interval = if (band == "pointwise") "confidence" else "simultaneous")
+      expect_equal(panel$intervals$lower, as.numeric(target[, "lower"]), tolerance = 1e-13)
+      expect_equal(panel$intervals$upper, as.numeric(target[, "upper"]), tolerance = 1e-13)
+      expect_identical(out$inference[[1L]]$reference_law, if (is.null(v)) "Student t" else "Gaussian")
+    }
+  }
+  sel <- npplregbw(y ~ x | z, data = d, plmethod = "joint.cv", nmulti = 1L,
+                   nomad.opts = list(MAX_BB_EVAL = 3L))
+  same <- npplreg(sel, data = d)
+  expect_error(plot(same, output = "data", errors = "asymptotic"), "independent")
+  independent <- d
+  independent$y <- rnorm(nrow(d))
+  heldout <- npplreg(sel, data = independent, se = TRUE)
+  expect_s3_class(plot(heldout, errors = "asymptotic", output = "data"), "np_plot_data")
+  expect_error(npplreg(heldout$bws, data = d, se = TRUE), "independent")
+  expect_error(plot(heldout, errors = "asymptotic", band = "simultaneous"), "maximum-calibrated")
+})

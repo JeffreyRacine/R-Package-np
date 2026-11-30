@@ -6,6 +6,7 @@
   plot.condensity = "npcdens", plot.conbandwidth = "npcdens",
   plot.condistribution = "npcdist", plot.condbandwidth = "npcdist",
   plot.plregression = "npplreg", plot.plbandwidth = "npplreg",
+  plot.pljointregression = "npplreg", plot.pljointbandwidth = "npplreg",
   plot.singleindex = "npindex", plot.sibandwidth = "npindex",
   plot.smoothcoefficient = "npscoef", plot.scbandwidth = "npscoef",
   plot.qregression = "npqreg", plot.lsqregression = "nplsqreg",

@@ -445,7 +445,12 @@
       bws$omit <- NULL
     }
     if (replacing) {
-      if (se && !is.null(bws$search) && identical(d$y, bws$training$y))
+      # A point-only refit may be used for inference later. Retain the original
+      # selection responses when replacing the training frame, including on a
+      # chain of held-out refits. Distinct responses alone do not prove independence.
+      if (!is.null(bws$search))
+        bws$selection.response <- bws$training$y
+      if (se && identical(d$y, bws$selection.response))
         stop("joint inference requires tuning independent of the inference responses", call. = FALSE)
       if (!(d$x %~% bws$training$x) || !(d$z %~% bws$training$z))
         stop("replacement training variables must match the joint bandwidth")
@@ -551,6 +556,12 @@ confint.pljointregression <- function(object, parm, level = 0.95, ...) {
   half <- stats::qt((1-level)/2, info$df, lower.tail = FALSE) * sqrt(diag(info$covariance))[parm]
   cbind(lower = beta[parm] - half, upper = beta[parm] + half)
 }
+# Count defined targets even when their uncertainty is unavailable.
+.np_pljoint_halfwidth <- function(value, se, df, alpha, bonferroni) {
+  m <- if (bonferroni) max(1L, sum(is.finite(value))) else 1L
+  stats::qt(alpha / (2 * m), df, lower.tail = FALSE) * se
+}
+
 .np_pljoint_level <- function(level) {
   if (!is.numeric(level) || length(level) != 1L || !is.finite(level) || level <= 0 || level >= 1)
     stop("level must be a probability strictly between zero and one")
@@ -600,8 +611,8 @@ predict.pljointregression <- function(object, newdata = NULL, ..., exdat = NULL,
   }
   if (interval != "none") {
     .np_pljoint_level(level)
-    m <- if (interval == "simultaneous") max(1L, sum(is.finite(value))) else 1L
-    half <- stats::qt((1-level)/(2*m), err$df, lower.tail = FALSE) * err$se
+    half <- .np_pljoint_halfwidth(value, err$se, err$df, 1 - level,
+                                  bonferroni = interval == "simultaneous")
     value <- cbind(fit = value, lower = value - half, upper = value + half)
   }
   if (se.fit) list(fit = value, se.fit = err$se) else value
