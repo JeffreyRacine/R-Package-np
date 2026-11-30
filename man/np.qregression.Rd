@@ -274,7 +274,10 @@ prediction/evaluation route, or plot route as appropriate.
   quantile root and evaluates the implicit slope there. The signed bootstrap
   limits widen by the absolute slope change at the wider bandwidth.
   This experimental sensitivity allowance was studied for central quantiles
-  of fixed, unbounded Gaussian local-constant fits with one predictor.
+  of fixed, unbounded local-constant fits with one continuous predictor.
+  The predictor kernel can be Gaussian or Epanechnikov and the response kernel
+  Gaussian, Epanechnikov or uniform, all of order two. An interior differentiable
+  quantile and positive response density are required on every draw.
   Sparse resamples can lack an interior root. Slope bands can be wide.
 
   With \code{interval="cdf-inversion"} and no parent control, the experimental

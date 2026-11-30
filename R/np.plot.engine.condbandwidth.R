@@ -254,13 +254,14 @@
           (!is.null(gradient.order) && !identical(as.numeric(gradient.order), 1)) ||
           bws$xndim!=1L || bws$xncon!=1L || bws$yncon!=1L ||
           !.np_conditional_scalar_level(bws,spec) || bws$type!="fixed" ||
-          bws$cxkertype!="gaussian" || bws$cykertype!="gaussian" ||
+          !bws$cxkertype %in% c("gaussian","epanechnikov") ||
+          !bws$cykertype %in% c("gaussian","epanechnikov","uniform") ||
           bws$cxkerorder!=2L || bws$cykerorder!=2L ||
           bws$cxkerbound!="none" || bws$cykerbound!="none" ||
           error.request$method!="bootstrap" || as.character(plot.errors.boot.method)[1L]!="inid" ||
           !is.null(plot.errors.boot.blocklen) || as.character(plot.errors.boot.nonfixed)[1L]!="exact" ||
           isTRUE(plot.bxp) || !error.request$type %in% c("pointwise","simultaneous","bonferroni","all"))
-        stop("quantile slope envelopes require an interior scalar quartile-range probability, fixed unbounded Gaussian2 local-constant fits and independent pairs", call. = FALSE)
+        stop("quantile slope envelopes require an interior scalar quartile-range probability, a qualified fixed second-order local-constant fit and independent pairs", call. = FALSE)
       .np_plot_gaussian_integer(plot.errors.boot.num, "quantile derivative draws", maximum=.Machine$integer.max)
     }
     gaussian.score <- quantile.score && identical(error.request$method, "asymptotic")

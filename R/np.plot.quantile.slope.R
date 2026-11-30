@@ -4,12 +4,26 @@
   n <- length(job$y)
   B <- ncol(counts)
   bracket <- seq(min(job$y), max(job$y), length.out = 65L)
-  coarse <- pnorm(outer(bracket, job$y, "-")/h[2L])
+  response.cdf <- switch(job$response, gaussian=pnorm,
+    epanechnikov=.np_conditional_epan_cdf, uniform=function(u) punif(u,-1,1))
+  response.density <- switch(job$response, gaussian=dnorm,
+    epanechnikov=function(u) .75/sqrt(5)*pmax(0*u,1-u^2/5),
+    uniform=function(u) .5*(abs(u)<1))
+  coarse <- response.cdf(outer(bracket, job$y, "-")/h[2L])
   out <- matrix(0, length(job$grid), B)
   col <- seq_len(B)
   for (i in seq_along(job$grid)) {
     dx <- job$x - job$grid[i]
-    weights <- counts * dnorm(dx/h[1L])
+    u.x <- dx/h[1L]
+    gaussian <- job$predictor == "gaussian"
+    if (gaussian) {
+      weights <- counts * dnorm(u.x)
+    } else {
+      if (any(abs(abs(u.x)-sqrt(5)) <= 8*.Machine$double.eps))
+        stop("the conditioning coordinate is at a kernel derivative boundary", call.=FALSE)
+      weights <- counts * (.75/sqrt(5)*pmax(1-u.x^2/5,0))
+      derivative <- .3/sqrt(5)*u.x*(abs(u.x)<sqrt(5))/h[1L]
+    }
     mass <- colSums(weights)
     if (any(!is.finite(mass) | mass <= 0))
       stop("the pairs draw has no positive conditioning mass", call. = FALSE)
@@ -25,10 +39,10 @@
     root <- lo + (hi-lo)*(job$tau-a)/(b-a)
     for (step in seq_len(40L)) {
       u <- sweep(matrix(-job$y, n, B), 2L, root, "+")/h[2L]
-      score <- pnorm(u)-job$tau
+      score <- response.cdf(u)-job$tau
       discrepancy <- colSums(weights * score)
-      density <- colSums(weights * dnorm(u))/h[2L]
-      if (any(!is.finite(density) | density <= 0))
+      density <- colSums(weights * response.density(u))/h[2L]
+      if (any(!is.finite(density)) || any(density <= 0 & abs(discrepancy) < 1e-10))
         stop("the fitted quantile derivative needs positive response density", call. = FALSE)
       active <- abs(discrepancy) >= 1e-10
       if (!any(active)) break
@@ -38,11 +52,14 @@
       lo[below] <- root[below]
       hi[above] <- root[above]
       trial <- root - discrepancy/density
-      bisect <- !is.finite(trial) | trial <= lo | trial >= hi
+      bisect <- density <= 0 | !is.finite(trial) | trial <= lo | trial >= hi
       trial[bisect] <- lo[bisect]/2 + hi[bisect]/2
       root[active] <- trial[active]
     }
-    out[i, ] <- -colSums(weights * (dx/h[1L]^2) * score)/density
+    if (job$response == "uniform" && any(weights>0 & abs(abs(u)-1) <= 8*.Machine$double.eps))
+      stop("the fitted quantile is at a response kernel derivative boundary",call.=FALSE)
+    out[i, ] <- if (gaussian) -colSums(weights * (dx/h[1L]^2) * score)/density else
+      -colSums(counts * derivative * score)/(mass*density)
   }
   out
 }
@@ -67,7 +84,7 @@
   m <- nrow(grid)
   if (8*(as.double(nrow(x))*320 + as.double(B)*m*5) > 128*1024^2)
     stop("quantile derivative bands exceed the bounded plot workspace", call. = FALSE)
-  job <- list(x=x[[1L]], y=y[[1L]], grid=grid[[1L]], tau=tau, law=law, blocklen=blocklen,
+  job <- list(x=x[[1L]], y=y[[1L]], grid=grid[[1L]], predictor=bws$cxkertype, response=bws$cykertype, tau=tau, law=law, blocklen=blocklen,
               h=vapply(c("x","y"), function(k) .npcdhat_physical_bandwidth(bws,k), numeric(1L)))
   counts <- matrix(1L, nrow(x), 1L)
   main <- drop(.np_plot_quantile_slope_rows(counts, job, job$h))
