@@ -346,7 +346,7 @@
 }
 
 .np_shape_plot_legend <- function(style, legend, corrected, bands, gradients = FALSE,
-                                   gradient.label = NULL, points = FALSE, renderer = "base") {
+                                   gradient.label = NULL, points = FALSE, renderer = "base", surface = FALSE) {
   col <- "#0072B2"
   base.col <- if (is.null(style$col)) par("col") else style$col[1L]
   base.lty <- if (is.null(style$lty)) par("lty") else style$lty[1L]
@@ -362,6 +362,10 @@
     lty = if (is.character(base.lty)) c(base.lty, if (corrected) "dotted", "dotdash") else
       c(base.lty, if (corrected) .np_plot_lty("center"), 4L),
     lwd = c(base.lwd, if (corrected) base.lwd, 2))
+  if (surface) {
+    defaults$col <- c(base.col, if (corrected) "#555555", col)
+    defaults$lty <- c(1L, if (corrected) if (renderer == "rgl") 1L else 3L, 1L)
+  }
   if (bands) defaults$title <- if (gradients) "Bands for the unrestricted gradient" else
     "Bands for the unrestricted fit"
   if (is.list(legend) && any(names(legend) %in% c("tau", "bands", "center")))
