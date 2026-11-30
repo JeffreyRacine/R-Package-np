@@ -361,16 +361,14 @@ prediction/evaluation route, or plot route as appropriate.
   crossing, in which case the requested band is unavailable.
   For unbounded local-constant fits this joint CDF inversion also supports
   a second-order Gaussian response kernel with a Gaussian or Epanechnikov
-  predictor kernel of order two, four, six or eight. Fixed and adaptive
-  nearest-neighbour fits admit the lower quartile, median and upper
-  quartile. With fixed, unbounded second-order Gaussian kernels for both the
-  predictor and the response, this local-constant construction admits any
-  probability from 0.25 through 0.75, inclusive. Each probability has its
-  own band over the displayed predictor grid.
-  Generalized nearest-neighbour fits admit the median at all
-  four orders. With a Gaussian predictor, they also admit the lower
-  quartile at orders two, four and six, and the upper quartile at orders
-  four and six. Each resample retains the fitted kernel and its order.
+  predictor kernel of order two, four, six or eight. Fixed-bandwidth and adaptive
+  nearest-neighbour fits admit any probability from 0.25 through 0.75,
+  inclusive. A generalized nearest-neighbour fit with a sixth-order Gaussian
+  predictor also admits this range. Other generalized nearest-neighbour fits
+  admit the median at every listed order, the lower quartile for a Gaussian
+  predictor of order two or four, and the upper quartile for a fourth-order
+  Gaussian predictor. Each probability has its own band over the displayed
+  predictor grid. Each resample retains the fitted kernel and its order.
   For predictor order \eqn{k}, the wider fixed fit multiplies predictor
   bandwidth by \eqn{2^{1/k}} and response bandwidth by the square root
   of two. For nearest neighbours, widening acts separately on the
