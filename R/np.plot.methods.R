@@ -729,7 +729,7 @@ np_render_control <- function(style = c("band", "bar"),
   if (identical(family.request$interval, "score-envelope") && isTRUE(dots$quantreg) &&
       identical(dots$plot.errors.method, "asymptotic"))
     dots$plot.errors.boot.calibration <- "score-envelope"
-  if (isTRUE(family.request$interval %in% c("cdf-inversion", "smoothing-envelope")) && isTRUE(dots$quantreg))
+  if (isTRUE(family.request$interval %in% c("cdf-inversion", "smoothing-envelope", "rank-envelope")) && isTRUE(dots$quantreg))
     dots$plot.errors.boot.calibration <- family.request$interval
   if (!is.null(family.request)) attr(dots, "np.family.interval") <- family.request
   if (!is.null(.np.reg.request)) attr(dots,"np.reg.interval") <- .np.reg.request

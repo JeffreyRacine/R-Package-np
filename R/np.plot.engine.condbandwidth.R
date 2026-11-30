@@ -282,7 +282,7 @@
         "quantile score draws", maximum = .Machine$integer.max)
     }
     fitted.shift <- quantreg && inherits(bws, "lsqregressionbandwidth") &&
-      isTRUE(plot.errors.boot.calibration %in% c("symmetric-sd","asymmetric-sd","smoothing-envelope"))
+      isTRUE(plot.errors.boot.calibration %in% c("symmetric-sd","asymmetric-sd","smoothing-envelope","rank-envelope"))
     if (fitted.shift) {
       members <- .np_plot_lsq_shift_members(bws, tau)
       law <- as.character(plot.errors.boot.method)[1L]
@@ -291,9 +291,12 @@
         if (.np_plot_lsq_fixed_target(one))
           return(plot.errors.boot.calibration %in% c("asymmetric-sd", "symmetric-sd"))
         degree <- as.integer(one$degree.engine)
+        if (reg$ckertype == "gaussian" && reg$ckerorder == 2L && reg$ckerbound == "fixed")
+          return(identical(degree,1L) && reg$type=="fixed" && law=="inid" &&
+            plot.errors.boot.calibration=="smoothing-envelope")
         if (reg$ckertype != "gaussian" || reg$ckerorder != 2L || reg$ckerbound != "none")
           return(FALSE)
-        if (identical(plot.errors.boot.calibration, "symmetric-sd"))
+        if (plot.errors.boot.calibration %in% c("symmetric-sd","rank-envelope"))
           return(identical(reg$type,"fixed") && identical(degree,1L) && law=="inid")
         if (identical(degree,1L)) return(reg$type=="fixed" || law=="inid")
         plot.errors.boot.calibration=="smoothing-envelope" && law=="inid" &&

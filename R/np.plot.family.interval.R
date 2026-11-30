@@ -49,6 +49,7 @@
                "asymmetric-sd-envelope", "outer-calibrated-percentile")
   if (family %in% c("npudist", "npqreg")) choices <- c(choices, "score-envelope")
   if (family %in% c("npqreg","nplsqreg")) choices <- c(choices, "smoothing-envelope")
+  if (family == "nplsqreg") choices <- c(choices, "rank-envelope")
   if (family == "npqreg") choices <- c(choices, "cdf-inversion")
   if (family == "npudens")
     choices <- c(choices, "absolute", "separate-tails", "percentile-tails")
@@ -98,7 +99,7 @@
       (family == "npcdist" && identical(bias[["construction", exact=TRUE]],"smoothed-variance")) ||
       (family %in% c("npcdens","npcdist") && isTRUE(bias[["construction", exact = TRUE]] %in% c("block-reference","bounded-response"))) ||
       (family %in% c("npcdens", "npcdist") && isTRUE(bias[["construction", exact = TRUE]] %in% c("pairs-score", "nearest-pairs", "stratified-pairs"))))
-  } else if (interval == "smoothing-envelope") {
+  } else if (interval %in% c("smoothing-envelope","rank-envelope")) {
     if (family == "nplsqreg") calibration <- interval
     available <- method == "bootstrap" && corrected && is.null(bias) &&
       (family == "nplsqreg" || (family == "npqreg" && isTRUE(dots[["gradients", exact=TRUE]])))
@@ -159,7 +160,7 @@
       actual
     } else if (identical(meta$correction, "pairs-score") || identical(actual, "pairs-percentile")) {
       "percentile"
-    } else if (isTRUE(actual %in% c("cdf-inversion", "smoothing-envelope"))) {
+    } else if (isTRUE(actual %in% c("cdf-inversion", "smoothing-envelope", "rank-envelope"))) {
       actual
     } else if (identical(actual, "score-envelope")) {
       "score-envelope"

@@ -286,7 +286,7 @@
   job <- list(x=x, y=y, scale=scale, h=h, tau=tau, selected=qnorm(bws[["delta", exact=TRUE]]),
               bounds=bounds, W=W, factor=factor, law=law, blocklen=blocklen)
   original <- matrix(1L,n,1L)
-  if (reg$type == "fixed" && identical(as.integer(bws$degree.engine),1L)) {
+  if (reg$type == "fixed" && reg$ckerbound == "none" && identical(as.integer(bws$degree.engine),1L)) {
     job$pilot <- .np_plot_lsq_pilot_bandwidths(bws)
     observed.scale <- .np_plot_lsq_scale_draws(x, y, scale, job$pilot, original)
     observed <- .np_plot_lsq_shift_profile(x, y, scale, h, tau, original)
@@ -319,14 +319,21 @@
     stop("fitted-shift bootstrap requires positive joint score variation", call. = FALSE)
   map <- data.frame(row = seq_len(m), target = "quantile")
   signed <- interval != "symmetric-sd"
-  limits <- if (signed) {
+  rank.envelope <- interval == "rank-envelope"
+  limits <- if (rank.envelope) {
+    ranks <- .np_band_rank_prepare(B,map,alpha)
+    ids <- seq_len(B)
+    ranks <- .np_band_rank_cutoff(.np_band_rank_update(ranks,process,map,ids))
+    tails <- .np_band_rank_finish(.np_band_rank_update(ranks,process,map,ids,replay=TRUE))
+    .np_band_tail_symmetrize(tails$limits)
+  } else if (signed) {
     tails <- .np_band_tail_prepare(B, map, alpha)
     tails <- .np_band_tail_finish(.np_band_tail_update(tails, process/se, map, seq_len(B)))
     tails$limits
   } else {
     .np_bias_limits(abs(process/se),map$target,alpha)$limits
   }
-  endpoints <- .np_band_rank_invert(center, se, limits)
+  endpoints <- .np_band_rank_invert(center, if (rank.envelope) rep(1,m) else se, limits)
   sensitivity <- interval == "smoothing-envelope"
   allowance <- if (sensitivity)
     abs(center - unlist(lapply(pieces, "[[", "original_center"), use.names=FALSE)) else 0
