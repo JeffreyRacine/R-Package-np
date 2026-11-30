@@ -195,7 +195,7 @@ selection, prediction, or plotting route.
 }
 \details{
   With supplied scale and a recorded \code{bandwidth.compute=FALSE},
-  asymmetric SD intervals can reuse the corrected regression bounds for the
+  symmetric and asymmetric SD intervals can reuse the corrected regression bounds for the
   specified transformed response. Their target is its conditional mean, with
   the recorded shift and scale held fixed.
   With \code{interval="smoothing-envelope"}, selected-shift bands also include
@@ -205,7 +205,14 @@ selection, prediction, or plotting route.
   the stored check loss and scale pilots can be reproduced.
   For fixed degree-one Gaussian fits, \code{interval="symmetric-sd"} uses the
   absolute standardized joint bootstrap process with independent pairs.
-  Degree one also supports the original signed intervals.
+  Degree one also supports the signed intervals. With the same unbounded,
+  independent-pairs fit, \code{interval="rank-envelope"} uses empirical
+  two-sided ranks of the joint fitted-shift process. Its endpoints enclose
+  the direct and reflected rank limits. This approximates a change in the
+  fitted quantile without assuming a Gaussian process or refitting every
+  corrected regression curve. For a declared fixed predictor support, the
+  degree-one fixed Gaussian smoothing envelope instead recomputes the fitted
+  location and variance pilots using their actual support settings.
   An experimental fitted-shift band uses \code{center="bias-corrected"},
   \code{errors="bootstrap"}, \code{bootstrap="inid"} and
   \code{interval="asymmetric-sd"}. It applies separately to each fitted quantile
