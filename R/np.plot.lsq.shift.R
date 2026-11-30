@@ -389,6 +389,13 @@
   compute <- function(bws)
     .np_plot_lsq_shift_interval(bws, x, y, grid, B, alpha, band, gradients, law, blocklen, interval,
                                 component, method, gaussian.draws, wild)
+  tau <- vapply(members, "[[", numeric(1L), "tau")
+  .np_plot_quantile_common_panels(members,tau,nrow(grid),compute)
+}
+
+# Each displayed quantile has its own target family. Replay the same primitive
+# draws for different probabilities and retain the scalar construction per tau.
+.np_plot_quantile_common_panels <- function(members,tau,m,compute) {
   if (length(members) == 1L) return(compute(members[[1L]]))
   saved <- .np_rng_scope_capture()
   on.exit(.np_rng_scope_restore(saved), add = TRUE)
@@ -396,9 +403,9 @@
     .np_rng_scope_restore(saved)
     compute(member)
   })
-  labels <- .npqreg_tau_labels(vapply(members, "[[", numeric(1L), "tau"))
+  labels <- .npqreg_tau_labels(tau)
   err <- array(unlist(lapply(out, "[[", "err"), use.names = FALSE),
-               c(nrow(grid), 3L, length(out)),
+               c(m, 3L, length(out)),
                list(NULL, colnames(out[[1L]]$err), labels))
   se <- do.call(cbind, lapply(out, "[[", "se"))
   inf <- out[[1L]]$inference

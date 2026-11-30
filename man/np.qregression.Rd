@@ -280,16 +280,19 @@ prediction/evaluation route, or plot route as appropriate.
   quantile and positive response density are required on every draw.
   A fixed Gaussian degree-one Bernstein GLP fit and a fixed local-constant
   beta fit with finite predictor and response support can also use this
-  construction at the median. These paths use the fitted conditional CDF and
+  construction at the median and upper quartile. The beta fit also admits
+  the lower quartile. These paths use the fitted conditional CDF and
   its native gradient and density at every resampled root. Each draw requires
   an interior root within its own observed response range. Slope bands can be wide.
 
-  For a scalar central probability with unbounded, second-order fixed Gaussian
+  For central probabilities with unbounded, second-order fixed Gaussian
   local-constant kernels, \code{interval="rank-envelope"} recomputes the main
   and wider quantiles in each independent pairs sample. The experimental band
   encloses direct and reflected empirical root deviations and includes the
   observed smoothing displacement. The simultaneous family is the displayed
-  predictor grid. An unbracketed root prevents the band from being computed.
+  predictor grid for one probability. A vector of probabilities uses common
+  resamples in the fitted order and reports a separate band at each probability.
+  An unbracketed root prevents the band from being computed.
 
   With \code{interval="cdf-inversion"} and no parent control, the experimental
   independent-pairs route refits the main and wider polynomial conditional CDF
