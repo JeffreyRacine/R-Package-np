@@ -209,9 +209,17 @@ local systems must have a numerically full-rank, unregularized fitted-level
 representation. A kernel support or nearest-neighbour transition can make a
 two-sided derivative undefined. For a uniform kernel the curve can jump
 between enforcement nodes even when all reported slopes are nonnegative.
-Some very large bandwidths select a global approximation. A failure to
-reproduce its fitted levels prevents certification of the local derivative. For an Ichimura \code{npindex} fit, order
+For unbounded fixed second-order Gaussian and Epanechnikov kernels, and the
+uniform kernel, a sufficiently large univariate bandwidth can give the
+global mean or the global least-squares line. The fitted derivatives are
+then zero or the fitted slope, respectively. In a partially linear model
+each nuisance smoother uses its own bandwidth. A query near a change between
+local and global arithmetic can lack a two-sided derivative.
+For an Ichimura \code{npindex} fit, order
 one measures the slope per unit of the fitted scalar index at fixed direction.
+At very large bandwidths, the fixed-index hat and the ordinary index fit
+can differ numerically even with unit weights. Compare fitted link values
+when this difference matters.
 For univariate \code{npudens}, orders one and two bound the first and
 second derivatives of the density itself. The fitted density must use
 an unbounded, fixed-bandwidth, second-order Gaussian kernel. For
@@ -305,7 +313,10 @@ objective bounds concern the assembled numerical operators. Accuracy
 relative to exact kernel moments also depends on the accuracy of those
 operators. A sparse tail can therefore give a refusal in one choice of
 units or row order when another passes the numerical checks.
-The scale is fixed when the fit is constructed. A positive change of
+Adding a constant to the response can increase the level scale and the
+permitted departure from the requested shape. With fit distance, small
+changes in the data can move individual weights substantially while changing
+the fitted component very little. The scale is fixed when the fit is constructed. A positive change of
 units gives the same mathematical weights when bandwidth, bounds, mode
 and coordinates are converted consistently. Numerical conditioning limits
 the precision of that agreement.
@@ -355,7 +366,14 @@ indeterminate at the recorded tolerance. An explicit grid can improve
 conditioning. Distinct user-supplied nodes only a few machine spacings
 apart can be impossible to distinguish for a secant comparison. The error
 reports their coordinates. A sufficiently large bandwidth can select the ordinary global linear fit.
-Its level and named shape restrictions use that fitted line.
+Its level and named shape restrictions use that fitted line. For the
+univariate local-constant and local-linear regression cases above, adding
+another evaluation point preserves the arithmetic selected at an existing point.
+Other estimators and bandwidth settings can select their approximation from
+the full evaluation batch. The user controls this approximation with
+\code{options(np.largeh = FALSE)} before fitting and predicting.
+On closely spaced sample and grid points numerical certification can fail.
+\code{at = "sample"} requests enforcement on the sample alone.
 A hat row that fails constant reproduction can
 likewise identify a sparse tail where the ordinary smoother is unreliable.
 An explicit grid can exclude that region. Its certificate applies there.

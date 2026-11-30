@@ -1,5 +1,7 @@
 /* Request-only LSQ inference bridge. Include in np.c after the canonical
  * descriptor parser and np_regression declaration. Existing wrappers unchanged. */
+SEXP C_np_regression_global_groups(SEXP, SEXP, SEXP, SEXP);
+
 static int np_plot_projection_scalar_int(SEXP x, const char *what)
 {
   if(TYPEOF(x) != INTSXP || XLENGTH(x) != 1 || INTEGER(x)[0] == NA_INTEGER)
@@ -115,7 +117,20 @@ SEXP C_np_plot_regression_gradient_projection(SEXP args)
       op[REG_MLEVI] == 2 && REAL(v[9])[1] != REAL(v[10])[0] &&
       REAL(v[9])[3] != REAL(v[10])[0] && REAL(v[8])[0] <= n-1 &&
       REAL(v[8])[1] == 0.5 && REAL(v[8])[2] == 0.5;
-    if(((nu || no) && !pooled) || !capture_kernel_scope ||
+    /* The same fitted projection is also valid for a wholly global univariate
+     * line with uniform or Epanechnikov weights. Check the ordinary gate on
+     * this exact batch before admitting it to compact capture. */
+    int global_line = 0;
+    if(!capture_kernel_scope && nc == 1 && pc == 1 && INTEGER(v[15])[0] == 1 &&
+       op[REG_BWI] == BW_FIXED && op[REG_CKFAMILYI] == NP_CKERNEL_FAMILY_LEGACY &&
+       (op[REG_CKRNEVI] == 4 || op[REG_CKRNEVI] == 8) &&
+       REAL(v[22])[0] <= -DBL_MAX && REAL(v[23])[0] >= DBL_MAX) {
+      SEXP kernel = PROTECT(ScalarInteger(op[REG_CKRNEVI]));
+      SEXP groups = PROTECT(C_np_regression_global_groups(v[2], ne ? v[6] : v[2], v[8], kernel));
+      global_line = groups != R_NilValue && asLogical(getAttrib(groups,install("split"))) == FALSE;
+      UNPROTECT(2);
+    }
+    if(((nu || no) && !pooled) || (!capture_kernel_scope && !global_line) ||
        op[REG_CKORDERI]!=2 || (double)width*pc>INT_MAX)
       error("lean gradient capture requires continuous fixed Gaussian2 or generalized-NN Gaussian2/Epanechnikov2/beta2 regression, or a fully pooled quadratic Gaussian GNN slope");
   }

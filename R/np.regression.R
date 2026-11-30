@@ -850,17 +850,9 @@ npreg.rbandwidth <-
       integer(1)
     }
 
-    myout <- .np_with_nn_radius_context(.np_with_compiled_fit_progress(
-      label = "Fitting regression",
-      total = .np_reg_fit_total(
-        bws = bws,
-        tnrow = tnrow,
-        enrow = enrow,
-        se = se,
-        reg.code = reg.c$code
-      ),
-      handoff = fit.progress.handoff,
-      handoff.detail = if (fit.progress.handoff) "starting" else NULL,
+    groups <- if (!no.ex && enrow > 1L)
+      .np_regression_global_groups(bws, tcon, econ, physical.bw)
+    fit.rows <- function(econ, eydat, myopti, enrow)
       .Call("C_np_regression",
             asDouble(tuno), asDouble(tord), asDouble(tcon), asDouble(tydat),
             asDouble(euno), asDouble(eord), asDouble(econ), asDouble(eydat),
@@ -879,6 +871,18 @@ npreg.rbandwidth <-
             as.double(cker.bounds.c$lb),
             as.double(cker.bounds.c$ub),
             PACKAGE = "np")
+    myout <- .np_with_nn_radius_context(.np_with_compiled_fit_progress(
+      label = "Fitting regression",
+      total = .np_reg_fit_total(
+        bws = bws,
+        tnrow = tnrow,
+        enrow = enrow,
+        se = se,
+        reg.code = reg.c$code
+      ),
+      handoff = fit.progress.handoff,
+      handoff.detail = if (fit.progress.handoff) "starting" else NULL,
+      .np_regression_fit_groups(groups, fit.rows, econ, eydat, myopti, enrow)
     ), continuous.names = bws[["xnames", exact = TRUE]][bws[["icon", exact = TRUE]]],
        bws = bws, ntrain = tnrow)
 

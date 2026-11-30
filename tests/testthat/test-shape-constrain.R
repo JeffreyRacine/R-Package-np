@@ -593,3 +593,54 @@ test_that("named and level restrictions preserve an ordinary global linear fit",
   expect_equal(unname(predict(cfit,newdata=data.frame(x=c(1,5,9)))),
                unname(predict(manual,newdata=data.frame(x=c(1,5,9)))),tolerance=1e-10)
 })
+
+test_that("global and finite-bandwidth predictions at the same coordinate agree across query batches", {
+  old <- options(np.largeh = TRUE)
+  on.exit(options(old), add = TRUE)
+  x <- seq(-1, 1, length.out = 33)
+  y <- 2 + x + sin(5*x)/4
+  grid <- data.frame(x = c(-1.5, -1.5, -.5, 1.5, 3))
+  for (method in c("lc", "ll")) {
+    bw <- npregbw(xdat = data.frame(x), ydat = y, bws = 60, regtype = method,
+                  bandwidth.compute = FALSE)
+    fit <- npreg(bw)
+    reference <- vapply(grid$x, function(q)
+      unname(predict(fit, newdata = data.frame(x = q)))[1L], 0.0)
+    joint <- predict(fit, newdata = grid)
+    expect_equal(as.double(joint), reference, tolerance = 1e-12)
+    H <- npreghat(bw, txdat = data.frame(x), exdat = grid)
+    expect_equal(as.double(H %*% y), reference, tolerance = 1e-12)
+    single <- npreghat(bw, txdat = data.frame(x), exdat = grid, y = y, output = "apply")
+    expect_equal(as.double(single), reference, tolerance = 1e-12)
+    weighted <- cbind(y, cos(2*x))
+    act <- npreghat(bw, txdat = data.frame(x), exdat = grid, y = weighted, output = "apply")
+    expect_equal(unname(act), unname(H %*% weighted), tolerance = 1e-12)
+    if (method == "lc") {
+      expect_equal(as.double(H[1L, ]), rep(1/length(x), length(x)), tolerance = 1e-14)
+      bound <- shape.constrain(fit, lower = -1e6,
+        bounds = list(list(s = 1L, lower = 0, upper = 0)))
+      expect_equal(as.double(weights(bound)), rep(1, length(x)), tolerance = 0)
+      expect_error(shape.constrain(fit, bounds = list(list(s = 1L, lower = .2))),
+                   "infeasible")
+    } else {
+      bound <- shape.constrain(fit, bounds = list(list(s = 1L, upper = .5)))
+      manual <- lm(I(as.double(weights(bound))*y) ~ x)
+      expect_equal(as.double(predict(bound, component = TRUE, grid = grid$x[1:4],
+                                     gradient.order = 1L)),
+                   rep(unname(coef(manual)[2L]), 4), tolerance = 1e-10)
+      nodes <- bound$shape$nodes$x
+      at.nodes <- predict(bound, component = TRUE, grid = nodes)
+      with.outlier <- predict(bound, newdata = data.frame(x = c(nodes,3)))
+      expect_equal(as.double(with.outlier[seq_along(nodes)]), as.double(at.nodes),
+                   tolerance = 1e-12)
+    }
+    options(np.largeh = FALSE)
+    expected <- vapply(grid$x, function(q) {
+      k <- exp(-.5*((q-x)/60)^2)
+      if (method == "lc") weighted.mean(y, k) else
+        unname(predict(lm(y ~ x, weights = k), newdata = data.frame(x = q)))
+    }, 0.0)
+    expect_equal(as.double(predict(fit, newdata = grid)), expected, tolerance = 1e-12)
+    options(np.largeh = TRUE)
+  }
+})

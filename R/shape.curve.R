@@ -139,7 +139,24 @@
   fitted.rows <- npreghat(bw, txdat=tx, exdat=ex, output="matrix")
   ridge <- attr(fitted.rows, "ridge.used", exact=TRUE)
   out <- matrix(0, length(x), if (is.null(response)) length(train) else 1L)
-  for (i in seq_along(x)) {
+  groups <- .np_regression_global_groups(bw, train, x)
+  transition <- attr(groups, "transition", exact = TRUE)
+  if (length(transition))
+    stop(sprintf("large-bandwidth rule changes at %.16g; a two-sided fitted-curve derivative is undefined",
+                 x[transition[1L]]), call. = FALSE)
+  global <- if (is.null(groups)) integer() else which(groups > 0L)
+  if (length(global)) {
+    if (any(ridge[global] > 0))
+      stop("a global fitted-curve derivative requires an unregularized fit", call. = FALSE)
+    # With constant kernel weights the mean is constant or the fitted line.
+    # Take the slope from the fitted owner's projection, including its basis.
+    if (degree == 1L && order == 1L) {
+      slope <- npreghat(bw, txdat = tx, exdat = ex[global, , drop = FALSE],
+                        s = 1L, output = "matrix")
+      out[global, ] <- if (is.null(response)) slope else drop(slope %*% response)
+    }
+  }
+  for (i in if (length(global)) setdiff(seq_along(x), global) else seq_along(x)) {
     at <- x[i]
     dh <- 0
     if (type == "generalized_nn") {

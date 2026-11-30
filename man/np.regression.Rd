@@ -224,6 +224,19 @@ Further arguments are passed to \code{\link{npregbw}} when bandwidths are comput
   }
 }
 \details{
+
+  \subsection{Very large fixed bandwidths}{
+  For one continuous predictor with unbounded support, a local constant or
+  local linear fit (including polynomial degree zero or one) may use constant
+  kernel weights. This applies to second-order Gaussian and Epanechnikov
+  kernels and to the uniform kernel. Each evaluation coordinate is compared
+  with the training support. Adding a distant coordinate to a request
+  therefore preserves the point prediction at the original coordinates.
+  With constant weights the fit is the sample mean or the global fitted line,
+  respectively. For kernel-weighted evaluation throughout, set
+  \code{options(np.largeh = FALSE)} before fitting and retain that setting
+  for prediction and for \code{\link{shape.constrain}}.
+  }
   With generalized nearest-neighbor bandwidths, query identity matters when
   selecting a radius: a training observation excludes its own occurrence,
   whereas explicit evaluation data remain external queries even if their

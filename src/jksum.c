@@ -47133,6 +47133,7 @@ cleanup_route:
 }
 
 #include "np_plot_alllarge_derivative.h"
+#include "np_regression_global.h"
 
 #include "np_plot_gate_dispatch.h"
 
