@@ -275,14 +275,19 @@
       neighbour.rank <- lc && all(tau == .5) &&
         ((gaussian && bws$type %in% c("generalized_nn", "adaptive_nn")) ||
          (beta && bws$type %in% c("fixed", "generalized_nn", "adaptive_nn")))
+      pairs.law <- as.character(plot.errors.boot.method)[1L]
+      block <- pairs.law %in% c("fixed", "geom")
+      pairs.ok <- if (block)
+        gaussian && lc && bws$type=="fixed" && all(tau == .5) &&
+          (quantile.slope || pairs.law=="fixed")
+      else pairs.law=="inid" && is.null(plot.errors.boot.blocklen)
       if (!identical(isTRUE(gradients),quantile.slope) || !length(tau) || isTRUE(proper) ||
           (if (quantile.rank) !(rank.lc || neighbour.rank) else !(compact || native || neighbour.slope)) ||
           any(!is.finite(tau) | tau < .25 | tau > .75) ||
           (!is.null(gradient.order) && !identical(as.numeric(gradient.order), 1)) ||
           bws$xndim!=1L || bws$xncon!=1L || bws$yncon!=1L ||
           bws$cxkerorder!=2L || bws$cykerorder!=2L ||
-          error.request$method!="bootstrap" || as.character(plot.errors.boot.method)[1L]!="inid" ||
-          !is.null(plot.errors.boot.blocklen) || as.character(plot.errors.boot.nonfixed)[1L]!="exact" ||
+          error.request$method!="bootstrap" || !pairs.ok || as.character(plot.errors.boot.nonfixed)[1L]!="exact" ||
           isTRUE(plot.bxp) || !error.request$type %in% c("pointwise","simultaneous","bonferroni","all"))
         stop("the requested quantile envelope requires a qualified probability, second-order fit and pairs law", call. = FALSE)
       .np_plot_gaussian_integer(plot.errors.boot.num, "quantile derivative draws", maximum=.Machine$integer.max)

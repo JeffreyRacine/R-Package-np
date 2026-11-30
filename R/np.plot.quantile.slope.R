@@ -177,6 +177,7 @@
        inference=list(se=se,construction=if (level) "conditional-quantile-refitted-roots" else "conditional-quantile-slope-pairs",
          calibration.method=if (level) "rank-envelope" else "smoothing-envelope",law=law,draws=B,
          scope="displayed predictor grid at one quantile",target=if (level) "conditional quantile" else "first conditional quantile derivative",
-         settings=list(critical.components=list(smoothing.sensitivity=sensitivity)),
+         settings=list(critical.components=list(smoothing.sensitivity=sensitivity,
+           block.length=if(law %in% c("fixed","geom")) blocklen)),
          resolution=resolution,coverage.status="experimental"))
 }
