@@ -23,28 +23,32 @@
 # composing two n-by-n derivative matrices to form a full pilot Jacobian.
 .np_plot_lsq_gaussian_factor <- function(bws, x, y, W, child, child.se) {
   n <- length(y)
-  hs <- .np_plot_lsq_pilot_bandwidths(bws)
   h <- bws$reg.bws$bandwidth$x
   a <- qnorm(bws$delta)
-  mu <- .np_plot_lsq_linear_derivative(x,y,hs[1L])
-  residual <- y-mu$value
-  vv <- .np_plot_lsq_linear_derivative(x,residual^2,hs[2L])
-  if (any(abs(vv$value)<=128*.Machine$double.eps*max(abs(vv$value))))
-    stop("the variance pilot is at its nondifferentiable scale boundary",call.=FALSE)
-  sigma <- .nplsqreg_finalize_scale_pilot(vv$value,residual)
-  if (max(abs(sigma-bws$scale))>1e-8*max(1,sigma))
-    stop("the Gaussian calculation does not reproduce the fitted scale",call.=FALSE)
-  project.scale <- function(rows) {
-    positive <- vv$value>0
-    mult <- sweep(rows[,positive,drop=FALSE],2L,2*sigma[positive],"/")
-    ans <- mult%*%vv$derivative[positive,,drop=FALSE] -
-      sweep(mult%*%vv$H[positive,,drop=FALSE],2L,2*residual,"*")%*%mu$derivative
-    if (any(!positive)) {
-      rms <- sqrt(mean(residual^2))
-      d.rms <- (residual^2-rms^2-2*drop(crossprod(residual,mu$derivative)))/(2*rms*n)
-      ans <- ans + rowSums(rows[,!positive,drop=FALSE]) %o% (sqrt(.Machine$double.eps)*d.rms)
+  sigma <- as.numeric(bws[["scale",exact=TRUE]])
+  supplied <- identical(bws[["scale.type",exact=TRUE]],"supplied")
+  if (!supplied) {
+    hs <- .np_plot_lsq_pilot_bandwidths(bws)
+    mu <- .np_plot_lsq_linear_derivative(x,y,hs[1L])
+    residual <- y-mu$value
+    vv <- .np_plot_lsq_linear_derivative(x,residual^2,hs[2L])
+    if (any(abs(vv$value)<=128*.Machine$double.eps*max(abs(vv$value))))
+      stop("the variance pilot is at its nondifferentiable scale boundary",call.=FALSE)
+    sigma <- .nplsqreg_finalize_scale_pilot(vv$value,residual)
+    if (max(abs(sigma-bws$scale))>1e-8*max(1,sigma))
+      stop("the Gaussian calculation does not reproduce the fitted scale",call.=FALSE)
+    project.scale <- function(rows) {
+      positive <- vv$value>0
+      mult <- sweep(rows[,positive,drop=FALSE],2L,2*sigma[positive],"/")
+      ans <- mult%*%vv$derivative[positive,,drop=FALSE] -
+        sweep(mult%*%vv$H[positive,,drop=FALSE],2L,2*residual,"*")%*%mu$derivative
+      if (any(!positive)) {
+        rms <- sqrt(mean(residual^2))
+        d.rms <- (residual^2-rms^2-2*drop(crossprod(residual,mu$derivative)))/(2*rms*n)
+        ans <- ans + rowSums(rows[,!positive,drop=FALSE]) %o% (sqrt(.Machine$double.eps)*d.rms)
+      }
+      ans
     }
-    ans
   }
   leave.y <- .np_plot_lsq_linear_derivative(x,y,h,TRUE)
   leave.s <- .np_plot_lsq_linear_derivative(x,sigma,h,TRUE)
@@ -66,10 +70,12 @@
     stop("the fitted shift has no positive score derivative",call.=FALSE)
   k <- leave.s$value*density
   weight <- score-a*k
-  d.shift <- leave.s$value*score -
-    drop(crossprod(k,leave.y$derivative)) + drop(crossprod(weight,leave.s$derivative)) +
-    drop(project.scale(crossprod(weight,leave.s$H)))
-  pilot <- (drop(W%*%sigma) %o% (d.shift/jacobian)) + a*project.scale(W)
+  d.shift <- leave.s$value*score - drop(crossprod(k,leave.y$derivative)) +
+    drop(crossprod(weight,leave.s$derivative))
+  if (!supplied)
+    d.shift <- d.shift + drop(project.scale(crossprod(weight,leave.s$H)))
+  pilot <- drop(W%*%sigma) %o% (d.shift/jacobian)
+  if (!supplied) pilot <- pilot + a*project.scale(W)
   pilot <- pilot-rowMeans(pilot)
   norm <- sqrt(rowSums(child^2))
   if (any(!is.finite(norm) | norm<=0))
@@ -98,7 +104,9 @@
        inference=list(construction="location-scale-Gaussian-profile",calibration.method="smoothing-envelope",
          law="gaussian",se=se,draws=if("simultaneous"%in%scopes)draws else 0L,
          scope="displayed predictors for one quantile and one target",coverage.status="experimental",
-         conditioning="selected bandwidths and degree; both scale pilots and the profiled shift contribute",
+         conditioning=if (identical(bws[["scale.type",exact=TRUE]],"supplied"))
+           "selected bandwidths and degree; supplied scale fixed and shift profiled"
+         else "selected bandwidths and degree; both scale pilots and the profiled shift contribute",
          settings=list(critical.components=list(score.bandwidth=joint$score.bandwidth,
              shift.jacobian=joint$jacobian,smoothing.sensitivity=abs(center-original)))))
 }

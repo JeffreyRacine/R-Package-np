@@ -228,13 +228,16 @@ selection, prediction, or plotting route.
   unordered factor contrast with its own reference level has zero width.
 
   For a fixed Gaussian degree-one fit with an automatically estimated scale
-  and shift at \code{tau=.75}, \code{errors="asymptotic"} and
+  and shift at the quartiles or median, \code{errors="asymptotic"} and
   \code{interval="smoothing-envelope"} combine uncertainty from the final
   regression, both scale pilots and the fitted check-loss shift. The shift
   derivative uses a Gaussian-smoothed residual score. Bounds include the
   observed smoothing displacement. The simultaneous critical value uses
   common Gaussian multipliers on the displayed grid. This approximation
-  requires identified pilot rows, an interior shift and positive joint
+  also admits a supplied scale. In that case the scale is held fixed and
+  the selected shift contributes its own uncertainty. Vector quantiles with
+  a common estimated scale reuse the saved pilots from the first fit.
+  This construction requires identified pilot rows, an interior shift and positive joint
   variance. It conditions on fitted bandwidths and degree.
 
   An experimental fitted-shift band uses \code{center="bias-corrected"},
