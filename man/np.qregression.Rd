@@ -277,7 +277,11 @@ prediction/evaluation route, or plot route as appropriate.
   The predictor kernel can be Gaussian or Epanechnikov and the response kernel
   Gaussian, Epanechnikov or uniform, all of order two. An interior differentiable
   quantile and positive response density are required on every draw.
-  Sparse resamples can lack an interior root. Slope bands can be wide.
+  A fixed Gaussian degree-one Bernstein GLP fit and a fixed local-constant
+  beta fit with finite predictor and response support can also use this
+  construction at the median. These paths use the fitted conditional CDF and
+  its native gradient and density at every resampled root. Each draw requires
+  an interior root within its own observed response range. Slope bands can be wide.
 
   For a scalar central probability with unbounded, second-order fixed Gaussian
   local-constant kernels, \code{interval="rank-envelope"} recomputes the main
