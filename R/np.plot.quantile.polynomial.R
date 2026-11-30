@@ -107,7 +107,10 @@
     radius <- matrix(rep(cut,each=length(yy))*se+observed$allowance,length(yy),m)
     lapply(tau,function(t)t(.np_plot_quantile_parent_rows(yy,mu,mu-radius,mu+radius,t,support)))
   }
-  inf <- list(construction="polynomial-conditional-CDF-band-inversion",calibration.method="cdf-inversion",
+  resolution <- .np_band_resolution(B, rep("quantile",m), alpha,
+    rep(TRUE,m), scopes, signed=FALSE)
+  .np_band_resolution_warn(resolution)
+  inf <- list(resolution=resolution,construction="polynomial-conditional-CDF-band-inversion",calibration.method="cdf-inversion",
     law="inid",draws=B,target="conditional quantile",conditioning="selected bandwidths and polynomial degree",
     scope="displayed predictors and response grid within each quantile panel",coverage.status="experimental",
     settings=list(critical.components=list(parent="refitted polynomial CDF",ordinates=yy,
