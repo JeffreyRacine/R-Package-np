@@ -45,3 +45,25 @@ test_that("vector plot resolution retains the index for each fitted probability"
   expect_identical(both$inference$resolution$tau,p)
   expect_identical(both$inference$resolution$order_index,c(3L,1L))
 })
+
+test_that("Gaussian fitted-shift bands work between the quartiles", {
+  skip_on_cran()
+  original <- options(np.messages=FALSE, np.plot.progress=FALSE)
+  on.exit(options(original), add=TRUE)
+  withr::local_seed(17L)
+  x <- runif(100L)
+  d <- data.frame(x=x, y=sin(3*x) + rnorm(100L, sd=0.3))
+  model <- nplsqreg(y~x, data=d, tau=.4, regtype="lp", degree=1L,
+                    bwtype="fixed", scale=rep(.3, length(x)))
+  band <- function(interval) suppressWarnings(plot(model, center="bias-corrected",
+    errors="asymptotic", band="simultaneous", interval=interval,
+    neval=5L, xtrim=.2, gaussian.draws=99L, random.seed=47L, output="data"))
+  entry <- .Random.seed
+  padded <- as.data.frame(band("smoothing-envelope"), panel=1L, target=1L)
+  raw <- as.data.frame(band("symmetric-sd"), panel=1L, target=1L)
+  displacement <- abs(raw$bias_corrected - raw$estimate)
+  expect_equal(padded$lower, raw$lower - displacement)
+  expect_equal(padded$upper, raw$upper + displacement)
+  expect_true(all(is.finite(raw$lower) & raw$lower <= raw$upper))
+  expect_identical(.Random.seed, entry)
+})
