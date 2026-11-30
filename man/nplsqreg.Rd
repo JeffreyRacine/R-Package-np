@@ -194,6 +194,11 @@ selection, prediction, or plotting route.
   }
 }
 \details{
+  At the upper quartile, the experimental independent-pairs smoothing envelope
+  also supports the degree-one generalized-neighbour Epanechnikov fit with one
+  continuous predictor. Each resample recomputes the selected pilot fits and
+  shift. A resample with an undefined fitted row prevents the band from being
+  returned.
 
   With supplied scale and a recorded \code{bandwidth.compute=FALSE},
   symmetric and asymmetric SD intervals can reuse the corrected regression bounds for the
