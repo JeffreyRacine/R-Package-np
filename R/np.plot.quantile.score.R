@@ -2,26 +2,31 @@
 # The two positive mixtures are monotone; their linear combinations need not be.
 .np_plot_quantile_score_hull <- function(cdf, support, knots, tau, radius) {
   cuts <- seq(knots[1L], knots[2L], length.out = 65L)
-  # Keep the exterior cells distinct from the first and last interior cells.
-  left <- c(support[1L], cuts)
-  right <- c(cuts, support[2L])
+  # Carry the actual CDF values on each surviving cell into its two children.
+  edges <- c(support[1L], cuts, support[2L])
+  values <- cdf(edges)
+  left <- edges[-length(edges)]
+  right <- edges[-1L]
+  a <- values[-nrow(values), , drop = FALSE]
+  b <- values[-1L, , drop = FALSE]
   for (level in 0:3) {
-    a <- cdf(left)
-    b <- cdf(right)
     lower <- pmin(a[, 1L], 3*a[, 1L] - 2*b[, 2L])
     upper <- pmax(b[, 1L], 3*b[, 1L] - 2*a[, 2L])
     keep <- lower <= tau + radius & upper >= tau - radius
     if (!any(keep)) stop("quantile score acceptance set is empty", call. = FALSE)
     left <- left[keep]
     right <- right[keep]
-    if (level < 3L) {
-      refine <- is.finite(left) & is.finite(right) & left < right
-      mid <- left[refine]/2 + right[refine]/2
-      outer.left <- left[!refine]
-      outer.right <- right[!refine]
-      right <- c(outer.right, mid, right[refine])
-      left <- c(outer.left, left[refine], mid)
-    }
+    if (level == 3L) break
+    refine <- is.finite(left) & is.finite(right) & left < right
+    if (!any(refine)) break
+    a <- a[keep, , drop = FALSE]
+    b <- b[keep, , drop = FALSE]
+    mid <- left[refine]/2 + right[refine]/2
+    middle <- cdf(mid)
+    a <- rbind(a[!refine, , drop = FALSE], a[refine, , drop = FALSE], middle)
+    b <- rbind(b[!refine, , drop = FALSE], middle, b[refine, , drop = FALSE])
+    right <- c(right[!refine], mid, right[refine])
+    left <- c(left[!refine], left[refine], mid)
   }
   c(min(left), max(right))
 }
