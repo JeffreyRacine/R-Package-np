@@ -40,3 +40,10 @@ test_that("refitted compact-kernel slopes agree with implicit differentiation", 
   j$level <- FALSE
   expect_equal(as.numeric(.np_plot_quantile_slope_rows(counts,j,h)),expected,tolerance=1e-6)
 })
+
+test_that("a resampled quantile cannot bracket on a donor with zero count", {
+  job <- list(x=rep(0,4),y=c(-5,-1,1,5),grid=0,predictor="gaussian",
+              response="gaussian",tau=.25,level=TRUE)
+  counts <- matrix(c(0,2,2,0),ncol=1)
+  expect_error(.np_plot_quantile_slope_rows(counts,job,c(1,4)), "occupied response range")
+})
