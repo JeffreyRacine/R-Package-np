@@ -301,8 +301,8 @@
       product <- ncol(xdat)==2L && bws$xncon==2L && all(tau==.5) &&
         bws$cxkertype=="gaussian" && bws$cykertype=="gaussian" &&
         bws$cxkerbound=="none" && bws$cykerbound=="none" &&
-        error.request$method=="bootstrap" && as.character(plot.errors.boot.method)[1L]=="inid" &&
-        is.null(plot.errors.boot.blocklen)
+        (gaussian.score || (error.request$method=="bootstrap" &&
+         as.character(plot.errors.boot.method)[1L]=="inid")) && is.null(plot.errors.boot.blocklen)
       if (!length(tau) || any(!is.finite(tau) | tau < 0.25 | tau > 0.75) ||
           (!product && (ncol(xdat)!=1L || bws$xncon!=1L)) || bws$yncon != 1L || gradients ||
           !.np_conditional_scalar_level(bws, spec, profile=product) || !identical(bws$type, "fixed") ||
@@ -316,7 +316,7 @@
           !as.character(plot.errors.boot.method)[1L] %in% c("inid", "fixed", "geom") ||
           !identical(as.character(plot.errors.boot.nonfixed)[1L], "exact") ||
           !error.request$type %in% c("pointwise", "simultaneous", "bonferroni", "all"))
-        stop("quantile score bands require central probabilities from 0.25 to 0.75, one continuous predictor, fixed second-order local-constant kernels and independent or block pairs, or a fixed-Gaussian two-predictor median with independent pairs", call. = FALSE)
+        stop("quantile score bands require central probabilities from 0.25 to 0.75, one continuous predictor, fixed second-order local-constant kernels and independent or block pairs, or a fixed-Gaussian two-predictor median with independent pairs or Gaussian multipliers", call. = FALSE)
       .np_plot_gaussian_integer(if (gaussian.score) gaussian.draws else plot.errors.boot.num,
         "quantile score draws", maximum = .Machine$integer.max)
     }
