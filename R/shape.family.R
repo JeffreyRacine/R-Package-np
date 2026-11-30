@@ -340,19 +340,24 @@
        function.envelope.unavailable = (any(fresh) || any(displayed!=x)) && missing.function)
 }
 
-.np_shape_draw_overlay <- function(x, estimate, style, legend, corrected, bands) {
+.np_shape_draw_overlay <- function(x, estimate, style, legend, corrected, bands, gradients = FALSE) {
   col <- "#0072B2"
   graphics::lines(x, estimate, col = col, lty = 4L, lwd = 2)
   base.col <- if (is.null(style$col)) par("col") else style$col[1L]
   base.lty <- if (is.null(style$lty)) par("lty") else style$lty[1L]
   base.lwd <- if (is.null(style$lwd)) par("lwd") else style$lwd[1L]
+  labels <- if (gradients) {
+    c("Ordinary gradient (unrestricted fit)", if (corrected) "Bias-corrected unrestricted gradient",
+      "Ordinary gradient (constrained fit)")
+  } else c("Unrestricted fit", if (corrected) "Bias-corrected unrestricted fit", "Constrained fit")
   defaults <- list(x = "topright", bty = "n", cex = .np_plot_cex("legend"),
-    legend = c("Unrestricted fit", if (corrected) "Bias-corrected unrestricted fit", "Constrained fit"),
+    legend = labels,
     col = c(base.col, if (corrected) par("col"), col),
     lty = if (is.character(base.lty)) c(base.lty, if (corrected) "dotted", "dotdash") else
       c(base.lty, if (corrected) .np_plot_lty("center"), 4L),
     lwd = c(base.lwd, if (corrected) base.lwd, 2))
-  if (bands) defaults$title <- "Bands for the unrestricted fit"
+  if (bands) defaults$title <- if (gradients) "Bands for the unrestricted gradient" else
+    "Bands for the unrestricted fit"
   if (is.list(legend) && any(names(legend) %in% c("tau", "bands", "center")))
     legend <- if (is.null(legend$center)) TRUE else legend$center
   args <- .np_plot_legend_args(defaults, legend)

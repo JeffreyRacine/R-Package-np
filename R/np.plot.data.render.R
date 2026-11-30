@@ -230,7 +230,8 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
           plot.errors.method = x$request$errors, construction = display$shape$construction,
           drawn = tapply(is.finite(intervals$lower) & is.finite(intervals$upper), intervals$band, any))
       .np_shape_draw_overlay(xpos, display$shape$estimate[values$row_id], args, legend,
-        corrected = any(is.finite(values$bias_corrected)), bands = nrow(intervals) > 0L)
+        corrected = any(is.finite(values$bias_corrected)), bands = nrow(intervals) > 0L,
+        gradients = isTRUE(x$request$gradients))
     }
   }
   if (renderer == "rgl") widget else invisible(NULL)
