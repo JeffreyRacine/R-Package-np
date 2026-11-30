@@ -18,6 +18,9 @@
 * For `npqreg()` fits, `plot()` offers experimental bias-corrected quantile
   bands. Use `interval = "cdf-inversion"` to invert a conditional CDF band
   or `interval = "score-envelope"` to invert a calibrated quantile score.
+  For local-constant fits with a second-order Gaussian response kernel,
+  CDF inversion now covers probabilities from 0.40 through 0.60 with
+  additional generalized-neighbour Gaussian and Epanechnikov predictor kernels.
   An endpoint can be infinite on unbounded response support. Eligible fits
   also support `"rank-envelope"` or, for first derivatives,
   `"smoothing-envelope"`. See `?npqreg` for the supported combinations of
@@ -30,6 +33,11 @@
   `center = "bias-corrected"`, `errors = "bootstrap"` and
   `bootstrap = "inid"` uses independent pairs. Simultaneous bands are
   calibrated over the displayed grid separately for each fitted quantile.
+  Gaussian multiplier bands now cover additional fixed-bandwidth degrees,
+  kernels and known predictor bounds. With two finite predictor bounds and
+  a supplied scale, fixed Gaussian local-constant fits also offer independent-
+  pairs smoothing envelopes for levels and first derivatives between the quartiles.
+  Eligible fixed transformed responses can reuse regression bootstrap intervals.
   See `?nplsqreg` for the supported fits and interval choices.
 
 * `npcdenshat()` and `npcdisthat()` now use the fitted conditioning weights
