@@ -420,3 +420,23 @@ test_that("NOMAD recovers from empty supports and respects an explicit budget", 
   expect_error(select("uniform", nomad.opts = list(MAX_BB_EVAL = 5L)),
                "no admissible bandwidth.*zero effective mass")
 })
+
+test_that("a singleton joint NN search certifies the sole candidate", {
+  if (!spawn_mpi_slaves(1L)) skip("MPI pool unavailable")
+  on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
+  old <- options(np.extendednn = FALSE, np.messages = FALSE)
+  on.exit(options(old), add = TRUE)
+  d <- data.frame(x = c(1, .4, .7, -1), y = c(1.1, .2, 2, .4), z = c(0, .3, .7, 1))
+  for (type in c("generalized_nn", "adaptive_nn")) {
+    bw <- npplregbw(y ~ x | z, data = d, regtype = "ll", bwtype = type,
+                    plmethod = "joint.cv", nmulti = 3L)
+    fixed <- npplreg(y ~ x | z, data = d, regtype = "ll", bwtype = type,
+                     plmethod = "joint.cv", bws = 2)
+    expect_identical(bw$search$free.coordinates, integer())
+    expect_length(bw$search$starts, 0L)
+    expect_identical(bw$search$evaluations, 1L)
+    expect_true(bw$search$certified)
+    expect_equal(npplreg(bw)$coef, fixed$coef)
+    expect_equal(bw$search$objective, fixed$fval)
+  }
+})
