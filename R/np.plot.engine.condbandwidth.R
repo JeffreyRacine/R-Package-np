@@ -356,24 +356,9 @@
         reg <- one[["reg.bws", exact = TRUE]]
         if (.np_plot_lsq_fixed_target(one))
           return(child.envelope || plot.errors.boot.calibration %in% c("asymmetric-sd", "symmetric-sd"))
-        if (gaussian.shift && (reg$ckertype %in% c("epanechnikov","uniform") || reg$ckerbound=="fixed")) {
-          bounded <- reg$ckerbound=="fixed" &&
-            length(reg$ckerlb)==1L && length(reg$ckerub)==1L &&
-            is.finite(reg$ckerlb) && is.finite(reg$ckerub)
-          return(ncol(xdat)==1L && bws$xncon==1L && reg$type=="fixed" &&
-            reg$ckertype %in% c("gaussian","epanechnikov","uniform") && reg$ckerorder==2L &&
-            (reg$ckerbound=="none" || bounded) && identical(as.integer(one$degree.engine),0L) &&
-            identical(one[["scale.type",exact=TRUE]],"supplied") &&
-            one$tau>=.25 && one$tau<=.75 &&
-            (reg$ckertype!="uniform" || (!gradients && (bounded || one$tau %in% c(.25,.5,.75)))))
-        }
         if (gaussian.shift)
           return(ncol(xdat)==1L && bws$xncon==1L &&
-            (isTRUE(as.integer(one$degree.engine) %in% 0:1) ||
-             (identical(as.integer(one$degree.engine),2L) && one$tau==.5 &&
-              identical(reg$basis,"glp") && isTRUE(reg$bernstein.basis))) &&
-            reg$type=="fixed" && reg$ckertype=="gaussian" && reg$ckerorder==2L &&
-            reg$ckerbound=="none" && one$tau >= 0.25 && one$tau <= 0.75)
+                 .np_plot_lsq_gaussian_eligible(one, gradients))
         if (law=="wild" || error.request$method!="bootstrap") return(FALSE)
         if (ncol(xdat)>1L)
           return(bws$xncon>=1L && reg$type=="fixed" && reg$ckertype=="gaussian" &&
