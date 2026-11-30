@@ -423,12 +423,24 @@ These arguments collect remaining controls passed through S3 methods.
  coordinates for \code{bounds} and \code{starts}. The named \code{bandwidth.bounds}
  values are in physical bandwidth units and variable order. A fixed-degree search uses
  \code{nomad=FALSE}. The joint method supports \code{search.engine="nomad"}.
- After every requested start fails, a search using automatic starts and default NOMAD
- controls may try one broader start if any candidate had an empty deleted neighborhood.
+ For fixed bandwidths, after every requested start fails, automatic starts and default NOMAD
+ controls permit one broader start if any candidate had an empty deleted neighborhood.
  \code{search$recovery.used} records whether that restart ran. Supplying starting
  bandwidths or NOMAD options preserves the requested search schedule.
 
- This private method supports fixed bandwidths, second-order Gaussian,
+ The bandwidth types \code{fixed}, \code{generalized_nn} and \code{adaptive_nn}
+ use the same joint objective. For either NN type, supply integer neighbour
+ counts for continuous variables, including when \code{bwscaling=TRUE}.
+ NOMAD searches these coordinates as integers. A generalized radius is taken
+ at the held-out query among its donors. For adaptive NN, each donor's radius
+ is recomputed with both the donor and the held-out occurrence excluded.
+ The ordinary upper count in a deleted sample is \eqn{n-2}; larger counts
+ follow the package's \code{np.extendednn} option. A zero radius makes the
+ candidate infeasible. In the full fit, training queries use training
+ occurrence identities. Explicit \code{newdata} supplies external queries,
+ including when its coordinates match training rows.
+
+ This private method supports second-order Gaussian,
  Epanechnikov and uniform kernels, at least one continuous smoothing
  variable, and mixed ordered and unordered factors. It supports LC, LL and
  additive, generalized and tensor local polynomials. It returns a
