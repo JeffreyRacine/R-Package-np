@@ -530,3 +530,12 @@ test_that("subnormal deleted mass rejects one candidate and permits a certified 
     expect_error(npplreg(fixed), class="np_pljoint_invalid")
   }
 })
+
+test_that("joint deleted rows cover the sample once across all MPI ranks", {
+  for (size in 2:5) for (n in c(1L,3L,17L,60L)) {
+    blocks <- lapply(seq_len(size)-1L, function(rank) .np_pljoint_folds(n, rank, size))
+    expect_identical(unlist(blocks, use.names=FALSE), seq_len(n))
+    expect_lte(diff(range(lengths(blocks))), 1L)
+    if (n >= size) expect_true(all(lengths(blocks) > 0L))
+  }
+})

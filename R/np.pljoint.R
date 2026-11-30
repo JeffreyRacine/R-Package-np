@@ -64,8 +64,14 @@
   result
 }
 
-# The coordinator owns the solver and QR. Workers receive the immutable
-# training block once, then evaluate disjoint runs of held-out occurrences.
+# The coordinator owns the solver and global QR. Every rank, including
+# rank zero, evaluates a disjoint block of deleted training occurrences.
+.np_pljoint_folds <- function(n, rank, size) {
+  start <- floor(rank * as.double(n) / size)
+  end <- floor((rank + 1L) * as.double(n) / size)
+  if (end > start) seq.int(as.integer(start + 1), as.integer(end)) else integer()
+}
+
 .np_pljoint_mpi_part <- function(smoother, data, folds) {
   if (!length(folds)) return(list(rows = folds, means = NULL))
   tryCatch(list(rows = folds, means = .np_pljoint_apply(smoother, data$z,
@@ -78,12 +84,7 @@
     old <- options(data$options)
     on.exit(options(old), add = TRUE)
   }
-  rank <- mpi.comm.rank(1L)
-  workers <- mpi.comm.size(1L) - 1L
-  n <- nrow(data$rhs)
-  start <- floor((rank - 1) * as.double(n) / workers)
-  end <- floor(rank * as.double(n) / workers)
-  folds <- if (end > start) seq.int(as.integer(start + 1), as.integer(end)) else integer()
+  folds <- .np_pljoint_folds(nrow(data$rhs), mpi.comm.rank(1L), mpi.comm.size(1L))
   repeat {
     b <- mpi.bcast.Robj(rank = 0L, comm = 1L)
     if (is.null(b)) break
@@ -102,7 +103,9 @@
   if (bytes >= .Machine$integer.max)
     stop("joint CV row gather exceeds the MPI byte-count limit")
   policy <- if (nn) list(np.extendednn = npExtendedNnEnabled(), np.tree = getOption("np.tree", "auto"))
-  training <- serialize(list(z = z, rhs = rhs, options = policy), NULL)
+  data <- list(z = z, rhs = rhs, options = policy)
+  folds <- .np_pljoint_folds(nrow(rhs), 0L, mpi.comm.size(1L))
+  training <- serialize(data, NULL)
   if (length(training) >= .Machine$integer.max)
     stop("joint CV training packet exceeds the MPI byte-count limit")
   if (isTRUE(.np_pljoint_service$active)) {
@@ -113,12 +116,29 @@
   }
   .npRmpi_bcast_prepared(training, comm = 1L)
   rows <- function(b) {
-    # Once the workers receive a candidate they enter its gather. Deliver
-    # a coordinator interrupt at the next boundary, when all ranks can stop.
-    parts <- suspendInterrupts({
+    # Each remote rank sends a byte count followed by its serialized block.
+    # Keep the local block on the coordinator. Remember completed collectives
+    # so an interrupt before either receive can drain the outstanding reply.
+    counts <- gathered <- NULL
+    receive <- function() {
+      if (is.null(counts))
+        counts <<- mpi.gather(0L, type = 1L, rdata = integer(mpi.comm.size(1L)),
+                              root = 0L, comm = 1L)
+      if (is.null(gathered))
+        gathered <<- mpi.gatherv(raw(), type = 4L, rdata = raw(sum(counts)),
+                                 rcounts = counts, root = 0L, comm = 1L)
+    }
+    suspendInterrupts({
       mpi.bcast.Robj(b, rank = 0L, comm = 1L)
-      .npRmpi_gather_object(NULL, root = 0L, comm = 1L, simplify = FALSE)
-    })[-1L]
+      local <- tryCatch(allowInterrupts(.np_pljoint_mpi_part(b, data, folds)),
+                        interrupt = identity, error = identity)
+      tryCatch(receive(), interrupt = function(e) {
+        receive()
+        stop(e)
+      })
+    })
+    chunks <- .npRmpi_split_raw_by_counts(gathered, counts, "joint CV")
+    parts <- c(list(local), lapply(chunks[-1L], unserialize))
     failures <- Filter(function(part) inherits(part, "condition"), parts)
     if (length(failures)) {
       # A fatal failure has precedence over a concurrent candidate rejection.

@@ -380,6 +380,10 @@ These arguments collect remaining controls passed through S3 methods.
 \details{
  \subsection{Joint cross-validation}{
  The default \code{plmethod="robinson"} selects separate nuisance smoothers.
+ For joint CV, the master and all slaves evaluate disjoint blocks of deleted
+ observations for each bandwidth or degree candidate. The master combines
+ the blocks in training order, profiles the common slope, and coordinates
+ the search.
  Supply \code{plmethod="joint.cv"} through \code{...} to use a single smoother
  for the response and all linear regressors. At each candidate the fit
  residualizes both against their leave-one-out predictions, obtains the common
