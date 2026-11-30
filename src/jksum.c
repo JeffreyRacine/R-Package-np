@@ -29518,11 +29518,11 @@ static int NP_NOINLINE NP_HOT_ALIGN np_conditional_deleted_from_ctx_core(NPCondi
             np_glp_cv_cache.ncon, k, np_glp_cv_cache.terms,
             matrix_X_continuous_train_extern, ctx->kw, eval_pos,
             matrix_X_continuous_train_extern, eval_pos, BANDWIDTH_den_extern != BW_FIXED,
-            ctx->mean_row, NULL);
+            int_TREE_X == NP_TREE_TRUE ? ctx->mean_row : row_out, NULL);
           if(local == NP_CQR_LOCAL_FULL){
-            for(j = 0; j < num_train; ++j)
-              row_out[int_TREE_X == NP_TREE_TRUE ? ipt_extern_X[j] : j] =
-                ctx->mean_row[j];
+            if(int_TREE_X == NP_TREE_TRUE)
+              for(j = 0; j < num_train; ++j)
+                row_out[ipt_extern_X[j]] = ctx->mean_row[j];
             goto complete_xrow_influence;
           }
           if(local == NP_CQR_LOCAL_EMPTY){
@@ -30461,8 +30461,11 @@ int np_regression_lp_leave_one_out_influence(
     if(fitted_out != NULL){
       for(rhs = 0; rhs < n_rhs; rhs++){
         double value = 0.0;
-        for(j = 0; j < num_train; j++)
-          value += row[j]*rhs_cols[rhs][j];
+        if(joint_qr && BANDWIDTH_den_extern == BW_FIXED && !weights_out)
+          value = np_blas_ddot_int(num_train, row, rhs_cols[rhs]);
+        else
+          for(j = 0; j < num_train; j++)
+            value += row[j]*rhs_cols[rhs][j];
         if(!R_FINITE(value))
           goto cleanup_regression_loo_influence;
         fitted_out[(size_t)k + (size_t)output_rows*(size_t)rhs] = value;
