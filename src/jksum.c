@@ -30500,6 +30500,10 @@ int np_regression_lp_leave_one_out_influence(
     np_lp_engine_extern == NP_LP_ENGINE_GENERAL &&
     (KERNEL_reg_extern == CK_GAUSS2 || KERNEL_reg_extern == CK_EPAN2 ||
      KERNEL_reg_extern == CK_UNIF);
+  /* The explicitly indexed joint objective applies an already formed row. */
+  const int blas_apply = fold_rows != NULL && weights_out == NULL &&
+    ((BANDWIDTH_den_extern == BW_FIXED && joint_qr) ||
+     BANDWIDTH_den_extern == BW_GEN_NN || BANDWIDTH_den_extern == BW_ADAP_NN);
   double *row = NULL;
   int completed = 0;
   int prepare_status;
@@ -30586,7 +30590,7 @@ int np_regression_lp_leave_one_out_influence(
     if(fitted_out != NULL){
       for(rhs = 0; rhs < n_rhs; rhs++){
         double value = 0.0;
-        if(joint_qr && BANDWIDTH_den_extern == BW_FIXED && !weights_out)
+        if(blas_apply)
           value = np_blas_ddot_int(num_train, row, rhs_cols[rhs]);
         else
           for(j = 0; j < num_train; j++)
