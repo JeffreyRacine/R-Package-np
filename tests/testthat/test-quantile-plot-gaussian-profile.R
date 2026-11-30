@@ -3,12 +3,13 @@ test_that("Gaussian pilot influence differentiates the donor weighted local fit"
   y <- cos(.7+3*x) + .15*sin(8*x)
   direction <- sin(seq_along(x))
   direction <- direction-mean(direction)
-  for (loo in c(FALSE, TRUE)) {
-    actual <- .np_plot_lsq_linear_derivative(x,y,.34,loo)
+  for (constant in c(FALSE, TRUE)) for (loo in c(FALSE, TRUE)) {
+    actual <- .np_plot_lsq_linear_derivative(x,y,.34,loo,local.constant=constant)
     weighted.fit <- function(step) vapply(seq_along(x), function(i) {
       distance <- (x-x[i])/.34
       w <- exp(-distance^2/2)*(1+step*direction)
       if (loo) w[i] <- w[i]-1
+      if (constant) return(sum(w*y)/sum(w))
       design <- cbind(1,distance)
       solve(crossprod(design,w*design),crossprod(design,w*y))[1]
     },numeric(1L))
@@ -68,4 +69,25 @@ test_that("Gaussian fitted-shift bands work between the quartiles", {
   expect_equal(padded$upper, raw$upper + displacement)
   expect_true(all(is.finite(raw$lower) & raw$lower <= raw$upper))
   expect_identical(.Random.seed, entry)
+})
+
+test_that("degree-zero fitted-shift Gaussian bands use the qualified quartiles", {
+  skip_on_cran()
+  if (!spawn_mpi_slaves(1L)) skip("MPI unavailable")
+  on.exit(close_mpi_slaves(force=TRUE), add=TRUE)
+  original <- options(np.messages=FALSE, np.plot.progress=FALSE)
+  on.exit(options(original), add=TRUE)
+  withr::local_seed(42L)
+  x <- runif(100L)
+  d <- data.frame(x=x, y=sin(3*x) + rnorm(100L, sd=.3))
+  run <- function(prob) {
+    fit <- nplsqreg(y~x, data=d, tau=prob, regtype="lp", degree=0L,
+                    bernstein.basis=TRUE, bwtype="fixed", scale=rep(.3, nrow(d)))
+    suppressWarnings(plot(fit, center="bias-corrected", errors="asymptotic",
+      interval="symmetric-sd", band="simultaneous", gradients=TRUE,
+      neval=5L, xtrim=.2, gaussian.draws=99L, random.seed=47L, output="data"))
+  }
+  table <- as.data.frame(run(.5),panel=1L,target=1L)
+  expect_true(all(is.finite(table$lower) & table$lower <= table$upper))
+  expect_error(run(.4))
 })

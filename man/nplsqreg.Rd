@@ -246,7 +246,9 @@ selection, prediction, or plotting route.
   observed smoothing displacement. The simultaneous critical value uses
   common Gaussian multipliers on the displayed predictor grid for each
   quantile and target separately. This approximation
-  also admits a supplied scale. In that case the scale is held fixed and
+  also applies to fixed degree-zero Gaussian fits at probabilities 0.25, 0.50
+  and 0.75, for levels and first derivatives with the same local-linear scale
+  pilots. Both degrees admit a supplied scale. In that case the scale is held fixed and
   the selected shift contributes its own uncertainty. Vector quantiles with
   a common estimated scale reuse the saved pilots from the first fit.
   This construction requires identified pilot rows, an interior shift and positive joint
