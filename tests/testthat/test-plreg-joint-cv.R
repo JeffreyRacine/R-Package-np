@@ -501,7 +501,36 @@ test_that("automatic joint NN starts recover from ties on the ordinary count dom
   }
 })
 
-test_that("a vanishing positive-degree external query preserves its supported neighbours", {
+test_that("extra joint NN starts retain a supported recovery and saturated tuning is visible", {
+  if (!spawn_mpi_slaves(1L)) skip("MPI pool unavailable")
+  on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
+  old <- options(np.extendednn=TRUE, np.messages=FALSE)
+  on.exit(options(old), add=TRUE)
+  set.seed(12)
+  n <- 36L
+  a <- runif(n)
+  b <- round(rnorm(n),1)
+  x <- a+b+rnorm(n)
+  v <- rnorm(n)+a
+  d <- data.frame(y=x+v+cos(4*a)+b^2+rnorm(n,sd=.3),x,v,a,b)
+  search <- function(starts)
+    npplregbw(y~x+v|a+b,data=d,plmethod="joint.cv",
+              bwtype="generalized_nn",regtype="ll",ckertype="uniform",nmulti=starts)
+  single <- search(1L)$search
+  multi <- search(5L)$search
+  expect_true(single$recovery.used && multi$recovery.used)
+  expect_lte(multi$objective, single$objective + 1e-14)
+  bw <- npplregbw(y~x+v|a,data=d[1:4,],plmethod="joint.cv",regtype="ll",
+                  bws=.4,bandwidth.compute=FALSE)
+  expect_warning(fit <- npplreg(bw),"saturate the sample")
+  expect_true(fit$diagnostics$saturated)
+  expect_lt(fit$fval,1e-22)
+  larger <- npplregbw(y~x+v|a,data=d,plmethod="joint.cv",regtype="ll",
+                      bws=.4,bandwidth.compute=FALSE)
+  expect_false(npplreg(larger)$diagnostics$saturated)
+})
+
+test_that("a vanishing external query preserves its supported neighbours", {
   if (!spawn_mpi_slaves(1L)) skip("MPI pool unavailable")
   on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   old <- options(np.messages=FALSE)
@@ -511,7 +540,7 @@ test_that("a vanishing positive-degree external query preserves its supported ne
   a <- seq(0,1,length.out=n)
   x <- rnorm(n)+a
   d <- data.frame(y=x+sin(a)+rnorm(n,sd=.2), x,a)
-  for (degree in c(1L,3L)) {
+  for (degree in c(0L,1L,3L)) {
     h <- .05
     fit <- npplreg(npplregbw(y~x|a, data=d, regtype="lp", degree=degree,
                 bernstein.basis=FALSE, plmethod="joint.cv", bws=h, bandwidth.compute=FALSE))

@@ -260,7 +260,8 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  on replacement data recomputes the slope and score. For a refit, an original
  search record is retained in \code{selection.search} on the bandwidth
  object. Its \code{search} field describes selection on the current sample.
- External positive-degree joint predictions apply the same effective-mass threshold as deleted rows. Unsupported queries return \code{NA} with a warning identifying the affected rows.
+ When unpenalized local fits reproduce enough polynomial terms that the linear slopes can fit every remaining residual dimension, \code{diagnostics$saturated} is true. A warning identifies the near-zero CV score as uninformative for tuning.
+ External joint predictions apply the same effective-mass threshold as deleted rows. Unsupported queries return \code{NA} with a warning identifying the affected rows.
  Native prediction with \code{newdata} uses the training variable names to
  identify the linear and smoothing variables.
 
@@ -286,9 +287,9 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  For fixed bandwidths, after every requested start fails, automatic starts and default NOMAD
  controls permit one broader start if any candidate had an empty deleted neighborhood.
  \code{search$recovery.used} records whether that restart ran. Supplying starting
- bandwidths or NOMAD options preserves the requested search schedule. For NN bandwidths, if all automatic starts fail with a zero radius
+ bandwidths or NOMAD options preserves the requested search schedule. For NN bandwidths, if the first automatic search fails with a zero radius
  or an empty deleted row, the package probes larger ordinary counts using
- the joint score before restarting. The counts are tested at the starting
+ the joint score before restarting. This recovery remains eligible when later starts succeed, preserving the candidate available with a single start. The counts are tested at the starting
  degree and categorical bandwidths. The total candidate count includes
  these probes, whose count is also recorded in \code{recovery.evaluations}.
 

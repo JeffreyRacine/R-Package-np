@@ -30916,6 +30916,18 @@ int np_regression_lp_apply_matrix(double *vector_scale_factor,
         fitted_out[j] = NA_REAL;
         continue;
       }
+      if(np_glp_cv_cache.nterms == 1){
+        double mass = 0.0, value = 0.0;
+        for(int donor = 0; donor < num_train; ++donor) mass += kw[donor];
+        for(int donor = 0; donor < num_train; ++donor){
+          const int rhs_index = int_TREE_X == NP_TREE_TRUE && BANDWIDTH_den_extern == BW_FIXED ?
+            ipt_extern_X[donor] : donor;
+          value += (kw[donor] / mass) * rhs_cols[0][rhs_index];
+        }
+        if(!R_FINITE(value)) goto cleanup_lp_apply;
+        fitted_out[j] = value;
+        continue;
+      }
       const NPConditionalLocalQRStatus local = np_cqr_local_row_at(
         &joint_qr, &solve_workspace, num_train, num_reg_continuous_extern,
         np_glp_cv_cache.nterms, np_glp_cv_cache.terms,

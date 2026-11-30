@@ -162,7 +162,7 @@
 # Check identification in the polynomial space before interpreting finite-
 # precision delete-one residuals. A local solve can leave roundoff-sized
 # remnants of a reproduced regressor, especially at a narrow bandwidth.
-.np_pljoint_identified <- function(z, x, smoother, input.error) {
+.np_pljoint_reproduced_rank <- function(z, x, smoother, input.error) {
   widths <- .np_physical_bandwidth(smoother)
   exact <- !smoother$icon & widths == 0
   groups <- if (any(exact)) {
@@ -173,11 +173,13 @@
                 basis = smoother$basis.engine, bernstein.basis = TRUE)
   # Column normalization makes this check invariant to units of the slopes.
   size <- apply(abs(x), 2L, max)
-  if (any(size == 0)) return(FALSE)
+  if (any(size == 0)) return(NA_integer_)
   x <- sweep(x, 2L, size, "/")
   residual <- x
+  reproduced.rank <- 0L
   for (idx in groups) {
     q <- qr(basis[idx, , drop = FALSE], tol = max(dim(basis)) * .Machine$double.eps)
+    reproduced.rank <- reproduced.rank + q$rank
     residual[idx, ] <- if (q$rank == length(idx)) 0 else qr.resid(q, x[idx, , drop = FALSE])
   }
   # Compare against the scale before projection. A relative rank test on
@@ -187,7 +189,9 @@
   # Centering preserves representable variation but cannot recover bits
   # lost when the caller formed a regressor with a large offset.
   uncertainty <- pmax(input.error / size, projection.error)
-  min(svd(sweep(residual, 2L, uncertainty, "/"), nu = 0L, nv = 0L)$d) > 1
+  if (min(svd(sweep(residual, 2L, uncertainty, "/"), nu = 0L, nv = 0L)$d) <= 1)
+    return(NA_integer_)
+  reproduced.rank
 }
 
 .np_pljoint_col_norms <- function(x) {
@@ -205,9 +209,14 @@
     exact <- which(!smoother$icon & .np_physical_bandwidth(smoother) == 0)
     key <- paste(paste(smoother$degree.engine, collapse = ","), paste(exact, collapse = ","), sep = "/")
     if (is.null(identified[[key]]))
-      identified[[key]] <- .np_pljoint_identified(d$z, rhs[, -1L, drop = FALSE], smoother, input.error)
-    if (!identified[[key]]) .np_pljoint_invalid("residualized X is rank deficient")
-    .np_pljoint_profile(rhs, smoothed, input.error, if (final) original)
+      identified[[key]] <- .np_pljoint_reproduced_rank(d$z, rhs[, -1L, drop = FALSE], smoother, input.error)
+    reproduced.rank <- identified[[key]]
+    if (is.na(reproduced.rank)) .np_pljoint_invalid("residualized X is rank deficient")
+    fit <- .np_pljoint_profile(rhs, smoothed, input.error, if (final) original)
+    if (final)
+      fit$diagnostics$saturated <- fit$diagnostics$ridge.rows == 0L &&
+        nrow(rhs) - reproduced.rank <= ncol(original)
+    fit
   }
 }
 
@@ -388,6 +397,8 @@
     if (is.null(bws)) stop("supply bws with bandwidth.compute=FALSE")
     list(smoother = candidate(bws), search = NULL)
   }
+  if (isTRUE(selected$search$diagnostics$saturated))
+    .np_pljoint_warn_saturated()
   structure(list(plmethod = "joint.cv", smoother = selected$smoother, training = d,
                  xnames = names(d$x), znames = names(d$z), nobs = nrow(d$x),
                  search = selected$search), class = "pljointbandwidth")
@@ -436,7 +447,7 @@
   # radius. An explicitly supplied evaluation frame has external queries.
   training.nn <- training && !identical(b$smoother$type, "fixed")
   at.z <- if (!training.nn) ez[keep, , drop = FALSE]
-  g[keep] <- if (any(b$smoother$degree.engine > 0L)) {
+  g[keep] <- if (!training || any(b$smoother$degree.engine > 0L)) {
     sm <- b$smoother
     at <- .npreghat_exact_lp_apply_from_regression_core(
       bws = sm, txdat = d$z, exdat = at.z, y = matrix(r),
@@ -541,6 +552,8 @@
             call. = FALSE)
   else if (fit$diagnostics$identification.ratio <= sqrt(.Machine$double.eps))
     warning("joint CV: the fixed bandwidth gives weakly identified slopes", call. = FALSE)
+  if (is.null(bws$search) && isTRUE(fit$diagnostics$saturated))
+    .np_pljoint_warn_saturated()
   names(fit$beta) <- names(d$x)
   train <- .np_pljoint_predict(bws, d, fit$beta, d$x, d$z, training = TRUE)
   pad <- function(v) napredict(bws$omit, .np_plreg_pad_eval_vector(v, d$keep))
@@ -570,6 +583,10 @@
   }
   if (is.null(exdat) || is.null(ezdat)) stop("supply both exdat and ezdat")
   .np_pljoint_predict(b, b$training, object$coef, exdat, ezdat)
+}
+
+.np_pljoint_warn_saturated <- function() {
+  warning("joint CV: the reproduced polynomial space and linear slopes saturate the sample; the near-zero score cannot distinguish tuning values", call. = FALSE)
 }
 
 .np_pljoint_no_se <- function() stop("joint CV inference is unavailable", call. = FALSE)
@@ -682,8 +699,8 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
       result$smoother <- NULL
       result
     }
-    # The solver offers one recovery restart after every requested start
-    # fails. Widen only an automatically generated, unbudgeted search whose
+    # The solver retains the NN recovery opportunity of the first start
+    # when more starts are requested. Widen only an automatically generated, unbudgeted search whose
     # candidates actually lost donor support. Preserve the initial degree.
     recover <- function(point) {
       if (!zero.radius && !any(rejects == "joint CV: zero effective mass in a deleted row"))
@@ -770,6 +787,7 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
       start.upper = start.upper[free], bbin = kind[free], nmulti = nmulti, random.seed = seed, nomad.opts = nomad.opts,
       eval_fun = objective, native.r.bridge = TRUE, preserve.eval.error = TRUE,
       recover_start = if (is.null(start) && !length(nomad.opts)) recover,
+      recover_first_start = !identical(template$type, "fixed"),
       no.admissible.message = failure.message(),
       .rng.collective = FALSE,
       build_payload = finalize, progress_label = "Joint partially linear CV")

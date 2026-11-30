@@ -218,7 +218,9 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
   if(XLENGTH(rbw_r) <
      (R_xlen_t)ncol_txcon + (R_xlen_t)ncol_txuno + (R_xlen_t)ncol_txord)
     error("C_np_regression_lp_apply_conditional: bandwidth buffer is too short");
-  lp_engine = NP_LP_ENGINE_SCALAR;
+  /* Joint queries share the literal row owner at every degree; its
+     intercept-only path normalizes supported weights without an LP solve. */
+  lp_engine = joint_prediction ? NP_LP_ENGINE_GENERAL : NP_LP_ENGINE_SCALAR;
   for(i = 0; i < ncol_txcon; ++i) {
     if(INTEGER(degree_i)[i] < 0)
       error("C_np_regression_lp_apply_conditional: invalid LP degree");
