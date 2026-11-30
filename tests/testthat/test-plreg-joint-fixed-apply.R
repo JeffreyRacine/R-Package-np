@@ -119,3 +119,15 @@ test_that("heartbeat blocks share a cached bandwidth and unsupported rows reject
   expect_true(all(vapply(entries, function(e)
     nrow(e$same) == length(owned) && !anyNA(e$same[,1L]) && !anyNA(e$other[,1L]), TRUE)))
 })
+
+test_that("an empty coordinator recognizes eligible worker caches", {
+  if (!spawn_mpi_slaves(1L)) skip("MPI pool unavailable")
+  on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
+  # Exercise the coordinator decision with the ordinary one-worker test pool.
+  local_mocked_bindings(.np_pljoint_folds = function(...) integer(), .package = "npRmpi")
+  z <- data.frame(z = 1:6, u = factor(rep(1:2, 3)))
+  rhs <- cbind(y = sin(z$z), x = z$z)
+  cache.used <- function(rows) isTRUE(attr(rows, "np.pljoint.cells", exact = TRUE))
+  expect_true(.np_pljoint_run(z, rhs, cache.used, reuse.cells = TRUE))
+  expect_false(.np_pljoint_run(z["z"], rhs, cache.used, reuse.cells = TRUE))
+})

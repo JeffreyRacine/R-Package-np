@@ -266,7 +266,12 @@
   if (length(training) >= .Machine$integer.max)
     stop("joint CV training packet exceeds the MPI byte-count limit")
   # Keep closures out of the training packet and allocate before waking workers.
-  if (reuse.cells) data$cells <- .np_pljoint_cell_cache(z, rhs, folds)
+  if (reuse.cells) {
+    # The coordinator must certify cached worker scores even when its own
+    # partition is empty. In that case its cache is eligible but never filled.
+    owned <- if (length(folds)) folds else NULL
+    data$cells <- .np_pljoint_cell_cache(z, rhs, owned)
+  }
   if (isTRUE(.np_pljoint_service$active)) {
     mpi.bcast.Robj("folds", rank = 0L, comm = 1L)
   } else {
