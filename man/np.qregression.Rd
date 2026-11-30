@@ -337,8 +337,10 @@ prediction/evaluation route, or plot route as appropriate.
   widens the continuous bandwidths by a factor of square root of two, and
   doubles the categorical bandwidth within its admissible range. Each
   slice, or the entire displayed surface when requested, has its own band.
-  The median rank envelope also supports local-constant Gaussian nearest-neighbour
-  fits and finite-support beta fits with fixed or nearest-neighbour bandwidths.
+  With independent pairs, local-constant Gaussian adaptive-neighbour fits
+  and finite-support beta fits with fixed or nearest-neighbour bandwidths
+  admit the lower quartile, median and upper quartile. Gaussian
+  generalized-neighbour fits admit the median and upper quartile.
   These use the fitted conditional CDF at each resampled root. Fixed block
   resampling is available for the fixed Gaussian local-constant median.
   An unbracketed root prevents the band from being computed.
