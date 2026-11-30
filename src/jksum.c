@@ -27208,6 +27208,58 @@ cleanup_sigtest_iid:
   return status;
 }
 
+/* Fixed LC needs only the deleted mass and one weighted sum per response.
+ * Keep occurrence identities on contiguous rank/heartbeat blocks. Explicit
+ * trees, NN geometry and requests for an influence matrix keep their owners. */
+static int np_pljoint_fixed_lc_sums(NPConditionalXRowCtx *ctx,
+                                    double **rhs, int nrhs, double *fitted,
+                                    const int *folds, int count)
+{
+  const int n = num_obs_train_extern;
+  const int first = folds[0] - 1;
+  const int nu = num_reg_unordered_extern, no = num_reg_ordered_extern;
+  const int nc = num_reg_continuous_extern;
+  if(first < 0 || count > n-first || nrhs == INT_MAX) return 0;
+  for(int i = 1; i < count; ++i)
+    if(folds[i]-1 != first+i) return 0;
+  const int width = nrhs+1;
+  if((size_t)count > SIZE_MAX/sizeof(double)/(size_t)width) return 0;
+  const void *scratch = vmaxget();
+  double *one = (double *)R_alloc(n, sizeof(double));
+  double **columns = (double **)R_alloc(width, sizeof(double *));
+  double **eval = (double **)R_alloc(nu+no+nc, sizeof(double *));
+  double *sums = (double *)R_alloc((size_t)count*width, sizeof(double));
+  columns[0] = one;
+  for(int i = 0; i < n; ++i) one[i] = 1.0;
+  for(int c = 0; c < nrhs; ++c) columns[c+1] = rhs[c];
+  for(int c = 0; c < nu; ++c) eval[c] = matrix_X_unordered_train_extern[c]+first;
+  for(int c = 0; c < no; ++c) eval[nu+c] = matrix_X_ordered_train_extern[c]+first;
+  for(int c = 0; c < nc; ++c) eval[nu+no+c] = matrix_X_continuous_train_extern[c]+first;
+  const int kernel_status = kernel_weighted_sum_np_ctx(
+    ctx->kernel_cx, ctx->kernel_ux, ctx->kernel_ox, BW_FIXED, n, count, nu, no, nc,
+    1, first, 1, 0, 0, 0, 0, 0, 0, ctx->x_operator, OP_NOOP, 0, 0, NULL,
+    1, 0, width, NP_TREE_FALSE, 0, NULL, NULL, NULL, NULL,
+    matrix_X_unordered_train_extern, matrix_X_ordered_train_extern,
+    matrix_X_continuous_train_extern, eval, eval+nu, eval+nu+no,
+    NULL, columns, NULL, ctx->vsfx, 1, ctx->matrix_bandwidth_x,
+    ctx->matrix_bandwidth_x, ctx->lambdax, num_categories_extern_X,
+    matrix_categorical_vals_extern_X, NULL, sums, NULL, NULL, NULL, NULL);
+  int ok = kernel_status == 0;
+  for(int i = 0; i < count && ok; ++i){
+    const double *s = sums+(size_t)i*width;
+    /* The literal normalized-row owner adjudicates extreme mass and
+       nonfinite arithmetic before the outer objective classifies a failure. */
+    if(!(s[0] > sqrt(DBL_MIN)) || !isfinite(s[0])) { ok = 0; break; }
+    for(int c = 0; c < nrhs; ++c){
+      const double value = s[c+1]/s[0];
+      if(!isfinite(value)) { ok = 0; break; }
+      fitted[(size_t)c*count+i] = value;
+    }
+  }
+  vmaxset(scratch);
+  return ok;
+}
+
 /*
  * Canonical delete-one regression influence owner.  The row context owns
  * occurrence-aware generalized-NN radii and exact adaptive fold radii; the
@@ -27256,6 +27308,15 @@ int np_regression_lp_leave_one_out_influence(
   if(prepare_status != 0){
     if(prepare_status == 2)
       status = NP_REGRESSION_LP_MATRIX_ZERO_RADIUS;
+    goto cleanup_regression_loo_influence;
+  }
+  if(fold_rows && output_rows > 0 && !weights_out && fitted_out &&
+     BANDWIDTH_den_extern == BW_FIXED && xctx.lp_engine == NP_LP_ENGINE_SCALAR &&
+     int_TREE_X != NP_TREE_TRUE && !int_cxker_bound_extern &&
+     !np_partial_gate_features_enabled && np_gate_override_ctx.active != NP_GATE_CTX_OVERRIDE &&
+     np_pljoint_fixed_lc_sums(&xctx, rhs_cols, n_rhs, fitted_out, fold_rows, output_rows)){
+    if(ridge_used_out) memset(ridge_used_out, 0, (size_t)output_rows*sizeof(double));
+    status = NP_REGRESSION_LP_MATRIX_OK;
     goto cleanup_regression_loo_influence;
   }
   if(xctx.lp_engine == NP_LP_ENGINE_GENERAL &&
