@@ -238,7 +238,7 @@ selection, prediction, or plotting route.
   interval covers the displayed grid for one target at one quantile. An
   unordered factor contrast with its own reference level has zero width.
 
-  For a fixed Gaussian degree-one fit with an automatically estimated scale
+  For a fixed Gaussian degree-zero or degree-one fit with an automatically estimated scale
   and shift at a probability from 0.25 through 0.75, \code{errors="asymptotic"} and
   \code{interval="smoothing-envelope"} combine uncertainty from the final
   regression, both scale pilots and the fitted check-loss shift. The shift
@@ -246,9 +246,8 @@ selection, prediction, or plotting route.
   observed smoothing displacement. The simultaneous critical value uses
   common Gaussian multipliers on the displayed predictor grid for each
   quantile and target separately. This approximation
-  also applies to fixed degree-zero Gaussian fits at probabilities 0.25, 0.50
-  and 0.75, for levels and first derivatives with the same local-linear scale
-  pilots. Both degrees admit a supplied scale. In that case the scale is held fixed and
+  applies to levels and first derivatives; degree-zero main fits retain the
+  fitted local-linear scale pilots. Both degrees admit a supplied scale. In that case the scale is held fixed and
   the selected shift contributes its own uncertainty. Vector quantiles with
   a common estimated scale reuse the saved pilots from the first fit.
   This construction requires identified pilot rows, an interior shift and positive joint

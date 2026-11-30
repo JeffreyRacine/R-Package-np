@@ -69,7 +69,7 @@ test_that("Gaussian fitted-shift bands work between the quartiles", {
   expect_identical(.Random.seed, entry)
 })
 
-test_that("degree-zero fitted-shift Gaussian bands use the qualified quartiles", {
+test_that("degree-zero fitted-shift Gaussian bands admit central probabilities", {
   skip_on_cran()
   original <- options(np.messages=FALSE, np.plot.progress=FALSE)
   on.exit(options(original), add=TRUE)
@@ -83,7 +83,7 @@ test_that("degree-zero fitted-shift Gaussian bands use the qualified quartiles",
       interval="symmetric-sd", band="simultaneous", gradients=TRUE,
       neval=5L, xtrim=.2, gaussian.draws=99L, random.seed=47L, output="data"))
   }
-  table <- as.data.frame(run(.5),panel=1L,target=1L)
+  table <- as.data.frame(run(.4),panel=1L,target=1L)
   expect_true(all(is.finite(table$lower) & table$lower <= table$upper))
-  expect_error(run(.4))
+  expect_error(run(.24), "qualified fitted shift")
 })
