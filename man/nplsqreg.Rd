@@ -278,6 +278,14 @@ selection, prediction, or plotting route.
   levels and first derivatives between the quartiles. Uniform fits support
   levels over that range. The calculation verifies the bounded leave-one-out
   rows and requires positive mass after deleting the target donor.
+  On this same support, fixed Gaussian local-linear and unregularized
+  quadratic Bernstein fits with supplied scale support the central half
+  of the probability range. With estimated scale, the Gaussian median
+  qualifies at degrees zero through two, and the uniform median qualifies
+  for levels at degree zero. With supplied scale, local-linear Epanechnikov
+  fits support levels and first derivatives at the three quartiles. Estimated
+  scale requires matching fixed-bandwidth local-linear pilots. Positive-degree
+  rows must reproduce the fitted unregularized solution.
   With the same fitted model and covariance, \code{interval="normal-sd"}
   gives the marginal normal interval. \code{interval="symmetric-sd"} uses
   the absolute maximum of the standardized Gaussian process on a simultaneous

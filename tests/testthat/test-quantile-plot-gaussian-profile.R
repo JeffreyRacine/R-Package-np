@@ -165,3 +165,27 @@ test_that("known support uses the fitted normalized row for supplied-scale bands
                  unname((value(1e-5)-value(-1e-5))/2e-5),tolerance=1e-8)
   }
 })
+
+test_that("bounded fitted-shift eligibility follows degree, scale, probability and support", {
+  b <- list(reg.bws=list(type="fixed", ckerorder=2L, basis="glp",
+       bernstein.basis=TRUE, ckertype="gaussian", ckerbound="fixed", ckerlb=0, ckerub=1),
+       degree.engine=2L, tau=.4, scale.type="supplied")
+  expect_true(.np_plot_lsq_gaussian_eligible(b,TRUE))
+  b$scale.type <- "estimated"
+  expect_false(.np_plot_lsq_gaussian_eligible(b,TRUE))
+  b$tau <- .5
+  expect_true(.np_plot_lsq_gaussian_eligible(b,TRUE))
+  b$reg.bws$ckertype <- "epanechnikov"
+  b$degree.engine <- 1L
+  expect_false(.np_plot_lsq_gaussian_eligible(b,FALSE))
+  b$scale.type <- "supplied"
+  expect_true(.np_plot_lsq_gaussian_eligible(b,TRUE))
+  b$tau <- .4
+  expect_false(.np_plot_lsq_gaussian_eligible(b,TRUE))
+  b$reg.bws$ckertype <- "uniform"
+  b$degree.engine <- 0L
+  expect_true(.np_plot_lsq_gaussian_eligible(b,FALSE))
+  expect_false(.np_plot_lsq_gaussian_eligible(b,TRUE))
+  b$reg.bws$ckerub <- Inf
+  expect_false(.np_plot_lsq_gaussian_eligible(b,FALSE))
+})

@@ -73,14 +73,20 @@
     numeric(1L))
 }
 
-.np_plot_lsq_pilot_bandwidths <- function(bws) {
+.np_plot_lsq_pilot_bandwidths <- function(bws, bounded=FALSE) {
   if (identical(bws[["scale.type", exact = TRUE]], "supplied")) return(NULL)
+  main <- bws[["reg.bws",exact=TRUE]]
   vapply(c("mean.fit", "scale.fit"), function(k) {
     reg <- bws[[k, exact = TRUE]][["bws", exact = TRUE]]
+    geometry <- if (bounded)
+      identical(reg$ckertype,main$ckertype) && identical(reg$ckerbound,"fixed") &&
+        identical(reg$ckerlb,main$ckerlb) && identical(reg$ckerub,main$ckerub)
+    else identical(reg$ckertype,"gaussian") && identical(reg$ckerbound,"none")
     if (!identical(reg$regtype, "ll") || !identical(reg$type, "fixed") ||
-        !identical(reg$ckertype, "gaussian") || reg$ckerorder != 2L ||
-        !identical(reg$ckerbound, "none"))
-      stop("automatic scale uncertainty requires stored fixed Gaussian local-linear pilot fits", call. = FALSE)
+        reg$ckerorder != 2L || !geometry) {
+      if (bounded) stop("estimated scale requires stored fixed local-linear pilots with matching kernel and support",call.=FALSE)
+      stop("automatic scale uncertainty requires stored fixed Gaussian local-linear pilot fits", call.=FALSE)
+    }
     h <- reg[["bandwidth", exact = TRUE]][["x", exact = TRUE]]
     if (length(h) != 1L || !is.finite(h) || h <= 0)
       stop("invalid stored scale-pilot bandwidth", call. = FALSE)
