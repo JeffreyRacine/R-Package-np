@@ -69,8 +69,10 @@
     gap[face] <- Inf
     # Use the physical residual to select an entering row. This avoids
     # prioritizing near-zero curvature rows solely because of their scale.
-    enter <- which.min(gap * norm[keep])
-    if (!length(enter) || gap[enter]*norm[keep[enter]] >= -8*.Machine$double.eps) break
+    residual <- gap*norm[keep]
+    arithmetic <- 16*.Machine$double.eps*(abs(b*norm[keep])+drop(abs(G[keep,,drop=FALSE]) %*% abs(z)))
+    enter <- which.min(residual+arithmetic)
+    if (!length(enter) || residual[enter]+arithmetic[enter] >= -8*.Machine$double.eps) break
     face <- c(face,enter)
     if (step == 30L*length(keep)) return(NULL)
     .np_progress_activity_step(pending,detail=sprintf("resolving %d active restrictions",length(face)))
@@ -116,6 +118,35 @@
     delta[ix] <- v/initial-1
   }
   w <- 1 + delta
+  if (density && !is.null(B)) {
+    # Eliminate exactly binding mixture weights and recover the remaining
+    # coefficients from the active shape/equality rows in their native units.
+    fixed <- keep[face]
+    zidx <- nrow(M)-n+seq_len(n)
+    zero <- which(zidx %in% fixed)
+    free <- setdiff(seq_len(n),zero)
+    fixed <- setdiff(fixed,zidx)
+    E <- M[fixed,free,drop=FALSE]
+    size <- sqrt(rowSums(E^2))
+    nonzero <- which(size>0)
+    decomp <- qr(t(E[nonzero,,drop=FALSE]/size[nonzero]),tol=1e-13)
+    chosen <- nonzero[decomp$pivot[seq_len(decomp$rank)]]
+    eq <- qr(t(E[chosen,,drop=FALSE]/size[chosen]),LAPACK=TRUE)
+    basis <- qr.Q(eq,complete=TRUE)
+    r <- length(chosen)
+    f <- fixed[chosen]
+    rhs.face <- ((target[f]+margin[f])/size[chosen])[eq$pivot]
+    v <- drop(basis[,seq_len(r),drop=FALSE] %*% forwardsolve(t(qr.R(eq)),rhs.face))
+    if (r < length(free)) {
+      tangent <- basis[,seq.int(r+1L,length(free)),drop=FALSE]
+      root <- .Machine$double.eps^0.25
+      op <- B[,free,drop=FALSE]
+      dec <- qr(rbind(op %*% tangent,root*tangent),LAPACK=TRUE)
+      v <- v - drop(tangent %*% qr.coef(dec,c(op %*% v-rowSums(B),root*(v-1))))
+    }
+    w[zero] <- 0
+    w[free] <- v
+  }
   if (density) {
     if (any(w < -1e-8)) return(NULL)
     w <- pmax(w,0)
@@ -143,6 +174,16 @@
   complement <- sum(alpha*residual)
   cap <- abs(alpha)*arithmetic
   penalty <- sum(station^2)/(2*mu)
+  if (!is.null(B)) {
+    # A trial solution to H u = station tightens the bound. Only the
+    # remaining residual needs the conservative global curvature floor.
+    t <- numeric(n)
+    t[metric$pivot] <- backsolve(R,forwardsolve(t(R),station[metric$pivot]))
+    Bt <- drop(B %*% t)
+    remainder <- station-mu*t-drop(crossprod(B,Bt))
+    improved <- sum(station*t) - (sum(Bt^2)+mu*sum(t^2))/2 + sum(remainder^2)/(2*mu)
+    penalty <- min(penalty,max(0,improved))
+  }
   rounding <- sum(cap) + 16*eps*(1+loss+sum(abs(alpha*residual))+penalty)
   upper <- loss
   lower <- max(0,upper-complement-penalty-rounding)

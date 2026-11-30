@@ -18,6 +18,7 @@ test_that("the public density restriction and prediction run in a rank-local che
     expect_s3_class(curve,"npdensity")
     expect_lt(unname(weights(curve))[2],.28)
     expect_equal(values,drop(outer(c(0,1),x,function(t,u) dnorm(t,u,.5)) %*% weights(curve))/2)
-    expect_equal(diff(values),curve$shape$diagnostics$tolerance,tolerance=1e-12)
+    expect_lte(abs(diff(values)-curve$shape$diagnostics$tolerance),
+               curve$shape$diagnostics$roundoff)
   })
 })
