@@ -129,7 +129,7 @@
         attr(value, "np.shape.plot") <- shape.display
         saved.plot.style <- utils::modifyList(list(main = "", xlab = gen.label(bws$xnames[1L], "X1"),
           ylab = .np_plot_regression_section_ylab(gen.label(bws$ynames, "Conditional Mean"),
-            bws$xnames[1L], FALSE, FALSE, 1L)),
+            gen.label(bws$xnames[1L], "X1"), gradients, FALSE, 1L)),
           Filter(Negate(is.null), c(saved.plot.style, list(cex.axis = cex.axis, cex.lab = cex.lab,
             cex.main = cex.main, cex.sub = cex.sub))))
       }
@@ -264,7 +264,6 @@
     observed.y <- ydat
     if (!is.null(.np.shape)) {
       s <- .np.shape$state
-      if (.np.shape$only) observed.y <- s$y
       if (!identical(as.double(xdat[[1L]]), s$sample) ||
           !isTRUE(all.equal(as.double(observed.y), s$y, tolerance = 8 * .Machine$double.eps)))
         stop("shape must use the original regression training data", call. = FALSE)
@@ -1061,10 +1060,22 @@
         temp.mean[seq_len(xi.neval)] = if (gradients) tr$grad[, i] else tr$mean
         if (!is.null(.np.shape)) {
           # The ordinary fit and its inference keep their own response and center.
-          level <- if (.np.shape$only) tr$mean else
-            as.double(npreghat.rbandwidth(bws, txdat = s$x, exdat = .np_shape_frame(ei, names(s$x)),
-              y = s$y * unname(s$weights), output = "apply"))
-          shape.display <- list(estimate = if (!.np.shape$only) level, legend = plot.legend,
+          if (gradients) {
+            # Unit weights reproduce the unrestricted curve, including its undefined rows.
+            # Both fits use the same kernel rows, already reported by the unrestricted fit.
+            constrained <- if (all(s$weights == 1)) tr else
+              .np_plot_regression_eval(bws, s$x, s$y * unname(s$weights),
+                .np_shape_frame(ei, names(s$x)), gradients = TRUE,
+                .np.empty.report = function(...) invisible(NULL))
+            overlay <- as.double(constrained$grad[, i])
+            level <- constrained$mean  # Shape diagnostics certify the fitted level.
+          } else {
+            level <- if (all(s$weights == 1)) tr$mean else
+              as.double(npreghat.rbandwidth(bws, txdat = s$x, exdat = .np_shape_frame(ei, names(s$x)),
+                y = s$y * unname(s$weights), output = "apply"))
+            overlay <- level
+          }
+          shape.display <- list(estimate = overlay, legend = plot.legend,
             construction = if (percentile.request) "smoothed-percentile" else if (new.bias) "iterated",
             diagnostics = .np_shape_plot_check(list(bws = bws), s, ei, level))
         }
@@ -1671,7 +1682,7 @@
 
       if (plot.behavior != "data" && !is.null(shape.display$estimate))
         .np_shape_draw_overlay(ei, shape.display$estimate, plot.args, plot.legend,
-          corrected = !plotOnEstimate, bands = plot.errors)
+          corrected = !plotOnEstimate, bands = plot.errors, gradients = gradients)
       if (plot.behavior != "data" && plot.par.mfrow)
         par(mfrow=c(1,1),cex=par()$cex)
       

@@ -6,6 +6,10 @@
 \alias{plot.conbandwidth}
 \alias{plot.plbandwidth}
 \alias{plot.npregression}
+\alias{plot.npdensity}
+\alias{plot.singleindex}
+\alias{plot.plregression}
+\alias{plot.smoothcoefficient}
 \alias{plot.rbandwidth}
 \alias{plot.scbandwidth}
 \alias{plot.sibandwidth}
@@ -34,6 +38,22 @@ section below.
 
 \method{plot}{plbandwidth}(x,
      \dots)
+
+\method{plot}{npdensity}(x,
+     \dots,
+     shape = NULL)
+
+\method{plot}{singleindex}(x,
+     \dots,
+     shape = NULL)
+
+\method{plot}{plregression}(x,
+     \dots,
+     shape = NULL)
+
+\method{plot}{smoothcoefficient}(x,
+     \dots,
+     shape = NULL)
 
 \method{plot}{npregression}(x,
      \dots,
@@ -68,11 +88,12 @@ This argument identifies the object to plot.
 
 
   \item{shape}{
-    For a one-predictor regression level plot, supply a constrained fit
-    from \code{\link{npshape}} to add its mean on the same evaluation
-    grid. The intervals and bias-corrected center describe the
-    unrestricted regression. Use \code{plot(sc)} to draw the constrained
-    fit alone with the usual axes, observed data and graphics arguments.
+    An optional fit returned by \code{\link{npshape}} for the object being
+    plotted. Both \code{plot(fit, shape = sc)} and \code{plot(sc)} display
+    the unrestricted and constrained estimates on the ordinary plot grid.
+    A legend identifies both fits. Any intervals and bias-corrected center
+    belong to the unrestricted estimator. See \code{\link{npshape}} for
+    the gradient and component displayed by each family.
   }
 
 \subsection{Joint partially linear plots}{
