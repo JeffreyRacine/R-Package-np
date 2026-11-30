@@ -55,6 +55,7 @@
     widths <- .np_physical_bandwidth(b)
     h <- unname(widths[!unordered])
     lambda <- unname(widths[unordered])
+    if (!is.finite(h) || h <= 0 || !is.finite(lambda) || lambda < 0 || lambda > .5) return(NULL)
     hit <- which(vapply(entries, function(e) identical(e$h,h) &&
                           identical(e$folds,folds), TRUE))
     entry <- if (length(hit)) entries[[hit]] else list(h = h, folds = folds)
