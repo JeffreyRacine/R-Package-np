@@ -285,6 +285,13 @@ prediction/evaluation route, or plot route as appropriate.
   its native gradient and density at every resampled root. Each draw requires
   an interior root within its own observed response range. Slope bands can be wide.
 
+  At the median the slope also admits generalized-neighbour Gaussian fits
+  of degree zero or one and local-constant beta fits with either
+  nearest-neighbour bandwidth on known finite support.
+  Each refit holds the selected neighbour counts fixed. It widens each
+  direction separately and uses the realized change in each count. The
+  adaptive Gaussian slope remains unavailable for this construction.
+
   For central probabilities with unbounded, second-order fixed Gaussian
   local-constant kernels, \code{interval="rank-envelope"} recomputes the main
   and wider quantiles in each independent pairs sample. The experimental band
@@ -292,6 +299,11 @@ prediction/evaluation route, or plot route as appropriate.
   observed smoothing displacement. The simultaneous family is the displayed
   predictor grid for one probability. A vector of probabilities uses common
   resamples in the fitted order and reports a separate band at each probability.
+  At the three quartiles, fixed Epanechnikov predictors admit Gaussian,
+  Epanechnikov or uniform response smoothing. At the median and upper
+  quartile, Gaussian predictors also admit the two compact response kernels,
+  and uniform predictors admit Gaussian response smoothing. Every resample
+  needs positive conditioning mass and an interior regular root.
   An unbracketed root prevents the band from being computed.
 
   With \code{interval="cdf-inversion"} and no parent control, the experimental

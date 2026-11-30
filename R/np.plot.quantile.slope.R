@@ -37,8 +37,11 @@
     gaussian <- job$predictor == "gaussian"
     if (gaussian) {
       weights <- counts * dnorm(u.x)
+    } else if (job$predictor=="uniform" && isTRUE(job$level)) {
+      # The native rectangular kernel uses strict physical-distance support.
+      weights <- counts * (.5*(abs(dx)<h[1L]))
     } else {
-      if (any(rowSums(counts)>0 & abs(abs(u.x)-sqrt(5)) <= 8*.Machine$double.eps))
+      if (!isTRUE(job$level) && any(rowSums(counts)>0 & abs(abs(u.x)-sqrt(5)) <= 8*.Machine$double.eps))
         stop("the conditioning coordinate is at a kernel derivative boundary", call.=FALSE)
       weights <- counts * (.75/sqrt(5)*pmax(1-u.x^2/5,0))
       derivative <- .3/sqrt(5)*u.x*(abs(u.x)<sqrt(5))/h[1L]
