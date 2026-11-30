@@ -17,3 +17,15 @@ test_that("quantile hull encloses accepted coordinates on a separately evaluated
     }
   }
 })
+
+test_that("subdivision evaluates each new response ordinate once", {
+  observed <- numeric()
+  cdf <- function(z) {
+    observed <<- c(observed, z)
+    cbind(pnorm(z), pnorm(z / sqrt(2)))
+  }
+  bracket <- .np_plot_quantile_score_hull(cdf, c(-Inf, Inf), c(-4, 4), .5, .8)
+  expect_identical(bracket, c(-Inf, Inf))
+  expect_length(observed, 515L)
+  expect_identical(anyDuplicated(observed), 0L)
+})
