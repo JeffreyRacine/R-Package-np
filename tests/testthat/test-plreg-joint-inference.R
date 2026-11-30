@@ -29,7 +29,7 @@ test_that("joint uncertainty follows complete response refits at fixed tuning", 
     gg <- predict(fit,ezdat=new[c("z","u")],type="g",se.fit=TRUE)
     gmap <- oracle[-(1:2),] - as.matrix(new[c("x","v")]) %*% oracle[1:2,]
     expect_equal(unname(gg$se.fit),unname(sqrt(drop((gmap^2)%*%variances))),tolerance=1e-10)
-    expect_equal(gg$fit,out$fit-drop(as.matrix(new[c("x","v")])%*%coef(fit)),tolerance=1e-10)
+    expect_equal(gg$fit,unname(out$fit-drop(as.matrix(new[c("x","v")])%*%coef(fit))),tolerance=1e-10)
     expect_identical(is.na(out$fit),is.na(new$z))
     expect_equal(unname(coef(fit,se=TRUE)),unname(sqrt(diag(vcov(fit)))))
     limits <- predict(fit,newdata=new,interval="simultaneous")
