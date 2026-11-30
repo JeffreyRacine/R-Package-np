@@ -53,11 +53,14 @@
 }
 
 .np_plot_quantile_score_interval <- function(bws, x, y, grid, tau, B, alpha, band, law, blocklen) {
-  x <- x[[1L]]
+  m <- nrow(grid)
+  product <- ncol(x)==2L
+  if (!product) {
+    x <- x[[1L]]
+    grid <- grid[[1L]]
+  }
   y <- y[[1L]]
-  grid <- grid[[1L]]
   n <- length(y)
-  m <- length(grid)
   if (8 * (as.double(n) * (m * length(tau) * 4 + 520 * 8) +
       as.double(B) * m * length(tau) * 3) > 128 * 1024^2)
     stop("quantile score bands exceed the bounded plot workspace", call. = FALSE)
@@ -85,8 +88,14 @@
     if (bws$cxkertype == "gaussian") return(t(.np_conditional_gaussian_x_weights(x, grid, h)))
     t(.np_conditional_compact_x_weights(x, grid, h, bws$cxkertype))
   }
-  main <- weights(hx)
-  wide <- weights(sqrt(2)*hx)
+  if (product) {
+    pair <- .np_conditional_profile_weights(bws,x,grid)
+    main <- t(pair$main)
+    wide <- t(pair$wide)
+  } else {
+    main <- weights(hx)
+    wide <- weights(sqrt(2)*hx)
+  }
   norm <- sqrt(rowSums((2*main-wide)^2))
   labels <- .npqreg_tau_labels(tau)
   scopes <- if (band == "all") c("pointwise", "simultaneous", "bonferroni") else band
