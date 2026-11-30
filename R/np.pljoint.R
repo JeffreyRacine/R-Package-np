@@ -446,7 +446,7 @@
     empty <- which(as.logical(attr(at, ".np.empty.rows", exact = TRUE)))
     if (length(empty))
       .np_undefined_fit_rows(which(keep)[empty], "joint CV", external = TRUE,
-                              reason = "all kernel weights are zero")
+                              reason = "kernel weights have zero effective mass")
     as.double(at)
   } else {
     .npRmpi_with_local_regression({

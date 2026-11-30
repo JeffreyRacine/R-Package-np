@@ -501,6 +501,38 @@ test_that("automatic joint NN starts recover from ties on the ordinary count dom
   }
 })
 
+test_that("a vanishing positive-degree external query preserves its supported neighbours", {
+  if (!spawn_mpi_slaves(1L)) skip("MPI pool unavailable")
+  on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
+  old <- options(np.messages=FALSE)
+  on.exit(options(old), add=TRUE)
+  set.seed(4)
+  n <- 30L
+  a <- seq(0,1,length.out=n)
+  x <- rnorm(n)+a
+  d <- data.frame(y=x+sin(a)+rnorm(n,sd=.2), x,a)
+  for (degree in c(1L,3L)) {
+    h <- .05
+    fit <- npplreg(npplregbw(y~x|a, data=d, regtype="lp", degree=degree,
+                bernstein.basis=FALSE, plmethod="joint.cv", bws=h, bandwidth.compute=FALSE))
+    grid <- data.frame(x=.3,a=c(.4,1+h*sqrt(2*730),1+h*sqrt(2*700)))
+    expect_warning(values <- predict(fit, newdata=grid),"1 row.*\\(2\\).*zero effective mass")
+    expect_identical(is.na(as.numeric(values)),c(FALSE,TRUE,FALSE))
+    expect_equal(as.numeric(values[-2L]),as.numeric(predict(fit,newdata=grid[-2L,])))
+    if (degree == 3L) {
+      A <- outer(a,0:degree,"^")
+      w <- dnorm((a-grid$a[3])/h)
+      w <- w/max(w)
+      G <- crossprod(A,w*A)
+      penalty <- max(diag(G))/n
+      v <- solve(G+diag(penalty,degree+1L), grid$a[3]^(0:degree))
+      v[1L] <- v[1L]*(1+penalty/G[1L,1L])
+      expected <- grid$x[3]*unname(coef(fit))+sum(w*(A %*% v)*(d$y-d$x*unname(coef(fit))))
+      expect_equal(unname(values[3L]),expected,tolerance=1e-9)
+    }
+  }
+})
+
 test_that("an isolated deleted polynomial row keeps a homogeneous ridge at tiny normal mass", {
   if (!spawn_mpi_slaves(1L)) skip("MPI pool unavailable")
   on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
