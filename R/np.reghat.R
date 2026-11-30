@@ -1245,7 +1245,8 @@ npreghat <-
                                                           return.hat = FALSE,
                                                           leave.one.out = FALSE,
                                                           sigtest = NULL,
-                                                          allow.empty.rows = FALSE) {
+                                                          allow.empty.rows = FALSE,
+                                                          fold.rows = NULL, joint.prediction = FALSE) {
   if (!isTRUE(getOption("npRmpi.local.regression.mode", FALSE))) {
     return(.npRmpi_with_local_regression(
       .npreghat_exact_lp_apply_from_regression_core(
@@ -1260,7 +1261,8 @@ npreghat <-
         return.hat = return.hat,
         leave.one.out = leave.one.out,
         sigtest = sigtest,
-        allow.empty.rows = allow.empty.rows
+        allow.empty.rows = allow.empty.rows, fold.rows = fold.rows,
+        joint.prediction = joint.prediction
       )
     ))
   }
@@ -1306,7 +1308,8 @@ npreghat <-
                                    basis = basis,
                                    degree = degree,
                                    bernstein.basis = bernstein.basis,
-                                   where = ".npreghat_exact_lp_apply_from_regression_core")
+                                   where = ".npreghat_exact_lp_apply_from_regression_core",
+                                   on.invalid = if (!is.null(fold.rows)) .np_pljoint_invalid)
 
   if (!no.ex) {
     exmat <- toMatrix(exdat)
@@ -1461,7 +1464,7 @@ npreghat <-
     as.integer(categorical.compress),
     as.logical(return.hat),
     as.logical(no.ex),
-    as.logical(leave.one.out),
+    if (joint.prediction) list() else if (is.null(fold.rows)) as.logical(leave.one.out) else list(fold.rows),
     as.logical(allow.empty.rows),
     .np_native_categorical_support(bws),
     PACKAGE = "npRmpi"

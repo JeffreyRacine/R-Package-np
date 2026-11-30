@@ -132,25 +132,25 @@ mpi.scatter.Robj2slave=function (obj, comm = 1) {
 }
 
 mpi.gather.Robj <- function(obj=NULL, root=0, comm=1, ...){
-    biobj<-serialize(obj, NULL)
-    bilen<-length(biobj)
-    if (mpi.comm.rank(comm) == root){
-        size<-mpi.comm.size(comm=comm)
-        rcounts<-mpi.gather(bilen,type=1,rdata=integer(size),
-            root=root,comm=comm)
-        allbiobj<-mpi.gatherv(biobj,type=4,rdata=raw(sum(rcounts))
-                        ,rcounts=rcounts,root=root,comm=comm)
-    cutobj <- .npRmpi_split_raw_by_counts(allbiobj, rcounts, "mpi.gather.Robj")
-			out <- sapply(cutobj,unserialize, ..., USE.NAMES = FALSE)
-			gc()
-			out
+    out <- .npRmpi_gather_object(obj, root, comm, ...)
+    gc()
+    out
+}
+
+# Gather one serialized object per rank. The caller owns the collection
+# policy so a joint search can rely on ordinary allocation-triggered GC.
+.npRmpi_gather_object <- function(obj, root, comm, ...) {
+    bytes <- serialize(obj, NULL)
+    if (mpi.comm.rank(comm) == root) {
+        counts <- mpi.gather(length(bytes), type = 1, rdata = integer(mpi.comm.size(comm)),
+                             root = root, comm = comm)
+        gathered <- mpi.gatherv(bytes, type = 4, rdata = raw(sum(counts)),
+                                rcounts = counts, root = root, comm = comm)
+        chunks <- .npRmpi_split_raw_by_counts(gathered, counts, "mpi.gather.Robj")
+        return(sapply(chunks, unserialize, ..., USE.NAMES = FALSE))
     }
-    else {
-         mpi.gather(bilen,type=1,rdata=integer(1),root=root,comm=comm)
-         out <- mpi.gatherv(biobj,type=4,rdata=raw(1),rcounts=0,root=root,comm=comm)
-		 gc()
-		 out
-   }
+    mpi.gather(length(bytes), type = 1, rdata = integer(1), root = root, comm = comm)
+    mpi.gatherv(bytes, type = 4, rdata = raw(1), rcounts = 0, root = root, comm = comm)
 }
 
 mpi.allgather.Robj <- function(obj=NULL, comm=1){

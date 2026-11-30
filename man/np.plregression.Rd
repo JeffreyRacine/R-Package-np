@@ -219,6 +219,110 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
   }
 }
 \details{
+ \subsection{Joint cross-validation}{
+ The default \code{plmethod="robinson"} selects separate nuisance smoothers.
+ For joint CV, the master and all slaves evaluate disjoint blocks of deleted
+ observations for each bandwidth or degree candidate. The master combines
+ the blocks in training order, profiles the common slope, and coordinates
+ the search.
+ Supply \code{plmethod="joint.cv"} through \code{...} to use a single smoother
+ for the response and all linear regressors. At each candidate the fit
+ residualizes both against their leave-one-out predictions, obtains the common
+ slope by QR, and scores the mean squared residual. The final smooth component
+ uses the full training sample to smooth the partial response at that slope.
+ The fit rejects unidentified slopes, including linear combinations reproduced
+ by the chosen polynomial basis within unsmoothed factor cells. The
+ \code{diagnostics} list on a fit and on a search winner gives
+ \code{ridge.rows}, the number of deleted rows using the local ridge, and
+ \code{identification.ratio}, the smallest singular value of the
+ residualized linear design after scaling each column by the larger of
+ its original and smoothed Euclidean norms after centering at the training
+ means. The numerical rank cutoff is
+ \eqn{\max(n,p)\epsilon}, where \eqn{\epsilon} is double precision machine
+ epsilon. The rank check also accounts for the precision of the stored
+ linear regressors before centering. Variation consistent with rounding
+ of those inputs can give a rank error even when the centered ratio alone
+ exceeds the cutoff. Above the rank floor, ratios at or below \eqn{\sqrt{\epsilon}}
+ produce a warning for user-fixed tuning. An automatic search stops if
+ its winner falls in that range. The final diagnostic
+ \code{rank.without.ridge} gives the numerical rank of the residualized
+ linear regressors on deleted rows whose local fit used no ridge.
+ A rank below the number of linear regressors means that at least one
+ slope direction depends entirely on ridged rows. A fixed-tuning fit then
+ warns and returns its estimate. An automatic search stops at winner
+ certification. Candidate scores use all deleted rows. The local ridge penalizes
+ coefficients in the requested polynomial basis. Changing the basis, origin
+ or units of a smoothing variable can therefore change a ridged fit and its
+ profiled slope, even when the remaining rows identify every slope.
+ These are numerical diagnostics of the
+ chosen smoother. Population identification also requires independent
+ variation in the linear regressors given the smoothing variables. Saved tuning
+ on replacement data recomputes the slope and score. For a refit, an original
+ search record is retained in \code{selection.search} on the bandwidth
+ object. Its \code{search} field describes selection on the current sample.
+ When unpenalized local fits reproduce enough polynomial terms that the linear slopes can fit every remaining residual dimension, \code{diagnostics$saturated} is true. A warning identifies the near-zero CV score as uninformative for tuning.
+ External joint predictions apply the same effective-mass threshold as deleted rows. Unsupported queries return \code{NA} with a warning identifying the affected rows.
+ Native prediction with \code{newdata} uses the training variable names to
+ identify the linear and smoothing variables.
+
+ Supply one bandwidth per smoothing variable in input order and
+ \code{bandwidth.compute=FALSE} for fixed tuning. Bandwidth search uses one
+ NOMAD objective. With \code{nomad=TRUE}, integer degrees and the continuous
+ and categorical bandwidth coordinates are searched together. Supply
+ \code{degree.min}, \code{degree.max}, \code{nmulti}, \code{random.seed}
+ and \code{nomad.opts} to control this search. Search records use solver
+ coordinates for \code{bounds} and \code{starts}. The named \code{bandwidth.bounds}
+ values are in physical bandwidth units and variable order. A fixed-degree search uses
+ \code{nomad=FALSE}. Joint search defaults to \code{search.engine="nomad"}.
+ With \code{search.engine="nomad+powell"}, a final direction-set search
+ can refine fixed continuous bandwidths and categorical smoothing parameters.
+ It holds the selected integer neighbour counts and polynomial degrees fixed.
+ The returned bandwidth changes only when a fresh profile and identification
+ check certify a strictly smaller raw joint CV score. An all-integer solution
+ or a zero incumbent score needs no extra evaluations. The optional
+ \code{powell.maxeval} (default 200) limits Powell objective calls separately
+ from the NOMAD budget. The \code{search$polish} record gives the original
+ NOMAD bandwidth and score, final score, acceptance, reason, calls, actual
+ candidate evaluations excluding cached incumbents, and budget status.
+ For fixed bandwidths, after every requested start fails, automatic starts and default NOMAD
+ controls permit one broader start if any candidate had an empty deleted neighborhood.
+ \code{search$recovery.used} records whether that restart ran. Supplying starting
+ bandwidths or NOMAD options preserves the requested search schedule. For NN bandwidths, if the first automatic search fails with a zero radius
+ or an empty deleted row, the package probes larger ordinary counts using
+ the joint score before restarting. This recovery remains eligible when later starts succeed, preserving the candidate available with a single start. The counts are tested at the starting
+ degree and categorical bandwidths. The total candidate count includes
+ these probes, whose count is also recorded in \code{recovery.evaluations}.
+
+ The bandwidth types \code{fixed}, \code{generalized_nn} and \code{adaptive_nn}
+ use the same joint objective. For either NN type, supply integer neighbour
+ counts for continuous variables, including when \code{bwscaling=TRUE}.
+ NOMAD searches these coordinates as integers. The raw score is certified
+ at the selected counts. A finite search can stop at a local minimum,
+ particularly for adaptive NN with a compact kernel. Increasing
+ \code{nmulti} explores additional starts. A generalized radius is taken
+ at the held-out query among its donors. For adaptive NN, each donor's radius
+ is recomputed with both the donor and the held-out occurrence excluded.
+ The ordinary upper count in a deleted sample is \eqn{n-2}; larger counts
+ follow the package's \code{np.extendednn} option. A zero radius makes the
+ candidate infeasible. For all joint bandwidth types, a deleted row with
+ total donor weight at or below \code{.Machine$double.xmin} has zero
+ effective mass and its candidate is rejected. If all search coordinates have identical lower and
+ upper bounds, joint CV scores and certifies the sole candidate directly.
+ In the full fit, training queries use training
+ occurrence identities. Explicit \code{newdata} supplies external queries,
+ including when its coordinates match training rows.
+
+ This private method supports second-order Gaussian,
+ Epanechnikov and uniform kernels, at least one continuous smoothing
+ variable, and mixed ordered and unordered factors. It supports LC, LL and
+ additive, generalized and tensor local polynomials. It returns a
+ \code{pljointbandwidth} or a \code{pljointregression} point fit. The fit
+ stores the smooth component in \code{g} and the raw CV objective in
+ \code{fval}. On selected bandwidths, \code{search} records the optimizer
+ evidence. Standard errors, confidence bands and specification tests are
+ unavailable for joint CV. The residual plot supports point estimates.
+ }
+
   Use \code{\link{nppltest}} to test whether the designated parametric regressors enter linearly and additively given the nuisance covariates.
 
   The primary response must be a one-dimensional numeric (integer or double)

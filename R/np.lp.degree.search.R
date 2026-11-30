@@ -2686,7 +2686,9 @@
                              prepare_starts = NULL,
                              preserve.eval.error = FALSE,
                              .native.callback.transaction = NULL,
-                             .rng.collective = .npRmpi_rng_scope_collective()) {
+                             .rng.collective = .npRmpi_rng_scope_collective(),
+                             no.admissible.message = "automatic degree search failed to obtain any admissible fitted model",
+                             recover_first_start = FALSE) {
   engine <- match.arg(engine)
   direction <- match.arg(direction)
   if (!is.null(recover_start) && !is.function(recover_start))
@@ -3071,9 +3073,12 @@
   restart_results <- vector("list", nomad.nmulti)
   best_solution <- NULL
   nomad.elapsed <- 0
+  first.start.failed <- FALSE
   for (i in seq_len(nomad.nmulti + as.integer(!is.null(recover_start)))) {
+    if (i == 2L) first.start.failed <- is.null(state$best_point)
     if (i > nomad.nmulti) {
-      if (!is.null(state$best_point) || isTRUE(state$interrupted))
+      if ((!is.null(state$best_point) && !(recover_first_start && first.start.failed)) ||
+          isTRUE(state$interrupted))
         break
       recovery.started <- proc.time()[3L]
       recovery <- recover_start(as.numeric(start_matrix[1L, ]))
@@ -3361,7 +3366,7 @@
 
   if (is.null(state$best_point))
     stop(if (is.null(state$error)) {
-      "automatic degree search failed to obtain any admissible fitted model"
+      no.admissible.message
     } else {
       state$error
     })

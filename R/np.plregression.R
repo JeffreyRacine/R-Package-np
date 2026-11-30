@@ -3,6 +3,32 @@ npplreg <-
   if (!missing(bws)) .np_shape_guard(bws)
     mc <- match.call(expand.dots = FALSE)
     .np_validate_public_dots(mc[["..."]], "npplreg")
+    if ("plmethod" %in% names(mc$...) || (!missing(bws) && inherits(bws, "pljointbandwidth"))) {
+      supplied <- "plmethod" %in% names(mc$...)
+      method <- if (supplied) match.arg(...elt(match("plmethod", names(mc$...))),
+                                       c("robinson", "joint.cv")) else "joint.cv"
+      if (!missing(bws) && (inherits(bws, "pljointbandwidth") && method != "joint.cv" ||
+          inherits(bws, "plbandwidth") && method != "robinson"))
+        stop("plmethod conflicts with the saved bandwidth object", call. = FALSE)
+      cl <- match.call()
+      cl$plmethod <- NULL
+      cl[[1L]] <- if (method == "joint.cv") .np_pljoint_fit else npplreg
+      if (!missing(bws)) cl$bws <- bws
+      caller <- parent.frame()
+      if (method == "joint.cv") {
+        value <- .np_pljoint_public(eval(cl, caller))
+        value$call <- .np_public_replay_call(mc, "npplreg")
+        return(value)
+      }
+      value <- eval(cl, caller)
+      replay <- match.call(definition = function(...) NULL, call = sys.call(),
+                           expand.dots = FALSE, envir = parent.frame())
+      replay$...$plmethod <- NULL
+      value$call <- .np_public_replay_call(replay, "npplreg")
+      if (!missing(bws) && inherits(bws, "formula") && !is.null(value$bws$call$formula))
+        value$bws$call$formula <- mc$bws
+      return(value)
+    }
     if (!missing(bws) && "na.action" %in% names(mc[["..."]]))
       .np_fit_na_preflight(bws, substitute(list(...))[-1L], environment(), "npplreg")
     args <- .np_formula_dispatch_args(
@@ -151,7 +177,7 @@ npplreg.call <-
 }
 
 .np_plreg_check_residualized_rank <- function(qrX, p, where,
-                                              formation.error = NULL) {
+                                              formation.error = NULL, on.deficient = NULL) {
   deficient <- qrX[["rank"]] < p
   if (!deficient) {
     # Inspect only the existing small factor; do not refactor or change the
@@ -168,6 +194,7 @@ npplreg.call <-
     deficient <- any(abs(diag(R)) <= tolerance)
   }
   if (deficient) {
+    if (!is.null(on.deficient)) on.deficient()
     stop(sprintf(
       "%s: residualized linear regressors are rank deficient after smoothing on z; the parametric component is not identified",
       where
