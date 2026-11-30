@@ -1,0 +1,47 @@
+test_that("Gaussian pilot influence differentiates the donor weighted local fit", {
+  x <- seq(-1, 1, length.out=29)
+  y <- cos(.7+3*x) + .15*sin(8*x)
+  direction <- sin(seq_along(x))
+  direction <- direction-mean(direction)
+  for (loo in c(FALSE, TRUE)) {
+    actual <- .np_plot_lsq_linear_derivative(x,y,.34,loo)
+    weighted.fit <- function(step) vapply(seq_along(x), function(i) {
+      distance <- (x-x[i])/.34
+      w <- exp(-distance^2/2)*(1+step*direction)
+      if (loo) w[i] <- w[i]-1
+      design <- cbind(1,distance)
+      solve(crossprod(design,w*design),crossprod(design,w*y))[1]
+    },numeric(1L))
+    expect_equal(actual$value,weighted.fit(0),tolerance=1e-11)
+    numeric.derivative <- (weighted.fit(1e-4)-weighted.fit(-1e-4))/2e-4
+    expect_equal(drop(actual$derivative%*%direction),numeric.derivative,tolerance=1e-8)
+  }
+})
+
+test_that("vector quantiles retain the owner of an estimated common scale", {
+  member <- function(tau) list(tau=tau,scale=1:3,scale.type="supplied")
+  members <- lapply(c(.75,.5,.25),member)
+  members[[2]][c("scale.type","mean.fit","scale.fit")] <-
+    list("pilot-ll",list(pilot=1L),list(pilot=2L))
+  b <- list(tau=c(.75,.5,.25),pilot.shared=TRUE,fit.order=c(2L,1L,3L),tau.bws=members)
+  views <- .np_plot_lsq_shift_members(b,c(.25,.75))
+  expect_identical(views[[1]]$scale.fit,members[[2]]$scale.fit)
+  expect_identical(views[[2]]$mean.fit,members[[2]]$mean.fit)
+  expect_identical(b$tau.bws[[1]]$scale.type,"supplied")
+  b$tau.bws[[3]]$scale <- 3:1
+  expect_error(.np_plot_lsq_shift_members(b,.25),"does not share")
+  b$fit.order <- c(2L,2L,1L)
+  expect_error(.np_plot_lsq_shift_members(b,.25),"cannot identify")
+})
+
+test_that("vector plot resolution retains the index for each fitted probability", {
+  one <- function(prob) {
+    diag <- data.frame(band="simultaneous",order_index=as.integer(4*prob))
+    list(err=matrix(0,1,3),se=1,all.err=list(),
+         inference=list(resolution=diag,settings=list()))
+  }
+  p <- c(.75,.25)
+  both <- .np_plot_quantile_common_panels(as.list(p),p,1L,one)
+  expect_identical(both$inference$resolution$tau,p)
+  expect_identical(both$inference$resolution$order_index,c(3L,1L))
+})

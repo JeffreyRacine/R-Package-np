@@ -213,12 +213,186 @@
     
     error.request <- .np_plot_normalize_error_request(plot.errors.method,
                                                       plot.errors.type)
-    new.conditional <- .np_conditional_control(bias.control, bws, cdf,
+    quantile.parent <- quantreg && inherits(bws, "condbandwidth") &&
+      identical(plot.errors.boot.calibration, "cdf-inversion")
+    if (quantile.parent && (isTRUE(gradients) || isTRUE(proper) || isTRUE(plot.bxp) ||
+        bws$yncon != 1L || !is.null(bias.control$cdf.constraint) ||
+        (if (identical(bias.control$construction, "block-reference"))
+           !as.character(plot.errors.boot.method)[1L] %in% c("fixed", "geom")
+         else !identical(as.character(plot.errors.boot.method)[1L], "inid") || !is.null(plot.errors.boot.blocklen)) ||
+        !identical(as.character(plot.errors.boot.nonfixed)[1L], "exact") ||
+        !error.request$type %in% c("all", "simultaneous", "pointwise", "bonferroni")))
+      stop("CDF inversion requires a continuous quantile level and an eligible joint parent on the requested grid", call. = FALSE)
+    quantile.polynomial <- quantile.parent && is.null(bias.control)
+    if (quantile.polynomial) {
+      spec <- npConditionalRegEngineSpec(bws, where="polynomial quantile inversion")
+      polynomial <- identical(spec$reg.engine,"lp") && identical(spec$basis.engine,"glp") &&
+        isTRUE(spec$bernstein.engine) && length(spec$degree.engine)==1L &&
+        isTRUE(spec$degree.engine %in% 1:2) && bws$cxkerorder==2L &&
+        identical(bws$cxkertype,bws$cykertype) &&
+        (bws$cxkertype=="gaussian" || (bws$type=="fixed" && bws$cxkertype %in% c("epanechnikov","uniform")))
+      # The generalized-NN outer quartiles require enough finite response brackets.
+      gnn.probabilities <- if (bws$cxkertype != "gaussian" || bws$cxkerorder == 8L) .5
+        else if (bws$cxkerorder == 2L) c(.25,.5) else c(.25,.5,.75)
+      local.constant <- .np_conditional_scalar_level(bws,spec) &&
+        bws$cxkerorder %in% c(2L,4L,6L,8L) && bws$cxkertype %in% c("gaussian","epanechnikov") &&
+        bws$cykertype=="gaussian" && all(tau %in% c(.25,.5,.75)) &&
+        (bws$type!="generalized_nn" || all(tau %in% gnn.probabilities))
+      if (error.request$method != "bootstrap" || !bws$type %in% c("fixed","generalized_nn","adaptive_nn") ||
+          bws$xndim!=1L || bws$xncon!=1L || bws$cykerorder!=2L ||
+          bws$cxkerbound!="none" || bws$cykerbound!="none" ||
+          !(polynomial || local.constant) || any(tau<.25 | tau>.75))
+        stop("CDF inversion without a parent control requires a central quantile and a qualified unbounded polynomial or local-constant fit",call.=FALSE)
+      .np_plot_gaussian_integer(plot.errors.boot.num,"polynomial CDF draws",maximum=.Machine$integer.max)
+    }
+    new.conditional <- !quantile.parent && .np_conditional_control(bias.control, bws, cdf,
       error.request$method, as.character(plot.errors.center)[1L],
       plot.errors.boot.calibration, as.character(plot.errors.boot.method)[1L],
       gradients, quantreg, proper, gradient.order, band = error.request$type)
+    quantile.score <- quantreg && inherits(bws, "condbandwidth") &&
+      identical(plot.errors.boot.calibration, "score-envelope")
+    quantile.slope <- quantreg && inherits(bws, "condbandwidth") && identical(plot.errors.boot.calibration, "smoothing-envelope")
+    quantile.rank <- quantreg && inherits(bws, "condbandwidth") && identical(plot.errors.boot.calibration, "rank-envelope")
+    if (quantile.slope || quantile.rank) {
+      spec <- npConditionalRegEngineSpec(bws, where="quantile derivative plot")
+      lc <- .np_conditional_scalar_level(bws,spec)
+      interior <- bws$cxkerbound=="none" && bws$cykerbound=="none"
+      compact <- lc && bws$type=="fixed" && interior &&
+        bws$cxkertype %in% c("gaussian","epanechnikov") &&
+        bws$cykertype %in% c("gaussian","epanechnikov","uniform")
+      gaussian <- bws$cxkertype=="gaussian" && bws$cykertype=="gaussian" && interior
+      beta <- lc && bws$cxkertype=="beta" && bws$cykertype=="beta" &&
+        bws$cxkerbound=="fixed" && bws$cykerbound=="fixed" &&
+        all(is.finite(c(bws$cxkerlb,bws$cxkerub,bws$cykerlb,bws$cykerub)))
+      linear <- identical(spec$reg.engine,"lp") && identical(spec$basis.engine,"glp") &&
+        isTRUE(spec$bernstein.engine) && identical(as.integer(spec$degree.engine),1L)
+      native <- bws$type=="fixed" && ((beta && all(tau %in% c(.25,.5,.75))) ||
+        (gaussian && linear && all(tau %in% c(.5,.75))))
+      neighbour.slope <- all(tau==.5) &&
+        ((gaussian && (lc || linear) && bws$type=="generalized_nn") ||
+         (gaussian && lc && bws$type=="adaptive_nn") ||
+         (beta && bws$type %in% c("generalized_nn","adaptive_nn")))
+      rank.lc <- lc && bws$type=="fixed" && interior &&
+        (gaussian ||
+         (bws$cxkertype=="epanechnikov" && bws$cykertype %in% c("gaussian","epanechnikov","uniform") &&
+          all(tau %in% c(.25,.5,.75))) ||
+         (all(tau %in% c(.5,.75)) &&
+          ((bws$cxkertype=="gaussian" && bws$cykertype %in% c("epanechnikov","uniform")) ||
+           (bws$cxkertype=="uniform" && bws$cykertype=="gaussian"))))
+      neighbour.rank <- lc && all(tau %in% c(.25,.5,.75)) &&
+        ((gaussian && (bws$type == "adaptive_nn" ||
+          (bws$type == "generalized_nn" && all(tau >= .5)))) ||
+         (beta && bws$type %in% c("fixed", "generalized_nn", "adaptive_nn")))
+      factor.slope <- isTRUE(gradients) && identical(spec$reg.engine, "lc") &&
+        bws$xndim == 1L && is.factor(xdat[[1L]]) && nlevels(xdat[[1L]]) >= 2L &&
+        bws$type == "fixed" && bws$cykertype == "gaussian" && interior &&
+        (all(tau == .75) || (quantile.rank && all(tau %in% c(.25,.5,.75)))) && ((bws$xnuno == 1L && bws$uxkertype == "aitchisonaitken") ||
+                              (bws$xnord == 1L && bws$oxkertype == "liracine"))
+      mixed.rank <- quantile.rank && linear && gaussian && bws$type == "fixed" &&
+        all(tau == .5) && bws$xndim == 2L && bws$xncon == 1L &&
+        ((bws$xnuno == 1L && bws$uxkertype == "aitchisonaitken") ||
+         (bws$xnord == 1L && bws$oxkertype == "liracine"))
+      pairs.law <- as.character(plot.errors.boot.method)[1L]
+      block <- pairs.law %in% c("fixed", "geom")
+      pairs.ok <- if (block)
+        gaussian && lc && bws$xncon == 1L && bws$type=="fixed" && all(tau == .5) &&
+          (quantile.slope || pairs.law=="fixed")
+      else pairs.law=="inid" && is.null(plot.errors.boot.blocklen)
+      if ((quantile.slope && !isTRUE(gradients)) || !length(tau) || isTRUE(proper) ||
+          (if (quantile.rank && isTRUE(gradients)) !(factor.slope || mixed.rank) || block
+           else if (quantile.rank) !(rank.lc || neighbour.rank || mixed.rank)
+           else !(compact || native || neighbour.slope || factor.slope)) ||
+          any(!is.finite(tau) | tau < .25 | tau > .75) ||
+          (!is.null(gradient.order) && !identical(as.numeric(gradient.order), 1)) ||
+          (bws$xndim!=1L && !mixed.rank) || (bws$xncon!=1L && !factor.slope) || bws$yncon!=1L ||
+          bws$cxkerorder!=2L || bws$cykerorder!=2L ||
+          error.request$method!="bootstrap" || !pairs.ok || as.character(plot.errors.boot.nonfixed)[1L]!="exact" ||
+          isTRUE(plot.bxp) || !error.request$type %in% c("pointwise","simultaneous","bonferroni","all"))
+        stop("the requested quantile envelope requires a qualified probability, second-order fit and pairs law", call. = FALSE)
+      .np_plot_gaussian_integer(plot.errors.boot.num, "quantile derivative draws", maximum=.Machine$integer.max)
+    }
+    gaussian.score <- quantile.score && identical(error.request$method, "asymptotic")
+    if (quantile.score) {
+      spec <- npConditionalRegEngineSpec(bws, where = "quantile score plot")
+      product <- ncol(xdat)==2L && bws$xncon==2L && all(tau==.5) &&
+        bws$cxkertype=="gaussian" && bws$cykertype=="gaussian" &&
+        bws$cxkerbound=="none" && bws$cykerbound=="none" &&
+        (gaussian.score || (error.request$method=="bootstrap" &&
+         as.character(plot.errors.boot.method)[1L]=="inid")) && is.null(plot.errors.boot.blocklen)
+      if (!length(tau) || any(!is.finite(tau) | tau < 0.25 | tau > 0.75) ||
+          (!product && (ncol(xdat)!=1L || bws$xncon!=1L)) || bws$yncon != 1L || gradients ||
+          !.np_conditional_scalar_level(bws, spec, profile=product) || !identical(bws$type, "fixed") ||
+          !bws$cxkertype %in% c("gaussian", "epanechnikov", "uniform", "beta") ||
+          !bws$cykertype %in% c("gaussian", "epanechnikov", "uniform", "beta") ||
+          bws$cxkerorder != 2L || bws$cykerorder != 2L ||
+          !bws$cxkerbound %in% c("none", "fixed") || !bws$cykerbound %in% c("none", "fixed") ||
+          (bws$cxkertype == "beta" && !all(is.finite(c(bws$cxkerlb, bws$cxkerub)))) ||
+          (bws$cykerbound == "fixed" && !all(is.finite(c(bws$cykerlb, bws$cykerub)))) ||
+          isTRUE(proper) || isTRUE(plot.bxp) ||
+          !as.character(plot.errors.boot.method)[1L] %in% c("inid", "fixed", "geom") ||
+          !identical(as.character(plot.errors.boot.nonfixed)[1L], "exact") ||
+          !error.request$type %in% c("pointwise", "simultaneous", "bonferroni", "all"))
+        stop("quantile score bands require central probabilities from 0.25 to 0.75, one continuous predictor, fixed second-order local-constant kernels and independent or block pairs, or a fixed-Gaussian two-predictor median with independent pairs or Gaussian multipliers", call. = FALSE)
+      .np_plot_gaussian_integer(if (gaussian.score) gaussian.draws else plot.errors.boot.num,
+        "quantile score draws", maximum = .Machine$integer.max)
+    }
+    fitted.shift <- quantreg && inherits(bws, "lsqregressionbandwidth") &&
+      isTRUE(plot.errors.boot.calibration %in% c("symmetric-sd","asymmetric-sd","smoothing-envelope","rank-envelope"))
+    gaussian.shift <- fitted.shift && error.request$method=="asymptotic" &&
+      plot.errors.boot.calibration %in% c("smoothing-envelope","symmetric-sd")
+    fixed.response <- FALSE
+    if (fitted.shift) {
+      members <- .np_plot_lsq_shift_members(bws, tau)
+      fixed.response <- all(vapply(members, .np_plot_lsq_fixed_target, logical(1L)))
+      law <- as.character(plot.errors.boot.method)[1L]
+      eligible <- vapply(members, function(one) {
+        reg <- one[["reg.bws", exact = TRUE]]
+        if (.np_plot_lsq_fixed_target(one))
+          return(plot.errors.boot.calibration %in% c("asymmetric-sd", "symmetric-sd"))
+        if (gaussian.shift)
+          return(ncol(xdat)==1L && bws$xncon==1L && identical(as.integer(one$degree.engine),1L) &&
+            reg$type=="fixed" && reg$ckertype=="gaussian" && reg$ckerorder==2L &&
+            reg$ckerbound=="none" && one$tau %in% c(.25,.5,.75))
+        if (law=="wild" || error.request$method!="bootstrap") return(FALSE)
+        if (ncol(xdat)>1L)
+          return(bws$xncon>=1L && reg$type=="fixed" && reg$ckertype=="gaussian" &&
+            reg$ckerorder==2L && reg$ckerbound=="none" && all(one$degree.engine==1L) &&
+            length(one$degree.engine)==bws$xncon && law=="inid" &&
+            plot.errors.boot.calibration=="smoothing-envelope")
+        degree <- as.integer(one$degree.engine)
+        if (reg$ckertype == "gaussian" && reg$ckerorder == 2L && reg$ckerbound == "fixed")
+          return(identical(degree,1L) && reg$type=="fixed" && law=="inid" &&
+            plot.errors.boot.calibration=="smoothing-envelope")
+        if (reg$ckertype=="epanechnikov" && reg$ckerorder==2L && reg$ckerbound=="none")
+          return(reg$type=="generalized_nn" && identical(degree,1L) && one$tau==.75 &&
+            law=="inid" && plot.errors.boot.calibration=="smoothing-envelope")
+        if (reg$ckertype != "gaussian" || reg$ckerorder != 2L || reg$ckerbound != "none")
+          return(FALSE)
+        if (plot.errors.boot.calibration %in% c("symmetric-sd","rank-envelope"))
+          return(identical(reg$type,"fixed") && identical(degree,1L) && law=="inid")
+        if (identical(degree,1L)) return(reg$type=="fixed" || law=="inid")
+        plot.errors.boot.calibration=="smoothing-envelope" && law=="inid" &&
+          (degree %in% c(0L,2L) || (degree==3L && reg$type=="fixed"))
+      }, logical(1L))
+      if (!all(eligible) || bws$xncon < 1L ||
+          (gradients && !is.null(gradient.order) && any(as.integer(gradient.order)!=1L)) ||
+          !error.request$method %in% c("bootstrap",if(fixed.response || gaussian.shift) "asymptotic") ||
+          (!gaussian.shift && !law %in% c("inid","fixed","geom",if(fixed.response) "wild")) ||
+          isTRUE(plot.bxp) ||
+          !identical(as.character(plot.errors.boot.nonfixed)[1L], "exact") ||
+          !error.request$type %in% c("pointwise", "simultaneous", "bonferroni", "all",
+              if ((fixed.response || gaussian.shift) && error.request$method=="asymptotic") "pmzsd"))
+        stop("the requested location-scale band requires a qualified fitted shift, pilot, resampling law and derivative order; see the nplsqreg plot details", call. = FALSE)
+      if (error.request$method=="bootstrap")
+        .np_plot_gaussian_integer(plot.errors.boot.num, "fitted-shift draws", maximum = .Machine$integer.max)
+    }
     conditional.label <- if (new.conditional)
       .np_conditional_display_construction(bias.control, plot.errors.boot.calibration, bws)
+    if (fitted.shift) conditional.label <- if (fixed.response) "fixed transformed-response band" else "experimental profiled location-scale band"
+    if (quantile.parent) conditional.label <- "inverted simultaneous conditional CDF"
+    if (quantile.rank) conditional.label <- "experimental refitted quantile rank band"
+    if (quantile.slope) conditional.label <- "experimental quantile slope sensitivity band"
+    if (quantile.score) conditional.label <- "experimental quantile score inversion"
     if (new.conditional) {
       if (identical(bias.control$construction, "smoothed-variance")) {
         if (identical(error.request$method,"bootstrap")) {
@@ -236,10 +410,10 @@
     }
     joint.request <- identical(error.request$method, "asymptotic") &&
       error.request$type %in% c("simultaneous", "all")
-    if (!missing(gaussian.draws) && !joint.request && !new.conditional)
+    if (!missing(gaussian.draws) && !joint.request && !new.conditional && !quantile.score && !quantile.parent)
       stop("gaussian.draws requires asymptotic simultaneous or all bands", call. = FALSE)
     joint.eligible <- joint.request && !quantreg && !isTRUE(proper) && !new.conditional
-    quantile.joint <- joint.request && isTRUE(quantreg)
+    quantile.joint <- joint.request && isTRUE(quantreg) && !quantile.parent && !quantile.score && !fixed.response && !gaussian.shift
     if (joint.request)
       gaussian.draws <- .np_plot_gaussian_integer(gaussian.draws, "gaussian.draws")
     conditional.block.automatic <- is.null(plot.errors.boot.blocklen)
@@ -257,8 +431,8 @@
       xdat = xdat,
       common.scale = common.scale,
       ylim = ylim,
-      allow_asymptotic_simultaneous = joint.eligible || quantile.joint || new.conditional,
-      allow_asymptotic_bias = new.conditional,
+      allow_asymptotic_simultaneous = joint.eligible || quantile.joint || new.conditional || quantile.parent || quantile.score || fixed.response || gaussian.shift,
+      allow_asymptotic_bias = new.conditional || quantile.score || quantile.parent || fixed.response || gaussian.shift,
       allow_conditional_pilot = new.conditional,
       error.request = error.request
     )
@@ -278,6 +452,34 @@
     plot.errors.bar <- normalized.opts$plot.errors.bar
     common.scale <- normalized.opts$common.scale
 
+    if (fitted.shift) lsq.interval <- function(grid, component=1L) {
+      wild <- dots[["plot.errors.boot.wild",exact=TRUE]]
+      if (is.null(wild)) wild <- "mammen"
+      .np_plot_lsq_shift_panels(members, xdat, ydat, grid, plot.errors.boot.num,
+        plot.errors.alpha, plot.errors.type, gradients, plot.errors.boot.method,
+        plot.errors.boot.blocklen, plot.errors.boot.calibration, component,
+        plot.errors.method, gaussian.draws, wild)
+    }
+    if (quantile.score || quantile.rank || quantile.slope)
+      root.controls <- list(tol=tol, small=small, itmax=itmax)
+    if (quantile.rank || quantile.slope) refit.interval <- function(grid, component=1L)
+      .np_plot_quantile_common_panels(as.list(tau), tau, nrow(grid), function(prob)
+        .np_plot_quantile_slope_interval(bws, xdat, ydat, grid, prob, plot.errors.boot.num,
+          plot.errors.alpha, plot.errors.type, as.character(plot.errors.boot.method)[1L],
+          plot.errors.boot.blocklen, level=!isTRUE(gradients), controls=root.controls,
+          rank=quantile.rank, component=component))
+    if (quantile.score) score.interval <- function(grid)
+      .np_plot_quantile_score_interval(bws,xdat,ydat,grid,tau,
+        if (gaussian.score) gaussian.draws else plot.errors.boot.num,plot.errors.alpha,plot.errors.type,
+        if (gaussian.score) "gaussian" else as.character(plot.errors.boot.method)[1L],plot.errors.boot.blocklen, root.controls)
+    if (quantile.parent) parent.interval <- function(grid) {
+      if (quantile.polynomial) return(.np_plot_quantile_polynomial(bws,xdat,ydat,grid,
+        tau,plot.errors.boot.num,plot.errors.alpha,plot.errors.type))
+      .np_plot_quantile_parent(bws, xdat, ydat, grid, tau, plot.errors.method,
+        if (plot.errors.method == "bootstrap") plot.errors.boot.num else gaussian.draws,
+        plot.errors.alpha, plot.errors.type, bias.control, as.character(plot.errors.boot.method)[1L],
+        plot.errors.boot.blocklen, conditional.block.automatic)
+    }
     if (quantreg) {
       tau <- .npqreg_validate_tau(tau)
     }
@@ -430,7 +632,21 @@
       herr.all <- NULL
       
       surface.boot.se <- NULL
-      if (new.conditional) {
+      if (quantile.parent || fitted.shift || quantile.score || quantile.rank) {
+        result <- if (fitted.shift) lsq.interval(x.eval) else if (quantile.score) score.interval(x.eval) else
+          if (quantile.rank) refit.interval(x.eval) else parent.interval(x.eval)
+        if (fitted.shift || quantile.rank) surface.boot.se <- result$se
+        terr <- result$err
+        terr.all <- result$all.err
+        center.val <- terr[, 3L]
+        shape <- function(value) matrix(value, x1.neval, x2.neval)
+        lerr <- shape(center.val-terr[, 1L])
+        herr <- shape(center.val+terr[, 2L])
+        if (plot.errors.type == "all") {
+          lerr.all <- lapply(terr.all, function(v) shape(center.val-v[, 1L]))
+          herr.all <- lapply(terr.all, function(v) shape(center.val+v[, 2L]))
+        }
+      } else if (new.conditional) {
         conditional.interval <- .np_conditional_plot_interval(bws,xdat,ydat,
           x.eval[,1L,drop=FALSE],x.eval[,2L,drop=FALSE],cdf,plot.errors.method,
           plot.errors.boot.calibration,
@@ -588,6 +804,7 @@
         if (.np_plot_center_is_bias_corrected(plot.errors.center))
           cd1 <- .np_plot_add_bias_fields(cd1, tcomp, terr[,3])
         
+        if (quantile.parent || fitted.shift || quantile.score || quantile.rank) cd1$inference <- result$inference
         if(new.conditional)
           cd1 <- .np_conditional_plot_fields(cd1,conditional.interval,plot.errors.type)
         if (plot.behavior == "data")
@@ -1081,7 +1298,18 @@
           }
           
           if (plot.errors && component.available){
-            if (new.conditional) {
+            if (fitted.shift || quantile.score || quantile.parent || quantile.slope || quantile.rank) {
+              slice <- subcol(exdat, ei, i)[seq_len(xi.neval), , drop = FALSE]
+              result <- if (quantile.slope || quantile.rank) refit.interval(slice, grad.j) else
+                if (quantile.parent) parent.interval(slice) else if (fitted.shift)
+                lsq.interval(slice, grad.j) else
+                score.interval(slice)
+              if (multi.eval) temp.err.arr <- result$err
+              else temp.err[seq_len(xi.neval), ] <- result$err
+              temp.all.err <- result$all.err
+              component.boot.se <- result$se
+              if (plot.behavior != "plot") plot.out[[plot.index]]$inference <- result$inference
+            } else if (new.conditional) {
               conditional.interval <- .np_conditional_plot_interval(bws,xdat,ydat,
                 subcol(exdat,ei,i)[seq_len(xi.neval),,drop=FALSE],eydat[seq_len(xi.neval),,drop=FALSE],cdf,plot.errors.method,
                 plot.errors.boot.calibration,
@@ -1450,7 +1678,7 @@
             plot.out[[plot.index]] <- .np_plot_data_publish_target(
               plot.out[[plot.index]], if (gradients) paste0("gradient", grad.j) else "value",
               corrected = temp.err[seq_len(xi.neval), 3L],
-              std_error = if (identical(plot.errors.method, "asymptotic")) err.extract(tobj, grad.j) else component.boot.se,
+              std_error = if (fixed.response || gaussian.shift) component.boot.se else if (identical(plot.errors.method, "asymptotic")) err.extract(tobj, grad.j) else component.boot.se,
               bands = if (identical(plot.errors.type, "all")) temp.all.err else NULL,
               boxplot = temp.boot)
           }
