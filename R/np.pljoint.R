@@ -120,7 +120,9 @@
 
 .np_pljoint_run <- function(z, rhs, evaluate, reuse.cells = FALSE) {
   cells <- if (reuse.cells) .np_pljoint_cell_cache(z, rhs)
-  evaluate(function(b) .np_pljoint_apply(b, z, rhs, folds = seq_len(nrow(z)), cells = cells))
+  rows <- function(b) .np_pljoint_apply(b, z, rhs, folds = seq_len(nrow(z)), cells = cells)
+  attr(rows, "np.pljoint.cells") <- !is.null(cells)
+  evaluate(rows)
 }
 
 # Check identification in the polynomial space before interpreting finite-
@@ -775,9 +777,23 @@ plot.pljointregression <- function(x, ...) {
     rejects <- character()
     zero.radius <- FALSE
     recovery.evaluations <- 0L
+    has.cells <- isTRUE(attr(rows, "np.pljoint.cells", exact = TRUE))
+    ordinary.only <- FALSE
+    incumbent <- Inf
     evaluate <- function(point, final = FALSE) {
       b <- decode(point)
-      fit <- profile(b, final = final)
+      fit <- profile(b, final = final || ordinary.only)
+      # A candidate can become the reported NOMAD or Powell incumbent only
+      # on its ordinary row score. Grouping donors changes the rounding of
+      # nearly cancelling residuals. In that case use ordinary rows for the
+      # remainder of this search, within the same starts and solver budgets.
+      if (has.cells && !final && !ordinary.only && fit$score < incumbent) {
+        raw <- profile(b, final = TRUE)
+        if (!isTRUE(all.equal(fit$score, raw$score, tolerance = 1e-12)))
+          ordinary.only <<- TRUE
+        fit <- raw
+        incumbent <<- min(incumbent, fit$score)
+      }
       list(objective = fit$score, degree = as.integer(b$degree), smoother = b,
            diagnostics = fit$diagnostics)
     }
