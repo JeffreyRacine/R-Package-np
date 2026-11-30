@@ -926,9 +926,15 @@ np_render_control <- function(style = c("band", "bar"),
     s <- if (inherits(shape, "npregression")) shape[["shape", exact = TRUE]]
     if (!identical(s$family, "npreg") || object$bws$ndim != 1L || object$bws$ncon != 1L)
       stop("shape requires a constrained regression on one continuous predictor", call. = FALSE)
-    if (any(c("gradient.order", "gradient.index") %in% names(supplied)) ||
-        (!is.null(supplied$gradients) && !identical(supplied$gradients, FALSE)))
-      stop("shape plots support regression levels only", call. = FALSE)
+    if (!is.null(supplied$gradients))
+      supplied$gradients <- npValidateScalarLogical(supplied$gradients, "gradients")
+    gradient <- isTRUE(supplied$gradients)
+    if (gradient && constrained)
+      stop("use the unrestricted fit in plot(fit, shape = sc, gradients = TRUE)", call. = FALSE)
+    order <- supplied[["gradient.order", exact = TRUE]]
+    if ("gradient.index" %in% names(supplied) ||
+        (!is.null(order) && !(gradient && is.numeric(order) && isTRUE(order == 1L))))
+      stop("shape overlays support the first ordinary regression gradient", call. = FALSE)
     if (constrained) {
       supplied$component <- NULL  # For npreg the constrained component is the mean.
       if (any(c("xdat", "ydat", "fit.mean.train", "B") %in% names(supplied)) ||

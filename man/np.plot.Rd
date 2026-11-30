@@ -68,11 +68,14 @@ This argument identifies the object to plot.
 
 
   \item{shape}{
-    For a one-predictor regression level plot, supply a constrained fit
-    from \code{\link{npshape}} to add its mean on the same evaluation
-    grid. The intervals and bias-corrected center describe the
-    unrestricted regression. Use \code{plot(sc)} to draw the constrained
-    fit alone with the usual axes, observed data and graphics arguments.
+    For a one-predictor regression, supply a constrained fit from
+    \code{\link{npshape}} to add its mean on the same evaluation grid.
+    With \code{gradients = TRUE}, both curves use the ordinary first
+    regression gradient operator with their respective response weights.
+    The intervals and bias-corrected center describe the unrestricted
+    mean or unrestricted gradient selected by the call. Use \code{plot(sc)}
+    to draw the constrained fit alone with the usual axes, observed data
+    and graphics arguments.
   }
 
 \subsection{Joint partially linear plots}{

@@ -746,6 +746,46 @@ test_that("shape regression plots use observed responses and leave unrestricted 
   expect_null(custom$panels[[1L]]$display$overlay)
   expect_silent(plot(comparison, legend = FALSE))
   expect_error(plot(fit, shape = fit), "constrained regression")
-  expect_error(plot(fit, shape = sc, gradients = TRUE), "levels only")
   expect_error(plot(sc, errors = "bootstrap"), "unrestricted bands")
+})
+
+test_that("shape overlays compare the ordinary first gradients and preserve unrestricted intervals", {
+  old <- options(np.messages = FALSE, np.plot.progress = FALSE)
+  on.exit(options(old), add = TRUE)
+  d <- data.frame(income = seq(-.9, .9, length.out = 60L))
+  d$spending <- 2 + sin(3 * d$income) + .15 * cos(seq_len(nrow(d)))
+  bw <- npregbw(spending ~ income, data = d, regtype = "ll", bws = .45,
+                bandwidth.compute = FALSE)
+  fit <- npreg(bw)
+  sc <- npshape(fit, at = "grid", grid = c(-.9, 0, .9), upper = c(Inf, 1.85, Inf))
+  inactive <- npshape(fit, lower = -100)
+  expect_true(all(weights(inactive) == 1))
+  run <- function(shape = NULL) plot(fit, shape = shape, gradients = TRUE,
+    errors = "bootstrap", center = "bias-corrected", band = "all",
+    B = 199L, alpha = .1, random.seed = 173L, neval = 13L, output = "data")
+  ordinary <- run()
+  comparison <- run(sc)
+  same <- run(inactive)
+  p <- comparison$panels[[1L]]
+  expect_identical(p$values, ordinary$panels[[1L]]$values)
+  expect_identical(p$intervals, ordinary$panels[[1L]]$intervals)
+  expect_identical(comparison$inference, ordinary$inference)
+  expect_identical(p$intervals, same$panels[[1L]]$intervals)
+  expect_identical(same$panels[[1L]]$display$shape$estimate, p$values$estimate)
+  expect_identical(p$display$shape$interval_owner, "unrestricted")
+  expect_null(p$display$overlay)
+  expect_true(all(is.finite(c(p$values$bias_corrected, p$intervals$lower, p$intervals$upper))))
+  # Compute the coefficient of the local linear fit directly at each displayed x.
+  wY <- unname(weights(sc)) * d$spending
+  x <- p$grid$eval_1
+  oracle <- vapply(x, function(at) {
+    design <- cbind(1, d$income - at)
+    unname(lm.wfit(design, wY, dnorm((d$income - at) / .45))$coefficients[2L])
+  }, numeric(1))
+  expect_equal(as.data.frame(comparison, band = "simultaneous")$constrained, oracle,
+               tolerance = 1e-10)
+  expect_gt(max(abs(p$display$shape$estimate - p$values$estimate)), .05)
+  expect_identical(trimws(p$display$style$ylab), "d spending / d income")
+  expect_error(plot(sc, gradients = TRUE), "unrestricted fit")
+  expect_error(plot(fit, shape = sc, gradients = TRUE, gradient.order = 2L), "first")
 })

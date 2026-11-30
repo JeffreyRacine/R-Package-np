@@ -418,6 +418,12 @@ The ordinary graphics arguments apply, including \code{sub}, \code{xlim},
 \code{xlab} and \code{data.overlay}. To compare both level curves, use
 \code{plot(fit, shape = sc)} with the original fit. Any intervals and
 bias-corrected center belong to the unrestricted estimator.
+\code{plot(fit, shape = sc, gradients = TRUE)} compares the ordinary
+first regression gradient before and after applying the fitted shape
+weights. These gradients can differ from analytic derivatives of the
+fitted curves described above. A nonbinding restriction with unit
+weights gives coincident gradients. Any bands refer to the unrestricted
+gradient.
 \code{as.data.frame()} on the saved comparison plot data includes
 the constrained curve in \code{constrained}.
 
@@ -517,6 +523,7 @@ sc <- npshape(fit, constraint = "concave")
 head(sc$shape$nodes)
 plot(sc)
 plot(fit, shape = sc)
+plot(fit, shape = sc, gradients = TRUE)
 refined <- npshaperefine(sc, grid = .23)
 predict(refined, newdata = data.frame(z = .23))
 
