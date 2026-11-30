@@ -29,12 +29,64 @@
   scale(cbind(d$y, toMatrix(d$x)), center = TRUE, scale = FALSE)
 }
 
-.np_pljoint_apply <- function(b, z, rhs, ez = NULL, folds = NULL) {
+# Fixed Gaussian LC with one binary Aitchison-Aitken coordinate. Keep raw
+# kernel sums per stratum only for the lifetime of this rank's search.
+.np_pljoint_cell_cache <- function(z, rhs) {
+  unordered <- vapply(z, function(x) is.factor(x) && !is.ordered(x), TRUE)
+  if (length(z) != 2L || sum(unordered) != 1L || !is.numeric(z[[which(!unordered)]]) ||
+      nlevels(z[[which(unordered)]]) != 2L) return(NULL)
+  group <- as.integer(z[[which(unordered)]])
+  donors <- split(seq_along(group), group)
+  if (length(donors) != 2L || min(lengths(donors)) < 2L) return(NULL)
+  # Bound retained storage even when heartbeat blocks change between trials.
+  bytes <- 8 * as.double(nrow(z)) * (2 * (ncol(rhs) + 1) + 1)
+  limit <- min(8L, floor(8 * 1024^2 / bytes))
+  if (!limit) return(NULL)
+  donor.order <- unlist(donors, use.names = FALSE)
+  packed <- order(donor.order)
+  continuous <- as.double(z[[which(!unordered)]][donor.order])
+  values <- cbind(1, rhs[donor.order,,drop=FALSE])
+  if (any(abs(rhs) > sqrt(.Machine$double.xmax) |
+          (rhs != 0 & abs(rhs) < sqrt(.Machine$double.xmin)))) return(NULL)
+  boundary <- length(donors[[1L]])
+  entries <- list()
+  function(b, folds) {
+    if (!length(folds)) return(NULL)
+    widths <- .np_physical_bandwidth(b)
+    h <- unname(widths[!unordered])
+    lambda <- unname(widths[unordered])
+    hit <- which(vapply(entries, function(e) identical(e$h,h) &&
+                          identical(e$folds,folds), TRUE))
+    entry <- if (length(hit)) entries[[hit]] else list(h = h, folds = folds)
+    indices <- packed[folds]
+    if (is.null(entry$same))
+      entry$same <- .Call(C_np_pljoint_cell_sums, continuous, values, boundary, indices, h, TRUE)
+    if (lambda > 0 && is.null(entry$other))
+      entry$other <- .Call(C_np_pljoint_cell_sums, continuous, values, boundary, indices, h, FALSE)
+    if (length(hit)) entries[[hit]] <<- NULL
+    entries <<- head(c(list(entry), entries), limit)
+    raw <- if (lambda == 0) entry$same else (1-lambda)*entry$same + lambda*entry$other
+    mass <- raw[,1L]
+    if (any(!is.finite(raw)) || any(mass <= sqrt(.Machine$double.xmin))) return(NULL)
+    result <- raw[,-1L,drop=FALSE] / mass
+    if (any(!is.finite(result))) return(NULL)
+    attr(result, "ridge.used") <- numeric(length(mass))
+    result
+  }
+}
+
+.np_pljoint_apply <- function(b, z, rhs, ez = NULL, folds = NULL, cells = NULL) {
   spec <- npValidatedConditionalRegSpec(b, where = "joint CV", ncon.field = "ncon")
-  apply.rows <- function(folds) .npreghat_exact_lp_apply_from_regression_core(
+  apply.rows <- function(folds) {
+    if (!is.null(cells) && !isTRUE(attr(b, "np.pljoint.certify", exact = TRUE))) {
+      value <- cells(b, folds)
+      if (!is.null(value)) return(value)
+    }
+    .npreghat_exact_lp_apply_from_regression_core(
     bws = b, txdat = z, exdat = ez, y = rhs, basis = spec$basis.engine,
     degree = spec$degree.engine, bernstein.basis = spec$bernstein.basis.engine,
     leave.one.out = !is.null(folds), fold.rows = folds)
+  }
   state <- .np_progress_runtime$bandwidth_state
   if (is.null(folds) || !isTRUE(state$visible) ||
       !identical(state$id, .np_progress_registry$active_id)) {
@@ -103,7 +155,7 @@
   tryCatch({
     op <- data$operation
     means <- if (is.null(op)) {
-      .np_pljoint_apply(smoother, data$z, data$rhs, folds = folds)
+      .np_pljoint_apply(smoother, data$z, data$rhs, folds = folds, cells = data$cells)
     } else if (op$kind == "transpose") {
       .np_pljoint_transpose_block(smoother, data$z, t(data$rhs), folds, op$width)
     } else {
@@ -123,6 +175,7 @@
     on.exit(options(old), add = TRUE)
   }
   folds <- .np_pljoint_folds(data$count, mpi.comm.rank(1L), mpi.comm.size(1L))
+  if (isTRUE(data$reuse.cells)) data$cells <- .np_pljoint_cell_cache(data$z, data$rhs)
   repeat {
     b <- mpi.bcast.Robj(rank = 0L, comm = 1L)
     if (is.null(b)) break
@@ -132,7 +185,7 @@
   invisible(NULL)
 }
 
-.np_pljoint_run <- function(z, rhs, evaluate, nn = FALSE, operation = NULL) {
+.np_pljoint_run <- function(z, rhs, evaluate, nn = FALSE, operation = NULL, reuse.cells = FALSE) {
   .npRmpi_require_active_slave_pool(where = "joint CV")
   if (mpi.comm.size(1L) < 2L) stop("joint CV requires at least one MPI worker")
   # gatherv uses signed integer byte counts. Each retained row contributes
@@ -145,7 +198,7 @@
   if (bytes >= .Machine$integer.max)
     stop("joint CV row gather exceeds the MPI byte-count limit")
   policy <- if (nn) list(np.extendednn = npExtendedNnEnabled(), np.tree = getOption("np.tree", "auto"))
-  data <- list(z = z, rhs = rhs, options = policy, count = count, operation = operation)
+  data <- list(z = z, rhs = rhs, options = policy, count = count, operation = operation, reuse.cells = reuse.cells)
   folds <- .np_pljoint_folds(count, 0L, mpi.comm.size(1L))
   training <- serialize(data, NULL)
   if (length(training) >= .Machine$integer.max)
@@ -157,6 +210,7 @@
                            comm = 1L, caller.execute = FALSE)
   }
   .npRmpi_bcast_prepared(training, comm = 1L)
+  if (reuse.cells) data$cells <- .np_pljoint_cell_cache(z, rhs)
   rows <- function(b) {
     # Each remote rank sends a byte count followed by its serialized block.
     # Keep the local block on the coordinator. Remember completed collectives
@@ -249,6 +303,7 @@
   original <- toMatrix(d$x)
   input.error <- .Machine$double.eps * .np_pljoint_col_norms(original)
   function(smoother, final = FALSE, retain.design = FALSE) {
+    if (final) attr(smoother, "np.pljoint.certify") <- TRUE
     smoothed <- rows(smoother)
     # Cache the global basis check. The candidate-specific check on the
     # actual residualized columns also sees locally disconnected support.
@@ -983,7 +1038,9 @@ plot.pljointregression <- function(x, ...) {
            controls = nomad.opts, free.coordinates = free, certified = TRUE)
     if (!is.null(selected$polish)) search$polish <- selected$polish
     list(smoother = selected$smoother, search = search)
-  }, nn = !identical(template$type, "fixed"))
+  }, nn = !identical(template$type, "fixed"), reuse.cells = identical(template$type, "fixed") && identical(template$regtype, "lc") &&
+       identical(template$ckertype, "gaussian") && identical(template$ukertype, "aitchisonaitken") &&
+       !identical(npTreeMode(), "on"))
 }
 
 .np_pljoint_polish <- function(point, roles, lower, upper, direct, evaluate, certify, maxeval) {

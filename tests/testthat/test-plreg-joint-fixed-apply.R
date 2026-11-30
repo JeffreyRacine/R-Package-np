@@ -1,0 +1,41 @@
+test_that("fixed joint deleted means agree with the literal influence rows", {
+  if (!spawn_mpi_slaves(1L)) skip("MPI pool unavailable")
+  on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
+  old <- options(np.tree = FALSE, np.messages = FALSE)
+  on.exit(options(old), add = TRUE)
+  set.seed(4219)
+  n <- 50L
+  z <- rep(round(rnorm(n/2), 1), 2L)
+  u <- factor(rep(c(1, 2, 2, 1, 1), length.out = n))
+  x <- rnorm(n)
+  data <- data.frame(y = sin(z) + x + rnorm(n), x, z, u)
+  for (type in c("lc", "ll", "lp")) {
+    controls <- list(formula = y ~ x | z + u, data = data, plmethod = "joint.cv",
+                     regtype = type, bandwidth.compute = FALSE)
+    if (type == "lp") controls$degree <- 2L
+    cache <- NULL
+    for (h in if (type == "lc") c(.4, 200, 1e6) else .4) {
+      for (lambda in if (type == "lc") c(0, .2, .5) else .2) {
+        bw <- do.call(npplregbw, c(controls, list(bws = c(h, lambda))))
+        b <- bw$smoother
+        d <- bw$training
+        rhs <- .np_pljoint_rhs(d)
+        if (type == "lc" && is.null(cache)) cache <- .np_pljoint_cell_cache(d$z, rhs)
+        spec <- npValidatedConditionalRegSpec(b, where = "joint CV", ncon.field = "ncon")
+        hat <- .npreghat_exact_lp_matrix_from_regression_core(
+          b, d$z, degree = spec$degree.engine, basis = spec$basis.engine,
+          bernstein.basis = spec$bernstein.basis.engine, leave.one.out = TRUE)
+        expected <- hat %*% rhs
+        for (folds in list(seq_len(n), 9:21, c(3L, 6L, 29L))) {
+          literal <- expected[folds, , drop = FALSE]
+          actual <- .np_pljoint_apply(b, d$z, rhs, folds = folds)
+          expect_equal(as.numeric(actual), as.numeric(literal), tolerance = 1e-11)
+          if (type == "lc") {
+            closed <- cache(b, folds)
+            expect_equal(as.numeric(closed), as.numeric(literal), tolerance = 1e-11)
+          }
+        }
+      }
+    }
+  }
+})
