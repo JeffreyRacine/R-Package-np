@@ -82,3 +82,29 @@ test_that("fixed transformations use the named regression envelope", {
                        regtype="lp", degree=1L, bernstein.basis=TRUE)
   expect_error(run(selected,"basic-envelope"), "fixed transformed response")
 })
+
+test_that("bounded Gaussian local-constant pairs bands preserve the fitted shift", {
+  skip_on_cran()
+  if (!spawn_mpi_slaves(1L)) skip("MPI unavailable")
+  on.exit(close_mpi_slaves(force=TRUE), add=TRUE)
+  original <- options(np.messages=FALSE, np.plot.progress=FALSE)
+  on.exit(options(original), add=TRUE)
+  withr::local_seed(43L)
+  x <- seq(.01,.99,length.out=100L)
+  y <- sin(4*x) + rnorm(length(x),sd=.3)
+  sigma <- .3 + x/4
+  fit <- nplsqreg(y~x, data=data.frame(x,y), tau=.5, scale=sigma,
+                  regtype="lp", degree=0L, bernstein.basis=TRUE,
+                  ckerbound="fixed", ckerlb=0, ckerub=1)
+  run <- function(gradient, law) suppressWarnings(plot(fit, errors="bootstrap",
+    center="bias-corrected", interval="smoothing-envelope", bootstrap=law,
+    gradients=gradient, band="simultaneous", output="data", neval=5L,
+    B=199L, random.seed=47L, xtrim=.1))
+  entry <- .Random.seed
+  for (gradient in c(FALSE,TRUE)) {
+    tab <- as.data.frame(run(gradient,"inid"), panel=1L, target=1L, band="simultaneous")
+    expect_true(all(is.finite(tab$lower) & is.finite(tab$upper) & tab$lower<=tab$upper))
+    expect_identical(entry, .Random.seed)
+  }
+  expect_error(run(FALSE,"wild"))
+})

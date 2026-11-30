@@ -366,9 +366,14 @@
             length(one$degree.engine)==bws$xncon && law=="inid" &&
             plot.errors.boot.calibration=="smoothing-envelope")
         degree <- as.integer(one$degree.engine)
-        if (reg$ckertype == "gaussian" && reg$ckerorder == 2L && reg$ckerbound == "fixed")
-          return(identical(degree,1L) && reg$type=="fixed" && law=="inid" &&
-            plot.errors.boot.calibration=="smoothing-envelope")
+        if (reg$ckertype == "gaussian" && reg$ckerorder == 2L && reg$ckerbound == "fixed") {
+          bounded.constant <- identical(degree,0L) && bws$xncon==1L &&
+            identical(one[["scale.type",exact=TRUE]],"supplied") &&
+            length(reg$ckerlb)==1L && length(reg$ckerub)==1L &&
+            is.finite(reg$ckerlb) && is.finite(reg$ckerub) && one$tau>=.25 && one$tau<=.75
+          return((identical(degree,1L) || bounded.constant) && reg$type=="fixed" &&
+            law=="inid" && plot.errors.boot.calibration=="smoothing-envelope")
+        }
         if (reg$ckertype=="epanechnikov" && reg$ckerorder==2L && reg$ckerbound=="none")
           return(reg$type=="generalized_nn" && identical(degree,1L) && one$tau==.75 &&
             law=="inid" && plot.errors.boot.calibration=="smoothing-envelope")

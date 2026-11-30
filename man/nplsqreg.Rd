@@ -292,6 +292,13 @@ selection, prediction, or plotting route.
   grid and a normal critical value for pointwise and Bonferroni bounds.
   These two choices omit the smoothing-displacement allowance.
 
+  With a supplied scale, a fitted shift and two finite known predictor
+  bounds, fixed second-order Gaussian local-constant fits support
+  independent-pairs \code{interval="smoothing-envelope"} bootstrap bands
+  for levels and first derivatives between the lower and upper quartiles.
+  Each draw refits the check-loss shift on its resampled observations.
+  The bootstrap and Gaussian versions use different reference distributions.
+
   An experimental fitted-shift band uses \code{center="bias-corrected"},
   \code{errors="bootstrap"}, \code{bootstrap="inid"} and
   \code{interval="asymmetric-sd"}. It applies separately to each fitted quantile
