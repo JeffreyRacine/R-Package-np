@@ -259,10 +259,11 @@
         all(is.finite(c(bws$cxkerlb,bws$cxkerub,bws$cykerlb,bws$cykerub)))
       linear <- identical(spec$reg.engine,"lp") && identical(spec$basis.engine,"glp") &&
         isTRUE(spec$bernstein.engine) && identical(as.integer(spec$degree.engine),1L)
-      native <- length(tau)==1L && isTRUE(tau==.5) && bws$type=="fixed" && (beta || (gaussian && linear))
-      if (!identical(isTRUE(gradients),quantile.slope) || length(tau)!=1L ||
+      native <- bws$type=="fixed" && ((beta && all(tau %in% c(.25,.5,.75))) ||
+        (gaussian && linear && all(tau %in% c(.5,.75))))
+      if (!identical(isTRUE(gradients),quantile.slope) || !length(tau) || isTRUE(proper) ||
           (if (quantile.rank) !(compact && gaussian) else !(compact || native)) ||
-          tau < .25 || tau > .75 ||
+          any(!is.finite(tau) | tau < .25 | tau > .75) ||
           (!is.null(gradient.order) && !identical(as.numeric(gradient.order), 1)) ||
           bws$xndim!=1L || bws$xncon!=1L || bws$yncon!=1L ||
           bws$cxkerorder!=2L || bws$cykerorder!=2L ||
@@ -1241,9 +1242,10 @@
             if (fitted.shift || quantile.score || quantile.parent || quantile.slope || quantile.rank) {
               slice <- subcol(exdat, ei, i)[seq_len(xi.neval), , drop = FALSE]
               result <- if (quantile.slope || quantile.rank)
-                .np_plot_quantile_slope_interval(bws, xdat, ydat, slice, tau, plot.errors.boot.num,
-                  plot.errors.alpha, plot.errors.type, as.character(plot.errors.boot.method)[1L],
-                  plot.errors.boot.blocklen, level=quantile.rank) else if (quantile.parent) parent.interval(slice) else if (fitted.shift)
+                .np_plot_quantile_common_panels(as.list(tau),tau,nrow(slice),function(prob)
+                  .np_plot_quantile_slope_interval(bws, xdat, ydat, slice, prob, plot.errors.boot.num,
+                    plot.errors.alpha, plot.errors.type, as.character(plot.errors.boot.method)[1L],
+                    plot.errors.boot.blocklen, level=quantile.rank)) else if (quantile.parent) parent.interval(slice) else if (fitted.shift)
                 lsq.interval(slice, grad.j) else
                 .np_plot_quantile_score_interval(bws, xdat, ydat, slice, tau,
                   if (gaussian.score) gaussian.draws else plot.errors.boot.num, plot.errors.alpha, plot.errors.type,
