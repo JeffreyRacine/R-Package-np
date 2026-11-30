@@ -122,7 +122,10 @@ test_that("the final slope reports rank lost on ridged delete-one rows", {
     args <- list(formula = y ~ x1+x2 | a+b, data = data, bws = c(.25, .9),
                  ckertype = "uniform", regtype = "ll", plmethod = "joint.cv",
                  bandwidth.compute = search)
-    if (search) args$nomad.opts <- list(MAX_BB_EVAL = 1L)
+    if (search) {
+      args$nmulti <- 1L
+      args$nomad.opts <- list(MAX_BB_EVAL = 1L)
+    }
     do.call(npplregbw, args)
   }
   for (offset in c(0, 1e9)) {
@@ -184,7 +187,7 @@ test_that("joint NN CV uses the deleted sample for radii and keeps integer count
     expect_equal(fit$g, drop(rows(d, "training") %*% c(1, -beta)), tolerance = 1e-9)
     pred <- external$x*beta + drop(rows(external, "external") %*% c(1, -beta))
     expect_equal(unname(predict(fit, newdata = external)), unname(pred), tolerance = 1e-9)
-    selected <- do.call(npplregbw, c(args, list(nomad.opts = list(MAX_BB_EVAL = 1L))))
+    selected <- do.call(npplregbw, c(args, list(nmulti = 1L, nomad.opts = list(MAX_BB_EVAL = 1L))))
     expect_equal(unname(selected$smoother$bw), c(k, .4))
     expect_equal(unname(selected$search$bandwidth.bounds$upper[1L]), as.double(n - 2L))
     expect_equal(selected$search$objective, fit$fval, tolerance = 1e-12)
@@ -590,4 +593,25 @@ test_that("uniform joint NN starts recover under extended and ordinary bounds", 
   bad <- npplregbw(y ~ x1+x2 | a, data=d, plmethod="joint.cv", regtype="lp", degree=2,
                    bernstein.basis=FALSE,bws=.35,bandwidth.compute=FALSE)
   expect_error(npplreg(bad),"centring/scaling continuous predictors")
+})
+
+test_that("joint NOMAD honors the regression start controls and outer count", {
+  old <- options(np.messages = FALSE)
+  on.exit(options(old), add = TRUE)
+  set.seed(76861)
+  d <- data.frame(z = runif(48), u = factor(rep(1:3, 16)), x = rnorm(48), y = rnorm(48))
+  args <- list(formula = y ~ x | z + u, data = d, plmethod = "joint.cv",
+               regtype = "ll", scale.factor.init = .8, scale.factor.init.lower = .9,
+               scale.factor.init.upper = 1, dfac.init = .25, lbd.init = .4, hbd.init = .45,
+               nomad.opts = list(MAX_BB_EVAL = 2L))
+  seed <- .Random.seed
+  b <- do.call(npplregbw, args)
+  expect_identical(.Random.seed, seed)
+  expect_length(b$search$starts, 2L)
+  expect_equal(b$search$starts[[1]], c(.8, 2500))
+  second <- b$search$starts[[2]]
+  expect_true(second[1] >= .9 && second[1] <= 1)
+  expect_true(second[2] >= 4000 && second[2] <= 4500)
+  expect_identical(b$search$starts, do.call(npplregbw, c(args, list(nmulti = 2L)))$search$starts)
+  expect_equal(npplreg(b)$fval, b$search$objective, tolerance = 1e-12)
 })
