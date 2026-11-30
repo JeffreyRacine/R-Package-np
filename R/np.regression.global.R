@@ -69,6 +69,22 @@
     } else if (constant) {
       if (!any(s)) {
         out[rows, ] <- if (apply) rep(colMeans(y), each = length(rows)) else 1/n
+      } else if (!identical(bws[["ckertype"]], "uniform")) {
+        # The ordinary LC gradient keeps the distance-dependent derivative
+        # kernel even when the level uses K(0) at every observation.
+        peak <- switch(bws[["ckertype"]], gaussian = stats::dnorm(0),
+                       epanechnikov = 0.75 / sqrt(5))
+        h <- .np_physical_bandwidth(bws)
+        kbw <- kbandwidth(bws)
+        # Bound the temporary weight matrix when applying several responses.
+        width <- max(1, floor(4 * 1024^2 / (8 * as.double(n))))
+        for (first in seq(1, length(rows), by = width)) {
+          tile <- seq.int(first, min(first + width - 1, length(rows)))
+          kw <- .np_kernel_weights_direct(kbw, txdat, points[tile, , drop = FALSE],
+                                          operator = "derivative", bandwidth.divide = FALSE)
+          kw <- sweep(kw, 2L, colMeans(kw), "-") / peak / n / h
+          out[rows[tile], ] <- if (apply) crossprod(kw, y) else t(kw)
+        }
       }
       next
     } else {

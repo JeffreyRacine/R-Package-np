@@ -644,3 +644,54 @@ test_that("global and finite-bandwidth predictions at the same coordinate agree 
     options(np.largeh = TRUE)
   }
 })
+
+test_that("the large-bandwidth constant fit preserves the ordinary gradient operator", {
+  old <- options(np.largeh = TRUE)
+  on.exit(options(old), add = TRUE)
+  X <- data.frame(x = seq(-1, 1, length.out = 17))
+  y <- 2 + 3*X$x + cos(4*X$x)
+  Y <- cbind(y, sin(X$x))
+  grid <- data.frame(x = c(.3, -.6, .3))
+  for (kernel in c("gaussian", "epanechnikov", "uniform"))
+    for (method in c("lc", "lp")) {
+      bw <- npregbw(xdat = X, ydat = y, bws = 200, ckertype = kernel,
+                    regtype = method, degree = if (method == "lp") 0L else NULL,
+                    bandwidth.compute = FALSE)
+      ref <- vapply(seq_len(ncol(Y)), function(j)
+        as.double(npreg(bw, txdat = X, tydat = Y[, j], exdat = grid,
+                        gradients = TRUE, se = FALSE)$grad), numeric(nrow(grid)))
+      H <- npreghat(bw, txdat = X, exdat = grid, s = 1L)
+      applied <- npreghat(bw, txdat = X, exdat = grid, s = 1L, output = "apply", y = Y)
+      expect_lt(max(abs(H %*% Y - ref)), 1e-14)
+      expect_lt(max(abs(applied - ref)), 1e-14)
+      if (kernel == "gaussian" && method == "lc") {
+        fit <- npreg(bw, gradients = TRUE)
+        panel <- plot(fit, output = "data", gradients = TRUE, neval = 5,
+                      errors = "bootstrap", B = 39, random.seed = 42)$panels[[1L]]
+        expect_true(all(panel$intervals$upper > panel$intervals$lower))
+        expect_true(all(panel$values$estimate > 0))
+        sc <- shape.constrain(fit, bounds = list(list(s = 1L, lower = 0, upper = 0)))
+        expect_equal(as.double(predict(sc, component = TRUE, grid = grid$x,
+                                      gradient.order = 1L)), rep(0, nrow(grid)),
+                     tolerance = 0)
+      }
+    }
+})
+
+test_that("empty LC derivative rows preserve their positions and valid neighbours", {
+  old <- options(np.largeh = TRUE)
+  on.exit(options(old), add = TRUE)
+  X <- data.frame(x = 0:4)
+  y <- c(1, 3, 2, 5, 4)
+  grid <- data.frame(x = c(50, 1.5, 50, 1.5))
+  bw <- npregbw(xdat = X, ydat = y, bws = 5, regtype = "lc", ckertype = "uniform",
+                bandwidth.compute = FALSE)
+  for (output in c("matrix", "apply", "constraint")) {
+    expect_warning(value <- npreghat(bw, txdat = X, exdat = grid, s = 1L,
+                                     y = y, output = output), "row.*1, 3")
+    result <- switch(output, matrix = drop(value %*% y), apply = value,
+                     constraint = colSums(value))
+    expect_equal(as.double(result), c(NA_real_, 0, NA_real_, 0))
+    if (output == "matrix") expect_equal(attr(value, "ridge.used"), rep(0, 4))
+  }
+})
