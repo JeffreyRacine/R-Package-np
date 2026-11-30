@@ -38,4 +38,12 @@ test_that("fixed joint deleted means agree with the literal influence rows", {
       }
     }
   }
+  # Separate fits may share tuning and predictor values but have different responses.
+  b <- npplregbw(y ~ x | z + u, data = data, bws = c(.4, 0),
+                 plmethod = "joint.cv", bandwidth.compute = FALSE)$smoother
+  rhs <- cbind(x, rev(x))
+  first <- .np_pljoint_cell_cache(data[c("z", "u")], rhs)
+  second <- .np_pljoint_cell_cache(data[c("z", "u")], -rhs)
+  expect_equal(as.numeric(second(b, 3:16)), -as.numeric(first(b, 3:16)))
+  expect_null(.np_pljoint_cell_cache(data[c("z", "u")], rhs * 1e200))
 })

@@ -55,6 +55,7 @@
     widths <- .np_physical_bandwidth(b)
     h <- unname(widths[!unordered])
     lambda <- unname(widths[unordered])
+    if (!is.finite(h) || h <= 0 || !is.finite(lambda) || lambda < 0 || lambda > .5) return(NULL)
     hit <- which(vapply(entries, function(e) identical(e$h,h) &&
                           identical(e$folds,folds), TRUE))
     entry <- if (length(hit)) entries[[hit]] else list(h = h, folds = folds)
@@ -175,11 +176,12 @@
     on.exit(options(old), add = TRUE)
   }
   folds <- .np_pljoint_folds(data$count, mpi.comm.rank(1L), mpi.comm.size(1L))
-  if (isTRUE(data$reuse.cells)) data$cells <- .np_pljoint_cell_cache(data$z, data$rhs)
+  if (isTRUE(data$reuse.cells))
+    data$cells <- tryCatch(.np_pljoint_cell_cache(data$z, data$rhs), error = identity, interrupt = identity)
   repeat {
     b <- mpi.bcast.Robj(rank = 0L, comm = 1L)
     if (is.null(b)) break
-    packet <- .np_pljoint_mpi_part(b, data, folds)
+    packet <- if (inherits(data$cells, "condition")) data$cells else .np_pljoint_mpi_part(b, data, folds)
     .npRmpi_gather_object(packet, root = 0L, comm = 1L, simplify = FALSE)
   }
   invisible(NULL)
@@ -197,12 +199,17 @@
   bytes <- as.double(count) * (payload + 12) + 4096 * size
   if (bytes >= .Machine$integer.max)
     stop("joint CV row gather exceeds the MPI byte-count limit")
-  policy <- if (nn) list(np.extendednn = npExtendedNnEnabled(), np.tree = getOption("np.tree", "auto"))
+  policy <- if (nn || is.null(operation))
+    list(np.tree = getOption("np.tree", "auto"),
+         np.macMseries.accelerate = .npMacMseriesAccelerateOptionValue())
+  if (nn) policy$np.extendednn <- npExtendedNnEnabled()
   data <- list(z = z, rhs = rhs, options = policy, count = count, operation = operation, reuse.cells = reuse.cells)
   folds <- .np_pljoint_folds(count, 0L, mpi.comm.size(1L))
   training <- serialize(data, NULL)
   if (length(training) >= .Machine$integer.max)
     stop("joint CV training packet exceeds the MPI byte-count limit")
+  # Keep closures out of the training packet and allocate before waking workers.
+  if (reuse.cells) data$cells <- .np_pljoint_cell_cache(z, rhs)
   if (isTRUE(.np_pljoint_service$active)) {
     mpi.bcast.Robj("folds", rank = 0L, comm = 1L)
   } else {
@@ -210,7 +217,6 @@
                            comm = 1L, caller.execute = FALSE)
   }
   .npRmpi_bcast_prepared(training, comm = 1L)
-  if (reuse.cells) data$cells <- .np_pljoint_cell_cache(z, rhs)
   rows <- function(b) {
     # Each remote rank sends a byte count followed by its serialized block.
     # Keep the local block on the coordinator. Remember completed collectives

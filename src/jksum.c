@@ -30328,6 +30328,7 @@ SEXP C_np_pljoint_cell_sums(SEXP z, SEXP values, SEXP cut, SEXP folds,
   SEXP result = PROTECT(allocMatrix(REALSXP, m, p));
   double *kw = (double *)R_alloc(MAX(boundary, n-boundary), sizeof(double));
   for(int j = 0; j < m; ++j){
+    if((j & 63) == 0) R_CheckUserInterrupt();
     const int q = INTEGER(folds)[j]-1;
     const int first_group = within ? q < boundary : q >= boundary;
     const int start = first_group ? 0 : boundary;
@@ -30364,7 +30365,8 @@ static int np_pljoint_fixed_lc_sums(NPConditionalXRowCtx *ctx,
       if(a > sqrt(DBL_MAX) || (a > 0.0 && a < sqrt(DBL_MIN))) return 0;
     }
   const int width = nrhs+1;
-  if((size_t)count > SIZE_MAX/sizeof(double)/(size_t)width) return 0;
+  /* The shared sum owner indexes the output with int arithmetic. */
+  if(count > INT_MAX/width || (size_t)count > SIZE_MAX/sizeof(double)/(size_t)width) return 0;
   const void *scratch = vmaxget();
   double *one = (double *)R_alloc(n, sizeof(double));
   double **columns = (double **)R_alloc(width, sizeof(double *));
