@@ -125,7 +125,7 @@ test_that("compact fitted-shift rows preserve the omitted donor's frequency deri
     reg <- npregbw(xdat=data.frame(x), ydat=y[,1L], bws=h,
       bandwidth.compute=FALSE, bwscaling=FALSE, regtype="lp", degree=0L,
       bernstein.basis=TRUE, ckertype=kernel)
-    z <- .np_plot_lsq_compact_leave(list(reg.bws=reg), x, y, h)
+    z <- .np_plot_lsq_constant_leave(list(reg.bws=reg), x, y, h)
     weighted <- function(t) t(vapply(seq_along(x), function(i) {
       u <- (x-x[i])/h
       w <- (if (kernel=="uniform") as.numeric(abs(u)<1) else pmax(0,1-u^2/5)) *
@@ -136,5 +136,32 @@ test_that("compact fitted-shift rows preserve the omitted donor's frequency deri
     expect_equal(unname(cbind(z$response$value,z$scale$value)),unname(weighted(0)),tolerance=1e-10)
     observed <- cbind(z$response$derivative%*%direction,z$scale$derivative%*%direction)
     expect_equal(unname(observed),unname((weighted(1e-5)-weighted(-1e-5))/2e-5),tolerance=1e-8)
+  }
+})
+
+test_that("known support uses the fitted normalized row for supplied-scale bands", {
+  skip_on_cran()
+  old <- options(np.messages=FALSE)
+  on.exit(options(old), add=TRUE)
+  x <- seq(.01,.99,length.out=49L)
+  frame <- data.frame(x=x)
+  y <- cbind(cos(4*x), .3+x^2)
+  direction <- cos(seq_along(x)*.7)
+  h <- .15
+  for (kernel in c("gaussian","epanechnikov","uniform")) {
+    reg <- npregbw(xdat=frame,ydat=y[,1L],bws=h,bwscaling=FALSE,
+      bandwidth.compute=FALSE,regtype="lp",degree=0L,bernstein.basis=TRUE,
+      ckertype=kernel,ckerbound="fixed",ckerlb=0,ckerub=1)
+    z <- .np_plot_lsq_constant_leave(list(reg.bws=reg),x,y,h)
+    value <- function(step) t(vapply(seq_along(x), function(i) {
+      u <- (x-x[i])/h
+      w <- switch(kernel,gaussian=exp(-u^2/2),epanechnikov=pmax(0,1-u^2/5),
+                  uniform=as.numeric(abs(u)<1))*(1+step*direction)
+      w[i] <- w[i]-1
+      colSums(w*y)/sum(w)
+    },numeric(2L)))
+    expect_equal(unname(cbind(z$response$value,z$scale$value)),unname(value(0)),tolerance=1e-10)
+    expect_equal(unname(cbind(z$response$derivative%*%direction,z$scale$derivative%*%direction)),
+                 unname((value(1e-5)-value(-1e-5))/2e-5),tolerance=1e-8)
   }
 })
