@@ -69,9 +69,9 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     restricted <- if (!is.null(shape)) shape$estimate[p$values$target_id == job$target]
     shape.legend <- if ("legend" %in% names(dots)) dots$legend else shape$legend
     if (!is.null(shape)) style$legend <- NULL
-    draw.legend <- function(points = FALSE) .np_shape_plot_legend(style, shape.legend,
+    draw.legend <- function(points = FALSE, surface = FALSE) .np_shape_plot_legend(style, shape.legend,
       any(is.finite(values$bias_corrected)), nrow(intervals) > 0L, isTRUE(x$request$gradients),
-      shape$gradient.label, points, renderer)
+      shape$gradient.label, points, renderer, surface)
     if (identical(display$kind, "iv")) {
       spec <- list(curve.args = c(list(x = grid[[1L]], y = values$estimate), display$curve_args),
         frame.args = display$frame_args,
@@ -107,14 +107,18 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     if (identical(display$kind, "surface") && length(varying) == 2L) {
       g <- .np_plot_data_surface(grid, values$estimate, varying)
       surface <- if (!is.null(shape)) .np_plot_data_surface(grid, restricted, varying)
+      corrected <- if (!is.null(shape) && any(is.finite(values$bias_corrected)))
+        .np_plot_data_surface(grid, values$bias_corrected, varying)
       if (isTRUE(display$view %in% c("contour", "image"))) {
         if (renderer != "base") stop("contour/image replay uses the base renderer", call. = FALSE)
         fun <- if (display$view == "contour") graphics::contour else graphics::image
         do.call(fun, .np_plot_literal_labels(utils::modifyList(list(x = g$x, y = g$y, z = g$z,
           xlab = p$variables$label[varying[1L]], ylab = p$variables$label[varying[2L]], main = label), style)))
         if (!is.null(surface)) {
+          if (!is.null(corrected))
+            graphics::contour(corrected$x, corrected$y, corrected$z, add = TRUE, col = "#555555", lty = 3L)
           graphics::contour(surface$x, surface$y, surface$z, add = TRUE, col = "#0072B2")
-          draw.legend()
+          draw.legend(surface = TRUE)
         }
         next
       }
@@ -129,7 +133,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
         xlab = p$variables$label[varying[1L]], ylab = p$variables$label[varying[2L]],
         zlab = label, main = label, theta = 0, phi = 20,
         zlim = .np_plot_expand_surface_range(.np_plot_data_limits(
-          c(values$estimate, restricted, intervals$lower, intervals$upper, display$overlay$value)))),
+          c(values$estimate, restricted, corrected$z, intervals$lower, intervals$upper, display$overlay$value)))),
         style[!names(style) %in% c("type", "lty", "lwd")])
       if (identical(x$family, "npcopula") && !is.null(style$zlim)) {
         # Match fresh copula display clipping, leaving all saved numbers intact.
@@ -142,9 +146,14 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       if (renderer == "rgl") {
         args$draw.extras <- function() {
           if (!is.null(surface)) {
+            if (!is.null(corrected))
+              rgl::surface3d(corrected$x, corrected$y, corrected$z, color = "#555555",
+                             front = "lines", back = "lines", lit = FALSE)
             rgl::surface3d(surface$x, surface$y, surface$z, color = "#0072B2",
                            front = "lines", back = "lines", lit = FALSE)
-            draw.legend()
+            if (all && identical(shape.legend, TRUE)) shape.legend <- "bottomright"
+            .np_shape_plot_legend(style, shape.legend, !is.null(corrected), nrow(intervals) > 0L,
+                                  renderer = renderer, surface = TRUE)
           }
           if (!is.null(display$overlay)) do.call(.np_plot_overlay_points_rgl,
             c(list(x1 = as.numeric(display$overlay$grid[[1L]]),
@@ -170,9 +179,11 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
         mat <- .np_plot_render_surface_base_frame(
           args, range(args$x), range(args$y), args$zlim)
         if (!is.null(surface)) {
-          .np_plot_draw_wire_surface_persp(.np_plot_wireframe_templates_persp(surface$x, surface$y),
-            surface$z, mat, "#0072B2")
-          draw.legend()
+          mesh <- .np_plot_wireframe_templates_persp(surface$x, surface$y)
+          if (!is.null(corrected))
+            .np_plot_draw_wire_surface_persp(mesh, corrected$z, mat, "#555555", lty = 3L)
+          .np_plot_draw_wire_surface_persp(mesh, surface$z, mat, "#0072B2", lty = 1L)
+          draw.legend(surface = TRUE)
         }
         if (!is.null(display$overlay)) do.call(.np_plot_overlay_points_persp,
           c(list(x1 = as.numeric(display$overlay$grid[[1L]]),

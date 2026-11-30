@@ -12926,7 +12926,8 @@ plotFactor <- function(f, y, ...){
                                              zmat,
                                              persp.mat,
                                              col,
-                                             lwd = .np_plot_lwd("surface_border")) {
+                                             lwd = .np_plot_lwd("surface_border"),
+                                             lty = par("lty")) {
   row_pts <- .np_plot_project_wire_matrix_persp(
     xmat = templates$row_x,
     ymat = templates$row_y,
@@ -12935,7 +12936,7 @@ plotFactor <- function(f, y, ...){
   )
 
   for (j in seq_len(templates$ny))
-    graphics::lines(row_pts$x[, j], row_pts$y[, j], col = col, lwd = lwd)
+    graphics::lines(row_pts$x[, j], row_pts$y[, j], col = col, lwd = lwd, lty = lty)
 
   col_pts <- .np_plot_project_wire_matrix_persp(
     xmat = templates$col_x,
@@ -12945,7 +12946,7 @@ plotFactor <- function(f, y, ...){
   )
 
   for (i in seq_len(templates$nx))
-    graphics::lines(col_pts$x[, i], col_pts$y[, i], col = col, lwd = lwd)
+    graphics::lines(col_pts$x[, i], col_pts$y[, i], col = col, lwd = lwd, lty = lty)
 
   invisible(NULL)
 }
