@@ -17457,7 +17457,7 @@ compute.default.error.range <- function(center, err) {
   } else {
     ""
   }
-  stop(sprintf("center=\"bias-corrected\"%s is not supported for conditional quantile (npqreg) bootstrap plots; use center=\"estimate\"",
+  stop(sprintf("center=\"bias-corrected\"%s is unavailable for the requested interval in conditional quantile (npqreg) bootstrap plots; see ?npqreg for eligible explicit interval choices, or use center=\"estimate\"",
                method),
        call. = FALSE)
 }

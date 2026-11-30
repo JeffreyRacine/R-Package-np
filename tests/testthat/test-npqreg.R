@@ -450,6 +450,7 @@ test_that("npqreg bias-corrected bootstrap plots fail closed clearly", {
     }, error = conditionMessage)
 
     expect_false(is.na(msg), info = boot)
+    expect_match(msg, "see ?npqreg for eligible explicit interval choices", fixed = TRUE, info = boot)
     expect_match(msg, "conditional quantile \\(npqreg\\) bootstrap plots", info = boot)
     expect_match(msg, "use center=\"estimate\"", fixed = TRUE, info = boot)
     expect_match(msg, sprintf("bootstrap=\"%s\"", boot), fixed = TRUE, info = boot)
