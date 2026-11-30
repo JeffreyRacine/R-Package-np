@@ -223,12 +223,16 @@ These arguments control the main check-loss bandwidth and
   \code{\link{npreg}} fit of the transformed response.
 
   With one continuous predictor, the second-order beta kernel can evaluate
-  check loss at a supplied fixed bandwidth, \code{delta} and \code{scale}.
+  check loss at a supplied fixed bandwidth or generalized-neighbour count,
+  with supplied \code{delta} and \code{scale}.
   Use \code{bandwidth.compute=FALSE}, \code{ckerbound="fixed"} with both
   support endpoints, and a degree-one Bernstein local polynomial
   (\code{regtype="lp"}, \code{basis="glp"}, \code{bernstein.basis=TRUE}).
   Each fold removes the evaluation observation before fitting the shifted
-  response and scores the prediction against its observed response.
+  response and scores the prediction against its observed response. For
+  generalized neighbours, that observation is also excluded before selecting
+  the radius. Other observations at the same coordinate remain donors.
+  Extended neighbour counts use the size of the deleted sample.
 
   When the response fitted inside a leave-one-out fold differs from the
   response entering the requested check loss, the deleted fitted value is

@@ -1501,7 +1501,7 @@ nplsqregbw.default <-
         reg.dots[["ckertype"]]
       }
       if (identical(kernel, "beta"))
-        stop("beta check loss requires supplied fixed bandwidth, delta and scale", call. = FALSE)
+        stop("beta check loss requires supplied fixed bandwidth or generalized-neighbour count, delta and scale", call. = FALSE)
     }
 
     if (is.null(scale)) {
@@ -1552,7 +1552,7 @@ nplsqregbw.default <-
         (incomplete.tuning ||
          !identical(start.bws[["ckerbound"]], "fixed") ||
          !all(is.finite(start.bws[["bw"]]) & start.bws[["bw"]] > 0)))
-      stop("beta check loss requires supplied fixed bandwidth, delta, scale and known support",
+      stop("beta check loss requires supplied fixed bandwidth or generalized-neighbour count, delta, scale and known support",
            call. = FALSE)
 
     if (is.null(delta))

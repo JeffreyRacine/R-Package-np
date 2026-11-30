@@ -17912,7 +17912,7 @@ static int np_regression_cv_lp_continuous_route_body(
      vector_scale_factor == NULL || kernel_route == NULL ||
      kernel_route_diagnostics == NULL ||
      (bwm != RBWM_CVLS && bwm != RBWM_CVAIC && bwm != RBWM_CVCHECK) ||
-     (bwm == RBWM_CVCHECK && (BANDWIDTH_reg != BW_FIXED || vector_lsq_loss_extern == NULL)) ||
+     (bwm == RBWM_CVCHECK && (BANDWIDTH_reg == BW_ADAP_NN || vector_lsq_loss_extern == NULL)) ||
      (BANDWIDTH_reg != BW_FIXED && BANDWIDTH_reg != BW_GEN_NN &&
       BANDWIDTH_reg != BW_ADAP_NN) ||
      (categorical_compress != 0 && categorical_compress != 1))
@@ -17982,7 +17982,7 @@ static int np_regression_cv_lp_continuous_route_body(
   for(evaluation = 0; evaluation < num_reg_ordered; ++evaluation)
     kernel_o[evaluation] = KERNEL_ordered_reg;
 
-  if(bwm == RBWM_CVLS && BANDWIDTH_reg != BW_FIXED ?
+  if(bwm != RBWM_CVAIC && BANDWIDTH_reg != BW_FIXED ?
      np_beta_loo_geometry_prepare(
        &owner->loo_geometry, BANDWIDTH_reg, num_obs,
        num_reg_continuous, num_reg_unordered, num_reg_ordered,
