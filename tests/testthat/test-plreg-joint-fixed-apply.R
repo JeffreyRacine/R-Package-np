@@ -99,6 +99,9 @@ test_that("heartbeat blocks share a cached bandwidth and unsupported rows reject
                "zero effective mass in a deleted row")
   owned <- 17:48
   cache <- .np_pljoint_cell_cache(b$training$z, rhs, owned)
+  for (outside in list(1:10, c(17L, 16L, 48L), c(17L, 49L, 48L)))
+    expect_error(cache(b$smoother, outside), "outside its assigned partition")
+  expect_length(environment(cache)$entries, 0L)
   for (h in 1:8) {
     bw <- npplregbw(y ~ x | z + u, data = d, plmethod = "joint.cv",
                     bws = c(h, .2), bandwidth.compute = FALSE)
