@@ -7,6 +7,9 @@
   generalized nearest-neighbour bandwidths are supported. Joint search supports
   regression-style multistart controls. The default partially linear estimator
   remains `plmethod = "robinson"`.
+  Fixed-bandwidth joint CV now computes deleted means together across
+  responses and reuses kernel sums for eligible Gaussian fits with a binary
+  factor.
 
 * `plot()` draws predictor panels for joint partially linear bandwidths and fits.
   With prespecified or independently selected tuning, `se = TRUE` enables
