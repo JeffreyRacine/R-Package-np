@@ -7,6 +7,21 @@
 }
 
 .np_plot_quantile_polynomial_fit <- function(job, bw, ix) {
+  if (isTRUE(job$slope)) {
+    x <- job$x[ix,,drop=FALSE]
+    y <- job$y[ix,,drop=FALSE]
+    q <- .npqreg_invert_selected_cdf(bw, x, y, job$ex, job$tau, 1e-12, 1e-13, 10000L)
+    if (any(.npqreg_quantile_clamp(q)!="none"))
+      stop("a refitted quantile slope has a clamped root",call.=FALSE)
+    delta <- .npqreg_quantile_delta_from_conditional(bw, x, y, job$ex, q,
+      gradients=TRUE, tau=job$tau, se=FALSE)
+    if (length(delta$cdf$condist)!=nrow(job$ex) || length(delta$dens$condens)!=nrow(job$ex) ||
+        length(delta$quantgrad)!=nrow(job$ex) || any(!is.finite(delta$cdf$condist)) || any(abs(delta$cdf$condist-job$tau)>1e-5) ||
+        any(!is.finite(delta$dens$condens) | delta$dens$condens<=0) ||
+        any(!is.finite(delta$quantgrad)))
+      stop("a refitted quantile slope requires an interior root with positive conditional density",call.=FALSE)
+    return(as.numeric(delta$quantgrad))
+  }
   a <- .np_conditional_eval_selected(bw, job$x[ix,,drop=FALSE], job$y[ix,,drop=FALSE],
     job$ex, job$ey, cdf=TRUE, gradients=FALSE, categorical.effects=FALSE, se=FALSE)
   z <- as.numeric(a$condist)
@@ -33,10 +48,11 @@
   counts <- .np_plot_lsq_counts(size,n,"inid",NULL)
   bw <- .np_plot_quantile_polynomial_bw(job,job$h)
   wider <- lapply(job$wide, function(h) .np_plot_quantile_polynomial_bw(job,h))
-  vapply(seq_len(size), function(j) {
+  rows <- vapply(seq_len(size), function(j) {
     ix <- rep(seq_len(n),counts[,j])
     .np_plot_quantile_polynomial_correct(job,bw,wider,ix)$center
   },numeric(nrow(job$ex)))
+  matrix(rows,nrow=nrow(job$ex),ncol=size)
 }
 
 .np_plot_quantile_polynomial_draws <- function(B,job) {

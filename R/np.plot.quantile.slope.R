@@ -109,14 +109,42 @@
   m <- nrow(grid)
   if (8*(as.double(nrow(x))*320 + as.double(B)*m*5) > 128*1024^2)
     stop("quantile derivative bands exceed the bounded plot workspace", call. = FALSE)
-  job <- list(x=x[[1L]], y=y[[1L]], grid=grid[[1L]], level=level, predictor=bws$cxkertype, response=bws$cykertype, tau=tau, law=law, blocklen=blocklen,
+  if (!level && (bws$type!="fixed" || bws$cxkertype=="beta" ||
+                 !.np_conditional_scalar_level(bws,npConditionalRegEngineSpec(bws)))) {
+    # Reuse the fitted inversion and its public density/derivative operator on
+    # every literal donor sample. The counts and wider fits share one owner.
+    recipe <- bws[c("regtype","basis","degree","bernstein.basis","cxkertype","cykertype",
+                    "cxkerbound","cxkerlb","cxkerub","cykerbound","cykerlb","cykerub")]
+    recipe$bwtype <- bws$type
+    h <- vapply(c("y","x"), function(k) .npcdhat_physical_bandwidth(bws,k), numeric(1L))
+    wide <- sqrt(2)*h
+    ratio <- NULL
+    if (bws$type=="fixed") {
+      pilots <- list(wide)
+    } else {
+      wide <- ceiling(wide)
+      if (any(h!=round(h) | wide<=h | wide>=nrow(x)))
+        stop("wider quantile slope neighbour counts exceed the available ranks",call.=FALSE)
+      pilots <- list(c(wide[1L],h[2L]), c(h[1L],wide[2L]))
+      ratio <- (wide/h)^2-1
+    }
+    job <- list(x=x, y=y, ex=grid, h=h, wide=pilots, ratio=ratio, slope=TRUE,
+                tau=tau, recipe=recipe)
+    wider <- lapply(pilots,function(v) .np_plot_quantile_polynomial_bw(job,v))
+    observed <- .np_plot_quantile_polynomial_correct(job,bws,wider,seq_len(nrow(x)))
+    center <- observed$center
+    sensitivity <- observed$allowance
+    process <- .np_plot_quantile_polynomial_draws(B,job)-center
+  } else {
+    job <- list(x=x[[1L]], y=y[[1L]], grid=grid[[1L]], level=level, predictor=bws$cxkertype, response=bws$cykertype, tau=tau, law=law, blocklen=blocklen,
               h=vapply(c("x","y"), function(k) .npcdhat_physical_bandwidth(bws,k), numeric(1L)))
-  counts <- matrix(1L, nrow(x), 1L)
-  main <- drop(.np_plot_quantile_slope_rows(counts, job, job$h))
-  wide <- drop(.np_plot_quantile_slope_rows(counts, job, sqrt(2)*job$h))
-  center <- 2*main-wide
-  sensitivity <- abs(main-wide)
-  process <- .np_plot_quantile_slope_draws(B, job) - center
+    counts <- matrix(1L, nrow(x), 1L)
+    main <- drop(.np_plot_quantile_slope_rows(counts, job, job$h))
+    wide <- drop(.np_plot_quantile_slope_rows(counts, job, sqrt(2)*job$h))
+    center <- 2*main-wide
+    sensitivity <- abs(main-wide)
+    process <- .np_plot_quantile_slope_draws(B, job) - center
+  }
   se <- apply(process, 1L, sd)
   if (any(!is.finite(se) | se <= 0))
     stop("quantile derivative pairs bands require positive fitted slope variation", call. = FALSE)
