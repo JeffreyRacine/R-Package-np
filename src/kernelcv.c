@@ -351,7 +351,7 @@ np_beta_conditional_distribution_bw_objective_ls_ctx(
   return cv;
 }
 
-static void np_beta_regression_bw_route_or_error(
+void np_beta_regression_bw_route_or_error(
   NPContinuousKernelRoute * const route,
   NPContinuousKernelDerivativeDiagnostics * const diagnostics,
   const char * const where)
