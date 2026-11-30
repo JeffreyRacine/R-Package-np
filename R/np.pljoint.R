@@ -753,7 +753,10 @@ predict.pljointbandwidth <- function(object, ..., se.fit = FALSE,
   fit <- npplreg(object, se = se.fit || interval != "none", error.variance = error.variance)
   predict(fit, ..., se.fit = se.fit, interval = interval)
 }
-plot.pljointbandwidth <- function(x, ...) plot(npplreg(x), ...)
+plot.pljointbandwidth <- function(x, ...)
+  .np_plot_call_method(.np_plot_plbandwidth_engine, bws = x, ...,
+                       .plot_dots_call = match.call(expand.dots = FALSE)$...,
+                       .plot_context = "plot.pljointbandwidth")
 print.pljointregression <- function(x, ...) {
   cat("Joint CV partially linear regression\n")
   print(x$coef)
@@ -765,9 +768,12 @@ summary.pljointregression <- function(object, ...) {
        inference = if (is.null(object$inference)) "not requested" else
          object$inference[c("target", "variance.method", "df")])
 }
-plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
-  if (!identical(plot.errors.method, "none")) stop("joint CV plot bands are unavailable; use predict() on a fixed grid")
-  graphics::plot(x$fitted.values, residuals(x), xlab = "Fitted value", ylab = "Residual", ...)
+plot.pljointregression <- function(x, ...) {
+  bws <- x$bws
+  attr(bws, "np.plot.fit") <- x
+  .np_plot_call_method(.np_plot_plbandwidth_engine, bws = bws, ...,
+                       .plot_dots_call = match.call(expand.dots = FALSE)$...,
+                       .plot_context = "plot.pljointregression")
 }
 
 .np_pljoint_search <- function(template, setup, start, degrees, candidate, d,

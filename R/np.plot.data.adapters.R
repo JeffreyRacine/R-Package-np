@@ -199,6 +199,7 @@
 }
 
 .np_plot_data_engine_family <- function(bws) {
+  if (inherits(bws, "pljointbandwidth")) return("npplreg")
   classes <- c("bandwidth", "dbandwidth", "rbandwidth", "conbandwidth",
     "condbandwidth", "plbandwidth", "sibandwidth", "scbandwidth", "lsqregressionbandwidth")
   families <- c("npudens", "npudist", "npreg", "npcdens", "npcdist",
