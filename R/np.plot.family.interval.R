@@ -104,7 +104,7 @@
     available <- (method == "bootstrap" || (family=="nplsqreg" && interval=="smoothing-envelope" &&
       method=="asymptotic")) && corrected && is.null(bias) &&
       (family == "nplsqreg" || (family == "npqreg" &&
-        identical(isTRUE(dots[["gradients", exact=TRUE]]), interval == "smoothing-envelope")))
+        (interval == "rank-envelope" || isTRUE(dots[["gradients", exact=TRUE]]))))
   } else if (interval == "cdf-inversion") {
     available <- family == "npqreg" && corrected && ((is.null(bias) && method == "bootstrap") ||
       (inherits(bias, "np_conditional_bias_control") &&

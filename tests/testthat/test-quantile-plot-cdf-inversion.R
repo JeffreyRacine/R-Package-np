@@ -47,3 +47,34 @@ test_that("a resampled quantile cannot bracket on a donor with zero count", {
   counts <- matrix(c(0,2,2,0),ncol=1)
   expect_error(.np_plot_quantile_slope_rows(counts,job,c(1,4)), "occupied response range")
 })
+
+test_that("quantile root refits honor the supplied iteration limit", {
+  y <- seq(-2, 2, length.out=37)
+  job <- list(x=cos(y), y=y^3/4, grid=c(.2,.63), predictor="gaussian",
+              response="gaussian", tau=.67, level=TRUE,
+              controls=list(tol=1e-10, small=1e-12, itmax=1L))
+  counts <- matrix(1L, length(y), 1L)
+  expect_error(.np_plot_quantile_slope_rows(counts,job,c(.5,.3)), "did not converge")
+  job$controls$itmax <- 150L
+  roots <- .np_plot_quantile_slope_rows(counts,job,c(.5,.3))
+  observed <- vapply(seq_along(job$grid),function(i)
+    weighted.mean(pnorm((roots[i,1L]-job$y)/.3),dnorm((job$x-job$grid[i])/.5)),numeric(1L))
+  expect_equal(observed,rep(job$tau,2L),tolerance=1e-9)
+})
+
+test_that("rank differences enclose both quantile endpoints and preserve the reference level", {
+  B <- 99L
+  two <- data.frame(x=c(0,0),g=factor(c("a","b")))
+  mu <- c(1,2)
+  process <- rbind(sin(seq_len(B)),cos(seq_len(B)))
+  pad <- c(.1,.2)
+  band <- suppressWarnings(.np_plot_quantile_difference_band(two,2L,mu,process,pad,B,.05,"all"))
+  expect_identical(unname(band$err[1,]),c(0,0,0))
+  map <- data.frame(row=1:2,target="endpoint quantile")
+  tails <- .np_plot_quantile_rank_hull(process,map,.05)
+  joint <- .np_band_rank_invert(mu,c(1,1),tails$limits)$simultaneous
+  expect_equal(band$err[2,"center"]-band$err[2,"lower"],
+               joint[2,1,1]-pad[2]-joint[1,2,1]-pad[1],ignore_attr=TRUE)
+  expect_equal(band$err[2,"center"]+band$err[2,"upper"],
+               joint[2,2,1]+pad[2]-joint[1,1,1]+pad[1],ignore_attr=TRUE)
+})
