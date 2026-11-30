@@ -335,7 +335,11 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  fixed independently of the responses used for estimation. For example, pass the
  bandwidth selected on a training sample to \code{npplreg(bws, data=heldout,
  se=TRUE)} on an independent sample. A search and inference on the same responses
- require a different sampling analysis.
+ require a different sampling analysis. The original selection sample is retained
+ across refits. Exact reuse of a complete selection row, or reuse of the same
+ response vector, prevents inference. This check cannot establish independence;
+ the caller supplies independent observations. For older selected refits without
+ the selection rows, refit from the original bandwidth object.
 
  The coefficient and mean targets are the expected values of the fixed-tuning
  estimators conditional on the design. These may differ from the structural slope
