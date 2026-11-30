@@ -224,9 +224,9 @@
     identical(bws[["scale.type",exact=TRUE]],"supplied")
 }
 
-.np_plot_lsq_fixed_interval <- function(bws, x, grid, gradients, law, B, alpha, band, blocklen) {
+.np_plot_lsq_fixed_interval <- function(bws, x, grid, gradients, law, B, alpha, band, blocklen, interval) {
   reg <- bws[["reg.bws",exact=TRUE]]
-  effective <- .np_bias_regression_calibration(reg, "asymmetric-sd", "bootstrap", band,
+  effective <- .np_bias_regression_calibration(reg, interval, "bootstrap", band,
     law, "mammen", gradients, 1L)
   state <- .np_bias_regression_prepare(reg, x, bws[["qdat",exact=TRUE]], np_bias_control(),
     adapt=TRUE, law=law, calibration=effective, gradient.order=if (gradients) 1L)
@@ -235,7 +235,7 @@
   fit <- .np_plot_regression_eval(reg, x, bws[["qdat", exact=TRUE]], grid,
     gradients=gradients, need.bias.capture=capture, bias.state=state, bias.target=target)
   result <- .np_bias_plot_errors(state, grid, target, "bootstrap",
-    law, "mammen", alpha, B, NULL, blocklen, band, fit=fit, calibration="asymmetric-sd", effective.calibration=effective)
+    law, "mammen", alpha, B, NULL, blocklen, band, fit=fit, calibration=interval, effective.calibration=effective)
   inf <- result$inference
   inf$target <- "conditional mean of the specified location-scale transformed response"
   inf$conditioning <- "supplied scale, evaluated shift and selected regression tuning"
@@ -248,9 +248,9 @@
   list(err=err,all.err=all,se=inf$se,inference=inf)
 }
 
-.np_plot_lsq_shift_interval <- function(bws, x, y, grid, B, alpha, band, gradients = FALSE, law = "inid", blocklen = NULL, sensitivity = FALSE) {
+.np_plot_lsq_shift_interval <- function(bws, x, y, grid, B, alpha, band, gradients = FALSE, law = "inid", blocklen = NULL, interval = "asymmetric-sd") {
   if (.np_plot_lsq_fixed_target(bws))
-    return(.np_plot_lsq_fixed_interval(bws, x, grid, gradients, law, B, alpha, band, blocklen))
+    return(.np_plot_lsq_fixed_interval(bws, x, grid, gradients, law, B, alpha, band, blocklen, interval))
   bounds <- .np_plot_lsq_shift_bounds(bws)
   reg <- bws[["reg.bws", exact = TRUE]]
   h <- reg[["bandwidth", exact = TRUE]][["x", exact = TRUE]]
@@ -312,21 +312,28 @@
   if (any(!is.finite(se) | se <= 0))
     stop("fitted-shift bootstrap requires positive joint score variation", call. = FALSE)
   map <- data.frame(row = seq_len(m), target = "quantile")
-  tails <- .np_band_tail_prepare(B, map, alpha)
-  tails <- .np_band_tail_finish(.np_band_tail_update(tails, process/se, map, seq_len(B)))
-  endpoints <- .np_band_rank_invert(center, se, tails$limits)
+  signed <- interval != "symmetric-sd"
+  limits <- if (signed) {
+    tails <- .np_band_tail_prepare(B, map, alpha)
+    tails <- .np_band_tail_finish(.np_band_tail_update(tails, process/se, map, seq_len(B)))
+    tails$limits
+  } else {
+    .np_bias_limits(abs(process/se),map$target,alpha)$limits
+  }
+  endpoints <- .np_band_rank_invert(center, se, limits)
+  sensitivity <- interval == "smoothing-envelope"
   allowance <- if (sensitivity)
     abs(center - unlist(lapply(pieces, "[[", "original_center"), use.names=FALSE)) else 0
   widths <- lapply(endpoints, function(v)
     cbind(lower = center - v[, 1L, 1L] + allowance,
           upper = v[, 2L, 1L] - center + allowance, center = center))
   scopes <- if (band == "all") names(widths) else band
-  resolution <- .np_band_resolution(B, map$target, alpha, se > 0, scopes, signed = TRUE,
-    simultaneous.index = matrix(tails$kS, 1L))
+  resolution <- .np_band_resolution(B, map$target, alpha, se > 0, scopes, signed = signed,
+    simultaneous.index = if (signed) matrix(tails$kS, 1L))
   .np_band_resolution_warn(resolution)
   list(err = widths[[if (band == "all") "simultaneous" else band]],
        all.err = lapply(widths, function(x) x[, 1:2, drop = FALSE]), se = se,
-       inference = list(se = se, construction = "location-scale-fitted-shift", calibration.method = if (sensitivity) "smoothing-envelope" else "asymmetric-sd",
+       inference = list(se = se, construction = "location-scale-fitted-shift", calibration.method = interval,
          law = law, target = if (gradients) "slope of the location-scale quantile curve" else "location-scale quantile curve",
          conditioning = if (supplied) "selected bandwidth, degree and supplied scale"
            else "selected bandwidths and degree; both scale pilot fits resampled",
@@ -346,9 +353,9 @@
 }
 
 .np_plot_lsq_shift_panels <- function(members, x, y, grid, B, alpha, band,
-                                      gradients, law, blocklen, sensitivity = FALSE) {
+                                      gradients, law, blocklen, interval = "asymmetric-sd") {
   compute <- function(bws)
-    .np_plot_lsq_shift_interval(bws, x, y, grid, B, alpha, band, gradients, law, blocklen, sensitivity)
+    .np_plot_lsq_shift_interval(bws, x, y, grid, B, alpha, band, gradients, law, blocklen, interval)
   if (length(members) == 1L) return(compute(members[[1L]]))
   saved <- .np_rng_scope_capture()
   on.exit(.np_rng_scope_restore(saved), add = TRUE)

@@ -200,8 +200,11 @@ selection, prediction, or plotting route.
   the recorded shift and scale held fixed.
   With \code{interval="smoothing-envelope"}, selected-shift bands also include
   the absolute difference between the ordinary and corrected curves.
-  Independent pairs admit degree zero with fixed Gaussian bandwidths and
-  degree two with fixed or nearest-neighbour Gaussian bandwidths.
+  Independent pairs admit degrees zero and two with fixed or nearest-neighbour
+  Gaussian bandwidths, and degree three with fixed Gaussian bandwidths when
+  the stored check loss and scale pilots can be reproduced.
+  For fixed degree-one Gaussian fits, \code{interval="symmetric-sd"} uses the
+  absolute standardized joint bootstrap process with independent pairs.
   Degree one also supports the original signed intervals.
   An experimental fitted-shift band uses \code{center="bias-corrected"},
   \code{errors="bootstrap"}, \code{bootstrap="inid"} and
