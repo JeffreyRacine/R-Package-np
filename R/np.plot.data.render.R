@@ -180,13 +180,24 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       ylim = .np_plot_data_limits(c(values$estimate, values$bias_corrected, intervals$lower, intervals$upper,
         display$overlay$value))),
       style[!names(style) %in% c("theta", "phi", "zlim", "zlab")])
-    if (categorical) args$xaxt <- "n"
-    do.call(graphics::plot, .np_plot_literal_labels(args))
+    if (!is.null(display$shape)) {
+      if (is.null(style$ylim)) args$ylim <- .np_plot_overlay_range(args$ylim, display$shape$estimate)
+      args$legend <- NULL
+    }
+    # On shape regression plots keep the observed points behind the fitted curve.
+    shape.points <- identical(x$family, "npreg") && !is.null(x$diagnostics$shape) &&
+      !is.null(display$overlay)
+    frame <- args
+    if (shape.points) frame$type <- "n"
+    if (categorical) frame$xaxt <- "n"
+    do.call(graphics::plot, .np_plot_literal_labels(frame))
     if (categorical) graphics::axis(1, at = unique(xpos), labels = unique(as.character(coord)))
     if (!is.null(display$overlay)) {
       fun <- if (categorical) .np_plot_overlay_points_factor else .np_plot_overlay_points_1d
       do.call(fun, c(list(x = display$overlay$grid[[1L]], y = display$overlay$value), display$points_args))
     }
+    if (shape.points && !identical(args$type, "n"))
+      do.call(graphics::lines, args[intersect(c("x", "y", "type", "lty", "lwd", "col", "pch", "cex", "bg"), names(args))])
     if (!is.null(display$rug) && !categorical) .np_plot_draw_rug_1d(display$rug[[1L]])
     box <- display$boxplots[[job$target]]
     if (categorical && isTRUE(display$boxplot_enabled) && !is.null(box)) {
@@ -211,6 +222,15 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
         graphics::lines(geometry$x, geometry$lower, col = col, lty = 2)
         graphics::lines(geometry$x, geometry$upper, col = col, lty = 2)
       }
+    }
+    if (!is.null(display$shape)) {
+      legend <- if ("legend" %in% names(dots)) dots$legend else display$shape$legend
+      if (length(unique(intervals$band)) > 1L)
+        .np_plot_draw_all_band_legend(legend = legend, x = "topleft", lty = .np_plot_lty("interval"),
+          plot.errors.method = x$request$errors, construction = display$shape$construction,
+          drawn = tapply(is.finite(intervals$lower) & is.finite(intervals$upper), intervals$band, any))
+      .np_shape_draw_overlay(xpos, display$shape$estimate[values$row_id], args, legend,
+        corrected = any(is.finite(values$bias_corrected)), bands = nrow(intervals) > 0L)
     }
   }
   if (renderer == "rgl") widget else invisible(NULL)

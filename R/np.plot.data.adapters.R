@@ -470,6 +470,16 @@
   }
   if (identical(method, .np_plot_compat_dispatch)) method <- .np_plot_engine_for_bws(bws)
   result <- .np_plot_data_from_engine(value, bws, options, method)
+  shape <- attr(value, "np.shape.plot", exact = TRUE)
+  if (!is.null(shape)) {
+    result$diagnostics$shape <- shape$diagnostics
+    if (is.null(shape$estimate)) {
+      result$targets$label <- paste0(result$targets$label, " (constrained mean)")
+    } else {
+      result$panels[[1L]]$display$shape <- list(estimate = shape$estimate,
+        legend = shape$legend, construction = shape$construction, interval_owner = "unrestricted")
+    }
+  }
   result$request$random_seed <- random_seed
   support <- attr(value, "np.plot.factor.support", exact = TRUE)
   if (!is.null(support)) result$diagnostics$factor_support <- support
