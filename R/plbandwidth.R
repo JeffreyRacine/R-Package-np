@@ -117,6 +117,7 @@ plbandwidth <-
 
     mybw = list(
       bw=bws,
+      plmethod = "robinson",
       regtype = regtype,
       pregtype = switch(regtype,
         lc = "Local-Constant",
@@ -203,69 +204,112 @@ plbandwidth <-
     
   }
 
-print.plbandwidth <- function(x, digits=NULL, ...){
+.np_plbandwidth_header <- function(x) {
+  joint <- inherits(x, "pljointbandwidth")
   cat("\nPartially Linear Model",
-      "\nRegression data (",x$nobs," observations,\n",
-      x$xndim," linear parametric variable(s) ",
-      x$zndim," nonparametric variable(s):\n",sep="")
+      "\nRegression data (", x$nobs, " observations,\n",
+      if (joint) length(x$xnames) else x$xndim, " linear parametric variable(s) ",
+      if (joint) length(x$znames) else x$zndim, " nonparametric variable(s)):\n",
+      "Partially Linear Method (plmethod): ", if (joint) "joint.cv" else "robinson", "\n", sep = "")
+}
 
-  bwmat = matrix(data = 0, nrow = x$xndim+1, ncol = x$bw$yzbw$ndim)
-  
-  for (i in seq_along(x$bw))
-    bwmat[i,] = x$bw[[i]]$bw
+# The joint criterion selects one regression smoother for all residualizations.
+# Build its reporting metadata from the saved winner, without evaluating CV.
+.np_pljoint_bw_report <- function(x, detail = FALSE) {
+  s <- x$smoother
+  s$formula <- x$formula
+  s$total.time <- x$total.time
+  if (!is.null(x$search)) {
+    s$pmethod <- bwmToPrint("cv.ls")
+    s$fval <- x$search$objective
+    s$num.feval <- sum(x$search$evaluations, x$search$polish$evaluations)
+  }
+  if (s$type != "fixed")
+    s$nobs <- x$nobs - 1L  # NN counts are assessed in each deleted sample.
+  if (detail) {
+    # Older saved bandwidth objects predate the retained unit conversion.
+    physical <- s$bandwidth$x
+    display <- numeric(length(physical))
+    if (s$type == "fixed") {
+      if (isTRUE(s$scaling)) {
+        display[s$icon] <- s$bw[s$icon]
+      } else {
+        scale <- x$bandwidth.scale[s$icon]
+        if (is.null(scale))
+          scale <- .npregbw_nomad_bw_setup(x$training$z, s)$cont_scale
+        display[s$icon] <- ifelse(scale > 0, physical[s$icon] / scale, NA_real_)
+      }
+    }
+    for (i in which(s$iuno))
+      display[i] <- uMaxL(s$xdati$all.nlev[[i]], s$ukertype)
+    for (i in which(s$iord))
+      display[i] <- oMaxL(s$xdati$all.nlev[[i]], s$okertype)
+    s$sumNum$x <- display
+  }
+  s
+}
 
-  child.labels <- c(x$ynames, x$xnames)
-  child.degrees <- vapply(x$bw, function(bwi) {
-    .np_plbandwidth_format_degree(.np_plbandwidth_child_degree(bwi))
-  }, character(1L))
-  
-  ## perhaps add a column for objective function value?
-  print(matrix(bwmat[1,], ncol=x$zndim,
-               dimnames=list(paste(x$pscaling,":",sep=""),
-                 c("y(z)", replicate(x$zndim-1,"")))))
-  cat("\n")
-  print(matrix(bwmat[2:(1+x$xndim),], ncol=x$zndim,
-               dimnames=list(c(paste(x$pscaling,":",sep=""), replicate(x$xndim-1,"")),
-                 c("x(z)", replicate(x$zndim-1,"")))))
-  cat("\n")
-  print(matrix(child.degrees,
-               ncol = 1L,
-               dimnames = list(child.labels, "Degree")))
-
-  cat(genBwSelStr(x))
-  cat(genBwKerStrs(x))
-
+print.plbandwidth <- function(x, digits = NULL, ...) {
+  .np_plbandwidth_header(x)
+  joint <- inherits(x, "pljointbandwidth")
+  if (joint) {
+    info <- .np_pljoint_bw_report(x)
+    print(matrix(info$bw, nrow = 1L,
+                 dimnames = list(paste0(info$pscaling, ":"), x$znames)), digits = digits)
+    children <- list("Joint smoother" = info)
+  } else {
+    info <- x
+    children <- setNames(x$bw, c(x$ynames, x$xnames))
+    bwmat <- do.call(rbind, lapply(children, function(bw) bw$bw))
+    for (rows in list(1L, seq_along(children)[-1L])) {
+      headers <- c(if (rows[1L] == 1L) "y(z)" else "x(z)", rep("", x$zndim - 1L))
+      mat <- bwmat[rows, , drop = FALSE]
+      dimnames(mat) <- list(c(paste0(x$pscaling, ":"), rep("", length(rows) - 1L)), headers)
+      print(mat, digits = digits)
+      cat("\n")
+    }
+  }
+  degrees <- vapply(children, function(bw)
+    .np_plbandwidth_format_degree(.np_plbandwidth_child_degree(bw)), character(1L))
+  print(matrix(degrees, ncol = 1L, dimnames = list(names(children), "Degree")))
+  cat(genBwSelStr(info, nn.reference = if (joint) "n-2 (deleted sample)" else "n-1"))
+  cat(genBwKerStrs(info))
   cat("\n\n")
-  if(!missing(...))
-    print(...,digits=digits)
+  if (!missing(...))
+    print(..., digits = digits)
   invisible(x)
 }
 
 predict.plbandwidth <- function(object, ...) { npplreg(bws = object, ...) }
 
-summary.plbandwidth <- function(object, ...){
-  cat("\nPartially Linear Model",
-      "\nRegression data (",object$nobs," observations,\n",
-      object$xndim," linear parametric variable(s) ",
-      object$zndim," nonparametric variable(s):\n",sep="")
-
-  cat(genOmitStr(object))
-  cat(genBwSelStr(object))
-
-  child.labels <- c(object$ynames, object$xnames)
-  scale.blocks <- vapply(
-    seq_along(object$bw),
-    function(i) {
-      paste0("\n\n", child.labels[[i]], " on z:",
-             .np_plbandwidth_child_degree_block(object$bw[[i]]),
-             paste(genBwScaleStrs(object$bw[[i]]), collapse = ""))
-    },
-    character(1L)
-  )
-
-  cat(scale.blocks)
-  
-  cat(genBwKerStrs(object))
-  cat(genTimingStr(object))
-  cat("\n\n")  
+summary.plbandwidth <- function(object, ...) {
+  .np_plbandwidth_header(object)
+  joint <- inherits(object, "pljointbandwidth")
+  if (joint) {
+    info <- .np_pljoint_bw_report(object, detail = TRUE)
+    children <- list("Joint smoother" = info)
+    omitted <- if (length(object$omit)) as.integer(object$omit) else which(!object$training$keep)
+    if (length(omitted))
+      cat(genOmitStr(list(rows.omit = omitted, nobs.omit = length(omitted), nobs = object$nobs)))
+  } else {
+    info <- object
+    children <- setNames(object$bw, paste(c(object$ynames, object$xnames), "on z"))
+    cat(genOmitStr(object))
+  }
+  cat(genBwSelStr(info, nn.reference = if (joint) "n-2 (deleted sample)" else "n-1"))
+  for (i in seq_along(children)) {
+    bw <- children[[i]]
+    cat("\n\n", names(children)[i], ":", .np_plbandwidth_child_degree_block(bw),
+        genBwScaleStrs(bw), sep = "")
+  }
+  cat(genBwKerStrs(info))
+  cat(genTimingStr(info))
+  cat("\n\n")
+  if (joint)
+    invisible(list(bandwidth = setNames(object$smoother$bw, object$znames),
+                   degree = object$smoother$degree, search = object$search))
 }
+
+# Retain distinct fitting/prediction classes and use the same reporting methods.
+print.pljointbandwidth <- print.plbandwidth
+summary.pljointbandwidth <- summary.plbandwidth

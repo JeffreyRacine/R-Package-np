@@ -615,3 +615,46 @@ test_that("joint NOMAD honors the regression start controls and outer count", {
   expect_identical(b$search$starts, do.call(npplregbw, c(args, list(nmulti = 2L)))$search$starts)
   expect_equal(npplreg(b)$fval, b$search$objective, tolerance = 1e-12)
 })
+
+test_that("partially linear bandwidths share the method-aware print and summary report", {
+  set.seed(8921)
+  n <- 48L
+  d <- data.frame(x = rnorm(n), u = rep(0:1, n / 2L),
+                  v = rep(0:1, each = n / 2L), z = runif(n))
+  d$y <- d$x + d$u + sin(5 * d$z) + rnorm(n)
+  f <- y ~ x + factor(u) | factor(v) + z
+  r <- npplregbw(f, data = d, plmethod = "robinson", nmulti = 1L)
+  j <- npplregbw(f, data = d, plmethod = "joint.cv", nmulti = 1L,
+                 nomad.opts = list(MAX_BB_EVAL = 3L))
+  for (method in c("robinson", "joint.cv")) {
+    bw <- if (method == "robinson") r else j
+    expect_identical(bw$plmethod, method)
+    compact <- capture.output(printed <- withVisible(print(bw)))
+    detail <- capture.output(result <- withVisible(summary(bw)))
+    expect_false(printed$visible)
+    expect_identical(printed$value, bw)
+    for (lines in list(compact, detail)) {
+      expect_true(any(grepl(paste("Partially Linear Method (plmethod):", method), lines, fixed = TRUE)))
+      expect_true(any(grepl("Formula:", lines, fixed = TRUE)))
+      expect_true(any(grepl("Number of Function Evaluations:", lines, fixed = TRUE)))
+    }
+    expect_false(result$visible)
+    if (method == "joint.cv") {
+      expect_identical(result$value$search, bw$search)
+      expect_true("Joint smoother:" %in% detail)
+      expect_true(paste("Objective Function Value:", format(bw$search$objective)) %in% detail)
+      expect_false(any(startsWith(detail, "$")))
+      expect_true(any(grepl("Lambda Max:", detail, fixed = TRUE)))
+      expect_true(any(grepl("Scale Factor:", detail, fixed = TRUE)))
+      legacy <- bw
+      legacy$bandwidth.scale <- legacy$total.time <- NULL
+      recovered <- capture.output(summary(legacy))
+      expect_identical(grep("Exp. Var. Name:", recovered, value = TRUE),
+                       grep("Exp. Var. Name:", detail, value = TRUE))
+    } else {
+      expect_true(all(c("y on z:", "x on z:", "factor(u) on z:") %in% trimws(detail)))
+      bw$plmethod <- NULL
+      expect_identical(capture.output(summary(bw)), detail)
+    }
+  }
+})

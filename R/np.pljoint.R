@@ -190,6 +190,7 @@
                                   degree.min = NULL, degree.max = NULL, degree.start = NULL,
                                   nmulti, nomad.nmulti = 0L, random.seed = 42L, nomad.opts = list(),
                                   powell.maxeval = 200L) {
+  elapsed.start <- proc.time()[[3L]]
   d <- .np_pljoint_data(xdat, ydat, zdat)
   x.label <- .np_bw_vector_label(xdat, substitute(xdat), parent.frame())
   z.label <- .np_bw_vector_label(zdat, substitute(zdat), parent.frame())
@@ -323,6 +324,7 @@
     .np_pljoint_warn_saturated()
   structure(list(plmethod = "joint.cv", smoother = selected$smoother, training = d,
                  xnames = names(d$x), znames = names(d$z), nobs = nrow(d$x),
+                 bandwidth.scale = scales, total.time = proc.time()[[3L]] - elapsed.start,
                  search = selected$search), class = "pljointbandwidth")
 }
 
@@ -603,15 +605,6 @@ predict.pljointregression <- function(object, newdata = NULL, ..., exdat = NULL,
     value <- cbind(fit = value, lower = value - half, upper = value + half)
   }
   if (se.fit) list(fit = value, se.fit = err$se) else value
-}
-print.pljointbandwidth <- function(x, ...) {
-  cat("Joint CV partially linear bandwidths\n")
-  print(setNames(x$smoother$bw, x$znames))
-  invisible(x)
-}
-summary.pljointbandwidth <- function(object, ...) {
-  list(bandwidth = setNames(object$smoother$bw, object$znames),
-       degree = object$smoother$degree, search = object$search)
 }
 predict.pljointbandwidth <- function(object, ..., se.fit = FALSE,
                                      interval = c("none", "confidence", "simultaneous"),
