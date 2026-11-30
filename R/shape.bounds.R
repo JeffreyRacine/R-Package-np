@@ -103,7 +103,7 @@
 .np_shape_derivative <- function(object, state, x, w, order, plotting = FALSE,
                                  training = FALSE, beta = NULL) {
   if (isTRUE(state$version < 2L) && state$family %in% c("npreg", "npindex", "npplreg"))
-    stop("this fit stores Taylor derivative bounds; reapply shape.constrain() to the original fit", call. = FALSE)
+    stop("this fit stores Taylor derivative bounds; reapply npshape() to the original fit", call. = FALSE)
   if (state$family == "npscoef")
     return(.np_shape_scoef_slope(object, state, x, y = state$y * unname(w)))
   if (state$family == "npplreg") {

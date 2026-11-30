@@ -4,7 +4,7 @@ test_that("a binding scalar restriction adjusts the original fitted smoother", {
   b <- npregbw(xdat = data.frame(x), ydat = y, bws = .4, regtype = "ll",
                bandwidth.compute = FALSE)
   fit <- npreg(b)
-  sc <- shape.constrain(fit, "isotonic", at = "grid", grid = c(-.5, .5))
+  sc <- npshape(fit, "isotonic", at = "grid", grid = c(-.5, .5))
   level.row <- function(z) {
     X <- cbind(1, x - z)
     weighted <- dnorm((x - z)/.4) * X
@@ -19,16 +19,16 @@ test_that("a binding scalar restriction adjusts the original fitted smoother", {
                sum(level.row(.12) * w * y), tolerance = 1e-8)
   expect_error(npreg(sc$bws), "constrained")
   expect_error(se(sc), "constrained")
-  expect_identical(weights(refine_shape(sc, .5)), weights(sc))
+  expect_identical(weights(npshaperefine(sc, .5)), weights(sc))
 })
 
 test_that("Gaussian refinement changes the fitted mixture only on request", {
   b <- npudensbw(dat = data.frame(z = c(-1, 1)), bws = .5, bandwidth.compute = FALSE)
-  fit <- shape.constrain(npudens(b), "antitonic", at = "sample")
+  fit <- npshape(npudens(b), "antitonic", at = "sample")
   expect_identical(unname(weights(fit)), c(1, 1))
-  expect_warning(p <- plot(fit, output = "data", neval = 3), "refine_shape")
+  expect_warning(p <- plot(fit, output = "data", neval = 3), "npshaperefine")
   expect_lt(p$panels[[1L]]$values$estimate[2L], p$panels[[1L]]$values$estimate[3L])
-  s <- refine_shape(fit, 0)
+  s <- npshaperefine(fit, 0)
   # The two-centre inequality includes the documented level allowance.
   slack <- 1e-9 * dnorm(0,sd=.5)*(1+exp(-8))/2
   w2 <- (2*(exp(-2)-exp(-8)) + 2*slack/dnorm(0,sd=.5))/(1-exp(-8))
@@ -49,12 +49,12 @@ test_that("fit distance uses the original component levels on refinement", {
   }
   B <- level(grid)
   target <- sum(B[2L, ]) + .05
-  constrained <- function(...) shape.constrain(fit, at = "grid", grid = grid,
+  constrained <- function(...) npshape(fit, at = "grid", grid = grid,
     lower = c(-Inf, target, -Inf), upper = c(Inf, target, Inf), ...)
   sc <- constrained(distance = "fits")
   sw <- constrained()
   expect_identical(weights(sw), weights(constrained(distance = "weights")))
-  newer <- refine_shape(sc, grid = .7)
+  newer <- npshaperefine(sc, grid = .7)
   expect_identical(weights(newer), weights(sc))
   expect_identical(newer$shape$reference.nodes, grid)
   expect_error(constrained(distance = "unknown"), "arg")
@@ -74,7 +74,7 @@ test_that("fit distance uses the original component levels on refinement", {
   expect_equal(sc$shape$objective, loss(weights(sc)), tolerance = 1e-10)
   a <- level(.8)
   bound <- drop(a %*% weights(sc)) + .02
-  r <- refine_shape(newer, .8, lower = bound, upper = bound)
+  r <- npshaperefine(newer, .8, lower = bound, upper = bound)
   expect_equal(unname(weights(r)), kkt(rbind(E, a), c(0, .05, bound - sum(a))),
                tolerance = 2e-7)
   expect_identical(r$shape$reference.nodes, grid)
@@ -112,7 +112,7 @@ test_that("regression derivative bands share the level weights and reproduce a p
                  list(s = 2L, lower = c(-Inf,-Inf,target[4]),
                       upper = c(Inf,Inf,target[4])))
   for (metric in c("weights", "fits")) {
-    sc <- shape.constrain(model, at = "grid", grid = grid, lower = lower, upper = upper,
+    sc <- npshape(model, at = "grid", grid = grid, lower = lower, upper = upper,
                           bounds = bounds, distance = metric)
     D <- if (metric == "weights") diag(length(x)) else
       crossprod(B/max(abs(rowSums(B)))) + sqrt(.Machine$double.eps) * diag(length(x))
@@ -127,8 +127,8 @@ test_that("regression derivative bands share the level weights and reproduce a p
     expect_equal(predict(sc, newdata = data.frame(x = grid)), drop(B %*% weights(sc)), tolerance = 1e-8)
     expect_true(all(with(sc$shape$diagnostics, slack >= -tolerance-roundoff)))
   }
-  sc0 <- shape.constrain(model, at = "grid", grid = grid, lower = lower, upper = upper)
-  named <- shape.constrain(model, at = "grid", grid = grid,
+  sc0 <- npshape(model, at = "grid", grid = grid, lower = lower, upper = upper)
+  named <- npshape(model, at = "grid", grid = grid,
                            bounds = list(list(s = 0, lower = lower, upper = upper)))
   expect_identical(weights(sc0), weights(named))
 })
@@ -141,27 +141,27 @@ test_that("joint feasibility, refinement and finite-grid derivative diagnostics 
   ceiling <- function(x, intercept = .4) intercept + .05*x
   constraints <- list(list(s = 1, lower = -1), list(s = 1, upper = ceiling))
   g <- c(-.5, .15, .5)
-  sc <- shape.constrain(model, "nondecreasing", at = "grid", grid = g,
+  sc <- npshape(model, "nondecreasing", at = "grid", grid = g,
                         lower = 0, bounds = constraints)
-  expect_error(refine_shape(sc, .3), "resupply")
-  expect_error(refine_shape(sc, .3, bounds = list(list(s = 1, lower = -1),
+  expect_error(npshaperefine(sc, .3), "resupply")
+  expect_error(npshaperefine(sc, .3, bounds = list(list(s = 1, lower = -1),
                list(s = 1, upper = function(x) ceiling(x) + 1))), "differs")
-  extended <- refine_shape(sc, .3, bounds = constraints)
-  fresh <- shape.constrain(model, "nondecreasing", at = "grid", grid = c(g,.3),
+  extended <- npshaperefine(sc, .3, bounds = constraints)
+  fresh <- npshape(model, "nondecreasing", at = "grid", grid = c(g,.3),
                            lower = 0, bounds = constraints)
   expect_equal(weights(extended), weights(fresh), tolerance = 1e-7)
   expect_true(all(extended$shape$derivatives[["1"]]$fitted <= ceiling(sort(c(g,.3))) + 1e-8))
-  expect_identical(weights(sc), weights(refine_shape(sc, g, bounds = constraints)))
-  expect_error(shape.constrain(model, bounds = list(list(s = 2, upper = 0))), "unavailable")
-  expect_error(shape.constrain(model, bounds = list(list(s = .5, upper = 0))), "integer")
-  expect_error(shape.constrain(model, bounds = list(list(s = 1, lower = 2), list(s = 1, upper = 1))),
+  expect_identical(weights(sc), weights(npshaperefine(sc, g, bounds = constraints)))
+  expect_error(npshape(model, bounds = list(list(s = 2, upper = 0))), "unavailable")
+  expect_error(npshape(model, bounds = list(list(s = .5, upper = 0))), "integer")
+  expect_error(npshape(model, bounds = list(list(s = 1, lower = 2), list(s = 1, upper = 1))),
                "incompatible.*s = 1")
-  expect_error(shape.constrain(model, "nondecreasing", at = "grid", grid = c(0,1),
+  expect_error(npshape(model, "nondecreasing", at = "grid", grid = c(0,1),
                                lower = c(1,0), upper = c(1,0)), "infeasible.*0 and 1")
 
   global <- npreg(npregbw(xdat = data.frame(x), ydat = y, regtype = "ll",
                           bws = 10, ckertype = "uniform", bandwidth.compute = FALSE))
-  expect_error(shape.constrain(global, c("nondecreasing", "nonincreasing"), at = "grid",
+  expect_error(npshape(global, c("nondecreasing", "nonincreasing"), at = "grid",
                grid = g, bounds = list(list(s = 1, lower = .5))),
                "infeasible.*lower\\(s=1\\)")
 })
@@ -177,7 +177,7 @@ test_that("single-index bounds constrain the link slope at fixed index weights",
                            bandwidth.compute = FALSE))
   grid <- c(-.4, .1, .45)
   band <- list(list(s = 1L, upper = .6))
-  sc <- shape.constrain(fit, at = "grid", grid = grid, bounds = band)
+  sc <- npshape(fit, at = "grid", grid = grid, bounds = band)
   slope <- predict(sc, component = TRUE, grid = grid, gradient.order = 1L)
   manual <- vapply(grid, function(z) {
     X <- cbind(1, index - z)
@@ -194,7 +194,7 @@ test_that("single-index bounds constrain the link slope at fixed index weights",
   level <- function(u) predict(sc,newdata=data.frame(a=u,b=0))
   step <- 1e-5
   expect_equal((level(grid+step)-level(grid-step))/(2*step), slope, tolerance=1e-7)
-  expect_error(shape.constrain(fit, bounds = list(list(s = 2, lower = 0))), "unavailable")
+  expect_error(npshape(fit, bounds = list(list(s = 2, lower = 0))), "unavailable")
 })
 
 test_that("Gaussian density slope and curvature bounds use a common proper mixture", {
@@ -210,7 +210,7 @@ test_that("Gaussian density slope and curvature bounds use a common proper mixtu
   bounds <- list(list(s = 1L, lower = c(-Inf, slope[2], -Inf), upper = c(Inf, slope[2], Inf)),
                  list(s = 2L, lower = c(-Inf, -Inf, curvature[3]), upper = c(Inf, Inf, curvature[3])))
   for (metric in c("weights", "fits")) {
-    sc <- shape.constrain(model, "concave", lower = 0, at = "grid", grid = g,
+    sc <- npshape(model, "concave", lower = 0, at = "grid", grid = g,
                           bounds = bounds, distance = metric)
     expect_equal(unname(weights(sc)), w, tolerance = 1e-8)
     expect_equal(predict(sc, component = TRUE, grid = g, gradient.order = 1), slope)
@@ -221,9 +221,9 @@ test_that("Gaussian density slope and curvature bounds use a common proper mixtu
     expect_identical(class(sc), class(model))
   }
   # Each kernel has a finite maximum slope; the simplex cannot exceed it.
-  expect_error(shape.constrain(model, at = "grid", grid = 0,
+  expect_error(npshape(model, at = "grid", grid = 0,
                bounds = list(list(s = 1, lower = 2))), "infeasible")
-  expect_error(shape.constrain(model, bounds = list(list(s = 3, upper = 0))), "unavailable")
+  expect_error(npshape(model, bounds = list(list(s = 3, upper = 0))), "unavailable")
 })
 
 test_that("density derivative hats preserve sign, bandwidth units, RHS columns and omitted rows", {
@@ -258,48 +258,48 @@ test_that("log-concavity restricts the returned Gaussian mixture on its nodes", 
   x <- c(-1, 1)
   fit <- npudens(npudensbw(dat = x, bws = .5, bandwidth.compute = FALSE))
   for (distance in c("weights", "fits")) {
-    sc <- shape.constrain(fit, "log-concave", at = "grid", grid = 0, distance = distance)
+    sc <- npshape(fit, "log-concave", at = "grid", grid = 0, distance = distance)
     expect_equal(sort(unname(weights(sc))), 1 + c(-1, 1) * sqrt(3-1e-9)/2, tolerance = 1e-10)
     density <- function(x) predict(sc, component = TRUE, grid = x)
     step <- .0001
     curv <- sum(c(1, -2, 1) * log(density(c(-step, 0, step)))) / step^2
     expect_lt(abs(curv), 1e-5)
-    expect_identical(weights(refine_shape(sc, 0)), weights(sc))
+    expect_identical(weights(npshaperefine(sc, 0)), weights(sc))
   }
   # A slope equality can select a singleton at either log-curvature boundary.
   for (direction in c(-1, 1)) {
     exact <- 1 + direction * x * sqrt(3)/2
     slope <- sum(x * dnorm(0, x, .5) * exact) / (2 * .5^2)
-    touch <- shape.constrain(fit, "log-concave", at = "grid", grid = 0,
+    touch <- npshape(fit, "log-concave", at = "grid", grid = 0,
                              bounds = list(list(s = 1, lower = slope, upper = slope)))
     expect_equal(unname(weights(touch)), exact, tolerance = 1e-12)
   }
-  free <- shape.constrain(fit, "log-concave", at = "sample")
+  free <- npshape(fit, "log-concave", at = "sample")
   expect_identical(unname(weights(free)), c(1, 1))
   expect_warning(plot(free, output = "data", neval = 3), "log-concave")
-  tightened <- refine_shape(free, 0)
+  tightened <- npshaperefine(free, 0)
   expect_equal(sort(unname(weights(tightened))), 1 + c(-1, 1) * sqrt(3)/2)
-  expect_error(shape.constrain(fit, "log-concave", at = "grid", grid = 0,
+  expect_error(npshape(fit, "log-concave", at = "grid", grid = 0,
                bounds = list(list(s = 1, lower = 0, upper = 0))), "infeasible")
 })
 
 test_that("a specified modal node orders both sides and persists on refinement", {
   fit <- npudens(npudensbw(dat = c(-1, 1), bws = .5, bandwidth.compute = FALSE))
   g <- c(-1.2, 0, 1)
-  sc <- shape.constrain(fit, c("unimodal", "log-concave"), mode = -1, at = "grid", grid = g)
+  sc <- npshape(fit, c("unimodal", "log-concave"), mode = -1, at = "grid", grid = g)
   ord <- sc$shape$nodes
   expect_equal(ord$x, c(-1.2, -1, 0, 1))
   expect_true(all(diff(ord$fitted) * c(1, -1, -1) >= -1e-10))
   expect_true(all(with(sc$shape$diagnostics, slack >= -tolerance-roundoff)))
-  added <- refine_shape(sc, -.5)
+  added <- npshaperefine(sc, -.5)
   expect_equal(added$shape$mode, -1)
   expect_true(-.5 %in% added$shape$nodes$x)
   expect_equal(predict(sc, component = TRUE, grid = g),
                drop(outer(g, c(-1, 1), function(a,b) dnorm(a, b, .5)) %*% weights(sc))/2)
-  expect_error(shape.constrain(fit, "unimodal"), "finite numeric mode")
-  expect_error(shape.constrain(fit, "unimodal", mode = c(0,1)), "finite numeric mode")
-  expect_error(shape.constrain(fit, "log-concave", mode = 0), "mode requires")
-  mode.only <- shape.constrain(fit, "unimodal", mode = -1, at = "grid", grid = g)
+  expect_error(npshape(fit, "unimodal"), "finite numeric mode")
+  expect_error(npshape(fit, "unimodal", mode = c(0,1)), "finite numeric mode")
+  expect_error(npshape(fit, "log-concave", mode = 0), "mode requires")
+  mode.only <- npshape(fit, "unimodal", mode = -1, at = "grid", grid = g)
   expect_true(mode.only$shape$solved)
 })
 
@@ -309,7 +309,7 @@ test_that("three Gaussian centres satisfy joint curvature and slope at the analy
   outer.mass <- 7 / (1 + 3 * exp(-2))
   optimum <- ifelse(x == 0, 7 - outer.mass, outer.mass / 6)
   for (distance in c("weights", "fits")) {
-    sc <- shape.constrain(fit, "log-concave", at = "grid", grid = 0, lower = 0,
+    sc <- npshape(fit, "log-concave", at = "grid", grid = 0, lower = 0,
                           bounds = list(list(s = 1, lower = 0, upper = 0)),
                           distance = distance)
     expect_equal(unname(weights(sc)), optimum, tolerance = 2e-7)
@@ -319,7 +319,7 @@ test_that("three Gaussian centres satisfy joint curvature and slope at the analy
     expect_equal(sum(weights(sc)), 7)
   }
   withr::local_options(list(np.shape.log.max.nodes = 1))
-  expect_error(shape.constrain(fit, "log-concave", at = "grid", grid = 0),
+  expect_error(npshape(fit, "log-concave", at = "grid", grid = 0),
                "search limit.*could not be certified")
 })
 
@@ -353,7 +353,7 @@ test_that("partially linear slope bounds refit every linear coefficient", {
   cap <- sum(a) - .4
   centered <- a - mean(a)
   expected <- 1 - .4 * centered / sum(centered^2)
-  sc <- shape.constrain(fit, at = "grid", grid = .15,
+  sc <- npshape(fit, at = "grid", grid = .15,
                         bounds = list(list(s = 1, upper = cap)))
   expect_equal(unname(weights(sc)), expected, tolerance = 1e-8)
   expect_equal(as.numeric(coef(sc)), drop(C %*% (expected * y)), tolerance = 1e-8)
@@ -365,7 +365,7 @@ test_that("partially linear slope bounds refit every linear coefficient", {
   refit <- npplreg(b, txdat = X, tydat = y*expected, tzdat = Z)
   expect_identical(class(sc), class(fit))
   expect_equal(fitted(sc), fitted(refit), tolerance = 1e-8)
-  expect_error(shape.constrain(fit, bounds = list(list(s = 2, upper = 0))),
+  expect_error(npshape(fit, bounds = list(list(s = 2, upper = 0))),
                "s = 2 is unavailable for this npplreg fit")
 })
 
@@ -397,7 +397,7 @@ test_that("a selected smooth slope differentiates the moving coefficient fit", {
     cap <- sum(a) - .35
     centered <- a - mean(a)
     w <- 1 - .35*centered / sum(centered^2)
-    sc <- shape.constrain(fit, coefficient = name, at = "grid", grid = .2,
+    sc <- npshape(fit, coefficient = name, at = "grid", grid = .2,
                           bounds = list(list(s = 1, upper = cap)))
     expect_identical(class(sc), class(fit))
     expect_equal(unname(weights(sc)), w, tolerance = 1e-8)
@@ -411,7 +411,7 @@ test_that("a selected smooth slope differentiates the moving coefficient fit", {
     expect_equal(sc$beta, unname(weighted$beta), ignore_attr = TRUE, tolerance = 1e-8)
     expect_equal(fitted(sc), fitted(weighted), tolerance = 1e-8)
   }
-  expect_error(shape.constrain(fit, coefficient = "x", bounds = list(list(s=2, upper=0))),
+  expect_error(npshape(fit, coefficient = "x", bounds = list(list(s=2, upper=0))),
                "s = 2 is unavailable")
 })
 
@@ -422,7 +422,7 @@ test_that("a regressor can also be the coefficient smoothing coordinate", {
   bw <- npscoefbw(xdat = Z, ydat = y, bws = .38, bandwidth.compute = FALSE)
   fit <- npscoef(bw, txdat = Z, tydat = y, iterate = FALSE)
   g <- c(-.4, .21, .62)
-  sc <- shape.constrain(fit, coefficient = "z", at = "grid", grid = g,
+  sc <- npshape(fit, coefficient = "z", at = "grid", grid = g,
                         bounds = list(list(s = 1L, upper = .5)))
   curve <- function(u) npscoef(bw, txdat = Z, tydat = y*weights(sc),
     exdat = data.frame(z = u), iterate = FALSE, betas = TRUE)$beta[, 2L]
@@ -440,11 +440,11 @@ test_that("factor index uses retained contrasts for the certified link", {
   fit <- npindex(npindexbw(y~x+g,data=d,bws=c(direction,.35),bandwidth.compute=FALSE))
   old <- options(contrasts=c("contr.treatment","contr.helmert"))
   on.exit(options(old))
-  identity <- shape.constrain(fit,lower=-1e3)
+  identity <- npshape(fit,lower=-1e3)
   expect_equal(identity$shape$sample,unname(axis))
   expect_equal(fitted(identity),fitted(fit))
   expect_equal(unname(weights(identity)),rep(1,nrow(d)))
-  sc <- shape.constrain(fit,"nonincreasing")
+  sc <- npshape(fit,"nonincreasing")
   expect_equal(predict(sc,newdata=d),predict(sc,component=TRUE,grid=axis),tolerance=1e-8)
   expect_true(any(abs(weights(sc)-1)>1e-6))
 })
@@ -452,7 +452,7 @@ test_that("factor index uses retained contrasts for the certified link", {
 test_that("density prediction preserves excluded and repeated evaluation rows", {
   d <- data.frame(x=seq(-1,1,length.out=15))
   f <- npudens(npudensbw(~x,data=d,bws=.3,bandwidth.compute=FALSE))
-  sc <- shape.constrain(f,at="grid",grid=0,upper=.4)
+  sc <- npshape(f,at="grid",grid=0,upper=.4)
   new <- data.frame(x=c(.1,NA,.9,.1))
   old <- options(na.action="na.exclude")
   on.exit(options(old))
@@ -468,7 +468,7 @@ test_that("tailed conditions return a certified projection below a feasible cons
   y <- 3+2*pnorm(x)+sin(3*x)/5+rnorm(200,sd=.25)
   # Expose the roundoff-sensitive tail at the bandwidth in the audit fixture.
   fit <- npreg(npregbw(xdat=data.frame(x),ydat=y,bws=.1504,regtype="lc",bandwidth.compute=FALSE))
-  sc <- shape.constrain(fit,"nondecreasing")
+  sc <- npshape(fit,"nondecreasing")
   witness <- length(x)/(y*sum(1/y))
   expect_lt(sc$shape$objective,sum((witness-1)^2)/2)
   cert <- sc$shape$optimality
@@ -481,7 +481,7 @@ test_that("only automatically generated nodes acquire rounding aliases", {
   y <- 2+x
   fit <- npreg(npregbw(xdat=data.frame(x),ydat=y,bws=.3,regtype="ll",bandwidth.compute=FALSE))
   near <- 2^(-56)
-  explicit <- shape.constrain(fit,grid=c(0,near),lower=0)
+  explicit <- npshape(fit,grid=c(0,near),lower=0)
   expect_true(all(c(0,near) %in% explicit$shape$nodes$x))
   expect_identical(.np_shape_snap_generated(near,x),0)
 })
@@ -502,10 +502,10 @@ test_that("semiparametric constraints preserve the original excluded rows", {
   for (name in names(models)) {
     f <- models[[name]]
     args <- if (name=="coefficient") list(coefficient="x") else list()
-    unit <- do.call(shape.constrain, c(list(object=f, lower=-1e3), args))
+    unit <- do.call(npshape, c(list(object=f, lower=-1e3), args))
     expect_identical(is.na(fitted(unit)), is.na(fitted(f)))
     expect_equal(as.numeric(fitted(unit)), as.numeric(fitted(f)), tolerance=1e-8)
-    sc <- do.call(shape.constrain, c(list(object=f, constraint="nonincreasing"), args))
+    sc <- do.call(npshape, c(list(object=f, constraint="nonincreasing"), args))
     expect_identical(is.na(fitted(sc)), is.na(fitted(f)))
     if (name=="coefficient") {
       expect_equal(nrow(sc$beta), length(fitted(f)))
@@ -521,7 +521,7 @@ test_that("the smooth-component fit metric preserves weight normalization after 
   knots <- c(-.35, .05, .45)
   bw <- npplregbw(xdat=data.frame(x), zdat=data.frame(z), ydat=y,
                   bws=matrix(c(.3,.45),2), bandwidth.compute=FALSE)
-  sc <- shape.constrain(npplreg(bw), "nonincreasing", at="grid", grid=knots, distance="fits")
+  sc <- npshape(npplreg(bw), "nonincreasing", at="grid", grid=knots, distance="fits")
   expect_equal(sum(weights(sc)), length(y), tolerance=1e-13)
   expect_true(all(diff(predict(sc, component=TRUE, grid=knots)) <= 1e-8))
   cert <- sc$shape$optimality
@@ -536,7 +536,7 @@ test_that("the scale-relative objective commutes with response units and row ord
   run <- function(ix, multiplier, distance) {
     fit <- npreg(npregbw(xdat=data.frame(x=x[ix]),ydat=y[ix]*multiplier,
                          bws=h,regtype="ll",bandwidth.compute=FALSE))
-    shape.constrain(fit,"concave",distance=distance)
+    npshape(fit,"concave",distance=distance)
   }
   for (d in c("weights","fits")) {
     ix <- seq_along(x)
@@ -559,10 +559,10 @@ test_that("fit distance retains all earlier comparisons over two refinements", {
   model <- npreg(npregbw(xdat=data.frame(x),ydat=y,bws=.4,regtype="ll",
                          bandwidth.compute=FALSE))
   bounds <- list(list(s=1L,upper=function(x) .12+.01*x))
-  a <- shape.constrain(model,"nondecreasing",at="grid",grid=c(-.6,-.1,.7),
+  a <- npshape(model,"nondecreasing",at="grid",grid=c(-.6,-.1,.7),
                        distance="fits",bounds=bounds)
-  b <- refine_shape(a,c(.4,-.8),bounds=bounds)
-  cfit <- refine_shape(b,c(-.26,.5),bounds=bounds)
+  b <- npshaperefine(a,c(.4,-.8),bounds=bounds)
+  cfit <- npshaperefine(b,c(-.26,.5),bounds=bounds)
   expect_identical(a$shape$scale,cfit$shape$scale)
   expect_identical(a$shape$reference.nodes,cfit$shape$reference.nodes)
   expect_length(cfit$shape$comparison.grids,3L)
@@ -582,13 +582,13 @@ test_that("named and level restrictions preserve an ordinary global linear fit",
                        regtype="ll",bandwidth.compute=FALSE))
   ordinary <- lm(y~x)
   expect_equal(unname(fitted(fit)),unname(fitted(ordinary)),tolerance=1e-10)
-  for (s in list(shape.constrain(fit,"nondecreasing"),shape.constrain(fit,lower=-1e6),
-                 shape.constrain(fit,c("convex","concave"),at="sample"))) {
+  for (s in list(npshape(fit,"nondecreasing"),npshape(fit,lower=-1e6),
+                 npshape(fit,c("convex","concave"),at="sample"))) {
     expect_equal(unname(weights(s)),rep(1,length(x)),tolerance=0)
     expect_equal(unname(fitted(s)),unname(fitted(fit)),tolerance=1e-12)
   }
   # Force a binding level restriction. The result must remain a single line.
-  cfit <- shape.constrain(fit,at="grid",grid=c(1,5,9),upper=c(Inf,8,Inf))
+  cfit <- npshape(fit,at="grid",grid=c(1,5,9),upper=c(Inf,8,Inf))
   manual <- lm(I(y*unname(weights(cfit)))~x)
   expect_equal(unname(predict(cfit,newdata=data.frame(x=c(1,5,9)))),
                unname(predict(manual,newdata=data.frame(x=c(1,5,9)))),tolerance=1e-10)
@@ -617,13 +617,13 @@ test_that("global and finite-bandwidth predictions at the same coordinate agree 
     expect_equal(unname(act), unname(H %*% weighted), tolerance = 1e-12)
     if (method == "lc") {
       expect_equal(as.double(H[1L, ]), rep(1/length(x), length(x)), tolerance = 1e-14)
-      bound <- shape.constrain(fit, lower = -1e6,
+      bound <- npshape(fit, lower = -1e6,
         bounds = list(list(s = 1L, lower = 0, upper = 0)))
       expect_equal(as.double(weights(bound)), rep(1, length(x)), tolerance = 0)
-      expect_error(shape.constrain(fit, bounds = list(list(s = 1L, lower = .2))),
+      expect_error(npshape(fit, bounds = list(list(s = 1L, lower = .2))),
                    "infeasible")
     } else {
-      bound <- shape.constrain(fit, bounds = list(list(s = 1L, upper = .5)))
+      bound <- npshape(fit, bounds = list(list(s = 1L, upper = .5)))
       manual <- lm(I(as.double(weights(bound))*y) ~ x)
       expect_equal(as.double(predict(bound, component = TRUE, grid = grid$x[1:4],
                                      gradient.order = 1L)),
@@ -670,7 +670,7 @@ test_that("the large-bandwidth constant fit preserves the ordinary gradient oper
                       errors = "bootstrap", B = 39, random.seed = 42)$panels[[1L]]
         expect_true(all(panel$intervals$upper > panel$intervals$lower))
         expect_true(all(panel$values$estimate > 0))
-        sc <- shape.constrain(fit, bounds = list(list(s = 1L, lower = 0, upper = 0)))
+        sc <- npshape(fit, bounds = list(list(s = 1L, lower = 0, upper = 0)))
         expect_equal(as.double(predict(sc, component = TRUE, grid = grid$x,
                                       gradient.order = 1L)), rep(0, nrow(grid)),
                      tolerance = 0)
@@ -694,4 +694,14 @@ test_that("empty LC derivative rows preserve their positions and valid neighbour
     expect_equal(as.double(result), c(NA_real_, 0, NA_real_, 0))
     if (output == "matrix") expect_equal(attr(value, "ridge.used"), rep(0, 4))
   }
+})
+
+test_that("npshape dispatches on a fitted object's class", {
+  for (cls in c("default", "npregression", "singleindex", "plregression",
+                "smoothcoefficient", "npdensity")) {
+    expect_true(is.function(getS3method("npshape", cls)))
+  }
+  expect_error(npshape(1), "npshape requires a supported fitted estimator", fixed = TRUE)
+  npshape.shapeprobe <- function(object, ...) "dispatched"
+  expect_identical(npshape(structure(list(), class = "shapeprobe")), "dispatched")
 })

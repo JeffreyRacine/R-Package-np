@@ -171,11 +171,11 @@ Further arguments are passed to methods.
   evaluates the derivative kernel at each observed distance. It can therefore
   be nonzero where the fitted level is constant. The first-derivative hat
   reproduces this reported gradient and supplies the operator for its wild
-  bootstrap intervals. A derivative bound in \code{\link{shape.constrain}}
+  bootstrap intervals. A derivative bound in \code{\link{npshape}}
   uses the slope of the fitted level, which is zero on a constant segment.
   For kernel-weighted evaluation throughout, set
   \code{options(np.largeh = FALSE)} before fitting and retain that setting
-  for prediction and for \code{\link{shape.constrain}}.
+  for prediction and for \code{\link{npshape}}.
   When a derivative request includes points with no kernel mass, their
   rows are undefined. The remaining rows retain their ordinary values.
   }

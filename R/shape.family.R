@@ -1,5 +1,5 @@
 .np_shape_state <- function(object, target, coefficient = NULL, ...) {
-  .np_reject_unused_dots(list(...), "shape.constrain")
+  .np_reject_unused_dots(list(...), "npshape")
   family <- switch(class(object)[1L], npregression = "npreg", singleindex = "npindex",
     plregression = "npplreg", smoothcoefficient = "npscoef", npdensity = "npudens")
   target.name <- switch(family, npreg = "mean", npindex = "link", npplreg = "smooth",
@@ -40,7 +40,7 @@
   index <- NULL
   if (family == "npscoef") {
     zz <- if (is.null(z)) x else z
-    spec <- .npscoef_canonical_spec(source = b, zdat = zz, where = "shape.constrain")
+    spec <- .npscoef_canonical_spec(source = b, zdat = zz, where = "npshape")
     controls <- object[["fit.controls", exact = TRUE]]
     if (is.null(controls) || isTRUE(controls$leave.one.out) ||
         (isTRUE(controls$iterate) && !is.null(b$bw.fitted) && isTRUE(object$trainiseval) &&
@@ -293,7 +293,7 @@
   env <- display.bounds(s$bounds, 0L)
   level <- s$nodes$fitted[match(full, s$nodes$x)]
   if (any(fresh)) level[fresh] <- .np_shape_component(object, s, full[fresh], s$weights)
-  if (is.null(s$scale)) stop("reapply shape.constrain() to the original fit for scale-relative plot diagnostics",call.=FALSE)
+  if (is.null(s$scale)) stop("reapply npshape() to the original fit for scale-relative plot diagnostics",call.=FALSE)
   groups <- s$comparison.grids
   if (!any(vapply(groups, identical, logical(1L), full))) groups <- c(groups,list(full))
   d <- .np_shape_certify(level, env, s$constraint, s$mode, s$scale, groups, plotting=TRUE)
@@ -329,7 +329,7 @@
   bad <- which(d$slack < -d$tolerance - d$roundoff)
   if (length(bad)) {
     i <- bad[which.min(d$slack[bad])]
-    warning(sprintf("%s restriction violated at %.16g by %.5g; use refine_shape(fit, grid = ...) to enforce this grid",
+    warning(sprintf("%s restriction violated at %.16g by %.5g; use npshaperefine(fit, grid = ...) to enforce this grid",
                     d$type[i], d$x[i], -d$slack[i]), call. = FALSE)
   }
   list(target = s$target, coefficient = s$coefficient, restrictions = d,
