@@ -268,6 +268,10 @@ prediction/evaluation route, or plot route as appropriate.
   Such limits remain in plot data; finite graph segments show the available
   part of the band. A known finite response support bounds the inversion.
   Sampling coverage depends on the law, target probability and local support.
+  The independent-pairs median score also supports two continuous predictors
+  with unbounded fixed second-order Gaussian kernels. A simultaneous surface
+  covers the displayed predictor grid as one family. Whole-grid finite
+  limits can require more local information than either one-dimensional slice.
 
   For a first derivative, \code{gradients=TRUE} with
   \code{interval="smoothing-envelope"} resamples pairs, recomputes each
