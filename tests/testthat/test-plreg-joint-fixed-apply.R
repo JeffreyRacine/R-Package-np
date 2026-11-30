@@ -66,3 +66,26 @@ test_that("binary LC winners certify when a large linear signal cancels", {
     expect_equal(b$search$objective, npplreg(b)$fval, tolerance = 1e-12)
   }
 })
+
+test_that("an isolated donor leaves the other LC rows invariant to fold blocks", {
+  if (!spawn_mpi_slaves(1L)) skip("MPI pool unavailable")
+  on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
+  old <- options(np.tree = FALSE, np.messages = FALSE)
+  on.exit(options(old), add = TRUE)
+  set.seed(744)
+  n <- 64L
+  d <- data.frame(z = runif(n, -1, 1), u = factor(sample.int(2L, n, TRUE)),
+                  x = rnorm(n), w = rnorm(n))
+  d$z[n] <- max(d$z[-n]) + 2.85
+  d$y <- 1e5*(2*d$x - d$w) + sin(d$z)
+  b <- npplregbw(y ~ x + w | z + u, data = d, plmethod = "joint.cv",
+                 bws = c(.1, .1), bandwidth.compute = FALSE)
+  tr <- b$training
+  rhs <- .np_pljoint_rhs(tr)
+  for (cells in list(NULL, .np_pljoint_cell_cache(tr$z, rhs))) {
+    rows <- function(i) .np_pljoint_apply(b$smoother, tr$z, rhs, folds = i, cells = cells)
+    full <- rows(seq_len(n))
+    parts <- rbind(rows(seq_len(n-1L)), rows(n))
+    expect_identical(as.numeric(full), as.numeric(parts))
+  }
+})

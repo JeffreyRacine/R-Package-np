@@ -68,9 +68,13 @@
     entries <<- head(c(list(entry), entries), limit)
     raw <- if (lambda == 0) entry$same else (1-lambda)*entry$same + lambda*entry$other
     mass <- raw[,1L]
-    if (any(!is.finite(raw)) || any(mass <= sqrt(.Machine$double.xmin))) return(NULL)
+    small <- !is.finite(mass) | mass <= sqrt(.Machine$double.xmin)
     result <- raw[,-1L,drop=FALSE] / mass
-    if (any(!is.finite(result))) return(NULL)
+    if (any(small) || any(!is.finite(result))) {
+      bad <- small | rowSums(!is.finite(result)) > 0L
+      if (all(bad)) return(NULL)
+      result[bad, ] <- .np_pljoint_apply(b, z, rhs, folds = folds[bad])
+    }
     attr(result, "ridge.used") <- numeric(length(mass))
     result
   }
