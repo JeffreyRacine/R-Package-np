@@ -237,6 +237,20 @@ These arguments control the main check-loss bandwidth and
   observation, so other donors at the same coordinate remain eligible.
   Extended neighbour counts use the size of the deleted sample.
 
+  To select the count with shift and scale fixed, supply scalar \code{tau},
+  \code{delta}, \code{scale} and \code{delta.bounds=c(delta, delta)}.
+  Use \code{bandwidth.compute=TRUE} and omit the starting bandwidth and
+  optimizer controls. The search evaluates every integer from 2 through
+  \eqn{n-2} on the retained observations. With \code{np.extendednn=TRUE}
+  it includes the automatic beta upper bound, \eqn{n-1}. Each count costs
+  one deleted-sample score. Undefined scores are recorded in
+  \code{reg.bws$invalid.history}; the smallest count attaining the minimum
+  finite loss wins and is scored again. The call fails if all counts are
+  undefined. The fitted object records the fixed shift so that available
+  plot intervals condition on the same transformed response as a supplied
+  winning count. With ordinary distinct bounds, \code{delta} remains a start
+  for estimators supporting joint bandwidth and shift selection.
+
   When the response fitted inside a leave-one-out fold differs from the
   response entering the requested check loss, the deleted fitted value is
   reconstructed with the fitted response while the residual is formed with

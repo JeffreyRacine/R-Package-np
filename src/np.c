@@ -20985,6 +20985,39 @@ void np_density(double * tuno, double * tord, double * tcon,
 }
 
 
+/* The beta check-loss selector has one integer coordinate and a fixed shift.
+ * Raw deleted-fit losses alone can win. Equal losses keep the smaller count. */
+static const char *np_lsq_beta_count_search(int first, int last, double delta,
+                                           double *bw, double *value,
+                                           double *evaluations, double *invalid)
+{
+  double point[3] = {0.0, 0.0, delta}; /* Native objectives use one-based coordinates. */
+  int winner = 0;
+  double minimum = DBL_MAX;
+  for (int k = first; k <= last; ++k) {
+    point[1] = k;
+    const double loss = bwmfunc_raw_activity(point);
+    bwm_eval_count += 1.0;
+    bwm_maybe_signal_activity();
+    if (!R_FINITE(loss) || loss == DBL_MAX) {
+      ++*invalid;
+    } else if (loss < minimum) {
+      minimum = loss;
+      winner = k;
+    }
+  }
+  if (!winner)
+    return "no beta nearest-neighbour count has a finite deleted check loss";
+  point[1] = winner;
+  const double verified = bwmfunc_raw_activity(point);
+  if (verified != minimum)
+    return "beta nearest-neighbour count failed final raw score verification";
+  *bw = winner;
+  *value = verified;
+  *evaluations = bwm_eval_count + 1.0;
+  return NULL;
+}
+
 static void np_regression_bw_mode(double * runo, double * rord, double * rcon, double * y,
                                   double * mysd, int * myopti, double * myoptd, double * rbw, double * fval,
                                   double * objective_function_values, double * objective_function_evals,
@@ -21075,6 +21108,10 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
   prepared_context->num_unordered = num_reg_unordered_extern;
   prepared_context->num_ordered = num_reg_ordered_extern;
   prepared_context->num_continuous = num_reg_continuous_extern;
+  const int count_search = lsq_check_mode && !eval_only &&
+    myopti[RBW_CKRNEVI] == NP_CKERNEL_COORDINATE_CODE &&
+    (myopti[RBW_REGI] == BW_GEN_NN || myopti[RBW_REGI] == BW_ADAP_NN) &&
+    lsq_delta_lower == lsq_delta_upper && lsq_delta_start == lsq_delta_lower;
   if(lsq_check_mode && ((lsq_scale == NULL) ||
                         (!R_FINITE(lsq_tau)) ||
                         (lsq_tau <= 0.0) ||
@@ -21084,7 +21121,7 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
                         (!R_FINITE(lsq_delta_upper)) ||
                         (lsq_delta_lower <= 0.0) ||
                         (lsq_delta_upper >= 1.0) ||
-                        (lsq_delta_lower >= lsq_delta_upper)))
+                        (!count_search && lsq_delta_lower >= lsq_delta_upper)))
     error("C_np_lsqregression_bw: invalid tau, delta bounds, or scale");
 
   num_obs_train_extern = myopti[RBW_NOBSI];
@@ -21149,7 +21186,7 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
   }
   const int beta_check = KERNEL_reg_extern == NP_CKERNEL_COORDINATE_CODE && lsq_check_mode;
   if(beta_check &&
-     (!eval_only || (BANDWIDTH_reg_extern != BW_FIXED && BANDWIDTH_reg_extern != BW_GEN_NN &&
+     ((!eval_only && !count_search) || (BANDWIDTH_reg_extern != BW_FIXED && BANDWIDTH_reg_extern != BW_GEN_NN &&
                      BANDWIDTH_reg_extern != BW_ADAP_NN) ||
       int_LARGE_SF != SF_ARB ||
       myopti[RBW_CKORDERI] != 2 ||
@@ -21194,7 +21231,7 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
   if (BANDWIDTH_reg_extern != BW_FIXED)
     bwm_use_transform = 0;
   bwm_nn_cache_configure_for_powell(BANDWIDTH_reg_extern,
-                                    eval_only,
+                                    eval_only || count_search,
                                     lsq_check_mode ? 1 : 0,
                                     num_reg_continuous_extern,
                                     num_reg_unordered_extern,
@@ -21299,13 +21336,15 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
       vector_lsq_scale_extern[i] = lsq_scale[i];
     vector_lsq_loss_extern = vector_Y_extern;
     np_lsq_tau_extern = lsq_tau;
-    np_lsq_delta_lower_extern = lsq_delta_lower;
-    np_lsq_delta_upper_extern = lsq_delta_upper;
+    /* The objective validates delta on an open interval. A point constraint
+     * fixes its coordinate in the caller and still requires a valid probability. */
+    np_lsq_delta_lower_extern = count_search ? 0.0 : lsq_delta_lower;
+    np_lsq_delta_upper_extern = count_search ? 1.0 : lsq_delta_upper;
   }
 
   bwm_penalty_mode = 0;
   bwm_penalty_value = DBL_MAX;
-  if (penalty_mode[0] == 1) {
+  if (!count_search && penalty_mode[0] == 1) {
     const int penalty_criterion =
       lsq_check_mode ? RBWM_CVCHECK : myopti[RBW_MI];
     double pmult = penalty_mult[0];
@@ -21478,6 +21517,29 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
   int_extendednn_upper_num_extern =
     (vector_extendednn_upper_extern != NULL) ? num_reg_continuous_extern : 0;
   prepared_context->extendednn_upper = vector_extendednn_upper_extern;
+
+  if (count_search) {
+    /* Both deleted geometries use n-2 ordinary neighbours. The existing
+     * automatic beta extended-NN upper bound is computed on the training set. */
+    const int upper = vector_extendednn_upper_extern == NULL ?
+      num_obs_train_extern - 2 : (int)vector_extendednn_upper_extern[0];
+    const clock_t started = clock();
+    bwmfunc_raw = cv_func_lsqregression_categorical_check;
+    bwm_reset_counters();
+    objective_function_invalid[0] = 0.0;
+    bw_error_msg = np_lsq_beta_count_search(int_nn_k_min_extern, upper,
+                                            lsq_delta_start, rbw, fval,
+                                            objective_function_evals,
+                                            objective_function_invalid);
+    if (bw_error_msg == NULL) {
+      *lsq_delta_out = lsq_delta_start;
+      fval[1] = 0.0;
+      objective_function_values[0] = fval[0];
+      objective_function_fast[0] = 0.0;
+      *timing = (double)(clock() - started) / CLOCKS_PER_SEC;
+    }
+    goto cleanup_np_regression_bw_mode;
+  }
 
   /* Initialize scale factors and Directions for NR modules */
 

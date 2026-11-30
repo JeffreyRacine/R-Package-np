@@ -228,10 +228,15 @@
 }
 
 # When the shift is fixed at zero, its estimated scale drops out of the
-# median response. Require the literal no-search call even in that case.
+# median response. Older evaluation-only objects retain their call-based guard.
 .np_plot_lsq_fixed_target <- function(bws) {
   cl <- bws[["call",exact=TRUE]]
   work <- bws[["optim",exact=TRUE]]
+  fixed.delta <- work[["fixed.delta", exact = TRUE]]
+  if (is.numeric(fixed.delta) && length(fixed.delta) == 1L &&
+      identical(fixed.delta, bws[["delta", exact = TRUE]]) &&
+      identical(bws[["scale.type", exact = TRUE]], "supplied"))
+    return(TRUE)
   is.call(cl) && identical(cl[["bandwidth.compute",exact=TRUE]], FALSE) &&
     isTRUE(work[["num.feval",exact=TRUE]] == 1) &&
     (identical(bws[["scale.type",exact=TRUE]],"supplied") ||

@@ -1480,6 +1480,9 @@ nplsqregbw.default <-
     if (regtype.supplied)
       regtype <- match.arg(regtype)
     if (length(tau.raw) > 1L) {
+      if (is.numeric(delta.bounds) && length(delta.bounds) == 2L &&
+          isTRUE(delta.bounds[1L] == delta.bounds[2L]))
+        stop("beta count selection at fixed delta requires a scalar tau", call. = FALSE)
       bws.missing <- missing(bws)
       bw.list <- vector("list", length(tau.raw))
       shared.scale <- scale
@@ -1621,7 +1624,7 @@ nplsqregbw.default <-
     rows.omit <- prepared$omit
     if (!is.numeric(delta.bounds) || length(delta.bounds) != 2L ||
         any(!is.finite(delta.bounds)) || delta.bounds[1] <= 0 ||
-        delta.bounds[2] >= 1 || delta.bounds[1] >= delta.bounds[2])
+        delta.bounds[2] >= 1 || delta.bounds[1] > delta.bounds[2])
       stop("'delta.bounds' must be a two-value numeric interval inside (0, 1)",
            call. = FALSE)
 
@@ -1659,9 +1662,24 @@ nplsqregbw.default <-
     }
     opt.args <- utils::modifyList(dots, controls)
 
+    # A point constraint selects only the count. Ordinary shift inputs remain starts.
+    count.search <- delta.bounds[1L] == delta.bounds[2L]
+    if (count.search) {
+      if (!isTRUE(bandwidth.compute) || !missing(bws) ||
+          !identical(reg.dots[["ckertype"]], "beta") ||
+          !isTRUE(reg.dots[["bwtype"]] %in% c("generalized_nn", "adaptive_nn")) ||
+          !is.numeric(delta) || length(delta) != 1L || !isTRUE(delta == delta.bounds[1L]) ||
+          is.null(scale) || nomad.enabled)
+        stop("a point delta.bounds requires beta nearest-neighbour selection with matching delta, supplied scale and no starting bandwidth", call. = FALSE)
+      allowed <- c("ckertype", "ckerorder", "ckerbound", "ckerlb", "ckerub", "bwtype",
+                   "basis", "degree", "bernstein.basis", "bwscaling")
+      if (length(setdiff(dot.names, allowed)) || !missing(optim.control))
+        stop("the exhaustive beta count search does not take optimizer controls", call. = FALSE)
+    }
+
     # Reject unqualified beta searches before an automatic scale or bandwidth pilot.
     incomplete.tuning <- bandwidth.compute || missing(bws) || is.null(delta) || is.null(scale)
-    if (incomplete.tuning) {
+    if (incomplete.tuning && !count.search) {
       kernel <- if (!missing(bws) && inherits(bws, "rbandwidth")) {
         bws[["ckertype"]]
       } else {
@@ -1694,7 +1712,13 @@ nplsqregbw.default <-
       scale.fit <- NULL
     }
 
-    if (missing(bws)) {
+    if (count.search) {
+      if (ncol(xdat) != 1L || !is.numeric(xdat[[1L]]) || !identical(reg.dots[["ckerbound"]], "fixed"))
+        stop("beta count selection requires one continuous predictor with fixed known support", call. = FALSE)
+      # Construct the regression metadata only; the check-loss search owns every score.
+      start.bws <- .npregbw_build_rbandwidth(xdat, ydat, 2L, FALSE, reg.dots,
+                                              "ydat")
+    } else if (missing(bws)) {
       start.bws <- do.call(npregbw, c(list(xdat = xdat,
                                            ydat = .nplsqreg_bw_response_arg(ydat, reg.dots)), reg.dots))
     } else if (isa(bws, "lsqregressionbandwidth")) {
@@ -1716,7 +1740,7 @@ nplsqregbw.default <-
            call. = FALSE)
 
     if (identical(start.bws[["ckertype"]], "beta") &&
-        (incomplete.tuning ||
+        ((incomplete.tuning && !count.search) ||
          !identical(start.bws[["ckerbound"]], "fixed") ||
          !all(is.finite(start.bws[["bw"]]) & start.bws[["bw"]] > 0)))
       stop("beta check loss requires supplied fixed bandwidth or nearest-neighbour count, delta, scale and known support",
@@ -1725,7 +1749,7 @@ nplsqregbw.default <-
     if (is.null(delta))
       delta <- 0.5
     if (!is.numeric(delta) || length(delta) != 1L || !is.finite(delta) ||
-        delta <= delta.bounds[1] || delta >= delta.bounds[2])
+        (!count.search && (delta <= delta.bounds[1] || delta >= delta.bounds[2])))
       stop("'delta' must be a single finite numeric value inside delta.bounds",
            call. = FALSE)
 
@@ -1858,6 +1882,8 @@ nplsqregbw.default <-
         opt.args = opt.args,
         bandwidth.compute = bandwidth.compute)
     }
+    if (count.search)
+      core$fixed.delta <- core$delta
     best.bw <- core$bw
     best.delta <- core$delta
     best.value <- core$objective
