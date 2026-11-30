@@ -2662,7 +2662,8 @@
                              prepare_starts = NULL,
                              preserve.eval.error = FALSE,
                              no.admissible.message = "automatic degree search failed to obtain any admissible fitted model",
-                             recover_first_start = FALSE) {
+                             recover_first_start = FALSE,
+                             forward.objective.activity = FALSE) {
   engine <- match.arg(engine)
   direction <- match.arg(direction)
   if (!is.null(recover_start) && !is.function(recover_start))
@@ -2723,6 +2724,16 @@
          interrupt = function(e) invisible(NULL))
     }
     invisible(NULL)
+  }
+
+  if (forward.objective.activity && isTRUE(manage_progress_lifecycle)) {
+    on.exit({
+      id <- state$progress_state$id
+      if (!is.null(id) && identical(id, .np_progress_registry$active_id)) {
+        abort_progress("Search interrupted")
+        .np_progress_release_owner(id)
+      }
+    }, add = TRUE)
   }
 
   nomad.nmulti <- npValidateNmulti(nmulti)
@@ -2866,6 +2877,20 @@
     if (identical(direction, "min")) Inf else .Machine$double.xmax
   }
 
+  # Bind the actual provider state only while a participating objective runs.
+  # Returning its evolved clock prevents duplicate redraws after a slow call.
+  with.activity <- function(expr) {
+    if (!forward.objective.activity || !isTRUE(state$progress_state$visible))
+      return(force(expr))
+    old <- .np_progress_runtime$bandwidth_state
+    .np_progress_runtime$bandwidth_state <- state$progress_state
+    on.exit({
+      state$progress_state <- .np_progress_runtime$bandwidth_state
+      .np_progress_runtime$bandwidth_state <- old
+    })
+    force(expr)
+  }
+
   wrapped_eval <- function(point) {
     if (!is.null(state$evaluator.error))
       stop(state$evaluator.error)
@@ -2877,7 +2902,7 @@
       point <- as.numeric(point)
       state$visit_id <- state$visit_id + 1L
       phase <- "evaluate"
-      result <- eval_fun(point)
+      result <- with.activity(eval_fun(point))
       phase <- "result"
       objective <- NA_real_
       degree <- integer(0)
@@ -3013,7 +3038,7 @@
           isTRUE(state$interrupted))
         break
       recovery.started <- proc.time()[3L]
-      recovery <- recover_start(as.numeric(start_matrix[1L, ]))
+      recovery <- with.activity(recover_start(as.numeric(start_matrix[1L, ])))
       nomad.elapsed <- nomad.elapsed + proc.time()[3L] - recovery.started
       if (!is.list(recovery) || !is.logical(recovery[["found"]]) ||
           length(recovery[["found"]]) != 1L || is.na(recovery[["found"]]))
@@ -3302,7 +3327,7 @@
     })
 
   if (identical(engine, "nomad+powell") &&
-      !isTRUE(handoff_before_build) &&
+      !isTRUE(handoff_before_build) && !forward.objective.activity &&
       !is.null(state$progress_state)) {
     set_progress_state(.np_nomad_progress_enter_powell(
       state = state$progress_state,
@@ -3323,12 +3348,12 @@
   }
 
   payload_result <- tryCatch(
-    build_payload(
+    with.activity(build_payload(
       point = state$best_point,
       best_record = state$best_record,
       solution = best_solution,
       interrupted = state$interrupted
-    ),
+    )),
     error = function(e) {
       abort_progress(conditionMessage(e))
       stop(e)
