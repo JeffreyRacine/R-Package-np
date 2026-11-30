@@ -1,11 +1,50 @@
+.np_plot_lsq_gaussian_eligible <- function(bws, gradients) {
+  reg <- bws[["reg.bws", exact=TRUE]]
+  degree <- as.integer(bws[["degree.engine", exact=TRUE]])
+  kernel <- reg[["ckertype", exact=TRUE]]
+  tau <- bws[["tau", exact=TRUE]]
+  supplied <- identical(bws[["scale.type", exact=TRUE]], "supplied")
+  if (reg$type != "fixed" || reg$ckerorder != 2L || tau < .25 || tau > .75 ||
+      length(degree) != 1L || !degree %in% 0:2) return(FALSE)
+  if (degree == 2L && !(identical(reg$basis,"glp") && isTRUE(reg$bernstein.basis)))
+    return(FALSE)
+  if (identical(reg$ckerbound, "none")) {
+    if (kernel == "gaussian") return(degree < 2L || tau == .5)
+    return(degree == 0L && supplied &&
+           (kernel == "epanechnikov" ||
+            (kernel == "uniform" && !gradients && tau %in% c(.25,.5,.75))))
+  }
+  if (!identical(reg$ckerbound, "fixed") || length(reg$ckerlb) != 1L ||
+      length(reg$ckerub) != 1L || !is.finite(reg$ckerlb) || !is.finite(reg$ckerub))
+    return(FALSE)
+  switch(kernel,
+    gaussian = supplied || tau == .5,
+    epanechnikov = supplied && (degree == 0L || (degree == 1L && tau %in% c(.25,.5,.75))),
+    uniform = degree == 0L && !gradients && (supplied || tau == .5),
+    FALSE)
+}
+
+.np_plot_lsq_kernel_weights <- function(u, kernel) {
+  switch(kernel, gaussian=exp(-0.5*u^2), epanechnikov=pmax(0*u,1-u^2/5),
+         uniform=1*(abs(u)<1), stop("unsupported fitted-shift kernel",call.=FALSE))
+}
+
 # The intercept and its derivative with respect to donor frequencies. Removing
 # one occurrence from the training fit reproduces the fitted check-loss owner.
-.np_plot_lsq_linear_derivative <- function(x, y, h, leave.one.out=FALSE) {
+.np_plot_lsq_linear_derivative <- function(x, y, h, leave.one.out=FALSE, local.constant=FALSE, ckertype="gaussian") {
   u <- outer(x,x,function(at,donor) (donor-at)/h)
-  kernel <- exp(-0.5*u^2)
+  kernel <- .np_plot_lsq_kernel_weights(u, ckertype)
   weights <- kernel
   if (leave.one.out) diag(weights) <- diag(weights)-1
   mass <- rowSums(weights)
+  if (local.constant) {
+    if (any(!is.finite(mass) | mass <= 0))
+      stop("the fitted Gaussian shift requires positive local-constant mass", call.=FALSE)
+    H <- weights / mass
+    value <- drop(H %*% y)
+    residual <- matrix(y,length(y),length(y),byrow=TRUE) - value
+    return(list(value=value, H=H, derivative=(kernel / mass) * residual))
+  }
   first <- rowSums(weights*u)
   second <- rowSums(weights*u^2)
   det <- mass*second-first^2
@@ -19,19 +58,110 @@
   list(value=value, H=H, derivative=kernel*row*residual)
 }
 
+.np_plot_lsq_native_training <- function(reg, x, leave.one.out) {
+  frame <- data.frame(x)
+  names(frame) <- reg[["xnames", exact=TRUE]]
+  native <- npreghat(bws=reg, txdat=frame, output="matrix", leave.one.out=leave.one.out)
+  ridge <- attr(native,"ridge.used",exact=TRUE)
+  n <- length(x)
+  if (!identical(dim(native),c(n,n)) || length(ridge)!=n || any(!is.finite(ridge) | ridge != 0))
+    stop("the fitted shift requires zero ridge on every requested training row",call.=FALSE)
+  attributes(native) <- list(dim=dim(native))
+  native
+}
+
+# For local constants the normalized fitted row is the frequency derivative
+# multiplier, except that leave-one-out removes one copy of the target donor.
+.np_plot_lsq_constant_leave <- function(bws, x, responses, h) {
+  native <- .np_plot_lsq_native_training(bws[["reg.bws", exact=TRUE]], x, TRUE)
+  value <- native %*% responses
+  kernel <- bws[["reg.bws", exact=TRUE]][["ckertype", exact=TRUE]]
+  n <- length(x)
+  dy <- ds <- matrix(0, n, n)
+  for (i in seq_len(n)) {
+    u <- (x - x[i]) / h
+    # A fixed-bandwidth evaluation-centered normalization is constant
+    # across donors. The comparison below certifies its cancellation.
+    weights <- .np_plot_lsq_kernel_weights(u, kernel)
+    weights[i] <- 0
+    mass <- sum(weights)
+    if (!is.finite(mass) || mass <= 0)
+      stop("the local-constant fitted shift has zero leave-one-out kernel mass", call.=FALSE)
+    row <- weights / mass
+    if (any(!is.finite(native[i,])) || max(abs(native[i,] - row)) > 1e-10 * (1 + max(row)))
+      stop("the local-constant fitted shift does not reproduce the fitted leave-one-out row", call.=FALSE)
+    row[i] <- 1 / mass
+    dy[i,] <- row * (responses[,1L] - value[i,1L])
+    ds[i,] <- row * (responses[,2L] - value[i,2L])
+  }
+  list(response=list(value=value[,1L], derivative=dy),
+       scale=list(value=value[,2L], H=native, derivative=ds))
+}
+
+.np_plot_lsq_polynomial_leave <- function(bws, x, responses, h, degree) {
+  native <- .np_plot_lsq_native_training(bws[["reg.bws", exact=TRUE]], x, TRUE)
+  n <- length(x)
+  value <- native %*% responses
+  dy <- ds <- matrix(0,n,n)
+  # A nonsingular unregularized polynomial fit is invariant to the fitted
+  # basis. Certify the full row before using this local coordinate system.
+  for (i in seq_len(n)) {
+    u <- (x-x[i])/h
+    design <- outer(u,0:degree,"^")
+    kernel <- exp(-.5*u^2)
+    weights <- kernel
+    weights[i] <- 0
+    fac <- qr(design*sqrt(weights))
+    R <- qr.R(fac)
+    if (fac$rank != degree+1L || rcond(R) < sqrt(.Machine$double.eps))
+      stop("the fitted polynomial Gaussian shift has an unidentified leave-one-out row",call.=FALSE)
+    intercept <- as.numeric(fac$pivot==1L)
+    coeff <- backsolve(R,forwardsolve(t(R),intercept))
+    local <- drop(design[,fac$pivot,drop=FALSE]%*%coeff)*kernel
+    # The fit removes one copy of donor i. Its frequency derivative uses
+    # the original kernel at i, including when the fitted weight is zero.
+    compare <- local
+    compare[i] <- 0
+    if(max(abs(native[i,]-compare))>1e-10*(1+max(abs(compare))))
+      stop("the polynomial Gaussian shift does not reproduce the fitted leave-one-out row",call.=FALSE)
+    model <- qr.coef(fac,responses*sqrt(weights))
+    residual <- responses-design%*%model
+    dy[i,] <- local*residual[,1L]
+    ds[i,] <- local*residual[,2L]
+  }
+  list(response=list(value=value[,1L],derivative=dy),
+       scale=list(value=value[,2L],H=native,derivative=ds))
+}
+
+.np_plot_lsq_verify_linear <- function(reg, x, rows, leave.one.out) {
+  native <- .np_plot_lsq_native_training(reg, x, leave.one.out)
+  for (i in seq_along(x)) {
+    row <- rows[i,]
+    if (any(!is.finite(row)) || any(!is.finite(native[i,])) ||
+        max(abs(native[i,]-row)) > 1e-10*(1+max(abs(row))))
+      stop("local-linear shift does not reproduce the fitted training row", call.=FALSE)
+  }
+}
+
 # Project frequency derivatives onto the requested final rows. This avoids
 # composing two n-by-n derivative matrices to form a full pilot Jacobian.
 .np_plot_lsq_gaussian_factor <- function(bws, x, y, W, child, child.se) {
   n <- length(y)
   h <- bws$reg.bws$bandwidth$x
+  reg <- bws[["reg.bws",exact=TRUE]]
+  bounded <- identical(reg$ckerbound,"fixed")
+  kernel <- reg$ckertype
+  degree <- as.integer(bws$degree.engine)
   a <- qnorm(bws$delta)
   sigma <- as.numeric(bws[["scale",exact=TRUE]])
   supplied <- identical(bws[["scale.type",exact=TRUE]],"supplied")
   if (!supplied) {
-    hs <- .np_plot_lsq_pilot_bandwidths(bws)
-    mu <- .np_plot_lsq_linear_derivative(x,y,hs[1L])
+    hs <- .np_plot_lsq_pilot_bandwidths(bws, bounded=bounded)
+    mu <- .np_plot_lsq_linear_derivative(x,y,hs[1L],ckertype=kernel)
+    if (bounded) .np_plot_lsq_verify_linear(bws$mean.fit$bws,x,mu$H,FALSE)
     residual <- y-mu$value
-    vv <- .np_plot_lsq_linear_derivative(x,residual^2,hs[2L])
+    vv <- .np_plot_lsq_linear_derivative(x,residual^2,hs[2L],ckertype=kernel)
+    if (bounded) .np_plot_lsq_verify_linear(bws$scale.fit$bws,x,vv$H,FALSE)
     if (any(abs(vv$value)<=128*.Machine$double.eps*max(abs(vv$value))))
       stop("the variance pilot is at its nondifferentiable scale boundary",call.=FALSE)
     sigma <- .nplsqreg_finalize_scale_pilot(vv$value,residual)
@@ -50,8 +180,20 @@
       ans
     }
   }
-  leave.y <- .np_plot_lsq_linear_derivative(x,y,h,TRUE)
-  leave.s <- .np_plot_lsq_linear_derivative(x,sigma,h,TRUE)
+  if (degree == 0L && (kernel != "gaussian" || bounded)) {
+    leave <- .np_plot_lsq_constant_leave(bws, x, cbind(y,sigma), h)
+    leave.y <- leave$response
+    leave.s <- leave$scale
+  } else if (degree == 2L) {
+    leave <- .np_plot_lsq_polynomial_leave(bws,x,cbind(y,sigma),h,2L)
+    leave.y <- leave$response
+    leave.s <- leave$scale
+  } else {
+    local.constant <- degree == 0L
+    leave.y <- .np_plot_lsq_linear_derivative(x,y,h,TRUE,local.constant,kernel)
+    leave.s <- .np_plot_lsq_linear_derivative(x,sigma,h,TRUE,local.constant,kernel)
+    if (bounded) .np_plot_lsq_verify_linear(reg,x,leave.y$H,TRUE)
+  }
   error <- y-leave.y$value-a*leave.s$value
   loss <- mean(error*(bws$tau-(error<0)))
   if (abs(loss-bws$objective)>1e-8*(1+abs(bws$objective)))

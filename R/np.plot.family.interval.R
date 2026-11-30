@@ -51,6 +51,7 @@
   if (family %in% c("npudist", "npqreg")) choices <- c(choices, "score-envelope")
   if (family %in% c("npqreg","nplsqreg")) choices <- c(choices, "smoothing-envelope")
   if (family %in% c("nplsqreg", "npqreg")) choices <- c(choices, "rank-envelope")
+  if (family == "nplsqreg") choices <- c(choices, "basic-envelope", "basic-local-envelope")
   if (family == "npqreg") choices <- c(choices, "cdf-inversion")
   if (family == "npudens")
     choices <- c(choices, "absolute", "separate-tails", "percentile-tails")
@@ -129,7 +130,8 @@
     if (identical(bias[["calibration", exact = TRUE]], "score-envelope")) available <- FALSE
   } else {
     available <- specialized || (family == "nplsqreg" && corrected && is.null(bias) &&
-      interval %in% c("symmetric-sd", "asymmetric-sd"))
+      interval %in% c("symmetric-sd", "asymmetric-sd", "asymmetric-sd-envelope",
+                    "basic-envelope", "basic-local-envelope", "outer-calibrated-percentile"))
     calibration <- switch(interval, `asymmetric-sd-envelope` = "tail-envelope",
                           `outer-calibrated-percentile` = "smoothed-percentile", interval)
   }
@@ -150,6 +152,12 @@
   actual <- meta$calibration
   if (is.null(actual)) actual <- meta$primary
   construction <- if (is.null(meta$construction)) "" else meta$construction
+  if (family == "nplsqreg" && identical(construction, "regression-calibrated-residual-percentile-E1-E6")) {
+    recipe <- list(iterated=TRUE, method="bootstrap", calibration="smoothed-percentile")
+    return(.np_reg_interval_components(meta, recipe, unique(intervals$band),
+      "outer-calibrated-percentile", meta, intervals, isTRUE(request$gradients),
+      length(unique(intervals$row_id))))
+  }
   for (key in unique(intervals$band)) {
     public <- if (key == "pmzsd") "pointwise" else key
     states <- unique(intervals$status[intervals$band == key])
@@ -175,6 +183,8 @@
       if (identical(actual, "normal-quantile") ||
           (identical(actual, "Gaussian maximum and normal quantiles") && key != "simultaneous"))
         "normal-sd" else "symmetric-sd"
+    } else if (family == "nplsqreg" && isTRUE(actual %in% c("basic-envelope", "basic-local-envelope"))) {
+      actual
     } else if (identical(actual, "tail-envelope")) {
       "asymmetric-sd-envelope"
     } else if (isTRUE(actual %in% c("absolute", "symmetric-sd"))) {

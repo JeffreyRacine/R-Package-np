@@ -223,6 +223,17 @@ selection, prediction, or plotting route.
   symmetric SD intervals admit the Gaussian approximation and the supported
   bootstrap laws of that regression, including residual multipliers. These
   intervals condition on the supplied scale and shift.
+  A fixed transformed response also admits the regression child's
+  \code{interval="basic-envelope"}, \code{"basic-local-envelope"} and
+  \code{"asymmetric-sd-envelope"} with its supported bootstrap laws,
+  bandwidths, kernels and derivative orders. Each choice uses the regression
+  calculation on that same transformed response. For eligible fixed Gaussian
+  fits, \code{interval="outer-calibrated-percentile"} uses the child's
+  empirical residual law, including its 0.05 significance level and fixed
+  tuning. Omit \code{bootstrap} or select \code{bootstrap="residual"} for
+  this interval. All probabilities in the request must have a fixed
+  transformation. These envelopes target the conditional mean of that
+  transformation on the displayed predictor grid.
   Degree one also supports the signed intervals. With the same unbounded,
   independent-pairs fit, \code{interval="rank-envelope"} uses empirical
   two-sided ranks of the joint fitted-shift process. Its endpoints enclose
@@ -238,7 +249,7 @@ selection, prediction, or plotting route.
   interval covers the displayed grid for one target at one quantile. An
   unordered factor contrast with its own reference level has zero width.
 
-  For a fixed Gaussian degree-one fit with an automatically estimated scale
+  For a fixed Gaussian degree-zero or degree-one fit with an automatically estimated scale
   and shift at a probability from 0.25 through 0.75, \code{errors="asymptotic"} and
   \code{interval="smoothing-envelope"} combine uncertainty from the final
   regression, both scale pilots and the fitted check-loss shift. The shift
@@ -246,16 +257,47 @@ selection, prediction, or plotting route.
   observed smoothing displacement. The simultaneous critical value uses
   common Gaussian multipliers on the displayed predictor grid for each
   quantile and target separately. This approximation
-  also admits a supplied scale. In that case the scale is held fixed and
+  applies to levels and first derivatives; degree-zero main fits retain the
+  fitted local-linear scale pilots. Both degrees admit a supplied scale. In that case the scale is held fixed and
   the selected shift contributes its own uncertainty. Vector quantiles with
   a common estimated scale reuse the saved pilots from the first fit.
   This construction requires identified pilot rows, an interior shift and positive joint
   variance. It conditions on fitted bandwidths and degree.
+  At the median this approximation also supports a fixed Gaussian quadratic
+  Bernstein fit on one continuous predictor. Each fitted leave-one-out row
+  must have zero ridge and agree with the reconstructed weighted quadratic
+  row. This includes uncertainty in the fitted shift for the level and its
+  first derivative.
+  With a supplied scale and an estimated shift, a fixed second-order
+  Epanechnikov local-constant fit supports levels and first derivatives from
+  the lower to the upper quartile. Fixed uniform local-constant fits support
+  levels at the lower quartile, median and upper quartile. These compact-kernel bands require positive
+  leave-one-out mass and agreement with each unregularized fitted row.
+  With two finite known predictor bounds and supplied scale, fixed
+  second-order Gaussian and Epanechnikov local-constant fits support
+  levels and first derivatives between the quartiles. Uniform fits support
+  levels over that range. The calculation verifies the bounded leave-one-out
+  rows and requires positive mass after deleting the target donor.
+  On this same support, fixed Gaussian local-linear and unregularized
+  quadratic Bernstein fits with supplied scale support the central half
+  of the probability range. With estimated scale, the Gaussian median
+  qualifies at degrees zero through two, and the uniform median qualifies
+  for levels at degree zero. With supplied scale, local-linear Epanechnikov
+  fits support levels and first derivatives at the three quartiles. Estimated
+  scale requires matching fixed-bandwidth local-linear pilots. Positive-degree
+  rows must reproduce the fitted unregularized solution.
   With the same fitted model and covariance, \code{interval="normal-sd"}
   gives the marginal normal interval. \code{interval="symmetric-sd"} uses
   the absolute maximum of the standardized Gaussian process on a simultaneous
   grid and a normal critical value for pointwise and Bonferroni bounds.
   These two choices omit the smoothing-displacement allowance.
+
+  With a supplied scale, a fitted shift and two finite known predictor
+  bounds, fixed second-order Gaussian local-constant fits support
+  independent-pairs \code{interval="smoothing-envelope"} bootstrap bands
+  for levels and first derivatives between the lower and upper quartiles.
+  Each draw refits the check-loss shift on its resampled observations.
+  The bootstrap and Gaussian versions use different reference distributions.
 
   An experimental fitted-shift band uses \code{center="bias-corrected"},
   \code{errors="bootstrap"}, \code{bootstrap="inid"} and

@@ -73,14 +73,20 @@
     numeric(1L))
 }
 
-.np_plot_lsq_pilot_bandwidths <- function(bws) {
+.np_plot_lsq_pilot_bandwidths <- function(bws, bounded=FALSE) {
   if (identical(bws[["scale.type", exact = TRUE]], "supplied")) return(NULL)
+  main <- bws[["reg.bws",exact=TRUE]]
   vapply(c("mean.fit", "scale.fit"), function(k) {
     reg <- bws[[k, exact = TRUE]][["bws", exact = TRUE]]
+    geometry <- if (bounded)
+      identical(reg$ckertype,main$ckertype) && identical(reg$ckerbound,"fixed") &&
+        identical(reg$ckerlb,main$ckerlb) && identical(reg$ckerub,main$ckerub)
+    else identical(reg$ckertype,"gaussian") && identical(reg$ckerbound,"none")
     if (!identical(reg$regtype, "ll") || !identical(reg$type, "fixed") ||
-        !identical(reg$ckertype, "gaussian") || reg$ckerorder != 2L ||
-        !identical(reg$ckerbound, "none"))
-      stop("automatic scale uncertainty requires stored fixed Gaussian local-linear pilot fits", call. = FALSE)
+        reg$ckerorder != 2L || !geometry) {
+      if (bounded) stop("estimated scale requires stored fixed local-linear pilots with matching kernel and support",call.=FALSE)
+      stop("automatic scale uncertainty requires stored fixed Gaussian local-linear pilot fits", call.=FALSE)
+    }
     h <- reg[["bandwidth", exact = TRUE]][["x", exact = TRUE]]
     if (length(h) != 1L || !is.finite(h) || h <= 0)
       stop("invalid stored scale-pilot bandwidth", call. = FALSE)
@@ -231,14 +237,26 @@
   reg <- bws[["reg.bws",exact=TRUE]]
   effective <- .np_bias_regression_calibration(reg, interval, method, band,
     law, wild, gradients, 1L)
-  state <- .np_bias_regression_prepare(reg, x, bws[["qdat",exact=TRUE]], np_bias_control(),
-    adapt=TRUE, law=if (method=="asymptotic") "gaussian" else if (law=="wild") wild else law,
+  outer <- identical(interval,"smoothed-percentile")
+  control <- if (outer) np_bias_control(adaptation="none") else np_bias_control()
+  if (outer) {
+    .np_reg_percentile_admit(reg, control, alpha, B, law, blocklen)
+    if (!identical(wild,"mammen"))
+      stop("wild weight controls do not apply to regression smoothed-percentile",call.=FALSE)
+  }
+  routes <- if (interval %in% c("basic-envelope","basic-local-envelope","tail-envelope"))
+    .np_plot_regression_envelope_routes(reg, TRUE, interval, effective, method, band,
+      law, wild, gradients, rep.int(1L,length(reg$icon)))
+  state <- .np_bias_regression_prepare(reg, x, bws[["qdat",exact=TRUE]], control,
+    explicit.nn=isTRUE(routes$nn), explicit.ann.mean=isTRUE(routes$ann) && !gradients,
+    explicit.ann.slope=isTRUE(routes$ann) && gradients,
+    adapt=TRUE, law=if (outer) "mammen" else if (method=="asymptotic") "gaussian" else if (law=="wild") wild else law,
     calibration=effective, gradient.order=if (gradients) rep.int(1L,reg$ncon))
   target <- if (!gradients) "mean" else if (reg$icon[component])
     paste0("d",match(component,which(reg$icon))) else paste0("c",component)
   capture <- !is.null(state$adaptation) || !is.null(state$local.inference) || !is.null(state$main.capture)
   fit <- .np_plot_regression_eval(reg, x, bws[["qdat", exact=TRUE]], grid,
-    gradients=gradients, need.bias.capture=capture, bias.state=state, bias.target=target)
+    gradients=gradients || outer, need.bias.capture=capture, bias.state=state, bias.target=target)
   result <- .np_bias_plot_errors(state, grid, target, method,
     law, wild, alpha, B, gaussian.draws, blocklen, band, fit=fit, calibration=interval, effective.calibration=effective)
   inf <- result$inference
@@ -277,7 +295,8 @@
     stop("the fitted-shift Gaussian factor exceeds the bounded plot workspace",call.=FALSE)
   state <- .np_bias_regression_prepare(reg, x, bws[["qdat", exact = TRUE]],
     np_bias_control(), adapt = TRUE, law = if(gaussian) "gaussian" else "inid",
-    calibration = if(gaussian) "symmetric-sd" else "separate-tails",
+    calibration = if (gaussian && reg$ckertype %in% c("epanechnikov", "uniform")) "absolute"
+                  else if (gaussian) "symmetric-sd" else "separate-tails",
     gradient.order = if (gradients) rep.int(1L,reg$ncon))
   target <- if (!gradients) "mean" else if (reg$icon[component])
     paste0("d",match(component,which(reg$icon))) else paste0("c",component)
