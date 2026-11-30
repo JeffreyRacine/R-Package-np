@@ -559,7 +559,7 @@ int np_regression_lp_apply_matrix(
   NPContinuousKernelDerivativeDiagnostics *kernel_route_diagnostics,
   int categorical_compress,
   const NPNNGeometryContext *nn_geometry_context,
-  NPRegressionLPEmptyRows *empty_rows);
+  NPRegressionLPEmptyRows *empty_rows, int joint_prediction);
 int np_regression_lp_sigtest_iid(
   double *vector_scale_factor, const double *donor_index, int n_rhs,
   const double *null_mean, const double *residual_pool,
@@ -568,7 +568,8 @@ int np_regression_lp_sigtest_iid(
   double *statistic_out);
 int np_regression_lp_leave_one_out_influence(
   double *vector_scale_factor, double **rhs_cols, int n_rhs,
-  double *weights_out, double *fitted_out, double *ridge_used_out);
+  double *weights_out, double *fitted_out, double *ridge_used_out,
+  const int *fold_rows, int output_rows);
 int np_conditional_density_cvml_lp_stream(double *vector_scale_factor, double *cv);
 int np_conditional_density_cvls_lp_stream(double *vector_scale_factor, double *cv);
 void np_conditional_gnn_notice_reset(void);

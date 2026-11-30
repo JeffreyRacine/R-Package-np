@@ -3,11 +3,27 @@ npplregbw <-
     mc <- match.call(expand.dots = FALSE)
     npRejectRenamedScaleFactorSearchArgs(names(mc$...), where = "npplregbw")
     .np_validate_public_dots(mc[["..."]], "npplregbw")
+    method <- if ("plmethod" %in% names(mc$...))
+      match.arg(...elt(match("plmethod", names(mc$...))), c("robinson", "joint.cv"))
+    if (identical(method, "robinson")) {
+      cl <- match.call()
+      cl$plmethod <- NULL
+      cl[[1L]] <- npplregbw
+      return(eval(cl, parent.frame()))
+    }
     target <- .np_bw_dispatch_target(dots = mc$...,
                                      data_arg_names = c("xdat", "ydat", "zdat"),
                                      eval_env = parent.frame(),
                                      promise.frame = environment())
     .np_shape_guard(target)
+    if (inherits(target, "pljointbandwidth") ||
+        (identical(method, "joint.cv") && inherits(target, "plbandwidth")))
+      stop("use npplreg() to replay saved partially linear bandwidths")
+    if (identical(method, "joint.cv") && !inherits(target, "formula")) {
+      value <- .np_pljoint_bandwidth(...)
+      value$call <- .np_public_replay_call(mc, "npplregbw")
+      return(value)
+    }
     UseMethod("npplregbw", target)
   }
 
@@ -36,6 +52,10 @@ npplregbw.formula <-
                   c(list(xdat = roles$x, ydat = model.response(roles$yz),
                          zdat = roles$yz[, .np_formula_term_names(spec$chromoly[[3L]]), drop = FALSE]),
                     .np_formula_options(dots, "npplregbw.formula")))
+    if (inherits(tbw, "pljointbandwidth")) {
+      tbw$call <- .np_public_replay_call(match.call(expand.dots = FALSE), "npplregbw")
+      return(.np_pljoint_formula_bw(tbw, spec, formula.obj, frame, roles))
+    }
 
     tbw$call <- .np_public_replay_call(match.call(expand.dots = FALSE), "npplregbw")
     environment(tbw$call) <- parent.frame()

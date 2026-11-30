@@ -1252,6 +1252,8 @@ npplreghat <-
            output = c("apply", "matrix", "constraint"),
            ...){
 
+    if (inherits(bws, "pljointbandwidth"))
+      stop("the joint CV hat operator is unavailable", call. = FALSE)
     .np_plreghat_core(bws, txdat, tzdat, exdat, ezdat, y, match.arg(output), ...,
                       component.order = NULL)
   }

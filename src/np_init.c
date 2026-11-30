@@ -7,6 +7,7 @@
 /* .Call calls */
 extern SEXP C_np_sigtest_residual_block(SEXP, SEXP, SEXP);
 extern SEXP C_np_sigtest_contrast_block(SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_np_pljoint_powell(SEXP, SEXP);
 extern SEXP C_np_pltest_angles(SEXP);
 extern SEXP C_np_pltest_prefix_scores(SEXP, SEXP, SEXP);
 extern SEXP C_np_indextest_score(SEXP, SEXP, SEXP, SEXP, SEXP);
@@ -132,6 +133,7 @@ static const R_CallMethodDef CallEntries[] = {
   {"C_np_pltest_prefix_scores", (DL_FUNC) &C_np_pltest_prefix_scores, 3},
   {"C_np_sigtest_residual_block", (DL_FUNC) &C_np_sigtest_residual_block, 3},
   {"C_np_sigtest_contrast_block", (DL_FUNC) &C_np_sigtest_contrast_block, 5},
+    {"C_np_pljoint_powell", (DL_FUNC) &C_np_pljoint_powell, 2},
   {"C_np_pltest_angles", (DL_FUNC) &C_np_pltest_angles, 1},
     {"C_np_indextest_score", (DL_FUNC) &C_np_indextest_score, 5},
     {"C_np_plot_udens_bb_draw", (DL_FUNC) &C_np_plot_udens_bb_draw, 2},

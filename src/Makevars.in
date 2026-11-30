@@ -75,3 +75,4 @@ jksum.o reghat_fast.o np_plot_projection.o: regression_precision.h
 jksum.o: np_conditional_gnn_prefix.h np_conditional_gnn_local.h np_conditional_gnn_stable.h np_conditional_gnn_signed.h np_conditional_gnn_gauss4.h conditional_gnn_coefficients.h conditional_deleted_qr.h conditional_deleted_qr_fast.h conditional_deleted_dot.h
 
 conditional_cubic_reuse.o jksum.o np.o: conditional_cubic_reuse.h regression_precision.h
+pljoint_powell.o: conditional_search.h

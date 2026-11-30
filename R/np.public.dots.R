@@ -47,8 +47,8 @@
   npindexbw = "remin",
   npindex = c("remin", "warn.glp.gradient", ".np_fit_progress_handoff",
               ".np_index_explicit_bws", "gradient.order"),
-  npplregbw = c("random.seed", "remin", ".np.formula.state"),
-  npplreg = c("random.seed", "remin", ".np_fit_progress_handoff",
+  npplregbw = c("plmethod", "nomad.opts", "random.seed", "remin", ".np.formula.state"),
+  npplreg = c("plmethod", "nomad.opts", "random.seed", "remin", ".np_fit_progress_handoff",
               ".np.defer.empty.rows", ".np.formula.state"),
   npqreg = c("random.seed", "mads.nmulti", ".np_fit_progress_handoff",
             ".np_conditional_cat_se_demand", ".np.formula.state"),
@@ -160,6 +160,10 @@
 
   policy <- .np_public_dots_policy(route)
   unused <- setdiff(dot.names, policy$allowed)
+  # Explicit Robinson re-enters the generic without plmethod. Only the
+  # joint selector consumes the optional polishing budget.
+  if (length(unused) && route %in% c("npplregbw", "npplreg") && "plmethod" %in% dot.names)
+    unused <- setdiff(unused, "powell.maxeval")
   if (!length(unused))
     return(invisible(TRUE))
 

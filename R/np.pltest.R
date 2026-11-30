@@ -369,6 +369,8 @@ nppltest <- function(object, bw.method = c("sun", "cv", "object"),
     B <- as.integer(B)
     if (!is.null(random.seed) && !scalar.integer(random.seed))
       stop("random.seed must be NULL or a single representable integer.", call. = FALSE)
+    if (!no.object && inherits(object, c("pljointbandwidth", "pljointregression")))
+      stop("joint CV specification-test inference is unavailable", call. = FALSE)
     if (no.object || !inherits(object, c("plregression", "plbandwidth")))
       stop("object must be an npplreg() fit or an npplregbw() bandwidth object.", call. = FALSE)
     controls <- c("bwtype", "bwscaling", "ckertype", "ckerorder", "ckerbound", "ckerlb",
