@@ -112,8 +112,8 @@
   m <- nrow(grid)
   if (8*(as.double(nrow(x))*320 + as.double(B)*m*5) > 128*1024^2)
     stop("quantile derivative bands exceed the bounded plot workspace", call. = FALSE)
-  if (!level && (bws$type!="fixed" || bws$cxkertype=="beta" ||
-                 !.np_conditional_scalar_level(bws,npConditionalRegEngineSpec(bws)))) {
+  if (bws$type!="fixed" || bws$cxkertype=="beta" ||
+      !.np_conditional_scalar_level(bws,npConditionalRegEngineSpec(bws))) {
     # Reuse the fitted inversion and its public density/derivative operator on
     # every literal donor sample. The counts and wider fits share one owner.
     recipe <- bws[c("regtype","basis","degree","bernstein.basis","cxkertype","cykertype",
@@ -131,7 +131,7 @@
       pilots <- list(c(wide[1L],h[2L]), c(h[1L],wide[2L]))
       ratio <- (wide/h)^2-1
     }
-    job <- list(x=x, y=y, ex=grid, h=h, wide=pilots, ratio=ratio, slope=TRUE,
+    job <- list(x=x, y=y, ex=grid, h=h, wide=pilots, ratio=ratio, slope=!level, root=level,
                 tau=tau, recipe=recipe)
     wider <- lapply(pilots,function(v) .np_plot_quantile_polynomial_bw(job,v))
     observed <- .np_plot_quantile_polynomial_correct(job,bws,wider,seq_len(nrow(x)))
