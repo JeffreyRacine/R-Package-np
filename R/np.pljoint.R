@@ -77,6 +77,10 @@
   }
   function(b, folds) {
     if (!length(folds)) return(NULL)
+    # Negative R indices mean exclusion, so an off-rank row could otherwise
+    # silently read unrelated cached observations.
+    if (!is.null(owned) && (min(folds) <= offset || max(folds) > offset + count))
+      stop("joint CV cache requested rows outside its assigned partition")
     widths <- .np_physical_bandwidth(b)
     h <- unname(widths[!unordered])
     lambda <- unname(widths[unordered])
