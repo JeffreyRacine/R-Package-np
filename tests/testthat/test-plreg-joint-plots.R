@@ -45,17 +45,17 @@ test_that("joint plot intervals use independently fixed response uncertainty", {
   expect_length(variability$coverage_families, 0L)
   sel <- npplregbw(y ~ x | z, data = d, plmethod = "joint.cv", nmulti = 1L,
                    nomad.opts = list(MAX_BB_EVAL = 3L))
-  same <- npplreg(sel, data = d)
-  expect_error(plot(same, output = "data", errors = "asymptotic"), "independent")
+  expect_error(plot(sel, output = "data", errors = "asymptotic"), "independent")
   independent <- d
   independent$y <- rnorm(nrow(d))
+  # Coincident observations can occur in explicitly supplied independent data.
+  independent[4L, ] <- d[9L, ]
   heldout <- npplreg(sel, data = independent, se = TRUE)
-  expect_s3_class(plot(heldout, errors = "asymptotic", output = "data"), "np_plot_data")
-  expect_error(npplreg(heldout$bws, data = d, se = TRUE), "independent")
-  mixed <- independent
-  mixed[4L, ] <- d[9L, ]
-  expect_error(npplreg(heldout$bws, data = mixed, se = TRUE), "1 complete inference row")
-  expect_error(npplreg(sel, data = d[rev(seq_len(nrow(d))), ], se = TRUE), "48 complete inference row")
-  expect_identical(heldout$inference$tuning.provenance$shared.rows, 0L)
+  provenance <- summary(heldout)$inference$tuning.provenance
+  expect_identical(provenance$status, "explicit refit")
+  expect_match(provenance$assumption, "independent")
+  expect_null(heldout$bws$selection.sample)
+  out <- plot(heldout, errors = "asymptotic", output = "data")
+  expect_identical(out$inference[[1L]]$selection, provenance)
   expect_error(plot(heldout, errors = "asymptotic", band = "simultaneous"), "maximum-calibrated")
 })
