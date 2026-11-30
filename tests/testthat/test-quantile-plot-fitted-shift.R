@@ -27,3 +27,13 @@ test_that("repeated observations retain the correct single leave-one-out deletio
     expect_equal(smoother[i,j], unname(expected), tolerance=1e-12)
   }
 })
+
+test_that("the explicit location-scale envelope reaches the profiled shift provider", {
+  request <- list(center="bias-corrected", errors="bootstrap", band="simultaneous",
+                  interval="smoothing-envelope")
+  normalized <- .np_plot_family_interval_request(request, "nplsqreg")
+  expect_identical(normalized$plot.errors.boot.calibration, "smoothing-envelope")
+  expect_identical(normalized$.np.interval.request$interval, "smoothing-envelope")
+  request$interval <- NULL
+  expect_null(.np_plot_family_interval_request(request,"nplsqreg")$plot.errors.boot.calibration)
+})

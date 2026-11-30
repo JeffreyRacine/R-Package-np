@@ -48,7 +48,7 @@
   choices <- c("normal-sd", "percentile", "symmetric-sd", "asymmetric-sd",
                "asymmetric-sd-envelope", "outer-calibrated-percentile")
   if (family %in% c("npudist", "npqreg")) choices <- c(choices, "score-envelope")
-  if (family == "npqreg") choices <- c(choices, "smoothing-envelope")
+  if (family %in% c("npqreg","nplsqreg")) choices <- c(choices, "smoothing-envelope")
   if (family == "npqreg") choices <- c(choices, "cdf-inversion")
   if (family == "npudens")
     choices <- c(choices, "absolute", "separate-tails", "percentile-tails")
@@ -99,8 +99,9 @@
       (family %in% c("npcdens","npcdist") && isTRUE(bias[["construction", exact = TRUE]] %in% c("block-reference","bounded-response"))) ||
       (family %in% c("npcdens", "npcdist") && isTRUE(bias[["construction", exact = TRUE]] %in% c("pairs-score", "nearest-pairs", "stratified-pairs"))))
   } else if (interval == "smoothing-envelope") {
+    if (family == "nplsqreg") calibration <- interval
     available <- method == "bootstrap" && corrected && is.null(bias) &&
-      family == "npqreg" && isTRUE(dots[["gradients", exact=TRUE]])
+      (family == "nplsqreg" || (family == "npqreg" && isTRUE(dots[["gradients", exact=TRUE]])))
   } else if (interval == "cdf-inversion") {
     available <- family == "npqreg" && corrected && ((is.null(bias) && method == "bootstrap") ||
       (inherits(bias, "np_conditional_bias_control") &&

@@ -194,9 +194,18 @@ selection, prediction, or plotting route.
   }
 }
 \details{
+  With supplied scale and a recorded \code{bandwidth.compute=FALSE},
+  asymmetric SD intervals can reuse the corrected regression bounds for the
+  specified transformed response. Their target is its conditional mean, with
+  the recorded shift and scale held fixed.
+  With \code{interval="smoothing-envelope"}, selected-shift bands also include
+  the absolute difference between the ordinary and corrected curves.
+  Independent pairs admit degree zero with fixed Gaussian bandwidths and
+  degree two with fixed or nearest-neighbour Gaussian bandwidths.
+  Degree one also supports the original signed intervals.
   An experimental fitted-shift band uses \code{center="bias-corrected"},
   \code{errors="bootstrap"}, \code{bootstrap="inid"} and
-  \code{interval="asymmetric-sd"}. It applies to a fitted scalar quantile
+  \code{interval="asymmetric-sd"}. It applies separately to each fitted quantile
   with a check-loss-selected shift, one continuous predictor and an
   unbounded second-order Gaussian local-linear fit. For independent pairs,
   fixed, adaptive and generalized nearest-neighbour bandwidths use their
@@ -206,7 +215,8 @@ selection, prediction, or plotting route.
   propagate the final regression score, both fitted scale-pilot stages and
   the shift estimated by leave-one-out check loss. Inference conditions on
   selected bandwidths and degree. A supplied scale is held fixed.
-  Fixed-length and geometric blocks use the selected block resampling law.
+  With fixed degree-one Gaussian bandwidths, fixed-length and geometric blocks
+  use the selected block resampling law.
   The target is the level or slope of the location-scale quantile curve.
   Its population interpretation assumes a common standardized error quantile
   across predictors. Pointwise, simultaneous and Bonferroni bands refer
