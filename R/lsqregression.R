@@ -923,7 +923,8 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
     context = "plot.lsqregression"
   )
   dots <- .np_plot_normalize_public_dots(list(...),
-                                         context = "plot.lsqregression")
+                                         context = "plot.lsqregression",
+                                         allow_basic_local_envelope = TRUE)
   random.seed <- if (!is.null(dots$random.seed)) dots$random.seed else 42L
   dots$random.seed <- NULL
   gradient.alias <- dots[["gradient", exact = TRUE]]

@@ -1,3 +1,51 @@
+.np_plot_regression_envelope_routes <- function(bws, new.bias, requested, effective,
+                                                method, band, law, wild, gradients, gradient.order) {
+  # Read the requested construction before an omitted choice resolves to absolute.
+  explicit.mammen <- new.bias &&
+    requested %in% c("absolute", "basic-local-envelope") &&
+    identical(method, "bootstrap") &&
+    band %in% c("simultaneous", "pointwise", "bonferroni", "all") &&
+    law == "wild" &&
+    wild == "mammen" &&
+    (!gradients || all(gradient.order[bws$icon] == 1L))
+  explicit.ann <- explicit.mammen && .np_bias_beta_nn_mean(bws, "adaptive_nn", 1L)
+  explicit.nn <- explicit.mammen && .np_bias_explicit_nn_target(bws, gradients)
+  if (new.bias && identical(requested, "basic-local-envelope") &&
+      identical(method, "bootstrap") &&
+      band %in% c("simultaneous", "pointwise", "bonferroni", "all") &&
+      (!gradients || all(gradient.order[bws$icon] == 1L)) &&
+      .np_bias_gnn_local_pairs(bws, gradients, law,
+                               requested))
+    explicit.nn <- TRUE
+  if (explicit.nn && identical(bws[["ckertype"]], "gaussian"))
+    explicit.nn <- identical(effective, "basic-local-envelope") ||
+      (!gradients && explicit.mammen && identical(bws[["type"]], "generalized_nn") &&
+       identical(effective, "absolute"))
+  if (explicit.nn && .np_bias_beta_nn_mean(bws, "adaptive_nn", 3L))
+    explicit.nn <- band %in% c("simultaneous", "bonferroni") &&
+      identical(effective, "basic-local-envelope")
+  if (explicit.nn && gradients && identical(bws[["ckertype"]], "beta") &&
+      identical(bws[["type"]], "generalized_nn") && isTRUE(bws[["degree"]] == 2L))
+    explicit.nn <- band %in% c("pointwise", "simultaneous") ||
+      identical(effective, "basic-local-envelope")
+  wild.local.envelope <- identical(effective,"basic-local-envelope") &&
+    law=="wild" &&
+    wild=="mammen"
+  if (effective %in% c("basic-envelope", "basic-local-envelope") &&
+      !((law %in% c("inid", "fixed", "geom") &&
+         (identical(bws[["type", exact=TRUE]], "fixed") ||
+          (.np_bias_regression_nn_zero(bws, c("epanechnikov", "uniform", "beta")) ||
+           .np_bias_regression_nn_first_order(bws, "epanechnikov")) ||
+          (identical(effective, "basic-local-envelope") &&
+           bws[["type", exact=TRUE]] %in% c("generalized_nn", "adaptive_nn")))) ||
+        (wild.local.envelope &&
+         (explicit.ann || explicit.nn || .np_bias_beta_gnn_mean(bws) || identical(bws[["type", exact=TRUE]], "fixed") ||
+          (.np_bias_regression_nn_zero(bws, c("epanechnikov", "uniform", "beta")) ||
+           .np_bias_regression_nn_first_order(bws, "epanechnikov"))))))
+    stop("basic-envelope requires inid, fixed or geom and fixed-bandwidth regression, degree-zero Epanechnikov/uniform/beta NN or first-order Epanechnikov NN; basic-local-envelope also supports other qualified NN pairs or qualified fixed/NN Mammen", call.=FALSE)
+  list(nn=explicit.nn, ann=explicit.ann)
+}
+
 .np_plot_regression_section_ylab <- function(response, predictor, gradients, categorical, order) {
   if (!gradients)
     return(paste("", response))
@@ -253,49 +301,10 @@
       gradients = gradients, gradient.order = plot.gradient.order.label,
       default.controls = default.bias && missing(plot.errors.boot.wild)) else
       plot.errors.boot.calibration
-    # Read the requested construction before an omitted choice resolves to absolute.
-    explicit.mammen <- new.bias &&
-      plot.errors.boot.calibration %in% c("absolute", "basic-local-envelope") &&
-      identical(error.request$method, "bootstrap") &&
-      error.request$type %in% c("simultaneous", "pointwise", "bonferroni", "all") &&
-      as.character(plot.errors.boot.method)[1L] == "wild" &&
-      as.character(plot.errors.boot.wild)[1L] == "mammen" &&
-      (!gradients || all(plot.gradient.order.label[bws$icon] == 1L))
-    explicit.ann <- explicit.mammen && .np_bias_beta_nn_mean(bws, "adaptive_nn", 1L)
-    explicit.nn <- explicit.mammen && .np_bias_explicit_nn_target(bws, gradients)
-    if (new.bias && identical(plot.errors.boot.calibration, "basic-local-envelope") &&
-        identical(error.request$method, "bootstrap") &&
-        error.request$type %in% c("simultaneous", "pointwise", "bonferroni", "all") &&
-        (!gradients || all(plot.gradient.order.label[bws$icon] == 1L)) &&
-        .np_bias_gnn_local_pairs(bws, gradients, as.character(plot.errors.boot.method)[1L],
-                                 plot.errors.boot.calibration))
-      explicit.nn <- TRUE
-    if (explicit.nn && identical(bws[["ckertype"]], "gaussian"))
-      explicit.nn <- identical(effective.calibration, "basic-local-envelope") ||
-        (!gradients && explicit.mammen && identical(bws[["type"]], "generalized_nn") &&
-         identical(effective.calibration, "absolute"))
-    if (explicit.nn && .np_bias_beta_nn_mean(bws, "adaptive_nn", 3L))
-      explicit.nn <- error.request$type %in% c("simultaneous", "bonferroni") &&
-        identical(effective.calibration, "basic-local-envelope")
-    if (explicit.nn && gradients && identical(bws[["ckertype"]], "beta") &&
-        identical(bws[["type"]], "generalized_nn") && isTRUE(bws[["degree"]] == 2L))
-      explicit.nn <- error.request$type %in% c("pointwise", "simultaneous") ||
-        identical(effective.calibration, "basic-local-envelope")
-    wild.local.envelope <- identical(effective.calibration,"basic-local-envelope") &&
-      as.character(plot.errors.boot.method)[1L]=="wild" &&
-      as.character(plot.errors.boot.wild)[1L]=="mammen"
-    if (effective.calibration %in% c("basic-envelope", "basic-local-envelope") &&
-        !((as.character(plot.errors.boot.method)[1L] %in% c("inid", "fixed", "geom") &&
-           (identical(bws[["type", exact=TRUE]], "fixed") ||
-            (.np_bias_regression_nn_zero(bws, c("epanechnikov", "uniform", "beta")) ||
-             .np_bias_regression_nn_first_order(bws, "epanechnikov")) ||
-            (identical(effective.calibration, "basic-local-envelope") &&
-             bws[["type", exact=TRUE]] %in% c("generalized_nn", "adaptive_nn")))) ||
-          (wild.local.envelope &&
-           (explicit.ann || explicit.nn || .np_bias_beta_gnn_mean(bws) || identical(bws[["type", exact=TRUE]], "fixed") ||
-            (.np_bias_regression_nn_zero(bws, c("epanechnikov", "uniform", "beta")) ||
-             .np_bias_regression_nn_first_order(bws, "epanechnikov"))))))
-      stop("basic-envelope requires inid, fixed or geom and fixed-bandwidth regression, degree-zero Epanechnikov/uniform/beta NN or first-order Epanechnikov NN; basic-local-envelope also supports other qualified NN pairs or qualified fixed/NN Mammen", call.=FALSE)
+    routes <- .np_plot_regression_envelope_routes(bws, new.bias, plot.errors.boot.calibration,
+      effective.calibration, error.request$method, error.request$type,
+      as.character(plot.errors.boot.method)[1L], as.character(plot.errors.boot.wild)[1L],
+      gradients, plot.gradient.order.label)
     if (bias.request && !new.bias && error.request$method=="asymptotic")
       stop("legacy bias correction requires errors='bootstrap'",call.=FALSE)
     if (new.bias && plot.bxp)
@@ -359,7 +368,7 @@
     plot.errors <- normalized.opts$plot.errors
     bias.state <- if(new.bias).np_plot_activity_run("Preparing regression bias correction",
       .np_bias_regression_prepare(bws,xdat,ydat,bias.control,adapt=TRUE,
-        explicit.nn=explicit.nn, explicit.ann.mean=explicit.ann && !gradients, explicit.ann.slope=explicit.ann && gradients,
+        explicit.nn=routes$nn, explicit.ann.mean=routes$ann && !gradients, explicit.ann.slope=routes$ann && gradients,
         calibration=effective.calibration,
         gradient.order=if(gradients)plot.gradient.order.label[which(bws$icon)] else NULL,
          law=if(percentile.request)"mammen" else if(plot.errors.method=="asymptotic")"gaussian" else

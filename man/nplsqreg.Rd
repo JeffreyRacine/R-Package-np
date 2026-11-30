@@ -223,6 +223,17 @@ selection, prediction, or plotting route.
   symmetric SD intervals admit the Gaussian approximation and the supported
   bootstrap laws of that regression, including residual multipliers. These
   intervals condition on the supplied scale and shift.
+  A fixed transformed response also admits the regression child's
+  \code{interval="basic-envelope"}, \code{"basic-local-envelope"} and
+  \code{"asymmetric-sd-envelope"} with its supported bootstrap laws,
+  bandwidths, kernels and derivative orders. Each choice uses the regression
+  calculation on that same transformed response. For eligible fixed Gaussian
+  fits, \code{interval="outer-calibrated-percentile"} uses the child's
+  empirical residual law, including its 0.05 significance level and fixed
+  tuning. Omit \code{bootstrap} or select \code{bootstrap="residual"} for
+  this interval. All probabilities in the request must have a fixed
+  transformation. These envelopes target the conditional mean of that
+  transformation on the displayed predictor grid.
   Degree one also supports the signed intervals. With the same unbounded,
   independent-pairs fit, \code{interval="rank-envelope"} uses empirical
   two-sided ranks of the joint fitted-shift process. Its endpoints enclose
