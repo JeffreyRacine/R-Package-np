@@ -361,7 +361,9 @@
           return(child.envelope || plot.errors.boot.calibration %in% c("asymmetric-sd", "symmetric-sd"))
         if (gaussian.shift)
           return(ncol(xdat)==1L && bws$xncon==1L &&
-            isTRUE(as.integer(one$degree.engine) %in% 0:1) &&
+            (isTRUE(as.integer(one$degree.engine) %in% 0:1) ||
+             (identical(as.integer(one$degree.engine),2L) && one$tau==.5 &&
+              identical(reg$basis,"glp") && isTRUE(reg$bernstein.basis))) &&
             reg$type=="fixed" && reg$ckertype=="gaussian" && reg$ckerorder==2L &&
             reg$ckerbound=="none" && one$tau >= 0.25 && one$tau <= 0.75)
         if (law=="wild" || error.request$method!="bootstrap") return(FALSE)

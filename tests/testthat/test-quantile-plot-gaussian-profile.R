@@ -87,3 +87,28 @@ test_that("degree-zero fitted-shift Gaussian bands admit central probabilities",
   expect_true(all(is.finite(table$lower) & table$lower <= table$upper))
   expect_error(run(.24), "qualified fitted shift")
 })
+
+test_that("the quadratic shift follows the fitted leave-one-out donor row", {
+  skip_on_cran()
+  old <- options(np.messages=FALSE)
+  on.exit(options(old), add=TRUE)
+  x <- seq(-1, 1, length.out=47L)
+  frame <- data.frame(x=x)
+  y <- cbind(sin(2*x) + .2*cos(12*x), exp(.1*x))
+  h <- .43
+  reg <- npregbw(xdat=frame, ydat=y[,1L], bws=h, bwscaling=FALSE,
+                 bandwidth.compute=FALSE, regtype="lp", degree=2L, bernstein.basis=TRUE)
+  z <- .np_plot_lsq_polynomial_leave(list(reg.bws=reg),x,y,h,2L)
+  direction <- cos(seq_along(x))
+  value <- function(step) t(vapply(seq_along(x), function(i) {
+    u <- (x-x[i])/h
+    weights <- exp(-.5*u^2)*(1+step*direction)
+    weights[i] <- weights[i]-1
+    design <- cbind(1,u,u^2)
+    solve(crossprod(design,weights*design),crossprod(design,weights*y))[1L,]
+  }, numeric(2L)))
+  expect_equal(unname(cbind(z$response$value,z$scale$value)),unname(value(0)),tolerance=1e-10)
+  derivative <- (value(1e-5)-value(-1e-5))/2e-5
+  expect_equal(unname(cbind(z$response$derivative%*%direction,z$scale$derivative%*%direction)),
+               unname(derivative),tolerance=1e-8)
+})
