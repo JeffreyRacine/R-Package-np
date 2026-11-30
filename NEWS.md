@@ -1,5 +1,30 @@
 # np 0.80-4
 
+* `npplregbw()` and `npplreg()` accept `plmethod = "joint.cv"` for joint
+  leave-one-out bandwidth selection. One smoother residualizes the response
+  and each linear regressor. Each candidate is scored by the mean squared
+  residual after fitting the linear coefficients. Fixed, adaptive and
+  generalized nearest-neighbour bandwidths are supported. The joint fit
+  provides point estimates and predictions. The default remains
+  `plmethod = "robinson"`.
+
+* For `npqreg()` fits, `plot()` offers experimental bias-corrected quantile
+  bands. Use `interval = "cdf-inversion"` to invert a conditional CDF band
+  or `interval = "score-envelope"` to invert a calibrated quantile score.
+  An endpoint can be infinite on unbounded response support. Eligible fits
+  also support `"rank-envelope"` or, for first derivatives,
+  `"smoothing-envelope"`. See `?npqreg` for the supported combinations of
+  quantile, bandwidth, kernel and resampling law.
+
+* For `nplsqreg()` fits, bias-corrected plots can propagate uncertainty
+  from the fitted scale and shift into quantile levels and slopes.
+  Eligible fits offer symmetric or asymmetric SD intervals and rank or
+  smoothing envelopes. For example, `interval = "asymmetric-sd"` with
+  `center = "bias-corrected"`, `errors = "bootstrap"` and
+  `bootstrap = "inid"` uses independent pairs. Simultaneous bands are
+  calibrated over the displayed grid separately for each fitted quantile.
+  See `?nplsqreg` for the supported fits and interval choices.
+
 * `npcdenshat()` and `npcdisthat()` now use the fitted conditioning weights
   for quadratic Bernstein fits with one continuous predictor and response and
   fixed, unbounded second-order Gaussian kernels. The hat matrix and its
