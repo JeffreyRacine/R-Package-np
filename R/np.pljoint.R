@@ -259,6 +259,7 @@
                                           use.names = FALSE)
     combined
   }
+  attr(rows, "np.pljoint.cells") <- !is.null(data$cells)
   result <- tryCatch(evaluate(rows), error = identity, interrupt = identity)
   mpi.bcast.Robj(NULL, rank = 0L, comm = 1L)
   if (inherits(result, "condition")) stop(result)
@@ -920,9 +921,23 @@ plot.pljointregression <- function(x, ...) {
     rejects <- character()
     zero.radius <- FALSE
     recovery.evaluations <- 0L
+    has.cells <- isTRUE(attr(rows, "np.pljoint.cells", exact = TRUE))
+    ordinary.only <- FALSE
+    incumbent <- Inf
     evaluate <- function(point, final = FALSE) {
       b <- decode(point)
-      fit <- profile(b, final = final)
+      fit <- profile(b, final = final || ordinary.only)
+      # A candidate can become the reported NOMAD or Powell incumbent only
+      # on its ordinary row score. Grouping donors changes the rounding of
+      # nearly cancelling residuals. In that case use ordinary rows for the
+      # remainder of this search, within the same starts and solver budgets.
+      if (has.cells && !final && !ordinary.only && fit$score < incumbent) {
+        raw <- profile(b, final = TRUE)
+        if (!isTRUE(all.equal(fit$score, raw$score, tolerance = 1e-12)))
+          ordinary.only <<- TRUE
+        fit <- raw
+        incumbent <<- min(incumbent, fit$score)
+      }
       list(objective = fit$score, degree = as.integer(b$degree), smoother = b,
            diagnostics = fit$diagnostics)
     }

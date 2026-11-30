@@ -47,3 +47,22 @@ test_that("fixed joint deleted means agree with the literal influence rows", {
   expect_equal(as.numeric(second(b, 3:16)), -as.numeric(first(b, 3:16)))
   expect_null(.np_pljoint_cell_cache(data[c("z", "u")], rhs * 1e200))
 })
+
+test_that("binary LC winners certify when a large linear signal cancels", {
+  if (!spawn_mpi_slaves(1L)) skip("MPI pool unavailable")
+  on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
+  old <- options(np.tree = FALSE, np.messages = FALSE)
+  on.exit(options(old), add = TRUE)
+  set.seed(931)
+  n <- 80L
+  d <- data.frame(x = rnorm(n), w = rnorm(n), z = runif(n, -2, 2),
+                  u = factor(sample.int(2L, n, replace = TRUE)))
+  d$y <- 1e4 * (2*d$x - d$w) + sin(1.5*d$z) + .6*(d$u == "2") + rnorm(n, sd = .01)
+  for (engine in c("nomad", "nomad+powell")) {
+    b <- npplregbw(y ~ x + w | z + u, data = d, plmethod = "joint.cv",
+                   search.engine = engine, nmulti = 1L,
+                   nomad.opts = list(MAX_BB_EVAL = 5L))
+    expect_true(b$search$certified)
+    expect_equal(b$search$objective, npplreg(b)$fval, tolerance = 1e-12)
+  }
+})
