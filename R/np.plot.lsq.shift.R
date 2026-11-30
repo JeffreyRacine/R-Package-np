@@ -295,7 +295,8 @@
     stop("the fitted-shift Gaussian factor exceeds the bounded plot workspace",call.=FALSE)
   state <- .np_bias_regression_prepare(reg, x, bws[["qdat", exact = TRUE]],
     np_bias_control(), adapt = TRUE, law = if(gaussian) "gaussian" else "inid",
-    calibration = if(gaussian) "symmetric-sd" else "separate-tails",
+    calibration = if (gaussian && reg$ckertype %in% c("epanechnikov", "uniform")) "absolute"
+                  else if (gaussian) "symmetric-sd" else "separate-tails",
     gradient.order = if (gradients) rep.int(1L,reg$ncon))
   target <- if (!gradients) "mean" else if (reg$icon[component])
     paste0("d",match(component,which(reg$icon))) else paste0("c",component)

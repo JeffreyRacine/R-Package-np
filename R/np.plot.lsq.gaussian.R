@@ -27,7 +27,7 @@
   list(value=value, H=H, derivative=kernel*row*residual)
 }
 
-.np_plot_lsq_polynomial_leave <- function(bws, x, responses, h, degree) {
+.np_plot_lsq_native_leave <- function(bws, x) {
   reg <- bws[["reg.bws", exact=TRUE]]
   frame <- data.frame(x)
   names(frame) <- reg[["xnames", exact=TRUE]]
@@ -37,6 +37,39 @@
   if (!identical(dim(native),c(n,n)) || length(ridge)!=n || any(!is.finite(ridge) | ridge != 0))
     stop("the polynomial Gaussian shift requires zero ridge on every fitted leave-one-out row",call.=FALSE)
   attributes(native) <- list(dim=dim(native))
+  native
+}
+
+# For local constants the normalized fitted row is the frequency derivative
+# multiplier, except that leave-one-out removes one copy of the target donor.
+.np_plot_lsq_compact_leave <- function(bws, x, responses, h) {
+  native <- .np_plot_lsq_native_leave(bws, x)
+  value <- native %*% responses
+  kernel <- bws[["reg.bws", exact=TRUE]][["ckertype", exact=TRUE]]
+  n <- length(x)
+  dy <- ds <- matrix(0, n, n)
+  for (i in seq_len(n)) {
+    u <- (x - x[i]) / h
+    weights <- switch(kernel, epanechnikov=pmax(0, 1-u^2/5),
+                      uniform=as.numeric(abs(u) < 1))
+    weights[i] <- 0
+    mass <- sum(weights)
+    if (!is.finite(mass) || mass <= 0)
+      stop("the compact fitted shift has zero leave-one-out kernel mass", call.=FALSE)
+    row <- weights / mass
+    if (any(!is.finite(native[i,])) || max(abs(native[i,] - row)) > 1e-10 * (1 + max(row)))
+      stop("the compact fitted shift does not reproduce the fitted leave-one-out row", call.=FALSE)
+    row[i] <- 1 / mass
+    dy[i,] <- row * (responses[,1L] - value[i,1L])
+    ds[i,] <- row * (responses[,2L] - value[i,2L])
+  }
+  list(response=list(value=value[,1L], derivative=dy),
+       scale=list(value=value[,2L], derivative=ds))
+}
+
+.np_plot_lsq_polynomial_leave <- function(bws, x, responses, h, degree) {
+  native <- .np_plot_lsq_native_leave(bws, x)
+  n <- length(x)
   value <- native %*% responses
   dy <- ds <- matrix(0,n,n)
   # A nonsingular unregularized polynomial fit is invariant to the fitted
@@ -100,7 +133,11 @@
       ans
     }
   }
-  if (identical(as.integer(bws$degree.engine),2L)) {
+  if (bws$reg.bws$ckertype %in% c("epanechnikov", "uniform")) {
+    leave <- .np_plot_lsq_compact_leave(bws, x, cbind(y,sigma), h)
+    leave.y <- leave$response
+    leave.s <- leave$scale
+  } else if (identical(as.integer(bws$degree.engine),2L)) {
     leave <- .np_plot_lsq_polynomial_leave(bws,x,cbind(y,sigma),h,2L)
     leave.y <- leave$response
     leave.s <- leave$scale
