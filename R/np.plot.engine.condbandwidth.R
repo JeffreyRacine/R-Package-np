@@ -217,16 +217,49 @@
       identical(plot.errors.boot.calibration, "cdf-inversion")
     if (quantile.parent && (isTRUE(gradients) || isTRUE(proper) || isTRUE(plot.bxp) ||
         bws$yncon != 1L || !is.null(bias.control$cdf.constraint) ||
-        !as.character(plot.errors.boot.method)[1L] %in% "inid" || !is.null(plot.errors.boot.blocklen) ||
+        (if (identical(bias.control$construction, "block-reference"))
+           !as.character(plot.errors.boot.method)[1L] %in% c("fixed", "geom")
+         else !identical(as.character(plot.errors.boot.method)[1L], "inid") || !is.null(plot.errors.boot.blocklen)) ||
         !identical(as.character(plot.errors.boot.nonfixed)[1L], "exact") ||
         !error.request$type %in% c("all", "simultaneous", "pointwise", "bonferroni")))
       stop("CDF inversion requires a continuous quantile level and an eligible joint parent on the requested grid", call. = FALSE)
+    quantile.polynomial <- quantile.parent && is.null(bias.control)
+    if (quantile.polynomial) {
+      spec <- npConditionalRegEngineSpec(bws, where="polynomial quantile inversion")
+      if (error.request$method != "bootstrap" || bws$type!="fixed" ||
+          bws$xndim!=1L || bws$xncon!=1L || bws$cxkerorder!=2L || bws$cykerorder!=2L ||
+          bws$cxkerbound!="none" || bws$cykerbound!="none" ||
+          !identical(spec$reg.engine,"lp") || !identical(spec$basis.engine,"glp") ||
+          !isTRUE(spec$bernstein.engine) || length(spec$degree.engine)!=1L ||
+          !isTRUE(spec$degree.engine %in% 1:2) ||
+          !identical(bws$cxkertype,bws$cykertype) ||
+          !(bws$cxkertype=="gaussian" || (bws$cxkertype=="epanechnikov" && spec$degree.engine==1L)) ||
+          any(tau<.25 | tau>.75))
+        stop("CDF inversion without a parent control requires a central quantile and a qualified fixed unbounded polynomial fit",call.=FALSE)
+      .np_plot_gaussian_integer(plot.errors.boot.num,"polynomial CDF draws",maximum=.Machine$integer.max)
+    }
     new.conditional <- !quantile.parent && .np_conditional_control(bias.control, bws, cdf,
       error.request$method, as.character(plot.errors.center)[1L],
       plot.errors.boot.calibration, as.character(plot.errors.boot.method)[1L],
       gradients, quantreg, proper, gradient.order, band = error.request$type)
     quantile.score <- quantreg && inherits(bws, "condbandwidth") &&
       identical(plot.errors.boot.calibration, "score-envelope")
+    quantile.slope <- quantreg && inherits(bws, "condbandwidth") && identical(plot.errors.boot.calibration, "smoothing-envelope")
+    if (quantile.slope) {
+      spec <- npConditionalRegEngineSpec(bws, where="quantile derivative plot")
+      if (!isTRUE(gradients) || length(tau)!=1L || tau < .25 || tau > .75 ||
+          (!is.null(gradient.order) && !identical(as.numeric(gradient.order), 1)) ||
+          bws$xndim!=1L || bws$xncon!=1L || bws$yncon!=1L ||
+          !.np_conditional_scalar_level(bws,spec) || bws$type!="fixed" ||
+          bws$cxkertype!="gaussian" || bws$cykertype!="gaussian" ||
+          bws$cxkerorder!=2L || bws$cykerorder!=2L ||
+          bws$cxkerbound!="none" || bws$cykerbound!="none" ||
+          error.request$method!="bootstrap" || as.character(plot.errors.boot.method)[1L]!="inid" ||
+          !is.null(plot.errors.boot.blocklen) || as.character(plot.errors.boot.nonfixed)[1L]!="exact" ||
+          isTRUE(plot.bxp) || !error.request$type %in% c("pointwise","simultaneous","bonferroni","all"))
+        stop("quantile slope envelopes require an interior scalar quartile-range probability, fixed unbounded Gaussian2 local-constant fits and independent pairs", call. = FALSE)
+      .np_plot_gaussian_integer(plot.errors.boot.num, "quantile derivative draws", maximum=.Machine$integer.max)
+    }
     gaussian.score <- quantile.score && identical(error.request$method, "asymptotic")
     if (quantile.score) {
       spec <- npConditionalRegEngineSpec(bws, where = "quantile score plot")
@@ -272,6 +305,7 @@
       .np_conditional_display_construction(bias.control, plot.errors.boot.calibration, bws)
     if (fitted.shift) conditional.label <- "experimental profiled location-scale band"
     if (quantile.parent) conditional.label <- "inverted simultaneous conditional CDF"
+    if (quantile.slope) conditional.label <- "experimental quantile slope sensitivity band"
     if (quantile.score) conditional.label <- "experimental quantile score inversion"
     if (new.conditional) {
       if (identical(bias.control$construction, "smoothed-variance")) {
@@ -333,9 +367,12 @@
     common.scale <- normalized.opts$common.scale
 
     if (quantile.parent) parent.interval <- function(grid) {
+      if (quantile.polynomial) return(.np_plot_quantile_polynomial(bws,xdat,ydat,grid,
+        tau,plot.errors.boot.num,plot.errors.alpha,plot.errors.type))
       .np_plot_quantile_parent(bws, xdat, ydat, grid, tau, plot.errors.method,
         if (plot.errors.method == "bootstrap") plot.errors.boot.num else gaussian.draws,
-        plot.errors.alpha, plot.errors.type, bias.control, as.character(plot.errors.boot.method)[1L])
+        plot.errors.alpha, plot.errors.type, bias.control, as.character(plot.errors.boot.method)[1L],
+        plot.errors.boot.blocklen, conditional.block.automatic)
     }
     if (quantreg) {
       tau <- .npqreg_validate_tau(tau)
@@ -1153,9 +1190,12 @@
           }
           
           if (plot.errors && component.available){
-            if (fitted.shift || quantile.score || quantile.parent) {
+            if (fitted.shift || quantile.score || quantile.parent || quantile.slope) {
               slice <- subcol(exdat, ei, i)[seq_len(xi.neval), , drop = FALSE]
-              result <- if (quantile.parent) parent.interval(slice) else if (fitted.shift)
+              result <- if (quantile.slope)
+                .np_plot_quantile_slope_interval(bws, xdat, ydat, slice, tau, plot.errors.boot.num,
+                  plot.errors.alpha, plot.errors.type, as.character(plot.errors.boot.method)[1L],
+                  plot.errors.boot.blocklen) else if (quantile.parent) parent.interval(slice) else if (fitted.shift)
                 .np_plot_lsq_shift_panels(members, xdat, ydat, slice,
                   plot.errors.boot.num, plot.errors.alpha, plot.errors.type, gradients,
                   as.character(plot.errors.boot.method)[1L], plot.errors.boot.blocklen) else

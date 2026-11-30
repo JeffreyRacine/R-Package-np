@@ -19,7 +19,7 @@
   }, numeric(3L))
 }
 
-.np_plot_quantile_parent <- function(bws, x, y, grid, tau, method, B, alpha, band, control, law) {
+.np_plot_quantile_parent <- function(bws, x, y, grid, tau, method, B, alpha, band, control, law, blocklen, block.automatic) {
   choice <- control[["construction", exact=TRUE]]
   if (!identical(control, np_conditional_bias_control(choice)))
     stop("CDF inversion requires the standard controls for the explicitly selected parent", call. = FALSE)
@@ -40,7 +40,10 @@
     ey <- y[rep(1L, nrow(ex)), , drop=FALSE]
     ey[[1L]] <- rep(ordinates, nrow(g))
     p <- .np_conditional_plot_interval(bws, x, y, ex, ey, TRUE, method, calibration, B,
-       level, "simultaneous", construction=choice, law=law)
+       level, "simultaneous", construction=choice, law=law, blocklen=blocklen,
+       block.automatic=block.automatic)
+    if (is.null(p$err) || !identical(nrow(p$err), nrow(ex)))
+      stop("the selected conditional CDF parent did not return its simultaneous band", call. = FALSE)
     tab <- function(v) matrix(v, length(ordinates), nrow(g))
     mu <- tab(p$inference$center)
     lo <- mu - tab(p$err[,1L])
@@ -61,6 +64,17 @@
     by.site <- lapply(seq_len(m), function(i) one.replay(grid[i,,drop=FALSE], level))
     lapply(seq_along(tau), function(j) do.call(rbind, lapply(by.site, "[[", j)))
   })
+  inf <- list(construction="conditional-CDF-band-inversion", calibration.method="cdf-inversion",
+         law=law, draws=B, scope="displayed predictors and response grid within each quantile panel",
+         endpoint.construction="outer response-grid brackets from a simultaneous CDF band",
+         target="conditional quantile", conditioning="selected tuning parameters",
+         settings=list(critical.components=list(parent=choice, ordinates=ordinates,
+           support=support, parent.calibration=calibration,
+           block.length=if (choice == "block-reference") blocklen)), coverage.status="experimental")
+  .np_plot_quantile_parent_pack(by.scope,band,tau,m,inf)
+}
+
+.np_plot_quantile_parent_pack <- function(by.scope, band, tau, m, inf) {
   labels <- .npqreg_tau_labels(tau)
   primary <- if (band == "all") "simultaneous" else band
   err <- by.scope[[primary]][[1L]]
@@ -71,11 +85,5 @@
     all.err <- lapply(setNames(seq_along(tau),labels), function(j)
       lapply(by.scope, function(v) v[[j]][,1:2,drop=FALSE]))
   }
-  list(err=err, all.err=all.err, se=NULL,
-       inference=list(construction="conditional-CDF-band-inversion", calibration.method="cdf-inversion",
-         law=law, draws=B, scope="displayed predictors and response grid within each quantile panel",
-         endpoint.construction="outer response-grid brackets from a simultaneous CDF band",
-         target="conditional quantile", conditioning="selected tuning parameters",
-         settings=list(critical.components=list(parent=choice, ordinates=ordinates,
-           support=support, parent.calibration=calibration)), coverage.status="experimental"))
+  list(err=err, all.err=all.err, se=NULL, inference=inf)
 }
