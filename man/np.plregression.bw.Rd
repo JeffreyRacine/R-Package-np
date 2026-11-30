@@ -379,6 +379,12 @@ These arguments collect remaining controls passed through S3 methods.
 
 \details{
  \subsection{Joint cross-validation}{
+ Both \code{print} and \code{summary} report the partially linear method
+ and its selected bandwidths. Robinson reports a block for each nuisance
+ regression. Joint CV reports one shared smoother. For a joint search,
+ \code{summary} reports the selected CV score and search evaluations,
+ including Powell evaluations when used. Detailed optimizer records are
+ available in \code{bw$search} for a joint bandwidth object \code{bw}.
  The default \code{plmethod="robinson"} selects separate nuisance smoothers.
  For joint CV, the master and all slaves evaluate disjoint blocks of deleted
  observations for each bandwidth or degree candidate. The master combines
