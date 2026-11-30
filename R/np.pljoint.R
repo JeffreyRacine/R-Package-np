@@ -586,26 +586,36 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
       else "no admissible evaluations"
       paste0("joint CV found no admissible bandwidth in this search: ", reasons)
     }
-    solver <- .np_nomad_search(engine = "nomad", baseline_record = NULL,
+    finalize <- function(point, best_record, solution, interrupted) {
+      if (interrupted) stop("interrupted joint CV search", call. = FALSE)
+      res <- evaluate(point, final = TRUE)
+      if (!isTRUE(all.equal(res$objective, best_record$objective, tolerance = 1e-12)))
+        stop("joint CV winner failed raw score certification")
+      # Refuse a numerically weak winner at publication. Penalizing it in
+      # the objective would just move the optimum along the rank boundary.
+      if (res$diagnostics$rank.without.ridge < ncol(d$x))
+        .np_pljoint_invalid("selected bandwidth identifies at least one slope direction only by ridged delete-one rows")
+      if (res$diagnostics$identification.ratio <= sqrt(.Machine$double.eps))
+        .np_pljoint_invalid("selected bandwidth gives weakly identified slopes")
+      list(smoother = res$smoother, diagnostics = res$diagnostics)
+    }
+    solver <- if (!length(free)) {
+      # A deleted sample can have exactly one permissible NN count.
+      # Score and certify it directly, without inventing a solver dimension.
+      .np_nomad_normalize_user_opts(nomad.opts, "joint CV")
+      point <- numeric()
+      best <- objective(point)
+      if (identical(best$admissible, FALSE)) stop(failure.message(), call. = FALSE)
+      list(best = best, best_payload = finalize(point, best, NULL, FALSE),
+           n.visits = 1L, restart.starts = list(), restart.results = list())
+    } else .np_nomad_search(engine = "nomad", baseline_record = NULL,
       start_degree = template$degree, x0 = x0[free], lb = lower[free], ub = upper[free],
       coordinate.roles = roles[free], start.lower = start.lower[free],
       start.upper = start.upper[free], bbin = kind[free], nmulti = nmulti, random.seed = seed, nomad.opts = nomad.opts,
       eval_fun = objective, native.r.bridge = TRUE, preserve.eval.error = TRUE,
       recover_start = if (identical(template$type, "fixed") && is.null(start) && !length(nomad.opts)) recover,
       no.admissible.message = failure.message(),
-      build_payload = function(point, best_record, solution, interrupted) {
-        if (interrupted) stop("interrupted joint CV search", call. = FALSE)
-        res <- evaluate(point, final = TRUE)
-        if (!isTRUE(all.equal(res$objective, best_record$objective, tolerance = 1e-12)))
-          stop("joint CV winner failed raw score certification")
-        # Refuse a numerically weak winner at publication. Penalizing it in
-        # the objective would just move the optimum along the rank boundary.
-        if (res$diagnostics$rank.without.ridge < ncol(d$x))
-          .np_pljoint_invalid("selected bandwidth identifies at least one slope direction only by ridged delete-one rows")
-        if (res$diagnostics$identification.ratio <= sqrt(.Machine$double.eps))
-          .np_pljoint_invalid("selected bandwidth gives weakly identified slopes")
-        list(smoother = res$smoother, diagnostics = res$diagnostics)
-      }, progress_label = "Joint partially linear CV")
+      build_payload = finalize, progress_label = "Joint partially linear CV")
     list(smoother = solver$best_payload$smoother,
          search = list(engine = "nomad", objective = solver$best$objective, nobs = nrow(d$z),
            degree = solver$best$degree, evaluations = solver$n.visits,
