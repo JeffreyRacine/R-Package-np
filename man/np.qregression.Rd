@@ -315,6 +315,10 @@ prediction/evaluation route, or plot route as appropriate.
   These use the fitted conditional CDF at each resampled root. Fixed block
   resampling is available for the fixed Gaussian local-constant median.
   An unbracketed root prevents the band from being computed.
+  Refitted roots retain the iteration limit and respect tighter location
+  tolerances. The corrected calculation may refine further to evaluate
+  the score and its density at the root. CDF-band inversion instead reports
+  brackets from its stated response grid.
 
   With \code{interval="cdf-inversion"} and no parent control, the experimental
   independent-pairs route refits the main and wider polynomial conditional CDF

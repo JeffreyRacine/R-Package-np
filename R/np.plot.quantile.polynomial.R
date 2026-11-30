@@ -10,7 +10,8 @@
   if (isTRUE(job$slope) || isTRUE(job$root)) {
     x <- job$x[ix,,drop=FALSE]
     y <- job$y[ix,,drop=FALSE]
-    q <- .npqreg_invert_selected_cdf(bw, x, y, job$ex, job$tau, 1e-12, 1e-13, 10000L)
+    q <- .npqreg_invert_selected_cdf(bw, x, y, job$ex, job$tau,
+      min(1e-12, job$controls$tol), min(1e-13, job$controls$small), job$controls$itmax)
     if (length(q)!=nrow(job$ex) || any(!is.finite(q)) || any(.npqreg_quantile_clamp(q)!="none"))
       stop("a refitted quantile requires a finite interior root",call.=FALSE)
     delta <- .npqreg_quantile_delta_from_conditional(bw, x, y, job$ex, q,

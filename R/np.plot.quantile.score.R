@@ -52,7 +52,8 @@
     factors = factors, law = law, blocklen = blocklen)
 }
 
-.np_plot_quantile_score_interval <- function(bws, x, y, grid, tau, B, alpha, band, law, blocklen) {
+.np_plot_quantile_score_interval <- function(bws, x, y, grid, tau, B, alpha, band, law, blocklen,
+  controls=list(tol=1.490116e-4, small=1.490116e-5, itmax=10000L)) {
   m <- nrow(grid)
   product <- ncol(x)==2L
   if (!product) {
@@ -105,7 +106,9 @@
       limits <- range(y)
       if (fn(limits[1L]) >= 0 || fn(limits[2L]) <= 0)
         stop("quantile center requires an interior fitted crossing", call. = FALSE)
-      z <- uniroot(fn, limits, tol = max(.Machine$double.eps*max(abs(limits)), diff(limits)*1e-11))$root
+      accuracy <- min(diff(limits)*1e-11, controls$tol*diff(limits)+controls$small)
+      z <- uniroot(fn, limits, tol=max(.Machine$double.eps*max(abs(limits)),accuracy),
+                   maxiter=controls$itmax, check.conv=TRUE)$root
       # Compact CDFs may plateau exactly at tau.
       if (bws$cykertype %in% c("uniform", "epanechnikov")) {
         radius <- if (bws$cykertype == "uniform") h else sqrt(5)*h
