@@ -365,7 +365,8 @@ prediction/evaluation route, or plot route as appropriate.
   nearest-neighbour fits admit any probability from 0.25 through 0.75,
   inclusive. A generalized nearest-neighbour fit with a sixth-order Gaussian
   predictor also admits this range. Other generalized nearest-neighbour fits
-  admit the median at every listed order, the lower quartile for a Gaussian
+  admit probabilities from 0.40 through 0.60 inclusive at every listed order,
+  the lower quartile for a Gaussian
   predictor of order two or four, and the upper quartile for a fourth-order
   Gaussian predictor. Each probability has its own band over the displayed
   predictor grid. Each resample retains the fitted kernel and its order.
