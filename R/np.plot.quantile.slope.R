@@ -132,6 +132,7 @@
     # every literal donor sample. The counts and wider fits share one owner.
     recipe <- bws[c("regtype","basis","degree","bernstein.basis","cxkertype","cykertype",
                     "cxkerbound","cxkerlb","cxkerub","cykerbound","cykerlb","cykerub")]
+    if (bws$regtype != "lp") recipe[c("basis", "degree", "bernstein.basis")] <- NULL
     recipe$bwtype <- bws$type
     h <- vapply(c("y","x"), function(k) .npcdhat_physical_bandwidth(bws,k), numeric(1L))
     wide <- sqrt(2)*h
