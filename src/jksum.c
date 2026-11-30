@@ -30964,60 +30964,75 @@ int np_regression_lp_apply_matrix(double *vector_scale_factor,
         if(empty_rows == NULL) goto cleanup_lp_apply;
         empty_rows->flags[j] = 1;
         ++empty_rows->count;
-        fitted_out[j] = NA_REAL;
+        const int columns = joint_prediction == NP_JOINT_WEIGHT_ROWS ? num_train : n_rhs;
+        for(int col = 0; col < columns; ++col)
+          fitted_out[(size_t)col*num_eval+j] = NA_REAL;
         continue;
       }
-      if(np_glp_cv_cache.nterms == 1){
-        double mass = 0.0, value = 0.0;
+      NPConditionalLocalQRStatus local = NP_CQR_LOCAL_FULL;
+      int have_row = np_glp_cv_cache.nterms == 1;
+      double mass = 1.0;
+      if(have_row){
+        mass = 0.0;
         for(int donor = 0; donor < num_train; ++donor) mass += kw[donor];
-        for(int donor = 0; donor < num_train; ++donor){
-          const int rhs_index = int_TREE_X == NP_TREE_TRUE && BANDWIDTH_den_extern == BW_FIXED ?
-            ipt_extern_X[donor] : donor;
-          value += (kw[donor] / mass) * rhs_cols[0][rhs_index];
+      } else {
+        local = np_cqr_local_row_at(
+          &joint_qr, &solve_workspace, num_train, num_reg_continuous_extern,
+          np_glp_cv_cache.nterms, np_glp_cv_cache.terms,
+          matrix_X_continuous_train_extern, kw, -1, TCON, 0, BANDWIDTH_den_extern != BW_FIXED, kw, NULL);
+        have_row = local == NP_CQR_LOCAL_FULL;
+        const int needs_ridge = local == NP_CQR_LOCAL_DEFICIENT || local == NP_CQR_LOCAL_AMBIGUOUS;
+        if(needs_ridge && (np_pljoint_rescale_tiny_weights(kw, num_train) ||
+                           BANDWIDTH_den_extern != BW_FIXED)){
+          /* Reuse literal weights for NN and for the rescaled fixed ridge. */
+          if(reghat_workspace.ntrain == 0 &&
+             np_reghat_lp_workspace_prepare_columns(&reghat_workspace,
+               np_glp_cv_cache.source_basis, num_train, np_glp_cv_cache.nterms) != NP_REGHAT_LP_ROW_OK)
+            goto cleanup_lp_apply;
+          if(use_bernstein)
+            np_glp_fill_basis_eval(num_reg_continuous_extern, np_glp_cv_cache.terms,
+              np_glp_cv_cache.nterms, matrix_X_continuous_eval_extern, j,
+              np_glp_cv_cache.basis_ctx, eval_basis);
+          else
+            np_glp_fill_basis_eval_raw(num_reg_continuous_extern, np_glp_cv_cache.terms,
+              np_glp_cv_cache.nterms, matrix_X_continuous_eval_extern, j, eval_basis);
+          const int support = np_lp_rank_upper_bound_from_design(
+            kw, num_train, np_glp_cv_cache.nterms, &design_support);
+          if(np_reghat_lp_workspace_influence_row_ranked(&reghat_workspace, kw, eval_basis,
+               kw, 1, support) != NP_REGHAT_LP_ROW_OK) goto cleanup_lp_apply;
+          have_row = 1;
         }
-        if(!R_FINITE(value)) goto cleanup_lp_apply;
-        fitted_out[j] = value;
-        continue;
-      }
-      const NPConditionalLocalQRStatus local = np_cqr_local_row_at(
-        &joint_qr, &solve_workspace, num_train, num_reg_continuous_extern,
-        np_glp_cv_cache.nterms, np_glp_cv_cache.terms,
-        matrix_X_continuous_train_extern, kw, -1, TCON, 0, BANDWIDTH_den_extern != BW_FIXED, kw, NULL);
-      int have_row = local == NP_CQR_LOCAL_FULL;
-      const int needs_ridge = local == NP_CQR_LOCAL_DEFICIENT || local == NP_CQR_LOCAL_AMBIGUOUS;
-      if(needs_ridge && (np_pljoint_rescale_tiny_weights(kw, num_train) ||
-                         BANDWIDTH_den_extern != BW_FIXED)){
-        /* Reuse literal weights for NN and for the rescaled fixed ridge. */
-        if(reghat_workspace.ntrain == 0 &&
-           np_reghat_lp_workspace_prepare_columns(&reghat_workspace,
-             np_glp_cv_cache.source_basis, num_train, np_glp_cv_cache.nterms) != NP_REGHAT_LP_ROW_OK)
-          goto cleanup_lp_apply;
-        if(use_bernstein)
-          np_glp_fill_basis_eval(num_reg_continuous_extern, np_glp_cv_cache.terms,
-            np_glp_cv_cache.nterms, matrix_X_continuous_eval_extern, j,
-            np_glp_cv_cache.basis_ctx, eval_basis);
-        else
-          np_glp_fill_basis_eval_raw(num_reg_continuous_extern, np_glp_cv_cache.terms,
-            np_glp_cv_cache.nterms, matrix_X_continuous_eval_extern, j, eval_basis);
-        const int support = np_lp_rank_upper_bound_from_design(
-          kw, num_train, np_glp_cv_cache.nterms, &design_support);
-        if(np_reghat_lp_workspace_influence_row_ranked(&reghat_workspace, kw, eval_basis,
-             kw, 1, support) != NP_REGHAT_LP_ROW_OK) goto cleanup_lp_apply;
-        have_row = 1;
       }
       if(have_row){
-        double value = 0.0;
-        for(int donor = 0; donor < num_train; ++donor){
-          const int rhs_index = int_TREE_X == NP_TREE_TRUE && BANDWIDTH_den_extern == BW_FIXED ?
-            ipt_extern_X[donor] : donor;
-          value += kw[donor] * rhs_cols[0][rhs_index];
+        if(joint_prediction == NP_JOINT_WEIGHT_ROWS){
+          for(int donor = 0; donor < num_train; ++donor){
+            const int original = int_TREE_X == NP_TREE_TRUE ? ipt_extern_X[donor] : donor;
+            fitted_out[(size_t)original*num_eval+j] = kw[donor] / mass;
+          }
+        } else {
+          for(int col = 0; col < n_rhs; ++col){
+            double value = 0.0;
+            for(int donor = 0; donor < num_train; ++donor){
+              const int rhs_index = int_TREE_X == NP_TREE_TRUE && BANDWIDTH_den_extern == BW_FIXED ?
+                ipt_extern_X[donor] : donor;
+              value += (kw[donor] / mass) * rhs_cols[col][rhs_index];
+            }
+            if(!R_FINITE(value)) goto cleanup_lp_apply;
+            fitted_out[(size_t)col*num_eval+j] = value;
+          }
         }
-        if(!R_FINITE(value)) goto cleanup_lp_apply;
-        fitted_out[j] = value;
+        continue;
+      }
+      /* A fixed-bandwidth original-coordinate ridge uses the moment owner
+         below. Its transpose is recovered from bounded response blocks. */
+      if(joint_prediction == NP_JOINT_WEIGHT_ROWS &&
+         (local == NP_CQR_LOCAL_DEFICIENT || local == NP_CQR_LOCAL_AMBIGUOUS)){
+        for(int col = 0; col < num_train; ++col)
+          fitted_out[(size_t)col*num_eval+j] = R_NaN;
         continue;
       }
       if(local == NP_CQR_LOCAL_EMPTY &&
-         np_lp_record_empty_row(kw, num_train, j, num_eval, n_rhs,
+         np_lp_record_empty_row(kw, num_train, j, num_eval, joint_prediction == NP_JOINT_WEIGHT_ROWS ? num_train : n_rhs,
                                 fitted_out, NULL, empty_rows)) continue;
       /* Preserve the existing original-coordinate ridge and anchor policy
          for a deficient or numerically ambiguous local design. */

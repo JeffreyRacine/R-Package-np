@@ -319,8 +319,31 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  \code{pljointbandwidth} or a \code{pljointregression} point fit. The fit
  stores the smooth component in \code{g} and the raw CV objective in
  \code{fval}. On selected bandwidths, \code{search} records the optimizer
- evidence. Standard errors, confidence bands and specification tests are
- unavailable for joint CV. The residual plot supports point estimates.
+ evidence. For inference, use a fit with \code{se=TRUE} and bandwidths
+ fixed independently of the responses used for estimation. For example, pass the
+ bandwidth selected on a training sample to \code{npplreg(bws, data=heldout,
+ se=TRUE)} on an independent sample. A search and inference on the same responses
+ require a different sampling analysis.
+
+ The coefficient and mean targets are the expected values of the fixed-tuning
+ estimators conditional on the design. These may differ from the structural slope
+ or regression surface due to smoothing bias. With independent Gaussian errors of
+ common variance, the package estimates scale using disjoint, design-ordered
+ response differences orthogonalized against the target. Residual mean contrasts
+ can make intervals conservative. For independent Gaussian errors with known
+ variances, supply \code{error.variance} through \code{...}, either a scalar or
+ a vector aligned with the complete training cases. Heteroskedastic inference
+ requires supplying those variances.
+
+ Use \code{coef(fit, se=TRUE)}, \code{vcov(fit)} and \code{confint(fit)}
+ for slopes. Use \code{se(fit)} or \code{predict(fit, newdata=grid, se.fit=TRUE)}
+ for fitted-mean standard errors. With \code{type="g"}, prediction and intervals
+ target the nonparametric component. Supply \code{ezdat} alone to evaluate that
+ component at new smoothing coordinates. Specify \code{interval="confidence"} for
+ pointwise intervals or \code{interval="simultaneous"} for a Bonferroni band
+ on the supplied finite grid. Both accept \code{level}. The band covers the
+ fixed-tuning mean targets at supported grid rows. Joint specification tests
+ and plot bands remain unavailable. The residual plot supports point estimates.
  }
 
   Use \code{\link{nppltest}} to test whether the designated parametric regressors enter linearly and additively given the nuisance covariates.

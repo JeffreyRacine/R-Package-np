@@ -2,11 +2,13 @@ npplreg <-
   function(bws, ...){
   if (!missing(bws)) .np_shape_guard(bws)
     mc <- match.call(expand.dots = FALSE)
-    .np_validate_public_dots(mc[["..."]], "npplreg")
     if ("plmethod" %in% names(mc$...) || (!missing(bws) && inherits(bws, "pljointbandwidth"))) {
       supplied <- "plmethod" %in% names(mc$...)
       method <- if (supplied) match.arg(...elt(match("plmethod", names(mc$...))),
                                        c("robinson", "joint.cv")) else "joint.cv"
+      dots <- mc[["..."]]
+      if (method == "joint.cv") dots$error.variance <- NULL
+      .np_validate_public_dots(dots, "npplreg")
       if (!missing(bws) && (inherits(bws, "pljointbandwidth") && method != "joint.cv" ||
           inherits(bws, "plbandwidth") && method != "robinson"))
         stop("plmethod conflicts with the saved bandwidth object", call. = FALSE)
@@ -29,6 +31,7 @@ npplreg <-
         value$bws$call$formula <- mc$bws
       return(value)
     }
+    .np_validate_public_dots(mc[["..."]], "npplreg")
     if (!missing(bws) && "na.action" %in% names(mc[["..."]]))
       .np_fit_na_preflight(bws, substitute(list(...))[-1L], environment(), "npplreg")
     args <- .np_formula_dispatch_args(
