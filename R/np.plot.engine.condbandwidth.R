@@ -353,7 +353,7 @@
         if (gaussian.shift)
           return(ncol(xdat)==1L && bws$xncon==1L && identical(as.integer(one$degree.engine),1L) &&
             reg$type=="fixed" && reg$ckertype=="gaussian" && reg$ckerorder==2L &&
-            reg$ckerbound=="none" && one$tau %in% c(.25,.5,.75))
+            reg$ckerbound=="none" && one$tau >= 0.25 && one$tau <= 0.75)
         if (law=="wild" || error.request$method!="bootstrap") return(FALSE)
         if (ncol(xdat)>1L)
           return(bws$xncon>=1L && reg$type=="fixed" && reg$ckertype=="gaussian" &&
