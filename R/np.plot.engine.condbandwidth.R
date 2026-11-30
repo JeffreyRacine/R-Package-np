@@ -248,9 +248,12 @@
     quantile.score <- quantreg && inherits(bws, "condbandwidth") &&
       identical(plot.errors.boot.calibration, "score-envelope")
     quantile.slope <- quantreg && inherits(bws, "condbandwidth") && identical(plot.errors.boot.calibration, "smoothing-envelope")
-    if (quantile.slope) {
+    quantile.rank <- quantreg && inherits(bws, "condbandwidth") && identical(plot.errors.boot.calibration, "rank-envelope")
+    if (quantile.slope || quantile.rank) {
       spec <- npConditionalRegEngineSpec(bws, where="quantile derivative plot")
-      if (!isTRUE(gradients) || length(tau)!=1L || tau < .25 || tau > .75 ||
+      if (!identical(isTRUE(gradients),quantile.slope) ||
+          (quantile.rank && (bws$cxkertype!="gaussian" || bws$cykertype!="gaussian")) ||
+          length(tau)!=1L || tau < .25 || tau > .75 ||
           (!is.null(gradient.order) && !identical(as.numeric(gradient.order), 1)) ||
           bws$xndim!=1L || bws$xncon!=1L || bws$yncon!=1L ||
           !.np_conditional_scalar_level(bws,spec) || bws$type!="fixed" ||
@@ -319,6 +322,7 @@
       .np_conditional_display_construction(bias.control, plot.errors.boot.calibration, bws)
     if (fitted.shift) conditional.label <- "experimental profiled location-scale band"
     if (quantile.parent) conditional.label <- "inverted simultaneous conditional CDF"
+    if (quantile.rank) conditional.label <- "experimental refitted quantile rank band"
     if (quantile.slope) conditional.label <- "experimental quantile slope sensitivity band"
     if (quantile.score) conditional.label <- "experimental quantile score inversion"
     if (new.conditional) {
@@ -1202,12 +1206,12 @@
           }
           
           if (plot.errors && component.available){
-            if (fitted.shift || quantile.score || quantile.parent || quantile.slope) {
+            if (fitted.shift || quantile.score || quantile.parent || quantile.slope || quantile.rank) {
               slice <- subcol(exdat, ei, i)[seq_len(xi.neval), , drop = FALSE]
-              result <- if (quantile.slope)
+              result <- if (quantile.slope || quantile.rank)
                 .np_plot_quantile_slope_interval(bws, xdat, ydat, slice, tau, plot.errors.boot.num,
                   plot.errors.alpha, plot.errors.type, as.character(plot.errors.boot.method)[1L],
-                  plot.errors.boot.blocklen) else if (quantile.parent) parent.interval(slice) else if (fitted.shift)
+                  plot.errors.boot.blocklen, level=quantile.rank) else if (quantile.parent) parent.interval(slice) else if (fitted.shift)
                 .np_plot_lsq_shift_panels(members, xdat, ydat, slice,
                   plot.errors.boot.num, plot.errors.alpha, plot.errors.type, gradients,
                   as.character(plot.errors.boot.method)[1L], plot.errors.boot.blocklen,

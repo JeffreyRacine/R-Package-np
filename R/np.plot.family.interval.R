@@ -49,7 +49,7 @@
                "asymmetric-sd-envelope", "outer-calibrated-percentile")
   if (family %in% c("npudist", "npqreg")) choices <- c(choices, "score-envelope")
   if (family %in% c("npqreg","nplsqreg")) choices <- c(choices, "smoothing-envelope")
-  if (family == "nplsqreg") choices <- c(choices, "rank-envelope")
+  if (family %in% c("nplsqreg", "npqreg")) choices <- c(choices, "rank-envelope")
   if (family == "npqreg") choices <- c(choices, "cdf-inversion")
   if (family == "npudens")
     choices <- c(choices, "absolute", "separate-tails", "percentile-tails")
@@ -102,7 +102,8 @@
   } else if (interval %in% c("smoothing-envelope","rank-envelope")) {
     if (family == "nplsqreg") calibration <- interval
     available <- method == "bootstrap" && corrected && is.null(bias) &&
-      (family == "nplsqreg" || (family == "npqreg" && isTRUE(dots[["gradients", exact=TRUE]])))
+      (family == "nplsqreg" || (family == "npqreg" &&
+        identical(isTRUE(dots[["gradients", exact=TRUE]]), interval == "smoothing-envelope")))
   } else if (interval == "cdf-inversion") {
     available <- family == "npqreg" && corrected && ((is.null(bias) && method == "bootstrap") ||
       (inherits(bias, "np_conditional_bias_control") &&

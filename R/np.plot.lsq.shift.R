@@ -315,11 +315,8 @@
   signed <- interval != "symmetric-sd"
   rank.envelope <- interval == "rank-envelope"
   limits <- if (rank.envelope) {
-    ranks <- .np_band_rank_prepare(B,map,alpha)
-    ids <- seq_len(B)
-    ranks <- .np_band_rank_cutoff(.np_band_rank_update(ranks,process,map,ids))
-    tails <- .np_band_rank_finish(.np_band_rank_update(ranks,process,map,ids,replay=TRUE))
-    .np_band_tail_symmetrize(tails$limits)
+    tails <- .np_plot_quantile_rank_hull(process, map, alpha)
+    tails$limits
   } else if (signed) {
     tails <- .np_band_tail_prepare(B, map, alpha)
     tails <- .np_band_tail_finish(.np_band_tail_update(tails, process/se, map, seq_len(B)))
