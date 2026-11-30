@@ -363,7 +363,11 @@ prediction/evaluation route, or plot route as appropriate.
   a second-order Gaussian response kernel with a Gaussian or Epanechnikov
   predictor kernel of order two, four, six or eight. Fixed and adaptive
   nearest-neighbour fits admit the lower quartile, median and upper
-  quartile. Generalized nearest-neighbour fits admit the median at all
+  quartile. With fixed, unbounded second-order Gaussian kernels for both the
+  predictor and the response, this local-constant construction admits any
+  probability from 0.25 through 0.75, inclusive. Each probability has its
+  own band over the displayed predictor grid.
+  Generalized nearest-neighbour fits admit the median at all
   four orders. With a Gaussian predictor, they also admit the lower
   quartile at orders two, four and six, and the upper quartile at orders
   four and six. Each resample retains the fitted kernel and its order.
