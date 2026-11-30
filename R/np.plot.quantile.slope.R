@@ -1,3 +1,14 @@
+# Enclose direct and reflected empirical deviation bands in the units of the
+# target. All predictor coordinates use the same replication identities.
+.np_plot_quantile_rank_hull <- function(process, map, alpha) {
+  ids <- seq_len(ncol(process))
+  state <- .np_band_rank_prepare(length(ids), map, alpha)
+  state <- .np_band_rank_cutoff(.np_band_rank_update(state, process, map, ids))
+  tails <- .np_band_rank_finish(.np_band_rank_update(state, process, map, ids, replay=TRUE))
+  tails$limits <- .np_band_tail_symmetrize(tails$limits)
+  tails
+}
+
 # The derivative of the conditional quantile is -F_x/f at its own root.
 # Each pairs draw changes both the root and the two derivatives.
 .np_plot_quantile_slope_rows <- function(counts, job, h) {
@@ -56,6 +67,10 @@
       trial[bisect] <- lo[bisect]/2 + hi[bisect]/2
       root[active] <- trial[active]
     }
+    if (isTRUE(job$level)) {
+      out[i, ] <- root
+      next
+    }
     if (job$response == "uniform" && any(weights>0 & abs(abs(u)-1) <= 8*.Machine$double.eps))
       stop("the fitted quantile is at a response kernel derivative boundary",call.=FALSE)
     out[i, ] <- if (gaussian) -colSums(weights * (dx/h[1L]^2) * score)/density else
@@ -73,7 +88,7 @@
 
 .np_plot_quantile_slope_draws <- function(B, job) {
   n <- length(job$x)
-  .npRmpi_bootstrap_fanout_enabled(n=n, B=B, chunk.size=32L, what="quantile derivative bands")
+  .npRmpi_bootstrap_fanout_enabled(n=n, B=B, chunk.size=32L, what="quantile root bands")
   tasks <- .npRmpi_bootstrap_chunk_tasks(B, 32L, with.seeds=FALSE)
   tasks <- .npRmpi_bootstrap_attach_rng_stream(tasks, function(task)
     invisible(.np_plot_lsq_counts(task$bsz, n, job$law, job$blocklen)), normal.draws=FALSE)
@@ -82,15 +97,15 @@
     t(.np_plot_quantile_slope_chunk(task$bsz, job))
   }
   t(.npRmpi_bootstrap_run_fanout(tasks, worker, ncol.out=length(job$grid),
-    what="quantile derivative bands", profile.where="mpi.applyLB:quantile-root-derivatives",
-    progress.label="Resampling fitted quantile derivatives", job=job))
+    what="quantile root bands", profile.where="mpi.applyLB:quantile-root-derivatives",
+    progress.label=if (isTRUE(job$level)) "Resampling fitted quantile roots" else "Resampling fitted quantile derivatives", job=job))
 }
 
-.np_plot_quantile_slope_interval <- function(bws, x, y, grid, tau, B, alpha, band, law, blocklen) {
+.np_plot_quantile_slope_interval <- function(bws, x, y, grid, tau, B, alpha, band, law, blocklen, level=FALSE) {
   m <- nrow(grid)
   if (8*(as.double(nrow(x))*320 + as.double(B)*m*5) > 128*1024^2)
     stop("quantile derivative bands exceed the bounded plot workspace", call. = FALSE)
-  job <- list(x=x[[1L]], y=y[[1L]], grid=grid[[1L]], predictor=bws$cxkertype, response=bws$cykertype, tau=tau, law=law, blocklen=blocklen,
+  job <- list(x=x[[1L]], y=y[[1L]], grid=grid[[1L]], level=level, predictor=bws$cxkertype, response=bws$cykertype, tau=tau, law=law, blocklen=blocklen,
               h=vapply(c("x","y"), function(k) .npcdhat_physical_bandwidth(bws,k), numeric(1L)))
   counts <- matrix(1L, nrow(x), 1L)
   main <- drop(.np_plot_quantile_slope_rows(counts, job, job$h))
@@ -101,10 +116,16 @@
   se <- apply(process, 1L, sd)
   if (any(!is.finite(se) | se <= 0))
     stop("quantile derivative pairs bands require positive fitted slope variation", call. = FALSE)
-  map <- data.frame(row=seq_len(m),target="quantile slope")
-  tails <- .np_band_tail_prepare(B, map, alpha)
-  tails <- .np_band_tail_finish(.np_band_tail_update(tails, process/se, map, seq_len(B)))
-  bands <- lapply(.np_band_rank_invert(center,se,tails$limits), function(v)
+  map <- data.frame(row=seq_len(m), target=if (level) "quantile" else "quantile slope")
+  if (level) {
+    tails <- .np_plot_quantile_rank_hull(process, map, alpha)
+    unit <- rep(1, m)
+  } else {
+    tails <- .np_band_tail_prepare(B, map, alpha)
+    tails <- .np_band_tail_finish(.np_band_tail_update(tails, process/se, map, seq_len(B)))
+    unit <- se
+  }
+  bands <- lapply(.np_band_rank_invert(center,unit,tails$limits), function(v)
     cbind(lower=center-v[,1L,1L]+sensitivity, upper=v[,2L,1L]-center+sensitivity,center=center))
   scopes <- if (band == "all") names(bands) else band
   resolution <- .np_band_resolution(B, map$target, alpha, se>0, scopes, signed=TRUE,
@@ -112,9 +133,9 @@
   .np_band_resolution_warn(resolution)
   list(err=bands[[if (band=="all") "simultaneous" else band]],
        all.err=lapply(bands, function(z) z[,1:2,drop=FALSE]),se=se,
-       inference=list(se=se,construction="conditional-quantile-slope-pairs",
-         calibration.method="smoothing-envelope",law=law,draws=B,
-         scope="displayed predictor grid at one quantile",target="first conditional quantile derivative",
+       inference=list(se=se,construction=if (level) "conditional-quantile-refitted-roots" else "conditional-quantile-slope-pairs",
+         calibration.method=if (level) "rank-envelope" else "smoothing-envelope",law=law,draws=B,
+         scope="displayed predictor grid at one quantile",target=if (level) "conditional quantile" else "first conditional quantile derivative",
          settings=list(critical.components=list(smoothing.sensitivity=sensitivity)),
          resolution=resolution,coverage.status="experimental"))
 }

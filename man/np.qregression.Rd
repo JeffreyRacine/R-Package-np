@@ -279,6 +279,13 @@ prediction/evaluation route, or plot route as appropriate.
   quantile and positive response density are required on every draw.
   Sparse resamples can lack an interior root. Slope bands can be wide.
 
+  For a scalar central probability with unbounded, second-order fixed Gaussian
+  local-constant kernels, \code{interval="rank-envelope"} recomputes the main
+  and wider quantiles in each independent pairs sample. The experimental band
+  encloses direct and reflected empirical root deviations and includes the
+  observed smoothing displacement. The simultaneous family is the displayed
+  predictor grid. An unbracketed root prevents the band from being computed.
+
   With \code{interval="cdf-inversion"} and no parent control, the experimental
   independent-pairs route refits the main and wider polynomial conditional CDF
   in every draw. It uses signed fitted rows with the estimator's selected
