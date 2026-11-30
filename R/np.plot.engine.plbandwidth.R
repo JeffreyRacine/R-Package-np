@@ -106,6 +106,9 @@
     if(!missing(gradients))
       stop("gradients not supported with partially linear models. Coefficients may be extracted with coef()")
     coef <- isTRUE(coef)
+    joint.cv <- inherits(bws, "pljointbandwidth")
+    if (joint.cv && !is.null(bws$formula))
+      bws$ynames <- deparse1(bws$formula[[2L]])
     response.axis.label <- .np_plot_resolve_axis_label(
       bws$ynames,
       "Conditional Mean"
@@ -115,7 +118,29 @@
     
     if (any(miss.xyz) && !all(miss.xyz))
       stop("one of, but not both, xdat and ydat was specified")
-    else if(all(miss.xyz) && !is.null(bws$formula)){
+    else if (joint.cv) {
+      if (!identical(match.arg(plot.errors.method), "none"))
+        stop("joint CV plot bands are unavailable; use predict() on a fixed grid", call. = FALSE)
+      fit <- attr(bws, "np.plot.fit", exact = TRUE)
+      attr(bws, "np.plot.fit") <- NULL
+      if (!missing(data)) {
+        if (!is.null(fit))
+          stop("replacement data requires a formula bandwidth plot or an explicit joint refit", call. = FALSE)
+        fit <- npplreg(bws, data = data)
+      } else if (!all(miss.xyz)) {
+        fit <- npplreg(bws, txdat = xdat, tydat = ydat, tzdat = zdat)
+      } else if (is.null(fit)) {
+        fit <- npplreg(bws)
+      }
+      training <- fit$bws$training
+      xdat <- training$x
+      ydat <- training$y
+      zdat <- training$z
+      bws$xdati <- untangle(xdat)
+      bws$zdati <- fit$bws$smoother$xdati
+      bws$xndim <- ncol(xdat)
+      bws$zndim <- ncol(zdat)
+    } else if(all(miss.xyz) && !is.null(bws$formula)){
       training <- .np_plreg_formula_training(bws, data)
       xdat <- training$txdat
       ydat <- training$tydat
@@ -261,27 +286,50 @@
       )
     }
 
+    evaluate.grid <- function(ex, ez) {
+      if (joint.cv)
+        return(list(mean = predict(fit, exdat = ex, ezdat = ez)))
+      if (identical(plot.errors.method, "asymptotic"))
+        return(.np_plot_plreg_asymptotic_fit(bws = bws, xdat = xdat, ydat = ydat, zdat = zdat,
+          exdat = ex, ezdat = ez, .np.empty.report = .np.empty.report,
+          joint = joint.eligible, .training.cache = training.cache))
+      .np_plot_plreg_local_fit(bws = bws, xdat = xdat, ydat = ydat, zdat = zdat,
+        exdat = ex, ezdat = ez, .np.empty.report = .np.empty.report, se = plot.behavior != "plot")
+    }
+    panel.result <- function(result, ex, ez, mean) {
+      if (joint.cv) return(list(mean = result$mean, evalx = ex, evalz = ez))
+      plregression(bws = bws, xcoef = result$xcoef, xcoefvcov = vcov(result),
+        xcoeferr = result$xcoeferr, evalx = ex, evalz = ez, mean = mean,
+        ntrain = nrow(xdat), trainiseval = FALSE, xtra = rep(NA_real_, 6L))
+    }
+
     if (coef) {
-      fit.coef <- if (identical(plot.errors.method, "asymptotic")) {
-        npplreg(
-          bws = bws,
-          txdat = xdat,
-          tydat = ydat,
-          tzdat = zdat,
-          se = TRUE
-        )
+      if (joint.cv) {
+        cf <- coef(fit)
+        se <- rep.int(NA_real_, length(cf))
+        fit.coef <- fit
       } else {
-        .np_plot_plreg_local_fit(
-          bws = bws,
-          xdat = xdat,
-          ydat = ydat,
-          zdat = zdat,
-          .np.empty.report = .np.empty.report,
-          se = plot.errors || plot.behavior != "plot"
-        )
+        fit.coef <- if (identical(plot.errors.method, "asymptotic")) {
+          npplreg(
+            bws = bws,
+            txdat = xdat,
+            tydat = ydat,
+            tzdat = zdat,
+            se = TRUE
+          )
+        } else {
+          .np_plot_plreg_local_fit(
+            bws = bws,
+            xdat = xdat,
+            ydat = ydat,
+            zdat = zdat,
+            .np.empty.report = .np.empty.report,
+            se = plot.errors || plot.behavior != "plot"
+          )
+        }
+        cf <- as.double(fit.coef$xcoef)
+        se <- as.double(fit.coef$xcoeferr)
       }
-      cf <- as.double(fit.coef$xcoef)
-      se <- as.double(fit.coef$xcoeferr)
       cf.names <- if (!is.null(names(fit.coef$xcoef))) names(fit.coef$xcoef) else bws$xnames
       if (is.null(cf.names) || length(cf.names) != length(cf))
         cf.names <- paste0("x", seq_along(cf))
@@ -384,29 +432,9 @@
       if (bws$zdati$iord[1])
         z1.eval <- (bws$zdati$all.dlev[[1]])[as.integer(z1.eval)]
 
-      tobj <- if (identical(plot.errors.method, "asymptotic")) {
-        .np_plot_plreg_asymptotic_fit(
-          bws = bws,
-          xdat = xdat,
-          ydat = ydat,
-          zdat = zdat,
-          exdat = x.eval[,1, drop = FALSE],
-          ezdat = x.eval[,2, drop = FALSE],
-          .np.empty.report = .np.empty.report,
-          joint = joint.eligible, .training.cache = training.cache
-        )
-      } else {
-        .np_plot_plreg_local_fit(
-          bws = bws,
-          xdat = xdat,
-          ydat = ydat,
-          zdat = zdat,
-          exdat = x.eval[,1, drop = FALSE],
-          ezdat = x.eval[,2, drop = FALSE],
-          .np.empty.report = .np.empty.report,
-          se = plot.behavior != "plot"
-        )
-      }
+      tobj <- evaluate.grid(
+        x.eval[,1, drop = FALSE],
+        x.eval[,2, drop = FALSE])
 
       terr = matrix(data = NA, nrow = nrow(x.eval), ncol = 3)
       lerr.all <- NULL
@@ -487,15 +515,9 @@
       }
         
       if (plot.behavior != "plot"){
-        r1 = plregression(bws = bws, xcoef = tobj$xcoef,
-          xcoefvcov = vcov(tobj),
-          xcoeferr = tobj$xcoeferr,
-          evalx = stats::setNames(x.eval[,1, drop = FALSE], names(xdat)),
-          evalz = stats::setNames(x.eval[,2, drop = FALSE], names(zdat)),
-          mean = tobj$mean,
-          ntrain = dim(xdat)[1],
-          trainiseval = FALSE,
-          xtra=rep(NA_real_, 6L))
+        r1 = panel.result(tobj,
+            stats::setNames(x.eval[,1, drop = FALSE], names(xdat)),
+            stats::setNames(x.eval[,2, drop = FALSE], names(zdat)), tobj$mean)
 
         r1$merr = NA
         if (identical(plot.errors.method, "asymptotic"))
@@ -790,29 +812,9 @@
         }
 
 
-        tobj <- if (identical(plot.errors.method, "asymptotic")) {
-          .np_plot_plreg_asymptotic_fit(
-            bws = bws,
-            xdat = xdat,
-            ydat = ydat,
-            zdat = zdat,
-            exdat = subcol(exdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
-            ezdat = ezdat[seq_len(xi.neval),, drop = FALSE],
-            .np.empty.report = .np.empty.report,
-            joint = joint.eligible, .training.cache = training.cache
-          )
-        } else {
-          .np_plot_plreg_local_fit(
-            bws = bws,
-            xdat = xdat,
-            ydat = ydat,
-            zdat = zdat,
-            exdat = subcol(exdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
-            ezdat = ezdat[seq_len(xi.neval),, drop = FALSE],
-            .np.empty.report = .np.empty.report,
-            se = plot.behavior != "plot"
-          )
-        }
+        tobj <- evaluate.grid(
+          subcol(exdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
+          ezdat[seq_len(xi.neval),, drop = FALSE])
 
         temp.mean[seq_len(xi.neval)] = tobj$mean
 
@@ -1051,14 +1053,9 @@
           if (gradients){
           } else {
             plot.out[[plot.index]] =
-              plregression(bws = bws, xcoef = tobj$xcoef, xcoefvcov = vcov(tobj),
-                           xcoeferr = tobj$xcoeferr,
-                           evalx = subcol(exdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
-                           evalz = ezdat[seq_len(xi.neval),, drop = FALSE],
-                           mean = na.omit(temp.mean),
-                           ntrain = dim(xdat)[1],
-                           trainiseval = FALSE,
-                           xtra = rep(NA_real_, 6L))
+              panel.result(tobj,
+            subcol(exdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
+            ezdat[seq_len(xi.neval),, drop = FALSE], na.omit(temp.mean))
             plot.out[[plot.index]]$merr = NA
             plot.out[[plot.index]]$bias = NA
             plot.out[[plot.index]]$bias.corrected = NA
@@ -1114,29 +1111,9 @@
           ei[(xi.neval+1):maxneval] = NA
         }
 
-        tobj <- if (identical(plot.errors.method, "asymptotic")) {
-          .np_plot_plreg_asymptotic_fit(
-            bws = bws,
-            xdat = xdat,
-            ydat = ydat,
-            zdat = zdat,
-            exdat = exdat[seq_len(xi.neval),, drop = FALSE],
-            ezdat = subcol(ezdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
-            .np.empty.report = .np.empty.report,
-            joint = joint.eligible, .training.cache = training.cache
-          )
-        } else {
-          .np_plot_plreg_local_fit(
-            bws = bws,
-            xdat = xdat,
-            ydat = ydat,
-            zdat = zdat,
-            exdat = exdat[seq_len(xi.neval),, drop = FALSE],
-            ezdat = subcol(ezdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
-            .np.empty.report = .np.empty.report,
-            se = plot.behavior != "plot"
-          )
-        }
+        tobj <- evaluate.grid(
+          exdat[seq_len(xi.neval),, drop = FALSE],
+          subcol(ezdat,ei,i)[seq_len(xi.neval),, drop = FALSE])
 
         temp.mean[seq_len(xi.neval)] = tobj$mean
 
@@ -1371,15 +1348,9 @@
           if (gradients){
           } else {
             plot.out[[plot.index]] =
-              plregression(bws = bws, xcoef = tobj$xcoef,
-                           xcoeferr = tobj$xcoeferr,
-                           xcoefvcov = vcov(tobj),
-                           evalx = exdat[seq_len(xi.neval),, drop = FALSE],
-                           evalz = subcol(ezdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
-                           mean = na.omit(temp.mean),
-                           ntrain = dim(zdat)[1],
-                           trainiseval = FALSE,
-                           xtra = rep(NA_real_, 6L))
+              panel.result(tobj,
+            exdat[seq_len(xi.neval),, drop = FALSE],
+            subcol(ezdat,ei,i)[seq_len(xi.neval),, drop = FALSE], na.omit(temp.mean))
             plot.out[[plot.index]]$merr = NA
             plot.out[[plot.index]]$bias = NA
             plot.out[[plot.index]]$bias.corrected = NA
