@@ -20,6 +20,14 @@
   response.density <- switch(job$response, gaussian=dnorm,
     epanechnikov=function(u) .75/sqrt(5)*pmax(0*u,1-u^2/5),
     uniform=function(u) .5*(abs(u)<1))
+  # The public inverter brackets each fit by that sample's response range.
+  # The coarse grid below is shared; each draw still needs its own support test.
+  order.y <- order(job$y)
+  present <- t(counts[order.y,,drop=FALSE] > 0)
+  low <- job$y[order.y[max.col(present, ties.method="first")]]
+  high <- job$y[order.y[max.col(present, ties.method="last")]]
+  cdf.low <- response.cdf(-outer(job$y, low, "-")/h[2L])
+  cdf.high <- response.cdf(-outer(job$y, high, "-")/h[2L])
   coarse <- response.cdf(outer(bracket, job$y, "-")/h[2L])
   out <- matrix(0, length(job$grid), B)
   col <- seq_len(B)
@@ -30,7 +38,7 @@
     if (gaussian) {
       weights <- counts * dnorm(u.x)
     } else {
-      if (any(abs(abs(u.x)-sqrt(5)) <= 8*.Machine$double.eps))
+      if (any(rowSums(counts)>0 & abs(abs(u.x)-sqrt(5)) <= 8*.Machine$double.eps))
         stop("the conditioning coordinate is at a kernel derivative boundary", call.=FALSE)
       weights <- counts * (.75/sqrt(5)*pmax(1-u.x^2/5,0))
       derivative <- .3/sqrt(5)*u.x*(abs(u.x)<sqrt(5))/h[1L]
@@ -39,6 +47,8 @@
     if (any(!is.finite(mass) | mass <= 0))
       stop("the pairs draw has no positive conditioning mass", call. = FALSE)
     weights <- sweep(weights, 2L, mass, "/")
+    if (any(colSums(weights*cdf.low) >= job$tau | colSums(weights*cdf.high) <= job$tau))
+      stop("a pairs draw lacks an interior quantile on its occupied response range",call.=FALSE)
     at <- coarse %*% weights
     k <- colSums(at < job$tau)
     if (any(k < 1L | k >= length(bracket)))
