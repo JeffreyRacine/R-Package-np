@@ -270,7 +270,22 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  NOMAD objective. With \code{nomad=TRUE}, integer degrees and the continuous
  and categorical bandwidth coordinates are searched together. Supply
  \code{degree.min}, \code{degree.max}, \code{nmulti}, \code{random.seed}
- and \code{nomad.opts} to control this search. Search records use solver
+ and \code{nomad.opts} to control this search. Joint CV uses the same
+ starting controls as direct NOMAD regression. The default number of planned
+ outer starts is \code{min(2,ncol(zdat))}. A valid supplied \code{bws}
+ sets the first bandwidth vector. For fixed continuous bandwidths,
+ \code{scale.factor.init} sets the first scale factor (default 0.5).
+ \code{scale.factor.init.lower} and \code{scale.factor.init.upper} set the
+ random-start interval (defaults 0.1 and 2), subject to the search floor.
+ For categorical coordinates, \code{dfac.init} sets the first value
+ (default 0.375) and \code{lbd.init} and \code{hbd.init} set the random-start
+ interval (defaults 0.1 and 0.9), subject to the kernel bounds.
+ For generalized and adaptive NN, continuous coordinates use regression
+ NOMAD's integer-count starts within the admissible joint deleted-sample
+ bounds. The categorical controls also apply to these searches.
+ For automatic degree selection, \code{nomad.nmulti} sets the number of inner native NOMAD multistarts
+ per planned outer start (default 0). At every tuning the joint objective
+ solves directly for the profiled slope. Search records use solver
  coordinates for \code{bounds} and \code{starts}. The named \code{bandwidth.bounds}
  values are in physical bandwidth units and variable order. A fixed-degree search uses
  \code{nomad=FALSE}. Joint search defaults to \code{search.engine="nomad"}.
@@ -297,9 +312,10 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  use the same joint objective. For either NN type, supply integer neighbour
  counts for continuous variables, including when \code{bwscaling=TRUE}.
  NOMAD searches these coordinates as integers. The raw score is certified
- at the selected counts. A finite search can stop at a local minimum,
- particularly for adaptive NN with a compact kernel. Increasing
- \code{nmulti} explores additional starts. A generalized radius is taken
+ at the selected counts. On mixed data, additional starts can yield
+ substantially lower CV scores. Increase \code{nmulti} to explore more starts.
+ With \code{search.engine="nomad+powell"}, Powell refines real-valued
+ bandwidths at the selected integer counts and degrees. A generalized radius is taken
  at the held-out query among its donors. For adaptive NN, each donor's radius
  is recomputed with both the donor and the held-out occurrence excluded.
  The ordinary upper count in a deleted sample is \eqn{n-2}; larger counts
@@ -319,8 +335,35 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  \code{pljointbandwidth} or a \code{pljointregression} point fit. The fit
  stores the smooth component in \code{g} and the raw CV objective in
  \code{fval}. On selected bandwidths, \code{search} records the optimizer
- evidence. Standard errors, confidence bands and specification tests are
- unavailable for joint CV. The residual plot supports point estimates.
+ evidence. For inference, use a fit with \code{se=TRUE} and bandwidths
+ fixed independently of the responses used for estimation. For example, pass the
+ bandwidth selected on a training sample to \code{npplreg(bws, data=heldout,
+ se=TRUE)} on an independent sample. Supplying replacement \code{data},
+ or all three of \code{txdat}, \code{tydat} and \code{tzdat}, places
+ responsibility for this independence assumption with the caller. Matching
+ values can occur in independent samples. With a searched bandwidth and no
+ replacement training data, point estimates and predictor plots are available.
+ Fixed-tuning inference requires an independent sample in this case.
+
+ The coefficient and mean targets are the expected values of the fixed-tuning
+ estimators conditional on the design. These may differ from the structural slope
+ or regression surface due to smoothing bias. With independent Gaussian errors of
+ common variance, the package estimates scale using disjoint, design-ordered
+ response differences orthogonalized against the target. Residual mean contrasts
+ can make intervals conservative. For independent Gaussian errors with known
+ variances, supply \code{error.variance} through \code{...}, either a scalar or
+ a vector aligned with the complete training cases. Heteroskedastic inference
+ requires supplying those variances.
+
+ Use \code{coef(fit, se=TRUE)}, \code{vcov(fit)} and \code{confint(fit)}
+ for slopes. Use \code{se(fit)} or \code{predict(fit, newdata=grid, se.fit=TRUE)}
+ for fitted-mean standard errors. With \code{type="g"}, prediction and intervals
+ target the nonparametric component. Supply \code{ezdat} alone to evaluate that
+ component at new smoothing coordinates. Specify \code{interval="confidence"} for
+ pointwise intervals or \code{interval="simultaneous"} for a Bonferroni band
+ on the supplied finite grid. Both accept \code{level}. The band covers the
+ fixed-tuning mean targets at supported grid rows. Joint specification tests
+ remain unavailable. See \code{\link{plot.np}} for joint predictor plots and fixed-tuning intervals.
  }
 
   Use \code{\link{nppltest}} to test whether the designated parametric regressors enter linearly and additively given the nuisance covariates.

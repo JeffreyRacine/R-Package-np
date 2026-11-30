@@ -4667,7 +4667,7 @@ npUsesPolynomialSummaryLabel <- function(x){
 
 
 ## bandwidth-related report generating functions
-genBwSelStr <- function(x){
+genBwSelStr <- function(x, nn.reference = "n-1"){
   fval.str <- ""
   if (!identical(x$fval, NA)) {
     ms.label <- .np_multistart_label(x)
@@ -4695,7 +4695,7 @@ genBwSelStr <- function(x){
   formula.str <- if (!identical(x$formula, NULL)) paste("\nFormula:", paste(deparse(x$formula), collapse = "\n")) else ""
   ptype.str <- if (is.null(x$ptype)) "" else paste("\nBandwidth Type: ", x$ptype, sep = "")
   extendednn.str <- if (npRegressionHasExtendedNn(x)) {
-    "\nExtended NN: K above n-1 scales the saturated nearest-neighbor bandwidth"
+    paste0("\nExtended NN: K above ", nn.reference, " scales the saturated nearest-neighbor bandwidth")
   } else {
     ""
   }

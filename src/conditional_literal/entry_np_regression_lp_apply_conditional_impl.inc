@@ -59,6 +59,9 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
   const int joint_packet = TYPEOF(leave_one_out) == VECSXP;
   const int joint_prediction = joint_packet && XLENGTH(leave_one_out) == 0;
   const int joint_request = joint_packet && !joint_prediction;
+  const int joint_weights = joint_prediction && return_hat_flag == TRUE;
+  SEXP query_rows = joint_prediction ? getAttrib(leave_one_out, install("query.rows")) : R_NilValue;
+  int *query_map = NULL;
   const int *fold_rows = NULL;
   int output_rows;
   int leave_one_out_flag = joint_packet ? joint_request :
@@ -159,13 +162,22 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
      (nrow_excon > 0 && nrow_excon != num_obs_eval))
     error("C_np_regression_lp_apply_conditional: evaluation inputs must share the same row count");
   output_rows = num_obs_eval;
-  if(joint_prediction && (return_hat_flag ||
-     descriptor.family != NP_CKERNEL_FAMILY_LEGACY ||
-     ncol_rhs != 1))
+  if(joint_prediction && (descriptor.family != NP_CKERNEL_FAMILY_LEGACY ||
+     ncol_rhs < 1 || (joint_weights && ncol_rhs != 1)))
     error("invalid joint polynomial prediction request");
+  if(query_rows != R_NilValue){
+    if(TYPEOF(query_rows) != INTSXP || XLENGTH(query_rows) != num_obs_eval || train_is_eval_flag)
+      error("invalid joint prediction occurrence map");
+    query_map = (int *)R_alloc(num_obs_eval, sizeof(int));
+    for(i = 0; i < num_obs_eval; ++i){
+      if(INTEGER(query_rows)[i] < 1 || INTEGER(query_rows)[i] > num_obs_train)
+        error("invalid joint prediction occurrence");
+      query_map[i] = INTEGER(query_rows)[i] - 1;
+    }
+  }
   if(joint_request){
     if(XLENGTH(leave_one_out) != 1 || TYPEOF(VECTOR_ELT(leave_one_out, 0)) != INTSXP ||
-       return_hat_flag || !train_is_eval_flag || descriptor.family != NP_CKERNEL_FAMILY_LEGACY)
+       !train_is_eval_flag || descriptor.family != NP_CKERNEL_FAMILY_LEGACY)
       error("invalid joint fold request");
     SEXP rows = VECTOR_ELT(leave_one_out, 0);
     if(XLENGTH(rows) < 1 || XLENGTH(rows) > num_obs_train)
@@ -407,7 +419,12 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
 
   if(has_geometry_context) {
     nn_geometry_context_ptr = &nn_geometry_context;
-    if(train_is_eval_flag) {
+    if(query_map != NULL) {
+      if(int_TREE_X == NP_TREE_TRUE)
+        for(i = 0; i < num_obs_eval; ++i) query_map[i] = ipt_lookup_extern_X[query_map[i]];
+      nn_geometry_context.mode = NP_NN_QUERY_TRAINING_MAP;
+      nn_geometry_context.eval_to_train = query_map;
+    } else if(train_is_eval_flag) {
       nn_geometry_context.mode = int_TREE_X == NP_TREE_TRUE ?
         NP_NN_QUERY_TRAINING_MAP : NP_NN_QUERY_TRAINING_IDENTITY;
       nn_geometry_context.eval_to_train =
@@ -457,13 +474,13 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
       sigtest_response_ready_flag, sigtest_pivotal_flag, REAL(out));
     if(compute_status != NP_REGRESSION_LP_MATRIX_OK)
       failure_message = "npsigtest IID tile reduction failed";
-  } else if(return_hat_flag) {
-    out = PROTECT(allocMatrix(REALSXP, num_obs_eval, num_obs_train));
+  } else if(return_hat_flag && !joint_weights) {
+    out = PROTECT(allocMatrix(REALSXP, output_rows, num_obs_train));
     nprotect++;
     if(descriptor.family == NP_CKERNEL_FAMILY_BETA ||
        (descriptor.family == NP_CKERNEL_FAMILY_LEGACY &&
         (lp_engine == NP_LP_ENGINE_GENERAL || leave_one_out_flag))) {
-      ridge_used = PROTECT(allocVector(REALSXP, num_obs_eval));
+      ridge_used = PROTECT(allocVector(REALSXP, output_rows));
       nprotect++;
     }
     if(leave_one_out_flag){
@@ -472,7 +489,7 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
         error("C_np_regression_lp_apply_conditional: unsupported leave-one-out route");
       compute_status = np_regression_lp_leave_one_out_influence(
         REAL(rbw_r), NULL, 0, REAL(out), NULL,
-        (ridge_used != R_NilValue) ? REAL(ridge_used) : NULL, NULL, num_obs_eval);
+        (ridge_used != R_NilValue) ? REAL(ridge_used) : NULL, fold_rows, output_rows);
     } else {
       compute_status = np_regression_lp_hat_matrix(
         REAL(rbw_r), derivative_variable, derivative_order, REAL(out),
@@ -498,7 +515,7 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
     for(i = 0; i < ncol_rhs; i++)
       rhs_cols[i] = REAL(rhs_r) + ((size_t)i * (size_t)nrow_rhs);
 
-    out = PROTECT(allocMatrix(REALSXP, output_rows, ncol_rhs));
+    out = PROTECT(allocMatrix(REALSXP, output_rows, joint_weights ? num_obs_train : ncol_rhs));
     nprotect++;
     if(leave_one_out_flag){
       if(descriptor.family != NP_CKERNEL_FAMILY_LEGACY ||
@@ -515,7 +532,7 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
       compute_status = np_regression_lp_apply_matrix(
         REAL(rbw_r), rhs_cols, ncol_rhs, REAL(out),
         active_route, active_diagnostics, categorical_compress_flag,
-        nn_geometry_context_ptr, empty_rows_ptr, joint_prediction);
+        nn_geometry_context_ptr, empty_rows_ptr, joint_weights ? NP_JOINT_WEIGHT_ROWS : joint_prediction);
     }
     if(compute_status != NP_REGRESSION_LP_MATRIX_OK)
       failure_message = compute_status == NP_REGRESSION_LP_MATRIX_ZERO_RADIUS ?

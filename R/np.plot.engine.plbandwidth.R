@@ -65,13 +65,16 @@
         main = main, sub = sub, xlim = xlim, ylim = ylim, col = col,
         lty = lty, lwd = lwd, type = type,
         theta = theta, phi = phi, zlab = zlab, zlim = zlim)
-    publish.plot <- function(value) .np_plot_data_publish_display(value,
+    publish.plot <- function(value) {
+      if (joint.cv) attr(value, "np.plot.factor.support") <- .np_pljoint_plot_support(xdat, zdat)
+      .np_plot_data_publish_display(value,
       coordinates = cbind(xdat, zdat), roles = c(rep("X", ncol(xdat)), rep("Z", if (is.null(zdat)) 0L else ncol(zdat))), response = ydat,
       overlay = isTRUE(plot.data.overlay) && !coef, rug = plot.rug,
       style = utils::modifyList(plot.user.args, saved.plot.style),
       points_args = points.user.args, boxplot = plot.bxp,
       interval_style = list(style = plot.errors.style, bar = plot.errors.bar,
         bar_num = plot.errors.bar.num, boxplot_outliers = plot.bxp.out))
+    }
 
     sub.supplied <- !missing(sub)
 
@@ -103,6 +106,9 @@
     if(!missing(gradients))
       stop("gradients not supported with partially linear models. Coefficients may be extracted with coef()")
     coef <- isTRUE(coef)
+    joint.cv <- inherits(bws, "pljointbandwidth")
+    if (joint.cv && !is.null(bws$formula))
+      bws$ynames <- deparse1(bws$formula[[2L]])
     response.axis.label <- .np_plot_resolve_axis_label(
       bws$ynames,
       "Conditional Mean"
@@ -112,7 +118,33 @@
     
     if (any(miss.xyz) && !all(miss.xyz))
       stop("one of, but not both, xdat and ydat was specified")
-    else if(all(miss.xyz) && !is.null(bws$formula)){
+    else if (joint.cv) {
+      method <- match.arg(plot.errors.method)
+      if (method == "bootstrap" || match.arg(plot.errors.center) != "estimate")
+        stop("joint CV plots support fixed-tuning asymptotic intervals at the estimate center", call. = FALSE)
+      if (method == "asymptotic" && match.arg(plot.errors.type) %in% c("simultaneous", "all"))
+        stop("maximum-calibrated joint CV plot bands are unavailable; use band='bonferroni' for a fixed-grid band", call. = FALSE)
+      with.errors <- identical(method, "asymptotic")
+      fit <- attr(bws, "np.plot.fit", exact = TRUE)
+      attr(bws, "np.plot.fit") <- NULL
+      if (!missing(data)) {
+        if (!is.null(fit))
+          stop("replacement data requires a formula bandwidth plot or an explicit joint refit", call. = FALSE)
+        fit <- .np_pljoint_public(.np_pljoint_fit(bws, data = data, se = with.errors))
+      } else if (!all(miss.xyz)) {
+        fit <- .np_pljoint_public(.np_pljoint_fit(bws, txdat = xdat, tydat = ydat, tzdat = zdat, se = with.errors))
+      } else if (is.null(fit) || (with.errors && is.null(fit$inference))) {
+        fit <- .np_pljoint_public(.np_pljoint_fit(bws, se = with.errors))
+      }
+      training <- fit$bws$training
+      xdat <- training$x
+      ydat <- training$y
+      zdat <- training$z
+      bws$xdati <- untangle(xdat)
+      bws$zdati <- fit$bws$smoother$xdati
+      bws$xndim <- ncol(xdat)
+      bws$zndim <- ncol(zdat)
+    } else if(all(miss.xyz) && !is.null(bws$formula)){
       training <- .np_plreg_formula_training(bws, data)
       xdat <- training$txdat
       ydat <- training$tydat
@@ -260,42 +292,110 @@
         plot.behavior = plot.behavior
       )
     }
-    if (coef) {
-      fit.coef <- if (identical(plot.errors.method, "asymptotic")) {
-        npplreg(
-          bws = bws,
-          txdat = .npRmpi_plreg_role_wire(xdat),
-          tydat = ydat,
-          tzdat = zdat,
-          se = TRUE
-        )
-      } else {
-        .np_plot_plreg_local_fit(
-          bws = bws,
-          xdat = xdat,
-          ydat = ydat,
-          zdat = zdat,
-          .np.empty.report = .np.empty.report,
-          se = plot.errors || plot.behavior != "plot"
-        )
+    if (joint.cv && with.errors) {
+      provenance <- .np_pljoint_tuning_provenance(fit$bws)
+      normal.sd <- identical(plot.errors.type, "pmzsd") || isTRUE(attr(bws, "np.plot.normal.sd"))
+      bonferroni <- identical(plot.errors.type, "bonferroni")
+      known <- is.null(fit$inference$scale)
+      if (!sub.supplied) {
+        sub <- if (normal.sd && !known) "Smoothed fixed-tuning target (normal-SD variability)" else
+          "Smoothed fixed-tuning target"
+        saved.plot.style$sub <- sub
+        sub.supplied <- TRUE
       }
-      fit.coef$evalx <- .npRmpi_plreg_role_restore(fit.coef$evalx, xdat)
-      cf <- as.double(fit.coef$xcoef)
-      se <- as.double(fit.coef$xcoeferr)
+      interval.info <- list(
+        coverage.status = if (normal.sd && !known) "normal-SD variability" else "confidence interval",
+        tuning.provenance = provenance, target = fit$inference$target, conditioning = "fixed design and independently fixed tuning",
+        marginal.scale = fit$inference$variance.method,
+        construction = "joint fixed-tuning linear response",
+        calibration = if (normal.sd || known) "normal-quantile" else "Student t",
+        reference.law = if (normal.sd || known) "Gaussian" else "Student t",
+        endpoint.construction = if (bonferroni) "Bonferroni-adjusted symmetric endpoints" else "marginal symmetric endpoints")
+      joint.width <- function(value, se, df)
+        .np_pljoint_halfwidth(value, se, if (normal.sd) Inf else df, plot.errors.alpha, bonferroni)
+    }
+    grid.interval <- function(result, m) {
+      if (joint.cv) {
+        width <- joint.width(result$mean, result$merr, result$df)
+        return(list(err = cbind(width, width, deparse.level = 0L)))
+      }
+      interval <- .np_plot_asymptotic_error_from_se(se = result$merr, alpha = plot.errors.alpha,
+                                                    band.type = plot.errors.type, m = m)
+      joint_update(interval, result)
+    }
+
+    evaluate.grid <- function(ex, ez) {
+      if (joint.cv) {
+        value <- predict(fit, exdat = ex, ezdat = ez)
+        if (!with.errors) return(list(mean = value))
+        err <- .np_pljoint_eval_uncertainty(fit, fit$inference, ex, ez)
+        return(list(mean = value, merr = err$se, df = err$df))
+      }
+      if (identical(plot.errors.method, "asymptotic"))
+        return(.np_plot_plreg_asymptotic_fit(bws = bws, xdat = xdat, ydat = ydat, zdat = zdat,
+          exdat = ex, ezdat = ez, .np.empty.report = .np.empty.report,
+          joint = joint.eligible, .training.cache = training.cache))
+      .np_plot_plreg_local_fit(bws = bws, xdat = xdat, ydat = ydat, zdat = zdat,
+        exdat = ex, ezdat = ez, .np.empty.report = .np.empty.report, se = plot.behavior != "plot")
+    }
+    panel.result <- function(result, ex, ez, mean) {
+      if (joint.cv) {
+        if (with.errors) interval.info$degrees.of.freedom <- result$df
+        return(list(mean = result$mean, evalx = ex, evalz = ez,
+                    inference = if (with.errors) interval.info))
+      }
+      plregression(bws = bws, xcoef = result$xcoef, xcoefvcov = vcov(result),
+        xcoeferr = result$xcoeferr, evalx = ex, evalz = ez, mean = mean,
+        ntrain = nrow(xdat), trainiseval = FALSE, xtra = rep(NA_real_, 6L))
+    }
+
+    if (coef) {
+      if (joint.cv) {
+        cf <- coef(fit)
+        se <- if (with.errors) coef(fit, se = TRUE) else rep.int(NA_real_, length(cf))
+        fit.coef <- fit
+      } else {
+        fit.coef <- if (identical(plot.errors.method, "asymptotic")) {
+          npplreg(
+            bws = bws,
+            txdat = .npRmpi_plreg_role_wire(xdat),
+            tydat = ydat,
+            tzdat = zdat,
+            se = TRUE
+          )
+        } else {
+          .np_plot_plreg_local_fit(
+            bws = bws,
+            xdat = xdat,
+            ydat = ydat,
+            zdat = zdat,
+            .np.empty.report = .np.empty.report,
+            se = plot.errors || plot.behavior != "plot"
+          )
+        }
+        fit.coef$evalx <- .npRmpi_plreg_role_restore(fit.coef$evalx, xdat)
+        cf <- as.double(fit.coef$xcoef)
+        se <- as.double(fit.coef$xcoeferr)
+      }
       cf.names <- if (!is.null(names(fit.coef$xcoef))) names(fit.coef$xcoef) else bws$xnames
       if (is.null(cf.names) || length(cf.names) != length(cf))
         cf.names <- paste0("x", seq_along(cf))
 
+      width <- if (joint.cv && with.errors) joint.width(cf, se, fit$inference$df) else se
+      draw.errors <- plot.errors && length(se) == length(cf) && all(is.finite(se))
       if (plot.behavior != "data") {
         bp <- barplot(cf,
+                      ylim = .np_plot_coefficient_ylim(ylim, cf, if (draw.errors) cf - width,
+                                                      if (draw.errors) cf + width),
+                      xlim = xlim, sub = sub,
                       names.arg = cf.names,
                       ylab = scalar_default(ylab, "Linear Coefficient"),
                       xlab = scalar_default(xlab, "Regressor"),
                       main = scalar_default(main, ""),
                       col = scalar_default(col, .np_plot_color("component_context")),
                       border = scalar_default(border, par("fg")))
-        if (plot.errors && length(se) == length(cf) && all(is.finite(se))) {
-          draw.error.bars(as.vector(bp), cf - se, cf + se,
+        if (draw.errors) {
+          draw.error.bars(as.vector(bp), cf - width, cf + width,
                           lty = par("lty"), col = par("fg"),
                           lwd = .np_plot_lwd("component_context"))
         }
@@ -304,7 +404,17 @@
       if (plot.behavior == "plot")
         return(invisible(NULL))
 
-      return(list(coefficients = cf, coefficient.stderr = se, fit = fit.coef))
+      style <- list(col = col, border = border, main = main, sub = sub, xlab = xlab,
+                    ylab = ylab, xlim = xlim, ylim = ylim)
+      out <- list(coefficients = cf, coefficient.stderr = se, fit = fit.coef,
+                  style = Filter(Negate(is.null), style))
+      if (joint.cv && with.errors) {
+        out$endpoints <- cbind(cf - width, cf + width)
+        interval.info$degrees.of.freedom <- fit$inference$df
+        out$inference <- interval.info
+      }
+      if (joint.cv) attr(out, "np.plot.factor.support") <- .np_pljoint_plot_support(xdat, zdat)
+      return(out)
     }
 
     overlay.ok <- .np_plot_overlay_enabled(
@@ -386,29 +496,9 @@
       if (bws$zdati$iord[1])
         z1.eval <- (bws$zdati$all.dlev[[1]])[as.integer(z1.eval)]
 
-      tobj <- if (identical(plot.errors.method, "asymptotic")) {
-        .np_plot_plreg_asymptotic_fit(
-          bws = bws,
-          xdat = xdat,
-          ydat = ydat,
-          zdat = zdat,
-          exdat = x.eval[,1, drop = FALSE],
-          ezdat = x.eval[,2, drop = FALSE],
-          .np.empty.report = .np.empty.report,
-          joint = joint.eligible, .training.cache = training.cache
-        )
-      } else {
-        .np_plot_plreg_local_fit(
-          bws = bws,
-          xdat = xdat,
-          ydat = ydat,
-          zdat = zdat,
-          exdat = x.eval[,1, drop = FALSE],
-          ezdat = x.eval[,2, drop = FALSE],
-          .np.empty.report = .np.empty.report,
-          se = plot.behavior != "plot"
-        )
-      }
+      tobj <- evaluate.grid(
+        x.eval[,1, drop = FALSE],
+        x.eval[,2, drop = FALSE])
 
       terr = matrix(data = NA, nrow = nrow(x.eval), ncol = 3)
       lerr.all <- NULL
@@ -418,13 +508,7 @@
         nrow = x1.neval, ncol = z1.neval, byrow = FALSE)
 
       if (plot.errors.method == "asymptotic") {
-        terr.obj <- .np_plot_asymptotic_error_from_se(
-          se = tobj$merr,
-          alpha = plot.errors.alpha,
-          band.type = plot.errors.type,
-          m = nrow(x.eval)
-        )
-        terr.obj <- joint_update(terr.obj, tobj)
+        terr.obj <- grid.interval(tobj, nrow(x.eval))
         terr[,1:2] <- terr.obj$err
         terr.all <- terr.obj$all.err
         lerr = matrix(data = tobj$mean - terr[,1],
@@ -483,20 +567,21 @@
                   c(min(lerr),max(herr))
               else
                   c(min(tobj$mean),max(tobj$mean))
+        if (joint.cv && any(!is.finite(zlim))) {
+          finite.values <- if (plot.errors) c(lerr, herr) else tobj$mean
+          finite.values <- finite.values[is.finite(finite.values)]
+          zlim <- if (length(finite.values)) range(finite.values) else NULL
+          if (is.null(zlim) && plot.behavior != "data" && !overlay.ok)
+            stop("joint CV surface has no finite values to display", call. = FALSE)
+        }
         if (overlay.ok)
           zlim <- .np_plot_overlay_range(zlim, ydat)
       }
         
       if (plot.behavior != "plot"){
-        r1 = plregression(bws = bws, xcoef = tobj$xcoef,
-          xcoefvcov = vcov(tobj),
-          xcoeferr = tobj$xcoeferr,
-          evalx = stats::setNames(x.eval[,1, drop = FALSE], names(xdat)),
-          evalz = stats::setNames(x.eval[,2, drop = FALSE], names(zdat)),
-          mean = tobj$mean,
-          ntrain = dim(xdat)[1],
-          trainiseval = FALSE,
-          xtra=rep(NA_real_, 6L))
+        r1 = panel.result(tobj,
+            stats::setNames(x.eval[,1, drop = FALSE], names(xdat)),
+            stats::setNames(x.eval[,2, drop = FALSE], names(zdat)), tobj$mean)
 
         r1$merr = NA
         if (identical(plot.errors.method, "asymptotic"))
@@ -550,7 +635,7 @@
           zlab = zlab.val,
           theta = rgl.view$theta,
           phi = rgl.view$phi,
-          main = main.val,
+          main = main.val, sub = sub,
           par3d.args = rgl.controls$par3d,
           view3d.args = rgl.controls$view3d,
           persp3d.args = rgl.controls$persp3d,
@@ -635,6 +720,7 @@
                              theta = i,
                              phi = phi,
                              main = scalar_default(main, ""))
+          if (!is.null(sub)) persp.args$sub <- sub
           persp.args <- .np_plot_merge_user_args(persp.args, persp.user.args)
           persp.args <- .np_plot_apply_limits(persp.args, xlim, ylim)
           persp.mat <- .np_plot_render_surface_base_frame(
@@ -789,41 +875,15 @@
         }
 
 
-        tobj <- if (identical(plot.errors.method, "asymptotic")) {
-          .np_plot_plreg_asymptotic_fit(
-            bws = bws,
-            xdat = xdat,
-            ydat = ydat,
-            zdat = zdat,
-            exdat = subcol(exdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
-            ezdat = ezdat[seq_len(xi.neval),, drop = FALSE],
-            .np.empty.report = .np.empty.report,
-            joint = joint.eligible, .training.cache = training.cache
-          )
-        } else {
-          .np_plot_plreg_local_fit(
-            bws = bws,
-            xdat = xdat,
-            ydat = ydat,
-            zdat = zdat,
-            exdat = subcol(exdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
-            ezdat = ezdat[seq_len(xi.neval),, drop = FALSE],
-            .np.empty.report = .np.empty.report,
-            se = plot.behavior != "plot"
-          )
-        }
+        tobj <- evaluate.grid(
+          subcol(exdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
+          ezdat[seq_len(xi.neval),, drop = FALSE])
 
         temp.mean[seq_len(xi.neval)] = tobj$mean
 
         if (plot.errors){
           if (plot.errors.method == "asymptotic") {
-            asym.obj <- .np_plot_asymptotic_error_from_se(
-              se = tobj$merr,
-              alpha = plot.errors.alpha,
-              band.type = plot.errors.type,
-              m = xi.neval
-            )
-            asym.obj <- joint_update(asym.obj, tobj)
+            asym.obj <- grid.interval(tobj, xi.neval)
             temp.err[seq_len(xi.neval),1:2] <- asym.obj$err
             temp.all.err <- asym.obj$all.err
           } else if (plot.errors.method == "bootstrap"){
@@ -934,7 +994,8 @@
                     c(list(x = overlay.x, y = ydat),
                       overlay.points.args))
             if (!identical(type.val, "n")) {
-              ok.line <- is.finite(ei) & is.finite(temp.mean)
+              ok.line <- is.finite(ei)
+              if (!joint.cv) ok.line <- ok.line & is.finite(temp.mean)
               line.args <- list(x = ei[ok.line],
                                 y = temp.mean[ok.line],
                                 type = type.val,
@@ -1050,14 +1111,9 @@
           if (gradients){
           } else {
             plot.out[[plot.index]] =
-              plregression(bws = bws, xcoef = tobj$xcoef, xcoefvcov = vcov(tobj),
-                           xcoeferr = tobj$xcoeferr,
-                           evalx = subcol(exdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
-                           evalz = ezdat[seq_len(xi.neval),, drop = FALSE],
-                           mean = na.omit(temp.mean),
-                           ntrain = dim(xdat)[1],
-                           trainiseval = FALSE,
-                           xtra = rep(NA_real_, 6L))
+              panel.result(tobj,
+            subcol(exdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
+            ezdat[seq_len(xi.neval),, drop = FALSE], na.omit(temp.mean))
             plot.out[[plot.index]]$merr = NA
             plot.out[[plot.index]]$bias = NA
             plot.out[[plot.index]]$bias.corrected = NA
@@ -1113,41 +1169,15 @@
           ei[(xi.neval+1):maxneval] = NA
         }
 
-        tobj <- if (identical(plot.errors.method, "asymptotic")) {
-          .np_plot_plreg_asymptotic_fit(
-            bws = bws,
-            xdat = xdat,
-            ydat = ydat,
-            zdat = zdat,
-            exdat = exdat[seq_len(xi.neval),, drop = FALSE],
-            ezdat = subcol(ezdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
-            .np.empty.report = .np.empty.report,
-            joint = joint.eligible, .training.cache = training.cache
-          )
-        } else {
-          .np_plot_plreg_local_fit(
-            bws = bws,
-            xdat = xdat,
-            ydat = ydat,
-            zdat = zdat,
-            exdat = exdat[seq_len(xi.neval),, drop = FALSE],
-            ezdat = subcol(ezdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
-            .np.empty.report = .np.empty.report,
-            se = plot.behavior != "plot"
-          )
-        }
+        tobj <- evaluate.grid(
+          exdat[seq_len(xi.neval),, drop = FALSE],
+          subcol(ezdat,ei,i)[seq_len(xi.neval),, drop = FALSE])
 
         temp.mean[seq_len(xi.neval)] = tobj$mean
 
         if (plot.errors){
           if (plot.errors.method == "asymptotic") {
-            asym.obj <- .np_plot_asymptotic_error_from_se(
-              se = tobj$merr,
-              alpha = plot.errors.alpha,
-              band.type = plot.errors.type,
-              m = xi.neval
-            )
-            asym.obj <- joint_update(asym.obj, tobj)
+            asym.obj <- grid.interval(tobj, xi.neval)
             temp.err[seq_len(xi.neval),1:2] <- asym.obj$err
             temp.all.err <- asym.obj$all.err
           } else if (plot.errors.method == "bootstrap"){
@@ -1245,7 +1275,8 @@
                     c(list(x = overlay.x, y = ydat),
                       overlay.points.args))
             if (!identical(type.val, "n")) {
-              ok.line <- is.finite(ei) & is.finite(temp.mean)
+              ok.line <- is.finite(ei)
+              if (!joint.cv) ok.line <- ok.line & is.finite(temp.mean)
               line.args <- list(x = ei[ok.line],
                                 y = temp.mean[ok.line],
                                 type = type.val,
@@ -1317,15 +1348,9 @@
           if (gradients){
           } else {
             plot.out[[plot.index]] =
-              plregression(bws = bws, xcoef = tobj$xcoef,
-                           xcoeferr = tobj$xcoeferr,
-                           xcoefvcov = vcov(tobj),
-                           evalx = exdat[seq_len(xi.neval),, drop = FALSE],
-                           evalz = subcol(ezdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
-                           mean = na.omit(temp.mean),
-                           ntrain = dim(zdat)[1],
-                           trainiseval = FALSE,
-                           xtra = rep(NA_real_, 6L))
+              panel.result(tobj,
+            exdat[seq_len(xi.neval),, drop = FALSE],
+            subcol(ezdat,ei,i)[seq_len(xi.neval),, drop = FALSE], na.omit(temp.mean))
             plot.out[[plot.index]]$merr = NA
             plot.out[[plot.index]]$bias = NA
             plot.out[[plot.index]]$bias.corrected = NA
@@ -1473,7 +1498,8 @@
                     c(list(x = overlay.x, y = ydat),
                       overlay.points.args))
             if (!identical(type.val, "n")) {
-              ok.line <- is.finite(allei[,plot.index]) & is.finite(data.eval[,plot.index])
+              ok.line <- is.finite(allei[,plot.index])
+              if (!joint.cv) ok.line <- ok.line & is.finite(data.eval[,plot.index])
               line.args <- list(x = allei[ok.line, plot.index],
                                 y = data.eval[ok.line, plot.index],
                                 type = type.val,

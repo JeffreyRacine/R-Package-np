@@ -4,9 +4,16 @@
   leave-one-out bandwidth selection. One smoother residualizes the response
   and each linear regressor. Each candidate is scored by the mean squared
   residual after fitting the linear coefficients. Fixed, adaptive and
-  generalized nearest-neighbour bandwidths are supported. The joint fit
-  provides point estimates and predictions. The default remains
-  `plmethod = "robinson"`.
+  generalized nearest-neighbour bandwidths are supported. Joint search supports
+  regression-style multistart controls. The default partially linear estimator
+  remains `plmethod = "robinson"`.
+
+* `plot()` draws predictor panels for joint partially linear bandwidths and fits.
+  With prespecified or independently selected tuning, `se = TRUE` enables
+  fixed-tuning inference for slopes and fitted means. Plots support pointwise
+  and within-panel Bonferroni confidence intervals. When refitting on explicit
+  inference data, the caller is responsible for independence from the tuning
+  responses. See `?npplreg` for assumptions and supported intervals.
 
 * For `npqreg()` fits, `plot()` offers experimental bias-corrected quantile
   bands. Use `interval = "cdf-inversion"` to invert a conditional CDF band
