@@ -263,6 +263,11 @@ selection, prediction, or plotting route.
   a common estimated scale reuse the saved pilots from the first fit.
   This construction requires identified pilot rows, an interior shift and positive joint
   variance. It conditions on fitted bandwidths and degree.
+  At the median this approximation also supports a fixed Gaussian quadratic
+  Bernstein fit on one continuous predictor. Each fitted leave-one-out row
+  must have zero ridge and agree with the reconstructed weighted quadratic
+  row. This includes uncertainty in the fitted shift for the level and its
+  first derivative.
   With the same fitted model and covariance, \code{interval="normal-sd"}
   gives the marginal normal interval. \code{interval="symmetric-sd"} uses
   the absolute maximum of the standardized Gaussian process on a simultaneous
