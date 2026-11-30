@@ -344,6 +344,9 @@
         if (reg$ckertype == "gaussian" && reg$ckerorder == 2L && reg$ckerbound == "fixed")
           return(identical(degree,1L) && reg$type=="fixed" && law=="inid" &&
             plot.errors.boot.calibration=="smoothing-envelope")
+        if (reg$ckertype=="epanechnikov" && reg$ckerorder==2L && reg$ckerbound=="none")
+          return(reg$type=="generalized_nn" && identical(degree,1L) && one$tau==.75 &&
+            law=="inid" && plot.errors.boot.calibration=="smoothing-envelope")
         if (reg$ckertype != "gaussian" || reg$ckerorder != 2L || reg$ckerbound != "none")
           return(FALSE)
         if (plot.errors.boot.calibration %in% c("symmetric-sd","rank-envelope"))
@@ -438,6 +441,10 @@
         plot.errors.boot.blocklen, plot.errors.boot.calibration, component,
         plot.errors.method, gaussian.draws, wild)
     }
+    if (quantile.score) score.interval <- function(grid)
+      .np_plot_quantile_score_interval(bws,xdat,ydat,grid,tau,
+        if (gaussian.score) gaussian.draws else plot.errors.boot.num,plot.errors.alpha,plot.errors.type,
+        if (gaussian.score) "gaussian" else as.character(plot.errors.boot.method)[1L],plot.errors.boot.blocklen)
     if (quantile.parent) parent.interval <- function(grid) {
       if (quantile.polynomial) return(.np_plot_quantile_polynomial(bws,xdat,ydat,grid,
         tau,plot.errors.boot.num,plot.errors.alpha,plot.errors.type))
@@ -598,8 +605,8 @@
       herr.all <- NULL
       
       surface.boot.se <- NULL
-      if (quantile.parent || fitted.shift) {
-        result <- if (fitted.shift) lsq.interval(x.eval) else parent.interval(x.eval)
+      if (quantile.parent || fitted.shift || quantile.score) {
+        result <- if (fitted.shift) lsq.interval(x.eval) else if (quantile.score) score.interval(x.eval) else parent.interval(x.eval)
         if (fitted.shift) surface.boot.se <- result$se
         terr <- result$err
         terr.all <- result$all.err
@@ -769,7 +776,7 @@
         if (.np_plot_center_is_bias_corrected(plot.errors.center))
           cd1 <- .np_plot_add_bias_fields(cd1, tcomp, terr[,3])
         
-        if (quantile.parent || fitted.shift) cd1$inference <- result$inference
+        if (quantile.parent || fitted.shift || quantile.score) cd1$inference <- result$inference
         if(new.conditional)
           cd1 <- .np_conditional_plot_fields(cd1,conditional.interval,plot.errors.type)
         if (plot.behavior == "data")
@@ -1271,9 +1278,7 @@
                     plot.errors.alpha, plot.errors.type, as.character(plot.errors.boot.method)[1L],
                     plot.errors.boot.blocklen, level=quantile.rank)) else if (quantile.parent) parent.interval(slice) else if (fitted.shift)
                 lsq.interval(slice, grad.j) else
-                .np_plot_quantile_score_interval(bws, xdat, ydat, slice, tau,
-                  if (gaussian.score) gaussian.draws else plot.errors.boot.num, plot.errors.alpha, plot.errors.type,
-                  if (gaussian.score) "gaussian" else as.character(plot.errors.boot.method)[1L], plot.errors.boot.blocklen)
+                score.interval(slice)
               if (multi.eval) temp.err.arr <- result$err
               else temp.err[seq_len(xi.neval), ] <- result$err
               temp.all.err <- result$all.err
