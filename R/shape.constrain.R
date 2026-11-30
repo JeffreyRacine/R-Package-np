@@ -228,7 +228,7 @@ shape.constrain.default <- function(object, ...)
       }
       if (dual)
         stop(structure(simpleError(message), class = c("np_shape_unresolved_region", "error", "condition")))
-      stop("joint feasibility could not be certified: ", message, call. = FALSE)
+      stop(message, call. = FALSE)
     }
     stop(message, call. = FALSE)
   }

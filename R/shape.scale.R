@@ -26,7 +26,7 @@
   if (state$family == "npudens") return(invisible(NULL))
   constant <- as.numeric(state$family != "npscoef" || state$index == 1L)
   bad <- which(abs(rowSums(H) - constant) > 1e-9)
-  if (length(bad)) stop(sprintf("level operator fails constant reproduction at %.16g; narrow the grid or refit",
+  if (length(bad)) stop(sprintf("level operator fails constant reproduction at %.16g",
                                 x[bad[1L]]), call. = FALSE)
   linear <- state$family %in% c("npreg", "npindex") &&
     (identical(bw$regtype,"ll") || (identical(bw$regtype,"lp") && isTRUE(bw$degree > 0L)))
@@ -35,7 +35,7 @@
     origin <- min(state$sample)
     err <- drop(H %*% (state$sample - origin)) - (x - origin)
     bad <- which(ridge == 0 & abs(err) > 1e-9 * diff(range(state$sample)))
-    if (length(bad)) stop(sprintf("unregularized level operator fails linear reproduction at %.16g; narrow the grid or refit",
+    if (length(bad)) stop(sprintf("unregularized level operator fails linear reproduction at %.16g",
                                   x[bad[1L]]), call. = FALSE)
   }
   invisible(NULL)
@@ -115,7 +115,7 @@
     if (!is.finite(variance) || variance <= 0) next
     row <- p + (((x[i]-train[pivot])/h-mu)/variance)*(p*d)
     if (any(!is.finite(row)) || max(abs(row-H[i,order])) > 1e-9*max(1,abs(row)))
-      stop(sprintf("unregularized Gaussian level operator disagrees with its centred moments at %.16g; narrow the grid or refit",x[i]),call.=FALSE)
+      stop(sprintf("unregularized Gaussian level operator disagrees with its centred moments at %.16g",x[i]),call.=FALSE)
     H[i,order] <- row
   }
   attr(H,"shape.global.row") <- global

@@ -1080,7 +1080,9 @@ npreg.rbandwidth <-
       native.output.request <- .np_regression_inference_request(
         native.output.request, bws, reg.spec, degree.c, se, no.ex)
 
-    call_regression <- function() {
+    groups <- if (!no.ex && enrow > 1L && !capture.inference)
+      .np_regression_global_groups(bws, tcon, econ, physical.bw)
+    fit.rows <- function(econ, eydat, myopti, enrow) {
       .Call("C_np_regression",
             asDouble(tuno), asDouble(tord), asDouble(tcon), asDouble(tydat),
             asDouble(euno), asDouble(eord), asDouble(econ), asDouble(eydat),
@@ -1101,6 +1103,9 @@ npreg.rbandwidth <-
     }
 
     local.regression.context <- .npRmpi_rank_local_regression_context(comm = 1L)
+
+    call_regression <- function()
+      .np_regression_fit_groups(groups, fit.rows, econ, eydat, myopti, enrow)
 
     use.local.regression <- (
       identical(bws$type, "generalized_nn") &&

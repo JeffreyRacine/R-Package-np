@@ -197,6 +197,8 @@ extern SEXP np_mpi_fanout_poll(SEXP);
 extern SEXP np_mpi_fanout_finish(SEXP);
 extern SEXP np_mpi_fanout_owner(SEXP);
 
+extern SEXP C_np_regression_global_groups(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_np_regression_batch_statistics(SEXP, SEXP);
 extern SEXP C_np_plot_alllarge_derivative(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_np_plot_gate_dispatch(SEXP, SEXP, SEXP);
 extern SEXP C_np_bias_gaussian_extrapolate(SEXP, SEXP, SEXP, SEXP, SEXP);
@@ -262,6 +264,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"C_np_plot_ann_kernel_terms", (DL_FUNC) &C_np_plot_ann_kernel_terms, 6},
     {"C_np_plot_ann_cdf_terms", (DL_FUNC) &C_np_plot_ann_cdf_terms, 6},
     {"C_np_plot_nn_response_jet", (DL_FUNC) &C_np_plot_nn_response_jet, 7},
+    {"C_np_regression_global_groups", (DL_FUNC) &C_np_regression_global_groups, 4},
+    {"C_np_regression_batch_statistics", (DL_FUNC) &C_np_regression_batch_statistics, 2},
     {"C_np_plot_alllarge_derivative", (DL_FUNC) &C_np_plot_alllarge_derivative, 10},
     {"C_np_plot_gate_dispatch", (DL_FUNC) &C_np_plot_gate_dispatch, 3},
     {"C_np_bias_gaussian_extrapolate", (DL_FUNC) &C_np_bias_gaussian_extrapolate, 5},

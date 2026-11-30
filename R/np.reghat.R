@@ -448,9 +448,11 @@ npreghat <-
   # The public hat has no plot allocation ceiling. Geometry and tile sizes are
   # checked by their owners; R handles output allocation and length overflow.
   budget <- .Machine$double.xmax
-  geometry <- .np_plot_lsq_gate_geometry(bws,txdat,evaluation,max.bytes=budget)
-  if(identical(bws[['type',exact=TRUE]],'fixed'))
-    attr(geometry,'.np.fit.gate') <- captured$gate
+  if (!constant) {
+    geometry <- .np_plot_lsq_gate_geometry(bws,txdat,evaluation,max.bytes=budget)
+    if(identical(bws[['type',exact=TRUE]],'fixed'))
+      attr(geometry,'.np.fit.gate') <- captured$gate
+  }
   rows <- max(1L,min(m,floor((4*1024^2)/(16*as.double(n)))))
   if(apply && is.null(y)) stop("argument 'y' is required when output='apply'")
   out <- matrix(NA_real_,m,if(apply)ncol(y) else n)
@@ -2065,7 +2067,10 @@ npreghat <-
   if (!is.null(bootstrap.responses))
     attr(output.request, ".np.sigtest.responses") <- bootstrap.responses
 
-  myout <- .np_with_nn_radius_context(.Call(
+  groups <- if (!no.ex && enrow > 1L && !fit.projection && !fit.inference &&
+                is.null(bootstrap.responses))
+    .np_regression_global_groups(bws, tcon, econ, physical.bw)
+  fit.rows <- function(econ, ey, myopti, enrow) .Call(
     "C_np_regression",
     asDouble(tuno), asDouble(tord), asDouble(tcon), as.double(tydat),
     asDouble(euno), asDouble(eord), asDouble(econ), as.double(double()),
@@ -2083,7 +2088,9 @@ npreghat <-
     as.double(cker.bounds.c$lb),
     as.double(cker.bounds.c$ub),
     PACKAGE = "npRmpi"
-  ), continuous.names = bws[["xnames", exact = TRUE]][bws[["icon", exact = TRUE]]],
+  )
+  myout <- .np_with_nn_radius_context(
+    .np_regression_fit_groups(groups, fit.rows, econ, numeric(), myopti, enrow), continuous.names = bws[["xnames", exact = TRUE]][bws[["icon", exact = TRUE]]],
      bws = bws, ntrain = tnrow)
 
   mean.out <- as.double(myout$mean)
@@ -2634,6 +2641,20 @@ npreghat.rbandwidth <-
       stop("npreghat: nonzero 'ridge' is not supported for this operator; use ridge = 0 for the existing automatic numerical ridging policy",
            call. = FALSE)
 
+    groups <- if (!leave.one.out && simple.operator.request && ridge == 0)
+      .np_regression_global_groups(bws, txdat[[1L]],
+        if (no.ex) txdat[[1L]] else exdat[[1L]])
+    if (!is.null(groups) && !any(groups > 0L)) groups <- NULL
+    if (!is.null(groups) && identical(output, "apply")) {
+      if (is.null(y)) stop("argument 'y' is required when output='apply'")
+      out <- .np_regression_hat_groups(bws, txdat, if (no.ex) NULL else exdat,
+        groups, s, constant.basis, y, allow.empty.rows)
+      empty <- attr(out, ".np.empty.rows", exact = TRUE)
+      attr(out, ".np.empty.rows") <- attr(out, "ridge.used") <- NULL
+      if (ncol(out) == 1L) out <- as.vector(out)
+      else colnames(out) <- .npreghat_apply_colnames(y)
+      return(finish.empty.rows(out, empty))
+    }
     if(fitted.capture.route && identical(output,"apply")) {
       out <- .npRmpi_with_local_regression(.npreghat_fitted_capture(bws,txdat,
         if(no.ex)NULL else exdat,s,y=y,apply=TRUE,allow.empty.rows=allow.empty.rows))
@@ -2745,7 +2766,10 @@ npreghat.rbandwidth <-
         bws$ncon == 1L && bws$nuno == 0L && bws$nord == 0L &&
         identical(reg.spec$basis.engine, "glp") && isTRUE(reg.spec$bernstein.basis.engine) &&
         reg.spec$degree.engine %in% 2:3
-      H <- if(fitted.capture.route) {
+      H <- if (!is.null(groups)) {
+        .np_regression_hat_groups(bws, txdat, if (no.ex) NULL else exdat, groups, s,
+                                  constant.basis, allow.empty.rows = allow.empty.rows)
+      } else if(fitted.capture.route) {
         .npRmpi_with_local_regression(.npreghat_fitted_capture(bws,txdat,
           if(no.ex)NULL else exdat,s,allow.empty.rows=allow.empty.rows))
       } else if (pooled.slope && identical(bws$ckerbound, "none") && exact.lp.kernel.route) {
@@ -2820,7 +2844,7 @@ npreghat.rbandwidth <-
         return(finish.empty.rows(
           .np_hat_constraint_from_matrix(H, y, "npreghat"), empty.rows))
 
-      ridge.used <- if (report.epa.ridge || (pooled.slope && exact.lp.kernel.route) ||
+      ridge.used <- if (!is.null(groups) || report.epa.ridge || (pooled.slope && exact.lp.kernel.route) ||
                         fitted.capture.route || exact.beta.native.route || native.lp.mean.matrix.route || native.loo.route) {
         .npreghat_native_ridge_used(
           H, nrow(H), "npreghat(..., output = 'matrix')", empty.rows
