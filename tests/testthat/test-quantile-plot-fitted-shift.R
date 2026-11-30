@@ -37,3 +37,15 @@ test_that("the explicit location-scale envelope reaches the profiled shift provi
   request$interval <- NULL
   expect_null(.np_plot_family_interval_request(request,"nplsqreg")$plot.errors.boot.calibration)
 })
+
+test_that("a fixed zero shift at the median cancels the estimated scale", {
+  bw <- list(call = quote(nplsqregbw(bandwidth.compute = FALSE)),
+             optim = list(num.feval = 1L), tau = .5, delta = .5,
+             scale.type = "estimated")
+  expect_true(.np_plot_lsq_fixed_target(bw))
+  bw$optim$num.feval <- 2L
+  expect_false(.np_plot_lsq_fixed_target(bw))
+  bw$optim$num.feval <- 1L
+  bw$delta <- .5 + .Machine$double.eps
+  expect_false(.np_plot_lsq_fixed_target(bw))
+})
