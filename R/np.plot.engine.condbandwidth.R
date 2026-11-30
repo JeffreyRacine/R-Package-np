@@ -238,7 +238,7 @@
         bws$cxkerorder %in% c(2L,4L,6L,8L) && bws$cxkertype %in% c("gaussian","epanechnikov") &&
         bws$cykertype=="gaussian" &&
         (bws$type!="generalized_nn" || (bws$cxkertype=="gaussian" && bws$cxkerorder==6L) ||
-         all(tau %in% gnn.probabilities))
+         all((tau >= .4 & tau <= .6) | tau %in% gnn.probabilities))
       if (error.request$method != "bootstrap" || !bws$type %in% c("fixed","generalized_nn","adaptive_nn") ||
           bws$xndim!=1L || bws$xncon!=1L || bws$cykerorder!=2L ||
           bws$cxkerbound!="none" || bws$cykerbound!="none" ||
