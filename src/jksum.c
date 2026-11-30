@@ -27292,20 +27292,24 @@ static int np_pljoint_fixed_lc_sums(NPConditionalXRowCtx *ctx,
     NULL, columns, NULL, ctx->vsfx, 1, ctx->matrix_bandwidth_x,
     ctx->matrix_bandwidth_x, ctx->lambdax, num_categories_extern_X,
     matrix_categorical_vals_extern_X, NULL, sums, NULL, NULL, NULL, NULL);
-  int ok = kernel_status == 0;
-  for(int i = 0; i < count && ok; ++i){
-    const double *s = sums+(size_t)i*width;
-    /* The literal normalized-row owner adjudicates extreme mass and
-       nonfinite arithmetic before the outer objective classifies a failure. */
-    if(!(s[0] > sqrt(DBL_MIN)) || !isfinite(s[0])) { ok = 0; break; }
-    for(int c = 0; c < nrhs; ++c){
-      const double value = s[c+1]/s[0];
-      if(!isfinite(value)) { ok = 0; break; }
-      fitted[(size_t)c*count+i] = value;
+  int completed = 0;
+  if(kernel_status == 0){
+    for(int i = 0; i < count; ++i){
+      const double *s = sums+(size_t)i*width;
+      int valid = isfinite(s[0]) && s[0] > sqrt(DBL_MIN);
+      for(int c = 0; valid && c < nrhs; ++c){
+        const double value = s[c+1]/s[0];
+        if(isfinite(value)) fitted[(size_t)c*count+i] = value;
+        else valid = 0;
+      }
+      /* Mark this occurrence for the literal row owner. A single small
+         donor mass must not change the arithmetic of the rest of a rank. */
+      if(valid) ++completed;
+      else fitted[i] = NA_REAL;
     }
   }
   vmaxset(scratch);
-  return ok;
+  return completed;
 }
 
 /*
@@ -27333,6 +27337,7 @@ int np_regression_lp_leave_one_out_influence(
     (KERNEL_reg_extern == CK_GAUSS2 || KERNEL_reg_extern == CK_EPAN2 ||
      KERNEL_reg_extern == CK_UNIF);
   double *row = NULL;
+  int completed = 0;
   int prepare_status;
   int status = NP_REGRESSION_LP_MATRIX_ERROR;
   int k, j, rhs;
@@ -27361,11 +27366,13 @@ int np_regression_lp_leave_one_out_influence(
   if(fold_rows && output_rows > 0 && !weights_out && fitted_out &&
      BANDWIDTH_den_extern == BW_FIXED && xctx.lp_engine == NP_LP_ENGINE_SCALAR &&
      int_TREE_X != NP_TREE_TRUE && !int_cxker_bound_extern &&
-     !np_partial_gate_features_enabled && np_gate_override_ctx.active != NP_GATE_CTX_OVERRIDE &&
-     np_pljoint_fixed_lc_sums(&xctx, rhs_cols, n_rhs, fitted_out, fold_rows, output_rows)){
-    if(ridge_used_out) memset(ridge_used_out, 0, (size_t)output_rows*sizeof(double));
-    status = NP_REGRESSION_LP_MATRIX_OK;
-    goto cleanup_regression_loo_influence;
+     !np_partial_gate_features_enabled && np_gate_override_ctx.active != NP_GATE_CTX_OVERRIDE){
+    completed = np_pljoint_fixed_lc_sums(&xctx, rhs_cols, n_rhs, fitted_out, fold_rows, output_rows);
+    if(completed && ridge_used_out) memset(ridge_used_out, 0, (size_t)output_rows*sizeof(double));
+    if(completed == output_rows){
+      status = NP_REGRESSION_LP_MATRIX_OK;
+      goto cleanup_regression_loo_influence;
+    }
   }
   if(xctx.lp_engine == NP_LP_ENGINE_GENERAL &&
      np_conditional_xrow_ctx_prepare_canonical_influence(&xctx) != 0)
@@ -27387,6 +27394,7 @@ int np_regression_lp_leave_one_out_influence(
     const int i = fold_rows == NULL ? k : fold_rows[k] - 1;
     NPLPSolvePolicyDiagnostics diagnostics = {0, 0.0};
 
+    if(completed && isfinite(fitted_out[k])) continue;
     if(BANDWIDTH_den_extern == BW_ADAP_NN){
       const NPNNGeometryStatus geometry = np_conditional_xrow_ctx_select_adaptive_fold(&xctx, i);
       if(geometry != NP_NN_GEOMETRY_OK){
