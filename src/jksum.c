@@ -28540,34 +28540,34 @@ static int np_regression_xrow_ctx_prepare_adaptive_fold(
     NP_CONDITIONAL_XROW_BASIS_REGRESSION_SOURCE, ctx);
 }
 
-static int np_conditional_xrow_ctx_select_adaptive_fold(
+static NPNNGeometryStatus np_conditional_xrow_ctx_select_adaptive_fold(
   NPConditionalXRowCtx *ctx,
   const int held_out){
   int held_out_position = held_out;
 
   if(ctx == NULL || !ctx->ready || !ctx->adaptive_fold ||
      held_out < 0 || held_out >= ctx->num_train)
-    return 1;
+    return NP_NN_GEOMETRY_INVALID_ARGUMENT;
   if(num_reg_continuous_extern <= 0){
     ctx->adaptive_fold_selected = 1;
-    return 0;
+    return NP_NN_GEOMETRY_OK;
   }
   if(int_TREE_X == NP_TREE_TRUE){
     if(ipt_lookup_extern_X == NULL)
-      return 1;
+      return NP_NN_GEOMETRY_INVALID_ARGUMENT;
     held_out_position = ipt_lookup_extern_X[held_out];
   }
-  if(np_nn_adaptive_fold_select_row(
+  const NPNNGeometryStatus selected = np_nn_adaptive_fold_select_row(
        ctx->num_train, num_reg_continuous_extern,
        matrix_X_continuous_train_extern,
        ctx->matrix_bandwidth_x,
        ctx->matrix_bandwidth_x_successor,
        ctx->adaptive_fold_scale_x,
        held_out_position,
-       ctx->matrix_bandwidth_x_selected) != NP_NN_GEOMETRY_OK)
-    return 1;
+       ctx->matrix_bandwidth_x_selected);
+  if(selected != NP_NN_GEOMETRY_OK) return selected;
   ctx->adaptive_fold_selected = 1;
-  return 0;
+  return NP_NN_GEOMETRY_OK;
 }
 
 /* Necessary support admission for compact-kernel conditional NN
@@ -30242,9 +30242,12 @@ int np_regression_lp_leave_one_out_influence(
   const int num_eval = num_obs_eval_extern;
   NPConditionalXRowCtx xctx;
   NPConditionalQRDeleted deleted_qr = {0};
-  /* Only the private occurrence-indexed fixed LP request uses the stable
-     centered design. Logical full-grid requests retain their original owner. */
-  const int joint_qr = fold_rows != NULL && np_conditional_deleted_admitted();
+  /* Only the joint occurrence-indexed requests use centered local QR.
+     The context already owns the deleted GNN and adaptive donor radii. */
+  const int joint_qr = fold_rows != NULL &&
+    np_lp_engine_extern == NP_LP_ENGINE_GENERAL &&
+    (KERNEL_reg_extern == CK_GAUSS2 || KERNEL_reg_extern == CK_EPAN2 ||
+     KERNEL_reg_extern == CK_UNIF);
   double *row = NULL;
   int prepare_status;
   int status = NP_REGRESSION_LP_MATRIX_ERROR;
@@ -30283,9 +30286,14 @@ int np_regression_lp_leave_one_out_influence(
     const int i = fold_rows == NULL ? k : fold_rows[k] - 1;
     NPLPSolvePolicyDiagnostics diagnostics = {0, 0.0};
 
-    if(BANDWIDTH_den_extern == BW_ADAP_NN &&
-       np_conditional_xrow_ctx_select_adaptive_fold(&xctx, i) != 0)
-      goto cleanup_regression_loo_influence;
+    if(BANDWIDTH_den_extern == BW_ADAP_NN){
+      const NPNNGeometryStatus geometry = np_conditional_xrow_ctx_select_adaptive_fold(&xctx, i);
+      if(geometry != NP_NN_GEOMETRY_OK){
+        if(fold_rows != NULL && geometry == NP_NN_GEOMETRY_ZERO_RADIUS)
+          status = NP_REGRESSION_LP_MATRIX_ZERO_RADIUS;
+        goto cleanup_regression_loo_influence;
+      }
+    }
     const int row_status = joint_qr ?
       np_conditional_deleted_from_ctx_core(&xctx, &deleted_qr, i, 1, 1,
                                            row, &diagnostics) :
@@ -30487,7 +30495,7 @@ int np_regression_lp_apply_matrix(double *vector_scale_factor,
     return 1;
   if((BANDWIDTH_den_extern != BW_FIXED) &&
      (BANDWIDTH_den_extern != BW_GEN_NN) &&
-     (kernel_route == NULL || BANDWIDTH_den_extern != BW_ADAP_NN))
+     ((kernel_route == NULL && !joint_prediction) || BANDWIDTH_den_extern != BW_ADAP_NN))
     return 1;
   if((num_train <= 0) || (num_eval <= 0) || (num_reg_continuous_extern <= 0) || (n_rhs <= 0))
     return 1;
@@ -30854,7 +30862,7 @@ int np_regression_lp_apply_matrix(double *vector_scale_factor,
       if(kw == NULL) goto cleanup_lp_apply;
       np_conditional_push_bounds(int_cxker_bound_extern, vector_cxkerlb_extern,
                                  vector_cxkerub_extern, &bounds_state);
-      const int weight_status = np_conditional_kernel_row(
+      const int weight_status = np_conditional_kernel_row_core_conditional_literal(
         kernel_cx, kernel_ux, kernel_ox, x_operator, BANDWIDTH_den_extern,
         num_train, num_reg_unordered_extern, num_reg_ordered_extern,
         num_reg_continuous_extern, matrix_X_unordered_train_extern,
@@ -30862,18 +30870,41 @@ int np_regression_lp_apply_matrix(double *vector_scale_factor,
         TUNO, TORD, TCON, vector_scale_factor, 1,
         matrix_bandwidth_x, matrix_bandwidth_eval_one, lambdax,
         num_categories_extern_X, matrix_categorical_vals_extern_X,
-        int_TREE_X, kdt_extern_X, kw, &mean_weight);
+        int_TREE_X, kdt_extern_X, BANDWIDTH_den_extern != BW_GEN_NN, kw, &mean_weight);
       np_conditional_pop_bounds(&bounds_state);
       if(weight_status != 0) goto cleanup_lp_apply;
       const NPConditionalLocalQRStatus local = np_cqr_local_row_at(
         &joint_qr, &solve_workspace, num_train, num_reg_continuous_extern,
         np_glp_cv_cache.nterms, np_glp_cv_cache.terms,
         matrix_X_continuous_train_extern, kw, -1, TCON, 0, kw, NULL);
-      if(local == NP_CQR_LOCAL_FULL){
+      int have_row = local == NP_CQR_LOCAL_FULL;
+      if(!have_row && BANDWIDTH_den_extern != BW_FIXED &&
+         (local == NP_CQR_LOCAL_DEFICIENT || local == NP_CQR_LOCAL_AMBIGUOUS)){
+        /* Reuse the computed NN product weights for the anchored ridge.
+           In particular, never traverse a donor tree as a one-query ANN tree. */
+        if(reghat_workspace.ntrain == 0 &&
+           np_reghat_lp_workspace_prepare_columns(&reghat_workspace,
+             np_glp_cv_cache.source_basis, num_train, np_glp_cv_cache.nterms) != NP_REGHAT_LP_ROW_OK)
+          goto cleanup_lp_apply;
+        if(use_bernstein)
+          np_glp_fill_basis_eval(num_reg_continuous_extern, np_glp_cv_cache.terms,
+            np_glp_cv_cache.nterms, matrix_X_continuous_eval_extern, j,
+            np_glp_cv_cache.basis_ctx, eval_basis);
+        else
+          np_glp_fill_basis_eval_raw(num_reg_continuous_extern, np_glp_cv_cache.terms,
+            np_glp_cv_cache.nterms, matrix_X_continuous_eval_extern, j, eval_basis);
+        const int support = np_lp_rank_upper_bound_from_design(
+          kw, num_train, np_glp_cv_cache.nterms, &design_support);
+        if(np_reghat_lp_workspace_influence_row_ranked(&reghat_workspace, kw, eval_basis,
+             kw, 1, support) != NP_REGHAT_LP_ROW_OK) goto cleanup_lp_apply;
+        have_row = 1;
+      }
+      if(have_row){
         double value = 0.0;
         for(int donor = 0; donor < num_train; ++donor){
-          const int orig = int_TREE_X == NP_TREE_TRUE ? ipt_extern_X[donor] : donor;
-          value += kw[donor] * rhs_cols[0][orig];
+          const int rhs_index = int_TREE_X == NP_TREE_TRUE && BANDWIDTH_den_extern == BW_FIXED ?
+            ipt_extern_X[donor] : donor;
+          value += kw[donor] * rhs_cols[0][rhs_index];
         }
         if(!R_FINITE(value)) goto cleanup_lp_apply;
         fitted_out[j] = value;

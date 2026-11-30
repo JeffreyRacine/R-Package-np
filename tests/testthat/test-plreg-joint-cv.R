@@ -151,6 +151,66 @@ test_that("the final slope reports rank lost on ridged delete-one rows", {
   expect_equal(selected$search$objective, control$fval, tolerance = 1e-12)
 })
 
+test_that("joint NN CV uses the deleted sample for radii and keeps integer counts", {
+  if (!spawn_mpi_slaves(1L)) skip("MPI pool unavailable")
+  on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
+  old <- options(np.extendednn = FALSE, np.messages = FALSE)
+  on.exit(options(old), add = TRUE)
+  set.seed(76831)
+  n <- 52L
+  d <- data.frame(z = runif(n), u = factor(sample.int(2, n, TRUE)), x = rnorm(n))
+  d$z[2:4] <- d$z[1L]
+  d$y <- d$x + sin(5*d$z) + rnorm(n, sd = .25)
+  rhs <- as.matrix(d[c("y", "x")])
+  external <- d[c(8L, 2L, 8L), ]
+  k <- 12L
+  for (kind in c("generalized_nn", "adaptive_nn")) {
+    # Physical deletion and an independently solved local quadratic.
+    row <- function(i, frame, mode) {
+      donors <- if (mode == "delete") seq_len(n)[-i] else seq_len(n)
+      center <- frame$z[i]
+      if (kind == "generalized_nn") {
+        support <- if (mode == "training") donors[-i] else donors
+        h <- sort(abs(d$z[support] - center))[k]
+      } else {
+        h <- vapply(donors, function(j)
+          sort(abs(d$z[donors[donors != j]] - d$z[j]))[k], 0.0)
+      }
+      delta <- d$z[donors] - center
+      w <- dnorm(delta/h) * ifelse(d$u[donors] == frame$u[i], 1, .4)
+      if (kind == "adaptive_nn") w <- w/h
+      qr.coef(qr(cbind(1, delta, delta^2)*sqrt(w)), rhs[donors, , drop = FALSE]*sqrt(w))[1L, ]
+    }
+    rows <- function(frame, mode)
+      t(vapply(seq_len(nrow(frame)), row, numeric(2L), frame = frame, mode = mode))
+    D <- rhs - rows(d, "delete")
+    beta <- sum(D[, 1L]*D[, 2L])/sum(D[, 2L]^2)
+    args <- list(formula = y ~ x | z+u, data = d, plmethod = "joint.cv", regtype = "lp",
+                 degree = 2L, ukertype = "liracine", bwtype = kind, bws = c(k, .4))
+    bw <- do.call(npplregbw, c(args, list(bandwidth.compute = FALSE)))
+    fit <- npplreg(bw)
+    expect_equal(unname(coef(fit)), beta, tolerance = 1e-10)
+    expect_equal(fit$fval, mean((D[, 1L] - beta*D[, 2L])^2), tolerance = 1e-10)
+    expect_equal(fit$g, drop(rows(d, "training") %*% c(1, -beta)), tolerance = 1e-9)
+    pred <- external$x*beta + drop(rows(external, "external") %*% c(1, -beta))
+    expect_equal(unname(predict(fit, newdata = external)), unname(pred), tolerance = 1e-9)
+    selected <- do.call(npplregbw, c(args, list(nomad.opts = list(MAX_BB_EVAL = 1L))))
+    expect_equal(unname(selected$smoother$bw), c(k, .4))
+    expect_equal(unname(selected$search$bandwidth.bounds$upper[1L]), as.double(n - 2L))
+    expect_equal(selected$search$objective, fit$fval, tolerance = 1e-12)
+    d2 <- d
+    d2$y <- d$y + 2*d$x
+    refit <- npplreg(selected, data = d2)
+    expect_identical(refit$bws$smoother$type, kind)
+    expect_equal(unname(coef(refit)), beta + 2, tolerance = 1e-10)
+    args$bws[1L] <- 2
+    expect_error(npplreg(do.call(npplregbw, c(args, list(bandwidth.compute = FALSE)))),
+                 class = "np_nn_zero_radius")
+    args$bws[1L] <- 2.5
+    expect_error(do.call(npplregbw, args), "integer neighbour counts")
+  }
+})
+
 test_that("joint identification and predictions are invariant to the origin of X", {
   if (!spawn_mpi_slaves(1L)) skip("MPI pool unavailable")
   on.exit(close_mpi_slaves(force = TRUE), add = TRUE)

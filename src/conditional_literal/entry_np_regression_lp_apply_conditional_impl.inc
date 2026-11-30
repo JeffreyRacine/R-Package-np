@@ -159,14 +159,14 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
      (nrow_excon > 0 && nrow_excon != num_obs_eval))
     error("C_np_regression_lp_apply_conditional: evaluation inputs must share the same row count");
   output_rows = num_obs_eval;
-  if(joint_prediction && (return_hat_flag || train_is_eval_flag ||
-     asInteger(bwtype) != BW_FIXED || descriptor.family != NP_CKERNEL_FAMILY_LEGACY ||
+  if(joint_prediction && (return_hat_flag ||
+     descriptor.family != NP_CKERNEL_FAMILY_LEGACY ||
      ncol_rhs != 1))
     error("invalid joint polynomial prediction request");
   if(joint_request){
     if(XLENGTH(leave_one_out) != 1 || TYPEOF(VECTOR_ELT(leave_one_out, 0)) != INTSXP ||
-       return_hat_flag || !train_is_eval_flag || asInteger(bwtype) != BW_FIXED)
-      error("invalid fixed-bandwidth joint fold request");
+       return_hat_flag || !train_is_eval_flag || descriptor.family != NP_CKERNEL_FAMILY_LEGACY)
+      error("invalid joint fold request");
     SEXP rows = VECTOR_ELT(leave_one_out, 0);
     if(XLENGTH(rows) < 1 || XLENGTH(rows) > num_obs_train)
       error("invalid joint fold count");
@@ -269,11 +269,11 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
   }
 
   if(allow_empty_flag == NA_LOGICAL ||
-     (allow_empty_flag && (!has_geometry_context || train_is_eval_flag ||
+     (allow_empty_flag && (!has_geometry_context || (train_is_eval_flag && !joint_prediction) ||
        leave_one_out_flag || sigtest_mode_flag != 0 ||
        !((descriptor.family == NP_CKERNEL_FAMILY_LEGACY &&
           ((lp_engine == NP_LP_ENGINE_GENERAL && derivative_order == 0 &&
-            asInteger(bwtype) != BW_ADAP_NN) ||
+            (joint_prediction || asInteger(bwtype) != BW_ADAP_NN)) ||
            (return_hat_flag && lp_engine == NP_LP_ENGINE_SCALAR &&
             derivative_order == 1 && derivative_variable > 0))) ||
          (descriptor.family == NP_CKERNEL_FAMILY_BETA &&
@@ -377,10 +377,10 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
       for(int j = 0; j < num_reg_continuous_extern; j++)
         for(i = 0; i < num_obs_train; i++)
           matrix_X_continuous_train_extern[j][i] = REAL(txcon_r)[j*num_obs_train + ipt_extern_X[i]];
-      if(BANDWIDTH_den_extern == BW_GEN_NN &&
+      if((BANDWIDTH_den_extern == BW_GEN_NN || (joint_prediction && BANDWIDTH_den_extern == BW_ADAP_NN)) &&
          lp_engine == NP_LP_ENGINE_GENERAL &&
          !return_hat_flag && !leave_one_out_flag) {
-        /* The GNN apply owner accumulates in tree donor order. Hat and LOO
+        /* Neighbour prediction accumulates in tree donor order. Hat and LOO
            owners map donor identities themselves and retain the original RHS. */
         SEXP ordered_rhs = PROTECT(allocMatrix(REALSXP, num_obs_train, ncol_rhs));
         nprotect++;
@@ -526,6 +526,13 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
 cleanup_lp_apply_wrapper:
 
   if(compute_status == NP_REGRESSION_LP_MATRIX_ZERO_RADIUS) {
+    if(joint_request){
+      if(BANDWIDTH_den_extern == BW_ADAP_NN)
+        nn_geometry_context.mode = NP_NN_QUERY_ADAPTIVE_FOLD_PREPARE;
+      else
+        nn_geometry_context.mode = int_TREE_X == NP_TREE_TRUE ?
+          NP_NN_QUERY_DELETE_ONE_MAP : NP_NN_QUERY_DELETE_ONE_IDENTITY;
+    }
     zero_radius_geometry = nn_geometry_context_ptr;
     zero_radius_info = np_nn_zero_radius_info(
       BANDWIDTH_den_extern, num_obs_train, num_obs_eval, ncol_txcon,
