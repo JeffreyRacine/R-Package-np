@@ -281,29 +281,31 @@
         "quantile score draws", maximum = .Machine$integer.max)
     }
     fitted.shift <- quantreg && inherits(bws, "lsqregressionbandwidth") &&
-      isTRUE(plot.errors.boot.calibration %in% c("asymmetric-sd","smoothing-envelope"))
+      isTRUE(plot.errors.boot.calibration %in% c("symmetric-sd","asymmetric-sd","smoothing-envelope"))
     if (fitted.shift) {
       members <- .np_plot_lsq_shift_members(bws, tau)
       law <- as.character(plot.errors.boot.method)[1L]
       eligible <- vapply(members, function(one) {
         reg <- one[["reg.bws", exact = TRUE]]
-        reg$type %in% c("fixed", "adaptive_nn", "generalized_nn") &&
-          identical(reg$ckertype, "gaussian") && reg$ckerorder == 2L &&
-          identical(reg$ckerbound, "none") && (if (.np_plot_lsq_fixed_target(one))
-            identical(plot.errors.boot.calibration, "asymmetric-sd") else
-              identical(as.integer(one$degree.engine), 1L) ||
-              (identical(plot.errors.boot.calibration, "smoothing-envelope") && identical(law,"inid") &&
-               (identical(as.integer(one$degree.engine), 2L) ||
-                (identical(reg$type,"fixed") && identical(as.integer(one$degree.engine),0L))))) &&
-          (identical(reg$type, "fixed") || identical(law, "inid"))
+        if (.np_plot_lsq_fixed_target(one))
+          return(plot.errors.boot.calibration %in% c("asymmetric-sd", "symmetric-sd"))
+        degree <- as.integer(one$degree.engine)
+        if (reg$ckertype != "gaussian" || reg$ckerorder != 2L || reg$ckerbound != "none")
+          return(FALSE)
+        if (identical(plot.errors.boot.calibration, "symmetric-sd"))
+          return(identical(reg$type,"fixed") && identical(degree,1L) && law=="inid")
+        if (identical(degree,1L)) return(reg$type=="fixed" || law=="inid")
+        plot.errors.boot.calibration=="smoothing-envelope" && law=="inid" &&
+          (degree %in% c(0L,2L) || (degree==3L && reg$type=="fixed"))
       }, logical(1L))
       if (ncol(xdat) != 1L || bws$xncon != 1L || !all(eligible) ||
+          (gradients && !is.null(gradient.order) && !identical(as.integer(gradient.order),1L)) ||
           !identical(error.request$method, "bootstrap") ||
           !as.character(plot.errors.boot.method)[1L] %in% c("inid", "fixed", "geom") ||
           isTRUE(plot.bxp) ||
           !identical(as.character(plot.errors.boot.nonfixed)[1L], "exact") ||
           !error.request$type %in% c("pointwise", "simultaneous", "bonferroni", "all"))
-        stop("fitted-shift bands require fitted quantiles, one continuous predictor, unbounded Gaussian order two, local linear fitting and independent pairs (fixed bandwidths also admit block pairs)", call. = FALSE)
+        stop("the requested location-scale band requires a qualified fitted shift, pilot, resampling law and derivative order; see the nplsqreg plot details", call. = FALSE)
       .np_plot_gaussian_integer(plot.errors.boot.num, "fitted-shift draws", maximum = .Machine$integer.max)
     }
     conditional.label <- if (new.conditional)
@@ -1204,7 +1206,7 @@
                 .np_plot_lsq_shift_panels(members, xdat, ydat, slice,
                   plot.errors.boot.num, plot.errors.alpha, plot.errors.type, gradients,
                   as.character(plot.errors.boot.method)[1L], plot.errors.boot.blocklen,
-                  sensitivity = identical(plot.errors.boot.calibration, "smoothing-envelope")) else
+                  interval = plot.errors.boot.calibration) else
                 .np_plot_quantile_score_interval(bws, xdat, ydat, slice, tau,
                   if (gaussian.score) gaussian.draws else plot.errors.boot.num, plot.errors.alpha, plot.errors.type,
                   if (gaussian.score) "gaussian" else as.character(plot.errors.boot.method)[1L], plot.errors.boot.blocklen)

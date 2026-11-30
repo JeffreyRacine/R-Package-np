@@ -124,7 +124,7 @@
     if (identical(bias[["calibration", exact = TRUE]], "score-envelope")) available <- FALSE
   } else {
     available <- specialized || (family == "nplsqreg" && corrected && is.null(bias) &&
-      interval == "asymmetric-sd")
+      interval %in% c("symmetric-sd", "asymmetric-sd"))
     calibration <- switch(interval, `asymmetric-sd-envelope` = "tail-envelope",
                           `outer-calibrated-percentile` = "smoothed-percentile", interval)
   }
