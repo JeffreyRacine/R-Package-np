@@ -412,20 +412,27 @@ nodes. When a check detects a violation, the plot draws the fitted curve and war
 with the coordinate and magnitude. \code{plot(object, output = "data")$diagnostics$shape}
 records the checks.
 
-For a one-predictor regression, \code{plot(sc)} draws the constrained
-mean with the usual regression axes and the original observations.
-The ordinary graphics arguments apply, including \code{sub}, \code{xlim},
-\code{xlab} and \code{data.overlay}. To compare both level curves, use
-\code{plot(fit, shape = sc)} with the original fit. Any intervals and
-bias-corrected center belong to the unrestricted estimator.
-\code{plot(fit, shape = sc, gradients = TRUE)} compares the ordinary
-first regression gradient before and after applying the fitted shape
-weights. These gradients can differ from analytic derivatives of the
-fitted curves described above. A nonbinding restriction with unit
-weights gives coincident gradients. Any bands refer to the unrestricted
-gradient.
-\code{as.data.frame()} on the saved comparison plot data includes
-the constrained curve in \code{constrained}.
+Use \code{plot(sc)} or \code{plot(fit, shape = sc)} to compare the
+unrestricted and constrained fits at the same coordinates. Both forms
+accept the ordinary graphics controls such as \code{sub}, \code{xlim},
+\code{xlab} and \code{legend}. Regression levels display the original
+observations by default. Any intervals and bias-corrected center describe
+the unrestricted estimator. In saved plot data, \code{as.data.frame()}
+returns the unrestricted \code{estimate} and the \code{constrained} values.
+
+With \code{gradients = TRUE}, regression and single-index plots compare
+each estimator's ordinary first gradients. Smooth-coefficient plots compare
+the ordinary slope coefficient selected by \code{coef.index}. For these
+plots, each curve uses the original bandwidths and its own response
+weights. Unit weights give coincident curves. For partially linear fits,
+\code{gradients = TRUE} compares the slopes of the smooth component
+with respect to its smoothing variable. For univariate densities it compares
+the first derivatives of the two densities. With \code{component = TRUE},
+a smooth-coefficient fit compares the named coefficient curves or, with
+\code{gradients = TRUE}, their slopes in the smoothing variable, under the
+same kernel and local-rank conditions as derivative bounds. Density
+derivatives and the separate smooth-component and coefficient curves
+support point comparisons.
 
 For component restrictions the default display shows
 the full mean. Use \code{plot(object, component = TRUE)} to display the

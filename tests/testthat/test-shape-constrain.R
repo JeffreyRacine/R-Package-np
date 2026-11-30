@@ -733,7 +733,8 @@ test_that("shape regression plots use observed responses and leave unrestricted 
   on.exit(grDevices::dev.off(), add = TRUE)
   alone <- plot(sc, neval = 13L, output = "plot-data")
   a <- alone$panels[[1L]]
-  expect_equal(a$values$estimate, expected, tolerance = 1e-10)
+  expect_identical(a$values$estimate, p$values$estimate)
+  expect_equal(a$display$shape$estimate, expected, tolerance = 1e-10)
   expect_identical(a$display$overlay, reference$panels[[1L]]$display$overlay)
   expect_identical(a$display$overlay$value, d$spending)
   expect_identical(a$display$style$xlab, "income")
@@ -746,7 +747,9 @@ test_that("shape regression plots use observed responses and leave unrestricted 
   expect_null(custom$panels[[1L]]$display$overlay)
   expect_silent(plot(comparison, legend = FALSE))
   expect_error(plot(fit, shape = fit), "constrained regression")
-  expect_error(plot(sc, errors = "bootstrap"), "unrestricted bands")
+  via.shape <- plot(sc, errors = "bootstrap", center = "bias-corrected",
+    band = "simultaneous", B = 199L, alpha = .1, neval = 13L, random.seed = 173L, output = "data")
+  expect_identical(via.shape, comparison)
 })
 
 test_that("shape overlays compare the ordinary first gradients and preserve unrestricted intervals", {
@@ -786,6 +789,24 @@ test_that("shape overlays compare the ordinary first gradients and preserve unre
                tolerance = 1e-10)
   expect_gt(max(abs(p$display$shape$estimate - p$values$estimate)), .05)
   expect_identical(trimws(p$display$style$ylab), "d spending / d income")
-  expect_error(plot(sc, gradients = TRUE), "unrestricted fit")
+  standalone <- plot(sc, gradients = TRUE, errors = "bootstrap", center = "bias-corrected",
+    band = "all", B = 199L, alpha = .1, random.seed = 173L, neval = 13L, output = "data")
+  expect_identical(standalone, comparison)
   expect_error(plot(fit, shape = sc, gradients = TRUE, gradient.order = 2L), "first")
+})
+
+test_that("shape plot data pair each single-index gradient with its own weighted target", {
+  x <- data.frame(a = seq(-1, 1, length.out = 31L), b = cos(seq_len(31L)))
+  y <- 2 + sin(3*x$a) + .3*x$b
+  bw <- npindexbw(xdat = x, ydat = y, bws = c(1, .25, .42), bandwidth.compute = FALSE)
+  fit <- npindex(bw)
+  upper <- as.double(predict(npshape(fit, lower = -10), component = TRUE, grid = 0)) - .1
+  sc <- npshape(fit, at = "grid", grid = c(-.5, 0, .5), upper = c(Inf, upper, Inf))
+  a <- plot(sc, gradients = TRUE, neval = 7L, output = "data")
+  expect_identical(a, plot(fit, shape = sc, gradients = TRUE, neval = 7L, output = "data"))
+  first <- as.data.frame(a, target = a$targets$target_id[1L])
+  second <- as.data.frame(a, target = a$targets$target_id[2L])
+  expect_gt(max(abs(first$constrained - first$estimate)), .001)
+  expect_equal(second$constrained, first$constrained * bw$beta[2L] / bw$beta[1L],
+               tolerance = 1e-10)
 })

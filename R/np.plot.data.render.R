@@ -65,6 +65,13 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     label <- x$targets$label[match(job$target, x$targets$target_id)]
     display <- p$display
     style <- utils::modifyList(.np_plot_data_field(display, "style", list()), dots)
+    shape <- display$shape
+    restricted <- if (!is.null(shape)) shape$estimate[p$values$target_id == job$target]
+    shape.legend <- if ("legend" %in% names(dots)) dots$legend else shape$legend
+    if (!is.null(shape)) style$legend <- NULL
+    draw.legend <- function(points = FALSE) .np_shape_plot_legend(style, shape.legend,
+      any(is.finite(values$bias_corrected)), nrow(intervals) > 0L, isTRUE(x$request$gradients),
+      shape$gradient.label, points, renderer)
     if (identical(display$kind, "iv")) {
       spec <- list(curve.args = c(list(x = grid[[1L]], y = values$estimate), display$curve_args),
         frame.args = display$frame_args,
@@ -79,9 +86,15 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     if (identical(display$kind, "coefficients")) {
       if (renderer != "base") stop("coefficient displays use the base renderer", call. = FALSE)
       style$ylim <- .np_plot_coefficient_ylim(style$ylim, values$estimate, intervals$lower, intervals$upper)
+      if (!is.null(shape) && is.null(p$display$style$ylim) && is.null(dots$ylim))
+        style$ylim <- .np_plot_data_limits(c(0, values$estimate, restricted, intervals$lower, intervals$upper))
       positions <- do.call(graphics::barplot, .np_plot_literal_labels(utils::modifyList(list(height = values$estimate,
         names.arg = grid[[1L]], ylab = label, xlab = "Regressor"),
         style[intersect(names(style), c("col", "border", "main", "sub", "xlab", "ylab", "ylim", "xlim"))])))
+      if (!is.null(shape)) {
+        graphics::points(positions, restricted, col = "#0072B2", pch = 4L, lwd = 2)
+        draw.legend(points = TRUE)
+      }
       if (nrow(intervals)) draw.error.bars(as.vector(positions), intervals$lower, intervals$upper)
       next
     }
@@ -93,11 +106,16 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     }
     if (identical(display$kind, "surface") && length(varying) == 2L) {
       g <- .np_plot_data_surface(grid, values$estimate, varying)
+      surface <- if (!is.null(shape)) .np_plot_data_surface(grid, restricted, varying)
       if (isTRUE(display$view %in% c("contour", "image"))) {
         if (renderer != "base") stop("contour/image replay uses the base renderer", call. = FALSE)
         fun <- if (display$view == "contour") graphics::contour else graphics::image
         do.call(fun, .np_plot_literal_labels(utils::modifyList(list(x = g$x, y = g$y, z = g$z,
           xlab = p$variables$label[varying[1L]], ylab = p$variables$label[varying[2L]], main = label), style)))
+        if (!is.null(surface)) {
+          graphics::contour(surface$x, surface$y, surface$z, add = TRUE, col = "#0072B2")
+          draw.legend()
+        }
         next
       }
       lower <- upper <- list()
@@ -111,7 +129,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
         xlab = p$variables$label[varying[1L]], ylab = p$variables$label[varying[2L]],
         zlab = label, main = label, theta = 0, phi = 20,
         zlim = .np_plot_expand_surface_range(.np_plot_data_limits(
-          c(values$estimate, intervals$lower, intervals$upper, display$overlay$value)))),
+          c(values$estimate, restricted, intervals$lower, intervals$upper, display$overlay$value)))),
         style[!names(style) %in% c("type", "lty", "lwd")])
       if (identical(x$family, "npcopula") && !is.null(style$zlim)) {
         # Match fresh copula display clipping, leaving all saved numbers intact.
@@ -123,6 +141,11 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       all <- length(lower) > 1L
       if (renderer == "rgl") {
         args$draw.extras <- function() {
+          if (!is.null(surface)) {
+            rgl::surface3d(surface$x, surface$y, surface$z, color = "#0072B2",
+                           front = "lines", back = "lines", lit = FALSE)
+            draw.legend()
+          }
           if (!is.null(display$overlay)) do.call(.np_plot_overlay_points_rgl,
             c(list(x1 = as.numeric(display$overlay$grid[[1L]]),
               x2 = as.numeric(display$overlay$grid[[2L]]), y = display$overlay$value), display$points_args))
@@ -146,6 +169,11 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       } else {
         mat <- .np_plot_render_surface_base_frame(
           args, range(args$x), range(args$y), args$zlim)
+        if (!is.null(surface)) {
+          .np_plot_draw_wire_surface_persp(.np_plot_wireframe_templates_persp(surface$x, surface$y),
+            surface$z, mat, "#0072B2")
+          draw.legend()
+        }
         if (!is.null(display$overlay)) do.call(.np_plot_overlay_points_persp,
           c(list(x1 = as.numeric(display$overlay$grid[[1L]]),
             x2 = as.numeric(display$overlay$grid[[2L]]), y = display$overlay$value,
@@ -168,10 +196,10 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     # xlim override, or the retained Z-role limit when neither is supplied.
     if (identical(p$variables$role[column], "Z") &&
         ("zlim" %in% names(dots) || !("xlim" %in% names(dots))))
-      style$xlim <- style$zlim
+      if (is.null(shape) || !is.null(style$zlim)) style$xlim <- style$zlim
     if (identical(p$variables$role[column], "Z") &&
         ("zlab" %in% names(dots) || !("xlab" %in% names(dots))))
-      style$xlab <- style$zlab
+      if (is.null(shape) || !is.null(style$zlab)) style$xlab <- style$zlab
     categorical <- is.factor(coord) || is.character(coord)
     xpos <- if (categorical) match(as.character(coord), unique(as.character(coord))) else coord
     args <- utils::modifyList(list(x = xpos, y = values$estimate,
@@ -181,11 +209,11 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
         display$overlay$value))),
       style[!names(style) %in% c("theta", "phi", "zlim", "zlab")])
     if (!is.null(display$shape)) {
-      if (is.null(style$ylim)) args$ylim <- .np_plot_overlay_range(args$ylim, display$shape$estimate)
+      if (is.null(style$ylim)) args$ylim <- .np_plot_overlay_range(args$ylim, restricted)
       args$legend <- NULL
     }
     # On shape regression plots keep the observed points behind the fitted curve.
-    shape.points <- identical(x$family, "npreg") && !is.null(x$diagnostics$shape) &&
+    shape.points <- (!is.null(shape) || (identical(x$family, "npreg") && !is.null(x$diagnostics$shape))) &&
       !is.null(display$overlay)
     frame <- args
     if (shape.points) frame$type <- "n"
@@ -202,7 +230,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     box <- display$boxplots[[job$target]]
     if (categorical && isTRUE(display$boxplot_enabled) && !is.null(box)) {
       graphics::bxp(box, add = TRUE, outline = isTRUE(display$interval_style$boxplot_outliers))
-      next
+      if (is.null(shape)) next
     }
     if (any(is.finite(values$bias_corrected))) graphics::lines(xpos, values$bias_corrected, lty = 3)
     colors <- .np_plot_all_band_colors()
@@ -224,14 +252,14 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       }
     }
     if (!is.null(display$shape)) {
-      legend <- if ("legend" %in% names(dots)) dots$legend else display$shape$legend
       if (length(unique(intervals$band)) > 1L)
-        .np_plot_draw_all_band_legend(legend = legend, x = "topleft", lty = .np_plot_lty("interval"),
+        .np_plot_draw_all_band_legend(legend = shape.legend, x = "topleft", lty = .np_plot_lty("interval"),
           plot.errors.method = x$request$errors, construction = display$shape$construction,
           drawn = tapply(is.finite(intervals$lower) & is.finite(intervals$upper), intervals$band, any))
-      .np_shape_draw_overlay(xpos, display$shape$estimate[values$row_id], args, legend,
-        corrected = any(is.finite(values$bias_corrected)), bands = nrow(intervals) > 0L,
-        gradients = isTRUE(x$request$gradients))
+      if (categorical || length(xpos) == 1L)
+        graphics::points(xpos, restricted, col = "#0072B2", pch = 4L, lwd = 2)
+      else graphics::lines(xpos, restricted, col = "#0072B2", lty = 4L, lwd = 2)
+      draw.legend(points = categorical || length(xpos) == 1L)
     }
   }
   if (renderer == "rgl") widget else invisible(NULL)
