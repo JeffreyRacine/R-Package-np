@@ -281,8 +281,10 @@ prediction/evaluation route, or plot route as appropriate.
   in every draw. It uses signed fitted rows with the estimator's selected
   rank and ridge, and inverts a joint CDF band including a smoothing allowance.
   It supports central quantiles with one continuous predictor, fixed unbounded
-  Gaussian kernels at degree one or two, and Epanechnikov kernels at degree
-  one, using the Bernstein GLP fit. The response grid can give an ambiguous
+  Gaussian, Epanechnikov or uniform kernels at degree one or two, using the
+  Bernstein GLP fit. Gaussian nearest-neighbour fits at these degrees widen
+  the response and predictor counts separately. The original and wider counts
+  stay fixed while each pairs sample supplies its own neighbour radii. The response grid can give an ambiguous
   crossing, in which case the requested band is unavailable.
   For other fitted geometries, explicitly choose an eligible parent
   using \code{np_conditional_bias_control("nearest-pairs")},
