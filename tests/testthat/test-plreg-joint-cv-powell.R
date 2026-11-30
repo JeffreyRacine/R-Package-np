@@ -9,7 +9,7 @@ test_that("joint Powell polishes real coordinates and certifies the raw profile"
     start <- c(if (type == "fixed") .45 else 19, .45)
     args <- list(formula = y ~ x | a + u, data = d, plmethod = "joint.cv",
                  regtype = "ll", bwtype = type, ukertype = "liracine",
-                 bws = start, nomad.opts = list(MAX_BB_EVAL = 1L))
+                 bws = start, nmulti = 1L, nomad.opts = list(MAX_BB_EVAL = 1L))
     incumbent <- do.call(npplregbw, args)
     expect_identical(incumbent$search$engine, "nomad")
     expect_null(incumbent$search$polish)

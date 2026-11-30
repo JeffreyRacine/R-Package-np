@@ -1157,7 +1157,8 @@ npreghat <-
                                                           leave.one.out = FALSE,
                                                           sigtest = NULL,
                                                           allow.empty.rows = FALSE,
-                                                          fold.rows = NULL, joint.prediction = FALSE) {
+                                                          fold.rows = NULL, joint.prediction = FALSE,
+                                                          query.rows = NULL) {
   no.ex <- is.null(exdat)
 
   txdat <- toFrame(txdat)
@@ -1355,7 +1356,7 @@ npreghat <-
     as.integer(categorical.compress),
     as.logical(return.hat),
     as.logical(no.ex),
-    if (joint.prediction) list() else if (is.null(fold.rows)) as.logical(leave.one.out) else list(fold.rows),
+    if (joint.prediction) structure(list(), query.rows = query.rows) else if (is.null(fold.rows)) as.logical(leave.one.out) else list(fold.rows),
     as.logical(allow.empty.rows),
     .np_native_categorical_support(bws),
     PACKAGE = "np"

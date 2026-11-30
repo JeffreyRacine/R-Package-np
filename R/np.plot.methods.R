@@ -694,6 +694,11 @@ np_render_control <- function(style = c("band", "bar"),
   }
 
   family.request <- dots[[".np.interval.request", exact = TRUE]]
+  if (inherits(bws, "pljointbandwidth") && !is.null(family.request$interval)) {
+    if (!identical(family.request$interval, "normal-sd"))
+      stop("joint CV plots support the normal-sd selector or the default fixed-tuning interval", call. = FALSE)
+    attr(bws, "np.plot.normal.sd") <- TRUE
+  }
   dots$.np.interval.request <- NULL
   if (identical(family.request$interval, "score-envelope") && isTRUE(dots$quantreg) &&
       identical(dots$plot.errors.method, "asymptotic"))

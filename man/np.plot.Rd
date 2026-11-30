@@ -62,6 +62,44 @@ This argument identifies the object to plot.
   }
 
 
+\subsection{Joint partially linear plots}{
+For \code{plmethod="joint.cv"}, bandwidth and fitted objects share the
+partially linear predictor grids and graphics. Each slice or surface displays
+the fitted mean at the complete set of grid coordinates. \code{coef=TRUE}
+displays the profiled slopes. \code{output="data"} returns the exact grid
+and fitted values in an \code{np_plot_data} object.
+
+Point plots accept data-driven bandwidths. For intervals, fix tuning
+independently of the inference responses. For example, select bandwidths
+on one sample and use \code{fit <- npplreg(bw, data=heldout, se=TRUE)}
+on an independent sample. Supply known independent Gaussian error variances
+in that fit via \code{error.variance}. With unknown common Gaussian
+variance the fit uses residual contrasts. The target is the expected
+fixed-tuning estimate conditional on the inference design.
+
+With \code{errors="asymptotic"}, explicit \code{band="pointwise"} uses
+the joint prediction or coefficient confidence interval. Explicit
+\code{band="bonferroni"} adjusts over the finite, defined grid rows within
+one panel or the displayed coefficients. These use normal critical values
+for supplied variances and Student critical values for estimated common
+variance. With the band omitted, or with \code{interval="normal-sd"},
+the display uses normal critical values. With estimated scale these normal-SD
+rows have status \code{display_only} and no confidence-family membership.
+Extracting a joint interval panel with \code{as.data.frame} includes the
+construction, reference law and scale degrees of freedom. The
+\code{diagnostics$factor_support} table reports each declared level, its
+complete training count, and the numeric code for linear-part factors. \code{alpha} is the two-sided
+noncoverage level. Each published interval records its construction.
+Maximum-calibrated simultaneous bands, bootstrap intervals and bias-corrected
+centers are unavailable for joint CV. A linear-part factor retains the
+estimator's single slope on its numeric coding. Declared factor levels
+without training observations can yield extrapolated predictions or an
+undefined value when the kernel has no support. The grid always uses
+external predictions, including with generalized nearest neighbours.
+For training residuals, also after a fit with evaluation data, use
+\code{plot(fit$fitted.values, residuals(fit))}.
+}
+
 \subsection{Plot Options Passed Through \code{\dots}}{
 Named options passed via \code{\dots} include:
 }
