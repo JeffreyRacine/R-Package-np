@@ -83,25 +83,26 @@
   list(factor=child*(child.se/norm)+pilot,score.bandwidth=smooth,jacobian=jacobian)
 }
 
-.np_plot_lsq_gaussian_band <- function(bws,x,y,W,factor,child.se,center,original,alpha,band,draws) {
+.np_plot_lsq_gaussian_band <- function(bws,x,y,W,factor,child.se,center,original,alpha,band,draws,interval) {
   joint <- .np_plot_lsq_gaussian_factor(bws,x,y,W,factor,child.se)
   se <- sqrt(rowSums(joint$factor^2))
   if(any(!is.finite(se) | se<=0))
     stop("the Gaussian fitted-shift calculation requires positive joint variance",call.=FALSE)
   m <- length(se)
   scopes <- if(band=="all") c("pointwise","simultaneous","bonferroni") else band
+  sensitivity <- if (identical(interval,"smoothing-envelope")) abs(center-original) else 0
   radius <- function(scope) {
     cut <- if(scope=="simultaneous"){
       sample <- .np_plot_quantile_score_draws(draws,joint$factor/se,"gaussian",NULL)
       unname(quantile(apply(sample,1L,max),1-alpha,type=1))
     } else qnorm(1-alpha/(2*(if(scope=="bonferroni") m else 1L)))
-    half <- cut*se + abs(center-original)
+    half <- cut*se + sensitivity
     cbind(lower=half,upper=half,center=center)
   }
   limits <- lapply(setNames(scopes,scopes),radius)
   list(err=limits[[if (band=="all")"simultaneous"else band]],
        all.err=lapply(limits,function(z)z[,1:2,drop=FALSE]),se=se,
-       inference=list(construction="location-scale-Gaussian-profile",calibration.method="smoothing-envelope",
+       inference=list(construction="location-scale-Gaussian-profile",calibration.method=if (identical(interval,"smoothing-envelope")) interval else "Gaussian maximum and normal quantiles",
          law="gaussian",se=se,draws=if("simultaneous"%in%scopes)draws else 0L,
          scope="displayed predictors for one quantile and one target",coverage.status="experimental",
          conditioning=if (identical(bws[["scale.type",exact=TRUE]],"supplied"))

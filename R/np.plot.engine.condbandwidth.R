@@ -306,7 +306,7 @@
     fitted.shift <- quantreg && inherits(bws, "lsqregressionbandwidth") &&
       isTRUE(plot.errors.boot.calibration %in% c("symmetric-sd","asymmetric-sd","smoothing-envelope","rank-envelope"))
     gaussian.shift <- fitted.shift && error.request$method=="asymptotic" &&
-      identical(plot.errors.boot.calibration,"smoothing-envelope")
+      plot.errors.boot.calibration %in% c("smoothing-envelope","symmetric-sd")
     fixed.response <- FALSE
     if (fitted.shift) {
       members <- .np_plot_lsq_shift_members(bws, tau)
@@ -345,7 +345,7 @@
           isTRUE(plot.bxp) ||
           !identical(as.character(plot.errors.boot.nonfixed)[1L], "exact") ||
           !error.request$type %in% c("pointwise", "simultaneous", "bonferroni", "all",
-              if (fixed.response && error.request$method=="asymptotic") "pmzsd"))
+              if ((fixed.response || gaussian.shift) && error.request$method=="asymptotic") "pmzsd"))
         stop("the requested location-scale band requires a qualified fitted shift, pilot, resampling law and derivative order; see the nplsqreg plot details", call. = FALSE)
       if (error.request$method=="bootstrap")
         .np_plot_gaussian_integer(plot.errors.boot.num, "fitted-shift draws", maximum = .Machine$integer.max)
