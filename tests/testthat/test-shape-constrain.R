@@ -29,7 +29,9 @@ test_that("Gaussian refinement changes the fitted mixture only on request", {
   expect_warning(p <- plot(fit, output = "data", neval = 3), "refine_shape")
   expect_lt(p$panels[[1L]]$values$estimate[2L], p$panels[[1L]]$values$estimate[3L])
   s <- refine_shape(fit, 0)
-  w2 <- 2 * (exp(-2) - exp(-8)) / (1 - exp(-8))
+  # The two-centre inequality includes the documented level allowance.
+  slack <- 1e-9 * dnorm(0,sd=.5)*(1+exp(-8))/2
+  w2 <- (2*(exp(-2)-exp(-8)) + 2*slack/dnorm(0,sd=.5))/(1-exp(-8))
   expect_equal(unname(weights(s)), c(2 - w2, w2), tolerance = 1e-10)
   expect_identical(unname(weights(fit)), c(1, 1))
 })
@@ -58,14 +60,15 @@ test_that("fit distance uses the original component levels on refinement", {
   expect_error(constrained(distance = "unknown"), "arg")
 
   # Solve the equality-constrained quadratic by its Lagrange multipliers.
+  Bscaled <- B / max(abs(rowSums(B)))
   kkt <- function(rows, rhs) {
-    D <- crossprod(B) + diag(sqrt(.Machine$double.eps), length(x))
+    D <- crossprod(Bscaled) + diag(sqrt(.Machine$double.eps), length(x))
     inv <- solve(D, t(rows))
     1 + drop(inv %*% solve(rows %*% inv, rhs))
   }
   E <- rbind(1 + numeric(length(x)), B[2L, ])
   expect_equal(unname(weights(sc)), kkt(E, c(0, .05)), tolerance = 1e-7)
-  loss <- function(w) sum((B %*% (w - 1))^2) / 2 +
+  loss <- function(w) sum((Bscaled %*% (w - 1))^2) / 2 +
     sqrt(.Machine$double.eps) * sum((w - 1)^2) / 2
   expect_lt(loss(weights(sc)), loss(weights(sw)))
   expect_equal(sc$shape$objective, loss(weights(sc)), tolerance = 1e-10)
@@ -112,7 +115,7 @@ test_that("regression derivative bands share the level weights and reproduce a p
     sc <- shape.constrain(model, at = "grid", grid = grid, lower = lower, upper = upper,
                           bounds = bounds, distance = metric)
     D <- if (metric == "weights") diag(length(x)) else
-      crossprod(B) + sqrt(.Machine$double.eps) * diag(length(x))
+      crossprod(B/max(abs(rowSums(B)))) + sqrt(.Machine$double.eps) * diag(length(x))
     inv <- solve(D, t(E))
     expected <- 1 + drop(inv %*% solve(E %*% inv, delta))
     expect_equal(unname(weights(sc)), expected, tolerance = 2e-7)
@@ -122,7 +125,7 @@ test_that("regression derivative bands share the level weights and reproduce a p
                    direct, tolerance = 1e-8)
     }
     expect_equal(predict(sc, newdata = data.frame(x = grid)), drop(B %*% weights(sc)), tolerance = 1e-8)
-    expect_true(all(sc$shape$diagnostics$slack >= -sc$shape$diagnostics$tolerance))
+    expect_true(all(with(sc$shape$diagnostics, slack >= -tolerance-roundoff)))
   }
   sc0 <- shape.constrain(model, at = "grid", grid = grid, lower = lower, upper = upper)
   named <- shape.constrain(model, at = "grid", grid = grid,
@@ -256,7 +259,7 @@ test_that("log-concavity restricts the returned Gaussian mixture on its nodes", 
   fit <- npudens(npudensbw(dat = x, bws = .5, bandwidth.compute = FALSE))
   for (distance in c("weights", "fits")) {
     sc <- shape.constrain(fit, "log-concave", at = "grid", grid = 0, distance = distance)
-    expect_equal(sort(unname(weights(sc))), 1 + c(-1, 1) * sqrt(3)/2, tolerance = 1e-10)
+    expect_equal(sort(unname(weights(sc))), 1 + c(-1, 1) * sqrt(3-1e-9)/2, tolerance = 1e-10)
     density <- function(x) predict(sc, component = TRUE, grid = x)
     step <- .0001
     curv <- sum(c(1, -2, 1) * log(density(c(-step, 0, step)))) / step^2
@@ -287,7 +290,7 @@ test_that("a specified modal node orders both sides and persists on refinement",
   ord <- sc$shape$nodes
   expect_equal(ord$x, c(-1.2, -1, 0, 1))
   expect_true(all(diff(ord$fitted) * c(1, -1, -1) >= -1e-10))
-  expect_true(all(sc$shape$diagnostics$slack >= -sc$shape$diagnostics$tolerance))
+  expect_true(all(with(sc$shape$diagnostics, slack >= -tolerance-roundoff)))
   added <- refine_shape(sc, -.5)
   expect_equal(added$shape$mode, -1)
   expect_true(-.5 %in% added$shape$nodes$x)
@@ -523,4 +526,29 @@ test_that("the smooth-component fit metric preserves weight normalization after 
   expect_true(all(diff(predict(sc, component=TRUE, grid=knots)) <= 1e-8))
   cert <- sc$shape$optimality
   expect_lte(abs(cert$upper-cert$lower), cert$tolerance)
+})
+
+test_that("the scale-relative objective commutes with response units and row order", {
+  set.seed(884113)
+  x <- rexp(100)
+  y <- 3+2*pnorm(x)+sin(3*x)/5+rnorm(100,sd=.25)
+  h <- npreg(y~x,regtype="ll")$bws$bw
+  run <- function(ix, multiplier, distance) {
+    fit <- npreg(npregbw(xdat=data.frame(x=x[ix]),ydat=y[ix]*multiplier,
+                         bws=h,regtype="ll",bandwidth.compute=FALSE))
+    shape.constrain(fit,"concave",distance=distance)
+  }
+  for (d in c("weights","fits")) {
+    ix <- seq_along(x)
+    a <- run(ix,1,d)
+    b <- run(rev(ix),1000,d)
+    expect_lt(max(abs(unname(weights(a))-rev(unname(weights(b))))),1e-6)
+    expect_equal(a$shape$objective,b$shape$objective,tolerance=1e-7)
+    cert <- a$shape$optimality
+    expect_lte(cert$upper-cert$lower,cert$tolerance)
+    if (d=="weights") {
+      # Independent 80-digit Gaussian moment and active-set solution.
+      expect_equal(a$shape$objective,.0379687813514754,tolerance=1e-7)
+    }
+  }
 })

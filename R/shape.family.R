@@ -52,7 +52,7 @@
       stop("choose one named coefficient: ", paste(labels, collapse = ", "), call. = FALSE)
     index <- match(coefficient, labels)
   } else if (!is.null(coefficient)) stop("coefficient applies to npscoef", call. = FALSE)
-  list(version = 2L, family = family, target = target.name, coefficient = coefficient,
+  list(version = 3L, family = family, target = target.name, coefficient = coefficient,
        index = index, x = x, z = z, sample = sample, y = as.double(y[ok]))
 }
 
@@ -290,7 +290,10 @@
   env <- display.bounds(s$bounds, 0L)
   level <- s$nodes$fitted[match(full, s$nodes$x)]
   if (any(fresh)) level[fresh] <- .np_shape_component(object, s, full[fresh], s$weights)
-  d <- .np_shape_slacks(level, env, s$constraint, s$mode)
+  if (is.null(s$scale)) stop("reapply shape.constrain() to the original fit for scale-relative plot diagnostics",call.=FALSE)
+  groups <- s$comparison.grids
+  if (!any(vapply(groups, identical, logical(1L), full))) groups <- c(groups,list(full))
+  d <- .np_shape_certify(level, env, s$constraint, s$mode, s$scale, groups, plotting=TRUE)
   if ("log-concave" %in% s$constraint) {
     saved <- s$diagnostics[s$diagnostics$type == "log-concave", , drop = FALSE]
     new <- full[fresh]
@@ -318,9 +321,9 @@
     if (any(needed)) value[needed] <- .np_shape_derivative(object, s, full[needed], s$weights,
                                                           order, plotting = TRUE, beta = object$xcoef)
     undefined.derivatives[[key]] <- full[needed & !is.finite(value)]
-    d <- rbind(d, .np_shape_derivative_slacks(value, denv, order))
+    d <- rbind(d, .np_shape_derivative_slacks(value, denv, order, s$scale))
   }
-  bad <- which(d$slack < -d$tolerance)
+  bad <- which(d$slack < -d$tolerance - d$roundoff)
   if (length(bad)) {
     i <- bad[which.min(d$slack[bad])]
     warning(sprintf("%s restriction violated at %.16g by %.5g; use refine_shape(fit, grid = ...) to enforce this grid",

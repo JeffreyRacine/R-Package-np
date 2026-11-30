@@ -42,7 +42,7 @@
 
 .np_shape_log_diagnostics <- function(g, w) {
   v <- .np_shape_log_moments(g, w)$variance
-  data.frame(type = "log-concave", x = g$x, slack = 1 - v, tolerance = 1e-8)
+  data.frame(type = "log-concave", x = g$x, slack = 1 - v, tolerance =  .np_shape_relative, roundoff = 128*.Machine$double.eps)
 }
 
 # Convexity of each distance gives a supporting plane at w. Subtract the
@@ -75,7 +75,7 @@
     i <- idx[j]
     left <- g$u - region[i, 1L]
     right <- region[i, 2L] - g$u
-    C[3L * j - 2:0, ] <- rbind(left, right, 1 + left * right) *
+    C[3L * j - 2:0, ] <- rbind(left, right, (1 + .np_shape_relative) + left * right) *
       rep(k[i, ], each = 3L)
   }
   if (nrow(C)) {
@@ -128,11 +128,11 @@
   # For posterior right mass q the standardized variance is gap^2 q(1-q).
   # Each node excludes one OPEN interval in the prior log odds.
   left.ends <- right.ends <- numeric()
-  if (gap > 2) {
+  if (gap > 2*sqrt(1 + .np_shape_relative)) {
     shift <- g$logk[, which(right)[1L]] - g$logk[, which(!right)[1L]]
     if (any(!is.finite(shift)))
       stop("log-odds range could not be certified for the two-centre mixture", call. = FALSE)
-    radius <- 2 * acosh(gap / 2)
+    radius <- 2 * acosh(gap / (2*sqrt(1 + .np_shape_relative)))
     idx <- order(-shift)
     left.ends <- -shift[idx] - radius
     right.ends <- -shift[idx] + radius
@@ -248,9 +248,27 @@
       bound <- min(bound, ans$lower)
       next
     }
+    # Refine exact linear equalities on the positive mixture support before
+    # evaluating the nonlinear upper bound. Keep the relaxation lower bound.
+    if (neq > 1L) {
+      positive <- ans$weights > 0
+      E <- M[seq_len(neq),positive,drop=FALSE]
+      f <- qr(t(E),tol=1e-12)
+      ix <- f$pivot[seq_len(f$rank)]
+      f <- qr(t(E[ix,,drop=FALSE]),LAPACK=TRUE)
+      residual <- target[ix] - drop(E[ix,,drop=FALSE] %*% ans$weights[positive])
+      change <- forwardsolve(t(qr.R(f)),residual[f$pivot])
+      trial <- ans$weights
+      trial[positive] <- trial[positive]+drop(qr.Q(f) %*% change)
+      if (all(trial >= 0) && all(drop(M %*% trial)-target >=
+          -64*.Machine$double.eps*pmax(1,abs(target),drop(abs(M) %*% trial)))) {
+        ans$weights <- trial
+        ans$value <- .np_shape_loss(trial,B)
+      }
+    }
     moments <- .np_shape_log_moments(g, ans$weights)
     i <- which.max(moments$variance)
-    if (moments$variance[i] <= 1 + 1e-9) {
+    if (moments$variance[i] <= 1 + .np_shape_relative) {
       if (ans$value < best) {
         best <- ans$value
         best.w <- ans$weights
@@ -266,8 +284,9 @@
     cut <- rep(middle, 2L)
     if (j > 0L && j < length(u)) {
       gap <- u[j + 1L] - u[j]
-      if (gap > 2) {
-        offset <- 2 / (gap + sqrt(gap - 2) * sqrt(gap + 2))
+      if (gap > 2*sqrt(1 + .np_shape_relative)) {
+        threshold <- 2*sqrt(1 + .np_shape_relative)
+        offset <- 2*(1 + .np_shape_relative) / (gap + sqrt(gap - threshold) * sqrt(gap + threshold))
         hole <- c(u[j] + offset, u[j + 1L] - offset)
         if (hole[1L] < center && center < hole[2L]) cut <- hole
       }

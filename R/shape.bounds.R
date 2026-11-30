@@ -63,11 +63,21 @@
   out
 }
 
-.np_shape_monotone_bounds <- function(env, shapes) {
+.np_shape_monotone_bounds <- function(env, shapes, scale) {
   for (shape in intersect(shapes, c("nondecreasing", "nonincreasing"))) {
     increasing <- shape == "nondecreasing"
     lo <- if (increasing) env$lower else -env$upper
     hi <- if (increasing) env$upper else -env$lower
+    fixed <- env$lower == env$upper
+    for (side in c("lo","hi")) {
+      v <- if (side == "lo") lo else hi
+      i <- is.finite(v) & !fixed
+      slack <- scale$relative * .np_shape_units(scale, bound=v[i])
+      if (side == "lo") lo[i] <- lo[i] - slack else hi[i] <- hi[i] + slack
+    }
+    allowance <- (seq_along(lo)-1L) * scale$relative * scale$level
+    lo <- lo + allowance
+    hi <- hi + allowance
     bad <- which(cummax(lo) > hi)
     if (length(bad)) {
       j <- bad[1L]
@@ -129,8 +139,8 @@
                  order, what, x[bad[1L]], a[bad[1L]], b[bad[1L]]), call. = FALSE)
 }
 
-.np_shape_derivative_slacks <- function(value, env, order) {
-  d <- .np_shape_slacks(value, env, character())
+.np_shape_derivative_slacks <- function(value, env, order, scale) {
+  d <- .np_shape_slacks(value, env, character(), scale=scale, order=order)
   if (nrow(d)) d$type <- paste0(d$type, "(s=", order, ")")
   d
 }
@@ -139,6 +149,24 @@
 # original rows: M' a = 0, b' a = 1, with nonnegative inequality multipliers.
 # A failure to find and verify a witness is not evidence of inconsistency.
 .np_shape_conflict <- function(M, b, neq, labels, simplex = FALSE) {
+  # A pair of opposing bounds can determine a contradiction on the
+  # normalization plane even when redundant rows obscure a full witness.
+  ge <- seq_len(nrow(M)) > neq
+  if (all(M[1L,] == 1) && b[1L] == ncol(M) && any(ge) && !simplex) {
+    centered <- M[ge,,drop=FALSE] - rowMeans(M[ge,,drop=FALSE])
+    norms <- sqrt(rowSums(centered^2))
+    valid <- which(norms > 0)
+    rows <- centered[valid,,drop=FALSE]/norms[valid]
+    ends <- (b[ge] - rowSums(M[ge,,drop=FALSE]))[valid]/norms[valid]
+    for (i in seq_along(valid)) {
+      js <- which(ends + ends[i] > 256*.Machine$double.eps*pmax(1,abs(ends),abs(ends[i])))
+      if (length(js)) {
+        residual <- rows[js,,drop=FALSE] + rep(rows[i,],each=length(js))
+        match <- which(rowSums(abs(residual)) <= 128*.Machine$double.eps*ncol(M))
+        if (length(match)) return(paste(labels[ge][valid[c(i,js[match[1L]])]],collapse=", "))
+      }
+    }
+  }
   nr <- nrow(M)
   budget <- getOption("np.shape.max.bytes", 1024^3)
   if (8 * (6 * as.double(nr)^2 + 4 * length(M)) > budget) return(NULL)

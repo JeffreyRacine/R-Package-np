@@ -1,186 +1,159 @@
-# On sum(w)=n, M_i w >= b_i is the homogeneous constraint
-# (M_i-b_i/n) w >= 0. Centering the rows of B also preserves its fit loss.
-# In the resulting whitened coordinates, the minimum-distance solution is
-# the projection of the unit-weight direction onto this cone, rescaled to
-# sum to n. The same construction handles equalities and both metrics.
-.np_shape_linear_projection <- function(M, target, neq, B, density, precision) {
+# Project delta=w-1 in whitened displacement coordinates. The active-set QP
+# may use an interior margin for public replay. Always compute the dual bound
+# with the original relaxed right-hand sides, including omitted coordinates.
+.np_shape_linear_projection <- function(M, target, neq, B, density, margin = numeric(nrow(M)), coordinates = NULL) {
   n <- ncol(M)
-  ge <- M[-1L,,drop=FALSE] - target[-1L]/n
-  direction <- rep(1,n)
+  rhs <- target - rowSums(M)
+  G <- M
   if (!is.null(B)) {
-    metric <- qr(rbind(B-rowMeans(B),diag(.Machine$double.eps^0.25,n)), LAPACK=TRUE)
+    metric <- qr(rbind(B, diag(.Machine$double.eps^0.25,n)), LAPACK=TRUE)
     R <- qr.R(metric)
-    ge <- t(forwardsolve(t(R), t(ge[,metric$pivot,drop=FALSE])))
-    direction <- drop(R %*% direction[metric$pivot])
+    G <- t(forwardsolve(t(R), t(M[,metric$pivot,drop=FALSE])))
   }
-  if (neq > 1L) {
-    eq <- seq_len(neq-1L)
-    equal <- qr(t(ge[eq,,drop=FALSE]), tol=1e-13)
-    rank <- equal$rank
-    if (rank >= n) return(NULL)
-    if (rank) {
-      ge <- t(qr.qty(equal,t(ge[-eq,,drop=FALSE]))[-seq_len(rank),,drop=FALSE])
-      desired <- qr.qty(equal,direction)[-seq_len(rank)]
-    } else {
-      ge <- ge[-eq,,drop=FALSE]
-      desired <- direction
-    }
-  } else {
-    rank <- 0L
-    desired <- direction
+  norm <- sqrt(rowSums(G^2))
+  equal <- seq_len(neq)
+  equal <- equal[norm[equal] > 0]
+  ineq <- which(seq_len(nrow(M)) > neq & norm > 0)
+  if (length(equal)) {
+    decomp <- qr(t(G[equal,,drop=FALSE]/norm[equal]), tol=1e-12)
+    equal <- equal[decomp$pivot[seq_len(decomp$rank)]]
   }
-  norms <- sqrt(rowSums(ge^2))
-  keep <- norms>0
-  ge <- ge[keep,,drop=FALSE]/norms[keep]
-  norms <- norms[keep]
-  size <- sum(direction^2)
-  residual <- desired
-  multiplier <- numeric(nrow(ge))
-  active <- integer()
-  excluded <- logical(nrow(ge))
+  keep <- c(equal,ineq)
+  rows <- G[keep,,drop=FALSE] / norm[keep]
+  b <- (rhs[keep] + margin[keep]) / norm[keep]
+  face <- seq_along(equal)
+  lambda <- numeric(length(keep))
   pending <- .np_progress_activity_begin(NULL,"Shape constraints","projecting observation weights")
-  on.exit(.np_progress_activity_end(pending),add=TRUE)
-  limit <- 4L*(n+nrow(ge))
-  for (iteration in seq_len(limit+1L)) {
-    if (iteration==limit) {
-      # A degenerate NNLS face can cycle. Factor the same homogeneous
-      # Euclidean projection directly, then apply the usual primal/dual test.
-      qp <- tryCatch(quadprog::solve.QP(diag(length(desired)),desired,t(ge),
-        numeric(nrow(ge)),factorized=TRUE),error=function(e) NULL)
-      if (is.null(qp)) return(NULL)
-      multiplier <- qp$Lagrangian
-      active <- which(multiplier>0)
-      residual <- qp$solution
-      excluded[] <- FALSE
+  on.exit(.np_progress_activity_end(pending), add=TRUE)
+  # Dual active-set projection. Solve the rectangular active face by QR so
+  # near-parallel normals do not lose another factor of condition number.
+  for (step in seq_len(30L*length(keep))) {
+    normal.qr <- qr(t(rows[face,,drop=FALSE]),LAPACK=TRUE)
+    triangle <- qr.R(normal.qr)
+    if (length(face) > n || any(abs(diag(triangle)) <= .Machine$double.eps)) {
+      # The entering normal is already spanned. Transfer its multiplier
+      # until an old inequality leaves, preserving the dual stationarity.
+      entering <- tail(face,1L)
+      old <- head(face,-1L)
+      if (!length(old) || entering <= length(equal)) return(NULL)
+      dec <- qr(t(rows[old,,drop=FALSE]),LAPACK=TRUE)
+      direction <- drop(qr.coef(dec,rows[entering,]))
+      removable <- which(old > length(equal) & direction > 0)
+      if (!length(removable)) return(NULL)
+      ratios <- lambda[old[removable]]/direction[removable]
+      j <- removable[which.min(ratios)]
+      step.size <- min(ratios)
+      lambda[old] <- lambda[old]-step.size*direction
+      lambda[entering] <- lambda[entering]+step.size
+      lambda[old[j]] <- 0
+      face <- setdiff(face,old[j])
+      next
     }
-    # Moreau's decomposition gives <direction,p> = ||p||^2 for the
-    # projection p. Test slack after conversion to original physical units.
-    fraction <- sum(residual^2)/size
-    if (!is.finite(fraction) || fraction <= 0) return(NULL)
-    gap <- drop(ge %*% residual)*norms
-    if (all(gap >= -precision*fraction)) {
-      # Any nonnegative polar multipliers give an objective lower bound by
-      # Cauchy-Schwarz. Verify with a separate reconstruction of the dual
-      # vector, including both numerical cleanup and the original fit loss.
-      dual <- desired
-      if (length(active))
-        dual <- dual + drop(crossprod(ge[active,,drop=FALSE],multiplier[active]))
-      refined <- FALSE
-      add.cut <- FALSE
-      repeat {
-        z <- if (rank) drop(qr.qy(equal,c(numeric(rank),residual))) else residual
-        if (!is.null(B)) z[metric$pivot] <- backsolve(R,z)
-        # Recover the normalization from the reconstructed coordinates.
-        # This avoids magnifying a whitening/backsolve error when the
-        # fit-distance metric has a nearly flat direction.
-        weight.sum <- sum(z)
-        if (!is.finite(weight.sum) || weight.sum <= 0) return(NULL)
-        w <- n*z/weight.sum
-        if (density) {
-          if (any(w < -1e-8)) return(NULL)
-          w <- pmax(w,0)
-          w <- n*w/sum(w)
-        }
-        lower <- max(0,(size/sum(dual^2)-1)*size/2)
-        value <- .np_shape_loss(w,B)
-        tolerance <- 1e-7*max(1,value)
-        if (is.finite(lower) && is.finite(value) && abs(value-lower)<=tolerance)
-          break
-        if (refined || !length(active)) return(NULL)
-        correction <- .np_shape_refine_face(ge[active,,drop=FALSE],multiplier[active],desired,residual)
-        if (is.null(correction)) return(NULL)
-        refined <- TRUE
-        dual <- correction$dual
-        residual <- correction$primal
-        fraction <- sum(residual^2)/size
-        if (any(drop(ge%*%residual)*norms < -precision*fraction)) {
-          multiplier[active] <- correction$multiplier
-          excluded[] <- FALSE
-          add.cut <- TRUE
-          break
-        }
-      }
-      if (add.cut) next
-      return(list(weights=w, lower=lower, upper=value, tolerance=tolerance))
+    ordered <- face[normal.qr$pivot]
+    coef <- forwardsolve(t(triangle),b[ordered])
+    proposed <- backsolve(triangle,coef)
+    limited <- which(ordered > length(equal) & proposed <= 0)
+    if (length(limited)) {
+      old <- lambda[ordered]
+      ratios <- old[limited] / (old[limited]-proposed[limited])
+      ratios[is.nan(ratios)] <- 0
+      leaving <- limited[which.min(ratios)]
+      lambda[ordered] <- pmax(0,old + min(ratios)*(proposed-old))
+      lambda[ordered[leaving]] <- 0
+      face <- setdiff(face,ordered[leaving])
+      next
     }
-    eligible <- !excluded & !seq_along(multiplier) %in% active & gap < -precision*fraction
-    if (!any(eligible)) return(NULL)
-    enter <- which.min(replace(gap,!eligible,Inf))
-    active <- c(active,enter)
-    repeat {
-      # Solve the NNLS subproblem by QR on the normals, keeping the
-      # orthogonal residual directly when opposite normals nearly cancel.
-      dec <- qr(t(ge[active,,drop=FALSE]),LAPACK=TRUE)
-      face <- qr.R(dec)
-      if (nrow(face)<length(active) || min(abs(diag(face))) <= 2*.Machine$double.eps) {
-        active <- setdiff(active,enter)
-        excluded[enter] <- TRUE
-        break
-      }
-      coordinates <- qr.qty(dec,-desired)
-      trial <- numeric(length(active))
-      trial[dec$pivot] <- backsolve(face,coordinates[seq_along(active)])
-      bad <- which(trial<=0)
-      if (!length(bad)) {
-        multiplier[active] <- trial
-        coordinates[seq_along(active)] <- 0
-        residual <- -drop(qr.qy(dec,coordinates))
-        break
-      }
-      old <- multiplier[active[bad]]
-      ratio <- ifelse(old==0,0,old/(old-trial[bad]))
-      leave <- bad[which.min(ratio)]
-      multiplier[active] <- multiplier[active]+min(ratio)*(trial-multiplier[active])
-      multiplier[active[leave]] <- 0
-      if (active[leave]==enter) excluded[enter] <- TRUE else excluded[] <- FALSE
-      active <- active[-leave]
-      if (!length(active)) {
-        residual <- desired
-        break
-      }
-    }
-    if (iteration %% 20L == 0L)
-      .np_progress_activity_step(pending,detail=sprintf("resolving %d active inequalities",length(active)))
+    lambda[ordered] <- proposed
+    z <- drop(qr.Q(normal.qr) %*% coef)
+    gap <- drop(rows %*% z) - b
+    gap[face] <- Inf
+    # Use the physical residual to select an entering row. This avoids
+    # prioritizing near-zero curvature rows solely because of their scale.
+    enter <- which.min(gap * norm[keep])
+    if (!length(enter) || gap[enter]*norm[keep[enter]] >= -8*.Machine$double.eps) break
+    face <- c(face,enter)
+    if (step == 30L*length(keep)) return(NULL)
+    .np_progress_activity_step(pending,detail=sprintf("resolving %d active restrictions",length(face)))
   }
-  NULL
+  if (step == 30L*length(keep)) return(NULL)
+  delta <- z
+  if (!is.null(B)) delta[metric$pivot] <- backsolve(R,z)
+  if (!is.null(coordinates)) {
+    # In the selected face solve for the weighted, standardized response
+    # itself. Its shape rows do not depend on the response units.
+    ix <- coordinates$order
+    initial <- coordinates$origin[ix]
+    # First factor the restriction rows alone, in the same coordinate
+    # order for every row permutation and unit conversion. Impose weight
+    # normalization inside their null space.
+    fixed <- sort(setdiff(keep[face],1L))
+    r <- length(fixed)
+    if (r) {
+      raw <- coordinates$M[fixed,ix,drop=FALSE]
+      size <- sqrt(rowSums(raw^2))
+      factor <- qr(t(raw/size),LAPACK=TRUE)
+      q <- qr.Q(factor,complete=TRUE)
+      target.face <- (target[fixed]+margin[fixed])*coordinates$factor[fixed]/size
+      u <- forwardsolve(t(qr.R(factor)),target.face[factor$pivot])
+      v <- drop(q[,seq_len(r),drop=FALSE] %*% u)
+      null <- q[,seq.int(r+1L,n),drop=FALSE]
+    } else {
+      v <- numeric(n)
+      null <- diag(n)
+    }
+    normalization <- drop(crossprod(null,1/initial))
+    offset <- n - sum(v/initial)
+    nf <- qr(matrix(normalization,ncol=1L),LAPACK=TRUE)
+    normal.basis <- qr.Q(nf,complete=TRUE)
+    v <- v + drop(null %*% (normal.basis[,1L]*(offset/qr.R(nf)[1L,1L])))
+    if (r+1L < n) {
+      null <- null %*% normal.basis[,-1L,drop=FALSE]
+      penalty <- .Machine$double.eps^0.25/initial
+      C <- coordinates$C[,ix,drop=FALSE]
+      tangent <- qr(rbind(C %*% null, penalty*null),LAPACK=TRUE)
+      v <- v - drop(null %*% qr.coef(tangent,c(C %*% (v-initial),penalty*(v-initial))))
+    }
+    delta[ix] <- v/initial-1
+  }
+  w <- 1 + delta
+  if (density) {
+    if (any(w < -1e-8)) return(NULL)
+    w <- pmax(w,0)
+    w <- n*w/sum(w)
+  }
+  # Evaluate the dual lower bound in the original matrix and metric.
+  # Strong convexity bounds the remaining stationarity error. Compensated
+  # products keep nearly parallel active rows from cancelling the evidence.
+  used <- which(lambda != 0)
+  ix <- keep[used]
+  alpha <- lambda[used]/norm[ix]
+  A <- M[ix,,drop=FALSE]
+  d <- w-1
+  mu <- if (is.null(B)) 1 else sqrt(.Machine$double.eps)
+  gradient <- mu*d
+  if (!is.null(B)) gradient <- gradient + drop(crossprod(B,B %*% d))
+  station <- .np_shape_compensated(-t(A),alpha,gradient)
+  residual <- .np_shape_compensated(A,w,-target[ix])
+  # For the compensated inner products track their rounded result and the
+  # second-order accumulation term in the original matrix units.
+  eps <- .Machine$double.eps
+  arithmetic <- 8*eps*abs(residual) +
+    (4*n*eps)^2*(abs(target[ix])+drop(abs(A) %*% abs(w)))
+  loss <- .np_shape_loss(w,B)
+  complement <- sum(alpha*residual)
+  cap <- abs(alpha)*arithmetic
+  penalty <- sum(station^2)/(2*mu)
+  rounding <- sum(cap) + 16*eps*(1+loss+sum(abs(alpha*residual))+penalty)
+  upper <- loss
+  lower <- max(0,upper-complement-penalty-rounding)
+  tol <- 1e-7*max(1,upper)
+  gap <- drop(M %*% w)-target
+  arithmetic <- 64*eps*pmax(1,abs(target),drop(abs(M) %*% abs(w)))
+  if (any(gap < -arithmetic) || any(abs(gap[seq_len(neq)]) > arithmetic[seq_len(neq)])) return(NULL)
+  if (any(!is.finite(c(w,upper,lower))) || abs(upper-lower)>tol) return(NULL)
+  list(weights=w,upper=upper,lower=min(lower,upper),tolerance=tol)
 }
 
-# Regression hats reproduce a constant response. Difference the unweighted
-# rows first and recover the most cancellation-prone donor by this identity.
-# Multiplication by the individual responses comes after differencing.
-.np_shape_differences <- function(hat, response, x, curvature, train, affine) {
-  preserve <- function(rows, influence, linear, moment) {
-    pivot <- max.col(influence,ties.method="first")
-    at <- cbind(seq_len(nrow(rows)),pivot)
-    rows[at] <- 0
-    rows[at] <- -rowSums(rows)
-    # Where each local polynomial also reproduces the linear coordinate,
-    # its differentiated/secant rows have a known first moment. Restore it
-    # using two well-separated influential donors in the stencil.
-    for(i in which(linear)) {
-      d <- train-train[pivot[i]]
-      j <- which.max(influence[i,]*abs(d))
-      if(d[j]==0) next
-      rows[i,c(pivot[i],j)] <- 0
-      rows[i,j] <- (moment[i]-sum(rows[i,]*d))/d[j]
-      rows[i,pivot[i]] <- -sum(rows[i,])
-    }
-    rows
-  }
-  near <- abs(hat[-1L,,drop=FALSE])+abs(hat[-nrow(hat),,drop=FALSE])
-  linear <- affine[-1L] & affine[-length(affine)]
-  rows <- preserve(diff(hat),near,linear,diff(x))
-  if (curvature) {
-    near <- near[-1L,,drop=FALSE]+near[-nrow(near),,drop=FALSE]
-    linear <- linear[-1L] & linear[-length(linear)]
-    rows <- preserve(diff(rows/diff(x)),near,linear,numeric(nrow(near)))
-  }
-  sweep(rows,2L,response,"*")
-}
-
-# Compensated matrix-vector arithmetic for a face with cancelling normals.
-# The product split and error-free sum recover the terms rounded out of the
-# ordinary multiply-add. Only a failed double-precision gap check uses this.
 .np_shape_compensated <- function(A, x, offset, low=numeric(length(x))) {
   total <- offset
   error <- numeric(length(total))
@@ -202,38 +175,4 @@
     total <- updated
   }
   total+error
-}
-
-.np_shape_refine_face <- function(G,u,a,p) {
-  A <- t(G)
-  dec <- qr(A,LAPACK=TRUE)
-  R <- qr.R(dec)
-  pivot <- dec$pivot
-  low <- numeric(length(u))
-  last <- Inf
-  for (iteration in seq_len(5L)) {
-    # Refine the augmented equations p-Au=a and A'p=0 using the original
-    # rectangular QR. Squaring the nearly singular face would lose accuracy.
-    r1 <- .np_shape_compensated(A,u,a-p,low)
-    r2 <- -.np_shape_compensated(G,p,numeric(nrow(G)))
-    if (any(!is.finite(c(r1,r2)))) return(NULL)
-    coord <- forwardsolve(t(R),r2[pivot])
-    change <- qr.qty(dec,r1)
-    du <- numeric(length(u))
-    du[pivot] <- backsolve(R,coord-change[seq_along(u)])
-    change[seq_along(u)] <- coord
-    update <- qr.qy(dec,change)
-    if (max(abs(update))>=last) break
-    last <- max(abs(update))
-    p <- drop(p+update)
-    delta <- du+low
-    plus <- u+delta
-    shift <- plus-u
-    low <- (u-(plus-shift))+(delta-shift)
-    u <- plus
-    if (last<2*.Machine$double.eps*max(1,abs(p))) break
-  }
-  if (any(u < 0)) return(NULL)
-  dual <- .np_shape_compensated(A,u,a,low)
-  list(primal=p,dual=dual,multiplier=u+low)
 }

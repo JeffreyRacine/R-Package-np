@@ -73,44 +73,67 @@ shape.constrain.default <- function(object, ...)
 }
 
 # Keep diagnostics in the units of the requested levels or adjacent slopes.
-.np_shape_slacks <- function(values, env, constraint, mode = NULL) {
+.np_shape_slacks <- function(values, env, constraint, mode = NULL, scale, order = 0L) {
   out <- list()
-  add <- function(type, slack, x, scale) {
-    if (length(slack)) out[[type]] <<- data.frame(type = type, x = x, slack = slack,
-      tolerance = 1e-8 * pmax(1, scale))
+  add <- function(type, gap, x, units, exact = FALSE, arithmetic = 0) {
+    if (!length(gap)) return()
+    units <- rep_len(units, length(gap))
+    out[[type]] <<- data.frame(type = type, x = x, slack = gap,
+      tolerance = .np_shape_allowance(scale, units, exact),
+      roundoff = pmax(arithmetic, ifelse(exact,2048,128) * .Machine$double.eps * units))
   }
   for (side in c("lower", "upper")) {
-    ii <- which(is.finite(env[[side]]))
-    gap <- values[ii] - env[[side]][ii]
-    add(side, if (side == "lower") gap else -gap, env$x[ii],
-        pmax(abs(values[ii]), abs(env[[side]][ii])))
+    i <- which(is.finite(env[[side]]))
+    gap <- values[i] - env[[side]][i]
+    add(side, if (side == "lower") gap else -gap, env$x[i],
+        .np_shape_units(scale, order, env[[side]][i]), env$lower[i] == env$upper[i])
   }
   for (shape in setdiff(constraint, "log-concave")) {
-    v <- values
     curvature <- shape %in% c("convex", "concave")
-    if (curvature) v <- diff(v) / diff(env$x)
-    rhs <- seq_along(v)[-1L]
-    gap <- diff(v)
+    v <- if (curvature) diff(values) / diff(env$x) else values
+    index <- seq_along(v)[-1L]
     direction <- if (shape == "unimodal") .np_shape_mode_sign(env$x, mode) else
       if (shape %in% c("convex", "nondecreasing")) 1 else -1
-    add(shape, direction * gap,
-        env$x[rhs], pmax(abs(v[rhs]), abs(v[rhs - 1L])))
+    # Propagate the rounding of the public double-precision fitted levels
+    # through the two subtractions and (for curvature) their actual spacings.
+    error <- 64*.Machine$double.eps*pmax(scale$level,abs(values))
+    edge <- head(error,-1L) + tail(error,-1L)
+    if (curvature) {
+      edge <- edge / diff(env$x)
+      edge <- head(edge,-1L) + tail(edge,-1L)
+    }
+    add(shape, direction * diff(v), env$x[index + as.integer(curvature)],
+        .np_shape_units(scale, as.integer(curvature)), arithmetic = edge)
   }
-  if (!length(out)) return(data.frame(type = character(), x = numeric(),
-                                       slack = numeric(), tolerance = numeric()))
+  if (!length(out)) return(data.frame(type=character(), x=numeric(), slack=numeric(),
+                                       tolerance=numeric(), roundoff=numeric()))
   do.call(rbind, unname(out))
 }
 
 .np_shape_solve <- function(A, env, constraint, density, reference = NULL, derivatives = list(),
-                            mode = NULL, log.geometry = NULL, polish = FALSE, reproduced = NULL) {
+                            mode = NULL, log.geometry = NULL, polish = FALSE, scale, groups, reproduced = NULL, hat = NULL, candidate = NULL) {
   n <- ncol(A)
   eq <- list(matrix(1, 1L, n)); be <- list(n)
   ge <- bg <- list()
+  alternate <- !is.null(reference) && !density && !is.null(hat) && scale$level > 0
+  if (alternate) {
+    origin <- attr(hat,"response") / scale$level
+    # Extremely small or zero responses are handled in the original weights.
+    alternate <- all(is.finite(origin) & abs(origin) > sqrt(.Machine$double.xmin))
+  }
+  ue <- if (alternate) list(matrix(1/origin,1L,n)) else list()
+  ug <- list()
+  re <- list(1); rg <- list()
   label <- list(eq = "weight normalization", ge = character())
-  add <- function(mat, b, equality = FALSE, type = NULL, x = NULL) {
+  add <- function(mat, b, equality = FALSE, type = NULL, x = NULL, unweighted = NULL, factor = 1) {
     if (!nrow(mat)) return()
+    if (alternate) {
+      if (equality) re[[length(re)+1L]] <<- factor else rg[[length(rg)+1L]] <<- factor
+      if (equality) ue[[length(ue)+1L]] <<- unweighted
+      else ug[[length(ug)+1L]] <<- unweighted
+    }
     side <- if (equality) "eq" else "ge"
-    label[[side]] <<- c(label[[side]], paste(type, "at", format(x, digits = 12L)))
+    label[[side]] <<- c(label[[side]], paste(type, "at", sprintf("%.17g",x)))
     if (equality) {
       eq[[length(eq) + 1L]] <<- mat
       be[[length(be) + 1L]] <<- b
@@ -119,46 +142,72 @@ shape.constrain.default <- function(object, ...)
       bg[[length(bg) + 1L]] <<- b
     }
   }
-  add.bounds <- function(A, env, order) {
+  add.restriction <- function(matrix, target, units, type, x, exact = FALSE, H = NULL) {
+    # Express every row in its natural units before the numerical solve.
+    units <- rep_len(units, nrow(matrix))
+    divisor <- ifelse(units > 0, units, 1)
+    add(matrix/divisor, (target - .np_shape_allowance(scale, units, exact))/divisor,
+        exact, type, x, if (alternate) H, divisor/scale$level)
+  }
+  add.bounds <- function(A, env, order, H) {
     fixed <- env$lower == env$upper
     for (side in c("lower", "upper")) {
       sign <- if (side == "lower") 1 else -1
       i <- is.finite(env[[side]]) & !fixed
-      add(sign * A[i,,drop = FALSE], sign * env[[side]][i],
-          type = paste0(side, "(s=", order, ")"), x = env$x[i])
+      add.restriction(sign * A[i,,drop = FALSE], sign * env[[side]][i],
+          .np_shape_units(scale, order, env[[side]][i]),
+          type = paste0(side, "(s=", order, ")"), x = env$x[i], H = if (alternate) sign*H[i,,drop=FALSE])
     }
-    add(A[fixed,,drop = FALSE], env$lower[fixed], TRUE,
-        paste0("equality(s=", order, ")"), env$x[fixed])
+    add.restriction(A[fixed,,drop = FALSE], env$lower[fixed], .np_shape_units(scale, order, env$lower[fixed]),
+        paste0("equality(s=", order, ")"), env$x[fixed], TRUE, if (alternate) H[fixed,,drop=FALSE])
   }
-  add.bounds(A, env, 0L)
-  for (d in derivatives) add.bounds(d$A, d$env, d$s)
-  for (pair in list(c("nondecreasing", "nonincreasing"), c("convex", "concave"))) {
-    take <- pair %in% constraint
-    if (!any(take)) next
-    D <- if (is.null(reproduced)) {
-      delta <- diff(A)
-      if (pair[1L]=="convex") diff(delta/diff(env$x)) else delta
-    } else .np_shape_differences(reproduced$hat, reproduced$response, env$x, pair[1L]=="convex",reproduced$train,reproduced$affine)
-    add(if (take[1L]) D else -D, numeric(nrow(D)), all(take),
-        paste(pair[take], collapse = "/"), tail(env$x, nrow(D)))
+  add.bounds(A, env, 0L, hat)
+  for (d in derivatives) add.bounds(d$A, d$env, d$s, d$hat)
+  for (nodes in groups) {
+    index <- match(nodes, env$x)
+    levels <- A[index,,drop=FALSE]
+    for (shape in setdiff(constraint, "log-concave")) {
+      curvature <- shape %in% c("convex", "concave")
+      if (!is.null(reproduced)) {
+        U <- .np_shape_differences(reproduced$hat[index,,drop=FALSE],rep(1,n),
+                                   nodes, curvature, reproduced$train,reproduced$affine[index])
+        D <- sweep(U,2L,reproduced$response,"*")
+      } else {
+        D <- diff(levels)
+        if (curvature) D <- diff(D/diff(nodes))
+        if (alternate) {
+          U <- diff(hat[index,,drop=FALSE])
+          if (curvature) U <- diff(U/diff(nodes))
+        }
+      }
+      sign <- if (shape == "unimodal") .np_shape_mode_sign(nodes, mode) else
+        if (shape %in% c("convex", "nondecreasing")) 1 else -1
+      add.restriction(sign*D, numeric(nrow(D)), .np_shape_units(scale, as.integer(curvature)),
+                      shape, tail(nodes, nrow(D)), H = if (alternate) sign*U)
+    }
   }
-  if ("unimodal" %in% constraint)
-    add(diff(A) * .np_shape_mode_sign(env$x, mode), numeric(nrow(A) - 1L),
-        type = "unimodal", x = env$x[-1L])
   if (density) add(diag(n), numeric(n), type = "mixture weight", x = seq_len(n))
   E <- do.call(rbind, eq)
   M <- if (length(ge)) rbind(E, do.call(rbind, ge)) else E
   target <- c(unlist(be), unlist(bg))
+  if (!is.null(candidate)) {
+    residual <- drop(M %*% candidate)-target
+    arithmetic <- 64*.Machine$double.eps*pmax(1,abs(target),drop(abs(M) %*% abs(candidate)))
+    return(all(residual >= -arithmetic) &&
+           all(abs(residual[seq_len(nrow(E))]) <= arithmetic[seq_len(nrow(E))]))
+  }
   B <- if (!is.null(reference)) {
-    if (identical(reference, seq_len(nrow(A)))) A else A[reference,,drop = FALSE]
+    A[reference,,drop=FALSE] / if (scale$level > 0) scale$level else 1
   }
   labels <- unlist(label, use.names = FALSE)
   if (!is.null(log.geometry))
     return(.np_shape_log_solve(log.geometry, M, target, nrow(E), labels, B))
-  .np_shape_project(M, target, nrow(E), labels, B, density, polish = polish)
+  coordinates <- if (alternate) list(M=do.call(rbind,c(ue,ug)),factor=unlist(c(re,rg)),origin=origin,
+    C=hat[reference,,drop=FALSE],order=order(attr(hat,"train"),origin))
+  .np_shape_project(M, target, nrow(E), labels, B, density, polish = polish, coordinates=coordinates)
 }
 
-.np_shape_project <- function(M, target, n.equal, labels, B, density, dual = FALSE, polish = FALSE) {
+.np_shape_project <- function(M, target, n.equal, labels, B, density, dual = FALSE, polish = FALSE, coordinates = NULL) {
   n <- ncol(M)
   eq.rows <- seq_len(nrow(M)) <= n.equal
   failure <- function(message) {
@@ -182,8 +231,13 @@ shape.constrain.default <- function(object, ...)
     impossible <- which(fixed & ifelse(eq.rows, target!=0, target>0))
     if (length(impossible))
       stop("infeasible zero response operator for ",labels[impossible[1L]],call.=FALSE)
-    projection <- .np_shape_linear_projection(M,target,n.equal,B,density,
-                                              if (polish) 5e-12 else 5e-10)
+    margin <- numeric(nrow(M))
+    if (is.numeric(polish) && length(polish)) {
+      mapped <- match(labels,names(polish))
+      apply <- !eq.rows & !is.na(mapped)
+      margin[apply] <- polish[mapped[apply]]
+    }
+    projection <- .np_shape_linear_projection(M,target,n.equal,B,density,margin,coordinates)
     if (is.null(projection)) failure("a feasible minimum-distance projection could not be certified")
     return(projection)
   }
@@ -278,11 +332,17 @@ shape.constrain.default <- function(object, ...)
   }
 }
 
-.np_shape_certify <- function(level, env, shapes, mode = NULL) {
+.np_shape_certify <- function(level, env, shapes, mode, scale, groups, plotting = FALSE) {
   bad <- which(!is.finite(level))
-  if (length(bad)) stop(sprintf("undefined target at %.16g; narrow the grid or refit",
+  if (!plotting && length(bad)) stop(sprintf("undefined target at %.16g; narrow the grid or refit",
                                 env$x[bad[1L]]), call. = FALSE)
-  .np_shape_slacks(level, env, shapes, mode)
+  d <- .np_shape_slacks(level, env, character(), scale=scale)
+  for (nodes in groups) {
+    i <- match(nodes,env$x)
+    shape.env <- data.frame(x=nodes, lower=-Inf, upper=Inf)
+    d <- rbind(d, .np_shape_slacks(level[i], shape.env, shapes, mode, scale))
+  }
+  d
 }
 
 .np_shape_fit <- function(object, state, parts, bounds, initial = NULL) {
@@ -298,7 +358,6 @@ shape.constrain.default <- function(object, ...)
     band <- .np_shape_envelope(parts, .np_shape_collect(records, order), order)
     list(s = order, env = band[is.finite(band$lower) | is.finite(band$upper), , drop = FALSE])
   })
-  .np_shape_monotone_bounds(env, state$constraint)
   shape <- state$constraint
   log.shape <- "log-concave" %in% shape
   if ((any(shape %in% c("nondecreasing", "nonincreasing", "unimodal")) && nrow(env) < 2L) ||
@@ -316,7 +375,7 @@ shape.constrain.default <- function(object, ...)
   derivative.rows <- sum(vapply(derivatives, function(d)
     sum(is.finite(d$env$lower)) + sum(is.finite(d$env$upper)), numeric(1L)))
   rows <- 1 + derivative.rows + sum(is.finite(env$lower)) + sum(is.finite(env$upper)) +
-    length(shape) * m + density * n
+    length(shape) * (m + sum(lengths(state$comparison.grids))) + density * n
   extra.operators <- length(derivatives) + 2L * log.shape
   if (log.shape) rows <- rows + 3 * m
   bytes <- 8 * (6 * n * m * (1 + extra.operators) + 5 * n * rows + 3 * n^2)
@@ -328,6 +387,8 @@ shape.constrain.default <- function(object, ...)
   A <- .np_shape_matrix(object, state, env$x)
   bad <- which(rowSums(!is.finite(A)) != 0L)
   if (length(bad)) stop(sprintf("undefined operator at %.16g; narrow the grid or refit", env$x[bad[1L]]), call. = FALSE)
+  .np_shape_hat_check(A, state, object$bws, env$x)
+  A <- .np_shape_gaussian_ll(A,state,object$bws,env$x)
   reproduced <- NULL
   constant <- as.numeric(state$family != "npscoef" || state$index == 1L)
   if (!density && length(shape) &&
@@ -340,7 +401,27 @@ shape.constrain.default <- function(object, ...)
       } else rep(FALSE,nrow(A))
       reproduced <- list(hat=A,response=state$y,train=state$sample,affine=affine)
     }
+  hat <- if (!density && !is.null(reference)) {
+    attr(A,"response") <- state$y
+    attr(A,"train") <- state$sample
+    A
+  }
   if (!density) A <- sweep(A, 2L, state$y, "*")
+  if (is.null(state$scale)) state$scale <- .np_shape_scale(A, state$sample)
+  scale <- state$scale
+  .np_shape_monotone_bounds(env, shape, scale)
+  # Relaxed adjacent comparisons are not transitive. Preserve the old edges
+  # when new nodes split them, including across successive refinements.
+  groups <- state$comparison.grids
+  if (length(setdiff(shape, "log-concave")) &&
+      !any(vapply(groups, identical, logical(1L), env$x))) groups <- c(groups, list(env$x))
+  state$comparison.grids <- groups
+  if (any(shape %in% c("concave","convex")) && any(diff(env$x) <=
+      8*.Machine$double.eps*max(scale$span,abs(env$x)))) {
+    i <- which.min(diff(env$x))
+    stop(sprintf("distinct curvature coordinates %.17g and %.17g are too close to resolve their secant; separate the supplied points",
+                 env$x[i],env$x[i+1L]),call.=FALSE)
+  }
   for (j in seq_along(derivatives)) {
     d <- derivatives[[j]]
     dx <- d$env$x
@@ -351,6 +432,7 @@ shape.constrain.default <- function(object, ...)
     H <- .np_shape_derivative_matrix(object, state, dx, d$s)
     if (!identical(dim(H), c(length(dx), n)) || any(!is.finite(H)))
       stop("undefined derivative operator for s = ", d$s, call. = FALSE)
+    if (!is.null(hat)) derivatives[[j]]$hat <- H
     derivatives[[j]]$A <- if (density) H else sweep(H, 2L, state$y, "*")
   }
   geometry <- if (log.shape)
@@ -361,8 +443,8 @@ shape.constrain.default <- function(object, ...)
       .np_shape_component_fit(object, state, env$x, w)
     fitted <- .np_shape_component(object, state, env$x, w, fit = pl)
     modeled <- drop(A %*% w)
-    diagnostics <- .np_shape_certify(fitted, env, shape, state$mode)
-    qp <- .np_shape_certify(modeled, env, shape, state$mode)
+    diagnostics <- .np_shape_certify(fitted, env, shape, state$mode, scale, groups)
+    qp <- .np_shape_certify(modeled, env, shape, state$mode, scale, groups)
     mismatch <- which(abs(fitted - modeled) > 1e-8 * pmax(1, abs(fitted), abs(modeled)))
     if (length(mismatch)) stop(sprintf("target operator and fixed-bandwidth evaluator disagree at %.16g",
                                         env$x[mismatch[1L]]), call. = FALSE)
@@ -381,20 +463,23 @@ shape.constrain.default <- function(object, ...)
         .np_shape_agree(train[keep], fitted.d[idx[keep]], state$sample[keep], d$s,
                         "training and explicit derivative evaluators disagree")
       }
-      diagnostics <- rbind(diagnostics, .np_shape_derivative_slacks(fitted.d, d$env, d$s))
-      qp <- rbind(qp, .np_shape_derivative_slacks(modeled.d, d$env, d$s))
+      diagnostics <- rbind(diagnostics, .np_shape_derivative_slacks(fitted.d, d$env, d$s, scale))
+      qp <- rbind(qp, .np_shape_derivative_slacks(modeled.d, d$env, d$s, scale))
       values[[as.character(d$s)]] <- transform(d$env, fitted = fitted.d)
     }
-    list(ok = all(qp$slack >= -qp$tolerance) &&
-           all(diagnostics$slack >= -diagnostics$tolerance) &&
+    list(ok = all(qp$slack >= -qp$tolerance - qp$roundoff) &&
+           all(diagnostics$slack >= -diagnostics$tolerance - diagnostics$roundoff) &&
            abs(sum(w) - n) <= 1e-9 * n && (!density || all(w >= 0)),
-         diagnostics = diagnostics, levels = fitted, derivatives = values)
+         diagnostics = diagnostics, operator = qp, levels = fitted, derivatives = values)
   }
   evaluated <- check(w)
   solved <- !evaluated$ok
+  if (!solved && !log.shape) solved <- !.np_shape_coordinator(.np_shape_solve(
+    A,env,shape,density,reference,derivatives,state$mode,scale=scale,groups=groups,
+    reproduced=reproduced,hat=hat,candidate=w))
   if (solved) {
     result <- .np_shape_coordinator(.np_shape_solve(A, env, shape, density, reference,
-                                                    derivatives, state$mode, geometry,reproduced=reproduced))
+                                                    derivatives, state$mode, geometry,scale=scale,groups=groups,reproduced=reproduced,hat=hat))
     if (log.shape) {
       w <- result$weights
       state$log.search <- result$certificate
@@ -403,18 +488,29 @@ shape.constrain.default <- function(object, ...)
       state$optimality <- result[c("lower","upper","tolerance")]
     }
     evaluated <- check(w)
-    if (!evaluated$ok && !log.shape) {
-      # Reconstruct the optimum on its active face when a QP solution
-      # loses precision on replay in the original curve/derivative units.
+    if (!log.shape) for (attempt in seq_len(3L)) {
+      if (evaluated$ok) break
+      # Correct only rows that fail public replay. The lower bound always
+      # uses the original modeled slack; an excessive change fails the gap.
+      d <- rbind(evaluated$diagnostics,evaluated$operator)
+      d <- d[d$tolerance > 0 & d$slack < -d$tolerance-d$roundoff,,drop=FALSE]
+      if (!nrow(d)) break
+      kind <- ifelse(d$type %in% c("lower","upper"),paste0(d$type,"(s=0)"),d$type)
+      key <- paste(kind,"at",sprintf("%.17g",d$x))
+      extra <- tapply((d$roundoff-d$slack-d$tolerance)*(scale$relative/d$tolerance),key,max)
+      if (attempt==1L) margin <- numeric()
+      old <- margin[names(extra)]
+      old[is.na(old)] <- 0
+      margin[names(extra)] <- old+as.numeric(extra)
       result <- .np_shape_coordinator(.np_shape_solve(A, env, shape, density, reference,
-        derivatives, state$mode, polish=TRUE,reproduced=reproduced))
+        derivatives, state$mode, polish=margin,scale=scale,groups=groups,reproduced=reproduced,hat=hat))
       w <- result$weights
       state$optimality <- result[c("lower","upper","tolerance")]
       evaluated <- check(w)
     }
     if (!evaluated$ok) {
       d <- evaluated$diagnostics
-      bad <- which(d$slack < -d$tolerance)
+      bad <- which(d$slack < -d$tolerance - d$roundoff)
       detail <- if (length(bad)) {
         i <- bad[which.min(d$slack[bad] / d$tolerance[bad])]
         sprintf(" for %s at %.16g (violation %.5g, tolerance %.5g)",
@@ -433,7 +529,7 @@ shape.constrain.default <- function(object, ...)
     state$log.search <- list(method = "unit weights", regions = 0L, lower = 0, upper = 0, tolerance = 0)
   if (length(derivatives)) state$derivatives <- evaluated$derivatives
   state$diagnostics <- evaluated$diagnostics
-  B <- if (!is.null(reference)) A[reference,,drop=FALSE]
+  B <- if (!is.null(reference)) A[reference,,drop=FALSE] / if (scale$level > 0) scale$level else 1
   state$objective <- .np_shape_loss(w,B)
   if (!log.shape && state$objective == 0)
     state$optimality <- list(lower=0,upper=0,tolerance=0)
@@ -509,7 +605,8 @@ refine_shape <- function(object, grid, lower = NULL, upper = NULL, bounds = NULL
   if (isTRUE(s$version < 2L) && length(s$derivatives) &&
       s$family %in% c("npreg", "npindex", "npplreg"))
     stop("reapply shape.constrain() to the original fit to replace legacy Taylor derivative bounds", call. = FALSE)
-  s$version <- 2L
+  if (is.null(s$scale))
+    stop("reapply shape.constrain() to the original fit before refining legacy fixed-tolerance constraints",call.=FALSE)
   new <- list(grid = .np_shape_coordinates(grid))
   if (!is.null(bounds) || length(s[["envelopes", exact = TRUE]])) {
     specs <- .np_shape_coordinator(.np_shape_bound_records(bounds, object, s))
