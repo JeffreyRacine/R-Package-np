@@ -359,6 +359,16 @@ prediction/evaluation route, or plot route as appropriate.
   the response and predictor counts separately. The original and wider counts
   stay fixed while each pairs sample supplies its own neighbour radii. The response grid can give an ambiguous
   crossing, in which case the requested band is unavailable.
+  For a fixed unbounded local-constant fit, the same joint CDF inversion
+  is available at the lower quartile, median and upper quartile with a
+  Gaussian response kernel of order two and a Gaussian or Epanechnikov
+  predictor kernel of order four, six or eight. Each resample retains
+  the fitted predictor kernel and its order. If its order is \eqn{k},
+  the wider fit multiplies predictor bandwidth by \eqn{2^{1/k}} and
+  response bandwidth by the square root of two. Signed predictor
+  weights can give several crossings. A unique crossing of the corrected
+  center on the stated response grid is required. The confidence limits
+  use the full joint CDF band, including possible infinite limits.
   For other fitted geometries, explicitly choose an eligible parent
   using \code{np_conditional_bias_control("nearest-pairs")},
   \code{np_conditional_bias_control("nearest-jackknife")} or
