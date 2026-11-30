@@ -42,7 +42,7 @@
 
 # For local constants the normalized fitted row is the frequency derivative
 # multiplier, except that leave-one-out removes one copy of the target donor.
-.np_plot_lsq_compact_leave <- function(bws, x, responses, h) {
+.np_plot_lsq_constant_leave <- function(bws, x, responses, h) {
   native <- .np_plot_lsq_native_leave(bws, x)
   value <- native %*% responses
   kernel <- bws[["reg.bws", exact=TRUE]][["ckertype", exact=TRUE]]
@@ -50,15 +50,18 @@
   dy <- ds <- matrix(0, n, n)
   for (i in seq_len(n)) {
     u <- (x - x[i]) / h
-    weights <- switch(kernel, epanechnikov=pmax(0, 1-u^2/5),
+    # A fixed-bandwidth evaluation-centered normalization is constant
+    # across donors. The comparison below certifies its cancellation.
+    weights <- switch(kernel, gaussian=exp(-.5*u^2),
+                      epanechnikov=pmax(0, 1-u^2/5),
                       uniform=as.numeric(abs(u) < 1))
     weights[i] <- 0
     mass <- sum(weights)
     if (!is.finite(mass) || mass <= 0)
-      stop("the compact fitted shift has zero leave-one-out kernel mass", call.=FALSE)
+      stop("the local-constant fitted shift has zero leave-one-out kernel mass", call.=FALSE)
     row <- weights / mass
     if (any(!is.finite(native[i,])) || max(abs(native[i,] - row)) > 1e-10 * (1 + max(row)))
-      stop("the compact fitted shift does not reproduce the fitted leave-one-out row", call.=FALSE)
+      stop("the local-constant fitted shift does not reproduce the fitted leave-one-out row", call.=FALSE)
     row[i] <- 1 / mass
     dy[i,] <- row * (responses[,1L] - value[i,1L])
     ds[i,] <- row * (responses[,2L] - value[i,2L])
@@ -133,8 +136,8 @@
       ans
     }
   }
-  if (bws$reg.bws$ckertype %in% c("epanechnikov", "uniform")) {
-    leave <- .np_plot_lsq_compact_leave(bws, x, cbind(y,sigma), h)
+  if (bws$reg.bws$ckertype %in% c("epanechnikov", "uniform") || bws$reg.bws$ckerbound=="fixed") {
+    leave <- .np_plot_lsq_constant_leave(bws, x, cbind(y,sigma), h)
     leave.y <- leave$response
     leave.s <- leave$scale
   } else if (identical(as.integer(bws$degree.engine),2L)) {

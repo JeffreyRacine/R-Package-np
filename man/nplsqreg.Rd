@@ -273,6 +273,11 @@ selection, prediction, or plotting route.
   the lower to the upper quartile. Fixed uniform local-constant fits support
   levels at the lower quartile, median and upper quartile. These compact-kernel bands require positive
   leave-one-out mass and agreement with each unregularized fitted row.
+  With two finite known predictor bounds and supplied scale, fixed
+  second-order Gaussian and Epanechnikov local-constant fits support
+  levels and first derivatives between the quartiles. Uniform fits support
+  levels over that range. The calculation verifies the bounded leave-one-out
+  rows and requires positive mass after deleting the target donor.
   With the same fitted model and covariance, \code{interval="normal-sd"}
   gives the marginal normal interval. \code{interval="symmetric-sd"} uses
   the absolute maximum of the standardized Gaussian process on a simultaneous
