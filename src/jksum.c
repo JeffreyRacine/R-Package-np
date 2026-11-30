@@ -26119,6 +26119,31 @@ static int np_conditional_deleted_influence(
   return 0;
 }
 
+/* The joint model admits nonnegative product weights. Match the scalar
+   support threshold and stop as soon as normal donor mass is certified. */
+static int np_pljoint_has_mass(const double *weights, int n)
+{
+  double sum = 0.0;
+  for(int i = 0; i < n && sum <= DBL_MIN; ++i)
+    sum += weights[i];
+  return sum > DBL_MIN;
+}
+
+/* The Gram, ridge penalty and intercept anchor are homogeneous in the
+   donor weights. Scaling by an exact power of two protects their adjoint. */
+static int np_pljoint_rescale_tiny_weights(double *weights, int n)
+{
+  double largest = 0.0;
+  for(int i = 0; i < n; ++i){
+    if(weights[i] >= sqrt(DBL_MIN)) return 0;
+    largest = fmax(largest, weights[i]);
+  }
+  if(largest == 0.0) return 0;
+  const int shift = -ilogb(largest);
+  for(int i = 0; i < n; ++i) weights[i] = scalbn(weights[i], shift);
+  return shift;
+}
+
 static int np_conditional_deleted_from_ctx_core(NPConditionalXRowCtx *ctx,
                                              NPConditionalQRDeleted *qr,
                                              int eval_idx,
@@ -26328,14 +26353,9 @@ static int np_conditional_deleted_from_ctx_core(NPConditionalXRowCtx *ctx,
     /* A joint deleted LP with only subnormal total donor mass is outside
        the same effective support used by the scalar row below. Reject this
        candidate before forming moments whose ridge adjoint may overflow. */
-    if(direct_delete_solve && !scalar_row){
-      double mass = 0.0;
-      for(j = 0; j < num_train && mass <= DBL_MIN; ++j)
-        mass += ctx->kw[j];
-      if(!(mass > DBL_MIN)){
-        status = NP_REGRESSION_LP_MATRIX_ZERO_MASS;
-        goto cleanup_xrow_from_ctx;
-      }
+    if(direct_delete_solve && !scalar_row && !np_pljoint_has_mass(ctx->kw, num_train)){
+      status = NP_REGRESSION_LP_MATRIX_ZERO_MASS;
+      goto cleanup_xrow_from_ctx;
     }
     if(scalar_row){
       double row_sum = 0.0;
@@ -26379,19 +26399,7 @@ static int np_conditional_deleted_from_ctx_core(NPConditionalXRowCtx *ctx,
           if(local != NP_CQR_LOCAL_DEFICIENT && local != NP_CQR_LOCAL_AMBIGUOUS)
             goto cleanup_xrow_from_ctx;
         }
-        /* The anchored ridge is homogeneous in the product weights: the
-           Gram, penalty and intercept anchor scale together. Bring a tiny
-           normal-mass row into range before its adjoint is formed. A power
-           of two preserves the computed weights' relative precision. */
-        double largest = 0.0;
-        int shift = 0;
-        for(j = 0; j < num_train; ++j)
-          largest = fmax(largest, ctx->kw[j]);
-        if(largest > 0.0 && largest < sqrt(DBL_MIN)){
-          shift = -ilogb(largest);
-          for(j = 0; j < num_train; ++j)
-            ctx->kw[j] = scalbn(ctx->kw[j], shift);
-        }
+        const int shift = np_pljoint_rescale_tiny_weights(ctx->kw, num_train);
         if(np_regression_xrow_canonical_influence(
              ctx, eval_pos, row_out, diagnostics) != 0)
           goto cleanup_xrow_from_ctx;
@@ -27804,15 +27812,22 @@ int np_regression_lp_apply_matrix(double *vector_scale_factor,
         int_TREE_X, kdt_extern_X, BANDWIDTH_den_extern != BW_GEN_NN, kw, &mean_weight);
       np_conditional_pop_bounds(&bounds_state);
       if(weight_status != 0) goto cleanup_lp_apply;
+      if(!np_pljoint_has_mass(kw, num_train)){
+        if(empty_rows == NULL) goto cleanup_lp_apply;
+        empty_rows->flags[j] = 1;
+        ++empty_rows->count;
+        fitted_out[j] = NA_REAL;
+        continue;
+      }
       const NPConditionalLocalQRStatus local = np_cqr_local_row_at(
         &joint_qr, &solve_workspace, num_train, num_reg_continuous_extern,
         np_glp_cv_cache.nterms, np_glp_cv_cache.terms,
         matrix_X_continuous_train_extern, kw, -1, TCON, 0, BANDWIDTH_den_extern != BW_FIXED, kw, NULL);
       int have_row = local == NP_CQR_LOCAL_FULL;
-      if(!have_row && BANDWIDTH_den_extern != BW_FIXED &&
-         (local == NP_CQR_LOCAL_DEFICIENT || local == NP_CQR_LOCAL_AMBIGUOUS)){
-        /* Reuse the computed NN product weights for the anchored ridge.
-           In particular, never traverse a donor tree as a one-query ANN tree. */
+      const int needs_ridge = local == NP_CQR_LOCAL_DEFICIENT || local == NP_CQR_LOCAL_AMBIGUOUS;
+      if(needs_ridge && (np_pljoint_rescale_tiny_weights(kw, num_train) ||
+                         BANDWIDTH_den_extern != BW_FIXED)){
+        /* Reuse literal weights for NN and for the rescaled fixed ridge. */
         if(reghat_workspace.ntrain == 0 &&
            np_reghat_lp_workspace_prepare_columns(&reghat_workspace,
              np_glp_cv_cache.source_basis, num_train, np_glp_cv_cache.nterms) != NP_REGHAT_LP_ROW_OK)

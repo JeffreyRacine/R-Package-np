@@ -415,6 +415,7 @@ These arguments collect remaining controls passed through S3 methods.
  on replacement data recomputes the slope and score. For a refit, an original
  search record is retained in \code{selection.search} on the bandwidth
  object. Its \code{search} field describes selection on the current sample.
+ External positive-degree joint predictions apply the same effective-mass threshold as deleted rows. Unsupported queries return \code{NA} with a warning identifying the affected rows.
  Native prediction with \code{newdata} uses the training variable names to
  identify the linear and smoothing variables.
 
