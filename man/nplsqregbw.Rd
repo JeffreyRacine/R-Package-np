@@ -156,7 +156,9 @@ These arguments control the main check-loss bandwidth and
   \item{delta}{
     optional starting value for the shift parameter. If omitted, the
     first start uses \code{0.5}; subsequent multistarts draw starting
-    values from \eqn{(0,1)}.
+    values from \eqn{(0,1)}. The exhaustive joint beta nearest-neighbour
+    search profiles the shift directly and uses the midpoint of its bounds
+    as the default start.
   }
 
   \item{delta.bounds}{
@@ -250,6 +252,17 @@ These arguments control the main check-loss bandwidth and
   plot intervals condition on the same transformed response as a supplied
   winning count. With ordinary distinct bounds, \code{delta} remains a start
   for estimators supporting joint bandwidth and shift selection.
+
+  For degree-one beta nearest neighbours with supplied scale, distinct
+  \code{delta.bounds} select the shift jointly with the count. Omit the
+  starting bandwidth and optimizer controls. At each integer count the
+  deleted local-linear rows fit both the response and the scale. The
+  check loss is piecewise linear in \code{qnorm(delta)}. The search
+  evaluates its minimizing breakpoint within the representable open bounds,
+  allowing negative fitted scale slopes. It then compares ordinary check
+  losses at those shifts and rescores the winning pair. With a flat minimum,
+  more than one shift can attain the same score. Inference for a supplied
+  fixed shift does not apply to this estimated shift.
 
   When the response fitted inside a leave-one-out fold differs from the
   response entering the requested check loss, the deleted fitted value is

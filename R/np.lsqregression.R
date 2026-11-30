@@ -1334,6 +1334,10 @@ nplsqregbw.default <-
       full.extra.args <- .nplsqreg_normalize_dots(
         c(.np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE), if (length(nomad.opts)) list(nomad.opts = nomad.opts) else list()),
         where = "nplsqregbw")
+      if (bws.missing && isTRUE(bandwidth.compute) && !is.null(scale) &&
+          identical(full.extra.args[["ckertype"]], "beta") &&
+          isTRUE(full.extra.args[["bwtype"]] %in% c("generalized_nn", "adaptive_nn")))
+        stop("joint beta count and shift selection requires a scalar tau", call. = FALSE)
       refined.extra.args <- full.extra.args
       tau.search.controls <- NULL
       if (identical(tau.search, "refined")) {
@@ -1496,14 +1500,20 @@ nplsqregbw.default <-
     opt.args <- utils::modifyList(dots, controls)
 
     # A point constraint selects only the count. Ordinary shift inputs remain starts.
-    count.search <- delta.bounds[1L] == delta.bounds[2L]
+    fixed.delta <- delta.bounds[1L] == delta.bounds[2L]
+    beta.nn <- identical(reg.dots[["ckertype"]], "beta") &&
+      isTRUE(reg.dots[["bwtype"]] %in% c("generalized_nn", "adaptive_nn"))
+    joint.search <- !fixed.delta && isTRUE(bandwidth.compute) &&
+      missing(bws) && beta.nn && !is.null(scale)
+    count.search <- fixed.delta || joint.search
+    if (fixed.delta &&
+        (!isTRUE(bandwidth.compute) || !missing(bws) || !beta.nn ||
+         !is.numeric(delta) || length(delta) != 1L || !isTRUE(delta == delta.bounds[1L]) ||
+         is.null(scale) || nomad.enabled))
+      stop("a point delta.bounds requires beta nearest-neighbour selection with matching delta, supplied scale and no starting bandwidth", call. = FALSE)
     if (count.search) {
-      if (!isTRUE(bandwidth.compute) || !missing(bws) ||
-          !identical(reg.dots[["ckertype"]], "beta") ||
-          !isTRUE(reg.dots[["bwtype"]] %in% c("generalized_nn", "adaptive_nn")) ||
-          !is.numeric(delta) || length(delta) != 1L || !isTRUE(delta == delta.bounds[1L]) ||
-          is.null(scale) || nomad.enabled)
-        stop("a point delta.bounds requires beta nearest-neighbour selection with matching delta, supplied scale and no starting bandwidth", call. = FALSE)
+      if (nomad.enabled)
+        stop("the exhaustive beta count search does not take degree-search controls", call. = FALSE)
       allowed <- c("ckertype", "ckerorder", "ckerbound", "ckerlb", "ckerub", "bwtype",
                    "basis", "degree", "bernstein.basis", "bwscaling")
       if (length(setdiff(dot.names, allowed)) || !missing(optim.control))
@@ -1580,9 +1590,9 @@ nplsqregbw.default <-
            call. = FALSE)
 
     if (is.null(delta))
-      delta <- 0.5
+      delta <- if (joint.search) mean(delta.bounds) else 0.5
     if (!is.numeric(delta) || length(delta) != 1L || !is.finite(delta) ||
-        (!count.search && (delta <= delta.bounds[1] || delta >= delta.bounds[2])))
+        (!fixed.delta && (delta <= delta.bounds[1] || delta >= delta.bounds[2])))
       stop("'delta' must be a single finite numeric value inside delta.bounds",
            call. = FALSE)
 
@@ -1700,7 +1710,7 @@ nplsqregbw.default <-
         opt.args = opt.args,
         bandwidth.compute = bandwidth.compute)
     }
-    if (count.search)
+    if (fixed.delta)
       core$fixed.delta <- core$delta
     best.bw <- core$bw
     best.delta <- core$delta

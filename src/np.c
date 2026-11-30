@@ -20057,30 +20057,85 @@ void np_density(double * tuno, double * tord, double * tcon,
 }
 
 
+/* For a fixed count the deleted residual is a - b*qnorm(delta). Its check
+ * loss has a slope jump |b| at a/b. A local polynomial can give b < 0
+ * even when every supplied scale is positive. */
+static double np_lsq_profile_shift(int n, double *rows, int *order,
+                                   double tau, double lower, double upper,
+                                   double start)
+{
+  double *knot = rows, *slope = rows + n;
+  const double zlo = qnorm(lower, 0.0, 1.0, 1, 0);
+  const double zhi = qnorm(upper, 0.0, 1.0, 1, 0);
+  long double target = 0.0L, mass = 0.0L;
+  int used = 0;
+  for (int i = 0; i < n; ++i) {
+    const double b = slope[i];
+    if (b == 0.0)
+      continue;
+    target += (b > 0.0 ? (long double)tau : 1.0L - tau) * fabs(b);
+    knot[used] = fmin(zhi, fmax(zlo, knot[i] / b));
+    order[used++] = i;
+  }
+  if (!used)
+    return start;
+  rsort_with_index(knot, order, used);
+  for (int j = 0; j < used; ++j) {
+    mass += fabs(slope[order[j]]);
+    if (mass >= target || j == used - 1)
+      return fmin(upper, fmax(lower, pnorm(knot[j], 0.0, 1.0, 1, 0)));
+  }
+  return start;
+}
+
 /* The beta check-loss selector has one integer coordinate and a fixed shift.
  * Raw deleted-fit losses alone can win. Equal losses keep the smaller count. */
-static const char *np_lsq_beta_count_search(int first, int last, double delta,
+static const char *np_lsq_beta_count_search(int first, int last, double start,
+                                           double lower, double upper, double *delta,
                                            double *bw, double *value,
                                            double *evaluations, double *invalid)
 {
-  double point[3] = {0.0, 0.0, delta}; /* Native objectives use one-based coordinates. */
+  double point[3] = {0.0, 0.0, start}; /* Native objectives use one-based coordinates. */
   int winner = 0;
   double minimum = DBL_MAX;
+  const int joint = lower < upper;
+  const int n = num_obs_train_extern;
+  double *rows = NULL;
+  int *order = NULL;
+  if (joint) {
+    const double interior = nextafter(lower, upper);
+    upper = nextafter(upper, lower);
+    lower = interior;
+    if (lower > upper)
+      return "no representable shift strictly inside delta.bounds";
+    rows = (double *)R_alloc((size_t)n * 2, sizeof(*rows));
+    order = (int *)R_alloc(n, sizeof(*order));
+  }
   for (int k = first; k <= last; ++k) {
     point[1] = k;
-    const double loss = bwmfunc_raw_activity(point);
     bwm_eval_count += 1.0;
     bwm_maybe_signal_activity();
+    if (joint) {
+      if (np_lsq_beta_deleted_rows(k, vector_lsq_scale_extern, rows)) {
+        ++*invalid;
+        continue;
+      }
+      point[2] = np_lsq_profile_shift(n, rows, order, np_lsq_tau_extern,
+                                      lower, upper, start);
+    }
+    const double loss = bwmfunc_raw_activity(point);
     if (!R_FINITE(loss) || loss == DBL_MAX) {
       ++*invalid;
     } else if (loss < minimum) {
       minimum = loss;
       winner = k;
+      *delta = point[2];
     }
   }
   if (!winner)
     return "no beta nearest-neighbour count has a finite deleted check loss";
   point[1] = winner;
+  point[2] = *delta;
   const double verified = bwmfunc_raw_activity(point);
   if (verified != minimum)
     return "beta nearest-neighbour count failed final raw score verification";
@@ -20179,8 +20234,9 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
   prepared_context->num_continuous = num_reg_continuous_extern;
   const int count_search = lsq_check_mode && !eval_only &&
     myopti[RBW_CKRNEVI] == NP_CKERNEL_COORDINATE_CODE &&
-    (myopti[RBW_REGI] == BW_GEN_NN || myopti[RBW_REGI] == BW_ADAP_NN) &&
-    lsq_delta_lower == lsq_delta_upper && lsq_delta_start == lsq_delta_lower;
+    (myopti[RBW_REGI] == BW_GEN_NN || myopti[RBW_REGI] == BW_ADAP_NN);
+  const int fixed_shift = count_search && lsq_delta_lower == lsq_delta_upper &&
+    lsq_delta_start == lsq_delta_lower;
   if(lsq_check_mode && ((lsq_scale == NULL) ||
                         (!R_FINITE(lsq_tau)) ||
                         (lsq_tau <= 0.0) ||
@@ -20190,7 +20246,7 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
                         (!R_FINITE(lsq_delta_upper)) ||
                         (lsq_delta_lower <= 0.0) ||
                         (lsq_delta_upper >= 1.0) ||
-                        (!count_search && lsq_delta_lower >= lsq_delta_upper)))
+                        (!fixed_shift && lsq_delta_lower >= lsq_delta_upper)))
     error("C_np_lsqregression_bw: invalid tau, delta bounds, or scale");
 
   num_obs_train_extern = myopti[RBW_NOBSI];
@@ -20405,8 +20461,8 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
     np_lsq_tau_extern = lsq_tau;
     /* The objective validates delta on an open interval. A point constraint
      * fixes its coordinate in the caller and still requires a valid probability. */
-    np_lsq_delta_lower_extern = count_search ? 0.0 : lsq_delta_lower;
-    np_lsq_delta_upper_extern = count_search ? 1.0 : lsq_delta_upper;
+    np_lsq_delta_lower_extern = fixed_shift ? 0.0 : lsq_delta_lower;
+    np_lsq_delta_upper_extern = fixed_shift ? 1.0 : lsq_delta_upper;
   }
 
   bwm_penalty_mode = 0;
@@ -20602,11 +20658,11 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
     bwm_reset_counters();
     objective_function_invalid[0] = 0.0;
     bw_error_msg = np_lsq_beta_count_search(int_nn_k_min_extern, upper,
-                                            lsq_delta_start, rbw, fval,
+                                            lsq_delta_start, lsq_delta_lower, lsq_delta_upper,
+                                            lsq_delta_out, rbw, fval,
                                             objective_function_evals,
                                             objective_function_invalid);
     if (bw_error_msg == NULL) {
-      *lsq_delta_out = lsq_delta_start;
       fval[1] = 0.0;
       objective_function_values[0] = fval[0];
       objective_function_fast[0] = 0.0;
