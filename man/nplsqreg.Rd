@@ -268,6 +268,11 @@ selection, prediction, or plotting route.
   must have zero ridge and agree with the reconstructed weighted quadratic
   row. This includes uncertainty in the fitted shift for the level and its
   first derivative.
+  With a supplied scale and an estimated shift, a fixed second-order
+  Epanechnikov local-constant fit supports levels and first derivatives from
+  the lower to the upper quartile. Fixed uniform local-constant fits support
+  levels at the lower quartile, median and upper quartile. These compact-kernel bands require positive
+  leave-one-out mass and agreement with each unregularized fitted row.
   With the same fitted model and covariance, \code{interval="normal-sd"}
   gives the marginal normal interval. \code{interval="symmetric-sd"} uses
   the absolute maximum of the standardized Gaussian process on a simultaneous

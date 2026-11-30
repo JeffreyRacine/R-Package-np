@@ -112,3 +112,29 @@ test_that("the quadratic shift follows the fitted leave-one-out donor row", {
   expect_equal(unname(cbind(z$response$derivative%*%direction,z$scale$derivative%*%direction)),
                unname(derivative),tolerance=1e-8)
 })
+
+test_that("compact fitted-shift rows preserve the omitted donor's frequency derivative", {
+  skip_on_cran()
+  old <- options(np.messages=FALSE)
+  on.exit(options(old), add=TRUE)
+  x <- seq(-1, 1, length.out=51L)
+  y <- cbind(sin(x*4), .5+cos(x)/3)
+  direction <- sin(seq_along(x))
+  for (kernel in c("epanechnikov","uniform")) {
+    h <- .3
+    reg <- npregbw(xdat=data.frame(x), ydat=y[,1L], bws=h,
+      bandwidth.compute=FALSE, bwscaling=FALSE, regtype="lp", degree=0L,
+      bernstein.basis=TRUE, ckertype=kernel)
+    z <- .np_plot_lsq_compact_leave(list(reg.bws=reg), x, y, h)
+    weighted <- function(t) t(vapply(seq_along(x), function(i) {
+      u <- (x-x[i])/h
+      w <- (if (kernel=="uniform") as.numeric(abs(u)<1) else pmax(0,1-u^2/5)) *
+        (1+t*direction)
+      w[i] <- w[i]-1
+      colSums(w*y)/sum(w)
+    }, numeric(2L)))
+    expect_equal(unname(cbind(z$response$value,z$scale$value)),unname(weighted(0)),tolerance=1e-10)
+    observed <- cbind(z$response$derivative%*%direction,z$scale$derivative%*%direction)
+    expect_equal(unname(observed),unname((weighted(1e-5)-weighted(-1e-5))/2e-5),tolerance=1e-8)
+  }
+})
