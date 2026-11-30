@@ -298,7 +298,13 @@ nonnegative density weights remain exact constraints.
 The \code{diagnostics} table gives each unrelaxed signed \code{slack},
 its modeled \code{tolerance} in the same units, and a separate numerical
 \code{roundoff} allowance for replaying the returned curve. Secant replay
-propagates level rounding through both neighboring spacings.
+propagates level rounding through both neighboring spacings. On tightly
+spaced nodes this arithmetic allowance can exceed the modeled allowance.
+Inspect both columns when slope differences are close to zero. The
+objective bounds concern the assembled numerical operators. Accuracy
+relative to exact kernel moments also depends on the accuracy of those
+operators. A sparse tail can therefore give a refusal in one choice of
+units or row order when another passes the numerical checks.
 The scale is fixed when the fit is constructed. A positive change of
 units gives the same mathematical weights when bandwidth, bounds, mode
 and coordinates are converted consistently. Numerical conditioning limits

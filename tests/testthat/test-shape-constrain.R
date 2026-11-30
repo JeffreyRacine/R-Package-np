@@ -552,3 +552,24 @@ test_that("the scale-relative objective commutes with response units and row ord
     }
   }
 })
+
+test_that("fit distance retains all earlier comparisons over two refinements", {
+  x <- seq(-1,1,length.out=17)
+  y <- 2+sin(4*x)+.2*x
+  model <- npreg(npregbw(xdat=data.frame(x),ydat=y,bws=.4,regtype="ll",
+                         bandwidth.compute=FALSE))
+  bounds <- list(list(s=1L,upper=function(x) .12+.01*x))
+  a <- shape.constrain(model,"nondecreasing",at="grid",grid=c(-.6,-.1,.7),
+                       distance="fits",bounds=bounds)
+  b <- refine_shape(a,c(.4,-.8),bounds=bounds)
+  cfit <- refine_shape(b,c(-.26,.5),bounds=bounds)
+  expect_identical(a$shape$scale,cfit$shape$scale)
+  expect_identical(a$shape$reference.nodes,cfit$shape$reference.nodes)
+  expect_length(cfit$shape$comparison.grids,3L)
+  for (nodes in cfit$shape$comparison.grids) {
+    v <- predict(cfit,component=TRUE,grid=nodes)
+    expect_gte(min(diff(v)), -1e-9*a$shape$scale$level-1e-12)
+  }
+  expect_lte(cfit$shape$optimality$upper-cfit$shape$optimality$lower,
+             cfit$shape$optimality$tolerance)
+})
