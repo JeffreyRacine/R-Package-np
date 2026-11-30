@@ -31,10 +31,36 @@
 
 .np_pljoint_apply <- function(b, z, rhs, ez = NULL, folds = NULL) {
   spec <- npValidatedConditionalRegSpec(b, where = "joint CV", ncon.field = "ncon")
-  result <- .npreghat_exact_lp_apply_from_regression_core(
+  apply.rows <- function(folds) .npreghat_exact_lp_apply_from_regression_core(
     bws = b, txdat = z, exdat = ez, y = rhs, basis = spec$basis.engine,
     degree = spec$degree.engine, bernstein.basis = spec$bernstein.basis.engine,
     leave.one.out = !is.null(folds), fold.rows = folds)
+  state <- .np_progress_runtime$bandwidth_state
+  if (is.null(folds) || !isTRUE(state$visible) ||
+      !identical(state$id, .np_progress_registry$active_id)) {
+    result <- apply.rows(folds)
+  } else {
+    # Yield between completed native calls. An interrupt here leaves no LP
+    # workspace live. Workers keep their single original fold block.
+    result <- matrix(0, length(folds), ncol(rhs))
+    ridge <- numeric(length(folds))
+    first <- 1L
+    size <- 32L
+    target <- max(.05, min(1, state$throttle_sec / 2))
+    while (first <= length(folds)) {
+      idx <- seq.int(first, min(length(folds), first + size - 1))
+      start <- .np_progress_now()
+      value <- apply.rows(folds[idx])
+      if (is.null(value)) .np_pljoint_invalid("zero effective mass in a deleted row")
+      result[idx, ] <- value
+      ridge[idx] <- attr(value, "ridge.used", exact = TRUE)
+      .np_progress_bandwidth_activity_step()
+      elapsed <- max(.001, .np_progress_now() - start)
+      size <- max(1, floor(length(idx) * min(8, target / elapsed)))
+      first <- first + length(idx)
+    }
+    attr(result, "ridge.used") <- ridge
+  }
   if (is.null(result)) .np_pljoint_invalid("zero effective mass in a deleted row")
   result
 }
@@ -781,7 +807,7 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
       list(best = best, best_payload = finalize(point, best, NULL, FALSE),
            n.visits = 1L, restart.starts = list(), restart.results = list())
     } else .np_nomad_search(engine = search.engine, baseline_record = NULL,
-      handoff_before_build = identical(search.engine, "nomad+powell"),
+      forward.objective.activity = TRUE,
       start_degree = template$degree, x0 = x0[free], lb = lower[free], ub = upper[free],
       coordinate.roles = roles[free], start.lower = start.lower[free],
       start.upper = start.upper[free], bbin = kind[free], nmulti = nmulti, random.seed = seed, nomad.opts = nomad.opts,
@@ -790,7 +816,8 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
       recover_first_start = !identical(template$type, "fixed"),
       no.admissible.message = failure.message(),
       .rng.collective = FALSE,
-      build_payload = finalize, progress_label = "Joint partially linear CV")
+      build_payload = finalize, progress_label = if (any(degree.index %in% free))
+        .np_degree_search_label(search.engine) else .np_progress_bandwidth_title())
     selected <- solver$best_payload
     search <- list(engine = search.engine, objective = selected$objective, nobs = nrow(d$z),
            degree = solver$best$degree, evaluations = solver$n.visits + recovery.evaluations,
@@ -831,6 +858,8 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
     value <- function(offset) {
       if (calls >= maxeval)
         stop(errorCondition("joint Powell evaluation budget reached", class = "np_pljoint_powell_budget"))
+      if (calls && isTRUE(.np_progress_runtime$bandwidth_state$visible))
+        .np_progress_bandwidth_activity_step(done = calls)
       calls <<- calls + 1L
       raw <- origin + step*offset
       if (any(!is.finite(raw))) return(1e40)
