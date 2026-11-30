@@ -220,6 +220,13 @@ selection, prediction, or plotting route.
   corrected regression curve. For a declared fixed predictor support, the
   degree-one fixed Gaussian smoothing envelope instead recomputes the fitted
   location and variance pilots using their actual support settings.
+  A degree-one fixed Gaussian model with additional continuous or categorical
+  predictors admits the independent-pairs smoothing envelope when its fitted
+  pilots and check loss can be reproduced. Both pilots, the shift and each
+  panel's corrected regression use the same pairs draw. Each simultaneous
+  interval covers the displayed grid for one target at one quantile. An
+  unordered factor contrast with its own reference level has zero width.
+
   An experimental fitted-shift band uses \code{center="bias-corrected"},
   \code{errors="bootstrap"}, \code{bootstrap="inid"} and
   \code{interval="asymmetric-sd"}. It applies separately to each fitted quantile
