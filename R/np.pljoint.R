@@ -31,7 +31,10 @@
 
 # Fixed Gaussian LC with one binary Aitchison-Aitken coordinate. Keep raw
 # kernel sums per stratum only for the lifetime of this rank's search.
-.np_pljoint_cell_cache <- function(z, rhs) {
+.np_pljoint_cell_cache <- function(z, rhs, owned = NULL) {
+  if (!is.null(owned) && !length(owned)) return(NULL)
+  offset <- if (is.null(owned)) 0L else owned[1L] - 1L
+  count <- if (is.null(owned)) nrow(z) else length(owned)
   unordered <- vapply(z, function(x) is.factor(x) && !is.ordered(x), TRUE)
   if (length(z) != 2L || sum(unordered) != 1L || !is.numeric(z[[which(!unordered)]]) ||
       nlevels(z[[which(unordered)]]) != 2L) return(NULL)
@@ -50,23 +53,47 @@
           (rhs != 0 & abs(rhs) < sqrt(.Machine$double.xmin)))) return(NULL)
   boundary <- length(donors[[1L]])
   entries <- list()
+  # Each width owns complete sums for the occurrences already requested.
+  # Missing masses mark uncomputed rows. A new heartbeat partition can then
+  # consume an old row without recomputing it or consuming another LRU slot.
+  get.sums <- function(entry, slot, folds, within) {
+    sums <- entry[[slot]]
+    index <- if (offset == 0L) folds else folds - offset
+    full <- length(index) == count && identical(index, seq_len(count))
+    if (full && is.null(sums)) {
+      sums <- .Call(C_np_pljoint_cell_sums, continuous, values, boundary, packed[folds], entry$h, within)
+      entry[[slot]] <- sums
+      return(sums)
+    }
+    missing <- if (is.null(sums)) rep.int(TRUE, length(folds)) else is.na(sums[index, 1L])
+    if (any(missing)) {
+      needed <- unique(index[missing])
+      fresh <- .Call(C_np_pljoint_cell_sums, continuous, values, boundary, packed[needed + offset], entry$h, within)
+      if (is.null(sums)) sums <- matrix(NA_real_, count, ncol(values))
+      sums[needed, ] <- fresh
+      entry[[slot]] <- sums
+    }
+    if (full) sums else sums[index, , drop = FALSE]
+  }
   function(b, folds) {
     if (!length(folds)) return(NULL)
     widths <- .np_physical_bandwidth(b)
     h <- unname(widths[!unordered])
     lambda <- unname(widths[unordered])
     if (!is.finite(h) || h <= 0 || !is.finite(lambda) || lambda < 0 || lambda > .5) return(NULL)
-    hit <- which(vapply(entries, function(e) identical(e$h,h) &&
-                          identical(e$folds,folds), TRUE))
-    entry <- if (length(hit)) entries[[hit]] else list(h = h, folds = folds)
-    indices <- packed[folds]
-    if (is.null(entry$same))
-      entry$same <- .Call(C_np_pljoint_cell_sums, continuous, values, boundary, indices, h, TRUE)
-    if (lambda > 0 && is.null(entry$other))
-      entry$other <- .Call(C_np_pljoint_cell_sums, continuous, values, boundary, indices, h, FALSE)
-    if (length(hit)) entries[[hit]] <<- NULL
-    entries <<- head(c(list(entry), entries), limit)
-    raw <- if (lambda == 0) entry$same else (1-lambda)*entry$same + lambda*entry$other
+    hit <- which(vapply(entries, function(e) identical(e$h, h), TRUE))
+    if (length(hit)) {
+      entry <- entries[[hit]]
+    } else {
+      entry <- new.env(parent = emptyenv())
+      entry$h <- h
+    }
+    same <- get.sums(entry, "same", folds, TRUE)
+    raw <- if (lambda == 0) same else (1-lambda)*same + lambda*get.sums(entry, "other", folds, FALSE)
+    if (!identical(hit, 1L)) {
+      if (length(hit)) entries[[hit]] <<- NULL
+      entries <<- head(c(list(entry), entries), limit)
+    }
     mass <- raw[,1L]
     small <- !is.finite(mass) | mass <= sqrt(.Machine$double.xmin)
     result <- raw[,-1L,drop=FALSE] / mass
@@ -80,17 +107,43 @@
   }
 }
 
+# The largest one-dimensional nearest-donor gap nominates an occurrence to
+# visit first when its Gaussian mass may be tiny. Only the ordinary row
+# owner decides whether the candidate has zero mass.
+.np_pljoint_isolated_row <- function(x) {
+  index <- order(x)
+  gaps <- diff(x[index])
+  nearest <- pmin(c(Inf, gaps), c(gaps, Inf))
+  j <- which.max(nearest)
+  list(row = index[j], gap = nearest[j])
+}
+
+.np_pljoint_probe_supported <- function(b) {
+  identical(b$type, "fixed") && identical(b$regtype, "lc") &&
+    identical(b$ckertype, "gaussian") && b$ncon == 1L && !identical(npTreeMode(), "on")
+}
+
 .np_pljoint_apply <- function(b, z, rhs, ez = NULL, folds = NULL, cells = NULL) {
   spec <- npValidatedConditionalRegSpec(b, where = "joint CV", ncon.field = "ncon")
+  ordinary <- function(folds) .npreghat_exact_lp_apply_from_regression_core(
+    bws = b, txdat = z, exdat = ez, y = rhs, basis = spec$basis.engine,
+    degree = spec$degree.engine, bernstein.basis = spec$bernstein.basis.engine,
+    leave.one.out = !is.null(folds), fold.rows = folds)
+  if (length(folds) > 1L && .np_pljoint_probe_supported(b)) {
+    isolated <- attr(b, "np.pljoint.isolated", exact = TRUE)
+    if (is.null(isolated)) isolated <- .np_pljoint_isolated_row(z[[which(b$icon)]])
+    h <- .np_physical_bandwidth(b)[b$icon]
+    if (is.finite(h) && h > 0 && isolated$gap / h > sqrt(-log(.Machine$double.xmin)) &&
+        isolated$row %in% folds &&
+        is.null(ordinary(isolated$row)))
+      .np_pljoint_invalid("zero effective mass in a deleted row")
+  }
   apply.rows <- function(folds) {
     if (!is.null(cells) && !isTRUE(attr(b, "np.pljoint.certify", exact = TRUE))) {
       value <- cells(b, folds)
       if (!is.null(value)) return(value)
     }
-    .npreghat_exact_lp_apply_from_regression_core(
-    bws = b, txdat = z, exdat = ez, y = rhs, basis = spec$basis.engine,
-    degree = spec$degree.engine, bernstein.basis = spec$bernstein.basis.engine,
-    leave.one.out = !is.null(folds), fold.rows = folds)
+    ordinary(folds)
   }
   state <- .np_progress_runtime$bandwidth_state
   if (is.null(folds) || !isTRUE(state$visible) ||
@@ -172,7 +225,12 @@
   identified <- new.env(parent = emptyenv())
   original <- toMatrix(d$x)
   input.error <- .Machine$double.eps * .np_pljoint_col_norms(original)
+  isolated <- NULL
   function(smoother, final = FALSE, retain.design = FALSE) {
+    if (.np_pljoint_probe_supported(smoother)) {
+      if (is.null(isolated)) isolated <<- .np_pljoint_isolated_row(d$z[[which(smoother$icon)]])
+      attr(smoother, "np.pljoint.isolated") <- isolated
+    }
     if (final) attr(smoother, "np.pljoint.certify") <- TRUE
     smoothed <- rows(smoother)
     # Cache the global basis check. The candidate-specific check on the

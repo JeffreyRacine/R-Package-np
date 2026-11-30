@@ -83,3 +83,31 @@ test_that("an isolated donor leaves the other LC rows invariant to fold blocks",
     expect_identical(as.numeric(full), as.numeric(parts))
   }
 })
+
+test_that("heartbeat blocks share a cached bandwidth and unsupported rows reject early", {
+  old <- options(np.tree = FALSE, np.messages = FALSE)
+  on.exit(options(old), add = TRUE)
+  n <- 64L
+  d <- data.frame(z = seq(-1, 1, length.out = n), u = factor(rep(1:2, n/2)),
+                  x = sin(seq_len(n)), y = cos(seq_len(n)))
+  d$z[n] <- 12
+  b <- npplregbw(y ~ x | z + u, data = d, plmethod = "joint.cv",
+                 bws = c(.02, .2), bandwidth.compute = FALSE)
+  rhs <- .np_pljoint_rhs(b$training)
+  expect_error(.np_pljoint_apply(b$smoother, b$training$z, rhs, folds = seq_len(n),
+               cells = function(...) stop("unexpected full cache pass")),
+               "zero effective mass in a deleted row")
+  owned <- 17:48
+  cache <- .np_pljoint_cell_cache(b$training$z, rhs, owned)
+  for (h in 1:8) {
+    bw <- npplregbw(y ~ x | z + u, data = d, plmethod = "joint.cv",
+                    bws = c(h, .2), bandwidth.compute = FALSE)
+    first <- cache(bw$smoother, 17:37)
+    last <- cache(bw$smoother, 38:48)
+    expect_identical(as.numeric(cache(bw$smoother, owned)), as.numeric(rbind(first, last)))
+  }
+  entries <- environment(cache)$entries
+  expect_length(entries, 8L)
+  expect_true(all(vapply(entries, function(e)
+    nrow(e$same) == length(owned) && !anyNA(e$same[,1L]) && !anyNA(e$other[,1L]), TRUE)))
+})
