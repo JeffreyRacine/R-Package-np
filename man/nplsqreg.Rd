@@ -194,6 +194,88 @@ selection, prediction, or plotting route.
   }
 }
 \details{
+  At the upper quartile, the experimental independent-pairs smoothing envelope
+  also supports the degree-one generalized-neighbour Epanechnikov fit with one
+  continuous predictor. Each resample recomputes the selected pilot fits and
+  shift. A resample with an undefined fitted row prevents the band from being
+  returned.
+
+  With supplied scale and a recorded \code{bandwidth.compute=FALSE},
+  symmetric and asymmetric SD intervals can reuse the corrected regression bounds for the
+  specified transformed response. Their target is its conditional mean, with
+  the recorded shift and scale held fixed.
+  With the search disabled and both \code{tau} and \code{delta} equal to
+  0.5, the shift multiplier is zero. Even with an estimated scale the
+  transformed response then equals the original response. These same bounds
+  target its conditional mean, which is also its median under conditional
+  symmetry. A shift estimated by the search retains its sampling uncertainty.
+  With \code{interval="smoothing-envelope"}, selected-shift bands also include
+  the absolute difference between the ordinary and corrected curves.
+  Independent pairs admit degrees zero and two with fixed or nearest-neighbour
+  Gaussian bandwidths, and degree three with fixed Gaussian bandwidths when
+  the stored check loss and scale pilots can be reproduced.
+  For fixed degree-one Gaussian fits, \code{interval="symmetric-sd"} uses the
+  absolute standardized joint bootstrap process with independent pairs.
+  When the bandwidth search was explicitly disabled and the scale supplied,
+  the fitted transformation is fixed. The corrected regression provider then
+  supplies intervals for its conditional mean and supported slopes or factor
+  contrasts, including predictor slices and eligible level surfaces. Explicit
+  symmetric SD intervals admit the Gaussian approximation and the supported
+  bootstrap laws of that regression, including residual multipliers. These
+  intervals condition on the supplied scale and shift.
+  Degree one also supports the signed intervals. With the same unbounded,
+  independent-pairs fit, \code{interval="rank-envelope"} uses empirical
+  two-sided ranks of the joint fitted-shift process. Its endpoints enclose
+  the direct and reflected rank limits. This approximates a change in the
+  fitted quantile without assuming a Gaussian process or refitting every
+  corrected regression curve. For a declared fixed predictor support, the
+  degree-one fixed Gaussian smoothing envelope instead recomputes the fitted
+  location and variance pilots using their actual support settings.
+  A degree-one fixed Gaussian model with additional continuous or categorical
+  predictors admits the independent-pairs smoothing envelope when its fitted
+  pilots and check loss can be reproduced. Both pilots, the shift and each
+  panel's corrected regression use the same pairs draw. Each simultaneous
+  interval covers the displayed grid for one target at one quantile. An
+  unordered factor contrast with its own reference level has zero width.
+
+  For a fixed Gaussian degree-one fit with an automatically estimated scale
+  and shift at the quartiles or median, \code{errors="asymptotic"} and
+  \code{interval="smoothing-envelope"} combine uncertainty from the final
+  regression, both scale pilots and the fitted check-loss shift. The shift
+  derivative uses a Gaussian-smoothed residual score. Bounds include the
+  observed smoothing displacement. The simultaneous critical value uses
+  common Gaussian multipliers on the displayed grid. This approximation
+  also admits a supplied scale. In that case the scale is held fixed and
+  the selected shift contributes its own uncertainty. Vector quantiles with
+  a common estimated scale reuse the saved pilots from the first fit.
+  This construction requires identified pilot rows, an interior shift and positive joint
+  variance. It conditions on fitted bandwidths and degree.
+  With the same fitted model and covariance, \code{interval="normal-sd"}
+  gives the marginal normal interval. \code{interval="symmetric-sd"} uses
+  the absolute maximum of the standardized Gaussian process on a simultaneous
+  grid and a normal critical value for pointwise and Bonferroni bounds.
+  These two choices omit the smoothing-displacement allowance.
+
+  An experimental fitted-shift band uses \code{center="bias-corrected"},
+  \code{errors="bootstrap"}, \code{bootstrap="inid"} and
+  \code{interval="asymmetric-sd"}. It applies separately to each fitted quantile
+  with a check-loss-selected shift, one continuous predictor and an
+  unbounded second-order Gaussian local-linear fit. For independent pairs,
+  fixed, adaptive and generalized nearest-neighbour bandwidths use their
+  fitted smoothing policy. NN radii are recomputed on each resample.
+  Multiple fitted quantiles use separate bands per panel and share the resampling draws.
+  A tied sample can give a zero radius and make the requested band unavailable. Common pairs draws
+  propagate the final regression score, both fitted scale-pilot stages and
+  the shift estimated by leave-one-out check loss. Inference conditions on
+  selected bandwidths and degree. A supplied scale is held fixed.
+  With fixed degree-one Gaussian bandwidths, fixed-length and geometric blocks
+  use the selected block resampling law.
+  The target is the level or slope of the location-scale quantile curve.
+  Its population interpretation assumes a common standardized error quantile
+  across predictors. Pointwise, simultaneous and Bonferroni bands refer
+  to the displayed predictor coordinates at the fitted probability.
+  Resampled fits must identify the shift inside its fitted bounds.
+
   The \code{tau} prediction argument must be named. Selecting one stored
   quantile returns the ordinary scalar prediction vector (or the scalar
   prediction list when \code{se.fit = TRUE}). Selecting several returns

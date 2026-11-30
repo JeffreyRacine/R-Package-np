@@ -47,7 +47,10 @@
   if (is.null(interval)) return(dots)
   choices <- c("normal-sd", "percentile", "symmetric-sd", "asymmetric-sd",
                "asymmetric-sd-envelope", "outer-calibrated-percentile")
-  if (family == "npudist") choices <- c(choices, "score-envelope")
+  if (family %in% c("npudist", "npqreg")) choices <- c(choices, "score-envelope")
+  if (family %in% c("npqreg","nplsqreg")) choices <- c(choices, "smoothing-envelope")
+  if (family %in% c("nplsqreg", "npqreg")) choices <- c(choices, "rank-envelope")
+  if (family == "npqreg") choices <- c(choices, "cdf-inversion")
   if (family == "npudens")
     choices <- c(choices, "absolute", "separate-tails", "percentile-tails")
   if (!is.character(interval) || length(interval) != 1L || is.na(interval) ||
@@ -96,16 +99,36 @@
       (family == "npcdist" && identical(bias[["construction", exact=TRUE]],"smoothed-variance")) ||
       (family %in% c("npcdens","npcdist") && isTRUE(bias[["construction", exact = TRUE]] %in% c("block-reference","bounded-response"))) ||
       (family %in% c("npcdens", "npcdist") && isTRUE(bias[["construction", exact = TRUE]] %in% c("pairs-score", "nearest-pairs", "stratified-pairs"))))
+  } else if (interval %in% c("smoothing-envelope","rank-envelope")) {
+    if (family == "nplsqreg" && method=="bootstrap") calibration <- interval
+    available <- (method == "bootstrap" || (family=="nplsqreg" && interval=="smoothing-envelope" &&
+      method=="asymptotic")) && corrected && is.null(bias) &&
+      (family == "nplsqreg" || (family == "npqreg" &&
+        (interval == "rank-envelope" || isTRUE(dots[["gradients", exact=TRUE]]))))
+  } else if (interval == "cdf-inversion") {
+    available <- family == "npqreg" && corrected && ((is.null(bias) && method == "bootstrap") ||
+      (inherits(bias, "np_conditional_bias_control") &&
+      ((method == "bootstrap" && bias$construction %in% c("nearest-pairs", "pairs-score",
+          "stratified-pairs", "bounded-response", "block-reference")) ||
+       (method == "asymptotic" && bias$construction %in% c("nearest-jackknife",
+          "jackknife", "bounded-response")))))
   } else if (interval == "score-envelope") {
-    available <- corrected && method == "asymptotic" &&
-      (is.null(bias) || identical(bias, np_udist_bias_control()) ||
-         identical(bias, np_udist_bias_control(calibration = "score-envelope")))
-    if (available) dots$bias.control <- np_udist_bias_control(calibration = "score-envelope")
+    if (family == "npqreg") {
+      available <- corrected && method %in% c("asymptotic", "bootstrap") && is.null(bias)
+      if (method == "bootstrap") calibration <- "score-envelope"
+    } else {
+      available <- corrected && method == "asymptotic" &&
+        (is.null(bias) || identical(bias, np_udist_bias_control()) ||
+           identical(bias, np_udist_bias_control(calibration = "score-envelope")))
+      if (available) dots$bias.control <- np_udist_bias_control(calibration = "score-envelope")
+    }
   } else if (method == "asymptotic") {
-    available <- interval == "symmetric-sd" && (specialized || scope == "simultaneous")
+    available <- interval == "symmetric-sd" && (specialized || scope == "simultaneous" ||
+      (family=="nplsqreg" && corrected && is.null(bias)))
     if (identical(bias[["calibration", exact = TRUE]], "score-envelope")) available <- FALSE
   } else {
-    available <- specialized
+    available <- specialized || (family == "nplsqreg" && corrected && is.null(bias) &&
+      interval %in% c("symmetric-sd", "asymmetric-sd"))
     calibration <- switch(interval, `asymmetric-sd-envelope` = "tail-envelope",
                           `outer-calibrated-percentile` = "smoothed-percentile", interval)
   }
@@ -140,6 +163,8 @@
       actual
     } else if (identical(meta$correction, "pairs-score") || identical(actual, "pairs-percentile")) {
       "percentile"
+    } else if (isTRUE(actual %in% c("cdf-inversion", "smoothing-envelope", "rank-envelope"))) {
+      actual
     } else if (identical(actual, "score-envelope")) {
       "score-envelope"
     } else if (construction %in% c("density-calibrated-unshifted-smoothed-percentile-v2",

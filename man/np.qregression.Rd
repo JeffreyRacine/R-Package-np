@@ -247,6 +247,151 @@ prediction/evaluation route, or plot route as appropriate.
   }
 }
 \details{
+  An experimental independent-pairs score band is available with
+  \code{center="bias-corrected"}, \code{errors="bootstrap"},
+  \code{bootstrap="inid"} and \code{interval="score-envelope"}.
+  It targets central quantiles (0.25 through 0.75) for a fixed-bandwidth
+  second-order local-constant fit with one continuous predictor. Independent
+  pairs and fixed-length or geometric block pairs use the selected law.
+  The center is twice the fitted quantile minus the quantile at bandwidths
+  multiplied by \eqn{\sqrt{2}}. Both roots must be identifiable.
+  Resampling calibrates the corrected CDF score at the fitted quantile roots.
+  With \code{errors="asymptotic"} and the same interval, independent Gaussian
+  multipliers approximate the joint root-score distribution. Use
+  \code{gaussian.draws} to set the number of multiplier vectors.
+  Inversion uses a null Bernoulli scale and includes the displacement between
+  the main and wider CDF. This allowance measures smoothing sensitivity.
+  It does not give a uniform bound on remaining bias. The simultaneous family
+  is the displayed predictor grid at each requested probability separately.
+  Pointwise and Bonferroni use the same predictor coordinates. Sparse
+  neighbourhoods can yield infinite limits on unbounded response supports.
+  Such limits remain in plot data; finite graph segments show the available
+  part of the band. A known finite response support bounds the inversion.
+  Sampling coverage depends on the law, target probability and local support.
+  The independent-pairs and Gaussian-multiplier median scores also support two continuous predictors
+  with unbounded fixed second-order Gaussian kernels. A simultaneous surface
+  covers the displayed predictor grid as one family. Whole-grid finite
+  limits can require more local information than either one-dimensional slice.
+
+  For a first derivative, \code{gradients=TRUE} with
+  \code{interval="smoothing-envelope"} resamples pairs, recomputes each
+  quantile root and evaluates the implicit slope there. The signed bootstrap
+  limits widen by the absolute slope change at the wider bandwidth.
+  This experimental sensitivity allowance was studied for central quantiles
+  of fixed, unbounded local-constant fits with one continuous predictor.
+  The predictor kernel can be Gaussian or Epanechnikov and the response kernel
+  Gaussian, Epanechnikov or uniform, all of order two. An interior differentiable
+  quantile and positive response density are required on every draw.
+  A fixed Gaussian degree-one Bernstein GLP fit and a fixed local-constant
+  beta fit with finite predictor and response support can also use this
+  construction at the median and upper quartile. The beta fit also admits
+  the lower quartile. These paths use the fitted conditional CDF and
+  its native gradient and density at every resampled root. Each draw requires
+  an interior root within its own observed response range. Slope bands can be wide.
+
+  For the upper quartile of a fixed-bandwidth local-constant fit, an
+  independent-pairs band also supports a single unordered Aitchison--Aitken
+  or ordered Li--Racine predictor with a Gaussian response. It recomputes the
+  categorical CDF difference at the same response ordinate and divides its
+  negative by the conditional density at that quantile. The wider fit doubles
+  the categorical smoothing parameter within its admissible range. An
+  unordered reference level has an exactly zero contrast and band.
+
+  At the median the slope also admits generalized-neighbour Gaussian fits
+  of degree zero or one and local-constant beta fits with either
+  nearest-neighbour bandwidth on known finite support.
+  Each refit holds the selected neighbour counts fixed. It widens each
+  direction separately and uses the realized change in each count. The
+  adaptive Gaussian slope supports degree zero. Fixed and geometric block
+  resampling are available for the fixed Gaussian local-constant median slope.
+  A block sample without a regular interior root prevents the entire band
+  from being computed.
+
+  With the same categorical local-constant fit, the independent-pairs
+  \code{interval="rank-envelope"} admits the lower quartile, median and upper
+  quartile. It calibrates ranks of the resampled same-ordinate effects.
+  For the median of a degree-one Bernstein GLP fit with fixed Gaussian
+  continuous kernels, one continuous predictor and one unordered
+  Aitchison--Aitken or ordered Li--Racine predictor, the gradient rank
+  envelope uses the native derivative along the continuous slice. The
+  categorical slice takes differences of quantiles. Its simultaneous
+  limits subtract the endpoints of a joint rank band for all participating
+  levels. Marginal and Bonferroni limits allow for both endpoints of
+  each comparison. These bands can be appreciably wider than bands
+  calibrated directly on the contrast.
+
+  For central probabilities with unbounded, second-order fixed Gaussian
+  local-constant kernels, \code{interval="rank-envelope"} recomputes the main
+  and wider quantiles in each independent pairs sample. The experimental band
+  encloses direct and reflected empirical root deviations and includes the
+  observed smoothing displacement. The simultaneous family is the displayed
+  predictor grid for one probability. A vector of probabilities uses common
+  resamples in the fitted order and reports a separate band at each probability.
+  At the three quartiles, fixed Epanechnikov predictors admit Gaussian,
+  Epanechnikov or uniform response smoothing. At the median and upper
+  quartile, Gaussian predictors also admit the two compact response kernels,
+  and uniform predictors admit Gaussian response smoothing. Every resample
+  needs positive conditioning mass and an interior regular root.
+  At the median, the rank envelope also supports a fixed Gaussian degree-one
+  Bernstein GLP fit with one continuous and one categorical predictor. This
+  construction refits both quantile curves using the original factor kernel,
+  widens the continuous bandwidths by a factor of square root of two, and
+  doubles the categorical bandwidth within its admissible range. Each
+  slice, or the entire displayed surface when requested, has its own band.
+  With independent pairs, local-constant Gaussian adaptive-neighbour fits
+  and finite-support beta fits with fixed or nearest-neighbour bandwidths
+  admit the lower quartile, median and upper quartile. Gaussian
+  generalized-neighbour fits admit the median and upper quartile.
+  These use the fitted conditional CDF at each resampled root. Fixed block
+  resampling is available for the fixed Gaussian local-constant median.
+  An unbracketed root prevents the band from being computed.
+  Refitted roots retain the iteration limit and respect tighter location
+  tolerances. The corrected calculation may refine further to evaluate
+  the score and its density at the root. CDF-band inversion instead reports
+  brackets from its stated response grid.
+
+  With \code{interval="cdf-inversion"} and no parent control, the experimental
+  independent-pairs route refits the main and wider polynomial conditional CDF
+  in every draw. It uses signed fitted rows with the estimator's selected
+  rank and ridge, and inverts a joint CDF band including a smoothing allowance.
+  It supports central quantiles with one continuous predictor, fixed unbounded
+  Gaussian, Epanechnikov or uniform kernels at degree one or two, using the
+  Bernstein GLP fit. Gaussian nearest-neighbour fits at these degrees widen
+  the response and predictor counts separately. The original and wider counts
+  stay fixed while each pairs sample supplies its own neighbour radii. The response grid can give an ambiguous
+  crossing, in which case the requested band is unavailable.
+  For unbounded local-constant fits this joint CDF inversion also supports
+  a second-order Gaussian response kernel with a Gaussian or Epanechnikov
+  predictor kernel of order two, four, six or eight. Fixed and adaptive
+  nearest-neighbour fits admit the lower quartile, median and upper
+  quartile. Generalized nearest-neighbour fits admit the median at all
+  four orders. With a Gaussian predictor, they also admit the lower
+  quartile at orders two, four and six, and the upper quartile at orders
+  four and six. Each resample retains the fitted kernel and its order.
+  For predictor order \eqn{k}, the wider fixed fit multiplies predictor
+  bandwidth by \eqn{2^{1/k}} and response bandwidth by the square root
+  of two. For nearest neighbours, widening acts separately on the
+  integer counts, using the realized ratios and each draw's own radii. Signed predictor
+  weights can give several crossings. A unique crossing of the corrected
+  center on the stated response grid is required. The confidence limits
+  use the full joint CDF band, including possible infinite limits.
+  For other fitted geometries, explicitly choose an eligible parent
+  using \code{np_conditional_bias_control("nearest-pairs")},
+  \code{np_conditional_bias_control("nearest-jackknife")} or
+  \code{np_conditional_bias_control("pairs-score")}. Eligible joint parents
+  also include \code{"stratified-pairs"} for categorical predictors,
+  \code{"jackknife"} for Gaussian inference, \code{"bounded-response"} for
+  declared response support and \code{"block-reference"} for fixed or
+  geometric blocks. For strong dependence these last bands can be unbounded
+  on one or both sides at the outer quantiles. The parent must supply
+  a simultaneous CDF band for the fitted geometry. The confidence limits use
+  25 ordered response ordinates. A missing crossing retains the known
+  response-support endpoint or infinity. Interpolation of a unique crossing
+  locates the displayed corrected center only. Pointwise and Bonferroni
+  intervals calibrate over response at each predictor; simultaneous inference
+  calibrates over the whole joint grid. All calculations condition on the
+  fitted smoothing parameters.
+
   Conditional fitting and replay use the literal categorical kernels for
   both explanatory and response variables. Near-upper categorical bandwidths
   are not replaced by approximate constant factors. The same target is used

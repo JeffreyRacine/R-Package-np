@@ -1,0 +1,51 @@
+test_that("the fitted-shift minimum handles signed scale rows and zero mass", {
+  residual <- c(-3, 4, 2, .1)
+  scale <- c(-1, 2, 0, 3)
+  count <- c(2L, 1L, 1L, 1L)
+  for (tau in c(.25, .5, .75)) {
+    loss <- function(a) {
+      r <- residual - a * scale
+      sum(count * r * (tau - (r < 0)))
+    }
+    a <- .np_plot_lsq_shift_minimum(residual, scale, count, tau)
+    knots <- residual[scale != 0] / scale[scale != 0]
+    expect_equal(loss(a), min(vapply(knots, loss, numeric(1L))))
+  }
+  expect_error(.np_plot_lsq_shift_minimum(residual, 0 * scale, count, .75), "unidentified")
+})
+
+test_that("repeated observations retain the correct single leave-one-out deletion", {
+  x <- seq(-1, 1, length.out=9)
+  y <- sin(2*x)
+  counts <- cbind(rep(1L,9), c(2L,0L,1L,1L,2L,0L,0L,2L,1L))
+  smoother <- .np_plot_lsq_smooth_draws(x, .6, counts, list(y), loo=TRUE)[[1L]]
+  for (j in 1:2) for (i in which(counts[, j] > 0)) {
+    ix <- rep(seq_along(x), counts[, j])
+    ix <- ix[-match(i, ix)]
+    z <- x[ix]-x[i]
+    expected <- lm.wfit(cbind(1,z),y[ix],exp(-.5*(z/.6)^2))$coefficients[1L]
+    expect_equal(smoother[i,j], unname(expected), tolerance=1e-12)
+  }
+})
+
+test_that("the explicit location-scale envelope reaches the profiled shift provider", {
+  request <- list(center="bias-corrected", errors="bootstrap", band="simultaneous",
+                  interval="smoothing-envelope")
+  normalized <- .np_plot_family_interval_request(request, "nplsqreg")
+  expect_identical(normalized$plot.errors.boot.calibration, "smoothing-envelope")
+  expect_identical(normalized$.np.interval.request$interval, "smoothing-envelope")
+  request$interval <- NULL
+  expect_null(.np_plot_family_interval_request(request,"nplsqreg")$plot.errors.boot.calibration)
+})
+
+test_that("a fixed zero shift at the median cancels the estimated scale", {
+  bw <- list(call = quote(nplsqregbw(bandwidth.compute = FALSE)),
+             optim = list(num.feval = 1L), tau = .5, delta = .5,
+             scale.type = "estimated")
+  expect_true(.np_plot_lsq_fixed_target(bw))
+  bw$optim$num.feval <- 2L
+  expect_false(.np_plot_lsq_fixed_target(bw))
+  bw$optim$num.feval <- 1L
+  bw$delta <- .5 + .Machine$double.eps
+  expect_false(.np_plot_lsq_fixed_target(bw))
+})
