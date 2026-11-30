@@ -16,12 +16,15 @@
       stop("a refitted quantile requires a finite interior root",call.=FALSE)
     delta <- .npqreg_quantile_delta_from_conditional(bw, x, y, job$ex, q,
       gradients=isTRUE(job$slope), tau=job$tau, se=FALSE)
+    gradient <- if (isTRUE(job$slope)) {
+      if (is.null(job$component)) as.numeric(delta$quantgrad) else as.matrix(delta$quantgrad)[,job$component]
+    }
     if (length(delta$cdf$condist)!=nrow(job$ex) || length(delta$dens$condens)!=nrow(job$ex) ||
         any(!is.finite(delta$cdf$condist)) || any(abs(delta$cdf$condist-job$tau)>1e-5) ||
         any(!is.finite(delta$dens$condens) | delta$dens$condens<=0) ||
-        (isTRUE(job$slope) && (length(delta$quantgrad)!=nrow(job$ex) || any(!is.finite(delta$quantgrad)))))
+        (isTRUE(job$slope) && (length(gradient)!=nrow(job$ex) || any(!is.finite(gradient)))))
       stop("a refitted quantile requires an interior root with positive conditional density",call.=FALSE)
-    return(if(isTRUE(job$slope)) as.numeric(delta$quantgrad) else as.numeric(q))
+    return(if(isTRUE(job$slope)) gradient else as.numeric(q))
   }
   a <- .np_conditional_eval_selected(bw, job$x[ix,,drop=FALSE], job$y[ix,,drop=FALSE],
     job$ex, job$ey, cdf=TRUE, gradients=FALSE, categorical.effects=FALSE, se=FALSE)

@@ -306,6 +306,19 @@ prediction/evaluation route, or plot route as appropriate.
   A block sample without a regular interior root prevents the entire band
   from being computed.
 
+  With the same categorical local-constant fit, the independent-pairs
+  \code{interval="rank-envelope"} admits the lower quartile, median and upper
+  quartile. It calibrates ranks of the resampled same-ordinate effects.
+  For the median of a degree-one Bernstein GLP fit with fixed Gaussian
+  continuous kernels, one continuous predictor and one unordered
+  Aitchison--Aitken or ordered Li--Racine predictor, the gradient rank
+  envelope uses the native derivative along the continuous slice. The
+  categorical slice takes differences of quantiles. Its simultaneous
+  limits subtract the endpoints of a joint rank band for all participating
+  levels. Marginal and Bonferroni limits allow for both endpoints of
+  each comparison. These bands can be appreciably wider than bands
+  calibrated directly on the contrast.
+
   For central probabilities with unbounded, second-order fixed Gaussian
   local-constant kernels, \code{interval="rank-envelope"} recomputes the main
   and wider quantiles in each independent pairs sample. The experimental band

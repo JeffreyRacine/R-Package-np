@@ -127,8 +127,54 @@
     progress.label=if (isTRUE(job$level)) "Resampling fitted quantile roots" else "Resampling fitted quantile derivatives", job=job))
 }
 
+# For a GLP categorical contrast, both endpoint quantiles must be covered on
+# the same event. Slice rows visit every level at a common continuous coordinate.
+.np_plot_quantile_difference_band <- function(grid, component, center, process, allowance, B, alpha, band) {
+  pair <- npCategoricalFirstDifferenceFrames(grid, component, "conditional quantile effect")
+  levels <- grid[[component]]
+  hi <- match(pair$upper[[component]], levels)
+  lo <- match(pair$lower[[component]], levels)
+  m <- length(center)
+  if (anyNA(c(lo, hi)) || anyDuplicated(levels) ||
+      any(vapply(grid[-component], function(x) length(unique(x)) != 1L, logical(1L))))
+    stop("categorical quantile rank bands require the complete level slice", call.=FALSE)
+  self <- hi == lo
+  target <- center[hi] - center[lo]
+  se <- apply(process[hi,,drop=FALSE] - process[lo,,drop=FALSE], 1L, sd)
+  if (any(!is.finite(se)) || any(se[!self] <= 0))
+    stop("a nonreference quantile contrast has no resampling variation", call.=FALSE)
+  map <- data.frame(row=seq_len(m), target="endpoint quantile")
+  joint <- .np_plot_quantile_rank_hull(process, map, alpha)
+  # The marginal and Bonferroni contrasts each require two quantile endpoints.
+  marginal <- .np_plot_quantile_rank_hull(process, map, alpha/2)
+  limits <- list(pointwise=marginal$limits$pointwise, simultaneous=joint$limits$simultaneous,
+                 bonferroni=marginal$limits$bonferroni)
+  limits$bonferroni[,1L,] <- pmin(limits$bonferroni[,1L,], limits$simultaneous[,1L,])
+  limits$bonferroni[,2L,] <- pmax(limits$bonferroni[,2L,], limits$simultaneous[,2L,])
+  bands <- lapply(.np_band_rank_invert(center, rep(1,m), limits), function(v) {
+    low <- v[hi,1L,1L] - allowance[hi] - v[lo,2L,1L] - allowance[lo]
+    high <- v[hi,2L,1L] + allowance[hi] - v[lo,1L,1L] + allowance[lo]
+    low[self] <- high[self] <- 0
+    cbind(lower=target-low, upper=high-target, center=target)
+  })
+  scopes <- if (band=="all") names(bands) else band
+  resolution <- .np_band_resolution(B, map$target, alpha, !self, scopes, signed=TRUE,
+                                    simultaneous.index=matrix(joint$kS,1L))
+  separate <- resolution$band != "simultaneous"
+  resolution$nominal_tail_draws[separate] <- resolution$nominal_tail_draws[separate]/2
+  resolution$order_index[separate] <- 1L + floor(resolution$nominal_tail_draws[separate])
+  resolution$resolution_limited[separate] <- any(!self) & resolution$nominal_tail_draws[separate] < 1
+  .np_band_resolution_warn(resolution)
+  list(err=bands[[if(band=="all") "simultaneous" else band]], all.err=lapply(bands,function(z)z[,1:2,drop=FALSE]),
+       se=se, inference=list(se=se, construction="joint-quantile-rank-difference", calibration.method="rank-envelope",
+         law="inid", draws=B, target="categorical difference of conditional quantiles",
+         scope="displayed categorical contrasts at one quantile", resolution=resolution,
+         settings=list(critical.components=list(endpoint.sensitivity=allowance,upper.row=hi,lower.row=lo)),
+         coverage.status="experimental"))
+}
+
 .np_plot_quantile_slope_interval <- function(bws, x, y, grid, tau, B, alpha, band, law, blocklen, level=FALSE,
-  controls=list(tol=1.490116e-4, small=1.490116e-5, itmax=10000L)) {
+  controls=list(tol=1.490116e-4, small=1.490116e-5, itmax=10000L), rank=level, component=1L) {
   m <- nrow(grid)
   if (8*(as.double(nrow(x))*320 + as.double(B)*m*5) > 128*1024^2)
     stop("quantile derivative bands exceed the bounded plot workspace", call. = FALSE)
@@ -164,13 +210,17 @@
       pilots <- list(c(wide[1L],h[2L]), c(h[1L],wide[2L]))
       ratio <- (wide/h)^2-1
     }
-    job <- list(x=x, y=y, ex=grid, h=h, wide=pilots, ratio=ratio, slope=!level, root=level,
+    difference <- !level && !factor.slope && is.factor(x[[component]])
+    job <- list(x=x, y=y, ex=grid, h=h, wide=pilots, ratio=ratio, slope=!level && !difference,
+                root=level || difference, component=component,
                 tau=tau, recipe=recipe, controls=controls)
     wider <- lapply(pilots,function(v) .np_plot_quantile_polynomial_bw(job,v))
     observed <- .np_plot_quantile_polynomial_correct(job,bws,wider,seq_len(nrow(x)))
     center <- observed$center
     sensitivity <- observed$allowance
     process <- .np_plot_quantile_polynomial_draws(B,job)-center
+    if (difference)
+      return(.np_plot_quantile_difference_band(grid, component, center, process, sensitivity, B, alpha, band))
   } else {
     job <- list(x=x[[1L]], y=y[[1L]], grid=grid[[1L]], level=level, predictor=bws$cxkertype, response=bws$cykertype, tau=tau, law=law, blocklen=blocklen, controls=controls,
               h=vapply(c("x","y"), function(k) .npcdhat_physical_bandwidth(bws,k), numeric(1L)))
@@ -193,9 +243,9 @@
   if (any(!is.finite(se) | (se <= 0 & !self)) || all(self))
     stop("quantile derivative pairs bands require positive fitted slope variation", call. = FALSE)
   map <- data.frame(row=seq_len(m), target=if (level) "quantile" else "quantile slope")
-  if (level) {
+  if (rank) {
     tails <- .np_plot_quantile_rank_hull(process, map, alpha)
-    unit <- rep(1, m)
+    unit <- as.numeric(!self)
   } else {
     tails <- .np_band_tail_prepare(B, map, alpha)
     divisor <- se
@@ -212,7 +262,7 @@
   list(err=bands[[if (band=="all") "simultaneous" else band]],
        all.err=lapply(bands, function(z) z[,1:2,drop=FALSE]),se=se,
        inference=list(se=se,construction=if (level) "conditional-quantile-refitted-roots" else "conditional-quantile-slope-pairs",
-         calibration.method=if (level) "rank-envelope" else "smoothing-envelope",law=law,draws=B,
+         calibration.method=if (rank) "rank-envelope" else "smoothing-envelope",law=law,draws=B,
          scope="displayed predictor grid at one quantile",target=if (level) "conditional quantile" else if (factor.slope) "conditional quantile categorical effect" else "first conditional quantile derivative",
          settings=list(critical.components=list(smoothing.sensitivity=sensitivity,
            block.length=if(law %in% c("fixed","geom")) blocklen)),
