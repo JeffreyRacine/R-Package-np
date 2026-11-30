@@ -234,13 +234,17 @@
         isTRUE(spec$degree.engine %in% 1:2) && bws$cxkerorder==2L &&
         identical(bws$cxkertype,bws$cykertype) &&
         (bws$cxkertype=="gaussian" || (bws$type=="fixed" && bws$cxkertype %in% c("epanechnikov","uniform")))
-      higher.order <- bws$type=="fixed" && .np_conditional_scalar_level(bws,spec) &&
-        bws$cxkerorder %in% c(4L,6L,8L) && bws$cxkertype %in% c("gaussian","epanechnikov") &&
-        bws$cykertype=="gaussian" && all(tau %in% c(.25,.5,.75))
+      # The generalized-NN outer quartiles require enough finite response brackets.
+      gnn.probabilities <- if (bws$cxkertype != "gaussian" || bws$cxkerorder == 8L) .5
+        else if (bws$cxkerorder == 2L) c(.25,.5) else c(.25,.5,.75)
+      local.constant <- .np_conditional_scalar_level(bws,spec) &&
+        bws$cxkerorder %in% c(2L,4L,6L,8L) && bws$cxkertype %in% c("gaussian","epanechnikov") &&
+        bws$cykertype=="gaussian" && all(tau %in% c(.25,.5,.75)) &&
+        (bws$type!="generalized_nn" || all(tau %in% gnn.probabilities))
       if (error.request$method != "bootstrap" || !bws$type %in% c("fixed","generalized_nn","adaptive_nn") ||
           bws$xndim!=1L || bws$xncon!=1L || bws$cykerorder!=2L ||
           bws$cxkerbound!="none" || bws$cykerbound!="none" ||
-          !(polynomial || higher.order) || any(tau<.25 | tau>.75))
+          !(polynomial || local.constant) || any(tau<.25 | tau>.75))
         stop("CDF inversion without a parent control requires a central quantile and a qualified unbounded polynomial or local-constant fit",call.=FALSE)
       .np_plot_gaussian_integer(plot.errors.boot.num,"polynomial CDF draws",maximum=.Machine$integer.max)
     }

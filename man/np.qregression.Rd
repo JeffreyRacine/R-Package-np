@@ -360,13 +360,18 @@ prediction/evaluation route, or plot route as appropriate.
   the response and predictor counts separately. The original and wider counts
   stay fixed while each pairs sample supplies its own neighbour radii. The response grid can give an ambiguous
   crossing, in which case the requested band is unavailable.
-  For a fixed unbounded local-constant fit, the same joint CDF inversion
-  is available at the lower quartile, median and upper quartile with a
-  Gaussian response kernel of order two and a Gaussian or Epanechnikov
-  predictor kernel of order four, six or eight. Each resample retains
-  the fitted predictor kernel and its order. If its order is \eqn{k},
-  the wider fit multiplies predictor bandwidth by \eqn{2^{1/k}} and
-  response bandwidth by the square root of two. Signed predictor
+  For unbounded local-constant fits this joint CDF inversion also supports
+  a second-order Gaussian response kernel with a Gaussian or Epanechnikov
+  predictor kernel of order two, four, six or eight. Fixed and adaptive
+  nearest-neighbour fits admit the lower quartile, median and upper
+  quartile. Generalized nearest-neighbour fits admit the median at all
+  four orders. With a Gaussian predictor, they also admit the lower
+  quartile at orders two, four and six, and the upper quartile at orders
+  four and six. Each resample retains the fitted kernel and its order.
+  For predictor order \eqn{k}, the wider fixed fit multiplies predictor
+  bandwidth by \eqn{2^{1/k}} and response bandwidth by the square root
+  of two. For nearest neighbours, widening acts separately on the
+  integer counts, using the realized ratios and each draw's own radii. Signed predictor
   weights can give several crossings. A unique crossing of the corrected
   center on the stated response grid is required. The confidence limits
   use the full joint CDF band, including possible infinite limits.
