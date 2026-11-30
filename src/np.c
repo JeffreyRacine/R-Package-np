@@ -21149,12 +21149,16 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
   }
   const int beta_check = KERNEL_reg_extern == NP_CKERNEL_COORDINATE_CODE && lsq_check_mode;
   if(beta_check &&
-     (!eval_only || BANDWIDTH_reg_extern != BW_FIXED || int_LARGE_SF != SF_ARB ||
+     (!eval_only || (BANDWIDTH_reg_extern != BW_FIXED && BANDWIDTH_reg_extern != BW_GEN_NN) ||
+      int_LARGE_SF != SF_ARB ||
       myopti[RBW_CKORDERI] != 2 ||
       num_reg_continuous_extern != 1 || num_reg_unordered_extern || num_reg_ordered_extern ||
       np_lp_engine_extern != NP_LP_ENGINE_GENERAL || glp_degree[0] != 1 ||
       !*glp_bernstein || *glp_basis != 1 || !int_use_starting_values))
-    error("beta check loss requires an order-two kernel, a supplied fixed bandwidth and one continuous predictor with a degree-one Bernstein GLP fit");
+    error("beta check loss requires an order-two kernel, a supplied fixed bandwidth or generalized-neighbour count, and one continuous predictor with a degree-one Bernstein GLP fit");
+  if(beta_check && BANDWIDTH_reg_extern == BW_GEN_NN &&
+     (!R_FINITE(rbw[0]) || rbw[0] != floor(rbw[0])))
+    error("beta check loss requires an integer generalized-neighbour count");
   if (num_reg_continuous_extern > 0) {
     prepared_context->degree = alloc_vecu(num_reg_continuous_extern);
     if (prepared_context->degree == NULL) {
