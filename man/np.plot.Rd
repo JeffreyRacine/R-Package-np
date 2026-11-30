@@ -86,8 +86,13 @@ variance. With the band omitted, or with \code{interval="normal-sd"},
 the display uses normal critical values. \code{alpha} is the two-sided
 noncoverage level. Each published interval records its construction.
 Maximum-calibrated simultaneous bands, bootstrap intervals and bias-corrected
-centers are unavailable for joint CV. For a residual diagnostic on the
-training fit use \code{plot(fitted(fit), residuals(fit))}.
+centers are unavailable for joint CV. A linear-part factor retains the
+estimator's single slope on its numeric coding. Declared factor levels
+without training observations can yield extrapolated predictions or an
+undefined value when the kernel has no support. The grid always uses
+external predictions, including with generalized nearest neighbours.
+For training residuals, also after a fit with evaluation data, use
+\code{plot(fit$fitted.values, residuals(fit))}.
 }
 
 \subsection{Plot Options Passed Through \code{\dots}}{

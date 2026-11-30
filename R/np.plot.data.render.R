@@ -5,6 +5,11 @@
   if (length(x)) range(x) else c(0, 1)
 }
 
+.np_plot_coefficient_ylim <- function(ylim, estimates, lower, upper) {
+  if (!is.null(ylim) || !length(lower)) return(ylim)
+  .np_plot_data_limits(c(0, estimates, lower, upper))
+}
+
 .np_plot_data_surface <- function(grid, values, columns) {
   x <- grid[[columns[1L]]]; y <- grid[[columns[2L]]]
   ux <- sort(unique(x)); uy <- sort(unique(y))
@@ -73,6 +78,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       which(vapply(grid, function(g) length(unique(g)) > 1L, logical(1L)))
     if (identical(display$kind, "coefficients")) {
       if (renderer != "base") stop("coefficient displays use the base renderer", call. = FALSE)
+      style$ylim <- .np_plot_coefficient_ylim(style$ylim, values$estimate, intervals$lower, intervals$upper)
       positions <- do.call(graphics::barplot, .np_plot_literal_labels(utils::modifyList(list(height = values$estimate,
         names.arg = grid[[1L]], ylab = label, xlab = "Regressor"),
         style[intersect(names(style), c("col", "border", "main", "sub", "xlab", "ylab", "ylim", "xlim"))])))

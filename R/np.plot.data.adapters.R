@@ -140,7 +140,7 @@
     c("status", "rule", "objective", "bandwidth.units", "original.rule.replayed", "descriptor.version"))
   errors <- request$errors
   actual.law <- get("law", if (identical(errors, "bootstrap")) request$bootstrap else NULL)
-  list(errors = errors, center = request$center,
+  meta <- list(errors = errors, center = request$center,
     projection = list(requested = scalar(raw$proper.requested),
       applied = scalar(raw$proper.applied), method = scalar(raw$proper.method),
       status = scalar(raw$proper.status)),
@@ -152,7 +152,8 @@
     scope = get("scope", get("family", "finite grid within panel and scalar target")),
     alpha = request$alpha, draws = get("draws", get("B")),
     primary = get("primary"), critical_units = get("critical.units"),
-    selection = selection, calibration_details = detail,
+    selection = if (!is.null(inf$tuning.provenance)) inf$tuning.provenance else selection,
+    calibration_details = detail,
     outer_draws = get("outer"), coverage_status = get("coverage.status"),
     endpoint_construction = get("endpoint.construction"),
     studentizer_ratio_range = select_values(inf, "studentizer.ratio.range")[["studentizer_ratio_range"]],
@@ -168,6 +169,8 @@
     conditioning = get("conditioning"),
     studentization = get("studentization"),
     covariance_provenance = scalar(.np_plot_data_field(inf, "covariance.provenance")))
+  if (!is.null(inf$degrees.of.freedom)) meta$degrees_of_freedom <- inf$degrees.of.freedom
+  meta
 }
 
 .np_plot_data_request <- function(options, method = NULL) {
@@ -262,7 +265,7 @@
     terms <- names(raw$fit$xcoef)
     if (is.null(terms)) terms <- bws$xnames
     panels$panel_1 <- .np_plot_data_panel(data.frame(term = terms), "term", values,
-      intervals, list(kind = "coefficients"))
+      intervals, list(kind = "coefficients", style = raw$style))
     targets <- .np_plot_data_target(id, "coefficient", "Parametric coefficient")
     if (joint.interval) {
       targets$inference_id <- "inference_1"

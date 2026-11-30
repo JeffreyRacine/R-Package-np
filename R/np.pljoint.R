@@ -583,13 +583,10 @@
       bws$omit <- NULL
     }
     if (replacing) {
-      # A point-only refit may be used for inference later. Retain the original
-      # selection responses when replacing the training frame, including on a
-      # chain of held-out refits. Distinct responses alone do not prove independence.
+      # Keep complete selection rows across point-only and chained refits.
+      # R shares these columns with the original fit until they are modified.
       if (!is.null(bws$search))
-        bws$selection.response <- bws$training$y
-      if (se && identical(d$y, bws$selection.response))
-        stop("joint inference requires tuning independent of the inference responses", call. = FALSE)
+        bws$selection.sample <- bws$training[c("x", "y", "z")]
       if (!(d$x %~% bws$training$x) || !(d$z %~% bws$training$z))
         stop("replacement training variables must match the joint bandwidth")
       names(d$x) <- bws$xnames

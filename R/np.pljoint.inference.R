@@ -101,12 +101,44 @@
        df = df, variance = sum(residual^2) / df)
 }
 
+# Compare complete selection and inference observations exactly. Candidate
+# rows are first restricted by response, so disjoint responses need no sort.
+.np_pljoint_shared_rows <- function(selection, data) {
+  left <- which(selection$y %in% data$y)
+  if (!length(left)) return(0L)
+  right <- which(data$y %in% selection$y[left])
+  columns <- function(d) c(list(d$y), unname(as.list(d$x)), unname(as.list(d$z)))
+  keys <- Map(function(x, y) {
+    if (is.factor(x)) c(as.character(x[left]), as.character(y[right]))
+    else c(x[left], y[right])
+  }, columns(selection), columns(data))
+  ord <- do.call(order, c(keys, list(method = "radix")))
+  origin <- ord <= length(left)
+  last <- length(ord)
+  equal <- rep(TRUE, last - 1L)
+  for (key in keys)
+    equal <- equal & key[ord[-last]] == key[ord[-1L]]
+  group <- cumsum(c(TRUE, !equal))
+  sum(group[!origin] %in% group[origin])
+}
+
+.np_pljoint_tuning_provenance <- function(bws) {
+  if (!is.null(bws$search))
+    stop("joint inference requires tuning independent of the inference responses", call. = FALSE)
+  if (is.null(bws$selection.search))
+    return(list(status = "supplied tuning", shared.rows = NA_integer_))
+  sample <- bws$selection.sample
+  if (is.null(sample))
+    stop("joint inference on this older refit requires the original selected bandwidth and an independent inference sample", call. = FALSE)
+  shared <- .np_pljoint_shared_rows(sample, bws$training)
+  if (shared > 0L || identical(sample$y, bws$training$y))
+    stop(sprintf("joint inference requires independent responses; %d complete inference row(s) also occur in the selection sample", shared), call. = FALSE)
+  list(status = "selection on separate rows; independence required", shared.rows = shared)
+}
+
 .np_pljoint_uncertainty <- function(object, error.variance = NULL, block.size = NULL, design = NULL) {
   b <- object$bws
-  if (!is.null(b$selection.search) && is.null(b$selection.response))
-    stop("joint inference on this older refit requires the original selected bandwidth and an independent inference sample", call. = FALSE)
-  if (!is.null(b$search) || identical(b$training$y, b$selection.response))
-    stop("joint inference requires tuning independent of the inference responses; select on separate data and refit on the inference sample", call. = FALSE)
+  provenance <- .np_pljoint_tuning_provenance(b)
   if (isTRUE(object$diagnostics$saturated) ||
       object$diagnostics$rank.without.ridge < length(object$coef) ||
       object$diagnostics$identification.ratio <= sqrt(.Machine$double.eps))
@@ -123,6 +155,7 @@
     tcrossprod(map) * scale$variance
   list(map = map, variance = variance, scale = scale, covariance = covariance,
        df = if (is.null(scale)) Inf else scale$df, block.size = width,
+       tuning.provenance = provenance,
        target = "fixed-design, fixed-tuning linear response target",
        variance.method = if (is.null(scale)) "supplied variances" else "common variance, Gaussian error contrasts")
 }

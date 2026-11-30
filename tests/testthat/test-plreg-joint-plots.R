@@ -48,5 +48,10 @@ test_that("joint plot intervals use independently fixed response uncertainty", {
   heldout <- npplreg(sel, data = independent, se = TRUE)
   expect_s3_class(plot(heldout, errors = "asymptotic", output = "data"), "np_plot_data")
   expect_error(npplreg(heldout$bws, data = d, se = TRUE), "independent")
+  mixed <- independent
+  mixed[4L, ] <- d[9L, ]
+  expect_error(npplreg(heldout$bws, data = mixed, se = TRUE), "1 complete inference row")
+  expect_error(npplreg(sel, data = d[rev(seq_len(nrow(d))), ], se = TRUE), "48 complete inference row")
+  expect_identical(heldout$inference$tuning.provenance$shared.rows, 0L)
   expect_error(plot(heldout, errors = "asymptotic", band = "simultaneous"), "maximum-calibrated")
 })

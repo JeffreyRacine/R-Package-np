@@ -127,11 +127,11 @@
       if (!missing(data)) {
         if (!is.null(fit))
           stop("replacement data requires a formula bandwidth plot or an explicit joint refit", call. = FALSE)
-        fit <- npplreg(bws, data = data, se = with.errors)
+        fit <- .np_pljoint_public(.np_pljoint_fit(bws, data = data, se = with.errors))
       } else if (!all(miss.xyz)) {
-        fit <- npplreg(bws, txdat = xdat, tydat = ydat, tzdat = zdat, se = with.errors)
+        fit <- .np_pljoint_public(.np_pljoint_fit(bws, txdat = xdat, tydat = ydat, tzdat = zdat, se = with.errors))
       } else if (is.null(fit) || (with.errors && is.null(fit$inference))) {
-        fit <- npplreg(bws, se = with.errors)
+        fit <- .np_pljoint_public(.np_pljoint_fit(bws, se = with.errors))
       }
       training <- fit$bws$training
       xdat <- training$x
@@ -290,11 +290,19 @@
       )
     }
     if (joint.cv && with.errors) {
+      provenance <- fit$inference$tuning.provenance
+      if (is.null(provenance)) provenance <- .np_pljoint_tuning_provenance(fit$bws)
       normal.sd <- identical(plot.errors.type, "pmzsd") || isTRUE(attr(bws, "np.plot.normal.sd"))
       bonferroni <- identical(plot.errors.type, "bonferroni")
       known <- is.null(fit$inference$scale)
+      if (!sub.supplied) {
+        sub <- if (normal.sd && !known) "Smoothed fixed-tuning target (normal-SD variability)" else
+          "Smoothed fixed-tuning target"
+        saved.plot.style$sub <- sub
+        sub.supplied <- TRUE
+      }
       interval.info <- list(
-        target = fit$inference$target, conditioning = "fixed design and independently fixed tuning",
+        tuning.provenance = provenance, target = fit$inference$target, conditioning = "fixed design and independently fixed tuning",
         marginal.scale = fit$inference$variance.method,
         construction = "joint fixed-tuning linear response",
         calibration = if (normal.sd || known) "normal-quantile" else "Student t",
@@ -328,8 +336,11 @@
         exdat = ex, ezdat = ez, .np.empty.report = .np.empty.report, se = plot.behavior != "plot")
     }
     panel.result <- function(result, ex, ez, mean) {
-      if (joint.cv) return(list(mean = result$mean, evalx = ex, evalz = ez,
-                                inference = if (with.errors) interval.info))
+      if (joint.cv) {
+        if (with.errors) interval.info$degrees.of.freedom <- result$df
+        return(list(mean = result$mean, evalx = ex, evalz = ez,
+                    inference = if (with.errors) interval.info))
+      }
       plregression(bws = bws, xcoef = result$xcoef, xcoefvcov = vcov(result),
         xcoeferr = result$xcoeferr, evalx = ex, evalz = ez, mean = mean,
         ntrain = nrow(xdat), trainiseval = FALSE, xtra = rep(NA_real_, 6L))
@@ -368,15 +379,19 @@
         cf.names <- paste0("x", seq_along(cf))
 
       width <- if (joint.cv && with.errors) joint.width(cf, se, fit$inference$df) else se
+      draw.errors <- plot.errors && length(se) == length(cf) && all(is.finite(se))
       if (plot.behavior != "data") {
         bp <- barplot(cf,
+                      ylim = .np_plot_coefficient_ylim(ylim, cf, if (draw.errors) cf - width,
+                                                      if (draw.errors) cf + width),
+                      xlim = xlim, sub = sub,
                       names.arg = cf.names,
                       ylab = scalar_default(ylab, "Linear Coefficient"),
                       xlab = scalar_default(xlab, "Regressor"),
                       main = scalar_default(main, ""),
                       col = scalar_default(col, .np_plot_color("component_context")),
                       border = scalar_default(border, par("fg")))
-        if (plot.errors && length(se) == length(cf) && all(is.finite(se))) {
+        if (draw.errors) {
           draw.error.bars(as.vector(bp), cf - width, cf + width,
                           lty = par("lty"), col = par("fg"),
                           lwd = .np_plot_lwd("component_context"))
@@ -386,9 +401,13 @@
       if (plot.behavior == "plot")
         return(invisible(NULL))
 
-      out <- list(coefficients = cf, coefficient.stderr = se, fit = fit.coef)
+      style <- list(col = col, border = border, main = main, sub = sub, xlab = xlab,
+                    ylab = ylab, xlim = xlim, ylim = ylim)
+      out <- list(coefficients = cf, coefficient.stderr = se, fit = fit.coef,
+                  style = Filter(Negate(is.null), style))
       if (joint.cv && with.errors) {
         out$endpoints <- cbind(cf - width, cf + width)
+        interval.info$degrees.of.freedom <- fit$inference$df
         out$inference <- interval.info
       }
       return(out)
