@@ -17,3 +17,19 @@ test_that("Gaussian pilot influence differentiates the donor weighted local fit"
     expect_equal(drop(actual$derivative%*%direction),numeric.derivative,tolerance=1e-8)
   }
 })
+
+test_that("vector quantiles retain the owner of an estimated common scale", {
+  member <- function(tau) list(tau=tau,scale=1:3,scale.type="supplied")
+  members <- lapply(c(.75,.5,.25),member)
+  members[[2]][c("scale.type","mean.fit","scale.fit")] <-
+    list("pilot-ll",list(pilot=1L),list(pilot=2L))
+  b <- list(tau=c(.75,.5,.25),pilot.shared=TRUE,fit.order=c(2L,1L,3L),tau.bws=members)
+  views <- .np_plot_lsq_shift_members(b,c(.25,.75))
+  expect_identical(views[[1]]$scale.fit,members[[2]]$scale.fit)
+  expect_identical(views[[2]]$mean.fit,members[[2]]$mean.fit)
+  expect_identical(b$tau.bws[[1]]$scale.type,"supplied")
+  b$tau.bws[[3]]$scale <- 3:1
+  expect_error(.np_plot_lsq_shift_members(b,.25),"does not share")
+  b$fit.order <- c(2L,2L,1L)
+  expect_error(.np_plot_lsq_shift_members(b,.25),"cannot identify")
+})
