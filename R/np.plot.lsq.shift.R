@@ -291,7 +291,7 @@
   if (gaussian) {
     original <- unlist(lapply(pieces,"[[","original_center"),use.names=FALSE)
     return(.np_plot_lsq_gaussian_band(bws,x[[1L]],y,W,factor,child.se,center,original,
-      alpha,band,gaussian.draws))
+      alpha,band,gaussian.draws, interval))
   }
   supplied <- identical(bws[["scale.type", exact = TRUE]], "supplied")
   job <- list(x=x, y=y, scale=scale, h=h, tau=tau, selected=qnorm(bws[["delta", exact=TRUE]]),

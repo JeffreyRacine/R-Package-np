@@ -194,6 +194,7 @@ selection, prediction, or plotting route.
   }
 }
 \details{
+
   With supplied scale and a recorded \code{bandwidth.compute=FALSE},
   symmetric and asymmetric SD intervals can reuse the corrected regression bounds for the
   specified transformed response. Their target is its conditional mean, with
@@ -239,6 +240,11 @@ selection, prediction, or plotting route.
   a common estimated scale reuse the saved pilots from the first fit.
   This construction requires identified pilot rows, an interior shift and positive joint
   variance. It conditions on fitted bandwidths and degree.
+  With the same fitted model and covariance, \code{interval="normal-sd"}
+  gives the marginal normal interval. \code{interval="symmetric-sd"} uses
+  the absolute maximum of the standardized Gaussian process on a simultaneous
+  grid and a normal critical value for pointwise and Bonferroni bounds.
+  These two choices omit the smoothing-displacement allowance.
 
   An experimental fitted-shift band uses \code{center="bias-corrected"},
   \code{errors="bootstrap"}, \code{bootstrap="inid"} and
