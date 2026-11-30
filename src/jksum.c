@@ -28133,6 +28133,7 @@ typedef struct {
   NPLPDesignSupport design_support;
   int adaptive_fold;
   int adaptive_fold_selected;
+  int joint_mixed_gaussian;
 } NPConditionalXRowCtx;
 
 typedef enum {
@@ -28835,6 +28836,44 @@ static int np_regression_xrow_canonical_influence(
   return 0;
 }
 
+/* In the generic ANN traversal each donor visits a one-element query.
+ * Traverse the same selected widths by coordinate so the categorical vector
+ * kernels process all donors at once. Keep the scalar Gaussian product order
+ * and divide by the bandwidth product only after the categorical factors.
+ * mean_row is existing row scratch, overwritten by the subsequent solve. */
+static void np_pljoint_mixed_gaussian_row(NPConditionalXRowCtx *ctx)
+{
+  const int n = ctx->num_train;
+  double *weights = ctx->kw;
+  double *divisor = ctx->mean_row;
+  for(int d = 0; d < num_reg_continuous_extern; ++d){
+    const double query = ctx->eval_xcon_one[d][0];
+    const double *train = matrix_X_continuous_train_extern[d];
+    const double *width = ctx->matrix_bandwidth_x_selected[d];
+    for(int i = 0; i < n; ++i){
+      const double h = width[i];
+      divisor[i] = d == 0 ? h : divisor[i]*h;
+      if(d != 0 && weights[i] == 0.0) continue;
+      const double z = (train[i]-query)*(-1.0/h);
+      const double coefficient = d == 0 ? ONE_OVER_SQRT_TWO_PI :
+        weights[i]*ONE_OVER_SQRT_TWO_PI;
+      weights[i] = coefficient*exp(-0.5*z*z);
+    }
+  }
+  for(int d = 0; d < num_reg_unordered_extern; ++d)
+    np_ukernelv(ctx->kernel_ux[d], matrix_X_unordered_train_extern[d], n, 1,
+                ctx->eval_xuno_one[d][0], ctx->lambdax[d],
+                num_categories_extern_X[d], weights, NULL, 1);
+  for(int d = 0; d < num_reg_ordered_extern; ++d){
+    const int category = num_reg_unordered_extern + d;
+    np_okernelv(ctx->kernel_ox[d], matrix_X_ordered_train_extern[d], n, 1,
+                ctx->eval_xord_one[d][0], ctx->lambdax[category],
+                matrix_categorical_vals_extern_X[category],
+                num_categories_extern_X[category], weights, NULL, 0);
+  }
+  for(int i = 0; i < n; ++i) weights[i] /= divisor[i];
+}
+
 static int NP_NOINLINE NP_HOT_ALIGN np_conditional_xrow_from_ctx_impl(
   NPConditionalXRowCtx *ctx,
                                              int eval_idx,
@@ -28954,7 +28993,9 @@ static int NP_NOINLINE NP_HOT_ALIGN np_conditional_xrow_from_ctx_impl(
     }
   }
 #endif
-  if(!adaptive_gaussian_row){
+  if(ctx->joint_mixed_gaussian){
+    np_pljoint_mixed_gaussian_row(ctx);
+  } else if(!adaptive_gaussian_row){
     int row_status;
 
     if(BANDWIDTH_den_extern == BW_ADAP_NN)
@@ -29348,7 +29389,9 @@ static int NP_NOINLINE NP_HOT_ALIGN np_conditional_deleted_from_ctx_core(NPCondi
     }
   }
 #endif
-  if(!adaptive_gaussian_row){
+  if(ctx->joint_mixed_gaussian){
+    np_pljoint_mixed_gaussian_row(ctx);
+  } else if(!adaptive_gaussian_row){
     int row_status;
 
     if(BANDWIDTH_den_extern == BW_ADAP_NN)
@@ -30313,6 +30356,14 @@ int np_regression_lp_leave_one_out_influence(
   if(xctx.ll_mode == NP_LP_ENGINE_GENERAL &&
      np_conditional_xrow_ctx_prepare_canonical_influence(&xctx) != 0)
     goto cleanup_regression_loo_influence;
+  /* Only the occurrence-indexed joint request owns these deleted widths.
+     Explicit trees and callers with partial kernel gates retain their owner. */
+  xctx.joint_mixed_gaussian = fold_rows != NULL && xctx.adaptive_fold &&
+    KERNEL_reg_extern == CK_GAUSS2 && num_reg_continuous_extern > 0 &&
+    (num_reg_unordered_extern > 0 || num_reg_ordered_extern > 0) &&
+    !int_cxker_bound_extern && int_TREE_X != NP_TREE_TRUE &&
+    !np_partial_gate_features_enabled && np_gate_override_ctx.active != NP_GATE_CTX_OVERRIDE;
+
 
   row = alloc_vecd(num_train);
   if(row == NULL)
