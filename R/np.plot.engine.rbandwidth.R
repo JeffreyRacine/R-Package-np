@@ -264,7 +264,6 @@
     observed.y <- ydat
     if (!is.null(.np.shape)) {
       s <- .np.shape$state
-      if (.np.shape$only) observed.y <- s$y
       if (!identical(as.double(xdat[[1L]]), s$sample) ||
           !isTRUE(all.equal(as.double(observed.y), s$y, tolerance = 8 * .Machine$double.eps)))
         stop("shape must use the original regression training data", call. = FALSE)
@@ -1071,10 +1070,10 @@
             overlay <- as.double(constrained$grad[, i])
             level <- constrained$mean  # Shape diagnostics certify the fitted level.
           } else {
-            level <- if (.np.shape$only) tr$mean else
+            level <- if (all(s$weights == 1)) tr$mean else
               as.double(npreghat.rbandwidth(bws, txdat = s$x, exdat = .np_shape_frame(ei, names(s$x)),
                 y = s$y * unname(s$weights), output = "apply"))
-            overlay <- if (!.np.shape$only) level
+            overlay <- level
           }
           shape.display <- list(estimate = overlay, legend = plot.legend,
             construction = if (percentile.request) "smoothed-percentile" else if (new.bias) "iterated",
