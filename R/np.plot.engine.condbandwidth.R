@@ -283,6 +283,10 @@
         bws$type == "fixed" && bws$cykertype == "gaussian" && interior &&
         all(tau == .75) && ((bws$xnuno == 1L && bws$uxkertype == "aitchisonaitken") ||
                               (bws$xnord == 1L && bws$oxkertype == "liracine"))
+      mixed.rank <- quantile.rank && linear && gaussian && bws$type == "fixed" &&
+        all(tau == .5) && bws$xndim == 2L && bws$xncon == 1L &&
+        ((bws$xnuno == 1L && bws$uxkertype == "aitchisonaitken") ||
+         (bws$xnord == 1L && bws$oxkertype == "liracine"))
       pairs.law <- as.character(plot.errors.boot.method)[1L]
       block <- pairs.law %in% c("fixed", "geom")
       pairs.ok <- if (block)
@@ -290,10 +294,10 @@
           (quantile.slope || pairs.law=="fixed")
       else pairs.law=="inid" && is.null(plot.errors.boot.blocklen)
       if (!identical(isTRUE(gradients),quantile.slope) || !length(tau) || isTRUE(proper) ||
-          (if (quantile.rank) !(rank.lc || neighbour.rank) else !(compact || native || neighbour.slope || factor.slope)) ||
+          (if (quantile.rank) !(rank.lc || neighbour.rank || mixed.rank) else !(compact || native || neighbour.slope || factor.slope)) ||
           any(!is.finite(tau) | tau < .25 | tau > .75) ||
           (!is.null(gradient.order) && !identical(as.numeric(gradient.order), 1)) ||
-          bws$xndim!=1L || (bws$xncon!=1L && !factor.slope) || bws$yncon!=1L ||
+          (bws$xndim!=1L && !mixed.rank) || (bws$xncon!=1L && !factor.slope) || bws$yncon!=1L ||
           bws$cxkerorder!=2L || bws$cykerorder!=2L ||
           error.request$method!="bootstrap" || !pairs.ok || as.character(plot.errors.boot.nonfixed)[1L]!="exact" ||
           isTRUE(plot.bxp) || !error.request$type %in% c("pointwise","simultaneous","bonferroni","all"))
@@ -451,6 +455,11 @@
     }
     if (quantile.score || quantile.rank || quantile.slope)
       root.controls <- list(tol=tol, small=small, itmax=itmax)
+    if (quantile.rank || quantile.slope) refit.interval <- function(grid)
+      .np_plot_quantile_common_panels(as.list(tau), tau, nrow(grid), function(prob)
+        .np_plot_quantile_slope_interval(bws, xdat, ydat, grid, prob, plot.errors.boot.num,
+          plot.errors.alpha, plot.errors.type, as.character(plot.errors.boot.method)[1L],
+          plot.errors.boot.blocklen, level=quantile.rank, controls=root.controls))
     if (quantile.score) score.interval <- function(grid)
       .np_plot_quantile_score_interval(bws,xdat,ydat,grid,tau,
         if (gaussian.score) gaussian.draws else plot.errors.boot.num,plot.errors.alpha,plot.errors.type,
@@ -613,9 +622,10 @@
       herr.all <- NULL
       
       surface.boot.se <- NULL
-      if (quantile.parent || fitted.shift || quantile.score) {
-        result <- if (fitted.shift) lsq.interval(x.eval) else if (quantile.score) score.interval(x.eval) else parent.interval(x.eval)
-        if (fitted.shift) surface.boot.se <- result$se
+      if (quantile.parent || fitted.shift || quantile.score || quantile.rank) {
+        result <- if (fitted.shift) lsq.interval(x.eval) else if (quantile.score) score.interval(x.eval) else
+          if (quantile.rank) refit.interval(x.eval) else parent.interval(x.eval)
+        if (fitted.shift || quantile.rank) surface.boot.se <- result$se
         terr <- result$err
         terr.all <- result$all.err
         center.val <- terr[, 3L]
@@ -784,7 +794,7 @@
         if (.np_plot_center_is_bias_corrected(plot.errors.center))
           cd1 <- .np_plot_add_bias_fields(cd1, tcomp, terr[,3])
         
-        if (quantile.parent || fitted.shift || quantile.score) cd1$inference <- result$inference
+        if (quantile.parent || fitted.shift || quantile.score || quantile.rank) cd1$inference <- result$inference
         if(new.conditional)
           cd1 <- .np_conditional_plot_fields(cd1,conditional.interval,plot.errors.type)
         if (plot.behavior == "data")
@@ -1280,11 +1290,8 @@
           if (plot.errors && component.available){
             if (fitted.shift || quantile.score || quantile.parent || quantile.slope || quantile.rank) {
               slice <- subcol(exdat, ei, i)[seq_len(xi.neval), , drop = FALSE]
-              result <- if (quantile.slope || quantile.rank)
-                .np_plot_quantile_common_panels(as.list(tau),tau,nrow(slice),function(prob)
-                  .np_plot_quantile_slope_interval(bws, xdat, ydat, slice, prob, plot.errors.boot.num,
-                    plot.errors.alpha, plot.errors.type, as.character(plot.errors.boot.method)[1L],
-                    plot.errors.boot.blocklen, level=quantile.rank, controls=root.controls)) else if (quantile.parent) parent.interval(slice) else if (fitted.shift)
+              result <- if (quantile.slope || quantile.rank) refit.interval(slice) else
+                if (quantile.parent) parent.interval(slice) else if (fitted.shift)
                 lsq.interval(slice, grad.j) else
                 score.interval(slice)
               if (multi.eval) temp.err.arr <- result$err

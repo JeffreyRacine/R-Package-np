@@ -319,6 +319,12 @@ prediction/evaluation route, or plot route as appropriate.
   quartile, Gaussian predictors also admit the two compact response kernels,
   and uniform predictors admit Gaussian response smoothing. Every resample
   needs positive conditioning mass and an interior regular root.
+  At the median, the rank envelope also supports a fixed Gaussian degree-one
+  Bernstein GLP fit with one continuous and one categorical predictor. This
+  construction refits both quantile curves using the original factor kernel,
+  widens the continuous bandwidths by a factor of square root of two, and
+  doubles the categorical bandwidth within its admissible range. Each
+  slice, or the entire displayed surface when requested, has its own band.
   The median rank envelope also supports local-constant Gaussian nearest-neighbour
   fits and finite-support beta fits with fixed or nearest-neighbour bandwidths.
   These use the fitted conditional CDF at each resampled root. Fixed block
