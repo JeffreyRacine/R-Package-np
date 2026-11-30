@@ -275,8 +275,9 @@
          (all(tau %in% c(.5,.75)) &&
           ((bws$cxkertype=="gaussian" && bws$cykertype %in% c("epanechnikov","uniform")) ||
            (bws$cxkertype=="uniform" && bws$cykertype=="gaussian"))))
-      neighbour.rank <- lc && all(tau == .5) &&
-        ((gaussian && bws$type %in% c("generalized_nn", "adaptive_nn")) ||
+      neighbour.rank <- lc && all(tau %in% c(.25,.5,.75)) &&
+        ((gaussian && (bws$type == "adaptive_nn" ||
+          (bws$type == "generalized_nn" && all(tau >= .5)))) ||
          (beta && bws$type %in% c("fixed", "generalized_nn", "adaptive_nn")))
       factor.slope <- isTRUE(gradients) && identical(spec$reg.engine, "lc") &&
         bws$xndim == 1L && is.factor(xdat[[1L]]) && nlevels(xdat[[1L]]) >= 2L &&
