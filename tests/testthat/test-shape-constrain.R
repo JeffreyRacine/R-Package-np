@@ -573,3 +573,23 @@ test_that("fit distance retains all earlier comparisons over two refinements", {
   expect_lte(cfit$shape$optimality$upper-cfit$shape$optimality$lower,
              cfit$shape$optimality$tolerance)
 })
+
+test_that("named and level restrictions preserve an ordinary global linear fit", {
+  set.seed(450101)
+  x <- runif(150,0,10)
+  y <- 1+2*x+rnorm(length(x),sd=.5)
+  fit <- npreg(npregbw(xdat=data.frame(x),ydat=y,bws=200*diff(range(x)),
+                       regtype="ll",bandwidth.compute=FALSE))
+  ordinary <- lm(y~x)
+  expect_equal(unname(fitted(fit)),unname(fitted(ordinary)),tolerance=1e-10)
+  for (s in list(shape.constrain(fit,"nondecreasing"),shape.constrain(fit,lower=-1e6),
+                 shape.constrain(fit,c("convex","concave"),at="sample"))) {
+    expect_equal(unname(weights(s)),rep(1,length(x)),tolerance=0)
+    expect_equal(unname(fitted(s)),unname(fitted(fit)),tolerance=1e-12)
+  }
+  # Force a binding level restriction. The result must remain a single line.
+  cfit <- shape.constrain(fit,at="grid",grid=c(1,5,9),upper=c(Inf,8,Inf))
+  manual <- lm(I(y*unname(weights(cfit)))~x)
+  expect_equal(unname(predict(cfit,newdata=data.frame(x=c(1,5,9)))),
+               unname(predict(manual,newdata=data.frame(x=c(1,5,9)))),tolerance=1e-10)
+})

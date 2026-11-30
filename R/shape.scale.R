@@ -87,7 +87,23 @@
   train <- state$sample
   order <- order(train)
   train <- train[order]
+  offset <- train-train[1L]
+  center <- mean(offset)
+  centered <- offset-center
+  ss <- sum(centered^2)
+  global <- logical(length(x))
   for (i in which(ridge == 0)) {
+    # A sufficiently wide bandwidth may select the ordinary global linear
+    # projection. Recognize its actual hat coefficients, including at query
+    # points outside the sample. Bandwidth size alone cannot identify it.
+    if (ss > 0 && is.finite(ss)) {
+      line <- 1/length(train) + ((x[i]-train[1L])-center)*centered/ss
+      if (max(abs(H[i,order]-line)) <= 64*.Machine$double.eps*max(1,abs(line))) {
+        H[i,order] <- line
+        global[i] <- TRUE
+        next
+      }
+    }
     logk <- -0.5*((train-x[i])/h)^2
     pivot <- which.max(logk)
     k <- exp(logk-logk[pivot])
@@ -102,5 +118,6 @@
       stop(sprintf("unregularized Gaussian level operator disagrees with its centred moments at %.16g; narrow the grid or refit",x[i]),call.=FALSE)
     H[i,order] <- row
   }
+  attr(H,"shape.global.row") <- global
   H
 }
