@@ -26325,6 +26325,18 @@ static int np_conditional_deleted_from_ctx_core(NPConditionalXRowCtx *ctx,
     if(drop_eval_self && (scalar_row || direct_delete_solve))
       ctx->kw[eval_pos] = 0.0;
 
+    /* A joint deleted LP with only subnormal total donor mass is outside
+       the same effective support used by the scalar row below. Reject this
+       candidate before forming moments whose ridge adjoint may overflow. */
+    if(direct_delete_solve && !scalar_row){
+      double mass = 0.0;
+      for(j = 0; j < num_train && mass <= DBL_MIN; ++j)
+        mass += ctx->kw[j];
+      if(!(mass > DBL_MIN)){
+        status = NP_REGRESSION_LP_MATRIX_ZERO_MASS;
+        goto cleanup_xrow_from_ctx;
+      }
+    }
     if(scalar_row){
       double row_sum = 0.0;
       for(j = 0; j < num_train; j++)
@@ -26348,10 +26360,11 @@ static int np_conditional_deleted_from_ctx_core(NPConditionalXRowCtx *ctx,
            unpenalized full-rank fit. Ridge penalties depend on the basis:
            a deficient row must use the regression source basis and anchor. */
         if(qr != NULL){
-          const NPConditionalLocalQRStatus local = np_cqr_local_row(
+          const NPConditionalLocalQRStatus local = np_cqr_local_row_at(
             &qr->fast, &ctx->regression_solve_workspace, num_train,
             np_glp_cv_cache.ncon, k, np_glp_cv_cache.terms,
             matrix_X_continuous_train_extern, ctx->kw, eval_pos,
+            matrix_X_continuous_train_extern, eval_pos, BANDWIDTH_den_extern != BW_FIXED,
             ctx->mean_row, NULL);
           if(local == NP_CQR_LOCAL_FULL){
             for(j = 0; j < num_train; ++j)
@@ -27779,7 +27792,7 @@ int np_regression_lp_apply_matrix(double *vector_scale_factor,
       const NPConditionalLocalQRStatus local = np_cqr_local_row_at(
         &joint_qr, &solve_workspace, num_train, num_reg_continuous_extern,
         np_glp_cv_cache.nterms, np_glp_cv_cache.terms,
-        matrix_X_continuous_train_extern, kw, -1, TCON, 0, kw, NULL);
+        matrix_X_continuous_train_extern, kw, -1, TCON, 0, BANDWIDTH_den_extern != BW_FIXED, kw, NULL);
       int have_row = local == NP_CQR_LOCAL_FULL;
       if(!have_row && BANDWIDTH_den_extern != BW_FIXED &&
          (local == NP_CQR_LOCAL_DEFICIENT || local == NP_CQR_LOCAL_AMBIGUOUS)){

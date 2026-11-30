@@ -533,6 +533,8 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
   .np_pljoint_run(d$z, rhs, function(rows) {
     profile <- .np_pljoint_evaluator(d, rhs, rows)
     rejects <- character()
+    zero.radius <- FALSE
+    recovery.evaluations <- 0L
     evaluate <- function(point, final = FALSE) {
       b <- decode(point)
       fit <- profile(b, final = final)
@@ -540,6 +542,7 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
            diagnostics = fit$diagnostics)
     }
     rejected <- function(e) {
+      if (inherits(e, "np_nn_zero_radius")) zero.radius <<- TRUE
       rejects <<- c(rejects, conditionMessage(e))
       list(objective = .Machine$double.xmax, degree = integer(), admissible = FALSE)
     }
@@ -553,11 +556,23 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
     # fails. Widen only an automatically generated, unbudgeted search whose
     # candidates actually lost donor support. Preserve the initial degree.
     recover <- function(point) {
-      if (!any(rejects == "joint CV: zero effective mass in a deleted row"))
+      if (!zero.radius && !any(rejects == "joint CV: zero effective mass in a deleted row"))
         return(list(found = FALSE))
       full <- x0
       full[free] <- point
       continuous <- seq_along(setup$cont_idx)
+      if (!identical(template$type, "fixed")) {
+        # Probe the existing widening schedule against the joint raw score.
+        # The recovery changes counts only and retains the starting degree.
+        caps <- pmin(nrow(d$z) - 2L, upper[continuous])
+        if (any(caps < lower[continuous])) return(list(found = FALSE))
+        recovery <- .np_nn_find_raw_valid_start(full, continuous, caps,
+          raw.eval = function(candidate) objective(candidate[free])$objective,
+          incumbent.caps = pmax(caps, nrow(d$z) - 1L))
+        recovery.evaluations <<- recovery$evaluations
+        if (isTRUE(recovery$found)) recovery$point <- recovery$point[free]
+        return(recovery)
+      }
       z <- d$z[setup$cont_idx]
       width <- full[continuous] * setup$cont_scale
       # The largest distance to a nearest distinct occurrence gives a start
@@ -613,15 +628,16 @@ plot.pljointregression <- function(x, y, ..., plot.errors.method = "none") {
       coordinate.roles = roles[free], start.lower = start.lower[free],
       start.upper = start.upper[free], bbin = kind[free], nmulti = nmulti, random.seed = seed, nomad.opts = nomad.opts,
       eval_fun = objective, native.r.bridge = TRUE, preserve.eval.error = TRUE,
-      recover_start = if (identical(template$type, "fixed") && is.null(start) && !length(nomad.opts)) recover,
+      recover_start = if (is.null(start) && !length(nomad.opts)) recover,
       no.admissible.message = failure.message(),
       build_payload = finalize, progress_label = "Joint partially linear CV")
     list(smoother = solver$best_payload$smoother,
          search = list(engine = "nomad", objective = solver$best$objective, nobs = nrow(d$z),
-           degree = solver$best$degree, evaluations = solver$n.visits,
+           degree = solver$best$degree, evaluations = solver$n.visits + recovery.evaluations,
            rejected = table(rejects), starts = solver$restart.starts,
            diagnostics = solver$best_payload$diagnostics,
            recovery.used = any(vapply(solver$restart.results, function(x) isTRUE(x$recovery), TRUE)),
+           recovery.evaluations = recovery.evaluations,
            random.seed = seed, bounds = list(lower = lower, upper = upper),
            bandwidth.bounds = list(lower = physical.bound(bounds$lower),
                                    upper = physical.bound(bounds$upper)),
