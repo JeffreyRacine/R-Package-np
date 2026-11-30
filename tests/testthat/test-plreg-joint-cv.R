@@ -501,6 +501,37 @@ test_that("automatic joint NN starts recover from ties on the ordinary count dom
   }
 })
 
+test_that("an isolated deleted polynomial row keeps a homogeneous ridge at tiny normal mass", {
+  if (!spawn_mpi_slaves(1L)) skip("MPI pool unavailable")
+  on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
+  old <- options(np.messages=FALSE)
+  on.exit(options(old), add=TRUE)
+  set.seed(4)
+  n <- 31L
+  a <- c(seq(0, 1, length.out=30L), 3)
+  x1 <- rnorm(n) + a
+  x2 <- rnorm(n)
+  d <- data.frame(y=x1+x2+sin(a)+rnorm(n,sd=.2), x1,x2,a)
+  rhs <- scale(as.matrix(d[c("y","x1","x2")]), TRUE, FALSE)
+  for (degree in 3:4) {
+    bw <- npplregbw(y~x1+x2|a, data=d, regtype="lp", degree=degree, bernstein.basis=FALSE,
+                    plmethod="joint.cv", bws=2/sqrt(2*700), bandwidth.compute=FALSE)
+    row <- .np_pljoint_apply(bw$smoother,d["a"],rhs,folds=n)
+    A <- outer(a,0:degree,"^")
+    weights <- dnorm((a-a[n])/bw$smoother$bw[1])
+    weights[n] <- 0
+    weights <- weights/max(weights)
+    gram <- crossprod(A, weights*A)
+    penalty <- max(diag(gram))/n
+    target <- solve(gram+diag(penalty,degree+1L),A[n,])
+    target[1L] <- target[1L]*(1+penalty/gram[1L,1L])
+    oracle <- drop(crossprod(as.vector(weights*(A %*% target)),rhs))
+    expect_gt(attr(row,"ridge.used")[1L],0)
+    expect_equal(as.numeric(row),unname(oracle),tolerance=1e-10)
+    expect_true(is.finite(npplreg(bw)$fval))
+  }
+})
+
 test_that("subnormal deleted mass rejects one candidate and permits a certified search", {
   if (!spawn_mpi_slaves(1L)) skip("MPI pool unavailable")
   on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
