@@ -386,6 +386,25 @@
   members <- if (length(bws$tau) == 1L) list(bws) else bws[["tau.bws", exact = TRUE]]
   if (length(members) < max(idx))
     stop("vector nplsqreg bandwidth object lacks per-tau bandwidth state", call. = FALSE)
+  if (length(bws$tau)>1L) {
+    order <- bws[["fit.order",exact=TRUE]]
+    if (!isTRUE(bws[["pilot.shared",exact=TRUE]]) ||
+        !identical(sort(order),seq_along(members)))
+      stop("cannot identify the original scale pilot for these quantile fits",call.=FALSE)
+    # Subsequent fits receive the first computed scale as an argument. Only
+    # the member fitted first records whether the user supplied that scale.
+    owner <- members[[order[1L]]]
+    if (!identical(owner[["scale.type",exact=TRUE]],"supplied")) {
+      if (is.null(owner[["mean.fit",exact=TRUE]]) || is.null(owner[["scale.fit",exact=TRUE]]))
+        stop("the shared quantile scale has no retained pilot fits",call.=FALSE)
+      for (j in unique(idx)) {
+        if (!identical(members[[j]][["scale",exact=TRUE]],owner[["scale",exact=TRUE]]))
+          stop("the requested quantile does not share the recorded scale pilot",call.=FALSE)
+        members[[j]][c("scale.type","mean.fit","scale.fit")] <-
+          owner[c("scale.type","mean.fit","scale.fit")]
+      }
+    }
+  }
   members[idx]
 }
 
