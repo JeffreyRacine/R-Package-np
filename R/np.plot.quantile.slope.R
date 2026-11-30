@@ -31,6 +31,11 @@
   coarse <- response.cdf(outer(bracket, job$y, "-")/h[2L])
   out <- matrix(0, length(job$grid), B)
   col <- seq_len(B)
+  limit <- if(is.null(job$controls)) 40L else job$controls$itmax
+  # Check tighter caller tolerances in response units on the occupied sample.
+  tight <- !is.null(job$controls) &&
+    (job$controls$tol < 1.490116e-4 || job$controls$small < 1.490116e-5)
+  if(tight) half.width <- (job$controls$tol*(high-low) + job$controls$small)/2
   for (i in seq_along(job$grid)) {
     dx <- job$x - job$grid[i]
     u.x <- dx/h[1L]
@@ -61,7 +66,7 @@
     lo <- bracket[k]
     hi <- bracket[k+1L]
     root <- lo + (hi-lo)*(job$tau-a)/(b-a)
-    for (step in seq_len(40L)) {
+    for (step in seq_len(limit)) {
       u <- sweep(matrix(-job$y, n, B), 2L, root, "+")/h[2L]
       score <- response.cdf(u)-job$tau
       discrepancy <- colSums(weights * score)
@@ -69,8 +74,16 @@
       if (any(!is.finite(density)) || any(density <= 0 & abs(discrepancy) < 1e-10))
         stop("the fitted quantile derivative needs positive response density", call. = FALSE)
       active <- abs(discrepancy) >= 1e-10
+      if (tight && any(!active)) {
+        jj <- which(!active)
+        margin <- pmax(half.width[jj], .Machine$double.eps*abs(root[jj]))
+        below <- response.cdf(sweep(u[,jj,drop=FALSE],2L,margin/h[2L],"-"))
+        above <- response.cdf(sweep(u[,jj,drop=FALSE],2L,margin/h[2L],"+"))
+        active[jj] <- colSums(weights[,jj,drop=FALSE]*below) > job$tau |
+          colSums(weights[,jj,drop=FALSE]*above) < job$tau
+      }
       if (!any(active)) break
-      if (step == 40L) stop("the fitted quantile derivative root did not converge", call. = FALSE)
+      if (step == limit) stop("the fitted quantile derivative root did not converge", call. = FALSE)
       below <- active & discrepancy < 0
       above <- active & !below
       lo[below] <- root[below]
@@ -108,7 +121,8 @@
   out
 }
 
-.np_plot_quantile_slope_interval <- function(bws, x, y, grid, tau, B, alpha, band, law, blocklen, level=FALSE) {
+.np_plot_quantile_slope_interval <- function(bws, x, y, grid, tau, B, alpha, band, law, blocklen, level=FALSE,
+  controls=list(tol=1.490116e-4, small=1.490116e-5, itmax=10000L)) {
   m <- nrow(grid)
   if (8*(as.double(nrow(x))*320 + as.double(B)*m*5) > 128*1024^2)
     stop("quantile derivative bands exceed the bounded plot workspace", call. = FALSE)
@@ -132,14 +146,14 @@
       ratio <- (wide/h)^2-1
     }
     job <- list(x=x, y=y, ex=grid, h=h, wide=pilots, ratio=ratio, slope=!level, root=level,
-                tau=tau, recipe=recipe)
+                tau=tau, recipe=recipe, controls=controls)
     wider <- lapply(pilots,function(v) .np_plot_quantile_polynomial_bw(job,v))
     observed <- .np_plot_quantile_polynomial_correct(job,bws,wider,seq_len(nrow(x)))
     center <- observed$center
     sensitivity <- observed$allowance
     process <- .np_plot_quantile_polynomial_draws(B,job)-center
   } else {
-    job <- list(x=x[[1L]], y=y[[1L]], grid=grid[[1L]], level=level, predictor=bws$cxkertype, response=bws$cykertype, tau=tau, law=law, blocklen=blocklen,
+    job <- list(x=x[[1L]], y=y[[1L]], grid=grid[[1L]], level=level, predictor=bws$cxkertype, response=bws$cykertype, tau=tau, law=law, blocklen=blocklen, controls=controls,
               h=vapply(c("x","y"), function(k) .npcdhat_physical_bandwidth(bws,k), numeric(1L)))
     counts <- matrix(1L, nrow(x), 1L)
     main <- drop(.np_plot_quantile_slope_rows(counts, job, job$h))

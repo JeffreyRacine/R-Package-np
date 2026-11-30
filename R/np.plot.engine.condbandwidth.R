@@ -444,10 +444,12 @@
         plot.errors.boot.blocklen, plot.errors.boot.calibration, component,
         plot.errors.method, gaussian.draws, wild)
     }
+    if (quantile.score || quantile.rank || quantile.slope)
+      root.controls <- list(tol=tol, small=small, itmax=itmax)
     if (quantile.score) score.interval <- function(grid)
       .np_plot_quantile_score_interval(bws,xdat,ydat,grid,tau,
         if (gaussian.score) gaussian.draws else plot.errors.boot.num,plot.errors.alpha,plot.errors.type,
-        if (gaussian.score) "gaussian" else as.character(plot.errors.boot.method)[1L],plot.errors.boot.blocklen)
+        if (gaussian.score) "gaussian" else as.character(plot.errors.boot.method)[1L],plot.errors.boot.blocklen, root.controls)
     if (quantile.parent) parent.interval <- function(grid) {
       if (quantile.polynomial) return(.np_plot_quantile_polynomial(bws,xdat,ydat,grid,
         tau,plot.errors.boot.num,plot.errors.alpha,plot.errors.type))
@@ -1277,7 +1279,7 @@
                 .np_plot_quantile_common_panels(as.list(tau),tau,nrow(slice),function(prob)
                   .np_plot_quantile_slope_interval(bws, xdat, ydat, slice, prob, plot.errors.boot.num,
                     plot.errors.alpha, plot.errors.type, as.character(plot.errors.boot.method)[1L],
-                    plot.errors.boot.blocklen, level=quantile.rank)) else if (quantile.parent) parent.interval(slice) else if (fitted.shift)
+                    plot.errors.boot.blocklen, level=quantile.rank, controls=root.controls)) else if (quantile.parent) parent.interval(slice) else if (fitted.shift)
                 lsq.interval(slice, grad.j) else
                 score.interval(slice)
               if (multi.eval) temp.err.arr <- result$err
