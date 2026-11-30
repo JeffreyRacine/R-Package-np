@@ -17912,7 +17912,7 @@ static int np_regression_cv_lp_continuous_route_body(
      vector_scale_factor == NULL || kernel_route == NULL ||
      kernel_route_diagnostics == NULL ||
      (bwm != RBWM_CVLS && bwm != RBWM_CVAIC && bwm != RBWM_CVCHECK) ||
-     (bwm == RBWM_CVCHECK && (BANDWIDTH_reg == BW_ADAP_NN || vector_lsq_loss_extern == NULL)) ||
+     (bwm == RBWM_CVCHECK && vector_lsq_loss_extern == NULL) ||
      (BANDWIDTH_reg != BW_FIXED && BANDWIDTH_reg != BW_GEN_NN &&
       BANDWIDTH_reg != BW_ADAP_NN) ||
      (categorical_compress != 0 && categorical_compress != 1))
