@@ -233,7 +233,13 @@ Further arguments are passed to \code{\link{npregbw}} when bandwidths are comput
   with the training support. Adding a distant coordinate to a request
   therefore preserves the point prediction at the original coordinates.
   With constant weights the fit is the sample mean or the global fitted line,
-  respectively. For kernel-weighted evaluation throughout, set
+  respectively. For a local-constant fit, the ordinary gradient still
+  evaluates the derivative kernel at each observed distance. It can therefore
+  be nonzero where the fitted level is constant. The first-derivative hat
+  reproduces this reported gradient and supplies the operator for its wild
+  bootstrap intervals. A derivative bound in \code{\link{shape.constrain}}
+  uses the slope of the fitted level, which is zero on a constant segment.
+  For kernel-weighted evaluation throughout, set
   \code{options(np.largeh = FALSE)} before fitting and retain that setting
   for prediction and for \code{\link{shape.constrain}}.
   }

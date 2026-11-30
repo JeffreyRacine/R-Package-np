@@ -212,7 +212,10 @@ between enforcement nodes even when all reported slopes are nonnegative.
 For unbounded fixed second-order Gaussian and Epanechnikov kernels, and the
 uniform kernel, a sufficiently large univariate bandwidth can give the
 global mean or the global least-squares line. The fitted derivatives are
-then zero or the fitted slope, respectively. In a partially linear model
+then zero or the fitted slope, respectively. For a local-constant fit the
+ordinary gradient reported by \code{npreg(..., gradients = TRUE)} can still
+be nonzero on a constant segment. Its derivative hat and wild bootstrap
+target that reported gradient. In a partially linear model
 each nuisance smoother uses its own bandwidth. A query near a change between
 local and global arithmetic can lack a two-sided derivative.
 For an Ichimura \code{npindex} fit, order
@@ -369,6 +372,9 @@ reports their coordinates. A sufficiently large bandwidth can select the ordinar
 Its level and named shape restrictions use that fitted line. For the
 univariate local-constant and local-linear regression cases above, adding
 another evaluation point preserves the arithmetic selected at an existing point.
+An extrapolation grid can cross from global to local evaluation. A named
+monotonicity or curvature constraint can then bind across the transition,
+even if all in-sample fitted values lie on one line.
 Other estimators and bandwidth settings can select their approximation from
 the full evaluation batch. The user controls this approximation with
 \code{options(np.largeh = FALSE)} before fitting and predicting.
@@ -525,6 +531,15 @@ if (requireNamespace("carData", quietly = TRUE)) {
   slope.p <- (levels.p(u.p + step.p) - levels.p(u.p - step.p)) / (2 * step.p)
   stopifnot(min(slope.p) > -1e-7)
 }
+
+# On a constant fitted segment, the ordinary gradient and shape slope differ.
+bw.mean <- npregbw(y ~ z, data = d, regtype = "lc", bws = 100,
+                   bandwidth.compute = FALSE)
+mean.fit <- npreg(bw.mean, gradients = TRUE)
+mean.fit$grad[1L]
+sc.mean <- shape.constrain(mean.fit, bounds = list(list(s = 1L, lower = 0,
+                                                        upper = 0)))
+predict(sc.mean, component = TRUE, grid = 0, gradient.order = 1L) # zero
 
 # Combine two shape restrictions and a lower bound on a supplied grid.
 knots <- c(-.35, .05, .45)

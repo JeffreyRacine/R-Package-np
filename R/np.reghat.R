@@ -2844,7 +2844,9 @@ npreghat.rbandwidth <-
         return(finish.empty.rows(
           .np_hat_constraint_from_matrix(H, y, "npreghat"), empty.rows))
 
-      ridge.used <- if (!is.null(groups) || report.epa.ridge || (pooled.slope && exact.lp.kernel.route) ||
+      # Empty LC rows have zero ridge. Only polynomial solves report NA there.
+      grouped.lp <- !is.null(groups) && identical(reg.spec$regtype.engine, "lp")
+      ridge.used <- if (grouped.lp || report.epa.ridge || (pooled.slope && exact.lp.kernel.route) ||
                         fitted.capture.route || exact.beta.native.route || native.lp.mean.matrix.route || native.loo.route) {
         .npreghat_native_ridge_used(
           H, nrow(H), "npreghat(..., output = 'matrix')", empty.rows
