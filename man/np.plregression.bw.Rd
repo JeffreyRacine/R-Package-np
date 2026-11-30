@@ -500,8 +500,9 @@ These arguments collect remaining controls passed through S3 methods.
  \code{pljointbandwidth} or a \code{pljointregression} point fit. The fit
  stores the smooth component in \code{g} and the raw CV objective in
  \code{fval}. On selected bandwidths, \code{search} records the optimizer
- evidence. Standard errors, confidence bands and specification tests are
- unavailable for joint CV. The residual plot supports point estimates.
+ evidence. For standard errors and intervals with independently fixed tuning, see
+ \code{\link{npplreg}}. Predictor plots and their interval controls are described
+ in \code{\link{plot.np}}. Joint specification tests are unavailable.
  }
 
   Use \code{\link{nppltest}} to test whether the designated parametric regressors enter linearly and additively given the nuisance covariates.

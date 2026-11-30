@@ -148,7 +148,7 @@
     calibration = get("calibration.method", get("calibration.requested", get("calibration", get("method")))),
     resampling_law = if (identical(errors, "bootstrap")) actual.law else NULL,
     pilot_model = if (identical(actual.law, "conditional-pilot")) actual.law else NULL,
-    reference_law = if (identical(errors, "asymptotic")) "Gaussian" else NULL,
+    reference_law = if (identical(errors, "asymptotic")) get("reference.law", "Gaussian") else NULL,
     scope = get("scope", get("family", "finite grid within panel and scalar target")),
     alpha = request$alpha, draws = get("draws", get("B")),
     primary = get("primary"), critical_units = get("critical.units"),
@@ -251,7 +251,11 @@
     n <- length(raw$coefficients); id <- "target_1"
     values <- .np_plot_data_values(raw$coefficients, id, std_error = raw$coefficient.stderr)
     intervals <- .np_plot_data_empty_intervals()
-    if (request$errors != "none" && all(is.finite(raw$coefficient.stderr)))
+    joint.interval <- inherits(bws, "pljointbandwidth") && !is.null(raw$endpoints)
+    if (joint.interval) {
+      intervals <- .np_plot_data_intervals(setNames(list(raw$endpoints), request$band),
+                                           id, request$alpha, "family_1")
+    } else if (request$errors != "none" && all(is.finite(raw$coefficient.stderr)))
       intervals <- .np_plot_data_intervals(list(std_error = cbind(
         raw$coefficients - raw$coefficient.stderr, raw$coefficients + raw$coefficient.stderr)),
         id, NA_real_, status = "display_only")
@@ -260,6 +264,14 @@
     panels$panel_1 <- .np_plot_data_panel(data.frame(term = terms), "term", values,
       intervals, list(kind = "coefficients"))
     targets <- .np_plot_data_target(id, "coefficient", "Parametric coefficient")
+    if (joint.interval) {
+      targets$inference_id <- "inference_1"
+      meta <- .np_plot_data_metadata(raw, request)
+      return(.np_plot_data_direct(family.request, family, request, panels, targets,
+        list(inference_1 = meta), list(family_1 = list(scope = "displayed coefficients"))))
+    }
+    if (!is.null(family.request) && inherits(bws, "pljointbandwidth"))
+      request <- .np_plot_family_request_record(request, family.request)
     return(.np_plot_data(family, request, panels, targets))
   }
   for (p in seq_along(raw)) {
@@ -440,7 +452,9 @@
   }
   if (!is.null(family.request)) request <- .np_plot_family_request_record(request, family.request)
   if (!is.null(reg.request)) request <- .np_plot_family_request_record(request, reg.request)
-  .np_plot_data(family, request, panels, targets, inference, families)
+  exclusions <- if (inherits(bws, "pljointbandwidth"))
+    lapply(panels, function(p) p$values$row_id[!is.finite(p$values$estimate)])
+  .np_plot_data(family, request, panels, targets, inference, families, family_exclusions = exclusions)
 }
 
 .np_plot_data_finish <- function(value, bws, options, method, random_seed = 42L) {
