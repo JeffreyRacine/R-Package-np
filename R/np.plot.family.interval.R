@@ -100,8 +100,9 @@
       (family %in% c("npcdens","npcdist") && isTRUE(bias[["construction", exact = TRUE]] %in% c("block-reference","bounded-response"))) ||
       (family %in% c("npcdens", "npcdist") && isTRUE(bias[["construction", exact = TRUE]] %in% c("pairs-score", "nearest-pairs", "stratified-pairs"))))
   } else if (interval %in% c("smoothing-envelope","rank-envelope")) {
-    if (family == "nplsqreg") calibration <- interval
-    available <- method == "bootstrap" && corrected && is.null(bias) &&
+    if (family == "nplsqreg" && method=="bootstrap") calibration <- interval
+    available <- (method == "bootstrap" || (family=="nplsqreg" && interval=="smoothing-envelope" &&
+      method=="asymptotic")) && corrected && is.null(bias) &&
       (family == "nplsqreg" || (family == "npqreg" &&
         identical(isTRUE(dots[["gradients", exact=TRUE]]), interval == "smoothing-envelope")))
   } else if (interval == "cdf-inversion") {

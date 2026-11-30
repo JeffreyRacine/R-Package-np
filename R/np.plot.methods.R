@@ -527,7 +527,7 @@ np_render_control <- function(style = c("band", "bar"),
   quantile.score <- isTRUE(dots[[".np.interval.request", exact = TRUE]]$interval %in% c("score-envelope", "cdf-inversion")) &&
     (identical(context, "plot.qregression") || isTRUE(dots[["quantreg", exact = TRUE]]))
   lsq.gaussian <- identical(context, "plot.lsqregression") &&
-    isTRUE(dots[[".np.interval.request",exact=TRUE]]$interval %in% c("symmetric-sd","normal-sd"))
+    isTRUE(dots[[".np.interval.request",exact=TRUE]]$interval %in% c("symmetric-sd","normal-sd","smoothing-envelope"))
   allow_asymptotic_bias <- allow_asymptotic_bias || quantile.score || lsq.gaussian
   boot.only <- c("plot.errors.boot.method", "plot.errors.boot.num",
                  "plot.errors.boot.nonfixed", "plot.errors.boot.wild",
