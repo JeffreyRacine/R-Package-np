@@ -403,7 +403,7 @@
                                         draw.extras = NULL,
                                         xlim = NULL,
                                         ylim = NULL,
-                                        automatic.limits = character()) {
+                                        automatic.limits = character(), sub = NULL) {
   tryCatch({
     defaults <- .np_plot_rgl_defaults()
     old.opts <- options(
@@ -468,6 +468,7 @@
       back = "lines",
       main = main
     ), persp3d.args)
+    if (!is.null(sub) && is.null(persp3d.call$sub)) persp3d.call$sub <- sub
     persp3d.call <- .np_plot_rgl_pad_automatic_limits(
       persp3d.call, automatic.limits, persp3d.args)
     for (axis in c("xlim", "ylim", "zlim")) {

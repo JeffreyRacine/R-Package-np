@@ -761,6 +761,21 @@ predict.pljointbandwidth <- function(object, ..., se.fit = FALSE,
   fit <- npplreg(object, se = se.fit || interval != "none", error.variance = error.variance)
   predict(fit, ..., se.fit = se.fit, interval = interval)
 }
+# Expose the actual coding and observed support of categorical predictors,
+# including declared levels that have no observations in the plotted fit.
+.np_pljoint_plot_support <- function(x, z) {
+  columns <- c(as.list(x), as.list(z))
+  roles <- c(rep("X", ncol(x)), rep("Z", ncol(z)))
+  factors <- which(vapply(columns, is.factor, logical(1L)))
+  do.call(rbind, lapply(factors, function(i) {
+    v <- columns[[i]]
+    data.frame(role = roles[i], variable = names(columns)[i], level = levels(v),
+               training_n = tabulate(as.integer(v), nbins = nlevels(v)),
+               linear_code = if (roles[i] == "X") dlev(v) else NA_real_,
+               stringsAsFactors = FALSE)
+  }))
+}
+
 plot.pljointbandwidth <- function(x, ...)
   .np_plot_call_method(.np_plot_plbandwidth_engine, bws = x, ...,
                        .plot_dots_call = match.call(expand.dots = FALSE)$...,
