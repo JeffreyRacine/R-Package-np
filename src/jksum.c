@@ -26379,9 +26379,24 @@ static int np_conditional_deleted_from_ctx_core(NPConditionalXRowCtx *ctx,
           if(local != NP_CQR_LOCAL_DEFICIENT && local != NP_CQR_LOCAL_AMBIGUOUS)
             goto cleanup_xrow_from_ctx;
         }
+        /* The anchored ridge is homogeneous in the product weights: the
+           Gram, penalty and intercept anchor scale together. Bring a tiny
+           normal-mass row into range before its adjoint is formed. A power
+           of two preserves the computed weights' relative precision. */
+        double largest = 0.0;
+        int shift = 0;
+        for(j = 0; j < num_train; ++j)
+          largest = fmax(largest, ctx->kw[j]);
+        if(largest > 0.0 && largest < sqrt(DBL_MIN)){
+          shift = -ilogb(largest);
+          for(j = 0; j < num_train; ++j)
+            ctx->kw[j] = scalbn(ctx->kw[j], shift);
+        }
         if(np_regression_xrow_canonical_influence(
              ctx, eval_pos, row_out, diagnostics) != 0)
           goto cleanup_xrow_from_ctx;
+        if(shift && diagnostics != NULL)
+          diagnostics->ridge_total = scalbn(diagnostics->ridge_total, -shift);
         goto complete_xrow_influence;
       }
 
