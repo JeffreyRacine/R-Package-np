@@ -118,6 +118,7 @@
 .np_plot_lsq_row_recipe <- function(bws) {
   opt <- list(bws=as.numeric(bws$bandwidth$x), bwscaling=FALSE,
     regtype=bws$regtype, bwtype=bws$type, ckertype=bws$ckertype,
+    ukertype=bws$ukertype, okertype=bws$okertype,
     ckerorder=bws$ckerorder, ckerbound=bws$ckerbound, bandwidth.compute=FALSE)
   if (bws$ckerbound == "fixed") {
     opt$ckerlb <- bws$ckerlb
@@ -137,9 +138,9 @@
 }
 
 .np_plot_lsq_native_profile <- function(job, counts, fit, pilot, variance) {
-  n <- length(job$x)
+  n <- length(job$y)
   idx <- rep(seq_len(n), counts)
-  x <- data.frame(x=job$x)
+  x <- job$x
   xx <- x[idx,,drop=FALSE]
   outside <- which(counts == 0L)
   smooth <- function(bws, y) {
@@ -171,7 +172,7 @@
 }
 
 .np_plot_lsq_native_batch <- function(job, counts) {
-  x <- data.frame(x=job$x)
+  x <- job$x
   fit <- .np_plot_lsq_native_bw(job$recipe$fit, x, job$y)
   pilot <- .np_plot_lsq_native_bw(job$recipe$pilot, x, job$y)
   variance <- if (identical(job$recipe$pilot, job$recipe$variance)) pilot else
@@ -186,10 +187,10 @@
 }
 
 .np_plot_lsq_shift_chunk <- function(size, job) {
-  counts <- .np_plot_lsq_counts(size, length(job$x), job$law, job$blocklen)
+  counts <- .np_plot_lsq_counts(size, length(job$y), job$law, job$blocklen)
   if (is.null(job$recipe)) {
-    scale <- .np_plot_lsq_scale_draws(job$x, job$y, job$scale, job$pilot, counts)
-    shifts <- .np_plot_lsq_shift_profile(job$x, job$y, scale, job$h, job$tau, counts)
+    scale <- .np_plot_lsq_scale_draws(job$x[[1L]], job$y, job$scale, job$pilot, counts)
+    shifts <- .np_plot_lsq_shift_profile(job$x[[1L]], job$y, scale, job$h, job$tau, counts)
   } else {
     profiles <- .np_plot_lsq_native_batch(job, counts)
     scale <- do.call(cbind, lapply(profiles, "[[", "scale"))
@@ -269,10 +270,12 @@
     stop("fitted-shift band workspace exceeds the bounded plot calculation", call. = FALSE)
   state <- .np_bias_regression_prepare(reg, x, bws[["qdat", exact = TRUE]],
     np_bias_control(), adapt = TRUE, law = "inid", calibration = "separate-tails",
-    gradient.order = if (gradients) 1L)
+    gradient.order = if (gradients) rep.int(1L,reg$ncon))
+  target <- if (!gradients) "mean" else if (reg$icon[component])
+    paste0("d",match(component,which(reg$icon))) else paste0("c",component)
   groups <- split(seq_len(m), ceiling(seq_len(m)/25L))
   pieces <- lapply(groups, function(ii) {
-    map <- data.frame(row = seq_along(ii), target = if (gradients) "d1" else "mean")
+    map <- data.frame(row = seq_along(ii), target = target)
     .np_bias_regression_rows(state, grid[ii, , drop = FALSE], map)
   })
   W <- do.call(rbind, lapply(pieces, "[[", "W"))
@@ -280,15 +283,14 @@
   child.se <- unlist(lapply(pieces, "[[", "se"), use.names = FALSE)
   factor <- sweep(W, 2L, state$residual, "*")
   factor <- factor - rowMeans(factor)
-  x <- x[[1L]]
   supplied <- identical(bws[["scale.type", exact = TRUE]], "supplied")
   job <- list(x=x, y=y, scale=scale, h=h, tau=tau, selected=qnorm(bws[["delta", exact=TRUE]]),
               bounds=bounds, W=W, factor=factor, law=law, blocklen=blocklen)
   original <- matrix(1L,n,1L)
-  if (reg$type == "fixed" && reg$ckerbound == "none" && identical(as.integer(bws$degree.engine),1L)) {
+  if (ncol(x)==1L && reg$type == "fixed" && reg$ckerbound == "none" && identical(as.integer(bws$degree.engine),1L)) {
     job$pilot <- .np_plot_lsq_pilot_bandwidths(bws)
-    observed.scale <- .np_plot_lsq_scale_draws(x, y, scale, job$pilot, original)
-    observed <- .np_plot_lsq_shift_profile(x, y, scale, h, tau, original)
+    observed.scale <- .np_plot_lsq_scale_draws(x[[1L]], y, scale, job$pilot, original)
+    observed <- .np_plot_lsq_shift_profile(x[[1L]], y, scale, h, tau, original)
   } else {
     recipe <- function(fit) if (!is.null(fit)) .np_plot_lsq_row_recipe(fit$bws)
     job$recipe <- list(fit=.np_plot_lsq_row_recipe(reg),
@@ -310,26 +312,36 @@
   draws <- .np_plot_lsq_shift_draws(B, job)
   raw <- draws[seq_len(m), , drop = FALSE]
   marginal <- if (identical(law, "inid")) apply(raw, 1L, sd) else sqrt(rowSums(factor^2))
-  if (any(!is.finite(marginal) | marginal <= 0))
+  # An unordered level compared with itself is identically zero for every
+  # donor sample. Require both its contrast definition and its exact zero row.
+  deterministic <- rep(FALSE,m)
+  if (gradients && is.factor(x[[component]]) && !is.ordered(x[[component]])) {
+    deterministic <- grid[[component]] == levels(x[[component]])[1L] &
+      rowSums(abs(W)) == 0 & center == 0 & child.se == 0
+  }
+  if (any(!is.finite(marginal) | (marginal <= 0 & !deterministic)))
     stop("fitted-shift bootstrap requires positive regression score variation", call. = FALSE)
+  marginal[deterministic] <- 1
   process <- raw * (child.se / marginal) + draws[m + seq_len(m), , drop = FALSE]
   se <- apply(process, 1L, sd)
-  if (any(!is.finite(se) | se <= 0))
+  if (any(!is.finite(se) | (se <= 0 & !deterministic)) || any(se[deterministic] != 0))
     stop("fitted-shift bootstrap requires positive joint score variation", call. = FALSE)
   map <- data.frame(row = seq_len(m), target = "quantile")
   signed <- interval != "symmetric-sd"
   rank.envelope <- interval == "rank-envelope"
+  divisor <- se
+  divisor[deterministic] <- 1
   limits <- if (rank.envelope) {
     tails <- .np_plot_quantile_rank_hull(process, map, alpha)
     tails$limits
   } else if (signed) {
     tails <- .np_band_tail_prepare(B, map, alpha)
-    tails <- .np_band_tail_finish(.np_band_tail_update(tails, process/se, map, seq_len(B)))
+    tails <- .np_band_tail_finish(.np_band_tail_update(tails, process/divisor, map, seq_len(B)))
     tails$limits
   } else {
-    .np_bias_limits(abs(process/se),map$target,alpha)$limits
+    .np_bias_limits(abs(process/divisor),map$target,alpha)$limits
   }
-  endpoints <- .np_band_rank_invert(center, if (rank.envelope) rep(1,m) else se, limits)
+  endpoints <- .np_band_rank_invert(center, if (rank.envelope) as.numeric(!deterministic) else se, limits, deterministic)
   sensitivity <- interval == "smoothing-envelope"
   allowance <- if (sensitivity)
     abs(center - unlist(lapply(pieces, "[[", "original_center"), use.names=FALSE)) else 0

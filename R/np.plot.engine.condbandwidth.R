@@ -306,7 +306,12 @@
         reg <- one[["reg.bws", exact = TRUE]]
         if (.np_plot_lsq_fixed_target(one))
           return(plot.errors.boot.calibration %in% c("asymmetric-sd", "symmetric-sd"))
-        if (ncol(xdat)!=1L || bws$xncon!=1L || law=="wild" || error.request$method!="bootstrap") return(FALSE)
+        if (law=="wild" || error.request$method!="bootstrap") return(FALSE)
+        if (ncol(xdat)>1L)
+          return(bws$xncon>=1L && reg$type=="fixed" && reg$ckertype=="gaussian" &&
+            reg$ckerorder==2L && reg$ckerbound=="none" && all(one$degree.engine==1L) &&
+            length(one$degree.engine)==bws$xncon && law=="inid" &&
+            plot.errors.boot.calibration=="smoothing-envelope")
         degree <- as.integer(one$degree.engine)
         if (reg$ckertype == "gaussian" && reg$ckerorder == 2L && reg$ckerbound == "fixed")
           return(identical(degree,1L) && reg$type=="fixed" && law=="inid" &&
@@ -563,9 +568,9 @@
       herr.all <- NULL
       
       surface.boot.se <- NULL
-      if (quantile.parent || fixed.response) {
-        result <- if (fixed.response) lsq.interval(x.eval) else parent.interval(x.eval)
-        if (fixed.response) surface.boot.se <- result$se
+      if (quantile.parent || fitted.shift) {
+        result <- if (fitted.shift) lsq.interval(x.eval) else parent.interval(x.eval)
+        if (fitted.shift) surface.boot.se <- result$se
         terr <- result$err
         terr.all <- result$all.err
         center.val <- terr[, 3L]
@@ -734,7 +739,7 @@
         if (.np_plot_center_is_bias_corrected(plot.errors.center))
           cd1 <- .np_plot_add_bias_fields(cd1, tcomp, terr[,3])
         
-        if (quantile.parent || fixed.response) cd1$inference <- result$inference
+        if (quantile.parent || fitted.shift) cd1$inference <- result$inference
         if(new.conditional)
           cd1 <- .np_conditional_plot_fields(cd1,conditional.interval,plot.errors.type)
         if (plot.behavior == "data")
