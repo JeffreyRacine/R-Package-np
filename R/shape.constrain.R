@@ -171,6 +171,12 @@ shape.constrain.default <- function(object, ...)
       if (!is.null(reproduced)) {
         U <- .np_shape_differences(reproduced$hat[index,,drop=FALSE],rep(1,n),
                                    nodes, curvature, reproduced$train,reproduced$affine[index])
+        # Three verified global-linear rows have exactly zero curvature.
+        global <- attr(reproduced$hat,"shape.global.row",exact=TRUE)[index]
+        if (curvature && length(global)>=3L) {
+          start <- seq_len(length(global)-2L)
+          U[global[start] & global[start+1L] & global[start+2L],] <- 0
+        }
         D <- sweep(U,2L,reproduced$response,"*")
       } else {
         D <- diff(levels)

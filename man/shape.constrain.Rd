@@ -354,7 +354,9 @@ fails the numerical checks. Very closely spaced coordinates can make a secant-sl
 indeterminate at the recorded tolerance. An explicit grid can improve
 conditioning. Distinct user-supplied nodes only a few machine spacings
 apart can be impossible to distinguish for a secant comparison. The error
-reports their coordinates. A hat row that fails constant reproduction can
+reports their coordinates. A sufficiently large bandwidth can select the ordinary global linear fit.
+Its level and named shape restrictions use that fitted line.
+A hat row that fails constant reproduction can
 likewise identify a sparse tail where the ordinary smoother is unreliable.
 An explicit grid can exclude that region. Its certificate applies there.
 A generalized nearest-neighbour bandwidth can give different windows for a
