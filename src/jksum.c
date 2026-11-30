@@ -18607,7 +18607,7 @@ static NP_ALWAYS_INLINE int np_regression_cv_finish_objective(
   double * const objective)
 {
   if(objective == NULL || num_obs <= 0 ||
-     (bwm != RBWM_CVLS && bwm != RBWM_CVAIC))
+     (bwm != RBWM_CVLS && bwm != RBWM_CVAIC && bwm != RBWM_CVCHECK))
     return 1;
 
   cv /= (double)num_obs;
@@ -19693,7 +19693,8 @@ static int np_regression_cv_lp_continuous_route_body(
      matrix_X_continuous == NULL || vector_Y == NULL ||
      vector_scale_factor == NULL || kernel_route == NULL ||
      kernel_route_diagnostics == NULL ||
-     (bwm != RBWM_CVLS && bwm != RBWM_CVAIC) ||
+     (bwm != RBWM_CVLS && bwm != RBWM_CVAIC && bwm != RBWM_CVCHECK) ||
+     (bwm == RBWM_CVCHECK && (BANDWIDTH_reg != BW_FIXED || vector_lsq_loss_extern == NULL)) ||
      (BANDWIDTH_reg != BW_FIXED && BANDWIDTH_reg != BW_GEN_NN &&
       BANDWIDTH_reg != BW_ADAP_NN) ||
      (categorical_compress != 0 && categorical_compress != 1))
@@ -19803,7 +19804,8 @@ static int np_regression_cv_lp_continuous_route_body(
       goto cleanup_lp_route;
     row_status = np_beta_scaled_row_context_fill_omitting(
       row_context, evaluation,
-      bwm == RBWM_CVLS && BANDWIDTH_reg != BW_FIXED ? evaluation : -1,
+      (bwm == RBWM_CVCHECK || (bwm == RBWM_CVLS && BANDWIDTH_reg != BW_FIXED)) ?
+        evaluation : -1,
       NULL, NULL);
     if(row_status != NP_CONTINUOUS_ROW_OK)
       goto cleanup_lp_route;
@@ -19820,7 +19822,10 @@ static int np_regression_cv_lp_continuous_route_body(
     leverage = influence_row[evaluation];
     residual = vector_Y[evaluation] - fitted;
 
-    if(bwm == RBWM_CVLS && BANDWIDTH_reg != BW_FIXED) {
+    if(bwm == RBWM_CVCHECK) {
+      /* The shifted response is fitted, but the held-out observation is scored on its original scale. */
+      cv += np_check_loss_value(vector_lsq_loss_extern[evaluation] - fitted, np_lsq_tau_extern);
+    } else if(bwm == RBWM_CVLS && BANDWIDTH_reg != BW_FIXED) {
       cv += residual*residual;
     } else if(bwm == RBWM_CVLS) {
       double denominator;
