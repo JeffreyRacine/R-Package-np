@@ -398,8 +398,8 @@
     stop("unsupported joint CV options: ", paste(setdiff(names(options), allowed), collapse = ", "))
   if (!is.null(options$bwtype) && !options$bwtype %in% c("fixed", "generalized_nn", "adaptive_nn") ||
       !is.null(options$bwmethod) && !identical(options$bwmethod, "cv.ls") ||
-      !is.null(options$ckertype) && !options$ckertype %in% c("gaussian","epanechnikov","uniform"))
-    stop("joint CV requires fixed, generalized_nn or adaptive_nn Gaussian, Epanechnikov or uniform smoothing")
+      !is.null(options$ckertype) && !options$ckertype %in% c("gaussian","epanechnikov","uniform","beta"))
+    stop("joint CV requires cv.ls, a supported bandwidth type and a supported continuous kernel")
   # rbandwidth is a low-level constructor. Apply the public regression
   # contract before it normalizes controls that a caller supplied explicitly.
   controls <- options[intersect(names(options), c("regtype", "basis", "degree", "bernstein.basis"))]
@@ -421,6 +421,9 @@
   if (template$ckerorder != 2L &&
       !(all(template$degree.engine == 0L) && !any(degrees$upper > 0L) && template$ckertype %in% c("gaussian", "epanechnikov")))
     stop("higher-order joint kernels require a local-constant smoother")
+  if (identical(template$ckertype, "beta") &&
+      (any(template$degree.engine > 0L) || any(degrees$upper > 0L)))
+    stop("joint beta smoothing requires a local-constant smoother")
   nn <- template$ncon > 0L && !identical(template$type, "fixed")
   if (nn && nrow(d$z) < 3L) stop("joint NN CV requires at least three complete rows")
   if (nn && !is.null(bws)) {

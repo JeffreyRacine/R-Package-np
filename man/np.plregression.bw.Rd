@@ -497,6 +497,8 @@ These arguments collect remaining controls passed through S3 methods.
  Local-constant fits also accept Gaussian and Epanechnikov orders four,
  six and eight. For signed kernels the denominator is the sum of signed
  donor weights, and the effective-mass test uses its absolute value.
+ With declared finite support, local-constant beta smoothing uses the ordinary
+ regression beta kernel and occurrence-aware nearest-neighbour deletion.
  For continuous predictors, \code{ckerbound}, \code{ckerlb} and \code{ckerub}
  use the regression bandwidth conventions. A refit retains explicitly supplied
  limits and recomputes range bounds on replacement training data.

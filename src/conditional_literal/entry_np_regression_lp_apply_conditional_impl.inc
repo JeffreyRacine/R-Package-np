@@ -161,7 +161,8 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
      (nrow_excon > 0 && nrow_excon != num_obs_eval))
     error("C_np_regression_lp_apply_conditional: evaluation inputs must share the same row count");
   output_rows = num_obs_eval;
-  if(joint_prediction && (descriptor.family != NP_CKERNEL_FAMILY_LEGACY ||
+  const int joint_beta = joint_packet && descriptor.family == NP_CKERNEL_FAMILY_BETA;
+  if(joint_prediction && ((!joint_beta && descriptor.family != NP_CKERNEL_FAMILY_LEGACY) ||
      ncol_rhs < 1 || (joint_weights && ncol_rhs != 1)))
     error("invalid joint polynomial prediction request");
   if(query_rows != R_NilValue){
@@ -176,7 +177,7 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
   }
   if(joint_request){
     if(XLENGTH(leave_one_out) != 1 || TYPEOF(VECTOR_ELT(leave_one_out, 0)) != INTSXP ||
-       !train_is_eval_flag || descriptor.family != NP_CKERNEL_FAMILY_LEGACY)
+       !train_is_eval_flag || (!joint_beta && descriptor.family != NP_CKERNEL_FAMILY_LEGACY))
       error("invalid joint fold request");
     SEXP rows = VECTOR_ELT(leave_one_out, 0);
     if(XLENGTH(rows) < 1 || XLENGTH(rows) > num_obs_train)
@@ -231,7 +232,7 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
     error("C_np_regression_lp_apply_conditional: bandwidth buffer is too short");
   /* Joint queries share the literal row owner at every degree; its
      intercept-only path normalizes supported weights without an LP solve. */
-  lp_engine = joint_prediction ? NP_LP_ENGINE_GENERAL : NP_LP_ENGINE_SCALAR;
+  lp_engine = joint_prediction && !joint_beta ? NP_LP_ENGINE_GENERAL : NP_LP_ENGINE_SCALAR;
   for(i = 0; i < ncol_txcon; ++i) {
     if(INTEGER(degree_i)[i] < 0)
       error("C_np_regression_lp_apply_conditional: invalid LP degree");
@@ -250,6 +251,8 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
       derivative_order = order;
     }
   }
+  if(joint_beta && (lp_engine != NP_LP_ENGINE_SCALAR || derivative_order != 0))
+    error("joint beta smoothing requires local-constant level rows");
   if(return_hat_flag && lp_engine == NP_LP_ENGINE_SCALAR &&
      derivative_order > 0 &&
      descriptor.family != NP_CKERNEL_FAMILY_LEGACY)
@@ -284,7 +287,7 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
   if(allow_empty_flag == NA_LOGICAL ||
      (allow_empty_flag && (!has_geometry_context || (train_is_eval_flag && !joint_prediction) ||
        leave_one_out_flag || sigtest_mode_flag != 0 ||
-       !((descriptor.family == NP_CKERNEL_FAMILY_LEGACY &&
+       !(joint_beta || (descriptor.family == NP_CKERNEL_FAMILY_LEGACY &&
           ((lp_engine == NP_LP_ENGINE_GENERAL && derivative_order == 0 &&
             (joint_prediction || asInteger(bwtype) != BW_ADAP_NN)) ||
            (return_hat_flag && lp_engine == NP_LP_ENGINE_SCALAR &&
@@ -473,6 +476,20 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
       sigtest_response_ready_flag, sigtest_pivotal_flag, REAL(out));
     if(compute_status != NP_REGRESSION_LP_MATRIX_OK)
       failure_message = "npsigtest IID tile reduction failed";
+  } else if(joint_beta) {
+    out = PROTECT(allocMatrix(REALSXP, output_rows, return_hat_flag ? num_obs_train : ncol_rhs));
+    nprotect++;
+    if(joint_request) {
+      ridge_used = PROTECT(allocVector(REALSXP, output_rows));
+      nprotect++;
+    }
+    compute_status = np_pljoint_beta_scalar_rows(REAL(rbw_r), REAL(rhs_r), ncol_rhs,
+      REAL(out), return_hat_flag, fold_rows, output_rows,
+      joint_request ? REAL(ridge_used) : NULL, active_route, active_diagnostics,
+      categorical_compress_flag, nn_geometry_context_ptr, empty_rows_ptr);
+    if(joint_request && compute_status == NP_REGRESSION_LP_MATRIX_OK)
+      setAttrib(out, install("ridge.used"), ridge_used);
+    if(compute_status != NP_REGRESSION_LP_MATRIX_OK) failure_message = "joint beta row failed";
   } else if(return_hat_flag && !joint_weights) {
     out = PROTECT(allocMatrix(REALSXP, output_rows, num_obs_train));
     nprotect++;
