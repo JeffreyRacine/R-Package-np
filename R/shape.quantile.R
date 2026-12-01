@@ -1,0 +1,161 @@
+# With delta, scale and final bandwidth held fixed, the last location-scale
+# step is a regression on the retained shifted response.
+nplsqreghat <- function(bws, exdat = NULL, y = NULL, output = c("matrix", "apply")) {
+  output <- match.arg(output)
+  if (inherits(bws, "lsqregression")) {
+    if (is.null(exdat) && !isTRUE(bws$trainiseval)) exdat <- bws$xeval
+    bws <- bws$bws
+  }
+  if (!inherits(bws, "lsqregressionbandwidth") || length(bws$tau) != 1L)
+    stop("nplsqreghat requires a scalar-tau location-scale fit or bandwidth", call. = FALSE)
+  if (output == "matrix" && !is.null(y))
+    stop("supply y only with output = 'apply'", call. = FALSE)
+  if (output == "apply" && is.null(y)) y <- bws$qdat
+  if (is.null(exdat)) return(npreghat(bws$reg.bws, txdat = bws$xdat, y = y, output = output))
+  npreghat(bws$reg.bws, txdat = bws$xdat, exdat = exdat, y = y, output = output)
+}
+
+npshape.qregression <- npshape.lsqregression <- function(object, constraint = NULL,
+    lower = NULL, upper = NULL, at = c("sample+grid", "sample", "grid"),
+    grid = NULL, ngrid = NULL, target = NULL, ..., distance = c("weights", "fits"),
+    bounds = NULL, mode = NULL) {
+  shapes <- .np_shape_names(constraint)
+  at <- match.arg(at)
+  distance <- match.arg(distance)
+  if (length(object$tau) != 1L)
+    stop("fit one tau before imposing a quantile shape", call. = FALSE)
+  if (length(list(...)) || !is.null(lower) || !is.null(upper) ||
+      !is.null(bounds) || !is.null(target) || !is.null(mode) || !length(shapes) ||
+      !all(shapes %in% c("nondecreasing", "nonincreasing", "convex", "concave")))
+    stop("quantile shapes support named monotonicity and curvature restrictions on the level", call. = FALSE)
+  if (inherits(object, "lsqregression")) {
+    child <- npshape(object$fit, constraint = shapes, at = at, grid = grid,
+                     ngrid = ngrid, distance = distance)
+    return(.np_quantile_shape_object(object, child$shape$nodes$x,
+      child$shape$weights, shapes, child = child))
+  }
+  if (distance != "weights") stop("inverse-CDF quantile shapes require distance = 'weights'", call. = FALSE)
+  state <- .np_quantile_inverse_state(object)
+  if ((!is.null(grid) && !is.null(ngrid)) || (at == "sample" && (!is.null(grid) || !is.null(ngrid))))
+    stop("choose one grid specification and a grid-enabled 'at'", call. = FALSE)
+  if (at != "sample" && is.null(grid)) {
+    grid <- .np_shape_grid(object, list(sample = state$x), ngrid)
+    if (at == "sample+grid") grid <- .np_shape_snap_generated(grid, state$x)
+  }
+  nodes <- sort(unique(c(if (at != "grid") state$x, if (!is.null(grid)) .np_shape_coordinates(grid))))
+  .np_quantile_inverse_fit(object, state, shapes, nodes)
+}
+
+.np_quantile_shape_object <- function(parent, nodes, weights, shapes, child = NULL,
+                                      inverse = NULL, certificate = NULL) {
+  structure(list(unrestricted = parent, tau = parent$tau, nodes = nodes,
+    weights = weights, constraint = shapes, child = child, inverse = inverse,
+    certificate = certificate), class = "npquantileshape")
+}
+
+.np_quantile_shape_refine <- function(object, grid, lower, upper, bounds) {
+  if (!is.null(lower) || !is.null(upper) || !is.null(bounds))
+    stop("quantile refinement accepts additional predictor coordinates", call. = FALSE)
+  grid <- .np_shape_coordinates(grid)
+  if (all(grid %in% object$nodes)) return(object)
+  if (!is.null(object$child)) {
+    child <- npshaperefine(object$child, grid)
+    return(.np_quantile_shape_object(object$unrestricted, child$shape$nodes$x,
+      child$shape$weights, object$constraint, child = child))
+  }
+  .np_quantile_inverse_fit(object$unrestricted, object$inverse, object$constraint,
+                           sort(unique(c(object$nodes, grid))), object$weights)
+}
+
+weights.npquantileshape <- function(object, ...) object$weights
+
+.np_quantile_shape_values <- function(object, exdat) {
+  e <- toFrame(exdat)
+  if (ncol(e) != 1L || !is.numeric(e[[1L]]))
+    stop("quantile shape evaluation requires one numeric predictor", call. = FALSE)
+  if (!is.null(object$child)) return(as.double(predict(object$child, exdat = e)))
+  .np_quantile_inverse_predict(object$inverse, e[[1L]], object$weights)
+}
+
+fitted.npquantileshape <- function(object, ...) {
+  parent <- object$unrestricted
+  value <- fitted(parent)
+  if (all(object$weights == 1)) return(value)
+  e <- toFrame(parent$xeval)
+  keep <- stats::complete.cases(e)
+  fitted.rows <- which(!is.na(value))
+  eval.rows <- which(keep)
+  if (length(fitted.rows) != length(eval.rows))
+    stop("retained quantile evaluation rows do not align", call. = FALSE)
+  value[fitted.rows] <- .np_quantile_shape_values(object, e[eval.rows, , drop = FALSE])
+  attr(value, "npqreg.clamp") <- NULL
+  value
+}
+quantile.npquantileshape <- function(x, ...) fitted(x)
+
+predict.npquantileshape <- function(object, newdata = NULL, ..., exdat = NULL, se.fit = FALSE) {
+  if (length(list(...)) || !identical(se.fit, FALSE))
+    stop("quantile shape prediction supplies the constrained level at the fitted tau", call. = FALSE)
+  if (is.null(newdata) && is.null(exdat)) return(fitted(object))
+  parent <- object$unrestricted
+  if (!is.null(exdat)) {
+    prepared <- .nplsqreg_prepare_eval_data(exdat)
+  } else if (is.null(parent$bws$formula)) {
+    prepared <- .nplsqreg_prepare_eval_data(.np_native_newdata_parts(
+      newdata, list(exdat = parent$bws$xnames), "predict.npquantileshape")$exdat)
+  } else if (!is.null(object$child)) {
+    prepared <- .nplsqreg_predict_formula_newdata_to_exdat(parent, newdata)
+  } else {
+    tt <- .np_formula_conditional_rhs_terms(parent$bws)
+    npValidateNewdataFormula(newdata, tt, include.response = FALSE)
+    mf <- .np_formula_model_frame(tt, data = newdata)
+    prepared <- list(exdat = mf[, parent$bws$variableNames[["terms"]], drop = FALSE],
+                     omit = attr(mf, "na.action"))
+  }
+  value <- if (!nrow(prepared$exdat)) numeric() else if (all(object$weights == 1))
+    as.double(predict(parent, exdat = prepared$exdat)) else
+    .np_quantile_shape_values(object, prepared$exdat)
+  .nplsqreg_napredict_eval(prepared$omit, value)
+}
+
+print.npquantileshape <- function(x, ...) {
+  cat("Shape-constrained conditional quantile at tau =", x$tau, "\n",
+      paste(x$constraint, collapse = ", "), "on", length(x$nodes),
+      "distinct predictor coordinates\n")
+  invisible(x)
+}
+summary.npquantileshape <- function(object, ...) print(object)
+se.npquantileshape <- function(x, ...) stop("constrained quantile standard errors are unavailable", call. = FALSE)
+gradients.npquantileshape <- function(x, ...) stop("quantile shape fits supply the level only", call. = FALSE)
+
+plot.npquantileshape <- function(x, ..., shape = NULL) {
+  if (!is.null(shape)) stop("a quantile shape plot already has a constrained fit", call. = FALSE)
+  .np_quantile_shape_plot(x$unrestricted, x, ...)
+}
+
+.np_quantile_shape_plot <- function(parent, shape, ..., band.target = "unrestricted") {
+  if (!inherits(shape, "npquantileshape") || !identical(parent, shape$unrestricted))
+    stop("shape must come from this unrestricted fit", call. = FALSE)
+  dots <- .np_plot_unique_args(list(...))
+  if (!identical(band.target, "unrestricted") || isTRUE(dots$gradients) ||
+      isTRUE(dots[["gradient", exact = TRUE]]) || !is.null(dots$gradient.order) ||
+      (!is.null(dots$tau) && !identical(as.double(dots$tau), as.double(shape$tau))) ||
+      any(c("txdat", "tydat", "xdat", "ydat", "bws", "data") %in% names(dots)))
+    stop("quantile shape plots compare levels at the fitted tau with unrestricted intervals", call. = FALSE)
+  output <- if (is.null(dots$output)) "plot" else match.arg(dots$output, c("plot", "data", "plot-data"))
+  dots$output <- "data"
+  value <- do.call(plot, .np_plot_literal_labels(c(list(x = parent), dots)))
+  for (i in seq_along(value$panels)) {
+    p <- value$panels[[i]]
+    coord <- p$grid[[1L]][p$values$row_id]
+    overlay <- if (all(shape$weights == 1)) p$values$estimate else
+      .np_quantile_shape_values(shape, .np_shape_frame(coord, parent$bws$xnames[1L]))
+    value$panels[[i]]$display$shape <- list(estimate = as.double(overlay),
+      legend = if (is.null(dots$legend)) TRUE else dots$legend, interval_owner = "unrestricted")
+  }
+  if (output != "data") {
+    rendered <- plot(value, renderer = if (is.null(dots$renderer)) "base" else dots$renderer)
+    if (output == "plot") return(invisible(rendered))
+  }
+  value
+}

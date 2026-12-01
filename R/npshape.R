@@ -602,6 +602,8 @@ npshape.npregression <- npshape.singleindex <-
   npshape.npdensity <- .np_shape_method
 
 npshaperefine <- function(object, grid, lower = NULL, upper = NULL, bounds = NULL) {
+  if (inherits(object, "npquantileshape"))
+    return(.np_quantile_shape_refine(object, grid, lower, upper, bounds))
   s <- object[["shape", exact = TRUE]]
   if (is.null(s)) stop("npshaperefine requires a constrained fit", call. = FALSE)
   if (isTRUE(s$version < 2L) && length(s$derivatives) &&
