@@ -566,9 +566,10 @@ Further plotting controls are passed through \code{\dots} to the relevant plot m
   as \code{RNGkind(normal.kind = "Inversion")}, before plotting. Paths
   transporting actual innovations and normal-free task streams are unchanged.
 
-  For degree-one or degree-two conditional density levels, the experimental
+  For degree-one or degree-two conditional density and CDF levels, the experimental
   \code{"lp-response"} construction uses a separately tuned local-constant
-  pilot and a simultaneous studentized maximum. See
+  pilot and a simultaneous studentized maximum. CDF levels also enclose the
+  maximum using a common scale across each predictor's response ordinates. See
   \code{\link{np_conditional_bias_control}} for the fixed-Gaussian scope
   including the near-constant-kernel restriction and the \code{pilot.bandwidth} argument.
   Experimental local-constant conditional CDF and density corrected bands are
