@@ -580,6 +580,16 @@ Further plotting controls are passed through \code{\dots} to the relevant plot m
   conditional CDF or the conditional density. In a separate conditional CDF
   confirmation on 32 grids of the same size, \code{"pairs-score"} covered 31
   and the ordinary inid percentile construction covered zero.
+  These local-constant results do not extend to local-polynomial fits.
+  In 250 samples from \eqn{Y=X+Z} with independent standard normal \eqn{X}
+  and \eqn{Z}, fixed Gaussian CV bandwidths and independent pairs resampling,
+  the nominal 95 percent corrected LP(1) and LP(2) bands covered the entire
+  conditional density or CDF on at most one of 250 grids per setting. This
+  occurred at both \eqn{n=200} and \eqn{n=400} on nine-by-nine grids spanning
+  the sample ranges. Dropping the outermost grid coordinates did not restore
+  nominal coverage. For a sensitivity comparison, an independently fitted
+  local-constant model can be evaluated on the same grid using the explicit
+  asymptotic construction in \code{\link{np_conditional_bias_control}}.
   A bias-corrected conditional CDF interval can lie entirely below zero
   or entirely above one at a boundary coordinate.
   Read the control help for correction differences, finite-grid
