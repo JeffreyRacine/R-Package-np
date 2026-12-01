@@ -552,6 +552,10 @@ int np_regression_lp_sigtest_iid(
   int pivotal,
   double *statistic_out);
 #define NP_JOINT_WEIGHT_ROWS 2
+int np_pljoint_beta_scalar_rows(double *bandwidth, const double *rhs, int nrhs,
+    double *out, int weights, const int *fold, int m, double *ridge,
+    const NPContinuousKernelRoute *route, NPContinuousKernelDerivativeDiagnostics *diagnostics,
+    int compress, const NPNNGeometryContext *query, NPRegressionLPEmptyRows *empty);
 int np_regression_lp_leave_one_out_influence(
   double *vector_scale_factor, double **rhs_cols, int n_rhs,
   double *weights_out, double *fitted_out, double *ridge_used_out,

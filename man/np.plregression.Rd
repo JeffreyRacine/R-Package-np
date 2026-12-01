@@ -328,8 +328,17 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  occurrence identities. Explicit \code{newdata} supplies external queries,
  including when its coordinates match training rows.
 
- This private method supports second-order Gaussian,
- Epanechnikov and uniform kernels with continuous, ordered and unordered
+ Joint CV supports second-order Gaussian, Epanechnikov and uniform kernels.
+ Local-constant fits also accept Gaussian and Epanechnikov orders four,
+ six and eight. For signed kernels the denominator is the sum of signed
+ donor weights, and the effective-mass test uses its absolute value.
+ With declared finite support, local-constant beta smoothing of orders two, four,
+ six and eight uses the ordinary
+ regression beta kernel and occurrence-aware nearest-neighbour deletion.
+ For continuous predictors, \code{ckerbound}, \code{ckerlb} and \code{ckerub}
+ use the regression bandwidth conventions. A refit retains explicitly supplied
+ limits and recomputes range bounds on replacement training data.
+ The estimator accepts continuous, ordered and unordered
  smoothing predictors. With only factors, use local constant smoothing or
  \code{regtype="lp", degree=0}. Each bandwidth is a categorical smoothing
  parameter. With \code{np.categorical.compress=TRUE}, repeated factor
@@ -357,7 +366,17 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  can make intervals conservative. For independent Gaussian errors with known
  variances, supply \code{error.variance} through \code{...}, either a scalar or
  a vector aligned with the complete training cases. Heteroskedastic inference
- requires supplying those variances.
+ requires supplying those variances. With an unknown common variance, a
+ simultaneous band uses one Student denominator per simulated grid. The
+ scale charges each distinct smoothing coordinate one contrast degree of
+ freedom. The residual projection varies continuously, partially retaining
+ directions below the numerical resolution of the contrast Gram matrix. This gives a conservative scale bound. At least two certified
+ residual contrast degrees of freedom must remain. With supplied
+ variances the simulation uses the Gaussian maximum. \code{plot(fit, errors="asymptotic",
+ band="simultaneous")} calibrates the maximum over each displayed finite grid
+ under independent Gaussian errors. Use \code{band="all"} to compare its
+ endpoints with pointwise and Bonferroni intervals. Each panel has its own
+ coverage event.
 
  Use \code{coef(fit, se=TRUE)}, \code{vcov(fit)} and \code{confint(fit)}
  for slopes. Use \code{se(fit)} or \code{predict(fit, newdata=grid, se.fit=TRUE)}
@@ -366,8 +385,8 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  component at new smoothing coordinates. Specify \code{interval="confidence"} for
  pointwise intervals or \code{interval="simultaneous"} for a Bonferroni band
  on the supplied finite grid. Both accept \code{level}. The band covers the
- fixed-tuning mean targets at supported grid rows. Joint specification tests
- remain unavailable. See \code{\link{plot.np}} for joint predictor plots and fixed-tuning intervals.
+ fixed-tuning mean targets at supported grid rows. Pass a joint fit to \code{\link{nppltest}} to supply its retained sample
+ for a test with its own \code{bw.method="sun"} or \code{"cv"} null smoother. See \code{\link{plot.np}} for joint predictor plots and fixed-tuning intervals.
  }
 
   Use \code{\link{nppltest}} to test whether the designated parametric regressors enter linearly and additively given the nuisance covariates.
@@ -619,6 +638,16 @@ Reusing retained training does not re-run its missing-value callback.
   over the saved policy. Native fitting still requires complete rows, so
   a permissive policy does not guarantee the same retained sample as
   \code{stats::model.frame}.
+
+  For \code{plmethod = "joint.cv"}, a replacement \code{tydat} alone uses
+  the complete rows retained by the bandwidth object, in their retained
+  order. On a transformed response scale, supply the evaluated response.
+  This operation keeps the tuning fixed. Replacing the response on that
+  design preserves the restriction on inference after a same-sample search.
+  Supply \code{eydat} or request \code{y.eval = TRUE} with formula
+  \code{newdata} to compute the six goodness-of-fit statistics on observed
+  evaluation outcomes. Missing outcomes affect scoring. Fitted values and
+  training residuals keep their respective row orders.
 
   When reusing a bandwidth object without explicit training or evaluation
   data, newly constructed bandwidth objects use retained training values.

@@ -2225,6 +2225,8 @@ npRmpiNomadEvalOnlyRegression <- function(runo,
   list(
     type = as.character(template$type[1L]),
     nobs = nrow,
+    sdev = mysd,
+    nconfac = nconfac,
     cont_scale = cont_scale,
     cont_idx = cont_idx,
     cat_idx = cat_idx,

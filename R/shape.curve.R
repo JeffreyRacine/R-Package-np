@@ -107,7 +107,7 @@
   jets
 }
 
-.np_shape_curve_rows <- function(bw, train, x, order, response = NULL) {
+.np_shape_curve_rows <- function(bw, train, x, order, response = NULL, fitted.rows = NULL) {
   train <- as.double(train)
   degree <- if (identical(bw$regtype,"lc")) 0L else if (identical(bw$regtype,"ll")) 1L else bw$degree
   h <- as.double(.np_physical_bandwidth(bw))
@@ -136,7 +136,7 @@
   coefficient <- seq.int(0L, degree)
   tx <- .np_shape_frame(train, bw$xnames[1L])
   ex <- .np_shape_frame(x, names(tx))
-  fitted.rows <- npreghat(bw, txdat=tx, exdat=ex, output="matrix")
+  if (is.null(fitted.rows)) fitted.rows <- npreghat(bw, txdat=tx, exdat=ex, output="matrix")
   ridge <- attr(fitted.rows, "ridge.used", exact=TRUE)
   out <- matrix(0, length(x), if (is.null(response)) length(train) else 1L)
   groups <- .np_regression_global_groups(bw, train, x)

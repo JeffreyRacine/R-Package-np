@@ -1,27 +1,35 @@
 .np_shape_state <- function(object, target, coefficient = NULL, ...) {
   .np_reject_unused_dots(list(...), "npshape")
   family <- switch(class(object)[1L], npregression = "npreg", singleindex = "npindex",
-    plregression = "npplreg", smoothcoefficient = "npscoef", npdensity = "npudens")
+    plregression = "npplreg", pljointregression = "npplreg", smoothcoefficient = "npscoef", npdensity = "npudens")
   target.name <- switch(family, npreg = "mean", npindex = "link", npplreg = "smooth",
                         npscoef = "coefficient", npudens = "density")
   if (!is.null(target) && !identical(target, target.name))
     stop(family, " supports target='", target.name, "'", call. = FALSE)
   b <- object$bws
   density <- family == "npudens"
-  x <- toFrame(.np_eval_bws_call_arg(b, if (density) "dat" else "xdat"))
-  y <- if (density) rep(1, nrow(x)) else .np_eval_bws_call_arg(b, "ydat")
-  if (!is.numeric(y)) stop("a numeric response is required", call. = FALSE)
-  z <- NULL
-  if (family %in% c("npplreg", "npscoef")) {
-    has.z <- !is.null(b[[".np.native.training"]][["zdat"]]) ||
-      (!is.null(b$formula) && "zdat" %in% names(.np_bws_formula_roles(b))) ||
-      !is.null(b$call[["zdat"]])
-    if (has.z) z <- toFrame(.np_eval_bws_call_arg(b, "zdat"))
+  joint <- inherits(object, "pljointregression")
+  if (joint) {
+    x <- b$training$x
+    y <- b$training$y
+    z <- b$training$z
+  } else {
+    x <- toFrame(.np_eval_bws_call_arg(b, if (density) "dat" else "xdat"))
+    y <- if (density) rep(1, nrow(x)) else .np_eval_bws_call_arg(b, "ydat")
+    if (!is.numeric(y)) stop("a numeric response is required", call. = FALSE)
+    z <- NULL
+    if (family %in% c("npplreg", "npscoef")) {
+      has.z <- !is.null(b[[".np.native.training"]][["zdat"]]) ||
+        (!is.null(b$formula) && "zdat" %in% names(.np_bws_formula_roles(b))) ||
+        !is.null(b$call[["zdat"]])
+      if (has.z) z <- toFrame(.np_eval_bws_call_arg(b, "zdat"))
+    }
   }
   ok <- if (is.null(z)) complete.cases(x,y) else complete.cases(x,y,z)
   x <- x[ok,,drop = FALSE]
   if (!is.null(z)) z <- z[ok,,drop = FALSE]
-  if (nrow(x) != object$ntrain) stop("cannot identify the retained training sample; refit the model", call. = FALSE)
+  ntrain <- if (joint) b$nobs else object$ntrain
+  if (nrow(x) != ntrain) stop("cannot identify the retained training sample; refit the model", call. = FALSE)
   if (family == "npindex") {
     if (!identical(b$method, "ichimura") || !identical(as.double(b$beta), as.double(object$beta)))
       stop("shape constraints require an Ichimura fit with its fitted direction", call. = FALSE)
@@ -52,15 +60,27 @@
       stop("choose one named coefficient: ", paste(labels, collapse = ", "), call. = FALSE)
     index <- match(coefficient, labels)
   } else if (!is.null(coefficient)) stop("coefficient applies to npscoef", call. = FALSE)
-  list(version = 3L, family = family, target = target.name, coefficient = coefficient,
+  state <- list(version = 3L,
+       family = family, target = target.name, coefficient = coefficient,
        index = index, x = x, z = z, sample = sample, y = as.double(y[ok]),
        plot.reference = if (family %in% c("npreg", "npplreg", "npscoef"))
          list(mean = if (isTRUE(object$trainiseval)) object$mean,
               resid = if (isTRUE(object$trainiseval)) object$resid, xcoef = object$xcoef))
+  if (joint) {
+    info <- object$inference
+    state$joint.map <- if (is.null(info))
+      .np_pljoint_coef_map(object, max(1L, min(128L, floor(2^20 / length(y))))) else info$map
+    if (!is.null(info)) {
+      info$map <- NULL
+      state$joint.inference <- info
+    }
+  }
+  state
 }
 
 .np_shape_grid <- function(object, s, ngrid) {
-  engine <- .np_plot_engine_for_bws(object$bws)
+  engine <- if (inherits(object, "pljointregression")) .np_plot_plbandwidth_engine else
+    .np_plot_engine_for_bws(object$bws)
   n <- if (is.null(ngrid)) formals(engine)$neval else ngrid
   if (!is.numeric(n) || length(n) != 1L || !is.finite(n) || n < 1 ||
       n != floor(n) || n > .Machine$integer.max) stop("ngrid must be a positive integer", call. = FALSE)
@@ -78,6 +98,8 @@
   b <- object$bws
   coord <- if (is.null(s$z)) s$x else s$z
   e <- .np_shape_frame(x, names(coord)[1L])
+  if (!is.null(s$joint.map))
+    return(.np_pljoint_shape_rows(object, s, e, pl.order))
   switch(s$family,
     npreg = npreghat(b, txdat = s$x, exdat = e, output = "matrix"),
     npudens = npudenshat(b, tdat = s$x, edat = e, output = "matrix"),
@@ -127,6 +149,7 @@
     return(as.double(npudenshat(object$bws, tdat = s$x, edat = e, y = unname(w), output = "apply")))
   }
   if (is.null(fit)) fit <- .np_shape_component_fit(object, s, x, w)
+  if (!is.null(s$joint.map)) return(fit$g)
   if (s$family == "npscoef") return(as.double(fit$beta[,s$index]))
   if (s$family == "npplreg") {
     design <- vapply(seq_along(s$x), function(j) {
@@ -150,6 +173,7 @@
 }
 
 .np_shape_finish <- function(object, s) {
+  if (!is.null(s$joint.map)) return(.np_pljoint_shape_finish(object, s))
   parts <- .np_shape_eval_parts(object, s)
   ok <- if (is.null(parts$z)) complete.cases(parts$x) else complete.cases(parts$x, parts$z)
   x <- parts$x[ok,,drop = FALSE]; z <- if (!is.null(parts$z)) parts$z[ok,,drop = FALSE]
@@ -393,6 +417,14 @@
 .np_shape_plot_parent <- function(object) {
   s <- object$shape
   parent <- .np_shape_unmark(object)
+  if (!is.null(s$joint.map)) {
+    reference <- npplreg(parent$bws)
+    if (!is.null(s$joint.inference)) {
+      reference$inference <- s$joint.inference
+      reference$inference$map <- s$joint.map
+    }
+    return(reference)
+  }
   if (s$family %in% c("npreg", "npplreg", "npscoef")) {
     reference <- s[["plot.reference", exact = TRUE]]
     if (is.null(reference)) {
@@ -427,6 +459,8 @@
     identical(match.arg(band.target, c("unrestricted","constrained")), "constrained")
   supplied <- if (restricted.band) names(dots)
   density.band <- restricted.band && identical(s$family, "npudens")
+  if (restricted.band && !is.null(s$joint.map))
+    stop("constrained joint CV interval estimation is unavailable", call. = FALSE)
   if (density.band) {
     corrected.density <- identical(dots$center, "bias-corrected")
     if (corrected.density) {
@@ -568,7 +602,8 @@
 # generalized-NN radius. An explicit evaluation at its coordinate can then
 # use a different window. Both contracts must describe one constrained curve.
 .np_shape_has_generalized_nn <- function(b, family) {
-  children <- if (family == "npplreg") b$bw else list(b)
+  children <- if (inherits(b, "pljointbandwidth")) list(b$smoother) else
+    if (family == "npplreg") b$bw else list(b)
   any(vapply(children, function(child) identical(child$type, "generalized_nn"), logical(1L)))
 }
 

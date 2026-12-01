@@ -1370,8 +1370,12 @@ npplreghat <-
            output = c("apply", "matrix", "constraint"),
            ...){
 
-    if (inherits(bws, "pljointbandwidth"))
-      stop("the joint CV hat operator is unavailable", call. = FALSE)
+    if (inherits(bws, "pljointbandwidth")) {
+      .np_shape_guard(bws)
+      if (missing(txdat)) txdat <- bws$training$x
+      if (missing(tzdat)) tzdat <- bws$training$z
+      return(.np_pljoint_public(.np_pljoint_hat(bws, txdat, tzdat, exdat, ezdat, y, match.arg(output), missing(ezdat), ...)))
+    }
     .np_plreghat_core(bws, txdat, tzdat, exdat, ezdat, y, match.arg(output), ...,
                       component.order = NULL)
   }

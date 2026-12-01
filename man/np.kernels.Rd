@@ -488,6 +488,13 @@
   densities,}
   \emph{Journal of the American Statistical Association}, \bold{99}, 1015--1026.
 }
+\section{Partially linear regression}{
+For \code{\link{npplregbw}} with \code{plmethod="joint.cv"}, second-order
+Gaussian, Epanechnikov and uniform kernels support local-polynomial smoothing.
+Local-constant fits also support higher-order Gaussian and Epanechnikov kernels
+and beta kernels of orders two, four, six and eight on finite support. The bandwidth help page
+describes occurrence deletion for nearest-neighbour smoothing.
+}
 \seealso{
   \code{\link{np.options}}, \code{\link{plot}}
   \code{\link{npregbw}},

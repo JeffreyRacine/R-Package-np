@@ -61,5 +61,7 @@ test_that("joint plot intervals use independently fixed response uncertainty", {
   expect_null(heldout$bws$selection.sample)
   out <- plot(heldout, errors = "asymptotic", output = "data")
   expect_identical(out$inference[[1L]]$selection, provenance)
-  expect_error(plot(heldout, errors = "asymptotic", band = "simultaneous"), "maximum-calibrated")
+  family <- plot(heldout, errors = "asymptotic", band = "simultaneous",
+                 perspective = FALSE, output = "data", neval = 4L)
+  expect_true(all(is.finite(family$panels[[1L]]$intervals$lower)))
 })

@@ -454,6 +454,10 @@ These arguments collect remaining controls passed through S3 methods.
  coordinates for \code{bounds} and \code{starts}. The named \code{bandwidth.bounds}
  values are in physical bandwidth units and variable order. A fixed-degree search uses
  \code{nomad=FALSE}. Joint search defaults to \code{search.engine="nomad"}.
+ With \code{search.engine="cell"}, \code{degree.select="coordinate"} or
+ \code{"exhaustive"} searches the degree grid. Each visited cell uses
+ the fixed-degree joint bandwidth search. Grid certification refers to the
+ visited bandwidth solutions at each degree.
  With \code{search.engine="nomad+powell"}, a final direction-set search
  can refine fixed continuous bandwidths and categorical smoothing parameters.
  It holds the selected integer neighbour counts and polynomial degrees fixed.
@@ -493,8 +497,17 @@ These arguments collect remaining controls passed through S3 methods.
  occurrence identities. Explicit \code{newdata} supplies external queries,
  including when its coordinates match training rows.
 
- This private method supports second-order Gaussian,
- Epanechnikov and uniform kernels with continuous, ordered and unordered
+ Joint CV supports second-order Gaussian, Epanechnikov and uniform kernels.
+ Local-constant fits also accept Gaussian and Epanechnikov orders four,
+ six and eight. For signed kernels the denominator is the sum of signed
+ donor weights, and the effective-mass test uses its absolute value.
+ With declared finite support, local-constant beta smoothing of orders two, four,
+ six and eight uses the ordinary
+ regression beta kernel and occurrence-aware nearest-neighbour deletion.
+ For continuous predictors, \code{ckerbound}, \code{ckerlb} and \code{ckerub}
+ use the regression bandwidth conventions. A refit retains explicitly supplied
+ limits and recomputes range bounds on replacement training data.
+ The estimator accepts continuous, ordered and unordered
  smoothing predictors. With only factors, use local constant smoothing or
  \code{regtype="lp", degree=0}. Each bandwidth is a categorical smoothing
  parameter. With \code{np.categorical.compress=TRUE}, repeated factor
@@ -506,7 +519,8 @@ These arguments collect remaining controls passed through S3 methods.
  \code{fval}. On selected bandwidths, \code{search} records the optimizer
  evidence. For standard errors and intervals with independently fixed tuning, see
  \code{\link{npplreg}}. Predictor plots and their interval controls are described
- in \code{\link{plot.np}}. Joint specification tests are unavailable.
+ in \code{\link{plot.np}}. Joint objects supply the retained training sample to \code{\link{nppltest}} for
+ \code{bw.method="sun"} or \code{"cv"}. The test selects its own null smoother.
  }
 
   Use \code{\link{nppltest}} to test whether the designated parametric regressors enter linearly and additively given the nuisance covariates.
