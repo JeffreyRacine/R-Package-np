@@ -194,6 +194,7 @@
 
 .np_plot_lsq_shift_chunk <- function(size, job) {
   counts <- .np_plot_lsq_counts(size, length(job$y), job$law, job$blocklen)
+  if (!is.null(job$wide)) return(.np_plot_lsq_beta_batch(job, counts))
   if (is.null(job$recipe)) {
     scale <- .np_plot_lsq_scale_draws(job$x[[1L]], job$y, job$scale, job$pilot, counts)
     shifts <- .np_plot_lsq_shift_profile(job$x[[1L]], job$y, scale, job$h, job$tau, counts)
@@ -213,7 +214,7 @@
 }
 
 .np_plot_lsq_shift_draws <- function(B, job) {
-  draws <- matrix(0, 2L * nrow(job$W), B)
+  draws <- matrix(0, if (is.null(job$wide)) 2L * nrow(job$W) else nrow(job$grid), B)
   for (first in seq.int(1L, B, by = 32L)) {
     jj <- seq.int(first, min(B, first + 31L))
     draws[, jj] <- .np_plot_lsq_shift_chunk(length(jj), job)
@@ -295,6 +296,8 @@
   # Match the finite workspace used by the existing signed-process reducer.
   if (max(8 * as.double(m) * (B + n) * 5, 8 * as.double(n) * 64 * 12) > 128 * 1024^2)
     stop("fitted-shift band workspace exceeds the bounded plot calculation", call. = FALSE)
+  if (reg$ckertype == "beta")
+    return(.np_plot_lsq_beta_interval(bws, reg, x, y, grid, gradients, bounds, B, alpha, band))
   gaussian <- method=="asymptotic"
   if (gaussian && 8*(24*as.double(n)^2 + 8*m*as.double(n) +
       (if(band %in% c("all","simultaneous")) as.double(gaussian.draws)*m else 0)) > 128*1024^2)
