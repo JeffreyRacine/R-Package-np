@@ -672,7 +672,7 @@
                     .np_plot_all_surface_range(tobj$mean, lerr, herr,
                                                lerr.all, herr.all)
                   else
-                    c(min(lerr),max(herr))
+                    .np_plot_finite_range(c(treg, lerr, herr))
               }
               else
                   c(min(tobj$mean),max(tobj$mean))

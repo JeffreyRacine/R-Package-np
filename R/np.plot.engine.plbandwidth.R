@@ -558,21 +558,15 @@
 
       }
       
-      if(is.null(zlim)) {
-          zlim =
-              if (plot.errors && plot.errors.type == "all" && !is.null(lerr.all))
-                  .np_plot_all_surface_range(tobj$mean, lerr, herr,
-                                             lerr.all, herr.all)
-              else if (plot.errors)
-                  c(min(lerr),max(herr))
-              else
-                  c(min(tobj$mean),max(tobj$mean))
-        if (joint.cv && any(!is.finite(zlim))) {
-          finite.values <- if (plot.errors) c(lerr, herr) else tobj$mean
-          finite.values <- finite.values[is.finite(finite.values)]
-          zlim <- if (length(finite.values)) range(finite.values) else NULL
-          if (is.null(zlim) && plot.behavior != "data" && !overlay.ok)
+      if (is.null(zlim)) {
+        if (joint.cv && !any(is.finite(treg)) &&
+            !(plot.errors && (any(is.finite(lerr)) || any(is.finite(herr))))) {
+          if (plot.behavior != "data" && !overlay.ok)
             stop("joint CV surface has no finite values to display", call. = FALSE)
+        } else if (plot.errors) {
+          zlim <- .np_plot_all_surface_range(treg, lerr, herr, lerr.all, herr.all)
+        } else {
+          zlim <- .np_plot_finite_range(treg)
         }
         if (overlay.ok)
           zlim <- .np_plot_overlay_range(zlim, ydat)
@@ -950,15 +944,11 @@
           if (plot.errors)
             panel.ylim <- if (joint.request && identical(plot.errors.type, "simultaneous"))
               .np_plot_joint_panel_range(temp.mean, temp.err, plotOnEstimate)
-            else if (plot.errors.type == "all")
-              compute.all.error.range(if (plotOnEstimate) temp.mean else temp.err[,3], temp.all.err)
-            else
-              c(min(na.omit(c(temp.mean - temp.err[,1], temp.err[,3] - temp.err[,1]))),
-                max(na.omit(c(temp.mean + temp.err[,2], temp.err[,3] + temp.err[,2]))))
+            else .np_plot_panel_error_range(temp.mean, temp.err, temp.all.err,
+                plot.errors.type, plotOnEstimate)
           if (overlay.ok)
             panel.ylim <- .np_plot_overlay_range(panel.ylim, ydat)
-          if (!is.null(panel.ylim))
-            plot.args$ylim <- panel.ylim
+          plot.args$ylim <- .np_plot_resolve_requested_ylim(panel.ylim, ylim)
           plot.args$xlab <- scalar_default(if (xOrZ == "x") xlab else zlab,
                                       gen.label(if (xOrZ == "x") bws$xnames[i] else bws$znames[i],
                                       paste(toupper(xOrZ), i, sep = "")))
@@ -1243,11 +1233,9 @@
           if (plot.errors)
             plot.args$ylim <- if (joint.request && identical(plot.errors.type, "simultaneous"))
               .np_plot_joint_panel_range(temp.mean, temp.err, plotOnEstimate)
-            else if (plot.errors.type == "all")
-              compute.all.error.range(if (plotOnEstimate) temp.mean else temp.err[,3], temp.all.err)
-            else
-              c(min(na.omit(c(temp.mean - temp.err[,1], temp.err[,3] - temp.err[,1]))),
-                max(na.omit(c(temp.mean + temp.err[,2], temp.err[,3] + temp.err[,2]))))
+            else .np_plot_panel_error_range(temp.mean, temp.err, temp.all.err,
+                plot.errors.type, plotOnEstimate)
+          plot.args$ylim <- .np_plot_resolve_requested_ylim(plot.args$ylim, ylim)
           plot.args$xlab <- scalar_default(if (xOrZ == "x") xlab else zlab,
                                       gen.label(if (xOrZ == "x") bws$xnames[i] else bws$znames[i],
                                       paste(toupper(xOrZ), i, sep = "")))
@@ -1383,47 +1371,10 @@
       }
 
       if (common.scale && (plot.behavior != "data")){
-        if (joint.request && identical(plot.errors.type, "simultaneous")) {
-          columns <- 3L * seq_len(ncol(data.eval))
-          joint.range <- .np_plot_joint_panel_range(as.double(data.eval),
-            cbind(as.double(data.err[, columns - 2L, drop = FALSE]),
-                  as.double(data.err[, columns - 1L, drop = FALSE]),
-                  as.double(data.err[, columns, drop = FALSE])), plotOnEstimate)
-          y.min <- joint.range[1L]
-          y.max <- joint.range[2L]
-        } else if (plot.errors && plot.errors.type == "all") {
-          y.min <- Inf
-          y.max <- -Inf
-          for (k in seq_len(bws$xndim + bws$zndim)) {
-            if (is.null(data.err.all[[k]])) next
-            nkeep.k <- nrow(data.err.all[[k]]$pointwise)
-            if (nkeep.k == 0) next
-            center.k <- if (plot.errors.center == "estimate")
-              na.omit(data.eval[seq_len(nkeep.k), k])
-            else
-              na.omit(data.err[seq_len(nkeep.k), 3*k])
-            range.k <- compute.all.error.range(center.k, data.err.all[[k]])
-            y.min <- min(y.min, range.k[1], na.rm = TRUE)
-            y.max <- max(y.max, range.k[2], na.rm = TRUE)
-          }
-          if (!is.finite(y.min) || !is.finite(y.max)) {
-            y.min <- min(na.omit(as.double(data.eval)))
-            y.max <- max(na.omit(as.double(data.eval)))
-          }
-        } else {
-          jj = seq_len(bws$xndim + bws$zndim)*3
-          if (plot.errors.center == "estimate" || !plot.errors) {
-            y.max = max(na.omit(as.double(data.eval) +
-              if (plot.errors) as.double(data.err[,jj-1])
-              else 0))
-            y.min = min(na.omit(as.double(data.eval) -
-              if (plot.errors) as.double(data.err[,jj-2])
-              else 0))
-          } else if (.np_plot_center_is_bias_corrected(plot.errors.center)) {
-            y.max = max(na.omit(as.double(data.err[,jj] + data.err[,jj-1])))
-            y.min = min(na.omit(as.double(data.err[,jj] - data.err[,jj-2])))
-          }
-        }
+        panel.range <- .np_plot_common_panel_range(
+          data.eval, if (plot.errors) data.err, data.err.all, plot.errors.type, plotOnEstimate)
+        y.min <- panel.range[1L]
+        y.max <- panel.range[2L]
 
         if (overlay.ok) {
           y.range <- .np_plot_overlay_range(c(y.min, y.max), ydat)

@@ -1506,49 +1506,10 @@
       }
       
       if (common.scale && (plot.behavior != "data")){
-        if (plot.errors && plot.errors.type == "all") {
-          y.min <- Inf
-          y.max <- -Inf
-          for (k in seq_len(tot.dim*dsf)) {
-            if (is.null(data.err.all[[k]])) next
-            nkeep.k <- nrow(data.err.all[[k]]$pointwise)
-            if (nkeep.k == 0) next
-            center.k <- if (plot.errors.center == "estimate")
-              na.omit(data.eval[seq_len(nkeep.k), k])
-            else
-              na.omit(data.err[seq_len(nkeep.k), 3*k])
-            range.k <- compute.all.error.range(center.k, data.err.all[[k]])
-            y.min <- min(y.min, range.k[1], na.rm = TRUE)
-            y.max <- max(y.max, range.k[2], na.rm = TRUE)
-          }
-          if (!is.finite(y.min) || !is.finite(y.max)) {
-            y.range <- .np_plot_finite_range(data.eval)
-            y.min <- y.range[1L]
-            y.max <- y.range[2L]
-          }
-        } else {
-          y.min <- Inf
-          y.max <- -Inf
-          for (k in seq_len(tot.dim*dsf)) {
-            err.block <- if (plot.errors)
-              data.err[, seq(3*k - 2L, length.out = 3L), drop = FALSE]
-            else
-              NULL
-            range.k <- .np_plot_panel_error_range(
-              estimate = data.eval[, k],
-              err = err.block,
-              plot.errors.type = plot.errors.type,
-              plotOnEstimate = plotOnEstimate
-            )
-            y.min <- min(y.min, range.k[1L], na.rm = TRUE)
-            y.max <- max(y.max, range.k[2L], na.rm = TRUE)
-          }
-          if (!is.finite(y.min) || !is.finite(y.max)) {
-            y.range <- .np_plot_finite_range(data.eval)
-            y.min <- y.range[1L]
-            y.max <- y.range[2L]
-          }
-        }
+        panel.range <- .np_plot_common_panel_range(
+          data.eval, if (plot.errors) data.err, data.err.all, plot.errors.type, plotOnEstimate)
+        y.min <- panel.range[1L]
+        y.max <- panel.range[2L]
 
         if(!is.null(ylim)){
           y.min = ylim[1]
