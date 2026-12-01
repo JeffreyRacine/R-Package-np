@@ -262,6 +262,8 @@ as.data.frame.np_plot_data <- function(x, row.names = NULL, optional = FALSE,
   intervals <- p$intervals[p$intervals$target_id == target_id, , drop = FALSE]
   out <- cbind(p$grid[values$row_id, , drop = FALSE], values)
   if (!is.null(p$display$shape)) out$constrained <- p$display$shape$estimate[p$values$target_id == target_id]
+  if (!is.null(p$display$shape$corrected))
+    out$constrained_bias_corrected <- p$display$shape$corrected[p$values$target_id == target_id]
   if (nrow(intervals)) {
     band_id <- .np_plot_data_select(band, unique(intervals$band), "band")
     intervals <- intervals[intervals$band == band_id, , drop = FALSE]

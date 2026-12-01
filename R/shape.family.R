@@ -346,7 +346,7 @@
 }
 
 .np_shape_plot_legend <- function(style, legend, corrected, bands, gradients = FALSE,
-                                   gradient.label = NULL, points = FALSE, renderer = "base", surface = FALSE) {
+                                   gradient.label = NULL, points = FALSE, renderer = "base", surface = FALSE, band.label = NULL) {
   col <- "#0072B2"
   base.col <- if (is.null(style$col)) par("col") else style$col[1L]
   base.lty <- if (is.null(style$lty)) par("lty") else style$lty[1L]
@@ -370,9 +370,17 @@
     "Bands for the unrestricted fit"
   if (is.list(legend) && any(names(legend) %in% c("tau", "bands", "center")))
     legend <- if (is.null(legend$center)) TRUE else legend$center
+  if (points) defaults$pch <- c(1L, if (corrected) NA_integer_, 4L)
+  if (!is.null(band.label)) {
+    defaults$title <- band.label
+    defaults$legend <- c(defaults$legend, "Bias-corrected concave fit")
+    defaults$col <- c(defaults$col, "#A34300")
+    defaults$lty <- c(defaults$lty, if (is.character(base.lty)) "solid" else 1L)
+    defaults$lwd <- c(defaults$lwd, 2)
+    if (points) defaults$pch <- c(defaults$pch, 16L)
+  }
   args <- .np_plot_legend_args(defaults, legend)
   if (is.null(args)) return(invisible(NULL))
-  if (points) args$pch <- c(1L, if (corrected) NA_integer_, 4L)
   do.call(if (renderer == "rgl") rgl::legend3d else graphics::legend, args)
 }
 

@@ -416,9 +416,22 @@ Use \code{plot(sc)} or \code{plot(fit, shape = sc)} to compare the
 unrestricted and constrained fits at the same coordinates. Both forms
 accept the ordinary graphics controls such as \code{sub}, \code{xlim},
 \code{xlab} and \code{legend}. Regression levels display the original
-observations by default. Any intervals and bias-corrected center describe
+observations by default. By default the intervals and bias-corrected center describe
 the unrestricted estimator. In saved plot data, \code{as.data.frame()}
 returns the unrestricted \code{estimate} and the \code{constrained} values.
+
+For a concave regression level use \code{plot(sc, band.target="constrained")}
+or \code{plot(fit, shape=sc, band.target="constrained")}. The default for this
+target uses the iterated bias-corrected, wild-bootstrap simultaneous band.
+At each display coordinate the endpoints are the minimum and maximum among
+concave vectors inside that band. If the true mean is concave there, its
+simultaneous coverage on this grid equals the unrestricted band's coverage.
+An empty intersection or an unavailable unrestricted band produces a warning
+and missing endpoints. The displayed corrected concave fit uses the original
+shape enforcement coordinates and can lie outside the band. In plot data,
+\code{constrained_bias_corrected} contains this fit. The unrestricted interval
+table is retained in \code{diagnostics$shape$band$unrestricted_intervals}.
+This option is for concavity alone without additional bounds.
 
 With \code{gradients = TRUE}, regression and single-index plots compare
 each estimator's ordinary first gradients. Smooth-coefficient plots compare

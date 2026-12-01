@@ -57,7 +57,8 @@ section below.
 
 \method{plot}{npregression}(x,
      \dots,
-     shape = NULL)
+     shape = NULL,
+     band.target = "unrestricted")
 
 \method{plot}{rbandwidth}(x,
      \dots)
@@ -91,9 +92,18 @@ This argument identifies the object to plot.
     An optional fit returned by \code{\link{npshape}} for the object being
     plotted. Both \code{plot(fit, shape = sc)} and \code{plot(sc)} display
     the unrestricted and constrained estimates on the ordinary plot grid.
-    A legend identifies both fits. Any intervals and bias-corrected center
-    belong to the unrestricted estimator. See \code{\link{npshape}} for
+    A legend identifies both fits. By default intervals and the bias-corrected
+    center belong to the unrestricted estimator. See \code{\link{npshape}} for
     the gradient and component displayed by each family.
+  }
+
+  \item{band.target}{
+    For a regression level, \code{"unrestricted"} uses the ordinary intervals.
+    With a concave \code{npshape} fit, \code{"constrained"} selects
+    \code{errors="bootstrap"}, \code{center="bias-corrected"} and
+    \code{band="simultaneous"}. The band covers the concave mean at the displayed
+    coordinates under the same calibration as the unrestricted simultaneous band.
+    See \code{\link{npshape}} for the construction and saved endpoints.
   }
 
 \subsection{Joint partially linear plots}{

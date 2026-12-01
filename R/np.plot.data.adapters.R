@@ -475,6 +475,7 @@
     result$diagnostics$shape <- shape$diagnostics
     result$panels[[1L]]$display$shape <- list(estimate = shape$estimate,
       legend = shape$legend, construction = shape$construction, interval_owner = "unrestricted")
+    if (!is.null(shape$corrected.fit)) result <- .np_shape_band_finish(result, shape$corrected.fit)
   }
   result$request$random_seed <- random_seed
   support <- attr(value, "np.plot.factor.support", exact = TRUE)
