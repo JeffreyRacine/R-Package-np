@@ -104,6 +104,10 @@ This argument identifies the object to plot.
     gradient. A concave level with omitted controls uses wild bootstrap and
     simultaneous scope. Pointwise, simultaneous and Bonferroni components
     retain their respective coverage interpretation under the population shape.
+    Single-index, partially linear and noniterated smooth-coefficient fits
+    support corrected wild-bootstrap bands on their ordinary inference panels.
+    Univariate Gaussian density fits support estimate-centered variability
+    for scalar bounds containing the entire kernel range.
     See \code{\link{npshape}} for the construction and saved endpoints.
   }
 

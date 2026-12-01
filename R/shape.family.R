@@ -375,9 +375,9 @@
   if (is.list(legend) && any(names(legend) %in% c("tau", "bands", "center")))
     legend <- if (is.null(legend$center)) TRUE else legend$center
   if (points) defaults$pch <- c(1L, if (corrected) NA_integer_, 4L)
-  if (!is.null(band.label)) {
-    defaults$title <- band.label
-    defaults$legend <- c(defaults$legend, if (is.null(corrected.label)) "Bias-corrected concave fit" else corrected.label)
+  if (!is.null(band.label)) defaults$title <- band.label
+  if (!is.null(corrected.label)) {
+    defaults$legend <- c(defaults$legend, corrected.label)
     defaults$col <- c(defaults$col, "#A34300")
     defaults$lty <- c(defaults$lty, if (is.character(base.lty)) "solid" else 1L)
     defaults$lwd <- c(defaults$lwd, 2)
@@ -421,6 +421,29 @@
   }
   s <- shape$shape
   dots <- .np_plot_unique_args(list(...))
+  band.target <- dots[["band.target", exact = TRUE]]
+  dots$band.target <- NULL
+  restricted.band <- !is.null(band.target) &&
+    identical(match.arg(band.target, c("unrestricted","constrained")), "constrained")
+  supplied <- if (restricted.band) names(dots)
+  density.band <- restricted.band && identical(s$family, "npudens")
+  if (density.band) {
+    if (isTRUE(dots$gradients) || !isTRUE(dots$errors %in% c("bootstrap", "asymptotic")) ||
+        !identical(dots$center, "estimate") || !.np_shape_density_band_identity(s, object$bws))
+      stop("constrained density variability requires center='estimate', explicit errors, and scalar level bounds inactive for every Gaussian sample", call. = FALSE)
+  } else if (restricted.band) {
+    if (!identical(dots$errors, "bootstrap") ||
+        (!is.null(dots$bootstrap) && !identical(dots$bootstrap, "wild")) ||
+        (!is.null(dots$center) && !identical(dots$center, "bias-corrected")))
+      stop("constrained component and index intervals require bias-corrected wild bootstrap errors", call. = FALSE)
+    if (isTRUE(dots$coef) || isTRUE(component) || (s$family=="npplreg" && isTRUE(dots$gradients)))
+      stop("intervals are unavailable for this component-only or coefficient display", call. = FALSE)
+    if (length(s$derivatives) || (s$family=="npindex" && isTRUE(dots$gradients) &&
+        any(is.finite(s$nodes$lower) | is.finite(s$nodes$upper))))
+      stop("this corrected index operator does not supply cross-order bound restrictions", call. = FALSE)
+    dots$center <- "bias-corrected"
+    dots$bootstrap <- "wild"
+  }
   if (any(c("tydat", "txdat", "ydat", "xdat", "zdat", "fit.mean.train", "bws", "data") %in% names(dots)))
     stop("shape comparisons use the original training data", call. = FALSE)
   output <- if (is.null(dots$output)) "plot" else match.arg(dots$output, c("plot", "data", "plot-data"))
@@ -478,6 +501,19 @@
   }
   value$diagnostics$shape <- if (length(checked)) .np_shape_plot_check(.np_shape_unmark(shape), s, checked) else
     list(target = s$target, applicable = FALSE)
+  if (restricted.band && !all(vapply(value$panels, function(panel) nrow(panel$intervals) > 0L, logical(1))))
+    stop("the selected ordinary plot supplies no intervals for this target", call. = FALSE)
+  if (density.band) {
+    value <- .np_shape_density_variability(value)
+  } else if (restricted.band) {
+    wild <- if (is.null(dots$boot.control$wild)) "mammen" else dots$boot.control$wild
+    value <- if (s$family == "npindex") .np_shape_index_band(value, object, s, wild) else
+      .np_shape_semiparametric_band(value, object, s, wild)
+  }
+  if (restricted.band) {
+    implicit <- setdiff(c("center", "bootstrap", "output"), supplied)
+    value$request$supplied <- unique(c(setdiff(value$request$supplied, implicit), "band.target"))
+  }
   if (output != "data") {
     rendered <- plot(value, renderer = if (is.null(dots$renderer)) "base" else dots$renderer)
     if (output == "plot") return(invisible(rendered))
