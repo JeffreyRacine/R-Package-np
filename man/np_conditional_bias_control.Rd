@@ -19,16 +19,21 @@ np_conditional_bias_control(construction = c("analytic", "jackknife",
                               "stratified-pairs", "nearest-jackknife",
                               "slope-score", "bounded-response", "block-reference",
                               "density-spacing", "smoothed-variance",
-                              "smoothed-density"),
+                              "smoothed-density", "lp-response"),
                             pointwise = NULL,
                             simultaneous = NULL, block.check = NULL,
-                            cdf.constraint = NULL)
+                            cdf.constraint = NULL, pilot.bandwidth = NULL)
 }
 \arguments{
 \subsection{Bias Correction}{
 Choose the correction for the conditional density or distribution.
 }
 
+  \item{pilot.bandwidth}{For \code{"lp-response"}, give a separately fitted
+    fixed Gaussian local-constant conditional-density bandwidth object from the
+    same training data, or its two positive physical bandwidths named \code{x}
+    and \code{y}, in that order. These define the positive response-generating
+    pilot. The control retains just the two bandwidths.}
   \item{cdf.constraint}{For \code{"nearest-pairs"}, \code{"raw-sd"} requests
     experimental shape-constrained confidence limits for a proper conditional
     CDF. Use \code{proper=TRUE}, independent pairs, and \code{interval="symmetric-sd"}
@@ -535,6 +540,21 @@ Only known CDF endpoints have zero-width intervals by construction.
 \value{A validated control object for the \code{bias.control} argument of
 \code{plot} applied to \code{npcdist} or \code{npcdens} fits or bandwidths.}
 \details{
+For a fixed-bandwidth, unbounded Gaussian conditional density with one
+continuous predictor and one continuous response, \code{"lp-response"}
+estimates the smoothing bias of a degree-one or degree-two Bernstein GLP fit
+under a separately tuned local-constant pilot. Each bootstrap sample keeps
+the predictors and both sets of bandwidths fixed, draws new responses from
+the pilot, and recomputes the corrected density. The critical value is the
+empirical quantile of the maximum absolute deviation from the generating
+pilot, scaled by each target's bootstrap standard deviation. Request
+\code{bootstrap="conditional-pilot"}, \code{interval="symmetric-sd"},
+\code{center="bias-corrected"} and \code{band="simultaneous"}.
+Coverage applies to the requested finite grid. The reported unconstrained
+band can include negative values. This experimental option has been
+assessed at 95 percent on linear-normal, nonlinear heteroskedastic-normal,
+and asymmetric-mixture designs with 200 and 400 observations.
+
 For raw interior conditional CDF levels, \code{construction="smoothed-variance"}
 also supports \code{errors="bootstrap"}, \code{bootstrap="inid"},
 \code{interval="percentile"} and \code{band="simultaneous"} with two fixed

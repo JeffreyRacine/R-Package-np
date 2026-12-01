@@ -1,8 +1,30 @@
 # Explicit experimental conditional inference; incumbent NULL controls are unchanged.
-np_conditional_bias_control <- function(construction = c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response", "block-reference", "density-spacing", "smoothed-variance", "smoothed-density"),
+np_conditional_bias_control <- function(construction = c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response", "block-reference", "density-spacing", "smoothed-variance", "smoothed-density", "lp-response"),
                                         pointwise = NULL, simultaneous = NULL, block.check = NULL,
-                                        cdf.constraint = NULL) {
+                                        cdf.constraint = NULL, pilot.bandwidth = NULL) {
   construction <- match.arg(construction)
+  if (identical(construction, "lp-response")) {
+    if (inherits(pilot.bandwidth, "conbandwidth")) {
+      b <- pilot.bandwidth
+      if (!identical(b$regtype, "lc") || !identical(b$type, "fixed") ||
+          b$xndim != 1L || b$xncon != 1L || b$yndim != 1L || b$yncon != 1L ||
+          b$cxkertype != "gaussian" || b$cykertype != "gaussian" || b$cxkerorder != 2L ||
+          b$cykerorder != 2L || b$cxkerbound != "none" || b$cykerbound != "none")
+        stop("lp-response requires an unbounded fixed Gaussian2 local-constant pilot", call. = FALSE)
+      pilot.bandwidth <- setNames(c(.npcdhat_physical_bandwidth(b, "x"),
+                                    .npcdhat_physical_bandwidth(b, "y")), c("x", "y"))
+    }
+    if (!is.numeric(pilot.bandwidth) || !is.null(dim(pilot.bandwidth)) ||
+        !identical(names(pilot.bandwidth), c("x", "y")) ||
+        any(!is.finite(pilot.bandwidth) | pilot.bandwidth <= 0) ||
+        !is.null(pointwise) || !is.null(simultaneous) || !is.null(block.check) || !is.null(cdf.constraint))
+      stop("lp-response requires separate positive physical pilot bandwidths named x and y and a simultaneous band", call. = FALSE)
+    return(structure(list(construction = construction,
+                          pilot.bandwidth = setNames(as.double(pilot.bandwidth), c("x", "y")),
+                          version = 9L), class = "np_conditional_bias_control"))
+  }
+  if (!is.null(pilot.bandwidth))
+    stop("pilot.bandwidth requires construction = 'lp-response'", call. = FALSE)
   if (!is.null(cdf.constraint)) {
     if (!identical(cdf.constraint, "raw-sd") || !identical(construction, "nearest-pairs") ||
         !is.null(pointwise) || !is.null(simultaneous) || !is.null(block.check))
@@ -324,17 +346,30 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   block.check <- if (is.list(control)) control[["block.check", exact = TRUE]]
   if (!inherits(control, "np_conditional_bias_control") ||
       !is.list(control) || !identical(control[["construction", exact = TRUE]] %in%
-        c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response", "block-reference", "density-spacing", "smoothed-variance", "smoothed-density"), TRUE) ||
+        c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response", "block-reference", "density-spacing", "smoothed-variance", "smoothed-density", "lp-response"), TRUE) ||
       (!is.null(pointwise) && !(identical(pointwise, "local-wilson") &&
         identical(control[["construction", exact = TRUE]], "pairs-score"))) ||
       (!is.null(simultaneous) && !((identical(simultaneous, "rms-envelope") || identical(simultaneous, "design-envelope") ||
                                     identical(simultaneous, "scale-sensitivity")) &&
         identical(control[["construction", exact = TRUE]], "pairs-score"))) ||
-      !identical(control, np_conditional_bias_control(control[["construction", exact = TRUE]], pointwise, simultaneous, block.check, cdf.constraint)))
+      !identical(control, np_conditional_bias_control(control[["construction", exact = TRUE]], pointwise, simultaneous, block.check, cdf.constraint, control[["pilot.bandwidth", exact = TRUE]])))
     stop("invalid np_conditional_bias_control object", call. = FALSE)
   if (!identical(center, "bias-corrected") ||
       !method %in% c("bootstrap", "asymptotic"))
     stop('conditional bias.control requires center="bias-corrected" and errors="asymptotic" or "bootstrap"', call. = FALSE)
+  if (identical(control$construction, "lp-response")) {
+    if (cdf || gradients || quantreg || proper || !identical(method, "bootstrap") ||
+        !identical(law, "conditional-pilot") || !identical(calibration, "symmetric-sd") ||
+        !identical(band, "simultaneous") || !identical(bws$regtype, "lp") ||
+        !identical(bws$basis, "glp") || !isTRUE(bws$bernstein.basis) ||
+        length(bws$degree) != 1L || !bws$degree %in% 1:2 || bws$type != "fixed" ||
+        bws$xndim != 1L || bws$xncon != 1L || bws$yndim != 1L || bws$yncon != 1L ||
+        bws$cxkertype != "gaussian" || bws$cykertype != "gaussian" ||
+        bws$cxkerorder != 2L || bws$cykerorder != 2L ||
+        bws$cxkerbound != "none" || bws$cykerbound != "none")
+      stop("lp-response requires fixed unbounded Gaussian2 LP(1) or LP(2) density levels, one continuous X and Y, and a simultaneous conditional-pilot symmetric-sd band", call. = FALSE)
+    return(TRUE)
+  }
   if (identical(control$construction, "smoothed-density")) {
     spec <- npConditionalRegEngineSpec(bws, where="conditional density smoothed variance")
     paired <- identical(method, "bootstrap") && law %in% c("inid","fixed","geom")
@@ -698,6 +733,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 }
 
 .np_conditional_root_block <- function(task, plan, family) {
+  if (identical(family, "lp-response")) return(.np_conditional_lp_response_block(task, plan))
   if (family == "jackknife-mp1") return(.np_conditional_mp1_block(task,plan))
   if (family == "stratified-pairs") return(.np_conditional_strata_block(task,plan))
   if (family == "generalized-pairs") return(.np_conditional_gnn_block(task, plan))
@@ -891,6 +927,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control[["pointwise", exact = TRUE]], "local-wilson"))
     return("pairs-local-wilson")
   construction <- control[["construction", exact = TRUE]]
+  if (identical(construction, "lp-response")) return(construction)
   if (identical(construction, "jackknife") && inherits(bws, "condbandwidth"))
     return("cdf-jackknife")
   if (identical(construction, "jackknife") && inherits(bws,"conbandwidth") &&
@@ -921,7 +958,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 
 .np_conditional_plot_interval <- function(bws, x, y, ex, ey, cdf, method,
                                           calibration, B, alpha, band, construction=NULL, pointwise=NULL, simultaneous=NULL, proper.control=NULL, law=NULL, blocklen=NULL, block.automatic=FALSE, block.check=NULL,
-                                          cdf.constraint=NULL) {
+                                          cdf.constraint=NULL, pilot.bandwidth=NULL) {
   .np_plot_corrected_activity_run("Preparing conditional inference", {
   ex <- toFrame(ex); ey <- toFrame(ey)
   if (identical(construction, "pairs-score") && ncol(x)==1L &&
@@ -944,7 +981,9 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       selection$owner <- "shared plot normalization"
     }
   }
-  if (identical(construction, "smoothed-density")) {
+  if (identical(construction, "lp-response")) {
+    a <- .np_conditional_lp_response(bws, x, y, ex, ey, cdf, pilot.bandwidth, B, alpha)
+  } else if (identical(construction, "smoothed-density")) {
     a <- .np_conditional_smooth_density(bws, x, y, ex, ey, alpha, band, B,
                                         paired=identical(method, "bootstrap"), block.selection=selection)
   } else if (identical(construction, "smoothed-variance")) {

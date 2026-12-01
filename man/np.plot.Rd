@@ -554,6 +554,11 @@ Further plotting controls are passed through \code{\dots} to the relevant plot m
   retain their existing behavior; numeric nearest-neighbor replay has a separate
   construction and is not qualified by this restriction.
 
+  For degree-one or degree-two conditional density levels, the experimental
+  \code{"lp-response"} construction uses a separately tuned local-constant
+  pilot and a simultaneous studentized maximum. See
+  \code{\link{np_conditional_bias_control}} for the fixed-Gaussian scope
+  and \code{pilot.bandwidth} argument.
   Experimental local-constant conditional CDF and density corrected bands are
   available through \code{\link{np_conditional_bias_control}}. The conditional-pilot methods require explicit selection. Their bootstrap response law
   is selected explicitly by \code{bootstrap="conditional-pilot"}, with
