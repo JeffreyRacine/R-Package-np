@@ -29,3 +29,47 @@ test_that("LP response control retains only physical pilot widths", {
   expect_error(np_conditional_bias_control("lp-response", pilot.bandwidth = -h), "positive")
   expect_error(np_conditional_bias_control("analytic", pilot.bandwidth = h), "requires construction")
 })
+
+test_that("captured predictor rows preserve the response-kernel guard", {
+  b <- list(cxkertype = "gaussian", cykertype = "gaussian", cykerorder = 2L)
+  d <- data.frame(u = c(-1, 0, 1))
+  probe <- function(hx, hy, fitted.x = FALSE)
+    .np_conditional_pairs_kernel_guard(b, d, d, d, d, hx, hy,
+                                       "LP response bootstrap", fitted.x = fitted.x)
+  withr::local_options(list(np.largeh = TRUE, np.largeh.rel.tol = .001))
+  expect_error(probe(1000, 1), "near-constant")
+  expect_silent(probe(1000, 1, TRUE))
+  expect_error(probe(1, 1000, TRUE), "near-constant")
+  expect_error(probe(1000, 1000, TRUE), "near-constant")
+})
+
+test_that("near-constant Gaussian conditioning reproduces polynomial density rows", {
+  skip_if_not(spawn_mpi_slaves(1L), "MPI pool unavailable")
+  on.exit(close_mpi_slaves(), add = TRUE)
+  withr::local_options(list(np.largeh = TRUE, np.largeh.rel.tol = .001))
+  x <- data.frame(x = seq(-1, 1, length.out = 61))
+  y <- data.frame(y = sin(2 * x$x))
+  ex <- data.frame(x = seq(-2, 2, length.out = 9))
+  ey <- data.frame(y = seq(-.75, .75, length.out = 9))
+  response <- dnorm(outer(ey$y, y$y, "-") / .3) / .3
+  for (hx in c(46, 1000)) for (degree in 1:2) {
+    bw <- npcdensbw(xdat = x, ydat = y, bws = c(.3, hx), bwscaling = FALSE,
+      bandwidth.compute = FALSE, regtype = "lp", degree = degree, bernstein.basis = TRUE)
+    H <- .np_conditional_lp_response_rows(bw, x, y, ex, ey, FALSE)
+    # At bandwidth 46 only the five central coordinates use constant X weights.
+    flat <- hx == 1000 | abs(ex$x) <= 1
+    expected <- t(vapply(seq_along(ex$x), function(i) {
+      u <- x$x - ex$x[i]
+      root <- if (flat[i]) rep(1, length(u)) else sqrt(dnorm(u / hx))
+      design <- outer(u, 0:degree, "^")
+      decomp <- qr(design * root)
+      direction <- c(1, rep(0, degree))
+      drop(qr.Q(decomp) %*% forwardsolve(t(qr.R(decomp)), direction)) * root
+    }, numeric(nrow(x))))
+    expect_equal(unname(H), unname(expected), tolerance = 1e-10)
+    density <- as.numeric(fitted(npcdens(bws = bw, txdat = x, tydat = y, exdat = ex, eydat = ey)))
+    expect_equal(rowSums(H * response), density, tolerance = 1e-10)
+    # Omitting the Y kernel would reproduce a constant instead of the density.
+    expect_gt(max(abs(rowSums(H) - density)), .1)
+  }
+})

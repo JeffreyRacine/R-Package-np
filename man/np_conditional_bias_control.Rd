@@ -550,10 +550,9 @@ empirical quantile of the maximum absolute deviation from the generating
 pilot, scaled by each target's bootstrap standard deviation. Request
 \code{bootstrap="conditional-pilot"}, \code{interval="symmetric-sd"},
 \code{center="bias-corrected"} and \code{band="simultaneous"}.
-The method requires ordinary fitted Gaussian kernels. A fit at which the
-near-constant-kernel check triggers can produce a point estimate, but this
-band is unavailable. This can occur with a CV-selected bandwidth even
-when the data and the fit are otherwise well behaved.
+The response kernel must pass the near-constant-kernel check. The
+bootstrap reuses the fitted predictor rows, including those for which
+the fit selected constant Gaussian predictor weights.
 Coverage applies to the requested finite grid. The reported unconstrained
 band can include negative values. This experimental option has been
 assessed at 95 percent on linear-normal, nonlinear heteroskedastic-normal,

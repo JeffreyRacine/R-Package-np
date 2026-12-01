@@ -7,10 +7,15 @@
     projection.request = if (quadratic) "quadratic-conditional-hat" else 2L))
   if (quadratic) return(fit)
   capture <- attr(fit, ".np.conditional.projection", exact = TRUE)
-  if (is.null(capture) || any(capture$constant != 0L))
-    stop("LP response bootstrap requires ordinary fitted Gaussian projection rows", call. = FALSE)
+  if (is.null(capture))
+    stop("LP response bootstrap requires fitted Gaussian projection rows", call. = FALSE)
+  # The fitted constant-kernel branch omits the donor weight multiplier.
+  # Ordinary rows retain their original weights and donor order.
+  flat <- capture$constant != 0L
+  weights <- capture$weights
+  if (all(flat)) weights <- NULL else if (any(flat)) weights[, flat] <- 1
   H <- .Call("C_np_plot_projection_apply", capture$basis, capture$projection,
-             capture$weights, PACKAGE = "npRmpi")
+             weights, PACKAGE = "npRmpi")
   replay <- rowSums(H * t(capture$responses)) * exp(capture$response.logscale)
   level <- fitted(fit)
   if (any(!is.finite(replay)) || any(abs(replay - level) > 1e-8 * (1 + abs(level))))
@@ -50,7 +55,8 @@
   m <- length(ix)
   hx <- .npcdhat_physical_bandwidth(bws, "x")
   hy <- .npcdhat_physical_bandwidth(bws, "y")
-  .np_conditional_pairs_kernel_guard(bws, x, y, ex, ey, hx, hy, "LP response bootstrap")
+  .np_conditional_pairs_kernel_guard(bws, x, y, ex, ey, hx, hy, "LP response bootstrap",
+    fitted.x = !cdf)
   # The task generator uses its existing 128-draw logical blocks. Training
   # donor probabilities are contracted 32 rows at a time, never held n by n.
   bytes <- 8 * (8 * as.double(n) * length(gx) + 8 * as.double(m) * B +
