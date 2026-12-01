@@ -20985,6 +20985,124 @@ void np_density(double * tuno, double * tord, double * tcon,
 }
 
 
+/* For a fixed count the deleted residual is a - b*qnorm(delta). Its check
+ * loss has a slope jump |b| at a/b. A local polynomial can give b < 0
+ * even when every supplied scale is positive. */
+static double np_lsq_profile_shift(int n, double *rows, int *order,
+                                   double tau, double lower, double upper,
+                                   double start)
+{
+  double *knot = rows, *slope = rows + n;
+  const double zlo = qnorm(lower, 0.0, 1.0, 1, 0);
+  const double zhi = qnorm(upper, 0.0, 1.0, 1, 0);
+  long double target = 0.0L, mass = 0.0L;
+  int used = 0;
+  for (int i = 0; i < n; ++i) {
+    const double b = slope[i];
+    if (b == 0.0)
+      continue;
+    target += (b > 0.0 ? (long double)tau : 1.0L - tau) * fabs(b);
+    knot[used] = fmin(zhi, fmax(zlo, knot[i] / b));
+    order[used++] = i;
+  }
+  if (!used)
+    return start;
+  rsort_with_index(knot, order, used);
+  for (int j = 0; j < used; ++j) {
+    mass += fabs(slope[order[j]]);
+    if (mass >= target || j == used - 1)
+      return fmin(upper, fmax(lower, pnorm(knot[j], 0.0, 1.0, 1, 0)));
+  }
+  return start;
+}
+
+/* The beta check-loss selector has one integer coordinate and a fixed shift.
+ * Raw deleted-fit losses alone can win. Equal losses keep the smaller count. */
+static const char *np_lsq_beta_count_search(int first, int last, double start,
+                                           double lower, double upper, double *delta,
+                                           double *bw, double *value,
+                                           double *evaluations, double *invalid)
+{
+  double point[3] = {0.0, 0.0, start}; /* Native objectives use one-based coordinates. */
+  int winner = 0;
+  double minimum = DBL_MAX;
+  const int joint = lower < upper;
+  const int n = num_obs_train_extern;
+  double *rows = NULL;
+  int *order = NULL;
+  if (joint) {
+    const double interior = nextafter(lower, upper);
+    upper = nextafter(upper, lower);
+    lower = interior;
+    if (lower > upper)
+      return "no representable shift strictly inside delta.bounds";
+    rows = (double *)R_alloc((size_t)n * 2, sizeof(*rows));
+    order = (int *)R_alloc(n, sizeof(*order));
+  }
+  for (int k = first; k <= last; ++k) {
+    point[1] = k;
+    bwm_eval_count += 1.0;
+    bwm_maybe_signal_activity();
+    if (joint) {
+      if (np_lsq_beta_deleted_rows(k, vector_lsq_scale_extern, rows)) {
+        ++*invalid;
+        continue;
+      }
+      point[2] = np_lsq_profile_shift(n, rows, order, np_lsq_tau_extern,
+                                      lower, upper, start);
+    }
+    const double loss = bwmfunc_raw_activity(point);
+    if (!R_FINITE(loss) || loss == DBL_MAX) {
+      ++*invalid;
+    } else if (loss < minimum) {
+      minimum = loss;
+      winner = k;
+      *delta = point[2];
+    }
+  }
+  if (!winner)
+    return "no beta nearest-neighbour count has a finite deleted check loss";
+  point[1] = winner;
+  point[2] = *delta;
+  const double verified = bwmfunc_raw_activity(point);
+  if (verified != minimum)
+    return "beta nearest-neighbour count failed final raw score verification";
+  *bw = winner;
+  *value = verified;
+  *evaluations = bwm_eval_count + 1.0;
+  return NULL;
+}
+
+/* Powell varies one physical bandwidth. The shift is the exact minimizer
+ * of the deleted check loss conditional on that width and the scale vector. */
+static double np_lsq_beta_fixed_profile(double width, double *shift)
+{
+  const double lower = nextafter(np_lsq_delta_lower_extern, np_lsq_delta_upper_extern);
+  const double upper = nextafter(np_lsq_delta_upper_extern, np_lsq_delta_lower_extern);
+  if (!R_FINITE(width) || width <= 0.0 || lower > upper)
+    return DBL_MAX;
+  const int n = num_obs_train_extern;
+  void *mark = vmaxget();
+  double *rows = (double *)R_alloc((size_t)n * 2, sizeof(*rows));
+  int *order = (int *)R_alloc(n, sizeof(*order));
+  double result = DBL_MAX;
+  if (!np_lsq_beta_deleted_rows(width, vector_lsq_scale_extern, rows)) {
+    const double delta = np_lsq_profile_shift(n, rows, order, np_lsq_tau_extern,
+                                               lower, upper, 0.5 * (lower + upper));
+    double point[3] = {0.0, width, delta};
+    result = cv_func_lsqregression_categorical_check(point);
+    if (shift != NULL)
+      *shift = delta;
+  }
+  vmaxset(mark);
+  return result;
+}
+
+static double np_lsq_beta_fixed_objective(double *point)
+{
+  return np_lsq_beta_fixed_profile(point[1], NULL);
+}
+
 static void np_regression_bw_mode(double * runo, double * rord, double * rcon, double * y,
                                   double * mysd, int * myopti, double * myoptd, double * rbw, double * fval,
                                   double * objective_function_values, double * objective_function_evals,
@@ -21068,13 +21186,21 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
   bwm_objective_cache_free();
 
   num_var = num_reg_ordered_extern + num_reg_continuous_extern + num_reg_unordered_extern;
-  num_search_var = num_var + (lsq_check_mode ? 1 : 0);
+  const int profile_width = lsq_check_mode && !eval_only &&
+    myopti[RBW_CKRNEVI] == NP_CKERNEL_COORDINATE_CODE && myopti[RBW_REGI] == BW_FIXED;
+  const int search_shift = lsq_check_mode && !profile_width;
+  num_search_var = num_var + search_shift;
   prepared_context->active = 1;
   prepared_context->num_var = num_var;
   prepared_context->num_search_var = num_search_var;
   prepared_context->num_unordered = num_reg_unordered_extern;
   prepared_context->num_ordered = num_reg_ordered_extern;
   prepared_context->num_continuous = num_reg_continuous_extern;
+  const int count_search = lsq_check_mode && !eval_only &&
+    myopti[RBW_CKRNEVI] == NP_CKERNEL_COORDINATE_CODE &&
+    (myopti[RBW_REGI] == BW_GEN_NN || myopti[RBW_REGI] == BW_ADAP_NN);
+  const int fixed_shift = count_search && lsq_delta_lower == lsq_delta_upper &&
+    lsq_delta_start == lsq_delta_lower;
   if(lsq_check_mode && ((lsq_scale == NULL) ||
                         (!R_FINITE(lsq_tau)) ||
                         (lsq_tau <= 0.0) ||
@@ -21084,7 +21210,7 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
                         (!R_FINITE(lsq_delta_upper)) ||
                         (lsq_delta_lower <= 0.0) ||
                         (lsq_delta_upper >= 1.0) ||
-                        (lsq_delta_lower >= lsq_delta_upper)))
+                        (!fixed_shift && lsq_delta_lower >= lsq_delta_upper)))
     error("C_np_lsqregression_bw: invalid tau, delta bounds, or scale");
 
   num_obs_train_extern = myopti[RBW_NOBSI];
@@ -21147,9 +21273,19 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
     prepared_context->degree_key_len = degree_search ?
       num_reg_continuous_extern : 0;
   }
-  if(KERNEL_reg_extern == NP_CKERNEL_COORDINATE_CODE &&
-     lsq_check_mode)
-    error("C_np_regression_bw: beta bandwidth selection does not support least-quantile regression");
+  const int beta_check = KERNEL_reg_extern == NP_CKERNEL_COORDINATE_CODE && lsq_check_mode;
+  if(beta_check &&
+     ((!eval_only && !count_search && !profile_width) || (BANDWIDTH_reg_extern != BW_FIXED && BANDWIDTH_reg_extern != BW_GEN_NN &&
+                     BANDWIDTH_reg_extern != BW_ADAP_NN) ||
+      int_LARGE_SF != SF_ARB ||
+      myopti[RBW_CKORDERI] != 2 ||
+      num_reg_continuous_extern != 1 || num_reg_unordered_extern || num_reg_ordered_extern ||
+      np_lp_engine_extern != NP_LP_ENGINE_GENERAL || glp_degree[0] != 1 ||
+      !*glp_bernstein || *glp_basis != 1 || !int_use_starting_values))
+    error("beta check loss requires an order-two kernel, a supplied fixed bandwidth or nearest-neighbour count, and one continuous predictor with a degree-one Bernstein GLP fit");
+  if(beta_check && BANDWIDTH_reg_extern != BW_FIXED &&
+     (!R_FINITE(rbw[0]) || rbw[0] != floor(rbw[0])))
+    error("beta check loss requires an integer nearest-neighbour count");
   if (num_reg_continuous_extern > 0) {
     prepared_context->degree = alloc_vecu(num_reg_continuous_extern);
     if (prepared_context->degree == NULL) {
@@ -21184,8 +21320,8 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
   if (BANDWIDTH_reg_extern != BW_FIXED)
     bwm_use_transform = 0;
   bwm_nn_cache_configure_for_powell(BANDWIDTH_reg_extern,
-                                    eval_only,
-                                    lsq_check_mode ? 1 : 0,
+                                    eval_only || count_search,
+                                    search_shift,
                                     num_reg_continuous_extern,
                                     num_reg_unordered_extern,
                                     num_reg_ordered_extern);
@@ -21289,13 +21425,15 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
       vector_lsq_scale_extern[i] = lsq_scale[i];
     vector_lsq_loss_extern = vector_Y_extern;
     np_lsq_tau_extern = lsq_tau;
-    np_lsq_delta_lower_extern = lsq_delta_lower;
-    np_lsq_delta_upper_extern = lsq_delta_upper;
+    /* The objective validates delta on an open interval. A point constraint
+     * fixes its coordinate in the caller and still requires a valid probability. */
+    np_lsq_delta_lower_extern = fixed_shift ? 0.0 : lsq_delta_lower;
+    np_lsq_delta_upper_extern = fixed_shift ? 1.0 : lsq_delta_upper;
   }
 
   bwm_penalty_mode = 0;
   bwm_penalty_value = DBL_MAX;
-  if (penalty_mode[0] == 1) {
+  if (!count_search && penalty_mode[0] == 1) {
     const int penalty_criterion =
       lsq_check_mode ? RBWM_CVCHECK : myopti[RBW_MI];
     double pmult = penalty_mult[0];
@@ -21469,6 +21607,29 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
     (vector_extendednn_upper_extern != NULL) ? num_reg_continuous_extern : 0;
   prepared_context->extendednn_upper = vector_extendednn_upper_extern;
 
+  if (count_search) {
+    /* Both deleted geometries use n-2 ordinary neighbours. The existing
+     * automatic beta extended-NN upper bound is computed on the training set. */
+    const int upper = vector_extendednn_upper_extern == NULL ?
+      num_obs_train_extern - 2 : (int)vector_extendednn_upper_extern[0];
+    const clock_t started = clock();
+    bwmfunc_raw = cv_func_lsqregression_categorical_check;
+    bwm_reset_counters();
+    objective_function_invalid[0] = 0.0;
+    bw_error_msg = np_lsq_beta_count_search(int_nn_k_min_extern, upper,
+                                            lsq_delta_start, lsq_delta_lower, lsq_delta_upper,
+                                            lsq_delta_out, rbw, fval,
+                                            objective_function_evals,
+                                            objective_function_invalid);
+    if (bw_error_msg == NULL) {
+      fval[1] = 0.0;
+      objective_function_values[0] = fval[0];
+      objective_function_fast[0] = 0.0;
+      *timing = (double)(clock() - started) / CLOCKS_PER_SEC;
+    }
+    goto cleanup_np_regression_bw_mode;
+  }
+
   /* Initialize scale factors and Directions for NR modules */
 
   initialize_nr_vector_scale_factor(BANDWIDTH_reg_extern,
@@ -21498,7 +21659,7 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
   for (i = 0; i < prepared_context->degree_key_len; i++)
     vector_scale_factor[num_var + i + 1] =
       (double)prepared_context->degree[i];
-  if(lsq_check_mode)
+  if(search_shift)
     vector_scale_factor[num_var + 1] =
       MIN(MAX(lsq_delta_start, lsq_delta_lower + DBL_EPSILON),
           lsq_delta_upper - DBL_EPSILON);
@@ -21545,7 +21706,7 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
                              lbd_dir, hbd_dir, d_dir, initd_dir,
                              matrix_X_continuous_train_extern,
                              matrix_Y_continuous_train_extern);
-    if(lsq_check_mode){
+    if(search_shift){
       for(i = 1; i <= num_search_var; i++){
         matrix_y[i][num_var + 1] = 0.0;
         matrix_y[num_var + 1][i] = 0.0;
@@ -21564,7 +21725,9 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
   switch(lsq_check_mode ? RBWM_CVCHECK : myopti[RBW_MI]){
   case RBWM_CVAIC : bwmfunc = cv_func_regression_categorical_aic_c; break;
   case RBWM_CVLS : bwmfunc = cv_func_regression_categorical_ls; break;
-  case RBWM_CVCHECK : bwmfunc = cv_func_lsqregression_categorical_check; break;
+  case RBWM_CVCHECK :
+    bwmfunc = profile_width ? np_lsq_beta_fixed_objective : cv_func_lsqregression_categorical_check;
+    break;
   case RBWM_CVKS : bwmfunc = cv_func_regression_categorical_ks; break;
   default : REprintf("np.c: invalid bandwidth selection method.");
     bw_error_msg = "np.c: invalid bandwidth selection method.";
@@ -21578,7 +21741,7 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
     num_reg_unordered_extern,
     num_reg_ordered_extern,
     degree_search ? prepared_context->degree_key_len :
-      (lsq_check_mode ? 1 : 0),
+      search_shift,
     KERNEL_reg_unordered_extern,
     num_categories_extern);
   bwm_set_floor_context(
@@ -21614,6 +21777,11 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
     return;
 
   fret_initial = fret_best = bwmfunc_wrapper(vector_scale_factor);
+  if(beta_check && (bwm_invalid_count > 0.0 || !R_FINITE(fret_initial) ||
+                    fret_initial == DBL_MAX)) {
+    bw_error_msg = "beta check loss is undefined at the supplied tuning";
+    goto cleanup_np_regression_bw_mode;
+  }
   iImproved = 0;
   have_start_best = 0;
   have_multistart_best = 0;
@@ -21676,7 +21844,7 @@ regression_powell_attempt:
                                lbd_dir, hbd_dir, d_dir, initd_dir,
                                matrix_X_continuous_train_extern,
                                matrix_Y_continuous_train_extern);
-      if(lsq_check_mode){
+      if(search_shift){
         for(i = 1; i <= num_search_var; i++){
           matrix_y[i][num_var + 1] = 0.0;
           matrix_y[num_var + 1][i] = 0.0;
@@ -21846,7 +22014,7 @@ regression_powell_attempt:
                                         lbd_init, hbd_init, d_init,
                                         matrix_X_continuous_train_extern,
                                         matrix_Y_continuous_train_extern);
-      if(lsq_check_mode){
+      if(search_shift){
         int delta_seed = int_RANDOM_SEED + iMs_counter;
         vector_scale_factor[num_var + 1] =
           lsq_delta_lower + (lsq_delta_upper - lsq_delta_lower)*ran3(&delta_seed);
@@ -21868,7 +22036,7 @@ regression_powell_attempt:
                                lbd_dir, hbd_dir, d_dir, initd_dir,
                                matrix_X_continuous_train_extern,
                                matrix_Y_continuous_train_extern);
-      if(lsq_check_mode){
+      if(search_shift){
         int delta_seed = int_RANDOM_SEED + 7919 + iMs_counter;
         for(i = 1; i <= num_search_var; i++){
           matrix_y[i][num_var + 1] = 0.0;
@@ -21920,7 +22088,7 @@ regression_powell_attempt:
                                  lbd_dir, hbd_dir, d_dir, initd_dir,
                                  matrix_X_continuous_train_extern,
                                  matrix_Y_continuous_train_extern);
-        if(lsq_check_mode){
+        if(search_shift){
           for(i = 1; i <= num_search_var; i++){
             matrix_y[i][num_var + 1] = 0.0;
             matrix_y[num_var + 1][i] = 0.0;
@@ -22089,7 +22257,7 @@ regression_powell_attempt:
                                    lbd_dir, hbd_dir, d_dir, initd_dir,
                                    matrix_X_continuous_train_extern,
                                    matrix_Y_continuous_train_extern);
-          if(lsq_check_mode){
+          if(search_shift){
             for(i = 1; i <= num_search_var; i++){
               matrix_y[i][num_var + 1] = 0.0;
               matrix_y[num_var + 1][i] = 0.0;
@@ -22152,7 +22320,7 @@ regression_powell_attempt:
                                    lbd_dir, hbd_dir, d_dir, initd_dir,
                                    matrix_X_continuous_train_extern,
                                    matrix_Y_continuous_train_extern);
-          if(lsq_check_mode){
+          if(search_shift){
             for(i = 1; i <= num_search_var; i++){
               matrix_y[i][num_var + 1] = 0.0;
               matrix_y[num_var + 1][i] = 0.0;
@@ -22190,7 +22358,13 @@ regression_powell_attempt:
   }
   for( i=0; i<num_var; i++ )
     rbw[i]=vector_scale_factor[i+1];
-  if(lsq_check_mode && (lsq_delta_out != NULL))
+  if (profile_width) {
+    const double verified = np_lsq_beta_fixed_profile(rbw[0], lsq_delta_out);
+    if (!R_FINITE(verified) || verified == DBL_MAX || verified != fret) {
+      bw_error_msg = "fixed beta bandwidth failed final profiled check-loss verification";
+      goto cleanup_np_regression_bw_mode;
+    }
+  } else if(lsq_check_mode && (lsq_delta_out != NULL))
     lsq_delta_out[0] = vector_scale_factor[num_var + 1];
 
   fval[0] = fret;

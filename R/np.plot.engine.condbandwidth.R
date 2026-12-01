@@ -230,7 +230,10 @@
         isTRUE(spec$bernstein.engine) && length(spec$degree.engine)==1L &&
         isTRUE(spec$degree.engine %in% 1:2) && bws$cxkerorder==2L &&
         identical(bws$cxkertype,bws$cykertype) &&
-        (bws$cxkertype=="gaussian" || (bws$type=="fixed" && bws$cxkertype %in% c("epanechnikov","uniform")))
+        (bws$cxkertype=="gaussian" ||
+         (bws$cxkertype %in% c("epanechnikov","uniform") &&
+          (bws$type=="fixed" ||
+           .np_plot_quantile_compact_nn(bws$type, bws$cxkertype, spec$degree.engine, tau))))
       # The generalized-NN outer quartiles require enough finite response brackets.
       gnn.probabilities <- if (bws$cxkertype != "gaussian" || bws$cxkerorder == 8L) .5
         else if (bws$cxkerorder == 2L) c(.25,.5) else c(.25,.5,.75)
@@ -365,6 +368,10 @@
             reg$ckerorder==2L && reg$ckerbound=="none" && all(one$degree.engine==1L) &&
             length(one$degree.engine)==bws$xncon && law=="inid" &&
             plot.errors.boot.calibration=="smoothing-envelope")
+        if (reg$ckertype == "beta")
+          return(bws$xncon == 1L && law == "inid" &&
+                 plot.errors.boot.calibration == "smoothing-envelope" &&
+                 .np_plot_lsq_beta_eligible(one, gradients))
         degree <- as.integer(one$degree.engine)
         if (reg$ckertype == "gaussian" && reg$ckerorder == 2L && reg$ckerbound == "fixed") {
           bounded.constant <- identical(degree,0L) && bws$xncon==1L &&

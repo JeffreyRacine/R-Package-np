@@ -78,3 +78,15 @@ test_that("rank differences enclose both quantile endpoints and preserve the ref
   expect_equal(band$err[2,"center"]+band$err[2,"upper"],
                joint[2,2,1]+pad[2]-joint[1,1,1]+pad[1],ignore_attr=TRUE)
 })
+
+test_that("compact nearest-neighbour CDF inversion uses the qualified quantiles", {
+  for (degree in 1:2) {
+    expect_true(.np_plot_quantile_compact_nn("generalized_nn", "epanechnikov", degree, 0.5))
+    expect_false(.np_plot_quantile_compact_nn("generalized_nn", "epanechnikov", degree, c(0.25, 0.5)))
+    expect_true(.np_plot_quantile_compact_nn("adaptive_nn", "epanechnikov", degree, c(0.25, 0.5, 0.75)))
+    expect_true(.np_plot_quantile_compact_nn("generalized_nn", "uniform", degree, c(0.25, 0.5)))
+    expect_false(.np_plot_quantile_compact_nn("generalized_nn", "uniform", degree, 0.75))
+    expect_identical(.np_plot_quantile_compact_nn("adaptive_nn", "uniform", degree, 0.75), degree == 1L)
+    expect_false(.np_plot_quantile_compact_nn("adaptive_nn", "epanechnikov", degree, 0.45))
+  }
+})

@@ -351,7 +351,7 @@ np_beta_conditional_distribution_bw_objective_ls_ctx(
   return cv;
 }
 
-static void np_beta_regression_bw_route_or_error(
+void np_beta_regression_bw_route_or_error(
   NPContinuousKernelRoute * const route,
   NPContinuousKernelDerivativeDiagnostics * const diagnostics,
   const char * const where)
@@ -374,32 +374,41 @@ static void np_beta_regression_bw_route_or_error(
 }
 
 
-double cv_func_regression_categorical_ls(double *vector_scale_factor){
-  double cv = 0.0;
+static double np_beta_regression_deleted_score(int bwm, double *response,
+                                               double *vector_scale_factor)
+{
+  double cv;
   clock_t start, diff;
   NPContinuousKernelRoute beta_route;
   NPContinuousKernelDerivativeDiagnostics beta_diagnostics;
 
-  if(KERNEL_reg_extern == NP_CKERNEL_COORDINATE_CODE) {
-    np_beta_regression_bw_route_or_error(
-      &beta_route, &beta_diagnostics, "regression CVLS");
-    start = clock();
-    cv = np_kernel_estimate_regression_categorical_ls_aic_ctx(
-      np_lp_engine_extern, RBWM_CVLS,
-      KERNEL_reg_extern, KERNEL_reg_unordered_extern,
-      KERNEL_reg_ordered_extern, BANDWIDTH_reg_extern,
-      num_obs_train_extern, num_reg_unordered_extern,
-      num_reg_ordered_extern, num_reg_continuous_extern,
-      matrix_X_unordered_train_extern,
-      matrix_X_ordered_train_extern,
-      matrix_X_continuous_train_extern, vector_Y_extern,
-      &vector_scale_factor[1], num_categories_extern,
-      &beta_route, &beta_diagnostics,
-      np_regression_bw_categorical_compress_extern);
-    diff = clock() - start;
-    timing_extern = ((double)diff) / ((double)CLOCKS_PER_SEC);
-    return cv;
-  }
+  np_beta_regression_bw_route_or_error(
+    &beta_route, &beta_diagnostics,
+    bwm == RBWM_CVCHECK ? "regression check loss" : "regression CVLS");
+  start = clock();
+  cv = np_kernel_estimate_regression_categorical_ls_aic_ctx(
+    np_lp_engine_extern, bwm,
+    KERNEL_reg_extern, KERNEL_reg_unordered_extern,
+    KERNEL_reg_ordered_extern, BANDWIDTH_reg_extern,
+    num_obs_train_extern, num_reg_unordered_extern,
+    num_reg_ordered_extern, num_reg_continuous_extern,
+    matrix_X_unordered_train_extern,
+    matrix_X_ordered_train_extern,
+    matrix_X_continuous_train_extern, response,
+    &vector_scale_factor[1], num_categories_extern,
+    &beta_route, &beta_diagnostics,
+    np_regression_bw_categorical_compress_extern);
+  diff = clock() - start;
+  timing_extern = ((double)diff) / ((double)CLOCKS_PER_SEC);
+  return cv;
+}
+
+double cv_func_regression_categorical_ls(double *vector_scale_factor){
+  double cv = 0.0;
+  clock_t start, diff;
+  if(KERNEL_reg_extern == NP_CKERNEL_COORDINATE_CODE)
+    return np_beta_regression_deleted_score(RBWM_CVLS, vector_Y_extern,
+                                            vector_scale_factor);
 
   if(check_valid_scale_factor_cv(
                                  KERNEL_reg_extern,
@@ -515,7 +524,7 @@ double cv_func_lsqregression_categorical_check(double *vector_scale_factor){
      (!R_FINITE(delta)))
     return(DBL_MAX);
 
-  if(check_valid_scale_factor_cv(
+  if(KERNEL_reg_extern != NP_CKERNEL_COORDINATE_CODE && check_valid_scale_factor_cv(
                                  KERNEL_reg_extern,
                                  KERNEL_reg_unordered_extern,
                                  KERNEL_reg_unordered_extern,
@@ -545,6 +554,10 @@ double cv_func_lsqregression_categorical_check(double *vector_scale_factor){
   for(i = 0; i < num_obs_train_extern; i++)
     vector_lsq_q_extern[i] =
       vector_lsq_loss_extern[i] + vector_lsq_scale_extern[i]*zdelta;
+
+  if(KERNEL_reg_extern == NP_CKERNEL_COORDINATE_CODE)
+    return np_beta_regression_deleted_score(RBWM_CVCHECK, vector_lsq_q_extern,
+                                            vector_scale_factor);
 
   start = clock();
   cv = (np_kernel_estimate_regression_categorical_ls_aic(
