@@ -48,6 +48,8 @@ test_that("joint beta count and shift minimize deleted check loss with supplied 
 
 test_that("full beta searches retain each probability's scalar count and score", {
   skip_on_cran()
+  skip_if_not(spawn_mpi_slaves(1L), "MPI pool unavailable")
+  on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   withr::local_options(list(np.messages=FALSE))
   x <- data.frame(x=seq(.05,.95,length.out=32L))
   y <- sin(4*x$x) + .25*cos(seq_len(nrow(x)))

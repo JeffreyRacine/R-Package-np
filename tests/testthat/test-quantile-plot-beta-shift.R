@@ -1,5 +1,7 @@
 test_that("beta fitted-shift admissions distinguish level, slope and scale policy", {
   skip_on_cran()
+  skip_if_not(spawn_mpi_slaves(1L), "MPI pool unavailable")
+  on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   old <- options(np.messages = FALSE)
   on.exit(options(old), add = TRUE)
   x <- data.frame(x = seq(.05, .95, length.out = 32L))
