@@ -98,11 +98,12 @@ This argument identifies the object to plot.
   }
 
   \item{band.target}{
-    For a regression level, \code{"unrestricted"} uses the ordinary intervals.
-    With a concave \code{npshape} fit, \code{"constrained"} selects
-    \code{errors="bootstrap"}, \code{center="bias-corrected"} and
-    \code{band="simultaneous"}. The band covers the concave mean at the displayed
-    coordinates under the same calibration as the unrestricted simultaneous band.
+    For a shape-constrained regression, \code{"unrestricted"} uses the ordinary
+    intervals. \code{"constrained"} uses the requested iterated bias-corrected
+    bootstrap or asymptotic confidence set for the mean or its supported first
+    gradient. A concave level with omitted controls uses wild bootstrap and
+    simultaneous scope. Pointwise, simultaneous and Bonferroni components
+    retain their respective coverage interpretation under the population shape.
     See \code{\link{npshape}} for the construction and saved endpoints.
   }
 

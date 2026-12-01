@@ -421,17 +421,34 @@ the unrestricted estimator. In saved plot data, \code{as.data.frame()}
 returns the unrestricted \code{estimate} and the \code{constrained} values.
 
 For a concave regression level use \code{plot(sc, band.target="constrained")}
-or \code{plot(fit, shape=sc, band.target="constrained")}. The default for this
-target uses the iterated bias-corrected, wild-bootstrap simultaneous band.
-At each display coordinate the endpoints are the minimum and maximum among
-concave vectors inside that band. If the true mean is concave there, its
-simultaneous coverage on this grid equals the unrestricted band's coverage.
-An empty intersection or an unavailable unrestricted band produces a warning
-and missing endpoints. The displayed corrected concave fit uses the original
-shape enforcement coordinates and can lie outside the band. In plot data,
-\code{constrained_bias_corrected} contains this fit. The unrestricted interval
-table is retained in \code{diagnostics$shape$band$unrestricted_intervals}.
-This option is for concavity alone without additional bounds.
+or \code{plot(fit, shape=sc, band.target="constrained")}. This shorthand
+uses the iterated bias-corrected, wild-bootstrap simultaneous band.
+For other named level shapes or saved lower and upper level bounds, specify
+\code{errors="asymptotic"} or \code{errors="bootstrap"}. The ordinary
+regression provider supplies the iterated correction and calibration.
+Choose \code{band="pointwise"}, \code{"simultaneous"}, \code{"bonferroni"}
+or \code{"all"}. For a marginal normal-scale interval specify
+\code{interval="normal-sd"}.
+
+Assume the stated population shapes and bounds are correct. On a joint
+confidence grid the extrema over feasible vectors inside the original
+confidence box retain its grid coverage. Saved bounds apply at their
+recorded coordinates. A pointwise interval uses only its own random
+endpoints and deterministic shape information. Pure order or curvature
+leaves its pointwise level endpoints unchanged. A concave population mean
+has a nonincreasing first derivative wherever it exists.
+For named shapes without level bounds, \code{gradients=TRUE} uses the
+ordinary corrected first-gradient operator on the weights obtained for
+the corrected level. Positive-order enforcement bounds and legacy correction
+are outside this construction. These intervals inherit the calibration of
+the unrestricted structural target. The projected estimator can have a
+different sampling variance.
+
+A proven empty intersection is identified in plot data with missing limits.
+The displayed corrected estimate uses the original enforcement nodes and
+can lie outside the intervals. \code{constrained_bias_corrected} contains
+the estimate and \code{diagnostics$shape$band$unrestricted_intervals}
+contains the parent intervals.
 
 With \code{gradients = TRUE}, regression and single-index plots compare
 each estimator's ordinary first gradients. Smooth-coefficient plots compare
@@ -553,6 +570,7 @@ head(sc$shape$nodes)
 plot(sc)
 plot(fit, shape = sc)
 plot(fit, shape = sc, gradients = TRUE)
+plot(sc, band.target = "constrained", errors = "asymptotic", band = "all")
 refined <- npshaperefine(sc, grid = .23)
 predict(refined, newdata = data.frame(z = .23))
 

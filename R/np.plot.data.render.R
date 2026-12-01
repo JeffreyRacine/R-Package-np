@@ -71,7 +71,9 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     if (!is.null(shape)) style$legend <- NULL
     draw.legend <- function(points = FALSE, surface = FALSE) .np_shape_plot_legend(style, shape.legend,
       any(is.finite(values$bias_corrected)), nrow(intervals) > 0L, isTRUE(x$request$gradients),
-      shape$gradient.label, points, renderer, surface, band.label = shape$band_label)
+      shape$gradient.label, points, renderer, surface, band.label = if (!is.null(band) && length(shape$band_labels))
+        unname(shape$band_labels[selected]) else shape$band_label,
+      corrected.label = shape$corrected_label)
     if (identical(display$kind, "iv")) {
       spec <- list(curve.args = c(list(x = grid[[1L]], y = values$estimate), display$curve_args),
         frame.args = display$frame_args,

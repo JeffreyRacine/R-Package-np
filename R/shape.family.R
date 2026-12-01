@@ -349,7 +349,8 @@
 }
 
 .np_shape_plot_legend <- function(style, legend, corrected, bands, gradients = FALSE,
-                                   gradient.label = NULL, points = FALSE, renderer = "base", surface = FALSE, band.label = NULL) {
+                                   gradient.label = NULL, points = FALSE, renderer = "base", surface = FALSE, band.label = NULL,
+                                   corrected.label = NULL) {
   col <- "#0072B2"
   base.col <- if (is.null(style$col)) par("col") else style$col[1L]
   base.lty <- if (is.null(style$lty)) par("lty") else style$lty[1L]
@@ -376,7 +377,7 @@
   if (points) defaults$pch <- c(1L, if (corrected) NA_integer_, 4L)
   if (!is.null(band.label)) {
     defaults$title <- band.label
-    defaults$legend <- c(defaults$legend, "Bias-corrected concave fit")
+    defaults$legend <- c(defaults$legend, if (is.null(corrected.label)) "Bias-corrected concave fit" else corrected.label)
     defaults$col <- c(defaults$col, "#A34300")
     defaults$lty <- c(defaults$lty, if (is.character(base.lty)) "solid" else 1L)
     defaults$lwd <- c(defaults$lwd, 2)

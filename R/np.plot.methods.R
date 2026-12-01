@@ -1019,7 +1019,7 @@ np_render_control <- function(style = c("band", "bar"),
     value <- withVisible(.npRmpi_with_local_regression(do.call(.np_plot_from_slot, .np_plot_literal_labels(plot.args))))
   else value <- withVisible(do.call(.np_plot_from_slot, .np_plot_literal_labels(plot.args)))
   if (target.shape && !identical(value$value$request$band.target, "constrained"))
-    stop("the selected regression plot does not supply the corrected simultaneous level band", call. = FALSE)
+    stop("the selected regression provider does not supply a corrected level operator", call. = FALSE)
   if (target.shape) {
     implicit <- setdiff(c("errors", "center", "band"), names(.plot_dots_call))
     value$value$request$supplied <- c(setdiff(value$value$request$supplied, implicit), "band.target")

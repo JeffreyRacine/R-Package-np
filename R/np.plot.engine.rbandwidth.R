@@ -1092,7 +1092,7 @@
             temp.all.err <- corrected[["boot.all.err"]]
             bias.inference <- corrected[["inference"]]
             if (isTRUE(.np.shape$constrained.band))
-              shape.display$corrected.fit <- .np_shape_band_fit(s, bws, bias.state, ei)
+              shape.display$corrected.fit <- .np_shape_band_fit(s, bws, bias.state, ei, gradients)
           } else if (plot.errors.method == "asymptotic") {
             asym.obj <- .np_plot_asymptotic_error_from_se(
               se = if (gradients) tr$gerr[,i] else tr$merr,
