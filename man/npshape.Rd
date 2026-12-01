@@ -410,7 +410,44 @@ working-storage limit in bytes.
 coordinates. Changing resolution can reveal a violation between certified
 nodes. When a check detects a violation, the plot draws the fitted curve and warns
 with the coordinate and magnitude. \code{plot(object, output = "data")$diagnostics$shape}
-records the checks. For component restrictions the default display shows
+records the checks.
+
+Use \code{plot(sc)} or \code{plot(fit, shape = sc)} to compare the
+unrestricted and constrained fits at the same coordinates. Both forms
+accept the ordinary graphics controls such as \code{sub}, \code{xlim},
+\code{xlab} and \code{legend}. Regression levels display the original
+observations by default. By default the intervals and bias-corrected center describe
+the unrestricted estimator. In saved plot data, \code{as.data.frame()}
+returns the unrestricted \code{estimate} and the \code{constrained} values.
+
+For a concave regression level use \code{plot(sc, band.target="constrained")}
+or \code{plot(fit, shape=sc, band.target="constrained")}. The default for this
+target uses the iterated bias-corrected, wild-bootstrap simultaneous band.
+At each display coordinate the endpoints are the minimum and maximum among
+concave vectors inside that band. If the true mean is concave there, its
+simultaneous coverage on this grid equals the unrestricted band's coverage.
+An empty intersection or an unavailable unrestricted band produces a warning
+and missing endpoints. The displayed corrected concave fit uses the original
+shape enforcement coordinates and can lie outside the band. In plot data,
+\code{constrained_bias_corrected} contains this fit. The unrestricted interval
+table is retained in \code{diagnostics$shape$band$unrestricted_intervals}.
+This option is for concavity alone without additional bounds.
+
+With \code{gradients = TRUE}, regression and single-index plots compare
+each estimator's ordinary first gradients. Smooth-coefficient plots compare
+the ordinary slope coefficient selected by \code{coef.index}. For these
+plots, each curve uses the original bandwidths and its own response
+weights. Unit weights give coincident curves. For partially linear fits,
+\code{gradients = TRUE} compares the slopes of the smooth component
+with respect to its smoothing variable. For univariate densities it compares
+the first derivatives of the two densities. With \code{component = TRUE},
+a smooth-coefficient fit compares the named coefficient curves or, with
+\code{gradients = TRUE}, their slopes in the smoothing variable, under the
+same kernel and local-rank conditions as derivative bounds. Density
+derivatives and the separate smooth-component and coefficient curves
+support point comparisons.
+
+For component restrictions the default display shows
 the full mean. Use \code{plot(object, component = TRUE)} to display the
 restricted component or \code{predict(object, component = TRUE, grid = x)}
 to obtain its values. A restriction on one coefficient need not hold for
@@ -514,6 +551,8 @@ fit <- npreg(npregbw(y ~ z, data = d, bws = .4, regtype = "ll",
 sc <- npshape(fit, constraint = "concave")
 head(sc$shape$nodes)
 plot(sc)
+plot(fit, shape = sc)
+plot(fit, shape = sc, gradients = TRUE)
 refined <- npshaperefine(sc, grid = .23)
 predict(refined, newdata = data.frame(z = .23))
 

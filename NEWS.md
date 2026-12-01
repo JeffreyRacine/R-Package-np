@@ -7,6 +7,9 @@
   generalized nearest-neighbour bandwidths are supported. Joint search supports
   regression-style multistart controls. The default partially linear estimator
   remains `plmethod = "robinson"`.
+  Fixed-bandwidth joint CV now computes deleted means together across
+  responses and reuses kernel sums for eligible Gaussian fits with a binary
+  factor.
 
 * `plot()` draws predictor panels for joint partially linear bandwidths and fits.
   With prespecified or independently selected tuning, `se = TRUE` enables
@@ -80,6 +83,11 @@
   specified `mode`. Log-concavity is experimental. Positive-order bounds
   differentiate the fitted component as its evaluation point moves.
   Density restrictions apply at the enforcement coordinates.
+  Plotting the constrained fit now overlays the unrestricted and constrained
+  estimates with a legend. Both `plot(sc)` and `plot(fit, shape = sc)`
+  support levels and first gradients for all five families, including the
+  partially linear smooth-component slope and the univariate density derivative.
+  Bands and bias-corrected centers refer to the unrestricted fit.
 
 * On fixed-bandwidth local-constant fits with one unbounded continuous
   predictor and response and second-order Gaussian kernels, experimental
