@@ -446,7 +446,8 @@
     if (isTRUE(dots$coef) || isTRUE(component) || (s$family=="npplreg" && isTRUE(dots$gradients)))
       stop("intervals are unavailable for this component-only or coefficient display", call. = FALSE)
     counts <- !is.null(dots$bootstrap) && !identical(dots$bootstrap, "wild")
-    if (counts && length(s$derivatives) && s$family != "npindex")
+    if (counts && length(s$derivatives) &&
+        !(s$family == "npindex" || (s$family == "npplreg" && identical(names(s$derivatives), "1"))))
       stop("the pairs or block corrected operator does not supply derivative-bound rows", call. = FALSE)
     if (counts && s$family == "npscoef" && !isTRUE(dots$gradients)) {
       coord <- if (is.null(s$z)) s$x else s$z
