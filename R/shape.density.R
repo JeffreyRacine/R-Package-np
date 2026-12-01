@@ -369,6 +369,15 @@
     stop("density confidence bands require a calibrated parent interval", call. = FALSE)
   at <- match(x[tab$row_id], nodes$x)
   available <- tab$status == "available"
+  # A joint set requires a calibrated interval at every coordinate. Keep
+  # diagnostic-only endpoints in the verbatim parent table for inspection.
+  missing <- !available | is.na(tab$lower) | is.na(tab$upper)
+  if (any(missing)) {
+    affected <- tab$family_id %in% tab$family_id[missing]
+    tab$status[available & affected] <- "unavailable"
+    tab$lower[affected] <- tab$upper[affected] <- NA_real_
+    available <- available & !affected
+  }
   saved <- available & !is.na(at)
   tab$lower[available] <- pmax(0, tab$lower[available])
   tab$lower[saved] <- pmax(tab$lower[saved], nodes$lower[at[saved]])
