@@ -148,8 +148,9 @@ Use \code{band="simultaneous"} for a maximum over the displayed panel or
  \code{band="all"} for its pointwise, simultaneous and Bonferroni limits.
  Known variances use a Gaussian maximum. With unknown common variance, the
  simultaneous band uses a common residual scale. Each distinct smoothing
- coordinate can consume one contrast degree of freedom. Numerically unresolved
- directions stay in the residual sum of squares, making the scale conservative.
+ coordinate can consume one contrast degree of freedom. Well-resolved directions are removed from the residuals.
+ Weak directions are only partially removed, making the scale conservative
+ and continuous as a direction approaches numerical resolution.
  At least two certified residual degrees of freedom must remain. A dense grid
  can produce wider intervals than Bonferroni; \code{band="all"} reports both.
  Monte Carlo critical values can vary with observation order under a fixed seed.

@@ -365,8 +365,8 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  requires supplying those variances. With an unknown common variance, a
  simultaneous band uses one Student denominator per simulated grid. The
  scale charges each distinct smoothing coordinate one contrast degree of
- freedom and retains numerically unresolved directions in the residual sum
- of squares. This gives a conservative scale bound. At least two certified
+ freedom. The residual projection varies continuously, partially retaining
+ directions below the numerical resolution of the contrast Gram matrix. This gives a conservative scale bound. At least two certified
  residual contrast degrees of freedom must remain. With supplied
  variances the simulation uses the Gaussian maximum. \code{plot(fit, errors="asymptotic",
  band="simultaneous")} calibrates the maximum over each displayed finite grid
