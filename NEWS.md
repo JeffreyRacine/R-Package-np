@@ -10,6 +10,11 @@
   Fixed-bandwidth joint CV now computes deleted means together across
   responses and reuses kernel sums for eligible Gaussian fits with a binary
   factor.
+  Joint CV also accepts smoothing predictors consisting entirely of ordered
+  or unordered factors, including mixtures of both. Local-constant and
+  degree-zero local-polynomial fits support these data. With categorical
+  compression enabled, observations with the same factor values share kernel
+  calculations. Each leave-one-out fit still excludes one observation.
 
 * `plot()` draws predictor panels for joint partially linear bandwidths and fits.
   With prespecified or independently selected tuning, `se = TRUE` enables
