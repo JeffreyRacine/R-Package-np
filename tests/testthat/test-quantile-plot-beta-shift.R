@@ -13,8 +13,7 @@ test_that("beta fitted-shift admissions distinguish level, slope and scale polic
     for (tau in c(.25, .4, .5, .75)) for (slope in c(FALSE, TRUE)) {
       one$tau <- tau
       screened <- tau %in% c(.25, .5, .75)
-      excluded <- type == "adaptive_nn" && ((slope && tau == .25) || (!slope && tau == .5))
-      expect_identical(.np_plot_lsq_beta_eligible(one, slope), screened && !excluded)
+      expect_identical(.np_plot_lsq_beta_eligible(one, slope), screened)
       supplied <- one
       supplied$scale.type <- "supplied"
       expect_identical(.np_plot_lsq_beta_eligible(supplied, slope), screened)

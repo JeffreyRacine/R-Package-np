@@ -204,9 +204,7 @@ selection, prediction, or plotting route.
   Bernstein GLP fits with the second-order beta kernel admit experimental
   independent-pairs \code{interval="smoothing-envelope"} confidence bands
   for the quartiles 0.25, 0.5 and 0.75 and their first slopes. Both
-  generalized and adaptive nearest neighbours are supported. With adaptive
-  neighbours and fitted scale, the median level and lower-quartile slope are
-  unavailable. Each draw profiles the shift and recomputes both scale fits
+  generalized and adaptive nearest neighbours are supported. Each draw profiles the shift and recomputes both scale fits
   when scale was estimated. The fitted and wider neighbour counts use the
   same observations and shift. The correction uses their count ratio and
   includes the observed smoothing displacement in the interval width.

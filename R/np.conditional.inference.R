@@ -4,7 +4,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
                                         cdf.constraint = NULL, pilot.bandwidth = NULL) {
   construction <- match.arg(construction)
   if (identical(construction, "lp-response")) {
-    if (inherits(pilot.bandwidth, "conbandwidth")) {
+    if (inherits(pilot.bandwidth, c("conbandwidth", "condbandwidth"))) {
       b <- pilot.bandwidth
       if (!identical(b$regtype, "lc") || !identical(b$type, "fixed") ||
           b$xndim != 1L || b$xncon != 1L || b$yndim != 1L || b$yncon != 1L ||
@@ -358,7 +358,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       !method %in% c("bootstrap", "asymptotic"))
     stop('conditional bias.control requires center="bias-corrected" and errors="asymptotic" or "bootstrap"', call. = FALSE)
   if (identical(control$construction, "lp-response")) {
-    if (cdf || gradients || quantreg || proper || !identical(method, "bootstrap") ||
+    if (gradients || quantreg || proper || !identical(method, "bootstrap") ||
         !identical(law, "conditional-pilot") || !identical(calibration, "symmetric-sd") ||
         !identical(band, "simultaneous") || !identical(bws$regtype, "lp") ||
         !identical(bws$basis, "glp") || !isTRUE(bws$bernstein.basis) ||
@@ -367,7 +367,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         bws$cxkertype != "gaussian" || bws$cykertype != "gaussian" ||
         bws$cxkerorder != 2L || bws$cykerorder != 2L ||
         bws$cxkerbound != "none" || bws$cykerbound != "none")
-      stop("lp-response requires fixed unbounded Gaussian2 LP(1) or LP(2) density levels, one continuous X and Y, and a simultaneous conditional-pilot symmetric-sd band", call. = FALSE)
+      stop("lp-response requires fixed unbounded Gaussian2 LP(1) or LP(2) density or CDF levels, one continuous X and Y, and a simultaneous conditional-pilot symmetric-sd band", call. = FALSE)
     return(TRUE)
   }
   if (identical(control$construction, "smoothed-density")) {
@@ -899,7 +899,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 # response law retain their frozen Gaussian moment owners. In particular this
 # must not replace the native integral by pnorm: the native approximation depends
 # on its computational route, and the retained coverage cases used that center.
-.np_conditional_pairs_kernel_guard <- function(bws, x, y, ex, ey, hx, hy, target, wide.compact.x=FALSE, allow.flat.x=FALSE) {
+.np_conditional_pairs_kernel_guard <- function(bws, x, y, ex, ey, hx, hy, target, wide.compact.x=FALSE, allow.flat.x=FALSE, fitted.x=FALSE) {
   if (npLogicalOption("np.largeh",TRUE)) {
     tol <- getOption("np.largeh.rel.tol",1e-3)
     if (!is.numeric(tol) || length(tol)!=1L || !is.finite(tol) || tol<=0 || tol>=.1)
@@ -916,7 +916,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       # within the native constant-kernel radius, including in every resample.
       return(TRUE)
     }
-    if((!identical(bws$cxkertype, "beta") && xrange<=enlargement*hx*tx) ||
+    if((!fitted.x && !identical(bws$cxkertype, "beta") && xrange<=enlargement*hx*tx) ||
        (bws$cykerorder == 2L && !identical(bws$cykertype, "beta") && diff(range(y[[1L]],ey[[1L]]))<=enlargement*hy*ty))
       stop(paste("experimental conditional", target, "inference does not admit the near-constant kernel substitution"), call. = FALSE)
   }
@@ -948,7 +948,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control[["pointwise", exact = TRUE]], "local-wilson"))
     return("pairs-local-wilson")
   construction <- control[["construction", exact = TRUE]]
-  if (identical(construction, "lp-response")) return(construction)
+  if (identical(construction, "lp-response"))
+    return(if (inherits(bws, "condbandwidth")) "lp-response-cdf" else construction)
   if (identical(construction, "jackknife") && inherits(bws, "condbandwidth"))
     return("cdf-jackknife")
   if (identical(construction, "jackknife") && inherits(bws,"conbandwidth") &&
