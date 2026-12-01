@@ -620,6 +620,16 @@ Reusing retained training does not re-run its missing-value callback.
   a permissive policy does not guarantee the same retained sample as
   \code{stats::model.frame}.
 
+  For \code{plmethod = "joint.cv"}, a replacement \code{tydat} alone uses
+  the complete rows retained by the bandwidth object, in their retained
+  order. On a transformed response scale, supply the evaluated response.
+  This operation keeps the tuning fixed. Replacing the response on that
+  design preserves the restriction on inference after a same-sample search.
+  Supply \code{eydat} or request \code{y.eval = TRUE} with formula
+  \code{newdata} to compute the six goodness-of-fit statistics on observed
+  evaluation outcomes. Missing outcomes affect scoring. Fitted values and
+  training residuals keep their respective row orders.
+
   When reusing a bandwidth object without explicit training or evaluation
   data, newly constructed bandwidth objects use retained training values.
   A fit with explicit replacement training data retains that sample in its
