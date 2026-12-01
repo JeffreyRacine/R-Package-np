@@ -6,6 +6,19 @@
 
 .np_pljoint_weight_rows <- function(b, z, rows, ez = NULL, training = FALSE) {
   n <- nrow(z)
+  if (b$ncon == 0L) {
+    at <- if (is.null(ez)) z[rows, , drop = FALSE] else
+      adjustLevels(ez[rows, , drop = FALSE], b$xdati, allowNewCells = TRUE)
+    w <- .np_regression_cat_profile_kernel_matrix(
+      .np_cat_profile_code_matrix(at), .np_cat_profile_code_matrix(z), z, b,
+      normalize.unordered = TRUE)
+    if (is.null(ez)) w[cbind(seq_along(rows), rows)] <- 0
+    mass <- rowSums(w)
+    empty <- !is.finite(mass) | mass <= .Machine$double.xmin
+    if (is.null(ez) && any(empty)) .np_pljoint_invalid("zero effective mass in a deleted row")
+    mass[empty] <- NA_real_
+    return(w / mass)
+  }
   call <- function(y, hat, at, index = NULL) {
     .npreghat_exact_lp_apply_from_regression_core(bws = b, txdat = z, exdat = at,
       y = y, basis = b$basis.engine, degree = b$degree.engine,

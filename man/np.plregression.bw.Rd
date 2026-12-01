@@ -490,9 +490,13 @@ These arguments collect remaining controls passed through S3 methods.
  including when its coordinates match training rows.
 
  This private method supports second-order Gaussian,
- Epanechnikov and uniform kernels, at least one continuous smoothing
- variable, and mixed ordered and unordered factors. It supports LC, LL and
- additive, generalized and tensor local polynomials. It returns a
+ Epanechnikov and uniform kernels with continuous, ordered and unordered
+ smoothing predictors. With only factors, use local constant smoothing or
+ \code{regtype="lp", degree=0}. Each bandwidth is a categorical smoothing
+ parameter. With \code{np.categorical.compress=TRUE}, repeated factor
+ profiles share kernel calculations and each deleted row still excludes
+ only its own observation. With continuous predictors, LL and additive,
+ generalized and tensor local polynomials are also available. It returns a
  \code{pljointbandwidth} or a \code{pljointregression} point fit. The fit
  stores the smooth component in \code{g} and the raw CV objective in
  \code{fval}. On selected bandwidths, \code{search} records the optimizer

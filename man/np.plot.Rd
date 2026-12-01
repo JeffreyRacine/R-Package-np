@@ -102,8 +102,12 @@ This argument identifies the object to plot.
     intervals. \code{"constrained"} uses the requested iterated bias-corrected
     bootstrap or asymptotic confidence set for the mean or its supported first
     gradient. A concave level with omitted controls uses wild bootstrap and
-    simultaneous scope. Pointwise, simultaneous and Bonferroni components
-    retain their respective coverage interpretation under the population shape.
+    simultaneous scope. If the population satisfies the imposed shapes and
+    bounds, coverage on the plot grid follows from the corresponding
+    unrestricted confidence set. A shape can hold with equality, as on a
+    linear stretch of a concave mean. These bands do not provide a
+    sampling standard error for the constrained fit there.
+    The \code{interval="normal-sd"} display is descriptive.
     Single-index, partially linear and noniterated smooth-coefficient fits
     support corrected wild-bootstrap bands and the qualified fixed-bandwidth
     pairs and block constructions described in the shape manual.
