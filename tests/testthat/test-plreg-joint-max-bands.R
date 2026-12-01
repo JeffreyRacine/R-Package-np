@@ -53,6 +53,7 @@ test_that("joint grid scale removes the full displayed response family", {
     expect_true(all(is.finite(sim$lower)))
     meta <- out$inference[[out$targets$inference_id[match(sim$target_id[1L], out$targets$target_id)]]]
     expect_equal((sim$upper - sim$lower) / 2, meta$critical_value * sim$std_error, tolerance = 1e-12)
+    expect_identical(sim$scale_df, rep_len(meta$family_scale_df, nrow(sim)))
     rows <- npplreghat(bw, exdat = grid["x"], ezdat = grid["z"], output = "matrix")
     distinct <- which(!duplicated(grid["z"]))
     ref <- .np_pljoint_family_scale(rows[distinct, , drop = FALSE], s)
