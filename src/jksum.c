@@ -18643,6 +18643,7 @@ typedef struct {
   double *fold_scale;
   void *allocation_marker;
   int allocation_active;
+  NPNNGeometryStatus status;
 } NPBetaLooGeometry;
 
 static void np_beta_loo_geometry_clear(NPBetaLooGeometry *geometry, Rboolean jump)
@@ -18656,11 +18657,11 @@ static void np_beta_loo_geometry_clear(NPBetaLooGeometry *geometry, Rboolean jum
 
 static int np_beta_loo_geometry_select(NPBetaLooGeometry *geometry, int row)
 {
-  return geometry->primary != NULL &&
-    np_nn_adaptive_fold_select_row(
-      geometry->num_obs, geometry->ncon, geometry->train,
-      geometry->primary, geometry->successor, geometry->fold_scale,
-      row, geometry->selected) != NP_NN_GEOMETRY_OK;
+  if(geometry->primary == NULL) return 0;
+  geometry->status = np_nn_adaptive_fold_select_row(
+    geometry->num_obs, geometry->ncon, geometry->train,
+    geometry->primary, geometry->successor, geometry->fold_scale, row, geometry->selected);
+  return geometry->status != NP_NN_GEOMETRY_OK;
 }
 
 static int np_beta_loo_geometry_prepare(
@@ -18704,8 +18705,10 @@ static int np_beta_loo_geometry_prepare(
   if(kernel_bandwidth_mean_ctx(
        0, bandwidth_mode, num_obs, num_obs, 0, 0, 0,
        ncon, nuno, nord, 0, scale_factor, NULL, NULL, train, train,
-       NULL, target, lambda, &context, NULL, &status) != 0)
+       NULL, target, lambda, &context, NULL, &status) != 0) {
+    geometry->status = status;
     return 1;
+  }
   return np_beta_loo_geometry_select(geometry, 0);
 }
 
@@ -30474,6 +30477,89 @@ static int np_pljoint_fixed_lc_sums(NPConditionalXRowCtx *ctx,
   }
   vmaxset(scratch);
   return completed;
+}
+
+/* The beta row provider owns log scaling, declared support and profile
+ * compression. Indexed joint folds omit the observation before scaling.
+ * The completed row is reused for every response in the profiled fit. */
+int np_pljoint_beta_scalar_rows(double *bandwidth, const double *rhs, int nrhs,
+    double *out, int weights, const int *fold, int m, double *ridge,
+    const NPContinuousKernelRoute *route, NPContinuousKernelDerivativeDiagnostics *diagnostics,
+    int compress, const NPNNGeometryContext *query, NPRegressionLPEmptyRows *empty)
+{
+  const int n = num_obs_train_extern, ne = num_obs_eval_extern;
+  const int pc = num_reg_continuous_extern, pu = num_reg_unordered_extern;
+  const int po = num_reg_ordered_extern, mode = BANDWIDTH_den_extern;
+  const int bwrows = mode == BW_FIXED ? 1 : (mode == BW_GEN_NN ? ne : n);
+  if(pc < 1 || n < 2 || m < 1 || (fold && ne != n)) return NP_REGRESSION_LP_MATRIX_ERROR;
+  int *op = (int *)R_alloc(pc + pu + po, sizeof(int));
+  int *uk = (int *)R_alloc(MAX(1,pu), sizeof(int));
+  int *ok = (int *)R_alloc(MAX(1,po), sizeof(int));
+  double *lambda = (double *)R_alloc(MAX(1,pu+po), sizeof(double));
+  double *row = (double *)R_alloc(n, sizeof(double));
+  double **bw = (double **)R_alloc(pc, sizeof(double *));
+  for(int d=0; d<pc; ++d) bw[d] = (double *)R_alloc(bwrows, sizeof(double));
+  for(int d=0; d<pc+pu+po; ++d) op[d] = OP_NORMAL;
+  for(int d=0; d<pu; ++d) uk[d] = KERNEL_reg_unordered_extern;
+  for(int d=0; d<po; ++d) ok[d] = KERNEL_reg_ordered_extern;
+  double **train = matrix_X_continuous_train_extern;
+  double **eval = fold ? train : matrix_X_continuous_eval_extern;
+  NPBetaLooGeometry geometry = {0};
+  NPBetaScaledRowContext context;
+  np_beta_scaled_row_context_init(&context);
+  NPNNGeometryStatus nn_status = NP_NN_GEOMETRY_OK;
+  int status = NP_REGRESSION_LP_MATRIX_ERROR;
+  if(fold && mode != BW_FIXED) {
+    if(np_beta_loo_geometry_prepare(&geometry, mode, n, pc, pu, po, train,
+         bandwidth, bw, lambda)) goto done;
+  } else if(np_beta_continuous_bandwidth_prepare_canonical_ctx(mode, n, ne, pu, po, pc,
+      train, eval, bandwidth, bw, NULL, lambda, NULL, query, &nn_status)) {
+    if(nn_status == NP_NN_GEOMETRY_ZERO_RADIUS) status = NP_REGRESSION_LP_MATRIX_ZERO_RADIUS;
+    goto done;
+  }
+  if(np_beta_scaled_row_context_prepare(&context, route, diagnostics, mode, n, ne,
+     pc, pu, po, train, eval, matrix_X_unordered_train_extern,
+     fold ? matrix_X_unordered_train_extern : matrix_X_unordered_eval_extern,
+     matrix_X_ordered_train_extern, fold ? matrix_X_ordered_train_extern : matrix_X_ordered_eval_extern,
+     bw, bw, op, uk, ok, lambda, num_categories_extern_X, matrix_categorical_vals_extern_X,
+     compress, row) != NP_CONTINUOUS_ROW_OK) goto done;
+  for(int k=0; k<m; ++k) {
+    const int i = fold ? fold[k]-1 : k;
+    double mass = 0.0, log_scale = 0.0;
+    if(np_beta_loo_geometry_select(&geometry, i)) goto done;
+    NPContinuousKernelRowStatus rc = np_beta_scaled_row_context_fill_omitting(
+        &context, i, fold ? i : -1, &mass, &log_scale);
+    if(rc == NP_CONTINUOUS_ROW_ERR_ZERO_WEIGHT ||
+       (rc == NP_CONTINUOUS_ROW_OK && (mass == 0.0 ||
+        (fold && log_scale + log(mass) <= log(DBL_MIN))))) {
+      if(empty && !fold) {
+        empty->flags[k] = 1;
+        ++empty->count;
+        for(int j=0; j<(weights ? n : nrhs); ++j) out[k+(size_t)m*j] = NA_REAL;
+        continue;
+      }
+      status = NP_REGRESSION_LP_MATRIX_ZERO_MASS;
+      goto done;
+    }
+    if(rc != NP_CONTINUOUS_ROW_OK || !R_FINITE(mass) || mass <= 0.0) goto done;
+    for(int j=0; j<n; ++j) row[j] /= mass;
+    if(weights) {
+      for(int j=0; j<n; ++j) out[k+(size_t)m*j] = row[j];
+    } else {
+      for(int j=0; j<nrhs; ++j) {
+        double value = np_blas_ddot_int(n, row, rhs+(size_t)n*j);
+        if(!R_FINITE(value)) goto done;
+        out[k+(size_t)m*j] = value;
+      }
+    }
+    if(ridge) ridge[k] = 0.0;
+  }
+  status = NP_REGRESSION_LP_MATRIX_OK;
+done:
+  if(geometry.status == NP_NN_GEOMETRY_ZERO_RADIUS) status = NP_REGRESSION_LP_MATRIX_ZERO_RADIUS;
+  np_beta_scaled_row_context_clear(&context);
+  np_beta_loo_geometry_clear(&geometry, FALSE);
+  return status;
 }
 
 /*
