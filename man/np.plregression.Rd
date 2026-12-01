@@ -328,7 +328,8 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  Local-constant fits also accept Gaussian and Epanechnikov orders four,
  six and eight. For signed kernels the denominator is the sum of signed
  donor weights, and the effective-mass test uses its absolute value.
- With declared finite support, local-constant beta smoothing uses the ordinary
+ With declared finite support, local-constant beta smoothing of orders two, four,
+ six and eight uses the ordinary
  regression beta kernel and occurrence-aware nearest-neighbour deletion.
  For continuous predictors, \code{ckerbound}, \code{ckerlb} and \code{ckerub}
  use the regression bandwidth conventions. A refit retains explicitly supplied

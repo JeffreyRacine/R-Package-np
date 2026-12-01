@@ -487,6 +487,16 @@
     if (is.null(bws)) stop("supply bws with bandwidth.compute=FALSE")
     list(smoother = candidate(bws), search = NULL)
   }
+  if (identical(template$ckertype, "beta")) {
+    # The ordinary regression entry point accepts this smoother too. Attach
+    # the scales already computed at setup once, after selection.
+    sm <- selected$smoother
+    meta$sdev <- setup$sdev
+    meta$nconfac <- setup$nconfac
+    meta$ncatfac <- setup$ncatfac
+    meta$sfactor <- if (sm$scaling) sm$bw else sm$bw / scales
+    selected$smoother <- state(sm$bw, sm$degree, sm$bandwidth$x)
+  }
   if (isTRUE(selected$search$diagnostics$saturated))
     .np_pljoint_warn_saturated()
   structure(list(plmethod = "joint.cv", smoother = selected$smoother, training = d,
