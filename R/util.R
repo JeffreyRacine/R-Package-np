@@ -1643,7 +1643,8 @@ npCheckRegressionDesignCondition <- function(reg.code,
                                              basis = "glp",
                                              degree = NULL,
                                              bernstein.basis = FALSE,
-                                             where = "npregbw", on.invalid = NULL) {
+                                             where = "npregbw", on.invalid = NULL,
+                                             advice = NULL) {
   kappa.warn <- 1e8
   kappa.stop <- 1e12
 
@@ -1671,7 +1672,8 @@ npCheckRegressionDesignCondition <- function(reg.code,
     stop(sprintf("%s: unable to compute singular values for design-conditioning check", where))
   tol.rank <- max(dim(B)) * max(sv) * .Machine$double.eps
   r <- sum(sv > tol.rank)
-  remedy <- "For a raw basis, consider centring/scaling continuous predictors or using regtype='lp' with bernstein.basis=TRUE. Reduce polynomial degree or remove genuinely redundant predictors if needed."
+  remedy <- if (is.null(advice))
+    "For a raw basis, consider centring/scaling continuous predictors or using regtype='lp' with bernstein.basis=TRUE. Reduce polynomial degree or remove genuinely redundant predictors if needed." else advice
   if (r < p) {
     if (!is.null(on.invalid)) on.invalid(paste("polynomial design is rank deficient.", remedy))
     stop(sprintf("%s: regression design matrix is numerically rank deficient in the selected basis (rank=%d < p=%d). %s",
@@ -1689,8 +1691,10 @@ npCheckRegressionDesignCondition <- function(reg.code,
   }
 
   if (kB > kappa.warn) {
-    .np_warning(sprintf("%s: regression design matrix is ill-conditioned (kappa(B)=%.3e > %.1e). Estimation may rely heavily on ridging. For a raw basis, consider centring/scaling continuous predictors or using regtype='lp' with bernstein.basis=TRUE; otherwise consider lower degree or less collinear predictors.",
-                    where, kB, kappa.warn),
+    if (is.null(advice))
+      advice <- "For a raw basis, consider centring/scaling continuous predictors or using regtype='lp' with bernstein.basis=TRUE; otherwise consider lower degree or less collinear predictors."
+    .np_warning(sprintf("%s: regression design matrix is ill-conditioned (kappa(B)=%.3e > %.1e). Estimation may rely heavily on ridging. %s",
+                    where, kB, kappa.warn, advice),
             call. = FALSE, immediate. = TRUE)
   }
 

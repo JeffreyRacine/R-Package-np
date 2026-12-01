@@ -1313,7 +1313,9 @@ npreghat <-
                                    degree = degree,
                                    bernstein.basis = bernstein.basis,
                                    where = ".npreghat_exact_lp_apply_from_regression_core",
-                                   on.invalid = if (!is.null(fold.rows)) .np_pljoint_invalid)
+                                   on.invalid = if (!is.null(fold.rows)) .np_pljoint_invalid,
+                                   advice = if (joint.beta.ll)
+                                     "Check for redundant or nearly collinear continuous predictors.")
 
   if (!no.ex) {
     exmat <- toMatrix(exdat)
