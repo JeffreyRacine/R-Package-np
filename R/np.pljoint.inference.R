@@ -198,12 +198,15 @@
 
 # Use one scale independent of the whole displayed Gaussian response family.
 # D has orthonormal disjoint-pair rows; the existing basis removes D[X,Z,B'].
-.np_pljoint_family_scale <- function(h, scale) {
+.np_pljoint_family_scale <- function(h, scale, rows = seq_len(nrow(h))) {
   norm <- vapply(seq_len(nrow(h)), function(i) norm(h[i, , drop = FALSE], "F"), 0.0)
-  a <- t((h[, scale$left, drop = FALSE] - h[, scale$right, drop = FALSE]) / sqrt(2))
+  # At one smoothing coordinate, changing x adds only a slope-map row.
+  # Its contrast is already in scale$basis. One representative therefore
+  # imposes the full constraint and avoids resolving roundoff as a direction.
+  a <- t((h[rows, scale$left, drop = FALSE] - h[rows, scale$right, drop = FALSE]) / sqrt(2))
   a <- a - scale$basis %*% crossprod(scale$basis, a)
   size <- .np_pljoint_col_norms(a)
-  active <- size > max(dim(a), ncol(scale$basis)) * .Machine$double.eps * norm
+  active <- size > max(dim(a), ncol(scale$basis)) * .Machine$double.eps * norm[rows]
   df <- scale$df
   residual <- scale$residual
   if (any(active)) {
@@ -259,6 +262,6 @@
   }
   result <- list(merr = se, df = df, .np.plot.influence = factor)
   if (estimated && all(is.finite(se)))
-    result <- c(result, .np_pljoint_family_scale(factor, info$scale))
+    result <- c(result, .np_pljoint_family_scale(factor, info$scale, which(!duplicated(ez))))
   result
 }
