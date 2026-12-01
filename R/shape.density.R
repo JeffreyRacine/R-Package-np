@@ -410,7 +410,9 @@
     for (scope in unique(tab$band))
       meta$components[[scope]]$status <- status(tab$status[tab$band == scope])
     method <- "Nonnegative density on the plot grid with level bounds at matching saved coordinates"
-    meta$projection <- list(method = method, status = state)
+    coordinates <- unique(panel$grid[[1L]])
+    meta$projection <- list(method = method, status = state,
+      grid_size = length(coordinates), matched_nodes = sum(coordinates %in% nodes$x))
     meta$target <- "population density"
     value$inference[[owner]] <- meta
   }
@@ -430,10 +432,14 @@
     }
     for (scope in scopes) {
       condition <- meta$components[[scope]]$status
-      if (condition != "available")
+      if (condition %in% c("diagnostic_only", "unavailable")) {
+        display$band_labels[scope] <- sprintf("%s density limits unavailable", scope)
+      } else if (condition != "available")
         display$band_labels[scope] <- sprintf("%s (%s)", display$band_labels[scope], condition)
     }
-    if (state != "available") display$band_label <- sprintf("%s (%s)", display$band_label, state)
+    if (length(scopes) == 1L) display$band_label <- unname(display$band_labels)
+    else if (state %in% c("diagnostic_only", "unavailable")) display$band_label <- "Density limits unavailable"
+    else if (state != "available") display$band_label <- sprintf("%s (%s)", display$band_label, state)
   }
   value$panels[[1L]]$display$shape <- display
   value$request$band.target <- "constrained"

@@ -525,7 +525,10 @@ For a fit with level bounds only, use \code{center="bias-corrected"},
 errors. The confidence set intersects the ordinary calibrated intervals
 with nonnegativity at every plot coordinate and the saved level bounds
 at matching coordinates. An empty intersection gives missing limits for
-the affected coverage family. The plotted constrained density uses the
+the affected coverage family. If the parent's calibration is unattainable,
+the constrained plot omits those limits and retains the diagnostic endpoints
+in the original interval table. The projection metadata records how many
+different plot coordinates matched saved nodes. The plotted constrained density uses the
 original fitted weights. The bias-corrected curve is unrestricted.
 
 With \code{gradients = TRUE}, regression and single-index plots compare
