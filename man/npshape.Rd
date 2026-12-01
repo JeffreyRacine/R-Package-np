@@ -496,7 +496,11 @@ smooth-coefficient mean must be affine in its linear regressors.
 The local-constant pairs and block bias corrections can violate this
 requirement, so they are unavailable for the full mean. Use the wild
 correction for that mean or request an eligible coefficient panel.
-The index direction and bandwidths are held fixed. At the realized wild
+For an ordinary partially linear fit, first-order bounds on its smooth
+component also admit these count bootstraps when each nuisance smoother
+is local constant or uses the supported unregularized Gaussian local-linear
+pilot. Each draw uses its own profiled linear slope. The index direction
+and bandwidths are held fixed. At the realized wild
 multipliers, or the realized pilot counts, the ordinary corrected operator is applied before projecting
 the weights. Each panel uses its ordinary calibration and corrected center.
 A partially linear mean retains its unknown slopes. A varying-coefficient

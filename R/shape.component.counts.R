@@ -4,7 +4,11 @@
 .np_shape_pl_pilot <- function(bws, s, z, x, component.rows) {
   train <- s$z
   n <- nrow(train)
+  slope <- s$derivatives[["1"]]
   at <- unique(rbind(train, z))
+  if (length(slope)) at <- unique(rbind(at, .np_shape_frame(slope$x, names(train))))
+  bounds <- match(slope$x, at[[1L]])
+  nb <- length(bounds)
   st <- match(train[[1]], at[[1]])
   unique.z <- unique(z[[1L]])
   ev <- match(unique.z, at[[1L]])
@@ -16,24 +20,19 @@
     lc <- npIsCanonicalLp0Spec(npValidatedConditionalRegSpec(b, where = "shape pilot", ncon.field = "ncon"), ncon = 1L)
     if (lc) {
       H <- npreghat(b, txdat = train, exdat = at, output = "matrix")
+      dH <- if (nb) .np_shape_curve_rows(b, train[[1L]], slope$x, 1L)
       return(function(ct) {
         weighted <- sweep(H, 2L, ct, "*")
-        weighted / .np_normalization_denominator(rowSums(weighted), "partially linear pilot")
+        denom <- .np_normalization_denominator(rowSums(weighted), "partially linear pilot")
+        level <- weighted / denom
+        if (!nb) return(level)
+        change <- sweep(dH, 2L, ct, "*")
+        tangent <- (change - level[bounds, , drop = FALSE] * rowSums(change)) / denom[bounds]
+        rbind(level, tangent)
       })
     }
-    # The fixed ranked solver handles basis, represented mass and ridge.
-    spec <- npValidatedConditionalRegSpec(b, where = "shape pilot", ncon.field = "ncon")
-    basis <- list(
-      xdat = train, degree = spec$degree.engine, basis = spec$basis.engine,
-      bernstein.basis = spec$bernstein.basis.engine
-    )
-    W <- as.matrix(do.call(W.lp, basis))
-    rhs <- as.matrix(do.call(W.lp, c(basis, list(exdat = at))))
-    kw <- npksum(
-      txdat = train, exdat = at, bws = b, return.kernel.weights = TRUE,
-      bandwidth.divide = FALSE, .np.internal.bandwidth.divide.weights = FALSE, leave.one.out = FALSE
-    )$kw
-    apply <- .np_shape_ranked_pilot(W, rhs, kw)
+    apply <- .np_shape_univariate_lp_pilot(b, train, at[[1L]], FALSE,
+      regression = TRUE, slope.nodes = bounds)
     function(ct) apply(matrix(ct, ncol = 1L))
   }
   bws <- .np_plot_oversmooth_plbandwidth_bws(bws)
@@ -41,7 +40,7 @@
   ridge.seq <- npRidgeSequenceFromBase(n.train = n, ridge.base = 0, cap = 1)
   draw <- function(ct) {
     Y <- hats[[1L]](ct)
-    smoothed <- vapply(seq_len(p), function(j) drop(hats[[j + 1L]](ct) %*% X[, j]), numeric(nrow(at)))
+    smoothed <- vapply(seq_len(p), function(j) drop(hats[[j + 1L]](ct) %*% X[, j]), numeric(nrow(at) + nb))
     residual <- X - smoothed[st, , drop = FALSE]
     load <- sweep(residual, 1L, ct, "*")
     moment <- crossprod(load, residual)
@@ -53,13 +52,16 @@
       if (!is.null(beta) && all(is.finite(beta))) break
     }
     if (is.null(beta) || any(!is.finite(beta))) stop("partially linear pilot slope solve failed", call. = FALSE)
-    rbind(Y[ev, , drop = FALSE] - smoothed[ev, , drop = FALSE] %*% beta, beta)
+    # At fixed counts beta depends only on training rows. Its contribution
+    # to the moving smooth component is -m_X'(z) beta.
+    part <- function(i) Y[i, , drop = FALSE] - smoothed[i, , drop = FALSE] %*% beta
+    rbind(part(ev), beta, if (nb) part(nrow(at) + seq_len(nb)))
   }
   load <- design$eval
   load[component.rows, ] <- 0
   m <- length(unique.z)
-  list(rows = m + p, add = function(counts) {
-    total <- matrix(0, m + p, n)
+  list(rows = m + p + nb, slope.rows = m + p + seq_len(nb), add = function(counts) {
+    total <- matrix(0, m + p + nb, n)
     for (j in seq_len(ncol(counts))) total <- total + draw(counts[, j])
     total
   }, evaluate = function(total) total[plot.rows, , drop = FALSE] + load %*% total[m + seq_len(p), , drop = FALSE])
@@ -126,6 +128,15 @@
     .np_shape_scoef_pilot(object$bws, s, z, x, nodes, gradient.index)
   }
   total <- .np_shape_sum_pilot_counts(n, B, law, blocklen, size, pilot$add, pilot$rows)
-  rows <- pilot$evaluate(total / B)
-  list(nodes = rows[nodes, , drop = FALSE], evaluation = rows[-nodes, , drop = FALSE])
+  mean.pilot <- total / B
+  rows <- pilot$evaluate(mean.pilot)
+  derivatives <- list()
+  if (length(pilot$slope.rows)) {
+    bounds <- s$derivatives[["1"]]
+    main <- .np_shape_derivative_matrix(object, s, bounds$x, 1L)
+    slope <- 2 * main - mean.pilot[pilot$slope.rows, , drop = FALSE]
+    derivatives <- list(list(s = 1L, env = bounds, A = sweep(slope, 2L, s$y, "*")))
+  }
+  list(nodes = rows[nodes, , drop = FALSE], evaluation = rows[-nodes, , drop = FALSE],
+       derivatives = derivatives)
 }
