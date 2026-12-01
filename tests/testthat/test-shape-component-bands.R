@@ -43,3 +43,18 @@ test_that("joint level anchors identify the slope of an affine population curve"
   expect_equal(out$lower, rep(-1, 3), tolerance = 1e-8)
   expect_equal(out$upper, rep(-1, 3), tolerance = 1e-8)
 })
+
+test_that("density intersections preserve marginal and joint coverage events", {
+  x <- c(-1, 0, 1)
+  bounds <- data.frame(x = 0, lower = 0.1, upper = 0.7)
+  tab <- data.frame(row_id = rep(1:3, 3), lower = rep(c(-1, .2, -.5), 3),
+                    upper = rep(c(-.01, 1, 0), 3), status = "available",
+                    family_id = c("p1", "p2", "p3", rep("sim", 3), rep("bonf", 3)))
+  expect_warning(ans <- .np_shape_density_limits(tab, x, bounds), "empty")
+  expect_equal(ans$status, c("empty", "available", "available", rep("empty", 6)))
+  expect_true(all(is.na(ans$upper[ans$status == "empty"])))
+  expect_equal(ans$lower[2:3], c(.2, 0))
+  expect_equal(ans$upper[2:3], c(.7, 0))
+  tab$status[1] <- "display_only"
+  expect_error(.np_shape_density_limits(tab, x, bounds), "calibrated")
+})
