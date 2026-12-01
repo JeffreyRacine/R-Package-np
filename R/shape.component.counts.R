@@ -72,7 +72,8 @@
 .np_shape_scoef_pilot <- function(bws, s, z, x, component.rows, gradient.index) {
   pilot <- .np_plot_oversmooth_scbandwidth_bws(bws)
   z.train <- if (is.null(s$z)) s$x else s$z
-  unique.z <- unique(z)
+  slope <- s$derivatives[["1"]]
+  unique.z <- if (length(slope)) unique(rbind(z, .np_shape_frame(slope$x, names(z)))) else unique(z)
   state <- .npscoef_lp_state(pilot, z.train, unique.z, where = "corrected coefficient rows")
   lc <- npIsCanonicalLp0Spec(state$spec, ncon = pilot$ncon)
   W <- cbind(1, toMatrix(adjustLevels(s$x, pilot$xdati)))
@@ -99,14 +100,25 @@
     txdat = state$z.train, exdat = state$z.eval, bws = rbw,
     bandwidth.divide = TRUE, kernel.pow = 1
   )
-  add <- .np_shape_ranked_pilot(W, E, matrix(kw, nrow = nrow(W))[, at, drop = FALSE])
+  kw <- matrix(kw, nrow = nrow(W))[, at, drop = FALSE]
+  tangent <- NULL
+  if (length(slope)) {
+    if (!lc || q != 2L || is.null(gradient.index))
+      stop("count-bootstrap coefficient slope bounds require a local-constant coefficient panel with one linear regressor", call. = FALSE)
+    nodes <- match(slope$x, unique.z[[1L]]) + (match(s$index, keep) - 1L) * m
+    # At fixed counts the coefficient target is the constant basis vector e_j.
+    tangent <- list(nodes = nodes, rhs = matrix(0, length(nodes), q),
+      dk = .np_shape_gaussian_pilot_dk(rbw, z.train[[1L]], unique.z[[1L]][at], kw, nodes))
+  }
+  add <- .np_shape_ranked_pilot(W, E, kw, tangent)
   lookup <- match(z[[1L]], unique.z[[1L]])
   evaluate <- function(total) {
     ans <- matrix(0, nrow(z), ncol(total))
     for (j in seq_along(keep)) ans <- ans + load[, keep[j]] * total[(j - 1L) * m + lookup, , drop = FALSE]
     ans
   }
-  list(rows = length(at), add = add, evaluate = evaluate)
+  list(rows = length(at) + length(tangent$nodes), slope.rows = length(at) + seq_along(tangent$nodes),
+       add = add, evaluate = evaluate)
 }
 
 .np_shape_component_pilot_rows <- function(object, s, x, z, gradient.index, request, blocklen) {

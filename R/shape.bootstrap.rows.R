@@ -29,25 +29,34 @@
   dim(kw) <- c(nrow(X), length(grid))
   tangent <- NULL
   if (length(slope.nodes)) {
-    if (ncol(X) != 2L || !identical(bws$type, "fixed") ||
-        !identical(bws$ckertype, "gaussian") || bws$ckerorder != 2L ||
-        !identical(bws$ckerbound, "none"))
-      stop("count-bootstrap slope bounds require a fixed unbounded Gaussian local-linear pilot", call. = FALSE)
-    h <- as.double(.np_physical_bandwidth(if (regression) bws else .np_indexhat_rbw(bws, train)))
-    coords <- grid[slope.nodes]
-    if (8 * (length(kw) + 8 * as.double(nrow(X)) * length(coords)) > .np_shape_byte_limit())
-      stop("moving pilot kernel rows exceed np.shape.max.bytes", call. = FALSE)
-    u <- outer(train[[1L]], coords, "-") / h
-    k <- kw[, slope.nodes, drop = FALSE]
-    expected <- exp(-u^2 / 2)
-    normalized <- function(x) sweep(x, 2L, colSums(x), "/")
-    difference <- normalized(k) - normalized(expected)
-    if (any(!is.finite(difference)) || max(abs(difference)) > 1e-12)
-      stop("ranked pilot kernel rows do not reproduce the moving Gaussian level", call. = FALSE)
+    if (ncol(X) != 2L)
+      stop("count-bootstrap slope bounds require a local-linear pilot", call. = FALSE)
+    rbw <- if (regression) bws else .np_indexhat_rbw(bws, train)
+    dk <- .np_shape_gaussian_pilot_dk(rbw, train[[1L]], grid, kw, slope.nodes)
     drhs <- do.call(W.lp, c(basis, list(exdat = evaluate[slope.nodes,, drop = FALSE], gradient.vec = 1L)))
-    tangent <- list(nodes = slope.nodes, dk = k * u / h, rhs = as.matrix(drhs))
+    tangent <- list(nodes = slope.nodes, dk = dk, rhs = as.matrix(drhs))
   }
   .np_shape_ranked_pilot(X, rhs, kw, tangent)
+}
+
+.np_shape_gaussian_pilot_dk <- function(bw, train, grid, kw, nodes) {
+  if (!identical(bw$type, "fixed") || !identical(bw$ckertype, "gaussian") ||
+      bw$ckerorder != 2L || !identical(bw$ckerbound, "none"))
+    stop("count-bootstrap slope bounds require a fixed unbounded Gaussian pilot", call. = FALSE)
+  if (8 * (length(kw) + 8 * as.double(length(train)) * length(nodes)) > .np_shape_byte_limit())
+    stop("moving pilot kernel rows exceed np.shape.max.bytes", call. = FALSE)
+  h <- as.double(.np_physical_bandwidth(bw))
+  u <- outer(train, grid[nodes], "-") / h
+  k <- kw[, nodes, drop = FALSE]
+  expected <- exp(-u^2 / 2)
+  normalize <- function(x) sweep(x, 2L, colSums(x), "/")
+  difference <- normalize(k) - normalize(expected)
+  if (any(!is.finite(difference)) || max(abs(difference)) > 1e-12)
+    stop("ranked pilot kernel rows do not reproduce the moving Gaussian level", call. = FALSE)
+  dk <- matrix(0, nrow(k), ncol(k))
+  keep <- k != 0
+  dk[keep] <- k[keep] * u[keep] / h
+  dk
 }
 
 .np_shape_ll_pilot_slope <- function(X, counts, k, dk, rhs, drhs, coeff, donor, ridge.steps) {
