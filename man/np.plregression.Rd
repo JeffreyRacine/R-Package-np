@@ -325,6 +325,9 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  including when its coordinates match training rows.
 
  Joint CV supports second-order Gaussian, Epanechnikov and uniform kernels.
+ Local-constant fits also accept Gaussian and Epanechnikov orders four,
+ six and eight. For signed kernels the denominator is the sum of signed
+ donor weights, and the effective-mass test uses its absolute value.
  For continuous predictors, \code{ckerbound}, \code{ckerlb} and \code{ckerub}
  use the regression bandwidth conventions. A refit retains explicitly supplied
  limits and recomputes range bounds on replacement training data.
