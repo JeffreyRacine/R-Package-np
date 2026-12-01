@@ -23,3 +23,28 @@ test_that("beta joint scalar rows preserve literal deletion and NN occurrence er
                          ckerbound = "fixed", ckerlb = 0, ckerub = 1, bwtype = "generalized_nn",
                          bws = 2, bandwidth.compute = FALSE)), class = "np_nn_zero_radius")
 })
+
+test_that("joint beta training and query rows agree with ordinary multivariate beta fits", {
+  set.seed(47389)
+  n <- 33L
+  d <- data.frame(z = sort(runif(n)), v = runif(n), u = factor(rep(0:2, length.out = n)),
+                  x = rnorm(n), y = rnorm(n))
+  z <- d[c("z", "v", "u")]
+  q <- c(1L, 9L, 33L)
+  for (type in c("fixed", "generalized_nn", "adaptive_nn")) {
+    a <- list(bws = c(rep(if (type == "fixed") .23 else 12, 2), .16), ckertype = "beta",
+              ckerbound = "fixed", ckerlb = c(0, 0), ckerub = c(1, 1),
+              bwtype = type, bandwidth.compute = FALSE)
+    bw <- do.call(npplregbw, c(list(xdat = d["x"], zdat = z, ydat = d$y, plmethod = "joint.cv"), a))
+    fit <- npplreg(bw)
+    slope <- unname(coef(fit))
+    partial <- d$y - d$x * slope
+    sm <- do.call(npregbw, c(list(xdat = z, ydat = partial), a))
+    expected <- d$x * slope + fitted(npreg(sm, txdat = z, tydat = partial))
+    expect_equal(as.double(fitted(fit)), as.double(expected), tolerance = 1e-11)
+    expect_equal(as.double(npplreghat(bw, y = d$y)), as.double(expected), tolerance = 1e-11)
+    prediction <- d$x[q] * slope + npreg(sm, txdat = z, tydat = partial, exdat = z[q, ])$mean
+    expect_equal(as.double(predict(fit, exdat = d[q, "x", drop = FALSE], ezdat = z[q, ])),
+                 as.double(prediction), tolerance = 1e-11)
+  }
+})

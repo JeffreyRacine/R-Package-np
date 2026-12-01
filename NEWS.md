@@ -25,8 +25,8 @@
 
 * Joint partially linear fits support fixed-tuning response replacement and
   hat-matrix application. Local-constant fits accept higher-order Gaussian
-  and Epanechnikov kernels and a second-order beta kernel on one continuous
-  variable with declared finite support. See `?npplregbw` for the supported
+  and Epanechnikov kernels and a second-order beta kernel for continuous
+  variables with declared finite support. See `?npplregbw` for the supported
   bandwidths and polynomial degrees.
 * Joint predictor plots support simultaneous bands for fixed-tuning projected
   means on each displayed grid. With known error variances they use a Gaussian

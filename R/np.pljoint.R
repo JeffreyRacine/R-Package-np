@@ -704,7 +704,7 @@
       .np_undefined_fit_rows(which(keep)[empty], "joint CV", external = !training,
                              reason = "kernel weights have zero effective mass")
     as.double(value)
-  } else if (!training || any(b$smoother$degree.engine > 0L)) {
+  } else if (!training || any(b$smoother$degree.engine > 0L) || identical(b$smoother$ckertype, "beta")) {
     sm <- b$smoother
     at <- .npreghat_exact_lp_apply_from_regression_core(
       bws = sm, txdat = d$z, exdat = at.z, y = matrix(r),
