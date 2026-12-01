@@ -430,6 +430,8 @@
   if (density.band) {
     corrected.density <- identical(dots$center, "bias-corrected")
     if (corrected.density) {
+      if (identical(dots$interval, "normal-sd"))
+        stop("density confidence bands require a calibrated parent interval", call. = FALSE)
       if (isTRUE(dots$gradients) || !isTRUE(dots$errors %in% c("bootstrap", "asymptotic")) ||
           length(s$constraint) || length(s$derivatives))
         stop("corrected density confidence bands require explicit errors and level bounds only", call. = FALSE)
