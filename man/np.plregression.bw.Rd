@@ -506,6 +506,12 @@ These arguments collect remaining controls passed through S3 methods.
  regression beta kernel and occurrence-aware nearest-neighbour deletion.
  With kernel order two, \code{regtype="ll"} also supports these fixed and
  nearest-neighbour beta fits on finite support.
+ For these local-linear fits, the polynomial coordinates are expressed on
+ the unit interval defined by the bandwidth object's stored support. This
+ keeps the rank and ridge decisions comparable across measurement origins
+ and units. Each deleted fit retains that support, including when
+ \code{ckerbound="range"} was used to construct it. Nearest-neighbour radii
+ are recomputed for the deleted sample.
  For continuous predictors, \code{ckerbound}, \code{ckerlb} and \code{ckerub}
  use the regression bandwidth conventions. A refit retains explicitly supplied
  limits and recomputes range bounds on replacement training data.

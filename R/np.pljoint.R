@@ -128,6 +128,22 @@
     b$ckerorder == 2L && identical(b$ckerbound, "none") && identical(b$ckertype, "gaussian") && b$ncon == 1L && !identical(npTreeMode(), "on")
 }
 
+# Only the affine design is standardized. Kernel evaluation and nearest-
+# neighbour geometry stay in physical coordinates, including at the bounds.
+.np_pljoint_beta_design <- function(x, bws) {
+  lo <- bws$ckerlb[bws$icon]
+  hi <- bws$ckerub[bws$icon]
+  for (j in which(lo != 0 | hi != 1)) {
+    span <- hi[j] - lo[j]
+    value <- x[, j]
+    above <- value > lo[j] + span / 2
+    unit <- (value - lo[j]) / span
+    unit[above] <- 1 - (hi[j] - value[above]) / span
+    x[, j] <- unit
+  }
+  x
+}
+
 .np_pljoint_apply <- function(b, z, rhs, ez = NULL, folds = NULL, cells = NULL) {
   categorical <- b$ncon == 0L
   if (categorical && is.null(cells)) cells <- .np_pljoint_cat_cache(z, rhs)

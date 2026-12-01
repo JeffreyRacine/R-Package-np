@@ -30510,18 +30510,33 @@ int np_pljoint_beta_rows(double *bandwidth, const double *rhs, int nrhs,
   NPRegressionPrecision precision = {0};
   NPLPDesignSupport design = {0};
   const int local_linear = np_lp_engine_extern == NP_LP_ENGINE_GENERAL;
+  precision.center_affine = local_linear;
+  const int terms = pc + 1;
+  double **basis = NULL;
   double *direction = NULL, *influence = NULL;
   np_reghat_lp_workspace_init(&workspace);
   np_beta_scaled_row_context_init(&context);
   NPNNGeometryStatus nn_status = NP_NN_GEOMETRY_OK;
   int status = NP_REGRESSION_LP_MATRIX_ERROR;
-  /* Rank preparation can raise an R interrupt. The R wrapper owns the global
-     basis and resets it on unwind. Prepare R storage before acquiring any
-     invocation-local geometry, row context, or solve workspace. */
+  /* Use the beta kernel's declared support for the local-linear design. A
+     change of measurement origin must preserve ridge and rank decisions.
+     Physical coordinates continue to own kernel weights and NN distances.
+     Prepare interruptible R-owned storage before acquiring local heap state. */
   if(local_linear) {
-    if(!np_glp_cv_cache_prepare(NP_LP_ENGINE_GENERAL, n, pc, train)) goto done;
-    const int terms = np_glp_cv_cache.nterms;
-    np_lp_design_support_prepare(&design, np_glp_cv_cache.basis, n, terms);
+    basis = (double **)R_alloc(terms, sizeof(double *));
+    basis[0] = (double *)R_alloc(n, sizeof(double));
+    for(int j=0; j<n; ++j) basis[0][j] = 1.0;
+    for(int d=0; d<pc; ++d) {
+      const double lo = vector_cxkerlb_extern[d], hi = vector_cxkerub_extern[d];
+      if(lo == 0.0 && hi == 1.0) {
+        basis[d+1] = train[d];
+      } else {
+        basis[d+1] = (double *)R_alloc(n, sizeof(double));
+        for(int j=0; j<n; ++j)
+          basis[d+1][j] = np_beta_observation_unit_coordinate(train[d][j], lo, hi, hi-lo);
+      }
+    }
+    np_lp_design_support_prepare(&design, basis, n, terms);
     direction = (double *)R_alloc(terms, sizeof(double));
     influence = (double *)R_alloc(n, sizeof(double));
   }
@@ -30540,7 +30555,7 @@ int np_pljoint_beta_rows(double *bandwidth, const double *rhs, int nrhs,
      bw, bw, op, uk, ok, lambda, num_categories_extern_X, matrix_categorical_vals_extern_X,
      compress, row) != NP_CONTINUOUS_ROW_OK) goto done;
   if(local_linear && np_reghat_lp_workspace_prepare_columns(&workspace,
-       np_glp_cv_cache.basis, n, np_glp_cv_cache.nterms) != NP_REGHAT_LP_ROW_OK)
+       basis, n, terms) != NP_REGHAT_LP_ROW_OK)
     goto done;
   for(int k=0; k<m; ++k) {
     const int i = fold ? fold[k]-1 : k;
@@ -30564,16 +30579,19 @@ int np_pljoint_beta_rows(double *bandwidth, const double *rhs, int nrhs,
     const double *h = row;
     double ridge_total = 0.0;
     if(local_linear) {
-      const int terms = np_glp_cv_cache.nterms;
       if(fold) {
-        for(int t=0; t<terms; ++t) direction[t] = np_glp_cv_cache.basis[t][i];
+        for(int t=0; t<terms; ++t) direction[t] = basis[t][i];
       } else {
-        np_glp_fill_basis_eval_raw(pc, np_glp_cv_cache.terms, terms, eval, i, direction);
+        direction[0] = 1.0;
+        for(int d=0; d<pc; ++d) {
+          const double lo = vector_cxkerlb_extern[d], hi = vector_cxkerub_extern[d];
+          direction[d+1] = np_beta_observation_unit_coordinate(eval[d][i], lo, hi, hi-lo);
+        }
       }
       const int rank = np_lp_rank_upper_bound_from_design(row, n, terms, &design);
       if(np_reghat_lp_workspace_influence_row_ranked_precision(
            &workspace, row, direction, influence, 1U, rank, &precision,
-           np_glp_cv_cache.basis, 0, 0, &ridge_total) != NP_REGHAT_LP_ROW_OK) goto done;
+           basis, 0, 0, &ridge_total) != NP_REGHAT_LP_ROW_OK) goto done;
       h = influence;
     } else {
       for(int j=0; j<n; ++j) row[j] /= mass;
