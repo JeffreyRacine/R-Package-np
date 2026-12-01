@@ -11,7 +11,7 @@
       adjustLevels(ez[rows, , drop = FALSE], b$xdati, allowNewCells = TRUE)
     w <- .np_regression_cat_profile_kernel_matrix(
       .np_cat_profile_code_matrix(at), .np_cat_profile_code_matrix(z), z, b,
-      normalize.unordered = TRUE)
+      normalize.unordered = TRUE, external = !is.null(ez))
     if (is.null(ez)) w[cbind(seq_along(rows), rows)] <- 0
     mass <- rowSums(w)
     empty <- !is.finite(mass) | mass <= .Machine$double.xmin

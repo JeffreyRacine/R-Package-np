@@ -963,8 +963,8 @@ static int np_ordered_rly_support_contains(const double value,
 
 /* Noncollective bridge for R profile consumers. The result is eval x donor;
  * all inputs are borrowed and each donor normalizer is computed only once. */
-SEXP C_np_ordered_rly_matrix(SEXP train, SEXP evaluation, SEXP bandwidth,
-                            SEXP support)
+static SEXP np_ordered_rly_profile_matrix(SEXP train, SEXP evaluation, SEXP bandwidth,
+                                          SEXP support, int external)
 {
   if(TYPEOF(train)!=REALSXP || TYPEOF(evaluation)!=REALSXP ||
      TYPEOF(bandwidth)!=REALSXP || XLENGTH(bandwidth)!=1 ||
@@ -988,7 +988,8 @@ SEXP C_np_ordered_rly_matrix(SEXP train, SEXP evaluation, SEXP bandwidth,
     if(!np_ordered_rly_support_contains(REAL(train)[i],cats,nc))
       error("RLY profile donor is outside retained support");
   for(int j=0;j<m;++j)
-    if(!np_ordered_rly_support_contains(REAL(evaluation)[j],cats,nc))
+    if(!R_FINITE(REAL(evaluation)[j]) ||
+       (!external && !np_ordered_rly_support_contains(REAL(evaluation)[j],cats,nc)))
       error("RLY profile evaluation is outside retained support");
   SEXP result=PROTECT(allocMatrix(REALSXP,m,n));
   for(int i=0;i<n;++i) {
@@ -999,6 +1000,18 @@ SEXP C_np_ordered_rly_matrix(SEXP train, SEXP evaluation, SEXP bandwidth,
   }
   UNPROTECT(1);
   return result;
+}
+
+SEXP C_np_ordered_rly_matrix(SEXP train, SEXP evaluation, SEXP bandwidth, SEXP support)
+{
+  return np_ordered_rly_profile_matrix(train, evaluation, bandwidth, support, 0);
+}
+
+/* Prediction conditions on a new coordinate. Donor normalizers still use
+ * precisely the declared ordered training levels. */
+SEXP C_np_ordered_rly_predict_matrix(SEXP train, SEXP evaluation, SEXP bandwidth, SEXP support)
+{
+  return np_ordered_rly_profile_matrix(train, evaluation, bandwidth, support, 1);
 }
 
 void np_ordered_rly_range(const int op, const double lambda,

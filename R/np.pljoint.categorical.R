@@ -42,7 +42,7 @@
       g <- groups[block]
       # The absolute donor-mass cutoff uses normalized kernel units.
       w <- .np_regression_cat_profile_kernel_matrix(
-        query$codes[g, , drop = FALSE], train$codes, z, b, normalize.unordered = TRUE)
+        query$codes[g, , drop = FALSE], train$codes, z, b, normalize.unordered = TRUE, external = !is.null(ez))
       if (deleted) {
         diagonal <- cbind(seq_along(g), g)
         self[block] <- w[diagonal]
