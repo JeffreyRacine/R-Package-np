@@ -16,6 +16,9 @@ typedef struct {
   /* The seven-column cubic-by-linear GLP may have one algebraic alias
    * on three rounded abscissae. All other precision owners leave this off. */
   int check_cubic_support, cubic_alias;
+  /* Opt-in affine reparameterization for a full-rank, zero-ridge QR fit. */
+  int center_affine;
+  const double *affine_origin;
   int local_cubic;
   double cubic_center, cubic_scale, *local_columns;
   size_t local_capacity;

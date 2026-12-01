@@ -96,3 +96,29 @@ test_that("second-order joint beta local-linear fits use the physically deleted 
   expect_error(do.call(npplregbw, c(list(formula = y ~ x | z, data = d, plmethod = "joint.cv"), args)),
                "positive-degree joint beta")
 })
+
+test_that("joint beta local-linear ridge decisions respect the coordinate system of the stored support", {
+  set.seed(1201)
+  n <- 36L
+  z <- round(rbeta(n, .6, .6) * 2^20) / 2^20
+  z[c(1, 2, n)] <- c(0, 0, 1)
+  z[5:7] <- z[5]
+  x <- rnorm(n)
+  y <- sin(2*pi*z) + .5*x + .3*rnorm(n)
+  u <- factor(rep(c("a", "b"), length.out = n))
+  rows <- function(origin, scale) {
+    d <- data.frame(x, y, u, z = origin + scale*z)
+    b <- npplregbw(y ~ x | z + u, data = d, bws = c(.05*scale, .24),
+                   bandwidth.compute = FALSE, plmethod = "joint.cv", regtype = "ll",
+                   ckertype = "beta", ckerbound = "fixed", ckerlb = origin,
+                   ckerub = origin + scale)
+    .np_pljoint_apply(b$smoother, d[c("z", "u")], as.matrix(d[c("y", "x")]),
+                      folds = seq_len(n))
+  }
+  reference <- rows(0, 1)
+  for (scale in c(1, 64)) {
+    transformed <- rows(1000, scale)
+    expect_identical(attr(transformed, "ridge.used"), attr(reference, "ridge.used"))
+    expect_lt(max(abs(transformed-reference)), 1e-9)
+  }
+})
