@@ -230,6 +230,10 @@
         .np_plot_gaussian_factor_calibrate(fit[[".np.plot.influence", exact = TRUE]],
           alpha = plot.errors.alpha, draws = gaussian.draws, df = if (is.null(family.df)) Inf else family.df))
       joint.calibration$conditioning <<- "fixed design and fitted smoothing specification; includes coefficient estimation"
+      if (!is.null(family.df)) {
+        joint.calibration$family.se <<- family.se
+        joint.calibration$studentization <<- fit[[".np.plot.family.scale", exact = TRUE]]
+      }
       simultaneous <- cbind(family.se, family.se, deparse.level = 0L) * joint.calibration$critical
       if (identical(plot.errors.type, "all"))
         interval$all.err$simultaneous <- simultaneous
