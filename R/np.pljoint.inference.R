@@ -210,7 +210,7 @@
   list(se = se, df = df)
 }
 
-# Use one scale independent of the whole displayed Gaussian response family.
+# Bound the scale from below by a contrast independent of the displayed family.
 # D has orthonormal disjoint-pair rows; the existing basis removes D[X,Z,B'].
 .np_pljoint_family_scale <- function(h, scale, rows = which(!duplicated(h))) {
   norms <- vapply(seq_len(nrow(h)), function(i) norm(h[i, , drop = FALSE], "F"), 0.0)
@@ -223,23 +223,26 @@
   if (df < 2L)
     return(list(.np.plot.joint.unavailable = "the displayed grid leaves fewer than two certified independent variance contrast degrees of freedom"))
   residual <- scale$residual
-  stable <- 0L
+  conservative <- FALSE
   if (length(rows)) {
     a <- t((h[rows, scale$left, drop = FALSE] - h[rows, scale$right, drop = FALSE]) / sqrt(2))
     a <- sweep(a - scale$basis %*% crossprod(scale$basis, a), 2L, norms[rows], "/")
     decomposition <- La.svd(a, nv = 0L)
-    keep <- decomposition$d > sqrt(.Machine$double.eps) * max(1, decomposition$d[1L])
-    stable <- sum(keep)
-    if (stable) {
-      basis <- decomposition$u[, keep, drop = FALSE]
-      residual <- residual - basis %*% crossprod(basis, residual)
-    }
+    # Directions below the roundoff scale of the contrast Gram matrix are
+    # only partially removed. A continuous weight avoids jumping between
+    # two residual norms when the design changes by a rounding error.
+    energy <- decomposition$d^2
+    resolution <- max(dim(a)) * .Machine$double.eps * max(1, energy[1L])
+    weight <- pmin(1, energy / resolution)
+    basis <- decomposition$u
+    residual <- residual - basis %*% (weight * crossprod(basis, residual))
+    conservative <- any(weight < 1)
   }
   # Keeping unresolved directions in the numerator can only increase its
   # norm relative to projection off the entire family. The df bound above
   # still pays for those directions.
   list(.np.plot.family.se = norms * sqrt(sum(residual^2) / df), .np.plot.family.df = df,
-       .np.plot.family.scale = if (stable < length(rows)) "conservative residual contrast scale" else
+       .np.plot.family.scale = if (conservative) "conservative residual contrast scale" else
          "orthogonal residual contrast scale")
 }
 
@@ -252,7 +255,7 @@
   m <- nrow(ez)
   budget <- 64 * 1024^2
   estimated <- !is.null(info$scale)
-  # Account for the retained factor and work arrays for the thin QR of D H'.
+  # Account for the retained factor and work arrays for the thin SVD of D H'.
   bytes.per.cell <- if (estimated) 96 else 16
   available <- budget - bytes.per.cell * as.double(m) * n
   width <- min(info$block.size, floor(available / (64 * as.double(n))))

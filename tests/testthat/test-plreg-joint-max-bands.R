@@ -57,3 +57,27 @@ test_that("joint grid scale removes the full displayed response family", {
     }
   }
 })
+
+test_that("the common scale is continuous through numerical resolution", {
+  pairs <- 8L
+  left <- seq.int(1L, 2L * pairs, by = 2L)
+  right <- left + 1L
+  scale <- list(left = left, right = right, basis = matrix(0, pairs, 0L),
+                residual = c(1, 3, rep(1, pairs - 2L)), df = pairs)
+  scale.at <- function(strength) {
+    h <- matrix(0, 2L, 2L * pairs)
+    h[1L, c(left[1L], right[1L])] <- c(1, -1) / sqrt(2)
+    h[2L, c(left[2L], right[2L])] <- strength * c(1, -1) / sqrt(2)
+    h[2L, c(left[3L], right[3L])] <- sqrt(1 - strength^2) / sqrt(2)
+    result <- .np_pljoint_family_scale(h, scale)
+    expect_equal(result$.np.plot.family.df, pairs - 2L)
+    result$.np.plot.family.se[1L]
+  }
+  near <- sqrt(.Machine$double.eps) * c(1 - 1e-10, 1 + 1e-10)
+  expect_equal(scale.at(near[1L]), scale.at(near[2L]), tolerance = 1e-9)
+  # The first direction is fully removed. For the second, the Gram
+  # resolution is pairs * eps and the remaining fraction is 1 - 1/pairs.
+  target <- sqrt((9 * (1 - 1 / pairs)^2 + pairs - 2L) / (pairs - 2L))
+  expect_equal(scale.at(sqrt(.Machine$double.eps)), target, tolerance = 1e-12)
+  expect_equal(scale.at(0.1), 1, tolerance = 1e-12)
+})
