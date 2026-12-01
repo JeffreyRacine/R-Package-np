@@ -474,7 +474,11 @@ region includes limiting slopes at corners and can be conservative for a
 differentiable population curve. Mixed restrictions of this kind use
 \pkg{lpSolveAPI}. For fixed local-constant regression and index fits, pairs and block corrections
 can also enforce first-derivative bounds by differentiating the normalized
-weights in each pilot draw. The iterated correction requires level-order
+weights in each pilot draw. With fixed, unbounded second-order Gaussian
+local-linear regression or index fits, first-order bounds differentiate
+the fitted level and its count-weighted pilot systems. Each required
+pilot solve must be well conditioned and unregularized. The iterated
+correction requires level-order
 enforcement.
 
 A proven empty intersection is identified in plot data with missing limits.
@@ -492,7 +496,14 @@ smooth-coefficient mean must be affine in its linear regressors.
 The local-constant pairs and block bias corrections can violate this
 requirement, so they are unavailable for the full mean. Use the wild
 correction for that mean or request an eligible coefficient panel.
-The index direction and bandwidths are held fixed. At the realized wild
+For an ordinary partially linear fit, first-order bounds on its smooth
+component also admit these count bootstraps when each nuisance smoother
+is local constant or uses the supported unregularized Gaussian local-linear
+pilot. Each draw uses its own profiled linear slope. The selected
+coefficient of a noniterated local-constant varying-coefficient fit
+with one linear regressor also admits a first-order bound in a coefficient
+panel under the same Gaussian and per-draw rank conditions. The index direction
+and bandwidths are held fixed. At the realized wild
 multipliers, or the realized pilot counts, the ordinary corrected operator is applied before projecting
 the weights. Each panel uses its ordinary calibration and corrected center.
 A partially linear mean retains its unknown slopes. A varying-coefficient
@@ -509,7 +520,16 @@ restrictions are scalar bounds containing the full range of the kernel or
 its derivative at each specified order. The fits then coincide for every
 sample at the fitted bandwidth. The ordinary bias-corrected density can
 take negative values even with nonnegative observation weights.
-Bias-corrected constrained density bands are unavailable.
+For a fit with level bounds only, use \code{center="bias-corrected"},
+\code{band.target="constrained"} and explicit bootstrap or asymptotic
+errors. The confidence set intersects the ordinary calibrated intervals
+with nonnegativity at every plot coordinate and the saved level bounds
+at matching coordinates. An empty intersection gives missing limits for
+the affected coverage family. If the parent's calibration is unattainable,
+the constrained plot omits those limits and retains the diagnostic endpoints
+in the original interval table. The projection metadata records how many
+different plot coordinates matched saved nodes. The plotted constrained density uses the
+original fitted weights. The bias-corrected curve is unrestricted.
 
 With \code{gradients = TRUE}, regression and single-index plots compare
 each estimator's ordinary first gradients. Smooth-coefficient plots compare
@@ -740,6 +760,12 @@ pdf.fit <- npudens(npudensbw(dat = c(-1, 1), bws = .5,
 pdf.sc <- npshape(pdf.fit, "nonincreasing", at = "sample")
 weights(pdf.sc)
 weights(npshaperefine(pdf.sc, grid = 0))
+
+# Intersect the corrected population-density band with its lower bound.
+density.fit <- npudens(npudensbw(dat = d[["x"]], bws = .35,
+                                 bandwidth.compute = FALSE))
+plot(npshape(density.fit, lower = 0), errors = "asymptotic",
+     center = "bias-corrected", band = "pointwise", band.target = "constrained")
 
 # A positive density slope at the midpoint shifts mass toward the right.
 slope.band <- list(list(s = 1L, lower = 0.1),
