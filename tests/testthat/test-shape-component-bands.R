@@ -55,6 +55,13 @@ test_that("density intersections preserve marginal and joint coverage events", {
   expect_true(all(is.na(ans$upper[ans$status == "empty"])))
   expect_equal(ans$lower[2:3], c(.2, 0))
   expect_equal(ans$upper[2:3], c(.7, 0))
+  diagnostic <- tab
+  diagnostic$status[c(1L, 4L)] <- "diagnostic_only"
+  diagnostic$upper[] <- 1
+  mixed <- .np_shape_density_limits(diagnostic, x, bounds)
+  expect_identical(mixed$status[4:6], c("diagnostic_only", "unavailable", "unavailable"))
+  expect_true(all(is.na(mixed$lower[c(1L, 4:6)])))
+  expect_true(all(is.finite(mixed$lower[c(2L, 3L, 7:9)])))
   tab$status[1] <- "display_only"
   expect_error(.np_shape_density_limits(tab, x, bounds), "calibrated")
 })
