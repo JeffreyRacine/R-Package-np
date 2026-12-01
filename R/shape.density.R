@@ -396,12 +396,12 @@
     value$panels[[1L]]$intervals <- tab
     owner <- value$targets$inference_id[1L]
     meta <- value$inference[[owner]]
-    for (scope in unique(tab$band)) {
-      states <- unique(tab$status[tab$band == scope])
-      meta$components[[scope]]$status <- if (length(states) == 1L) states else "partial"
-    }
+    status <- function(states) if (length(unique(states)) == 1L) states[1L] else "partial"
+    state <- status(tab$status)
+    for (scope in unique(tab$band))
+      meta$components[[scope]]$status <- status(tab$status[tab$band == scope])
     method <- "Nonnegative density on the plot grid with level bounds at matching saved coordinates"
-    meta$projection <- list(method = method)
+    meta$projection <- list(method = method, status = state)
     meta$target <- "population density"
     value$inference[[owner]] <- meta
   }
@@ -409,13 +409,27 @@
   scopes <- unique(original$band)
   level <- 100 * (1 - value$request$alpha)
   display$interval_owner <- "constrained"
-  target <- if (corrected) "population density under level bounds" else "constrained density"
+  target <- if (corrected) "nonnegative population density" else "constrained density"
   display$band_labels <- stats::setNames(sprintf("%s%% %s band for the %s", level, scopes, target), scopes)
   display$band_label <- if (length(scopes) == 1L) unname(display$band_labels) else
     sprintf("%s%% bands for the %s", level, target)
+  if (corrected) {
+    if (any(nodes$lower > 0 | is.finite(nodes$upper))) {
+      suffix <- " (additional bounds at matching saved nodes)"
+      display$band_labels[] <- paste0(display$band_labels, suffix)
+      display$band_label <- paste0(display$band_label, suffix)
+    }
+    for (scope in scopes) {
+      condition <- meta$components[[scope]]$status
+      if (condition != "available")
+        display$band_labels[scope] <- sprintf("%s (%s)", display$band_labels[scope], condition)
+    }
+    if (state != "available") display$band_label <- sprintf("%s (%s)", display$band_label, state)
+  }
   value$panels[[1L]]$display$shape <- display
   value$request$band.target <- "constrained"
   value$diagnostics$shape$band <- list(unrestricted_intervals = original,
     method = method)
+  if (corrected) value$diagnostics$shape$band$status <- state
   value
 }
