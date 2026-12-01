@@ -420,6 +420,27 @@ observations by default. By default the intervals and bias-corrected center desc
 the unrestricted estimator. In saved plot data, \code{as.data.frame()}
 returns the unrestricted \code{estimate} and the \code{constrained} values.
 
+\strong{What the bands cover.} With \code{band.target="constrained"}, a
+confidence band describes the population curve at the plotted coordinates.
+If the population satisfies every imposed shape and bound, any unrestricted
+confidence set that contains the true values still contains them after
+intersection with those restrictions, even when an inequality holds with
+equality. Coverage therefore relies on the calibration of the unrestricted
+procedure. Pointwise coverage applies to
+each coordinate separately. Simultaneous coverage applies to the specified
+grid. Neither statement extends the band between grid points.
+
+\strong{Binding constraints.} A concave population mean can be exactly
+linear over an interval. There the concavity restriction binds, and the
+sampling distribution of the constrained fit can depend on which
+inequalities bind. Re-estimating the weights in each ordinary bootstrap
+draw can give inconsistent standard errors at the boundary and does not
+establish validity uniformly over nearly binding cases. Band width therefore
+cannot generally be interpreted as the sampling variability of the constrained fit.
+The \code{interval="normal-sd"} display is descriptive. See Andrews (2000)
+on bootstrap inference at a boundary and Horowitz and Lee (2017) on
+inference under shape restrictions.
+
 For a concave regression level use \code{plot(sc, band.target="constrained")}
 or \code{plot(fit, shape=sc, band.target="constrained")}. This shorthand
 uses the iterated bias-corrected, wild-bootstrap simultaneous band.
@@ -430,11 +451,10 @@ Choose \code{band="pointwise"}, \code{"simultaneous"}, \code{"bonferroni"}
 or \code{"all"}. For a marginal normal-scale interval specify
 \code{interval="normal-sd"}.
 
-Assume the stated population shapes and bounds are correct. On a joint
-confidence grid the extrema over feasible vectors inside the original
-confidence box retain its grid coverage. Saved bounds apply at their
-recorded coordinates. A pointwise interval uses only its own random
-endpoints and deterministic shape information. Pure order or curvature
+On a joint grid, the endpoints are the smallest and largest feasible
+values at each coordinate within the unrestricted confidence box.
+Saved bounds apply at their recorded coordinates. A pointwise interval
+uses only its own random endpoints and deterministic shape information. Pure order or curvature
 leaves its pointwise level endpoints unchanged. A concave population mean
 has a nonincreasing first derivative wherever it exists.
 For named shapes, \code{gradients=TRUE} uses the
@@ -455,9 +475,7 @@ differentiable population curve. Mixed restrictions of this kind use
 \pkg{lpSolveAPI}. For fixed local-constant regression and index fits, pairs and block corrections
 can also enforce first-derivative bounds by differentiating the normalized
 weights in each pilot draw. The iterated correction requires level-order
-enforcement. These intervals inherit the calibration of
-the unrestricted structural target. The projected estimator can have a
-different sampling variance.
+enforcement.
 
 A proven empty intersection is identified in plot data with missing limits.
 The displayed corrected estimate uses the original enforcement nodes and
@@ -469,9 +487,11 @@ For a single-index, partially linear or noniterated smooth-coefficient fit,
 select \code{band.target="constrained"}, \code{errors="bootstrap"} and
 \code{center="bias-corrected"} to use the wild-bootstrap construction.
 Independent-pairs and fixed or geometric blocks are also available on
-admitted fixed bandwidths. A local-constant smooth-coefficient full-mean
-pairs or block correction can lose affinity in the linear regressors.
-For this case use the wild correction or an eligible coefficient panel.
+admitted fixed bandwidths. At a fixed smoothing coordinate, a
+smooth-coefficient mean must be affine in its linear regressors.
+The local-constant pairs and block bias corrections can violate this
+requirement, so they are unavailable for the full mean. Use the wild
+correction for that mean or request an eligible coefficient panel.
 The index direction and bandwidths are held fixed. At the realized wild
 multipliers, or the realized pilot counts, the ordinary corrected operator is applied before projecting
 the weights. Each panel uses its ordinary calibration and corrected center.
@@ -481,13 +501,15 @@ mean retains its other coefficient functions. Joint full-mean limits use
 limits can coincide with the ordinary limits when the nuisance values
 permit any mean at that coordinate. The selected smooth slope coefficient
 and the index link have their own one-dimensional restrictions.
-For a univariate Gaussian density, explicitly selecting
-\code{center="estimate"} and either ordinary error source supports
-variability when the scalar bounds at each specified order contain the full range
-of the Gaussian kernel or its corresponding derivative. The two estimators then coincide for every sample.
-For a descriptive normal-SD interval the projected limits retain the
-calibration of the ordinary normal-SD display. They do not estimate
-the sampling SD of a binding constrained estimator.
+
+For a univariate Gaussian density, \code{lower=0} is a valid population
+bound. With \code{center="estimate"} and an explicit bootstrap or
+asymptotic error source, density-level bands are available when the only
+restrictions are scalar bounds containing the full range of the kernel or
+its derivative at each specified order. The fits then coincide for every
+sample at the fitted bandwidth. The ordinary bias-corrected density can
+take negative values even with nonnegative observation weights.
+Bias-corrected constrained density bands are unavailable.
 
 With \code{gradients = TRUE}, regression and single-index plots compare
 each estimator's ordinary first gradients. Smooth-coefficient plots compare
@@ -536,8 +558,9 @@ additional nodes, use \code{npshaperefine()} and resupply the function.
 }
 
 \subsection{Inference And Bandwidth Reuse}{
-The fit supplies point estimates. Standard
-errors, intervals and tests require a separate constrained inference theory.
+The fit supplies point estimates. The plot methods provide the
+population bands described above. The fit does not supply standard
+errors or tests for a binding constrained estimator.
 Use the constrained fit for prediction and the original fit's bandwidth for
 an unrestricted refit. The bandwidth embedded in the constrained fit carries
 a marker so detached reuse can be diagnosed.
@@ -568,6 +591,14 @@ records the restrictions and the solution. Its entries include
 }
 }
 \references{
+Andrews, D. W. K. (2000). Inconsistency of the bootstrap when a parameter
+is on the boundary of the parameter space. \emph{Econometrica} \bold{68},
+399--405. \doi{10.1111/1468-0262.00114}.
+
+Horowitz, J. L. and S. Lee (2017). Nonparametric estimation and inference
+under shape restrictions. \emph{Journal of Econometrics} \bold{201},
+108--126. \doi{10.1016/j.jeconom.2017.06.019}.
+
 Racine, J. S. (2016). Local Polynomial Derivative Estimation: Analytic or
 Taylor? \emph{Advances in Econometrics} \bold{36}, 617--633.
 \doi{10.1108/S0731-905320160000036027}.
