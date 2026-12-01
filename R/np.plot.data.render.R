@@ -71,7 +71,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     if (!is.null(shape)) style$legend <- NULL
     draw.legend <- function(points = FALSE, surface = FALSE) .np_shape_plot_legend(style, shape.legend,
       any(is.finite(values$bias_corrected)), nrow(intervals) > 0L, isTRUE(x$request$gradients),
-      shape$gradient.label, points, renderer, surface)
+      shape$gradient.label, points, renderer, surface, band.label = shape$band_label)
     if (identical(display$kind, "iv")) {
       spec <- list(curve.args = c(list(x = grid[[1L]], y = values$estimate), display$curve_args),
         frame.args = display$frame_args,
@@ -220,7 +220,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
         display$overlay$value))),
       style[!names(style) %in% c("theta", "phi", "zlim", "zlab")])
     if (!is.null(display$shape)) {
-      if (is.null(style$ylim)) args$ylim <- .np_plot_overlay_range(args$ylim, restricted)
+      if (is.null(style$ylim)) args$ylim <- .np_plot_overlay_range(args$ylim, c(restricted, shape$corrected))
       args$legend <- NULL
     }
     # On shape regression plots keep the observed points behind the fitted curve.
@@ -270,6 +270,10 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       if (categorical || length(xpos) == 1L)
         graphics::points(xpos, restricted, col = "#0072B2", pch = 4L, lwd = 2)
       else graphics::lines(xpos, restricted, col = "#0072B2", lty = 4L, lwd = 2)
+      if (!is.null(shape$corrected)) {
+        if (length(xpos) == 1L) graphics::points(xpos, shape$corrected, col = "#A34300", pch = 16L)
+        else graphics::lines(xpos, shape$corrected, col = "#A34300", lty = 1L, lwd = 2)
+      }
       draw.legend(points = categorical || length(xpos) == 1L)
     }
   }

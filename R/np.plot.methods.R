@@ -942,7 +942,8 @@ np_render_control <- function(style = c("band", "bar"),
   out
 }
 
-.np_plot_npregression <- function(object, ..., shape = NULL, .plot_dots_call = NULL) {
+.np_plot_npregression <- function(object, ..., shape = NULL, band.target = "unrestricted", .plot_dots_call = NULL) {
+  band.target <- match.arg(band.target, c("unrestricted", "constrained"))
   constrained <- !is.null(object[["shape", exact = TRUE]])
   if (constrained) {
     if (!is.null(shape)) stop("supply shape with the unrestricted regression fit", call. = FALSE)
@@ -977,11 +978,18 @@ np_render_control <- function(style = c("band", "bar"),
       stop("shape must come from this unrestricted regression fit", call. = FALSE)
     }
   }
+  target.shape <- identical(band.target, "constrained")
+  if (target.shape)
+    supplied <- .np_shape_band_request(supplied, if (!is.null(shape)) s)
   resolved <- .np_reg_interval_request(supplied)
   dots <- resolved$dots
   dots <- .np_plot_normalize_public_dots(dots, context = "plot.npregression",
     allow_asymptotic_bias = TRUE, allow_basic_local_envelope = TRUE)
-  if (!is.null(shape)) dots$.np.shape <- list(state = s)
+  if (!is.null(shape)) dots$.np.shape <- list(state = s, constrained.band = target.shape)
+  if (target.shape) {
+    output <- if (is.null(dots$plot.behavior)) "plot" else dots$plot.behavior
+    dots$plot.behavior <- "data"
+  }
   if (is.null(dots$xdat) && is.null(dots$ydat))
     object$bws <- .np_plot_restore_bandwidth_from_call(
       object, object$bws, caller_env = parent.frame(2L)
@@ -1008,9 +1016,19 @@ np_render_control <- function(style = c("band", "bar"),
     identical(as.character(dots$plot.behavior)[1L], "data")
 
   if (use.local.plot)
-    return(.npRmpi_with_local_regression(do.call(.np_plot_from_slot, .np_plot_literal_labels(plot.args))))
-
-  do.call(.np_plot_from_slot, .np_plot_literal_labels(plot.args))
+    value <- withVisible(.npRmpi_with_local_regression(do.call(.np_plot_from_slot, .np_plot_literal_labels(plot.args))))
+  else value <- withVisible(do.call(.np_plot_from_slot, .np_plot_literal_labels(plot.args)))
+  if (target.shape && !identical(value$value$request$band.target, "constrained"))
+    stop("the selected regression plot does not supply the corrected simultaneous level band", call. = FALSE)
+  if (target.shape) {
+    implicit <- setdiff(c("errors", "center", "band"), names(.plot_dots_call))
+    value$value$request$supplied <- c(setdiff(value$value$request$supplied, implicit), "band.target")
+  }
+  if (target.shape && output != "data") {
+    plot(value$value, renderer = if (is.null(dots$renderer)) "base" else dots$renderer)
+    if (output == "plot") return(invisible(NULL))
+  }
+  if (value$visible) value$value else invisible(value$value)
 }
 .np_plot_npdensity <- function(object, ..., .plot_dots_call = NULL) {
   .np_plot_validate_public_dots(
@@ -2775,8 +2793,8 @@ plot.plbandwidth <- function(x, ...) .np_plot_plbandwidth(x, ...)
 plot.sibandwidth <- function(x, ...) .np_plot_sibandwidth(x, ...)
 plot.scbandwidth <- function(x, ...) .np_plot_scbandwidth(x, ...)
 
-plot.npregression <- function(x, ..., shape = NULL)
-  .np_plot_npregression(x, ..., shape = shape,
+plot.npregression <- function(x, ..., shape = NULL, band.target = "unrestricted")
+  .np_plot_npregression(x, ..., shape = shape, band.target = band.target,
                         .plot_dots_call = match.call(expand.dots = FALSE)$...)
 plot.npdensity <- function(x, ..., shape = NULL) {
   if (!is.null(shape) || !is.null(x[["shape", exact = TRUE]]))
