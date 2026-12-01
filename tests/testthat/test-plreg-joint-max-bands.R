@@ -33,6 +33,14 @@ test_that("joint grid scale removes the full displayed response family", {
   expect_equal(stats$.np.plot.family.df, nu)
   expect_equal(stats$.np.plot.family.se, ref * sqrt(rowSums(h^2)), tolerance = 1e-10)
   expect_match(.np_pljoint_family_scale(diag(n), s)$.np.plot.joint.unavailable, "degrees of freedom")
+  depleted <- suppressWarnings(plot(fit, errors = "asymptotic", band = "all", output = "data",
+                                    perspective = FALSE, neval = n, random.seed = 613L))
+  smooth <- names(depleted$panels)[2L]
+  unavailable <- as.data.frame(depleted, panel = smooth, band = "simultaneous")
+  marginal <- as.data.frame(depleted, panel = smooth, band = "bonferroni")
+  expect_true(all(unavailable$interval_status == "undefined"))
+  expect_true(all(is.na(unavailable$std_error) & is.na(unavailable$scale_df)))
+  expect_true(all(is.finite(marginal$std_error) & is.finite(marginal$scale_df)))
   out <- plot(fit, errors = "asymptotic", band = "all", output = "data",
               perspective = FALSE, neval = 4L, random.seed = 613L)
   for (id in names(out$panels)) {
