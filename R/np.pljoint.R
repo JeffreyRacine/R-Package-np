@@ -77,7 +77,7 @@
     if (full) sums else sums[index, , drop = FALSE]
   }
   function(b, folds) {
-    if (!length(folds)) return(NULL)
+    if (!length(folds) || b$ckerorder != 2L) return(NULL)
     # Negative R indices mean exclusion, so an off-rank row could otherwise
     # silently read unrelated cached observations.
     if (!is.null(owned) && (min(folds) <= offset || max(folds) > offset + count))
@@ -125,7 +125,7 @@
 
 .np_pljoint_probe_supported <- function(b) {
   identical(b$type, "fixed") && identical(b$regtype, "lc") &&
-    identical(b$ckerbound, "none") && identical(b$ckertype, "gaussian") && b$ncon == 1L && !identical(npTreeMode(), "on")
+    b$ckerorder == 2L && identical(b$ckerbound, "none") && identical(b$ckertype, "gaussian") && b$ncon == 1L && !identical(npTreeMode(), "on")
 }
 
 .np_pljoint_apply <- function(b, z, rhs, ez = NULL, folds = NULL, cells = NULL) {
@@ -555,9 +555,8 @@
     stop("unsupported joint CV options: ", paste(setdiff(names(options), allowed), collapse = ", "))
   if (!is.null(options$bwtype) && !options$bwtype %in% c("fixed", "generalized_nn", "adaptive_nn") ||
       !is.null(options$bwmethod) && !identical(options$bwmethod, "cv.ls") ||
-      !is.null(options$ckertype) && !options$ckertype %in% c("gaussian","epanechnikov","uniform") ||
-      !is.null(options$ckerorder) && options$ckerorder != 2)
-    stop("joint CV requires fixed, generalized_nn or adaptive_nn second-order Gaussian, Epanechnikov or uniform smoothing")
+      !is.null(options$ckertype) && !options$ckertype %in% c("gaussian","epanechnikov","uniform"))
+    stop("joint CV requires fixed, generalized_nn or adaptive_nn Gaussian, Epanechnikov or uniform smoothing")
   # rbandwidth is a low-level constructor. Apply the public regression
   # contract before it normalizes controls that a caller supplied explicitly.
   controls <- options[intersect(names(options), c("regtype", "basis", "degree", "bernstein.basis"))]
@@ -576,6 +575,9 @@
     obj
   }
   template <- state(numeric(ncol(d$z)))
+  if (template$ckerorder != 2L &&
+      !(all(template$degree.engine == 0L) && !any(degrees$upper > 0L) && template$ckertype %in% c("gaussian", "epanechnikov")))
+    stop("higher-order joint kernels require a local-constant smoother")
   nn <- template$ncon > 0L && !identical(template$type, "fixed")
   if (nn && nrow(d$z) < 3L) stop("joint NN CV requires at least three complete rows")
   if (nn && !is.null(bws)) {
@@ -1273,7 +1275,7 @@ plot.pljointregression <- function(x, ..., shape = NULL) {
     if (!is.null(selected$polish)) search$polish <- selected$polish
     list(smoother = selected$smoother, search = search)
   }, nn = !identical(template$type, "fixed"), reuse.cells = identical(template$type, "fixed") && identical(template$regtype, "lc") &&
-       identical(template$ckerbound, "none") && identical(template$ckertype, "gaussian") &&
+       template$ckerorder == 2L && identical(template$ckerbound, "none") && identical(template$ckertype, "gaussian") &&
        identical(template$ukertype, "aitchisonaitken") &&
        !identical(npTreeMode(), "on"))
 }

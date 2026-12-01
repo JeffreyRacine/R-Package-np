@@ -31153,7 +31153,16 @@ int np_regression_lp_apply_matrix(double *vector_scale_factor,
         int_TREE_X, kdt_extern_X, BANDWIDTH_den_extern != BW_GEN_NN, kw, &mean_weight);
       np_conditional_pop_bounds(&bounds_state);
       if(weight_status != 0) goto cleanup_lp_apply;
-      if(!np_pljoint_has_mass(kw, num_train)){
+      int have_row = np_glp_cv_cache.nterms == 1;
+      double mass = 1.0;
+      if(have_row){
+        mass = 0.0;
+        for(int donor = 0; donor < num_train; ++donor) mass += kw[donor];
+      }
+      /* A higher-order scalar smoother may have negative total weight.
+         Use the same complete signed sum as for its deleted row. */
+      if(have_row ? !(fabs(mass) > DBL_MIN && R_FINITE(mass)) :
+         !np_pljoint_has_mass(kw, num_train)){
         if(empty_rows == NULL) goto cleanup_lp_apply;
         empty_rows->flags[j] = 1;
         ++empty_rows->count;
@@ -31163,12 +31172,7 @@ int np_regression_lp_apply_matrix(double *vector_scale_factor,
         continue;
       }
       NPConditionalLocalQRStatus local = NP_CQR_LOCAL_FULL;
-      int have_row = np_glp_cv_cache.nterms == 1;
-      double mass = 1.0;
-      if(have_row){
-        mass = 0.0;
-        for(int donor = 0; donor < num_train; ++donor) mass += kw[donor];
-      } else {
+      if(!have_row){
         local = np_cqr_local_row_at(
           &joint_qr, &solve_workspace, num_train, num_reg_continuous_extern,
           np_glp_cv_cache.nterms, np_glp_cv_cache.terms,
