@@ -3696,10 +3696,12 @@
         Kj <- (lambda[j]^d) * (1.0 - lambda[j]) / (1.0 + lambda[j])
       } else if (identical(okertype, "racineliyan")) {
         support <- .np_cat_ordered_support_values(xdat[[j]])
-        owner <- if (external) C_np_ordered_rly_predict_matrix else C_np_ordered_rly_matrix
-        Kj <- .Call(owner,
-                    as.double(train.codes[, j]), as.double(eval.codes[, j]),
-                    lambda[j], as.double(support))
+        donor <- as.double(train.codes[, j])
+        query <- as.double(eval.codes[, j])
+        support <- as.double(support)
+        Kj <- if (external)
+          .Call(C_np_ordered_rly_predict_matrix, donor, query, lambda[j], support) else
+          .Call(C_np_ordered_rly_matrix, donor, query, lambda[j], support)
       } else {
         stop("unsupported ordered categorical kernel in profile bootstrap")
       }
