@@ -137,6 +137,15 @@ Named smoothing controls apply when bandwidths are selected by cross-validation.
   those designs; nominal power also differed. The test returns no automatic
   choice based on dimension or a preliminary test.
 
+  The object-bandwidth route also showed size distortion with a single
+  continuous nuisance. In 250 samples with a sine nuisance at sample sizes
+  200 and 400, the uncorrected LP(0) and LP(2) tests rejected 10.8 to
+  15.6 percent of true nulls at nominal five percent. LP(1) and the
+  default Sun-bandwidth test were closer to nominal in this design.
+  A restricted polynomial bootstrap pilot can itself be misspecified:
+  pilot corrections that reduced rejection with a sine nuisance did not
+  consistently control size with a cosine nuisance.
+
   Finite-direction integration is a computational approximation to the
   published statistic. In two mixed continuous/binary designs at
   \eqn{n=240} and \eqn{800}, with 1,000 samples per design and size and
