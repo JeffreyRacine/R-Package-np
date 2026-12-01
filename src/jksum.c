@@ -18164,7 +18164,7 @@ static NP_NOINLINE int np_regression_cv_lp_continuous_route(
   return execution.status;
 }
 
-int np_lsq_beta_deleted_rows(double count, const double *scale, double *rows)
+int np_lsq_beta_deleted_rows(double bandwidth, const double *scale, double *rows)
 {
   NPContinuousKernelRoute route;
   NPContinuousKernelDerivativeDiagnostics diagnostics;
@@ -18174,7 +18174,7 @@ int np_lsq_beta_deleted_rows(double count, const double *scale, double *rows)
     .bwm = RBWM_CVCHECK, .bandwidth_mode = BANDWIDTH_reg_extern,
     .num_obs = num_obs_train_extern, .num_reg_continuous = 1,
     .matrix_X_continuous = matrix_X_continuous_train_extern,
-    .response = vector_lsq_loss_extern, .scale_factor = &count,
+    .response = vector_lsq_loss_extern, .scale_factor = &bandwidth,
     .num_categories = num_categories_extern, .kernel_route = &route,
     .kernel_route_diagnostics = &diagnostics, .objective = &objective,
     .profile_scale = scale, .profile_rows = rows
