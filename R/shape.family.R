@@ -60,16 +60,22 @@
       stop("choose one named coefficient: ", paste(labels, collapse = ", "), call. = FALSE)
     index <- match(coefficient, labels)
   } else if (!is.null(coefficient)) stop("coefficient applies to npscoef", call. = FALSE)
-  map <- if (joint) {
-    if (!is.null(object$inference)) object$inference$map else
-      .np_pljoint_coef_map(object, max(1L, min(128L, floor(2^20 / length(y)))))
-  }
-  list(version = 3L, joint.map = map, joint.inference = if (joint) object$inference,
+  state <- list(version = 3L,
        family = family, target = target.name, coefficient = coefficient,
        index = index, x = x, z = z, sample = sample, y = as.double(y[ok]),
        plot.reference = if (family %in% c("npreg", "npplreg", "npscoef"))
          list(mean = if (isTRUE(object$trainiseval)) object$mean,
               resid = if (isTRUE(object$trainiseval)) object$resid, xcoef = object$xcoef))
+  if (joint) {
+    info <- object$inference
+    state$joint.map <- if (is.null(info))
+      .np_pljoint_coef_map(object, max(1L, min(128L, floor(2^20 / length(y))))) else info$map
+    if (!is.null(info)) {
+      info$map <- NULL
+      state$joint.inference <- info
+    }
+  }
+  state
 }
 
 .np_shape_grid <- function(object, s, ngrid) {
@@ -413,7 +419,10 @@
   parent <- .np_shape_unmark(object)
   if (!is.null(s$joint.map)) {
     reference <- npplreg(parent$bws)
-    reference$inference <- s$joint.inference
+    if (!is.null(s$joint.inference)) {
+      reference$inference <- s$joint.inference
+      reference$inference$map <- s$joint.map
+    }
     return(reference)
   }
   if (s$family %in% c("npreg", "npplreg", "npscoef")) {
