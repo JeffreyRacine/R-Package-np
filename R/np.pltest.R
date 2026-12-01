@@ -400,9 +400,10 @@ nppltest <- function(object, bw.method = c("sun", "cv", "object"),
     B <- as.integer(B)
     if (!is.null(random.seed) && !scalar.integer(random.seed))
       stop("random.seed must be NULL or a single representable integer.", call. = FALSE)
-    if (!no.object && inherits(object, c("pljointbandwidth", "pljointregression")))
-      stop("joint CV specification-test inference is unavailable", call. = FALSE)
-    if (no.object || !inherits(object, c("plregression", "plbandwidth")))
+    joint <- !no.object && inherits(object, c("pljointbandwidth", "pljointregression"))
+    if (joint && bw.method == "object")
+      stop("joint CV specification-test inference with bw.method='object' is unavailable", call. = FALSE)
+    if (no.object || !(joint || inherits(object, c("plregression", "plbandwidth"))))
       stop("object must be an npplreg() fit or an npplregbw() bandwidth object.", call. = FALSE)
     controls <- c("bwtype", "bwscaling", "ckertype", "ckerorder", "ckerbound", "ckerlb",
                   "ckerub", "ukertype", "okertype", "nmulti", "itmax", "ftol", "tol",
@@ -426,7 +427,11 @@ nppltest <- function(object, bw.method = c("sun", "cv", "object"),
 
   .pltest_local({
     # Use the installed package's own training-sample recovery, including fit overrides.
-    if (inherits(object, "plregression")) {
+    if (joint) {
+      input.bw <- if (inherits(object, "pljointregression")) object$bws else object
+      d <- input.bw$training
+      data <- list(txdat = d$x, tydat = d$y, tzdat = d$z)
+    } else if (inherits(object, "plregression")) {
       input.bw <- .np_plreg_bws(object, where = "nppltest")
       data <- .np_plreg_predict_se_data(input.bw, object)
     } else {
