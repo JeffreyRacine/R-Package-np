@@ -137,3 +137,29 @@ test_that("coefficient inference admission agrees for fitted and bandwidth objec
     expect_identical(rng,.Random.seed)
   }
 })
+
+test_that("printed simultaneous conditional levels report impossible intervals", {
+  values <- npRmpi:::.np_plot_data_values(c(.2, .4, .7), "level")
+  bounds <- npRmpi:::.np_plot_data_intervals(
+    list(simultaneous = cbind(c(-.4, 1.1, -.1), c(-.1, 1.3, 0)),
+         pointwise = cbind(rep(-.2, 3L), rep(-.1, 3L))), "level", .05)
+  panel <- npRmpi:::.np_plot_data_panel(data.frame(y = 1:3), "Y", values, bounds)
+  target <- npRmpi:::.np_plot_data_target("level", "conditional_cdf")
+  x <- npRmpi:::.np_plot_data("npcdist", list(center = "bias-corrected"),
+                              list(p1 = panel), target)
+  printed <- function(x) grep("wholly outside", capture.output(print(x)), value = TRUE)
+  expect_match(printed(x), "2 interval")
+  invisible(capture.output(y <- print(x)))
+  expect_identical(y, x)
+  x$request$center <- "estimate"
+  expect_length(printed(x), 0L)
+  x$request$center <- "bias-corrected"
+  x$family <- "npcdens"
+  x$targets$quantity <- "conditional_density"
+  expect_match(printed(x), "1 interval")
+  x$panels$p1$intervals$status[1L] <- "undefined"
+  expect_length(printed(x), 0L)
+  x$panels$p1$intervals$status[1L] <- "available"
+  x$targets$quantity <- "derivative"
+  expect_length(printed(x), 0L)
+})

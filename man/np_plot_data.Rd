@@ -143,6 +143,13 @@ saved plot data replays its geometry. It does not recompute inferential quantiti
 or acquire missing fitted state. The original estimator methods retain their
 existing annotations and graphical controls.
 
+When printing bias-corrected conditional density or CDF levels, the summary
+reports how many available simultaneous intervals exclude every value in the
+admissible range (nonnegative densities or probabilities in the unit interval).
+An interval touching the range is compatible at that coordinate. This diagnostic
+checks individual coordinates; whole-surface coverage also depends on the fitted
+centre, joint calibration and, for CDFs, ordering over the response.
+
 The schema deliberately replaces plot-only \code{d1}/\code{r1}/\code{cd1}
 objects, signed error slots, width arrays and inherited estimator methods.
 Fitted-model APIs and control-constructor arguments are unchanged. For plot
