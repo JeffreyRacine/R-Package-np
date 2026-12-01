@@ -324,8 +324,11 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  occurrence identities. Explicit \code{newdata} supplies external queries,
  including when its coordinates match training rows.
 
- This private method supports second-order Gaussian,
- Epanechnikov and uniform kernels with continuous, ordered and unordered
+ Joint CV supports second-order Gaussian, Epanechnikov and uniform kernels.
+ For continuous predictors, \code{ckerbound}, \code{ckerlb} and \code{ckerub}
+ use the regression bandwidth conventions. A refit retains explicitly supplied
+ limits and recomputes range bounds on replacement training data.
+ The estimator accepts continuous, ordered and unordered
  smoothing predictors. With only factors, use local constant smoothing or
  \code{regtype="lp", degree=0}. Each bandwidth is a categorical smoothing
  parameter. With \code{np.categorical.compress=TRUE}, repeated factor
