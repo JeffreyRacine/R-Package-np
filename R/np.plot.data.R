@@ -232,6 +232,22 @@ print.np_plot_data <- function(x, ...) {
       sum(vapply(x$panels, function(p) nrow(p$intervals), integer(1L))),
       "interval row(s)\n")
   print(x$targets[c("target_id", "quantity", "label")], row.names = FALSE)
+  if (x$family %in% c("npcdens", "npcdist") &&
+      identical(x$request$center, "bias-corrected")) {
+    cdf <- identical(x$family, "npcdist")
+    quantity <- if (cdf) "conditional_cdf" else "conditional_density"
+    level.ids <- x$targets$target_id[x$targets$quantity == quantity]
+    outside <- sum(vapply(x$panels, function(panel) {
+      a <- panel$intervals
+      sum(a$target_id %in% level.ids & a$band == "simultaneous" &
+            a$status == "available" & (a$upper < 0 | (cdf & a$lower > 1)),
+          na.rm = TRUE)
+    }, numeric(1L)))
+    if (outside > 0)
+      cat(sprintf("Simultaneous level band: %g %s wholly outside %s.\n",
+                  outside, ngettext(outside, "interval", "intervals"),
+                  if (cdf) "[0, 1]" else "[0, Inf)"))
+  }
   invisible(x)
 }
 
