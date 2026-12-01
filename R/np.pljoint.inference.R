@@ -195,3 +195,32 @@
   }
   list(se = se, df = df)
 }
+
+# Retain one grid-by-observation factor only when the entire requested
+# finite-grid calibration fits the same budget as the ordinary PL plot.
+.np_pljoint_plot_factor <- function(object, ex, ez) {
+  info <- object$inference
+  d <- object$bws$training
+  n <- nrow(d$x)
+  m <- nrow(ez)
+  budget <- 64 * 1024^2
+  available <- budget - 16 * as.double(m) * n
+  width <- min(info$block.size, floor(available / (64 * as.double(n))))
+  if (width < 1L) {
+    marginal <- .np_pljoint_eval_uncertainty(object, info, ex, ez)
+    return(list(merr = marginal$se, df = marginal$df,
+                .np.plot.joint.unavailable = "joint influence exceeds the plot memory budget"))
+  }
+  factor <- matrix(NA_real_, m, n)
+  se <- rep(NA_real_, m)
+  sd <- sqrt(info$variance)
+  complete <- which(complete.cases(ex, ez))
+  for (at in .np_pljoint_blocks(length(complete), width)) {
+    rows <- complete[at]
+    h <- .np_pljoint_mean_rows(object, info$map, ex, ez, rows, FALSE)
+    weighted <- sweep(h, 2L, sd, "*")
+    factor[rows, ] <- weighted
+    se[rows] <- sqrt(rowSums(weighted * weighted))
+  }
+  list(merr = se, df = rep(Inf, m), .np.plot.influence = factor)
+}

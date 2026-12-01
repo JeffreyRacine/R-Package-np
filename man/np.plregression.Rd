@@ -356,7 +356,11 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  can make intervals conservative. For independent Gaussian errors with known
  variances, supply \code{error.variance} through \code{...}, either a scalar or
  a vector aligned with the complete training cases. Heteroskedastic inference
- requires supplying those variances.
+ requires supplying those variances. With supplied variances, \code{plot(fit, errors="asymptotic",
+ band="simultaneous")} calibrates the maximum over each displayed finite grid
+ under independent Gaussian errors. Use \code{band="all"} to compare its
+ endpoints with pointwise and Bonferroni intervals. Each panel has its own
+ coverage event.
 
  Use \code{coef(fit, se=TRUE)}, \code{vcov(fit)} and \code{confint(fit)}
  for slopes. Use \code{se(fit)} or \code{predict(fit, newdata=grid, se.fit=TRUE)}
