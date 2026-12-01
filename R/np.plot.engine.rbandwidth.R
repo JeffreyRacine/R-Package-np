@@ -110,12 +110,13 @@
            plot.data.overlay = TRUE,
            plot.rug = FALSE,
            ...,
-           random.seed, .np.empty.report = NULL, gaussian.draws = 9999L,
+           random.seed, .np.empty.report = NULL, .np.shape = NULL, gaussian.draws = 9999L,
            bias.control = NULL, plot.errors.boot.calibration = "default"){
 
     if (.np_data_formal_supplied(sys.call(), sys.function()))
       .np_plot_data_error()
 
+    shape.display <- NULL
     saved.plot.style <- list(xlab = xlab, ylab = ylab,
         main = main, sub = sub, xlim = xlim, ylim = ylim, col = col,
         lty = lty, lwd = lwd, type = type,
@@ -124,8 +125,16 @@
       attr(value,"np.reg.recipe") <- list(method=plot.errors.method, band=plot.errors.type,
         iterated=new.bias, calibration=effective.calibration,
         bootstrap=plot.errors.boot.method, wild=plot.errors.boot.wild)
+      if (!is.null(shape.display)) {
+        attr(value, "np.shape.plot") <- shape.display
+        saved.plot.style <- utils::modifyList(list(main = "", xlab = gen.label(bws$xnames[1L], "X1"),
+          ylab = .np_plot_regression_section_ylab(gen.label(bws$ynames, "Conditional Mean"),
+            gen.label(bws$xnames[1L], "X1"), gradients, FALSE, 1L)),
+          Filter(Negate(is.null), c(saved.plot.style, list(cex.axis = cex.axis, cex.lab = cex.lab,
+            cex.main = cex.main, cex.sub = cex.sub))))
+      }
       .np_plot_data_publish_display(value,
-      coordinates = xdat, roles = rep("X", ncol(xdat)), response = ydat,
+      coordinates = xdat, roles = rep("X", ncol(xdat)), response = observed.y,
       overlay = isTRUE(plot.data.overlay) && !gradients, rug = plot.rug,
       style = utils::modifyList(plot.user.args, saved.plot.style),
       points_args = points.user.args, boxplot = plot.bxp,
@@ -255,7 +264,13 @@
       ydat <- .np_data_rows(ydat, keep.rows, frame = FALSE)
     }
 
-    ## ydat = as.double(ydat)
+    observed.y <- ydat
+    if (!is.null(.np.shape)) {
+      s <- .np.shape$state
+      if (!identical(as.double(xdat[[1L]]), s$sample) ||
+          !isTRUE(all.equal(as.double(observed.y), s$y, tolerance = 8 * .Machine$double.eps)))
+        stop("shape must use the original regression training data", call. = FALSE)
+    }
 
     xq = double(bws$ndim)+xq
     xtrim = .np_plot_recycle_xtrim(xtrim, bws$ndim)
@@ -878,6 +893,27 @@
          )
 
         temp.mean[seq_len(xi.neval)] = if (gradients) tr$grad[, i] else tr$mean
+        if (!is.null(.np.shape)) {
+          # The ordinary fit and its inference keep their own response and center.
+          if (gradients) {
+            # Unit weights reproduce the unrestricted curve, including its undefined rows.
+            # Both fits use the same kernel rows, already reported by the unrestricted fit.
+            constrained <- if (all(s$weights == 1)) tr else
+              .np_plot_regression_eval(bws, s$x, s$y * unname(s$weights),
+                .np_shape_frame(ei, names(s$x)), gradients = TRUE,
+                .np.empty.report = function(...) invisible(NULL))
+            overlay <- as.double(constrained$grad[, i])
+            level <- constrained$mean  # Shape diagnostics certify the fitted level.
+          } else {
+            level <- if (all(s$weights == 1)) tr$mean else
+              as.double(npreghat.rbandwidth(bws, txdat = s$x, exdat = .np_shape_frame(ei, names(s$x)),
+                y = s$y * unname(s$weights), output = "apply"))
+            overlay <- level
+          }
+          shape.display <- list(estimate = overlay, legend = plot.legend,
+            construction = if (percentile.request) "smoothed-percentile" else if (new.bias) "iterated",
+            diagnostics = .np_shape_plot_check(list(bws = bws), s, ei, level))
+        }
 
         if (plot.errors && component.available){
           if (new.bias) {
@@ -890,6 +926,8 @@
             temp.err[seq_len(xi.neval),] <- corrected[["boot.err"]]
             temp.all.err <- corrected[["boot.all.err"]]
             bias.inference <- corrected[["inference"]]
+            if (isTRUE(.np.shape$constrained.band))
+              shape.display$corrected.fit <- .np_shape_band_fit(s, bws, bias.state, ei)
           } else if (plot.errors.method == "asymptotic") {
             asym.obj <- .np_plot_asymptotic_error_from_se(
               se = if (gradients) tr$gerr[,i] else tr$merr,
@@ -1011,7 +1049,9 @@
           if (!all(is.finite(panel.ylim)))
             panel.ylim <- c(-1, 1)
           if (overlay.ok)
-            panel.ylim <- .np_plot_overlay_range(panel.ylim, ydat)
+            panel.ylim <- .np_plot_overlay_range(panel.ylim, observed.y)
+          if (!is.null(shape.display$estimate))
+            panel.ylim <- .np_plot_overlay_range(panel.ylim, shape.display$estimate)
           panel.ylim <- .np_plot_resolve_requested_ylim(panel.ylim, ylim)
           if (!is.null(panel.ylim))
             plot.args$ylim <- panel.ylim
@@ -1048,7 +1088,7 @@
             do.call(plot.fun, .np_plot_literal_labels(plot.args))
             .np_plot_first_render_end(first.render)
             do.call(.np_plot_overlay_points_1d,
-                    c(list(x = xdat[,i], y = ydat),
+                    c(list(x = xdat[,i], y = observed.y),
                       overlay.points.args))
             if (!identical(type.val, "n")) {
               ok.line <- is.finite(ei) & is.finite(temp.mean)
@@ -1089,7 +1129,7 @@
             if (add.axis)
               axis(1, at = axis.at, labels = axis.labels)
             do.call(.np_plot_overlay_points_factor,
-                    c(list(x = xdat[,i], y = ydat),
+                    c(list(x = xdat[,i], y = observed.y),
                       overlay.points.args))
             if (plot.bootstrap && plot.bxp) {
               do.call(bxp, c(list(z = temp.boot, add = TRUE), bxp.args))
@@ -1171,7 +1211,7 @@
               )
               do.call(draw.errors, draw.args)
             }
-            if (isTRUE(drew.bias.center))
+            if (isTRUE(drew.bias.center) && is.null(shape.display$estimate))
               .np_plot_draw_bias_center_legend(
                 legend = plot.legend,
                 estimate.col = plot.args$col,
@@ -1280,11 +1320,16 @@
         }
 
         if (overlay.ok) {
-          y.range <- .np_plot_overlay_range(c(y.min, y.max), ydat)
+          y.range <- .np_plot_overlay_range(c(y.min, y.max), observed.y)
           y.min <- y.range[1L]
           y.max <- y.range[2L]
         }
 
+        if (!is.null(shape.display$estimate)) {
+          y.range <- .np_plot_overlay_range(c(y.min, y.max), shape.display$estimate)
+          y.min <- y.range[1L]
+          y.max <- y.range[2L]
+        }
         if(!is.null(ylim)){
           y.range <- .np_plot_resolve_requested_ylim(c(y.min, y.max), ylim)
           y.min = y.range[1]
@@ -1344,7 +1389,7 @@
             do.call(plot.fun, .np_plot_literal_labels(plot.args))
             .np_plot_first_render_end(first.render)
             do.call(.np_plot_overlay_points_1d,
-                    c(list(x = xdat[,i], y = ydat),
+                    c(list(x = xdat[,i], y = observed.y),
                       overlay.points.args))
             if (!identical(type.val, "n")) {
               ok.line <- is.finite(allei[,i]) & is.finite(data.eval[,i])
@@ -1384,7 +1429,7 @@
             if (add.axis)
               axis(1, at = axis.at, labels = axis.labels)
             do.call(.np_plot_overlay_points_factor,
-                    c(list(x = xdat[,i], y = ydat),
+                    c(list(x = xdat[,i], y = observed.y),
                       overlay.points.args))
             if (plot.bootstrap && plot.bxp) {
               do.call(bxp, c(list(z = all.bxp[[i]], add = TRUE), bxp.args))
@@ -1465,7 +1510,7 @@
               )
               do.call(draw.errors, draw.args)
             }
-            if (isTRUE(drew.bias.center))
+            if (isTRUE(drew.bias.center) && is.null(shape.display$estimate))
               .np_plot_draw_bias_center_legend(
                 legend = plot.legend,
                 estimate.col = plot.args$col,
@@ -1477,6 +1522,9 @@
         }
       }
 
+      if (plot.behavior != "data" && !is.null(shape.display$estimate))
+        .np_shape_draw_overlay(ei, shape.display$estimate, plot.args, plot.legend,
+          corrected = !plotOnEstimate, bands = plot.errors, gradients = gradients)
       if (plot.behavior != "data" && plot.par.mfrow)
         par(mfrow=c(1,1),cex=par()$cex)
       

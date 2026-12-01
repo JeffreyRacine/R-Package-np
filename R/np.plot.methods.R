@@ -237,7 +237,7 @@ np_render_control <- function(style = c("band", "bar"),
     method <- .np_plot_engine_for_bws(bws)
   if (is.null(method))
     return(character())
-  args <- setdiff(names(formals(method)), c("bws", "...", ".np.empty.report"))
+  args <- setdiff(names(formals(method)), c("bws", "...", ".np.empty.report", ".np.shape"))
   if (identical(method, .np_plot_sibandwidth_engine))
     args <- c(args, "gradient.order")
   args
@@ -906,18 +906,54 @@ np_render_control <- function(style = c("band", "bar"),
   out
 }
 
-.np_plot_npregression <- function(object, ..., .plot_dots_call = NULL) {
-  if (!is.null(object[["shape", exact = TRUE]])) return(.np_shape_plot(object, ...))
+.np_plot_npregression <- function(object, ..., shape = NULL, band.target = "unrestricted", .plot_dots_call = NULL) {
+  band.target <- match.arg(band.target, c("unrestricted", "constrained"))
+  constrained <- !is.null(object[["shape", exact = TRUE]])
+  if (constrained) {
+    if (!is.null(shape)) stop("supply shape with the unrestricted regression fit", call. = FALSE)
+    shape <- object
+    object <- .np_shape_plot_parent(shape)
+    if ("component" %in% names(.plot_dots_call))
+      .plot_dots_call <- .plot_dots_call[names(.plot_dots_call) != "component"]
+  }
   .np_plot_validate_public_dots(
     .plot_dots_call,
     method = .np_plot_compat_dispatch,
     bws = object$bws,
     context = "plot.npregression"
   )
-  resolved <- .np_reg_interval_request(.np_plot_unique_args(list(...)))
+  supplied <- .np_plot_unique_args(list(...))
+  if (!is.null(shape)) {
+    s <- if (inherits(shape, "npregression")) shape[["shape", exact = TRUE]]
+    if (!identical(s$family, "npreg") || object$bws$ndim != 1L || object$bws$ncon != 1L)
+      stop("shape requires a constrained regression on one continuous predictor", call. = FALSE)
+    if (!is.null(supplied$gradients))
+      supplied$gradients <- npValidateScalarLogical(supplied$gradients, "gradients")
+    gradient <- isTRUE(supplied$gradients)
+    order <- supplied[["gradient.order", exact = TRUE]]
+    if ("gradient.index" %in% names(supplied) ||
+        (!is.null(order) && !(gradient && is.numeric(order) && isTRUE(order == 1L))))
+      stop("shape overlays support the first ordinary regression gradient", call. = FALSE)
+    if (constrained) {
+      supplied$component <- NULL  # For npreg the constrained component is the mean.
+      if (any(c("xdat", "ydat", "fit.mean.train") %in% names(supplied)))
+        stop("shape comparisons use the original training data", call. = FALSE)
+    } else if (!isTRUE(all.equal(object$bws, .np_shape_unmark(shape)$bws, tolerance = 0, check.environment = FALSE))) {
+      stop("shape must come from this unrestricted regression fit", call. = FALSE)
+    }
+  }
+  target.shape <- identical(band.target, "constrained")
+  if (target.shape)
+    supplied <- .np_shape_band_request(supplied, if (!is.null(shape)) s)
+  resolved <- .np_reg_interval_request(supplied)
   dots <- resolved$dots
   dots <- .np_plot_normalize_public_dots(dots, context = "plot.npregression",
     allow_asymptotic_bias = TRUE, allow_basic_local_envelope = TRUE)
+  if (!is.null(shape)) dots$.np.shape <- list(state = s, constrained.band = target.shape)
+  if (target.shape) {
+    output <- if (is.null(dots$plot.behavior)) "plot" else dots$plot.behavior
+    dots$plot.behavior <- "data"
+  }
   if (is.null(dots$xdat) && is.null(dots$ydat))
     object$bws <- .np_plot_restore_bandwidth_from_call(
       object, object$bws, caller_env = parent.frame(2L)
@@ -938,10 +974,20 @@ np_render_control <- function(style = c("band", "bar"),
     dots$fit.mean.train <- object$mean
   }
 
-  do.call(.np_plot_from_slot, .np_plot_literal_labels(c(list(object = object, slot = "bws", .np.reg.request = resolved$request), dots)))
+  value <- withVisible(do.call(.np_plot_from_slot, .np_plot_literal_labels(c(list(object = object, slot = "bws", .np.reg.request = resolved$request), dots))))
+  if (target.shape && !identical(value$value$request$band.target, "constrained"))
+    stop("the selected regression plot does not supply the corrected simultaneous level band", call. = FALSE)
+  if (target.shape) {
+    implicit <- setdiff(c("errors", "center", "band"), names(.plot_dots_call))
+    value$value$request$supplied <- c(setdiff(value$value$request$supplied, implicit), "band.target")
+  }
+  if (target.shape && output != "data") {
+    plot(value$value, renderer = if (is.null(dots$renderer)) "base" else dots$renderer)
+    if (output == "plot") return(invisible(NULL))
+  }
+  if (value$visible) value$value else invisible(value$value)
 }
 .np_plot_npdensity <- function(object, ..., .plot_dots_call = NULL) {
-  if (!is.null(object[["shape", exact = TRUE]])) return(.np_shape_plot(object, ...))
   .np_plot_validate_public_dots(
     .plot_dots_call,
     method = .np_plot_compat_dispatch,
@@ -2556,12 +2602,10 @@ np_render_control <- function(style = c("band", "bar"),
   invisible(NULL)
 }
 .np_plot_singleindex <- function(object, ..., .plot_dots_call = NULL)
-  if (!is.null(object[["shape", exact = TRUE]])) .np_shape_plot(object, ...) else
   .np_plot_from_slot(object, "bws", ...,
                      .plot_dots_call = .plot_dots_call,
                      .plot_context = "plot.singleindex")
 .np_plot_smoothcoefficient <- function(object, ..., .plot_dots_call = NULL) {
-  if (!is.null(object[["shape", exact = TRUE]])) return(.np_shape_plot(object, ...))
   obj.bws <- .np_plot_restore_bandwidth_from_call(
     object = object,
     bws = object$bws,
@@ -2599,7 +2643,6 @@ np_render_control <- function(style = c("band", "bar"),
           .np_plot_literal_labels(c(list(method = .np_plot_compat_dispatch, bws = obj.bws), dots)))
 }
 .np_plot_plregression <- function(object, ..., .plot_dots_call = NULL) {
-  if (!is.null(object[["shape", exact = TRUE]])) return(.np_shape_plot(object, ...))
   obj.bws <- .np_plot_restore_bandwidth_from_call(
     object = object,
     bws = .np_plreg_bws(object, where = "plot.plregression"),
@@ -2679,12 +2722,15 @@ plot.scbandwidth <- function(x, ...)
                        .plot_dots_call = match.call(expand.dots = FALSE)$...,
                        .plot_context = "plot.scbandwidth")
 
-plot.npregression <- function(x, ...)
-  .np_plot_npregression(x, ...,
+plot.npregression <- function(x, ..., shape = NULL, band.target = "unrestricted")
+  .np_plot_npregression(x, ..., shape = shape, band.target = band.target,
                         .plot_dots_call = match.call(expand.dots = FALSE)$...)
-plot.npdensity <- function(x, ...)
+plot.npdensity <- function(x, ..., shape = NULL) {
+  if (!is.null(shape) || !is.null(x[["shape", exact = TRUE]]))
+    return(.np_shape_plot(x, ..., shape = shape))
   .np_plot_npdensity(x, ...,
                      .plot_dots_call = match.call(expand.dots = FALSE)$...)
+}
 plot.condensity <- function(x, ...)
   .np_plot_condensity(x, ...,
                       .plot_dots_call = match.call(expand.dots = FALSE)$...)
@@ -2700,12 +2746,21 @@ plot.qregression <- function(x, ...)
 plot.conmode <- function(x, ...)
   .np_plot_conmode(x, ...,
                    .plot_dots_call = match.call(expand.dots = FALSE)$...)
-plot.singleindex <- function(x, ...)
+plot.singleindex <- function(x, ..., shape = NULL) {
+  if (!is.null(shape) || !is.null(x[["shape", exact = TRUE]]))
+    return(.np_shape_plot(x, ..., shape = shape))
   .np_plot_singleindex(x, ...,
                        .plot_dots_call = match.call(expand.dots = FALSE)$...)
-plot.smoothcoefficient <- function(x, ...)
+}
+plot.smoothcoefficient <- function(x, ..., shape = NULL) {
+  if (!is.null(shape) || !is.null(x[["shape", exact = TRUE]]))
+    return(.np_shape_plot(x, ..., shape = shape))
   .np_plot_smoothcoefficient(x, ...,
                              .plot_dots_call = match.call(expand.dots = FALSE)$...)
-plot.plregression <- function(x, ...)
+}
+plot.plregression <- function(x, ..., shape = NULL) {
+  if (!is.null(shape) || !is.null(x[["shape", exact = TRUE]]))
+    return(.np_shape_plot(x, ..., shape = shape))
   .np_plot_plregression(x, ...,
                         .plot_dots_call = match.call(expand.dots = FALSE)$...)
+}

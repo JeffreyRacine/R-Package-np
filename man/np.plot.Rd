@@ -5,6 +5,11 @@
 \alias{plot.bandwidth}
 \alias{plot.conbandwidth}
 \alias{plot.plbandwidth}
+\alias{plot.npregression}
+\alias{plot.npdensity}
+\alias{plot.singleindex}
+\alias{plot.plregression}
+\alias{plot.smoothcoefficient}
 \alias{plot.rbandwidth}
 \alias{plot.scbandwidth}
 \alias{plot.sibandwidth}
@@ -34,6 +39,27 @@ section below.
 \method{plot}{plbandwidth}(x,
      \dots)
 
+\method{plot}{npdensity}(x,
+     \dots,
+     shape = NULL)
+
+\method{plot}{singleindex}(x,
+     \dots,
+     shape = NULL)
+
+\method{plot}{plregression}(x,
+     \dots,
+     shape = NULL)
+
+\method{plot}{smoothcoefficient}(x,
+     \dots,
+     shape = NULL)
+
+\method{plot}{npregression}(x,
+     \dots,
+     shape = NULL,
+     band.target = "unrestricted")
+
 \method{plot}{rbandwidth}(x,
      \dots)
 
@@ -61,6 +87,24 @@ This argument identifies the object to plot.
     supported when plotting should construct the fitted object.
   }
 
+
+  \item{shape}{
+    An optional fit returned by \code{\link{npshape}} for the object being
+    plotted. Both \code{plot(fit, shape = sc)} and \code{plot(sc)} display
+    the unrestricted and constrained estimates on the ordinary plot grid.
+    A legend identifies both fits. By default intervals and the bias-corrected
+    center belong to the unrestricted estimator. See \code{\link{npshape}} for
+    the gradient and component displayed by each family.
+  }
+
+  \item{band.target}{
+    For a regression level, \code{"unrestricted"} uses the ordinary intervals.
+    With a concave \code{npshape} fit, \code{"constrained"} selects
+    \code{errors="bootstrap"}, \code{center="bias-corrected"} and
+    \code{band="simultaneous"}. The band covers the concave mean at the displayed
+    coordinates under the same calibration as the unrestricted simultaneous band.
+    See \code{\link{npshape}} for the construction and saved endpoints.
+  }
 
 \subsection{Joint partially linear plots}{
 For \code{plmethod="joint.cv"}, bandwidth and fitted objects share the

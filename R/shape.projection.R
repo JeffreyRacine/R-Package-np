@@ -24,7 +24,8 @@
   face <- seq_along(equal)
   lambda <- numeric(length(keep))
   pending <- .np_progress_activity_begin(NULL,"Shape constraints","projecting observation weights")
-  on.exit(.np_progress_activity_end(pending), add=TRUE)
+  completed <- FALSE
+  on.exit(.np_progress_activity_end(pending, completed), add = TRUE)
   # Dual active-set projection. Solve the rectangular active face by QR so
   # near-parallel normals do not lose another factor of condition number.
   for (step in seq_len(30L*length(keep))) {
@@ -192,6 +193,7 @@
   arithmetic <- 64*eps*pmax(1,abs(target),drop(abs(M) %*% abs(w)))
   if (any(gap < -arithmetic) || any(abs(gap[seq_len(neq)]) > arithmetic[seq_len(neq)])) return(NULL)
   if (any(!is.finite(c(w,upper,lower))) || abs(upper-lower)>tol) return(NULL)
+  completed <- TRUE
   list(weights=w,upper=upper,lower=min(lower,upper),tolerance=tol)
 }
 
