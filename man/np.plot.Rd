@@ -147,9 +147,13 @@ noncoverage level. Each published interval records its construction.
 Use \code{band="simultaneous"} for a maximum over the displayed panel or
  \code{band="all"} for its pointwise, simultaneous and Bonferroni limits.
  Known variances use a Gaussian maximum. With unknown common variance, the
- simultaneous band uses a common Student scale independent of the panel.
- At least two residual contrast degrees of freedom must remain. When the
- panel exhausts the contrast space, its marginal and Bonferroni intervals
+ simultaneous band uses a common residual scale. Each distinct smoothing
+ coordinate can consume one contrast degree of freedom. Numerically unresolved
+ directions stay in the residual sum of squares, making the scale conservative.
+ At least two certified residual degrees of freedom must remain. A dense grid
+ can produce wider intervals than Bonferroni; \code{band="all"} reports both.
+ Monte Carlo critical values can vary with observation order under a fixed seed.
+ When the panel exhausts the contrast space, its marginal and Bonferroni intervals
  remain available. Joint CV uses estimate-centered intervals. A linear-part factor retains the
 estimator's single slope on its numeric coding. Declared factor levels
 without training observations can yield extrapolated predictions or an

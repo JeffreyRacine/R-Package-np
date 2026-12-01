@@ -212,26 +212,35 @@
 
 # Use one scale independent of the whole displayed Gaussian response family.
 # D has orthonormal disjoint-pair rows; the existing basis removes D[X,Z,B'].
-.np_pljoint_family_scale <- function(h, scale, rows = seq_len(nrow(h))) {
-  norm <- vapply(seq_len(nrow(h)), function(i) norm(h[i, , drop = FALSE], "F"), 0.0)
-  # At one smoothing coordinate, changing x adds only a slope-map row.
-  # Its contrast is already in scale$basis. One representative therefore
-  # imposes the full constraint and avoids resolving roundoff as a direction.
-  a <- t((h[rows, scale$left, drop = FALSE] - h[rows, scale$right, drop = FALSE]) / sqrt(2))
-  a <- a - scale$basis %*% crossprod(scale$basis, a)
-  size <- .np_pljoint_col_norms(a)
-  active <- size > max(dim(a), ncol(scale$basis)) * .Machine$double.eps * norm[rows]
-  df <- scale$df
+.np_pljoint_family_scale <- function(h, scale, rows = which(!duplicated(h))) {
+  norms <- vapply(seq_len(nrow(h)), function(i) norm(h[i, , drop = FALSE], "F"), 0.0)
+  # At fixed z, changes in x lie in the slope space already removed.
+  rows <- rows[norms[rows] > 0]
+  # Each remaining row can consume one independent contrast, including
+  # directions too weak to subtract accurately. This design-only bound is
+  # independent of the response and of the numerical projection rank.
+  df <- scale$df - length(rows)
+  if (df < 2L)
+    return(list(.np.plot.joint.unavailable = "the displayed grid leaves fewer than two certified independent variance contrast degrees of freedom"))
   residual <- scale$residual
-  if (any(active)) {
-    a <- sweep(a[, active, drop = FALSE], 2L, size[active], "/")
-    q <- qr(a, tol = max(dim(a)) * .Machine$double.eps)
-    df <- df - q$rank
-    if (df < 2L)
-      return(list(.np.plot.joint.unavailable = "the displayed grid leaves fewer than two independent variance contrast degrees of freedom"))
-    residual <- qr.resid(q, residual)
+  stable <- 0L
+  if (length(rows)) {
+    a <- t((h[rows, scale$left, drop = FALSE] - h[rows, scale$right, drop = FALSE]) / sqrt(2))
+    a <- sweep(a - scale$basis %*% crossprod(scale$basis, a), 2L, norms[rows], "/")
+    decomposition <- La.svd(a, nv = 0L)
+    keep <- decomposition$d > sqrt(.Machine$double.eps) * max(1, decomposition$d[1L])
+    stable <- sum(keep)
+    if (stable) {
+      basis <- decomposition$u[, keep, drop = FALSE]
+      residual <- residual - basis %*% crossprod(basis, residual)
+    }
   }
-  list(.np.plot.family.se = norm * sqrt(sum(residual^2) / df), .np.plot.family.df = df)
+  # Keeping unresolved directions in the numerator can only increase its
+  # norm relative to projection off the entire family. The df bound above
+  # still pays for those directions.
+  list(.np.plot.family.se = norms * sqrt(sum(residual^2) / df), .np.plot.family.df = df,
+       .np.plot.family.scale = if (stable < length(rows)) "conservative residual contrast scale" else
+         "orthogonal residual contrast scale")
 }
 
 # Retain one grid-by-observation factor only when the entire requested

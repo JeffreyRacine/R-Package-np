@@ -102,6 +102,10 @@ field names. \code{variables} maps each coordinate to its original name,
 role and label, preserving factor/ordered grid columns. Values are keyed by
 \code{row_id} and \code{target_id}, with \code{estimate},
 \code{bias_corrected}, \code{std_error} and \code{status}.
+For a joint partially linear fit with estimated common scale,
+\code{as.data.frame(x, panel=..., band="simultaneous")} reports the family
+standard error and its degrees of freedom. Pointwise and Bonferroni extracts
+use the marginal standard errors.
 Intervals add \code{band}, \code{alpha}, \code{lower}, \code{upper},
 \code{family_id} and \code{status}. Display holds only retained plotting geometry
 and styles, including requested observations, rugs or bootstrap boxplot summaries.}
