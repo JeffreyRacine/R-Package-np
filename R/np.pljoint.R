@@ -323,6 +323,7 @@
                                   plmethod = "joint.cv", bandwidth.compute = TRUE, nomad = FALSE,
                                   search.engine = "nomad", degree.select = "manual",
                                   degree.min = NULL, degree.max = NULL, degree.start = NULL,
+                                  degree.restarts = 0L, degree.max.cycles = 20L, degree.verify = FALSE,
                                   nmulti, nomad.nmulti = 0L, random.seed = 42L, nomad.opts = list(),
                                   powell.maxeval = 200L) {
   elapsed.start <- proc.time()[[3L]]
@@ -345,11 +346,18 @@
   if (!is.null(options$bwscaling))
     options$bwscaling <- npValidateScalarLogical(options$bwscaling, "bwscaling")
   shortcut <- npValidateNomadControl(nomad, "nomad") != "false"
-  automatic <- shortcut || identical(degree.select, "coordinate")
+  cell <- identical(search.engine, "cell")
+  automatic <- shortcut || degree.select %in% c("coordinate", "exhaustive")
   polish <- identical(search.engine, "nomad+powell")
-  if ((!identical(search.engine, "nomad") && !polish) ||
-      !degree.select %in% c("coordinate", "manual"))
-    stop("joint CV supports nomad and nomad+powell with manual or coordinate degree selection")
+  if (!search.engine %in% c("nomad", "nomad+powell", "cell") ||
+      !degree.select %in% c("coordinate", "exhaustive", "manual"))
+    stop("unknown joint CV search engine or degree selection method")
+  if (cell && (!automatic || shortcut))
+    stop("cell search requires explicit automatic degree selection without the NOMAD shortcut")
+  if (!cell && (!missing(degree.restarts) || !missing(degree.max.cycles) || !missing(degree.verify)))
+    stop("degree.restarts, degree.max.cycles and degree.verify apply to the cell engine")
+  if (identical(degree.select, "exhaustive") && !cell)
+    stop("exhaustive joint degree selection requires search.engine='cell'")
   if (!missing(powell.maxeval) && !polish)
     stop("powell.maxeval requires search.engine='nomad+powell'")
   if (polish) {
@@ -362,7 +370,7 @@
                    !missing(random.seed) || !missing(search.engine)))
     stop("search controls require bandwidth.compute=TRUE")
   inner.nmulti <- npValidateNonNegativeInteger(nomad.nmulti, "nomad.nmulti")
-  if (!missing(nomad.nmulti) && !automatic)
+  if (!missing(nomad.nmulti) && (!automatic || cell))
     stop("nomad.nmulti is only supported with automatic NOMAD degree search")
   if (!automatic && !all(vapply(list(degree.min, degree.max, degree.start), is.null, TRUE)))
     stop("degree bounds and starts require automatic degree selection")
@@ -376,8 +384,9 @@
     options$regtype <- "lp"
     if (shortcut && is.null(degree.max)) degree.max <- 10L
     degrees <- .npplregbw_degree_search_controls("lp", TRUE, compute,
-      sum(vapply(d$z, is.numeric, TRUE)), nrow(d$z), options$basis, "coordinate",
-      "nomad", degree.min, degree.max, degree.start, 0L, 20L, FALSE,
+      sum(vapply(d$z, is.numeric, TRUE)), nrow(d$z), options$basis,
+      if (shortcut) "coordinate" else degree.select, search.engine,
+      degree.min, degree.max, degree.start, degree.restarts, degree.max.cycles, degree.verify,
       options$bernstein.basis, !is.null(options$bernstein.basis))
     options$degree <- degrees$start.degree
     options$bernstein.basis <- degrees$bernstein.basis
@@ -447,9 +456,28 @@
   if (nn && compute && !is.null(bws)) candidate(bws, template$degree)
   selected <- if (compute) {
     if (missing(nmulti)) nmulti <- npDefaultNmulti(ncol(d$z))
-    .np_pljoint_search(template, setup, bws, degrees, candidate, d,
-                       npValidateNmulti(nmulti), npValidateNonNegativeInteger(random.seed, "random.seed"),
-                       nomad.opts, search.engine, powell.maxeval, start.controls, inner.nmulti)
+    starts <- npValidateNmulti(nmulti)
+    seed <- npValidateNonNegativeInteger(random.seed, "random.seed")
+    search <- function(template, bounds) .np_pljoint_search(template, setup, bws, bounds,
+      candidate, d, starts, seed, nomad.opts, if (cell) "nomad" else search.engine,
+      powell.maxeval, start.controls, inner.nmulti)
+    if (cell) {
+      per.degree <- function(degree) {
+        fit <- search(state(numeric(ncol(d$z)), degree), NULL)
+        list(objective = fit$search$objective, payload = fit, num.feval = fit$search$evaluations)
+      }
+      grid <- .np_degree_search(method = degrees$method, candidates = degrees$candidates,
+        baseline_degree = degrees$baseline.degree, start_degree = degrees$start.degree,
+        restarts = degrees$restarts, max_cycles = degrees$max.cycles, verify = degrees$verify,
+        eval_fun = per.degree, direction = "min", source = degrees$source,
+        reason = degrees$reason, objective_name = "fval")
+      best <- grid$best_payload
+      grid$best_payload <- NULL
+      best$search$degree.search <- grid
+      best$search$engine <- "cell"
+      best$search$evaluations <- sum(grid$trace$num.feval[!grid$trace$cached], na.rm = TRUE)
+      best
+    } else search(template, degrees)
   } else {
     if (is.null(bws)) stop("supply bws with bandwidth.compute=FALSE")
     list(smoother = candidate(bws), search = NULL)
