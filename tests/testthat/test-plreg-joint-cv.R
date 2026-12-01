@@ -244,7 +244,10 @@ test_that("joint native prediction and residual extractors retain the training r
   expect_equal(predict(fit, newdata = data.frame(area = area[i], price = price[i])),
                fitted(fit)[i])
   expect_equal(residuals(fit), y - fitted(fit))
-  expect_error(nppltest(fit), "joint CV")
+  expect_error(nppltest(fit, bw.method = "object"), "joint CV")
+  sun <- nppltest(fit, bw.method = "sun", integration = "exact", B = 9L)
+  expect_identical(sun$n, length(y))
+  expect_length(sun$bootstrap, 9L)
 })
 
 test_that("a concentrated tensor polynomial agrees with literal weighted QR", {
