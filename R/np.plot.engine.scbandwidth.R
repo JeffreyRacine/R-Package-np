@@ -511,7 +511,7 @@
               else if (plot.errors)
                   .np_plot_finite_range(c(treg, lerr, herr))
               else
-                  c(min(tobj$mean),max(tobj$mean))
+                  .np_plot_finite_range(treg)
         if (overlay.ok)
           zlim <- .np_plot_overlay_range(zlim, ydat)
       }

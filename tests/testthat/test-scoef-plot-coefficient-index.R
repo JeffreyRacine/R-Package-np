@@ -30,3 +30,31 @@ test_that("smooth coefficient plots honor the selected coefficient", {
     for(i in seq_along(mean1$panels))expect_identical(as.data.frame(mean1,panel=i),as.data.frame(mean99,panel=i))
   }
 })
+
+test_that("coefficient surface uses the selected coefficient for automatic height limits", {
+  withr::local_options(np.messages = FALSE)
+  withr::local_seed(447L)
+  d <- data.frame(x = runif(70L, -1, 1), z = runif(70L))
+  d$y <- 100 + d$x * (3 + d$z) + rnorm(70L, sd = .02)
+  fit <- npscoef(y ~ x | z, data = d, bws = .2, bandwidth.compute = FALSE)
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  grDevices::dev.control(displaylist = "enable")
+  draw <- function(zlim = NULL) {
+    payload <- plot(fit, coef = TRUE, coef.index = 2L, errors = "none",
+                    view = "fixed", neval = 5L, output = "plot-data", zlim = zlim)
+    boxes <- lapply(grDevices::recordPlot()[[1L]], function(op) {
+      args <- op[[2L]]
+      if (identical(tryCatch(args[[1L]]$name, error = function(e) ""), "C_persp") &&
+          any(is.finite(args[[4L]])))
+        list(values = as.double(args[[4L]]), limits = as.double(args[[7L]]))
+    })
+    boxes <- Filter(Negate(is.null), boxes)
+    expect_length(boxes, 1L)
+    expect_equal(boxes[[1L]]$values, payload$panels[[1L]]$values$estimate, tolerance = 0)
+    boxes[[1L]]
+  }
+  auto <- draw()
+  expect_identical(auto$limits, range(auto$values))
+  expect_identical(draw(c(0, 10))$limits, c(0, 10))
+})
