@@ -43,6 +43,15 @@ test_that("joint grid scale removes the full displayed response family", {
     expect_equal(point$lower, drop(se[, "lower"]), tolerance = 1e-12)
     sim <- as.data.frame(out, panel = id, band = "simultaneous")
     expect_true(all(is.finite(sim$lower)))
-    expect_equal(unique(sim$scale_df),  .np_pljoint_family_scale(npplreghat(bw, exdat = grid["x"], ezdat = grid["z"], output = "matrix"), s)$.np.plot.family.df)
+    rows <- npplreghat(bw, exdat = grid["x"], ezdat = grid["z"], output = "matrix")
+    distinct <- which(!duplicated(grid["z"]))
+    ref <- .np_pljoint_family_scale(rows[distinct, , drop = FALSE], s)
+    expect_equal(unique(sim$scale_df), ref$.np.plot.family.df)
+    if (length(distinct) == 1L) {
+      expect_equal(unique(sim$scale_df), s$df - 1L)
+      expect_equal((sim$upper - sim$lower) / sqrt(rowSums(rows^2)),
+                   rep((sim$upper[1L] - sim$lower[1L]) / sqrt(sum(rows[1L, ]^2)), nrow(rows)),
+                   tolerance = 1e-11)
+    }
   }
 })
