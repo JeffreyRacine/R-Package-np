@@ -86,3 +86,14 @@ test_that("the moving local-linear count slope differentiates its fitted level",
   expect_error(.np_shape_ll_pilot_slope(X, products, counts, packed, k, dk, c(0, 1),
                coeff, donor, c(0L, 1L)), "unregularized")
 })
+
+test_that("a descriptive density spread cannot become a constrained confidence set", {
+  x <- seq(-1, 1, length.out = 25L)
+  fit <- npudens(npudensbw(dat = x, bws = .35, bandwidth.compute = FALSE))
+  sc <- npshape(fit, lower = 0)
+  for (err in c("bootstrap", "asymptotic")) {
+    expect_error(plot(sc, center = "bias-corrected", band.target = "constrained",
+                      errors = err, interval = c(recipe = "normal-sd"), output = "data"),
+                 "calibrated parent interval")
+  }
+})

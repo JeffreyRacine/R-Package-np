@@ -755,6 +755,12 @@ pdf.sc <- npshape(pdf.fit, "nonincreasing", at = "sample")
 weights(pdf.sc)
 weights(npshaperefine(pdf.sc, grid = 0))
 
+# Intersect the corrected population-density band with its lower bound.
+density.fit <- npudens(npudensbw(dat = d[["x"]], bws = .35,
+                                 bandwidth.compute = FALSE))
+plot(npshape(density.fit, lower = 0), errors = "asymptotic",
+     center = "bias-corrected", band = "pointwise", band.target = "constrained")
+
 # A positive density slope at the midpoint shifts mass toward the right.
 slope.band <- list(list(s = 1L, lower = 0.1),
                    list(s = 2L, lower = 0))
