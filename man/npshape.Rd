@@ -633,6 +633,8 @@ For a conditional quantile, an object of class \code{npquantileshape}.
 Its \code{unrestricted} component retains the original fit, \code{nodes}
 lists the certified coordinates and \code{weights()} returns the observation
 multipliers. Use \code{fitted()} and \code{predict()} for constrained levels.
+For a location-scale parent fitted with \code{residuals = TRUE},
+\code{residuals()} subtracts the restricted quantile from each observed response.
 
 The other families return a fitted object of the original class. \code{weights(object)} returns one
 multiplier for each retained observation, named by its row identifier.

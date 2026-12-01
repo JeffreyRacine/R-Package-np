@@ -41,7 +41,8 @@
     residual <- colSums(weighted * score)
     density <- colSums(weighted * stats::dnorm(z)) / s$hy
     step <- residual / density
-    solved <- is.finite(step) & abs(step) <= 32 * .Machine$double.eps * pmax(span, s$hy, abs(q))
+    solved <- is.finite(step) & abs(residual) <= 1e-11 * mass &
+      abs(step) <= 32 * .Machine$double.eps * pmax(span, s$hy, abs(q))
     if (all(solved)) break
     if (i == 100L) stop("tilted quantile inversion did not converge", call. = FALSE)
     lo <- residual < 0
@@ -90,18 +91,41 @@
 .np_quantile_inverse_fit <- function(parent, s, shapes, nodes, initial = NULL) {
   n <- length(s$x)
   m <- length(nodes)
-  if (m < if (any(shapes %in% c("convex", "concave"))) 3L else 2L)
+  minimum <- if (any(shapes %in% c("convex", "concave"))) 3L else 2L
+  if (m < minimum)
     stop("too few distinct predictor coordinates for this shape", call. = FALSE)
   if (8 * (10 * as.double(m) * n + 8 * as.double(n)^2 +
            4 * length(shapes) * m * as.double(n + m)) > .np_shape_byte_limit())
     stop("quantile optimization exceeds the dense shape memory limit", call. = FALSE)
   public <- as.double(predict(parent, exdat = .np_shape_frame(nodes, parent$bws$xnames)))
-  result <- .np_shape_coordinator(.np_quantile_inverse_solve(s, shapes, nodes, initial, public, parent$fit.controls))
+  .np_quantile_regular(public, s)
+  result <- .np_shape_coordinator({
+    out <- .np_quantile_inverse_solve(s, shapes, nodes, initial, public, parent$fit.controls)
+    # Replay the reported levels in their original response and predictor units,
+    # including when the optimizer used the reflected response.
+    levels <- if (all(out$weights == 1)) public else .np_quantile_inverse_predict(s, nodes, out$weights)
+    normalized <- (levels - min(s$y)) / diff(range(s$y))
+    x <- (nodes - nodes[1L]) / diff(range(nodes))
+    out$certificate$min.slack <- min(.np_quantile_differences(normalized, x, shapes))
+    if (out$certificate$min.slack < -out$certificate$tolerance)
+      stop("reported quantile levels failed the shape check", call. = FALSE)
+    out
+  })
   .np_quantile_shape_object(parent, nodes, setNames(result$weights, s$row.names),
     shapes, inverse = s, certificate = result$certificate)
 }
 
 .np_quantile_inverse_solve <- function(s, shapes, nodes, initial, public, controls) {
+  # Use the same numerical problem for a convex quantile and its reflected
+  # concave dual: Q_tau(Y | x) = -Q_(1-tau)(-Y | x) at regular roots.
+  if ("convex" %in% shapes && !("concave" %in% shapes) && (1 - s$tau) < 1) {
+    dual <- c(convex = "concave", nondecreasing = "nonincreasing",
+              nonincreasing = "nondecreasing")
+    shapes <- unname(dual[shapes])
+    s$y <- -s$y
+    s$tau <- 1 - s$tau
+    public <- -public
+  }
   k <- .np_conditional_gaussian_x_weights(s$x, nodes, s$hx)
   x <- (nodes - nodes[1L]) / diff(range(nodes))
   scale <- diff(range(s$y))
@@ -131,7 +155,7 @@
     slack <- min(.np_quantile_differences((public - min(s$y)) / scale, x, shapes))
     if (slack < -tolerance)
       stop("refit npqreg with tighter tol and small to certify the unrestricted curve", call. = FALSE)
-    return(list(weights = unit, certificate = list(min.slack = slack, stationarity = 0)))
+    return(list(weights = unit, certificate = list(tolerance = tolerance, stationarity = 0)))
   }
   if (!requireNamespace("nloptr", quietly = TRUE))
     stop("binding inverse-CDF quantile shapes require the suggested package 'nloptr'", call. = FALSE)
@@ -152,7 +176,7 @@
         r <- evaluate(w)
         list(constraints = -r$slack[selected], jacobian = -r$jac[selected, , drop = FALSE])
       }, opts = list(algorithm = "NLOPT_LD_SLSQP", xtol_rel = 1e-12,
-                     ftol_abs = 1e-14, maxeval = 1000L,
+                     ftol_abs = 0, maxeval = 1000L,
                      tol_constraints_ineq = rep(1e-10, length(selected)), tol_constraints_eq = 1e-11))
     w <- as.double(ans$solution)
     r <- evaluate(w)
@@ -167,13 +191,28 @@
          ans$status, ")", call. = FALSE)
   # Independently project the steepest descent direction onto the linearized
   # feasible directions at binding constraints, including zero-mass donors.
-  active <- r$jac[r$slack <= tolerance, , drop = FALSE]
-  bounds <- which(w <= tolerance)
-  cone <- rbind(rep.int(1, n), active, diag(n)[bounds, , drop = FALSE])
-  direction <- quadprog::solve.QP(diag(n), 1 - w, t(cone), numeric(nrow(cone)), meq = 1L)$solution
-  stationarity <- sqrt(sum(direction^2)) / max(1, sqrt(sum((1 - w)^2)))
-  if (!is.finite(stationarity) || stationarity > 1e-5)
-    stop("inverse-CDF shape solution failed its local stationarity check", call. = FALSE)
+  identity <- diag(n)
+  for (iteration in seq_len(9L)) {
+    active <- r$jac[r$slack <= tolerance, , drop = FALSE]
+    bounds <- which(w <= tolerance)
+    cone <- rbind(rep.int(1, n), active, identity[bounds, , drop = FALSE])
+    direction <- quadprog::solve.QP(identity, 1 - w, t(cone), numeric(nrow(cone)), meq = 1L)$solution
+    stationarity <- sqrt(sum(direction^2)) / max(1, sqrt(sum((1 - w)^2)))
+    if (is.finite(stationarity) && stationarity <= 1e-5) break
+    if (iteration == 9L || !is.finite(stationarity))
+      stop("inverse-CDF shape solution failed its local stationarity check", call. = FALSE)
+    # A numerical optimizer can resolve the levels before it resolves
+    # the weights. Polish the quadratic objective on the linearized feasible
+    # set, then re-invert and check the actual constraints after each step.
+    rows <- rbind(rep.int(1, n), r$jac, identity)
+    rhs <- c(n - sum(w), -r$slack, -w)
+    correction <- quadprog::solve.QP(identity, 1 - w, t(rows), rhs, meq = 1L)$solution
+    w <- w + correction
+    r <- evaluate(w)
+    .np_quantile_regular(r$q, s)
+    if (any(w < 0) || abs(sum(w) - n) > tolerance || min(r$slack) < -tolerance)
+      stop("could not certify the polished inverse-CDF shape solution", call. = FALSE)
+  }
   completed <- TRUE
-  list(weights = w, certificate = list(min.slack = min(r$slack), stationarity = stationarity))
+  list(weights = w, certificate = list(tolerance = tolerance, stationarity = stationarity))
 }

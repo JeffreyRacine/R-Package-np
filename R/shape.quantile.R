@@ -2,8 +2,14 @@
 # step is a regression on the retained shifted response.
 nplsqreghat <- function(bws, exdat = NULL, y = NULL, output = c("matrix", "apply")) {
   output <- match.arg(output)
+  omit <- NULL
   if (inherits(bws, "lsqregression")) {
-    if (is.null(exdat) && !isTRUE(bws$trainiseval)) exdat <- bws$xeval
+    if (is.null(exdat)) {
+      if (isTRUE(bws$trainiseval)) omit <- bws$bws[["omit", exact = TRUE]] else {
+        exdat <- bws$xeval
+        omit <- bws[["eval.omit", exact = TRUE]]
+      }
+    }
     bws <- bws$bws
   }
   if (!inherits(bws, "lsqregressionbandwidth") || length(bws$tau) != 1L)
@@ -11,8 +17,14 @@ nplsqreghat <- function(bws, exdat = NULL, y = NULL, output = c("matrix", "apply
   if (output == "matrix" && !is.null(y))
     stop("supply y only with output = 'apply'", call. = FALSE)
   if (output == "apply" && is.null(y)) y <- bws$qdat
-  if (is.null(exdat)) return(npreghat(bws$reg.bws, txdat = bws$xdat, y = y, output = output))
-  npreghat(bws$reg.bws, txdat = bws$xdat, exdat = exdat, y = y, output = output)
+  if (is.null(exdat)) {
+    value <- npreghat(bws$reg.bws, txdat = bws$xdat, y = y, output = output)
+  } else {
+    prepared <- .nplsqreg_prepare_eval_data(exdat)
+    if (length(prepared$omit)) omit <- prepared$omit
+    value <- npreghat(bws$reg.bws, txdat = bws$xdat, exdat = prepared$exdat, y = y, output = output)
+  }
+  .nplsqreg_napredict_eval(omit, value)
 }
 
 npshape.qregression <- npshape.lsqregression <- function(object, constraint = NULL,
@@ -92,6 +104,16 @@ fitted.npquantileshape <- function(object, ...) {
   value
 }
 quantile.npquantileshape <- function(x, ...) fitted(x)
+
+residuals.npquantileshape <- function(object, ...) {
+  parent <- object$unrestricted
+  if (is.null(object$child) || !isTRUE(parent$residuals))
+    stop("quantile shape residuals require an nplsqreg fit with residuals = TRUE", call. = FALSE)
+  if (all(object$weights == 1)) return(residuals(parent))
+  b <- parent$bws
+  .nplsqreg_napredict_eval(b[["omit", exact = TRUE]],
+    as.double(b$ydat) - .np_quantile_shape_values(object, b$xdat))
+}
 
 predict.npquantileshape <- function(object, newdata = NULL, ..., exdat = NULL, se.fit = FALSE) {
   if (length(list(...)) || !identical(se.fit, FALSE))
