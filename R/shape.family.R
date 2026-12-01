@@ -376,7 +376,7 @@
   if (!is.null(corrected.label)) {
     defaults$legend <- c(defaults$legend, corrected.label)
     defaults$col <- c(defaults$col, "#A34300")
-    defaults$lty <- c(defaults$lty, if (is.character(base.lty)) "solid" else 1L)
+    defaults$lty <- c(defaults$lty, if (is.character(defaults$lty)) "solid" else 1L)
     defaults$lwd <- c(defaults$lwd, 2)
     if (points) defaults$pch <- c(defaults$pch, 16L)
   }
