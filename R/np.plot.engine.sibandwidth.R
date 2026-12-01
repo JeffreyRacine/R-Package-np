@@ -446,8 +446,8 @@
               err[i.sort,,drop = FALSE]
             })
             draw.all.error.types(
-              ex = na.omit(tobj$index[i.sort]),
-              center = na.omit(if (plot.errors.center == "estimate") temp.mean[i.sort] else temp.err[i.sort,3]),
+              ex = tobj$index[i.sort],
+              center = if (plot.errors.center == "estimate") temp.mean[i.sort] else temp.err[i.sort,3],
               all.err = sorted.all.err,
               plot.errors.method = plot.errors.method,
               plot.errors.style = plot.errors.style,
@@ -642,8 +642,8 @@
                   singleindex_gradient_errors(err, bws$beta[i], i.sort)
                 })
                 draw.all.error.types(
-                  ex = na.omit(tobj$index[i.sort]),
-                  center = na.omit(bws$beta[i] * if (plot.errors.center == "estimate") temp.mean[i.sort] else temp.err[i.sort,3]),
+                  ex = tobj$index[i.sort],
+                  center = bws$beta[i] * if (plot.errors.center == "estimate") temp.mean[i.sort] else temp.err[i.sort,3],
                   all.err = scaled.all.err,
                   plot.errors.method = plot.errors.method,
                   plot.errors.style = plot.errors.style,

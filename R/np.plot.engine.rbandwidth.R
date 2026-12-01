@@ -580,7 +580,7 @@
                     .np_plot_all_surface_range(tobj$mean, lerr, herr,
                                                lerr.all, herr.all)
                   else
-                    c(min(lerr),max(herr))
+                    .np_plot_finite_range(c(treg, lerr, herr))
               }
               else
                   c(min(tobj$mean),max(tobj$mean))
@@ -1186,8 +1186,8 @@
             if (plot.errors.type == "all") {
               draw.all.error.types(
                 construction = if(percentile.request) "smoothed-percentile" else if(new.bias) "iterated" else NULL,
-                ex = as.numeric(na.omit(ei)),
-                center = as.numeric(na.omit(if (plotOnEstimate) temp.mean else temp.err[,3])),
+                ex = as.numeric(ei),
+                center = as.numeric(if (plotOnEstimate) temp.mean else temp.err[,3]),
                 all.err = temp.all.err,
                 plot.errors.method = plot.errors.method,
                 plot.errors.style = if (xi.factor) "bar" else plot.errors.style,
@@ -1485,8 +1485,8 @@
             if (plot.errors.type == "all") {
               draw.all.error.types(
                 construction = if(percentile.request) "smoothed-percentile" else if(new.bias) "iterated" else NULL,
-                ex = as.numeric(na.omit(allei[,i])),
-                center = as.numeric(na.omit(if (plotOnEstimate) data.eval[,i] else data.err[,3*i])),
+                ex = as.numeric(allei[,i]),
+                center = as.numeric(if (plotOnEstimate) data.eval[,i] else data.err[,3*i]),
                 all.err = data.err.all[[i]],
                 plot.errors.method = plot.errors.method,
                 plot.errors.style = if (xi.factor) "bar" else plot.errors.style,

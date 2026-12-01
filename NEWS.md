@@ -1,5 +1,9 @@
 # np 0.80-4
 
+* Automatic plot limits include fitted values alongside asymmetric bootstrap
+  intervals. Smooth-coefficient surfaces use the selected coefficient for
+  the height axis, and regression interval lines retain gaps at grid points
+  where the fit is unavailable.
 * For a univariate Gaussian density, `plot(sc, band.target = "constrained",
   center = "bias-corrected")` can intersect ordinary bootstrap or asymptotic
   confidence limits with nonnegativity and saved level bounds at matching nodes.

@@ -1,5 +1,4 @@
-# Interval geometry for the explicitly isolated density/distribution/conmode
-# renderers. Legacy shared renderers remain unchanged for protected consumers.
+# Preserve coordinate and endpoint alignment across missing interval rows.
 .np_plot_interval_geometry <- function(ex, ely, ehy) {
   n <- min(length(ex), length(ely), length(ehy))
   idx <- seq_len(n)

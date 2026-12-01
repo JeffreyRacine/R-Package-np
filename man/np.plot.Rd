@@ -1987,7 +1987,13 @@ qualified basic root constructions for the specified fit, target and
 resampling law. The local version also protects against locally scaled roots.}
 \item{\code{"percentile"}}{Empirical bootstrap curve quantiles for
 estimate-centered fits and the explicit legacy corrected bootstrap.
-Joint requests use the existing family rank procedure.}
+Joint requests use the existing family rank procedure. With
+\code{center="estimate"}, the displayed curve or dot is the original fit.
+Percentile endpoints can be asymmetric about it and can both fall on the
+same side. For example, a Robinson wild bootstrap refits the smoothed training
+responses with residual multipliers, so its mean curve can differ from the
+original fit. For a symmetric pointwise display around the fit, use
+\code{errors="bootstrap", interval="normal-sd", band="pointwise"}.}
 \item{\code{"outer-calibrated-percentile"}}{The experimental fixed Gaussian
 residual procedure. On a grid with multiple rows, the mean pointwise interval
 uses nominal marginal quantiles. The derivative marginal and joint components
