@@ -144,8 +144,13 @@ construction, reference law and scale degrees of freedom. The
 \code{diagnostics$factor_support} table reports each declared level, its
 complete training count, and the numeric code for linear-part factors. \code{alpha} is the two-sided
 noncoverage level. Each published interval records its construction.
-Maximum-calibrated simultaneous bands, bootstrap intervals and bias-corrected
-centers are unavailable for joint CV. A linear-part factor retains the
+Use \code{band="simultaneous"} for a maximum over the displayed panel or
+ \code{band="all"} for its pointwise, simultaneous and Bonferroni limits.
+ Known variances use a Gaussian maximum. With unknown common variance, the
+ simultaneous band uses a common Student scale independent of the panel.
+ At least two residual contrast degrees of freedom must remain. When the
+ panel exhausts the contrast space, its marginal and Bonferroni intervals
+ remain available. Joint CV uses estimate-centered intervals. A linear-part factor retains the
 estimator's single slope on its numeric coding. Declared factor levels
 without training observations can yield extrapolated predictions or an
 undefined value when the kernel has no support. The grid always uses
