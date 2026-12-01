@@ -184,6 +184,19 @@ int np_regression_precision_factor(NPRegressionPrecision *q,
   }
   if(maxw==0)return 0;
   double *local[4];
+  q->affine_origin=NULL;
+  if(q->center_affine && q->local_cubic)return 0;
+  if(q->center_affine && ridge==0.0) {
+    /* Translate before multiplying by sqrt(weight). A dominant donor then
+       has zero slope coordinates instead of nearly parallel QR columns. The
+       canonical solver has already decided the rank and accepted zero ridge. */
+    int peak=0;
+    while(weights[peak]!=maxw) ++peak;
+    if(!reserve_double(&q->local_columns,&q->local_capacity,(size_t)p))return 0;
+    q->local_columns[0]=0.0;
+    for(int k=1;k<p;++k) q->local_columns[k]=basis[k][peak];
+    q->affine_origin=q->local_columns;
+  }
   q->cubic_scale=0;
   if(q->local_cubic && ridge==0.0) {
     if(p!=4 || !local_cubic_columns(q,basis[1],weights,n,maxw,local))return 0;
@@ -194,7 +207,14 @@ int np_regression_precision_factor(NPRegressionPrecision *q,
   for(int i=0;i<n;++i)q->sw[i]=sqrt(weights[i]/maxw);
   for(int k=0;k<p;++k){
     double norm=0;
-    if(q->active_count) {
+    if(q->affine_origin!=NULL && k>0) {
+      for(int j=0;j<m;++j) {
+        const int donor=q->active_count ? q->active_donors[j] : j;
+        const double value=basis[k][donor];
+        if(!R_FINITE(value))return 0;
+        q->a[j+(size_t)m*k]=q->sw[donor]*(value-q->affine_origin[k]);
+      }
+    } else if(q->active_count) {
       for(int i=0;i<n;++i)
         if(!R_FINITE(basis[k][i]))return 0;
       for(int j=0;j<m;++j) {
@@ -260,7 +280,9 @@ int np_regression_precision_row(NPRegressionPrecision *q, const double *directio
   memset(q->u,0,(size_t)m*sizeof(double));
   for(int i=0;i<p;++i){
     int k=q->pivot[i]-1;
-    double z=direction[k]/q->scale[k];
+    const double value=q->affine_origin!=NULL ?
+      direction[k]-direction[0]*q->affine_origin[k] : direction[k];
+    double z=value/q->scale[k];
     for(int j=0;j<i;++j)z-=q->a[j+(size_t)m*i]*q->u[j];
     double diag=q->a[i+(size_t)m*i];
     if(diag==0||!R_FINITE(z))return 0;

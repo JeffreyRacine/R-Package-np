@@ -23,7 +23,8 @@
   and each linear regressor. Each candidate is scored by the mean squared
   residual after fitting the linear coefficients. Fixed, adaptive and
   generalized nearest-neighbour bandwidths are supported. Joint search supports
-  regression-style multistart controls. The default partially linear estimator
+  regression-style multistart controls. Joint local-linear fits support
+  second-order beta kernels on finite support for all three bandwidth types. The default partially linear estimator
   remains `plmethod = "robinson"`.
   Fixed-bandwidth joint CV now computes deleted means together across
   responses and reuses kernel sums for eligible Gaussian fits with a binary

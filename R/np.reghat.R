@@ -1195,8 +1195,11 @@ npreghat <-
                         ncon = bws$ncon,
                         context = ".npreghat_exact_lp_apply_from_regression_core")
 
+  beta.kernel <- identical(bws[["ckertype", exact = TRUE]], "beta")
+  joint.beta.ll <- beta.kernel && (joint.prediction || !is.null(fold.rows)) &&
+    identical(bws$regtype, "ll")
   npCheckRegressionDesignCondition(reg.code = reg.c$code,
-                                   xcon = tcon,
+                                   xcon = if (joint.beta.ll) .np_pljoint_beta_design(tcon, bws) else tcon,
                                    basis = basis,
                                    degree = degree,
                                    bernstein.basis = bernstein.basis,
@@ -1226,7 +1229,6 @@ npreghat <-
     generalized_nn = BW_GEN_NN,
     adaptive_nn = BW_ADAP_NN
   )
-  beta.kernel <- identical(bws[["ckertype", exact = TRUE]], "beta")
   kernel.x.c <- if (beta.kernel) {
     npContinuousKernelCode(bws)
   } else {
