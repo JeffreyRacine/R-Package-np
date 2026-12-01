@@ -18,6 +18,18 @@
   inference data, the caller is responsible for independence from the tuning
   responses. See `?npplreg` for assumptions and supported intervals.
 
+* For eligible local-constant fits, `npqreg()` plots now support additional
+  experimental CDF-inversion bands with compact predictor kernels and
+  nearest-neighbour bandwidths. See `?npqreg` for the supported combinations.
+
+* With one continuous predictor on known finite support, `nplsqregbw()` can
+  select a fixed beta bandwidth or a nearest-neighbour count for a degree-one
+  Bernstein fit using deleted check loss. The shift can be selected with the
+  bandwidth, with a supplied or pilot-estimated scale. Eligible beta
+  nearest-neighbour fits also offer experimental independent-pairs bands for
+  quantile levels and first derivatives. See `?nplsqreg` for the supported
+  quantiles, scale policies and evaluation grids.
+
 * For `npqreg()` fits, `plot()` offers experimental bias-corrected quantile
   bands. Use `interval = "cdf-inversion"` to invert a conditional CDF band
   or `interval = "score-envelope"` to invert a calibrated quantile score.
