@@ -793,6 +793,8 @@
   if (identical(construction, "pairs-score"))
     candidates <- c(sprintf("%s %s sharp-score band with inid pairs companion; jackknife-corrected center", level, band),
       sprintf("%s %s score and pairs band; corrected center", level, band))
+  if (identical(construction, "lp-response"))
+    candidates <- sprintf("%s %s conditional-response bootstrap band; studentized LP maximum", level, band)
   if (identical(construction,"conditional-pilot")) {
     candidates <- c(sprintf("%s %s conditional-pilot band; corrected center with score safeguard%s", level, band,
       if(band %in% c("simultaneous","all")) "; finite grid within panel" else ""),
@@ -808,7 +810,7 @@
       candidates <- sub(" simultaneous ", paste0(" ", display.scope, " "),
                         candidates, fixed = TRUE)
     } else if (isTRUE(construction %in% c("guide-region", "smoothed-beta-binomial",
-                                          "conditional-pilot", "cdf-jackknife", "stratified-density-jackknife", "pairs-score", "pairs-score-sd", "pairs-local-wilson", "slope-score", "bounded-response", "density-spacing", "density-spacing-sd",
+                                          "conditional-pilot", "lp-response", "cdf-jackknife", "stratified-density-jackknife", "pairs-score", "pairs-score-sd", "pairs-local-wilson", "slope-score", "bounded-response", "density-spacing", "density-spacing-sd",
                                           "nearest-jackknife", "bounded-nearest-jackknife", "nearest-sd", "nearest-directional-sd", "shape-constrained-sd", "bounded-nearest-symmetric-sd", "bounded-nearest-asymmetric-sd",
                                           "nearest-pairs", "stratified-pairs", "block-reference",
                                           "block-symmetric-sd", "block-asymmetric-sd"))) {
@@ -856,7 +858,7 @@
     if (!is.null(construction)) compact.method <- switch(construction,
       "guide-region" = "guide/residual", "smoothed-percentile" = "smoothed-percentile",
       "smoothed-q6" = "Q6 bootstrap", "smoothed-beta-binomial" = "beta-binomial bootstrap",
-      "conditional-pilot" = "conditional-pilot", "cdf-jackknife" = "Gaussian jackknife",
+      "lp-response" = "LP conditional-response bootstrap", "conditional-pilot" = "conditional-pilot", "cdf-jackknife" = "Gaussian jackknife",
       "stratified-density-jackknife" = "within-category Gaussian density",
       "nearest-pairs" = "nearest-neighbour pairs", "stratified-pairs" = "stratified pairs",
       "bounded-nearest-jackknife" = "bounded Gaussian delete-one", "nearest-jackknife" = "Gaussian delete-one", "nearest-sd" = "pairs SD", "nearest-directional-sd" = "directional pairs SD",
@@ -13233,6 +13235,8 @@ plotFactor <- function(f, y, ...){
     return(c(pointwise = "Pointwise (sharp score and basic pairs)",
       simultaneous = "Simultaneous (score and pairs, finite grid)",
       bonferroni = "Bonferroni (basic pairs tails and joint envelope)"))
+  if (identical(construction, "lp-response"))
+    return(c(simultaneous="Simultaneous (studentized conditional-response maximum, finite grid)"))
   if (identical(construction, "conditional-pilot"))
     return(c(pointwise="Pointwise (score safeguard)",
       simultaneous="Simultaneous (finite grid, score safeguard)",

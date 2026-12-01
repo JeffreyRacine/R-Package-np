@@ -223,6 +223,11 @@
   local envelope when the controls are omitted. Pointwise slopes retain the
   explicit local-envelope requirement.
 
+* Conditional-density plots offer an experimental simultaneous LP confidence band
+  using a separately tuned local-constant response pilot. Use
+  `bootstrap = "conditional-pilot"`, `interval = "symmetric-sd"` and
+  `np_conditional_bias_control("lp-response", pilot.bandwidth = pilot)`.
+
 # npRmpi 0.80-3
 
 * Plot methods that compute intervals now use `interval` for construction and
