@@ -1,3 +1,14 @@
+.np_plot_quantile_compact_nn <- function(type, kernel, degree, tau) {
+  if (!type %in% c("adaptive_nn", "generalized_nn") ||
+      !kernel %in% c("epanechnikov", "uniform") || !degree %in% 1:2)
+    return(FALSE)
+  if (type == "generalized_nn" && kernel == "epanechnikov")
+    return(all(tau == 0.5))
+  if (kernel == "uniform" && (type == "generalized_nn" || degree == 2L))
+    return(all(tau %in% c(0.25, 0.5)))
+  all(tau %in% c(0.25, 0.5, 0.75))
+}
+
 # Hold both selected bandwidths and polynomial degree fixed in each pairs fit.
 # The wider response bandwidth scales by sqrt(2); the predictor scaling also
 # accounts for the leading even interior order of the local polynomial.

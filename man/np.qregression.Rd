@@ -358,7 +358,12 @@ prediction/evaluation route, or plot route as appropriate.
   Gaussian, Epanechnikov or uniform kernels at degree one or two, using the
   Bernstein GLP fit. Gaussian nearest-neighbour fits at these degrees widen
   the response and predictor counts separately. The original and wider counts
-  stay fixed while each pairs sample supplies its own neighbour radii. The response grid can give an ambiguous
+  stay fixed while each pairs sample supplies its own neighbour radii.
+  With matching second-order Epanechnikov kernels, degrees one and two
+  support the three quartiles for adaptive neighbours and the median for
+  generalized neighbours. With matching uniform kernels, both neighbour
+  types support the lower quartile and median at both degrees. Degree-one
+  adaptive neighbours also support the upper quartile. The response grid can give an ambiguous
   crossing, in which case the requested band is unavailable.
   For unbounded local-constant fits this joint CDF inversion also supports
   a second-order Gaussian response kernel with a Gaussian or Epanechnikov
