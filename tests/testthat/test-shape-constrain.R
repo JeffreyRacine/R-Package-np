@@ -810,3 +810,26 @@ test_that("shape plot data pair each single-index gradient with its own weighted
   expect_equal(second$constrained, first$constrained * bw$beta[2L] / bw$beta[1L],
                tolerance = 1e-10)
 })
+
+test_that("shape projection clears a certified fit and preserves a failed projection's last line", {
+  old <- options(np.messages = TRUE)
+  on.exit(options(old), add = TRUE)
+  project <- function(rows, bounds) {
+    capture_progress_shadow_trace(
+      .np_shape_linear_projection(rows, bounds, neq = 1L, B = NULL, density = FALSE),
+      force_renderer = "single_line")
+  }
+  events <- function(result) vapply(result$trace, `[[`, "", "event")
+
+  rows <- rbind(c(1, 1), c(1, 0))
+  fit <- project(rows, c(2, 1.25))
+  expect_equal(fit$value$weights, c(1.25, .75))
+  expect_true(any(events(fit) == "render"))
+  expect_identical(tail(events(fit), 1L), "finish")
+  expect_false(any(events(fit) == "abort"))
+
+  failed <- project(rbind(rows, c(-1, 0)), c(2, 1.25, -.75))
+  expect_null(failed$value)
+  expect_identical(tail(events(failed), 1L), "abort")
+  expect_false(any(events(failed) == "finish"))
+})
