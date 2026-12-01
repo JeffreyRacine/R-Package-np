@@ -75,3 +75,25 @@ test_that("joint categorical CV deletes a single occurrence from the weighted fi
   expect_error(npplreg(tiny(1.5)), "zero effective mass")
   expect_true(is.finite(npplreg(tiny(3))$fval))
 })
+
+test_that("categorical deletion is invariant to the query partition", {
+ old <- options("np.categorical.compress"); on.exit(options(old))
+ set.seed(9301)
+n<-180L
+d<-data.frame(f=factor(sample(9,n,TRUE)),v=factor(sample(9,n,TRUE)),o=ordered(sample(1:9,n,TRUE)),x=rnorm(n),a=rnorm(n))
+d$y<-1e7*(d$x-.5*d$a)+.2*as.integer(d$f)+rnorm(n)
+b<-npplregbw(y~x+a|f+v+o,data=d,bws=c(.2,.3,.4),bandwidth.compute=FALSE,plmethod="joint.cv")
+z<-b$training$z;rhs<-getFromNamespace(".np_pljoint_rhs","npRmpi")(b$training)
+subsets<-list(seq_len(n),sample.int(n),sample(seq_len(n),240,TRUE))
+for(comp in c(FALSE,TRUE)){
+ options(np.categorical.compress=comp)
+ rows<-getFromNamespace(".np_pljoint_cat_cache","npRmpi")(z,rhs)
+ full<-rows(b$smoother,seq_len(n))
+ for(width in c(19L,32L,101L,256L,1431L))for(idx in subsets){
+  ref<-full[idx,,drop=FALSE];v<-do.call(rbind,lapply(split(idx,ceiling(seq_along(idx)/width)),function(k)rows(b$smoother,k)))
+  expect_identical(as.vector(v), as.vector(ref))
+ }
+ 
+}
+
+})
