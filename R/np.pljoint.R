@@ -29,10 +29,11 @@
   scale(cbind(d$y, toMatrix(d$x)), center = TRUE, scale = FALSE)
 }
 
-# Fixed Gaussian LC with one binary Aitchison-Aitken coordinate. Keep raw
-# kernel sums per stratum only for the lifetime of this rank's search.
+# Reuse training geometry or kernel sums only for the lifetime of this rank's fit.
 .np_pljoint_cell_cache <- function(z, rhs, owned = NULL) {
   if (!is.null(owned) && !length(owned)) return(NULL)
+  if (all(vapply(z, is.factor, TRUE))) return(.np_pljoint_cat_cache(z, rhs))
+  # Mixed fixed Gaussian LC with one binary Aitchison-Aitken coordinate.
   offset <- if (is.null(owned)) 0L else owned[1L] - 1L
   count <- if (is.null(owned)) nrow(z) else length(owned)
   unordered <- vapply(z, function(x) is.factor(x) && !is.ordered(x), TRUE)
@@ -128,6 +129,8 @@
 }
 
 .np_pljoint_apply <- function(b, z, rhs, ez = NULL, folds = NULL, cells = NULL) {
+  categorical <- b$ncon == 0L
+  if (categorical && is.null(cells)) cells <- .np_pljoint_cat_cache(z, rhs)
   spec <- npValidatedConditionalRegSpec(b, where = "joint CV", ncon.field = "ncon")
   ordinary <- function(folds) .npreghat_exact_lp_apply_from_regression_core(
     bws = b, txdat = z, exdat = ez, y = rhs, basis = spec$basis.engine,
@@ -143,6 +146,7 @@
       .np_pljoint_invalid("zero effective mass in a deleted row")
   }
   apply.rows <- function(folds) {
+    if (categorical) return(cells(b, folds, ez))
     if (!is.null(cells) && !isTRUE(attr(b, "np.pljoint.certify", exact = TRUE))) {
       value <- cells(b, folds)
       if (!is.null(value)) return(value)
@@ -264,6 +268,11 @@
     list(np.tree = getOption("np.tree", "auto"),
          np.macMseries.accelerate = .npMacMseriesAccelerateOptionValue())
   if (nn) policy$np.extendednn <- npExtendedNnEnabled()
+  categorical <- all(vapply(z, is.factor, TRUE))
+  if (categorical) {
+    policy$np.categorical.compress <- npUseCategoricalCompress(0L, ncol(z))
+    reuse.cells <- is.null(operation)
+  }
   data <- list(z = z, rhs = rhs, options = policy, count = count, operation = operation, reuse.cells = reuse.cells)
   folds <- .np_pljoint_folds(count, 0L, mpi.comm.size(1L))
   training <- serialize(data, NULL)
@@ -325,7 +334,7 @@
                                           use.names = FALSE)
     combined
   }
-  attr(rows, "np.pljoint.cells") <- !is.null(data$cells)
+  attr(rows, "np.pljoint.cells") <- !categorical && !is.null(data$cells)
   result <- tryCatch(evaluate(rows), error = identity, interrupt = identity)
   mpi.bcast.Robj(NULL, rank = 0L, comm = 1L)
   if (inherits(result, "condition")) stop(result)
@@ -525,9 +534,8 @@
       !is.null(options$bwmethod) && !identical(options$bwmethod, "cv.ls") ||
       !is.null(options$ckertype) && !options$ckertype %in% c("gaussian","epanechnikov","uniform") ||
       !is.null(options$ckerorder) && options$ckerorder != 2 ||
-      !is.null(options$ckerbound) && !identical(options$ckerbound, "none") ||
-      !any(vapply(d$z, is.numeric, TRUE)))
-    stop("joint CV requires fixed, generalized_nn or adaptive_nn second-order unbounded Gaussian, Epanechnikov or uniform smoothing with at least one continuous variable")
+      !is.null(options$ckerbound) && !identical(options$ckerbound, "none"))
+    stop("joint CV requires fixed, generalized_nn or adaptive_nn second-order unbounded Gaussian, Epanechnikov or uniform smoothing")
   # rbandwidth is a low-level constructor. Apply the public regression
   # contract before it normalizes controls that a caller supplied explicitly.
   controls <- options[intersect(names(options), c("regtype", "basis", "degree", "bernstein.basis"))]
@@ -546,7 +554,7 @@
     obj
   }
   template <- state(numeric(ncol(d$z)))
-  nn <- !identical(template$type, "fixed")
+  nn <- template$ncon > 0L && !identical(template$type, "fixed")
   if (nn && nrow(d$z) < 3L) stop("joint NN CV requires at least three complete rows")
   if (nn && !is.null(bws)) {
     counts <- bws[template$icon]
@@ -554,6 +562,7 @@
       stop("joint NN CV requires positive integer neighbour counts in the native range")
   }
   setup <- .npregbw_nomad_bw_setup(d$z, template, allow.extended.nn = nn && compute)
+  if (!template$ncon) setup$cont_scale <- numeric()
   if (nn && !npExtendedNnEnabled()) {
     if (nrow(d$z) - 2L < npRegressionNnSearchLowerBound(template,
           degree.candidates = degrees$candidates))
@@ -640,7 +649,15 @@
   # radius. An explicitly supplied evaluation frame has external queries.
   training.nn <- training && !identical(b$smoother$type, "fixed")
   at.z <- if (!training.nn) ez[keep, , drop = FALSE]
-  g[keep] <- if (!training || any(b$smoother$degree.engine > 0L)) {
+  g[keep] <- if (b$smoother$ncon == 0L) {
+    at <- if (!training) adjustLevels(ez[keep, , drop = FALSE], b$smoother$xdati, allowNewCells = TRUE)
+    value <- .np_pljoint_cat_cache(d$z, matrix(r), need.deleted = FALSE)(b$smoother, ez = at)
+    empty <- which(as.logical(attr(value, ".np.empty.rows", exact = TRUE)))
+    if (length(empty))
+      .np_undefined_fit_rows(which(keep)[empty], "joint CV", external = !training,
+                             reason = "kernel weights have zero effective mass")
+    as.double(value)
+  } else if (!training || any(b$smoother$degree.engine > 0L)) {
     sm <- b$smoother
     at <- .npreghat_exact_lp_apply_from_regression_core(
       bws = sm, txdat = d$z, exdat = at.z, y = matrix(r),
@@ -1032,6 +1049,7 @@ plot.pljointregression <- function(x, ...) {
       full <- x0
       full[free] <- point
       continuous <- seq_along(setup$cont_idx)
+      if (!length(continuous)) return(list(found = FALSE))
       if (!identical(template$type, "fixed")) {
         # Probe the existing widening schedule against the joint raw score.
         # The recovery changes counts only and retains the starting degree.
