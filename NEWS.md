@@ -1,5 +1,9 @@
 # np 0.80-4
 
+* Fixed-bandwidth, degree-one beta location-scale median fits now offer
+  opt-in simultaneous bootstrap bands on an interior predictor grid through
+  `interval = "smoothing-envelope"`. The band uses a studentized maximum
+  with supplied scale and a constant radius with estimated scale.
 * Automatic plot limits include fitted values alongside asymmetric bootstrap
   intervals. Smooth-coefficient surfaces use the selected coefficient for
   the height axis, and regression interval lines retain gaps at grid points

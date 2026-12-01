@@ -215,6 +215,17 @@ selection, prediction, or plotting route.
   can have wide bands. Undefined neighbour radii, inadmissible
   wider counts and shifts at the search boundary can prevent a band.
 
+  For a fixed bandwidth on known finite support, the same degree-one beta
+  fit admits an experimental median-level simultaneous band. Request
+  \code{center="bias-corrected"}, \code{errors="bootstrap"},
+  \code{interval="smoothing-envelope"}, \code{bootstrap="inid"},
+  \code{band="simultaneous"} and \code{xtrim=0.1} or greater. The fitted
+  shift is re-estimated in each pairs draw, holding selected bandwidths fixed.
+  Supplied scale uses the studentized maximum. Estimated local-linear scale
+  uses a constant radius from the unstudentized maximum and refits both scale
+  pilots. Both bands add the observed smoothing displacement. The coverage
+  target is the median at all displayed interior coordinates.
+
   With supplied scale and a recorded \code{bandwidth.compute=FALSE},
   symmetric and asymmetric SD intervals can reuse the corrected regression bounds for the
   specified transformed response. Their target is its conditional mean, with

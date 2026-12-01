@@ -150,6 +150,11 @@
   xx <- x[idx,,drop=FALSE]
   outside <- which(counts == 0L)
   smooth <- function(bws, y) {
+    if (!is.null(job$fixed.fit)) {
+      # The training and external rows use the same fitted numerical owner
+      # as the scale pilot. Bootstrap workers evaluate their own resamples.
+      return(.np_regression_direct(bws, xx, y[idx], x, local.mode = TRUE)$mean)
+    }
     value <- fitted(npreg(bws=bws, txdat=xx, tydat=y[idx]))
     ans <- as.numeric(value)[match(seq_len(n),idx)]
     if (length(outside))
@@ -167,7 +172,9 @@
       scale[v <= 0] <- .nplsqreg_finalize_scale_pilot(numeric(n), residual[idx])[1L]
   }
   response <- cbind(y=job$y[idx], scale=scale[idx])
-  loo <- npreghat(bws=fit, txdat=xx, y=response, output="apply", leave.one.out=TRUE)
+  loo <- if (!is.null(job$fixed.fit))
+    .np_plot_lsq_fixed_beta_leave(fit, xx, response)
+  else npreghat(bws=fit, txdat=xx, y=response, output="apply", leave.one.out=TRUE)
   if (!identical(dim(loo),dim(response)) || any(!is.finite(loo)))
     stop("nonfinite fitted leave-one-out quantile row", call. = FALSE)
   residual <- response[, 1L] - loo[, 1L]
@@ -194,7 +201,10 @@
 
 .np_plot_lsq_shift_chunk <- function(size, job) {
   counts <- .np_plot_lsq_counts(size, length(job$y), job$law, job$blocklen)
-  if (!is.null(job$wide)) return(.np_plot_lsq_beta_batch(job, counts))
+  if (!is.null(job$wide)) {
+    if (identical(job$recipe$fit$bwtype, "fixed")) return(.np_plot_lsq_fixed_beta_batch(job, counts))
+    return(.np_plot_lsq_beta_batch(job, counts))
+  }
   if (is.null(job$recipe)) {
     scale <- .np_plot_lsq_scale_draws(job$x[[1L]], job$y, job$scale, job$pilot, counts)
     shifts <- .np_plot_lsq_shift_profile(job$x[[1L]], job$y, scale, job$h, job$tau, counts)
