@@ -21,10 +21,7 @@
       return(FALSE)
   }
   tau <- one[["tau", exact = TRUE]]
-  if (!tau %in% c(0.25, 0.5, 0.75)) return(FALSE)
-  if (reg$type == "adaptive_nn" && scale.type == "pilot-ll")
-    return(if (gradients) tau != 0.25 else tau != 0.5)
-  TRUE
+  tau %in% c(0.25, 0.5, 0.75)
 }
 
 .np_plot_lsq_beta_batch <- function(job, counts, original = FALSE) {
