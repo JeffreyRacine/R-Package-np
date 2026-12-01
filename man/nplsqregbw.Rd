@@ -156,7 +156,9 @@ These arguments control the main check-loss bandwidth and
   \item{delta}{
     optional starting value for the shift parameter. If omitted, the
     first start uses \code{0.5}; subsequent multistarts draw starting
-    values from \eqn{(0,1)}.
+    values from \eqn{(0,1)}. The exhaustive joint beta nearest-neighbour
+    search profiles the shift directly and uses the midpoint of its bounds
+    as the default start.
   }
 
   \item{delta.bounds}{
@@ -221,6 +223,66 @@ These arguments control the main check-loss bandwidth and
   by minimizing the leave-one-out check loss. The selected bandwidths
   are then used by \code{\link{nplsqreg}} for the final mixed-data
   \code{\link{npreg}} fit of the transformed response.
+
+  With one continuous predictor, the second-order beta kernel can evaluate
+  check loss at a supplied fixed bandwidth or a supplied neighbour count
+  for generalized or adaptive nearest neighbours,
+  with supplied \code{delta} and either supplied or pilot-estimated scale.
+  Use \code{bandwidth.compute=FALSE}, \code{ckerbound="fixed"} with both
+  support endpoints, and a degree-one Bernstein local polynomial
+  (\code{regtype="lp"}, \code{basis="glp"}, \code{bernstein.basis=TRUE}).
+  Each fold removes the evaluation observation before fitting the shifted
+  response and scores the prediction against its observed response. For
+  generalized neighbours, that observation is also excluded before selecting
+  the radius. For adaptive neighbours, the radius of each remaining donor
+  is computed from the other observations in that fold. Exclusion is by
+  observation, so other donors at the same coordinate remain eligible.
+  Extended neighbour counts use the size of the deleted sample.
+
+  For fixed bandwidths in this same degree-one model, use
+  \code{bandwidth.compute=TRUE} to select a continuous width. At each trial
+  width, the deleted fits of the response and scale determine the minimizing
+  shift within \code{delta.bounds}. The fixed-degree bandwidth optimizer uses
+  the usual regression bandwidth as its default start or a supplied starting width, honors the multistart controls, and rechecks the raw loss at
+  the returned width and shift. As in other continuous bandwidth searches,
+  distinct local minima can occur.
+
+  To select the count with shift and scale fixed, supply \code{tau},
+  \code{delta}, \code{scale} and \code{delta.bounds=c(delta, delta)}.
+  Use \code{bandwidth.compute=TRUE} and omit the starting bandwidth and
+  optimizer controls. The search evaluates every integer from 2 through
+  \eqn{n-2} on the retained observations. With \code{np.extendednn=TRUE}
+  it includes the automatic beta upper bound, \eqn{n-1}. Each count costs
+  one deleted-sample score. Undefined scores are recorded in
+  \code{reg.bws$invalid.history}; the smallest count attaining the minimum
+  finite loss wins and is scored again. The call fails if all counts are
+  undefined. The fitted object records the fixed shift so that available
+  plot intervals condition on the same transformed response as a supplied
+  winning count. With ordinary distinct bounds, \code{delta} remains a start
+  for estimators supporting joint bandwidth and shift selection.
+
+  For degree-one beta nearest neighbours, distinct
+  \code{delta.bounds} select the shift jointly with the count. Omit the
+  starting bandwidth and optimizer controls. At each integer count the
+  deleted local-linear rows fit both the response and the scale. The
+  check loss is piecewise linear in \code{qnorm(delta)}. The search
+  evaluates its minimizing breakpoint within the representable open bounds,
+  allowing negative fitted scale slopes. It then compares ordinary check
+  losses at those shifts and rescores the winning pair. With a flat minimum,
+  more than one shift can attain the same score. Inference for a supplied
+  fixed shift does not apply to this estimated shift.
+
+  With an explicitly specified beta kernel and support, omitting
+  \code{scale} uses the ordinary residual scale pilot described below.
+  The pilot is computed once on the original sample. The beta check-loss
+  search conditions on its resulting scale vector for every candidate count
+  and shift. The pilot fits are retained for methods that account for
+  estimated scale. A fixed bandwidth or neighbour count and a supplied
+  shift may also be evaluated with this pilot.
+  For a vector of probabilities, \code{tau.search="full"} applies the same
+  integer search to each probability in the requested order and shares the
+  scale vector. Each probability has its own selected count and shift.
+  The refined warm-start search is unavailable for these exhaustive searches.
 
   When the response fitted inside a leave-one-out fold differs from the
   response entering the requested check loss, the deleted fitted value is

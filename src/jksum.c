@@ -17520,6 +17520,9 @@ typedef struct {
   NPContinuousKernelDerivativeDiagnostics *kernel_route_diagnostics;
   int categorical_compress;
   double *objective;
+  /* Optional outputs for joint beta check loss: residuals then fitted scales. */
+  const double *profile_scale;
+  double *profile_rows;
 } NPRegressionCvScalarRouteCall;
 
 typedef struct {
@@ -17775,7 +17778,7 @@ static NP_NOINLINE int np_regression_cv_scalar_continuous_route(
     kernel_route,
     kernel_route_diagnostics,
     categorical_compress,
-    objective
+    objective, NULL, NULL
   };
   NPRegressionCvScalarRouteExecution execution;
 
@@ -17863,6 +17866,19 @@ static void np_regression_cv_lp_route_owner_cleanup(
   free(owner->eval_basis);
 }
 
+/* The deleted row is shared by the response and the supplied scale. */
+static int np_lsq_beta_profile_row(const NPRegressionCvScalarRouteCall *call,
+                                   int i, const double *row, double fitted,
+                                   double *out)
+{
+  double slope = 0.0;
+  for (int j = 0; j < call->num_obs; ++j)
+    slope += row[j] * call->profile_scale[j];
+  out[i] = call->response[i] - fitted;
+  out[call->num_obs + i] = slope;
+  return !R_FINITE(out[i]) || !R_FINITE(slope);
+}
+
 static int np_regression_cv_lp_continuous_route_body(
   const NPRegressionCvScalarRouteCall *call,
   NPRegressionCvLPRouteOwner *owner)
@@ -17911,7 +17927,8 @@ static int np_regression_cv_lp_continuous_route_body(
      matrix_X_continuous == NULL || vector_Y == NULL ||
      vector_scale_factor == NULL || kernel_route == NULL ||
      kernel_route_diagnostics == NULL ||
-     (bwm != RBWM_CVLS && bwm != RBWM_CVAIC) ||
+     (bwm != RBWM_CVLS && bwm != RBWM_CVAIC && bwm != RBWM_CVCHECK) ||
+     (bwm == RBWM_CVCHECK && vector_lsq_loss_extern == NULL) ||
      (BANDWIDTH_reg != BW_FIXED && BANDWIDTH_reg != BW_GEN_NN &&
       BANDWIDTH_reg != BW_ADAP_NN) ||
      (categorical_compress != 0 && categorical_compress != 1))
@@ -17981,7 +17998,7 @@ static int np_regression_cv_lp_continuous_route_body(
   for(evaluation = 0; evaluation < num_reg_ordered; ++evaluation)
     kernel_o[evaluation] = KERNEL_ordered_reg;
 
-  if(bwm == RBWM_CVLS && BANDWIDTH_reg != BW_FIXED ?
+  if(bwm != RBWM_CVAIC && BANDWIDTH_reg != BW_FIXED ?
      np_beta_loo_geometry_prepare(
        &owner->loo_geometry, BANDWIDTH_reg, num_obs,
        num_reg_continuous, num_reg_unordered, num_reg_ordered,
@@ -18021,7 +18038,8 @@ static int np_regression_cv_lp_continuous_route_body(
       goto cleanup_lp_route;
     row_status = np_beta_scaled_row_context_fill_omitting(
       row_context, evaluation,
-      bwm == RBWM_CVLS && BANDWIDTH_reg != BW_FIXED ? evaluation : -1,
+      (bwm == RBWM_CVCHECK || (bwm == RBWM_CVLS && BANDWIDTH_reg != BW_FIXED)) ?
+        evaluation : -1,
       NULL, NULL);
     if(row_status != NP_CONTINUOUS_ROW_OK)
       goto cleanup_lp_route;
@@ -18035,10 +18053,18 @@ static int np_regression_cv_lp_continuous_route_body(
 
     for(observation = 0; observation < num_obs; ++observation)
       fitted += influence_row[observation]*vector_Y[observation];
+    if (call->profile_rows != NULL) {
+      if (np_lsq_beta_profile_row(call, evaluation, influence_row, fitted, call->profile_rows))
+        goto cleanup_lp_route;
+      continue;
+    }
     leverage = influence_row[evaluation];
     residual = vector_Y[evaluation] - fitted;
 
-    if(bwm == RBWM_CVLS && BANDWIDTH_reg != BW_FIXED) {
+    if(bwm == RBWM_CVCHECK) {
+      /* The shifted response is fitted, but the held-out observation is scored on its original scale. */
+      cv += np_check_loss_value(vector_lsq_loss_extern[evaluation] - fitted, np_lsq_tau_extern);
+    } else if(bwm == RBWM_CVLS && BANDWIDTH_reg != BW_FIXED) {
       cv += residual*residual;
     } else if(bwm == RBWM_CVLS) {
       double denominator;
@@ -18125,7 +18151,7 @@ static NP_NOINLINE int np_regression_cv_lp_continuous_route(
     kernel_route,
     kernel_route_diagnostics,
     categorical_compress,
-    objective
+    objective, NULL, NULL
   };
   NPRegressionCvLPRouteExecution execution;
 
@@ -18135,6 +18161,31 @@ static NP_NOINLINE int np_regression_cv_lp_continuous_route(
   R_UnwindProtect(
     np_regression_cv_lp_route_execute, &execution,
     np_regression_cv_lp_route_owner_cleanup, &execution.owner, NULL);
+  return execution.status;
+}
+
+int np_lsq_beta_deleted_rows(double bandwidth, const double *scale, double *rows)
+{
+  NPContinuousKernelRoute route;
+  NPContinuousKernelDerivativeDiagnostics diagnostics;
+  np_beta_regression_bw_route_or_error(&route, &diagnostics, "beta shift profile");
+  double objective = 0.0;
+  const NPRegressionCvScalarRouteCall call = {
+    .bwm = RBWM_CVCHECK, .bandwidth_mode = BANDWIDTH_reg_extern,
+    .num_obs = num_obs_train_extern, .num_reg_continuous = 1,
+    .matrix_X_continuous = matrix_X_continuous_train_extern,
+    .response = vector_lsq_loss_extern, .scale_factor = &bandwidth,
+    .num_categories = num_categories_extern, .kernel_route = &route,
+    .kernel_route_diagnostics = &diagnostics, .objective = &objective,
+    .profile_scale = scale, .profile_rows = rows
+  };
+  NPRegressionCvLPRouteExecution execution;
+  execution.call = &call;
+  execution.status = 1;
+  np_regression_cv_lp_route_owner_init(&execution.owner);
+  SEXP (*execute)(void *) = np_regression_cv_lp_route_execute;
+  R_UnwindProtect(execute, &execution, np_regression_cv_lp_route_owner_cleanup,
+                  &execution.owner, NULL);
   return execution.status;
 }
 
