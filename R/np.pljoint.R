@@ -463,12 +463,13 @@
                  search = selected$search), class = "pljointbandwidth")
 }
 
-.np_pljoint_formula_bw <- function(bws, spec, formula, frame, roles) {
+.np_pljoint_formula_bw <- function(bws, spec, formula, frame, roles, na.action) {
   bws$formula <- formula
   bws$terms <- attr(roles$yz, "terms")
   bws$xterms <- attr(roles$x, "terms")
   bws$chromoly <- spec$chromoly
   bws$omit <- attr(frame, "na.action")
+  bws$formula.na.policy <- list(na.action)
   bws
 }
 
@@ -549,19 +550,40 @@
   fresh$smoother
 }
 
+# Reconstruct only the retained, evaluated columns. The original formula can
+# contain stateful transforms, and the caller's data may no longer exist.
+.np_pljoint_replace_response <- function(bws, y, overrides) {
+  d <- bws$training
+  .np_require_numeric_response(y, "npplreg", "tydat")
+  if (length(y) != nrow(d$x))
+    stop("replacement response must have one row per retained training observation, in retained-sample order")
+  if (is.null(bws$formula))
+    return(list(data = .np_pljoint_data(d$x, y, d$z)))
+  roles <- .np_bws_formula_roles(bws)
+  columns <- c(setNames(list(d$y), roles$ydat), as.list(d$x), as.list(d$z))
+  frame <- as.data.frame(columns[!duplicated(names(columns))], optional = TRUE,
+                         row.names = row.names(d$x))
+  attr(frame, ".np.na.policy") <- bws$formula.na.policy
+  frame <- .np_formula_replace_response(frame, bws, y, overrides)
+  list(data = .np_pljoint_data(frame[roles$xdat], frame[[roles$ydat]], frame[roles$zdat]),
+       omit = attr(frame, "na.action"), policy = attr(frame, ".np.na.policy"))
+}
+
 .np_pljoint_fit <- function(bws = NULL, txdat, tydat, tzdat, ..., plmethod = "joint.cv",
                             formula, data, subset, na.action, exdat = NULL, ezdat = NULL,
-                            newdata = NULL, se = FALSE, residuals = TRUE,
+                            newdata = NULL, eydat = NULL, y.eval = FALSE, se = FALSE, residuals = TRUE,
                             error.variance = NULL) {
   se <- npValidateScalarLogical(se, "se")
   if (!is.null(error.variance) && !se) stop("error.variance requires se=TRUE")
   residuals <- npValidateScalarLogical(residuals, "residuals")
+  y.eval <- npValidateScalarLogical(y.eval, "y.eval")
+  if (!is.null(eydat)) .np_require_numeric_response(eydat, "npplreg", "eydat")
   saved <- inherits(bws, "pljointbandwidth")
   if (!saved) {
     # Give the bandwidth dispatcher the caller's positional formula/data
     # pair intact. Matching these here would assign data to a native role.
     cl <- sys.call()
-    for (name in intersect(names(cl), c("newdata","exdat","ezdat","se","residuals","error.variance"))) cl[[name]] <- NULL
+    for (name in intersect(names(cl), c("newdata","exdat","ezdat","eydat","y.eval","se","residuals","error.variance"))) cl[[name]] <- NULL
     if (inherits(bws, "formula")) {
       if (!missing(formula)) stop("supply a single partially linear formula")
       cl$formula <- bws
@@ -581,7 +603,9 @@
     d <- bws$training
   } else {
     if (!missing(formula)) .np_check_saved_bandwidth_formula(bws, list(formula = formula), "npplreg")
-    if (...length() || !missing(subset) || !missing(na.action))
+    response.only <- missing(data) && missing(txdat) && missing(tzdat) && !missing(tydat)
+    if (...length() || !missing(subset) ||
+        (!missing(na.action) && !(response.only && !is.null(bws$formula))))
       stop("saved joint bandwidths fix tuning; supply training data to refit")
     d <- bws$training
     replacing <- !missing(data) || !missing(txdat) || !missing(tydat) || !missing(tzdat)
@@ -591,6 +615,12 @@
       replacement <- .np_pljoint_newdata(bws, data, response = TRUE)
       d <- .np_pljoint_data(replacement$x, replacement$y, replacement$z)
       bws$omit <- NULL
+    } else if (response.only) {
+      override <- if (!missing(na.action)) list(na.action = na.action) else list()
+      replacement <- .np_pljoint_replace_response(bws, tydat, override)
+      d <- replacement$data
+      bws$omit <- replacement$omit
+      bws$formula.na.policy <- replacement$policy
     } else if (!missing(txdat) || !missing(tydat) || !missing(tzdat)) {
       if (missing(txdat) || missing(tydat) || missing(tzdat))
         stop("a joint refit requires txdat, tydat and tzdat together")
@@ -609,9 +639,12 @@
       d$z <- adjustLevels(d$z, bws$smoother$xdati)
       # The old search describes its original sample. Replaying tuning
       # computes a fresh score and does not certify selection on these rows.
+      bws$tuning.same.sample <- if (response.only &&
+        (!is.null(bws$search) || isTRUE(bws$tuning.same.sample))) TRUE
       if (!is.null(bws$search)) bws$selection.search <- bws$search
       bws$search <- NULL
-      bws$smoother <- .np_pljoint_refit_smoother(bws$smoother, d)
+      if (!response.only || !identical(d$x, bws$training$x) || !identical(d$z, bws$training$z))
+        bws$smoother <- .np_pljoint_refit_smoother(bws$smoother, d)
       bws$nobs <- nrow(d$z)
       bws$training <- d
     }
@@ -634,15 +667,43 @@
     diagnostics = fit$diagnostics,
     mean = prediction$mean, g = prediction$g, fitted.values = prediction$mean,
     residuals = if (residuals) pad(d$y - train$mean)), class = "pljointregression")
-  if (!is.null(exdat) || !is.null(ezdat) || !is.null(newdata)) {
-    evaluation <- .np_pljoint_eval_data(object, newdata, exdat, ezdat)
+  external <- !is.null(exdat) || !is.null(ezdat) || !is.null(newdata)
+  if (external) {
+    if (y.eval && is.null(eydat) && !is.null(newdata) && !is.null(bws$formula) &&
+        is.null(exdat) && is.null(ezdat)) {
+      evaluation <- .np_pljoint_newdata(bws, newdata, response = TRUE)
+      eydat <- evaluation$y
+      evaluation$y <- NULL
+      .np_require_numeric_response(eydat, "npplreg", "eydat")
+    } else evaluation <- .np_pljoint_eval_data(object, newdata, exdat, ezdat)
     at <- .np_pljoint_predict(bws, d, object$coef, evaluation$x, evaluation$z)
     object$mean <- at$mean
     object$g <- at$g
   }
+  outcome <- if (is.null(eydat) && !external) d$y else eydat
+  metrics <- list(R2 = NA_real_, MSE = NA_real_, MAE = NA_real_, MAPE = NA_real_,
+                  CORR = NA_real_, SIGN = NA_real_)
+  if (!is.null(outcome)) {
+    if (is.null(eydat)) {
+      predicted <- train$mean
+    } else {
+      predicted <- object$mean
+      if (length(outcome) != length(predicted))
+        stop("'eydat' must have one value per evaluation row", call. = FALSE)
+      if (any(is.infinite(outcome))) stop("joint CV requires finite evaluation responses")
+      keep <- if (external) complete.cases(outcome, evaluation$x, evaluation$z) else
+        complete.cases(outcome, pad(seq_along(d$y)))
+      if (!any(keep)) stop("Evaluation data has no rows without NAs")
+      outcome <- outcome[keep]
+      predicted <- predicted[keep]
+    }
+    metrics <- list(R2 = RSQfunc(outcome, predicted), MSE = MSEfunc(outcome, predicted),
+                    MAE = MAEfunc(outcome, predicted), MAPE = MAPEfunc(outcome, predicted),
+                    CORR = CORRfunc(outcome, predicted), SIGN = SIGNfunc(outcome, predicted))
+  }
+  object[names(metrics)] <- metrics
   if (se) {
     object$inference <- .np_pljoint_uncertainty(object, error.variance, design = fit$design)
-    external <- !is.null(exdat) || !is.null(ezdat) || !is.null(newdata)
     errors <- if (external) {
       object$evaluation <- evaluation
       .np_pljoint_eval_uncertainty(object, object$inference, evaluation$x, evaluation$z)

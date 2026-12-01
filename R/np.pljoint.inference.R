@@ -117,7 +117,7 @@
 
 # A recorded search used the current training responses until an explicit refit.
 .np_pljoint_tuning_provenance <- function(bws) {
-  if (!is.null(bws$search))
+  if (!is.null(bws$search) || isTRUE(bws$tuning.same.sample))
     stop("joint inference requires tuning independent of the inference responses; refit on an independent sample", call. = FALSE)
   list(status = if (is.null(bws$selection.search)) "supplied tuning" else "explicit refit",
        assumption = "Tuning is independent of the inference responses.")
