@@ -509,7 +509,13 @@ restrictions are scalar bounds containing the full range of the kernel or
 its derivative at each specified order. The fits then coincide for every
 sample at the fitted bandwidth. The ordinary bias-corrected density can
 take negative values even with nonnegative observation weights.
-Bias-corrected constrained density bands are unavailable.
+For a fit with level bounds only, use \code{center="bias-corrected"},
+\code{band.target="constrained"} and explicit bootstrap or asymptotic
+errors. The confidence set intersects the ordinary calibrated intervals
+with nonnegativity at every plot coordinate and the saved level bounds
+at matching coordinates. An empty intersection gives missing limits for
+the affected coverage family. The plotted constrained density uses the
+original fitted weights. The bias-corrected curve is unrestricted.
 
 With \code{gradients = TRUE}, regression and single-index plots compare
 each estimator's ordinary first gradients. Smooth-coefficient plots compare
