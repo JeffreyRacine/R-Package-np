@@ -1,5 +1,15 @@
 # npRmpi 0.80-4
 
+* For a univariate Gaussian density, `plot(sc, band.target = "constrained",
+  center = "bias-corrected")` can intersect ordinary bootstrap or asymptotic
+  confidence limits with nonnegativity and saved level bounds at matching nodes.
+  The density estimate uses the fitted shape weights. The signed bias-corrected
+  curve and the original intervals remain available in the plot data.
+* Corrected count-bootstrap plots can enforce first-derivative bounds for
+  fixed Gaussian local-linear regression and index fits, eligible partially
+  linear smooth components, and selected local-constant varying coefficients.
+  Rank and level-reproduction checks protect the derivative of the moving fit.
+
 * `npplregbw()` and `npplreg()` accept `plmethod = "joint.cv"` for joint
   leave-one-out bandwidth selection. One smoother residualizes the response
   and each linear regressor. Each candidate is scored by the mean squared
