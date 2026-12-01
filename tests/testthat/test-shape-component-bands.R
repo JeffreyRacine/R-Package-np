@@ -69,7 +69,6 @@ test_that("density intersections preserve marginal and joint coverage events", {
 test_that("the moving local-linear count slope differentiates its fitted level", {
   tx <- seq(-1, 1, length.out = 11L)
   X <- cbind(1, tx)
-  products <- cbind(1, tx, tx^2)
   counts <- cbind(as.double(seq_along(tx) %% 3L), rev(seq_along(tx) %% 4L))
   h <- .41
   at <- .13
@@ -80,17 +79,20 @@ test_that("the moving local-linear count slope differentiates its fitted level",
   }
   k <- exp(-.5 * ((tx - at) / h)^2)
   dk <- k * (tx - at) / h^2
-  packed <- crossprod(counts, products * k)
   coeff <- t(vapply(seq_len(ncol(counts)), function(i)
     drop(solve(crossprod(X, X * (counts[, i] * k)), c(1, at))), numeric(2)))
   donor <- rowSums(X * (counts %*% coeff))
-  slope <- .np_shape_ll_pilot_slope(X, products, counts, packed, k, dk, c(0, 1), coeff, donor, c(0L, 0L))
+  slope <- .np_shape_ll_pilot_slope(X, counts, k, dk, c(1, at), c(0, 1), coeff, donor, c(0L, 0L))
+  shifted <- cbind(1, 2010 + 10 * tx)
+  shifted.coeff <- cbind(coeff[, 1L] - 201 * coeff[, 2L], coeff[, 2L] / 10)
+  expect_equal(10 * .np_shape_ll_pilot_slope(shifted, counts, k, dk / 10,
+    c(1, 2010 + 10 * at), c(0, 1), shifted.coeff, donor, c(0L, 0L)), slope)
   for (step in c(1e-5, 3e-6)) {
     numeric.slope <- rowSums(apply(counts, 2L, function(ct)
       (rows(at + step, ct) - rows(at - step, ct)) / (2 * step)))
     expect_equal(slope, numeric.slope, tolerance = 1e-8)
   }
-  expect_error(.np_shape_ll_pilot_slope(X, products, counts, packed, k, dk, c(0, 1),
+  expect_error(.np_shape_ll_pilot_slope(X, counts, k, dk, c(1, at), c(0, 1),
                coeff, donor, c(0L, 1L)), "unregularized")
 })
 

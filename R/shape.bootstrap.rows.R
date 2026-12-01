@@ -50,21 +50,36 @@
   .np_shape_ranked_pilot(X, rhs, kw, tangent)
 }
 
-.np_shape_ll_pilot_slope <- function(X, products, counts, gram, k, dk, drhs, coeff, donor, ridge.steps) {
-  # With G v = e, the moving coefficient obeys G v' = e' - G' v.
-  # The ordinary ranked solver above owns v and its ridge decision.
-  dg <- crossprod(counts, products * dk)
-  change <- matrix(drhs, ncol(counts), 2L, byrow = TRUE) -
-    cbind(dg[, 1L] * coeff[, 1L] + dg[, 2L] * coeff[, 2L],
-          dg[, 2L] * coeff[, 1L] + dg[, 3L] * coeff[, 2L])
+.np_shape_ll_pilot_slope <- function(X, counts, k, dk, rhs, drhs, coeff, donor, ridge.steps) {
+  # Freeze the affine change of basis at this node. This avoids making the
+  # derivative admission depend on the origin or units of the predictor.
+  if (any(ridge.steps != 0L) || any(X[, 1L] != 1))
+    stop("moving pilot slope requires an unregularized two-column intercept design", call. = FALSE)
+  origin <- X[which.max(k), 2L]
+  distance <- X[, 2L] - origin
+  width <- sqrt(sum(k * distance^2) / sum(k))
+  if (!is.finite(width) || width <= 0)
+    stop("moving pilot slope requires distinct represented design values", call. = FALSE)
+  z <- distance / width
+  Z <- cbind(1, z)
+  products <- cbind(1, z, z^2)
+  gram <- crossprod(counts, products * k)
   scale <- pmax(abs(gram[, 1L]) + abs(gram[, 2L]), abs(gram[, 2L]) + abs(gram[, 3L]))
   g <- gram / scale
   det <- g[, 1L] * g[, 3L] - g[, 2L]^2
-  if (any(ridge.steps != 0L) || any(!is.finite(det) | det <= sqrt(.Machine$double.eps)))
-    stop("moving local-linear pilot slope requires a well-conditioned unregularized solve in every draw", call. = FALSE)
-  dv <- cbind(g[, 3L] * change[, 1L] - g[, 2L] * change[, 2L],
-              g[, 1L] * change[, 2L] - g[, 2L] * change[, 1L]) / (scale * det)
-  dk * donor + k * rowSums(X * (counts %*% dv))
+  if (any(!is.finite(det) | det <= sqrt(.Machine$double.eps)))
+    stop("moving pilot slope requires a well-conditioned unregularized solve in every draw", call. = FALSE)
+  solve2 <- function(a, b)
+    cbind(g[, 3L] * a - g[, 2L] * b, g[, 1L] * b - g[, 2L] * a) / (scale * det)
+  v <- solve2(rhs[1L], (rhs[2L] - origin * rhs[1L]) / width)
+  incumbent <- cbind(coeff[, 1L] + origin * coeff[, 2L], width * coeff[, 2L])
+  if (any(!is.finite(incumbent)) || any(abs(v - incumbent) > 1e-8 * pmax(abs(v[, 1L]), abs(v[, 2L]))))
+    stop("centered pilot slope does not reproduce the selected level solve", call. = FALSE)
+  # For the selected level solve G v = e, solve G v' = e' - G' v.
+  dg <- crossprod(counts, products * dk)
+  dv <- solve2(drhs[1L] - dg[, 1L] * v[, 1L] - dg[, 2L] * v[, 2L],
+               (drhs[2L] - origin * drhs[1L]) / width - dg[, 2L] * v[, 1L] - dg[, 3L] * v[, 2L])
+  dk * donor + k * rowSums(Z * (counts %*% dv))
 }
 
 .np_shape_ranked_pilot <- function(X, rhs, kw, tangent = NULL) {
@@ -99,8 +114,8 @@
       donor <- rowSums(X * (counts %*% coeff))
       out[i, ] <- k * donor
       if (!is.na(j)) {
-        out[ncol(kw) + j, ] <- .np_shape_ll_pilot_slope(X, products, counts, gram, k,
-          tangent$dk[, j], tangent$rhs[j, ], coeff, donor, sol$ridge_steps)
+        out[ncol(kw) + j, ] <- .np_shape_ll_pilot_slope(X, counts, k, tangent$dk[, j],
+          rhs[i, ], tangent$rhs[j, ], coeff, donor, sol$ridge_steps)
       }
     }
     out
