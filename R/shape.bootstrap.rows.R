@@ -1,7 +1,7 @@
 # Return the transpose action of the ordinary ranked moment solver. Solving
 # its p moment directions in one call shares the factorization across all
 # observations. No bootstrap response is fitted here.
-.np_shape_univariate_lp_pilot <- function(bws, train, grid, gradient, regression = FALSE) {
+.np_shape_univariate_lp_pilot <- function(bws, train, grid, gradient, regression = FALSE, slope.nodes = integer()) {
   spec <- if (regression) {
     npValidatedConditionalRegSpec(bws, where = "corrected response rows", ncon.field = "ncon")
   } else {
@@ -27,10 +27,47 @@
     )
   }
   dim(kw) <- c(nrow(X), length(grid))
-  .np_shape_ranked_pilot(X, rhs, kw)
+  tangent <- NULL
+  if (length(slope.nodes)) {
+    if (ncol(X) != 2L || !identical(bws$type, "fixed") ||
+        !identical(bws$ckertype, "gaussian") || bws$ckerorder != 2L ||
+        !identical(bws$ckerbound, "none"))
+      stop("count-bootstrap slope bounds require a fixed unbounded Gaussian local-linear pilot", call. = FALSE)
+    h <- as.double(.np_physical_bandwidth(if (regression) bws else .np_indexhat_rbw(bws, train)))
+    coords <- grid[slope.nodes]
+    if (8 * (length(kw) + 8 * as.double(nrow(X)) * length(coords)) > .np_shape_byte_limit())
+      stop("moving pilot kernel rows exceed np.shape.max.bytes", call. = FALSE)
+    u <- outer(train[[1L]], coords, "-") / h
+    k <- kw[, slope.nodes, drop = FALSE]
+    expected <- exp(-u^2 / 2)
+    normalized <- function(x) sweep(x, 2L, colSums(x), "/")
+    difference <- normalized(k) - normalized(expected)
+    if (any(!is.finite(difference)) || max(abs(difference)) > 1e-12)
+      stop("ranked pilot kernel rows do not reproduce the moving Gaussian level", call. = FALSE)
+    drhs <- do.call(W.lp, c(basis, list(exdat = evaluate[slope.nodes,, drop = FALSE], gradient.vec = 1L)))
+    tangent <- list(nodes = slope.nodes, dk = k * u / h, rhs = as.matrix(drhs))
+  }
+  .np_shape_ranked_pilot(X, rhs, kw, tangent)
 }
 
-.np_shape_ranked_pilot <- function(X, rhs, kw) {
+.np_shape_ll_pilot_slope <- function(X, products, counts, gram, k, dk, drhs, coeff, donor, ridge.steps) {
+  # With G v = e, the moving coefficient obeys G v' = e' - G' v.
+  # The ordinary ranked solver above owns v and its ridge decision.
+  dg <- crossprod(counts, products * dk)
+  change <- matrix(drhs, ncol(counts), 2L, byrow = TRUE) -
+    cbind(dg[, 1L] * coeff[, 1L] + dg[, 2L] * coeff[, 2L],
+          dg[, 2L] * coeff[, 1L] + dg[, 3L] * coeff[, 2L])
+  scale <- pmax(abs(gram[, 1L]) + abs(gram[, 2L]), abs(gram[, 2L]) + abs(gram[, 3L]))
+  g <- gram / scale
+  det <- g[, 1L] * g[, 3L] - g[, 2L]^2
+  if (any(ridge.steps != 0L) || any(!is.finite(det) | det <= sqrt(.Machine$double.eps)))
+    stop("moving local-linear pilot slope requires a well-conditioned unregularized solve in every draw", call. = FALSE)
+  dv <- cbind(g[, 3L] * change[, 1L] - g[, 2L] * change[, 2L],
+              g[, 1L] * change[, 2L] - g[, 2L] * change[, 1L]) / (scale * det)
+  dk * donor + k * rowSums(X * (counts %*% dv))
+}
+
+.np_shape_ranked_pilot <- function(X, rhs, kw, tangent = NULL) {
   p <- ncol(X)
   terms <- as.double(p) * (p + 1) / 2
   if (8 * (4 * nrow(X) * terms + length(kw) + length(rhs)) > .np_shape_byte_limit()) {
@@ -39,6 +76,8 @@
   pairs <- do.call(rbind, lapply(seq_len(p), function(j) cbind(j, j:p)))
   products <- X[, pairs[, 1L], drop = FALSE] * X[, pairs[, 2L], drop = FALSE]
   identity <- .np_inid_lp_design_identity(X)
+  count <- ncol(kw) + length(tangent$nodes)
+  which.tangent <- match(seq_len(ncol(kw)), tangent$nodes)
   process <- function(counts) {
     B <- ncol(counts)
     # Each unit right-hand side recovers one coefficient of the linear map
@@ -49,14 +88,20 @@
       z
     })
     mass <- .np_inid_lp_represented_mass(counts)
-    out <- matrix(0, ncol(kw), nrow(X))
+    out <- matrix(0, count, nrow(X))
     for (i in seq_len(ncol(kw))) {
       k <- kw[, i]
-      coeff <- .np_inid_lp_batch_project(crossprod(counts, products * k), unit, rhs[i, ],
-        mass,
-        rank.bounds = .np_inid_lp_rank_bounds(k, p, counts, identity)
-      )
-      out[i, ] <- k * rowSums(X * (counts %*% coeff))
+      j <- which.tangent[i]
+      gram <- crossprod(counts, products * k)
+      sol <- .np_inid_lp_batch_project(gram, unit, rhs[i, ], mass,
+        diagnostics = !is.na(j), rank.bounds = .np_inid_lp_rank_bounds(k, p, counts, identity))
+      coeff <- if (is.na(j)) sol else sol$values
+      donor <- rowSums(X * (counts %*% coeff))
+      out[i, ] <- k * donor
+      if (!is.na(j)) {
+        out[ncol(kw) + j, ] <- .np_shape_ll_pilot_slope(X, products, counts, gram, k,
+          tangent$dk[, j], tangent$rhs[j, ], coeff, donor, sol$ridge_steps)
+      }
     }
     out
   }
@@ -66,7 +111,7 @@
     if (size >= B) {
       return(process(counts))
     }
-    total <- matrix(0, nrow(rhs), nrow(X))
+    total <- matrix(0, count, nrow(X))
     for (first in seq.int(1L, B, by = size)) {
       j <- first:min(B, first + size - 1L)
       total <- total + process(counts[, j, drop = FALSE])
@@ -106,22 +151,23 @@
   }
   lc <- npIsCanonicalLp0Spec(spec, 1L)
   enforce <- length(s$derivatives) > 0L
-  if (enforce && (!lc || !identical(names(s$derivatives), "1")))
-    stop("pairs or block derivative bounds require a local-constant corrected mean or link", call. = FALSE)
+  if (enforce && !identical(names(s$derivatives), "1"))
+    stop("pairs or block derivative bounds require first-order bounds on the corrected mean or link", call. = FALSE)
   curve <- function(b) {
     bw <- if (regression) b else .np_indexhat_rbw(b, train)
     .np_shape_curve_rows(bw, s$sample, bounds$x, 1L)
   }
   at.bounds <- match(bounds$x, grid)
-  pilot.curve <- if (enforce) curve(pilot)
-  lp <- if (!lc) .np_shape_univariate_lp_pilot(pilot, train, grid, FALSE, regression)
+  pilot.curve <- if (enforce && lc) curve(pilot)
+  lp <- if (!lc) .np_shape_univariate_lp_pilot(pilot, train, grid, FALSE, regression, at.bounds)
   lp.slope <- if (!lc && gradient) .np_shape_univariate_lp_pilot(pilot, train, grid, TRUE, regression)
   H <- if (lc) rows(pilot, 0L)
   derivative <- if (lc && gradient) rows(pilot, 1L)
   size <- max(1L, min(B, floor(8 * 1024^2 / (32 * (n + length(grid))))))
   reduce <- function(counts) {
     if (!lc) {
-      levels <- lp(counts)
+      evaluated <- lp(counts)
+      levels <- if (enforce) evaluated[seq_along(grid), , drop = FALSE] else evaluated
       slopes <- if (gradient) lp.slope(counts)
     } else {
       inverse <- .np_bootstrap_ratio(1, H %*% counts, "index pilot response rows")
@@ -129,7 +175,7 @@
       levels <- H * factors
       slopes <- if (gradient) derivative * factors - H * tcrossprod((derivative %*% counts) * inverse^2, counts)
     }
-    tangent <- if (enforce) {
+    tangent <- if (enforce && !lc) evaluated[length(grid) + seq_along(at.bounds), , drop = FALSE] else if (enforce) {
       # Differentiate H_i c_i / sum(H_j c_j) at the saved location.
       inv <- inverse[at.bounds, , drop = FALSE]
       pilot.curve * factors[at.bounds, , drop = FALSE] -
