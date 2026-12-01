@@ -27,7 +27,16 @@ test_that("the concave level band retains ordinary inference and uses its own pl
   expect_true(all(z$lower>=as.data.frame(u)$lower-1e-12 & z$upper<=as.data.frame(u)$upper+1e-12))
   expect_true(all(is.finite(z$constrained_bias_corrected)))
   expect_identical(a$panels[[1L]]$display$shape$band_label, "95% simultaneous band for the concave mean")
-  expect_error(plot(fit,band.target="constrained"),"requires a concave npreg")
-  expect_error(plot(sc,band.target="constrained",gradients=TRUE),"levels only")
-  expect_error(plot(sc,band.target="constrained",band="pointwise"),"simultaneous")
+  expect_error(plot(fit,band.target="constrained"),"requires a shape-constrained npreg")
+  g <- plot(sc, band.target="constrained", errors="asymptotic", band="all",
+            gradients=TRUE, gaussian.draws=199L, neval=9L, output="data")
+  u <- plot(fit, errors="asymptotic", center="bias-corrected", band="all",
+            gradients=TRUE, gaussian.draws=199L, neval=9L, output="data")
+  expect_identical(g$diagnostics$shape$band$unrestricted_intervals, u$panels[[1L]]$intervals)
+  for (scope in c("pointwise", "simultaneous", "bonferroni")) {
+    observed <- as.data.frame(g, band=scope)
+    ordinary <- as.data.frame(u, band=scope)
+    expect_equal(observed$lower, if (scope == "pointwise") ordinary$lower else rev(cummax(rev(ordinary$lower))))
+    expect_equal(observed$upper, if (scope == "pointwise") ordinary$upper else cummin(ordinary$upper))
+  }
 })
