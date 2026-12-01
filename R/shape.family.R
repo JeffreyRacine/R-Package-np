@@ -425,9 +425,17 @@
   supplied <- if (restricted.band) names(dots)
   density.band <- restricted.band && identical(s$family, "npudens")
   if (density.band) {
-    if (isTRUE(dots$gradients) || !isTRUE(dots$errors %in% c("bootstrap", "asymptotic")) ||
-        !identical(dots$center, "estimate") || !.np_shape_density_band_identity(s, object$bws))
+    corrected.density <- identical(dots$center, "bias-corrected")
+    if (corrected.density) {
+      if (isTRUE(dots[["interval", exact = TRUE]] %in% "normal-sd"))
+        stop("density confidence bands require a calibrated parent interval", call. = FALSE)
+      if (isTRUE(dots$gradients) || !isTRUE(dots$errors %in% c("bootstrap", "asymptotic")) ||
+          length(s$constraint) || length(s$derivatives))
+        stop("corrected density confidence bands require explicit errors and level bounds only", call. = FALSE)
+    } else if (isTRUE(dots$gradients) || !isTRUE(dots$errors %in% c("bootstrap", "asymptotic")) ||
+               !identical(dots$center, "estimate") || !.np_shape_density_band_identity(s, object$bws)) {
       stop("constrained density variability requires center='estimate', explicit errors, and scalar bounds inactive for every Gaussian sample", call. = FALSE)
+    }
   } else if (restricted.band) {
     if (!identical(dots$errors, "bootstrap") ||
         (!is.null(dots$center) && !identical(dots$center, "bias-corrected")))
@@ -435,7 +443,8 @@
     if (isTRUE(dots$coef) || isTRUE(component) || (s$family=="npplreg" && isTRUE(dots$gradients)))
       stop("intervals are unavailable for this component-only or coefficient display", call. = FALSE)
     counts <- !is.null(dots$bootstrap) && !identical(dots$bootstrap, "wild")
-    if (counts && length(s$derivatives) && s$family != "npindex")
+    if (counts && length(s$derivatives) &&
+        !(s$family == "npindex" || (s$family %in% c("npplreg", "npscoef") && identical(names(s$derivatives), "1"))))
       stop("the pairs or block corrected operator does not supply derivative-bound rows", call. = FALSE)
     if (counts && s$family == "npscoef" && !isTRUE(dots$gradients)) {
       coord <- if (is.null(s$z)) s$x else s$z
@@ -506,7 +515,7 @@
   if (restricted.band && !all(vapply(value$panels, function(panel) nrow(panel$intervals) > 0L, logical(1))))
     stop("the selected ordinary plot supplies no intervals for this target", call. = FALSE)
   if (density.band) {
-    value <- .np_shape_density_variability(value)
+    value <- .np_shape_density_variability(value, if (corrected.density) s$nodes)
   } else if (restricted.band) {
     wild <- if (is.null(dots$boot.control$wild)) "mammen" else dots$boot.control$wild
     value <- if (s$family == "npindex") .np_shape_index_band(value, object, s, wild, dots$boot.control$blocklen) else

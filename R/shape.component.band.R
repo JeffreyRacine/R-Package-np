@@ -237,6 +237,7 @@
         F <- .np_shape_wild_rows(H, S, v)
       } else {
         pilot <- .np_shape_component_pilot_rows(object, s, x, z, gradient.index, value$request, blocklen)
+        derivatives <- pilot$derivatives
         node.rows <- 2 * component - pilot$nodes
         F <- 2 * H - pilot$evaluation
       }
