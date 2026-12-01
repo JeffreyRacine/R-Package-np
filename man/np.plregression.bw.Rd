@@ -454,6 +454,10 @@ These arguments collect remaining controls passed through S3 methods.
  coordinates for \code{bounds} and \code{starts}. The named \code{bandwidth.bounds}
  values are in physical bandwidth units and variable order. A fixed-degree search uses
  \code{nomad=FALSE}. Joint search defaults to \code{search.engine="nomad"}.
+ With \code{search.engine="cell"}, \code{degree.select="coordinate"} or
+ \code{"exhaustive"} searches the degree grid. Each visited cell uses
+ the fixed-degree joint bandwidth search. Grid certification refers to the
+ visited bandwidth solutions at each degree.
  With \code{search.engine="nomad+powell"}, a final direction-set search
  can refine fixed continuous bandwidths and categorical smoothing parameters.
  It holds the selected integer neighbour counts and polynomial degrees fixed.
