@@ -499,7 +499,10 @@ correction for that mean or request an eligible coefficient panel.
 For an ordinary partially linear fit, first-order bounds on its smooth
 component also admit these count bootstraps when each nuisance smoother
 is local constant or uses the supported unregularized Gaussian local-linear
-pilot. Each draw uses its own profiled linear slope. The index direction
+pilot. Each draw uses its own profiled linear slope. The selected
+coefficient of a noniterated local-constant varying-coefficient fit
+with one linear regressor also admits a first-order bound in a coefficient
+panel under the same Gaussian and per-draw rank conditions. The index direction
 and bandwidths are held fixed. At the realized wild
 multipliers, or the realized pilot counts, the ordinary corrected operator is applied before projecting
 the weights. Each panel uses its ordinary calibration and corrected center.
