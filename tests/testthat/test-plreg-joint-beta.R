@@ -40,6 +40,10 @@ test_that("joint beta training and query rows agree with ordinary multivariate b
     slope <- unname(coef(fit))
     partial <- d$y - d$x * slope
     sm <- do.call(npregbw, c(list(xdat = z, ydat = partial), a))
+    for (field in c("sdev", "nconfac", "ncatfac", "sfactor", "sumNum"))
+      expect_equal(bw$smoother[[field]], sm[[field]], tolerance = 1e-12, ignore_attr = TRUE)
+    expect_equal(fitted(npreg(bw$smoother, txdat = z, tydat = partial)),
+                 fitted(npreg(sm, txdat = z, tydat = partial)), tolerance = 1e-11)
     expected <- d$x * slope + fitted(npreg(sm, txdat = z, tydat = partial))
     expect_equal(as.double(fitted(fit)), as.double(expected), tolerance = 1e-11)
     expect_equal(as.double(npplreghat(bw, y = d$y)), as.double(expected), tolerance = 1e-11)
