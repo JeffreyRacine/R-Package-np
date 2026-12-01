@@ -78,3 +78,21 @@ test_that("signed beta CV uses the signed donor total in each deleted fit", {
   expect_equal(as.double(coef(fit)), slope, tolerance = 1e-10)
   expect_equal(fit$fval, mean((residual[, 1L] - slope * residual[, 2L])^2), tolerance = 1e-10)
 })
+
+test_that("second-order joint beta local-linear fits use the physically deleted row", {
+  set.seed(9813)
+  d <- data.frame(z = c(0, runif(18), 1), x = rnorm(20), y = rnorm(20))
+  args <- list(bws = .18, ckertype = "beta", regtype = "ll", ckerbound = "fixed",
+               ckerlb = 0, ckerub = 1, bandwidth.compute = FALSE)
+  joint <- do.call(npplregbw, c(list(formula = y ~ x | z, data = d, plmethod = "joint.cv"), args))
+  at <- 1L
+  ordinary <- do.call(npregbw, c(list(xdat = d[-at, "z", drop = FALSE], ydat = d$y[-at]), args))
+  expected <- npreg(ordinary, txdat = d[-at, "z", drop = FALSE], tydat = d$y[-at],
+                    exdat = d[at, "z", drop = FALSE])$mean
+  actual <- .np_pljoint_apply(joint$smoother, d["z"], cbind(d$y, d$x), folds = at)
+  expect_equal(as.numeric(actual[1L, 1L]), as.numeric(expected), tolerance = 1e-10)
+  args$regtype <- "lp"
+  args$degree <- 2L
+  expect_error(do.call(npplregbw, c(list(formula = y ~ x | z, data = d, plmethod = "joint.cv"), args)),
+               "positive-degree joint beta")
+})
