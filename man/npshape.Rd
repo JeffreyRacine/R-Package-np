@@ -6,6 +6,9 @@
 \alias{npshape.plregression}
 \alias{npshape.smoothcoefficient}
 \alias{npshape.npdensity}
+\alias{npshape.qregression}
+\alias{npshape.lsqregression}
+\alias{npquantileshape}
 \alias{npshaperefine}
 \title{Impose Shape Restrictions on a Fitted Scalar Function}
 \description{
@@ -43,7 +46,7 @@ Choose the fitted model and identify the scalar function to constrain.
 }
   \item{object}{For \code{npshape()}, a fitted \code{npreg},
     Ichimura \code{npindex}, \code{npplreg}, noniterated \code{npscoef}
-    or univariate \code{npudens} object. For \code{npshaperefine()},
+    or univariate \code{npudens} object, or a scalar \code{npqreg} or \code{nplsqreg} fit. For \code{npshaperefine()},
     the constrained fit returned by either function.}
   \item{target}{The default \code{NULL} selects the target from the
     model family. The corresponding explicit values are \code{"mean"}
@@ -117,6 +120,34 @@ Identify the coefficient in a smooth-coefficient fit.
     coefficient name. Use \code{coefficient = "(Intercept)"} for the intercept.}
 }
 \details{
+\subsection{Conditional quantiles}{
+For one continuous predictor and one fitted probability, request
+\code{"nondecreasing"}, \code{"nonincreasing"}, \code{"convex"} or
+\code{"concave"}. The condition holds on the sorted enforcement coordinates.
+Predictions elsewhere evaluate the fitted estimator with the same observation
+weights. Use \code{npshaperefine()} to include additional coordinates.
+
+For \code{nplsqreg}, the constraint applies to the final regression on the
+shifted response, with the fitted scale, shift and bandwidth held fixed.
+Both regression distance criteria are available. See \code{\link{nplsqreghat}}.
+
+For \code{npqreg}, the initial implementation supports a fixed-bandwidth
+local-constant conditional distribution with unbounded second-order Gaussian
+kernels. One set of nonnegative observation weights with mean one tilts the
+conditional distribution at every predictor value. The fitted level is its
+inverse at the original probability. A binding fit requires \pkg{nloptr}.
+The numerical optimization minimizes squared deviation from unit weights.
+It checks the CDF inversion, shape feasibility and first-order stationarity
+of the local solution. A global minimum is unproved. Strong restrictions,
+nearly coincident coordinates or a quantile at the observed response boundary
+can prevent certification. In that event the function reports an error.
+
+Use \code{plot(sc)} or \code{plot(fit, shape = sc)} to compare levels.
+Any displayed confidence limits belong to the unrestricted estimator.
+Inference for the restricted quantile and joint restrictions across fitted
+probabilities require separate methods.
+}
+
 \subsection{Restricted Function}{
 The model family determines which curve the restrictions apply to.
 \describe{
@@ -590,7 +621,12 @@ a marker so detached reuse can be diagnosed.
 }
 }
 \value{
-A fitted object of the original class. \code{weights(object)} returns one
+For a conditional quantile, an object of class \code{npquantileshape}.
+Its \code{unrestricted} component retains the original fit, \code{nodes}
+lists the certified coordinates and \code{weights()} returns the observation
+multipliers. Use \code{fitted()} and \code{predict()} for constrained levels.
+
+The other families return a fitted object of the original class. \code{weights(object)} returns one
 multiplier for each retained observation, named by its row identifier.
 Regression residuals use the observed response. The \code{shape} component
 records the restrictions and the solution. Its entries include
@@ -643,6 +679,16 @@ for the related univariate density procedure.
 }
 \examples{
 \dontrun{
+# Compare a conditional quantile and its increasing fit on the observed range.
+x <- seq(-1, 1, length.out = 29)
+d <- data.frame(x, y = 1 + x + .8*x^2 + .4*sin(3*x) + .22*sin(21*x))
+bw <- npcdistbw(y ~ x, data = d, bws = c(.14, .28),
+                regtype = "lc", bandwidth.compute = FALSE)
+fit <- npqreg(bws = bw, tau = .55)
+sc <- npshape(fit, constraint = "nondecreasing")
+plot(sc)
+predict(sc, newdata = data.frame(x = c(-.4, .4)))
+
 z <- c(-1, -.68, -.36, -.13, .09, .34, .63, .89, 1.07)
 x <- c(.2, 1.1, -.4, .7, .31, 1.2, -.6, .9, .17)
 y <- 2 + sin(3*z) + x * (1 + .5*cos(3*z))

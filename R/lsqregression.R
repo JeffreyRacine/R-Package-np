@@ -913,7 +913,9 @@ predict.lsqregression <- function(object, se.fit = FALSE, ..., tau = NULL) {
 
 plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
                                data.overlay = NULL,
-                               xlab = NULL, ylab = NULL, ylim = NULL, ...) {
+                               xlab = NULL, ylab = NULL, ylim = NULL, ..., shape = NULL) {
+  if (!is.null(shape)) return(.np_quantile_shape_plot(x, shape, ..., tau = tau,
+    gradients = gradients, data.overlay = data.overlay, xlab = xlab, ylab = ylab, ylim = ylim))
   plot.data.overlay <- data.overlay
   dots.call <- match.call(expand.dots = FALSE)$...
   .np_plot_validate_public_dots(

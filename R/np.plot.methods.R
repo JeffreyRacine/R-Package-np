@@ -2742,9 +2742,11 @@ plot.condistribution <- function(x, ...)
 plot.npdistribution <- function(x, ...)
   .np_plot_npdistribution(x, ...,
                           .plot_dots_call = match.call(expand.dots = FALSE)$...)
-plot.qregression <- function(x, ...)
+plot.qregression <- function(x, ..., shape = NULL) {
+  if (!is.null(shape)) return(.np_quantile_shape_plot(x, shape, ...))
   .np_plot_qregression(x, ...,
                        .plot_dots_call = match.call(expand.dots = FALSE)$...)
+}
 plot.conmode <- function(x, ...)
   .np_plot_conmode(x, ...,
                    .plot_dots_call = match.call(expand.dots = FALSE)$...)

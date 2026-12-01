@@ -53,7 +53,8 @@ npqreg(bws,
         \dots)
 
 \method{plot}{qregression}(x,
-     \dots)
+     \dots,
+     shape = NULL)
 
 }
 
@@ -62,6 +63,8 @@ npqreg(bws,
 These arguments identify the bandwidth specification, formula/data interface, and training data.
 }
 
+  \item{shape}{An optional scalar quantile fit returned by \code{\link{npshape}}
+    from this object. Its constrained level is overlaid on the ordinary plot.}
   \item{bws}{
     a bandwidth specification. This can be set as a \code{condbandwidth}
     object returned from an invocation of \code{\link{npcdistbw}}, or
