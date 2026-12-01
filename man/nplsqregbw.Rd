@@ -227,7 +227,7 @@ These arguments control the main check-loss bandwidth and
   With one continuous predictor, the second-order beta kernel can evaluate
   check loss at a supplied fixed bandwidth or a supplied neighbour count
   for generalized or adaptive nearest neighbours,
-  with supplied \code{delta} and \code{scale}.
+  with supplied \code{delta} and either supplied or pilot-estimated scale.
   Use \code{bandwidth.compute=FALSE}, \code{ckerbound="fixed"} with both
   support endpoints, and a degree-one Bernstein local polynomial
   (\code{regtype="lp"}, \code{basis="glp"}, \code{bernstein.basis=TRUE}).
@@ -253,7 +253,7 @@ These arguments control the main check-loss bandwidth and
   winning count. With ordinary distinct bounds, \code{delta} remains a start
   for estimators supporting joint bandwidth and shift selection.
 
-  For degree-one beta nearest neighbours with supplied scale, distinct
+  For degree-one beta nearest neighbours, distinct
   \code{delta.bounds} select the shift jointly with the count. Omit the
   starting bandwidth and optimizer controls. At each integer count the
   deleted local-linear rows fit both the response and the scale. The
@@ -263,6 +263,14 @@ These arguments control the main check-loss bandwidth and
   losses at those shifts and rescores the winning pair. With a flat minimum,
   more than one shift can attain the same score. Inference for a supplied
   fixed shift does not apply to this estimated shift.
+
+  With an explicitly specified beta kernel and support, omitting
+  \code{scale} uses the ordinary residual scale pilot described below.
+  The pilot is computed once on the original sample. The beta check-loss
+  search conditions on its resulting scale vector for every candidate count
+  and shift. The pilot fits are retained for methods that account for
+  estimated scale. A fixed bandwidth or neighbour count and a supplied
+  shift may also be evaluated with this pilot.
 
   When the response fitted inside a leave-one-out fold differs from the
   response entering the requested check loss, the deleted fitted value is

@@ -34,5 +34,11 @@ test_that("fixed beta check loss uses the deleted shifted fit and observed respo
                "order-two kernel")
   expect_lt(abs(do.call(nplsqregbw, c(native, controls))[["objective"]] - expected), 1e-10)
   controls$scale <- NULL
-  expect_error(do.call(nplsqregbw, c(native, controls)), "supplied fixed bandwidth")
+  automatic <- do.call(nplsqregbw, c(native, controls))
+  expect_true(inherits(automatic[["mean.fit"]], "npregression"))
+  expect_true(inherits(automatic[["scale.fit"]], "npregression"))
+  expect_identical(automatic[["scale.type"]], "pilot-ll")
+  supplied <- do.call(nplsqregbw, c(native, controls, list(scale = automatic[["scale"]])))
+  expect_identical(automatic[["objective"]], supplied[["objective"]])
+  expect_identical(automatic[["qdat"]], supplied[["qdat"]])
 })
