@@ -301,7 +301,7 @@ as.data.frame.np_plot_data <- function(x, row.names = NULL, optional = FALSE,
       if (band_id == "simultaneous" && identical(meta$reference_law, "Student t")) {
         undefined <- out$interval_status == "undefined"
         out$std_error[undefined] <- NA_real_
-        out$scale_df[undefined] <- NA_real_
+        out$scale_df[undefined] <- NA
       }
     }
   } else if (!is.null(band)) {
