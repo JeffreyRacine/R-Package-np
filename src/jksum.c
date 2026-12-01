@@ -27402,6 +27402,16 @@ int np_pljoint_beta_rows(double *bandwidth, const double *rhs, int nrhs,
   np_beta_scaled_row_context_init(&context);
   NPNNGeometryStatus nn_status = NP_NN_GEOMETRY_OK;
   int status = NP_REGRESSION_LP_MATRIX_ERROR;
+  /* Rank preparation can raise an R interrupt. The R wrapper owns the global
+     basis and resets it on unwind. Prepare R storage before acquiring any
+     invocation-local geometry, row context, or solve workspace. */
+  if(local_linear) {
+    if(!np_glp_cv_cache_prepare(NP_LP_ENGINE_GENERAL, n, pc, train)) goto done;
+    const int terms = np_glp_cv_cache.nterms;
+    np_lp_design_support_prepare(&design, np_glp_cv_cache.basis, n, terms);
+    direction = (double *)R_alloc(terms, sizeof(double));
+    influence = (double *)R_alloc(n, sizeof(double));
+  }
   if(fold && mode != BW_FIXED) {
     if(np_beta_loo_geometry_prepare(&geometry, mode, n, pc, pu, po, train,
          bandwidth, bw, lambda)) goto done;
@@ -27416,15 +27426,9 @@ int np_pljoint_beta_rows(double *bandwidth, const double *rhs, int nrhs,
      matrix_X_ordered_train_extern, fold ? matrix_X_ordered_train_extern : matrix_X_ordered_eval_extern,
      bw, bw, op, uk, ok, lambda, num_categories_extern_X, matrix_categorical_vals_extern_X,
      compress, row) != NP_CONTINUOUS_ROW_OK) goto done;
-  if(local_linear) {
-    if(!np_glp_cv_cache_prepare(NP_LP_ENGINE_GENERAL, n, pc, train)) goto done;
-    const int terms = np_glp_cv_cache.nterms;
-    if(np_reghat_lp_workspace_prepare_columns(&workspace, np_glp_cv_cache.basis, n, terms)
-       != NP_REGHAT_LP_ROW_OK) goto done;
-    np_lp_design_support_prepare(&design, np_glp_cv_cache.basis, n, terms);
-    direction = (double *)R_alloc(terms, sizeof(double));
-    influence = (double *)R_alloc(n, sizeof(double));
-  }
+  if(local_linear && np_reghat_lp_workspace_prepare_columns(&workspace,
+       np_glp_cv_cache.basis, n, np_glp_cv_cache.nterms) != NP_REGHAT_LP_ROW_OK)
+    goto done;
   for(int k=0; k<m; ++k) {
     const int i = fold ? fold[k]-1 : k;
     double mass = 0.0, log_scale = 0.0;
