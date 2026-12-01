@@ -11323,6 +11323,17 @@ compute.default.error.range <- function(center, err) {
   range(vals)
 }
 
+.np_plot_common_panel_range <- function(estimate, err, all.err, band, plotOnEstimate) {
+  if (is.null(err))
+    return(.np_plot_finite_range(estimate))
+  limits <- vapply(seq_len(ncol(estimate)), function(k) {
+    columns <- (3L * k - 2L):(3L * k)
+    .np_plot_panel_error_range(estimate[, k], err[, columns, drop = FALSE],
+                               all.err[[k]], band, plotOnEstimate)
+  }, numeric(2L))
+  .np_plot_finite_range(limits)
+}
+
 .np_plot_resolve_requested_ylim <- function(panel.ylim, ylim = NULL) {
   if (is.null(ylim))
     return(panel.ylim)

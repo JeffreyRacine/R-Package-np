@@ -397,7 +397,7 @@
                         plot.errors.type = plot.errors.type,
                         plotOnEstimate = !.np_plot_center_is_bias_corrected(plot.errors.center))
                   else
-                      c(min(lerr), max(herr))
+                      .np_plot_finite_range(c(tobj$dens, lerr, herr))
               } else
                   c(min(tobj$dens),max(tobj$dens))
       }

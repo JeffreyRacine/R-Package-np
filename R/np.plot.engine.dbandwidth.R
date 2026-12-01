@@ -320,7 +320,7 @@
                   else if (joint.eligible && identical(plot.errors.type, "simultaneous"))
                       .np_plot_joint_panel_range(tobj$dist, terr)
                   else
-                      c(min(lerr), max(herr))
+                      .np_plot_finite_range(c(tobj$dist, lerr, herr))
               } else
                   c(min(tobj$dist),max(tobj$dist))
       }
@@ -654,11 +654,9 @@
           if (!(xi.factor && plot.bootstrap && plot.bxp))
             plot.args$y <- temp.dens
           if (plot.errors)
-            plot.args$ylim <- if (plot.errors.type == "all")
-              compute.all.error.range(if (plotOnEstimate) temp.dens else temp.err[,3], temp.all.err)
-            else
-              c(min(na.omit(c(temp.dens - temp.err[,1], temp.err[,3] - temp.err[,1]))),
-                max(na.omit(c(temp.dens + temp.err[,2], temp.err[,3] + temp.err[,2]))))
+            plot.args$ylim <- .np_plot_panel_error_range(temp.dens, temp.err, temp.all.err,
+                plot.errors.type, plotOnEstimate)
+          plot.args$ylim <- .np_plot_resolve_requested_ylim(plot.args$ylim, ylim)
           plot.args$xlab <- scalar_default(xlab, gen.label(bws$xnames[i], paste("X", i, sep = "")))
           plot.args$ylab <- scalar_default(ylab, "Distribution")
           if (!xi.factor) {
@@ -774,42 +772,10 @@
       }
       
       if (common.scale && (plot.behavior != "data")){
-        jj = seq_len(bws$ndim)*3
-
-        if (plot.errors && plot.errors.type == "all") {
-          y.min <- Inf
-          y.max <- -Inf
-          for (k in seq_len(bws$ndim)) {
-            if (is.null(data.err.all[[k]])) next
-            nkeep.k <- nrow(data.err.all[[k]]$pointwise)
-            center.k <- if (plot.errors.center == "estimate")
-              data.eval[seq_len(nkeep.k),k]
-            else
-              data.err[seq_len(nkeep.k),3*k]
-            range.k <- compute.all.error.range(center.k, data.err.all[[k]])
-            y.min <- min(y.min, range.k[1], na.rm = TRUE)
-            y.max <- max(y.max, range.k[2], na.rm = TRUE)
-          }
-          if (!is.finite(y.min) || !is.finite(y.max)) {
-            if (plot.errors.center == "estimate") {
-              y.max = max(na.omit(as.double(data.eval) + as.double(data.err[,jj-1])))
-              y.min = min(na.omit(as.double(data.eval) - as.double(data.err[,jj-2])))
-            } else {
-              y.max = max(na.omit(as.double(data.err[,jj] + data.err[,jj-1])))
-              y.min = min(na.omit(as.double(data.err[,jj] - data.err[,jj-2])))
-            }
-          }
-        } else if (plot.errors.center == "estimate" || !plot.errors) {
-          y.max = max(na.omit(as.double(data.eval) +
-            if (plot.errors) as.double(data.err[,jj-1])
-            else 0))
-          y.min = min(na.omit(as.double(data.eval) -
-            if (plot.errors) as.double(data.err[,jj-2])
-            else 0))
-        } else if (.np_plot_center_is_bias_corrected(plot.errors.center)) {
-          y.max = max(na.omit(as.double(data.err[,jj] + data.err[,jj-1])))
-          y.min = min(na.omit(as.double(data.err[,jj] - data.err[,jj-2])))
-        }
+        panel.range <- .np_plot_common_panel_range(
+          data.eval, if (plot.errors) data.err, data.err.all, plot.errors.type, plotOnEstimate)
+        y.min <- panel.range[1L]
+        y.max <- panel.range[2L]
 
         if(!is.null(ylim)){
           y.min = ylim[1]
