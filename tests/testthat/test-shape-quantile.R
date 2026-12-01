@@ -13,6 +13,10 @@ test_that("the location-scale level operator acts on the retained shifted respon
                unname(as.matrix(h %*% rhs)), ignore_attr = TRUE)
   expect_gt(max(abs(h %*% d$y - h %*% b$qdat)), .1)
 
+  external <- nplsqreg(bws = b, exdat = data.frame(x = c(.3, NA, .6)))
+  expect_equal(as.double(nplsqreghat(external) %*% b$qdat), as.double(fitted(external)))
+  with.resid <- npshape(nplsqreg(bws = b, residuals = TRUE), "concave", at = "grid", grid = e$x)
+  expect_equal(as.double(residuals(with.resid)), d$y - as.double(fitted(with.resid)))
   for (distance in c("weights", "fits")) {
     sc <- npshape(fit, "concave", at = "grid", grid = e$x, distance = distance)
     child <- npshape(fit$fit, "concave", at = "grid", grid = e$x, distance = distance)
@@ -60,4 +64,21 @@ test_that("quantile restrictions re-invert one conditional distribution at new c
   expect_error(plot(sc, band.target = "constrained"), "unrestricted intervals")
   expect_error(npshape(npqreg(bws = b, tau = c(.3,.7)), "convex"), "one tau")
   expect_error(npshape(fit, "convex", distance = "fits"), "weights")
+})
+
+test_that("reflected convex and concave quantiles give the same dense-grid weights", {
+  skip_if_not_installed("nloptr")
+  x <- seq(-1, 1, length.out = 29L)
+  y <- 1 + x + .8*x^2 + .4*sin(3*x) + .22*sin(21*x)
+  solve.shape <- function(y, tau, shape) {
+    b <- npcdistbw(bws = c(.14,.28), xdat = data.frame(x), ydat = data.frame(y),
+                   regtype = "lc", bandwidth.compute = FALSE)
+    npshape(npqreg(bws = b, tau = tau, tol = 1e-12, small = 1e-12), shape)
+  }
+  a <- solve.shape(y, .55, "concave")
+  b <- solve.shape(-y, .45, "convex")
+  expect_equal(weights(a), weights(b), tolerance = 1e-7)
+  expect_equal(as.double(fitted(a)), -as.double(fitted(b)), tolerance = 1e-8)
+  expect_gt(length(a$nodes), length(x))
+  expect_gte(a$certificate$min.slack, -a$certificate$tolerance)
 })
