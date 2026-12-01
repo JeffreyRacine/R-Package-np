@@ -196,6 +196,27 @@
   list(se = se, df = df)
 }
 
+# Use one scale independent of the whole displayed Gaussian response family.
+# D has orthonormal disjoint-pair rows; the existing basis removes D[X,Z,B'].
+.np_pljoint_family_scale <- function(h, scale) {
+  norm <- vapply(seq_len(nrow(h)), function(i) norm(h[i, , drop = FALSE], "F"), 0.0)
+  a <- t((h[, scale$left, drop = FALSE] - h[, scale$right, drop = FALSE]) / sqrt(2))
+  a <- a - scale$basis %*% crossprod(scale$basis, a)
+  size <- .np_pljoint_col_norms(a)
+  active <- size > max(dim(a), ncol(scale$basis)) * .Machine$double.eps * norm
+  df <- scale$df
+  residual <- scale$residual
+  if (any(active)) {
+    a <- sweep(a[, active, drop = FALSE], 2L, size[active], "/")
+    q <- qr(a, tol = max(dim(a)) * .Machine$double.eps)
+    df <- df - q$rank
+    if (df < 2L)
+      return(list(.np.plot.joint.unavailable = "the displayed grid leaves fewer than two independent variance contrast degrees of freedom"))
+    residual <- qr.resid(q, residual)
+  }
+  list(.np.plot.family.se = norm * sqrt(sum(residual^2) / df), .np.plot.family.df = df)
+}
+
 # Retain one grid-by-observation factor only when the entire requested
 # finite-grid calibration fits the same budget as the ordinary PL plot.
 .np_pljoint_plot_factor <- function(object, ex, ez) {
@@ -204,7 +225,10 @@
   n <- nrow(d$x)
   m <- nrow(ez)
   budget <- 64 * 1024^2
-  available <- budget - 16 * as.double(m) * n
+  estimated <- !is.null(info$scale)
+  # Account for the retained factor and work arrays for the thin QR of D H'.
+  bytes.per.cell <- if (estimated) 96 else 16
+  available <- budget - bytes.per.cell * as.double(m) * n
   width <- min(info$block.size, floor(available / (64 * as.double(n))))
   if (width < 1L) {
     marginal <- .np_pljoint_eval_uncertainty(object, info, ex, ez)
@@ -213,14 +237,28 @@
   }
   factor <- matrix(NA_real_, m, n)
   se <- rep(NA_real_, m)
-  sd <- sqrt(info$variance)
+  df <- rep(if (estimated) NA_real_ else Inf, m)
+  sd <- if (!estimated) sqrt(info$variance)
   complete <- which(complete.cases(ex, ez))
   for (at in .np_pljoint_blocks(length(complete), width)) {
     rows <- complete[at]
     h <- .np_pljoint_mean_rows(object, info$map, ex, ez, rows, FALSE)
-    weighted <- sweep(h, 2L, sd, "*")
-    factor[rows, ] <- weighted
-    se[rows] <- sqrt(rowSums(weighted * weighted))
+    if (estimated) {
+      factor[rows, ] <- h
+      supported <- which(is.finite(h[, 1L]))
+      if (length(supported)) {
+        marginal <- .np_pljoint_row_uncertainty(h[supported, , drop = FALSE], info)
+        se[rows[supported]] <- marginal$se
+        df[rows[supported]] <- marginal$df
+      }
+    } else {
+      weighted <- sweep(h, 2L, sd, "*")
+      factor[rows, ] <- weighted
+      se[rows] <- sqrt(rowSums(weighted * weighted))
+    }
   }
-  list(merr = se, df = rep(Inf, m), .np.plot.influence = factor)
+  result <- list(merr = se, df = df, .np.plot.influence = factor)
+  if (estimated && all(is.finite(se)))
+    result <- c(result, .np_pljoint_family_scale(factor, info$scale))
+  result
 }

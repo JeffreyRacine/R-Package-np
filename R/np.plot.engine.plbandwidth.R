@@ -137,9 +137,6 @@
       } else if (is.null(fit) || (with.errors && is.null(fit$inference))) {
         fit <- .np_pljoint_fit(bws, se = with.errors)
       }
-      if (with.errors && match.arg(plot.errors.type) %in% c("simultaneous", "all") &&
-          is.null(fit$inference$variance))
-        stop("maximum-calibrated joint CV bands require supplied error variances; use band='bonferroni' with estimated variance", call. = FALSE)
       training <- fit$bws$training
       xdat <- training$x
       ydat <- training$y
@@ -226,11 +223,14 @@
       if (any(!is.finite(fit$merr)))
         .np_plot_joint_unavailable("joint variability bands require identified finite uncertainty at every grid point",
              call. = FALSE)
+      family.df <- fit[[".np.plot.family.df", exact = TRUE]]
+      family.se <- fit[[".np.plot.family.se", exact = TRUE]]
+      if (is.null(family.se)) family.se <- fit$merr
       joint.calibration <<- .np_plot_activity_run("Calibrating Gaussian partially linear maximum",
         .np_plot_gaussian_factor_calibrate(fit[[".np.plot.influence", exact = TRUE]],
-          alpha = plot.errors.alpha, draws = gaussian.draws))
+          alpha = plot.errors.alpha, draws = gaussian.draws, df = if (is.null(family.df)) Inf else family.df))
       joint.calibration$conditioning <<- "fixed design and fitted smoothing specification; includes coefficient estimation"
-      simultaneous <- cbind(fit$merr, fit$merr, deparse.level = 0L) * joint.calibration$critical
+      simultaneous <- cbind(family.se, family.se, deparse.level = 0L) * joint.calibration$critical
       if (identical(plot.errors.type, "all"))
         interval$all.err$simultaneous <- simultaneous
       else
@@ -310,9 +310,9 @@
         tuning.provenance = provenance, target = fit$inference$target, conditioning = "fixed design and independently fixed tuning",
         marginal.scale = fit$inference$variance.method,
         construction = "joint fixed-tuning linear response",
-        calibration = if (joint.request) "finite-grid Gaussian maximum" else if (normal.sd || known) "normal-quantile" else "Student t",
+        calibration = if (joint.request && !known) "finite-grid Student t maximum" else if (joint.request) "finite-grid Gaussian maximum" else if (normal.sd || known) "normal-quantile" else "Student t",
         reference.law = if (normal.sd || known) "Gaussian" else "Student t",
-        endpoint.construction = if (joint.request) "within-panel Gaussian maximum and requested marginal limits" else if (bonferroni) "Bonferroni-adjusted symmetric endpoints" else "marginal symmetric endpoints")
+        endpoint.construction = if (joint.request) "within-panel maximum and requested marginal limits" else if (bonferroni) "Bonferroni-adjusted symmetric endpoints" else "marginal symmetric endpoints")
       joint.width <- function(value, se, df)
         .np_pljoint_halfwidth(value, se, if (normal.sd) Inf else df, plot.errors.alpha, bonferroni)
     }
@@ -323,6 +323,14 @@
       }
       interval <- .np_plot_asymptotic_error_from_se(se = result$merr, alpha = plot.errors.alpha,
                                                     band.type = plot.errors.type, m = m)
+      if (joint.cv && joint.request && !known && plot.errors.type == "all") {
+        target.width <- function(adjust) {
+          w <- .np_pljoint_halfwidth(result$mean, result$merr, result$df, plot.errors.alpha, adjust)
+          cbind(w, w, deparse.level = 0L)
+        }
+        interval$err <- interval$all.err$pointwise <- target.width(FALSE)
+        interval$all.err$bonferroni <- target.width(TRUE)
+      }
       joint_update(interval, result)
     }
 
@@ -389,8 +397,14 @@
 
       width <- if (joint.cv && with.errors) joint.width(cf, se, fit$inference$df) else se
       if (joint.cv && joint.request) {
-        uncertainty <- list(merr = se, .np.plot.influence =
-          sweep(fit$inference$map, 2L, sqrt(fit$inference$variance), "*"))
+        uncertainty <- list(mean = cf, merr = se, df = fit$inference$df)
+        if (known) {
+          uncertainty$.np.plot.influence <- sweep(fit$inference$map, 2L, sqrt(fit$inference$variance), "*")
+        } else {
+          # Every coefficient direction already belongs to the base contrast projection.
+          uncertainty$.np.plot.influence <- fit$inference$map
+          uncertainty$.np.plot.family.df <- fit$inference$df
+        }
         intervals <- grid.interval(uncertainty, length(cf))
         width <- intervals$err[, 1L]
       }

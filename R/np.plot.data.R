@@ -294,7 +294,8 @@ as.data.frame.np_plot_data <- function(x, row.names = NULL, optional = FALSE,
     if (!is.null(meta$degrees_of_freedom)) {
       out$interval <- meta$components[[band_id]]$interval
       out$reference_law <- meta$reference_law
-      out$scale_df <- rep_len(meta$degrees_of_freedom, nrow(out))
+      out$scale_df <- if (band_id == "simultaneous" && !is.null(meta$family_scale_df))
+        rep_len(meta$family_scale_df, nrow(out)) else rep_len(meta$degrees_of_freedom, nrow(out))
     }
   } else if (!is.null(band)) {
     stop("no intervals were computed for this target", call. = FALSE)

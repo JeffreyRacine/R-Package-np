@@ -356,7 +356,11 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  can make intervals conservative. For independent Gaussian errors with known
  variances, supply \code{error.variance} through \code{...}, either a scalar or
  a vector aligned with the complete training cases. Heteroskedastic inference
- requires supplying those variances. With supplied variances, \code{plot(fit, errors="asymptotic",
+ requires supplying those variances. With an unknown common variance, a
+ simultaneous band uses a scale from contrasts orthogonal to every displayed
+ row and a common Student denominator in each simulation draw. At least
+ two residual contrast degrees of freedom must remain. With supplied
+ variances the simulation uses the Gaussian maximum. \code{plot(fit, errors="asymptotic",
  band="simultaneous")} calibrates the maximum over each displayed finite grid
  under independent Gaussian errors. Use \code{band="all"} to compare its
  endpoints with pointwise and Bonferroni intervals. Each panel has its own
@@ -369,8 +373,8 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  component at new smoothing coordinates. Specify \code{interval="confidence"} for
  pointwise intervals or \code{interval="simultaneous"} for a Bonferroni band
  on the supplied finite grid. Both accept \code{level}. The band covers the
- fixed-tuning mean targets at supported grid rows. Joint specification tests
- remain unavailable. See \code{\link{plot.np}} for joint predictor plots and fixed-tuning intervals.
+ fixed-tuning mean targets at supported grid rows. Pass a joint fit to \code{\link{nppltest}} to supply its retained sample
+ for a test with its own \code{bw.method="sun"} or \code{"cv"} null smoother. See \code{\link{plot.np}} for joint predictor plots and fixed-tuning intervals.
  }
 
   Use \code{\link{nppltest}} to test whether the designated parametric regressors enter linearly and additively given the nuisance covariates.
