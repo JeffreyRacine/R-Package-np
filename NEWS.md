@@ -23,6 +23,16 @@
   inference data, the caller is responsible for independence from the tuning
   responses. See `?npplreg` for assumptions and supported intervals.
 
+* Joint partially linear fits support fixed-tuning response replacement and
+  hat-matrix application. Local-constant fits accept higher-order Gaussian
+  and Epanechnikov kernels and a second-order beta kernel on one continuous
+  variable with declared finite support. See `?npplregbw` for the supported
+  bandwidths and polynomial degrees.
+* Joint predictor plots support simultaneous bands for fixed-tuning projected
+  means on each displayed grid. With known error variances they use a Gaussian
+  maximum. With an unknown common Gaussian error variance they use a shared
+  Student scale when enough independent residual contrasts remain.
+
 * For eligible local-constant fits, `npqreg()` plots now support additional
   experimental CDF-inversion bands with compact predictor kernels and
   nearest-neighbour bandwidths. See `?npqreg` for the supported combinations.
