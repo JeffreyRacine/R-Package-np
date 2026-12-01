@@ -29,3 +29,106 @@ test_that("LP response control retains only physical pilot widths", {
   expect_error(np_conditional_bias_control("lp-response", pilot.bandwidth = -h), "positive")
   expect_error(np_conditional_bias_control("analytic", pilot.bandwidth = h), "requires construction")
 })
+
+test_that("captured predictor rows preserve the response-kernel guard", {
+  b <- list(cxkertype = "gaussian", cykertype = "gaussian", cykerorder = 2L)
+  d <- data.frame(u = c(-1, 0, 1))
+  probe <- function(hx, hy, fitted.x = FALSE)
+    .np_conditional_pairs_kernel_guard(b, d, d, d, d, hx, hy,
+                                       "LP response bootstrap", fitted.x = fitted.x)
+  withr::local_options(list(np.largeh = TRUE, np.largeh.rel.tol = .001))
+  expect_error(probe(1000, 1), "near-constant")
+  expect_silent(probe(1000, 1, TRUE))
+  expect_error(probe(1, 1000, TRUE), "near-constant")
+  expect_error(probe(1000, 1000, TRUE), "near-constant")
+})
+
+test_that("near-constant Gaussian conditioning reproduces polynomial density rows", {
+  withr::local_options(list(np.largeh = TRUE, np.largeh.rel.tol = .001))
+  x <- data.frame(x = seq(-1, 1, length.out = 61))
+  y <- data.frame(y = sin(2 * x$x))
+  ex <- data.frame(x = seq(-2, 2, length.out = 9))
+  ey <- data.frame(y = seq(-.75, .75, length.out = 9))
+  response <- dnorm(outer(ey$y, y$y, "-") / .3) / .3
+  # A distant display target must not mask a flat training kernel in the CDF.
+  for (degree in 1:2) {
+    cb <- npcdistbw(xdat = x, ydat = y, bws = c(.3, 46), bwscaling = FALSE,
+      bandwidth.compute = FALSE, regtype = "lp", degree = degree, bernstein.basis = TRUE)
+    expect_error(.np_conditional_lp_response(cb, x, y, ex, ey, TRUE,
+      c(x = .5, y = .4), 19L, .05), "near-constant")
+  }
+  for (hx in c(46, 1000)) for (degree in 1:2) {
+    bw <- npcdensbw(xdat = x, ydat = y, bws = c(.3, hx), bwscaling = FALSE,
+      bandwidth.compute = FALSE, regtype = "lp", degree = degree, bernstein.basis = TRUE)
+    H <- .np_conditional_lp_response_rows(bw, x, y, ex, ey, FALSE)
+    # At bandwidth 46 only the five central coordinates use constant X weights.
+    flat <- hx == 1000 | abs(ex$x) <= 1
+    expected <- t(vapply(seq_along(ex$x), function(i) {
+      u <- x$x - ex$x[i]
+      root <- if (flat[i]) rep(1, length(u)) else sqrt(dnorm(u / hx))
+      design <- outer(u, 0:degree, "^")
+      decomp <- qr(design * root)
+      direction <- c(1, rep(0, degree))
+      drop(qr.Q(decomp) %*% forwardsolve(t(qr.R(decomp)), direction)) * root
+    }, numeric(nrow(x))))
+    expect_equal(unname(H), unname(expected), tolerance = 1e-10)
+    density <- as.numeric(fitted(npcdens(bws = bw, txdat = x, tydat = y, exdat = ex, eydat = ey)))
+    expect_equal(rowSums(H * response), density, tolerance = 1e-10)
+    # Omitting the Y kernel would reproduce a constant instead of the density.
+    expect_gt(max(abs(rowSums(H) - density)), .1)
+  }
+})
+
+test_that("conditional LP CDF rows use the fitted response integral and preserve target order", {
+  x <- data.frame(x = seq(-1, 1, length.out = 47))
+  y <- data.frame(y = sin(x$x) + x$x^2)
+  b <- npcdistbw(xdat = x, ydat = y, bws = c(.3, .5), bwscaling = FALSE,
+    bandwidth.compute = FALSE, regtype = "lp", degree = 2L, bernstein.basis = TRUE)
+  gx <- data.frame(x = c(-.5, .3))
+  gy <- c(-.3, .1, .8)
+  ix <- c(2L, 1L, 2L, 2L)
+  iy <- c(1L, 3L, 2L, 1L)
+  plan <- list(gy = gy, ix = ix, coordinates = cbind(ix, iy),
+    weights = .np_conditional_lp_response_rows(b, x, y, gx, data.frame(y = gy[1:2]), TRUE),
+    response.operator = .np_operator_kernel_weight_scale(.npcdhat_make_ybw(b, y),
+      "integral", 1L, "conditional LP response CDF"))
+  sample <- cbind(y$y, rev(y$y), 1.4 * y$y + .3)
+  values <- .np_conditional_lp_cdf_levels(sample, plan)
+  for (j in seq_len(ncol(sample))) {
+    obs <- fitted(npcdist(bws = b, txdat = x, tydat = data.frame(y = sample[, j]),
+      exdat = gx[ix,,drop = FALSE], eydat = data.frame(y = gy[iy]), se = FALSE))
+    expect_equal(values[, j], as.numeric(obs), tolerance = 1e-12)
+    expect_gt(max(abs(values[, j] - rowSums(plan$weights)[ix])), .1)
+  }
+  expect_identical(values[1L, ], values[4L, ])
+})
+
+test_that("two reported CDF critical values reconstruct the simultaneous band", {
+  x <- seq(-1, 1, length.out = 61L)
+  d <- data.frame(x = x, y = sin(2 * x) + cos(seq_along(x)))
+  b <- npcdistbw(y ~ x, data = d, bws = c(.4, .6), bwscaling = FALSE,
+    bandwidth.compute = FALSE, regtype = "lp", degree = 1L, bernstein.basis = TRUE)
+  control <- np_conditional_bias_control("lp-response", pilot.bandwidth = c(x = .5, y = .4))
+  for (fit.pilot in list(npcdensbw, npcdistbw)) {
+    bw <- fit.pilot(y ~ x, data = d, bws = c(.4, .5), bwscaling = FALSE,
+      bandwidth.compute = FALSE)
+    expect_identical(np_conditional_bias_control("lp-response", pilot.bandwidth = bw), control)
+  }
+  result <- plot(npcdist(bws = b), errors = "bootstrap", center = "bias-corrected",
+    band = "simultaneous", interval = "symmetric-sd", bootstrap = "conditional-pilot",
+    bias.control = control, random.seed = 42L, B = 99L, perspective = TRUE,
+    neval = 6L, output = "data")
+  panel <- result$panels[[1L]]
+  meta <- result$inference[[1L]]
+  cut <- meta$calibration_details$critical_components
+  expect_named(cut, c("coordinate", "predictor"))
+  expect_null(meta$critical_value)
+  expect_identical(meta$construction, "lp-response")
+  expect_match(meta$coverage_status, "experimental")
+  expect_match(meta$target, "conditional CDF")
+  sd <- panel$values$std_error
+  slice <- stats::ave(sd, panel$grid[[1L]], FUN = max)
+  width <- pmax(cut[["coordinate"]] * sd, cut[["predictor"]] * slice)
+  expect_equal(panel$intervals$lower, panel$values$bias_corrected - width)
+  expect_equal(panel$intervals$upper, panel$values$bias_corrected + width)
+})
