@@ -122,3 +122,14 @@ test_that("joint beta local-linear ridge decisions respect the coordinate system
     expect_lt(max(abs(transformed-reference)), 1e-9)
   }
 })
+
+test_that("joint beta local-linear rank refusal suggests removing redundant predictors", {
+  set.seed(171)
+  d <- data.frame(z = runif(32), x = rnorm(32), y = rnorm(32))
+  d$v <- d$z
+  bw <- npplregbw(y ~ x | z + v, data = d, bws = c(.2, .2), regtype = "ll",
+                  plmethod = "joint.cv", ckertype = "beta", ckerbound = "fixed",
+                  ckerlb = c(0, 0), ckerub = c(1, 1), bandwidth.compute = FALSE)
+  expect_error(npplreg(bw),
+               "rank deficient\\. Check for redundant or nearly collinear continuous predictors\\.$")
+})
