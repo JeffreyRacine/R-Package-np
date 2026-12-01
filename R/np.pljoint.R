@@ -419,7 +419,7 @@
   }
   template <- state(numeric(ncol(d$z)))
   if (template$ckerorder != 2L &&
-      !(all(template$degree.engine == 0L) && !any(degrees$upper > 0L) && template$ckertype %in% c("gaussian", "epanechnikov")))
+      !(all(template$degree.engine == 0L) && !any(degrees$upper > 0L) && template$ckertype %in% c("gaussian", "epanechnikov", "beta")))
     stop("higher-order joint kernels require a local-constant smoother")
   if (identical(template$ckertype, "beta") &&
       (any(template$degree.engine > 0L) || any(degrees$upper > 0L)))

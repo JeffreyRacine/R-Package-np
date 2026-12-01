@@ -491,7 +491,7 @@
 For \code{\link{npplregbw}} with \code{plmethod="joint.cv"}, second-order
 Gaussian, Epanechnikov and uniform kernels support local-polynomial smoothing.
 Local-constant fits also support higher-order Gaussian and Epanechnikov kernels
-and the second-order beta kernel on finite support. The bandwidth help page
+and beta kernels of orders two, four, six and eight on finite support. The bandwidth help page
 describes occurrence deletion for nearest-neighbour smoothing.
 }
 \seealso{

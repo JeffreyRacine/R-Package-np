@@ -48,3 +48,29 @@ test_that("joint beta training and query rows agree with ordinary multivariate b
                  as.double(prediction), tolerance = 1e-11)
   }
 })
+
+test_that("signed beta CV uses the signed donor total in each deleted fit", {
+  set.seed(47389)
+  n <- 33L
+  d <- data.frame(z = sort(runif(n)), v = runif(n), u = factor(rep(0:2, length.out = n)),
+                  x = rnorm(n), y = rnorm(n))
+  z <- d[c("z", "v", "u")]
+  rhs <- as.matrix(d[c("y", "x")])
+  a <- list(bws = c(.21, .21, .16), ckertype = "beta", ckerorder = 4L,
+            ckerbound = "fixed", ckerlb = c(0, 0), ckerub = c(1, 1))
+  bw <- do.call(npplregbw, c(list(xdat = d["x"], zdat = z, ydat = d$y, plmethod = "joint.cv",
+                                 bandwidth.compute = FALSE), a))
+  oracle <- t(vapply(seq_len(n), function(i) {
+    w <- as.double(do.call(npksum, c(list(txdat = z[-i, ], exdat = z[i, ],
+                                          return.kernel.weights = TRUE, bandwidth.divide = TRUE), a))$kw)
+    c(sum(w), drop(crossprod(w, rhs[-i, ])) / sum(w))
+  }, numeric(3)))
+  expect_true(any(oracle[, 1L] < 0))
+  deleted <- .np_pljoint_apply(bw$smoother, z, rhs, folds = seq_len(n))
+  expect_equal(as.double(deleted), as.double(oracle[, -1L]), tolerance = 1e-10)
+  residual <- rhs - oracle[, -1L]
+  slope <- sum(residual[, 1L] * residual[, 2L]) / sum(residual[, 2L]^2)
+  fit <- npplreg(bw)
+  expect_equal(as.double(coef(fit)), slope, tolerance = 1e-10)
+  expect_equal(fit$fval, mean((residual[, 1L] - slope * residual[, 2L])^2), tolerance = 1e-10)
+})
