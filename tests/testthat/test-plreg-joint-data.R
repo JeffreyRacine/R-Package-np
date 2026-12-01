@@ -42,3 +42,18 @@ test_that("response-only joint refits preserve tuning provenance and score held-
   independent <- npplreg(frozen$bws, data = ex[ok,])
   expect_false(isTRUE(independent$bws$tuning.same.sample))
 })
+
+test_that("replacement samples report their own physical bandwidth scale", {
+  set.seed(74023)
+  d <- data.frame(x = rnorm(40), y = rnorm(40), z = runif(40))
+  make <- function(dat) npplregbw(y ~ x | z, data = dat, plmethod = "joint.cv",
+                                 bws = .2, bandwidth.compute = FALSE)
+  bw <- make(d)
+  # Exercise saved bandwidths that predate the recorded scale conversion.
+  bw$bandwidth.scale <- NULL
+  next.data <- transform(d, z = 5 + 3 * z)
+  ref <- make(next.data)
+  replay <- npplreg(bw, data = next.data)
+  expect_identical(replay$bws$bandwidth.scale, ref$bandwidth.scale)
+  expect_equal(coef(replay), coef(npplreg(ref)), tolerance = 1e-12)
+})
