@@ -426,7 +426,8 @@
     sprintf("%s%% bands for the %s", level, target)
   if (corrected) {
     if (any(nodes$lower > 0 | is.finite(nodes$upper))) {
-      suffix <- " (additional bounds at matching saved nodes)"
+      suffix <- sprintf(" (additional bounds at %d of %d plot coordinates)",
+                        meta$projection$matched_nodes, meta$projection$grid_size)
       display$band_labels[] <- paste0(display$band_labels, suffix)
       display$band_label <- paste0(display$band_label, suffix)
     }

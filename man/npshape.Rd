@@ -499,7 +499,10 @@ correction for that mean or request an eligible coefficient panel.
 For an ordinary partially linear fit, first-order bounds on its smooth
 component also admit these count bootstraps when each nuisance smoother
 is local constant or uses the supported unregularized Gaussian local-linear
-pilot. Each draw uses its own profiled linear slope. The selected
+pilot. Each draw uses its own profiled linear slope. In a small resample the
+nuisance smoothers can interpolate every represented linear regressor.
+Roundoff can then determine the draw's profiled coefficient and affect both
+the ordinary corrected level and its derivative. The selected
 coefficient of a noniterated local-constant varying-coefficient fit
 with one linear regressor also admits a first-order bound in a coefficient
 panel under the same Gaussian and per-draw rank conditions. The index direction

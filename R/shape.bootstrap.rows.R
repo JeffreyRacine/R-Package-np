@@ -30,7 +30,7 @@
   tangent <- NULL
   if (length(slope.nodes)) {
     if (ncol(X) != 2L)
-      stop("count-bootstrap slope bounds require a local-linear pilot", call. = FALSE)
+      stop("count-bootstrap slope bounds are available only for a degree-one local-polynomial pilot", call. = FALSE)
     rbw <- if (regression) bws else .np_indexhat_rbw(bws, train)
     dk <- .np_shape_gaussian_pilot_dk(rbw, train[[1L]], grid, kw, slope.nodes)
     drhs <- do.call(W.lp, c(basis, list(exdat = evaluate[slope.nodes,, drop = FALSE], gradient.vec = 1L)))
@@ -83,7 +83,7 @@
   v <- solve2(rhs[1L], (rhs[2L] - origin * rhs[1L]) / width)
   incumbent <- cbind(coeff[, 1L] + origin * coeff[, 2L], width * coeff[, 2L])
   if (any(!is.finite(incumbent)) || any(abs(v - incumbent) > 1e-8 * pmax(abs(v[, 1L]), abs(v[, 2L]))))
-    stop("centered pilot slope does not reproduce the selected level solve", call. = FALSE)
+    stop("centered pilot slope does not reproduce the selected level solve. Center and rescale the predictor before refitting.", call. = FALSE)
   # For the selected level solve G v = e, solve G v' = e' - G' v.
   dg <- crossprod(counts, products * dk)
   dv <- solve2(drhs[1L] - dg[, 1L] * v[, 1L] - dg[, 2L] * v[, 2L],
