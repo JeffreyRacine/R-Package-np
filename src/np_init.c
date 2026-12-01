@@ -30,6 +30,7 @@ extern SEXP C_np_plot_udens_beta_factor(SEXP);
 extern SEXP C_np_plot_udens_beta_region_objective(SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_np_nomad_condition_raise(SEXP);
 extern SEXP C_np_ordered_rly_matrix(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_np_ordered_rly_predict_matrix(SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_np_copula_density_se(SEXP);
 extern SEXP C_np_ann_geometry(SEXP, SEXP);
 extern SEXP C_np_ann_variance(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
@@ -276,6 +277,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"C_np_plot_projection_apply", (DL_FUNC) &C_np_plot_projection_apply, 3},
     {"C_np_nomad_condition_raise", (DL_FUNC) &C_np_nomad_condition_raise, 1},
     {"C_np_ordered_rly_matrix", (DL_FUNC) &C_np_ordered_rly_matrix, 4},
+    {"C_np_ordered_rly_predict_matrix", (DL_FUNC) &C_np_ordered_rly_predict_matrix, 4},
     {"np_mpi_fanout_begin", (DL_FUNC) &np_mpi_fanout_begin, 2},
     {"np_mpi_fanout_send", (DL_FUNC) &np_mpi_fanout_send, 3},
     {"np_mpi_fanout_poll", (DL_FUNC) &np_mpi_fanout_poll, 1},

@@ -97,3 +97,22 @@ for(comp in c(FALSE,TRUE)){
 }
 
 })
+test_that("new ordered RLY queries keep the training donor normalizer", {
+  set.seed(7041)
+  levels <- c(1, 3, 7)
+  o <- ordered(rep(levels, each = 12L), levels = levels)
+  d <- data.frame(o = o, y = rnorm(length(o)), x = rnorm(length(o)))
+  b <- npplregbw(y ~ x | o, data = d, plmethod = "joint.cv", bws = .4,
+                 okertype = "racineliyan", bandwidth.compute = FALSE)
+  fit <- npplreg(b, se = TRUE, error.variance = 1)
+  at <- data.frame(o = ordered(c(2, 8, 2), levels = c(1, 2, 3, 7, 8)), x = c(.3, .1, .3))
+  donor <- as.numeric(as.character(o))
+  grid <- as.numeric(as.character(at$o))
+  w <- .4^abs(outer(grid, donor, "-"))
+  w <- sweep(w, 2L, rowSums(.4^abs(outer(donor, levels, "-"))), "/")
+  w <- w / rowSums(w)
+  beta <- unname(coef(fit))
+  expected <- drop(w %*% (d$y - d$x * beta)) + at$x * beta
+  expect_equal(as.numeric(predict(fit, newdata = at)), expected, tolerance = 1e-12)
+  expect_true(all(is.finite(predict(fit, newdata = at, se.fit = TRUE)$se.fit)))
+})
