@@ -1334,7 +1334,7 @@ nplsqregbw.default <-
       full.extra.args <- .nplsqreg_normalize_dots(
         c(.np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE), if (length(nomad.opts)) list(nomad.opts = nomad.opts) else list()),
         where = "nplsqregbw")
-      if (bws.missing && isTRUE(bandwidth.compute) && !is.null(scale) &&
+      if (bws.missing && isTRUE(bandwidth.compute) &&
           identical(full.extra.args[["ckertype"]], "beta") &&
           isTRUE(full.extra.args[["bwtype"]] %in% c("generalized_nn", "adaptive_nn")))
         stop("joint beta count and shift selection requires a scalar tau", call. = FALSE)
@@ -1504,13 +1504,13 @@ nplsqregbw.default <-
     beta.nn <- identical(reg.dots[["ckertype"]], "beta") &&
       isTRUE(reg.dots[["bwtype"]] %in% c("generalized_nn", "adaptive_nn"))
     joint.search <- !fixed.delta && isTRUE(bandwidth.compute) &&
-      missing(bws) && beta.nn && !is.null(scale)
+      missing(bws) && beta.nn
     count.search <- fixed.delta || joint.search
     if (fixed.delta &&
         (!isTRUE(bandwidth.compute) || !missing(bws) || !beta.nn ||
          !is.numeric(delta) || length(delta) != 1L || !isTRUE(delta == delta.bounds[1L]) ||
-         is.null(scale) || nomad.enabled))
-      stop("a point delta.bounds requires beta nearest-neighbour selection with matching delta, supplied scale and no starting bandwidth", call. = FALSE)
+         nomad.enabled))
+      stop("a point delta.bounds requires beta nearest-neighbour selection with matching delta and no starting bandwidth", call. = FALSE)
     if (count.search) {
       if (nomad.enabled)
         stop("the exhaustive beta count search does not take degree-search controls", call. = FALSE)
@@ -1521,7 +1521,10 @@ nplsqregbw.default <-
     }
 
     # Reject unqualified beta searches before an automatic scale or bandwidth pilot.
-    incomplete.tuning <- bandwidth.compute || missing(bws) || is.null(delta) || is.null(scale)
+    # A named beta kernel gives the ordinary scale pilot the same kernel metadata.
+    # A bandwidth object alone does not specify the independent pilot controls.
+    pilot.kernel.unspecified <- is.null(scale) && !identical(reg.dots[["ckertype"]], "beta")
+    incomplete.tuning <- bandwidth.compute || missing(bws) || is.null(delta) || pilot.kernel.unspecified
     if (incomplete.tuning && !count.search) {
       kernel <- if (!missing(bws) && inherits(bws, "rbandwidth")) {
         bws[["ckertype"]]

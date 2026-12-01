@@ -229,7 +229,8 @@
   fixed.delta <- work[["fixed.delta", exact = TRUE]]
   if (is.numeric(fixed.delta) && length(fixed.delta) == 1L &&
       identical(fixed.delta, bws[["delta", exact = TRUE]]) &&
-      identical(bws[["scale.type", exact = TRUE]], "supplied"))
+      (identical(bws[["scale.type", exact = TRUE]], "supplied") ||
+       (isTRUE(bws[["tau", exact = TRUE]] == 0.5) && fixed.delta == 0.5)))
     return(TRUE)
   is.call(cl) && identical(cl[["bandwidth.compute",exact=TRUE]], FALSE) &&
     isTRUE(work[["num.feval",exact=TRUE]] == 1) &&

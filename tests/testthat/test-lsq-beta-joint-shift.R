@@ -27,6 +27,15 @@ test_that("joint beta count and shift minimize deleted check loss with supplied 
     expect_equal(as.numeric(b[["bw"]]), reference[1L])
     expect_lt(abs(b[["delta"]] - reference[2L]), 1e-8)
     expect_lt(abs(b[["objective"]] - reference[3L]), 1e-10)
+    automatic <- do.call(nplsqregbw, cfg[names(cfg) != "scale"])
+    expect_identical(automatic[["scale.type"]], "pilot-ll")
+    expect_false(.np_plot_lsq_fixed_target(automatic))
+    replay <- cfg
+    replay$scale <- automatic[["scale"]]
+    given <- do.call(nplsqregbw, replay)
+    expect_identical(automatic[["bw"]], given[["bw"]])
+    expect_identical(automatic[["delta"]], given[["delta"]])
+    expect_identical(automatic[["objective"]], given[["objective"]])
     constrained <- do.call(nplsqregbw, c(cfg, list(delta.bounds = c(0.81, 0.86))))
     expect_gt(constrained[["delta"]], 0.81)
     expect_lt(constrained[["delta"]], 0.86)
