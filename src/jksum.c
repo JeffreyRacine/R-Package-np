@@ -30482,7 +30482,7 @@ static int np_pljoint_fixed_lc_sums(NPConditionalXRowCtx *ctx,
 /* The beta row provider owns log scaling, declared support and profile
  * compression. Indexed joint folds omit the observation before scaling.
  * The completed row is reused for every response in the profiled fit. */
-int np_pljoint_beta_scalar_rows(double *bandwidth, const double *rhs, int nrhs,
+int np_pljoint_beta_rows(double *bandwidth, const double *rhs, int nrhs,
     double *out, int weights, const int *fold, int m, double *ridge,
     const NPContinuousKernelRoute *route, NPContinuousKernelDerivativeDiagnostics *diagnostics,
     int compress, const NPNNGeometryContext *query, NPRegressionLPEmptyRows *empty)
@@ -30506,6 +30506,12 @@ int np_pljoint_beta_scalar_rows(double *bandwidth, const double *rhs, int nrhs,
   double **eval = fold ? train : matrix_X_continuous_eval_extern;
   NPBetaLooGeometry geometry = {0};
   NPBetaScaledRowContext context;
+  NPReghatLPWorkspace workspace;
+  NPRegressionPrecision precision = {0};
+  NPLPDesignSupport design = {0};
+  const int local_linear = np_lp_engine_extern == NP_LP_ENGINE_GENERAL;
+  double *direction = NULL, *influence = NULL;
+  np_reghat_lp_workspace_init(&workspace);
   np_beta_scaled_row_context_init(&context);
   NPNNGeometryStatus nn_status = NP_NN_GEOMETRY_OK;
   int status = NP_REGRESSION_LP_MATRIX_ERROR;
@@ -30523,6 +30529,15 @@ int np_pljoint_beta_scalar_rows(double *bandwidth, const double *rhs, int nrhs,
      matrix_X_ordered_train_extern, fold ? matrix_X_ordered_train_extern : matrix_X_ordered_eval_extern,
      bw, bw, op, uk, ok, lambda, num_categories_extern_X, matrix_categorical_vals_extern_X,
      compress, row) != NP_CONTINUOUS_ROW_OK) goto done;
+  if(local_linear) {
+    if(!np_glp_cv_cache_prepare(NP_LP_ENGINE_GENERAL, n, pc, train)) goto done;
+    const int terms = np_glp_cv_cache.nterms;
+    if(np_reghat_lp_workspace_prepare_columns(&workspace, np_glp_cv_cache.basis, n, terms)
+       != NP_REGHAT_LP_ROW_OK) goto done;
+    np_lp_design_support_prepare(&design, np_glp_cv_cache.basis, n, terms);
+    direction = (double *)R_alloc(terms, sizeof(double));
+    influence = (double *)R_alloc(n, sizeof(double));
+  }
   for(int k=0; k<m; ++k) {
     const int i = fold ? fold[k]-1 : k;
     double mass = 0.0, log_scale = 0.0;
@@ -30542,20 +30557,38 @@ int np_pljoint_beta_scalar_rows(double *bandwidth, const double *rhs, int nrhs,
       goto done;
     }
     if(rc != NP_CONTINUOUS_ROW_OK || !R_FINITE(mass)) goto done;
-    for(int j=0; j<n; ++j) row[j] /= mass;
+    const double *h = row;
+    double ridge_total = 0.0;
+    if(local_linear) {
+      const int terms = np_glp_cv_cache.nterms;
+      if(fold) {
+        for(int t=0; t<terms; ++t) direction[t] = np_glp_cv_cache.basis[t][i];
+      } else {
+        np_glp_fill_basis_eval_raw(pc, np_glp_cv_cache.terms, terms, eval, i, direction);
+      }
+      const int rank = np_lp_rank_upper_bound_from_design(row, n, terms, &design);
+      if(np_reghat_lp_workspace_influence_row_ranked_precision(
+           &workspace, row, direction, influence, 1U, rank, &precision,
+           np_glp_cv_cache.basis, 0, 0, &ridge_total) != NP_REGHAT_LP_ROW_OK) goto done;
+      h = influence;
+    } else {
+      for(int j=0; j<n; ++j) row[j] /= mass;
+    }
     if(weights) {
-      for(int j=0; j<n; ++j) out[k+(size_t)m*j] = row[j];
+      for(int j=0; j<n; ++j) out[k+(size_t)m*j] = h[j];
     } else {
       for(int j=0; j<nrhs; ++j) {
-        double value = np_blas_ddot_int(n, row, rhs+(size_t)n*j);
+        double value = np_blas_ddot_int(n, h, rhs+(size_t)n*j);
         if(!R_FINITE(value)) goto done;
         out[k+(size_t)m*j] = value;
       }
     }
-    if(ridge) ridge[k] = 0.0;
+    if(ridge) ridge[k] = ridge_total;
   }
   status = NP_REGRESSION_LP_MATRIX_OK;
 done:
+  np_regression_precision_clear(&precision);
+  np_reghat_lp_workspace_clear(&workspace);
   if(geometry.status == NP_NN_GEOMETRY_ZERO_RADIUS) status = NP_REGRESSION_LP_MATRIX_ZERO_RADIUS;
   np_beta_scaled_row_context_clear(&context);
   np_beta_loo_geometry_clear(&geometry, FALSE);

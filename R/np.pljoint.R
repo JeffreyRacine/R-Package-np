@@ -579,8 +579,9 @@
       !(all(template$degree.engine == 0L) && !any(degrees$upper > 0L) && template$ckertype %in% c("gaussian", "epanechnikov", "beta")))
     stop("higher-order joint kernels require a local-constant smoother")
   if (identical(template$ckertype, "beta") &&
+      !identical(template$regtype, "ll") &&
       (any(template$degree.engine > 0L) || any(degrees$upper > 0L)))
-    stop("joint beta smoothing requires a local-constant smoother")
+    stop("positive-degree joint beta smoothing requires regtype='ll' and kernel order two")
   nn <- template$ncon > 0L && !identical(template$type, "fixed")
   if (nn && nrow(d$z) < 3L) stop("joint NN CV requires at least three complete rows")
   if (nn && !is.null(bws)) {

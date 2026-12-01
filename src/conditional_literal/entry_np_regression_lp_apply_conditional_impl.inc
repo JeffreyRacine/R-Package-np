@@ -252,8 +252,15 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
       derivative_order = order;
     }
   }
-  if(joint_beta && (lp_engine != NP_LP_ENGINE_SCALAR || derivative_order != 0))
-    error("joint beta smoothing requires local-constant level rows");
+  if(joint_beta && derivative_order != 0)
+    error("joint beta smoothing requires level rows");
+  if(joint_beta && lp_engine == NP_LP_ENGINE_GENERAL) {
+    if(descriptor.order != 2 || asInteger(glp_basis) != 1 || asInteger(glp_bernstein))
+      error("joint local-linear beta rows require the ordinary degree-one basis and kernel order two");
+    for(i = 0; i < ncol_txcon; ++i)
+      if(INTEGER(degree_i)[i] != 1)
+        error("joint local-linear beta rows require degree one in every continuous variable");
+  }
   if(return_hat_flag && lp_engine == NP_LP_ENGINE_SCALAR &&
      derivative_order > 0 &&
      descriptor.family != NP_CKERNEL_FAMILY_LEGACY)
@@ -484,7 +491,7 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
       ridge_used = PROTECT(allocVector(REALSXP, output_rows));
       nprotect++;
     }
-    compute_status = np_pljoint_beta_scalar_rows(REAL(rbw_r), REAL(rhs_r), ncol_rhs,
+    compute_status = np_pljoint_beta_rows(REAL(rbw_r), REAL(rhs_r), ncol_rhs,
       REAL(out), return_hat_flag, fold_rows, output_rows,
       joint_request ? REAL(ridge_used) : NULL, active_route, active_diagnostics,
       categorical_compress_flag, nn_geometry_context_ptr, empty_rows_ptr);
