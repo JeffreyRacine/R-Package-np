@@ -362,20 +362,89 @@
   TRUE
 }
 
-.np_shape_density_variability <- function(value) {
+# For a joint coverage family one impossible coordinate makes the entire
+# intersection empty. Pointwise families have a separate ID for each row.
+.np_shape_density_limits <- function(tab, x, nodes) {
+  if (any(tab$status == "display_only"))
+    stop("density confidence bands require a calibrated parent interval", call. = FALSE)
+  at <- match(x[tab$row_id], nodes$x)
+  available <- tab$status == "available"
+  # A joint set requires a calibrated interval at every coordinate. Keep
+  # diagnostic-only endpoints in the verbatim parent table for inspection.
+  missing <- !available | is.na(tab$lower) | is.na(tab$upper)
+  if (any(missing)) {
+    affected <- tab$family_id %in% tab$family_id[missing]
+    tab$status[available & affected] <- "unavailable"
+    tab$lower[affected] <- tab$upper[affected] <- NA_real_
+    available <- available & !affected
+  }
+  saved <- available & !is.na(at)
+  tab$lower[available] <- pmax(0, tab$lower[available])
+  tab$lower[saved] <- pmax(tab$lower[saved], nodes$lower[at[saved]])
+  tab$upper[saved] <- pmin(tab$upper[saved], nodes$upper[at[saved]])
+  empty <- which(available & tab$lower > tab$upper)
+  if (length(empty)) {
+    rows <- tab$family_id %in% tab$family_id[empty]
+    tab$status[rows] <- "empty"
+    tab$lower[rows] <- tab$upper[rows] <- NA_real_
+    warning("The density confidence set is empty for the affected coverage families.", call. = FALSE)
+  }
+  tab
+}
+
+.np_shape_density_variability <- function(value, nodes = NULL) {
   original <- value$panels[[1L]]$intervals
-  if (!nrow(original) || !identical(value$request$center, "estimate"))
-    stop("the ordinary density plot must supply estimate-centered intervals", call. = FALSE)
+  corrected <- !is.null(nodes)
+  center <- if (corrected) "bias-corrected" else "estimate"
+  if (!nrow(original) || !identical(value$request$center, center))
+    stop("the ordinary density plot must supply the requested intervals", call. = FALSE)
+  method <- "Gaussian density bounds inactive for every sample at the fitted bandwidth"
+  if (corrected) {
+    panel <- value$panels[[1L]]
+    tab <- .np_shape_density_limits(original, panel$grid[[1L]], nodes)
+    value$panels[[1L]]$intervals <- tab
+    owner <- value$targets$inference_id[1L]
+    meta <- value$inference[[owner]]
+    status <- function(states) if (length(unique(states)) == 1L) states[1L] else "partial"
+    state <- status(tab$status)
+    for (scope in unique(tab$band))
+      meta$components[[scope]]$status <- status(tab$status[tab$band == scope])
+    method <- "Nonnegative density on the plot grid with level bounds at matching saved coordinates"
+    coordinates <- unique(panel$grid[[1L]])
+    meta$projection <- list(method = method, status = state,
+      grid_size = length(coordinates), matched_nodes = sum(coordinates %in% nodes$x))
+    meta$target <- "population density"
+    value$inference[[owner]] <- meta
+  }
   display <- value$panels[[1L]]$display$shape
   scopes <- unique(original$band)
   level <- 100 * (1 - value$request$alpha)
   display$interval_owner <- "constrained"
-  display$band_labels <- stats::setNames(sprintf("%s%% %s band for the constrained density", level, scopes), scopes)
+  target <- if (corrected) "nonnegative population density" else "constrained density"
+  display$band_labels <- stats::setNames(sprintf("%s%% %s band for the %s", level, scopes, target), scopes)
   display$band_label <- if (length(scopes) == 1L) unname(display$band_labels) else
-    sprintf("%s%% bands for the constrained density", level)
+    sprintf("%s%% bands for the %s", level, target)
+  if (corrected) {
+    if (any(nodes$lower > 0 | is.finite(nodes$upper))) {
+      suffix <- " (additional bounds at matching saved nodes)"
+      display$band_labels[] <- paste0(display$band_labels, suffix)
+      display$band_label <- paste0(display$band_label, suffix)
+    }
+    for (scope in scopes) {
+      condition <- meta$components[[scope]]$status
+      if (condition %in% c("diagnostic_only", "unavailable")) {
+        display$band_labels[scope] <- sprintf("%s density limits unavailable", scope)
+      } else if (condition != "available")
+        display$band_labels[scope] <- sprintf("%s (%s)", display$band_labels[scope], condition)
+    }
+    if (length(scopes) == 1L) display$band_label <- unname(display$band_labels)
+    else if (state %in% c("diagnostic_only", "unavailable")) display$band_label <- "Density limits unavailable"
+    else if (state != "available") display$band_label <- sprintf("%s (%s)", display$band_label, state)
+  }
   value$panels[[1L]]$display$shape <- display
   value$request$band.target <- "constrained"
   value$diagnostics$shape$band <- list(unrestricted_intervals = original,
-    method = "Gaussian density bounds inactive for every sample at the fitted bandwidth")
+    method = method)
+  if (corrected) value$diagnostics$shape$band$status <- state
   value
 }

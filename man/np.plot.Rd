@@ -112,7 +112,10 @@ This argument identifies the object to plot.
     support corrected wild-bootstrap bands and the qualified fixed-bandwidth
     pairs and block constructions described in the shape manual.
     Univariate Gaussian density fits support estimate-centered variability
-    for scalar bounds containing the entire kernel range.
+    for scalar bounds containing the entire kernel range. With level bounds
+    only, a bias-corrected confidence band can also be intersected with
+    nonnegativity and the saved bounds. The bias-corrected density curve
+    remains the unrestricted estimate.
     See \code{\link{npshape}} for the construction and saved endpoints.
   }
 
