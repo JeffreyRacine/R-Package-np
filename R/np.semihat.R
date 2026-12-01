@@ -1253,6 +1253,7 @@ npplreghat <-
            ...){
 
     if (inherits(bws, "pljointbandwidth")) {
+      .np_shape_guard(bws)
       if (missing(txdat)) txdat <- bws$training$x
       if (missing(tzdat)) tzdat <- bws$training$z
       return(.np_pljoint_hat(bws, txdat, tzdat, exdat, ezdat, y, match.arg(output), missing(ezdat), ...))

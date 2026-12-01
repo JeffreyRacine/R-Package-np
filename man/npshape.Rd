@@ -256,7 +256,11 @@ component in its single continuous smoothing variable \eqn{z}. The linear
 part may contain several regressors. For multipliers \eqn{w_i}, let
 \eqn{Y_i^* = w_i Y_i}. The slope estimate is
 \eqn{\hat m'_{Y^*}(z) - \sum_j \hat\beta_j^* \hat m'_{X_j}(z)}.
-Each conditional mean uses its own original bandwidth. The partially linear
+Robinson fits use the original bandwidth of each conditional mean.
+Joint CV constrains the smooth component at the shared tuning, using its
+occurrence-deleted slope and full-sample partial-response smoother.
+Constrained joint plots can display intervals for the unrestricted target
+under the usual joint inference assumptions. The partially linear
 regression re-estimates every \eqn{\hat\beta_j^*} from the adjusted response.
 Each slope is per unit of \eqn{z}. The calculation differentiates both
 conditional mean curves and holds the refitted linear coefficients fixed

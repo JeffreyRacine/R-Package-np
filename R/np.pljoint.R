@@ -681,6 +681,7 @@
       .np_require_numeric_response(eydat, "npplreg", "eydat")
     } else evaluation <- .np_pljoint_eval_data(object, newdata, exdat, ezdat)
     at <- .np_pljoint_predict(bws, d, object$coef, evaluation$x, evaluation$z)
+    object$evaluation <- evaluation
     object$mean <- at$mean
     object$g <- at$g
   }
@@ -709,7 +710,6 @@
   if (se) {
     object$inference <- .np_pljoint_uncertainty(object, error.variance, design = fit$design)
     errors <- if (external) {
-      object$evaluation <- evaluation
       .np_pljoint_eval_uncertainty(object, object$inference, evaluation$x, evaluation$z)
     } else {
       lapply(.np_pljoint_eval_uncertainty(object, object$inference, d$x, d$z, TRUE), pad)
@@ -739,6 +739,7 @@
 }
 
 .np_pljoint_stored <- function(object) {
+  .np_shape_guard(object)
   if (is.null(object$inference))
     stop("joint inference requires a fit with se=TRUE and independently fixed tuning", call. = FALSE)
   object$inference
@@ -785,6 +786,12 @@ predict.pljointregression <- function(object, newdata = NULL, ..., exdat = NULL,
                                       interval = c("none", "confidence", "simultaneous"), level = .95,
                                       type = c("mean", "g")) {
   type <- match.arg(type)
+  if (!is.null(object[["shape", exact = TRUE]]) && ...length()) {
+    dots <- list(...)
+    if (isTRUE(dots$component) && !isTRUE(se.fit) &&
+        identical(match.arg(interval), "none"))
+      return(do.call(.np_shape_predict, c(list(object = object, se.fit = FALSE), dots)))
+  }
   if (...length()) stop("unsupported joint prediction argument")
   se.fit <- npValidateScalarLogical(se.fit, "se.fit")
   interval <- match.arg(interval)
@@ -792,6 +799,8 @@ predict.pljointregression <- function(object, newdata = NULL, ..., exdat = NULL,
   if (with.errors) info <- .np_pljoint_stored(object)
   b <- object$bws
   d <- b$training
+  if (!is.null(object[["shape", exact = TRUE]]))
+    d$y <- d$y * unname(object$shape$weights)
   current <- is.null(newdata) && is.null(exdat) && is.null(ezdat)
   training <- FALSE
   if (current) {
@@ -863,7 +872,9 @@ summary.pljointregression <- function(object, ...) {
          c(object$inference[c("target", "variance.method", "df")],
            list(tuning.provenance = .np_pljoint_tuning_provenance(object$bws))))
 }
-plot.pljointregression <- function(x, ...) {
+plot.pljointregression <- function(x, ..., shape = NULL) {
+  if (!is.null(x[["shape", exact = TRUE]]) || !is.null(shape))
+    return(.np_shape_plot(x, ..., shape = shape))
   bws <- x$bws
   attr(bws, "np.plot.fit") <- x
   .np_plot_call_method(.np_plot_plbandwidth_engine, bws = bws, ...,
