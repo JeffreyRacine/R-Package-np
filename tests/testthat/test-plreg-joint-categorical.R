@@ -93,7 +93,7 @@ for(comp in c(FALSE,TRUE)){
   ref<-full[idx,,drop=FALSE];v<-do.call(rbind,lapply(split(idx,ceiling(seq_along(idx)/width)),function(k)rows(b$smoother,k)))
   expect_identical(as.vector(v), as.vector(ref))
  }
- 
+
 }
 
 })

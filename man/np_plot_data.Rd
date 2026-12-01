@@ -104,7 +104,8 @@ role and label, preserving factor/ordered grid columns. Values are keyed by
 \code{bias_corrected}, \code{std_error} and \code{status}.
 For a joint partially linear fit with estimated common scale,
 \code{as.data.frame(x, panel=..., band="simultaneous")} reports the family
-standard error and its degrees of freedom. Pointwise and Bonferroni extracts
+standard error and its degrees of freedom. When the family scale is unavailable,
+these two fields are missing on undefined simultaneous rows. Pointwise and Bonferroni extracts
 use the marginal standard errors.
 Intervals add \code{band}, \code{alpha}, \code{lower}, \code{upper},
 \code{family_id} and \code{status}. Display holds only retained plotting geometry
