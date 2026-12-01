@@ -3656,7 +3656,8 @@
                                                      train.codes,
                                                      xdat,
                                                      bws,
-                                                     density = FALSE) {
+                                                     density = FALSE,
+                                                     normalize.unordered = density) {
   eval.codes <- as.matrix(eval.codes)
   train.codes <- as.matrix(train.codes)
   if (ncol(eval.codes) != ncol(train.codes))
@@ -3676,7 +3677,7 @@
         Kj <- ifelse(same, 1.0 - lambda[j], lambda[j] / (ncat - 1.0))
       } else if (identical(bws$ukertype, "liracine")) {
         Kj <- ifelse(same, 1.0, lambda[j])
-        if (density)
+        if (normalize.unordered)
           Kj <- Kj / (1.0 + (ncat - 1.0) * lambda[j])
       } else {
         stop("unsupported unordered categorical kernel in profile bootstrap")
@@ -3711,8 +3712,9 @@
 # Family policy is explicit; the arithmetic above has one owner. Regression
 # profile moments retain their historical unnormalized Li-Racine units.
 .np_regression_cat_profile_kernel_matrix <- function(eval.codes, train.codes,
-                                                     xdat, bws) {
-  .np_cat_profile_kernel_matrix(eval.codes, train.codes, xdat, bws)
+                                                     xdat, bws, normalize.unordered = FALSE) {
+  .np_cat_profile_kernel_matrix(eval.codes, train.codes, xdat, bws,
+                                normalize.unordered = normalize.unordered)
 }
 
 # Regression profile moments intentionally retain the unnormalised
