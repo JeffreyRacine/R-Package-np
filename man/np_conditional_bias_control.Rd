@@ -30,10 +30,13 @@ Choose the correction for the conditional density or distribution.
 }
 
   \item{pilot.bandwidth}{For \code{"lp-response"}, give a separately fitted
-    fixed Gaussian local-constant conditional-density bandwidth object from the
-    same training data, or its two positive physical bandwidths named \code{x}
+    fixed Gaussian local-constant conditional density or distribution bandwidth
+    object from the same training data, or its two positive physical bandwidths named \code{x}
     and \code{y}, in that order. These define the positive response-generating
-    pilot. The control retains just the two bandwidths.}
+    pilot. The control retains just the two bandwidths. Supplying either object
+    class is equivalent to supplying its named physical widths. The coverage
+    comparisons used a pilot fitted for the same density or CDF target as the
+    main fit.}
   \item{cdf.constraint}{For \code{"nearest-pairs"}, \code{"raw-sd"} requests
     experimental shape-constrained confidence limits for a proper conditional
     CDF. Use \code{proper=TRUE}, independent pairs, and \code{interval="symmetric-sd"}
@@ -557,6 +560,19 @@ Coverage applies to the requested finite grid. The reported unconstrained
 band can include negative values. This experimental option has been
 assessed at 95 percent on linear-normal, nonlinear heteroskedastic-normal,
 and asymmetric-mixture designs with 200 and 400 observations.
+
+For the same polynomial degrees and fixed unbounded Gaussian kernels,
+\code{"lp-response"} also supports raw conditional CDF levels. Supply a
+separately tuned local-constant CDF pilot or its two named physical bandwidths.
+The simultaneous band encloses two maxima from the same response draws.
+One uses the standard deviation at each displayed coordinate. The other
+uses the largest standard deviation over the displayed response ordinates
+at each predictor. For a predictor profile at one response ordinate the
+two scales coincide. For a response profile the second scale is common to
+that curve. The training span on each axis must pass the near-constant
+Gaussian kernel check. Wide bands at extreme predictors can include the
+whole unit interval. The returned endpoints are unconstrained.
+This calculation is experimental and requires \code{proper=FALSE}.
 
 For raw interior conditional CDF levels, \code{construction="smoothed-variance"}
 also supports \code{errors="bootstrap"}, \code{bootstrap="inid"},
