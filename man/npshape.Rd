@@ -437,10 +437,25 @@ recorded coordinates. A pointwise interval uses only its own random
 endpoints and deterministic shape information. Pure order or curvature
 leaves its pointwise level endpoints unchanged. A concave population mean
 has a nonincreasing first derivative wherever it exists.
-For named shapes without level bounds, \code{gradients=TRUE} uses the
+For named shapes, \code{gradients=TRUE} uses the
 ordinary corrected first-gradient operator on the weights obtained for
-the corrected level. Positive-order enforcement bounds and legacy correction
-are outside this construction. These intervals inherit the calibration of
+the corrected level. With the legacy bootstrap correction, an explicit percentile interval uses
+the ordinary finite-draw center before the weight projection. With the wild
+law, explicit derivative bounds are enforced using the
+moving prediction curve. At finitely many distinct nodes, derivative bounds
+alone leave unconstrained level values free by Hermite interpolation.
+For first-gradient inference the matching first-derivative bounds apply at
+their recorded coordinates. When combining level and first-derivative
+information with curvature, the interval calculation allows supporting
+slopes on the ordered union of saved and plotted coordinates. For a convex
+curve each secant lies between its left and right supporting slopes, in
+increasing order. For a concave curve the order reverses. This closed
+region includes limiting slopes at corners and can be conservative for a
+differentiable population curve. Mixed restrictions of this kind use
+\pkg{lpSolveAPI}. For fixed local-constant regression and index fits, pairs and block corrections
+can also enforce first-derivative bounds by differentiating the normalized
+weights in each pilot draw. The iterated correction requires level-order
+enforcement. These intervals inherit the calibration of
 the unrestricted structural target. The projected estimator can have a
 different sampling variance.
 
@@ -453,8 +468,12 @@ contains the parent intervals.
 For a single-index, partially linear or noniterated smooth-coefficient fit,
 select \code{band.target="constrained"}, \code{errors="bootstrap"} and
 \code{center="bias-corrected"} to use the wild-bootstrap construction.
+Independent-pairs and fixed or geometric blocks are also available on
+admitted fixed bandwidths. A local-constant smooth-coefficient full-mean
+pairs or block correction can lose affinity in the linear regressors.
+For this case use the wild correction or an eligible coefficient panel.
 The index direction and bandwidths are held fixed. At the realized wild
-multipliers the ordinary corrected operator is applied before projecting
+multipliers, or the realized pilot counts, the ordinary corrected operator is applied before projecting
 the weights. Each panel uses its ordinary calibration and corrected center.
 A partially linear mean retains its unknown slopes. A varying-coefficient
 mean retains its other coefficient functions. Joint full-mean limits use
@@ -464,8 +483,8 @@ permit any mean at that coordinate. The selected smooth slope coefficient
 and the index link have their own one-dimensional restrictions.
 For a univariate Gaussian density, explicitly selecting
 \code{center="estimate"} and either ordinary error source supports
-variability when the scalar level bounds contain the entire Gaussian
-kernel range. The two estimators then coincide for every sample.
+variability when the scalar bounds at each specified order contain the full range
+of the Gaussian kernel or its corresponding derivative. The two estimators then coincide for every sample.
 For a descriptive normal-SD interval the projected limits retain the
 calibration of the ordinary normal-SD display. They do not estimate
 the sampling SD of a binding constrained estimator.

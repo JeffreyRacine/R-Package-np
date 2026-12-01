@@ -14,11 +14,32 @@ test_that("component extrema respect unrestricted nuisance directions", {
 test_that("Gaussian density variability follows from a sample-wide identity", {
   s <- list(weights = rep(1, 3), bounds = list(lower = list(list(kind = "scalar"))),
             nodes = data.frame(lower = 0, upper = Inf))
-  bw <- list(bandwidth = list(x = 0.5))
+  bw <- list(bw = 0.5, bandwidth = list(x = 0.5))
   expect_true(.np_shape_density_band_identity(s, bw))
   s$constraint <- "unimodal"
   expect_false(.np_shape_density_band_identity(s, bw))
   s$constraint <- NULL
   s$nodes$upper <- 0.1
   expect_false(.np_shape_density_band_identity(s, bw))
+})
+
+test_that("bounds on a link slope follow the signed index coefficient", {
+  s <- list(derivatives=list("1"=data.frame(x=c(0,1),lower=c(-1,0),upper=c(2,3))))
+  bounds <- .np_shape_gradient_bounds(s,c(0,0.5,1),-2)
+  expect_equal(bounds$lower,c(-4,-Inf,-6))
+  expect_equal(bounds$upper,c(2,Inf,0))
+  zero <- .np_shape_gradient_bounds(s,0,0)
+  expect_true(all(zero$lower==0 & zero$upper==0))
+})
+
+test_that("joint level anchors identify the slope of an affine population curve", {
+  skip_if_not_installed("lpSolveAPI")
+  x <- c(-1, 0, 1)
+  tab <- data.frame(row_id = 1:3, band = "simultaneous", status = "available",
+                    lower = -10, upper = 10)
+  shape <- list(level = data.frame(x = c(-1, 1), lower = c(-1, 3), upper = c(-1, 3)),
+                shapes = c("convex", "concave"), gradient = TRUE, multiplier = -0.5)
+  out <- .np_shape_cross_limits(tab, x, shape)
+  expect_equal(out$lower, rep(-1, 3), tolerance = 1e-8)
+  expect_equal(out$upper, rep(-1, 3), tolerance = 1e-8)
 })
