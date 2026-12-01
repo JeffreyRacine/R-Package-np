@@ -436,7 +436,13 @@ numerical conditioning limitations of a raw main basis.
   over arbitrary regression functions or smoothing choices. Difficult
   localized bumps, residual bias and dependent-data mean coverage remain
   qualifications. Bandwidth selection and degree search uncertainty are not
-  included. Overrides change the auxiliary construction and require judgment;
+  included. For example, in a fixed-Gaussian quadratic regression with a narrow
+  interior bump, a nominal 95 percent asymptotic band for the first derivative
+  covered 20 to 27 percent of the 50-point grids with a uniform predictor
+  at sample sizes 200 and 400. On the same fits, independent-pairs bootstrap
+  bands with \code{interval="basic-envelope"} were appreciably wider and
+  covered at least 97 percent of the grids.
+  Overrides change the auxiliary construction and require judgment;
   they are not selected separately for each data-generating process.
 
   In \pkg{npRmpi}, invoke the plot from the coordinator after initializing
