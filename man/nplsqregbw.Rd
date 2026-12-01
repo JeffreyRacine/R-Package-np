@@ -239,7 +239,7 @@ These arguments control the main check-loss bandwidth and
   observation, so other donors at the same coordinate remain eligible.
   Extended neighbour counts use the size of the deleted sample.
 
-  To select the count with shift and scale fixed, supply scalar \code{tau},
+  To select the count with shift and scale fixed, supply \code{tau},
   \code{delta}, \code{scale} and \code{delta.bounds=c(delta, delta)}.
   Use \code{bandwidth.compute=TRUE} and omit the starting bandwidth and
   optimizer controls. The search evaluates every integer from 2 through
@@ -271,6 +271,10 @@ These arguments control the main check-loss bandwidth and
   and shift. The pilot fits are retained for methods that account for
   estimated scale. A fixed bandwidth or neighbour count and a supplied
   shift may also be evaluated with this pilot.
+  For a vector of probabilities, \code{tau.search="full"} applies the same
+  integer search to each probability in the requested order and shares the
+  scale vector. Each probability has its own selected count and shift.
+  The refined warm-start search is unavailable for these exhaustive searches.
 
   When the response fitted inside a leave-one-out fold differs from the
   response entering the requested check loss, the deleted fitted value is

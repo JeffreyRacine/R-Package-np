@@ -45,3 +45,21 @@ test_that("joint beta count and shift minimize deleted check loss with supplied 
     expect_error(do.call(nplsqregbw, c(cfg, list(nmulti = 2L))), "optimizer controls")
   }
 })
+
+test_that("full beta searches retain each probability's scalar count and score", {
+  skip_on_cran()
+  withr::local_options(list(np.messages=FALSE))
+  x <- data.frame(x=seq(.05,.95,length.out=32L))
+  y <- sin(4*x$x) + .25*cos(seq_len(nrow(x)))
+  run <- function(tau, ...) nplsqregbw(xdat=x, ydat=y, tau=tau,
+    regtype="lp", degree=1L, bernstein.basis=TRUE, ckertype="beta",
+    ckerbound="fixed", ckerlb=0, ckerub=1, bwtype="generalized_nn",
+    scale=rep(.25,nrow(x)), ...)
+  tau <- c(.75,.5)
+  result <- run(tau)
+  for (j in seq_along(tau))
+    expect_identical(result$tau.bws[[j]][c("bw","delta","objective")],
+                     run(tau[j])[c("bw","delta","objective")])
+  expect_error(run(tau,tau.search="refined"), "tau.search='full'", fixed=TRUE)
+  expect_error(run(tau,optim.control=list()), "optimizer controls")
+})
