@@ -474,7 +474,11 @@ region includes limiting slopes at corners and can be conservative for a
 differentiable population curve. Mixed restrictions of this kind use
 \pkg{lpSolveAPI}. For fixed local-constant regression and index fits, pairs and block corrections
 can also enforce first-derivative bounds by differentiating the normalized
-weights in each pilot draw. The iterated correction requires level-order
+weights in each pilot draw. With fixed, unbounded second-order Gaussian
+local-linear regression or index fits, first-order bounds differentiate
+the fitted level and its count-weighted pilot systems. Each required
+pilot solve must be well conditioned and unregularized. The iterated
+correction requires level-order
 enforcement.
 
 A proven empty intersection is identified in plot data with missing limits.
