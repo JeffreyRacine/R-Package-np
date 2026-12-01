@@ -371,7 +371,7 @@
         if (reg$ckertype == "beta")
           return(bws$xncon == 1L && law == "inid" &&
                  plot.errors.boot.calibration == "smoothing-envelope" &&
-                 .np_plot_lsq_beta_eligible(one, gradients))
+                 .np_plot_lsq_beta_eligible(one, gradients, error.request$type))
         degree <- as.integer(one$degree.engine)
         if (reg$ckertype == "gaussian" && reg$ckerorder == 2L && reg$ckerbound == "fixed") {
           bounded.constant <- identical(degree,0L) && bws$xncon==1L &&
