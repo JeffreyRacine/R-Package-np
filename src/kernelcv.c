@@ -831,7 +831,7 @@ static double np_cv_func_con_density_categorical_ml_owned(double *vector_scale_f
 /* Compute the cross-validation function */
     start = clock();
 
-    if(np_kernel_estimate_con_density_categorical_leave_one_out_cv(KERNEL_den_extern,
+    const int status = np_kernel_estimate_con_density_categorical_leave_one_out_cv(KERNEL_den_extern,
         KERNEL_den_unordered_extern,
         KERNEL_den_ordered_extern,
 				KERNEL_reg_extern,
@@ -856,16 +856,11 @@ static double np_cv_func_con_density_categorical_ml_owned(double *vector_scale_f
         matrix_XY_continuous_train_extern,
         &vector_scale_factor[1],
         num_categories_extern,
-        &cv)==1)
-    {
-      //                  Rprintf("toaster!\n");
-      //                  for(int ii = 1; ii <= num_reg_continuous_extern + num_reg_unordered_extern + num_reg_ordered_extern + num_var_continuous_extern + num_var_unordered_extern + num_var_ordered_extern; ii++)
-      //                    Rprintf("%3.15g ", vector_scale_factor[ii]);
-      //                  Rprintf("\n");
-
-        return(DBL_MAX);
-    }
+        &cv);
+    /* Rejected trials can already have guarded rows on a subset of ranks. */
     np_conditional_cvml_guard_finish(guarded_before);
+    if(status == 1)
+      return DBL_MAX;
     diff = clock() - start;
     timing_extern = ((double)diff)/((double)CLOCKS_PER_SEC);
 
