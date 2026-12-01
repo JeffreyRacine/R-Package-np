@@ -30531,7 +30531,7 @@ int np_pljoint_beta_scalar_rows(double *bandwidth, const double *rhs, int nrhs,
         &context, i, fold ? i : -1, &mass, &log_scale);
     if(rc == NP_CONTINUOUS_ROW_ERR_ZERO_WEIGHT ||
        (rc == NP_CONTINUOUS_ROW_OK && (mass == 0.0 ||
-        (fold && log_scale + log(mass) <= log(DBL_MIN))))) {
+        (fold && log_scale + log(fabs(mass)) <= log(DBL_MIN))))) {
       if(empty && !fold) {
         empty->flags[k] = 1;
         ++empty->count;
@@ -30541,7 +30541,7 @@ int np_pljoint_beta_scalar_rows(double *bandwidth, const double *rhs, int nrhs,
       status = NP_REGRESSION_LP_MATRIX_ZERO_MASS;
       goto done;
     }
-    if(rc != NP_CONTINUOUS_ROW_OK || !R_FINITE(mass) || mass <= 0.0) goto done;
+    if(rc != NP_CONTINUOUS_ROW_OK || !R_FINITE(mass)) goto done;
     for(int j=0; j<n; ++j) row[j] /= mass;
     if(weights) {
       for(int j=0; j<n; ++j) out[k+(size_t)m*j] = row[j];
