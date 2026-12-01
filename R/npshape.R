@@ -602,7 +602,7 @@ npshape.default <- function(object, ...)
 }
 
 npshape.npregression <- npshape.singleindex <-
-  npshape.plregression <- npshape.smoothcoefficient <-
+  npshape.plregression <- npshape.pljointregression <- npshape.smoothcoefficient <-
   npshape.npdensity <- .np_shape_method
 
 npshaperefine <- function(object, grid, lower = NULL, upper = NULL, bounds = NULL) {
@@ -637,7 +637,7 @@ npshaperefine <- function(object, grid, lower = NULL, upper = NULL, bounds = NUL
 
 .np_shape_guard <- function(x) {
   if (isTRUE(attr(x, "np.shape.required", exact = TRUE)) ||
-      (inherits(x, c("npregression", "singleindex", "plregression", "smoothcoefficient", "npdensity")) &&
+      (inherits(x, c("npregression", "singleindex", "plregression", "pljointregression", "smoothcoefficient", "npdensity")) &&
        !is.null(x[["shape", exact = TRUE]])))
     stop("this operation cannot use constrained bandwidth or inference; use the constrained fit for point prediction, or the original fit for unrestricted estimation", call. = FALSE)
 }
@@ -656,7 +656,7 @@ weights.npregression <- function(object, ...) {
   cat(label, format(s$objective), "\n")
 }
 
-weights.singleindex <- weights.plregression <- weights.smoothcoefficient <-
+weights.singleindex <- weights.plregression <- weights.pljointregression <- weights.smoothcoefficient <-
   weights.npdensity <- weights.npregression
 
 update.rbandwidth <- update.sibandwidth <- update.plbandwidth <-

@@ -54,7 +54,7 @@ npplregbw.formula <-
                     .np_formula_options(dots, "npplregbw.formula")))
     if (inherits(tbw, "pljointbandwidth")) {
       tbw$call <- .np_public_replay_call(match.call(expand.dots = FALSE), "npplregbw")
-      return(.np_pljoint_formula_bw(tbw, spec, formula.obj, frame, roles))
+      return(.np_pljoint_formula_bw(tbw, spec, formula.obj, frame, roles, capture$na.action))
     }
 
     tbw$call <- .np_public_replay_call(match.call(expand.dots = FALSE), "npplregbw")

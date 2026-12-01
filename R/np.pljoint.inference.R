@@ -11,7 +11,7 @@
       adjustLevels(ez[rows, , drop = FALSE], b$xdati, allowNewCells = TRUE)
     w <- .np_regression_cat_profile_kernel_matrix(
       .np_cat_profile_code_matrix(at), .np_cat_profile_code_matrix(z), z, b,
-      normalize.unordered = TRUE)
+      normalize.unordered = TRUE, external = !is.null(ez))
     if (is.null(ez)) w[cbind(seq_along(rows), rows)] <- 0
     mass <- rowSums(w)
     empty <- !is.finite(mass) | mass <= .Machine$double.xmin
@@ -55,15 +55,19 @@
   result
 }
 
-.np_pljoint_coef_map <- function(object, width, design = NULL) {
+.np_pljoint_coef_map <- function(object, width, design = NULL, q = NULL) {
   d <- object$bws$training
   sm <- object$bws$smoother
-  x <- scale(toMatrix(d$x), center = TRUE, scale = FALSE)
-  n <- nrow(x)
+  n <- nrow(d$x)
   # A and its QR must match the actual occurrence-deleted profile.
-  a <- if (is.null(design)) x - .np_pljoint_apply(sm, d$z, x, folds = seq_len(n)) else design
-  q <- qr(a, tol = .Machine$double.eps)
-  inverse <- matrix(0, ncol(x), n)
+  if (is.null(q)) {
+    if (is.null(design)) {
+      x <- scale(toMatrix(d$x), center = TRUE, scale = FALSE)
+      design <- x - .np_pljoint_apply(sm, d$z, x, folds = seq_len(n))
+    }
+    q <- qr(design, tol = .Machine$double.eps)
+  }
+  inverse <- matrix(0, ncol(d$x), n)
   inverse[q$pivot, ] <- backsolve(qr.R(q), t(qr.Q(q)))
   map <- inverse - .np_pljoint_transpose_block(sm, d$z, inverse, seq_len(n), width)
   map <- sweep(map, 1L, rowMeans(map), "-")
@@ -113,7 +117,7 @@
 
 # A recorded search used the current training responses until an explicit refit.
 .np_pljoint_tuning_provenance <- function(bws) {
-  if (!is.null(bws$search))
+  if (!is.null(bws$search) || isTRUE(bws$tuning.same.sample))
     stop("joint inference requires tuning independent of the inference responses; refit on an independent sample", call. = FALSE)
   list(status = if (is.null(bws$selection.search)) "supplied tuning" else "explicit refit",
        assumption = "Tuning is independent of the inference responses.")
@@ -190,4 +194,86 @@
     df[rows] <- values[, 2L]
   }
   list(se = se, df = df)
+}
+
+# Bound the scale from below by a contrast independent of the displayed family.
+# D has orthonormal disjoint-pair rows; the existing basis removes D[X,Z,B'].
+.np_pljoint_family_scale <- function(h, scale, rows = which(!duplicated(h))) {
+  norms <- vapply(seq_len(nrow(h)), function(i) norm(h[i, , drop = FALSE], "F"), 0.0)
+  # At fixed z, changes in x lie in the slope space already removed.
+  rows <- rows[norms[rows] > 0]
+  # Each remaining row can consume one independent contrast, including
+  # directions too weak to subtract accurately. This design-only bound is
+  # independent of the response and of the numerical projection rank.
+  df <- scale$df - length(rows)
+  if (df < 2L)
+    return(list(.np.plot.joint.unavailable = "the displayed grid leaves fewer than two certified independent variance contrast degrees of freedom"))
+  residual <- scale$residual
+  conservative <- FALSE
+  if (length(rows)) {
+    a <- t((h[rows, scale$left, drop = FALSE] - h[rows, scale$right, drop = FALSE]) / sqrt(2))
+    a <- sweep(a - scale$basis %*% crossprod(scale$basis, a), 2L, norms[rows], "/")
+    decomposition <- La.svd(a, nv = 0L)
+    # Directions below the roundoff scale of the contrast Gram matrix are
+    # only partially removed. A continuous weight avoids jumping between
+    # two residual norms when the design changes by a rounding error.
+    energy <- decomposition$d^2
+    resolution <- max(dim(a)) * .Machine$double.eps * max(1, energy[1L])
+    weight <- pmin(1, energy / resolution)
+    basis <- decomposition$u
+    residual <- residual - basis %*% (weight * crossprod(basis, residual))
+    conservative <- any(weight < 1)
+  }
+  # Keeping unresolved directions in the numerator can only increase its
+  # norm relative to projection off the entire family. The df bound above
+  # still pays for those directions.
+  list(.np.plot.family.se = norms * sqrt(sum(residual^2) / df), .np.plot.family.df = df,
+       .np.plot.family.scale = if (conservative) "conservative residual contrast scale" else
+         "orthogonal residual contrast scale")
+}
+
+# Retain one grid-by-observation factor only when the entire requested
+# finite-grid calibration fits the same budget as the ordinary PL plot.
+.np_pljoint_plot_factor <- function(object, ex, ez) {
+  info <- object$inference
+  d <- object$bws$training
+  n <- nrow(d$x)
+  m <- nrow(ez)
+  budget <- 64 * 1024^2
+  estimated <- !is.null(info$scale)
+  # Account for the retained factor and work arrays for the thin SVD of D H'.
+  bytes.per.cell <- if (estimated) 96 else 16
+  available <- budget - bytes.per.cell * as.double(m) * n
+  width <- min(info$block.size, floor(available / (64 * as.double(n))))
+  if (width < 1L) {
+    marginal <- .np_pljoint_eval_uncertainty(object, info, ex, ez)
+    return(list(merr = marginal$se, df = marginal$df,
+                .np.plot.joint.unavailable = "joint influence exceeds the plot memory budget"))
+  }
+  factor <- matrix(NA_real_, m, n)
+  se <- rep(NA_real_, m)
+  df <- rep(if (estimated) NA_real_ else Inf, m)
+  sd <- if (!estimated) sqrt(info$variance)
+  complete <- which(complete.cases(ex, ez))
+  for (at in .np_pljoint_blocks(length(complete), width)) {
+    rows <- complete[at]
+    h <- .np_pljoint_mean_rows(object, info$map, ex, ez, rows, FALSE)
+    if (estimated) {
+      factor[rows, ] <- h
+      supported <- which(is.finite(h[, 1L]))
+      if (length(supported)) {
+        marginal <- .np_pljoint_row_uncertainty(h[supported, , drop = FALSE], info)
+        se[rows[supported]] <- marginal$se
+        df[rows[supported]] <- marginal$df
+      }
+    } else {
+      weighted <- sweep(h, 2L, sd, "*")
+      factor[rows, ] <- weighted
+      se[rows] <- sqrt(rowSums(weighted * weighted))
+    }
+  }
+  result <- list(merr = se, df = df, .np.plot.influence = factor)
+  if (estimated && all(is.finite(se)))
+    result <- c(result, .np_pljoint_family_scale(factor, info$scale, which(!duplicated(ez))))
+  result
 }

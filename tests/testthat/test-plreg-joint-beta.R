@@ -1,0 +1,80 @@
+test_that("beta joint scalar rows preserve literal deletion and NN occurrence errors", {
+  set.seed(42301)
+  d <- data.frame(z = c(0, sort(runif(26)), 1), x = rnorm(28), y = rnorm(28))
+  d$u <- factor(rep(0:1, 14))
+  for (bt in c("fixed", "generalized_nn", "adaptive_nn")) {
+    w <- c(if (bt == "fixed") .16 else 9, .2)
+    a <- list(bws = w, ckertype = "beta", ckerbound = "fixed", ckerlb = 0,
+              ckerub = 1, bwtype = bt, bandwidth.compute = FALSE)
+    bw <- do.call(npplregbw, c(list(formula = y ~ x | z + u, data = d, plmethod = "joint.cv"), a))
+    h <- npplreghat(bw, output = "matrix")
+    expect_equal(drop(h %*% d$y), fitted(npplreg(bw)), tolerance = 1e-10)
+    folds <- c(1L, 9L, 28L)
+    obs <- .np_pljoint_apply(bw$smoother, d[c("z","u")], cbind(d$y), folds = folds)
+    for (i in seq_along(folds)) {
+      j <- folds[i]
+      sm <- do.call(npregbw, c(list(xdat = d[-j, c("z","u")], ydat = d$y[-j]), a))
+      expect_equal(as.numeric(obs[i, ]), as.numeric(npreg(sm, exdat = d[j, c("z","u")])$mean),
+                   tolerance = 1e-11)
+    }
+  }
+  d$z[1:5] <- 0
+  expect_error(npplreg(npplregbw(y ~ x | z, data = d, plmethod = "joint.cv", ckertype = "beta",
+                         ckerbound = "fixed", ckerlb = 0, ckerub = 1, bwtype = "generalized_nn",
+                         bws = 2, bandwidth.compute = FALSE)), class = "np_nn_zero_radius")
+})
+
+test_that("joint beta training and query rows agree with ordinary multivariate beta fits", {
+  set.seed(47389)
+  n <- 33L
+  d <- data.frame(z = sort(runif(n)), v = runif(n), u = factor(rep(0:2, length.out = n)),
+                  x = rnorm(n), y = rnorm(n))
+  z <- d[c("z", "v", "u")]
+  q <- c(1L, 9L, 33L)
+  for (type in c("fixed", "generalized_nn", "adaptive_nn")) {
+    a <- list(bws = c(rep(if (type == "fixed") .23 else 12, 2), .16), ckertype = "beta",
+              ckerbound = "fixed", ckerlb = c(0, 0), ckerub = c(1, 1),
+              bwtype = type, bandwidth.compute = FALSE)
+    bw <- do.call(npplregbw, c(list(xdat = d["x"], zdat = z, ydat = d$y, plmethod = "joint.cv"), a))
+    fit <- npplreg(bw)
+    slope <- unname(coef(fit))
+    partial <- d$y - d$x * slope
+    sm <- do.call(npregbw, c(list(xdat = z, ydat = partial), a))
+    for (field in c("sdev", "nconfac", "ncatfac", "sfactor", "sumNum"))
+      expect_equal(bw$smoother[[field]], sm[[field]], tolerance = 1e-12, ignore_attr = TRUE)
+    expect_equal(fitted(npreg(bw$smoother, txdat = z, tydat = partial)),
+                 fitted(npreg(sm, txdat = z, tydat = partial)), tolerance = 1e-11)
+    expected <- d$x * slope + fitted(npreg(sm, txdat = z, tydat = partial))
+    expect_equal(as.double(fitted(fit)), as.double(expected), tolerance = 1e-11)
+    expect_equal(as.double(npplreghat(bw, y = d$y)), as.double(expected), tolerance = 1e-11)
+    prediction <- d$x[q] * slope + npreg(sm, txdat = z, tydat = partial, exdat = z[q, ])$mean
+    expect_equal(as.double(predict(fit, exdat = d[q, "x", drop = FALSE], ezdat = z[q, ])),
+                 as.double(prediction), tolerance = 1e-11)
+  }
+})
+
+test_that("signed beta CV uses the signed donor total in each deleted fit", {
+  set.seed(47389)
+  n <- 33L
+  d <- data.frame(z = sort(runif(n)), v = runif(n), u = factor(rep(0:2, length.out = n)),
+                  x = rnorm(n), y = rnorm(n))
+  z <- d[c("z", "v", "u")]
+  rhs <- as.matrix(d[c("y", "x")])
+  a <- list(bws = c(.21, .21, .16), ckertype = "beta", ckerorder = 4L,
+            ckerbound = "fixed", ckerlb = c(0, 0), ckerub = c(1, 1))
+  bw <- do.call(npplregbw, c(list(xdat = d["x"], zdat = z, ydat = d$y, plmethod = "joint.cv",
+                                 bandwidth.compute = FALSE), a))
+  oracle <- t(vapply(seq_len(n), function(i) {
+    w <- as.double(do.call(npksum, c(list(txdat = z[-i, ], exdat = z[i, ],
+                                          return.kernel.weights = TRUE, bandwidth.divide = TRUE), a))$kw)
+    c(sum(w), drop(crossprod(w, rhs[-i, ])) / sum(w))
+  }, numeric(3)))
+  expect_true(any(oracle[, 1L] < 0))
+  deleted <- .np_pljoint_apply(bw$smoother, z, rhs, folds = seq_len(n))
+  expect_equal(as.double(deleted), as.double(oracle[, -1L]), tolerance = 1e-10)
+  residual <- rhs - oracle[, -1L]
+  slope <- sum(residual[, 1L] * residual[, 2L]) / sum(residual[, 2L]^2)
+  fit <- npplreg(bw)
+  expect_equal(as.double(coef(fit)), slope, tolerance = 1e-10)
+  expect_equal(fit$fval, mean((residual[, 1L] - slope * residual[, 2L])^2), tolerance = 1e-10)
+})

@@ -43,7 +43,7 @@ npscoefhat(bws,
 These arguments identify the fitted bandwidth object, training data, and evaluation data.
 }
 
-  \item{bws}{A fitted bandwidth object. \code{npindexhat()} requires class \code{sibandwidth}, \code{npplreghat()} requires class \code{plbandwidth}, and \code{npscoefhat()} requires class \code{scbandwidth}.}
+  \item{bws}{A fitted bandwidth object. \code{npindexhat()} requires class \code{sibandwidth}, \code{npplreghat()} accepts \code{plbandwidth} or \code{pljointbandwidth}, and \code{npscoefhat()} requires class \code{scbandwidth}.}
 
 
   \item{exdat}{Evaluation \code{x} data.}
@@ -117,6 +117,17 @@ outputs. This does not distinguish geometric absence from weights that have
 underflowed. Signed cancellation and nonfinite normalizing sums are errors.
 Required internal and bootstrap computations do not omit undefined rows or
 replications.
+
+For \code{plmethod = "joint.cv"}, \code{npplreghat()} holds the selected
+smoothing parameters fixed. Its slope uses occurrence-deleted conditional
+means. The final predictions smooth the partial response using all
+training observations. Omitting \code{txdat} and \code{tzdat} uses the
+complete observations retained by the bandwidth object. Omitting
+\code{ezdat} preserves training-occurrence semantics for nearest-neighbour
+bandwidths. For external predictions, supply both evaluation frames.
+A multi-column \code{y} applies this same operator to each response.
+Apply mode computes the result directly. An explicit matrix has one
+column per training observation and one row per evaluation observation.
 
 These operators are intended for fixed-\eqn{X} workflows such as one-shot wild
 bootstrap calculations where many response draws are projected through the same

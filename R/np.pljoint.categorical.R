@@ -42,17 +42,22 @@
       g <- groups[block]
       # The absolute donor-mass cutoff uses normalized kernel units.
       w <- .np_regression_cat_profile_kernel_matrix(
-        query$codes[g, , drop = FALSE], train$codes, z, b, normalize.unordered = TRUE)
+        query$codes[g, , drop = FALSE], train$codes, z, b, normalize.unordered = TRUE, external = !is.null(ez))
       if (deleted) {
         diagonal <- cbind(seq_along(g), g)
         self[block] <- w[diagonal]
         w[diagonal] <- 0
       }
-      mass <- drop(w %*% counts)
+      # Store donors contiguously. Each target then uses the same donor
+      # reduction regardless of heartbeat partitions or MPI ownership.
+      w <- t(w)
+      mass <- colSums(w * counts)
       if (deleted) mass <- mass + self[block] * (counts[g] - 1L)
       den[block] <- mass
       mass[!is.finite(mass) | mass <= .Machine$double.xmin] <- NA_real_
-      numerator[block, ] <- (w / mass) %*% sums
+      w <- sweep(w, 2L, mass, "/")
+      for (j in seq_len(ncol(sums)))
+        numerator[block, j] <- colSums(w * sums[, j])
       if (deleted) self[block] <- ifelse(counts[g] > 1L, self[block] / mass, 0)
     }
     empty <- !is.finite(den) | den <= .Machine$double.xmin

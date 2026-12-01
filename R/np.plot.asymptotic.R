@@ -82,7 +82,9 @@
 # covariance A %*% t(A), without allocating or diagonalizing a g-by-g matrix.
 .np_plot_gaussian_factor_calibrate <- function(influence, alpha = 0.05,
                                                draws = 9999L, block = 4096L,
-                                               max.bytes = 64 * 1024^2) {
+                                               max.bytes = 64 * 1024^2, df = Inf) {
+  if (!is.numeric(df) || length(df) != 1L || is.na(df) || df <= 0)
+    stop("calibration degrees of freedom must be positive", call. = FALSE)
   if (!is.numeric(alpha) || length(alpha) != 1L || !is.finite(alpha) ||
       alpha <= 0 || alpha >= 0.5)
     stop("alpha must lie in (0, 0.5)", call. = FALSE)
@@ -97,7 +99,8 @@
   n <- ncol(influence)
   draws <- .np_plot_gaussian_draws(draws, alpha, g)
   block <- .np_plot_gaussian_integer(block, "Gaussian draw block", 1000000L)
-  available <- max.bytes - 8 * as.double(g) * n - 24 * draws - 64 * g
+  bytes.per.draw <- if (is.finite(df)) 40 else 24
+  available <- max.bytes - 8 * as.double(g) * n - bytes.per.draw * draws - 64 * g
   block <- min(block, draws, floor(available / (64 * (as.double(g) + n))))
   if (block < 1)
     .np_plot_joint_unavailable("finite-grid Gaussian influence factor exceeds the plot memory budget",
@@ -111,6 +114,10 @@
                    draws = draws, critical = 0, grid.size = g,
                    positive.variance = sum(active), rank = NA_integer_,
                    representation = "observation influence factor")
+  if (is.finite(df)) {
+    metadata$method <- "common-scale Student t"
+    metadata$degrees.of.freedom <- df
+  }
   if (!any(active)) return(metadata)
   divisor <- ifelse(active, se, 1)
   maxima <- numeric(draws)
@@ -124,8 +131,12 @@
     maxima[start:last] <- apply(abs(simulated), 2L, max)
     progress <- .np_plot_progress_tick(progress, last)
   }
+  if (is.finite(df)) maxima <- maxima / sqrt(stats::rchisq(draws, df) / df)
   metadata$critical.raw <- unname(quantile(maxima, 1 - alpha, type = 1L))
-  metadata$critical <- .np_plot_gaussian_critical(metadata$critical.raw, alpha, g)
+  metadata$critical <- if (is.infinite(df))
+    .np_plot_gaussian_critical(metadata$critical.raw, alpha, g) else
+    min(stats::qt(alpha / (2 * g), df, lower.tail = FALSE),
+        max(stats::qt(alpha / 2, df, lower.tail = FALSE), metadata$critical.raw))
   metadata
 }
 

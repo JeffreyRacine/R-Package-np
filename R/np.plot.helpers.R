@@ -2211,7 +2211,7 @@
                                                      xdat,
                                                      bws,
                                                      density = FALSE,
-                                                     normalize.unordered = density) {
+                                                     normalize.unordered = density, external = FALSE) {
   eval.codes <- as.matrix(eval.codes)
   train.codes <- as.matrix(train.codes)
   if (ncol(eval.codes) != ncol(train.codes))
@@ -2248,9 +2248,12 @@
         Kj <- (lambda[j]^d) * (1.0 - lambda[j]) / (1.0 + lambda[j])
       } else if (identical(okertype, "racineliyan")) {
         support <- .np_cat_ordered_support_values(xdat[[j]])
-        Kj <- .Call(C_np_ordered_rly_matrix,
-                    as.double(train.codes[, j]), as.double(eval.codes[, j]),
-                    lambda[j], as.double(support))
+        donor <- as.double(train.codes[, j])
+        query <- as.double(eval.codes[, j])
+        support <- as.double(support)
+        Kj <- if (external)
+          .Call(C_np_ordered_rly_predict_matrix, donor, query, lambda[j], support) else
+          .Call(C_np_ordered_rly_matrix, donor, query, lambda[j], support)
       } else {
         stop("unsupported ordered categorical kernel in profile bootstrap")
       }
@@ -2266,9 +2269,9 @@
 # Family policy is explicit; the arithmetic above has one owner. Regression
 # profile moments retain their historical unnormalized Li-Racine units.
 .np_regression_cat_profile_kernel_matrix <- function(eval.codes, train.codes,
-                                                     xdat, bws, normalize.unordered = FALSE) {
+                                                     xdat, bws, normalize.unordered = FALSE, external = FALSE) {
   .np_cat_profile_kernel_matrix(eval.codes, train.codes, xdat, bws,
-                                normalize.unordered = normalize.unordered)
+                                normalize.unordered = normalize.unordered, external = external)
 }
 
 # Regression profile moments intentionally retain the unnormalised

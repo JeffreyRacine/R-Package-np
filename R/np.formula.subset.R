@@ -546,7 +546,7 @@
   response <- if (is.symbol(variable)) as.character(variable) else
     paste(deparse(variable, width.cutoff = 500L), collapse = "")
   chromoly <- bws[["chromoly", exact = TRUE]]
-  if (inherits(bws, c("plbandwidth", "scbandwidth"))) {
+  if (inherits(bws, c("plbandwidth", "pljointbandwidth", "scbandwidth"))) {
     out <- list(xdat = .np_formula_term_names(chromoly[[2L]]), ydat = response)
     if (length(chromoly) == 3L) out$zdat <- .np_formula_term_names(chromoly[[3L]])
     return(out)

@@ -100,6 +100,13 @@
     stop("this fit stores Taylor derivative bounds; reapply npshape() to the original fit", call. = FALSE)
   if (state$family == "npscoef")
     return(.np_shape_scoef_slope(object, state, x, y = state$y * unname(w)))
+  if (!is.null(state$joint.map)) {
+    y <- state$y * unname(w)
+    xc <- scale(toMatrix(state$x), center = TRUE, scale = FALSE)
+    partial <- y - mean(y) - drop(xc %*% (state$joint.map %*% y))
+    e <- .np_shape_frame(x, names(state$z))
+    return(drop(.np_pljoint_shape_derivative(object$bws$smoother, state, e, order, partial)))
+  }
   if (state$family == "npplreg") {
     # Each conditional mean uses its own fitted bandwidth and response coding.
     # beta comes from the ordinary partially linear fit to this weighted Y.

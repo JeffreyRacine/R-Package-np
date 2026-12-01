@@ -170,6 +170,10 @@
     studentization = get("studentization"),
     covariance_provenance = scalar(.np_plot_data_field(inf, "covariance.provenance")))
   if (!is.null(inf$degrees.of.freedom)) meta$degrees_of_freedom <- inf$degrees.of.freedom
+  if (identical(calibration$method, "common-scale Student t")) {
+    meta$family_scale_df <- calibration$degrees.of.freedom
+    meta$family_std_error <- calibration$family.se
+  }
   meta
 }
 
@@ -256,7 +260,9 @@
     intervals <- .np_plot_data_empty_intervals()
     joint.interval <- inherits(bws, "pljointbandwidth") && !is.null(raw$endpoints)
     if (joint.interval) {
-      intervals <- .np_plot_data_intervals(setNames(list(raw$endpoints), request$band),
+      endpoints <- if (length(raw$family.endpoints)) raw$family.endpoints else
+        setNames(list(raw$endpoints), request$band)
+      intervals <- .np_plot_data_intervals(endpoints,
                                            id, request$alpha, "family_1",
         display.only = identical(raw$inference$coverage.status, "normal-SD variability"))
     } else if (request$errors != "none" && all(is.finite(raw$coefficient.stderr)))

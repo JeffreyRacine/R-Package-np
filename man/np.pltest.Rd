@@ -29,7 +29,10 @@ Supply the fitted model or its bandwidth object.
   \item{object}{A fitted \code{\link{npplreg}} or \code{\link{npplregbw}}
     object with recoverable training data. The response must be numeric.
     The test uses the aligned complete training observations, including when
-    the fitted object contains separate evaluation data.}
+    the fitted object contains separate evaluation data. A
+    \code{plmethod="joint.cv"} fit or bandwidth object supplies its retained
+    training data for \code{bw.method="sun"} or \code{"cv"}. These methods
+    select their own null smoother.}
 
 \subsection{Null-Model Bandwidths}{
 Choose how to obtain the bandwidths for the null fit.
