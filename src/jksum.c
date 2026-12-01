@@ -20724,7 +20724,7 @@ static NP_NOINLINE int np_regression_cv_lp_ann_continuous_route_parallel(
   return execution.status;
 }
 
-int np_lsq_beta_deleted_rows(double count, const double *scale, double *rows)
+int np_lsq_beta_deleted_rows(double bandwidth, const double *scale, double *rows)
 {
   NPContinuousKernelRoute route;
   NPContinuousKernelDerivativeDiagnostics diagnostics;
@@ -20734,7 +20734,7 @@ int np_lsq_beta_deleted_rows(double count, const double *scale, double *rows)
     .bwm = RBWM_CVCHECK, .bandwidth_mode = BANDWIDTH_reg_extern,
     .num_obs = num_obs_train_extern, .num_reg_continuous = 1,
     .matrix_X_continuous = matrix_X_continuous_train_extern,
-    .response = vector_lsq_loss_extern, .scale_factor = &count,
+    .response = vector_lsq_loss_extern, .scale_factor = &bandwidth,
     .num_categories = num_categories_extern, .kernel_route = &route,
     .kernel_route_diagnostics = &diagnostics, .objective = &objective,
     .profile_scale = scale, .profile_rows = rows
@@ -20744,7 +20744,9 @@ int np_lsq_beta_deleted_rows(double count, const double *scale, double *rows)
   execution.status = 1;
   np_regression_cv_lp_route_owner_init(&execution.owner);
   SEXP (*execute)(void *) = np_regression_cv_lp_route_execute;
-  if (np_objective_outer_rows_enabled(1))
+  /* Match the fixed check-loss scorer's existing local row owner.
+   * Only nearest-neighbour profiles use the partitioned deleted geometry. */
+  if (np_objective_outer_rows_enabled(BANDWIDTH_reg_extern != BW_FIXED))
     execute = BANDWIDTH_reg_extern == BW_ADAP_NN ?
       np_regression_cv_lp_ann_route_execute : np_regression_cv_lp_gnn_route_execute;
   R_UnwindProtect(execute, &execution, np_regression_cv_lp_route_owner_cleanup,

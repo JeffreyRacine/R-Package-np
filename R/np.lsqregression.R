@@ -1695,13 +1695,25 @@ nplsqregbw.default <-
     # A bandwidth object alone does not specify the independent pilot controls.
     pilot.kernel.unspecified <- is.null(scale) && !identical(reg.dots[["ckertype"]], "beta")
     incomplete.tuning <- bandwidth.compute || missing(bws) || is.null(delta) || pilot.kernel.unspecified
+    fixed.beta.search <- FALSE
     if (incomplete.tuning && !count.search) {
       kernel <- if (!missing(bws) && inherits(bws, "rbandwidth")) {
         bws[["ckertype"]]
       } else {
         reg.dots[["ckertype"]]
       }
-      if (identical(kernel, "beta"))
+      if (identical(kernel, "beta")) {
+        spec <- if (!missing(bws) && inherits(bws, "rbandwidth")) bws else reg.dots
+        type <- if (inherits(spec, "rbandwidth")) spec[["type"]] else spec[["bwtype"]]
+        fixed.beta.search <- isTRUE(bandwidth.compute) && !nomad.enabled &&
+          !pilot.kernel.unspecified && (is.null(type) || identical(type, "fixed")) &&
+          ncol(xdat) == 1L && is.numeric(xdat[[1L]]) &&
+          identical(spec[["ckerbound"]], "fixed") && identical(spec[["regtype"]], "lp") &&
+          identical(as.integer(spec[["degree"]]), 1L) && isTRUE(spec[["bernstein.basis"]]) &&
+          (is.null(spec[["basis"]]) || identical(spec[["basis"]], "glp")) && !isTRUE(spec[["bwscaling"]]) &&
+          (is.null(spec[["ckerorder"]]) || isTRUE(spec[["ckerorder"]] == 2L))
+      }
+      if (identical(kernel, "beta") && !fixed.beta.search)
         stop("beta check loss requires supplied fixed bandwidth or nearest-neighbour count, delta and scale", call. = FALSE)
     }
 
@@ -1756,14 +1768,14 @@ nplsqregbw.default <-
            call. = FALSE)
 
     if (identical(start.bws[["ckertype"]], "beta") &&
-        ((incomplete.tuning && !count.search) ||
+        ((incomplete.tuning && !count.search && !fixed.beta.search) ||
          !identical(start.bws[["ckerbound"]], "fixed") ||
          !all(is.finite(start.bws[["bw"]]) & start.bws[["bw"]] > 0)))
       stop("beta check loss requires supplied fixed bandwidth or nearest-neighbour count, delta, scale and known support",
            call. = FALSE)
 
     if (is.null(delta))
-      delta <- if (joint.search) mean(delta.bounds) else 0.5
+      delta <- if (joint.search || fixed.beta.search) mean(delta.bounds) else 0.5
     if (!is.numeric(delta) || length(delta) != 1L || !is.finite(delta) ||
         (!fixed.delta && (delta <= delta.bounds[1] || delta >= delta.bounds[2])))
       stop("'delta' must be a single finite numeric value inside delta.bounds",

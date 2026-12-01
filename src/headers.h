@@ -407,7 +407,7 @@ double cv_func_regression_categorical_ks(double *vector_scale_factor);
 double cv_func_lsqregression_categorical_check(double *vector_scale_factor);
 void np_beta_regression_bw_route_or_error(NPContinuousKernelRoute *route,
     NPContinuousKernelDerivativeDiagnostics *diagnostics, const char *where);
-int np_lsq_beta_deleted_rows(double count, const double *scale, double *rows);
+int np_lsq_beta_deleted_rows(double bandwidth, const double *scale, double *rows);
 
 /*double erfun(double x, double small, int itmax);*/
 double erfun(double x);

@@ -239,6 +239,14 @@ These arguments control the main check-loss bandwidth and
   observation, so other donors at the same coordinate remain eligible.
   Extended neighbour counts use the size of the deleted sample.
 
+  For fixed bandwidths in this same degree-one model, use
+  \code{bandwidth.compute=TRUE} to select a continuous width. At each trial
+  width, the deleted fits of the response and scale determine the minimizing
+  shift within \code{delta.bounds}. The fixed-degree bandwidth optimizer uses
+  the usual regression bandwidth as its default start or a supplied starting width, honors the multistart controls, and rechecks the raw loss at
+  the returned width and shift. As in other continuous bandwidth searches,
+  distinct local minima can occur.
+
   To select the count with shift and scale fixed, supply \code{tau},
   \code{delta}, \code{scale} and \code{delta.bounds=c(delta, delta)}.
   Use \code{bandwidth.compute=TRUE} and omit the starting bandwidth and
