@@ -1313,9 +1313,6 @@ nplsqregbw.default <-
     if (regtype.supplied)
       regtype <- match.arg(regtype)
     if (length(tau.raw) > 1L) {
-      if (is.numeric(delta.bounds) && length(delta.bounds) == 2L &&
-          isTRUE(delta.bounds[1L] == delta.bounds[2L]))
-        stop("beta count selection at fixed delta requires a scalar tau", call. = FALSE)
       bws.missing <- missing(bws)
       bw.list <- vector("list", length(tau.raw))
       shared.scale <- scale
@@ -1334,10 +1331,14 @@ nplsqregbw.default <-
       full.extra.args <- .nplsqreg_normalize_dots(
         c(.np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE), if (length(nomad.opts)) list(nomad.opts = nomad.opts) else list()),
         where = "nplsqregbw")
-      if (bws.missing && isTRUE(bandwidth.compute) &&
-          identical(full.extra.args[["ckertype"]], "beta") &&
-          isTRUE(full.extra.args[["bwtype"]] %in% c("generalized_nn", "adaptive_nn")))
-        stop("joint beta count and shift selection requires a scalar tau", call. = FALSE)
+      beta.counts <- bws.missing && isTRUE(bandwidth.compute) &&
+        identical(full.extra.args[["ckertype"]], "beta") &&
+        isTRUE(full.extra.args[["bwtype"]] %in% c("generalized_nn", "adaptive_nn"))
+      if (beta.counts && tau.search != "full")
+        stop("vector beta count selection requires tau.search='full'", call. = FALSE)
+      if (!beta.counts && is.numeric(delta.bounds) && length(delta.bounds) == 2L &&
+          isTRUE(delta.bounds[1L] == delta.bounds[2L]))
+        stop("a fixed shift requires a beta nearest-neighbour count search", call. = FALSE)
       refined.extra.args <- full.extra.args
       tau.search.controls <- NULL
       if (identical(tau.search, "refined")) {
@@ -1379,6 +1380,8 @@ nplsqregbw.default <-
           delta.bounds = delta.bounds,
           optim.control = optim.control
         )
+        if (beta.counts && missing(optim.control))
+          one.args$optim.control <- NULL
         if (regtype.supplied)
           one.args$regtype <- regtype
         if (!bws.missing) {
