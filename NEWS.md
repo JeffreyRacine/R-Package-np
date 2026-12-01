@@ -99,7 +99,10 @@
   estimates with a legend. Both `plot(sc)` and `plot(fit, shape = sc)`
   support levels and first gradients for all five families, including the
   partially linear smooth-component slope and the univariate density derivative.
-  Bands and bias-corrected centers refer to the unrestricted fit.
+  Ordinary overlay bands refer to the unrestricted fit. Use
+  `band.target = "constrained"` for supported constrained confidence
+  intervals. The available scopes, bootstrap laws, and targets for each
+  family are documented in `?npshape`.
 
 * On fixed-bandwidth local-constant fits with one unbounded continuous
   predictor and response and second-order Gaussian kernels, experimental

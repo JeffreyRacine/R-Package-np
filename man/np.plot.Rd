@@ -105,7 +105,8 @@ This argument identifies the object to plot.
     simultaneous scope. Pointwise, simultaneous and Bonferroni components
     retain their respective coverage interpretation under the population shape.
     Single-index, partially linear and noniterated smooth-coefficient fits
-    support corrected wild-bootstrap bands on their ordinary inference panels.
+    support corrected wild-bootstrap bands and the qualified fixed-bandwidth
+    pairs and block constructions described in the shape manual.
     Univariate Gaussian density fits support estimate-centered variability
     for scalar bounds containing the entire kernel range.
     See \code{\link{npshape}} for the construction and saved endpoints.

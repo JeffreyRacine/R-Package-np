@@ -344,12 +344,22 @@
 # kernel peak, whatever its finite sample. Scalar bounds containing this range
 # leave the estimator unchanged for every draw of the ordinary sampling law.
 .np_shape_density_band_identity <- function(s, bws) {
-  if (length(s$constraint) || length(s$envelopes) || length(s$derivatives) ||
-      !length(s$bounds) || !all(s$weights == 1)) return(FALSE)
-  records <- c(s$bounds$lower, s$bounds$upper)
-  simple <- vapply(records, function(record) record$kind %in% c("absent", "scalar"), logical(1))
-  all(simple) && all(s$nodes$lower <= 0) &&
-    all(s$nodes$upper >= stats::dnorm(0) / bws$bandwidth$x)
+  if (length(s$constraint) || !length(s$bounds) || !all(s$weights == 1)) return(FALSE)
+  scalar <- function(b) all(vapply(c(b$lower, b$upper),
+    function(r) r$kind %in% c("absent", "scalar"), logical(1)))
+  if (!scalar(s$bounds) || !all(vapply(s$envelopes, scalar, logical(1)))) return(FALSE)
+  h <- .np_physical_bandwidth(bws)
+  if (any(s$nodes$lower > 0 | s$nodes$upper < stats::dnorm(0) / h)) return(FALSE)
+  # Extrema of the Gaussian derivatives occur at +-1 for the slope,
+  # and at zero and +-sqrt(3) for the curvature.
+  for (order in names(s$derivatives)) {
+    d <- s$derivatives[[order]]
+    limits <- switch(order,
+      "1" = c(-1, 1) * stats::dnorm(1) / h^2,
+      "2" = c(-stats::dnorm(0), 2 * stats::dnorm(sqrt(3))) / h^3)
+    if (is.null(limits) || any(d$lower > limits[1L] | d$upper < limits[2L])) return(FALSE)
+  }
+  TRUE
 }
 
 .np_shape_density_variability <- function(value) {

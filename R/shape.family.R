@@ -427,19 +427,24 @@
   if (density.band) {
     if (isTRUE(dots$gradients) || !isTRUE(dots$errors %in% c("bootstrap", "asymptotic")) ||
         !identical(dots$center, "estimate") || !.np_shape_density_band_identity(s, object$bws))
-      stop("constrained density variability requires center='estimate', explicit errors, and scalar level bounds inactive for every Gaussian sample", call. = FALSE)
+      stop("constrained density variability requires center='estimate', explicit errors, and scalar bounds inactive for every Gaussian sample", call. = FALSE)
   } else if (restricted.band) {
     if (!identical(dots$errors, "bootstrap") ||
-        (!is.null(dots$bootstrap) && !identical(dots$bootstrap, "wild")) ||
         (!is.null(dots$center) && !identical(dots$center, "bias-corrected")))
-      stop("constrained component and index intervals require bias-corrected wild bootstrap errors", call. = FALSE)
+      stop("constrained component and index intervals require bias-corrected bootstrap errors", call. = FALSE)
     if (isTRUE(dots$coef) || isTRUE(component) || (s$family=="npplreg" && isTRUE(dots$gradients)))
       stop("intervals are unavailable for this component-only or coefficient display", call. = FALSE)
-    if (length(s$derivatives) || (s$family=="npindex" && isTRUE(dots$gradients) &&
-        any(is.finite(s$nodes$lower) | is.finite(s$nodes$upper))))
-      stop("this corrected index operator does not supply cross-order bound restrictions", call. = FALSE)
+    counts <- !is.null(dots$bootstrap) && !identical(dots$bootstrap, "wild")
+    if (counts && length(s$derivatives) && s$family != "npindex")
+      stop("the pairs or block corrected operator does not supply derivative-bound rows", call. = FALSE)
+    if (counts && s$family == "npscoef" && !isTRUE(dots$gradients)) {
+      coord <- if (is.null(s$z)) s$x else s$z
+      spec <- .npscoef_canonical_spec(source = object$bws, zdat = coord, where = "shape correction")
+      if (npIsCanonicalLp0Spec(spec, ncon = object$bws$ncon))
+        stop("the ordinary local-constant pairs or block correction does not define an affine smooth-coefficient mean", call. = FALSE)
+    }
     dots$center <- "bias-corrected"
-    dots$bootstrap <- "wild"
+    if (is.null(dots$bootstrap)) dots$bootstrap <- "wild"
   }
   if (any(c("tydat", "txdat", "ydat", "xdat", "zdat", "fit.mean.train", "bws", "data") %in% names(dots)))
     stop("shape comparisons use the original training data", call. = FALSE)
@@ -504,8 +509,8 @@
     value <- .np_shape_density_variability(value)
   } else if (restricted.band) {
     wild <- if (is.null(dots$boot.control$wild)) "mammen" else dots$boot.control$wild
-    value <- if (s$family == "npindex") .np_shape_index_band(value, object, s, wild) else
-      .np_shape_semiparametric_band(value, object, s, wild)
+    value <- if (s$family == "npindex") .np_shape_index_band(value, object, s, wild, dots$boot.control$blocklen) else
+      .np_shape_semiparametric_band(value, object, s, wild, dots$boot.control$blocklen)
   }
   if (restricted.band) {
     implicit <- setdiff(c("center", "bootstrap", "output"), supplied)

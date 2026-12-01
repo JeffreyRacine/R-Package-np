@@ -949,7 +949,8 @@ np_render_control <- function(style = c("band", "bar"),
   dots <- resolved$dots
   dots <- .np_plot_normalize_public_dots(dots, context = "plot.npregression",
     allow_asymptotic_bias = TRUE, allow_basic_local_envelope = TRUE)
-  if (!is.null(shape)) dots$.np.shape <- list(state = s, constrained.band = target.shape)
+  legacy.shape <- target.shape && identical(supplied$bias.control$construction, "legacy")
+  if (!is.null(shape)) dots$.np.shape <- list(state = s, constrained.band = target.shape && !legacy.shape)
   if (target.shape) {
     output <- if (is.null(dots$plot.behavior)) "plot" else dots$plot.behavior
     dots$plot.behavior <- "data"
@@ -975,6 +976,7 @@ np_render_control <- function(style = c("band", "bar"),
   }
 
   value <- withVisible(do.call(.np_plot_from_slot, .np_plot_literal_labels(c(list(object = object, slot = "bws", .np.reg.request = resolved$request), dots))))
+  if (legacy.shape) value$value <- .np_shape_regression_legacy(value$value,object,s,supplied)
   if (target.shape && !identical(value$value$request$band.target, "constrained"))
     stop("the selected regression provider does not supply a corrected level operator", call. = FALSE)
   if (target.shape) {

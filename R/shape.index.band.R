@@ -22,25 +22,56 @@
   sweep(H, 2L, 2 - innovation, "*") - sweep(H, 2L, 1 - innovation, "*") %*% S
 }
 
-.np_shape_wild_projection <- function(H, s) {
+.np_shape_corrected_derivatives <- function(object, s, S, innovation) {
+  lapply(names(s$derivatives), function(key) {
+    env <- s$derivatives[[key]]
+    order <- as.integer(key)
+    rows <- .np_shape_derivative_matrix(object, s, env$x, order)
+    list(s = order, env = env, A = sweep(.np_shape_wild_rows(rows, S, innovation), 2L, s$y, "*"))
+  })
+}
+
+.np_shape_gradient_bounds <- function(s, locations, multiplier = 1) {
+  limits <- s$derivatives[["1"]]
+  grid <- sort(unique(c(locations, limits$x)))
+  lower <- rep(-Inf, length(grid))
+  upper <- rep(Inf, length(grid))
+  if (nrow(as.data.frame(limits))) {
+    j <- match(limits$x, grid)
+    if (multiplier > 0) {
+      lower[j] <- multiplier * limits$lower
+      upper[j] <- multiplier * limits$upper
+    } else if (multiplier < 0) {
+      lower[j] <- multiplier * limits$upper
+      upper[j] <- multiplier * limits$lower
+    }
+  }
+  if (multiplier == 0) lower[] <- upper[] <- 0
+  data.frame(x = grid, lower = lower, upper = upper)
+}
+
+.np_shape_response_projection <- function(H, s, derivatives = list()) {
   A <- sweep(H, 2L, s$y, "*")
   scale <- .np_shape_scale(A, s$sample)
   groups <- if (length(s$comparison.grids)) s$comparison.grids else list(s$nodes$x)
   reference <- if (identical(s$distance, "fits")) match(s$reference.nodes, s$nodes$x)
   w <- rep(1, length(s$y))
-  if (!.np_shape_solve(A, s$nodes, s$constraint, FALSE, scale = scale, groups = groups, candidate = w)) {
+  if (!.np_shape_solve(A, s$nodes, s$constraint, FALSE, scale = scale, groups = groups, derivatives = derivatives, candidate = w)) {
     w <- .np_shape_coordinator(.np_shape_solve(A, s$nodes, s$constraint, FALSE,
-      reference = reference, scale = scale, groups = groups
+      reference = reference, scale = scale, groups = groups, derivatives = derivatives
     ))$weights
   }
   saved <- .np_shape_certify(drop(A %*% w), s$nodes, s$constraint, NULL, scale, groups)
+  for (d in derivatives) {
+    saved <- rbind(saved, .np_shape_derivative_slacks(drop(d$A %*% w), d$env, d$s, scale))
+  }
   if (abs(sum(w) - length(w)) > 1e-9 * length(w) || any(saved$slack < -saved$tolerance - saved$roundoff)) {
     stop("could not certify the corrected component on its enforcement nodes", call. = FALSE)
   }
   list(weights = w, restrictions = saved)
 }
 
-.np_shape_index_band <- function(value, object, s, wild) {
+.np_shape_index_band <- function(value, object, s, wild, blocklen = NULL) {
   panel <- value$panels[[1L]]
   at <- panel$grid[[1L]]
   gradient <- isTRUE(value$request$gradients)
@@ -50,19 +81,31 @@
     .np_shape_byte_limit()) {
     stop("corrected index projection exceeds np.shape.max.bytes", call. = FALSE)
   }
-  S <- .np_shape_matrix(object, s, s$sample)
-  train <- data.frame(index = s$sample)
-  fitted <- .np_plot_singleindex_training_mean_index(object$bws, train, s$y)
-  if (!isTRUE(all.equal(drop(S %*% s$y), as.double(fitted), tolerance = 1e-8))) {
-    stop("fixed-direction index rows do not reproduce the public training pilot", call. = FALSE)
+  derivatives <- list()
+  if (!identical(value$request$bootstrap, "wild")) {
+    pilot <- .np_with_seed(
+      value$request$random_seed,
+      .np_shape_univariate_pilot_rows(object, s, at, gradient, value$request, blocklen)
+    )
+    derivatives <- pilot$derivatives
+    H <- pilot$nodes
+    F <- pilot$evaluation
+  } else {
+    S <- .np_shape_matrix(object, s, s$sample)
+    train <- data.frame(index = s$sample)
+    fitted <- .np_plot_singleindex_training_mean_index(object$bws, train, s$y)
+    if (!isTRUE(all.equal(drop(S %*% s$y), as.double(fitted), tolerance = 1e-8))) {
+      stop("fixed-direction index rows do not reproduce the public training pilot", call. = FALSE)
+    }
+    v <- .np_with_seed(value$request$random_seed, .np_shape_wild_average(n, value$request$B, wild))
+    derivatives <- .np_shape_corrected_derivatives(object, s, S, v)
+    H <- .np_shape_wild_rows(.np_shape_matrix(object, s, s$nodes$x), S, v)
+    rows <- .np_plot_singleindex_hat_matrix_index(object$bws, train, data.frame(index = at),
+      s = as.integer(gradient)
+    )
+    F <- .np_shape_wild_rows(rows, S, v)
   }
-  v <- .np_with_seed(value$request$random_seed, .np_shape_wild_average(n, value$request$B, wild))
-  H <- .np_shape_wild_rows(.np_shape_matrix(object, s, s$nodes$x), S, v)
-  corrected <- .np_shape_wild_projection(H, s)
-  rows <- .np_plot_singleindex_hat_matrix_index(object$bws, train, data.frame(index = at),
-    s = as.integer(gradient)
-  )
-  F <- .np_shape_wild_rows(rows, S, v)
+  corrected <- .np_shape_response_projection(H, s, derivatives)
   estimate <- drop(F %*% (s$y * corrected$weights))
   unrestricted <- drop(F %*% s$y)
   ids <- unique(panel$values$target_id)
@@ -83,15 +126,14 @@
       stop("index correction operator disagrees with the public bias-corrected plot", call. = FALSE)
     }
     panel$display$shape$corrected[rows] <- beta * estimate[coord]
-    limits <- list(shapes = shapes, nodes = s$nodes)
+    limits <- list(shapes = shapes, nodes = s$nodes, cross = .np_shape_cross_request(s, gradient, beta))
     if (gradient) {
       inc <- if (beta >= 0) "nondecreasing" else "nonincreasing"
       dec <- if (beta >= 0) "nonincreasing" else "nondecreasing"
       limits$shapes <- c(if ("convex" %in% shapes) inc, if ("concave" %in% shapes) dec)
-      limits$nodes <- data.frame(
-        x = at, lower = if (beta == 0 || inc %in% shapes) 0 else -Inf,
-        upper = if (beta == 0 || dec %in% shapes) 0 else Inf
-      )
+      limits$nodes <- .np_shape_gradient_bounds(s, at, beta)
+      if (inc %in% shapes) limits$nodes$lower <- pmax(limits$nodes$lower, 0)
+      if (dec %in% shapes) limits$nodes$upper <- pmin(limits$nodes$upper, 0)
     }
     owner <- value$targets$inference_id[match(id, value$targets$target_id)]
     sel <- which(original$target_id == id)

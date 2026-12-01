@@ -3,10 +3,8 @@
 .np_shape_band_request <- function(dots, shape) {
   if (!identical(shape$family, "npreg"))
     stop("band.target='constrained' requires a shape-constrained npreg fit", call. = FALSE)
-  if (length(shape$derivatives))
+  if (length(shape$derivatives) && ((length(shape$constraint) && any(names(shape$derivatives) != "1")) || !identical(dots$bias.control$construction,"legacy")))
     stop("the corrected level operator does not supply derivative-bound rows", call. = FALSE)
-  if (isTRUE(dots$gradients) && (any(is.finite(shape$nodes$lower)) || any(is.finite(shape$nodes$upper))))
-    stop("constrained ordinary gradient intervals require named population shapes without level bounds", call. = FALSE)
   if (!"errors" %in% names(dots) && (!identical(shape$constraint, "concave") ||
       isTRUE(dots$gradients) || any(is.finite(shape$nodes$lower) | is.finite(shape$nodes$upper))))
     stop("specify errors='asymptotic' or errors='bootstrap' for this constrained target", call. = FALSE)
@@ -18,8 +16,6 @@
     stop("constrained regression confidence bands require bias-corrected bootstrap or asymptotic errors", call. = FALSE)
   if (!is.null(dots$bias.control) && !inherits(dots$bias.control, "np_bias_control"))
     stop("bias.control must be created by np_bias_control()", call. = FALSE)
-  if (identical(dots$bias.control$construction, "legacy"))
-    stop("legacy correction does not provide the corrected observation operator", call. = FALSE)
   dots
 }
 
@@ -53,6 +49,13 @@
     f
   }
   F <- operator("mean")
+  .np_shape_regression_project(s,grid,at,F,if (gradient) function() operator("d1"))
+}
+
+.np_shape_regression_project <- function(s, grid, at, F, slope = NULL, derivatives = list()) {
+  nodes <- s$nodes$x
+  n <- length(s$y)
+  gradient <- !is.null(slope)
   H <- F[match(nodes, grid[[1L]]), , drop = FALSE]
   A <- sweep(H, 2L, s$y, "*")
   scale <- .np_shape_scale(A, s$sample)
@@ -60,11 +63,12 @@
   groups <- if (length(s$comparison.grids)) s$comparison.grids else list(nodes)
   shapes <- s$constraint
   w <- rep(1, n)
-  if (!.np_shape_solve(A, s$nodes, shapes, FALSE, scale = scale, groups = groups, candidate = w))
+  if (!.np_shape_solve(A, s$nodes, shapes, FALSE, scale = scale, groups = groups, derivatives=derivatives, candidate = w))
     w <- .np_shape_coordinator(.np_shape_solve(A, s$nodes, shapes, FALSE, reference = reference,
-                                               scale = scale, groups = groups))$weights
+                                               scale = scale, groups = groups, derivatives=derivatives))$weights
   level <- drop(F %*% (s$y * w))
   saved <- .np_shape_certify(level[match(nodes,grid[[1L]])], s$nodes, shapes, NULL, scale, groups)
+  for (d in derivatives) saved <- rbind(saved,.np_shape_derivative_slacks(drop(d$A %*% w),d$env,d$s,scale))
   if (abs(sum(w) - n) > 1e-9 * n || any(saved$slack < -saved$tolerance - saved$roundoff))
     stop("could not certify the corrected fit on its shape enforcement nodes", call. = FALSE)
   show <- sort(unique(at))
@@ -83,16 +87,17 @@
   if (gradient) {
     # Project the level first. Evaluate its ordinary corrected derivative with
     # the very same observation weights. These are separate target operators.
-    F <- operator("d1")
+    F <- slope()
     level <- drop(F %*% (s$y * w))
     target.shapes <- c(if ("convex" %in% shapes) "nondecreasing",
                        if ("concave" %in% shapes) "nonincreasing")
-    target.nodes <- data.frame(x = show, lower = if ("nondecreasing" %in% shapes) 0 else -Inf,
-                               upper = if ("nonincreasing" %in% shapes) 0 else Inf)
+    target.nodes <- .np_shape_gradient_bounds(s,show)
+    if ("nondecreasing" %in% shapes) target.nodes$lower <- pmax(target.nodes$lower,0)
+    if ("nonincreasing" %in% shapes) target.nodes$upper <- pmin(target.nodes$upper,0)
   }
   list(estimate = level[index], unrestricted = drop(F[index,,drop = FALSE] %*% s$y),
        weights = w, display = display, shapes = target.shapes, nodes = target.nodes,
-       restrictions = shapes, gradient = gradient)
+       restrictions = shapes, gradient = gradient, cross = .np_shape_cross_request(s, gradient), enforcement = if(length(derivatives)) saved)
 }
 
 # Least concave majorant of the lower bounds. Each upper bound also caps every
@@ -240,6 +245,8 @@
 }
 
 .np_shape_band_limits <- function(bands, at, fit) {
+  if (!is.null(fit$cross))
+    return(.np_shape_cross_limits(bands, at, fit$cross))
   scope <- unique(bands$band)
   marginal <- identical(scope, "pointwise")
   finite <- bands$status == "available" & is.finite(bands$lower) & is.finite(bands$upper)
@@ -319,8 +326,40 @@
   value$request$band.target <- "constrained"
   value$diagnostics$shape$band <- list(status = state, unrestricted_intervals = original,
                                       corrected_weights = fit$weights, corrected_restrictions = fit$display)
+  if (length(fit$enforcement)) value$diagnostics$shape$band$corrected_enforcement <- fit$enforcement
   meta$projection <- list(requested = fit$restrictions, applied = fit$shapes, method = "grid-band intersection", status = state)
   meta$target <- paste(quantity, "on plot grid")
   value$inference[[owner]] <- meta
   value
+}
+
+# Legacy fixed-bandwidth bootstrap uses the original finite-draw correction.
+.np_shape_regression_legacy <- function(value, object, s, supplied) {
+  at <- value$panels[[1L]]$grid[[1L]]
+  grid <- .np_shape_frame(sort(unique(c(s$nodes$x,at))),names(s$x))
+  req <- value$request
+  gradient <- isTRUE(req$gradients)
+  n <- length(s$y)
+  if (8 * (12 * as.double(n)^2 + 16 * as.double(n) * nrow(grid)) > .np_shape_byte_limit())
+    stop("corrected regression rows exceed np.shape.max.bytes",call.=FALSE)
+  derivatives <- list()
+  if (identical(req$bootstrap,"wild")) {
+    rows <- function(at, order) .npreghat_complete(object$bws, txdat=s$x, exdat=at, s=order, output="matrix")
+    S <- rows(s$x,0L)
+    wild <- supplied$boot.control$wild
+    if (is.null(wild)) wild <- "mammen"
+    v <- .np_with_seed(req$random_seed,.np_shape_wild_average(n,req$B,wild))
+    derivatives <- .np_shape_corrected_derivatives(object,s,S,v)
+    F <- .np_shape_wild_rows(rows(grid,0L),S,v)
+    slope <- if (gradient) function() .np_shape_wild_rows(rows(grid,1L),S,v)
+  } else {
+    if (!identical(object$bws$type,"fixed"))
+      stop("legacy pairs and block shape correction requires a fixed bandwidth",call.=FALSE)
+    pilot <- .np_with_seed(req$random_seed,
+      .np_shape_univariate_pilot_rows(object, s, grid[[1L]], gradient, req, supplied$boot.control$blocklen))
+    derivatives <- pilot$derivatives
+    F <- pilot$level
+    slope <- if (gradient) function() pilot$evaluation
+  }
+  .np_shape_band_finish(value,.np_shape_regression_project(s,grid,at,F,slope,derivatives))
 }
