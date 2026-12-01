@@ -1124,8 +1124,8 @@
 
             if (plot.errors.type == "all") {
               draw.all.error.types(
-                ex = as.numeric(na.omit(ei)),
-                center = as.numeric(na.omit(if (plotOnEstimate) temp.mean else temp.err[,3])),
+                ex = as.numeric(ei),
+                center = as.numeric(if (plotOnEstimate) temp.mean else temp.err[,3]),
                 all.err = temp.all.err,
                 plot.errors.method = plot.errors.method,
                 plot.errors.style = if (xi.factor) "bar" else plot.errors.style,
@@ -1475,8 +1475,8 @@
 
               if (plot.errors.type == "all") {
                 draw.all.error.types(
-                  ex = as.numeric(na.omit(ei)),
-                  center = as.numeric(na.omit(if (plotOnEstimate) temp.mean else temp.err[,3])),
+                  ex = as.numeric(ei),
+                  center = as.numeric(if (plotOnEstimate) temp.mean else temp.err[,3]),
                   all.err = temp.all.err,
                   plot.errors.method = plot.errors.method,
                   plot.errors.style = if (xi.factor) "bar" else plot.errors.style,
@@ -1747,8 +1747,8 @@
 
             if (plot.errors.type == "all") {
               draw.all.error.types(
-                ex = as.numeric(na.omit(allei[,plot.index])),
-                center = as.numeric(na.omit(if (plotOnEstimate) data.eval[,plot.index] else data.err[,3*plot.index])),
+                ex = as.numeric(allei[,plot.index]),
+                center = as.numeric(if (plotOnEstimate) data.eval[,plot.index] else data.err[,3*plot.index]),
                 all.err = data.err.all[[plot.index]],
                 plot.errors.method = plot.errors.method,
                 plot.errors.style = if (xi.factor) "bar" else plot.errors.style,

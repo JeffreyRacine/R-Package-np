@@ -53,3 +53,59 @@ test_that("single-band render call sites preserve row identity with missing limi
     }
   }
 })
+
+test_that("sparse regression intervals retain their grid coordinates when drawn", {
+  withr::local_options(np.messages = FALSE, np.plot.progress = FALSE)
+  withr::local_seed(817L)
+  x <- c(seq(.01, .15, length.out = 35), seq(.85, .99, length.out = 35))
+  d <- data.frame(x = x, z = runif(length(x)), y = sin(3*x) + rnorm(length(x), sd = .2))
+  bw <- npregbw(y ~ x, data = d, bws = .047, ckertype = "uniform", bandwidth.compute = FALSE)
+  pl <- npplregbw(y ~ z | x, data = d, bws = matrix(.047, 2, 1),
+                  ckertype = "uniform", bandwidth.compute = FALSE)
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  grDevices::dev.control(displaylist = "enable")
+  for (method in c("asymptotic", "bootstrap")) {
+    for (common in c(FALSE, TRUE)) {
+      args <- list(bw, errors = method, band = "all", neval = 19L, xtrim = 0,
+                   data.overlay = FALSE, perspective = FALSE, common.scale = common)
+      args[[if (method == "bootstrap") "B" else "gaussian.draws"]] <- 99L
+      if (method == "bootstrap") args$random.seed <- 43L
+      get.panels <- function(args, output)
+        suppressWarnings(do.call(plot, c(args, list(output = output))))$panels
+      data <- get.panels(args, "data")
+      drawn <- get.panels(args, "plot-data")
+      expect_identical(drawn[[1L]]$values, data[[1L]]$values)
+      expect_identical(drawn[[1L]]$intervals, data[[1L]]$intervals)
+      unavailable <- !is.finite(data[[1L]]$values$estimate)
+      expect_true(any(unavailable) && !unavailable[1L] && !tail(unavailable, 1L))
+      # Every rendered blue pointwise line must break at the unsupported grid rows.
+      ops <- grDevices::recordPlot()[[1L]]
+      lines <- lapply(ops, function(op) {
+        a <- op[[2L]]
+        if (identical(tryCatch(a[[1L]]$name, error = function(e) ""), "C_plotXY") &&
+            identical(a[[3L]], "l") && identical(a[[6L]], .np_plot_all_band_colors()[["pointwise"]]))
+          a[[2L]]
+      })
+      lines <- Filter(Negate(is.null), lines)
+      endpoints <- data[[1L]]$intervals
+      endpoints <- endpoints[endpoints$band == "pointwise", ]
+      expect_length(lines, 2L)
+      for (j in 1:2) {
+        target <- endpoints[[c("lower", "upper")[j]]]
+        expect_equal(lines[[j]]$y, target)
+        expect_true(all(is.na(lines[[j]]$x[unavailable])))
+      }
+      if (method == "asymptotic") {
+        args[[1L]] <- pl
+        source <- get.panels(args, "data")
+        replay <- get.panels(args, "plot-data")
+        expect_true(all(is.na(source[[1L]]$values$estimate)))
+        for (k in seq_along(source)) {
+          expect_identical(replay[[k]]$values, source[[k]]$values)
+          expect_identical(replay[[k]]$intervals, source[[k]]$intervals)
+        }
+      }
+    }
+  }
+})

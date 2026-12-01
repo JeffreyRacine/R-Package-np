@@ -11587,21 +11587,14 @@ draw.errors =
            lty,
            col = par("col"),
            annotation = NULL){
-    n <- min(length(ex), length(ely), length(ehy))
-    if (!n)
+    geometry <- .np_plot_interval_geometry(ex, ely, ehy)
+    if (!any(geometry$finite))
       return(invisible(NULL))
-    idx <- seq_len(n)
-    ex <- as.double(ex[idx])
-    ely <- as.double(ely[idx])
-    ehy <- as.double(ehy[idx])
-    keep <- is.finite(ex) & is.finite(ely) & is.finite(ehy)
-    if (!any(keep))
-      return(invisible(NULL))
-    ex <- ex[keep]
-    ely <- ely[keep]
-    ehy <- ehy[keep]
 
     if (plot.errors.style == "bar"){
+      ex <- geometry$x[geometry$finite]
+      ely <- geometry$lower[geometry$finite]
+      ehy <- geometry$upper[geometry$finite]
       ei = seq(1,length(ex),length.out = min(length(ex),plot.errors.bar.num))
       draw.error.bars(ex = ex[ei],
                       ely = ely[ei],
@@ -11610,9 +11603,9 @@ draw.errors =
                       lty = lty,
                       col = col)
     } else if (plot.errors.style == "band") {
-      draw.error.bands(ex = ex,
-                       ely = ely,
-                       ehy = ehy,
+      draw.error.bands(ex = geometry$x,
+                       ely = geometry$lower,
+                       ehy = geometry$upper,
                        lty = lty,
                        col = col)
     }
@@ -11645,7 +11638,7 @@ draw.all.error.types <- function(ex, center, all.err,
     idx <- seq_len(n)
     good <- is.finite(ex[idx]) & is.finite(lower[idx]) & is.finite(upper[idx])
     if (!any(good)) return(invisible(FALSE))
-    draw.errors(ex = ex[idx][good], ely = lower[idx][good], ehy = upper[idx][good],
+    draw.errors(ex = ex[idx], ely = lower[idx], ehy = upper[idx],
                 plot.errors.style = plot.errors.style,
                 plot.errors.bar = plot.errors.bar,
                 plot.errors.bar.num = plot.errors.bar.num,
@@ -16311,8 +16304,11 @@ compute.default.error.range <- function(center, err) {
 }
 
 .np_plot_resolve_requested_ylim <- function(panel.ylim, ylim = NULL) {
-  if (is.null(ylim))
+  if (is.null(ylim)) {
+    if (!is.null(panel.ylim) && !any(is.finite(panel.ylim)))
+      return(.np_plot_finite_range(panel.ylim))
     return(panel.ylim)
+  }
   out <- as.numeric(ylim)
   if (length(out) != 2L || anyNA(out) || !all(is.finite(out)) || out[1L] == out[2L])
     stop("ylim must be a finite numeric vector of length two with distinct values")

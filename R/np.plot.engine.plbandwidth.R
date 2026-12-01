@@ -1072,8 +1072,8 @@
 
             if (plot.errors.type == "all") {
               draw.all.error.types(
-                ex = as.numeric(na.omit(ei)),
-                center = na.omit(if (plotOnEstimate) temp.mean else temp.err[,3]),
+                ex = as.numeric(ei),
+                center = if (plotOnEstimate) temp.mean else temp.err[,3],
                 all.err = temp.all.err,
                 plot.errors.method = plot.errors.method,
                 xi.factor = xi.factor,
@@ -1306,8 +1306,8 @@
 
             if (plot.errors.type == "all") {
               draw.all.error.types(
-                ex = as.numeric(na.omit(ei)),
-                center = na.omit(if (plotOnEstimate) temp.mean else temp.err[,3]),
+                ex = as.numeric(ei),
+                center = if (plotOnEstimate) temp.mean else temp.err[,3],
                 all.err = temp.all.err,
                 plot.errors.method = plot.errors.method,
                 xi.factor = xi.factor,
@@ -1536,11 +1536,11 @@
 
             if (plot.errors.type == "all") {
               draw.all.error.types(
-                ex = as.numeric(na.omit(allei[,plot.index])),
+                ex = as.numeric(allei[,plot.index]),
                 center = if (plotOnEstimate)
-                  na.omit(data.eval[,plot.index])
+                  data.eval[,plot.index]
                 else
-                  na.omit(data.err[,3*plot.index]),
+                  data.err[,3*plot.index],
                 all.err = data.err.all[[plot.index]],
                 plot.errors.method = plot.errors.method,
                 xi.factor = xi.factor,
