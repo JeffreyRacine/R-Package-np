@@ -125,7 +125,7 @@
 
 .np_pljoint_probe_supported <- function(b) {
   identical(b$type, "fixed") && identical(b$regtype, "lc") &&
-    identical(b$ckertype, "gaussian") && b$ncon == 1L && !identical(npTreeMode(), "on")
+    identical(b$ckerbound, "none") && identical(b$ckertype, "gaussian") && b$ncon == 1L && !identical(npTreeMode(), "on")
 }
 
 .np_pljoint_apply <- function(b, z, rhs, ez = NULL, folds = NULL, cells = NULL) {
@@ -540,16 +540,15 @@
     options$bernstein.basis <- degrees$bernstein.basis
   }
   allowed <- c("regtype", "degree", "basis", "bernstein.basis", "bwmethod",
-               "bwtype", "bwscaling", "ckertype", "ckerorder", "ckerbound",
+               "bwtype", "bwscaling", "ckertype", "ckerorder", "ckerbound", "ckerlb", "ckerub",
                "okertype", "ukertype", "scale.factor.search.lower")
   if (length(options) && (is.null(names(options)) || any(!names(options) %in% allowed)))
     stop("unsupported joint CV options: ", paste(setdiff(names(options), allowed), collapse = ", "))
   if (!is.null(options$bwtype) && !options$bwtype %in% c("fixed", "generalized_nn", "adaptive_nn") ||
       !is.null(options$bwmethod) && !identical(options$bwmethod, "cv.ls") ||
       !is.null(options$ckertype) && !options$ckertype %in% c("gaussian","epanechnikov","uniform") ||
-      !is.null(options$ckerorder) && options$ckerorder != 2 ||
-      !is.null(options$ckerbound) && !identical(options$ckerbound, "none"))
-    stop("joint CV requires fixed, generalized_nn or adaptive_nn second-order unbounded Gaussian, Epanechnikov or uniform smoothing")
+      !is.null(options$ckerorder) && options$ckerorder != 2)
+    stop("joint CV requires fixed, generalized_nn or adaptive_nn second-order Gaussian, Epanechnikov or uniform smoothing")
   # rbandwidth is a low-level constructor. Apply the public regression
   # contract before it normalizes controls that a caller supplied explicitly.
   controls <- options[intersect(names(options), c("regtype", "basis", "degree", "bernstein.basis"))]
@@ -703,6 +702,11 @@
   spec <- sm[c("regtype", "ckertype", "ckerorder", "ukertype", "okertype")]
   if (identical(sm$regtype, "lp"))
     spec <- c(spec, sm[c("degree", "basis", "bernstein.basis")])
+  spec$ckerbound <- sm$ckerbound
+  if (identical(sm$ckerbound, "fixed")) {
+    spec$ckerlb <- sm$ckerlb
+    spec$ckerub <- sm$ckerub
+  }
   spec$bwtype <- sm$type
   fresh <- do.call(.np_pljoint_bandwidth, c(list(xdat = d$x, ydat = d$y, zdat = d$z,
     bws = sm$bw, bwscaling = sm$scaling, bandwidth.compute = FALSE), spec))
@@ -1227,7 +1231,8 @@ plot.pljointregression <- function(x, ...) {
     if (!is.null(selected$polish)) search$polish <- selected$polish
     list(smoother = selected$smoother, search = search)
   }, nn = !identical(template$type, "fixed"), reuse.cells = identical(template$type, "fixed") && identical(template$regtype, "lc") &&
-       identical(template$ckertype, "gaussian") && identical(template$ukertype, "aitchisonaitken") &&
+       identical(template$ckerbound, "none") && identical(template$ckertype, "gaussian") &&
+       identical(template$ukertype, "aitchisonaitken") &&
        !identical(npTreeMode(), "on"))
 }
 
