@@ -224,8 +224,14 @@
       .np_pljoint_apply(smoother, data$z, data$rhs, folds = folds, cells = data$cells)
     } else if (op$kind == "transpose") {
       .np_pljoint_transpose_block(smoother, data$z, t(data$rhs), folds, op$width)
+    } else if (op$kind == "hat.apply") {
+      .np_pljoint_hat_apply_rows(smoother, data$z, if (op$training) data$z else op$ez,
+                                 op$index[folds], op$training, data$rhs)
     } else {
       object <- list(bws = list(training = list(x = op$x, z = data$z), smoother = smoother))
+      if (op$kind == "hat.matrix")
+        return(list(rows = folds, means = .np_pljoint_mean_rows(object, t(data$rhs), op$ex,
+          if (op$training) data$z else op$ez, op$index[folds], op$training)))
       .np_pljoint_uncertainty_block(object, op$info,
         if (op$training) op$x else op$ex, if (op$training) data$z else op$ez,
         op$index[folds], op$training, op$component)
@@ -260,7 +266,8 @@
   count <- if (is.null(operation)) nrow(rhs) else operation$count
   size <- as.double(mpi.comm.size(1L))
   payload <- if (is.null(operation)) 8 * ncol(rhs) else
-    if (operation$kind == "transpose") 8 * ncol(rhs) * size else 16
+    if (operation$kind == "transpose") 8 * ncol(rhs) * size else
+      if (!is.null(operation$columns)) 8 * as.double(operation$columns) else 16
   bytes <- as.double(count) * (payload + 12) + 4096 * size
   if (bytes >= .Machine$integer.max)
     stop("joint CV row gather exceeds the MPI byte-count limit")
@@ -423,17 +430,11 @@
   sum(svd(sweep(a, 2L, tolerance, "/"), nu = 0L, nv = 0L)$d > 1)
 }
 
-.np_pljoint_profile <- function(rhs, smooth, input.error, original = NULL) {
-  transformed <- rhs - smooth
-  a <- transformed[, -1L, drop = FALSE]
-  b <- transformed[, 1L]
+.np_pljoint_identified_qr <- function(a, source.norm, input.error) {
   q <- qr(a, tol = .Machine$double.eps)
   # Compare the small QR factor to the scale of the two operands before
   # subtraction. A relative test on the residual alone can treat smoother
   # roundoff as information, including combinations of several slopes.
-  source.norm <- vapply(seq_len(ncol(a)), function(j)
-    max(norm(rhs[, j+1L, drop = FALSE], "F"),
-        norm(smooth[, j+1L, drop = FALSE], "F")), 0.0)
   accuracy <- max(dim(a)) * .Machine$double.eps
   if (q$rank < ncol(a) || any(source.norm == 0))
     .np_pljoint_invalid("residualized X is rank deficient")
@@ -450,6 +451,19 @@
     resolved <- svd(sweep(r, 2L, uncertainty[q$pivot], "/"), nu = 0L, nv = 0L)$d
     if (min(resolved) <= 1) .np_pljoint_invalid("residualized X is rank deficient")
   }
+  list(qr = q, ratio = ratio)
+}
+
+.np_pljoint_profile <- function(rhs, smooth, input.error, original = NULL) {
+  transformed <- rhs - smooth
+  a <- transformed[, -1L, drop = FALSE]
+  b <- transformed[, 1L]
+  source.norm <- vapply(seq_len(ncol(a)), function(j)
+    max(norm(rhs[, j+1L, drop = FALSE], "F"),
+        norm(smooth[, j+1L, drop = FALSE], "F")), 0.0)
+  decomp <- .np_pljoint_identified_qr(a, source.norm, input.error)
+  q <- decomp$qr
+  ratio <- decomp$ratio
   beta <- as.vector(qr.coef(q, b))
   score <- mean((b - drop(a %*% beta))^2)
   if (!is.finite(score)) .np_pljoint_invalid("nonfinite profiled objective")
@@ -684,6 +698,16 @@
   list(mean = out, g = g)
 }
 
+.np_pljoint_refit_smoother <- function(sm, d) {
+  spec <- sm[c("regtype", "ckertype", "ckerorder", "ukertype", "okertype")]
+  if (identical(sm$regtype, "lp"))
+    spec <- c(spec, sm[c("degree", "basis", "bernstein.basis")])
+  spec$bwtype <- sm$type
+  fresh <- do.call(.np_pljoint_bandwidth, c(list(xdat = d$x, ydat = d$y, zdat = d$z,
+    bws = sm$bw, bwscaling = sm$scaling, bandwidth.compute = FALSE), spec))
+  fresh$smoother
+}
+
 .np_pljoint_fit <- function(bws = NULL, txdat, tydat, tzdat, ..., plmethod = "joint.cv",
                             formula, data, subset, na.action, exdat = NULL, ezdat = NULL,
                             newdata = NULL, se = FALSE, residuals = TRUE,
@@ -742,18 +766,11 @@
       names(d$z) <- bws$znames
       d$x <- adjustLevels(d$x, untangle(bws$training$x))
       d$z <- adjustLevels(d$z, bws$smoother$xdati)
-      sm <- bws$smoother
-      spec <- sm[c("regtype", "ckertype", "ckerorder", "ukertype", "okertype")]
-      if (identical(sm$regtype, "lp"))
-        spec <- c(spec, sm[c("degree", "basis", "bernstein.basis")])
-      spec$bwtype <- sm$type
-      fresh <- do.call(.np_pljoint_bandwidth, c(list(xdat = d$x, ydat = d$y, zdat = d$z,
-        bws = sm$bw, bwscaling = sm$scaling, bandwidth.compute = FALSE), spec))
       # The old search describes its original sample. Replaying tuning
       # computes a fresh score and does not certify selection on these rows.
       if (!is.null(bws$search)) bws$selection.search <- bws$search
       bws$search <- NULL
-      bws$smoother <- fresh$smoother
+      bws$smoother <- .np_pljoint_refit_smoother(bws$smoother, d)
       bws$nobs <- nrow(d$z)
       bws$training <- d
     }

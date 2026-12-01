@@ -55,15 +55,19 @@
   result
 }
 
-.np_pljoint_coef_map <- function(object, width, design = NULL) {
+.np_pljoint_coef_map <- function(object, width, design = NULL, q = NULL) {
   d <- object$bws$training
   sm <- object$bws$smoother
-  x <- scale(toMatrix(d$x), center = TRUE, scale = FALSE)
-  n <- nrow(x)
+  n <- nrow(d$x)
   # A and its QR must match the actual occurrence-deleted profile.
-  a <- if (is.null(design)) x - .np_pljoint_apply(sm, d$z, x, folds = seq_len(n)) else design
-  q <- qr(a, tol = .Machine$double.eps)
-  inverse <- matrix(0, ncol(x), n)
+  if (is.null(q)) {
+    if (is.null(design)) {
+      x <- scale(toMatrix(d$x), center = TRUE, scale = FALSE)
+      design <- x - .np_pljoint_apply(sm, d$z, x, folds = seq_len(n))
+    }
+    q <- qr(design, tol = .Machine$double.eps)
+  }
+  inverse <- matrix(0, ncol(d$x), n)
   inverse[q$pivot, ] <- backsolve(qr.R(q), t(qr.Q(q)))
   op <- list(kind = "transpose", count = n, width = width)
   correction <- .np_pljoint_run(d$z, t(inverse), function(rows) rows(sm),
