@@ -67,13 +67,15 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     style <- utils::modifyList(.np_plot_data_field(display, "style", list()), dots)
     shape <- display$shape
     restricted <- if (!is.null(shape)) shape$estimate[p$values$target_id == job$target]
+    corrected.shape <- if (!is.null(shape$corrected)) shape$corrected[p$values$target_id == job$target]
     shape.legend <- if ("legend" %in% names(dots)) dots$legend else shape$legend
     if (!is.null(shape)) style$legend <- NULL
     draw.legend <- function(points = FALSE, surface = FALSE) .np_shape_plot_legend(style, shape.legend,
       any(is.finite(values$bias_corrected)), nrow(intervals) > 0L, isTRUE(x$request$gradients),
       shape$gradient.label, points, renderer, surface, band.label = if (!is.null(band) && length(shape$band_labels))
         unname(shape$band_labels[selected]) else shape$band_label,
-      corrected.label = shape$corrected_label)
+      corrected.label = if (!is.null(shape$corrected_label)) shape$corrected_label else
+        if (!is.null(shape$corrected)) "Bias-corrected concave fit")
     if (identical(display$kind, "iv")) {
       spec <- list(curve.args = c(list(x = grid[[1L]], y = values$estimate), display$curve_args),
         frame.args = display$frame_args,
@@ -111,6 +113,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       surface <- if (!is.null(shape)) .np_plot_data_surface(grid, restricted, varying)
       corrected <- if (!is.null(shape) && any(is.finite(values$bias_corrected)))
         .np_plot_data_surface(grid, values$bias_corrected, varying)
+      restricted.corrected <- if (!is.null(corrected.shape)) .np_plot_data_surface(grid, corrected.shape, varying)
       if (isTRUE(display$view %in% c("contour", "image"))) {
         if (renderer != "base") stop("contour/image replay uses the base renderer", call. = FALSE)
         fun <- if (display$view == "contour") graphics::contour else graphics::image
@@ -120,6 +123,8 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
           if (!is.null(corrected))
             graphics::contour(corrected$x, corrected$y, corrected$z, add = TRUE, col = "#555555", lty = 3L)
           graphics::contour(surface$x, surface$y, surface$z, add = TRUE, col = "#0072B2")
+          if (!is.null(restricted.corrected))
+            graphics::contour(restricted.corrected$x, restricted.corrected$y, restricted.corrected$z, add=TRUE, col="#A34300")
           draw.legend(surface = TRUE)
         }
         next
@@ -135,7 +140,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
         xlab = p$variables$label[varying[1L]], ylab = p$variables$label[varying[2L]],
         zlab = label, main = label, theta = 0, phi = 20,
         zlim = .np_plot_expand_surface_range(.np_plot_data_limits(
-          c(values$estimate, restricted, corrected$z, intervals$lower, intervals$upper, display$overlay$value)))),
+          c(values$estimate, restricted, corrected$z, restricted.corrected$z, intervals$lower, intervals$upper, display$overlay$value)))),
         style[!names(style) %in% c("type", "lty", "lwd")])
       if (identical(x$family, "npcopula") && !is.null(style$zlim)) {
         # Match fresh copula display clipping, leaving all saved numbers intact.
@@ -154,8 +159,10 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
             rgl::surface3d(surface$x, surface$y, surface$z, color = "#0072B2",
                            front = "lines", back = "lines", lit = FALSE)
             if (all && identical(shape.legend, TRUE)) shape.legend <- "bottomright"
-            .np_shape_plot_legend(style, shape.legend, !is.null(corrected), nrow(intervals) > 0L,
-                                  renderer = renderer, surface = TRUE)
+            if (!is.null(restricted.corrected))
+              rgl::surface3d(restricted.corrected$x, restricted.corrected$y, restricted.corrected$z,
+                             color = "#A34300", front = "lines", back = "lines", lit = FALSE)
+            draw.legend(surface = TRUE)
           }
           if (!is.null(display$overlay)) do.call(.np_plot_overlay_points_rgl,
             c(list(x1 = as.numeric(display$overlay$grid[[1L]]),
@@ -185,6 +192,8 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
           if (!is.null(corrected))
             .np_plot_draw_wire_surface_persp(mesh, corrected$z, mat, "#555555", lty = 3L)
           .np_plot_draw_wire_surface_persp(mesh, surface$z, mat, "#0072B2", lty = 1L)
+          if (!is.null(restricted.corrected))
+            .np_plot_draw_wire_surface_persp(mesh, restricted.corrected$z, mat, "#A34300", lty = 1L)
           draw.legend(surface = TRUE)
         }
         if (!is.null(display$overlay)) do.call(.np_plot_overlay_points_persp,
@@ -222,7 +231,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
         display$overlay$value))),
       style[!names(style) %in% c("theta", "phi", "zlim", "zlab")])
     if (!is.null(display$shape)) {
-      if (is.null(style$ylim)) args$ylim <- .np_plot_overlay_range(args$ylim, c(restricted, shape$corrected))
+      if (is.null(style$ylim)) args$ylim <- .np_plot_overlay_range(args$ylim, c(restricted, corrected.shape))
       args$legend <- NULL
     }
     # On shape regression plots keep the observed points behind the fitted curve.
@@ -272,9 +281,9 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       if (categorical || length(xpos) == 1L)
         graphics::points(xpos, restricted, col = "#0072B2", pch = 4L, lwd = 2)
       else graphics::lines(xpos, restricted, col = "#0072B2", lty = 4L, lwd = 2)
-      if (!is.null(shape$corrected)) {
-        if (length(xpos) == 1L) graphics::points(xpos, shape$corrected, col = "#A34300", pch = 16L)
-        else graphics::lines(xpos, shape$corrected, col = "#A34300", lty = 1L, lwd = 2)
+      if (!is.null(corrected.shape)) {
+        if (length(xpos) == 1L) graphics::points(xpos, corrected.shape, col = "#A34300", pch = 16L)
+        else graphics::lines(xpos, corrected.shape, col = "#A34300", lty = 1L, lwd = 2)
       }
       draw.legend(points = categorical || length(xpos) == 1L)
     }

@@ -339,3 +339,33 @@
   scale <- sum(abs(b * y)) + n * max(drop(crossprod(abs(C), y)))
   is.finite(scale) && lower - upper > max(128, 8 * nrow(C)) * .Machine$double.eps * scale
 }
+
+# Every unit-weight second-order Gaussian mixture lies between zero and the
+# kernel peak, whatever its finite sample. Scalar bounds containing this range
+# leave the estimator unchanged for every draw of the ordinary sampling law.
+.np_shape_density_band_identity <- function(s, bws) {
+  if (length(s$constraint) || length(s$envelopes) || length(s$derivatives) ||
+      !length(s$bounds) || !all(s$weights == 1)) return(FALSE)
+  records <- c(s$bounds$lower, s$bounds$upper)
+  simple <- vapply(records, function(record) record$kind %in% c("absent", "scalar"), logical(1))
+  all(simple) && all(s$nodes$lower <= 0) &&
+    all(s$nodes$upper >= stats::dnorm(0) / bws$bandwidth$x)
+}
+
+.np_shape_density_variability <- function(value) {
+  original <- value$panels[[1L]]$intervals
+  if (!nrow(original) || !identical(value$request$center, "estimate"))
+    stop("the ordinary density plot must supply estimate-centered intervals", call. = FALSE)
+  display <- value$panels[[1L]]$display$shape
+  scopes <- unique(original$band)
+  level <- 100 * (1 - value$request$alpha)
+  display$interval_owner <- "constrained"
+  display$band_labels <- stats::setNames(sprintf("%s%% %s band for the constrained density", level, scopes), scopes)
+  display$band_label <- if (length(scopes) == 1L) unname(display$band_labels) else
+    sprintf("%s%% bands for the constrained density", level)
+  value$panels[[1L]]$display$shape <- display
+  value$request$band.target <- "constrained"
+  value$diagnostics$shape$band <- list(unrestricted_intervals = original,
+    method = "Gaussian density bounds inactive for every sample at the fitted bandwidth")
+  value
+}

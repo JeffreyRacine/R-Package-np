@@ -450,6 +450,26 @@ can lie outside the intervals. \code{constrained_bias_corrected} contains
 the estimate and \code{diagnostics$shape$band$unrestricted_intervals}
 contains the parent intervals.
 
+For a single-index, partially linear or noniterated smooth-coefficient fit,
+select \code{band.target="constrained"}, \code{errors="bootstrap"} and
+\code{center="bias-corrected"} to use the wild-bootstrap construction.
+The index direction and bandwidths are held fixed. At the realized wild
+multipliers the ordinary corrected operator is applied before projecting
+the weights. Each panel uses its ordinary calibration and corrected center.
+A partially linear mean retains its unknown slopes. A varying-coefficient
+mean retains its other coefficient functions. Joint full-mean limits use
+\pkg{lpSolveAPI} to find extrema over these nuisance coordinates. Marginal
+limits can coincide with the ordinary limits when the nuisance values
+permit any mean at that coordinate. The selected smooth slope coefficient
+and the index link have their own one-dimensional restrictions.
+For a univariate Gaussian density, explicitly selecting
+\code{center="estimate"} and either ordinary error source supports
+variability when the scalar level bounds contain the entire Gaussian
+kernel range. The two estimators then coincide for every sample.
+For a descriptive normal-SD interval the projected limits retain the
+calibration of the ordinary normal-SD display. They do not estimate
+the sampling SD of a binding constrained estimator.
+
 With \code{gradients = TRUE}, regression and single-index plots compare
 each estimator's ordinary first gradients. Smooth-coefficient plots compare
 the ordinary slope coefficient selected by \code{coef.index}. For these
@@ -562,6 +582,9 @@ plot(sc)
 plot(fit, shape = sc)
 plot(fit, shape = sc, gradients = TRUE)
 plot(sc, band.target = "constrained", errors = "asymptotic", band = "all")
+# Use the same scopes on the ordinary first derivative.
+plot(sc, gradients = TRUE, band.target = "constrained",
+     errors = "asymptotic", band = "bonferroni")
 refined <- npshaperefine(sc, grid = .23)
 predict(refined, newdata = data.frame(z = .23))
 
