@@ -567,7 +567,8 @@
   list(mean = out, g = g)
 }
 
-.np_pljoint_refit_smoother <- function(sm, d) {
+.np_pljoint_refit_bandwidth <- function(bws, d) {
+  sm <- bws$smoother
   spec <- sm[c("regtype", "ckertype", "ckerorder", "ukertype", "okertype")]
   if (identical(sm$regtype, "lp"))
     spec <- c(spec, sm[c("degree", "basis", "bernstein.basis")])
@@ -579,7 +580,9 @@
   spec$bwtype <- sm$type
   fresh <- do.call(.np_pljoint_bandwidth, c(list(xdat = d$x, ydat = d$y, zdat = d$z,
     bws = sm$bw, bwscaling = sm$scaling, bandwidth.compute = FALSE), spec))
-  fresh$smoother
+  bws$smoother <- fresh$smoother
+  bws$bandwidth.scale <- fresh$bandwidth.scale
+  bws
 }
 
 # Reconstruct only the retained, evaluated columns. The original formula can
@@ -676,7 +679,7 @@
       if (!is.null(bws$search)) bws$selection.search <- bws$search
       bws$search <- NULL
       if (!response.only || !identical(d$x, bws$training$x) || !identical(d$z, bws$training$z))
-        bws$smoother <- .np_pljoint_refit_smoother(bws$smoother, d)
+        bws <- .np_pljoint_refit_bandwidth(bws, d)
       bws$nobs <- nrow(d$z)
       bws$training <- d
     }

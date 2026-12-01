@@ -509,7 +509,8 @@ These arguments collect remaining controls passed through S3 methods.
  \code{fval}. On selected bandwidths, \code{search} records the optimizer
  evidence. For standard errors and intervals with independently fixed tuning, see
  \code{\link{npplreg}}. Predictor plots and their interval controls are described
- in \code{\link{plot.np}}. Joint specification tests are unavailable.
+ in \code{\link{plot.np}}. Joint objects supply the retained training sample to \code{\link{nppltest}} for
+ \code{bw.method="sun"} or \code{"cv"}. The test selects its own null smoother.
  }
 
   Use \code{\link{nppltest}} to test whether the designated parametric regressors enter linearly and additively given the nuisance covariates.

@@ -27,7 +27,7 @@
   if (!identical(tx, d$x) || !identical(tz, d$z)) {
     d <- .np_pljoint_data(adjustLevels(tx, untangle(d$x)), numeric(nrow(tx)),
                           adjustLevels(tz, bws$smoother$xdati))
-    bws$smoother <- .np_pljoint_refit_smoother(bws$smoother, d)
+    bws <- .np_pljoint_refit_bandwidth(bws, d)
     bws$training <- d
   }
   sm <- bws$smoother

@@ -4,6 +4,7 @@
 \alias{npshape.npregression}
 \alias{npshape.singleindex}
 \alias{npshape.plregression}
+\alias{npshape.pljointregression}
 \alias{npshape.smoothcoefficient}
 \alias{npshape.npdensity}
 \alias{npshaperefine}
