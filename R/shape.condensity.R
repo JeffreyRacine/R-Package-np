@@ -179,8 +179,8 @@ predict.npcdensshape <- function(object, newdata, eydat, ..., s = 0L, se.fit = F
   value
 }
 
-gradients.npcdensshape <- function(object, ...) predict(object, ..., s = 1L)
-se.npcdensshape <- function(object, ...) stop("standard errors for the constrained conditional slice are unavailable", call. = FALSE)
+gradients.npcdensshape <- function(x, ...) predict(x, ..., s = 1L)
+se.npcdensshape <- function(x) stop("standard errors for the constrained conditional slice are unavailable", call. = FALSE)
 print.npcdensshape <- function(x, ...) {
   s <- x$shape
   cat("Conditional density at ", names(s$conditioning), " = ", as.character(s$conditioning[[1L]]), "\n", sep = "")
