@@ -132,3 +132,69 @@ test_that("two reported CDF critical values reconstruct the simultaneous band", 
   expect_equal(panel$intervals$lower, panel$values$bias_corrected - width)
   expect_equal(panel$intervals$upper, panel$values$bias_corrected + width)
 })
+
+test_that("tiled LP bands retain the full displayed family and draw state", {
+  withr::local_seed(2026)
+  withr::local_options(list(np.messages = FALSE, np.plot.progress = FALSE))
+  x <- data.frame(x = seq(-1, 1, length.out = 61L))
+  y <- data.frame(y = sin(x$x) + rnorm(nrow(x), sd = .5))
+  grid <- expand.grid(x = seq(-.8, .8, length.out = 36L),
+                      y = seq(-1, 1, length.out = 9L))
+  grid <- grid[c(sample.int(nrow(grid)), 1L, 1L), , drop = FALSE]
+  h <- c(x = .55, y = .4)
+  for (cdf in c(FALSE, TRUE)) {
+    bw <- if (cdf) npcdistbw else npcdensbw
+    b <- bw(xdat = x, ydat = y, bws = c(.45, .6), bwscaling = FALSE,
+            bandwidth.compute = FALSE, regtype = "lp", degree = 2L, bernstein.basis = TRUE)
+    args <- list(b, x, y, grid["x"], grid["y"], cdf, h, 133L, .05)
+    set.seed(9163)
+    ref <- do.call(.np_conditional_lp_tile, args)
+    ref.end <- .Random.seed
+    set.seed(9163)
+    actual <- do.call(.np_conditional_lp_tiled, args)
+    expect_identical(.Random.seed, ref.end)
+    for (field in c("center", "se", "original", "root_mean", "bands", "settings"))
+      expect_equal(actual[[field]], ref[[field]], tolerance = 1e-12)
+    set.seed(9163)
+    prep <- do.call(.np_conditional_lp_prepare, args[seq_len(7L)])
+    waves <- cbind(.np_conditional_lp_draws(prep, 128L), .np_conditional_lp_draws(prep, 5L))
+    expect_identical(.Random.seed, ref.end)
+    expect_equal(rowMeans(waves), ref$root_mean, tolerance = 1e-12)
+  }
+})
+
+test_that("impossible LP surface indexing is refused before grid expansion", {
+  expect_equal(.np_conditional_lp_surface_size(50L), 2500)
+  expect_error(.np_conditional_lp_surface_size(50000L), "evaluation index range")
+})
+
+
+test_that("conditional density selects one reusable LP pilot across profile panels", {
+  withr::local_seed(710L)
+  withr::local_options(list(np.messages = FALSE, np.plot.progress = FALSE))
+  d <- data.frame(x = seq(-1, 1, length.out = 65L))
+  d$y <- sin(d$x) + rnorm(nrow(d), sd = 0.5)
+  bw <- npcdensbw(y ~ x, data = d, regtype = "lp", degree = 2L,
+                  bernstein.basis = TRUE, bws = c(.45, .6),
+                  bwscaling = FALSE, bandwidth.compute = FALSE)
+  args <- list(x = bw, errors = "bootstrap", center = "bias-corrected",
+               band = "simultaneous", perspective = FALSE, neval = 5L,
+               B = 39L, random.seed = 551L, output = "data")
+  seed <- .Random.seed
+  auto <- do.call(plot, args)
+  expect_identical(.Random.seed, seed)
+  expect_identical(auto$request$bootstrap, "conditional-pilot")
+  expect_identical(auto$request$interval, "symmetric-sd")
+  expect_identical(auto$request$bootstrap_selection, "default")
+  expect_false(any(c(".np.lp.pilot", "bootstrap", "interval", "bias.control") %in% auto$request$supplied))
+  pilot <- auto$inference[[1L]]$pilot_bandwidth
+  expect_named(pilot, c("x", "y"))
+  expect_identical(auto$inference[[2L]]$pilot_bandwidth, pilot)
+  args$bootstrap <- "conditional-pilot"
+  args$interval <- "symmetric-sd"
+  args$bias.control <- np_conditional_bias_control("lp-response", pilot.bandwidth = pilot)
+  replay <- do.call(plot, args)
+  expect_identical(.Random.seed, seed)
+  for (j in 1:2)
+    expect_identical(as.data.frame(auto, panel = j), as.data.frame(replay, panel = j))
+})

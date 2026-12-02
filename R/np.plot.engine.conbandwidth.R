@@ -62,7 +62,7 @@
            proper.method = c("project"),
            proper.control = list(),
            ...,
-           random.seed, .np.empty.report = NULL, gaussian.draws = 9999L){
+           random.seed, .np.empty.report = NULL, gaussian.draws = 9999L, .np.lp.pilot = FALSE){
 
     if (.np_data_formal_supplied(sys.call(), sys.function()))
       .np_plot_data_error()
@@ -202,6 +202,18 @@
     
     error.request <- .np_plot_normalize_error_request(plot.errors.method,
                                                       plot.errors.type)
+    if (.np.lp.pilot && .np_conditional_pairs_kernel_guard(
+        bws, xdat, ydat, xdat, ydat, .npcdhat_physical_bandwidth(bws, "x"),
+        .npcdhat_physical_bandwidth(bws, "y"), "LP response bootstrap",
+        fitted.x = TRUE, eligibility.only = TRUE)) {
+      if (isTRUE(perspective)) .np_conditional_lp_surface_size(neval)
+      # Use the complete fitting rows once. Pilot CV must not consume bootstrap draws.
+      pilot <- .np_plot_corrected_activity_run("Selecting local-constant response pilot",
+        .np_with_seed(42L, npcdensbw(xdat = xdat, ydat = ydat, regtype = "lc")))
+      bias.control <- np_conditional_bias_control("lp-response", pilot.bandwidth = pilot)
+      plot.errors.boot.method <- "conditional-pilot"
+      plot.errors.boot.calibration <- "symmetric-sd"
+    }
     new.conditional <- .np_conditional_control(bias.control, bws, cdf,
       error.request$method, as.character(plot.errors.center)[1L],
       plot.errors.boot.calibration, as.character(plot.errors.boot.method)[1L],
@@ -307,6 +319,8 @@
     )
 
     if (surface.supported && perspective && !gradients){
+      if (!.np.lp.pilot && new.conditional && identical(bias.control$construction, "lp-response"))
+        .np_conditional_lp_surface_size(neval)
       .np_plot_progress_plan(1L)
       view = match.arg(view)
       rotate = (view == "rotate")

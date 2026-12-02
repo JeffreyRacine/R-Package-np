@@ -572,6 +572,22 @@ two scales coincide. For a response profile the second scale is common to
 that curve. The training span on each axis must pass the near-constant
 Gaussian kernel check. Wide bands at extreme predictors can include the
 whole unit interval. The returned endpoints are unconstrained.
+For \code{"lp-response"}, large plot grids are processed in batches using
+the same bootstrap draws across the entire displayed family. A surface with
+\code{neval} sites per axis returns up to \code{neval^2} values. A request
+can exceed the index range or the R vector heap available for this output.
+At a fixed grid size, the donor workspace grows linearly with the sample
+size. Drawing a donor from each training row still takes quadratic time.
+An eligible raw conditional density level plot selects this construction for
+\code{errors="bootstrap"}, \code{center="bias-corrected"} and
+\code{band="simultaneous"} when the bootstrap law, interval and bias controls
+are omitted. It selects one local-constant CV pilot on the fitting rows.
+In \code{output="data"}, \code{request$bootstrap_selection} records
+\code{"default"} and each inference record contains the two physical
+\code{pilot_bandwidth} values, named \code{x} and \code{y}.
+To reuse the same pilot in later plots, supply it in the explicit control
+above with \code{bootstrap="conditional-pilot"} and \code{interval="symmetric-sd"}.
+Conditional CDF plots require the explicit construction.
 This calculation is experimental and requires \code{proper=FALSE}.
 
 For raw interior conditional CDF levels, \code{construction="smoothed-variance"}
@@ -1303,8 +1319,10 @@ centers or endpoints.
 
 The family consists of the actual requested finite evaluation points within
 one panel or surface. Separate panels are not a joint family; a finite grid is
-not the entire continuous domain. The analytic and conditional-pilot methods admit up to 256 target
-points and 25 distinct response coordinates. The explicit \code{"pairs-score"}
+not the entire continuous domain. The original analytic and conditional-pilot
+calculations admit up to 256 target points and 25 distinct response
+coordinates. The \code{"lp-response"} calculation described above can batch
+larger displays. The explicit \code{"pairs-score"}
 method admits up to 2,500 points and 50 response coordinates when its numerical
 workspace fits. For requests up to 9,999 draws, target tiles can share the same pairs draws
 when storing the full draw matrix would exceed this budget. The complete grid
@@ -1321,8 +1339,9 @@ a width exceeding one CDF unit in every sample (mean 1.81). Trimming the
 predictor by 10\% at each end gave 30/32 and mean width 0.52. The empirical
 Bonferroni tails on these grids reach the extreme observed draws; their
 envelope also includes the simultaneous band.
-Inputs exceeding the numerical workspace budget of 256 MiB fail before
-resampling; the grid and draw count are never silently reduced. The budget is
+Routes without a batched calculation fail before resampling when inputs
+exceed their numerical workspace budget of 256 MiB. Batching preserves
+the requested grid and draw count. The budget is
 not a bound on total R-process memory. Bootstrap \code{B} and asymptotic
 \code{gaussian.draws} must be integers at least two; defaults are 9999.
 Low finite-draw tail resolution is reported. Alpha is propagated throughout
