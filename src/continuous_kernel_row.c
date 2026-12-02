@@ -90,7 +90,7 @@ void np_continuous_kernel_beta_prepared_context_init(
  * scalar kernel's diagnostics and order of errors. */
 void np_continuous_kernel_beta_enable_affine_product(NPContinuousKernelBetaPreparedContext *c)
 {
-  if(!c->pdf_active || !c->pdf_row_component_active || c->pdf_observation == NULL)
+  if(!c->pdf_active || c->pdf_observation == NULL)
     return;
   for(size_t i=0;i<(size_t)c->num_train*c->num_beta_coordinates;++i)
     if(c->pdf_observation_status[i]!=NP_BETA_OK || c->pdf_observation[i].endpoint!=0)
@@ -1349,6 +1349,36 @@ np_continuous_kernel_beta_segment_log_fill(
 
     if(prepared != NULL && prepared->pdf_active &&
        plan->bandwidth_mode == BW_ADAP_NN) {
+      if(prepared->affine_interior_product && segment->descriptor.order==2 &&
+         omitted_observation<0) {
+        /* All component logs for an interior order-two product are finite
+         * in the regular case. The canonical donor-ordered loop below owns
+         * the existing diagnostic and short-circuit rules for exceptions. */
+        int regular=1;
+        for(int d=0; d<segment->coordinate_count && regular; ++d) {
+          const int coordinate=segment->coordinate_offset+d;
+          const int slot=prepared->coordinate_slot[coordinate];
+          const double x=plan->train_is_eval ? plan->train[coordinate][evaluation_index] :
+                                               plan->evaluation[coordinate][evaluation_index];
+          int bad=0;
+          regular=slot>=0 && slot<prepared->num_beta_coordinates &&
+                  x>=segment->lower[d] && x<=segment->upper[d] &&
+                  np_beta_affine_adaptive_axis(x,segment->lower[d],segment->upper[d],
+                    plan->num_train,plan->bandwidth_train[coordinate],
+                    prepared->pdf_observation+(size_t)slot*plan->num_train,
+                    d==0,log_absolute,&bad)==NP_BETA_OK;
+        }
+        double peak=-INFINITY;
+        for(int i=0;regular && i<plan->num_train;++i) {
+          regular=R_FINITE(log_absolute[i]);
+          if(log_absolute[i]>peak) peak=log_absolute[i];
+        }
+        if(regular) {
+          memset(sign,1,(size_t)plan->num_train*sizeof(*sign));
+          *maximum=peak;
+          return NP_CONTINUOUS_ROW_OK;
+        }
+      }
       for(observation = 0; observation < plan->num_train; ++observation) {
         double log_product = 0.0;
         int product_sign = 1;

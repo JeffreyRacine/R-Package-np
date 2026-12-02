@@ -598,6 +598,45 @@ double np_beta_log_abs_pdf_prepared(
   return (difference_status == NP_BETA_OK) ? log_absolute : NAN;
 }
 
+/* Positive order-two PDF on prepared interior donors. The target and
+ * support belong to the query. Each donor keeps its own physical NN radius
+ * and uses the same concentration, beta normalizer and log-PDF arithmetic.
+ * Return the first bad donor so the caller can preserve diagnostic order. */
+np_beta_status np_beta_affine_adaptive_axis(
+  double x, double lo, double hi, int n, const double *width,
+  const np_beta_pdf_observation *obs, int first, double *out, int *bad)
+{
+  np_beta_shape shape={0};
+  shape.support_length=hi-lo;
+  np_beta_status status=np_beta_shape_target_coordinate_init(x,lo,hi,shape.support_length,&shape);
+  if(!R_FINITE(x) || status!=NP_BETA_OK) {
+    *bad=0; return R_FINITE(x) ? status : NP_BETA_ERR_NONFINITE;
+  }
+  const double log_length=log(shape.support_length);
+  np_beta_pdf_component component={0};
+  component.log_support_length=log_length;
+  for(int i=0;i<n;++i) {
+    *bad=i;
+    if(!R_FINITE(width[i]) || width[i]<=0.0) return NP_BETA_ERR_BANDWIDTH;
+    status=np_beta_shape_concentration_init(width[i],shape.support_length,1,&shape);
+    if(status!=NP_BETA_OK) return status;
+    if(shape.eval_location!=NP_BETA_EVAL_INSIDE) { out[i]=-INFINITY; continue; }
+    component.alpha_minus_one=shape.target_unit*shape.concentration;
+    component.beta_minus_one=shape.target_complement_unit*shape.concentration;
+    component.alpha=1.0+component.alpha_minus_one;
+    component.beta=1.0+component.beta_minus_one;
+    if(!R_FINITE(component.alpha) || !R_FINITE(component.beta))
+      return NP_BETA_ERR_NUMERIC;
+    status=np_beta_pdf_component_prepare_normalizer(&component);
+    if(status!=NP_BETA_OK) return status;
+    const double term=np_beta_log_pdf_interior(&component,obs+i)+0.0;
+    if(ISNAN(term) || term==INFINITY) return term==INFINITY ? NP_BETA_ERR_RANGE : NP_BETA_ERR_NUMERIC;
+    if(first) out[i]=term;
+    else out[i]+=term;
+  }
+  return NP_BETA_OK;
+}
+
 /* Adaptive-NN PDF rows own their bandwidth by observation.  The observation
  * coordinate and coefficient algebra are nevertheless invocation-invariant.
  * Prepare only the bandwidth-dependent target components here, preserving

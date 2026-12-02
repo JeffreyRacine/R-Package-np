@@ -383,7 +383,9 @@ NPReghatLPRowStatus np_reghat_lp_workspace_influence_row_ranked_precision(
     return status;
   if(ridge_used != NULL) *ridge_used = ridge;
   if(precision != NULL && (!zero_ridge_only || ridge == 0.0) &&
-     (require_factor || np_regression_precision_needed(&workspace->solve_workspace, workspace->nterms))) {
+     (require_factor || np_regression_precision_needed(&workspace->solve_workspace, workspace->nterms) ||
+      (precision->center_affine==NP_PRECISION_ORDINARY_AFFINE &&
+       np_precision_small_affine_group(columns,weights,workspace->ntrain,workspace->nterms,basis_eval)))) {
     if(!np_regression_precision_factor(precision, columns, weights, workspace->ntrain,
                                        workspace->nterms, ridge, anchor) ||
        !np_regression_precision_row(precision, basis_eval))

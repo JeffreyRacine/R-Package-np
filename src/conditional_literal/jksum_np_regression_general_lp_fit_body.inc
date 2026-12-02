@@ -1026,10 +1026,28 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
       execution->status = NP_REGRESSION_GENERAL_LP_FIT_ERR_SOLVE;
       return R_NilValue;
     }
+    if(use_bernstein)
+      np_glp_fill_basis_eval(num_reg_continuous,
+                             owner->terms,
+                             owner->nterms,
+                             call->matrix_X_continuous_eval,
+                             j,
+                             owner->basis_context,
+                             owner->eval_basis);
+    else
+      np_glp_fill_basis_eval_raw(num_reg_continuous,
+                                 owner->terms,
+                                 owner->nterms,
+                                 call->matrix_X_continuous_eval,
+                                 j,
+                                 owner->eval_basis);
     precise = (precision_eligible || ((beta_affine || pooled_gaussian || pooled_beta || fixed_beta || beta_edge_row || epa_ann ||
         (local_cubic && support_rank.count == owner->nterms)) && solve_diagnostics.ridge_total == 0.0)) &&
       ((beta_edge_row && np_linear_beta_ann_at_training_limit(linear_range, call->matrix_X_continuous_eval[0][j])) ||
        np_regression_precision_needed(&owner->solve_workspace,owner->nterms));
+    if(!precise && beta_affine && solve_diagnostics.ridge_total==0.0)
+      precise=np_precision_small_affine_group(owner->basis,hc0_kernel_row,num_obs_train,
+                                              owner->nterms,owner->eval_basis);
     const int cubic_qr = call->conditional_cubic_qr && solve_diagnostics.ridge_total == 0.0;
     NPConditionalCubicTarget cubic_target;
     NPConditionalCubicTarget *reuse = NULL;
@@ -1049,21 +1067,6 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
     for(i = 0; i < owner->nterms; ++i)
       owner->coefficient[i] = owner->solve_workspace.rhs_work[i];
 
-    if(use_bernstein)
-      np_glp_fill_basis_eval(num_reg_continuous,
-                             owner->terms,
-                             owner->nterms,
-                             call->matrix_X_continuous_eval,
-                             j,
-                             owner->basis_context,
-                             owner->eval_basis);
-    else
-      np_glp_fill_basis_eval_raw(num_reg_continuous,
-                                 owner->terms,
-                                 owner->nterms,
-                                 call->matrix_X_continuous_eval,
-                                 j,
-                                 owner->eval_basis);
     const double *level_row = NULL;
     if(precise && !defer_epa_mean_row) {
       level_row = np_conditional_cubic_row(reuse, &owner->precision, owner->eval_basis, 0);
