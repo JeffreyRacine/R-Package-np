@@ -119,3 +119,24 @@ test_that("dependent active bounds have the correct relation in multiplier units
   expect_equal(as.double(relation), c(4, -1, -2), tolerance = 1e-13)
   expect_null(.np_shape_slice_dependency(M, design, mass, c(1L, 3L, 4L)))
 })
+
+test_that("conditional shape graphics preserve the response grid and statistical target", {
+  dat <- data.frame(y=seq(-1,1,length.out=18), x=factor(rep(c("a","b","b"),6)))
+  b <- npcdensbw(y ~ x, data=dat, bws=c(.45,.1), bwscaling=FALSE, bandwidth.compute=FALSE)
+  fit <- npcdens(b)
+  sc <- npshape(fit, lower=0)
+  reference <- plot(sc, output="data")
+  d <- plot(fit, shape=sc, output="data", xlim=c(-.4,.4),
+            xlab=NULL, ylab=expression(f(y)), sub="", data.overlay=FALSE)
+  p <- d$panels[[1L]]
+  expect_identical(p$grid, reference$panels[[1L]]$grid)
+  expect_identical(p$values, reference$panels[[1L]]$values)
+  expect_identical(p$display$shape, reference$panels[[1L]]$display$shape)
+  expect_identical(d$targets, reference$targets)
+  expect_identical(p$display$style$xlab, "y")
+  expect_identical(p$display$style$ylab, expression(f(y)))
+  expect_identical(p$display$style$xlim, c(-.4,.4))
+  expect_identical(p$display$style$main, "x = b")
+  expect_identical(d$targets$label, "Conditional Density")
+  expect_error(plot(sc, output="data", data.overlay=TRUE), "data.overlay")
+})

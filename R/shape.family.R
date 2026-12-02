@@ -423,7 +423,7 @@
   if (bands) defaults$title <- if (gradients) "Bands for the unrestricted gradient" else
     "Bands for the unrestricted fit"
   if (is.list(legend) && any(names(legend) %in% c("tau", "bands", "center")))
-    legend <- if (is.null(legend$center)) TRUE else legend$center
+    legend <- if ("center" %in% names(legend)) legend[["center"]] else TRUE
   if (points) defaults$pch <- c(1L, if (corrected) NA_integer_, 4L)
   if (!is.null(band.label)) defaults$title <- band.label
   if (!is.null(corrected.label)) {
@@ -461,6 +461,12 @@
     parent[names(reference)] <- reference
   }
   parent
+}
+
+# Layout belongs to this draw. A subsequent replay chooses its own layout.
+.np_shape_render_plot <- function(value, dots) {
+  controls <- dots[intersect(c("renderer", "layout"), names(dots))]
+  do.call(plot, c(list(x = value), controls))
 }
 
 .np_shape_plot <- function(object, ..., shape = NULL, component = FALSE) {
@@ -534,7 +540,7 @@
   if (separate && ((!is.null(dots$errors) && !identical(dots$errors, "none")) ||
                    (!is.null(dots$interval) && !identical(dots$interval, "none"))))
     stop("intervals are unavailable for this component plot", call. = FALSE)
-  legend <- if (is.null(dots$legend)) TRUE else dots$legend
+  legend <- if ("legend" %in% names(dots)) dots[["legend"]] else TRUE
   dots$output <- "data"
   if (separate || !gradient) dots$gradients <- NULL
   # The ordinary family selects the grid, targets, observations and all inference.
@@ -589,7 +595,7 @@
     value$request$supplied <- unique(c(setdiff(value$request$supplied, implicit), "band.target"))
   }
   if (output != "data") {
-    rendered <- plot(value, renderer = if (is.null(dots$renderer)) "base" else dots$renderer)
+    rendered <- .np_shape_render_plot(value, dots)
     if (output == "plot") return(invisible(rendered))
   }
   value
@@ -615,6 +621,11 @@
   display <- list(kind = "curve", style = value$panels[[1L]]$display$style)
   display$style$xlab <- if (is.null(dots$xlab)) coordinate else dots$xlab
   display$style$ylab <- if (is.null(dots$ylab)) label else dots$ylab
+  # This is a separate scientific target. The full mean's title and axis
+  # defaults cannot describe a component or its response-coordinate slope.
+  if (is.null(display$style$main)) display$style$main <- ""
+  display$graphics <- display$style[intersect(names(display$style),
+    c("xlab", "ylab", "zlab", "main", "sub", "xlim", "ylim", "zlim"))]
   if (isTRUE(dots$data.rug)) display$rug <- list(s$sample)
   panel <- .np_plot_data_panel(.np_shape_frame(checked, coordinate), if (is.null(s$z)) "X" else "Z",
     .np_plot_data_values(estimate, "target_1"), .np_plot_data_empty_intervals(), display)
