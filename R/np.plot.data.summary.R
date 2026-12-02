@@ -61,8 +61,29 @@ summary.np_plot_data <- function(object, ...) {
       errors <- if (se.display) NA_character_ else scalar(.np_plot_data_field(m,"errors",r$errors))
       interval <- if (se.display) "one standard error" else scalar(component[["interval"]])
       bootstrap <- identical(errors, "bootstrap")
-      gaussian <- identical(errors, "asymptotic") && scope == "simultaneous" &&
-        length(m[["draws"]]) == 1L && isTRUE(m[["draws"]] > 0)
+      # The reference law alone does not identify a simulated critical value.
+      # Corrected regression publishes empirical ranks per component. The two
+      # density envelopes protect Bonferroni with the simulated joint radius.
+      resolution <- component[["resolution"]]
+      empirical.draws <- NULL
+      if (x$family == "npreg" && identical(m[["construction"]], "iterated") &&
+          is.data.frame(resolution)) {
+        selected <- resolution[["computed"]] %in% TRUE &
+          is.finite(resolution[["order_index"]]) & is.finite(resolution[["B"]])
+        empirical.draws <- unique(resolution[["B"]][selected])
+      }
+      draws <- if (length(empirical.draws)) empirical.draws else m[["draws"]]
+      envelope <- isTRUE(m[["construction"]] %in%
+        c("density-d8-positive-pilot-v2", "density-joint-scale-envelope-S-v1"))
+      local.reference <- isTRUE(m[["construction"]] %in% c(
+        "fixed scalar density with a local spacing reference",
+        "fixed joint density with a local profile probability per volume"))
+      uses.draws <- if (length(empirical.draws)) TRUE else if (local.reference)
+        scope %in% c("simultaneous", "bonferroni") else if (envelope)
+        isTRUE(m[["grid_size"]] > 1L) && scope %in% c("simultaneous", "bonferroni") else
+        scope == "simultaneous"
+      gaussian <- identical(errors, "asymptotic") && uses.draws &&
+        length(draws) == 1L && isTRUE(draws > 0)
       bands[[length(bands) + 1L]] <- list(panel = pid, target = tid,
         owner = scalar(owner), band = scope, alpha = if(length(alpha)==1L) alpha else NA_real_,
         center = scalar(.np_plot_data_field(m,"center",r$center)), errors = errors,
@@ -76,7 +97,7 @@ summary.np_plot_data <- function(object, ...) {
         gaussian_budget = if (gaussian) scalar(r[["gaussian_draws"]]) else NA_character_,
         seed_setting = if (bootstrap || gaussian) scalar(r[["random_seed"]]) else NA_character_,
         reference_law = scalar(m[["reference_law"]]),
-        reported_draws = if (bootstrap || scope == "simultaneous") scalar(m[["draws"]]) else NA_character_, calibration = scalar(.np_plot_data_field(component, "calibration", if (x$schema_version == 1L) m[["calibration"]])),
+        reported_draws = if (bootstrap || gaussian) scalar(draws) else NA_character_, calibration = scalar(.np_plot_data_field(component, "calibration", if (x$schema_version == 1L) m[["calibration"]])),
         correction = scalar(m[["correction"]]), construction = scalar(m[["construction"]]),
         shape_method = if (identical(p$display$shape$interval_owner, "constrained"))
           scalar(.np_plot_data_shape_method(x, tid)) else NA_character_,

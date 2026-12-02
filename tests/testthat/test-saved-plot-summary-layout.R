@@ -18,6 +18,15 @@ test_that("saved panels preserve the caller's device and identify stored interva
   expect_true(all(is.na(s$bands$resampling)))
   expect_true(all(is.na(s$bands$requested_draws)))
   expect_identical(s$bands$interval_argument,rep("unrecorded",2))
+  simulated <- object
+  simulated$request$gaussian_draws <- 199L
+  simulated$request$random_seed <- 17L
+  simulated$inference$i$draws <- 199L
+  expect_true(all(is.na(summary(simulated)$bands$reported_draws)))
+  simulated$inference$i$construction <- "iterated"
+  simulated$inference$i$components$pointwise$resolution <-
+    data.frame(computed = TRUE, order_index = 190L, B = 199L)
+  expect_identical(summary(simulated)$bands$reported_draws, rep("199", 2))
   grDevices::pdf(NULL); on.exit(grDevices::dev.off())
   withr::local_options(list(plot.par.mfrow=FALSE))
   par(mfrow=c(2,2)); plot.new()
@@ -26,6 +35,8 @@ test_that("saved panels preserve the caller's device and identify stored interva
   plot.new()
   expect_identical(par("mfg"),c(2L,2L,2L,2L))
   expect_no_warning(plot(object, B = NULL, interval = NULL))
+  wrapped <- function(B = NULL) plot(object, B = B)
+  expect_no_warning(wrapped())
   expect_error(plot(object, B = stop("forced")), "create new plot data")
   expect_error(plot(object, interval = stop("forced")), "stored intervals")
   expect_identical(serialize(object,NULL),snapshot)
@@ -47,4 +58,23 @@ test_that("an invalid later surface leaves the current graphics cell untouched",
   cursor <- par("mfg")
   expect_error(plot(object), "not rectangular")
   expect_identical(par("mfg"), cursor)
+})
+
+test_that("saved common scales include the response overlay across profile families", {
+  withr::local_options(list(np.messages = FALSE))
+  d <- data.frame(x = seq(.05, .95, length.out = 30L), z = cos(seq(.1, 5, length.out = 30L)))
+  d$y <- sin(3 * d$x) + rep(c(-3, 3), 15L)
+  fits <- list(npreg(y ~ x, data = d, bws = .3, bandwidth.compute = FALSE),
+    npplreg(y ~ x | z, data = d, bws = matrix(c(.4, .4), 2L, 1L), bandwidth.compute = FALSE),
+    npscoef(y ~ x | z, data = d, bws = .4, bandwidth.compute = FALSE))
+  for (fit in fits) {
+    saved <- plot(fit, perspective = FALSE, data.overlay = TRUE, common.scale = TRUE,
+                  neval = 5L, output = "data")
+    for (panel in saved$panels) {
+      lim <- panel$display$graphics$ylim
+      expect_length(lim, 2L)
+      expect_lte(lim[1L], min(d$y))
+      expect_gte(lim[2L], max(d$y))
+    }
+  }
 })
