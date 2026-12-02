@@ -173,10 +173,10 @@ plot.npquantileshape <- function(x, ..., shape = NULL) {
     overlay <- if (all(shape$weights == 1)) p$values$estimate else
       .np_quantile_shape_values(shape, .np_shape_frame(coord, parent$bws$xnames[1L]))
     value$panels[[i]]$display$shape <- list(estimate = as.double(overlay),
-      legend = if (is.null(dots$legend)) TRUE else dots$legend, interval_owner = "unrestricted")
+      legend = if ("legend" %in% names(dots)) dots[["legend"]] else TRUE, interval_owner = "unrestricted")
   }
   if (output != "data") {
-    rendered <- plot(value, renderer = if (is.null(dots$renderer)) "base" else dots$renderer)
+    rendered <- .np_shape_render_plot(value, dots)
     if (output == "plot") return(invisible(rendered))
   }
   value
