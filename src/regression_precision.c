@@ -171,28 +171,41 @@ static int np_affine_factor(NPRegressionPrecision *q, NPAffineSystem *c,
 {
   const int n=q->n, p=q->p;
   NPLPSolveWorkspace *s=&c->solve;
-  if(!reserve_double(&c->columns,&c->columns_capacity,(size_t)n*p) ||
-     !reserve_double(&c->origin,&c->origin_capacity,(size_t)p) ||
+  if(!reserve_double(&c->origin,&c->origin_capacity,(size_t)p) ||
      !np_lp_solve_workspace_reserve(s,p,1)) return -1;
-  c->origin[0]=0.0;
-  for(int i=0;i<n;++i) {
-    c->columns[i]=1.0;
-    q->a[i]=w[i];
-  }
-  for(int k=1;k<p;++k) {
-    const double *physical=q->ordinary_basis[k];
-    const double origin=physical[peak];
-    c->origin[k]=origin;
-    double *column=c->columns+(size_t)k*n;
-    double *weighted=q->a+(size_t)k*n;
+  if(p==2) {
+    const double *x=q->ordinary_basis[1];
+    const double origin=x[peak];
+    c->origin[0]=0.0; c->origin[1]=origin;
+    double total=0.0,first=0.0,second=0.0;
     for(int i=0;i<n;++i) {
-      column[i]=physical[i]-origin;
-      weighted[i]=column[i]*w[i];
+      const double dx=x[i]-origin, wx=w[i]*dx;
+      total+=w[i]; first+=wx; second+=wx*dx;
     }
+    s->gram_source[0]=total; s->gram_source[1]=s->gram_source[2]=first;
+    s->gram_source[3]=second;
+  } else {
+    if(!reserve_double(&c->columns,&c->columns_capacity,(size_t)n*p)) return -1;
+    c->origin[0]=0.0;
+    for(int i=0;i<n;++i) {
+      c->columns[i]=1.0;
+      q->a[i]=w[i];
+    }
+    for(int k=1;k<p;++k) {
+      const double *physical=q->ordinary_basis[k];
+      const double origin=physical[peak];
+      c->origin[k]=origin;
+      double *column=c->columns+(size_t)k*n;
+      double *weighted=q->a+(size_t)k*n;
+      for(int i=0;i<n;++i) {
+        column[i]=physical[i]-origin;
+        weighted[i]=column[i]*w[i];
+      }
+    }
+    const double alpha=1.0,beta=0.0;
+    F77_CALL(dgemm)("T","N",&p,&p,&n,&alpha,c->columns,&n,q->a,&n,
+                    &beta,s->gram_source,&p FCONE FCONE);
   }
-  const double alpha=1.0,beta=0.0;
-  F77_CALL(dgemm)("T","N",&p,&p,&n,&alpha,c->columns,&n,q->a,&n,
-                  &beta,s->gram_source,&p FCONE FCONE);
   for(int k=0;k<p;++k){
     scale[k]=sqrt(s->gram_source[k+(size_t)k*p]);
     if(!(scale[k]>0.0)||!R_FINITE(scale[k]))return 0;
@@ -223,6 +236,15 @@ static int np_affine_project(NPRegressionPrecision *q,NPAffineSystem *c,
     if(!(*variance>0.0) || !R_FINITE(*variance))return 0;
   }
   for(int k=0;k<p;++k)a[k]/=scale[k];
+  if(p==2) {
+    const double *x=q->ordinary_basis[1];
+    const double origin=c->origin[1];
+    for(int i=0;i<n;++i) {
+      out[i]=w[i]*(a[0]+a[1]*(x[i]-origin));
+      if(!R_FINITE(out[i])) return 0;
+    }
+    return 1;
+  }
   const double alpha=1.0,beta=0.0;
   F77_CALL(dgemv)("N",&n,&p,&alpha,c->columns,&n,a,&one,&beta,out,&one FCONE);
   for(int i=0;i<n;++i){
@@ -406,27 +428,55 @@ static int np_precision_matches(double *const *basis, int p, const double *v, in
   return 1;
 }
 
-/* Compare products of exact coordinate differences. An uncertain result
- * declines this optional structural certificate. The exponent limits ensure
- * the low part of each binary64 product is representable, including on
- * machines where long double has the same precision as double. */
-static int np_precision_plane_side(double x, double y, double a, double b,
-                                   double u, double v)
+/* Add one representable term to an ordered non-overlapping expansion.
+ * Each two_sum retains the exact low part, including under cancellation.
+ * Eight products of two-part differences contribute at most 16 terms. */
+static int np_affine_area_add(double *parts, int count, double value)
 {
-  NPContrastNumber d[4]={np_contrast_two_sum(a,-x), np_contrast_two_sum(v,-y),
-                         np_contrast_two_sum(b,-y), np_contrast_two_sum(u,-x)};
-  NPContrastNumber prod[2];
-  for(int k=0;k<2;++k){
-    double left=d[2*k].hi, right=d[2*k+1].hi;
-    if(d[2*k].lo!=0.0 || d[2*k+1].lo!=0.0 || !R_FINITE(left) || !R_FINITE(right))
-      return -1;
-    if(left!=0.0 && right!=0.0){
-      int exponent=ilogb(fabs(left))+ilogb(fabs(right));
-      if(exponent<DBL_MIN_EXP+DBL_MANT_DIG || exponent>DBL_MAX_EXP-3) return -1;
-    }
-    prod[k]=np_contrast_two_product(left,right);
+  int used=0;
+  for(int i=0;i<count;++i) {
+    const NPContrastNumber sum=np_contrast_two_sum(value,parts[i]);
+    if(!np_contrast_finite(sum)) return -1;
+    if(sum.lo!=0.0) parts[used++]=sum.lo;
+    value=sum.hi;
   }
-  return prod[0].hi!=prod[1].hi || prod[0].lo!=prod[1].lo;
+  if(value!=0.0) parts[used++]=value;
+  return used;
+}
+
+/* Return a rounded signed area. Its zero test is exact whenever the
+ * expansion is representable; extreme exponent ranges decline the proof.
+ * This uses the original binary64 coordinates, before translation. */
+static int np_affine_area(double x, double y, double a, double b,
+                          double u, double v, double *area)
+{
+  const NPContrastNumber left[2]={np_contrast_two_sum(a,-x),np_contrast_two_sum(b,-y)};
+  const NPContrastNumber right[2]={np_contrast_two_sum(v,-y),np_contrast_two_sum(u,-x)};
+  double parts[16];
+  int count=0;
+  for(int k=0;k<2;++k) {
+    if(!np_contrast_finite(left[k]) || !np_contrast_finite(right[k])) return 0;
+    const double l[2]={left[k].lo,left[k].hi}, r[2]={right[k].lo,right[k].hi};
+    for(int i=0;i<2;++i) for(int j=0;j<2;++j) {
+      if(l[i]==0.0 || r[j]==0.0) continue;
+      const int exponent=ilogb(fabs(l[i]))+ilogb(fabs(r[j]));
+      if(exponent<DBL_MIN_EXP+DBL_MANT_DIG || exponent>DBL_MAX_EXP-4) return 0;
+      const NPContrastNumber prod=np_contrast_two_product(k ? -l[i] : l[i],r[j]);
+      count=np_affine_area_add(parts,count,prod.lo);
+      if(count<0) return 0;
+      count=np_affine_area_add(parts,count,prod.hi);
+      if(count<0) return 0;
+    }
+  }
+  *area=0.0;
+  for(int i=0;i<count;++i) *area+=parts[i];
+  return R_FINITE(*area) && (count==0 || *area!=0.0);
+}
+
+static int np_precision_plane_side(double x,double y,double a,double b,double u,double v)
+{
+  double area;
+  return np_affine_area(x,y,a,b,u,v,&area) ? area!=0.0 : -1;
 }
 
 /* A conservative floating-point sign filter covers inexact differences.
@@ -502,6 +552,31 @@ int np_regression_precision_group_zero(const NPRegressionPrecision *q,
   return q->saturated_group && !np_precision_matches(q->ordinary_basis,q->p,v,donor);
 }
 
+/* An almost collinear far group may have a perfectly identified off-diagonal
+ * residual direction. In two continuous coordinates express its second
+ * coordinate as signed area relative to two distinct, supported donors.
+ * Computing that subtraction exactly precedes all factorization. The
+ * affine change is nonsingular and leaves the fixed-weight WLS row intact. */
+static int np_affine_far_coordinates(double **b, int n, const double *v,
+                                     double target[3])
+{
+  const double x=b[1][0],y=b[2][0];
+  int j=1;
+  while(j<n && b[1][j]==x && b[2][j]==y) ++j;
+  if(j==n) return 0;
+  const double a=b[1][j],c=b[2][j];
+  const int use_x=fabs(a-x)>=fabs(c-y);
+  target[0]=1.0;
+  target[1]=use_x ? v[1]-x : v[2]-y;
+  if(!np_affine_area(x,y,a,c,v[1],v[2],&target[2])) return 0;
+  for(int i=0;i<n;++i) {
+    const double u=b[1][i],w=b[2][i];
+    if(!np_affine_area(x,y,a,c,u,w,&b[2][i])) return 0;
+    b[1][i]=use_x ? u-x : w-y;
+  }
+  return 1;
+}
+
 static int np_precision_training_tail(NPRegressionPrecision *q,const double *direction)
 {
   const int n=q->n,p=q->p;
@@ -567,6 +642,14 @@ static int np_precision_training_tail(NPRegressionPrecision *q,const double *dir
       b[k] = storage+(1+(size_t)k)*count;
       for(int j = 0; j < count; ++j) b[k][j] = q->ordinary_basis[k][order[j].donor];
     }
+    double target[3];
+    const double *far_direction=direction;
+    if(p==3) {
+      if(!np_affine_far_coordinates(b,count,direction,target)) {
+        q->uncertain_tail=1;ok=1;goto cleanup;
+      }
+      far_direction=target;
+    }
     /* The temporary factor never chooses a ridge or changes NN radii. */
     aux.center_affine = 1;
     if(!np_regression_precision_factor(&aux,b,storage,count,q->p,0.0,1.0) ||
@@ -574,7 +657,7 @@ static int np_precision_training_tail(NPRegressionPrecision *q,const double *dir
       q->uncertain_tail=1; ok=1;
       goto cleanup;
     }
-    if(!np_regression_precision_row(&aux,direction)) { q->uncertain_tail=1;ok=1;goto cleanup; }
+    if(!np_regression_precision_row(&aux,far_direction)) { q->uncertain_tail=1;ok=1;goto cleanup; }
     const int one = 1;
     const double norm = F77_CALL(dnrm2)(&count,aux.u,&one);
     if(!(norm > 0.0) || !R_FINITE(norm)) { q->uncertain_tail=1;ok=1;goto cleanup; }

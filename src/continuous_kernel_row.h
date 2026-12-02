@@ -34,7 +34,7 @@ typedef struct {
   struct NPBetaLCNNRows *lc_nn_rows;
   int pdf_active;
   int pdf_row_component_active;
-  int affine_interior_product;
+  int affine_positive_product;
   int cdf_active;
   int cdf_concentration_active;
   int allocation_active;

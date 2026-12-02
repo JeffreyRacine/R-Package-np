@@ -614,19 +614,6 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	            owner_solve_failed = 1;
 	            break;
 	          }
-              precise_owner = (precision_eligible ||
-                ((beta_affine || pooled_gaussian || pooled_beta || fixed_beta || extrapolated_owner || epa_ann || (local_cubic && support_rank.count == owner->nterms)) &&
-                 solve_diagnostics_owner.ridge_total == 0.0)) &&
-                ((extrapolated_owner && np_linear_beta_ann_at_training_limit(linear_range, call->matrix_X_continuous_eval[0][jj])) ||
-                 np_regression_precision_needed(&owner->solve_workspace,owner->nterms));
-              if(precise_owner && !np_regression_precision_prepare(call,owner,
-                   owner_kernel_row,1.0,solve_diagnostics_owner.ridge_total,
-                   pristine_anchor_owner)) {
-                owner_solve_failed=1;break;
-              }
-	          for(i = 0; i < owner->nterms; i++)
-	            owner->coefficient[i] = owner->solve_workspace.rhs_work[i];
-
 	          if(use_bernstein)
 	            np_glp_fill_basis_eval(num_reg_continuous,
 	                                   owner->terms,
@@ -642,6 +629,23 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	                                       call->matrix_X_continuous_eval,
 	                                       jj,
 	                                       owner->eval_basis);
+              precise_owner = (precision_eligible ||
+                ((beta_affine || pooled_gaussian || pooled_beta || fixed_beta || extrapolated_owner || epa_ann || (local_cubic && support_rank.count == owner->nterms)) &&
+                 solve_diagnostics_owner.ridge_total == 0.0)) &&
+                ((extrapolated_owner && np_linear_beta_ann_at_training_limit(linear_range, call->matrix_X_continuous_eval[0][jj])) ||
+                 np_regression_precision_needed(&owner->solve_workspace,owner->nterms));
+              if(!precise_owner && beta_affine && solve_diagnostics_owner.ridge_total==0.0)
+                precise_owner=np_precision_small_affine_group(owner->basis,owner_kernel_row,num_obs_train,
+                                                              owner->nterms,owner->eval_basis);
+              if(precise_owner && !np_regression_precision_prepare(call,owner,
+                   owner_kernel_row,1.0,solve_diagnostics_owner.ridge_total,
+                   pristine_anchor_owner)) {
+                owner_solve_failed=1;break;
+              }
+	          for(i = 0; i < owner->nterms; i++)
+	            owner->coefficient[i] = owner->solve_workspace.rhs_work[i];
+
+
 
 	          out_owner[0] = preserve_point ? call->mean[jj] : 0.0;
 	          if(!preserve_point)
