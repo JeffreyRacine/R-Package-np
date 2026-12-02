@@ -410,3 +410,19 @@ test_that("tight beta adaptive bandwidths preserve normalized residual direction
   expect_equal(as.numeric(fit$merr[c(38L, 40L)]), c(.752715818245, .745527015545),
                tolerance = 1e-9)
 })
+
+test_that("a thin but full-rank beta local-linear design retains residual information", {
+  old <- options(np.messages = FALSE, np.tree = FALSE)
+  on.exit(options(old), add = TRUE)
+  z <- data.frame(u = c(.1, .3, .5, .7, .9), v = c(.2, .25, .3, .35, .8))
+  y <- c(2, -3, 5, 2, 8)
+  bw <- npregbw(xdat = z, ydat = y, bws = c(.3, .325), bandwidth.compute = FALSE,
+                regtype = "ll", ckertype = "beta", ckerbound = "fixed",
+                ckerlb = c(0, 0), ckerub = c(1, 1))
+  fit <- npreg(bw, txdat = z, tydat = y, exdat = z, se = TRUE)
+  # The near-collinearity is real on the supplied binary64 coordinates.
+  # Independent 2048-bit WLS and normalized residuals retain five finite SEs.
+  expect_equal(fit$merr[1:4], c(5.23678633831366, 3.76754539821205,
+                                2.97588036513828, 4.42403021542349), tolerance = 1e-10)
+  expect_true(is.finite(fit$merr[5L]))
+})

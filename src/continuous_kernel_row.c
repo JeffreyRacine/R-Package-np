@@ -57,7 +57,7 @@ void np_continuous_kernel_beta_prepared_context_init(
   context->lc_nn_rows = NULL;
   context->pdf_active = 0;
   context->pdf_row_component_active = 0;
-  context->affine_interior_product = 0;
+  context->affine_positive_product = 0;
   context->cdf_active = 0;
   context->cdf_concentration_active = 0;
   context->allocation_active = 0;
@@ -84,47 +84,70 @@ void np_continuous_kernel_beta_prepared_context_init(
   context->cdf_concentration_status = NULL;
 }
 
-/* Ordinary affine fits and hats already own their training preparation. When
- * every donor is interior, the positive second-order product can visit a
- * contiguous coordinate column at a time. Exceptional rows retain the
- * scalar kernel's diagnostics and order of errors. */
+/* This owner is enabled only for ordinary positive beta affine fits and
+ * hats. The ordinary row machinery still validates each fixed/GNN target
+ * and prepares its components. Invalid observation layouts use that owner. */
 void np_continuous_kernel_beta_enable_affine_product(NPContinuousKernelBetaPreparedContext *c)
 {
-  if(!c->pdf_active || c->pdf_observation == NULL)
-    return;
+  if(!c->pdf_active || c->pdf_observation==NULL) return;
   for(size_t i=0;i<(size_t)c->num_train*c->num_beta_coordinates;++i)
-    if(c->pdf_observation_status[i]!=NP_BETA_OK || c->pdf_observation[i].endpoint!=0)
-      return;
-  c->affine_interior_product = 1;
+    if(c->pdf_observation_status[i]!=NP_BETA_OK) return;
+  c->affine_positive_product=1;
 }
-static int np_beta_affine_interior_product(const NPContinuousKernelRowPlan *plan,
-                                           const NPContinuousKernelSegment *segment,
-                                           double *out, signed char *sign, double *maximum)
+
+/* Visit one coordinate column at a time. After an error, later coordinates
+ * may still expose a failure at an earlier donor. Reducing the upper limit
+ * preserves the original donor-first diagnostic without repeating a row. */
+static NPContinuousKernelRowStatus np_beta_affine_product(
+  const NPContinuousKernelRowPlan *plan, const NPContinuousKernelSegment *segment,
+  int query, double *out, signed char *sign, double *maximum,
+  NPContinuousKernelRowResult *result)
 {
   const int n=plan->num_train;
   NPContinuousKernelBetaPreparedContext *c=plan->beta_prepared;
-  for(int d=0;d<segment->coordinate_count;++d) {
-    const int slot=c->coordinate_slot[segment->coordinate_offset+d];
-    if(slot<0 || slot>=c->num_beta_coordinates) return 0;
-    const np_beta_pdf_component *k=c->pdf_row_component+(size_t)slot*NP_BETA_PREPARED_MAX_COMPONENTS;
-    if(k->eval_location!=NP_BETA_EVAL_INSIDE || !k->normalizer_ready ||
-       k->coefficient_sign!=1 || k->log_abs_coefficient!=0.0) return 0;
+  NPContinuousKernelRowStatus code=NP_CONTINUOUS_ROW_OK;
+  int limit=n;
+  for(int d=0;d<segment->coordinate_count && limit>0;++d) {
+    const int coord=segment->coordinate_offset+d, slot=c->coordinate_slot[coord];
+    if(slot<0 || slot>=c->num_beta_coordinates) {
+      int i=0;
+      while(d>0 && i<limit && out[i]==-INFINITY) ++i;
+      if(i<limit) {
+        limit=i; result->bad_coordinate=coord; result->bad_observation=i;
+        code=NP_CONTINUOUS_ROW_ERR_LAYOUT;
+      }
+      continue;
+    }
     const np_beta_pdf_observation *obs=c->pdf_observation+(size_t)slot*n;
-    if(d==0) {
-      for(int i=0;i<n;++i) out[i]=np_beta_log_pdf_interior(k,obs+i)+0.0;
+    int bad=limit;
+    np_beta_status status=NP_BETA_OK;
+    if(plan->bandwidth_mode==BW_ADAP_NN) {
+      const double x=plan->train_is_eval ? plan->train[coord][query] : plan->evaluation[coord][query];
+      status=np_beta_affine_adaptive_axis(x,segment->lower[d],segment->upper[d],
+                 limit,plan->bandwidth_train[coord],obs,d==0,out,&bad);
     } else {
-      for(int i=0;i<n;++i) out[i]+=np_beta_log_pdf_interior(k,obs+i)+0.0;
+      const np_beta_pdf_component *k=c->pdf_row_component+(size_t)slot*NP_BETA_PREPARED_MAX_COMPONENTS;
+      for(int i=0;i<limit;++i) {
+        if(d && out[i]==-INFINITY) continue;
+        const double term=np_beta_log_pdf_component_prepared(k,obs+i,&status);
+        if(status!=NP_BETA_OK) { bad=i; break; }
+        out[i]=(d ? out[i] : 0.0)+(term+0.0);
+        if(ISNAN(out[i]) || out[i]==INFINITY) { bad=i; break; }
+      }
+    }
+    if(bad<limit) {
+      limit=bad;
+      result->bad_observation=bad; result->bad_coordinate=coord; result->beta_status=status;
+      code=status==NP_BETA_OK ? NP_CONTINUOUS_ROW_ERR_NUMERIC : NP_CONTINUOUS_ROW_ERR_KERNEL;
     }
   }
+  if(code!=NP_CONTINUOUS_ROW_OK) return code;
   double peak=-INFINITY;
-  for(int i=0;i<n;++i) {
-    if(!R_FINITE(out[i])) return 0;
-    if(out[i]>peak) peak=out[i];
-  }
-  memset(sign,1,(size_t)n*sizeof(*sign));
+  for(int i=0;i<n;++i) { sign[i]=out[i]==-INFINITY ? 0 : 1; if(out[i]>peak) peak=out[i]; }
   *maximum=peak;
-  return 1;
+  return NP_CONTINUOUS_ROW_OK;
 }
+
 
 void np_continuous_kernel_beta_prepared_context_release(
   NPContinuousKernelBetaPreparedContext *context)
@@ -1233,10 +1256,9 @@ np_continuous_kernel_beta_segment_log_fill(
 
       if(prepare_status != NP_CONTINUOUS_ROW_OK)
         return prepare_status;
-      if(prepared_component_count == 1 && prepared->affine_interior_product &&
-         omitted_observation < 0 &&
-         np_beta_affine_interior_product(plan,segment,log_absolute,sign,maximum))
-        return NP_CONTINUOUS_ROW_OK;
+      if(prepared_component_count == 1 && prepared->affine_positive_product &&
+         omitted_observation < 0)
+        return np_beta_affine_product(plan,segment,evaluation_index,log_absolute,sign,maximum,result);
       /* Order two in one coordinate is one positive unit-coefficient term.
          Select it once per row, outside the general signed-product loop. */
       if(prepared_component_count == 1 && segment->coordinate_count == 1) {
@@ -1349,36 +1371,8 @@ np_continuous_kernel_beta_segment_log_fill(
 
     if(prepared != NULL && prepared->pdf_active &&
        plan->bandwidth_mode == BW_ADAP_NN) {
-      if(prepared->affine_interior_product && segment->descriptor.order==2 &&
-         omitted_observation<0) {
-        /* All component logs for an interior order-two product are finite
-         * in the regular case. The canonical donor-ordered loop below owns
-         * the existing diagnostic and short-circuit rules for exceptions. */
-        int regular=1;
-        for(int d=0; d<segment->coordinate_count && regular; ++d) {
-          const int coordinate=segment->coordinate_offset+d;
-          const int slot=prepared->coordinate_slot[coordinate];
-          const double x=plan->train_is_eval ? plan->train[coordinate][evaluation_index] :
-                                               plan->evaluation[coordinate][evaluation_index];
-          int bad=0;
-          regular=slot>=0 && slot<prepared->num_beta_coordinates &&
-                  x>=segment->lower[d] && x<=segment->upper[d] &&
-                  np_beta_affine_adaptive_axis(x,segment->lower[d],segment->upper[d],
-                    plan->num_train,plan->bandwidth_train[coordinate],
-                    prepared->pdf_observation+(size_t)slot*plan->num_train,
-                    d==0,log_absolute,&bad)==NP_BETA_OK;
-        }
-        double peak=-INFINITY;
-        for(int i=0;regular && i<plan->num_train;++i) {
-          regular=R_FINITE(log_absolute[i]);
-          if(log_absolute[i]>peak) peak=log_absolute[i];
-        }
-        if(regular) {
-          memset(sign,1,(size_t)plan->num_train*sizeof(*sign));
-          *maximum=peak;
-          return NP_CONTINUOUS_ROW_OK;
-        }
-      }
+      if(prepared->affine_positive_product && segment->descriptor.order==2 && omitted_observation<0)
+        return np_beta_affine_product(plan,segment,evaluation_index,log_absolute,sign,maximum,result);
       for(observation = 0; observation < plan->num_train; ++observation) {
         double log_product = 0.0;
         int product_sign = 1;

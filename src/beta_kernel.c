@@ -598,42 +598,48 @@ double np_beta_log_abs_pdf_prepared(
   return (difference_status == NP_BETA_OK) ? log_absolute : NAN;
 }
 
-/* Positive order-two PDF on prepared interior donors. The target and
- * support belong to the query. Each donor keeps its own physical NN radius
- * and uses the same concentration, beta normalizer and log-PDF arithmetic.
- * Return the first bad donor so the caller can preserve diagnostic order. */
+/* A positive order-two adaptive PDF shares its target and finite support
+ * across donors. Width and shape normalization are donor-specific. A zero
+ * from an earlier coordinate short-circuits the product in donor order. */
 np_beta_status np_beta_affine_adaptive_axis(
   double x, double lo, double hi, int n, const double *width,
   const np_beta_pdf_observation *obs, int first, double *out, int *bad)
 {
   np_beta_shape shape={0};
   shape.support_length=hi-lo;
-  np_beta_status status=np_beta_shape_target_coordinate_init(x,lo,hi,shape.support_length,&shape);
-  if(!R_FINITE(x) || status!=NP_BETA_OK) {
-    *bad=0; return R_FINITE(x) ? status : NP_BETA_ERR_NONFINITE;
-  }
-  const double log_length=log(shape.support_length);
+  const np_beta_status target=np_beta_shape_target_coordinate_init(
+      x,lo,hi,shape.support_length,&shape);
   np_beta_pdf_component component={0};
-  component.log_support_length=log_length;
+  component.eval_location=shape.eval_location;
+  component.log_support_length=log(shape.support_length);
   for(int i=0;i<n;++i) {
+    if(!first && out[i]==-INFINITY) continue;
     *bad=i;
+    if(!R_FINITE(x)) return NP_BETA_ERR_NONFINITE;
     if(!R_FINITE(width[i]) || width[i]<=0.0) return NP_BETA_ERR_BANDWIDTH;
-    status=np_beta_shape_concentration_init(width[i],shape.support_length,1,&shape);
+    if(target!=NP_BETA_OK) return target;
+    np_beta_status status=np_beta_shape_concentration_init(width[i],shape.support_length,1,&shape);
     if(status!=NP_BETA_OK) return status;
     if(shape.eval_location!=NP_BETA_EVAL_INSIDE) { out[i]=-INFINITY; continue; }
     component.alpha_minus_one=shape.target_unit*shape.concentration;
     component.beta_minus_one=shape.target_complement_unit*shape.concentration;
     component.alpha=1.0+component.alpha_minus_one;
     component.beta=1.0+component.beta_minus_one;
-    if(!R_FINITE(component.alpha) || !R_FINITE(component.beta))
-      return NP_BETA_ERR_NUMERIC;
-    status=np_beta_pdf_component_prepare_normalizer(&component);
-    if(status!=NP_BETA_OK) return status;
-    const double term=np_beta_log_pdf_interior(&component,obs+i)+0.0;
-    if(ISNAN(term) || term==INFINITY) return term==INFINITY ? NP_BETA_ERR_RANGE : NP_BETA_ERR_NUMERIC;
-    if(first) out[i]=term;
-    else out[i]+=term;
+    if(!R_FINITE(component.alpha) || !R_FINITE(component.beta)) return NP_BETA_ERR_NUMERIC;
+    double term;
+    if(obs[i].endpoint==0) {
+      status=np_beta_pdf_component_prepare_normalizer(&component);
+      if(status!=NP_BETA_OK) return status;
+      term=np_beta_log_pdf_interior(&component,obs+i);
+      if(ISNAN(term) || term==INFINITY) return term==INFINITY ? NP_BETA_ERR_RANGE : NP_BETA_ERR_NUMERIC;
+    } else {
+      term=np_beta_log_pdf_component_prepared(&component,obs+i,&status);
+      if(status!=NP_BETA_OK) return status;
+    }
+    out[i]=(first ? 0.0 : out[i])+(term+0.0);
+    if(ISNAN(out[i]) || out[i]==INFINITY) return NP_BETA_OK;
   }
+  *bad=n;
   return NP_BETA_OK;
 }
 
