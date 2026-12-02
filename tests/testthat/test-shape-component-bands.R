@@ -96,6 +96,18 @@ test_that("the moving local-linear count slope differentiates its fitted level",
                coeff, donor, c(0L, 1L)), "unregularized")
 })
 
+test_that("the density interval records when its bounds are inactive for every sample", {
+  x <- seq(-1, 1, length.out = 25L)
+  fit <- npudens(npudensbw(dat = x, bws = .35, bandwidth.compute = FALSE))
+  sc <- npshape(fit, lower = 0)
+  saved <- plot(sc, center = "estimate", errors = "asymptotic", band = "pointwise",
+                band.target = "constrained", neval = 9L, output = "data")
+  owner <- saved$targets$inference_id[1L]
+  expect_identical(saved$inference[[owner]]$projection$method,
+                   "Gaussian density bounds inactive for every sample at the fitted bandwidth")
+  expect_identical(saved$panels[[1L]]$intervals, saved$diagnostics$shape$band$unrestricted_intervals)
+})
+
 test_that("a descriptive density spread cannot become a constrained confidence set", {
   x <- seq(-1, 1, length.out = 25L)
   fit <- npudens(npudensbw(dat = x, bws = .35, bandwidth.compute = FALSE))
