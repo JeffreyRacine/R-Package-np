@@ -26475,8 +26475,8 @@ static int np_regression_hc0_lp_direction_available(
 static int np_regression_hc0_lp_standard_error_with_information(
   const double *projection, double **basis, const int nterms,
   const double *kernel_row, const double kernel_divisor,
-  const NPRegressionHC0Context *context, double *standard_error,
-  int *unavailable, const double *affine_direction)
+  const NPRegressionHC0Context *context, const double *affine_direction,
+  double *standard_error, int *unavailable)
 {
   int available;
   NPResidualVariance variance = {0};
@@ -26545,15 +26545,17 @@ static int np_regression_hc0_lp_standard_error_reuse(
   int *unavailable, const double *affine_direction)
 {
   int missing = 0;
-  if(reuse->entry == NULL || (affine_direction!=NULL && context->unknown_count>0))
+  /* An affine dependency certificate is used only on ordinary beta rows.
+   * The reuse table is allocated only by the disjoint all-large owner. */
+  if(reuse->entry == NULL)
     return np_regression_hc0_lp_standard_error_with_information(
       projection, basis, nterms, kernel_row, kernel_divisor, context,
-      standard_error, unavailable, affine_direction);
+      affine_direction, standard_error, unavailable);
   if(!np_inference_reuse_get(reuse, direction, projection,
                             standard_error, &missing)) {
     if(!np_regression_hc0_lp_standard_error_with_information(
          projection, basis, nterms, kernel_row, kernel_divisor, context,
-         standard_error, &missing, affine_direction))
+         affine_direction, standard_error, &missing))
       return 0;
     np_inference_reuse_put(reuse, direction, projection,
                            *standard_error, missing);
