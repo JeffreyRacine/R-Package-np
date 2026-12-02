@@ -167,3 +167,34 @@ test_that("impossible LP surface indexing is refused before grid expansion", {
   expect_equal(.np_conditional_lp_surface_size(50L), 2500)
   expect_error(.np_conditional_lp_surface_size(50000L), "evaluation index range")
 })
+
+
+test_that("conditional density selects one reusable LP pilot across profile panels", {
+  withr::local_seed(710L)
+  withr::local_options(list(np.messages = FALSE, np.plot.progress = FALSE))
+  d <- data.frame(x = seq(-1, 1, length.out = 65L))
+  d$y <- sin(d$x) + rnorm(nrow(d), sd = 0.5)
+  bw <- npcdensbw(y ~ x, data = d, regtype = "lp", degree = 2L,
+                  bernstein.basis = TRUE, bws = c(.45, .6),
+                  bwscaling = FALSE, bandwidth.compute = FALSE)
+  args <- list(x = bw, errors = "bootstrap", center = "bias-corrected",
+               band = "simultaneous", perspective = FALSE, neval = 5L,
+               B = 39L, random.seed = 551L, output = "data")
+  seed <- .Random.seed
+  auto <- do.call(plot, args)
+  expect_identical(.Random.seed, seed)
+  expect_identical(auto$request$bootstrap, "conditional-pilot")
+  expect_identical(auto$request$interval, "symmetric-sd")
+  expect_identical(auto$request$bootstrap_selection, "default")
+  expect_false(any(c(".np.lp.pilot", "bootstrap", "interval", "bias.control") %in% auto$request$supplied))
+  pilot <- auto$inference[[1L]]$pilot_bandwidth
+  expect_named(pilot, c("x", "y"))
+  expect_identical(auto$inference[[2L]]$pilot_bandwidth, pilot)
+  args$bootstrap <- "conditional-pilot"
+  args$interval <- "symmetric-sd"
+  args$bias.control <- np_conditional_bias_control("lp-response", pilot.bandwidth = pilot)
+  replay <- do.call(plot, args)
+  expect_identical(.Random.seed, seed)
+  for (j in 1:2)
+    expect_identical(as.data.frame(auto, panel = j), as.data.frame(replay, panel = j))
+})
