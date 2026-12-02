@@ -578,6 +578,16 @@ the same bootstrap draws across the entire displayed family. A surface with
 can exceed the index range or the R vector heap available for this output.
 At a fixed grid size, the donor workspace grows linearly with the sample
 size. Drawing a donor from each training row still takes quadratic time.
+An eligible raw conditional density level plot selects this construction for
+\code{errors="bootstrap"}, \code{center="bias-corrected"} and
+\code{band="simultaneous"} when the bootstrap law, interval and bias controls
+are omitted. It selects one local-constant CV pilot on the fitting rows.
+In \code{output="data"}, \code{request$bootstrap_selection} records
+\code{"default"} and each inference record contains the two physical
+\code{pilot_bandwidth} values, named \code{x} and \code{y}.
+To reuse the same pilot in later plots, supply it in the explicit control
+above with \code{bootstrap="conditional-pilot"} and \code{interval="symmetric-sd"}.
+Conditional CDF plots require the explicit construction.
 This calculation is experimental and requires \code{proper=FALSE}.
 
 For raw interior conditional CDF levels, \code{construction="smoothed-variance"}

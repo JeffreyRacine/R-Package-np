@@ -53,7 +53,7 @@
   i <- match(x, names(map)); x[!is.na(i)] <- unname(map[i[!is.na(i)]])
   x[startsWith(x, "plot.errors.boot.")] <- "boot.control"
   x[startsWith(x, "plot.errors.")] <- "render.control"
-  unique(x[!x %in% c("plot.behavior", ".np.empty.report", ".np.shape")])
+  unique(x[!x %in% c("plot.behavior", ".np.empty.report", ".np.shape", ".np.lp.pilot")])
 }
 
 .np_plot_unique_args <- function(dots) {

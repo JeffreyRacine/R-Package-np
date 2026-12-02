@@ -237,7 +237,7 @@ np_render_control <- function(style = c("band", "bar"),
     method <- .np_plot_engine_for_bws(bws)
   if (is.null(method))
     return(character())
-  args <- setdiff(names(formals(method)), c("bws", "...", ".np.empty.report", ".np.shape"))
+  args <- setdiff(names(formals(method)), c("bws", "...", ".np.empty.report", ".np.shape", ".np.lp.pilot"))
   if (identical(method, .np_plot_sibandwidth_engine))
     args <- c(args, "gradient.order")
   args
@@ -728,6 +728,8 @@ np_render_control <- function(style = c("band", "bar"),
   }
 
   family.request <- dots[[".np.interval.request", exact = TRUE]]
+  if (inherits(bws, "conbandwidth") && .np_conditional_lp_default(bws, dots, family.request))
+    dots$.np.lp.pilot <- TRUE
   if (inherits(bws, "pljointbandwidth") && !is.null(family.request$interval)) {
     if (!identical(family.request$interval, "normal-sd"))
       stop("joint CV plots support the normal-sd selector or the default fixed-tuning interval", call. = FALSE)

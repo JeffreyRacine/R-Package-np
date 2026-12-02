@@ -581,7 +581,13 @@ Further plotting controls are passed through \code{\dots} to the relevant plot m
 
   For degree-one or degree-two conditional density and CDF levels, the experimental
   \code{"lp-response"} construction uses a separately tuned local-constant
-  pilot and a simultaneous studentized maximum. CDF levels also enclose the
+  pilot and a simultaneous studentized maximum. For eligible conditional density
+  levels, \code{errors="bootstrap"}, \code{center="bias-corrected"} and
+  \code{band="simultaneous"} select this experimental construction when the
+  bootstrap law, interval and bias controls are omitted. The plot selects a
+  local-constant CV pilot once on the fitting rows and holds both bandwidths
+  fixed across draws and panels. A supplied pilot can be reused across plots.
+  The conditional CDF construction requires explicit selection. CDF levels also enclose the
   maximum using a common scale across each predictor's response ordinates. See
   \code{\link{np_conditional_bias_control}} for the fixed-Gaussian scope
   including the near-constant-kernel restriction and the \code{pilot.bandwidth} argument.
