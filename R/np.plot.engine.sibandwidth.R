@@ -55,6 +55,10 @@
     publish.plot <- function(value) .np_plot_data_publish_display(value,
       coordinates = data.frame(index = train.index), roles = "index", response = ydat,
       overlay = isTRUE(plot.data.overlay) && !gradients, rug = plot.rug,
+      resampling = if (plot.errors.method == "bootstrap")
+        list(law = plot.errors.boot.method,
+             block_length = if (plot.errors.boot.method %in% c("fixed", "geom")) plot.errors.boot.blocklen,
+             wild_multiplier = if (plot.errors.boot.method == "wild") plot.errors.boot.wild),
       axes = list(index = index.axis.label), value_label = response.axis.label,
       caption = if (!sub.supplied && plot.errors.method != "none")
         list(band = plot.errors.type, construction = NULL),

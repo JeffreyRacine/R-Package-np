@@ -58,6 +58,9 @@
     publish.plot <- function(value) .np_plot_data_publish_display(value,
       coordinates = xdat, roles = rep("X", ncol(xdat)), response = NULL,
       overlay = FALSE, rug = plot.rug,
+      resampling = if (plot.errors.method == "bootstrap")
+        list(law = plot.errors.boot.method,
+             block_length = if (plot.errors.boot.method %in% c("fixed", "geom")) plot.errors.boot.blocklen),
       axes = list(X = bws$xnames), value_label = "Density",
       surface_label = "Joint Density",
       caption = if (!sub.supplied && plot.errors.method != "none")

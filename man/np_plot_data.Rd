@@ -187,6 +187,7 @@ arguments, use dotted spellings such as \code{boot.control},
 \code{as.data.frame} returns the selected grid and values joined to the selected
 absolute interval columns. Interval status is named \code{interval_status} in
 this flattened table. Without intervals it returns only coordinates and values.
+\code{summary} returns a list with panel and target identities, one row per stored band and target in \code{bands}, the original request, the recorded inference details, and the names of available diagnostics. Older saved objects may have unrecorded argument origins.
 \code{print} invisibly returns \code{x}. Base replay invisibly returns \code{NULL};
 interactive surface replay returns the renderer's widget.
 }
@@ -219,9 +220,10 @@ p <- plot(bw, errors = "asymptotic", band = "pointwise",
           neval = 7, output = "data")
 d <- as.data.frame(p)
 d[c("eval_1", "estimate", "lower", "upper")]
+summary(p)
 p$targets
 p$panels[[1]]$variables
-plot(p)
+plot(p, xlab = "Evaluation coordinate", main = "Saved density curve")
 npRmpi.quit()
 } % enddontrun
 }

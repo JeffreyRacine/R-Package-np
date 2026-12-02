@@ -47,9 +47,9 @@ summary.np_plot_data <- function(object, ...) {
       if (any(vapply(families, is.null, logical(1L))))
         stop("unknown interval coverage family", call. = FALSE)
       scopes <- unique(vapply(families, `[[`, character(1L), "scope"))
-      display.only <- length(status) == 1L && status == "display_only"
-      errors <- if (display.only) NA_character_ else scalar(.np_plot_data_field(m,"errors",r$errors))
-      interval <- if (display.only && scope == "std_error") "one standard error" else scalar(component[["interval"]])
+      se.display <- identical(scope, "std_error") && identical(status, "display_only")
+      errors <- if (se.display) NA_character_ else scalar(.np_plot_data_field(m,"errors",r$errors))
+      interval <- if (se.display) "one standard error" else scalar(component[["interval"]])
       bootstrap <- identical(errors, "bootstrap")
       bands[[length(bands) + 1L]] <- data.frame(panel = pid, target = tid,
         owner = scalar(owner), band = scope, alpha = if(length(alpha)==1L) alpha else NA_real_,
@@ -57,6 +57,8 @@ summary.np_plot_data <- function(object, ...) {
         interval = interval, interval_argument = source.of("interval"),
         resampling = if (bootstrap) scalar(m[["resampling_law"]]) else NA_character_,
         bootstrap_argument = if (bootstrap) source.of("bootstrap") else NA_character_,
+        wild_multiplier = if (bootstrap) scalar(m[["wild_multiplier"]]) else NA_character_,
+        block_length = if (bootstrap) scalar(m[["block_length"]]) else NA_character_,
         requested_draws = if (bootstrap) scalar(r[["B"]]) else NA_character_,
         seed_setting = if (bootstrap) scalar(r[["random_seed"]]) else NA_character_,
         reference_law = scalar(m[["reference_law"]]),
@@ -99,12 +101,14 @@ print.summary_np_plot_data <- function(x, ...) {
       settings <- list(center = b$center, errors = b$errors, interval = b$interval,
         "interval argument" = b$interval_argument, resampling = b$resampling,
         "bootstrap argument" = b$bootstrap_argument, "requested draws" = b$requested_draws,
+        "wild multiplier" = b$wild_multiplier, "block length" = b$block_length,
         "provider-reported draws" = b$reported_draws, "seed setting" = b$seed_setting,
         reference = b$reference_law, calibration = b$calibration,
         construction = b$construction, correction = b$correction,
         pilot = m[["pilot_model"]], "pilot bandwidth" = m[["pilot_bandwidth"]],
         "endpoints" = component[["endpoint_construction"]],
-        studentization = component[["studentization"]], scope = b$coverage,
+        studentization = component[["studentization"]], covariance = m[["covariance_provenance"]],
+        scope = b$coverage,
         "band owner" = b$interval_owner, qualification = m[["coverage_status"]])
       settings <- Filter(function(z) length(z) && any(!is.na(z) & nzchar(z)), settings)
       for (nm in names(settings)) cat("    ", nm, ": ", format.setting(settings[[nm]]), "\n", sep = "")

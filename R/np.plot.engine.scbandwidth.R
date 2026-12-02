@@ -67,6 +67,10 @@
     publish.plot <- function(value) .np_plot_data_publish_display(value,
       coordinates = if (is.null(zdat)) xdat else cbind(xdat, zdat), roles = c(rep("X", ncol(xdat)), rep("Z", if (is.null(zdat)) 0L else ncol(zdat))), response = ydat,
       overlay = isTRUE(plot.data.overlay) && !gradients && !coef, rug = plot.rug,
+      resampling = if (plot.errors.method == "bootstrap")
+        list(law = plot.errors.boot.method,
+             block_length = if (plot.errors.boot.method %in% c("fixed", "geom")) plot.errors.boot.blocklen,
+             wild_multiplier = if (plot.errors.boot.method == "wild") plot.errors.boot.wild),
       axes = list(X = bws$xnames, Z = bws$znames), value_label = default.value.ylab,
       surface_label = response.axis.label,
       caption = if (!sub.supplied && plot.errors.method != "none")
