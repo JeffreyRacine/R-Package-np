@@ -1137,6 +1137,9 @@ plot.npcopula <- function(x,
   bootstrap <- match.arg(bootstrap)
   center <- match.arg(center)
   finish.data <- function(value, selected.view = view) {
+    if (!isTRUE(perspective) && selected.view %in% c("rotate", "surface", "fixed") &&
+        identical(errors, "none") && !identical(x$evaluation, "sample"))
+      selected.view <- "image"
     style <- plot.limit.style
     style$xlab <- xlab
     style$ylab <- ylab
@@ -1147,6 +1150,7 @@ plot.npcopula <- function(x,
       style$phi <- phi
       style$border <- border
       if (selected.view != "all") style$zlab <- zlab
+      if (selected.view == "all") style$copula_zlim <- if (is.null(zlim)) c(0, 1) else zlim
     }
     style$col <- col
     style["legend"] <- list(legend)

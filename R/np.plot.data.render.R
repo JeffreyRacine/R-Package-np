@@ -42,15 +42,22 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
   dot.names <- .np_plot_dot_names(substitute(list(...))[-1L])
   .np_plot_check_public_names(dot.names, replay = TRUE)
   raw.dots <- as.list(substitute(list(...)))[-1L]
-  meaningful <- dot.names[!vapply(raw.dots, is.null, logical(1L))]
-  if ("interval" %in% meaningful)
-    stop("replay uses stored intervals; select a stored scope with band", call. = FALSE)
-  computed <- intersect(meaningful, c("B", "alpha", "center", "errors", "bootstrap",
-    "boot.control", "bias.control", "random.seed", "gaussian.draws",
-    "gradients", "gradient.order", "tau", "coef", "coef.index", "output", "perspective"))
-  computed <- union(computed, grep("^plot[.]errors([.]|$)", meaningful, value = TRUE))
-  if (length(computed))
-    stop("create new plot data to change ", paste(computed, collapse = ", "), call. = FALSE)
+  computation <- c("interval", "B", "alpha", "center", "errors", "bootstrap", "boot.control",
+    "bias.control", "random.seed", "gaussian.draws", "gradients", "gradient.order",
+    "tau", "coef", "coef.index", "output", "perspective")
+  control <- which(dot.names %in% computation | grepl("^plot[.]errors([.]|$)", dot.names))
+  # Only a symbol can forward a caller's NULL default. A call such as
+  # B = refit() is an invalid request and must never run during redraw.
+  reject <- function(nm) {
+    if (nm == "interval")
+      stop("replay uses stored intervals; select a stored scope with band", call. = FALSE)
+    stop("create new plot data to change ", nm, call. = FALSE)
+  }
+  for (i in control) {
+    value <- raw.dots[[i]]
+    if (!is.null(value) && !is.symbol(value)) reject(dot.names[i])
+  }
+  for (i in control) if (!is.null(...elt(i))) reject(dot.names[i])
   if (!is.null(y)) stop("y is not used when replaying plot data", call. = FALSE)
   .np_plot_data_validate(x)
   renderer <- match.arg(renderer)
@@ -58,19 +65,17 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
   layout <- .np_plot_match_layout(layout)
   auto.layout <- .np_plot_resolve_mfrow(layout)
   dots <- list(...)
-  unused <- setdiff(dot.names, meaningful)
-  dots[intersect(unused, c("interval", "B", "alpha", "center", "bootstrap", "errors", "boot.control",
-    "bias.control", "random.seed", "gaussian.draws", "gradients", "gradient.order", "tau",
-    "coef", "coef.index", "output", "perspective"))] <- NULL
+  if (length(control)) dots[control] <- NULL
   if (x$family %in% c("npcopula", "npconmode"))
     .np_plot_reject_unconstructed_grid(dots, "saved copula/conditional-mode replay",
                                       "create new plot data to change the grid")
   # Other families historically accept grid controls on replay. Explain the retained
   # grid and remove the option before it can reach the graphics device.
   grid.controls <- intersect(names(dots), c("neval", "xq", "xtrim", "yq", "ytrim", "zq", "ztrim", "grid.control"))
-  if (any(!vapply(dots[grid.controls], is.null, logical(1L))))
+  changed.grid <- grid.controls[!vapply(dots[grid.controls], is.null, logical(1L))]
+  if (length(changed.grid))
     warning("replaying the stored grid; create new plot data to change ",
-            paste(grid.controls, collapse = ", "), call. = FALSE)
+            paste(changed.grid, collapse = ", "), call. = FALSE)
   dots[grid.controls] <- NULL
   for (key in intersect(names(dots), c("xlim", "ylim", "zlim"))) {
     limits <- dots[[key]]
@@ -122,6 +127,10 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
         }
       }
       jobs[[length(jobs) + 1L]] <- job
+      if (is.null(panel) && is.null(target) && length(p$display$companion_surface)) {
+        job$companion <- TRUE
+        jobs[[length(jobs) + 1L]] <- job
+      }
     }
   }
   if (!length(jobs)) stop("plot data contains no targets to draw", call. = FALSE)
@@ -149,6 +158,11 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     style <- .np_plot_data_field(display, "style", list())
     native <- display[["graphics"]]
     defaults <- display[["graphics_defaults"]]
+    if (isTRUE(job$companion)) {
+      display$view <- "surface"
+      native <- utils::modifyList(native, display$companion_surface)
+      defaults$main <- defaults$zlab <- "Copula"
+    }
     if (!is.null(native)) {
       # Replace the shared X-role limits even if this Z panel has automatic limits.
       if (identical(display$kind, "curve") && length(display$columns) &&
@@ -190,7 +204,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     caption.spec <- function(args, continuous, fixed = TRUE) {
       if (is.null(caption) && !constrained) return(NULL)
       spec <- .np_plot_variability_annotation_spec(x$request$errors, band.scope, x$request$alpha,
-        x$request$center, "sub" %in% names(dots) || "sub" %in% names(style), args,
+        x$request$center, !is.null(style$sub), args,
         context = annotation, continuous = continuous, construction = caption$construction, fixed = fixed)
       if (constrained && !is.null(spec)) {
         if (!length(method)) return(NULL)
@@ -201,7 +215,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     draw.legend <- function(points = FALSE, surface = FALSE) .np_shape_plot_legend(style, shape.legend,
       any(is.finite(values$bias_corrected)), nrow(intervals) > 0L, isTRUE(x$request$gradients),
       shape$gradient.label, points, renderer, surface, band.label = if (constrained && length(method) &&
-          ("sub" %in% names(dots) || "sub" %in% names(style))) paste(band.label, method, sep = "\n") else band.label,
+          (!is.null(style$sub))) paste(band.label, method, sep = "\n") else band.label,
       corrected.label = if (!is.null(shape$corrected_label)) shape$corrected_label else
         if (!is.null(shape$corrected)) "Bias-corrected concave fit")
     if (identical(display$kind, "iv")) {
@@ -239,7 +253,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     if (identical(display$kind, "surface") && length(varying) == 2L) {
       g <- .np_plot_data_surface(grid, values$estimate, varying, job$map)
       surface <- if (!is.null(shape)) .np_plot_data_surface(grid, restricted, varying, job$map)
-      corrected <- if (any(is.finite(values$bias_corrected)))
+      corrected <- if (!is.null(shape) && any(is.finite(values$bias_corrected)))
         .np_plot_data_surface(grid, values$bias_corrected, varying, job$map)
       restricted.corrected <- if (!is.null(corrected.shape)) .np_plot_data_surface(grid, corrected.shape, varying, job$map)
       if (isTRUE(display$view %in% c("contour", "image"))) {

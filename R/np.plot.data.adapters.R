@@ -640,18 +640,25 @@
     display <- list(kind = if (empirical || view == "sample") "scatter" else "surface",
       view = if (view == "all") if (this.density) "surface" else if (empirical) "empirical" else "contour" else view)
     panel.style <- style
+    panel.style$copula_zlim <- NULL
+    # The contour and perspective in the four-view plot share one numerical grid.
+    if (view == "all" && !this.density && !empirical)
+      display$companion_surface <- list(theta = style$theta, phi = style$phi,
+        col = style$col, border = style$border, zlim = style$copula_zlim,
+        zlab = "Copula", main = "Copula")
     surface <- display$kind == "surface" && !display$view %in% c("contour", "image")
     if (!surface) panel.style[c("phi", "theta", "zlab", "border", "zlim")] <- NULL
     if (!surface && display$view != "image") panel.style$col <- NULL
     if (display$view == "image" && is.null(panel.style$col))
       panel.style$col <- grDevices::hcl.colors(100L, palette = "viridis")
     if (empirical) panel.style$cex <- .np_plot_cex("copula_pair")
-    display$style <- panel.style
+    limits <- intersect(names(panel.style), c("xlim", "ylim", "zlim"))
+    if (length(limits)) display$style <- panel.style[limits]
     label <- if (this.density) "Copula Density" else "Copula"
     defaults <- list(xlab = "u1", ylab = "u2", main = .npcopula_default_plot_main(label, display$view))
     if (surface) defaults$zlab <- label
     display$graphics_defaults <- defaults
-    display$graphics <- utils::modifyList(defaults, panel.style[intersect(names(panel.style), names(defaults))])
+    display$graphics <- utils::modifyList(defaults, panel.style[setdiff(names(panel.style), limits)])
     display["legend"] <- list(legend)
     if (!empirical && request$errors != "none") display$caption <- list(band = request$band)
     panels[[panel_id]] <- .np_plot_data_panel(grid, rep("probability", 2L), values, intervals, display)

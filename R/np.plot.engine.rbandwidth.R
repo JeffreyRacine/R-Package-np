@@ -1490,7 +1490,8 @@
           y.max <- y.range[2L]
         }
 
-        if (overlay.ok) {
+        # Data-only output saves the same common scale as the drawn overlay.
+        if (overlay.ok || (plot.behavior == "data" && isTRUE(plot.data.overlay) && !gradients)) {
           y.range <- .np_plot_overlay_range(c(y.min, y.max), observed.y)
           y.min <- y.range[1L]
           y.max <- y.range[2L]
