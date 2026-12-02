@@ -1,7 +1,7 @@
 # Project delta=w-1 in whitened displacement coordinates. The active-set QP
 # may use an interior margin for public replay. Always compute the dual bound
 # with the original relaxed right-hand sides, including omitted coordinates.
-.np_shape_linear_projection <- function(M, target, neq, B, density, margin = numeric(nrow(M)), coordinates = NULL) {
+.np_shape_linear_projection <- function(M, target, neq, B, density, margin = numeric(nrow(M)), coordinates = NULL, mass = NULL) {
   n <- ncol(M)
   rhs <- target - rowSums(M)
   G <- M
@@ -31,7 +31,19 @@
   for (step in seq_len(30L*length(keep))) {
     normal.qr <- qr(t(rows[face,,drop=FALSE]),LAPACK=TRUE)
     triangle <- qr.R(normal.qr)
-    if (length(face) > n || any(abs(diag(triangle)) <= .Machine$double.eps)) {
+    diagonal <- abs(diag(triangle))
+    # The dual face uses two triangular solves. At a sqrt(eps) pivot
+    # its squared scale reaches machine precision. Carry the same face,
+    # multipliers and remaining iteration budget into donor coordinates.
+    if (!is.null(mass) && any(diagonal <= sqrt(.Machine$double.eps))) {
+      dual <- numeric(nrow(M))
+      dual[keep] <- lambda / norm[keep]
+      solution <- .np_shape_slice_linear(M, target, neq, B, margin, mass,
+        keep[face], dual, pending, 30L*length(keep) - step + 1L)
+      completed <- !is.null(solution)
+      return(solution)
+    }
+    if (length(face) > n || any(diagonal <= .Machine$double.eps)) {
       # The entering normal is already spanned. Transfer its multiplier
       # until an old inequality leaves, preserving the dual stationarity.
       entering <- tail(face,1L)
@@ -151,14 +163,19 @@
   if (density) {
     if (any(w < -1e-8)) return(NULL)
     w <- pmax(w,0)
-    w <- n*w/sum(w)
+    w <- if (is.null(mass)) n*w/sum(w) else w/sum(w*mass)
   }
-  # Evaluate the dual lower bound in the original matrix and metric.
-  # Strong convexity bounds the remaining stationarity error. Compensated
-  # products keep nearly parallel active rows from cancelling the evidence.
   used <- which(lambda != 0)
   ix <- keep[used]
-  alpha <- lambda[used]/norm[ix]
+  solution <- .np_shape_linear_certificate(w, M, target, neq, B, ix, lambda[used]/norm[ix], metric, R)
+  completed <- !is.null(solution)
+  solution
+}
+
+# Evaluate the dual lower bound in the original matrix and metric.
+# Compensated products protect the certificate for nearly parallel rows.
+.np_shape_linear_certificate <- function(w, M, target, neq, B, ix, alpha, metric, R) {
+  n <- length(w)
   A <- M[ix,,drop=FALSE]
   d <- w-1
   mu <- if (is.null(B)) 1 else sqrt(.Machine$double.eps)
@@ -193,7 +210,6 @@
   arithmetic <- 64*eps*pmax(1,abs(target),drop(abs(M) %*% abs(w)))
   if (any(gap < -arithmetic) || any(abs(gap[seq_len(neq)]) > arithmetic[seq_len(neq)])) return(NULL)
   if (any(!is.finite(c(w,upper,lower))) || abs(upper-lower)>tol) return(NULL)
-  completed <- TRUE
   list(weights=w,upper=upper,lower=min(lower,upper),tolerance=tol)
 }
 

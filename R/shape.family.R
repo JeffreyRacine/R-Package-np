@@ -1,4 +1,8 @@
 .np_shape_state <- function(object, target, coefficient = NULL, ...) {
+  if (inherits(object, "condensity")) {
+    if (!is.null(coefficient)) stop("coefficient applies to npscoef", call. = FALSE)
+    return(.np_shape_slice_state(object, target, ...))
+  }
   .np_reject_unused_dots(list(...), "npshape")
   family <- switch(class(object)[1L], npregression = "npreg", singleindex = "npindex",
     plregression = "npplreg", pljointregression = "npplreg", smoothcoefficient = "npscoef", npdensity = "npudens")
@@ -92,6 +96,7 @@
 }
 
 .np_shape_matrix <- function(object, s, x, pl.order = NULL) {
+  if (s$family == "npcdens") return(.np_shape_slice_rows(s, x))
   b <- object$bws
   coord <- if (is.null(s$z)) s$x else s$z
   e <- .np_shape_frame(x, names(coord)[1L])
@@ -138,6 +143,7 @@
 }
 
 .np_shape_component <- function(object, s, x, w, fit = NULL) {
+  if (s$family == "npcdens") return(.np_shape_slice_values(s, x, w))
   if (s$family == "npindex")
     return(as.double(.np_plot_singleindex_hat_apply_index(object$bws, data.frame(index = s$sample),
       data.frame(index = x), s$y * unname(w), allow.empty.rows = TRUE)))
@@ -170,6 +176,8 @@
 }
 
 .np_shape_finish <- function(object, s) {
+  if (s$family == "npcdens")
+    return(structure(list(unrestricted = object, shape = s), class = "npcdensshape"))
   if (!is.null(s$joint.map)) return(.np_pljoint_shape_finish(object, s))
   parts <- .np_shape_eval_parts(object, s)
   ok <- if (is.null(parts$z)) complete.cases(parts$x) else complete.cases(parts$x, parts$z)
