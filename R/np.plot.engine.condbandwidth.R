@@ -89,6 +89,9 @@
     publish.plot <- function(value) .np_plot_data_publish_display(value,
       coordinates = cbind(xdat, ydat), roles = c(rep("X", ncol(xdat)), rep("Y", ncol(ydat))), response = ydat,
       overlay = isTRUE(quantreg) && isTRUE(plot.data.overlay) && !gradients, rug = plot.rug,
+      axes = list(X = bws$xnames, Y = bws$ynames), value_label = if (quantreg) paste(tau, "quantile") else if (cdf) "Conditional Distribution" else "Conditional Density",
+      caption = if (!sub.supplied && plot.errors.method != "none")
+        list(band = plot.errors.type, construction = conditional.label),
       style = utils::modifyList(plot.user.args, saved.plot.style),
       points_args = .np_plot_user_args(dots, "points"), boxplot = plot.bxp,
       interval_style = list(style = plot.errors.style, bar = plot.errors.bar,

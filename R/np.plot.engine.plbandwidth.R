@@ -70,6 +70,10 @@
       .np_plot_data_publish_display(value,
       coordinates = cbind(xdat, zdat), roles = c(rep("X", ncol(xdat)), rep("Z", if (is.null(zdat)) 0L else ncol(zdat))), response = ydat,
       overlay = isTRUE(plot.data.overlay) && !coef, rug = plot.rug,
+      axes = list(X = bws$xnames, Z = bws$znames), value_label = response.axis.label,
+      surface_label = gen.label(names(ydat), "Conditional Mean"),
+      caption = if (!sub.supplied && plot.errors.method != "none")
+        list(band = plot.errors.type, construction = NULL),
       style = utils::modifyList(plot.user.args, saved.plot.style),
       points_args = points.user.args, boxplot = plot.bxp,
       interval_style = list(style = plot.errors.style, bar = plot.errors.bar,

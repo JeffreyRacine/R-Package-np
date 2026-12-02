@@ -136,6 +136,9 @@
       .np_plot_data_publish_display(value,
       coordinates = xdat, roles = rep("X", ncol(xdat)), response = observed.y,
       overlay = isTRUE(plot.data.overlay) && !gradients, rug = plot.rug,
+      axes = list(X = bws$xnames), value_label = gen.label(bws$ynames, "Conditional Mean"),
+      caption = if (!sub.supplied && plot.errors.method != "none")
+        list(band = plot.errors.type, construction = if (percentile.request) "smoothed-percentile" else if (new.bias) "iterated"),
       style = utils::modifyList(plot.user.args, saved.plot.style),
       points_args = points.user.args, boxplot = plot.bxp,
       interval_style = list(style = plot.errors.style, bar = plot.errors.bar,
@@ -204,7 +207,7 @@
     }
 
     dots <- list(...)
-    plot.legend <- if (!is.null(dots$legend)) dots$legend else TRUE
+    plot.legend <- if ("legend" %in% names(dots)) dots$legend else TRUE
     plot.user.args <- .np_plot_user_args(dots, "plot")
     points.user.args <- .np_plot_user_args(dots, "points")
     persp.user.args <- .np_plot_user_args(dots, "persp")

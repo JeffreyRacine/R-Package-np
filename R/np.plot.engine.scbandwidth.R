@@ -67,6 +67,10 @@
     publish.plot <- function(value) .np_plot_data_publish_display(value,
       coordinates = if (is.null(zdat)) xdat else cbind(xdat, zdat), roles = c(rep("X", ncol(xdat)), rep("Z", if (is.null(zdat)) 0L else ncol(zdat))), response = ydat,
       overlay = isTRUE(plot.data.overlay) && !gradients && !coef, rug = plot.rug,
+      axes = list(X = bws$xnames, Z = bws$znames), value_label = default.value.ylab,
+      surface_label = gen.label(bws$ynames, "Conditional Mean"),
+      caption = if (!sub.supplied && plot.errors.method != "none")
+        list(band = plot.errors.type, construction = NULL),
       style = utils::modifyList(plot.user.args, saved.plot.style),
       points_args = points.user.args, boxplot = plot.bxp,
       interval_style = list(style = plot.errors.style, bar = plot.errors.bar,

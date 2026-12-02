@@ -58,6 +58,10 @@
     publish.plot <- function(value) .np_plot_data_publish_display(value,
       coordinates = xdat, roles = rep("X", ncol(xdat)), response = NULL,
       overlay = FALSE, rug = plot.rug,
+      axes = list(X = bws$xnames), value_label = "Distribution",
+      surface_label = "Joint Distribution",
+      caption = if (!sub.supplied && plot.errors.method != "none")
+        list(band = plot.errors.type, construction = if (identical(plot.errors.boot.calibration, "smoothed-percentile")) "smoothed-percentile"),
       style = utils::modifyList(plot.user.args, saved.plot.style),
       points_args = list(), boxplot = plot.bxp,
       interval_style = list(style = plot.errors.style, bar = plot.errors.bar,

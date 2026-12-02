@@ -16,7 +16,9 @@
 
 .np_plot_data_publish_display <- function(value, coordinates, roles, response = NULL,
                                           overlay = FALSE, rug = FALSE, style = list(),
-                                          points_args = list(), boxplot = FALSE, interval_style = list()) {
+                                          points_args = list(), boxplot = FALSE, interval_style = list(),
+                                          axes = NULL, value_label = NULL, surface_label = value_label,
+                                          caption = NULL) {
   observation <- NULL
   if (isTRUE(overlay) || isTRUE(rug)) {
     if (isTRUE(overlay) && is.data.frame(response)) {
@@ -29,6 +31,7 @@
   attr(value, "np_plot_display") <- list(observation = observation,
     overlay = isTRUE(overlay), rug = isTRUE(rug),
     style = style[!vapply(style, is.null, logical(1L))],
+    axes = axes, value_label = value_label, surface_label = surface_label, caption = caption,
     points_args = points_args, boxplot = isTRUE(boxplot), interval_style = interval_style)
   value
 }
@@ -280,7 +283,8 @@
     terms <- names(raw$fit$xcoef)
     if (is.null(terms)) terms <- bws$xnames
     panels$panel_1 <- .np_plot_data_panel(data.frame(term = terms), "term", values,
-      intervals, list(kind = "coefficients", style = raw$style))
+      intervals, list(kind = "coefficients", style = raw$style,
+                      graphics = list(xlab = "Regressor", ylab = "Linear Coefficient", main = "")))
     targets <- .np_plot_data_target(id, "coefficient", "Parametric coefficient")
     if (joint.interval) {
       targets$inference_id <- "inference_1"
@@ -295,6 +299,7 @@
   for (p in seq_along(raw)) {
     o <- raw[[p]]; panel_id <- paste0("panel_", p)
     coordinates <- .np_plot_data_grid(o, family); n <- nrow(coordinates$grid)
+    panel.first <- nrow(targets) + 1L
     gradient <- request$gradients
     quantile <- family %in% c("npqreg", "nplsqreg")
     gc <- grep("^gc[0-9]+err$", names(o), value = TRUE)
@@ -469,6 +474,11 @@
       all(vapply(coordinates$grid, function(z) length(unique(z)) > 1L, TRUE))) "surface" else "curve",
       boxplots = boxes)
     display <- .np_plot_data_display(raw, coordinates, display)
+    published <- attr(raw, "np_plot_display", exact = TRUE)
+    if (!is.null(published$axes)) {
+      display <- .np_plot_data_panel_graphics(display, published, family, coordinates,
+        targets[seq.int(panel.first, nrow(targets)), , drop = FALSE], bws)
+    }
     panels[[panel_id]] <- .np_plot_data_panel(coordinates$grid, coordinates$roles,
       values, intervals, display)
   }
@@ -640,4 +650,60 @@
   }
   .np_plot_data(family, request, panels, targets, inference, families,
                 family_exclusions = family_exclusions)
+}
+
+# Convert the owner's native axis identities to panel-local graphics. This runs
+# only when materializing a saved result. Statistical target labels stay intact.
+.np_plot_data_panel_graphics <- function(display, published, family, coords, targets, bws) {
+  cols <- display$columns
+  roles <- coords$roles
+  axes <- names(coords$grid)
+  for (role in unique(roles)) {
+    i <- which(roles == role)
+    labels <- published$axes[[role]]
+    if (length(labels) == length(i)) {
+      use <- !is.na(labels) & nzchar(labels)
+      axes[i[use]] <- labels[use]
+    }
+  }
+  style <- published$style
+  get <- function(key, fallback) .np_plot_data_field(style, key, fallback)
+  surface <- identical(display$kind, "surface") && length(cols) == 2L
+  graphics <- list(main = get("main", ""))
+  if (surface) {
+    graphics$xlab <- get("xlab", axes[cols[1L]])
+    graphics$ylab <- get("ylab", axes[cols[2L]])
+    graphics$zlab <- get("zlab", published$surface_label[1L])
+  } else {
+    col <- cols[1L]
+    z <- identical(roles[col], "Z")
+    graphics$xlab <- get(if (z) "zlab" else "xlab", axes[col])
+    graphics$xlim <- style[[if (z) "zlim" else "xlim"]]
+    labels <- published$value_label
+    ylabels <- lapply(seq_len(nrow(targets)), function(i) {
+      t <- targets[i, , drop = FALSE]
+      base <- if (is.finite(t$tau)) paste(t$tau, "quantile") else labels[1L]
+      slope <- t$quantity %in% c("derivative", "contrast")
+      if (family == "npreg") {
+        base <- .np_plot_regression_section_ylab(base, t$variable, slope,
+          t$quantity == "contrast", t$order)
+      } else if (slope && family != "npscoef") {
+        predictor <- t$variable
+        j <- match(predictor, bws$xnames)
+        design <- bws[["index.design", exact = TRUE]]
+        if (family == "npindex" && !is.null(design) && isTRUE(design$factor.columns[j]))
+          predictor <- paste0(predictor, " (contrast)")
+        base <- .np_plot_gradient_axis_label(base, predictor,
+          order = if (is.na(t$order)) 1L else t$order, categorical = t$quantity == "contrast")
+      }
+      get("ylab", base)
+    })
+    graphics$ylab <- ylabels[[1L]]
+    if (length(ylabels) > 1L) display$target_ylab <- setNames(ylabels, targets$target_id)
+  }
+  for (key in c("sub", "ylim", if (surface) c("xlim","zlim")))
+    if (!is.null(style[[key]])) graphics[[key]] <- style[[key]]
+  display$graphics <- graphics
+  display$caption <- published$caption
+  display
 }

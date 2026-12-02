@@ -55,6 +55,9 @@
     publish.plot <- function(value) .np_plot_data_publish_display(value,
       coordinates = data.frame(index = train.index), roles = "index", response = ydat,
       overlay = isTRUE(plot.data.overlay) && !gradients, rug = plot.rug,
+      axes = list(index = index.axis.label), value_label = response.axis.label,
+      caption = if (!sub.supplied && plot.errors.method != "none")
+        list(band = plot.errors.type, construction = NULL),
       style = utils::modifyList(plot.user.args, saved.plot.style),
       points_args = points.user.args, boxplot = FALSE)
 
