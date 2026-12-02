@@ -11779,10 +11779,13 @@ static void np_glp_cv_cache_clear(void){
   np_glp_cv_cache.matrix_X_continuous_train_ptr = NULL;
 }
 
-static int np_glp_cv_cache_prepare(const int lp_engine,
-                                   const int num_obs,
-                                   const int ncon,
-                                   double **matrix_X_continuous_train){
+/* The optional omission affects only the observed ranges of the graded
+ * basis. Indexed beta folds still need the held point's evaluation column. */
+static int np_glp_cv_cache_prepare_omitting(const int lp_engine,
+                                            const int num_obs,
+                                            const int ncon,
+                                            double **matrix_X_continuous_train,
+                                            int omit){
   int l, i;
   int *terms = NULL;
   int nterms = 0;
@@ -11824,9 +11827,11 @@ static int np_glp_cv_cache_prepare(const int lp_engine,
       return 0;
     }
     for(l = 0; l < ncon; l++){
-      double xmin = matrix_X_continuous_train[l][0];
-      double xmax = matrix_X_continuous_train[l][0];
-      for(i = 1; i < num_obs; i++){
+      const int first = omit == 0 ? 1 : 0;
+      double xmin = matrix_X_continuous_train[l][first];
+      double xmax = xmin;
+      for(i = first + 1; i < num_obs; i++){
+        if(i == omit) continue;
         const double xi = matrix_X_continuous_train[l][i];
         if(xi < xmin) xmin = xi;
         if(xi > xmax) xmax = xi;
@@ -11858,6 +11863,10 @@ static int np_glp_cv_cache_prepare(const int lp_engine,
   np_glp_cv_cache.basis_ctx = basis_ctx;
   np_glp_cv_cache.matrix_X_continuous_train_ptr = matrix_X_continuous_train;
   return 1;
+}
+
+static int np_glp_cv_cache_prepare(int lp_engine, int n, int pc, double **train){
+  return np_glp_cv_cache_prepare_omitting(lp_engine, n, pc, train, -1);
 }
 
 static int np_glp_cv_cache_prepare_influence_basis(void){
@@ -27459,6 +27468,80 @@ static int np_pljoint_fixed_lc_sums(NPConditionalXRowCtx *ctx,
   return completed;
 }
 
+/* Polynomial geometry uses the declared beta support. Keep the original
+ * coordinates for kernel values and donor-specific NN bandwidths. */
+static double **np_pljoint_beta_unit_columns(double **x, int dimensions, int rows)
+{
+  double **unit = (double **)R_alloc(dimensions, sizeof(double *));
+  for(int d=0; d<dimensions; ++d) {
+    const double lo = vector_cxkerlb_extern[d], hi = vector_cxkerub_extern[d];
+    if(lo == 0.0 && hi == 1.0) {
+      unit[d] = x[d];
+    } else {
+      unit[d] = (double *)R_alloc(rows, sizeof(double));
+      for(int j=0; j<rows; ++j)
+        unit[d][j] = np_beta_observation_unit_coordinate(x[d][j], lo, hi, hi-lo);
+    }
+  }
+  return unit;
+}
+
+/* Only deleting a unique extremum can change a coordinate's graded basis.
+ * Mark at most two occurrences per active coordinate, once per fold block. */
+static unsigned char *np_pljoint_beta_range_folds(double **unit, int pc, int n)
+{
+  unsigned char *changes = (unsigned char *)R_alloc(n, sizeof(*changes));
+  memset(changes, 0, (size_t)n);
+  for(int d=0; d<pc; ++d) {
+    if(vector_glp_degree_extern[d] == 0) continue;
+    const double *x = unit[d];
+    int lo = 0, hi = 0, lows = 1, highs = 1;
+    for(int j=1; j<n; ++j) {
+      if(x[j] < x[lo]) { lo = j; lows = 1; }
+      else if(x[j] == x[lo]) ++lows;
+      if(x[j] > x[hi]) { hi = j; highs = 1; }
+      else if(x[j] == x[hi]) ++highs;
+    }
+    if(lows == 1) changes[lo] = 1;
+    if(highs == 1) changes[hi] = 1;
+  }
+  return changes;
+}
+
+/* A quadratic in one coordinate needs three distinct donor values,
+ * even when there are many distinct multivariate design rows. This
+ * exact upper bound is useful in a factor level isolated by lambda=0.
+ * Stop as soon as the required two or three values have been seen. */
+static int np_pljoint_beta_quadratic_rank_bound(const double *weights,
+                                                double **unit, int pc, int n,
+                                                int terms)
+{
+  for(int d=0; d<pc; ++d) {
+    const int degree = vector_glp_degree_extern[d];
+    if(degree == 0) continue;
+    const double *x = unit[d];
+    double first = 0.0, second = 0.0;
+    int count = 0;
+    for(int i=0; i<n; ++i) {
+      if(weights[i] == 0.0) continue;
+      if(count == 0) {
+        first = x[i];
+        count = 1;
+      } else if(x[i] != first) {
+        if(count == 1) {
+          second = x[i];
+          count = 2;
+        } else if(x[i] != second) {
+          count = 3;
+        }
+        if(count > degree) break;
+      }
+    }
+    if(count <= degree) return terms - 1;
+  }
+  return terms;
+}
+
 /* The beta row provider owns log scaling, declared support and profile
  * compression. Indexed joint folds omit the observation before scaling.
  * The completed row is reused for every response in the profiled fit. */
@@ -27489,32 +27572,38 @@ int np_pljoint_beta_rows(double *bandwidth, const double *rhs, int nrhs,
   NPReghatLPWorkspace workspace;
   NPRegressionPrecision precision = {0};
   NPLPDesignSupport design = {0};
-  const int local_linear = np_lp_engine_extern == NP_LP_ENGINE_GENERAL;
-  precision.center_affine = local_linear;
-  const int terms = pc + 1;
+  const int polynomial = np_lp_engine_extern == NP_LP_ENGINE_GENERAL;
+  int affine = polynomial && int_glp_basis_extern == 1 && !int_glp_bernstein_extern;
+  for(int d=0; affine && d<pc; ++d)
+    affine = vector_glp_degree_extern[d] == 1;
+  precision.center_affine = polynomial;
+  int terms = pc + 1;
+  double **unit = NULL, **unit_eval = NULL;
+  unsigned char *range_folds = NULL;
+  int basis_omission = -1;
   double **basis = NULL;
   double *direction = NULL, *influence = NULL;
   np_reghat_lp_workspace_init(&workspace);
   np_beta_scaled_row_context_init(&context);
   NPNNGeometryStatus nn_status = NP_NN_GEOMETRY_OK;
   int status = NP_REGRESSION_LP_MATRIX_ERROR;
-  /* Use the beta kernel's declared support for the local-linear design. A
-     change of measurement origin must preserve ridge and rank decisions.
-     Physical coordinates continue to own kernel weights and NN distances.
-     Prepare interruptible R-owned storage before acquiring local heap state. */
-  if(local_linear) {
-    basis = (double **)R_alloc(terms, sizeof(double *));
-    basis[0] = (double *)R_alloc(n, sizeof(double));
-    for(int j=0; j<n; ++j) basis[0][j] = 1.0;
-    for(int d=0; d<pc; ++d) {
-      const double lo = vector_cxkerlb_extern[d], hi = vector_cxkerub_extern[d];
-      if(lo == 0.0 && hi == 1.0) {
-        basis[d+1] = train[d];
-      } else {
-        basis[d+1] = (double *)R_alloc(n, sizeof(double));
-        for(int j=0; j<n; ++j)
-          basis[d+1][j] = np_beta_observation_unit_coordinate(train[d][j], lo, hi, hi-lo);
-      }
+  int check_coordinate_support = 0;
+  if(polynomial && pc > 1)
+    for(int d=0; d<pc; ++d)
+      if(vector_glp_degree_extern[d] == 2) { check_coordinate_support = 1; break; }
+  if(polynomial) {
+    unit = np_pljoint_beta_unit_columns(train, pc, n);
+    if(affine) {
+      basis = (double **)R_alloc(terms, sizeof(double *));
+      basis[0] = (double *)R_alloc(n, sizeof(double));
+      for(int j=0; j<n; ++j) basis[0][j] = 1.0;
+      for(int d=0; d<pc; ++d) basis[d+1] = unit[d];
+    } else {
+      if(!fold) unit_eval = np_pljoint_beta_unit_columns(eval, pc, ne);
+      else if(int_glp_bernstein_extern) range_folds = np_pljoint_beta_range_folds(unit, pc, n);
+      if(!np_glp_cv_cache_prepare(NP_LP_ENGINE_GENERAL, n, pc, unit)) goto done;
+      basis = np_glp_cv_cache.source_basis;
+      terms = np_glp_cv_cache.nterms;
     }
     np_lp_design_support_prepare(&design, basis, n, terms);
     direction = (double *)R_alloc(terms, sizeof(double));
@@ -27534,7 +27623,7 @@ int np_pljoint_beta_rows(double *bandwidth, const double *rhs, int nrhs,
      matrix_X_ordered_train_extern, fold ? matrix_X_ordered_train_extern : matrix_X_ordered_eval_extern,
      bw, bw, op, uk, ok, lambda, num_categories_extern_X, matrix_categorical_vals_extern_X,
      compress, row) != NP_CONTINUOUS_ROW_OK) goto done;
-  if(local_linear && np_reghat_lp_workspace_prepare_columns(&workspace,
+  if(polynomial && np_reghat_lp_workspace_prepare_columns(&workspace,
        basis, n, terms) != NP_REGHAT_LP_ROW_OK)
     goto done;
   for(int k=0; k<m; ++k) {
@@ -27558,9 +27647,26 @@ int np_pljoint_beta_rows(double *bandwidth, const double *rhs, int nrhs,
     if(rc != NP_CONTINUOUS_ROW_OK || !R_FINITE(mass)) goto done;
     const double *h = row;
     double ridge_total = 0.0;
-    if(local_linear) {
+    if(polynomial) {
+      if(range_folds) {
+        const int omit = range_folds[i] ? i : -1;
+        if(omit != basis_omission) {
+          if(!np_glp_cv_cache_prepare_omitting(NP_LP_ENGINE_GENERAL, n, pc, unit, omit))
+            goto done;
+          basis = np_glp_cv_cache.source_basis;
+          if(np_reghat_lp_workspace_prepare_columns(&workspace, basis, n, terms) != NP_REGHAT_LP_ROW_OK)
+            goto done;
+          basis_omission = omit;
+        }
+      }
       if(fold) {
         for(int t=0; t<terms; ++t) direction[t] = basis[t][i];
+      } else if(!affine) {
+        if(int_glp_bernstein_extern)
+          np_glp_fill_basis_eval(pc, np_glp_cv_cache.terms, terms, unit_eval, i,
+                                 np_glp_cv_cache.basis_ctx, direction);
+        else
+          np_glp_fill_basis_eval_raw(pc, np_glp_cv_cache.terms, terms, unit_eval, i, direction);
       } else {
         direction[0] = 1.0;
         for(int d=0; d<pc; ++d) {
@@ -27568,7 +27674,9 @@ int np_pljoint_beta_rows(double *bandwidth, const double *rhs, int nrhs,
           direction[d+1] = np_beta_observation_unit_coordinate(eval[d][i], lo, hi, hi-lo);
         }
       }
-      const int rank = np_lp_rank_upper_bound_from_design(row, n, terms, &design);
+      int rank = np_lp_rank_upper_bound_from_design(row, n, terms, &design);
+      if(check_coordinate_support && rank == terms)
+        rank = np_pljoint_beta_quadratic_rank_bound(row, unit, pc, n, terms);
       if(np_reghat_lp_workspace_influence_row_ranked_precision(
            &workspace, row, direction, influence, 1U, rank, &precision,
            basis, 0, 0, &ridge_total) != NP_REGHAT_LP_ROW_OK) goto done;

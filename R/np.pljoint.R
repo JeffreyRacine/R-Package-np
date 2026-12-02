@@ -130,6 +130,13 @@
 
 # Only the affine design is standardized. Kernel evaluation and nearest-
 # neighbour geometry stay in physical coordinates, including at the bounds.
+.np_pljoint_check_raw_tensor_degree <- function(degree) {
+  if (any(degree >= 2L) && sum(degree > 0L) > 1L)
+    stop(errorCondition(paste("raw multivariate tensor quadratics are unavailable for joint beta smoothing;",
+                              "use bernstein.basis=TRUE for a graded tensor fit"),
+                        class = "np_degree_candidate_invalid", degree = degree))
+}
+
 .np_pljoint_beta_design <- function(x, bws) {
   lo <- bws$ckerlb[bws$icon]
   hi <- bws$ckerub[bws$icon]
@@ -398,6 +405,7 @@
   degrees <- NULL
   if (automatic) {
     options$regtype <- "lp"
+    if (is.null(degree.max) && identical(options$ckertype, "beta")) degree.max <- 2L
     if (shortcut && is.null(degree.max)) degree.max <- 10L
     degrees <- .npplregbw_degree_search_controls("lp", TRUE, compute,
       sum(vapply(d$z, is.numeric, TRUE)), nrow(d$z), options$basis,
@@ -438,9 +446,26 @@
       !(all(template$degree.engine == 0L) && !any(degrees$upper > 0L) && template$ckertype %in% c("gaussian", "epanechnikov", "beta")))
     stop("higher-order joint kernels require a local-constant smoother")
   if (identical(template$ckertype, "beta") &&
-      !identical(template$regtype, "ll") &&
-      (any(template$degree.engine > 0L) || any(degrees$upper > 0L)))
-    stop("positive-degree joint beta smoothing requires regtype='ll' and kernel order two")
+      (any(template$degree.engine > 2L) || any(degrees$upper > 2L)))
+    stop("positive-degree joint beta smoothing supports polynomial degrees through two")
+  if (identical(template$ckertype, "beta") && identical(template$basis.engine, "tensor") &&
+      !template$bernstein.basis.engine) {
+    # A required raw quadratic can only be paired with zero degrees.
+    # The usual NOMAD start of one on a free axis would exclude a valid fit.
+    if (automatic && !degrees$start.user && any(degrees$lower == 2L)) {
+      options$degree <- degrees$start.degree <- degrees$lower
+      template <- state(numeric(ncol(d$z)))
+    }
+    .np_pljoint_check_raw_tensor_degree(template$degree.engine)
+    if (automatic) {
+      # Both optimizers already know how to skip an inadmissible degree cell.
+      raw.state <- state
+      state <- function(width, degree = options$degree, physical = NULL) {
+        .np_pljoint_check_raw_tensor_degree(degree)
+        raw.state(width, degree, physical)
+      }
+    }
+  }
   nn <- template$ncon > 0L && !identical(template$type, "fixed")
   if (nn && nrow(d$z) < 3L) stop("joint NN CV requires at least three complete rows")
   if (nn && !is.null(bws)) {

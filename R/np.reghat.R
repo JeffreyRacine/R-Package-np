@@ -1196,16 +1196,17 @@ npreghat <-
                         context = ".npreghat_exact_lp_apply_from_regression_core")
 
   beta.kernel <- identical(bws[["ckertype", exact = TRUE]], "beta")
-  joint.beta.ll <- beta.kernel && (joint.prediction || !is.null(fold.rows)) &&
-    identical(bws$regtype, "ll")
+  joint.beta.lp <- beta.kernel && (joint.prediction || !is.null(fold.rows)) && any(degree > 0L)
+  if (joint.beta.lp && identical(basis, "tensor") && !bernstein.basis)
+    .np_pljoint_check_raw_tensor_degree(degree)
   npCheckRegressionDesignCondition(reg.code = reg.c$code,
-                                   xcon = if (joint.beta.ll) .np_pljoint_beta_design(tcon, bws) else tcon,
+                                   xcon = if (joint.beta.lp) .np_pljoint_beta_design(tcon, bws) else tcon,
                                    basis = basis,
                                    degree = degree,
                                    bernstein.basis = bernstein.basis,
                                    where = ".npreghat_exact_lp_apply_from_regression_core",
                                    on.invalid = if (!is.null(fold.rows)) .np_pljoint_invalid,
-                                   advice = if (joint.beta.ll)
+                                   advice = if (joint.beta.lp)
                                      "Check for redundant or nearly collinear continuous predictors.")
 
   if (!no.ex) {
