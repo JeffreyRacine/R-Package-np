@@ -23,6 +23,8 @@ test_that("beta fitted-shift admissions distinguish level, slope and scale polic
 
 test_that("fixed beta fitted-shift levels require explicit simultaneous median scope", {
   skip_on_cran()
+  skip_if_not(spawn_mpi_slaves(1L), "MPI pool unavailable")
+  on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   x <- data.frame(x=seq(.08,.92,length.out=38L))
   y <- cos(3*x$x) + .2*sin(seq_len(nrow(x)))
   b <- nplsqregbw(xdat=x,ydat=y,tau=.5,regtype="lp",degree=1L,bernstein.basis=TRUE,
@@ -37,6 +39,8 @@ test_that("fixed beta fitted-shift levels require explicit simultaneous median s
 
 test_that("fixed beta median profiles use the fitted deleted row on repeated donors", {
   skip_on_cran()
+  skip_if_not(spawn_mpi_slaves(1L), "MPI pool unavailable")
+  on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   xx <- data.frame(x = c(.08,.17,.29,.40,.61,.72,.84,.95))
   y <- cos(4 * xx$x)
   b <- npregbw(xdat=xx, ydat=y, bws=.16, regtype="lp", degree=1L, bernstein.basis=TRUE,
