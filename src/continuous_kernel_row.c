@@ -1,3 +1,4 @@
+#include <string.h>
 #include <float.h>
 #include <math.h>
 #include <stdint.h>
@@ -56,6 +57,7 @@ void np_continuous_kernel_beta_prepared_context_init(
   context->lc_nn_rows = NULL;
   context->pdf_active = 0;
   context->pdf_row_component_active = 0;
+  context->affine_positive_product = 0;
   context->cdf_active = 0;
   context->cdf_concentration_active = 0;
   context->allocation_active = 0;
@@ -81,6 +83,85 @@ void np_continuous_kernel_beta_prepared_context_init(
   context->cdf_concentration = NULL;
   context->cdf_concentration_status = NULL;
 }
+
+/* This owner is enabled only for ordinary positive beta affine fits and
+ * hats. The ordinary row machinery still validates each fixed/GNN target
+ * and prepares its components. Invalid observation layouts use that owner. */
+void np_continuous_kernel_beta_enable_affine_product(NPContinuousKernelBetaPreparedContext *c)
+{
+  if(!c->pdf_active || c->pdf_observation==NULL) return;
+  if(!c->pdf_row_component_active) {
+    for(int k=0;k<c->num_beta_coordinates;++k) {
+      const size_t offset=(size_t)k*NP_BETA_PREPARED_MAX_COMPONENTS;
+      if(c->pdf_coefficient_sign[offset]!=1 || c->pdf_log_abs_coefficient[offset]!=0.0) return;
+    }
+  }
+  for(size_t i=0;i<(size_t)c->num_train*c->num_beta_coordinates;++i)
+    if(c->pdf_observation_status[i]!=NP_BETA_OK) return;
+  c->affine_positive_product=1;
+}
+
+/* Visit one coordinate column at a time. After an error, later coordinates
+ * may still expose a failure at an earlier donor. Reducing the upper limit
+ * preserves the original donor-first diagnostic without repeating a row. */
+static NPContinuousKernelRowStatus np_beta_affine_product(
+  const NPContinuousKernelRowPlan *plan, const NPContinuousKernelSegment *segment,
+  int query, double *out, signed char *sign, double *maximum,
+  NPContinuousKernelRowResult *result)
+{
+  const int n=plan->num_train;
+  NPContinuousKernelBetaPreparedContext *c=plan->beta_prepared;
+  NPContinuousKernelRowStatus code=NP_CONTINUOUS_ROW_OK;
+  int limit=n;
+  for(int d=0;d<segment->coordinate_count && limit>0;++d) {
+    const int coord=segment->coordinate_offset+d, slot=c->coordinate_slot[coord];
+    if(slot<0 || slot>=c->num_beta_coordinates) {
+      int i=0;
+      while(d>0 && i<limit && out[i]==-INFINITY) ++i;
+      if(i<limit) {
+        limit=i; result->bad_coordinate=coord; result->bad_observation=i;
+        code=NP_CONTINUOUS_ROW_ERR_LAYOUT;
+      }
+      continue;
+    }
+    const np_beta_pdf_observation *obs=c->pdf_observation+(size_t)slot*n;
+    int bad=limit;
+    np_beta_status status=NP_BETA_OK;
+    if(plan->bandwidth_mode==BW_ADAP_NN) {
+      const double x=plan->train_is_eval ? plan->train[coord][query] : plan->evaluation[coord][query];
+      status=np_beta_affine_adaptive_axis(x,segment->lower[d],segment->upper[d],
+                 limit,plan->bandwidth_train[coord],obs,d==0,out,&bad);
+    } else {
+      const np_beta_pdf_component *k=c->pdf_row_component+(size_t)slot*NP_BETA_PREPARED_MAX_COMPONENTS;
+      for(int i=0;i<limit;++i) {
+        if(d && out[i]==-INFINITY) continue;
+        double term;
+        if(obs[i].endpoint==0 && k->eval_location==NP_BETA_EVAL_INSIDE && k->normalizer_ready) {
+          term=np_beta_log_pdf_interior(k,obs+i);
+          if(isnan(term) || term==INFINITY) {
+            bad=i; status=term==INFINITY ? NP_BETA_ERR_RANGE : NP_BETA_ERR_NUMERIC; break;
+          }
+        } else {
+          term=np_beta_log_pdf_component_prepared(k,obs+i,&status);
+          if(status!=NP_BETA_OK) { bad=i; break; }
+        }
+        out[i]=(d ? out[i] : 0.0)+(term+0.0);
+        if(ISNAN(out[i]) || out[i]==INFINITY) { bad=i; break; }
+      }
+    }
+    if(bad<limit) {
+      limit=bad;
+      result->bad_observation=bad; result->bad_coordinate=coord; result->beta_status=status;
+      code=status==NP_BETA_OK ? NP_CONTINUOUS_ROW_ERR_NUMERIC : NP_CONTINUOUS_ROW_ERR_KERNEL;
+    }
+  }
+  if(code!=NP_CONTINUOUS_ROW_OK) return code;
+  double peak=-INFINITY;
+  for(int i=0;i<n;++i) { sign[i]=out[i]==-INFINITY ? 0 : 1; if(out[i]>peak) peak=out[i]; }
+  *maximum=peak;
+  return NP_CONTINUOUS_ROW_OK;
+}
+
 
 void np_continuous_kernel_beta_prepared_context_release(
   NPContinuousKernelBetaPreparedContext *context)
@@ -1189,6 +1270,17 @@ np_continuous_kernel_beta_segment_log_fill(
 
       if(prepare_status != NP_CONTINUOUS_ROW_OK)
         return prepare_status;
+      if(prepared_component_count==1 && prepared->affine_positive_product && omitted_observation<0) {
+        int unit=1;
+        for(int k=0;k<segment->coordinate_count && unit;++k) {
+          const int slot=prepared->coordinate_slot[segment->coordinate_offset+k];
+          if(slot<0 || slot>=prepared->num_beta_coordinates) { unit=0; break; }
+          const np_beta_pdf_component *component=prepared->pdf_row_component+
+                (size_t)slot*NP_BETA_PREPARED_MAX_COMPONENTS;
+          unit=component->coefficient_sign==1 && component->log_abs_coefficient==0.0;
+        }
+        if(unit) return np_beta_affine_product(plan,segment,evaluation_index,log_absolute,sign,maximum,result);
+      }
       /* Order two in one coordinate is one positive unit-coefficient term.
          Select it once per row, outside the general signed-product loop. */
       if(prepared_component_count == 1 && segment->coordinate_count == 1) {
@@ -1301,6 +1393,8 @@ np_continuous_kernel_beta_segment_log_fill(
 
     if(prepared != NULL && prepared->pdf_active &&
        plan->bandwidth_mode == BW_ADAP_NN) {
+      if(prepared->affine_positive_product && segment->descriptor.order==2 && omitted_observation<0)
+        return np_beta_affine_product(plan,segment,evaluation_index,log_absolute,sign,maximum,result);
       for(observation = 0; observation < plan->num_train; ++observation) {
         double log_product = 0.0;
         int product_sign = 1;
@@ -2808,7 +2902,7 @@ np_continuous_kernel_beta_dual_power_rows_validated(
   int retain_common_scale,
   double *scaled_kernel_weights,
   NPContinuousKernelDerivativeDiagnostics *diagnostics,
-  NPContinuousKernelProgressFunction progress)
+  NPContinuousKernelProgressFunction progress, int first, int count)
 {
   const int compute_power2 = weighted_sum_power2 != NULL;
   const int response_extent = response_columns > 0 ? response_columns : 1;
@@ -2829,7 +2923,7 @@ np_continuous_kernel_beta_dual_power_rows_validated(
     diagnostics->undefined_count = 0;
     diagnostics->beta_status = NP_BETA_OK;
   }
-  if(plan == NULL || plan->route == NULL || plan->num_train <= 0 ||
+  if(plan == NULL || first < 0 || count < 1 || first > plan->num_eval-count || plan->route == NULL || plan->num_train <= 0 ||
      plan->num_eval <= 0 || plan->num_continuous <= 0 ||
      (leave_one_out != 0 && leave_one_out != 1) ||
      leave_one_out_offset < 0 || response_columns < 0 ||
@@ -2880,12 +2974,13 @@ np_continuous_kernel_beta_dual_power_rows_validated(
        leave_one_out_offset > plan->num_train - plan->num_eval)))
     return NP_CONTINUOUS_ROW_ERR_LAYOUT;
 
-  for(evaluation = 0; evaluation < plan->num_eval; ++evaluation) {
+  for(int offset = 0; offset < count; ++offset) {
+    evaluation = first+offset;
     const int omitted_observation = leave_one_out ?
       evaluation + leave_one_out_offset : -1;
-    const size_t output_base = (size_t)evaluation * sum_extent;
+    const size_t output_base = (size_t)offset * sum_extent;
     const size_t power2_output_base =
-      (size_t)evaluation * power2_sum_extent;
+      (size_t)offset * power2_sum_extent;
     int observation;
 
     status = retain_common_scale ?
@@ -2937,7 +3032,7 @@ np_continuous_kernel_beta_dual_power_rows_validated(
         return status;
       if(scaled_kernel_weights != NULL)
         scaled_kernel_weights[
-          (size_t)evaluation * (size_t)plan->num_train +
+          (size_t)offset * (size_t)plan->num_train +
           (size_t)observation
         ] = value;
       if(observation == omitted_observation)
@@ -2988,8 +3083,8 @@ np_continuous_kernel_beta_dual_power_rows_validated(
       }
     }
     if(progress != NULL)
-      progress(evaluation + 1, plan->num_eval);
-    if((evaluation & 31) == 0)
+      progress(offset + 1, count);
+    if((offset & 31) == 0)
       R_CheckUserInterrupt();
   }
   return NP_CONTINUOUS_ROW_OK;

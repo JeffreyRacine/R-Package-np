@@ -361,22 +361,8 @@ SEXP C_np_regression(SEXP tuno,
     SET_VECTOR_ELT(projection_result, 0, projection_basis);
     SET_VECTOR_ELT(projection_result, 1, projection_rows);
     SET_VECTOR_ELT(projection_result, 2, ScalarLogical(fit_projection.constant));
-    for(int i=0;i<en;++i)if(REAL(precision_policy)[en+i]>0) {
-      if(fit_projection.local_cubic) {
-        SEXP local = PROTECT(ScalarLogical(TRUE));
-        setAttrib(projection_basis, install(".np.beta.local.cubic"), local);
-        UNPROTECT(1);
-      }
-      if(fit_projection.check_cubic_support) {
-        SEXP support = PROTECT(ScalarInteger(fit_projection.check_cubic_support));
-        setAttrib(projection_basis, install(".np.cubic.support"), support);
-        UNPROTECT(1);
-      }
-      setAttrib(projection_rows,install(".np.fit.precision"),precision_policy);
-      if(inference_gradient!=R_NilValue)
-        setAttrib(inference_gradient,install(".np.fit.precision"),precision_policy);
-      break;
-    }
+    np_regression_attach_precision(&fit_projection, projection_basis, projection_rows,
+                                   inference_gradient, precision_policy, en);
     setAttrib(out, install(".np.fit.projection"), projection_result);
     if(inference_request != R_NilValue) {
       SEXP state=PROTECT(allocVector(VECSXP,4)); ++extra_protect;

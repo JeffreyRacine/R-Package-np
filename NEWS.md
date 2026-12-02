@@ -1,5 +1,8 @@
 # npRmpi 0.80-4
 
+* Ordinary beta local-linear regression now uses centred coordinates for
+  numerically sensitive fits and hat rows. This improves accuracy on shifted
+  supports and preserves the existing rank and ridge decisions.
 * `npshape()` now constrains the response density of a supported
   `npcdens()` fit at one numeric or categorical conditioning value.
   `x` selects the slice, and `npshaperefine()` adds response coordinates.
