@@ -135,8 +135,16 @@ static NPContinuousKernelRowStatus np_beta_affine_product(
       const np_beta_pdf_component *k=c->pdf_row_component+(size_t)slot*NP_BETA_PREPARED_MAX_COMPONENTS;
       for(int i=0;i<limit;++i) {
         if(d && out[i]==-INFINITY) continue;
-        const double term=np_beta_log_pdf_component_prepared(k,obs+i,&status);
-        if(status!=NP_BETA_OK) { bad=i; break; }
+        double term;
+        if(obs[i].endpoint==0 && k->eval_location==NP_BETA_EVAL_INSIDE && k->normalizer_ready) {
+          term=np_beta_log_pdf_interior(k,obs+i);
+          if(isnan(term) || term==INFINITY) {
+            bad=i; status=term==INFINITY ? NP_BETA_ERR_RANGE : NP_BETA_ERR_NUMERIC; break;
+          }
+        } else {
+          term=np_beta_log_pdf_component_prepared(k,obs+i,&status);
+          if(status!=NP_BETA_OK) { bad=i; break; }
+        }
         out[i]=(d ? out[i] : 0.0)+(term+0.0);
         if(ISNAN(out[i]) || out[i]==INFINITY) { bad=i; break; }
       }
