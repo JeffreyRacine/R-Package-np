@@ -148,7 +148,10 @@ first- or second-derivative bounds apply along the response axis. Predictions
 are a proper density over the entire response line. Shape restrictions are
 certified on the enforcement nodes. Use \code{npshaperefine(sc, grid)}
 to add response nodes at the same conditioning value. Call \code{npshape()}
-on the unrestricted fit to select another predictor value.
+on the unrestricted fit to select another predictor value. When the
+conditioning weights are highly concentrated, the projection can reach its
+iteration limit even for feasible restrictions. In that case it reports
+an error.
 
 \code{fitted(sc)} returns the density at the enforcement nodes.
 \code{predict(sc, eydat = y)} evaluates additional response values, and
