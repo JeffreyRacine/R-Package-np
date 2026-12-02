@@ -407,8 +407,8 @@ test_that("tight beta adaptive bandwidths preserve normalized residual direction
   # Independent 2048-bit calculations using the training and evaluation
   # kernel rows, including the training residual's off-diagonal direction.
   fit <- npreg(bw, txdat = train, tydat = y, exdat = train, gradients = TRUE, se = TRUE)
-  expect_equal(as.numeric(fit$merr[c(38L, 40L)]), c(.752715818245, .745527015545),
-               tolerance = 1e-9)
+  expect_equal(as.numeric(fit$merr[c(38L, 40L)]), c(.752715818245012, .745527015544944),
+               tolerance = 1e-12)
 })
 
 test_that("a thin but full-rank beta local-linear design retains residual information", {

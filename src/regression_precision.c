@@ -693,22 +693,23 @@ static int np_precision_training_tail(NPRegressionPrecision *q,const double *dir
       b[k] = storage+(1+(size_t)k)*count;
       for(int j = 0; j < count; ++j) b[k][j] = q->ordinary_basis[k][order[j].donor];
     }
-    double target[3];
-    const double *far_direction=direction;
-    if(p==3) {
-      if(!np_affine_far_coordinates(b,count,direction,target)) {
-        q->uncertain_tail=1;ok=1;goto cleanup;
-      }
-      far_direction=target;
-    }
-    /* The temporary factor never chooses a ridge or changes NN radii. */
+    /* Prefer the original coordinates whenever the group-excluded QR is
+     * certified. A different basis can perturb a nearly interpolating row's
+     * normalized residual even when both rows agree in absolute terms.
+     * Retry in signed-area coordinates only for a poorly resolved plane. */
     aux.center_affine = 1;
-    if(!np_regression_precision_factor(&aux,b,storage,count,q->p,0.0,1.0) ||
-       !np_precision_certify_triangular(&aux)) {
-      q->uncertain_tail=1; ok=1;
-      goto cleanup;
+    const double *far_direction = direction;
+    double target[3];
+    int certified = np_regression_precision_factor(&aux,b,storage,count,p,0.0,1.0)
+                    && np_precision_certify_triangular(&aux);
+    if(!certified && p==3 && np_affine_far_coordinates(b,count,direction,target)) {
+      certified = np_regression_precision_factor(&aux,b,storage,count,p,0.0,1.0)
+                  && np_precision_certify_triangular(&aux);
+      far_direction = target;
     }
-    if(!np_regression_precision_row(&aux,far_direction)) { q->uncertain_tail=1;ok=1;goto cleanup; }
+    if(!certified || !np_regression_precision_row(&aux,far_direction)) {
+      q->uncertain_tail=1;ok=1;goto cleanup;
+    }
     const int one = 1;
     const double norm = F77_CALL(dnrm2)(&count,aux.u,&one);
     if(!(norm > 0.0) || !R_FINITE(norm)) { q->uncertain_tail=1;ok=1;goto cleanup; }
