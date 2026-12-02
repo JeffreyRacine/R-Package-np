@@ -32,7 +32,8 @@ without fitting, bandwidth selection, bootstrap simulation or RNG use.
      panel = NULL,
      target = NULL,
      band = NULL,
-     renderer = c("base", "rgl"))
+     renderer = c("base", "rgl"),
+     layout = "auto")
 }
 \arguments{
 \subsection{Plot Data}{
@@ -61,6 +62,11 @@ several quantiles or derivative components. Replay defaults to all targets.}
 \subsection{Output Controls}{
 Choose the plot renderer or supply data-frame method arguments.
 }
+
+  \item{layout}{Use \code{"auto"} to arrange several panels, or \code{"current"}
+to fill the current device layout in order. Logical values are accepted.
+The current \code{plot.par.mfrow} option takes precedence when set. A single
+panel uses the device's current layout.}
 
   \item{renderer}{Base graphics or the existing interactive \pkg{rgl} surface
 renderer. One-dimensional, coefficient, contour and image replay use base graphics.}
