@@ -408,11 +408,11 @@
   if (!nrow(original) || !identical(value$request$center, center))
     stop("the ordinary density plot must supply the requested intervals", call. = FALSE)
   method <- "Gaussian density bounds inactive for every sample at the fitted bandwidth"
+  owner <- value$targets$inference_id[1L]
   if (corrected) {
     panel <- value$panels[[1L]]
     tab <- .np_shape_density_limits(original, panel$grid[[1L]], nodes)
     value$panels[[1L]]$intervals <- tab
-    owner <- value$targets$inference_id[1L]
     meta <- value$inference[[owner]]
     status <- function(states) if (length(unique(states)) == 1L) states[1L] else "partial"
     state <- status(tab$status)
@@ -424,6 +424,8 @@
       grid_size = length(coordinates), matched_nodes = sum(coordinates %in% nodes$x))
     meta$target <- "population density"
     value$inference[[owner]] <- meta
+  } else {
+    value$inference[[owner]]$projection$method <- method
   }
   display <- value$panels[[1L]]$display$shape
   scopes <- unique(original$band)
