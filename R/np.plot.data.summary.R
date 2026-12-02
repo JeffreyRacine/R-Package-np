@@ -1,3 +1,11 @@
+.np_plot_data_shape_method <- function(x, target) {
+  owner <- x$targets$inference_id[match(target, x$targets$target_id)]
+  method <- if (!is.na(owner)) x$inference[[owner]][["projection"]][["method"]]
+  if (is.null(method) && x$family == "npudens" && nrow(x$targets) == 1L)
+    method <- x$diagnostics[["shape"]][["band"]][["method"]]
+  method
+}
+
 # These readers use only published data. Public arguments describe the request;
 # an inference owner and its component describe the calculation for one band.
 summary.np_plot_data <- function(object, ...) {
@@ -34,7 +42,7 @@ summary.np_plot_data <- function(object, ...) {
         stop("invalid interval owner", call. = FALSE)
       m <- if (!is.na(owner)) x$inference[[owner]]
       component <- m[["components"]][[scope]]
-      if (x$schema_version == 2L && is.null(component))
+      if (x$schema_version == 2L && !is.na(owner) && is.null(component))
         stop("missing interval component", call. = FALSE)
       keep <- a$target_id == tid & a$band == scope
       status <- unique(a$status[keep])
@@ -57,13 +65,16 @@ summary.np_plot_data <- function(object, ...) {
         interval = interval, interval_argument = source.of("interval"),
         resampling = if (bootstrap) scalar(m[["resampling_law"]]) else NA_character_,
         bootstrap_argument = if (bootstrap) source.of("bootstrap") else NA_character_,
+        law_source = if (bootstrap) scalar(.np_plot_data_field(m, "law_source", "unrecorded")) else NA_character_,
         wild_multiplier = if (bootstrap) scalar(m[["wild_multiplier"]]) else NA_character_,
         block_length = if (bootstrap) scalar(m[["block_length"]]) else NA_character_,
         requested_draws = if (bootstrap) scalar(r[["B"]]) else NA_character_,
         seed_setting = if (bootstrap) scalar(r[["random_seed"]]) else NA_character_,
         reference_law = scalar(m[["reference_law"]]),
-        reported_draws = scalar(m[["draws"]]), calibration = scalar(component[["calibration"]]),
+        reported_draws = if (bootstrap || scope == "simultaneous") scalar(m[["draws"]]) else NA_character_, calibration = scalar(.np_plot_data_field(component, "calibration", if (x$schema_version == 1L) m[["calibration"]])),
         correction = scalar(m[["correction"]]), construction = scalar(m[["construction"]]),
+        shape_method = if (identical(p$display$shape$interval_owner, "constrained"))
+          scalar(.np_plot_data_shape_method(x, tid)) else NA_character_,
         family_count = length(fam), coverage = paste(scopes, collapse = " / "),
         status = paste(status, collapse = ", "), interval_owner = scalar(p$display$shape$interval_owner),
         stringsAsFactors = FALSE)
@@ -91,15 +102,12 @@ print.summary_np_plot_data <- function(x, ...) {
         return(paste(names(value), format(value, digits = 6L), sep = "=", collapse = ", "))
       paste(value, collapse = ", ")
     }
-    for (i in seq_len(nrow(x$bands))) {
+    settings <- lapply(seq_len(nrow(x$bands)), function(i) {
       b <- x$bands[i, ]
       m <- if (!is.na(b$owner)) x$inference[[b$owner]]
       component <- m[["components"]][[b$band]]
-      cat(sprintf("  %s / %s: %s%s (%s)\n", b$panel, b$target,
-        if (is.na(b$alpha)) "" else paste0(format(100*(1-b$alpha)), "% "),
-        b$band, b$status))
       settings <- list(center = b$center, errors = b$errors, interval = b$interval,
-        "interval argument" = b$interval_argument, resampling = b$resampling,
+        "interval argument" = b$interval_argument, resampling = b$resampling, "law source" = b$law_source,
         "bootstrap argument" = b$bootstrap_argument, "requested draws" = b$requested_draws,
         "wild multiplier" = b$wild_multiplier, "block length" = b$block_length,
         "provider-reported draws" = b$reported_draws, "seed setting" = b$seed_setting,
@@ -109,9 +117,31 @@ print.summary_np_plot_data <- function(x, ...) {
         "endpoints" = component[["endpoint_construction"]],
         studentization = component[["studentization"]], covariance = m[["covariance_provenance"]],
         scope = b$coverage,
-        "band owner" = b$interval_owner, qualification = m[["coverage_status"]])
-      settings <- Filter(function(z) length(z) && any(!is.na(z) & nzchar(z)), settings)
-      for (nm in names(settings)) cat("    ", nm, ": ", format.setting(settings[[nm]]), "\n", sep = "")
+        "band owner" = b$interval_owner, "shape construction" = b$shape_method, qualification = m[["coverage_status"]])
+      Filter(function(z) length(z) && any(!is.na(z) & nzchar(z)), settings)
+    })
+    show <- function(values) {
+      for (nm in names(values))
+        cat("    ", nm, ": ", format.setting(values[[nm]]), "\n", sep = "")
+    }
+    common <- character()
+    if (length(settings) > 1L) {
+      common <- names(settings[[1L]])
+      for (other in settings[-1L]) {
+        common <- common[vapply(common, function(nm)
+          identical(settings[[1L]][[nm]], other[[nm]]), logical(1L))]
+      }
+      if (length(common)) {
+        cat("  Settings shared by all displayed bands\n")
+        show(settings[[1L]][common])
+      }
+    }
+    for (i in seq_along(settings)) {
+      b <- x$bands[i, ]
+      cat(sprintf("  %s / %s: %s%s (%s)\n", b$panel, b$target,
+        if (is.na(b$alpha)) "" else paste0(format(100*(1-b$alpha)), "% "),
+        b$band, b$status))
+      show(settings[[i]][setdiff(names(settings[[i]]), common)])
     }
     cat("Extract coordinates, estimates and absolute endpoints with as.data.frame().\n")
   } else cat("No stored intervals.\n")

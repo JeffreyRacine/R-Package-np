@@ -64,6 +64,7 @@
         main = main, sub = sub, xlim = xlim, ylim = ylim, col = col,
         lty = lty, lwd = lwd, type = type,
         theta = theta, phi = phi, zlab = zlab, zlim = zlim)
+    saved.common.ylim <- NULL
     publish.plot <- function(value) .np_plot_data_publish_display(value,
       coordinates = if (is.null(zdat)) xdat else cbind(xdat, zdat), roles = c(rep("X", ncol(xdat)), rep("Z", if (is.null(zdat)) 0L else ncol(zdat))), response = ydat,
       overlay = isTRUE(plot.data.overlay) && !gradients && !coef, rug = plot.rug,
@@ -71,6 +72,7 @@
         list(law = plot.errors.boot.method,
              block_length = if (plot.errors.boot.method %in% c("fixed", "geom")) plot.errors.boot.blocklen,
              wild_multiplier = if (plot.errors.boot.method == "wild") plot.errors.boot.wild),
+      common_ylim = saved.common.ylim, surface_zlim = zlim, legend = plot.legend,
       axes = list(X = bws$xnames, Z = bws$znames), value_label = default.value.ylab,
       surface_label = response.axis.label,
       caption = if (!sub.supplied && plot.errors.method != "none")
@@ -1587,7 +1589,7 @@
         }
       }
       
-      if (common.scale && (plot.behavior != "data")){
+      if (common.scale){
         panel.range <- .np_plot_common_panel_range(
           data.eval, if (plot.errors) data.err, data.err.all, plot.errors.type, plotOnEstimate)
         y.min <- panel.range[1L]
@@ -1599,6 +1601,8 @@
           y.max <- y.range[2L]
         }
 
+        if (plot.behavior != "plot" && is.finite(y.min) && is.finite(y.max))
+          saved.common.ylim <- c(y.min, y.max)
         if(!is.null(ylim)){
           y.min = ylim[1]
           y.max = ylim[2]
@@ -1606,7 +1610,7 @@
         
         xOrZ = "x"
         
-        for (plot.index in seq_len(bws$xndim + bws$zndim)){
+        if (plot.behavior != "data") for (plot.index in seq_len(bws$xndim + bws$zndim)){
           i = if (plot.index <= bws$xndim) plot.index else plot.index - bws$xndim
 
           if (plot.index > bws$xndim)

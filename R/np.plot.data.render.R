@@ -45,7 +45,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     stop("replay uses stored intervals; select a stored scope with band", call. = FALSE)
   computed <- intersect(dot.names, c("B", "alpha", "center", "errors", "bootstrap",
     "boot.control", "bias.control", "random.seed", "gaussian.draws",
-    "gradients", "gradient.order", "tau"))
+    "gradients", "gradient.order", "tau", "coef", "coef.index", "output", "perspective"))
   if (length(computed))
     stop("create new plot data to change ", paste(computed, collapse = ", "), call. = FALSE)
   if (!is.null(y)) stop("y is not used when replaying plot data", call. = FALSE)
@@ -58,11 +58,18 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
   if (x$family %in% c("npcopula", "npconmode"))
     .np_plot_reject_unconstructed_grid(dots, "saved copula/conditional-mode replay",
                                       "create new plot data to change the grid")
-  # Other families historically accept neval on replay. Explain the retained
+  # Other families historically accept grid controls on replay. Explain the retained
   # grid and remove the option before it can reach the graphics device.
-  if (!is.null(dots[["neval"]]))
-    warning("replaying the stored grid; create new plot data to change neval", call. = FALSE)
-  dots$neval <- NULL
+  grid.controls <- intersect(names(dots), c("neval", "xq", "xtrim", "yq", "ytrim", "zq", "ztrim", "grid.control"))
+  if (any(!vapply(dots[grid.controls], is.null, logical(1L))))
+    warning("replaying the stored grid; create new plot data to change ",
+            paste(grid.controls, collapse = ", "), call. = FALSE)
+  dots[grid.controls] <- NULL
+  for (key in intersect(names(dots), c("xlim", "ylim", "zlim"))) {
+    limits <- dots[[key]]
+    if (!is.null(limits) && (length(limits) != 2L || !is.numeric(limits) || any(!is.finite(limits))))
+      stop("invalid ", key, ": expected two finite values", call. = FALSE)
+  }
   panels <- if (is.null(panel)) names(x$panels) else .np_plot_data_select(panel, names(x$panels), "panel")
   jobs <- list()
   for (pid in panels) {
@@ -149,17 +156,35 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       if (is.null(dots[[key]])) style[[key]] <- defaults[[key]]
     }
     if ("xlim" %in% names(dots) && is.null(dots$xlim)) style$xlim <- NULL
-    if ("ylim" %in% names(dots) && is.null(dots$ylim)) style$ylim <- NULL
+    if ("ylim" %in% names(dots) && is.null(dots$ylim)) style$ylim <- defaults$ylim
     if (renderer == "base") .np_plot_variability_panel_begin(annotation)
     shape <- display$shape
     restricted <- if (!is.null(shape)) shape$estimate[p$values$target_id == job$target]
     corrected.shape <- if (!is.null(shape$corrected)) shape$corrected[p$values$target_id == job$target]
     shape.legend <- if ("legend" %in% names(dots)) dots$legend else shape$legend
-    if (!is.null(shape)) style$legend <- NULL
+    ordinary.legend <- if ("legend" %in% names(dots)) dots$legend else display[["legend"]]
+    style$legend <- NULL
+    caption <- display[["caption"]]
+    band.scope <- if (is.null(band)) caption$band else if (identical(caption$band, "pmzsd")) "pmzsd" else job$scope
+    constrained <- identical(shape$interval_owner, "constrained")
+    method <- if (constrained) .np_plot_data_shape_method(x, job$target)
+    band.label <- if (!is.null(band) && length(shape$band_labels))
+      unname(shape$band_labels[job$scope]) else shape$band_label
+    caption.spec <- function(args, continuous, fixed = TRUE) {
+      if (is.null(caption) && !constrained) return(NULL)
+      spec <- .np_plot_variability_annotation_spec(x$request$errors, band.scope, x$request$alpha,
+        x$request$center, "sub" %in% names(dots) || "sub" %in% names(style), args,
+        context = annotation, continuous = continuous, construction = caption$construction, fixed = fixed)
+      if (constrained && !is.null(spec)) {
+        if (!length(method)) return(NULL)
+        spec$labels <- c(if (length(band.label)) paste(band.label, method, sep = " / "), method)
+      }
+      spec
+    }
     draw.legend <- function(points = FALSE, surface = FALSE) .np_shape_plot_legend(style, shape.legend,
       any(is.finite(values$bias_corrected)), nrow(intervals) > 0L, isTRUE(x$request$gradients),
-      shape$gradient.label, points, renderer, surface, band.label = if (!is.null(band) && length(shape$band_labels))
-        unname(shape$band_labels[selected]) else shape$band_label,
+      shape$gradient.label, points, renderer, surface, band.label = if (constrained && length(method) &&
+          ("sub" %in% names(dots) || "sub" %in% names(style))) paste(band.label, method, sep = " / ") else band.label,
       corrected.label = if (!is.null(shape$corrected_label)) shape$corrected_label else
         if (!is.null(shape$corrected)) "Bias-corrected concave fit")
     if (identical(display$kind, "iv")) {
@@ -271,6 +296,13 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
           zlim = style[["zlim", exact = TRUE]]))
         widget <- do.call(.np_plot_render_surface_rgl, .np_plot_literal_labels(args))
       } else {
+        if (!is.null(native)) {
+          if (is.null(args$ticktype)) args$ticktype <- "detailed"
+          args$col <- grDevices::adjustcolor(.np_plot_persp_surface_colors(args$z, style$col),
+                                             alpha.f = .np_plot_surface_alpha("base"))
+          if (is.null(args$border)) args$border <- .np_plot_color("surface_border")
+          args$lwd <- .np_plot_lwd("surface_border", if (is.null(style$lwd)) graphics::par("lwd") else style$lwd)
+        }
         if (!is.null(surface) || !is.null(corrected))
           mesh <- .np_plot_wireframe_templates_persp(g$x, g$y)
         draw.frame <- function(theta) {
@@ -296,7 +328,12 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
             x = args$x, y = args$y, persp.mat = mat,
             plot.errors.type = if (all) "all" else names(lower),
             lerr = lower[[1L]], herr = upper[[1L]],
-            lerr.all = if (all) lower else NULL, herr.all = if (all) upper else NULL)
+            lerr.all = if (all) lower else NULL, herr.all = if (all) upper else NULL,
+            annotation = caption.spec(args, all(vapply(grid[varying], is.numeric, logical(1L))), view == "fixed"))
+          if (all && is.null(shape) && !is.null(ordinary.legend))
+            .np_plot_draw_all_band_legend(legend = ordinary.legend, x = "topright",
+              plot.errors.method = x$request$errors, construction = caption$construction,
+              lerr.all = lower, herr.all = upper)
         }
         if (view == "fixed") draw.frame(args$theta) else {
           pace <- .np_plot_rotate_defaults()
@@ -376,13 +413,18 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
         graphics::lines(geometry$x, geometry$upper, col = col, lty = 2)
       }
     }
-    caption <- display[["caption"]]
-    if (!is.null(caption) && nrow(intervals) && !identical(shape$interval_owner, "constrained")) {
-      scope <- if (is.null(band)) caption$band else if (identical(caption$band, "pmzsd")) "pmzsd" else selected
-      spec <- .np_plot_variability_annotation_spec(x$request$errors, scope,
-        x$request$alpha, x$request$center, "sub" %in% names(dots) || "sub" %in% names(style), args,
-        context = annotation, continuous = !categorical, construction = caption$construction)
-      .np_plot_draw_variability_annotation(spec)
+    if (nrow(intervals)) {
+      .np_plot_draw_variability_annotation(caption.spec(args, !categorical))
+      if (is.null(shape) && !is.null(ordinary.legend)) {
+        if (length(unique(intervals$band)) > 1L)
+          .np_plot_draw_all_band_legend(legend = ordinary.legend, x = "topleft",
+            lty = .np_plot_lty("interval"), plot.errors.method = x$request$errors,
+            construction = caption$construction,
+            drawn = tapply(is.finite(intervals$lower) & is.finite(intervals$upper), intervals$band, any))
+        else if (any(is.finite(values$bias_corrected)))
+          .np_plot_draw_bias_center_legend(legend = ordinary.legend, estimate.col = style$col,
+            estimate.lty = style$lty, estimate.lwd = style$lwd, factor.panel = categorical)
+      }
     }
     if (!is.null(display$shape)) {
       if (length(unique(intervals$band)) > 1L)

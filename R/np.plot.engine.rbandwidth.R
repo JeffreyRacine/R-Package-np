@@ -121,6 +121,7 @@
         main = main, sub = sub, xlim = xlim, ylim = ylim, col = col,
         lty = lty, lwd = lwd, type = type,
         theta = theta, phi = phi, zlab = zlab, zlim = zlim)
+    saved.common.ylim <- NULL
     publish.plot <- function(value) {
       attr(value,"np.reg.recipe") <- list(method=plot.errors.method, band=plot.errors.type,
         iterated=new.bias, calibration=effective.calibration,
@@ -140,6 +141,7 @@
         list(law = plot.errors.boot.method,
              block_length = if (plot.errors.boot.method %in% c("fixed", "geom")) plot.errors.boot.blocklen,
              wild_multiplier = if (plot.errors.boot.method == "wild") plot.errors.boot.wild),
+      common_ylim = saved.common.ylim, surface_zlim = zlim, legend = plot.legend,
       axes = list(X = bws$xnames), value_label = gen.label(bws$ynames, "Conditional Mean"),
       caption = if (!sub.supplied && plot.errors.method != "none")
         list(band = plot.errors.type, construction = if (percentile.request) "smoothed-percentile" else if (new.bias) "iterated"),
@@ -1299,7 +1301,7 @@
         }
       }
       
-      if (common.scale && (plot.behavior != "data")){
+      if (common.scale){
         if (plot.errors) {
           y.min <- Inf
           y.max <- -Inf
@@ -1337,13 +1339,15 @@
           y.min <- y.range[1L]
           y.max <- y.range[2L]
         }
+        if (plot.behavior != "plot" && is.finite(y.min) && is.finite(y.max))
+          saved.common.ylim <- c(y.min, y.max)
         if(!is.null(ylim)){
           y.range <- .np_plot_resolve_requested_ylim(c(y.min, y.max), ylim)
           y.min = y.range[1]
           y.max = y.range[2]
         }
         
-        for (i in seq_len(bws$ndim)){
+        if (plot.behavior != "data") for (i in seq_len(bws$ndim)){
           xi.factor = is.factor(xdat[,i])
           plot.layout <- .np_plot_layout_activate(plot.layout)
           .np_plot_variability_panel_begin(engine.ctx$annotation)
