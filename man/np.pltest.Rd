@@ -32,7 +32,10 @@ Supply the fitted model or its bandwidth object.
     the fitted object contains separate evaluation data. A
     \code{plmethod="joint.cv"} fit or bandwidth object supplies its retained
     training data for \code{bw.method="sun"} or \code{"cv"}. These methods
-    select their own null smoother.}
+    select their own null smoother. With \code{bw.method="object"}, the
+    restricted fit uses the supplied shared tuning and joint slope operator.
+    Each bootstrap refit holds that tuning fixed. The null bandwidth can
+    affect both rejection probability and power.}
 
 \subsection{Null-Model Bandwidths}{
 Choose how to obtain the bandwidths for the null fit.

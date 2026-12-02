@@ -667,7 +667,8 @@ weights.npregression <- function(object, ...) {
 weights.singleindex <- weights.plregression <- weights.pljointregression <- weights.smoothcoefficient <-
   weights.npdensity <- weights.npregression
 
-update.rbandwidth <- update.sibandwidth <- update.plbandwidth <-
+update.pljointregression <- update.pljointbandwidth <-
+  update.rbandwidth <- update.sibandwidth <- update.plbandwidth <-
   update.scbandwidth <- update.bandwidth <- update.npregression <- update.singleindex <- update.plregression <-
   update.smoothcoefficient <- update.npdensity <- function(object, ...) {
     .np_shape_guard(object)

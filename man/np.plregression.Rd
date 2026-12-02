@@ -394,7 +394,8 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  pointwise intervals or \code{interval="simultaneous"} for a Bonferroni band
  on the supplied finite grid. Both accept \code{level}. The band covers the
  fixed-tuning mean targets at supported grid rows. Pass a joint fit to \code{\link{nppltest}} to supply its retained sample
- for a test with its own \code{bw.method="sun"} or \code{"cv"} null smoother. See \code{\link{plot.np}} for joint predictor plots and fixed-tuning intervals.
+ for a test with its own \code{bw.method="sun"} or \code{"cv"} null smoother,
+ or use \code{bw.method="object"} to retain the supplied joint null operator. See \code{\link{plot.np}} for joint predictor plots and fixed-tuning intervals.
  }
 
   Use \code{\link{nppltest}} to test whether the designated parametric regressors enter linearly and additively given the nuisance covariates.

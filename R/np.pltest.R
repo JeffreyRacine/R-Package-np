@@ -70,9 +70,10 @@
 
 # Restricted pilot for the bootstrap only. Linear factors use np's slope coding.
 .pltest_pilot <- function(X, y, Z, continuous, cells, bw) {
-  linear <- do.call(cbind, lapply(seq_along(X), function(j) {
-    .np_plreg_numeric_response(X[[j]], bw[["bw"]][[j + 1L]][["ydati"]])
-  }))
+  linear <- if (inherits(bw, "pljointbandwidth")) toMatrix(X) else
+    do.call(cbind, lapply(seq_along(X), function(j) {
+      .np_plreg_numeric_response(X[[j]], bw[["bw"]][[j + 1L]][["ydati"]])
+    }))
   groups <- outer(as.integer(cells), seq_len(nlevels(cells)), "==") * 1
   base <- cbind(groups, linear)
   n <- length(y)
@@ -176,6 +177,14 @@
 }
 
 .pltest_operator <- function(bw, X, y, Z, shared.sun = FALSE) {
+  if (inherits(bw, "pljointbandwidth")) {
+    H <- npplreghat(bw, txdat = X, tzdat = Z, output = "matrix")
+    return(.pltest_local({
+      if (any(!is.finite(H)))
+        stop("The joint null has undefined fitted values on the training data.", call. = FALSE)
+      list(H = H, mean = drop(H %*% y))
+    }))
+  }
   .pltest_local(.pltest_with_local_fit({
     children <- bw[["bw"]]
     S <- .pltest_response_operator(children[[1L]], Z, y, shared.sun)
@@ -401,8 +410,6 @@ nppltest <- function(object, bw.method = c("sun", "cv", "object"),
     if (!is.null(random.seed) && !scalar.integer(random.seed))
       stop("random.seed must be NULL or a single representable integer.", call. = FALSE)
     joint <- !no.object && inherits(object, c("pljointbandwidth", "pljointregression"))
-    if (joint && bw.method == "object")
-      stop("joint CV specification-test inference with bw.method='object' is unavailable", call. = FALSE)
     if (no.object || !(joint || inherits(object, c("plregression", "plbandwidth"))))
       stop("object must be an npplreg() fit or an npplregbw() bandwidth object.", call. = FALSE)
     controls <- c("bwtype", "bwscaling", "ckertype", "ckerorder", "ckerbound", "ckerlb",
@@ -528,8 +535,13 @@ nppltest <- function(object, bw.method = c("sun", "cv", "object"),
   if (length(boot) != B || any(!is.finite(boot)))
     stop("Expected B finite bootstrap statistics. Check response and predictor scales.", call. = FALSE)
   exceed <- .np_bootstrap_upper_tail_count(boot, observed)
-  bandwidths <- do.call(rbind, lapply(bw[["bw"]], function(child) as.numeric(child[["bw"]])))
-  dimnames(bandwidths) <- list(c("Y", names(X)), names(Z))
+  bandwidths <- if (inherits(bw, "pljointbandwidth")) {
+    matrix(as.numeric(bw$smoother$bw), nrow = 1L, dimnames = list("shared", names(Z)))
+  } else {
+    selected <- do.call(rbind, lapply(bw[["bw"]], function(child) as.numeric(child[["bw"]])))
+    dimnames(selected) <- list(c("Y", names(X)), names(Z))
+    selected
+  }
   structure(list(call = call, model.call = object[["call"]], statistic = observed, P = exceed / B,
                  exceedances = exceed, critical.values = quantile(boot, c(.90,.95,.99), type = 1),
                  boot.correction = boot.correction, pilot = pilot,
@@ -766,7 +778,10 @@ summary.pltest <- function(object, ...) {
     fields <- c("bw", "type", "scaling", "bandwidth", "sfactor", "sdev", "nconfac", "ncatfac",
                 "regtype", "basis", "degree", "bernstein.basis", "ckertype", "ckerorder",
                 "ckerbound", "ckerlb", "ckerub", "ukertype", "okertype", "xdati", "ydati")
-    signature <- .pltest_local(lapply(bw[["bw"]], function(b) unclass(b)[fields]))
+    signature <- .pltest_local({
+      children <- if (inherits(bw, "pljointbandwidth")) list(shared = bw$smoother) else bw[["bw"]]
+      lapply(children, function(b) unclass(b)[fields])
+    })
     .pltest_same(signature)
   }
   bw
