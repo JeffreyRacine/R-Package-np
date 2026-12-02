@@ -90,6 +90,12 @@ void np_continuous_kernel_beta_prepared_context_init(
 void np_continuous_kernel_beta_enable_affine_product(NPContinuousKernelBetaPreparedContext *c)
 {
   if(!c->pdf_active || c->pdf_observation==NULL) return;
+  if(!c->pdf_row_component_active) {
+    for(int k=0;k<c->num_beta_coordinates;++k) {
+      const size_t offset=(size_t)k*NP_BETA_PREPARED_MAX_COMPONENTS;
+      if(c->pdf_coefficient_sign[offset]!=1 || c->pdf_log_abs_coefficient[offset]!=0.0) return;
+    }
+  }
   for(size_t i=0;i<(size_t)c->num_train*c->num_beta_coordinates;++i)
     if(c->pdf_observation_status[i]!=NP_BETA_OK) return;
   c->affine_positive_product=1;
@@ -1256,9 +1262,17 @@ np_continuous_kernel_beta_segment_log_fill(
 
       if(prepare_status != NP_CONTINUOUS_ROW_OK)
         return prepare_status;
-      if(prepared_component_count == 1 && prepared->affine_positive_product &&
-         omitted_observation < 0)
-        return np_beta_affine_product(plan,segment,evaluation_index,log_absolute,sign,maximum,result);
+      if(prepared_component_count==1 && prepared->affine_positive_product && omitted_observation<0) {
+        int unit=1;
+        for(int k=0;k<segment->coordinate_count && unit;++k) {
+          const int slot=prepared->coordinate_slot[segment->coordinate_offset+k];
+          if(slot<0 || slot>=prepared->num_beta_coordinates) { unit=0; break; }
+          const np_beta_pdf_component *component=prepared->pdf_row_component+
+                (size_t)slot*NP_BETA_PREPARED_MAX_COMPONENTS;
+          unit=component->coefficient_sign==1 && component->log_abs_coefficient==0.0;
+        }
+        if(unit) return np_beta_affine_product(plan,segment,evaluation_index,log_absolute,sign,maximum,result);
+      }
       /* Order two in one coordinate is one positive unit-coefficient term.
          Select it once per row, outside the general signed-product loop. */
       if(prepared_component_count == 1 && segment->coordinate_count == 1) {

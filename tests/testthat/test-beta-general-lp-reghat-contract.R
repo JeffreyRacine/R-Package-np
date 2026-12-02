@@ -426,3 +426,20 @@ test_that("a thin but full-rank beta local-linear design retains residual inform
                                 2.97588036513828, 4.42403021542349), tolerance = 1e-10)
   expect_true(is.finite(fit$merr[5L]))
 })
+
+test_that("a singleton has no residual information off a populated affine line", {
+  old <- options(np.messages = FALSE, np.tree = FALSE)
+  on.exit(options(old), add = TRUE)
+  # Exact dyadic points exercise both an axis and an oblique separating line.
+  for (v in list(c(.25, .25, .25, .25, .75), c(.125, .25, .375, .5, .75))) {
+    z <- data.frame(x = c(.125, .25, .375, .5, .625), v = v)
+    y <- c(2, -1, 4, .7, 1.4)
+    bw <- npregbw(xdat = z, ydat = y, bws = c(.45, .4), regtype = "ll",
+                  bandwidth.compute = FALSE, ckertype = "beta", ckerbound = "fixed",
+                  ckerlb = c(0, 0), ckerub = c(1, 1))
+    fit <- suppressWarnings(npreg(bw, txdat = z, tydat = y, se = TRUE))
+    h <- npreghat(bw, txdat = z)
+    expect_true(is.na(fit$merr[5]))
+    expect_equal(as.numeric(h[5L, ]), c(0, 0, 0, 0, 1), tolerance = 1e-12)
+  }
+})

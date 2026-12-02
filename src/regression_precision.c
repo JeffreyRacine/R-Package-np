@@ -491,26 +491,49 @@ static int np_precision_off_line(double x0, double y0, double x1, double y1,
   return np_precision_plane_side(x0,y0,x1,y1,x,y)==1;
 }
 
-/* Three or fewer distinct supported locations often arise from rounded
- * coordinates or discrete smoothing cells. Detect a separated group even
- * when the original Gram is well conditioned. Ordinary continuous data
- * return at the third distinct off-target point. */
+/* Test exact affine separation before using a rounded residual. In two
+ * dimensions a third distinct off-line point disproves separation. In
+ * higher dimensions only separation along a physical coordinate is claimed.
+ * Both checks stop as soon as ordinary continuous data disprove the case. */
 int np_precision_small_affine_group(double *const *b, const double *weights,
                                     int n, int p, const double *v)
 {
-  if((p!=2 && p!=3) || v[0]!=1.0 || weights==NULL) return 0;
-  int group=0, a=-1, c=-1;
-  for(int i=0;i<n;++i) {
+  if(p<2 || v[0]!=1.0 || weights==NULL) return 0;
+  int group=0,a=0;
+  while(a<n) {
+    if(weights[a]!=0.0) {
+      if(!np_precision_matches(b,p,v,a)) break;
+      group=1;
+    }
+    ++a;
+  }
+  if(a==n) return group;
+  if(p>3) {
+    for(int k=1;k<p;++k) {
+      if(b[k][a]==v[k]) continue;
+      int i=a+1;
+      for(;i<n;++i) {
+        if(weights[i]==0.0) continue;
+        if(b[k][i]==b[k][a]) continue;
+        if(np_precision_matches(b,p,v,i)) group=1;
+        else break;
+      }
+      if(i==n && group) return 1;
+    }
+    return 0;
+  }
+  int c=-1;
+  for(int i=a+1;i<n;++i) {
     if(weights[i]==0.0) continue;
     if(np_precision_matches(b,p,v,i)) { group=1; continue; }
-    if(a<0) { a=i; continue; }
     if(b[1][i]==b[1][a] && (p==2 || b[2][i]==b[2][a])) continue;
     if(p==2) return 0;
     if(c<0) { c=i; continue; }
-    if(b[1][i]!=b[1][c] || b[2][i]!=b[2][c]) return 0;
+    if(b[1][i]==b[1][c] && b[2][i]==b[2][c]) continue;
+    if(np_precision_off_line(b[1][a],b[2][a],b[1][c],b[2][c],b[1][i],b[2][i]) ||
+       np_precision_plane_side(b[1][a],b[2][a],b[1][c],b[2][c],b[1][i],b[2][i])!=0) return 0;
   }
-  if(!group) return 0;
-  return c<0 || np_precision_off_line(b[1][a],b[2][a],b[1][c],b[2][c],v[1],v[2]);
+  return group && (c<0 || np_precision_off_line(b[1][a],b[2][a],b[1][c],b[2][c],v[1],v[2]));
 }
 
 /* A separating affine coordinate proves the queried group exactly
