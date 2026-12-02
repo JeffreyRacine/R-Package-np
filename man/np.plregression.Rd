@@ -335,8 +335,14 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  With declared finite support, local-constant beta smoothing of orders two, four,
  six and eight uses the ordinary
  regression beta kernel and occurrence-aware nearest-neighbour deletion.
- With kernel order two, \code{regtype="ll"} also supports these fixed and
- nearest-neighbour beta fits on finite support.
+ With kernel order two, local-linear and local-polynomial beta fits support
+ fixed and nearest-neighbour bandwidths. Each continuous coordinate may
+ have degree zero, one or two. The polynomial design uses the declared
+ support units. Additive and generalized local polynomials support both
+ raw and graded bases. For a tensor fit with two or more positive-degree
+ coordinates and a quadratic term, use \code{bernstein.basis=TRUE}.
+ Automatic raw tensor searches skip these degree combinations and require
+ an admissible starting degree.
  For continuous predictors, \code{ckerbound}, \code{ckerlb} and \code{ckerub}
  use the regression bandwidth conventions. A refit retains explicitly supplied
  limits and recomputes range bounds on replacement training data.

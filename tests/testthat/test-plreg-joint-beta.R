@@ -92,7 +92,7 @@ test_that("second-order joint beta local-linear fits use the physically deleted 
   actual <- .np_pljoint_apply(joint$smoother, d["z"], cbind(d$y, d$x), folds = at)
   expect_equal(as.numeric(actual[1L, 1L]), as.numeric(expected), tolerance = 1e-10)
   args$regtype <- "lp"
-  args$degree <- 2L
+  args$degree <- 3L
   expect_error(do.call(npplregbw, c(list(formula = y ~ x | z, data = d, plmethod = "joint.cv"), args)),
                "positive-degree joint beta")
 })
@@ -132,4 +132,84 @@ test_that("joint beta local-linear rank refusal suggests removing redundant pred
                   ckerlb = c(0, 0), ckerub = c(1, 1), bandwidth.compute = FALSE)
   expect_error(npplreg(bw),
                "rank deficient\\. Check for redundant or nearly collinear continuous predictors\\.$")
+})
+
+test_that("joint beta quadratic uses the donor basis and rank policy at a deleted endpoint", {
+  set.seed(177)
+  n <- 32L
+  z <- data.frame(z = c(0, .2, .6, seq(.31, .88, length.out = n-4L), 1),
+                  u = factor(c(rep("rare", 3L), rep("common", n-3L))))
+  x <- data.frame(x = rnorm(n))
+  y <- rnorm(n)
+  opt <- list(bws = c(.35, 0), ckertype = "beta", ckerbound = "fixed", ckerlb = 0, ckerub = 1)
+  b <- do.call(npplregbw, c(list(xdat = x, zdat = z, ydat = y, plmethod = "joint.cv",
+    bandwidth.compute = FALSE, regtype = "lp", degree = 2L, bernstein.basis = TRUE), opt))
+  donors <- z[-1L, , drop = FALSE]
+  kw <- as.double(do.call(npksum, c(list(txdat = donors, exdat = z[1L, , drop = FALSE],
+                                        return.kernel.weights = TRUE), opt))$kw)
+  kw <- kw / max(kw)
+  train <- W.lp(donors["z"], degree = 2L, basis = b$smoother$basis.engine, bernstein.basis = TRUE)
+  query <- W.lp(donors["z"], exdat = z[1L, "z", drop = FALSE], degree = 2L,
+                basis = b$smoother$basis.engine, bernstein.basis = TRUE)
+  resolved <- .Call("C_np_lp_adjoint_prepared_ridge", crossprod(train, train * kw),
+                    as.double(query), n, 2L, PACKAGE = "npRmpi")
+  expected <- c(0, kw * drop(train %*% resolved$v))
+  rows <- .np_pljoint_weight_rows(b$smoother, z, 1:4)
+  expect_gt(resolved$ridge, 0)
+  expect_equal(as.double(rows[1L, ]), expected, tolerance = 1e-10)
+  expect_equal(as.double(rows[4L, ]), as.double(.np_pljoint_weight_rows(b$smoother, z, 4L)),
+               tolerance = 1e-10)
+  smooth <- .np_pljoint_apply(b$smoother, z, cbind(y, x$x), folds = seq_len(n))
+  expect_identical(which(attr(smooth, "ridge.used") > 0), 1:3)
+  expect_equal(as.double(smooth[1L, ]), as.double(expected %*% cbind(y, x$x)), tolerance = 1e-10)
+})
+
+test_that("beta quadratic recognizes insufficient marginal support within a factor level", {
+  set.seed(99)
+  lattice <- expand.grid(a = c(.25, .75), b = c(.2, .5, .8))
+  z <- rbind(lattice, lattice, data.frame(a = runif(50, .05, .95), b = runif(50, .05, .95)))
+  z$u <- factor(rep(c("lattice", "other"), c(12L, 50L)))
+  n <- nrow(z)
+  x <- data.frame(x = rnorm(n))
+  y <- rnorm(n)
+  check <- function(ix) {
+    zt <- z[ix, ]
+    b <- npplregbw(xdat = x[ix, , drop = FALSE], zdat = zt, ydat = y[ix],
+      plmethod = "joint.cv", regtype = "lp", degree = c(2L, 2L), basis = "additive",
+      bernstein.basis = TRUE, ckertype = "beta", ckerbound = "fixed",
+      ckerlb = c(0, 0), ckerub = c(1, 1), bws = c(.35, .35, 0), bandwidth.compute = FALSE)
+    m <- .np_pljoint_apply(b$smoother, zt, cbind(y[ix], x$x[ix]), folds = seq_len(n))
+    expect_equal(which(attr(m, "ridge.used")[order(ix)] > 0), seq_len(12L))
+    f <- npplreg(b)
+    c(as.numeric(m[order(ix), ]), unname(coef(f)), f$fval)
+  }
+  expect_equal(check(seq_len(n)), check(sample.int(n)), tolerance = 1e-10)
+})
+
+test_that("joint beta tensor quadratics require grading with multiple active coordinates", {
+  set.seed(348)
+  z <- data.frame(s = runif(60), t = runif(60))
+  x <- data.frame(x = rnorm(60))
+  y <- rnorm(60)
+  bw <- function(degree, graded = FALSE) npplregbw(xdat = x, zdat = z, ydat = y,
+    bws = c(.25, .25), bandwidth.compute = FALSE, plmethod = "joint.cv", regtype = "lp",
+    ckertype = "beta", ckerbound = "fixed", ckerlb = c(0, 0), ckerub = c(1, 1),
+    basis = "tensor", degree = degree, bernstein.basis = graded)
+  diagnostic <- "raw multivariate tensor quadratics"
+  expect_error(bw(c(2L, 1L)), diagnostic)
+  expect_error(bw(c(1L, 2L)), diagnostic)
+  for (degree in list(c(2L, 0L), c(0L, 2L), c(1L, 1L)))
+    expect_true(is.finite(npplreg(bw(degree))$fval))
+  expect_true(is.finite(npplreg(bw(c(2L, 1L), TRUE))$fval))
+  expect_error(npplregbw(xdat = x, zdat = z, ydat = y, plmethod = "joint.cv",
+    nomad = TRUE, ckertype = "beta", ckerbound = "fixed", ckerlb = c(0, 0),
+    ckerub = c(1, 1), basis = "tensor", bernstein.basis = FALSE,
+    degree.start = c(2L, 1L)), diagnostic)
+  selected <- npplregbw(xdat = x, zdat = z, ydat = y, plmethod = "joint.cv",
+    nomad = TRUE, ckertype = "beta", ckerbound = "fixed", ckerlb = c(0, 0),
+    ckerub = c(1, 1), basis = "tensor", bernstein.basis = FALSE,
+    degree.min = c(2L, 0L), degree.max = c(2L, 1L), nmulti = 1L,
+    nomad.opts = list(MAX_BB_EVAL = 12L))
+  expect_equal(selected$smoother$degree, c(2L, 0L))
+  expect_equal(npplreg(selected)$fval, selected$search$objective)
 })

@@ -1,5 +1,9 @@
 # npRmpi 0.80-4
 
+* Joint-CV partially linear fits now support second-order beta kernels with
+  quadratic GLP, additive and graded tensor bases for fixed, generalized
+  nearest-neighbour and adaptive nearest-neighbour bandwidths. Raw tensor
+  quadratics remain available with one active continuous coordinate.
 * Eligible bias-corrected simultaneous bootstrap bands for conditional density
   now use the experimental response pilot by default for fixed, unbounded
   second-order Gaussian Bernstein LP(1) and LP(2) fits with one continuous
