@@ -200,29 +200,43 @@ plot.npcdensshape <- function(x, ..., xlab = names(x$shape$x), ylab = NULL, main
   if (!is.numeric(neval) || length(neval) != 1L || !is.finite(neval) || neval < 2 ||
       neval > .Machine$integer.max || neval != floor(neval))
     stop("neval must be an integer of at least two", call. = FALSE)
-  if (is.null(xlim)) xlim <- range(s$sample, s$nodes$x)
-  if (!is.numeric(xlim) || length(xlim) != 2L || any(!is.finite(xlim)))
+  if (!is.null(xlim) && (!is.numeric(xlim) || length(xlim) != 2L || any(!is.finite(xlim))))
     stop("xlim must contain two finite response coordinates", call. = FALSE)
-  at <- seq(xlim[1L], xlim[2L], length.out = neval)
+  domain <- range(s$sample, s$nodes$x)
+  at <- seq(domain[1L], domain[2L], length.out = neval)
   order <- as.integer(isTRUE(gradients))
   base <- .np_shape_slice_values(s, at, rep(1,length(s$weights)), order)
   constrained <- if (all(s$weights == 1)) base else .np_shape_slice_values(s, at, s$weights, order)
-  if (is.null(main)) main <- paste(names(s$conditioning), "=", as.character(s$conditioning[[1L]]))
-  if (is.null(ylab)) ylab <- if (order) "Conditional density derivative" else "Conditional density"
-  dots <- list(...)
+  condition.title <- paste(names(s$conditioning), "=", as.character(s$conditioning[[1L]]))
+  if (is.null(main)) main <- condition.title
+  coordinate <- names(s$x)[1L]
+  label <- if (order) .np_plot_gradient_axis_label("Conditional Density", coordinate) else "Conditional Density"
+  if (is.null(xlab)) xlab <- coordinate
+  if (is.null(ylab)) ylab <- label
+  dots <- .np_plot_unique_args(list(...))
+  if ("data.overlay" %in% names(dots) && .np_plot_match_flag(dots$data.overlay, "data.overlay"))
+    stop("data.overlay=TRUE is unavailable for a conditional density slice", call. = FALSE)
   if (length(intersect(names(dots), c("band", "center", "bootstrap", "asymptotic", "gradient.order", "grid.control"))))
     stop("unsupported inference or grid option for a fixed-x conditional shape slice", call. = FALSE)
-  display <- list(kind = "curve", style = c(list(main=main, xlab=xlab, ylab=ylab, xlim=xlim), dots),
-                  shape = list(estimate=constrained, legend=legend, interval_owner="unrestricted"))
+  # Axis titles may contain plotmath. The statistical target always has a text label.
+  style <- c(list(xlab = xlab, ylab = ylab, main = main,
+                  xlim = if (is.null(xlim)) domain else xlim), dots)
+  style[c("layout", "renderer", "data.overlay")] <- NULL
+  display <- list(kind = "curve", style = style,
+                  graphics_defaults = list(xlab = coordinate, ylab = label, main = condition.title),
+                  graphics = style[intersect(names(style), c("xlab", "ylab", "main", "sub", "xlim", "ylim"))],
+                  shape = list(estimate = constrained, legend = legend, interval_owner = "unrestricted"))
   if (isTRUE(data.rug)) display$rug <- list(s$sample)
   panel <- .np_plot_data_panel(.np_shape_frame(at,names(s$x)), "Y",
     .np_plot_data_values(base, "target_1"), .np_plot_data_empty_intervals(), display)
   target <- .np_plot_data_target("target_1", if (order) "derivative" else "conditional_density",
-    ylab, variable=names(s$x), order=if (order) order else NA_integer_)
+    label, variable=coordinate, order=if (order) order else NA_integer_)
   result <- .np_plot_data("npcdens", list(errors="none", gradients=isTRUE(gradients),
-      conditioning=s$conditioning), list(panel_1=panel), target)
+      conditioning=s$conditioning, argument_origin=list(version=1L,
+        supplied=.np_plot_data_supplied_names(setdiff(names(match.call())[-1L], "x")))),
+      list(panel_1=panel), target)
   if (output != "data") {
-    rendered <- plot(result)
+    rendered <- .np_shape_render_plot(result, dots)
     if (output == "plot") return(invisible(rendered))
   }
   result

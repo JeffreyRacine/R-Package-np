@@ -1,5 +1,9 @@
 # npRmpi 0.80-4
 
+* Objects returned by `plot(..., output = "data")` or `output = "plot-data"`
+  now report the panels, targets and interval methods used. Use `summary()`
+  to inspect the effective band settings and `plot()` to redraw saved
+  estimates and intervals with different labels or a new panel layout.
 * Joint-CV partially linear fits now support second-order beta kernels with
   quadratic GLP, additive and graded tensor bases for fixed, generalized
   nearest-neighbour and adaptive nearest-neighbour bandwidths. Raw tensor

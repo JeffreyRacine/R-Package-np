@@ -55,9 +55,18 @@
         main = main, sub = sub, xlim = xlim, ylim = ylim, col = col,
         lty = lty, lwd = lwd, type = type,
         theta = theta, phi = phi, zlab = zlab, zlim = zlim)
+    saved.common.ylim <- NULL
     publish.plot <- function(value) .np_plot_data_publish_display(value,
       coordinates = xdat, roles = rep("X", ncol(xdat)), response = NULL,
       overlay = FALSE, rug = plot.rug,
+      resampling = if (plot.errors.method == "bootstrap")
+        list(law = plot.errors.boot.method,
+             block_length = if (plot.errors.boot.method %in% c("fixed", "geom")) plot.errors.boot.blocklen),
+      common_ylim = saved.common.ylim, surface_zlim = zlim, legend = plot.legend,
+      axes = list(X = bws$xnames), value_label = "Density",
+      surface_label = "Joint Density",
+      caption = if (!sub.supplied && plot.errors.method != "none")
+        list(band = plot.errors.type, construction = annotation.construction),
       style = utils::modifyList(plot.user.args, saved.plot.style),
       points_args = list(), boxplot = plot.bxp,
       interval_style = list(style = plot.errors.style, bar = plot.errors.bar,
@@ -922,7 +931,7 @@
         }
       }
       
-      if (common.scale && (plot.behavior != "data")){
+      if (common.scale){
         y.min <- Inf
         y.max <- -Inf
         for (k in seq_len(bws$ndim)) {
@@ -941,12 +950,14 @@
           y.max <- max(y.max, range.k[2], na.rm = TRUE)
         }
 
+        if (plot.behavior != "plot" && is.finite(y.min) && is.finite(y.max))
+          saved.common.ylim <- c(y.min, y.max)
         if(!is.null(ylim)){
           y.min = ylim[1]
           y.max = ylim[2]
         }
         
-        for (i in seq_len(bws$ndim)){
+        if (plot.behavior != "data") for (i in seq_len(bws$ndim)){
           xi.factor = is.factor(xdat[,i])
           plot.layout <- .np_plot_layout_activate(plot.layout)
           .np_plot_variability_panel_begin(engine.ctx$annotation)

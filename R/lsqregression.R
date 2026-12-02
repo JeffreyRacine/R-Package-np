@@ -922,8 +922,14 @@ predict.lsqregression <- function(object, se.fit = FALSE, ..., tau = NULL) {
 plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
                                data.overlay = NULL,
                                xlab = NULL, ylab = NULL, ylim = NULL, ..., shape = NULL) {
-  if (!is.null(shape)) return(.np_quantile_shape_plot(x, shape, ..., tau = tau,
-    gradients = gradients, data.overlay = data.overlay, xlab = xlab, ylab = ylab, ylim = ylim))
+  if (!is.null(shape)) {
+    # Preserve omission, including the difference between omitted and explicit NULL.
+    formal.args <- list(tau = tau, gradients = gradients, data.overlay = data.overlay,
+                        xlab = xlab, ylab = ylab, ylim = ylim)
+    supplied <- intersect(names(formal.args), names(match.call()))
+    args <- c(list(parent = x, shape = shape), list(...), formal.args[supplied])
+    return(do.call(.np_quantile_shape_plot, .np_plot_literal_labels(args)))
+  }
   plot.data.overlay <- data.overlay
   dots.call <- match.call(expand.dots = FALSE)$...
   .np_plot_validate_public_dots(
@@ -990,6 +996,9 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
   if (identical(args$plot.errors.method,"asymptotic") &&
       identical(family.request$interval,"smoothing-envelope"))
     args$plot.errors.boot.calibration <- "smoothing-envelope"
+  if (isTRUE(args[["plot.behavior"]] %in% c("data", "plot-data")))
+    attr(args, "np.plot.origin") <- list(version = 1L,
+      supplied = .np_plot_data_supplied_names(setdiff(names(match.call())[-1L], "x")))
   attr(args, "np.family.interval") <- family.request
   publisher <- .npreg_plot_empty_publisher("plot.nplsqreg")
   args$.np.empty.report <- publisher$record

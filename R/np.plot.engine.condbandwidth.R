@@ -86,9 +86,17 @@
         main = main, sub = sub, xlim = xlim, ylim = ylim, col = col,
         lty = lty, lwd = lwd, type = type,
         theta = theta, phi = phi, zlab = zlab, zlim = zlim)
+    saved.common.ylim <- NULL
     publish.plot <- function(value) .np_plot_data_publish_display(value,
       coordinates = cbind(xdat, ydat), roles = c(rep("X", ncol(xdat)), rep("Y", ncol(ydat))), response = ydat,
       overlay = isTRUE(quantreg) && isTRUE(plot.data.overlay) && !gradients, rug = plot.rug,
+      resampling = if (plot.errors.method == "bootstrap")
+        list(law = plot.errors.boot.method,
+             block_length = if (plot.errors.boot.method %in% c("fixed", "geom")) plot.errors.boot.blocklen),
+      common_ylim = saved.common.ylim, surface_zlim = zlim, legend = plot.legend,
+      axes = list(X = bws$xnames, Y = bws$ynames), value_label = if (quantreg) paste(tau, "quantile") else if (cdf) "Conditional Distribution" else "Conditional Density",
+      caption = if (!sub.supplied && plot.errors.method != "none")
+        list(band = plot.errors.type, construction = conditional.label),
       style = utils::modifyList(plot.user.args, saved.plot.style),
       points_args = .np_plot_user_args(dots, "points"), boxplot = plot.bxp,
       interval_style = list(style = plot.errors.style, bar = plot.errors.bar,
@@ -2046,7 +2054,7 @@
         }
       }
       
-      if (common.scale && (plot.behavior != "data")){
+      if (common.scale){
         if (plot.errors && plot.errors.type == "all") {
           y.min <- Inf
           y.max <- -Inf
@@ -2094,6 +2102,8 @@
           }
         }
 
+        if (plot.behavior != "plot" && is.finite(y.min) && is.finite(y.max))
+          saved.common.ylim <- c(y.min, y.max)
         if(!is.null(ylim)){
           y.min = ylim[1]
           y.max = ylim[2]
@@ -2101,7 +2111,7 @@
         
         xOrY = "x"
         
-        for (plot.index in seq_len(tot.dim)){
+        if (plot.behavior != "data") for (plot.index in seq_len(tot.dim)){
           i = if (plot.index <= bws$xndim) plot.index else plot.index - bws$xndim
 
           if (plot.index > bws$xndim)

@@ -17,6 +17,12 @@ test_that("the location-scale level operator acts on the retained shifted respon
   expect_equal(as.double(nplsqreghat(external) %*% b$qdat), as.double(fitted(external)))
   with.resid <- npshape(nplsqreg(bws = b, residuals = TRUE), "concave", at = "grid", grid = e$x)
   expect_equal(as.double(residuals(with.resid)), d$y - as.double(fitted(with.resid)))
+  ordinary <- with.resid$unrestricted
+  implicit <- plot(ordinary, shape=with.resid, output="data")
+  explicit <- plot(ordinary, shape=with.resid, gradients=FALSE, xlab=NULL, output="data")
+  expect_identical(implicit$request$argument_origin, list(version=1L, supplied="output"))
+  expect_setequal(explicit$request$argument_origin$supplied, c("gradients","xlab","output"))
+  expect_identical(explicit$panels[[1L]]$values, implicit$panels[[1L]]$values)
   for (distance in c("weights", "fits")) {
     sc <- npshape(fit, "concave", at = "grid", grid = e$x, distance = distance)
     child <- npshape(fit$fit, "concave", at = "grid", grid = e$x, distance = distance)

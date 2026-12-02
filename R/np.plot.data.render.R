@@ -10,70 +10,212 @@
   .np_plot_data_limits(c(0, estimates, lower, upper))
 }
 
-.np_plot_data_surface <- function(grid, values, columns) {
-  x <- grid[[columns[1L]]]; y <- grid[[columns[2L]]]
-  ux <- sort(unique(x)); uy <- sort(unique(y))
+.np_plot_data_surface_map <- function(grid, columns) {
+  x <- grid[[columns[1L]]]
+  y <- grid[[columns[2L]]]
+  ux <- sort(unique(x))
+  uy <- sort(unique(y))
   index <- match(x, ux) + (match(y, uy) - 1L) * length(ux)
-  if (length(unique(index)) != length(ux) * length(uy))
+  duplicate <- which(duplicated(index))
+  if (anyNA(index) || length(index) - length(duplicate) != as.double(length(ux)) * length(uy))
     stop("plot surface grid is not rectangular", call. = FALSE)
-  for (i in which(duplicated(index))) {
-    first <- match(index[i], index)
-    if (!identical(values[i], values[first]))
-      stop("duplicate surface coordinates have conflicting values", call. = FALSE)
-  }
-  z <- matrix(NA_real_, length(ux), length(uy)); z[index] <- values
-  list(x = ux, y = uy, z = z)
+  list(x = ux, y = uy, index = index, duplicate = duplicate,
+       first = if (length(duplicate)) match(index[duplicate], index))
+}
+
+.np_plot_data_surface_check <- function(map, values) {
+  if (length(map$duplicate) && !identical(unname(values[map$duplicate]), unname(values[map$first])))
+    stop("duplicate surface coordinates have conflicting values", call. = FALSE)
+}
+
+.np_plot_data_surface <- function(grid, values, columns, map = .np_plot_data_surface_map(grid, columns)) {
+  .np_plot_data_surface_check(map, values)
+  z <- matrix(NA_real_, length(map$x), length(map$y))
+  z[map$index] <- values
+  list(x = map$x, y = map$y, z = z)
 }
 
 # Pure replay: no estimator, bandwidth-selection, bootstrap or RNG operation is
 # reachable from this method. Every endpoint comes from the interval table.
 plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
-                               band = NULL, renderer = c("base", "rgl")) {
-  .np_plot_check_public_names(.np_plot_dot_names(substitute(list(...))[-1L]),
-                              replay = TRUE)
-  if ("interval" %in% .np_plot_dot_names(substitute(list(...))[-1L]))
-    stop("replay uses stored intervals; select a stored scope with band", call. = FALSE)
+                               band = NULL, renderer = c("base", "rgl"), layout = "auto", view = "fixed") {
+  dot.names <- .np_plot_dot_names(substitute(list(...))[-1L])
+  .np_plot_check_public_names(dot.names, replay = TRUE)
+  raw.dots <- as.list(substitute(list(...)))[-1L]
+  computation <- c("interval", "B", "alpha", "center", "errors", "bootstrap", "boot.control",
+    "bias.control", "random.seed", "gaussian.draws", "gradients", "gradient.order",
+    "tau", "coef", "coef.index", "output", "perspective")
+  control <- which(dot.names %in% computation | grepl("^plot[.]errors([.]|$)", dot.names))
+  # Only a symbol can forward a caller's NULL default. A call such as
+  # B = refit() is an invalid request and must never run during redraw.
+  reject <- function(nm) {
+    if (nm == "interval")
+      stop("replay uses stored intervals; select a stored scope with band", call. = FALSE)
+    stop("create new plot data to change ", nm, call. = FALSE)
+  }
+  for (i in control) {
+    value <- raw.dots[[i]]
+    if (!is.null(value) && !is.symbol(value)) reject(dot.names[i])
+  }
+  for (i in control) if (!is.null(...elt(i))) reject(dot.names[i])
   if (!is.null(y)) stop("y is not used when replaying plot data", call. = FALSE)
   .np_plot_data_validate(x)
   renderer <- match.arg(renderer)
+  view <- match.arg(view, c("fixed", "rotate"))
+  layout <- .np_plot_match_layout(layout)
+  auto.layout <- .np_plot_resolve_mfrow(layout)
   dots <- list(...)
+  if (length(control)) dots[control] <- NULL
   if (x$family %in% c("npcopula", "npconmode"))
     .np_plot_reject_unconstructed_grid(dots, "saved copula/conditional-mode replay",
                                       "create new plot data to change the grid")
+  # Other families historically accept grid controls on replay. Explain the retained
+  # grid and remove the option before it can reach the graphics device.
+  grid.controls <- intersect(names(dots), c("neval", "xq", "xtrim", "yq", "ytrim", "zq", "ztrim", "grid.control"))
+  changed.grid <- grid.controls[!vapply(dots[grid.controls], is.null, logical(1L))]
+  if (length(changed.grid))
+    warning("replaying the stored grid; create new plot data to change ",
+            paste(changed.grid, collapse = ", "), call. = FALSE)
+  dots[grid.controls] <- NULL
+  for (key in intersect(names(dots), c("xlim", "ylim", "zlim"))) {
+    limits <- dots[[key]]
+    if (!is.null(limits) && (length(limits) != 2L || !is.numeric(limits) || any(!is.finite(limits))))
+      stop("invalid ", key, ": expected two finite values", call. = FALSE)
+  }
   panels <- if (is.null(panel)) names(x$panels) else .np_plot_data_select(panel, names(x$panels), "panel")
   jobs <- list()
   for (pid in panels) {
-    ids <- unique(x$panels[[pid]]$values$target_id)
+    p <- x$panels[[pid]]
+    ids <- unique(p$values$target_id)
+    if (renderer == "rgl" && (!identical(p$display$kind, "surface") ||
+        isTRUE(p$display$view %in% c("contour", "image"))))
+      stop("this display uses the base renderer", call. = FALSE)
+    if (identical(x$family, "npcopula") && identical(p$display$kind, "surface") &&
+        !is.null(dots$zlim)) .npcopula_validate_zlim(dots$zlim)
     if (!is.null(target)) ids <- .np_plot_data_select(target, ids, "target")
-    for (tid in ids) jobs[[length(jobs) + 1L]] <- list(panel = pid, target = tid)
+    for (tid in ids) {
+      scope <- if (!is.null(band))
+        {
+          choices <- unique(p$intervals$band[p$intervals$target_id == tid])
+          if (!length(choices)) stop("invalid band selection: this target has no stored intervals", call. = FALSE)
+          .np_plot_data_select(band, choices, "band")
+        }
+      job <- list(panel = pid, target = tid, scope = scope)
+      if (identical(p$display$kind, "surface")) {
+        selected <- p$values$target_id == tid
+        rows <- p$values$row_id[selected]
+        grid <- p$grid[rows, , drop = FALSE]
+        columns <- if (!is.null(p$display$coordinates)) match(p$display$coordinates, names(grid)) else
+          which(vapply(grid, function(g) length(unique(g)) > 1L, logical(1L)))
+        if (length(columns) == 2L) {
+          if (anyNA(columns)) stop("unknown plot surface coordinate", call. = FALSE)
+          map <- .np_plot_data_surface_map(grid, columns)
+          if (length(map$duplicate)) {
+            .np_plot_data_surface_check(map, p$values$estimate[selected])
+            .np_plot_data_surface_check(map, p$values$bias_corrected[selected])
+            for (curve in p$display$shape[c("estimate", "corrected")])
+              if (!is.null(curve)) .np_plot_data_surface_check(map, curve[selected])
+            intervals <- p$intervals[p$intervals$target_id == tid, , drop = FALSE]
+            for (bn in if (is.null(scope)) unique(intervals$band) else scope) {
+              d <- intervals[intervals$band == bn, , drop = FALSE]
+              ord <- match(rows, d$row_id)
+              .np_plot_data_surface_check(map, d$lower[ord])
+              .np_plot_data_surface_check(map, d$upper[ord])
+            }
+          }
+          job$map <- map
+        }
+      }
+      jobs[[length(jobs) + 1L]] <- job
+      if (is.null(panel) && is.null(target) && length(p$display$companion_surface)) {
+        job$companion <- TRUE
+        jobs[[length(jobs) + 1L]] <- job
+      }
+    }
   }
   if (!length(jobs)) stop("plot data contains no targets to draw", call. = FALSE)
-  if (length(jobs) > 1L && renderer == "base") {
+  if (view == "rotate" && (length(jobs) != 1L || renderer != "base" ||
+      !identical(x$panels[[jobs[[1L]]$panel]]$display$kind, "surface") ||
+      isTRUE(x$panels[[jobs[[1L]]$panel]]$display$view %in% c("contour", "image"))))
+    stop("select one stored perspective surface for base rotation", call. = FALSE)
+  if (length(jobs) > 1L && renderer == "base" && isTRUE(auto.layout)) {
     old <- graphics::par(no.readonly = TRUE); on.exit(graphics::par(old), add = TRUE)
     graphics::par(mfrow = grDevices::n2mfrow(length(jobs)))
   }
+  annotation <- .np_plot_variability_context(renderer == "base" && length(jobs) > 1L && isTRUE(auto.layout))
   widget <- NULL
   for (job in jobs) {
     p <- x$panels[[job$panel]]
     values <- p$values[p$values$target_id == job$target, , drop = FALSE]
     intervals <- p$intervals[p$intervals$target_id == job$target, , drop = FALSE]
     if (!is.null(band)) {
-      selected <- .np_plot_data_select(band, unique(intervals$band), "band")
+      selected <- job$scope
       intervals <- intervals[intervals$band == selected, , drop = FALSE]
     }
     grid <- p$grid[values$row_id, , drop = FALSE]
     label <- x$targets$label[match(job$target, x$targets$target_id)]
     display <- p$display
-    style <- utils::modifyList(.np_plot_data_field(display, "style", list()), dots)
+    style <- .np_plot_data_field(display, "style", list())
+    native <- display[["graphics"]]
+    defaults <- display[["graphics_defaults"]]
+    if (isTRUE(job$companion)) {
+      display$view <- "surface"
+      native <- utils::modifyList(native, display$companion_surface)
+      defaults$main <- defaults$zlab <- "Copula"
+    }
+    if (!is.null(native)) {
+      # Replace the shared X-role limits even if this Z panel has automatic limits.
+      if (identical(display$kind, "curve") && length(display$columns) &&
+          identical(p$variables$role[display$columns[1L]], "Z")) style$xlim <- NULL
+      style[names(native)] <- native
+      ylab <- display[["target_ylab"]][[job$target]]
+      if (!is.null(ylab)) {
+        defaults$ylab <- ylab
+        if (is.null(display$style$ylab)) style$ylab <- ylab
+      }
+    }
+    style[names(dots)] <- dots
+    # Base graphics deparses x/y when a label is removed. Restore the
+    # semantic default before assembling the graphics call.
+    for (key in intersect(names(dots), c("main", "sub", "xlab", "ylab", "zlab"))) {
+      if (is.null(dots[[key]])) style[[key]] <- defaults[[key]]
+    }
+    if ("xlim" %in% names(dots) && is.null(dots$xlim)) style$xlim <- NULL
+    if ("ylim" %in% names(dots) && is.null(dots$ylim)) style$ylim <- defaults$ylim
+    if (renderer == "base") .np_plot_variability_panel_begin(annotation)
     shape <- display$shape
     restricted <- if (!is.null(shape)) shape$estimate[p$values$target_id == job$target]
     corrected.shape <- if (!is.null(shape$corrected)) shape$corrected[p$values$target_id == job$target]
     shape.legend <- if ("legend" %in% names(dots)) dots$legend else shape$legend
-    if (!is.null(shape)) style$legend <- NULL
+    ordinary.legend <- if ("legend" %in% names(dots)) dots$legend else display[["legend"]]
+    style$legend <- NULL
+    caption <- display[["caption"]]
+    band.scope <- if (is.null(band)) caption$band else if (identical(caption$band, "pmzsd")) "pmzsd" else job$scope
+    constrained <- identical(shape$interval_owner, "constrained")
+    method <- if (constrained) .np_plot_data_shape_method(x, job$target)
+    band.errors <- if (constrained && !is.null(method)) {
+      owner <- x$targets$inference_id[match(job$target, x$targets$target_id)]
+      if (!is.na(owner)) x$inference[[owner]][["errors"]]
+    }
+    band.label <- if (!is.null(band) && length(shape$band_labels))
+      unname(shape$band_labels[job$scope]) else shape$band_label
+    if (constrained && length(band.errors) && length(band.label))
+      band.label <- paste(band.label, paste0("(", band.errors, ")"))
+    caption.spec <- function(args, continuous, fixed = TRUE) {
+      if (is.null(caption) && !constrained) return(NULL)
+      spec <- .np_plot_variability_annotation_spec(x$request$errors, band.scope, x$request$alpha,
+        x$request$center, !is.null(style$sub), args,
+        context = annotation, continuous = continuous, construction = caption$construction, fixed = fixed)
+      if (constrained && !is.null(spec)) {
+        if (!length(method)) return(NULL)
+        spec$labels <- c(if (length(band.label)) paste(band.label, method, sep = " / "), method)
+      }
+      spec
+    }
     draw.legend <- function(points = FALSE, surface = FALSE) .np_shape_plot_legend(style, shape.legend,
       any(is.finite(values$bias_corrected)), nrow(intervals) > 0L, isTRUE(x$request$gradients),
-      shape$gradient.label, points, renderer, surface, band.label = if (!is.null(band) && length(shape$band_labels))
-        unname(shape$band_labels[selected]) else shape$band_label,
+      shape$gradient.label, points, renderer, surface, band.label = if (constrained && length(method) &&
+          (!is.null(style$sub))) paste(band.label, method, sep = "\n") else band.label,
       corrected.label = if (!is.null(shape$corrected_label)) shape$corrected_label else
         if (!is.null(shape$corrected)) "Bias-corrected concave fit")
     if (identical(display$kind, "iv")) {
@@ -109,19 +251,19 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       next
     }
     if (identical(display$kind, "surface") && length(varying) == 2L) {
-      g <- .np_plot_data_surface(grid, values$estimate, varying)
-      surface <- if (!is.null(shape)) .np_plot_data_surface(grid, restricted, varying)
+      g <- .np_plot_data_surface(grid, values$estimate, varying, job$map)
+      surface <- if (!is.null(shape)) .np_plot_data_surface(grid, restricted, varying, job$map)
       corrected <- if (!is.null(shape) && any(is.finite(values$bias_corrected)))
-        .np_plot_data_surface(grid, values$bias_corrected, varying)
-      restricted.corrected <- if (!is.null(corrected.shape)) .np_plot_data_surface(grid, corrected.shape, varying)
+        .np_plot_data_surface(grid, values$bias_corrected, varying, job$map)
+      restricted.corrected <- if (!is.null(corrected.shape)) .np_plot_data_surface(grid, corrected.shape, varying, job$map)
       if (isTRUE(display$view %in% c("contour", "image"))) {
         if (renderer != "base") stop("contour/image replay uses the base renderer", call. = FALSE)
         fun <- if (display$view == "contour") graphics::contour else graphics::image
         do.call(fun, .np_plot_literal_labels(utils::modifyList(list(x = g$x, y = g$y, z = g$z,
           xlab = p$variables$label[varying[1L]], ylab = p$variables$label[varying[2L]], main = label), style)))
+        if (!is.null(corrected))
+          graphics::contour(corrected$x, corrected$y, corrected$z, add = TRUE, col = "#555555", lty = 3L)
         if (!is.null(surface)) {
-          if (!is.null(corrected))
-            graphics::contour(corrected$x, corrected$y, corrected$z, add = TRUE, col = "#555555", lty = 3L)
           graphics::contour(surface$x, surface$y, surface$z, add = TRUE, col = "#0072B2")
           if (!is.null(restricted.corrected))
             graphics::contour(restricted.corrected$x, restricted.corrected$y, restricted.corrected$z, add=TRUE, col="#A34300")
@@ -133,8 +275,8 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       for (bn in unique(intervals$band)) {
         d <- intervals[intervals$band == bn, , drop = FALSE]
         order <- match(values$row_id, d$row_id)
-        lower[[bn]] <- .np_plot_data_surface(grid, d$lower[order], varying)$z
-        upper[[bn]] <- .np_plot_data_surface(grid, d$upper[order], varying)$z
+        lower[[bn]] <- .np_plot_data_surface(grid, d$lower[order], varying, job$map)$z
+        upper[[bn]] <- .np_plot_data_surface(grid, d$upper[order], varying, job$map)$z
       }
       args <- utils::modifyList(list(x = as.numeric(g$x), y = as.numeric(g$y), z = g$z,
         xlab = p$variables$label[varying[1L]], ylab = p$variables$label[varying[2L]],
@@ -152,10 +294,10 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       all <- length(lower) > 1L
       if (renderer == "rgl") {
         args$draw.extras <- function() {
+          if (!is.null(corrected))
+            rgl::surface3d(corrected$x, corrected$y, corrected$z, color = "#555555",
+                           front = "lines", back = "lines", lit = FALSE)
           if (!is.null(surface)) {
-            if (!is.null(corrected))
-              rgl::surface3d(corrected$x, corrected$y, corrected$z, color = "#555555",
-                             front = "lines", back = "lines", lit = FALSE)
             rgl::surface3d(surface$x, surface$y, surface$z, color = "#0072B2",
                            front = "lines", back = "lines", lit = FALSE)
             if (all && identical(shape.legend, TRUE)) shape.legend <- "bottomright"
@@ -185,29 +327,56 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
           zlim = style[["zlim", exact = TRUE]]))
         widget <- do.call(.np_plot_render_surface_rgl, .np_plot_literal_labels(args))
       } else {
-        mat <- .np_plot_render_surface_base_frame(
-          args, range(args$x), range(args$y), args$zlim)
-        if (!is.null(surface)) {
-          mesh <- .np_plot_wireframe_templates_persp(surface$x, surface$y)
+        if (!is.null(native)) {
+          if (is.null(args$ticktype)) args$ticktype <- "detailed"
+          args$col <- grDevices::adjustcolor(.np_plot_persp_surface_colors(args$z, style$col),
+                                             alpha.f = .np_plot_surface_alpha("base"))
+          if (is.null(args$border)) args$border <- .np_plot_color("surface_border")
+          args$lwd <- .np_plot_lwd("surface_border", if (is.null(style$lwd)) graphics::par("lwd") else style$lwd)
+        }
+        if (!is.null(surface) || !is.null(corrected))
+          mesh <- .np_plot_wireframe_templates_persp(g$x, g$y)
+        draw.frame <- function(theta) {
+          args$theta <- theta
+          mat <- .np_plot_render_surface_base_frame(
+            args, range(args$x), range(args$y), args$zlim)
           if (!is.null(corrected))
             .np_plot_draw_wire_surface_persp(mesh, corrected$z, mat, "#555555", lty = 3L)
-          .np_plot_draw_wire_surface_persp(mesh, surface$z, mat, "#0072B2", lty = 1L)
-          if (!is.null(restricted.corrected))
-            .np_plot_draw_wire_surface_persp(mesh, restricted.corrected$z, mat, "#A34300", lty = 1L)
-          draw.legend(surface = TRUE)
+          if (!is.null(surface)) {
+            .np_plot_draw_wire_surface_persp(mesh, surface$z, mat, "#0072B2", lty = 1L)
+            if (!is.null(restricted.corrected))
+              .np_plot_draw_wire_surface_persp(mesh, restricted.corrected$z, mat, "#A34300", lty = 1L)
+            draw.legend(surface = TRUE)
+          }
+          if (!is.null(display$overlay)) do.call(.np_plot_overlay_points_persp,
+            c(list(x1 = as.numeric(display$overlay$grid[[1L]]),
+              x2 = as.numeric(display$overlay$grid[[2L]]), y = display$overlay$value,
+              persp.mat = mat), display$points_args))
+          if (!is.null(display$rug)) .np_plot_draw_floor_rug_persp(
+            x1 = as.numeric(display$rug[[1L]]), x2 = as.numeric(display$rug[[2L]]),
+            zlim = args$zlim, persp.mat = mat)
+          if (length(lower)) .np_plot_draw_error_wireframes_persp(
+            x = args$x, y = args$y, persp.mat = mat,
+            plot.errors.type = if (all) "all" else names(lower),
+            lerr = lower[[1L]], herr = upper[[1L]],
+            lerr.all = if (all) lower else NULL, herr.all = if (all) upper else NULL,
+            annotation = caption.spec(args, all(vapply(grid[varying], is.numeric, logical(1L))), view == "fixed"))
+          if (all && is.null(shape) && !is.null(ordinary.legend))
+            .np_plot_draw_all_band_legend(legend = ordinary.legend, x = "topright",
+              plot.errors.method = x$request$errors, construction = caption$construction,
+              lerr.all = lower, herr.all = upper)
         }
-        if (!is.null(display$overlay)) do.call(.np_plot_overlay_points_persp,
-          c(list(x1 = as.numeric(display$overlay$grid[[1L]]),
-            x2 = as.numeric(display$overlay$grid[[2L]]), y = display$overlay$value,
-            persp.mat = mat), display$points_args))
-        if (!is.null(display$rug)) .np_plot_draw_floor_rug_persp(
-          x1 = as.numeric(display$rug[[1L]]), x2 = as.numeric(display$rug[[2L]]),
-          zlim = args$zlim, persp.mat = mat)
-        if (length(lower)) .np_plot_draw_error_wireframes_persp(
-          x = args$x, y = args$y, persp.mat = mat,
-          plot.errors.type = if (all) "all" else names(lower),
-          lerr = lower[[1L]], herr = upper[[1L]],
-          lerr.all = if (all) lower else NULL, herr.all = if (all) upper else NULL)
+        if (view == "fixed") draw.frame(args$theta) else {
+          pace <- .np_plot_rotate_defaults()
+          angles <- args$theta + (seq_len(360 %/% pace$dtheta) - 1L) * pace$dtheta
+          progress <- .np_plot_rotation_progress_begin(length(angles))
+          on.exit(.np_plot_rotation_progress_end(progress), add = TRUE)
+          for (i in seq_along(angles)) {
+            draw.frame(angles[i])
+            progress <- .np_plot_rotation_progress_tick(progress, done = i)
+            Sys.sleep(pace$sleep)
+          }
+        }
       }
       next
     }
@@ -216,12 +385,14 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     coord <- grid[[column]]
     # A specific Z-role override wins; otherwise preserve the generic replay
     # xlim override, or the retained Z-role limit when neither is supplied.
-    if (identical(p$variables$role[column], "Z") &&
-        ("zlim" %in% names(dots) || !("xlim" %in% names(dots))))
-      if (is.null(shape) || !is.null(style$zlim)) style$xlim <- style$zlim
-    if (identical(p$variables$role[column], "Z") &&
-        ("zlab" %in% names(dots) || !("xlab" %in% names(dots))))
-      if (is.null(shape) || !is.null(style$zlab)) style$xlab <- style$zlab
+    if (identical(p$variables$role[column], "Z")) {
+      if ("zlim" %in% names(dots)) style$xlim <- dots$zlim
+      else if (is.null(native) && !"xlim" %in% names(dots) &&
+               (is.null(shape) || !is.null(style$zlim))) style$xlim <- style$zlim
+      if ("zlab" %in% names(dots)) style$xlab <- .np_plot_data_field(dots, "zlab", defaults$xlab)
+      else if (is.null(native) && !"xlab" %in% names(dots) &&
+               (is.null(shape) || !is.null(style$zlab))) style$xlab <- style$zlab
+    }
     categorical <- is.factor(coord) || is.character(coord)
     xpos <- if (categorical) match(as.character(coord), unique(as.character(coord))) else coord
     args <- utils::modifyList(list(x = xpos, y = values$estimate,
@@ -271,6 +442,19 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
         geometry <- .np_plot_interval_geometry(xpos, d$lower[ord], d$upper[ord])
         graphics::lines(geometry$x, geometry$lower, col = col, lty = 2)
         graphics::lines(geometry$x, geometry$upper, col = col, lty = 2)
+      }
+    }
+    if (nrow(intervals)) {
+      .np_plot_draw_variability_annotation(caption.spec(args, !categorical))
+      if (is.null(shape) && !is.null(ordinary.legend)) {
+        if (length(unique(intervals$band)) > 1L)
+          .np_plot_draw_all_band_legend(legend = ordinary.legend, x = "topleft",
+            lty = .np_plot_lty("interval"), plot.errors.method = x$request$errors,
+            construction = caption$construction,
+            drawn = tapply(is.finite(intervals$lower) & is.finite(intervals$upper), intervals$band, any))
+        else if (any(is.finite(values$bias_corrected)))
+          .np_plot_draw_bias_center_legend(legend = ordinary.legend, estimate.col = style$col,
+            estimate.lty = style$lty, estimate.lwd = style$lwd, factor.panel = categorical)
       }
     }
     if (!is.null(display$shape)) {

@@ -130,6 +130,10 @@
   }
   meta[c("calibration","endpoint_construction","studentization","critical_value","resolution",
          "calibration_status","resolution_limited","critical_value_raw")] <- NULL
+  if (identical(recipe$method, "bootstrap")) {
+    meta$resampling_law <- recipe$bootstrap
+    meta$law_source <- "regression provider"
+  }
   if (identical(recipe$method,"bootstrap") && identical(recipe$bootstrap,"wild"))
     meta$wild_multiplier <- recipe$wild
   meta$components <- components
