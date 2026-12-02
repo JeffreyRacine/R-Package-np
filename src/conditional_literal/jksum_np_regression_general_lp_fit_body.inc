@@ -54,8 +54,6 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
     np_pooled_gaussian_quadratic(BANDWIDTH_reg, int_cker_bound_extern, call->kernel_c[0],
       num_reg_continuous, num_reg_unordered, num_reg_ordered, call->kernel_u,
       call->num_categories, call->lambda);
-  const int retain_precision_weights = pooled_gaussian || (precision_eligible && BANDWIDTH_reg == BW_ADAP_NN) || epa_ann || local_cubic ||
-    ((pooled_beta || fixed_beta) && call->do_merr);
   const double epsilon = 1.0/(double)MAX(1, num_obs_train);
   const int hc0_residual_preparing = call->hc0_context != NULL &&
     call->hc0_context->status == NP_REGRESSION_HC0_RESIDUAL_PREPARING;
@@ -135,6 +133,12 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
     execution->status = NP_REGRESSION_GENERAL_LP_FIT_ERR_DIMENSION;
     return R_NilValue;
   }
+  const int beta_affine = call->ordinary_response && !call->all_large_kernel_rows &&
+    np_beta_affine_precision(call->kernel_route, num_reg_continuous, owner->nterms);
+  owner->precision.center_affine = beta_affine;
+  if(call->fit_projection) call->fit_projection->center_affine = beta_affine;
+  const int retain_precision_weights = beta_affine || pooled_gaussian || (precision_eligible && BANDWIDTH_reg == BW_ADAP_NN) || epa_ann || local_cubic ||
+    ((pooled_beta || fixed_beta) && call->do_merr);
   /* The existing continuous GNN precision owner already has the weighted
    * QR when needed. Full-rank fits acquire no new support scan or factor. */
   if(precision_eligible &&
@@ -1005,7 +1009,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
       execution->status = NP_REGRESSION_GENERAL_LP_FIT_ERR_SOLVE;
       return R_NilValue;
     }
-    precise = (precision_eligible || ((pooled_gaussian || pooled_beta || fixed_beta || beta_edge_row || epa_ann ||
+    precise = (precision_eligible || ((beta_affine || pooled_gaussian || pooled_beta || fixed_beta || beta_edge_row || epa_ann ||
         (local_cubic && support_rank.count == owner->nterms)) && solve_diagnostics.ridge_total == 0.0)) &&
       ((beta_edge_row && np_linear_beta_ann_at_training_limit(linear_range, call->matrix_X_continuous_eval[0][j])) ||
        np_regression_precision_needed(&owner->solve_workspace,owner->nterms));
@@ -1407,7 +1411,13 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
         }
       }
 
-      if(categorical_pair && !call->categorical_base_requires_refit) {
+      if(categorical_pair && !call->categorical_base_requires_refit &&
+         precise && owner->precision.center_affine && owner->precision.root_ridge == 0.0) {
+        if(!np_beta_affine_contrast_endpoint(owner, owner->categorical_base_kernel_row,
+                                            owner->power2_projection)) {
+          execution->status = NP_REGRESSION_GENERAL_LP_FIT_ERR_SOLVE; return R_NilValue;
+        }
+      } else if(categorical_pair && !call->categorical_base_requires_refit) {
         /* Mean/continuous coefficients above remain untouched. Reuse an
          * existing accepted mean adjoint whenever SEs or preparation needed
          * it; a point-only categorical request adds only this back-solve. */

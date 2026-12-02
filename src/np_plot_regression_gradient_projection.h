@@ -207,6 +207,11 @@ SEXP C_np_plot_regression_gradient_projection(SEXP args)
   if(projection.emitted+skipped!=m)
     error("plot gradient projection did not visit every evaluation row");
   for(int i=0;i<m;++i)if(REAL(policy)[m+i]>0) {
+    if(projection.center_affine) {
+      SEXP centered = PROTECT(ScalarLogical(TRUE));
+      setAttrib(B, install(".np.beta.center.affine"), centered);
+      UNPROTECT(1);
+    }
     if(projection.local_cubic) {
       SEXP local = PROTECT(ScalarLogical(TRUE));
       setAttrib(B, install(".np.beta.local.cubic"), local);

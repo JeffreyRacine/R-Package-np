@@ -325,3 +325,38 @@ test_that("beta LP apply retains bounded row storage and no obsolete owner", {
     "num_eval*(size_t)num_train*sizeof(double)", apply_source, fixed = TRUE
   ))
 })
+
+test_that("ordinary beta local-linear predictions and hats reproduce a translated sparse corner", {
+  # The saved mixed adaptive design has two positive continuous bandwidths.
+  # A 400-bit determinant-sum fit on its donor weights supplies the target.
+  old <- options(np.messages = FALSE, np.tree = FALSE)
+  on.exit(options(old), add = TRUE)
+  set.seed(74161)
+  n <- 42L
+  z <- sort(runif(n))
+  x <- rnorm(n)
+  y <- rnorm(n)
+  v <- runif(n)
+  z[c(1L, n)] <- c(0, 1)
+  z[15L] <- z[14L]
+  rare <- seq_len(n) %in% c(8L, 12L)
+  v[rare] <- c(.2, .7)
+  train <- data.frame(z = 1000 + z, v = -50 + 200*v, u = factor(rare),
+                      o = ordered(rep(1:3, length.out = n)))
+  at <- train[1L, , drop = FALSE]
+  at$v <- -50
+  bw <- npregbw(xdat = train, ydat = y, bws = c(12, 12, 0, .3),
+                bandwidth.compute = FALSE, regtype = "ll", bwtype = "adaptive_nn",
+                ckertype = "beta", ckerbound = "fixed", ckerlb = c(1000, -50),
+                ckerub = c(1001, 150))
+  target <- c(1.77693986400137, .494895962820002)
+  h <- npreghat(bw, txdat = train, exdat = at, output = "matrix")
+  expect_identical(as.numeric(attr(h, "ridge.used")), 0)
+  expect_lt(max(abs(as.numeric(h %*% cbind(y, x)) - target)), 1e-9)
+  fit <- npreg(bw, txdat = train, tydat = y, exdat = at, gradients = TRUE)
+  expect_lt(abs(fit$mean - target[1L]), 1e-9)
+  other <- at
+  other$o <- train$o[2L]
+  adjacent <- npreg(bw, txdat = train, tydat = y, exdat = other, se = FALSE)
+  expect_lt(abs(fit$grad[1L, 4L] - (adjacent$mean - fit$mean)), 1e-9)
+})
