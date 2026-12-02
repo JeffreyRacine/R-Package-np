@@ -28,7 +28,7 @@
 # Pure replay: no estimator, bandwidth-selection, bootstrap or RNG operation is
 # reachable from this method. Every endpoint comes from the interval table.
 plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
-                               band = NULL, renderer = c("base", "rgl")) {
+                               band = NULL, renderer = c("base", "rgl"), layout = "auto") {
   .np_plot_check_public_names(.np_plot_dot_names(substitute(list(...))[-1L]),
                               replay = TRUE)
   if ("interval" %in% .np_plot_dot_names(substitute(list(...))[-1L]))
@@ -36,19 +36,36 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
   if (!is.null(y)) stop("y is not used when replaying plot data", call. = FALSE)
   .np_plot_data_validate(x)
   renderer <- match.arg(renderer)
+  layout <- .np_plot_match_layout(layout)
+  auto.layout <- .np_plot_resolve_mfrow(layout)
   dots <- list(...)
   if (x$family %in% c("npcopula", "npconmode"))
     .np_plot_reject_unconstructed_grid(dots, "saved copula/conditional-mode replay",
                                       "create new plot data to change the grid")
+  computed <- intersect(names(dots), c("B", "alpha", "center", "errors", "bootstrap",
+    "boot.control", "bias.control", "neval", "grid.control", "random.seed",
+    "gaussian.draws", "gradients", "gradient.order", "tau"))
+  if (length(computed))
+    stop("create new plot data to change ", paste(computed, collapse = ", "), call. = FALSE)
   panels <- if (is.null(panel)) names(x$panels) else .np_plot_data_select(panel, names(x$panels), "panel")
   jobs <- list()
   for (pid in panels) {
-    ids <- unique(x$panels[[pid]]$values$target_id)
+    p <- x$panels[[pid]]
+    ids <- unique(p$values$target_id)
+    if (renderer == "rgl" && (!identical(p$display$kind, "surface") ||
+        isTRUE(p$display$view %in% c("contour", "image"))))
+      stop("this display uses the base renderer", call. = FALSE)
+    if (identical(x$family, "npcopula") && identical(p$display$kind, "surface") &&
+        !is.null(dots$zlim)) .npcopula_validate_zlim(dots$zlim)
     if (!is.null(target)) ids <- .np_plot_data_select(target, ids, "target")
-    for (tid in ids) jobs[[length(jobs) + 1L]] <- list(panel = pid, target = tid)
+    for (tid in ids) {
+      scope <- if (!is.null(band))
+        .np_plot_data_select(band, unique(p$intervals$band[p$intervals$target_id == tid]), "band")
+      jobs[[length(jobs) + 1L]] <- list(panel = pid, target = tid, scope = scope)
+    }
   }
   if (!length(jobs)) stop("plot data contains no targets to draw", call. = FALSE)
-  if (length(jobs) > 1L && renderer == "base") {
+  if (length(jobs) > 1L && renderer == "base" && isTRUE(auto.layout)) {
     old <- graphics::par(no.readonly = TRUE); on.exit(graphics::par(old), add = TRUE)
     graphics::par(mfrow = grDevices::n2mfrow(length(jobs)))
   }
@@ -58,7 +75,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     values <- p$values[p$values$target_id == job$target, , drop = FALSE]
     intervals <- p$intervals[p$intervals$target_id == job$target, , drop = FALSE]
     if (!is.null(band)) {
-      selected <- .np_plot_data_select(band, unique(intervals$band), "band")
+      selected <- job$scope
       intervals <- intervals[intervals$band == selected, , drop = FALSE]
     }
     grid <- p$grid[values$row_id, , drop = FALSE]
