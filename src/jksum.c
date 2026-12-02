@@ -26451,7 +26451,7 @@ static int np_regression_hc0_lp_donor_zero(
 static int np_regression_hc0_lp_direction_available(
   double **basis, const int nterms, const double *projection,
   const double *kernel_row, const NPRegressionHC0Context *context,
-  int *available)
+  const double *affine_direction, int *available)
 {
   *available = 1;
   if(context->unknown_count == 0) return 1;
@@ -26465,7 +26465,9 @@ static int np_regression_hc0_lp_direction_available(
        !np_regression_hc0_lp_donor_zero(basis, nterms, projection,
          kernel_row[donor], donor, &certified_zero))
       return 0;
-    if(!certified_zero) *available = 0;
+    if(!certified_zero && !(affine_direction!=NULL &&
+       np_affine_unknown_donor_zero(basis,kernel_row,context->num_obs_train,nterms,affine_direction,donor)))
+      *available = 0;
   }
   return 1;
 }
@@ -26474,7 +26476,7 @@ static int np_regression_hc0_lp_standard_error_with_information(
   const double *projection, double **basis, const int nterms,
   const double *kernel_row, const double kernel_divisor,
   const NPRegressionHC0Context *context, double *standard_error,
-  int *unavailable)
+  int *unavailable, const double *affine_direction)
 {
   int available;
   NPResidualVariance variance = {0};
@@ -26485,7 +26487,7 @@ static int np_regression_hc0_lp_standard_error_with_information(
      context->residual_scale < 0.0)
     return 0;
   if(!np_regression_hc0_lp_direction_available(
-       basis, nterms, projection, kernel_row, context, &available))
+       basis, nterms, projection, kernel_row, context, affine_direction, &available))
     return 0;
   if(!available) {
     *standard_error = NA_REAL;
@@ -26518,6 +26520,8 @@ static int np_regression_hc0_lp_standard_error_with_information(
        !np_regression_hc0_lp_donor_zero(
          basis, nterms, projection, kernel_row[donor], donor, &certified_zero))
       return 0;
+    /* The availability pass certified all unknown donors independently. */
+    if(affine_direction!=NULL && information==NP_RESIDUAL_UNIDENTIFIED) certified_zero=1;
     np_residual_variance_add(&variance,
       certified_zero ? 0.0L : influence, certified_zero,
       (NPResidualInformation)information, context->scaled_residual[donor]);
@@ -26538,18 +26542,18 @@ static int np_regression_hc0_lp_standard_error_reuse(
   const double *projection, double **basis, const int nterms,
   const double *kernel_row, const double kernel_divisor,
   const NPRegressionHC0Context *context, double *standard_error,
-  int *unavailable)
+  int *unavailable, const double *affine_direction)
 {
   int missing = 0;
-  if(reuse->entry == NULL)
+  if(reuse->entry == NULL || (affine_direction!=NULL && context->unknown_count>0))
     return np_regression_hc0_lp_standard_error_with_information(
       projection, basis, nterms, kernel_row, kernel_divisor, context,
-      standard_error, unavailable);
+      standard_error, unavailable, affine_direction);
   if(!np_inference_reuse_get(reuse, direction, projection,
                             standard_error, &missing)) {
     if(!np_regression_hc0_lp_standard_error_with_information(
          projection, basis, nterms, kernel_row, kernel_divisor, context,
-         standard_error, &missing))
+         standard_error, &missing, affine_direction))
       return 0;
     np_inference_reuse_put(reuse, direction, projection,
                            *standard_error, missing);
@@ -27628,7 +27632,9 @@ static int np_regression_precision_se(NPRegressionPrecision *q,
     const NPResidualInformation information=context->residual_information!=NULL?
       context->residual_information[i]:NP_RESIDUAL_IDENTIFIED;
     const int structural_zero=zero || q->weights[i]==0 ||
-      np_regression_precision_group_zero(q,direction,i);
+      np_regression_precision_group_zero(q,direction,i) ||
+      (information==NP_RESIDUAL_UNIDENTIFIED && q->ordinary_basis!=NULL &&
+       np_affine_unknown_donor_zero(q->ordinary_basis,q->weights,q->n,q->p,direction,i));
     if(information==NP_RESIDUAL_UNIDENTIFIED && !structural_zero) {
       *out=NA_REAL;if(unavailable!=NULL)*unavailable=1;return 1;
     }

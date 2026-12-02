@@ -428,22 +428,6 @@ static int np_precision_matches(double *const *basis, int p, const double *v, in
   return 1;
 }
 
-/* Add one representable term to an ordered non-overlapping expansion.
- * Each two_sum retains the exact low part, including under cancellation.
- * Eight products of two-part differences contribute at most 16 terms. */
-static int np_affine_area_add(double *parts, int count, double value)
-{
-  int used=0;
-  for(int i=0;i<count;++i) {
-    const NPContrastNumber sum=np_contrast_two_sum(value,parts[i]);
-    if(!np_contrast_finite(sum)) return -1;
-    if(sum.lo!=0.0) parts[used++]=sum.lo;
-    value=sum.hi;
-  }
-  if(value!=0.0) parts[used++]=value;
-  return used;
-}
-
 /* Return a rounded signed area. Its zero test is exact whenever the
  * expansion is representable; extreme exponent ranges decline the proof.
  * This uses the original binary64 coordinates, before translation. */
@@ -452,8 +436,7 @@ static int np_affine_area(double x, double y, double a, double b,
 {
   const NPContrastNumber left[2]={np_contrast_two_sum(a,-x),np_contrast_two_sum(b,-y)};
   const NPContrastNumber right[2]={np_contrast_two_sum(v,-y),np_contrast_two_sum(u,-x)};
-  double parts[16];
-  int count=0;
+  NPContrastExactSum sum={0};
   for(int k=0;k<2;++k) {
     if(!np_contrast_finite(left[k]) || !np_contrast_finite(right[k])) return 0;
     const double l[2]={left[k].lo,left[k].hi}, r[2]={right[k].lo,right[k].hi};
@@ -462,15 +445,14 @@ static int np_affine_area(double x, double y, double a, double b,
       const int exponent=ilogb(fabs(l[i]))+ilogb(fabs(r[j]));
       if(exponent<DBL_MIN_EXP+DBL_MANT_DIG || exponent>DBL_MAX_EXP-4) return 0;
       const NPContrastNumber prod=np_contrast_two_product(k ? -l[i] : l[i],r[j]);
-      count=np_affine_area_add(parts,count,prod.lo);
-      if(count<0) return 0;
-      count=np_affine_area_add(parts,count,prod.hi);
-      if(count<0) return 0;
+      np_contrast_exact_add(&sum,prod.lo);
+      np_contrast_exact_add(&sum,prod.hi);
     }
   }
+  if(sum.invalid) return 0;
   *area=0.0;
-  for(int i=0;i<count;++i) *area+=parts[i];
-  return R_FINITE(*area) && (count==0 || *area!=0.0);
+  for(int i=0;i<sum.size;++i) *area+=sum.component[i];
+  return isfinite(*area) && (sum.size==0 || *area!=0.0);
 }
 
 static int np_precision_plane_side(double x,double y,double a,double b,double u,double v)
@@ -534,6 +516,52 @@ int np_precision_small_affine_group(double *const *b, const double *weights,
        np_precision_plane_side(b[1][a],b[2][a],b[1][c],b[2][c],b[1][i],b[2][i])!=0) return 0;
   }
   return group && (c<0 || np_precision_off_line(b[1][a],b[2][a],b[1][c],b[2][c],v[1],v[2]));
+}
+
+/* For an unidentified donor, a separating affine functional fixes the
+ * entire co-located group's coefficient. If the requested direction is in
+ * the far span, that coefficient is exactly zero. This cold proof is used
+ * only by unregularized ordinary affine uncertainty calculations. */
+int np_affine_unknown_donor_zero(double *const *b,const double *w,int n,int p,
+                                 const double *v,int donor)
+{
+  if(v==NULL || (v[0]!=0.0 && v[0]!=1.0)) return 0;
+  int a=-1,c=-1;
+  for(int i=0;i<n;++i) {
+    if(w[i]==0.0) continue;
+    int j=1;
+    while(j<p && b[j][i]==b[j][donor]) ++j;
+    if(j==p) continue;
+    if(a<0) a=i;
+    else if(p==3 && (b[1][a]!=b[1][i] || b[2][a]!=b[2][i])) { c=i; break; }
+    if(p!=3) break;
+  }
+  if(a<0) return 0;
+  for(int k=1;k<p;++k) {
+    if(b[k][donor]==b[k][a] || v[k]!=v[0]*b[k][a]) continue;
+    int i=0;
+    for(;i<n;++i) {
+      if(w[i]==0.0 || b[k][i]==b[k][a]) continue;
+      int j=1;
+      while(j<p && b[j][i]==b[j][donor]) ++j;
+      if(j<p) break;
+    }
+    if(i==n) return 1;
+  }
+  if(p!=3 || c<0 || !np_precision_off_line(b[1][a],b[2][a],b[1][c],b[2][c],b[1][donor],b[2][donor])) return 0;
+  if(v[0]==1.0) {
+    if(np_precision_plane_side(b[1][a],b[2][a],b[1][c],b[2][c],v[1],v[2])!=0) return 0;
+  } else {
+    /* Ordinary affine gradients are coordinate directions. */
+    if((v[1]!=0.0 && v[2]!=0.0) ||
+       (v[1]!=0.0 && b[2][a]!=b[2][c]) ||
+       (v[2]!=0.0 && b[1][a]!=b[1][c])) return 0;
+  }
+  for(int i=0;i<n;++i) {
+    if(w[i]==0.0 || (b[1][i]==b[1][donor] && b[2][i]==b[2][donor])) continue;
+    if(np_precision_plane_side(b[1][a],b[2][a],b[1][c],b[2][c],b[1][i],b[2][i])!=0) return 0;
+  }
+  return 1;
 }
 
 /* A separating affine coordinate proves the queried group exactly
