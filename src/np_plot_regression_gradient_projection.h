@@ -206,27 +206,7 @@ SEXP C_np_plot_regression_gradient_projection(SEXP args)
   if(allow_empty)for(int i=0;i<m;++i)skipped+=INTEGER(empty)[i]!=0;
   if(projection.emitted+skipped!=m)
     error("plot gradient projection did not visit every evaluation row");
-  for(int i=0;i<m;++i)if(REAL(policy)[m+i]>0) {
-    if(projection.center_affine) {
-      SEXP centered = PROTECT(ScalarLogical(TRUE));
-      setAttrib(B, install(".np.beta.center.affine"), centered);
-      UNPROTECT(1);
-    }
-    if(projection.local_cubic) {
-      SEXP local = PROTECT(ScalarLogical(TRUE));
-      setAttrib(B, install(".np.beta.local.cubic"), local);
-      UNPROTECT(1);
-    }
-    if(projection.check_cubic_support) {
-      SEXP support = PROTECT(ScalarInteger(projection.check_cubic_support));
-      setAttrib(B, install(".np.cubic.support"), support);
-      UNPROTECT(1);
-    }
-    setAttrib(P,install(".np.fit.precision"),policy);
-    if(gradient_projection!=R_NilValue)
-      setAttrib(gradient_projection,install(".np.fit.precision"),policy);
-    break;
-  }
+  np_regression_attach_precision(&projection, B, P, gradient_projection, policy, m);
   SEXP projection_result=PROTECT(allocVector(VECSXP,3));++protected_count;
   SET_VECTOR_ELT(projection_result,0,B);SET_VECTOR_ELT(projection_result,1,P);
   SET_VECTOR_ELT(projection_result,2,ScalarLogical(projection.constant));
