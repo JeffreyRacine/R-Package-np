@@ -208,7 +208,7 @@ static int np_affine_factor(NPRegressionPrecision *q, NPAffineSystem *c,
   }
   for(int k=0;k<p;++k){
     scale[k]=sqrt(s->gram_source[k+(size_t)k*p]);
-    if(!(scale[k]>0.0)||!R_FINITE(scale[k]))return 0;
+    if(!(scale[k]>0.0)||!isfinite(scale[k]))return 0;
   }
   for(int k=0;k<p;++k)for(int j=0;j<p;++j)
     s->gram_source[j+(size_t)p*k]=(s->gram_source[j+(size_t)p*k]/scale[k])/scale[j];
@@ -233,7 +233,7 @@ static int np_affine_project(NPRegressionPrecision *q,NPAffineSystem *c,
   if(info)return 0;
   if(variance!=NULL){
     *variance=np_regression_precision_dot(a,s->rhs_source,p);
-    if(!(*variance>0.0) || !R_FINITE(*variance))return 0;
+    if(!(*variance>0.0) || !isfinite(*variance))return 0;
   }
   for(int k=0;k<p;++k)a[k]/=scale[k];
   if(p==2) {
@@ -241,14 +241,14 @@ static int np_affine_project(NPRegressionPrecision *q,NPAffineSystem *c,
     const double origin=c->origin[1];
     for(int i=0;i<n;++i) {
       out[i]=w[i]*(a[0]+a[1]*(x[i]-origin));
-      if(!R_FINITE(out[i])) return 0;
+      if(!isfinite(out[i])) return 0;
     }
     return 1;
   }
   const double alpha=1.0,beta=0.0;
   F77_CALL(dgemv)("N",&n,&p,&alpha,c->columns,&n,a,&one,&beta,out,&one FCONE);
   for(int i=0;i<n;++i){
-    out[i]*=w[i];if(!R_FINITE(out[i]))return 0;
+    out[i]*=w[i];if(!isfinite(out[i]))return 0;
   }
   return 1;
 }
@@ -300,7 +300,7 @@ int np_regression_precision_factor(NPRegressionPrecision *q,
   double maxw=0.0;
   int peak=0;
   for(int i=0;i<n;++i) {
-    if(!R_FINITE(weights[i]) || weights[i]<0) return 0;
+    if(!(weights[i]>=0.0 && weights[i]<=DBL_MAX)) return 0;
     if(weights[i]>maxw) { maxw=weights[i]; peak=i; }
   }
   if(maxw==0) return 0;
