@@ -20,6 +20,8 @@ typedef struct {
   /* Opt-in affine reparameterization for a full-rank, zero-ridge QR fit. */
   int center_affine;
   double *const *ordinary_basis;
+  struct NPAffineMoments *affine_moments;
+  int fast_affine;
   const double *affine_origin;
   int local_cubic;
   double cubic_center, cubic_scale, *local_columns;

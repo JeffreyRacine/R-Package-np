@@ -10,10 +10,21 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Private timing experiment for the common one- and two-coordinate affine
+ * designs. All rows retain the incumbent physical-coordinate policy solve. */
+typedef struct NPAffineMoments {
+  double *columns;
+  const double *identity[3];
+  double origin[3], radius[3], diagonal[3], lu[9];
+  int n, p, pivot[3];
+} NPAffineMoments;
+
 void np_regression_precision_init(NPRegressionPrecision *q)
 { memset(q, 0, sizeof(*q)); }
 void np_regression_precision_clear(NPRegressionPrecision *q)
 {
+  if(q->affine_moments != NULL) free(q->affine_moments->columns);
+  free(q->affine_moments);
   free(q->local_columns); free(q->active_donors); free(q->a); free(q->vectors); free(q->work); free(q->pivot);
   np_regression_precision_init(q);
 }
@@ -141,11 +152,88 @@ static int local_cubic_columns(NPRegressionPrecision *q, const double *linear,
   q->cubic_center=center; q->cubic_scale=scale;
   return 1;
 }
+static int np_affine_moments_factor(NPRegressionPrecision *q, double *const *b,
+                                    const double *w)
+{
+  const int n=q->n, p=q->p;
+  if(p<2 || p>3) return 0;
+  const int terms=p*(p+1)/2;
+  if( (size_t)n>SIZE_MAX/sizeof(double)/(size_t)terms) return 0;
+  if(q->affine_moments == NULL) q->affine_moments=calloc(1,sizeof(*q->affine_moments));
+  NPAffineMoments *c=q->affine_moments;
+  if(c==NULL) return 0;
+  int same=c->columns!=NULL && c->n==n && c->p==p;
+  for(int k=0;same && k<p;++k) same=c->identity[k]==b[k];
+  if(!same) {
+    double *columns=realloc(c->columns,(size_t)n*terms*sizeof(double));
+    if(columns==NULL) return 0;
+    c->columns=columns;
+    c->n=0;
+    for(int i=0;i<n;++i) columns[i]=1.0;
+    c->origin[0]=0.0; c->radius[0]=1.0;
+    for(int k=1;k<p;++k) {
+      double lo=b[k][0],hi=lo;
+      for(int i=0;i<n;++i) {
+        if(!R_FINITE(b[k][i])) return 0;
+        lo=fmin(lo,b[k][i]);hi=fmax(hi,b[k][i]);
+      }
+      c->origin[k]=0.5*lo+0.5*hi;
+      c->radius[k]=fmax(hi-c->origin[k],c->origin[k]-lo);
+      if(!(c->radius[k]>0.0) || !R_FINITE(c->radius[k])) return 0;
+      for(int i=0;i<n;++i) columns[(size_t)k*n+i]=(b[k][i]-c->origin[k])/c->radius[k];
+    }
+    int col=p;
+    for(int k=1;k<p;++k) for(int j=1;j<=k;++j,++col)
+      for(int i=0;i<n;++i) columns[(size_t)col*n+i]=columns[(size_t)k*n+i]*columns[(size_t)j*n+i];
+    for(int k=0;k<p;++k)c->identity[k]=b[k];
+    c->n=n;c->p=p;
+  }
+  const int one=1; const double alpha=1.0,beta=0.0;
+  double packed[6],gram[9],bounds[3];
+  F77_CALL(dgemv)("T",&n,&terms,&alpha,c->columns,&n,w,&one,&beta,packed,&one FCONE);
+  for(int k=0;k<p;++k) gram[k]=gram[p*k]=packed[k];
+  int col=p;
+  for(int k=1;k<p;++k) for(int j=1;j<=k;++j,++col)
+    gram[j+p*k]=gram[k+p*j]=packed[col];
+  for(int k=0;k<p;++k){
+    c->diagonal[k]=sqrt(gram[k+p*k]);
+    if(!(c->diagonal[k]>0.0)||!R_FINITE(c->diagonal[k]))return 0;
+  }
+  for(int k=0;k<p;++k) for(int j=0;j<p;++j)
+    gram[j+p*k]=(gram[j+p*k]/c->diagonal[k])/c->diagonal[j];
+  memcpy(c->lu,gram,(size_t)p*p*sizeof(double));
+  int info=0;
+  F77_CALL(dgetrf)(&p,&p,c->lu,&p,c->pivot,&info);
+  NPLPSolveWorkspace screen={.gram_source=gram,.gram_work=c->lu,
+    .rank_values=bounds,.factor_p=p,.factor_ready=1};
+  return !info && !np_regression_precision_needed(&screen,p);
+}
+static int np_affine_moments_row(NPRegressionPrecision *q,const double *v)
+{
+  const NPAffineMoments *c=q->affine_moments;
+  const int n=q->n,p=q->p,one=1;
+  double a[3];
+  for(int k=0;k<p;++k)
+    a[k]=((v[k]-v[0]*c->origin[k])/c->radius[k])/c->diagonal[k];
+  int info=0;
+  F77_CALL(dgetrs)("N",&p,&one,c->lu,&p,c->pivot,a,&p,&info FCONE);
+  if(info)return 0;
+  for(int k=0;k<p;++k) a[k]/=c->diagonal[k];
+  const double alpha=1.0,beta=0.0;
+  F77_CALL(dgemv)("N",&n,&p,&alpha,c->columns,&n,a,&one,&beta,q->row,&one FCONE);
+  for(int i=0;i<n;++i){
+    q->row[i]*=q->weights[i];
+    if(!R_FINITE(q->row[i]))return 0;
+  }
+  return 1;
+}
+
 int np_regression_precision_factor(NPRegressionPrecision *q,
   double *const *basis, const double *weights, int n, int p,
   double ridge, double anchor)
 {
   q->weights=NULL;
+  q->fast_affine = 0;
   q->ordinary_basis = q->center_affine == NP_PRECISION_ORDINARY_AFFINE && ridge == 0.0
     ? basis : NULL;
   if(n<1||p<1||n>INT_MAX-p||!R_FINITE(ridge)||ridge<0||
@@ -185,6 +273,13 @@ int np_regression_precision_factor(NPRegressionPrecision *q,
     if(weights[i]>maxw)maxw=weights[i];
   }
   if(maxw==0)return 0;
+  if(q->ordinary_basis != NULL && np_affine_moments_factor(q, basis, weights)) {
+    q->fast_affine = 1;
+    q->weights = weights;
+    q->max_weight = maxw;
+    q->root_ridge = 0.0;
+    return 1;
+  }
   double *local[4];
   q->affine_origin=NULL;
   if(q->center_affine && q->local_cubic)return 0;
@@ -351,6 +446,10 @@ cleanup:
 int np_regression_precision_row(NPRegressionPrecision *q, const double *direction)
 {
   if(q->weights==NULL||direction==NULL)return 0;
+  if(q->fast_affine) {
+    if(!np_affine_moments_row(q,direction)) return 0;
+    goto check_training_tail;
+  }
   double local[4];
   if(q->cubic_scale>0) {
     /* In the normalized Legendre basis B2=sqrt(5)*(B1^2-1)/2.
@@ -397,12 +496,13 @@ int np_regression_precision_row(NPRegressionPrecision *q, const double *directio
     q->row[i]=q->sw[i]*q->u[i]+correction*q->weights[i];
     if(!R_FINITE(q->row[i]))return 0;
   }
+check_training_tail:
   if(q->ordinary_basis != NULL && direction[0] == 1.0) {
-    for(int i = 0; i < n; ++i) {
+    for(int i = 0; i < q->n; ++i) {
       if(q->row[i] <= 0.5 || q->weights[i] == 0.0) continue;
       int k = 1;
-      while(k < p && q->ordinary_basis[k][i] == direction[k]) ++k;
-      if(k == p) return np_precision_training_tail(q, direction, i);
+      while(k < q->p && q->ordinary_basis[k][i] == direction[k]) ++k;
+      if(k == q->p) return np_precision_training_tail(q, direction, i);
     }
   }
   return 1;
