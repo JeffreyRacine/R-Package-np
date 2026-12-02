@@ -24,6 +24,14 @@ summary.np_plot_data <- function(object, ...) {
     if (arg %in% origin[["supplied"]]) "explicit" else "omitted"
   }
   scalar <- function(z) if (length(z) == 1L) as.character(z) else NA_character_
+  # Match family identifiers once across the complete saved object. A large
+  # pointwise surface can carry a different coverage event at every coordinate.
+  family.ids <- unlist(lapply(x$panels, function(p) p$intervals$family_id), use.names = FALSE)
+  family.index <- match(family.ids, names(x$coverage_families))
+  if (any(is.na(family.index) & !is.na(family.ids)))
+    stop("unknown interval coverage family", call. = FALSE)
+  family.scope <- vapply(x$coverage_families, `[[`, character(1L), "scope", USE.NAMES = FALSE)
+  offset <- 0
   panels <- bands <- list()
   for (pid in names(x$panels)) {
     p <- x$panels[[pid]]
@@ -33,33 +41,29 @@ summary.np_plot_data <- function(object, ...) {
       grid_rows = nrow(p$grid), interval_rows = nrow(p$intervals), kind = p$display$kind)
     a <- p$intervals
     if (!nrow(a)) next
-    keys <- unique(a[c("target_id", "band")])
-    for (j in seq_len(nrow(keys))) {
-      tid <- keys$target_id[j]
-      scope <- keys$band[j]
+    codes <- match(a$target_id, ids) + length(ids) * as.double(match(a$band, unique(a$band)) - 1L)
+    if (anyNA(codes)) stop("unknown interval target or band", call. = FALSE)
+    groups <- split(seq_along(codes), factor(codes, levels = unique(codes)))
+    for (rows in groups) {
+      tid <- a$target_id[rows[1L]]
+      scope <- a$band[rows[1L]]
       owner <- targets$inference_id[match(tid, targets$target_id)]
       if (!tid %in% ids || (!is.na(owner) && !owner %in% names(x$inference)))
         stop("invalid interval owner", call. = FALSE)
       m <- if (!is.na(owner)) x$inference[[owner]]
       component <- m[["components"]][[scope]]
-      if (x$schema_version == 2L && !is.na(owner) && is.null(component))
-        stop("missing interval component", call. = FALSE)
-      keep <- a$target_id == tid & a$band == scope
-      status <- unique(a$status[keep])
-      alpha <- unique(a$alpha[keep])
-      fam <- unique(a$family_id[keep])
+      status <- unique(a$status[rows])
+      alpha <- unique(a$alpha[rows])
+      fam <- unique(family.index[offset + rows])
       fam <- fam[!is.na(fam)]
-      # Resolve identifiers in one vector operation, including large collections
-      # of scalar events. Never assemble or copy their membership tables.
-      families <- x$coverage_families[fam]
-      if (any(vapply(families, is.null, logical(1L))))
-        stop("unknown interval coverage family", call. = FALSE)
-      scopes <- unique(vapply(families, `[[`, character(1L), "scope"))
+      scopes <- unique(family.scope[fam])
       se.display <- identical(scope, "std_error") && identical(status, "display_only")
       errors <- if (se.display) NA_character_ else scalar(.np_plot_data_field(m,"errors",r$errors))
       interval <- if (se.display) "one standard error" else scalar(component[["interval"]])
       bootstrap <- identical(errors, "bootstrap")
-      bands[[length(bands) + 1L]] <- data.frame(panel = pid, target = tid,
+      gaussian <- identical(errors, "asymptotic") && scope == "simultaneous" &&
+        length(m[["draws"]]) == 1L && isTRUE(m[["draws"]] > 0)
+      bands[[length(bands) + 1L]] <- list(panel = pid, target = tid,
         owner = scalar(owner), band = scope, alpha = if(length(alpha)==1L) alpha else NA_real_,
         center = scalar(.np_plot_data_field(m,"center",r$center)), errors = errors,
         interval = interval, interval_argument = source.of("interval"),
@@ -69,18 +73,23 @@ summary.np_plot_data <- function(object, ...) {
         wild_multiplier = if (bootstrap) scalar(m[["wild_multiplier"]]) else NA_character_,
         block_length = if (bootstrap) scalar(m[["block_length"]]) else NA_character_,
         requested_draws = if (bootstrap) scalar(r[["B"]]) else NA_character_,
-        seed_setting = if (bootstrap) scalar(r[["random_seed"]]) else NA_character_,
+        gaussian_budget = if (gaussian) scalar(r[["gaussian_draws"]]) else NA_character_,
+        seed_setting = if (bootstrap || gaussian) scalar(r[["random_seed"]]) else NA_character_,
         reference_law = scalar(m[["reference_law"]]),
         reported_draws = if (bootstrap || scope == "simultaneous") scalar(m[["draws"]]) else NA_character_, calibration = scalar(.np_plot_data_field(component, "calibration", if (x$schema_version == 1L) m[["calibration"]])),
         correction = scalar(m[["correction"]]), construction = scalar(m[["construction"]]),
         shape_method = if (identical(p$display$shape$interval_owner, "constrained"))
           scalar(.np_plot_data_shape_method(x, tid)) else NA_character_,
         family_count = length(fam), coverage = paste(scopes, collapse = " / "),
-        status = paste(status, collapse = ", "), interval_owner = scalar(p$display$shape$interval_owner),
-        stringsAsFactors = FALSE)
+        status = paste(status, collapse = ", "), interval_owner = scalar(p$display$shape$interval_owner))
     }
+    offset <- offset + nrow(a)
   }
-  bands <- if (length(bands)) do.call(rbind, bands) else data.frame()
+  if (length(bands)) {
+    fields <- names(bands[[1L]])
+    columns <- lapply(fields, function(nm) unlist(lapply(bands, `[[`, nm), use.names = FALSE))
+    bands <- as.data.frame(setNames(columns, fields), stringsAsFactors = FALSE)
+  } else bands <- data.frame()
   # Keep published inference details addressable by ID, including calibration,
   # pilot widths and projection policy. R shares the list with the original.
   structure(list(family = x$family, schema_version = x$schema_version, panels = panels,
@@ -108,8 +117,8 @@ print.summary_np_plot_data <- function(x, ...) {
       component <- m[["components"]][[b$band]]
       settings <- list(center = b$center, errors = b$errors, interval = b$interval,
         "interval argument" = b$interval_argument, resampling = b$resampling, "law source" = b$law_source,
-        "bootstrap argument" = b$bootstrap_argument, "requested draws" = b$requested_draws,
-        "wild multiplier" = b$wild_multiplier, "block length" = b$block_length,
+        "bootstrap argument" = if (b$bootstrap_argument %in% c("omitted", "default")) "omitted (package default)" else b$bootstrap_argument, "requested draws" = b$requested_draws,
+        "Gaussian draw budget" = b$gaussian_budget, "wild multiplier" = b$wild_multiplier, "block length" = b$block_length,
         "provider-reported draws" = b$reported_draws, "seed setting" = b$seed_setting,
         reference = b$reference_law, calibration = b$calibration,
         construction = b$construction, correction = b$correction,
@@ -143,7 +152,7 @@ print.summary_np_plot_data <- function(x, ...) {
         b$band, b$status))
       show(settings[[i]][setdiff(names(settings[[i]]), common)])
     }
-    cat("Extract coordinates, estimates and absolute endpoints with as.data.frame().\n")
+    cat("Extract a band with as.data.frame(object, panel=..., target=..., band=...).\n")
   } else cat("No stored intervals.\n")
   invisible(x)
 }

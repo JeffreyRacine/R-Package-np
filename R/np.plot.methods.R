@@ -2595,8 +2595,9 @@ np_render_control <- function(style = c("band", "bar"),
            gaussian_draws = gaussian.draws, random_seed = random.seed,
            argument_origin = list(version = 1L, supplied = .np_plot_data_supplied_names(dot.names))), gradients = gradients,
       interval.request = family.request,
-      style = dots[intersect(names(dots), c("xlim", "ylim", "zlim",
-                                          "xlab", "ylab", "zlab", "main"))]) else NULL
+      style = c(dots[intersect(names(dots), c("xlim", "ylim", "zlim", "xlab", "ylab", "zlab",
+        "main", "sub", "col", "lty", "lwd", "pch", "cex",
+        if (isTRUE(perspective)) c("theta", "phi", "border")))], list(legend = legend))) else NULL
 
   if (isTRUE(perspective)) {
     if (identical(output, "data"))
