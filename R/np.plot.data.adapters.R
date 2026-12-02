@@ -18,7 +18,7 @@
                                           overlay = FALSE, rug = FALSE, style = list(),
                                           points_args = list(), boxplot = FALSE, interval_style = list(),
                                           axes = NULL, value_label = NULL, surface_label = value_label,
-                                          caption = NULL) {
+                                          caption = NULL, resampling = NULL) {
   observation <- NULL
   if (isTRUE(overlay) || isTRUE(rug)) {
     if (isTRUE(overlay) && is.data.frame(response)) {
@@ -32,6 +32,7 @@
     overlay = isTRUE(overlay), rug = isTRUE(rug),
     style = style[!vapply(style, is.null, logical(1L))],
     axes = axes, value_label = value_label, surface_label = surface_label, caption = caption,
+    resampling = resampling,
     points_args = points_args, boxplot = isTRUE(boxplot), interval_style = interval_style)
   value
 }
@@ -297,6 +298,7 @@
       request <- .np_plot_family_request_record(request, family.request)
     return(.np_plot_data(family, request, panels, targets))
   }
+  settings <- attr(raw, "np_plot_display", exact = TRUE)[["resampling"]]
   for (p in seq_along(raw)) {
     o <- raw[[p]]; panel_id <- paste0("panel_", p)
     coordinates <- .np_plot_data_grid(o, family); n <- nrow(coordinates$grid)
@@ -334,6 +336,10 @@
     inf <- .np_plot_data_field(o, "inference", list())
     for (j in seq_len(nt)) {
       meta <- .np_plot_data_metadata(o, request, variable.index, j, quantile)
+      if (!is.null(settings) && identical(settings$law, meta$resampling_law)) {
+        meta$block_length <- settings$block_length
+        meta$wild_multiplier <- settings$wild_multiplier
+      }
       if (automatic.lp) meta$construction <- "lp-response"
       if (identical(inf[["correction"]], "lp-response"))
         meta$pilot_bandwidth <- inf[["pilot.bandwidth"]]

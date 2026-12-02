@@ -74,6 +74,9 @@
     publish.plot <- function(value) .np_plot_data_publish_display(value,
       coordinates = cbind(xdat, ydat), roles = c(rep("X", ncol(xdat)), rep("Y", ncol(ydat))), response = NULL,
       overlay = FALSE, rug = plot.rug,
+      resampling = if (plot.errors.method == "bootstrap")
+        list(law = plot.errors.boot.method,
+             block_length = if (plot.errors.boot.method %in% c("fixed", "geom")) plot.errors.boot.blocklen),
       axes = list(X = bws$xnames, Y = bws$ynames), value_label = if (cdf) "Conditional Distribution" else "Conditional Density",
       caption = if (!sub.supplied && plot.errors.method != "none")
         list(band = plot.errors.type, construction = conditional.label),

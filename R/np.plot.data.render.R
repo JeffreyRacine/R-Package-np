@@ -10,19 +10,29 @@
   .np_plot_data_limits(c(0, estimates, lower, upper))
 }
 
-.np_plot_data_surface <- function(grid, values, columns) {
-  x <- grid[[columns[1L]]]; y <- grid[[columns[2L]]]
-  ux <- sort(unique(x)); uy <- sort(unique(y))
+.np_plot_data_surface_map <- function(grid, columns) {
+  x <- grid[[columns[1L]]]
+  y <- grid[[columns[2L]]]
+  ux <- sort(unique(x))
+  uy <- sort(unique(y))
   index <- match(x, ux) + (match(y, uy) - 1L) * length(ux)
-  if (length(unique(index)) != length(ux) * length(uy))
+  duplicate <- which(duplicated(index))
+  if (anyNA(index) || length(index) - length(duplicate) != as.double(length(ux)) * length(uy))
     stop("plot surface grid is not rectangular", call. = FALSE)
-  for (i in which(duplicated(index))) {
-    first <- match(index[i], index)
-    if (!identical(values[i], values[first]))
-      stop("duplicate surface coordinates have conflicting values", call. = FALSE)
-  }
-  z <- matrix(NA_real_, length(ux), length(uy)); z[index] <- values
-  list(x = ux, y = uy, z = z)
+  list(x = ux, y = uy, index = index, duplicate = duplicate,
+       first = if (length(duplicate)) match(index[duplicate], index))
+}
+
+.np_plot_data_surface_check <- function(map, values) {
+  if (length(map$duplicate) && !identical(unname(values[map$duplicate]), unname(values[map$first])))
+    stop("duplicate surface coordinates have conflicting values", call. = FALSE)
+}
+
+.np_plot_data_surface <- function(grid, values, columns, map = .np_plot_data_surface_map(grid, columns)) {
+  .np_plot_data_surface_check(map, values)
+  z <- matrix(NA_real_, length(map$x), length(map$y))
+  z[map$index] <- values
+  list(x = map$x, y = map$y, z = z)
 }
 
 # Pure replay: no estimator, bandwidth-selection, bootstrap or RNG operation is
@@ -67,7 +77,33 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     for (tid in ids) {
       scope <- if (!is.null(band))
         .np_plot_data_select(band, unique(p$intervals$band[p$intervals$target_id == tid]), "band")
-      jobs[[length(jobs) + 1L]] <- list(panel = pid, target = tid, scope = scope)
+      job <- list(panel = pid, target = tid, scope = scope)
+      if (identical(p$display$kind, "surface")) {
+        selected <- p$values$target_id == tid
+        rows <- p$values$row_id[selected]
+        grid <- p$grid[rows, , drop = FALSE]
+        columns <- if (!is.null(p$display$coordinates)) match(p$display$coordinates, names(grid)) else
+          which(vapply(grid, function(g) length(unique(g)) > 1L, logical(1L)))
+        if (length(columns) == 2L) {
+          if (anyNA(columns)) stop("unknown plot surface coordinate", call. = FALSE)
+          map <- .np_plot_data_surface_map(grid, columns)
+          if (length(map$duplicate)) {
+            .np_plot_data_surface_check(map, p$values$estimate[selected])
+            .np_plot_data_surface_check(map, p$values$bias_corrected[selected])
+            for (curve in p$display$shape[c("estimate", "corrected")])
+              if (!is.null(curve)) .np_plot_data_surface_check(map, curve[selected])
+            intervals <- p$intervals[p$intervals$target_id == tid, , drop = FALSE]
+            for (bn in if (is.null(scope)) unique(intervals$band) else scope) {
+              d <- intervals[intervals$band == bn, , drop = FALSE]
+              ord <- match(rows, d$row_id)
+              .np_plot_data_surface_check(map, d$lower[ord])
+              .np_plot_data_surface_check(map, d$upper[ord])
+            }
+          }
+          job$map <- map
+        }
+      }
+      jobs[[length(jobs) + 1L]] <- job
     }
   }
   if (!length(jobs)) stop("plot data contains no targets to draw", call. = FALSE)
@@ -159,11 +195,11 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       next
     }
     if (identical(display$kind, "surface") && length(varying) == 2L) {
-      g <- .np_plot_data_surface(grid, values$estimate, varying)
-      surface <- if (!is.null(shape)) .np_plot_data_surface(grid, restricted, varying)
+      g <- .np_plot_data_surface(grid, values$estimate, varying, job$map)
+      surface <- if (!is.null(shape)) .np_plot_data_surface(grid, restricted, varying, job$map)
       corrected <- if (any(is.finite(values$bias_corrected)))
-        .np_plot_data_surface(grid, values$bias_corrected, varying)
-      restricted.corrected <- if (!is.null(corrected.shape)) .np_plot_data_surface(grid, corrected.shape, varying)
+        .np_plot_data_surface(grid, values$bias_corrected, varying, job$map)
+      restricted.corrected <- if (!is.null(corrected.shape)) .np_plot_data_surface(grid, corrected.shape, varying, job$map)
       if (isTRUE(display$view %in% c("contour", "image"))) {
         if (renderer != "base") stop("contour/image replay uses the base renderer", call. = FALSE)
         fun <- if (display$view == "contour") graphics::contour else graphics::image
@@ -183,8 +219,8 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       for (bn in unique(intervals$band)) {
         d <- intervals[intervals$band == bn, , drop = FALSE]
         order <- match(values$row_id, d$row_id)
-        lower[[bn]] <- .np_plot_data_surface(grid, d$lower[order], varying)$z
-        upper[[bn]] <- .np_plot_data_surface(grid, d$upper[order], varying)$z
+        lower[[bn]] <- .np_plot_data_surface(grid, d$lower[order], varying, job$map)$z
+        upper[[bn]] <- .np_plot_data_surface(grid, d$upper[order], varying, job$map)$z
       }
       args <- utils::modifyList(list(x = as.numeric(g$x), y = as.numeric(g$y), z = g$z,
         xlab = p$variables$label[varying[1L]], ylab = p$variables$label[varying[2L]],

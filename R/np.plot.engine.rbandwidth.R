@@ -136,6 +136,10 @@
       .np_plot_data_publish_display(value,
       coordinates = xdat, roles = rep("X", ncol(xdat)), response = observed.y,
       overlay = isTRUE(plot.data.overlay) && !gradients, rug = plot.rug,
+      resampling = if (plot.errors.method == "bootstrap")
+        list(law = plot.errors.boot.method,
+             block_length = if (plot.errors.boot.method %in% c("fixed", "geom")) plot.errors.boot.blocklen,
+             wild_multiplier = if (plot.errors.boot.method == "wild") plot.errors.boot.wild),
       axes = list(X = bws$xnames), value_label = gen.label(bws$ynames, "Conditional Mean"),
       caption = if (!sub.supplied && plot.errors.method != "none")
         list(band = plot.errors.type, construction = if (percentile.request) "smoothed-percentile" else if (new.bias) "iterated"),
