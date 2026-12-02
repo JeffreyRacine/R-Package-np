@@ -325,3 +325,122 @@ test_that("beta LP apply retains bounded row storage and no obsolete owner", {
     "num_eval*(size_t)num_train*sizeof(double)", apply_source, fixed = TRUE
   ))
 })
+
+test_that("ordinary beta local-linear predictions and hats reproduce a translated sparse corner", {
+  # The saved mixed adaptive design has two positive continuous bandwidths.
+  # A 400-bit determinant-sum fit on its donor weights supplies the target.
+  old <- options(np.messages = FALSE, np.tree = FALSE)
+  on.exit(options(old), add = TRUE)
+  set.seed(74161)
+  n <- 42L
+  z <- sort(runif(n))
+  x <- rnorm(n)
+  y <- rnorm(n)
+  v <- runif(n)
+  z[c(1L, n)] <- c(0, 1)
+  z[15L] <- z[14L]
+  rare <- seq_len(n) %in% c(8L, 12L)
+  v[rare] <- c(.2, .7)
+  train <- data.frame(z = 1000 + z, v = -50 + 200*v, u = factor(rare),
+                      o = ordered(rep(1:3, length.out = n)))
+  at <- train[1L, , drop = FALSE]
+  at$v <- -50
+  bw <- npregbw(xdat = train, ydat = y, bws = c(12, 12, 0, .3),
+                bandwidth.compute = FALSE, regtype = "ll", bwtype = "adaptive_nn",
+                ckertype = "beta", ckerbound = "fixed", ckerlb = c(1000, -50),
+                ckerub = c(1001, 150))
+  captured <- .np_regression_direct(bw, txdat = train, tydat = y, exdat = at,
+                                    se = FALSE, fit.projection = TRUE)$fit.projection
+  expect_true(isTRUE(attr(captured[[1L]], ".np.beta.center.affine")))
+  target <- c(1.77693986400137, .494895962820002)
+  h <- npreghat(bw, txdat = train, exdat = at, output = "matrix")
+  expect_identical(as.numeric(attr(h, "ridge.used")), 0)
+  expect_lt(max(abs(as.numeric(h %*% cbind(y, x)) - target)), 1e-9)
+  fit <- npreg(bw, txdat = train, tydat = y, exdat = at, gradients = TRUE)
+  expect_lt(abs(fit$mean - target[1L]), 1e-9)
+  other <- at
+  other$o <- train$o[2L]
+  adjacent <- npreg(bw, txdat = train, tydat = y, exdat = other, se = FALSE)
+  expect_lt(abs(fit$grad[1L, 4L] - (adjacent$mean - fit$mean)), 1e-9)
+})
+
+test_that("ordinary beta local-linear fits distinguish replicates from a saturated singleton", {
+  old <- options(np.messages = FALSE, np.tree = FALSE)
+  on.exit(options(old), add = TRUE)
+  location <- c(1L, 1L, 2L, 2L, 3L)
+  z <- data.frame(u = c(.02936120091, .87241882310, .37845090202)[location],
+                  v = c(.72360112597, .36113592019, .20210012232)[location])
+  y <- c(-.7, 1.3, 2.5, -3.5, .8)
+  expected <- outer(location, location, "==") / c(2, 2, 2, 2, 1)
+  for (shifted in c(FALSE, TRUE)) {
+    lo <- if (shifted) c(1000, -50) else c(0, 0)
+    scale <- if (shifted) c(1, 200) else c(1, 1)
+    train <- data.frame(u = lo[1] + scale[1] * z$u, v = lo[2] + scale[2] * z$v)
+    bw <- npregbw(xdat = train, ydat = y, bws = c(.35, .4) * scale,
+                  bandwidth.compute = FALSE, regtype = "ll", ckertype = "beta",
+                  ckerbound = "fixed", ckerlb = lo, ckerub = lo + scale)
+    h <- npreghat(bw, txdat = train)
+    fit <- suppressWarnings(npreg(bw, txdat = train, tydat = y, se = TRUE))
+    expect_equal(as.numeric(attr(h, "ridge.used")), rep(0, 5))
+    expect_equal(as.numeric(h), as.numeric(expected), tolerance = 1e-11)
+    expect_equal(as.numeric(fit$mean), as.numeric(expected %*% y), tolerance = 1e-11)
+    expect_equal(as.numeric(fit$merr), c(1, 1, 3, 3, NA_real_), tolerance = 1e-11)
+  }
+})
+
+test_that("tight beta adaptive bandwidths preserve normalized residual directions", {
+  old <- options(np.messages = FALSE, np.tree = FALSE)
+  on.exit(options(old), add = TRUE)
+  set.seed(74161)
+  n <- 42L
+  z <- sort(runif(n))
+  x <- rnorm(n)
+  y <- rnorm(n)
+  z[c(1, n)] <- c(0, 1)
+  z[15] <- z[14]
+  train <- data.frame(z = 1000 + z, v = -50 + 200 * runif(n),
+                      u = factor(rep(1:2, n/2)), o = ordered(rep(1:3, length.out = n)))
+  bw <- npregbw(xdat = train, ydat = y, bws = c(8, 8, .24, .3),
+                bwtype = "adaptive_nn", bandwidth.compute = FALSE, regtype = "ll",
+                ckertype = "beta", ckerbound = "fixed", ckerlb = c(1000, -50),
+                ckerub = c(1001, 150))
+  # Independent 2048-bit calculations using the training and evaluation
+  # kernel rows, including the training residual's off-diagonal direction.
+  fit <- npreg(bw, txdat = train, tydat = y, exdat = train, gradients = TRUE, se = TRUE)
+  expect_equal(as.numeric(fit$merr[c(38L, 40L)]), c(.752715818245012, .745527015544944),
+               tolerance = 1e-12)
+})
+
+test_that("a thin but full-rank beta local-linear design retains residual information", {
+  old <- options(np.messages = FALSE, np.tree = FALSE)
+  on.exit(options(old), add = TRUE)
+  z <- data.frame(u = c(.1, .3, .5, .7, .9), v = c(.2, .25, .3, .35, .8))
+  y <- c(2, -3, 5, 2, 8)
+  bw <- npregbw(xdat = z, ydat = y, bws = c(.3, .325), bandwidth.compute = FALSE,
+                regtype = "ll", ckertype = "beta", ckerbound = "fixed",
+                ckerlb = c(0, 0), ckerub = c(1, 1))
+  fit <- npreg(bw, txdat = z, tydat = y, exdat = z, se = TRUE)
+  # The near-collinearity is real on the supplied binary64 coordinates.
+  # Independent 2048-bit WLS and normalized residuals retain five finite SEs.
+  expect_equal(fit$merr[1:4], c(5.23678633831366, 3.76754539821205,
+                                2.97588036513828, 4.42403021542349), tolerance = 1e-10)
+  expect_true(is.finite(fit$merr[5L]))
+})
+
+test_that("a singleton has no residual information off a populated affine line", {
+  old <- options(np.messages = FALSE, np.tree = FALSE)
+  on.exit(options(old), add = TRUE)
+  # Exact dyadic points exercise both an axis and an oblique separating line.
+  for (v in list(c(.25, .25, .25, .25, .75), c(.125, .25, .375, .5, .75))) {
+    z <- data.frame(x = c(.125, .25, .375, .5, .625), v = v)
+    y <- c(2, -1, 4, .7, 1.4)
+    bw <- npregbw(xdat = z, ydat = y, bws = c(.45, .4), regtype = "ll",
+                  bandwidth.compute = FALSE, ckertype = "beta", ckerbound = "fixed",
+                  ckerlb = c(0, 0), ckerub = c(1, 1))
+    fit <- suppressWarnings(npreg(bw, txdat = z, tydat = y, se = TRUE))
+    h <- npreghat(bw, txdat = z)
+    expect_true(all(is.finite(fit$merr[1:4])))
+    expect_true(is.na(fit$merr[5]))
+    expect_equal(as.numeric(h[5L, ]), c(0, 0, 0, 0, 1), tolerance = 1e-12)
+  }
+})

@@ -390,7 +390,7 @@ static int np_beta_absolute_route_body(
         workspace, &row_result, weighted_sum, weighted_sum_power2,
         call->power2_observation_scale,
         retain_common_scale, retain_common_scale ? kw : NULL,
-        route_diagnostics, progress);
+        route_diagnostics, progress, 0, plan.num_eval);
 
     if(row_status != NP_CONTINUOUS_ROW_OK)
       goto cleanup;

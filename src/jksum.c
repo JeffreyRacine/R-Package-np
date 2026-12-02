@@ -23384,7 +23384,7 @@ static int np_regression_hc0_lp_donor_zero(
 static int np_regression_hc0_lp_direction_available(
   double **basis, const int nterms, const double *projection,
   const double *kernel_row, const NPRegressionHC0Context *context,
-  int *available)
+  const double *affine_direction, int *available)
 {
   *available = 1;
   if(context->unknown_count == 0) return 1;
@@ -23398,7 +23398,9 @@ static int np_regression_hc0_lp_direction_available(
        !np_regression_hc0_lp_donor_zero(basis, nterms, projection,
          kernel_row[donor], donor, &certified_zero))
       return 0;
-    if(!certified_zero) *available = 0;
+    if(!certified_zero && !(affine_direction!=NULL &&
+       np_affine_unknown_donor_zero(basis,kernel_row,context->num_obs_train,nterms,affine_direction,donor)))
+      *available = 0;
   }
   return 1;
 }
@@ -23406,8 +23408,8 @@ static int np_regression_hc0_lp_direction_available(
 static int np_regression_hc0_lp_standard_error_with_information(
   const double *projection, double **basis, const int nterms,
   const double *kernel_row, const double kernel_divisor,
-  const NPRegressionHC0Context *context, double *standard_error,
-  int *unavailable)
+  const NPRegressionHC0Context *context, const double *affine_direction,
+  double *standard_error, int *unavailable)
 {
   int available;
   NPResidualVariance variance = {0};
@@ -23418,7 +23420,7 @@ static int np_regression_hc0_lp_standard_error_with_information(
      context->residual_scale < 0.0)
     return 0;
   if(!np_regression_hc0_lp_direction_available(
-       basis, nterms, projection, kernel_row, context, &available))
+       basis, nterms, projection, kernel_row, context, affine_direction, &available))
     return 0;
   if(!available) {
     *standard_error = NA_REAL;
@@ -23451,6 +23453,8 @@ static int np_regression_hc0_lp_standard_error_with_information(
        !np_regression_hc0_lp_donor_zero(
          basis, nterms, projection, kernel_row[donor], donor, &certified_zero))
       return 0;
+    /* The availability pass certified all unknown donors independently. */
+    if(affine_direction!=NULL && information==NP_RESIDUAL_UNIDENTIFIED) certified_zero=1;
     np_residual_variance_add(&variance,
       certified_zero ? 0.0L : influence, certified_zero,
       (NPResidualInformation)information, context->scaled_residual[donor]);
@@ -23471,18 +23475,20 @@ static int np_regression_hc0_lp_standard_error_reuse(
   const double *projection, double **basis, const int nterms,
   const double *kernel_row, const double kernel_divisor,
   const NPRegressionHC0Context *context, double *standard_error,
-  int *unavailable)
+  int *unavailable, const double *affine_direction)
 {
   int missing = 0;
+  /* An affine dependency certificate is used only on ordinary beta rows.
+   * The reuse table is allocated only by the disjoint all-large owner. */
   if(reuse->entry == NULL)
     return np_regression_hc0_lp_standard_error_with_information(
       projection, basis, nterms, kernel_row, kernel_divisor, context,
-      standard_error, unavailable);
+      affine_direction, standard_error, unavailable);
   if(!np_inference_reuse_get(reuse, direction, projection,
                             standard_error, &missing)) {
     if(!np_regression_hc0_lp_standard_error_with_information(
          projection, basis, nterms, kernel_row, kernel_divisor, context,
-         standard_error, &missing))
+         affine_direction, standard_error, &missing))
       return 0;
     np_inference_reuse_put(reuse, direction, projection,
                            *standard_error, missing);
@@ -23960,6 +23966,7 @@ typedef struct {
   double *moments;
   double *power2_moments;
   double *retained_kernel_row;
+  NPBetaScaledRowContext *affine_beta_rows;
   NPRegressionPrecision precision;
   double *precision_kernel;
   NPGLPBasisCtx *basis_context;
@@ -24173,6 +24180,7 @@ static void np_regression_general_lp_fit_owner_init(
   owner->moments = NULL;
   owner->power2_moments = NULL;
   owner->retained_kernel_row = NULL;
+  owner->affine_beta_rows = NULL;
   np_regression_precision_init(&owner->precision);
   owner->precision_kernel = NULL;
   owner->basis_context = NULL;
@@ -24226,6 +24234,11 @@ static void np_regression_general_lp_fit_owner_cleanup(
   free(owner->squared_response);
   free(owner->moments);
   free(owner->power2_moments);
+  if(owner->affine_beta_rows != NULL) {
+    free(owner->affine_beta_rows->row_result.row);
+    np_beta_scaled_row_context_clear(owner->affine_beta_rows);
+    free(owner->affine_beta_rows);
+  }
   free(owner->retained_kernel_row);
   np_regression_precision_clear(&owner->precision);
   free(owner->precision_kernel);
@@ -24255,6 +24268,21 @@ static void np_regression_general_lp_fit_owner_cleanup(
     np_regression_fit_owner_clear(call->enclosing_owner);
 }
 
+
+/* Only the raw affine design has a constant intercept and one physical
+ * slope per coordinate. The canonical solve still owns rank and ridge. */
+static int np_beta_affine_precision(const NPContinuousKernelRoute *route,
+                                    int ncon, int nterms)
+{
+  if(route == NULL || int_glp_bernstein_extern || ncon < 1 || nterms-1 != ncon ||
+     vector_glp_degree_extern == NULL || route->segment_count != 1 ||
+     route->segment[0].coordinate_offset != 0 || route->segment[0].coordinate_count != ncon ||
+     route->segment[0].descriptor.family != NP_CKERNEL_FAMILY_BETA ||
+     route->segment[0].descriptor.order != 2) return 0;
+  for(int d = 0; d < ncon; ++d)
+    if(vector_glp_degree_extern[d] != 1) return 0;
+  return 1;
+}
 
 /* Fixed univariate beta fits can concentrate their weights at a support
  * boundary. Keep the original accepted solve and its own kernel weights. */
@@ -24394,11 +24422,73 @@ static int np_regression_precision_eligible(const NPRegressionGeneralLPFitCall *
        !(call->bandwidth_mode==BW_GEN_NN && call->kernel_c[d]==4))return 0;
   return 1;
 }
+/* A categorical contrast consumes w_i B_i' a. For a refined endpoint its
+ * actual influence is already available. Store it in the owned weight buffer
+ * with an intercept-only projection for the unchanged contrast accumulator. */
+static int np_affine_beta_prepare_rows(const NPRegressionGeneralLPFitCall *call,
+                                       NPRegressionGeneralLPFitOwner *owner)
+{
+  NPBetaScaledRowContext *c = malloc(sizeof(*c));
+  if(c == NULL) return 0;
+  owner->affine_beta_rows = c;
+  np_beta_scaled_row_context_init(c);
+  double *row = malloc((size_t)call->num_obs_train*sizeof(double));
+  if(row == NULL) return 0;
+  int status = np_beta_scaled_row_context_prepare(c, call->kernel_route,
+      call->kernel_route_diagnostics, call->bandwidth_mode, call->num_obs_train,
+      call->num_obs_eval, call->num_reg_continuous, call->num_reg_unordered,
+      call->num_reg_ordered, call->matrix_X_continuous_train, call->matrix_X_continuous_eval,
+      call->matrix_X_unordered_train, call->matrix_X_unordered_eval,
+      call->matrix_X_ordered_train, call->matrix_X_ordered_eval,
+      call->matrix_bandwidth,call->matrix_bandwidth,call->operator,call->kernel_u,
+      call->kernel_o,call->lambda,call->num_categories,call->matrix_categorical_vals,
+      call->categorical_compress, row);
+  if(status == NP_CONTINUOUS_ROW_OK)
+    np_continuous_kernel_beta_enable_affine_product(&c->beta_prepared);
+  if(c->row_result.row != row) free(row);
+  return status == NP_CONTINUOUS_ROW_OK;
+}
+
+static int np_affine_beta_moments(const NPRegressionGeneralLPFitCall *call,
+                                  NPRegressionGeneralLPFitOwner *owner, int j,
+                                  int stride, double *power2, const double *scale,
+                                  double *weights, NPLPSupportRankContext *rank)
+{
+  NPBetaScaledRowContext *c=owner->affine_beta_rows;
+  const int p=owner->nterms;
+  const int status=np_continuous_kernel_beta_dual_power_rows_validated(
+    &c->plan,0,0,c->has_categories ? &c->categorical_provider : NULL,
+    owner->basis,p,owner->response_columns,stride,
+    power2 ? owner->basis : NULL,power2 ? p : 0,
+    power2 ? owner->basis : NULL,power2 ? p : 0,
+    &c->row_workspace,&c->row_result,owner->moments,power2,power2 ? scale : NULL,
+    1,weights,call->kernel_route_diagnostics,NULL,j,1);
+  if(status != NP_CONTINUOUS_ROW_OK) return 1;
+  rank->count=np_lp_rank_upper_bound_from_design(c->row_result.row,call->num_obs_train,
+                                                 rank->cap,rank->design);
+  return 0;
+}
+
+static int np_beta_affine_contrast_endpoint(NPRegressionGeneralLPFitOwner *owner,
+                                            double *weights, double *projection)
+{
+  if(!np_regression_precision_row(&owner->precision, owner->eval_basis)) return 0;
+  memcpy(weights, owner->precision.row, (size_t)owner->precision.n*sizeof(double));
+  memset(projection, 0, (size_t)owner->nterms*sizeof(double));
+  projection[0] = 1.0;
+  return 1;
+}
+
 static int np_regression_precision_prepare(
   const NPRegressionGeneralLPFitCall *call, NPRegressionGeneralLPFitOwner *owner,
   const double *retained, double divisor, double ridge, double anchor)
 {
   const int n=call->num_obs_train;
+  /* Affine rows already carry the beta traversal's own scaled weights.
+   * All QR readers finish before the row buffer is reused. */
+  if(owner->precision.center_affine && retained != NULL && divisor == 1.0)
+    return np_regression_precision_factor(&owner->precision, owner->basis, retained,
+                                          n, owner->nterms, ridge, anchor);
   if(call->bandwidth_mode == BW_ADAP_NN)
     return retained != NULL && divisor == 1.0 &&
       np_regression_precision_factor(&owner->precision,owner->basis,retained,
@@ -24457,7 +24547,7 @@ static int np_regression_precision_residual(NPRegressionPrecision *q,
     if(i!=self)np_residual_offdiag_add(&state,q->row[i],
       (long double)preparation->response[self]-preparation->response[i]);
   }
-  if(unregularized && q->weights[self]!=0 && support==q->p) {
+  if(q->uncertain_tail || (unregularized && q->weights[self]!=0 && support==q->p)) {
     preparation->normalized_residual[self]=0;
     preparation->information[self]=NP_RESIDUAL_UNIDENTIFIED;return 1;
   }
@@ -24476,7 +24566,10 @@ static int np_regression_precision_se(NPRegressionPrecision *q,
   for(int i=0;i<q->n;++i){
     const NPResidualInformation information=context->residual_information!=NULL?
       context->residual_information[i]:NP_RESIDUAL_IDENTIFIED;
-    const int structural_zero=zero || q->weights[i]==0;
+    const int structural_zero=zero || q->weights[i]==0 ||
+      np_regression_precision_group_zero(q,direction,i) ||
+      (information==NP_RESIDUAL_UNIDENTIFIED && q->ordinary_basis!=NULL &&
+       np_affine_unknown_donor_zero(q->ordinary_basis,q->weights,q->n,q->p,direction,i));
     if(information==NP_RESIDUAL_UNIDENTIFIED && !structural_zero) {
       *out=NA_REAL;if(unavailable!=NULL)*unavailable=1;return 1;
     }
