@@ -417,7 +417,13 @@ npshape.default <- function(object, ...)
     A
   }
   if (!density) A <- sweep(A, 2L, state$y, "*")
-  if (is.null(state$scale)) state$scale <- .np_shape_scale(A, state$sample)
+  if (is.null(state$scale)) {
+    # A concentrated slice can amplify last-bit changes in the shape rows.
+    # Sum the fixed donor contributions in a reproducible response order.
+    state$scale <- if (state$family == "npcdens")
+      .np_shape_scale(A[, order(state$sample, state$conditioning.mass), drop = FALSE], state$sample)
+    else .np_shape_scale(A, state$sample)
+  }
   scale <- state$scale
   .np_shape_monotone_bounds(env, shape, scale)
   # Relaxed adjacent comparisons are not transitive. Preserve the old edges
