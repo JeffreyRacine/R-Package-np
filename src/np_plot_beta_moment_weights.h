@@ -158,7 +158,7 @@ static SEXP np_plot_beta_moment_body(void *data)
     c->precision.local_cubic = mode==BW_ADAP_NN && order==2 && pc==1 &&
       nu==0 && no==0 && w==4 && INTEGER(A(12))[0]==3 &&
       INTEGER(A(16))[0]<=1 && getAttrib(B,install(".np.beta.local.cubic"))!=R_NilValue;
-    c->precision.center_affine = getAttrib(B,install(".np.beta.center.affine"))!=R_NilValue;
+    c->precision.center_affine = getAttrib(B,install(".np.beta.center.affine"))!=R_NilValue ? NP_PRECISION_ORDINARY_AFFINE : 0;
     fit_policy=getAttrib(A(11),install(".np.fit.precision"));
     if(fit_policy!=R_NilValue) {
       int rows,columns;np_plot_beta_moment_dims(fit_policy,&rows,&columns);

@@ -1,6 +1,7 @@
 #ifndef NP_REGRESSION_PRECISION_H
 #define NP_REGRESSION_PRECISION_H
 #include "jksum_lp_solve.h"
+enum { NP_PRECISION_ORDINARY_AFFINE = 2 };
 /* Invocation-owned accepted-policy QR. No rank choice, retry or ridge change. */
 typedef struct {
   int n, p, m, work_capacity, work_m, work_p;
@@ -18,6 +19,7 @@ typedef struct {
   int check_cubic_support, cubic_alias;
   /* Opt-in affine reparameterization for a full-rank, zero-ridge QR fit. */
   int center_affine;
+  double *const *ordinary_basis;
   const double *affine_origin;
   int local_cubic;
   double cubic_center, cubic_scale, *local_columns;
