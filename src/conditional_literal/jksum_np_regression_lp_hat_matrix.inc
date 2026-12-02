@@ -358,7 +358,7 @@ int np_regression_lp_hat_matrix(double *vector_scale_factor,
       kernel_ux, num_categories_extern_X, lambdax);
   const int beta_affine = np_beta_affine_precision(kernel_route, num_reg_continuous_extern,
                                                   np_glp_cv_cache.nterms);
-  precision.center_affine = beta_affine;
+  precision.center_affine = beta_affine ? NP_PRECISION_ORDINARY_AFFINE : 0;
   if(kernel_route != NULL) {
     pooled_beta = deriv_order == 0 && np_pooled_beta_linear_precision(kernel_route,
       BANDWIDTH_den_extern, num_reg_continuous_extern, num_reg_unordered_extern,

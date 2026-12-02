@@ -146,6 +146,8 @@ int np_regression_precision_factor(NPRegressionPrecision *q,
   double ridge, double anchor)
 {
   q->weights=NULL;
+  q->ordinary_basis = q->center_affine == NP_PRECISION_ORDINARY_AFFINE && ridge == 0.0
+    ? basis : NULL;
   if(n<1||p<1||n>INT_MAX-p||!R_FINITE(ridge)||ridge<0||
      !R_FINITE(anchor)||anchor<=0||basis==NULL||weights==NULL)return 0;
   int m=ridge>0?n+p:n;
@@ -256,6 +258,96 @@ int np_regression_precision_factor(NPRegressionPrecision *q,
   q->cubic_alias = q->check_cubic_support && cubic_support_alias(q,basis);
   return 1;
 }
+/* For an evaluation at a supported training abscissa, the off-diagonal
+ * influence is proportional to the influence with that occurrence omitted
+ * at fixed kernel weights. When leverage exceeds one half, inserting that
+ * observation last keeps the small coefficients out of a subtraction from 1.
+ * The canonical rank and ridge have already been accepted. */
+typedef struct { double weight; int donor; } NPPrecisionDonor;
+static int np_precision_weight_order(const void *a, const void *b)
+{
+  const NPPrecisionDonor *x = a, *y = b;
+  if(x->weight != y->weight) return x->weight > y->weight ? -1 : 1;
+  return (x->donor > y->donor) - (x->donor < y->donor);
+}
+
+/* Certify invertibility for the auxiliary identity only. An inconclusive
+ * bound retains the accepted full-design row. */
+static int np_precision_certify_triangular(NPRegressionPrecision *q)
+{
+  double norm = 0.0, inverse = 0.0;
+  for(int i = q->p - 1; i >= 0; --i) {
+    double row = 0.0, bound = 1.0;
+    for(int j = i + 1; j < q->p; ++j) {
+      const double v = fabs(q->a[i + (size_t)q->m*j]);
+      row += v;
+      bound += v*q->u[j];
+    }
+    const double diagonal = fabs(q->a[i+(size_t)q->m*i]);
+    if(!(diagonal > 0.0)) return 0;
+    q->u[i] = bound/diagonal;
+    inverse = fmax(inverse,q->u[i]);
+    norm = fmax(norm,row + diagonal);
+  }
+  return (q->m*q->p*(double)DBL_EPSILON)*norm*inverse < 1.0;
+}
+static int np_precision_training_tail(NPRegressionPrecision *q,
+                                      const double *direction, int self)
+{
+  int count = 0;
+  for(int i = 0; i < q->n; ++i) count += i != self && q->weights[i] > 0.0;
+  if(count == q->p - 1) {
+    /* The existing full-rank square-support interpolation certificate. */
+    memset(q->row,0,(size_t)q->n*sizeof(double));
+    q->row[self] = 1.0;
+    return 1;
+  }
+  if(count < q->p) return 1;
+  const size_t width = q->p + (size_t)1;
+  if((size_t)count > SIZE_MAX/sizeof(double)/width) return 0;
+  NPPrecisionDonor *order = malloc((size_t)count*sizeof(*order));
+  double *storage = malloc((size_t)count*width*sizeof(double));
+  double **b = malloc((size_t)q->p*sizeof(*b));
+  NPRegressionPrecision aux = {0};
+  int ok = 0;
+  if(order == NULL || storage == NULL || b == NULL) goto cleanup;
+  for(int i = 0, j = 0; i < q->n; ++i)
+    if(i != self && q->weights[i] > 0.0)
+      order[j++] = (NPPrecisionDonor){q->weights[i],i};
+  qsort(order,(size_t)count,sizeof(*order),np_precision_weight_order);
+  for(int j = 0; j < count; ++j) storage[j] = order[j].weight;
+  for(int k = 0; k < q->p; ++k) {
+    b[k] = storage+(1+(size_t)k)*count;
+    for(int j = 0; j < count; ++j) b[k][j] = q->ordinary_basis[k][order[j].donor];
+  }
+  /* The temporary factor never chooses a ridge or changes NN radii. */
+  aux.center_affine = 1;
+  if(!np_regression_precision_factor(&aux,b,storage,count,q->p,0.0,1.0) ||
+     !np_precision_certify_triangular(&aux)) {
+    ok = 1;
+    goto cleanup;
+  }
+  if(!np_regression_precision_row(&aux,direction)) goto cleanup;
+  const int one = 1;
+  const double norm = F77_CALL(dnrm2)(&count,aux.u,&one);
+  if(!(norm > 0.0) || !R_FINITE(norm)) goto cleanup;
+  const double odds = log(q->weights[self])-log(aux.max_weight)+2.0*log(norm);
+  const double logden = fmax(0.0,odds)+log1p(exp(-fabs(odds)));
+  const double scale = exp(-logden);
+  memset(q->row,0,(size_t)q->n*sizeof(double));
+  for(int j = 0; j < count; ++j) {
+    const double h = aux.row[j];
+    q->row[order[j].donor] = scale >= DBL_MIN ? h*scale :
+      (h == 0.0 ? 0.0 : copysign(exp(log(fabs(h))-logden),h));
+  }
+  q->row[self] = exp(odds-logden);
+  ok = 1;
+cleanup:
+  np_regression_precision_clear(&aux);
+  free(order); free(storage); free(b);
+  return ok;
+}
+
 int np_regression_precision_row(NPRegressionPrecision *q, const double *direction)
 {
   if(q->weights==NULL||direction==NULL)return 0;
@@ -304,6 +396,14 @@ int np_regression_precision_row(NPRegressionPrecision *q, const double *directio
   for(int i=0;i<n;++i){
     q->row[i]=q->sw[i]*q->u[i]+correction*q->weights[i];
     if(!R_FINITE(q->row[i]))return 0;
+  }
+  if(q->ordinary_basis != NULL && direction[0] == 1.0) {
+    for(int i = 0; i < n; ++i) {
+      if(q->row[i] <= 0.5 || q->weights[i] == 0.0) continue;
+      int k = 1;
+      while(k < p && q->ordinary_basis[k][i] == direction[k]) ++k;
+      if(k == p) return np_precision_training_tail(q, direction, i);
+    }
   }
   return 1;
 }
