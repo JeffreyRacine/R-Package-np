@@ -1044,9 +1044,11 @@ plot.npcopula <- function(x,
   finish.data <- function(value, selected.view = view) .np_plot_data_from_copula(
     value, list(errors = errors, band = band, alpha = alpha, center = center,
                 bootstrap = bootstrap, B = B, gaussian_draws = gaussian.draws,
-                random_seed = random.seed), density = isTRUE(x$density), view = selected.view,
+                random_seed = random.seed, argument_origin = argument.origin), density = isTRUE(x$density), view = selected.view,
     style = plot.limit.style, interval.request = translated$.np.interval.request)
   output <- match.arg(output)
+  if (output != "plot")
+    argument.origin <- list(version = 1L, supplied = setdiff(names(match.call())[-1L], "x"))
   if (!is.numeric(alpha) || length(alpha) != 1L ||
       is.na(alpha) || alpha <= 0 || alpha >= 0.5)
     stop("alpha must lie in (0, 0.5)", call. = FALSE)

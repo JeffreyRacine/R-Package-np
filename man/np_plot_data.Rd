@@ -1,6 +1,8 @@
 \name{np_plot_data}
 \alias{np_plot_data}
 \alias{print.np_plot_data}
+\alias{summary.np_plot_data}
+\alias{print.summary_np_plot_data}
 \alias{as.data.frame.np_plot_data}
 \alias{plot.np_plot_data}
 \title{Common Data and Absolute Intervals Returned by Plot Methods}
@@ -17,6 +19,10 @@ without fitting, bandwidth selection, bootstrap simulation or RNG use.
 \usage{
 \method{print}{np_plot_data}(x,
       ...)
+
+\method{summary}{np_plot_data}(object, ...)
+
+\method{print}{summary_np_plot_data}(x, ...)
 
 \method{as.data.frame}{np_plot_data}(x,
               row.names = NULL,
@@ -40,7 +46,12 @@ without fitting, bandwidth selection, bootstrap simulation or RNG use.
 Supply the saved plot-data object.
 }
 
-  \item{x}{A plot-data object.}
+  \item{x}{A saved plot or the summary to print.}
+  \item{object}{A saved plot. Its summary lists panels, targets, stored bands,
+effective interval settings, coverage scope and availability. The returned
+list includes the request and inference details keyed by owner. Argument origin
+is reported when recorded. Requested bootstrap draws and provider-reported
+draws are separate fields.}
 
   \item{y}{Unused; must be \code{NULL}.}
 

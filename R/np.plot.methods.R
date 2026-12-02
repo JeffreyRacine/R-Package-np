@@ -555,6 +555,7 @@ np_render_control <- function(style = c("band", "bar"),
 }
 
 .np_plot_call_method <- function(method, bws, ..., .plot_dots_call = NULL, .np.reg.request = NULL,
+                                 .np.public.names = names(.plot_dots_call),
                                  .plot_context = "plot") {
   .np_shape_guard(bws)
   .np_plot_validate_public_dots(
@@ -707,6 +708,9 @@ np_render_control <- function(style = c("band", "bar"),
     dots$plot.errors.boot.calibration <- "score-envelope"
   if (isTRUE(family.request$interval %in% c("cdf-inversion", "smoothing-envelope", "rank-envelope")) && isTRUE(dots$quantreg))
     dots$plot.errors.boot.calibration <- family.request$interval
+  if (isTRUE(dots[["plot.behavior"]] %in% c("data", "plot-data")) && !is.null(.np.public.names))
+    attr(dots, "np.plot.origin") <- list(version = 1L,
+      supplied = .np_plot_data_supplied_names(.np.public.names))
   if (!is.null(family.request)) attr(dots, "np.family.interval") <- family.request
   if (!is.null(.np.reg.request)) attr(dots,"np.reg.interval") <- .np.reg.request
   .np_plot_rng_replay_preflight(method, bws, dots)
@@ -977,7 +981,7 @@ np_render_control <- function(style = c("band", "bar"),
     dots$fit.mean.train <- object$mean
   }
 
-  value <- withVisible(do.call(.np_plot_from_slot, .np_plot_literal_labels(c(list(object = object, slot = "bws", .np.reg.request = resolved$request), dots))))
+  value <- withVisible(do.call(.np_plot_from_slot, .np_plot_literal_labels(c(list(object = object, slot = "bws", .np.public.names = names(.plot_dots_call), .np.reg.request = resolved$request), dots))))
   if (legacy.shape) value$value <- .np_shape_regression_legacy(value$value,object,s,supplied)
   if (target.shape && !identical(value$value$request$band.target, "constrained"))
     stop("the selected regression provider does not supply a corrected level operator", call. = FALSE)
@@ -1004,7 +1008,7 @@ np_render_control <- function(style = c("band", "bar"),
   dots <- list(...)
   dots <- .np_plot_normalize_public_dots(dots, context = "plot.npdensity",
     allow_asymptotic_bias = TRUE, allow_smoothed_q6 = TRUE, allow_smoothed_beta_binomial = TRUE)
-  do.call(.np_plot_from_slot, .np_plot_literal_labels(c(list(object = object, slot = "bws"), dots)))
+  do.call(.np_plot_from_slot, .np_plot_literal_labels(c(list(object = object, slot = "bws", .np.public.names = names(.plot_dots_call)), dots)))
 }
 .np_plot_conditional_fitted_dots <- function(object, dots, dots.call, context) {
   .np_plot_validate_public_dots(dots.call, method = .np_plot_compat_dispatch,
@@ -1017,11 +1021,11 @@ np_render_control <- function(style = c("band", "bar"),
 }
 .np_plot_condensity <- function(object, ..., .plot_dots_call = NULL) {
   dots <- .np_plot_conditional_fitted_dots(object, list(...), .plot_dots_call, "plot.condensity")
-  do.call(.np_plot_from_slot, .np_plot_literal_labels(c(list(object = object, slot = "bws"), dots)))
+  do.call(.np_plot_from_slot, .np_plot_literal_labels(c(list(object = object, slot = "bws", .np.public.names = names(.plot_dots_call)), dots)))
 }
 .np_plot_condistribution <- function(object, ..., .plot_dots_call = NULL) {
   dots <- .np_plot_conditional_fitted_dots(object, list(...), .plot_dots_call, "plot.condistribution")
-  do.call(.np_plot_from_slot, .np_plot_literal_labels(c(list(object = object, slot = "bws"), dots)))
+  do.call(.np_plot_from_slot, .np_plot_literal_labels(c(list(object = object, slot = "bws", .np.public.names = names(.plot_dots_call)), dots)))
 }
 .np_plot_npdistribution <- function(object, ..., .plot_dots_call = NULL)
   .np_plot_from_slot(object, "bws", ...,
@@ -1044,7 +1048,7 @@ np_render_control <- function(style = c("band", "bar"),
     dots$tau <- object$tau
   if (is.null(dots$plot.data.overlay) && !isTRUE(dots$gradients))
     dots$plot.data.overlay <- TRUE
-  do.call(.np_plot_from_slot, .np_plot_literal_labels(c(list(object = object, slot = "bws"), dots)))
+  do.call(.np_plot_from_slot, .np_plot_literal_labels(c(list(object = object, slot = "bws", .np.public.names = names(.plot_dots_call)), dots)))
 }
 .np_plot_conmode_data <- function(object,
                                   gradients = FALSE,
@@ -2536,7 +2540,8 @@ np_render_control <- function(style = c("band", "bar"),
     .np_plot_data_from_conmode(plot.data,
       list(errors = errors, band = band, alpha = alpha, center = center,
            bootstrap = bootstrap, B = B, gradients = gradients, view = view,
-           gaussian_draws = gaussian.draws, random_seed = random.seed), gradients = gradients,
+           gaussian_draws = gaussian.draws, random_seed = random.seed,
+           argument_origin = list(version = 1L, supplied = .np_plot_data_supplied_names(dot.names))), gradients = gradients,
       interval.request = family.request,
       style = dots[intersect(names(dots), c("xlim", "ylim", "zlim",
                                           "xlab", "ylab", "zlab", "main"))]) else NULL
@@ -2644,7 +2649,7 @@ np_render_control <- function(style = c("band", "bar"),
   }
 
   do.call(.np_plot_call_method,
-          .np_plot_literal_labels(c(list(method = .np_plot_compat_dispatch, bws = obj.bws), dots)))
+          .np_plot_literal_labels(c(list(method = .np_plot_compat_dispatch, .np.public.names = names(.plot_dots_call), bws = obj.bws), dots)))
 }
 .np_plot_plregression <- function(object, ..., .plot_dots_call = NULL) {
   obj.bws <- .np_plot_restore_bandwidth_from_call(
@@ -2690,7 +2695,7 @@ np_render_control <- function(style = c("band", "bar"),
   }
 
   do.call(.np_plot_call_method,
-          .np_plot_literal_labels(c(list(method = .np_plot_compat_dispatch, bws = obj.bws), dots)))
+          .np_plot_literal_labels(c(list(method = .np_plot_compat_dispatch, .np.public.names = names(.plot_dots_call), bws = obj.bws), dots)))
 }
 
 plot.bandwidth <- function(x, ...)

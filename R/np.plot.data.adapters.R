@@ -244,6 +244,7 @@
 
 .np_plot_data_from_engine <- function(raw, bws, options, method = NULL) {
   request <- .np_plot_data_request(options, method)
+  request$argument_origin <- attr(options, "np.plot.origin", exact = TRUE)
   family <- .np_plot_data_engine_family(bws)
   family.request <- attr(options, "np.family.interval", exact = TRUE)
   automatic.lp <- isTRUE(options[[".np.lp.pilot"]]) && length(raw) > 0L &&
@@ -327,10 +328,9 @@
     inf <- .np_plot_data_field(o, "inference", list())
     for (j in seq_len(nt)) {
       meta <- .np_plot_data_metadata(o, request, variable.index, j, quantile)
-      if (automatic.lp) {
-        meta$construction <- "lp-response"
-        meta$pilot_bandwidth <- o[["inference"]][["pilot.bandwidth"]]
-      }
+      if (automatic.lp) meta$construction <- "lp-response"
+      if (identical(inf[["correction"]], "lp-response"))
+        meta$pilot_bandwidth <- inf[["pilot.bandwidth"]]
       id <- paste0("target_", nrow(targets) + 1L); owner <- paste0("inference_", length(inference) + 1L)
       box <- if (!is.null(publication)) publication$boxplot else .np_plot_data_field(o, "bxp")
       if (quantile && nt > 1L && is.list(box) && is.null(box$stats))

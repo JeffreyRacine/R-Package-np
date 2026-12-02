@@ -982,6 +982,9 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
   if (identical(args$plot.errors.method,"asymptotic") &&
       identical(family.request$interval,"smoothing-envelope"))
     args$plot.errors.boot.calibration <- "smoothing-envelope"
+  if (isTRUE(args[["plot.behavior"]] %in% c("data", "plot-data")))
+    attr(args, "np.plot.origin") <- list(version = 1L,
+      supplied = .np_plot_data_supplied_names(setdiff(names(match.call())[-1L], "x")))
   attr(args, "np.family.interval") <- family.request
   publisher <- .npreg_plot_empty_publisher("plot.nplsqreg")
   args$.np.empty.report <- publisher$record

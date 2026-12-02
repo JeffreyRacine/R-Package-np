@@ -1,0 +1,115 @@
+# These readers use only published data. Public arguments describe the request;
+# an inference owner and its component describe the calculation for one band.
+summary.np_plot_data <- function(object, ...) {
+  x <- object
+  if (!identical(x$schema_version, 1L) && !identical(x$schema_version, 2L))
+    stop("unknown plot-data schema", call. = FALSE)
+  targets <- x[["targets"]]
+  if (anyNA(targets$target_id) || anyDuplicated(targets$target_id))
+    stop("invalid plot target identifiers", call. = FALSE)
+  r <- x[["request"]]
+  origin <- r[["argument_origin"]]
+  source.of <- function(arg) {
+    if (arg == "bootstrap" && identical(r[["bootstrap_selection"]], "default"))
+      return("default")
+    if (!identical(origin[["version"]], 1L)) return("unrecorded")
+    if (arg %in% origin[["supplied"]]) "explicit" else "omitted"
+  }
+  scalar <- function(z) if (length(z) == 1L) as.character(z) else NA_character_
+  panels <- bands <- list()
+  for (pid in names(x$panels)) {
+    p <- x$panels[[pid]]
+    ids <- unique(p$values$target_id)
+    if (!all(ids %in% targets$target_id)) stop("unknown panel target", call. = FALSE)
+    panels[[pid]] <- list(coordinates = p$variables, targets = ids,
+      grid_rows = nrow(p$grid), interval_rows = nrow(p$intervals), kind = p$display$kind)
+    a <- p$intervals
+    if (!nrow(a)) next
+    keys <- unique(a[c("target_id", "band")])
+    for (j in seq_len(nrow(keys))) {
+      tid <- keys$target_id[j]
+      scope <- keys$band[j]
+      owner <- targets$inference_id[match(tid, targets$target_id)]
+      if (!tid %in% ids || (!is.na(owner) && !owner %in% names(x$inference)))
+        stop("invalid interval owner", call. = FALSE)
+      m <- if (!is.na(owner)) x$inference[[owner]]
+      component <- m[["components"]][[scope]]
+      if (x$schema_version == 2L && is.null(component))
+        stop("missing interval component", call. = FALSE)
+      keep <- a$target_id == tid & a$band == scope
+      status <- unique(a$status[keep])
+      alpha <- unique(a$alpha[keep])
+      fam <- unique(a$family_id[keep])
+      fam <- fam[!is.na(fam)]
+      # Resolve identifiers in one vector operation, including large collections
+      # of scalar events. Never assemble or copy their membership tables.
+      families <- x$coverage_families[fam]
+      if (any(vapply(families, is.null, logical(1L))))
+        stop("unknown interval coverage family", call. = FALSE)
+      scopes <- unique(vapply(families, `[[`, character(1L), "scope"))
+      display.only <- length(status) == 1L && status == "display_only"
+      errors <- if (display.only) NA_character_ else scalar(.np_plot_data_field(m,"errors",r$errors))
+      interval <- if (display.only && scope == "std_error") "one standard error" else scalar(component[["interval"]])
+      bootstrap <- identical(errors, "bootstrap")
+      bands[[length(bands) + 1L]] <- data.frame(panel = pid, target = tid,
+        owner = scalar(owner), band = scope, alpha = if(length(alpha)==1L) alpha else NA_real_,
+        center = scalar(.np_plot_data_field(m,"center",r$center)), errors = errors,
+        interval = interval, interval_argument = source.of("interval"),
+        resampling = if (bootstrap) scalar(m[["resampling_law"]]) else NA_character_,
+        bootstrap_argument = if (bootstrap) source.of("bootstrap") else NA_character_,
+        requested_draws = if (bootstrap) scalar(r[["B"]]) else NA_character_,
+        seed_setting = if (bootstrap) scalar(r[["random_seed"]]) else NA_character_,
+        reference_law = scalar(m[["reference_law"]]),
+        reported_draws = scalar(m[["draws"]]), calibration = scalar(component[["calibration"]]),
+        correction = scalar(m[["correction"]]), construction = scalar(m[["construction"]]),
+        family_count = length(fam), coverage = paste(scopes, collapse = " / "),
+        status = paste(status, collapse = ", "), interval_owner = scalar(p$display$shape$interval_owner),
+        stringsAsFactors = FALSE)
+    }
+  }
+  bands <- if (length(bands)) do.call(rbind, bands) else data.frame()
+  # Keep published inference details addressable by ID, including calibration,
+  # pilot widths and projection policy. R shares the list with the original.
+  structure(list(family = x$family, schema_version = x$schema_version, panels = panels,
+    targets = targets, bands = bands, request = r, inference = x$inference,
+    diagnostics = names(x$diagnostics)), class = "summary_np_plot_data")
+}
+
+print.summary_np_plot_data <- function(x, ...) {
+  cat(sprintf("%s saved plot (schema %d)\n", x$family, x$schema_version))
+  for (pid in names(x$panels)) {
+    p <- x$panels[[pid]]
+    cat(sprintf("  %s: %s, %d grid rows, %s\n", pid,
+      paste(p$coordinates$label, collapse = ", "), p$grid_rows, paste(p$targets, collapse = ", ")))
+  }
+  print(x$targets[c("target_id", "quantity", "label")], row.names = FALSE)
+  if (nrow(x$bands)) {
+    format.setting <- function(value) {
+      if (is.numeric(value) && !is.null(names(value)))
+        return(paste(names(value), format(value, digits = 6L), sep = "=", collapse = ", "))
+      paste(value, collapse = ", ")
+    }
+    for (i in seq_len(nrow(x$bands))) {
+      b <- x$bands[i, ]
+      m <- if (!is.na(b$owner)) x$inference[[b$owner]]
+      component <- m[["components"]][[b$band]]
+      cat(sprintf("  %s / %s: %s%s (%s)\n", b$panel, b$target,
+        if (is.na(b$alpha)) "" else paste0(format(100*(1-b$alpha)), "% "),
+        b$band, b$status))
+      settings <- list(center = b$center, errors = b$errors, interval = b$interval,
+        "interval argument" = b$interval_argument, resampling = b$resampling,
+        "bootstrap argument" = b$bootstrap_argument, "requested draws" = b$requested_draws,
+        "provider-reported draws" = b$reported_draws, "seed setting" = b$seed_setting,
+        reference = b$reference_law, calibration = b$calibration,
+        construction = b$construction, correction = b$correction,
+        pilot = m[["pilot_model"]], "pilot bandwidth" = m[["pilot_bandwidth"]],
+        "endpoints" = component[["endpoint_construction"]],
+        studentization = component[["studentization"]], scope = b$coverage,
+        "band owner" = b$interval_owner, qualification = m[["coverage_status"]])
+      settings <- Filter(function(z) length(z) && any(!is.na(z) & nzchar(z)), settings)
+      for (nm in names(settings)) cat("    ", nm, ": ", format.setting(settings[[nm]]), "\n", sep = "")
+    }
+    cat("Extract coordinates, estimates and absolute endpoints with as.data.frame().\n")
+  } else cat("No stored intervals.\n")
+  invisible(x)
+}

@@ -248,6 +248,7 @@ print.np_plot_data <- function(x, ...) {
                   outside, ngettext(outside, "interval", "intervals"),
                   if (cdf) "[0, 1]" else "[0, Inf)"))
   }
+  cat("Use summary() for panel contents and interval settings.\n")
   invisible(x)
 }
 
