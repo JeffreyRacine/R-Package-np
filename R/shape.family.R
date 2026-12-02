@@ -466,6 +466,12 @@
 # Layout belongs to this draw. A subsequent replay chooses its own layout.
 .np_shape_render_plot <- function(value, dots) {
   controls <- dots[intersect(c("renderer", "layout"), names(dots))]
+  if (!is.null(dots[["view", exact = TRUE]]) &&
+      (is.null(controls$renderer) || identical(controls$renderer, "base"))) {
+    perspective <- vapply(value$panels, function(p)
+      identical(p$display$kind, "surface") && !isTRUE(p$display$view %in% c("contour", "image")), logical(1L))
+    if (any(perspective)) controls$view <- dots$view
+  }
   do.call(plot, c(list(x = value), controls))
 }
 
