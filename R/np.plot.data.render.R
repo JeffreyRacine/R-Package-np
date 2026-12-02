@@ -41,11 +41,14 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
                                band = NULL, renderer = c("base", "rgl"), layout = "auto", view = "fixed") {
   dot.names <- .np_plot_dot_names(substitute(list(...))[-1L])
   .np_plot_check_public_names(dot.names, replay = TRUE)
-  if ("interval" %in% dot.names)
+  raw.dots <- as.list(substitute(list(...)))[-1L]
+  meaningful <- dot.names[!vapply(raw.dots, is.null, logical(1L))]
+  if ("interval" %in% meaningful)
     stop("replay uses stored intervals; select a stored scope with band", call. = FALSE)
-  computed <- intersect(dot.names, c("B", "alpha", "center", "errors", "bootstrap",
+  computed <- intersect(meaningful, c("B", "alpha", "center", "errors", "bootstrap",
     "boot.control", "bias.control", "random.seed", "gaussian.draws",
     "gradients", "gradient.order", "tau", "coef", "coef.index", "output", "perspective"))
+  computed <- union(computed, grep("^plot[.]errors([.]|$)", meaningful, value = TRUE))
   if (length(computed))
     stop("create new plot data to change ", paste(computed, collapse = ", "), call. = FALSE)
   if (!is.null(y)) stop("y is not used when replaying plot data", call. = FALSE)
@@ -55,6 +58,10 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
   layout <- .np_plot_match_layout(layout)
   auto.layout <- .np_plot_resolve_mfrow(layout)
   dots <- list(...)
+  unused <- setdiff(dot.names, meaningful)
+  dots[intersect(unused, c("interval", "B", "alpha", "center", "bootstrap", "errors", "boot.control",
+    "bias.control", "random.seed", "gaussian.draws", "gradients", "gradient.order", "tau",
+    "coef", "coef.index", "output", "perspective"))] <- NULL
   if (x$family %in% c("npcopula", "npconmode"))
     .np_plot_reject_unconstructed_grid(dots, "saved copula/conditional-mode replay",
                                       "create new plot data to change the grid")
@@ -83,7 +90,11 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     if (!is.null(target)) ids <- .np_plot_data_select(target, ids, "target")
     for (tid in ids) {
       scope <- if (!is.null(band))
-        .np_plot_data_select(band, unique(p$intervals$band[p$intervals$target_id == tid]), "band")
+        {
+          choices <- unique(p$intervals$band[p$intervals$target_id == tid])
+          if (!length(choices)) stop("invalid band selection: this target has no stored intervals", call. = FALSE)
+          .np_plot_data_select(band, choices, "band")
+        }
       job <- list(panel = pid, target = tid, scope = scope)
       if (identical(p$display$kind, "surface")) {
         selected <- p$values$target_id == tid
@@ -168,8 +179,14 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     band.scope <- if (is.null(band)) caption$band else if (identical(caption$band, "pmzsd")) "pmzsd" else job$scope
     constrained <- identical(shape$interval_owner, "constrained")
     method <- if (constrained) .np_plot_data_shape_method(x, job$target)
+    band.errors <- if (constrained && !is.null(method)) {
+      owner <- x$targets$inference_id[match(job$target, x$targets$target_id)]
+      if (!is.na(owner)) x$inference[[owner]][["errors"]]
+    }
     band.label <- if (!is.null(band) && length(shape$band_labels))
       unname(shape$band_labels[job$scope]) else shape$band_label
+    if (constrained && length(band.errors) && length(band.label))
+      band.label <- paste(band.label, paste0("(", band.errors, ")"))
     caption.spec <- function(args, continuous, fixed = TRUE) {
       if (is.null(caption) && !constrained) return(NULL)
       spec <- .np_plot_variability_annotation_spec(x$request$errors, band.scope, x$request$alpha,
@@ -184,7 +201,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     draw.legend <- function(points = FALSE, surface = FALSE) .np_shape_plot_legend(style, shape.legend,
       any(is.finite(values$bias_corrected)), nrow(intervals) > 0L, isTRUE(x$request$gradients),
       shape$gradient.label, points, renderer, surface, band.label = if (constrained && length(method) &&
-          ("sub" %in% names(dots) || "sub" %in% names(style))) paste(band.label, method, sep = " / ") else band.label,
+          ("sub" %in% names(dots) || "sub" %in% names(style))) paste(band.label, method, sep = "\n") else band.label,
       corrected.label = if (!is.null(shape$corrected_label)) shape$corrected_label else
         if (!is.null(shape$corrected)) "Bias-corrected concave fit")
     if (identical(display$kind, "iv")) {

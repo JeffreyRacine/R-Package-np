@@ -25,7 +25,9 @@ test_that("saved panels preserve the caller's device and identify stored interva
   expect_identical(par("mfg"),c(2L,1L,2L,2L))
   plot.new()
   expect_identical(par("mfg"),c(2L,2L,2L,2L))
-  expect_error(plot(object,B=stop("forced")), "create new plot data")
+  expect_no_warning(plot(object, B = NULL, interval = NULL))
+  expect_error(plot(object, B = stop("forced")), "create new plot data")
+  expect_error(plot(object, interval = stop("forced")), "stored intervals")
   expect_identical(serialize(object,NULL),snapshot)
 })
 

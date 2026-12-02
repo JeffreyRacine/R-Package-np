@@ -345,9 +345,10 @@
         meta$block_length <- settings$block_length
         meta$wild_multiplier <- settings$wild_multiplier
       }
-      if (automatic.lp) meta$construction <- "lp-response"
-      if (identical(inf[["correction"]], "lp-response"))
+      if (identical(inf[["correction"]], "lp-response")) {
+        meta$construction <- "lp-response"
         meta$pilot_bandwidth <- inf[["pilot.bandwidth"]]
+      }
       id <- paste0("target_", nrow(targets) + 1L); owner <- paste0("inference_", length(inference) + 1L)
       box <- if (!is.null(publication)) publication$boxplot else .np_plot_data_field(o, "bxp")
       if (quantile && nt > 1L && is.list(box) && is.null(box$stats))
@@ -539,6 +540,8 @@
 }
 
 .np_plot_data_from_conmode <- function(raw, request, gradients = FALSE, style = list(), interval.request = NULL) {
+  legend <- if ("legend" %in% names(style)) style[["legend"]] else TRUE
+  style$legend <- NULL
   style <- style[!vapply(style, is.null, logical(1L))]
   panels <- list(); targets <- .np_plot_data_targets(); inference <- families <- list(); exclusions <- list()
   surface <- !is.null(raw$surface) && !is.null(raw$grid)
@@ -587,6 +590,18 @@
       if (!surface && length(frames) > 1L && !is.null(style$main))
         display$style$main <- .np_plot_conmode_panel_title(style$main, names(frames)[i])
     }
+    label <- paste0("Pr(Y=", level, "|X=x)")
+    defaults <- if (surface) list(main = label, xlab = names(grid)[1L], ylab = names(grid)[2L],
+                                  zlab = "Probability") else
+      list(main = if (gradients) paste("Effect on", label) else label,
+        xlab = as.character(d$variable[1L]),
+        ylab = if (gradients) .np_plot_gradient_axis_label(label, as.character(d$variable[1L]),
+          categorical = is.factor(d$x)) else "Probability")
+    display$graphics_defaults <- defaults
+    display$graphics <- utils::modifyList(defaults, style[intersect(names(style), names(defaults))])
+    if (!is.null(display$style$main)) display$graphics$main <- display$style$main
+    display["legend"] <- list(legend)
+    if (request$errors != "none") display$caption <- list(band = request$band)
     panels[[panel_id]] <- .np_plot_data_panel(grid, rep("X", ncol(grid)), values, intervals, display)
   }
   .np_plot_data_direct(interval.request, "npconmode", request, panels, targets, inference, families,
@@ -594,6 +609,8 @@
 }
 
 .np_plot_data_from_copula <- function(raw, request, density = FALSE, view = "surface", style = list(), interval.request = NULL) {
+  legend <- if ("legend" %in% names(style)) style[["legend"]] else TRUE
+  style$legend <- NULL
   style <- style[!vapply(style, is.null, logical(1L))]
   frames <- if (is.data.frame(raw)) setNames(list(raw), view) else raw
   panels <- list(); targets <- .np_plot_data_targets(); inference <- families <- list()
@@ -622,7 +639,21 @@
     if (empirical) inference[[owner]]$errors <- "none"
     display <- list(kind = if (empirical || view == "sample") "scatter" else "surface",
       view = if (view == "all") if (this.density) "surface" else if (empirical) "empirical" else "contour" else view)
-    if (length(style)) display$style <- style
+    panel.style <- style
+    surface <- display$kind == "surface" && !display$view %in% c("contour", "image")
+    if (!surface) panel.style[c("phi", "theta", "zlab", "border", "zlim")] <- NULL
+    if (!surface && display$view != "image") panel.style$col <- NULL
+    if (display$view == "image" && is.null(panel.style$col))
+      panel.style$col <- grDevices::hcl.colors(100L, palette = "viridis")
+    if (empirical) panel.style$cex <- .np_plot_cex("copula_pair")
+    display$style <- panel.style
+    label <- if (this.density) "Copula Density" else "Copula"
+    defaults <- list(xlab = "u1", ylab = "u2", main = .npcopula_default_plot_main(label, display$view))
+    if (surface) defaults$zlab <- label
+    display$graphics_defaults <- defaults
+    display$graphics <- utils::modifyList(defaults, panel.style[intersect(names(panel.style), names(defaults))])
+    display["legend"] <- list(legend)
+    if (!empirical && request$errors != "none") display$caption <- list(band = request$band)
     panels[[panel_id]] <- .np_plot_data_panel(grid, rep("probability", 2L), values, intervals, display)
   }
   .np_plot_data_direct(interval.request, "npcopula", request, panels, targets, inference, families)
