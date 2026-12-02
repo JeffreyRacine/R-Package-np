@@ -177,6 +177,8 @@
     conditioning = get("conditioning"),
     studentization = get("studentization"),
     covariance_provenance = scalar(.np_plot_data_field(inf, "covariance.provenance")))
+  if (identical(meta$construction, "cdf-absolute-process-v1"))
+    meta$stochastic_family_size <- get("stochastic.family.size", length(inf[["center"]]))
   if (!is.null(inf$degrees.of.freedom)) meta$degrees_of_freedom <- inf$degrees.of.freedom
   if (identical(calibration$method, "common-scale Student t")) {
     meta$family_scale_df <- calibration$degrees.of.freedom

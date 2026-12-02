@@ -78,3 +78,20 @@ test_that("saved common scales include the response overlay across profile famil
     }
   }
 })
+
+test_that("absolute CDF Bonferroni shares the Gaussian joint calibration", {
+  withr::local_options(list(np.messages = FALSE))
+  set.seed(180)
+  d <- data.frame(z = rnorm(80))
+  fit <- npudist(npudistbw(dat = d, bws = .15, bandwidth.compute = FALSE))
+  saved <- function(band, seed) plot(fit, center = "bias-corrected",
+    errors = "asymptotic", band = band, neval = 25L, random.seed = seed, output = "data")
+  first <- saved("bonferroni", 1L)
+  second <- saved("bonferroni", 2L)
+  expect_false(identical(first$panels[[1L]]$intervals$lower, second$panels[[1L]]$intervals$lower) &&
+               identical(first$panels[[1L]]$intervals$upper, second$panels[[1L]]$intervals$upper))
+  info <- summary(first)$bands
+  expect_identical(info$seed_setting, "1")
+  expect_identical(info$reported_draws, info$gaussian_budget)
+  expect_true(is.na(summary(saved("pointwise", 1L))$bands$reported_draws))
+})
