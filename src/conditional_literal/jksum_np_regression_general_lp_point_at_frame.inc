@@ -146,7 +146,9 @@ static NP_ALWAYS_INLINE int np_regression_general_lp_point_at_frame(
 
   if(owner->precision.center_affine && projection != NULL &&
      solve_diagnostics.ridge_total == 0.0 &&
-     np_regression_precision_needed(&owner->solve_workspace, owner->nterms)) {
+     (np_regression_precision_needed(&owner->solve_workspace, owner->nterms) ||
+      np_precision_small_affine_group(owner->basis,kernel_row,call->num_obs_train,
+                                      owner->nterms,owner->eval_basis))) {
     if(!np_regression_precision_factor(&owner->precision, owner->basis, kernel_row,
           call->num_obs_train, owner->nterms, 0.0, pristine_anchor) ||
        !np_beta_affine_contrast_endpoint(owner, kernel_row, projection)) return 0;

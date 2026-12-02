@@ -363,3 +363,50 @@ test_that("ordinary beta local-linear predictions and hats reproduce a translate
   adjacent <- npreg(bw, txdat = train, tydat = y, exdat = other, se = FALSE)
   expect_lt(abs(fit$grad[1L, 4L] - (adjacent$mean - fit$mean)), 1e-9)
 })
+
+test_that("ordinary beta local-linear fits distinguish replicates from a saturated singleton", {
+  old <- options(np.messages = FALSE, np.tree = FALSE)
+  on.exit(options(old), add = TRUE)
+  location <- c(1L, 1L, 2L, 2L, 3L)
+  z <- data.frame(u = c(.02936120091, .87241882310, .37845090202)[location],
+                  v = c(.72360112597, .36113592019, .20210012232)[location])
+  y <- c(-.7, 1.3, 2.5, -3.5, .8)
+  expected <- outer(location, location, "==") / c(2, 2, 2, 2, 1)
+  for (shifted in c(FALSE, TRUE)) {
+    lo <- if (shifted) c(1000, -50) else c(0, 0)
+    scale <- if (shifted) c(1, 200) else c(1, 1)
+    train <- data.frame(u = lo[1] + scale[1] * z$u, v = lo[2] + scale[2] * z$v)
+    bw <- npregbw(xdat = train, ydat = y, bws = c(.35, .4) * scale,
+                  bandwidth.compute = FALSE, regtype = "ll", ckertype = "beta",
+                  ckerbound = "fixed", ckerlb = lo, ckerub = lo + scale)
+    h <- npreghat(bw, txdat = train)
+    fit <- suppressWarnings(npreg(bw, txdat = train, tydat = y, se = TRUE))
+    expect_equal(as.numeric(attr(h, "ridge.used")), rep(0, 5))
+    expect_equal(as.numeric(h), as.numeric(expected), tolerance = 1e-11)
+    expect_equal(as.numeric(fit$mean), as.numeric(expected %*% y), tolerance = 1e-11)
+    expect_equal(as.numeric(fit$merr), c(1, 1, 3, 3, NA_real_), tolerance = 1e-11)
+  }
+})
+
+test_that("tight beta adaptive bandwidths preserve normalized residual directions", {
+  old <- options(np.messages = FALSE, np.tree = FALSE)
+  on.exit(options(old), add = TRUE)
+  set.seed(74161)
+  n <- 42L
+  z <- sort(runif(n))
+  x <- rnorm(n)
+  y <- rnorm(n)
+  z[c(1, n)] <- c(0, 1)
+  z[15] <- z[14]
+  train <- data.frame(z = 1000 + z, v = -50 + 200 * runif(n),
+                      u = factor(rep(1:2, n/2)), o = ordered(rep(1:3, length.out = n)))
+  bw <- npregbw(xdat = train, ydat = y, bws = c(8, 8, .24, .3),
+                bwtype = "adaptive_nn", bandwidth.compute = FALSE, regtype = "ll",
+                ckertype = "beta", ckerbound = "fixed", ckerlb = c(1000, -50),
+                ckerub = c(1001, 150))
+  # Independent 2048-bit calculations using the training and evaluation
+  # kernel rows, including the training residual's off-diagonal direction.
+  fit <- npreg(bw, txdat = train, tydat = y, exdat = train, gradients = TRUE, se = TRUE)
+  expect_equal(as.numeric(fit$merr[c(38L, 40L)]), c(.752715818245, .745527015545),
+               tolerance = 1e-9)
+})

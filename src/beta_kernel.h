@@ -285,6 +285,10 @@ np_beta_log_abs_pdf_derivative_order_prepared_observation(
   int *level_sign,
   np_beta_derivative *derivative);
 
+np_beta_status np_beta_affine_adaptive_axis(
+  double x, double lo, double hi, int n, const double *width,
+  const np_beta_pdf_observation *obs, int first, double *out, int *bad);
+
 double np_beta_log_abs_pdf_order_prepared_observation(
   double evaluation,
   double bandwidth,

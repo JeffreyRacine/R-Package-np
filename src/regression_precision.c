@@ -10,23 +10,31 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Private timing experiment for the common one- and two-coordinate affine
- * designs. All rows retain the incumbent physical-coordinate policy solve. */
-typedef struct NPAffineMoments {
-  double *columns, *origin, *radius;
-  const double **identity;
+/* Each accepted factor owns its representation until the last functional
+ * is applied. Peak translation is row-specific, including on deletion. */
+typedef struct {
+  double *columns, *origin;
+  size_t columns_capacity, origin_capacity;
   NPLPSolveWorkspace solve;
-  int n,p;
+} NPAffineSystem;
+typedef struct NPAffineMoments {
+  NPAffineSystem full, other;
 } NPAffineMoments;
+
+static void np_affine_clear(NPAffineSystem *system)
+{
+  free(system->columns);
+  free(system->origin);
+  np_lp_solve_workspace_clear(&system->solve);
+}
 
 void np_regression_precision_init(NPRegressionPrecision *q)
 { memset(q, 0, sizeof(*q)); }
 void np_regression_precision_clear(NPRegressionPrecision *q)
 {
   if(q->affine_moments != NULL) {
-    free(q->affine_moments->columns); free(q->affine_moments->origin);
-    free(q->affine_moments->radius); free(q->affine_moments->identity);
-    np_lp_solve_workspace_clear(&q->affine_moments->solve);
+    np_affine_clear(&q->affine_moments->full);
+    np_affine_clear(&q->affine_moments->other);
   }
   free(q->affine_moments);
   free(q->local_columns); free(q->active_donors); free(q->a); free(q->vectors); free(q->work); free(q->pivot);
@@ -156,55 +164,41 @@ static int local_cubic_columns(NPRegressionPrecision *q, const double *linear,
   q->cubic_center=center; q->cubic_scale=scale;
   return 1;
 }
-/* All directions share the same affine basis for this call. Work in a
- * centered, scaled basis only after canonical zero-ridge acceptance. The
- * unchanged condition screen sends uncertain systems to pivoted QR. */
-static int np_affine_moments_factor(NPRegressionPrecision *q, double *const *b,
-                                    const double *w)
+/* Return -1 for a resource failure, zero for the centred condition screen,
+ * and one for a usable factor. The raw acceptance decision is upstream. */
+static int np_affine_factor(NPRegressionPrecision *q, NPAffineSystem *c,
+                            const double *w, int peak, double *scale)
 {
-  const int n=q->n,p=q->p;
-  if(q->m!=n || q->active_count) return 0;
-  if(q->affine_moments==NULL) q->affine_moments=calloc(1,sizeof(*q->affine_moments));
-  NPAffineMoments *c=q->affine_moments;
-  if(c==NULL) return 0;
-  int same=c->columns!=NULL && c->n==n && c->p==p;
-  for(int k=0;same && k<p;++k) same=c->identity[k]==b[k];
-  if(!same) {
-    c->n=0;
-    free(c->columns);free(c->origin);free(c->radius);free(c->identity);
-    c->columns=malloc((size_t)n*p*sizeof(double));
-    c->origin=malloc((size_t)p*sizeof(double));c->radius=malloc((size_t)p*sizeof(double));
-    c->identity=malloc((size_t)p*sizeof(*c->identity));
-    if(c->columns==NULL || c->origin==NULL || c->radius==NULL || c->identity==NULL ||
-       !np_lp_solve_workspace_reserve(&c->solve,p,1)) return 0;
-    for(int i=0;i<n;++i)c->columns[i]=1.0;
-    c->origin[0]=0.0;c->radius[0]=1.0;
-    for(int k=1;k<p;++k){
-      double lo=b[k][0],hi=lo;
-      for(int i=0;i<n;++i){
-        if(!R_FINITE(b[k][i]))return 0;
-        lo=fmin(lo,b[k][i]);hi=fmax(hi,b[k][i]);
-      }
-      c->origin[k]=0.5*lo+0.5*hi;
-      c->radius[k]=fmax(hi-c->origin[k],c->origin[k]-lo);
-      if(!(c->radius[k]>0.0) || !R_FINITE(c->radius[k]))return 0;
-      for(int i=0;i<n;++i)c->columns[i+(size_t)n*k]=(b[k][i]-c->origin[k])/c->radius[k];
-    }
-    for(int k=0;k<p;++k)c->identity[k]=b[k];
-    c->n=n;c->p=p;
-  }
+  const int n=q->n, p=q->p;
   NPLPSolveWorkspace *s=&c->solve;
-  for(int k=0;k<p;++k)
-    for(int i=0;i<n;++i) q->a[i+(size_t)k*n]=c->columns[i+(size_t)k*n]*w[i];
+  if(!reserve_double(&c->columns,&c->columns_capacity,(size_t)n*p) ||
+     !reserve_double(&c->origin,&c->origin_capacity,(size_t)p) ||
+     !np_lp_solve_workspace_reserve(s,p,1)) return -1;
+  c->origin[0]=0.0;
+  for(int i=0;i<n;++i) {
+    c->columns[i]=1.0;
+    q->a[i]=w[i];
+  }
+  for(int k=1;k<p;++k) {
+    const double *physical=q->ordinary_basis[k];
+    const double origin=physical[peak];
+    c->origin[k]=origin;
+    double *column=c->columns+(size_t)k*n;
+    double *weighted=q->a+(size_t)k*n;
+    for(int i=0;i<n;++i) {
+      column[i]=physical[i]-origin;
+      weighted[i]=column[i]*w[i];
+    }
+  }
   const double alpha=1.0,beta=0.0;
   F77_CALL(dgemm)("T","N",&p,&p,&n,&alpha,c->columns,&n,q->a,&n,
                   &beta,s->gram_source,&p FCONE FCONE);
   for(int k=0;k<p;++k){
-    q->scale[k]=sqrt(s->gram_source[k+(size_t)k*p]);
-    if(!(q->scale[k]>0.0)||!R_FINITE(q->scale[k]))return 0;
+    scale[k]=sqrt(s->gram_source[k+(size_t)k*p]);
+    if(!(scale[k]>0.0)||!R_FINITE(scale[k]))return 0;
   }
   for(int k=0;k<p;++k)for(int j=0;j<p;++j)
-    s->gram_source[j+(size_t)p*k]=(s->gram_source[j+(size_t)p*k]/q->scale[k])/q->scale[j];
+    s->gram_source[j+(size_t)p*k]=(s->gram_source[j+(size_t)p*k]/scale[k])/scale[j];
   memcpy(s->gram_work,s->gram_source,(size_t)p*p*sizeof(double));
   int info=0;
   F77_CALL(dgetrf)(&p,&p,s->gram_work,&p,s->ipiv,&info);
@@ -212,23 +206,34 @@ static int np_affine_moments_factor(NPRegressionPrecision *q, double *const *b,
   return !info && !np_regression_precision_needed(s,p);
 }
 
+static int np_affine_project(NPRegressionPrecision *q,NPAffineSystem *c,
+                             const double *scale,
+                             const double *w,const double *v,double *out,double *variance)
+{
+  const int n=q->n,p=q->p,one=1;
+  NPLPSolveWorkspace *s=&c->solve;
+  double *a=s->rhs_work;
+  for(int k=0;k<p;++k)
+    s->rhs_source[k]=a[k]=(v[k]-v[0]*c->origin[k])/scale[k];
+  int info=0;
+  F77_CALL(dgetrs)("N",&p,&one,s->gram_work,&p,s->ipiv,a,&p,&info FCONE);
+  if(info)return 0;
+  if(variance!=NULL){
+    *variance=np_regression_precision_dot(a,s->rhs_source,p);
+    if(!(*variance>0.0) || !R_FINITE(*variance))return 0;
+  }
+  for(int k=0;k<p;++k)a[k]/=scale[k];
+  const double alpha=1.0,beta=0.0;
+  F77_CALL(dgemv)("N",&n,&p,&alpha,c->columns,&n,a,&one,&beta,out,&one FCONE);
+  for(int i=0;i<n;++i){
+    out[i]*=w[i];if(!R_FINITE(out[i]))return 0;
+  }
+  return 1;
+}
 static int np_affine_moments_row(NPRegressionPrecision *q,const double *v)
 {
   NPAffineMoments *c=q->affine_moments;
-  const int n=q->n,p=q->p,one=1;
-  double *a=c->solve.rhs_work;
-  for(int k=0;k<p;++k)a[k]=((v[k]-v[0]*c->origin[k])/c->radius[k])/q->scale[k];
-  int info=0;
-  F77_CALL(dgetrs)("N",&p,&one,c->solve.gram_work,&p,c->solve.ipiv,a,&p,&info FCONE);
-  if(info)return 0;
-  for(int k=0;k<p;++k)a[k]/=q->scale[k];
-  const double alpha=1.0,beta=0.0;
-  F77_CALL(dgemv)("N",&n,&p,&alpha,c->columns,&n,a,&one,&beta,q->row,&one FCONE);
-  for(int i=0;i<n;++i){
-    q->row[i]*=q->weights[i];
-    if(!R_FINITE(q->row[i]))return 0;
-  }
-  return 1;
+  return np_affine_project(q,&c->full,q->scale,q->weights,v,q->row,NULL);
 }
 
 int np_regression_precision_factor(NPRegressionPrecision *q,
@@ -271,17 +276,25 @@ int np_regression_precision_factor(NPRegressionPrecision *q,
   q->tau=q->vectors;q->scale=q->tau+p;q->sw=q->scale+p;
   q->u=q->sw+n;q->row=q->u+m;
   double maxw=0.0;
-  for(int i=0;i<n;++i){
-    if(!R_FINITE(weights[i])||weights[i]<0)return 0;
-    if(weights[i]>maxw)maxw=weights[i];
+  int peak=0;
+  for(int i=0;i<n;++i) {
+    if(!R_FINITE(weights[i]) || weights[i]<0) return 0;
+    if(weights[i]>maxw) { maxw=weights[i]; peak=i; }
   }
-  if(maxw==0)return 0;
-  if(q->ordinary_basis != NULL && np_affine_moments_factor(q, basis, weights)) {
-    q->fast_affine = 1;
-    q->weights = weights;
-    q->max_weight = maxw;
-    q->root_ridge = 0.0;
-    return 1;
+  if(maxw==0) return 0;
+  if(q->ordinary_basis!=NULL && m==n && !q->active_count) {
+    if(q->affine_moments==NULL)
+      q->affine_moments=calloc(1,sizeof(*q->affine_moments));
+    if(q->affine_moments==NULL) return 0;
+    int status=np_affine_factor(q,&q->affine_moments->full,weights,peak,q->scale);
+    if(status<0) return 0;
+    if(status>0) {
+      q->fast_affine=1;
+      q->weights=weights;
+      q->max_weight=maxw;
+      q->root_ridge=0.0;
+      return 1;
+    }
   }
   double *local[4];
   q->affine_origin=NULL;
@@ -290,8 +303,6 @@ int np_regression_precision_factor(NPRegressionPrecision *q,
     /* Translate before multiplying by sqrt(weight). A dominant donor then
        has zero slope coordinates instead of nearly parallel QR columns. The
        canonical solver has already decided the rank and accepted zero ridge. */
-    int peak=0;
-    while(weights[peak]!=maxw) ++peak;
     if(!reserve_double(&q->local_columns,&q->local_capacity,(size_t)p))return 0;
     q->local_columns[0]=0.0;
     for(int k=1;k<p;++k) q->local_columns[k]=basis[k][peak];
@@ -418,6 +429,40 @@ static int np_precision_plane_side(double x, double y, double a, double b,
   return prod[0].hi!=prod[1].hi || prod[0].lo!=prod[1].lo;
 }
 
+/* A conservative floating-point sign filter covers inexact differences.
+ * Equality still requires an exact certificate. */
+static int np_precision_off_line(double x0, double y0, double x1, double y1,
+                                 double x, double y)
+{
+  const double xy=(x1-x0)*(y-y0), yx=(y1-y0)*(x-x0);
+  const double sum=fabs(xy)+fabs(yx);
+  if(R_FINITE(sum) && sum>=DBL_MIN/DBL_EPSILON && fabs(xy-yx)>8.0*DBL_EPSILON*sum)
+    return 1;
+  return np_precision_plane_side(x0,y0,x1,y1,x,y)==1;
+}
+
+/* Three or fewer distinct supported locations often arise from rounded
+ * coordinates or discrete smoothing cells. Detect a separated group even
+ * when the original Gram is well conditioned. Ordinary continuous data
+ * return at the third distinct off-target point. */
+int np_precision_small_affine_group(double *const *b, const double *weights,
+                                    int n, int p, const double *v)
+{
+  if((p!=2 && p!=3) || v[0]!=1.0 || weights==NULL) return 0;
+  int group=0, a=-1, c=-1;
+  for(int i=0;i<n;++i) {
+    if(weights[i]==0.0) continue;
+    if(np_precision_matches(b,p,v,i)) { group=1; continue; }
+    if(a<0) { a=i; continue; }
+    if(b[1][i]==b[1][a] && (p==2 || b[2][i]==b[2][a])) continue;
+    if(p==2) return 0;
+    if(c<0) { c=i; continue; }
+    if(b[1][i]!=b[1][c] || b[2][i]!=b[2][c]) return 0;
+  }
+  if(!group) return 0;
+  return c<0 || np_precision_off_line(b[1][a],b[2][a],b[1][c],b[2][c],v[1],v[2]);
+}
+
 /* A separating affine coordinate proves the queried group exactly
  * interpolating as a group. In two coordinates the same proof covers a
  * non-axis-aligned line through the other supported locations. */
@@ -439,10 +484,12 @@ static int np_precision_separating_plane(const NPRegressionPrecision *q,
   while(u<n && b[1][far[u].donor]==b[1][a] && b[2][far[u].donor]==b[2][a]) ++u;
   if(u==n) return 0;
   const int c=far[u].donor;
-  if(np_precision_plane_side(b[1][a],b[2][a],b[1][c],b[2][c],v[1],v[2])!=1)
+  if(!np_precision_off_line(b[1][a], b[2][a], b[1][c], b[2][c], v[1], v[2]))
     return 0;
   for(int t=u+1;t<n;++t){
     const int j=far[t].donor;
+    if((b[1][j]==b[1][a] && b[2][j]==b[2][a]) ||
+       (b[1][j]==b[1][c] && b[2][j]==b[2][c])) continue;
     if(np_precision_plane_side(b[1][a],b[2][a],b[1][c],b[2][c],b[1][j],b[2][j])!=0)
       return 0;
   }
@@ -486,35 +533,58 @@ static int np_precision_training_tail(NPRegressionPrecision *q,const double *dir
     ok=1;
     goto cleanup;
   }
-  if(count<p) { ok=1;goto cleanup; }
-  const size_t width=(size_t)p+1;
-  if((size_t)count>SIZE_MAX/sizeof(double)/width) goto cleanup;
-  storage=malloc((size_t)count*width*sizeof(double));
-  b=malloc((size_t)p*sizeof(*b));
-  if(storage==NULL || b==NULL) goto cleanup;
-  qsort(order,(size_t)count,sizeof(*order),np_precision_weight_order);
-  for(int j = 0; j < count; ++j) storage[j] = order[j].weight;
-  for(int k = 0; k < q->p; ++k) {
-    b[k] = storage+(1+(size_t)k)*count;
-    for(int j = 0; j < count; ++j) b[k][j] = q->ordinary_basis[k][order[j].donor];
+  if(count<p) { q->uncertain_tail=1;ok=1;goto cleanup; }
+  /* The same guarded centred solve can evaluate the group-excluded row.
+   * Its full-design factor survives for later derivative directions. */
+  double odds=0.0;
+  int used_moments=0;
+  if(q->fast_affine) {
+    NPAffineMoments *c=q->affine_moments;
+    double maximum=0.0,variance=0.0;
+    memset(q->sw,0,(size_t)n*sizeof(double));
+    int peak=order[0].donor;
+    for(int j=0;j<count;++j) if(order[j].weight>maximum) {
+      maximum=order[j].weight; peak=order[j].donor;
+    }
+    for(int j=0;j<count;++j) q->sw[order[j].donor]=order[j].weight/maximum;
+    int status=np_affine_factor(q,&c->other,q->sw,peak,q->tau);
+    if(status<0) goto cleanup;
+    if(status>0 &&
+       np_affine_project(q,&c->other,q->tau,q->sw,direction,q->u,&variance)) {
+      odds=log(group_mass)+log(group_max)-log(maximum)+log(variance);
+      used_moments=1;
+    }
   }
-  /* The temporary factor never chooses a ridge or changes NN radii. */
-  aux.center_affine = 1;
-  if(!np_regression_precision_factor(&aux,b,storage,count,q->p,0.0,1.0) ||
-     !np_precision_certify_triangular(&aux)) {
-    ok = 1;
-    goto cleanup;
+  if(!used_moments){
+    const size_t width=(size_t)p+1;
+    if((size_t)count>SIZE_MAX/sizeof(double)/width) goto cleanup;
+    storage=malloc((size_t)count*width*sizeof(double));
+    b=malloc((size_t)p*sizeof(*b));
+    if(storage==NULL || b==NULL) goto cleanup;
+    qsort(order,(size_t)count,sizeof(*order),np_precision_weight_order);
+    for(int j = 0; j < count; ++j) storage[j] = order[j].weight;
+    for(int k = 0; k < q->p; ++k) {
+      b[k] = storage+(1+(size_t)k)*count;
+      for(int j = 0; j < count; ++j) b[k][j] = q->ordinary_basis[k][order[j].donor];
+    }
+    /* The temporary factor never chooses a ridge or changes NN radii. */
+    aux.center_affine = 1;
+    if(!np_regression_precision_factor(&aux,b,storage,count,q->p,0.0,1.0) ||
+       !np_precision_certify_triangular(&aux)) {
+      q->uncertain_tail=1; ok=1;
+      goto cleanup;
+    }
+    if(!np_regression_precision_row(&aux,direction)) { q->uncertain_tail=1;ok=1;goto cleanup; }
+    const int one = 1;
+    const double norm = F77_CALL(dnrm2)(&count,aux.u,&one);
+    if(!(norm > 0.0) || !R_FINITE(norm)) { q->uncertain_tail=1;ok=1;goto cleanup; }
+    odds = log(group_mass)+log(group_max)-log(aux.max_weight)+2.0*log(norm);
   }
-  if(!np_regression_precision_row(&aux,direction)) goto cleanup;
-  const int one = 1;
-  const double norm = F77_CALL(dnrm2)(&count,aux.u,&one);
-  if(!(norm > 0.0) || !R_FINITE(norm)) goto cleanup;
-  const double odds = log(group_mass)+log(group_max)-log(aux.max_weight)+2.0*log(norm);
   const double logden = fmax(0.0,odds)+log1p(exp(-fabs(odds)));
   const double scale = exp(-logden);
   memset(q->row,0,(size_t)q->n*sizeof(double));
   for(int j = 0; j < count; ++j) {
-    const double h = aux.row[j];
+    const double h = used_moments ? q->u[order[j].donor] : aux.row[j];
     q->row[order[j].donor] = scale >= DBL_MIN ? h*scale :
       (h == 0.0 ? 0.0 : copysign(exp(log(fabs(h))-logden),h));
   }
@@ -531,6 +601,7 @@ cleanup:
 int np_regression_precision_row(NPRegressionPrecision *q, const double *direction)
 {
   q->saturated_group=0;
+  q->uncertain_tail=0;
   if(q->weights==NULL||direction==NULL)return 0;
   if(q->fast_affine) {
     if(!np_affine_moments_row(q,direction)) return 0;
