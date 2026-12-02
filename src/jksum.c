@@ -24560,7 +24560,8 @@ static int np_regression_precision_se(NPRegressionPrecision *q,
   for(int i=0;i<q->n;++i){
     const NPResidualInformation information=context->residual_information!=NULL?
       context->residual_information[i]:NP_RESIDUAL_IDENTIFIED;
-    const int structural_zero=zero || q->weights[i]==0;
+    const int structural_zero=zero || q->weights[i]==0 ||
+      np_regression_precision_group_zero(q,direction,i);
     if(information==NP_RESIDUAL_UNIDENTIFIED && !structural_zero) {
       *out=NA_REAL;if(unavailable!=NULL)*unavailable=1;return 1;
     }

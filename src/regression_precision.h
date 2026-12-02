@@ -18,7 +18,7 @@ typedef struct {
    * on three rounded abscissae. All other precision owners leave this off. */
   int check_cubic_support, cubic_alias;
   /* Opt-in affine reparameterization for a full-rank, zero-ridge QR fit. */
-  int center_affine;
+  int center_affine, saturated_group;
   double *const *ordinary_basis;
   struct NPAffineMoments *affine_moments;
   int fast_affine;
@@ -38,6 +38,7 @@ int np_regression_precision_factor(NPRegressionPrecision *q,
   double ridge, double anchor);
 int np_regression_precision_row(NPRegressionPrecision *q,
   const double *direction);
+int np_regression_precision_group_zero(const NPRegressionPrecision *q,const double *v,int donor);
 double np_regression_precision_dot(const double *row, const double *response, int n);
 double np_regression_precision_apply(const NPRegressionPrecision *q,
   const double *response);
