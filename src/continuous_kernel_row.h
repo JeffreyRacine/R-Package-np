@@ -330,7 +330,7 @@ np_continuous_kernel_beta_dual_power_rows_validated(
   int retain_common_scale,
   double *scaled_kernel_weights,
   NPContinuousKernelDerivativeDiagnostics *diagnostics,
-  NPContinuousKernelProgressFunction progress);
+  NPContinuousKernelProgressFunction progress, int first, int count);
 
 /*
  * Accumulate the complete canonical row and its online centered second

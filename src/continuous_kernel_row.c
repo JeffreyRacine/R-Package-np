@@ -2808,7 +2808,7 @@ np_continuous_kernel_beta_dual_power_rows_validated(
   int retain_common_scale,
   double *scaled_kernel_weights,
   NPContinuousKernelDerivativeDiagnostics *diagnostics,
-  NPContinuousKernelProgressFunction progress)
+  NPContinuousKernelProgressFunction progress, int first, int count)
 {
   const int compute_power2 = weighted_sum_power2 != NULL;
   const int response_extent = response_columns > 0 ? response_columns : 1;
@@ -2829,7 +2829,7 @@ np_continuous_kernel_beta_dual_power_rows_validated(
     diagnostics->undefined_count = 0;
     diagnostics->beta_status = NP_BETA_OK;
   }
-  if(plan == NULL || plan->route == NULL || plan->num_train <= 0 ||
+  if(plan == NULL || first < 0 || count < 1 || first > plan->num_eval-count || plan->route == NULL || plan->num_train <= 0 ||
      plan->num_eval <= 0 || plan->num_continuous <= 0 ||
      (leave_one_out != 0 && leave_one_out != 1) ||
      leave_one_out_offset < 0 || response_columns < 0 ||
@@ -2880,12 +2880,13 @@ np_continuous_kernel_beta_dual_power_rows_validated(
        leave_one_out_offset > plan->num_train - plan->num_eval)))
     return NP_CONTINUOUS_ROW_ERR_LAYOUT;
 
-  for(evaluation = 0; evaluation < plan->num_eval; ++evaluation) {
+  for(int offset = 0; offset < count; ++offset) {
+    evaluation = first+offset;
     const int omitted_observation = leave_one_out ?
       evaluation + leave_one_out_offset : -1;
-    const size_t output_base = (size_t)evaluation * sum_extent;
+    const size_t output_base = (size_t)offset * sum_extent;
     const size_t power2_output_base =
-      (size_t)evaluation * power2_sum_extent;
+      (size_t)offset * power2_sum_extent;
     int observation;
 
     status = retain_common_scale ?
@@ -2937,7 +2938,7 @@ np_continuous_kernel_beta_dual_power_rows_validated(
         return status;
       if(scaled_kernel_weights != NULL)
         scaled_kernel_weights[
-          (size_t)evaluation * (size_t)plan->num_train +
+          (size_t)offset * (size_t)plan->num_train +
           (size_t)observation
         ] = value;
       if(observation == omitted_observation)
@@ -2988,8 +2989,8 @@ np_continuous_kernel_beta_dual_power_rows_validated(
       }
     }
     if(progress != NULL)
-      progress(evaluation + 1, plan->num_eval);
-    if((evaluation & 31) == 0)
+      progress(offset + 1, count);
+    if((offset & 31) == 0)
       R_CheckUserInterrupt();
   }
   return NP_CONTINUOUS_ROW_OK;

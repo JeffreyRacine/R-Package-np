@@ -352,6 +352,14 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	                                  (call->do_grad ? num_reg_continuous*(1 + (call->do_gerr ? 1 : 0)) : 0));
 #endif
 
+  /* One immutable training preparation serves all ordinary beta LL rows.
+   * Alternate categorical frames still own their separate kernel calls. */
+  if(beta_affine && !prepared_ann && num_obs_eval > 1 &&
+     (BANDWIDTH_reg == BW_FIXED || BANDWIDTH_reg == BW_GEN_NN) &&
+     !np_affine_beta_prepare_rows(call,owner)) {
+    execution->status = NP_REGRESSION_GENERAL_LP_FIT_ERR_ROUTE;
+    return R_NilValue;
+  }
   for(j = 0; j < num_obs_eval; ++j) {
     const int beta_edge_row = has_beta_edge && np_linear_beta_ann_edge(linear_range, call->matrix_X_continuous_eval[0][j]);
     NPLPSupportRankContext support_rank = {0, owner->nterms, owner->active_design};
@@ -481,7 +489,12 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	             * retain the same canonical scaled-moment owner used by the
 	             * serial and non-owner LP routes.
 	             */
-	            if(np_beta_regression_lp_moment_row_canonical(
+	            if((owner->affine_beta_rows != NULL ?
+        np_affine_beta_moments(call,owner,jj,moment_stride,
+          moment_errors ? owner->power2_moments : NULL,
+          ordinary_hc0 ? call->hc0_context->scaled_residual : NULL,
+          owner->mpi_kernel_row,&support_rank) :
+        np_beta_regression_lp_moment_row_canonical(
 	                 BANDWIDTH_reg,
 	                 num_obs_train,
 	                 num_reg_unordered,
@@ -514,7 +527,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	                 owner->mpi_kernel_row,
 	                 call->kernel_route,
 	                 call->kernel_route_diagnostics,
-	                 &support_rank) != 0) {
+	                 &support_rank)) != 0) {
 	              owner_solve_failed = 1;
 	              break;
 	            }
@@ -876,7 +889,12 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
         return R_NilValue;
       }
     } else if(NP_UNLIKELY(call->kernel_route != NULL)) {
-      if(np_beta_regression_lp_moment_row_canonical(
+      if((owner->affine_beta_rows != NULL ?
+        np_affine_beta_moments(call,owner,j,moment_stride,
+          moment_errors ? owner->power2_moments : NULL,
+          ordinary_hc0 ? call->hc0_context->scaled_residual : NULL,
+          hc0_kernel_row,&support_rank) :
+        np_beta_regression_lp_moment_row_canonical(
            BANDWIDTH_reg,
            num_obs_train,
            num_reg_unordered,
@@ -909,7 +927,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
            hc0_kernel_row,
            call->kernel_route,
            call->kernel_route_diagnostics,
-           &support_rank) != 0) {
+           &support_rank)) != 0) {
         execution->status = NP_REGRESSION_GENERAL_LP_FIT_ERR_ROUTE;
         return R_NilValue;
       }

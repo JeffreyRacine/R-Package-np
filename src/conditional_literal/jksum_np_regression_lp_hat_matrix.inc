@@ -20,7 +20,8 @@ int np_regression_lp_hat_matrix(double *vector_scale_factor,
   int *x_operator = NULL, *derivative_mask = NULL;
   double *vsfx = NULL, *lambdax = NULL, *kw = NULL, *pkw = NULL;
   double *fallback_lower = NULL, *fallback_upper = NULL;
-  double *mean_row = NULL;
+  double *mean_row = NULL, *affine_tile = NULL;
+  int tile_width = 0;
   double *out2 = NULL;
   double **matrix_bandwidth_x = NULL, **matrix_bandwidth_eval_one = NULL;
   double **eval_xuno_one = NULL, **eval_xord_one = NULL, **eval_xcon_one = NULL;
@@ -358,6 +359,12 @@ int np_regression_lp_hat_matrix(double *vector_scale_factor,
   const int beta_affine = np_beta_affine_precision(kernel_route, num_reg_continuous_extern,
                                                   np_glp_cv_cache.nterms);
   precision.center_affine = beta_affine ? NP_PRECISION_ORDINARY_AFFINE : 0;
+  /* Block the transpose into R's column-major output. Limit scratch to
+   * four MiB and leave short matrices on the ordinary scatter. */
+  if(beta_affine && num_eval >= 16 && num_train >= 128) {
+    tile_width = MIN(16, (int)((4U*1024U*1024U/sizeof(double))/(unsigned)num_train));
+    if(tile_width >= 2) affine_tile = malloc((size_t)tile_width*num_train*sizeof(double));
+  }
   if(kernel_route != NULL) {
     pooled_beta = deriv_order == 0 && np_pooled_beta_linear_precision(kernel_route,
       BANDWIDTH_den_extern, num_reg_continuous_extern, num_reg_unordered_extern,
@@ -449,8 +456,9 @@ int np_regression_lp_hat_matrix(double *vector_scale_factor,
         kw, num_train, np_glp_cv_cache.nterms, &design_support);
       const int local_full_rank = local_cubic && rank_bound == np_glp_cv_cache.nterms;
       if(np_reghat_lp_workspace_influence_row_ranked_precision(
-           &reghat_workspace, kw, eval_basis, weights_out + i,
-           (size_t)num_eval,
+           &reghat_workspace, kw, eval_basis,
+           affine_tile ? affine_tile+(size_t)(i%tile_width)*num_train : weights_out+i,
+           affine_tile ? 1U : (size_t)num_eval,
            rank_bound,
            (beta_affine || precise_beta_ann || pooled_beta || fixed_beta || beta_edge_row || local_full_rank) ? &precision : NULL, np_glp_cv_cache.basis,
            beta_affine || pooled_beta || fixed_beta || beta_edge_row || local_full_rank,
@@ -459,9 +467,17 @@ int np_regression_lp_hat_matrix(double *vector_scale_factor,
         if(np_lp_failed_system_is_finite(&reghat_workspace.solve_workspace,
              np_glp_cv_cache.nterms, 1) &&
            np_lp_record_empty_row(kw, num_train, i, num_eval, num_train,
-             weights_out, ridge_used_out, empty_rows))
-          continue;
-        goto cleanup_lp_hat;
+             weights_out, ridge_used_out, empty_rows)) {
+          if(affine_tile == NULL) continue;
+          double *empty = affine_tile+(size_t)(i%tile_width)*num_train;
+          for(int k=0;k<num_train;++k) empty[k] = NA_REAL;
+        } else goto cleanup_lp_hat;
+      }
+      if(affine_tile != NULL && ((i+1)%tile_width == 0 || i+1 == num_eval)) {
+        const int rows=i%tile_width+1, first=i+1-rows;
+        for(int k=0;k<num_train;++k)
+          for(int t=0;t<rows;++t)
+            weights_out[first+t+(size_t)k*num_eval]=affine_tile[k+(size_t)t*num_train];
       }
       continue;
     } else {
@@ -609,6 +625,7 @@ int np_regression_lp_hat_matrix(double *vector_scale_factor,
   status = NP_REGRESSION_LP_MATRIX_OK;
 
 cleanup_lp_hat:
+  free(affine_tile);
   np_regression_precision_clear(&precision);
   np_lp_solve_workspace_clear(&solve_workspace);
   np_reghat_lp_workspace_clear(&reghat_workspace);
