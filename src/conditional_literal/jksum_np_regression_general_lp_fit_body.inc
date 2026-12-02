@@ -544,7 +544,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
         np_affine_beta_moments(call,owner,jj,moment_stride,
           moment_errors ? owner->power2_moments : NULL,
           ordinary_hc0 ? call->hc0_context->scaled_residual : NULL,
-          owner->mpi_kernel_row,&support_rank) :
+          owner_kernel_row,&support_rank) :
         np_beta_regression_lp_moment_row_canonical(
 	                 BANDWIDTH_reg,
 	                 num_obs_train,
