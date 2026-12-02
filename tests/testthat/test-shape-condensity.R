@@ -84,3 +84,38 @@ test_that("unequal conditioning masses reproduce the independent three-centre co
   expect_equal(sum(a*weights(sc)),1,tolerance=1e-11)
   expect_lte(sc$shape$log.search$upper-sc$shape$log.search$lower,sc$shape$log.search$tolerance)
 })
+
+test_that("a concentrated slice certifies a distant mode under both distances", {
+  grid <- seq(10, 90, by = 10)
+  bw <- npcdensbw(dist ~ speed, data = cars, bws = c(12.245, .768),
+                  bwscaling = FALSE, bandwidth.compute = FALSE)
+  fit <- npcdens(bw)
+  mass <- dnorm(cars$speed - 20, sd = .768)
+  mass <- mass / sum(mass)
+  for (distance in c("weights", "fits")) {
+    sc <- npshape(fit, x = 20, constraint = "unimodal", mode = 20,
+                  at = "grid", grid = grid, distance = distance)
+    for (z in list(sc, npshaperefine(sc, grid = 42))) {
+      w <- weights(z)
+      y <- z$shape$nodes$x
+      level <- drop(dnorm(outer(y, cars$dist, "-"), sd = 12.245) %*% (mass * w))
+      slack <- diff(level) * ifelse(tail(y, -1L) <= 20, 1, -1)
+      expect_equal(sum(mass * w), 1, tolerance = 1e-12)
+      expect_true(all(w >= 0))
+      expect_equal(predict(z, eydat = y), level, tolerance = 1e-12)
+      expect_gte(min(slack), -1.01 * z$shape$scale$relative * z$shape$scale$level)
+      certificate <- z$shape$optimality
+      expect_lte(certificate$upper - certificate$lower, certificate$tolerance)
+    }
+  }
+})
+
+test_that("dependent active bounds have the correct relation in multiplier units", {
+  mass <- c(.25, .5, .25)
+  M <- rbind(mass, c(1, 2, 3) * mass, diag(3L))
+  design <- sweep(M[1:2, , drop = FALSE], 2L, mass, "/")
+  face <- c(1L, 3L, 4L, 5L)
+  relation <- .np_shape_slice_dependency(M, design, mass, face)
+  expect_equal(as.double(relation), c(4, -1, -2), tolerance = 1e-13)
+  expect_null(.np_shape_slice_dependency(M, design, mass, c(1L, 3L, 4L)))
+})

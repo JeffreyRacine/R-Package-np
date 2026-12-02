@@ -37,7 +37,7 @@
   ex <- .np_shape_frame(unname(x), b$xnames)
   kbw <- .npcdhat_make_xkbw(b, tx)
   k <- as.double(.np_conditional_literal_density_matrix(kbw, tx, ex, "normal"))
-  total <- sum(k)
+  total <- sum(sort(k, method = "radix", na.last = TRUE))
   if (length(k) != nrow(tx) || !is.finite(total) || total <= 0 || any(k < 0))
     stop("undefined conditional mass at the requested x", call. = FALSE)
   list(version = 3L, family = "npcdens", target = "density", x = ty,
