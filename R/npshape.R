@@ -111,9 +111,9 @@ npshape.default <- function(object, ...)
 }
 
 .np_shape_solve <- function(A, env, constraint, density, reference = NULL, derivatives = list(),
-                            mode = NULL, log.geometry = NULL, polish = FALSE, scale, groups, reproduced = NULL, hat = NULL, candidate = NULL) {
+                            mode = NULL, log.geometry = NULL, polish = FALSE, scale, groups, reproduced = NULL, hat = NULL, candidate = NULL, mass = NULL) {
   n <- ncol(A)
-  eq <- list(matrix(1, 1L, n)); be <- list(n)
+  eq <- list(if (is.null(mass)) matrix(1, 1L, n) else matrix(mass, 1L)); be <- list(if (is.null(mass)) n else 1)
   ge <- bg <- list()
   alternate <- !is.null(reference) && !density && !is.null(hat) && scale$level > 0
   if (alternate) {
@@ -206,6 +206,8 @@ npshape.default <- function(object, ...)
     A[reference,,drop=FALSE] / if (scale$level > 0) scale$level else 1
   }
   labels <- unlist(label, use.names = FALSE)
+  if (!is.null(mass))
+    return(.np_shape_slice_project(M, target, nrow(E), labels, B, mass, log.geometry, polish))
   if (!is.null(log.geometry))
     return(.np_shape_log_solve(log.geometry, M, target, nrow(E), labels, B))
   coordinates <- if (alternate) list(M=do.call(rbind,c(ue,ug)),factor=unlist(c(re,rg)),origin=origin,
@@ -213,14 +215,16 @@ npshape.default <- function(object, ...)
   .np_shape_project(M, target, nrow(E), labels, B, density, polish = polish, coordinates=coordinates)
 }
 
-.np_shape_project <- function(M, target, n.equal, labels, B, density, dual = FALSE, polish = FALSE, coordinates = NULL) {
+.np_shape_project <- function(M, target, n.equal, labels, B, density, dual = FALSE, polish = FALSE, coordinates = NULL, mass = NULL) {
   n <- ncol(M)
   eq.rows <- seq_len(nrow(M)) <= n.equal
   failure <- function(message) {
     if (length(labels)) {
-      if (dual && .np_shape_log_separate(M, target, n.equal))
+      separation <- if (is.null(mass)) M else sweep(M, 2L, n * mass, "/")
+      finite <- is.null(mass) || all(is.finite(separation))
+      if (dual && finite && .np_shape_log_separate(separation, target, n.equal))
         stop(structure(simpleError(message), class = c("np_shape_empty_region", "error", "condition")))
-      witness <- .np_shape_conflict(M, target, n.equal, labels, simplex = dual)
+      witness <- if (finite) .np_shape_conflict(separation, target, n.equal, labels, simplex = dual)
       if (!is.null(witness)) {
         if (dual) stop(structure(simpleError(witness), class = c("np_shape_empty_region", "error", "condition")))
         stop("joint constraints are numerically infeasible; conflicting rows include ",
@@ -331,7 +335,7 @@ npshape.default <- function(object, ...)
       lambda[equal] <- qr.coef(qr(t(reduced[equal, , drop = FALSE]), LAPACK = TRUE), stationary)
       multipliers[idx] <- lambda / norm[idx]
       multipliers[!eq.rows] <- pmax(0, multipliers[!eq.rows])
-      return(.np_shape_log_bound(w, M, target, multipliers, B))
+      return(.np_shape_log_bound(w, M, target, multipliers, B, mass))
     }
     if (any(w[negative] < -1e-8)) stop("mixture nonnegativity could not be certified", call. = FALSE)
     free <- setdiff(free, negative)
@@ -370,7 +374,7 @@ npshape.default <- function(object, ...)
       (any(shape %in% c("convex", "concave")) && nrow(env) < 3L))
     stop("too few distinct coordinates for the requested shape", call. = FALSE)
   n <- length(state$sample); m <- nrow(env)
-  density <- state$family == "npudens"
+  density <- state$family %in% c("npudens", "npcdens")
   # Older private fits used weight distance and did not store a selection.
   if (is.null(state$distance)) state$distance <- "weights"
   reference <- NULL
@@ -441,8 +445,9 @@ npshape.default <- function(object, ...)
     if (!is.null(hat)) derivatives[[j]]$hat <- H
     derivatives[[j]]$A <- if (density) H else sweep(H, 2L, state$y, "*")
   }
+  mass <- state[["conditioning.mass", exact = TRUE]]
   geometry <- if (log.shape)
-    .np_shape_log_geometry(state$sample, env$x, .np_physical_bandwidth(object$bws))
+    .np_shape_log_geometry(state$sample, env$x, if (is.null(mass)) .np_physical_bandwidth(object$bws) else state$response.bandwidth)
   w <- if (is.null(initial)) rep(1, n) else unname(initial)
   check <- function(w) {
     pl <- if (state$family == "npplreg" && length(derivatives))
@@ -455,7 +460,7 @@ npshape.default <- function(object, ...)
     if (length(mismatch)) stop(sprintf("target operator and fixed-bandwidth evaluator disagree at %.16g",
                                         env$x[mismatch[1L]]), call. = FALSE)
     if (log.shape)
-      diagnostics <- rbind(diagnostics, .np_shape_log_diagnostics(geometry, w))
+      diagnostics <- rbind(diagnostics, .np_shape_log_diagnostics(geometry, if (is.null(mass)) w else w * mass))
     values <- list()
     for (d in derivatives) {
       dx <- d$env$x
@@ -475,17 +480,17 @@ npshape.default <- function(object, ...)
     }
     list(ok = all(qp$slack >= -qp$tolerance - qp$roundoff) &&
            all(diagnostics$slack >= -diagnostics$tolerance - diagnostics$roundoff) &&
-           abs(sum(w) - n) <= 1e-9 * n && (!density || all(w >= 0)),
+           (if (is.null(mass)) abs(sum(w) - n) <= 1e-9 * n else abs(sum(mass*w)-1) <= 1e-9) && (!density || all(w >= 0)),
          diagnostics = diagnostics, operator = qp, levels = fitted, derivatives = values)
   }
   evaluated <- check(w)
   solved <- !evaluated$ok
   if (!solved && !log.shape) solved <- !.np_shape_coordinator(.np_shape_solve(
     A,env,shape,density,reference,derivatives,state$mode,scale=scale,groups=groups,
-    reproduced=reproduced,hat=hat,candidate=w))
+    reproduced=reproduced,hat=hat,candidate=w,mass=mass))
   if (solved) {
     result <- .np_shape_coordinator(.np_shape_solve(A, env, shape, density, reference,
-                                                    derivatives, state$mode, geometry,scale=scale,groups=groups,reproduced=reproduced,hat=hat))
+                                                    derivatives, state$mode, geometry,scale=scale,groups=groups,reproduced=reproduced,hat=hat,mass=mass))
     if (log.shape) {
       w <- result$weights
       state$log.search <- result$certificate
@@ -509,7 +514,7 @@ npshape.default <- function(object, ...)
       old[is.na(old)] <- 0
       margin[names(extra)] <- old+as.numeric(extra)
       result <- .np_shape_coordinator(.np_shape_solve(A, env, shape, density, reference,
-        derivatives, state$mode, polish=margin,scale=scale,groups=groups,reproduced=reproduced,hat=hat))
+        derivatives, state$mode, polish=margin,scale=scale,groups=groups,reproduced=reproduced,hat=hat,mass=mass))
       w <- result$weights
       state$optimality <- result[c("lower","upper","tolerance")]
       evaluated <- check(w)
@@ -568,7 +573,7 @@ npshape.default <- function(object, ...)
   if (!length(shapes) && is.null(lower) && is.null(upper) && is.null(bounds))
     stop("supply a shape or a level or derivative bound", call. = FALSE)
   state <- .np_shape_state(object, target, ...)
-  if (any(shapes %in% c("unimodal", "log-concave")) && state$family != "npudens")
+  if (any(shapes %in% c("unimodal", "log-concave")) && !(state$family %in% c("npudens", "npcdens")))
     stop("log-concave and unimodal constraints require a univariate npudens fit", call. = FALSE)
   if ("unimodal" %in% shapes) {
     if (!is.numeric(mode) || length(mode) != 1L || !is.null(dim(mode)) || !is.finite(mode))
@@ -603,7 +608,7 @@ npshape.default <- function(object, ...)
 
 npshape.npregression <- npshape.singleindex <-
   npshape.plregression <- npshape.pljointregression <- npshape.smoothcoefficient <-
-  npshape.npdensity <- .np_shape_method
+  npshape.npdensity <- npshape.condensity <- .np_shape_method
 
 npshaperefine <- function(object, grid, lower = NULL, upper = NULL, bounds = NULL) {
   if (inherits(object, "npquantileshape"))
@@ -629,6 +634,7 @@ npshaperefine <- function(object, grid, lower = NULL, upper = NULL, bounds = NUL
 .np_shape_frame <- function(x, name) setNames(data.frame(x), name)
 
 .np_shape_unmark <- function(object) {
+  if (inherits(object, "npcdensshape")) return(object$unrestricted)
   attr(object$bws, "np.shape.required") <- NULL
   if (inherits(object, "plregression")) object$bw <- object$bws
   object[["shape"]] <- NULL

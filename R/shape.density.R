@@ -48,7 +48,7 @@
 # Convexity of each distance gives a supporting plane at w. Subtract the
 # constraint multipliers and minimize the residual linear function over the
 # simplex. This is a lower bound even for numerically imperfect multipliers.
-.np_shape_log_bound <- function(w, M, target, y, B) {
+.np_shape_log_bound <- function(w, M, target, y, B, mass = NULL) {
   delta <- w - 1
   gradient <- delta
   if (!is.null(B))
@@ -56,9 +56,10 @@
   value <- .np_shape_loss(w, B)
   residual <- gradient - drop(crossprod(M, y))
   correction <- sum(y * (target - drop(M %*% w))) +
-    length(w) * min(residual) - sum(residual * w)
+    (if (is.null(mass)) length(w) * min(residual) else min(residual / mass)) - sum(residual * w)
+  component <- abs(gradient) + drop(crossprod(abs(M), abs(y)))
   scale <- abs(value) + sum(abs(y * target)) +
-    length(w) * max(abs(gradient) + drop(crossprod(abs(M), abs(y))))
+    (if (is.null(mass)) length(w) * max(component) else max(component / mass))
   rounding <- 8 * .Machine$double.eps * max(dim(M)) * scale
   lower <- value + correction - rounding
   if (!is.finite(lower)) lower <- 0  # every admissible distance is nonnegative
@@ -174,13 +175,20 @@
   (sum((B %*% delta)^2) + sqrt(.Machine$double.eps) * sum(delta^2)) / 2
 }
 
-.np_shape_log_solve <- function(g, M, target, neq, labels, B) {
+.np_shape_log_solve <- function(g, M, target, neq, labels, B, mass = NULL) {
   limit <- getOption("np.shape.log.max.nodes", 4096L)
   if (!is.numeric(limit) || length(limit) != 1L || !is.finite(limit) ||
       limit < 1 || limit > .Machine$integer.max || limit != floor(limit))
     stop("np.shape.log.max.nodes must be a positive integer", call. = FALSE)
   u <- sort(unique(g$u))
-  if (length(u) == 2L) return(.np_shape_log_two(g, M, target, neq, B))
+  if (length(u) == 2L) {
+    if (!is.null(mass)) return(.np_shape_slice_two(g, M, target, neq, B, mass))
+    return(.np_shape_log_two(g, M, target, neq, B))
+  }
+  if (!is.null(mass)) {
+    g$logk <- sweep(g$logk, 2L, log(mass), "+")
+    g$logk <- g$logk - apply(g$logk, 1L, max)
+  }
   k <- exp(g$logk)
   if (any(k < .Machine$double.xmin))
     stop("relative kernel weights underflow in the log-concavity search; joint optimality could not be certified",
@@ -198,7 +206,7 @@
   # provide upper bounds while the relaxations certify the selected optimum.
   for (center in u) {
     take <- g$u == center
-    w <- length(take) * take / sum(take)
+    w <- if (is.null(mass)) length(take) * take / sum(take) else take / sum(mass[take])
     residual <- drop(M %*% w) - target
     if (all(residual >= 0) && all(residual[seq_len(neq)] == 0)) {
       value <- .np_shape_loss(w, B)
@@ -234,7 +242,8 @@
     }
     extra <- .np_shape_log_rows(g, k, region)
     nr <- nrow(extra)
-    ans <- tryCatch(.np_shape_project(rbind(M, extra), c(target, numeric(nr)), neq,
+    ans <- tryCatch(if (!is.null(mass)) .np_shape_slice_relax(M, target, neq, B, mass, extra, numeric(nr)) else
+                    .np_shape_project(rbind(M, extra), c(target, numeric(nr)), neq,
                     c(labels, rep("log-concavity relaxation", nr)), B, TRUE, dual = TRUE),
                     error = function(e) e)
     if (inherits(ans, "np_shape_empty_region")) next

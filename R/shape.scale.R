@@ -23,7 +23,7 @@
 }
 
 .np_shape_hat_check <- function(H, state, bw, x) {
-  if (state$family == "npudens") return(invisible(NULL))
+  if (state$family %in% c("npudens", "npcdens")) return(invisible(NULL))
   constant <- as.numeric(state$family != "npscoef" || state$index == 1L)
   bad <- which(abs(rowSums(H) - constant) > 1e-9)
   if (length(bad)) stop(sprintf("level operator fails constant reproduction at %.16g",
