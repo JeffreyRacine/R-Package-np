@@ -302,6 +302,8 @@
       coef = coef,
       plot.data.overlay.missing = missing(plot.data.overlay)
     )
+    include.overlay.range <- overlay.ok ||
+      (plot.behavior == "data" && isTRUE(plot.data.overlay) && !gradients && !coef)
 
     surface.supported <- isTRUE(
       (sum(c(bws$xdati$icon, bws$xdati$iord, bws$zdati$icon, bws$zdati$iord)) == 2) &&
@@ -522,7 +524,7 @@
                   .np_plot_finite_range(c(treg, lerr, herr))
               else
                   .np_plot_finite_range(treg)
-        if (overlay.ok)
+        if (include.overlay.range)
           zlim <- .np_plot_overlay_range(zlim, ydat)
       }
         
@@ -1599,7 +1601,7 @@
         y.max <- panel.range[2L]
 
         # Data-only output saves the same common scale as the drawn overlay.
-        if (overlay.ok || (plot.behavior == "data" && isTRUE(plot.data.overlay) && !gradients && !coef)) {
+        if (include.overlay.range) {
           y.range <- .np_plot_overlay_range(c(y.min, y.max), ydat)
           y.min <- y.range[1L]
           y.max <- y.range[2L]
