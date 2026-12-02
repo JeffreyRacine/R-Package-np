@@ -307,6 +307,8 @@
     )
 
     if (surface.supported && perspective && !gradients){
+      if (new.conditional && identical(bias.control$construction, "lp-response"))
+        .np_conditional_lp_surface_size(neval)
       .np_plot_progress_plan(1L)
       view = match.arg(view)
       rotate = (view == "rotate")
