@@ -450,7 +450,16 @@
     .np_plot_lsq_shift_interval(bws, x, y, grid, B, alpha, band, gradients, law, blocklen, interval,
                                 component, method, gaussian.draws, wild)
   tau <- vapply(members, "[[", numeric(1L), "tau")
-  .np_plot_quantile_common_panels(members,tau,nrow(grid),compute)
+  result <- .np_plot_quantile_common_panels(members, tau, nrow(grid), compute)
+  if (length(tau) > 1L &&
+      identical(result$inference$construction, "location-scale-beta-fitted-shift") &&
+      identical(members[[1L]][["reg.bws"]][["type"]], "fixed")) {
+    # Each target already records its tau. The shared description must apply
+    # to every displayed probability, including when the median comes first.
+    result$inference$target <- "location-scale quantile curve"
+    result$inference$scope <- "displayed interior predictor grid at each fitted probability separately"
+  }
+  result
 }
 
 # Each displayed quantile has its own target family. Replay the same primitive

@@ -19,7 +19,7 @@ test_that("beta fitted-shift admissions distinguish level, slope and scale polic
   }
 })
 
-test_that("fixed beta fitted-shift levels require explicit simultaneous median scope", {
+test_that("fixed beta fitted-shift levels respect the quantile, scale policy and simultaneous scope", {
   skip_on_cran()
   x <- data.frame(x=seq(.08,.92,length.out=38L))
   y <- cos(3*x$x) + .2*sin(seq_len(nrow(x)))
@@ -29,8 +29,17 @@ test_that("fixed beta fitted-shift levels require explicit simultaneous median s
   expect_false(.np_plot_lsq_beta_eligible(b,TRUE,"simultaneous"))
   for (scope in c("all","pointwise","bonferroni"))
     expect_false(.np_plot_lsq_beta_eligible(b,FALSE,scope))
-  b$tau <- .25
-  expect_false(.np_plot_lsq_beta_eligible(b,FALSE,"simultaneous"))
+  for (tau in c(.25, .75)) {
+    b$tau <- tau
+    expect_true(.np_plot_lsq_beta_eligible(b, FALSE, "simultaneous"))
+    expect_false(.np_plot_lsq_beta_eligible(b, TRUE, "simultaneous"))
+    expect_false(.np_plot_lsq_beta_eligible(b, FALSE, "pointwise"))
+    supplied <- b
+    supplied$scale.type <- "supplied"
+    expect_false(.np_plot_lsq_beta_eligible(supplied, FALSE, "simultaneous"))
+  }
+  b$tau <- .4
+  expect_false(.np_plot_lsq_beta_eligible(b, FALSE, "simultaneous"))
 })
 
 test_that("fixed beta median profiles use the fitted deleted row on repeated donors", {
@@ -45,4 +54,26 @@ test_that("fixed beta median profiles use the fitted deleted row on repeated don
   owner <- .np_plot_lsq_fixed_beta_bw(b,.16)
   ref <- npreghat(bws=b,txdat=xx,y=response,output="apply",leave.one.out=TRUE)
   expect_identical(unname(.np_plot_lsq_fixed_beta_leave(owner,xx,response)),unname(ref))
+})
+
+test_that("vector fixed beta quartiles describe separate simultaneous families", {
+  skip_on_cran()
+  old <- options(np.messages = FALSE, np.plot.progress = FALSE)
+  on.exit(options(old), add = TRUE)
+  sample <- .np_with_seed(82L, {
+    x <- runif(100L, .05, .95)
+    data.frame(x = x, y = sin(5 * x) + rnorm(length(x), sd = .45))
+  })
+  fit <- .np_with_seed(67L, nplsqreg(y ~ x, data = sample, tau = c(.5, .25, .75),
+    regtype = "lp", degree = 1L, bernstein.basis = TRUE, ckertype = "beta",
+    ckerbound = "fixed", ckerlb = 0, ckerub = 1))
+  out <- plot(fit, errors = "bootstrap", center = "bias-corrected", bootstrap = "inid",
+    interval = "smoothing-envelope", band = "simultaneous", xtrim = .1,
+    B = 39L, neval = 5L, random.seed = 43L, output = "data")
+  expect_equal(sort(out$targets$tau), c(.25, .5, .75))
+  expect_length(unique(out$targets$inference_id), 3L)
+  for (meta in out$inference) {
+    expect_identical(meta$target, "location-scale quantile curve")
+    expect_identical(meta$scope, "displayed interior predictor grid at each fitted probability separately")
+  }
 })

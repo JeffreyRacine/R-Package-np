@@ -216,7 +216,9 @@ selection, prediction, or plotting route.
   wider counts and shifts at the search boundary can prevent a band.
 
   For a fixed bandwidth on known finite support, the same degree-one beta
-  fit admits an experimental median-level simultaneous band. Request
+  fit admits experimental simultaneous bands for the median level. With
+  estimated local-linear scale it also admits the lower- and upper-quartile
+  levels. Request
   \code{center="bias-corrected"}, \code{errors="bootstrap"},
   \code{interval="smoothing-envelope"}, \code{bootstrap="inid"},
   \code{band="simultaneous"} and \code{xtrim=0.1} or greater. The fitted
@@ -224,7 +226,16 @@ selection, prediction, or plotting route.
   Supplied scale uses the studentized maximum. Estimated local-linear scale
   uses a constant radius from the unstudentized maximum and refits both scale
   pilots. Both bands add the observed smoothing displacement. The coverage
-  target is the median at all displayed interior coordinates.
+  target is the location-scale quantile at all displayed interior coordinates.
+  For the quartiles this is the mean plus the conditional scale times a
+  common standardized-error quantile. The estimated-scale quartiles use
+  the median's constant-radius rule. With 199 pairs draws on nine interior
+  coordinates, the nominal 95 percent bands covered 45 of 48 lower-quartile
+  curves and 47 of 48 upper-quartile curves in a small study at sample sizes
+  150 and 400. The constant-radius bands averaged about 15 percent wider
+  than the studentized alternative on these draws. The study used one mean
+  function and three location-scale laws. Coverage with a predictor-dependent
+  standardized-error shape remains unverified.
 
   With supplied scale and a recorded \code{bandwidth.compute=FALSE},
   symmetric and asymmetric SD intervals can reuse the corrected regression bounds for the
