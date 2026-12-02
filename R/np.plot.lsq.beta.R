@@ -21,10 +21,13 @@
       return(FALSE)
   }
   tau <- one[["tau", exact = TRUE]]
-  if (reg$type == "fixed")
-    return(identical(tau, 0.5) && !gradients && identical(band, "simultaneous") &&
+  if (reg$type == "fixed") {
+    quartile <- identical(tau, 0.25) || identical(tau, 0.75)
+    level <- identical(tau, 0.5) || (quartile && scale.type == "pilot-ll")
+    return(level && !gradients && identical(band, "simultaneous") &&
            length(reg$ckerlb) == 1L && length(reg$ckerub) == 1L &&
            is.finite(reg$ckerlb) && is.finite(reg$ckerub) && reg$ckerlb < reg$ckerub)
+  }
   tau %in% c(0.25, 0.5, 0.75)
 }
 
@@ -101,11 +104,13 @@
 .np_plot_lsq_beta_interval <- function(bws, reg, x, y, grid, gradients, bounds, B, alpha, band) {
   fixed <- identical(reg$type, "fixed")
   if (fixed) {
+    tau <- bws[["tau", exact = TRUE]]
+    label <- if (identical(tau, 0.5)) "median" else if (identical(tau, 0.25)) "lower quartile" else "upper quartile"
     if (8 * (3 * as.double(length(y))^2 + 5 * nrow(grid) * as.double(B)) > 128 * 1024^2)
-      stop("fixed beta median band exceeds the bounded plot workspace", call. = FALSE)
+      stop("fixed beta ", label, " band exceeds the bounded plot workspace", call. = FALSE)
     interior <- stats::quantile(x[[1L]], c(0.1, 0.9), names = FALSE)
     if (min(grid[[1L]]) < interior[1L] || max(grid[[1L]]) > interior[2L])
-      stop("fixed beta median bands require a grid inside the training deciles; use xtrim = 0.1 or greater",
+      stop("fixed beta ", label, " bands require a grid inside the training deciles; use xtrim = 0.1 or greater",
            call. = FALSE)
   }
   if (gradients && reg$type == "generalized_nn") {
@@ -153,14 +158,14 @@
     .np_band_resolution_warn(resolution)
     return(list(err = cbind(lower = radius, upper = radius, center = obs$center),
       all.err = NULL, se = se, inference = list(se = se, construction = "location-scale-beta-fitted-shift",
-        calibration.method = "smoothing-envelope", law = "inid", target = "location-scale median curve",
+        calibration.method = "smoothing-envelope", law = "inid", target = paste("location-scale", label, "curve"),
         conditioning = if (supplied) "selected bandwidth, degree and supplied scale" else
           "selected bandwidths and degree; both scale pilot fits resampled",
         settings = list(critical.components = list(bandwidth = k, wider.bandwidth = wider,
           radius = if (supplied) "studentized maximum" else "constant radius",
           critical = critical, smoothing.sensitivity = obs$allowance,
           shift = "common-draw profiled check loss")),
-        scope = "displayed interior predictor grid at the median", draws = B,
+        scope = paste("displayed interior predictor grid at the", label), draws = B,
         resolution = resolution, coverage.status = "experimental", grid.size = nrow(grid))))
   }
   limits <- .np_bias_limits(abs(process / se), groups, alpha)$limits
