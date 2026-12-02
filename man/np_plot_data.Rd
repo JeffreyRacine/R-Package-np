@@ -1,6 +1,8 @@
 \name{np_plot_data}
 \alias{np_plot_data}
 \alias{print.np_plot_data}
+\alias{summary.np_plot_data}
+\alias{print.summary_np_plot_data}
 \alias{as.data.frame.np_plot_data}
 \alias{plot.np_plot_data}
 \title{Common Data and Absolute Intervals Returned by Plot Methods}
@@ -18,6 +20,10 @@ without fitting, bandwidth selection, bootstrap simulation or RNG use.
 \method{print}{np_plot_data}(x,
       ...)
 
+\method{summary}{np_plot_data}(object, ...)
+
+\method{print}{summary_np_plot_data}(x, ...)
+
 \method{as.data.frame}{np_plot_data}(x,
               row.names = NULL,
               optional = FALSE,
@@ -32,14 +38,21 @@ without fitting, bandwidth selection, bootstrap simulation or RNG use.
      panel = NULL,
      target = NULL,
      band = NULL,
-     renderer = c("base", "rgl"))
+     renderer = c("base", "rgl"),
+     layout = "auto",
+     view = "fixed")
 }
 \arguments{
 \subsection{Plot Data}{
 Supply the saved plot-data object.
 }
 
-  \item{x}{A plot-data object.}
+  \item{x}{A saved plot or the summary to print.}
+  \item{object}{A saved plot. Its summary lists panels, targets, stored bands,
+effective interval settings, coverage scope and availability. The returned
+list includes the request and inference details keyed by owner. Argument origin
+is reported when recorded. Requested bootstrap draws and provider-reported
+draws are separate fields.}
 
   \item{y}{Unused; must be \code{NULL}.}
 
@@ -61,6 +74,15 @@ several quantiles or derivative components. Replay defaults to all targets.}
 \subsection{Output Controls}{
 Choose the plot renderer or supply data-frame method arguments.
 }
+
+  \item{layout}{Use \code{"auto"} to arrange several panels, or \code{"current"}
+to fill the current device layout in order. Logical values are accepted.
+The current \code{plot.par.mfrow} option takes precedence when set. A single
+panel uses the device's current layout.}
+
+  \item{view}{The default \code{"fixed"} draws a single frame. For one base
+perspective surface, \code{"rotate"} draws successive views of the saved
+geometry using the ordinary rotation pacing.}
 
   \item{renderer}{Base graphics or the existing interactive \pkg{rgl} surface
 renderer. One-dimensional, coefficient, contour and image replay use base graphics.}
@@ -165,6 +187,7 @@ arguments, use dotted spellings such as \code{boot.control},
 \code{as.data.frame} returns the selected grid and values joined to the selected
 absolute interval columns. Interval status is named \code{interval_status} in
 this flattened table. Without intervals it returns only coordinates and values.
+\code{summary} returns a list with panel and target identities, one row per stored band and target in \code{bands}, the original request, the recorded inference details, and the names of available diagnostics. Older saved objects may have unrecorded argument origins.
 \code{print} invisibly returns \code{x}. Base replay invisibly returns \code{NULL};
 interactive surface replay returns the renderer's widget.
 }
@@ -195,7 +218,8 @@ p <- plot(bw, errors = "asymptotic", band = "pointwise",
           neval = 7, output = "data")
 d <- as.data.frame(p)
 d[c("eval_1", "estimate", "lower", "upper")]
+summary(p)
 p$targets
 p$panels[[1]]$variables
-plot(p)
+plot(p, xlab = "Evaluation coordinate", main = "Saved density curve")
 }

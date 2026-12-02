@@ -158,7 +158,11 @@ an error.
 \code{s = 1} or \code{s = 2} returns response derivatives.
 \code{weights(sc)} gives the observation multipliers. \code{plot(sc)}
 and \code{plot(fit, shape = sc)} compare the unrestricted and constrained
-slices at the same predictor value. These plots provide point estimates.
+slices at the same predictor value. The horizontal axis is the response and
+the default title identifies the conditioning value. Use \code{xlim} to
+zoom the display and \code{neval} to set the number of response coordinates.
+A gradient is taken along the response at the fixed predictor value.
+These plots provide point estimates.
 }
 \subsection{Conditional quantiles}{
 For one continuous predictor and one fitted probability, request

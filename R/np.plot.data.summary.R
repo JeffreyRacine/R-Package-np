@@ -1,0 +1,184 @@
+.np_plot_data_shape_method <- function(x, target) {
+  owner <- x$targets$inference_id[match(target, x$targets$target_id)]
+  method <- if (!is.na(owner)) x$inference[[owner]][["projection"]][["method"]]
+  if (is.null(method) && x$family == "npudens" && nrow(x$targets) == 1L)
+    method <- x$diagnostics[["shape"]][["band"]][["method"]]
+  method
+}
+
+# These readers use only published data. Public arguments describe the request;
+# an inference owner and its component describe the calculation for one band.
+summary.np_plot_data <- function(object, ...) {
+  x <- object
+  if (!identical(x$schema_version, 1L) && !identical(x$schema_version, 2L))
+    stop("unknown plot-data schema", call. = FALSE)
+  targets <- x[["targets"]]
+  if (anyNA(targets$target_id) || anyDuplicated(targets$target_id))
+    stop("invalid plot target identifiers", call. = FALSE)
+  r <- x[["request"]]
+  origin <- r[["argument_origin"]]
+  source.of <- function(arg) {
+    if (arg == "bootstrap" && identical(r[["bootstrap_selection"]], "default"))
+      return("default")
+    if (!identical(origin[["version"]], 1L)) return("unrecorded")
+    if (arg %in% origin[["supplied"]]) "explicit" else "omitted"
+  }
+  scalar <- function(z) if (length(z) == 1L) as.character(z) else NA_character_
+  # Match family identifiers once across the complete saved object. A large
+  # pointwise surface can carry a different coverage event at every coordinate.
+  family.ids <- unlist(lapply(x$panels, function(p) p$intervals$family_id), use.names = FALSE)
+  family.index <- match(family.ids, names(x$coverage_families))
+  if (any(is.na(family.index) & !is.na(family.ids)))
+    stop("unknown interval coverage family", call. = FALSE)
+  family.scope <- vapply(x$coverage_families, `[[`, character(1L), "scope", USE.NAMES = FALSE)
+  offset <- 0
+  panels <- bands <- list()
+  for (pid in names(x$panels)) {
+    p <- x$panels[[pid]]
+    ids <- unique(p$values$target_id)
+    if (!all(ids %in% targets$target_id)) stop("unknown panel target", call. = FALSE)
+    panels[[pid]] <- list(coordinates = p$variables, targets = ids,
+      grid_rows = nrow(p$grid), interval_rows = nrow(p$intervals), kind = p$display$kind)
+    a <- p$intervals
+    if (!nrow(a)) next
+    codes <- match(a$target_id, ids) + length(ids) * as.double(match(a$band, unique(a$band)) - 1L)
+    if (anyNA(codes)) stop("unknown interval target or band", call. = FALSE)
+    groups <- split(seq_along(codes), factor(codes, levels = unique(codes)))
+    for (rows in groups) {
+      tid <- a$target_id[rows[1L]]
+      scope <- a$band[rows[1L]]
+      owner <- targets$inference_id[match(tid, targets$target_id)]
+      if (!tid %in% ids || (!is.na(owner) && !owner %in% names(x$inference)))
+        stop("invalid interval owner", call. = FALSE)
+      m <- if (!is.na(owner)) x$inference[[owner]]
+      component <- m[["components"]][[scope]]
+      status <- unique(a$status[rows])
+      alpha <- unique(a$alpha[rows])
+      fam <- unique(family.index[offset + rows])
+      fam <- fam[!is.na(fam)]
+      scopes <- unique(family.scope[fam])
+      se.display <- identical(scope, "std_error") && identical(status, "display_only")
+      errors <- if (se.display) NA_character_ else scalar(.np_plot_data_field(m,"errors",r$errors))
+      interval <- if (se.display) "one standard error" else scalar(component[["interval"]])
+      bootstrap <- identical(errors, "bootstrap")
+      # The reference law alone does not identify a simulated critical value.
+      # Corrected regression publishes empirical ranks per component. The two
+      # density envelopes protect Bonferroni with the simulated joint radius.
+      resolution <- component[["resolution"]]
+      empirical.draws <- NULL
+      if (x$family == "npreg" && identical(m[["construction"]], "iterated") &&
+          is.data.frame(resolution)) {
+        selected <- resolution[["computed"]] %in% TRUE &
+          is.finite(resolution[["order_index"]]) & is.finite(resolution[["B"]])
+        empirical.draws <- unique(resolution[["B"]][selected])
+      }
+      draws <- if (length(empirical.draws)) empirical.draws else m[["draws"]]
+      envelope <- isTRUE(m[["construction"]] %in%
+        c("density-d8-positive-pilot-v2", "density-joint-scale-envelope-S-v1"))
+      local.reference <- isTRUE(m[["construction"]] %in% c(
+        "fixed scalar density with a local spacing reference",
+        "fixed joint density with a local profile probability per volume"))
+      # Absolute CDF Bonferroni bounds include the joint radius. With a
+      # single stochastic coordinate the marginal and joint limits coincide.
+      absolute.cdf <- identical(m[["construction"]], "cdf-absolute-process-v1")
+      uses.draws <- if (absolute.cdf)
+        .np_plot_data_field(m, "stochastic_family_size", length(rows)) > 1L &&
+          scope %in% c("simultaneous", "bonferroni") else if (length(empirical.draws)) TRUE else if (local.reference)
+        scope %in% c("simultaneous", "bonferroni") else if (envelope)
+        isTRUE(m[["grid_size"]] > 1L) && scope %in% c("simultaneous", "bonferroni") else
+        scope == "simultaneous"
+      gaussian <- identical(errors, "asymptotic") && uses.draws &&
+        length(draws) == 1L && isTRUE(draws > 0)
+      bands[[length(bands) + 1L]] <- list(panel = pid, target = tid,
+        owner = scalar(owner), band = scope, alpha = if(length(alpha)==1L) alpha else NA_real_,
+        center = scalar(.np_plot_data_field(m,"center",r$center)), errors = errors,
+        interval = interval, interval_argument = source.of("interval"),
+        resampling = if (bootstrap) scalar(m[["resampling_law"]]) else NA_character_,
+        bootstrap_argument = if (bootstrap) source.of("bootstrap") else NA_character_,
+        law_source = if (bootstrap) scalar(.np_plot_data_field(m, "law_source", "unrecorded")) else NA_character_,
+        wild_multiplier = if (bootstrap) scalar(m[["wild_multiplier"]]) else NA_character_,
+        block_length = if (bootstrap) scalar(m[["block_length"]]) else NA_character_,
+        requested_draws = if (bootstrap) scalar(r[["B"]]) else NA_character_,
+        gaussian_budget = if (gaussian) scalar(r[["gaussian_draws"]]) else NA_character_,
+        seed_setting = if (bootstrap || gaussian) scalar(r[["random_seed"]]) else NA_character_,
+        reference_law = scalar(m[["reference_law"]]),
+        reported_draws = if (bootstrap || gaussian) scalar(draws) else NA_character_, calibration = scalar(.np_plot_data_field(component, "calibration", if (x$schema_version == 1L) m[["calibration"]])),
+        correction = scalar(m[["correction"]]), construction = scalar(m[["construction"]]),
+        shape_method = if (identical(p$display$shape$interval_owner, "constrained"))
+          scalar(.np_plot_data_shape_method(x, tid)) else NA_character_,
+        family_count = length(fam), coverage = paste(scopes, collapse = " / "),
+        status = paste(status, collapse = ", "), interval_owner = scalar(p$display$shape$interval_owner))
+    }
+    offset <- offset + nrow(a)
+  }
+  if (length(bands)) {
+    fields <- names(bands[[1L]])
+    columns <- lapply(fields, function(nm) unlist(lapply(bands, `[[`, nm), use.names = FALSE))
+    bands <- as.data.frame(setNames(columns, fields), stringsAsFactors = FALSE)
+  } else bands <- data.frame()
+  # Keep published inference details addressable by ID, including calibration,
+  # pilot widths and projection policy. R shares the list with the original.
+  structure(list(family = x$family, schema_version = x$schema_version, panels = panels,
+    targets = targets, bands = bands, request = r, inference = x$inference,
+    diagnostics = names(x$diagnostics)), class = "summary_np_plot_data")
+}
+
+print.summary_np_plot_data <- function(x, ...) {
+  cat(sprintf("%s saved plot (schema %d)\n", x$family, x$schema_version))
+  for (pid in names(x$panels)) {
+    p <- x$panels[[pid]]
+    cat(sprintf("  %s: %s, %d grid rows, %s\n", pid,
+      paste(p$coordinates$label, collapse = ", "), p$grid_rows, paste(p$targets, collapse = ", ")))
+  }
+  print(x$targets[c("target_id", "quantity", "label")], row.names = FALSE)
+  if (nrow(x$bands)) {
+    format.setting <- function(value) {
+      if (is.numeric(value) && !is.null(names(value)))
+        return(paste(names(value), format(value, digits = 6L), sep = "=", collapse = ", "))
+      paste(value, collapse = ", ")
+    }
+    settings <- lapply(seq_len(nrow(x$bands)), function(i) {
+      b <- x$bands[i, ]
+      m <- if (!is.na(b$owner)) x$inference[[b$owner]]
+      component <- m[["components"]][[b$band]]
+      settings <- list(center = b$center, errors = b$errors, interval = b$interval,
+        "interval argument" = b$interval_argument, resampling = b$resampling, "law source" = b$law_source,
+        "bootstrap argument" = if (b$bootstrap_argument %in% c("omitted", "default")) "omitted (package default)" else b$bootstrap_argument, "requested draws" = b$requested_draws,
+        "Gaussian draw budget" = b$gaussian_budget, "wild multiplier" = b$wild_multiplier, "block length" = b$block_length,
+        "provider-reported draws" = b$reported_draws, "seed setting" = b$seed_setting,
+        reference = b$reference_law, calibration = b$calibration,
+        construction = b$construction, correction = b$correction,
+        pilot = m[["pilot_model"]], "pilot bandwidth" = m[["pilot_bandwidth"]],
+        "endpoints" = component[["endpoint_construction"]],
+        studentization = component[["studentization"]], covariance = m[["covariance_provenance"]],
+        scope = b$coverage,
+        "band owner" = b$interval_owner, "shape construction" = b$shape_method, qualification = m[["coverage_status"]])
+      Filter(function(z) length(z) && any(!is.na(z) & nzchar(z)), settings)
+    })
+    show <- function(values) {
+      for (nm in names(values))
+        cat("    ", nm, ": ", format.setting(values[[nm]]), "\n", sep = "")
+    }
+    common <- character()
+    if (length(settings) > 1L) {
+      common <- names(settings[[1L]])
+      for (other in settings[-1L]) {
+        common <- common[vapply(common, function(nm)
+          identical(settings[[1L]][[nm]], other[[nm]]), logical(1L))]
+      }
+      if (length(common)) {
+        cat("  Settings shared by all displayed bands\n")
+        show(settings[[1L]][common])
+      }
+    }
+    for (i in seq_along(settings)) {
+      b <- x$bands[i, ]
+      cat(sprintf("  %s / %s: %s%s (%s)\n", b$panel, b$target,
+        if (is.na(b$alpha)) "" else paste0(format(100*(1-b$alpha)), "% "),
+        b$band, b$status))
+      show(settings[[i]][setdiff(names(settings[[i]]), common)])
+    }
+    cat("Extract a band with as.data.frame(object, panel=..., target=..., band=...).\n")
+  } else cat("No stored intervals.\n")
+  invisible(x)
+}

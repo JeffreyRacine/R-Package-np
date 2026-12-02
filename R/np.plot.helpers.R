@@ -984,7 +984,8 @@
   shared <- identical(placement, "shared")
   if (shared && isTRUE(spec$context$drawn))
     return(invisible(FALSE))
-  descriptor <- .np_plot_variability_descriptor(
+  candidates <- spec[["labels"]]
+  if (is.null(candidates)) candidates <- .np_plot_variability_descriptor(
     plot.errors.method = spec$plot.errors.method,
     plot.errors.type = spec$plot.errors.type,
     plot.errors.alpha = spec$plot.errors.alpha,
@@ -993,16 +994,16 @@
     shared = shared,
     per.quantile = spec$per.quantile,
     construction = spec[["construction"]]
-  )
-  if (!length(descriptor$candidates))
+  )$candidates
+  if (!length(candidates))
     return(invisible(FALSE))
   typography <- .np_plot_variability_typography(spec$plot.args)
   if (shared)
     return(.np_plot_draw_shared_variability_annotation(
-      spec, descriptor$candidates, typography, width.fraction
+      spec, candidates, typography, width.fraction
     ))
   widths <- vapply(
-    descriptor$candidates,
+    candidates,
     graphics::strwidth,
     numeric(1L),
     units = "inches",
@@ -1011,7 +1012,7 @@
     family = typography$family
   )
   label <- .np_plot_variability_label_select(
-    candidates = descriptor$candidates,
+    candidates = candidates,
     widths = widths,
     available = par("pin")[[1L]] * width.fraction
   )

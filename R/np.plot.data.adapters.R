@@ -16,7 +16,9 @@
 
 .np_plot_data_publish_display <- function(value, coordinates, roles, response = NULL,
                                           overlay = FALSE, rug = FALSE, style = list(),
-                                          points_args = list(), boxplot = FALSE, interval_style = list()) {
+                                          points_args = list(), boxplot = FALSE, interval_style = list(),
+                                          axes = NULL, value_label = NULL, surface_label = value_label,
+                                          caption = NULL, resampling = NULL, legend = TRUE, common_ylim = NULL, surface_zlim = NULL) {
   observation <- NULL
   if (isTRUE(overlay) || isTRUE(rug)) {
     if (isTRUE(overlay) && is.data.frame(response)) {
@@ -29,6 +31,8 @@
   attr(value, "np_plot_display") <- list(observation = observation,
     overlay = isTRUE(overlay), rug = isTRUE(rug),
     style = style[!vapply(style, is.null, logical(1L))],
+    axes = axes, value_label = value_label, surface_label = surface_label, caption = caption,
+    resampling = resampling, legend = legend, common_ylim = common_ylim, surface_zlim = surface_zlim,
     points_args = points_args, boxplot = isTRUE(boxplot), interval_style = interval_style)
   value
 }
@@ -139,7 +143,8 @@
   selection <- select_values(.np_plot_data_field(settings, "bandwidth.procedure", list()),
     c("status", "rule", "objective", "bandwidth.units", "original.rule.replayed", "descriptor.version"))
   errors <- request$errors
-  actual.law <- get("law", if (identical(errors, "bootstrap")) request$bootstrap else NULL)
+  recorded.law <- get("law")
+  actual.law <- if (is.null(recorded.law)) request$bootstrap else recorded.law
   meta <- list(errors = errors, center = request$center,
     projection = list(requested = scalar(raw$proper.requested),
       applied = scalar(raw$proper.applied), method = scalar(raw$proper.method),
@@ -147,7 +152,10 @@
     construction = get("construction"), correction = get("correction"),
     calibration = get("calibration.method", get("calibration.requested", get("calibration", get("method")))),
     resampling_law = if (identical(errors, "bootstrap")) actual.law else NULL,
-    pilot_model = if (identical(actual.law, "conditional-pilot")) actual.law else NULL,
+    law_source = if (identical(errors, "bootstrap")) {
+      if (is.null(recorded.law)) "resolved request" else "inference provider"
+    },
+    pilot_model = if (identical(errors, "bootstrap") && identical(actual.law, "conditional-pilot")) actual.law else NULL,
     reference_law = if (identical(errors, "asymptotic")) get("reference.law", "Gaussian") else NULL,
     scope = get("scope", get("family", "finite grid within panel and scalar target")),
     alpha = request$alpha, draws = get("draws", get("B")),
@@ -169,6 +177,8 @@
     conditioning = get("conditioning"),
     studentization = get("studentization"),
     covariance_provenance = scalar(.np_plot_data_field(inf, "covariance.provenance")))
+  if (identical(meta$construction, "cdf-absolute-process-v1"))
+    meta$stochastic_family_size <- get("stochastic.family.size", length(inf[["center"]]))
   if (!is.null(inf$degrees.of.freedom)) meta$degrees_of_freedom <- inf$degrees.of.freedom
   if (identical(calibration$method, "common-scale Student t")) {
     meta$family_scale_df <- calibration$degrees.of.freedom
@@ -244,6 +254,7 @@
 
 .np_plot_data_from_engine <- function(raw, bws, options, method = NULL) {
   request <- .np_plot_data_request(options, method)
+  request$argument_origin <- attr(options, "np.plot.origin", exact = TRUE)
   family <- .np_plot_data_engine_family(bws)
   family.request <- attr(options, "np.family.interval", exact = TRUE)
   automatic.lp <- isTRUE(options[[".np.lp.pilot"]]) && length(raw) > 0L &&
@@ -279,7 +290,9 @@
     terms <- names(raw$fit$xcoef)
     if (is.null(terms)) terms <- bws$xnames
     panels$panel_1 <- .np_plot_data_panel(data.frame(term = terms), "term", values,
-      intervals, list(kind = "coefficients", style = raw$style))
+      intervals, list(kind = "coefficients", style = raw$style,
+                      graphics_defaults = list(xlab = "Regressor", ylab = "Linear Coefficient", main = ""),
+                      graphics = utils::modifyList(list(xlab = "Regressor", ylab = "Linear Coefficient", main = ""), .np_plot_data_field(raw, "style", list()))))
     targets <- .np_plot_data_target(id, "coefficient", "Parametric coefficient")
     if (joint.interval) {
       targets$inference_id <- "inference_1"
@@ -291,9 +304,11 @@
       request <- .np_plot_family_request_record(request, family.request)
     return(.np_plot_data(family, request, panels, targets))
   }
+  settings <- attr(raw, "np_plot_display", exact = TRUE)[["resampling"]]
   for (p in seq_along(raw)) {
     o <- raw[[p]]; panel_id <- paste0("panel_", p)
     coordinates <- .np_plot_data_grid(o, family); n <- nrow(coordinates$grid)
+    panel.first <- nrow(targets) + 1L
     gradient <- request$gradients
     quantile <- family %in% c("npqreg", "nplsqreg")
     gc <- grep("^gc[0-9]+err$", names(o), value = TRUE)
@@ -327,9 +342,14 @@
     inf <- .np_plot_data_field(o, "inference", list())
     for (j in seq_len(nt)) {
       meta <- .np_plot_data_metadata(o, request, variable.index, j, quantile)
-      if (automatic.lp) {
+      if (!is.null(settings) && identical(settings$law, meta$resampling_law)) {
+        meta$law_source <- "plot engine"
+        meta$block_length <- settings$block_length
+        meta$wild_multiplier <- settings$wild_multiplier
+      }
+      if (identical(inf[["correction"]], "lp-response")) {
         meta$construction <- "lp-response"
-        meta$pilot_bandwidth <- o[["inference"]][["pilot.bandwidth"]]
+        meta$pilot_bandwidth <- inf[["pilot.bandwidth"]]
       }
       id <- paste0("target_", nrow(targets) + 1L); owner <- paste0("inference_", length(inference) + 1L)
       box <- if (!is.null(publication)) publication$boxplot else .np_plot_data_field(o, "bxp")
@@ -469,6 +489,11 @@
       all(vapply(coordinates$grid, function(z) length(unique(z)) > 1L, TRUE))) "surface" else "curve",
       boxplots = boxes)
     display <- .np_plot_data_display(raw, coordinates, display)
+    published <- attr(raw, "np_plot_display", exact = TRUE)
+    if (!is.null(published$axes)) {
+      display <- .np_plot_data_panel_graphics(display, published, family, coordinates,
+        targets[seq.int(panel.first, nrow(targets)), , drop = FALSE], bws)
+    }
     panels[[panel_id]] <- .np_plot_data_panel(coordinates$grid, coordinates$roles,
       values, intervals, display)
   }
@@ -517,6 +542,8 @@
 }
 
 .np_plot_data_from_conmode <- function(raw, request, gradients = FALSE, style = list(), interval.request = NULL) {
+  legend <- if ("legend" %in% names(style)) style[["legend"]] else TRUE
+  style$legend <- NULL
   style <- style[!vapply(style, is.null, logical(1L))]
   panels <- list(); targets <- .np_plot_data_targets(); inference <- families <- list(); exclusions <- list()
   surface <- !is.null(raw$surface) && !is.null(raw$grid)
@@ -565,6 +592,18 @@
       if (!surface && length(frames) > 1L && !is.null(style$main))
         display$style$main <- .np_plot_conmode_panel_title(style$main, names(frames)[i])
     }
+    label <- paste0("Pr(Y=", level, "|X=x)")
+    defaults <- if (surface) list(main = label, xlab = names(grid)[1L], ylab = names(grid)[2L],
+                                  zlab = "Probability") else
+      list(main = if (gradients) paste("Effect on", label) else label,
+        xlab = as.character(d$variable[1L]),
+        ylab = if (gradients) .np_plot_gradient_axis_label(label, as.character(d$variable[1L]),
+          categorical = is.factor(d$x)) else "Probability")
+    display$graphics_defaults <- defaults
+    display$graphics <- utils::modifyList(defaults, style[intersect(names(style), names(defaults))])
+    if (!is.null(display$style$main)) display$graphics$main <- display$style$main
+    display["legend"] <- list(legend)
+    if (request$errors != "none") display$caption <- list(band = request$band)
     panels[[panel_id]] <- .np_plot_data_panel(grid, rep("X", ncol(grid)), values, intervals, display)
   }
   .np_plot_data_direct(interval.request, "npconmode", request, panels, targets, inference, families,
@@ -572,6 +611,8 @@
 }
 
 .np_plot_data_from_copula <- function(raw, request, density = FALSE, view = "surface", style = list(), interval.request = NULL) {
+  legend <- if ("legend" %in% names(style)) style[["legend"]] else TRUE
+  style$legend <- NULL
   style <- style[!vapply(style, is.null, logical(1L))]
   frames <- if (is.data.frame(raw)) setNames(list(raw), view) else raw
   panels <- list(); targets <- .np_plot_data_targets(); inference <- families <- list()
@@ -600,7 +641,28 @@
     if (empirical) inference[[owner]]$errors <- "none"
     display <- list(kind = if (empirical || view == "sample") "scatter" else "surface",
       view = if (view == "all") if (this.density) "surface" else if (empirical) "empirical" else "contour" else view)
-    if (length(style)) display$style <- style
+    panel.style <- style
+    panel.style$copula_zlim <- NULL
+    # The contour and perspective in the four-view plot share one numerical grid.
+    if (view == "all" && !this.density && !empirical)
+      display$companion_surface <- list(theta = style$theta, phi = style$phi,
+        col = style$col, border = style$border, zlim = style$copula_zlim,
+        zlab = "Copula", main = "Copula")
+    surface <- display$kind == "surface" && !display$view %in% c("contour", "image")
+    if (!surface) panel.style[c("phi", "theta", "zlab", "border", "zlim")] <- NULL
+    if (!surface && display$view != "image") panel.style$col <- NULL
+    if (display$view == "image" && is.null(panel.style$col))
+      panel.style$col <- grDevices::hcl.colors(100L, palette = "viridis")
+    if (empirical) panel.style$cex <- .np_plot_cex("copula_pair")
+    limits <- intersect(names(panel.style), c("xlim", "ylim", "zlim"))
+    if (length(limits)) display$style <- panel.style[limits]
+    label <- if (this.density) "Copula Density" else "Copula"
+    defaults <- list(xlab = "u1", ylab = "u2", main = .npcopula_default_plot_main(label, display$view))
+    if (surface) defaults$zlab <- label
+    display$graphics_defaults <- defaults
+    display$graphics <- utils::modifyList(defaults, panel.style[setdiff(names(panel.style), limits)])
+    display["legend"] <- list(legend)
+    if (!empirical && request$errors != "none") display$caption <- list(band = request$band)
     panels[[panel_id]] <- .np_plot_data_panel(grid, rep("probability", 2L), values, intervals, display)
   }
   .np_plot_data_direct(interval.request, "npcopula", request, panels, targets, inference, families)
@@ -640,4 +702,67 @@
   }
   .np_plot_data(family, request, panels, targets, inference, families,
                 family_exclusions = family_exclusions)
+}
+
+# Convert the owner's native axis identities to panel-local graphics. This runs
+# only when materializing a saved result. Statistical target labels stay intact.
+.np_plot_data_panel_graphics <- function(display, published, family, coords, targets, bws) {
+  cols <- display$columns
+  roles <- coords$roles
+  axes <- names(coords$grid)
+  for (role in unique(roles)) {
+    i <- which(roles == role)
+    labels <- published$axes[[role]]
+    if (length(labels) == length(i)) {
+      use <- !is.na(labels) & nzchar(labels)
+      axes[i[use]] <- labels[use]
+    }
+  }
+  style <- published$style
+  surface <- identical(display$kind, "surface") && length(cols) == 2L
+  defaults <- list(main = "")
+  if (surface) {
+    defaults$xlab <- axes[cols[1L]]
+    defaults$ylab <- axes[cols[2L]]
+    defaults$zlab <- published$surface_label[1L]
+    if (is.null(style$zlim)) defaults$zlim <- published$surface_zlim
+  } else {
+    col <- cols[1L]
+    z <- identical(roles[col], "Z")
+    defaults$xlab <- axes[col]
+    labels <- published$value_label
+    ylabels <- lapply(seq_len(nrow(targets)), function(i) {
+      t <- targets[i, , drop = FALSE]
+      base <- if (is.finite(t$tau)) paste(t$tau, "quantile") else labels[1L]
+      slope <- t$quantity %in% c("derivative", "contrast")
+      if (family == "npreg") {
+        base <- .np_plot_regression_section_ylab(base, t$variable, slope,
+          t$quantity == "contrast", t$order)
+      } else if (slope && family != "npscoef") {
+        predictor <- t$variable
+        j <- match(predictor, bws$xnames)
+        design <- bws[["index.design", exact = TRUE]]
+        if (family == "npindex" && !is.null(design) && isTRUE(design$factor.columns[j]))
+          predictor <- paste0(predictor, " (contrast)")
+        base <- .np_plot_gradient_axis_label(base, predictor,
+          order = if (is.na(t$order)) 1L else t$order, categorical = t$quantity == "contrast")
+      }
+      base
+    })
+    defaults$ylab <- ylabels[[1L]]
+    if (length(ylabels) > 1L) display$target_ylab <- setNames(ylabels, targets$target_id)
+  }
+  if (!surface && !is.null(published$common_ylim)) defaults$ylim <- published$common_ylim
+  display$graphics_defaults <- defaults
+  graphics <- defaults
+  keys <- c(names(defaults), "sub", "xlim", "ylim", if (surface) "zlim")
+  for (key in keys) {
+    source <- if (!surface && z && key == "xlab") "zlab" else
+      if (!surface && z && key == "xlim") "zlim" else key
+    if (!is.null(style[[source]])) graphics[[key]] <- style[[source]]
+  }
+  display$graphics <- graphics
+  display["legend"] <- published["legend"]
+  display$caption <- published$caption
+  display
 }

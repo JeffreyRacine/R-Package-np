@@ -65,11 +65,21 @@
         main = main, sub = sub, xlim = xlim, ylim = ylim, col = col,
         lty = lty, lwd = lwd, type = type,
         theta = theta, phi = phi, zlab = zlab, zlim = zlim)
+    saved.common.ylim <- NULL
     publish.plot <- function(value) {
       if (joint.cv) attr(value, "np.plot.factor.support") <- .np_pljoint_plot_support(xdat, zdat)
       .np_plot_data_publish_display(value,
       coordinates = cbind(xdat, zdat), roles = c(rep("X", ncol(xdat)), rep("Z", if (is.null(zdat)) 0L else ncol(zdat))), response = ydat,
       overlay = isTRUE(plot.data.overlay) && !coef, rug = plot.rug,
+      resampling = if (plot.errors.method == "bootstrap")
+        list(law = plot.errors.boot.method,
+             block_length = if (plot.errors.boot.method %in% c("fixed", "geom")) plot.errors.boot.blocklen,
+             wild_multiplier = if (plot.errors.boot.method == "wild") plot.errors.boot.wild),
+      common_ylim = saved.common.ylim, surface_zlim = zlim, legend = plot.legend,
+      axes = list(X = bws$xnames, Z = bws$znames), value_label = response.axis.label,
+      surface_label = response.axis.label,
+      caption = if (!sub.supplied && plot.errors.method != "none")
+        list(band = plot.errors.type, construction = NULL),
       style = utils::modifyList(plot.user.args, saved.plot.style),
       points_args = points.user.args, boxplot = plot.bxp,
       interval_style = list(style = plot.errors.style, bar = plot.errors.bar,
@@ -459,6 +469,8 @@
       coef = coef,
       plot.data.overlay.missing = missing(plot.data.overlay)
     )
+    include.overlay.range <- overlay.ok ||
+      (plot.behavior == "data" && isTRUE(plot.data.overlay) && !coef)
 
     surface.supported <-
       (nxcon + nxord == 1) &&
@@ -602,7 +614,7 @@
         } else {
           zlim <- .np_plot_finite_range(treg)
         }
-        if (overlay.ok)
+        if (include.overlay.range)
           zlim <- .np_plot_overlay_range(zlim, ydat)
       }
         
@@ -637,7 +649,7 @@
 
       xlab.val <- scalar_default(xlab, gen.label(names(xdat)[1], "X1"))
       ylab.val <- scalar_default(ylab, gen.label(names(zdat)[1], "Z1"))
-      zlab.val <- scalar_default(zlab, gen.label(names(ydat),"Conditional Mean"))
+      zlab.val <- scalar_default(zlab, response.axis.label)
 
       if (identical(renderer, "rgl")) {
         rgl.view <- .np_plot_rgl_view_angles(theta = theta, phi = phi)
@@ -1459,18 +1471,21 @@
         }
       }
 
-      if (common.scale && (plot.behavior != "data")){
+      if (common.scale){
         panel.range <- .np_plot_common_panel_range(
           data.eval, if (plot.errors) data.err, data.err.all, plot.errors.type, plotOnEstimate)
         y.min <- panel.range[1L]
         y.max <- panel.range[2L]
 
-        if (overlay.ok) {
+        # Data-only output saves the same common scale as the drawn overlay.
+        if (include.overlay.range) {
           y.range <- .np_plot_overlay_range(c(y.min, y.max), ydat)
           y.min <- y.range[1L]
           y.max <- y.range[2L]
         }
 
+        if (plot.behavior != "plot" && is.finite(y.min) && is.finite(y.max))
+          saved.common.ylim <- c(y.min, y.max)
         if(!is.null(ylim)){
           y.min = ylim[1]
           y.max = ylim[2]
@@ -1478,7 +1493,7 @@
         
         xOrZ = "x"
         
-        for (plot.index in seq_len(bws$xndim + bws$zndim)){
+        if (plot.behavior != "data") for (plot.index in seq_len(bws$xndim + bws$zndim)){
           plot.layout <- .np_plot_layout_activate(plot.layout)
           .np_plot_variability_panel_begin(engine.ctx$annotation)
           i = if (plot.index <= bws$xndim) plot.index else plot.index - bws$xndim

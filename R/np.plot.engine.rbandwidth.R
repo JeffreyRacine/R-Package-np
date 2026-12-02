@@ -121,6 +121,7 @@
         main = main, sub = sub, xlim = xlim, ylim = ylim, col = col,
         lty = lty, lwd = lwd, type = type,
         theta = theta, phi = phi, zlab = zlab, zlim = zlim)
+    saved.common.ylim <- NULL
     publish.plot <- function(value) {
       attr(value,"np.reg.recipe") <- list(method=plot.errors.method, band=plot.errors.type,
         iterated=new.bias, calibration=effective.calibration,
@@ -136,6 +137,14 @@
       .np_plot_data_publish_display(value,
       coordinates = xdat, roles = rep("X", ncol(xdat)), response = observed.y,
       overlay = isTRUE(plot.data.overlay) && !gradients, rug = plot.rug,
+      resampling = if (plot.errors.method == "bootstrap")
+        list(law = plot.errors.boot.method,
+             block_length = if (plot.errors.boot.method %in% c("fixed", "geom")) plot.errors.boot.blocklen,
+             wild_multiplier = if (plot.errors.boot.method == "wild") plot.errors.boot.wild),
+      common_ylim = saved.common.ylim, surface_zlim = zlim, legend = plot.legend,
+      axes = list(X = bws$xnames), value_label = gen.label(bws$ynames, "Conditional Mean"),
+      caption = if (!sub.supplied && plot.errors.method != "none")
+        list(band = plot.errors.type, construction = if (percentile.request) "smoothed-percentile" else if (new.bias) "iterated"),
       style = utils::modifyList(plot.user.args, saved.plot.style),
       points_args = points.user.args, boxplot = plot.bxp,
       interval_style = list(style = plot.errors.style, bar = plot.errors.bar,
@@ -204,7 +213,7 @@
     }
 
     dots <- list(...)
-    plot.legend <- if (!is.null(dots$legend)) dots$legend else TRUE
+    plot.legend <- if ("legend" %in% names(dots)) dots$legend else TRUE
     plot.user.args <- .np_plot_user_args(dots, "plot")
     points.user.args <- .np_plot_user_args(dots, "points")
     persp.user.args <- .np_plot_user_args(dots, "persp")
@@ -409,6 +418,8 @@
       gradients = gradients,
       plot.data.overlay.missing = missing(plot.data.overlay)
     )
+    include.overlay.range <- overlay.ok ||
+      (plot.behavior == "data" && isTRUE(plot.data.overlay) && !gradients)
     surface.supported <- isTRUE((bws$ncon + bws$nord == 2) &&
                                 (bws$nuno == 0) &&
                                 !any(xor(bws$xdati$iord, bws$xdati$inumord)))
@@ -584,7 +595,7 @@
               }
               else
                   c(min(tobj$mean),max(tobj$mean))
-        if (overlay.ok)
+        if (include.overlay.range)
           zlim <- .np_plot_overlay_range(zlim, ydat)
       }
         
@@ -1292,7 +1303,7 @@
         }
       }
       
-      if (common.scale && (plot.behavior != "data")){
+      if (common.scale){
         if (plot.errors) {
           y.min <- Inf
           y.max <- -Inf
@@ -1319,7 +1330,8 @@
           y.max <- y.range[2L]
         }
 
-        if (overlay.ok) {
+        # Data-only output saves the same common scale as the drawn overlay.
+        if (include.overlay.range) {
           y.range <- .np_plot_overlay_range(c(y.min, y.max), observed.y)
           y.min <- y.range[1L]
           y.max <- y.range[2L]
@@ -1330,13 +1342,15 @@
           y.min <- y.range[1L]
           y.max <- y.range[2L]
         }
+        if (plot.behavior != "plot" && is.finite(y.min) && is.finite(y.max))
+          saved.common.ylim <- c(y.min, y.max)
         if(!is.null(ylim)){
           y.range <- .np_plot_resolve_requested_ylim(c(y.min, y.max), ylim)
           y.min = y.range[1]
           y.max = y.range[2]
         }
         
-        for (i in seq_len(bws$ndim)){
+        if (plot.behavior != "data") for (i in seq_len(bws$ndim)){
           xi.factor = is.factor(xdat[,i])
           plot.layout <- .np_plot_layout_activate(plot.layout)
           .np_plot_variability_panel_begin(engine.ctx$annotation)

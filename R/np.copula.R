@@ -1041,12 +1041,33 @@ plot.npcopula <- function(x,
   }
   bootstrap <- match.arg(bootstrap)
   center <- match.arg(center)
-  finish.data <- function(value, selected.view = view) .np_plot_data_from_copula(
+  finish.data <- function(value, selected.view = view) {
+    if (!isTRUE(perspective) && selected.view %in% c("rotate", "surface", "fixed") &&
+        identical(errors, "none") && !identical(x$evaluation, "sample"))
+      selected.view <- "image"
+    style <- plot.limit.style
+    style$xlab <- xlab
+    style$ylab <- ylab
+    style$sub <- dots$sub
+    if (selected.view != "all") style$main <- main
+    if (selected.view %in% c("rotate", "fixed", "surface", "all")) {
+      style$theta <- theta
+      style$phi <- phi
+      style$border <- border
+      if (selected.view != "all") style$zlab <- zlab
+      if (selected.view == "all") style$copula_zlim <- if (is.null(zlim)) c(0, 1) else zlim
+    }
+    style$col <- col
+    style["legend"] <- list(legend)
+    .np_plot_data_from_copula(
     value, list(errors = errors, band = band, alpha = alpha, center = center,
                 bootstrap = bootstrap, B = B, gaussian_draws = gaussian.draws,
-                random_seed = random.seed), density = isTRUE(x$density), view = selected.view,
-    style = plot.limit.style, interval.request = translated$.np.interval.request)
+                random_seed = random.seed, argument_origin = argument.origin), density = isTRUE(x$density), view = selected.view,
+    style = style, interval.request = translated$.np.interval.request)
+  }
   output <- match.arg(output)
+  if (output != "plot")
+    argument.origin <- list(version = 1L, supplied = setdiff(names(match.call())[-1L], "x"))
   if (!is.numeric(alpha) || length(alpha) != 1L ||
       is.na(alpha) || alpha <= 0 || alpha >= 0.5)
     stop("alpha must lie in (0, 0.5)", call. = FALSE)
