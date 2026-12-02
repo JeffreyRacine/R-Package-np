@@ -8923,6 +8923,31 @@ SEXP C_np_lsqregression_bw_eval(SEXP runo,
                                       glp_basis, ckerlb, ckerub, declared_support, 1);
 }
 
+/* Both ordinary regression capture interfaces must publish the basis used
+ * to build the accepted influence rows. Leave unrefined projections bare. */
+static void np_regression_attach_precision(const NPRegressionFitProjection *fit,
+                                           SEXP basis, SEXP rows, SEXP gradient,
+                                           SEXP policy, int n)
+{
+  for(int i=0; i<n; ++i) {
+    if(REAL(policy)[n+i] <= 0.0) continue;
+    if(fit->center_affine || fit->local_cubic) {
+      SEXP flag = PROTECT(ScalarLogical(TRUE));
+      if(fit->center_affine) setAttrib(basis, install(".np.beta.center.affine"), flag);
+      if(fit->local_cubic) setAttrib(basis, install(".np.beta.local.cubic"), flag);
+      UNPROTECT(1);
+    }
+    if(fit->check_cubic_support) {
+      SEXP support = PROTECT(ScalarInteger(fit->check_cubic_support));
+      setAttrib(basis, install(".np.cubic.support"), support);
+      UNPROTECT(1);
+    }
+    setAttrib(rows, install(".np.fit.precision"), policy);
+    if(gradient != R_NilValue) setAttrib(gradient, install(".np.fit.precision"), policy);
+    break;
+  }
+}
+
 #include "conditional_literal/entry_C_np_regression.inc"
 #line 9140 "np.c"
 

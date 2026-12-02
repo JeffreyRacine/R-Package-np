@@ -349,6 +349,9 @@ test_that("ordinary beta local-linear predictions and hats reproduce a translate
                 bandwidth.compute = FALSE, regtype = "ll", bwtype = "adaptive_nn",
                 ckertype = "beta", ckerbound = "fixed", ckerlb = c(1000, -50),
                 ckerub = c(1001, 150))
+  captured <- .np_regression_direct(bw, txdat = train, tydat = y, exdat = at,
+                                    se = FALSE, fit.projection = TRUE)$fit.projection
+  expect_true(isTRUE(attr(captured[[1L]], ".np.beta.center.affine")))
   target <- c(1.77693986400137, .494895962820002)
   h <- npreghat(bw, txdat = train, exdat = at, output = "matrix")
   expect_identical(as.numeric(attr(h, "ridge.used")), 0)
