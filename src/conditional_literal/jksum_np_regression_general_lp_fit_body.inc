@@ -355,7 +355,6 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
   /* One immutable training preparation serves all ordinary beta LL rows.
    * Alternate categorical frames still own their separate kernel calls. */
   if(beta_affine && !prepared_ann && num_obs_eval > 1 &&
-     (BANDWIDTH_reg == BW_FIXED || BANDWIDTH_reg == BW_GEN_NN) &&
      !np_affine_beta_prepare_rows(call,owner)) {
     execution->status = NP_REGRESSION_GENERAL_LP_FIT_ERR_ROUTE;
     return R_NilValue;

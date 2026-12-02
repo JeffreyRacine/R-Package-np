@@ -13,17 +13,21 @@
 /* Private timing experiment for the common one- and two-coordinate affine
  * designs. All rows retain the incumbent physical-coordinate policy solve. */
 typedef struct NPAffineMoments {
-  double *columns;
-  const double *identity[3];
-  double origin[3], radius[3], diagonal[3], lu[9];
-  int n, p, pivot[3];
+  double *columns, *origin, *radius;
+  const double **identity;
+  NPLPSolveWorkspace solve;
+  int n,p;
 } NPAffineMoments;
 
 void np_regression_precision_init(NPRegressionPrecision *q)
 { memset(q, 0, sizeof(*q)); }
 void np_regression_precision_clear(NPRegressionPrecision *q)
 {
-  if(q->affine_moments != NULL) free(q->affine_moments->columns);
+  if(q->affine_moments != NULL) {
+    free(q->affine_moments->columns); free(q->affine_moments->origin);
+    free(q->affine_moments->radius); free(q->affine_moments->identity);
+    np_lp_solve_workspace_clear(&q->affine_moments->solve);
+  }
   free(q->affine_moments);
   free(q->local_columns); free(q->active_donors); free(q->a); free(q->vectors); free(q->work); free(q->pivot);
   np_regression_precision_init(q);
@@ -152,73 +156,72 @@ static int local_cubic_columns(NPRegressionPrecision *q, const double *linear,
   q->cubic_center=center; q->cubic_scale=scale;
   return 1;
 }
+/* All directions share the same affine basis for this call. Work in a
+ * centered, scaled basis only after canonical zero-ridge acceptance. The
+ * unchanged condition screen sends uncertain systems to pivoted QR. */
 static int np_affine_moments_factor(NPRegressionPrecision *q, double *const *b,
                                     const double *w)
 {
-  const int n=q->n, p=q->p;
-  if(p<2 || p>3) return 0;
-  const int terms=p*(p+1)/2;
-  if( (size_t)n>SIZE_MAX/sizeof(double)/(size_t)terms) return 0;
-  if(q->affine_moments == NULL) q->affine_moments=calloc(1,sizeof(*q->affine_moments));
+  const int n=q->n,p=q->p;
+  if(q->m!=n || q->active_count) return 0;
+  if(q->affine_moments==NULL) q->affine_moments=calloc(1,sizeof(*q->affine_moments));
   NPAffineMoments *c=q->affine_moments;
   if(c==NULL) return 0;
   int same=c->columns!=NULL && c->n==n && c->p==p;
   for(int k=0;same && k<p;++k) same=c->identity[k]==b[k];
   if(!same) {
-    double *columns=realloc(c->columns,(size_t)n*terms*sizeof(double));
-    if(columns==NULL) return 0;
-    c->columns=columns;
     c->n=0;
-    for(int i=0;i<n;++i) columns[i]=1.0;
-    c->origin[0]=0.0; c->radius[0]=1.0;
-    for(int k=1;k<p;++k) {
+    free(c->columns);free(c->origin);free(c->radius);free(c->identity);
+    c->columns=malloc((size_t)n*p*sizeof(double));
+    c->origin=malloc((size_t)p*sizeof(double));c->radius=malloc((size_t)p*sizeof(double));
+    c->identity=malloc((size_t)p*sizeof(*c->identity));
+    if(c->columns==NULL || c->origin==NULL || c->radius==NULL || c->identity==NULL ||
+       !np_lp_solve_workspace_reserve(&c->solve,p,1)) return 0;
+    for(int i=0;i<n;++i)c->columns[i]=1.0;
+    c->origin[0]=0.0;c->radius[0]=1.0;
+    for(int k=1;k<p;++k){
       double lo=b[k][0],hi=lo;
-      for(int i=0;i<n;++i) {
-        if(!R_FINITE(b[k][i])) return 0;
+      for(int i=0;i<n;++i){
+        if(!R_FINITE(b[k][i]))return 0;
         lo=fmin(lo,b[k][i]);hi=fmax(hi,b[k][i]);
       }
       c->origin[k]=0.5*lo+0.5*hi;
       c->radius[k]=fmax(hi-c->origin[k],c->origin[k]-lo);
-      if(!(c->radius[k]>0.0) || !R_FINITE(c->radius[k])) return 0;
-      for(int i=0;i<n;++i) columns[(size_t)k*n+i]=(b[k][i]-c->origin[k])/c->radius[k];
+      if(!(c->radius[k]>0.0) || !R_FINITE(c->radius[k]))return 0;
+      for(int i=0;i<n;++i)c->columns[i+(size_t)n*k]=(b[k][i]-c->origin[k])/c->radius[k];
     }
-    int col=p;
-    for(int k=1;k<p;++k) for(int j=1;j<=k;++j,++col)
-      for(int i=0;i<n;++i) columns[(size_t)col*n+i]=columns[(size_t)k*n+i]*columns[(size_t)j*n+i];
     for(int k=0;k<p;++k)c->identity[k]=b[k];
     c->n=n;c->p=p;
   }
-  const int one=1; const double alpha=1.0,beta=0.0;
-  double packed[6],gram[9],bounds[3];
-  F77_CALL(dgemv)("T",&n,&terms,&alpha,c->columns,&n,w,&one,&beta,packed,&one FCONE);
-  for(int k=0;k<p;++k) gram[k]=gram[p*k]=packed[k];
-  int col=p;
-  for(int k=1;k<p;++k) for(int j=1;j<=k;++j,++col)
-    gram[j+p*k]=gram[k+p*j]=packed[col];
+  NPLPSolveWorkspace *s=&c->solve;
+  for(int k=0;k<p;++k)
+    for(int i=0;i<n;++i) q->a[i+(size_t)k*n]=c->columns[i+(size_t)k*n]*w[i];
+  const double alpha=1.0,beta=0.0;
+  F77_CALL(dgemm)("T","N",&p,&p,&n,&alpha,c->columns,&n,q->a,&n,
+                  &beta,s->gram_source,&p FCONE FCONE);
   for(int k=0;k<p;++k){
-    c->diagonal[k]=sqrt(gram[k+p*k]);
-    if(!(c->diagonal[k]>0.0)||!R_FINITE(c->diagonal[k]))return 0;
+    q->scale[k]=sqrt(s->gram_source[k+(size_t)k*p]);
+    if(!(q->scale[k]>0.0)||!R_FINITE(q->scale[k]))return 0;
   }
-  for(int k=0;k<p;++k) for(int j=0;j<p;++j)
-    gram[j+p*k]=(gram[j+p*k]/c->diagonal[k])/c->diagonal[j];
-  memcpy(c->lu,gram,(size_t)p*p*sizeof(double));
+  for(int k=0;k<p;++k)for(int j=0;j<p;++j)
+    s->gram_source[j+(size_t)p*k]=(s->gram_source[j+(size_t)p*k]/q->scale[k])/q->scale[j];
+  memcpy(s->gram_work,s->gram_source,(size_t)p*p*sizeof(double));
   int info=0;
-  F77_CALL(dgetrf)(&p,&p,c->lu,&p,c->pivot,&info);
-  NPLPSolveWorkspace screen={.gram_source=gram,.gram_work=c->lu,
-    .rank_values=bounds,.factor_p=p,.factor_ready=1};
-  return !info && !np_regression_precision_needed(&screen,p);
+  F77_CALL(dgetrf)(&p,&p,s->gram_work,&p,s->ipiv,&info);
+  s->factor_ready=!info;s->factor_p=p;
+  return !info && !np_regression_precision_needed(s,p);
 }
+
 static int np_affine_moments_row(NPRegressionPrecision *q,const double *v)
 {
-  const NPAffineMoments *c=q->affine_moments;
+  NPAffineMoments *c=q->affine_moments;
   const int n=q->n,p=q->p,one=1;
-  double a[3];
-  for(int k=0;k<p;++k)
-    a[k]=((v[k]-v[0]*c->origin[k])/c->radius[k])/c->diagonal[k];
+  double *a=c->solve.rhs_work;
+  for(int k=0;k<p;++k)a[k]=((v[k]-v[0]*c->origin[k])/c->radius[k])/q->scale[k];
   int info=0;
-  F77_CALL(dgetrs)("N",&p,&one,c->lu,&p,c->pivot,a,&p,&info FCONE);
+  F77_CALL(dgetrs)("N",&p,&one,c->solve.gram_work,&p,c->solve.ipiv,a,&p,&info FCONE);
   if(info)return 0;
-  for(int k=0;k<p;++k) a[k]/=c->diagonal[k];
+  for(int k=0;k<p;++k)a[k]/=q->scale[k];
   const double alpha=1.0,beta=0.0;
   F77_CALL(dgemv)("N",&n,&p,&alpha,c->columns,&n,a,&one,&beta,q->row,&one FCONE);
   for(int i=0;i<n;++i){
