@@ -1033,7 +1033,8 @@ np_render_control <- function(style = c("band", "bar"),
     value$value$request$supplied <- c(setdiff(value$value$request$supplied, implicit), "band.target")
   }
   if (target.shape && output != "data") {
-    plot(value$value, renderer = if (is.null(dots$renderer)) "base" else dots$renderer)
+    plot(value$value, renderer = if (is.null(dots$renderer)) "base" else dots$renderer,
+      layout = if (is.null(dots$plot.par.mfrow)) "auto" else dots$plot.par.mfrow)
     if (output == "plot") return(invisible(NULL))
   }
   if (value$visible) value$value else invisible(value$value)

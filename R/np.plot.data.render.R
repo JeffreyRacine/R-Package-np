@@ -69,6 +69,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     old <- graphics::par(no.readonly = TRUE); on.exit(graphics::par(old), add = TRUE)
     graphics::par(mfrow = grDevices::n2mfrow(length(jobs)))
   }
+  annotation <- .np_plot_variability_context(renderer == "base" && length(jobs) > 1L && isTRUE(auto.layout))
   widget <- NULL
   for (job in jobs) {
     p <- x$panels[[job$panel]]
@@ -81,7 +82,18 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     grid <- p$grid[values$row_id, , drop = FALSE]
     label <- x$targets$label[match(job$target, x$targets$target_id)]
     display <- p$display
-    style <- utils::modifyList(.np_plot_data_field(display, "style", list()), dots)
+    style <- .np_plot_data_field(display, "style", list())
+    native <- display[["graphics"]]
+    if (!is.null(native)) {
+      # Replace the shared X-role limits even if this Z panel has automatic limits.
+      if (identical(display$kind, "curve") && length(display$columns) &&
+          identical(p$variables$role[display$columns[1L]], "Z")) style$xlim <- NULL
+      style[names(native)] <- native
+      ylab <- display[["target_ylab"]][[job$target]]
+      if (!is.null(ylab)) style$ylab <- ylab
+    }
+    style[names(dots)] <- dots
+    if (renderer == "base") .np_plot_variability_panel_begin(annotation)
     shape <- display$shape
     restricted <- if (!is.null(shape)) shape$estimate[p$values$target_id == job$target]
     corrected.shape <- if (!is.null(shape$corrected)) shape$corrected[p$values$target_id == job$target]
@@ -128,7 +140,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     if (identical(display$kind, "surface") && length(varying) == 2L) {
       g <- .np_plot_data_surface(grid, values$estimate, varying)
       surface <- if (!is.null(shape)) .np_plot_data_surface(grid, restricted, varying)
-      corrected <- if (!is.null(shape) && any(is.finite(values$bias_corrected)))
+      corrected <- if (any(is.finite(values$bias_corrected)))
         .np_plot_data_surface(grid, values$bias_corrected, varying)
       restricted.corrected <- if (!is.null(corrected.shape)) .np_plot_data_surface(grid, corrected.shape, varying)
       if (isTRUE(display$view %in% c("contour", "image"))) {
@@ -136,9 +148,9 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
         fun <- if (display$view == "contour") graphics::contour else graphics::image
         do.call(fun, .np_plot_literal_labels(utils::modifyList(list(x = g$x, y = g$y, z = g$z,
           xlab = p$variables$label[varying[1L]], ylab = p$variables$label[varying[2L]], main = label), style)))
+        if (!is.null(corrected))
+          graphics::contour(corrected$x, corrected$y, corrected$z, add = TRUE, col = "#555555", lty = 3L)
         if (!is.null(surface)) {
-          if (!is.null(corrected))
-            graphics::contour(corrected$x, corrected$y, corrected$z, add = TRUE, col = "#555555", lty = 3L)
           graphics::contour(surface$x, surface$y, surface$z, add = TRUE, col = "#0072B2")
           if (!is.null(restricted.corrected))
             graphics::contour(restricted.corrected$x, restricted.corrected$y, restricted.corrected$z, add=TRUE, col="#A34300")
@@ -169,10 +181,10 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       all <- length(lower) > 1L
       if (renderer == "rgl") {
         args$draw.extras <- function() {
+          if (!is.null(corrected))
+            rgl::surface3d(corrected$x, corrected$y, corrected$z, color = "#555555",
+                           front = "lines", back = "lines", lit = FALSE)
           if (!is.null(surface)) {
-            if (!is.null(corrected))
-              rgl::surface3d(corrected$x, corrected$y, corrected$z, color = "#555555",
-                             front = "lines", back = "lines", lit = FALSE)
             rgl::surface3d(surface$x, surface$y, surface$z, color = "#0072B2",
                            front = "lines", back = "lines", lit = FALSE)
             if (all && identical(shape.legend, TRUE)) shape.legend <- "bottomright"
@@ -204,10 +216,11 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       } else {
         mat <- .np_plot_render_surface_base_frame(
           args, range(args$x), range(args$y), args$zlim)
+        if (!is.null(surface) || !is.null(corrected))
+          mesh <- .np_plot_wireframe_templates_persp(g$x, g$y)
+        if (!is.null(corrected))
+          .np_plot_draw_wire_surface_persp(mesh, corrected$z, mat, "#555555", lty = 3L)
         if (!is.null(surface)) {
-          mesh <- .np_plot_wireframe_templates_persp(surface$x, surface$y)
-          if (!is.null(corrected))
-            .np_plot_draw_wire_surface_persp(mesh, corrected$z, mat, "#555555", lty = 3L)
           .np_plot_draw_wire_surface_persp(mesh, surface$z, mat, "#0072B2", lty = 1L)
           if (!is.null(restricted.corrected))
             .np_plot_draw_wire_surface_persp(mesh, restricted.corrected$z, mat, "#A34300", lty = 1L)
@@ -233,12 +246,14 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     coord <- grid[[column]]
     # A specific Z-role override wins; otherwise preserve the generic replay
     # xlim override, or the retained Z-role limit when neither is supplied.
-    if (identical(p$variables$role[column], "Z") &&
-        ("zlim" %in% names(dots) || !("xlim" %in% names(dots))))
-      if (is.null(shape) || !is.null(style$zlim)) style$xlim <- style$zlim
-    if (identical(p$variables$role[column], "Z") &&
-        ("zlab" %in% names(dots) || !("xlab" %in% names(dots))))
-      if (is.null(shape) || !is.null(style$zlab)) style$xlab <- style$zlab
+    if (identical(p$variables$role[column], "Z")) {
+      if ("zlim" %in% names(dots)) style$xlim <- dots$zlim
+      else if (is.null(native) && !"xlim" %in% names(dots) &&
+               (is.null(shape) || !is.null(style$zlim))) style$xlim <- style$zlim
+      if ("zlab" %in% names(dots)) style$xlab <- dots$zlab
+      else if (is.null(native) && !"xlab" %in% names(dots) &&
+               (is.null(shape) || !is.null(style$zlab))) style$xlab <- style$zlab
+    }
     categorical <- is.factor(coord) || is.character(coord)
     xpos <- if (categorical) match(as.character(coord), unique(as.character(coord))) else coord
     args <- utils::modifyList(list(x = xpos, y = values$estimate,
@@ -289,6 +304,14 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
         graphics::lines(geometry$x, geometry$lower, col = col, lty = 2)
         graphics::lines(geometry$x, geometry$upper, col = col, lty = 2)
       }
+    }
+    caption <- display[["caption"]]
+    if (!is.null(caption) && nrow(intervals) && !identical(shape$interval_owner, "constrained")) {
+      scope <- if (is.null(band)) caption$band else if (identical(caption$band, "pmzsd")) "pmzsd" else selected
+      spec <- .np_plot_variability_annotation_spec(x$request$errors, scope,
+        x$request$alpha, x$request$center, "sub" %in% names(style), args,
+        context = annotation, continuous = !categorical, construction = caption$construction)
+      .np_plot_draw_variability_annotation(spec)
     }
     if (!is.null(display$shape)) {
       if (length(unique(intervals$band)) > 1L)
