@@ -78,7 +78,12 @@ summary.np_plot_data <- function(object, ...) {
       local.reference <- isTRUE(m[["construction"]] %in% c(
         "fixed scalar density with a local spacing reference",
         "fixed joint density with a local profile probability per volume"))
-      uses.draws <- if (length(empirical.draws)) TRUE else if (local.reference)
+      # Absolute CDF Bonferroni bounds include the joint radius. With a
+      # single stochastic coordinate the marginal and joint limits coincide.
+      absolute.cdf <- identical(m[["construction"]], "cdf-absolute-process-v1")
+      uses.draws <- if (absolute.cdf)
+        .np_plot_data_field(m, "stochastic_family_size", length(rows)) > 1L &&
+          scope %in% c("simultaneous", "bonferroni") else if (length(empirical.draws)) TRUE else if (local.reference)
         scope %in% c("simultaneous", "bonferroni") else if (envelope)
         isTRUE(m[["grid_size"]] > 1L) && scope %in% c("simultaneous", "bonferroni") else
         scope == "simultaneous"
