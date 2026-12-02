@@ -1,5 +1,10 @@
 # npRmpi 0.80-4
 
+* Eligible bias-corrected simultaneous bootstrap bands for conditional density
+  now use the experimental response pilot by default for fixed, unbounded
+  second-order Gaussian Bernstein LP(1) and LP(2) fits with one continuous
+  predictor and response. One pilot selection serves all panels and draws.
+  Conditional CDF response bands remain opt-in.
 * Robinson partially linear shape fits and refinements now reuse fitted levels
   when computing residuals on the same training rows.
 * Ordinary beta local-linear regression now uses centred coordinates for

@@ -332,6 +332,30 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   dots
 }
 
+.np_conditional_lp_eligible <- function(bws) {
+  identical(bws$regtype, "lp") && identical(bws$basis, "glp") &&
+    isTRUE(bws$bernstein.basis) && length(bws$degree) == 1L && bws$degree %in% 1:2 &&
+    bws$type == "fixed" && bws$xndim == 1L && bws$xncon == 1L &&
+    bws$yndim == 1L && bws$yncon == 1L &&
+    bws$cxkertype == "gaussian" && bws$cykertype == "gaussian" &&
+    bws$cxkerorder == 2L && bws$cykerorder == 2L &&
+    bws$cxkerbound == "none" && bws$cykerbound == "none"
+}
+
+.np_conditional_lp_default <- function(bws, dots, request) {
+  overrides <- c("bias.control", "plot.errors.boot.method", "plot.errors.boot.calibration",
+                 "plot.errors.boot.nonfixed", "plot.errors.boot.blocklen", "plot.errors.boot.wild",
+                 "gaussian.draws")
+  identical(dots[["plot.errors.method"]], "bootstrap") &&
+    identical(dots[["plot.errors.center"]], "bias-corrected") &&
+    identical(dots[["plot.errors.type"]], "simultaneous") &&
+    !any(overrides %in% names(dots)) && is.null(request$interval) &&
+    !any(c("interval", "boot.control") %in% request$supplied) &&
+    !isTRUE(dots[["proper"]]) && !isTRUE(dots[["gradients"]]) &&
+    !isTRUE(dots[["quantreg"]]) && !isTRUE(dots[["plot.bxp"]]) &&
+    isTRUE(.np_conditional_lp_eligible(bws))
+}
+
 .np_conditional_control <- function(control, bws, cdf, method, center,
                                     calibration, law, gradients, quantreg, proper, gradient.order = 1L,
                                     band = "all") {
@@ -360,13 +384,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control$construction, "lp-response")) {
     if (gradients || quantreg || proper || !identical(method, "bootstrap") ||
         !identical(law, "conditional-pilot") || !identical(calibration, "symmetric-sd") ||
-        !identical(band, "simultaneous") || !identical(bws$regtype, "lp") ||
-        !identical(bws$basis, "glp") || !isTRUE(bws$bernstein.basis) ||
-        length(bws$degree) != 1L || !bws$degree %in% 1:2 || bws$type != "fixed" ||
-        bws$xndim != 1L || bws$xncon != 1L || bws$yndim != 1L || bws$yncon != 1L ||
-        bws$cxkertype != "gaussian" || bws$cykertype != "gaussian" ||
-        bws$cxkerorder != 2L || bws$cykerorder != 2L ||
-        bws$cxkerbound != "none" || bws$cykerbound != "none")
+        !identical(band, "simultaneous") || !.np_conditional_lp_eligible(bws))
       stop("lp-response requires fixed unbounded Gaussian2 LP(1) or LP(2) density or CDF levels, one continuous X and Y, and a simultaneous conditional-pilot symmetric-sd band", call. = FALSE)
     return(TRUE)
   }
@@ -899,7 +917,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 # response law retain their frozen Gaussian moment owners. In particular this
 # must not replace the native integral by pnorm: the native approximation depends
 # on its computational route, and the retained coverage cases used that center.
-.np_conditional_pairs_kernel_guard <- function(bws, x, y, ex, ey, hx, hy, target, wide.compact.x=FALSE, allow.flat.x=FALSE, fitted.x=FALSE) {
+.np_conditional_pairs_kernel_guard <- function(bws, x, y, ex, ey, hx, hy, target, wide.compact.x=FALSE, allow.flat.x=FALSE, fitted.x=FALSE, eligibility.only=FALSE) {
   if (npLogicalOption("np.largeh",TRUE)) {
     tol <- getOption("np.largeh.rel.tol",1e-3)
     if (!is.numeric(tol) || length(tol)!=1L || !is.finite(tol) || tol<=0 || tol>=.1)
@@ -917,9 +935,12 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       return(TRUE)
     }
     if((!fitted.x && !identical(bws$cxkertype, "beta") && xrange<=enlargement*hx*tx) ||
-       (bws$cykerorder == 2L && !identical(bws$cykertype, "beta") && diff(range(y[[1L]],ey[[1L]]))<=enlargement*hy*ty))
+       (bws$cykerorder == 2L && !identical(bws$cykertype, "beta") && diff(range(y[[1L]],ey[[1L]]))<=enlargement*hy*ty)) {
+      if (eligibility.only) return(FALSE)
       stop(paste("experimental conditional", target, "inference does not admit the near-constant kernel substitution"), call. = FALSE)
+    }
   }
+  if (eligibility.only) TRUE
 }
 
 .np_conditional_cdf_centers <- function(bws, x, y, ex, ey) {

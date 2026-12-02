@@ -64,11 +64,120 @@
   t(out)
 }
 
-.np_conditional_lp_response <- function(bws, x, y, ex, ey, cdf, pilot, B, alpha) {
-  B <- .np_plot_gaussian_integer(B, "conditional inference draws")
-  if (B < 2L || !is.finite(alpha) || alpha <= 0 || alpha >= 0.5)
-    stop("invalid conditional-response draw count or tail probability", call. = FALSE)
-  .np_conditional_runtime_admit(nrow(x), B)
+.np_conditional_lp_cdf_metadata <- function(out, common) {
+  out$settings <- list(critical.components = c(coordinate = out$critical, predictor = common))
+  out$critical <- NULL
+  out$construction <- "lp-response"
+  out$target <- "raw conditional CDF at the displayed coordinates"
+  out$critical.units <- "standard deviations"
+  out$coverage.status <- "experimental finite-grid confidence band"
+  out$studentization <- "coordinate SD and maximum response-grid SD at each predictor"
+  out$endpoint.construction <- "envelope of two whole-grid bootstrap maxima"
+  out
+}
+
+# Each displayed ordinate needs grid coordinates, estimates, errors and endpoints.
+# Check the irreducible return object before expanding either axis. Ordinary
+# displays take the arithmetic-only path. A finite R heap limit is respected
+# independently of the working-set targets used to batch the computation.
+.np_conditional_lp_surface_size <- function(neval) {
+  m <- as.double(neval)^2
+  if (length(m) != 1L || !is.finite(m) || m > .Machine$integer.max)
+    stop("the requested LP surface exceeds the native evaluation index range; reduce neval", call. = FALSE)
+  output.bytes <- 8 * 16 * m
+  if (output.bytes <= 256 * 1024^2) return(invisible(m))
+  heap.limit <- get0("mem.maxVSize", baseenv(), mode = "function")
+  heap.mb <- if (is.null(heap.limit)) Inf else heap.limit()
+  if (is.finite(heap.mb)) {
+    used.bytes <- gc(verbose = FALSE)["Vcells", "used"] * 8
+    if (output.bytes >= heap.mb * 1024^2 - used.bytes)
+      stop("the requested LP surface exceeds the available R vector heap; reduce neval", call. = FALSE)
+  }
+  invisible(m)
+}
+
+# Two passes over identical logical draw blocks give all coordinate SDs and
+# whole-grid maxima without retaining B by grid roots. Group size also bounds
+# the fitted rows and the native response-kernel matrix when neval is large.
+.np_conditional_lp_tiled <- function(bws, x, y, ex, ey, cdf, pilot, B, alpha) {
+  m <- nrow(ex)
+  ix <- match(ex[[1L]], unique(ex[[1L]]))
+  iy <- match(ey[[1L]], unique(ey[[1L]]))
+  scope <- .np_rng_scope_capture()
+  start <- get(".Random.seed", .GlobalEnv, inherits = FALSE)
+  .np_bias_replay_check("gaussian", NULL, TRUE, seed = start)
+  end <- NULL
+  original <- center <- se <- root.mean <- slice.scale <- numeric(m)
+  maxima <- slice.maxima <- numeric(B)
+  for (at in split(seq_len(m), (ix - 1L) %/% 64L)) {
+    xindex <- match(ix[at], unique(ix[at]))
+    raw.max <- if (cdf) matrix(0, max(xindex), B)
+    for (y.group in split(seq_along(at), (iy[at] - 1L) %/% 64L)) {
+      for (jj in split(y.group, (seq_along(y.group) - 1L) %/% 4096L)) {
+        rows <- at[jj]
+        prep <- .np_conditional_lp_prepare(bws,x,y,ex[rows,,drop=FALSE],
+                                          ey[rows,,drop=FALSE],cdf,pilot)
+        original[rows] <- prep$original
+        center[rows] <- prep$center
+        mean <- ss <- numeric(length(rows))
+        # One task draws 128 responses per donor. Boundary placement is part
+        # of the archived stream. Several tasks can run concurrently on MPI.
+        blocks <- max(1L,min(8L,floor(64*1024^2 / (8*4*128*max(nrow(x),length(rows))))))
+        size <- 128L * blocks
+        for (pass in 1:2) {
+          .np_rng_scope_state(scope, start)
+          for (i in seq.int(1L,B,by=size)) {
+            cols <- seq.int(i,min(B,as.double(i)+size-1))
+            roots <- .np_conditional_lp_draws(prep,length(cols))
+            if (pass == 1L) {
+              avg <- rowMeans(roots)
+              change <- avg - mean
+              ss <- ss + rowSums((roots - avg)^2) +
+                change^2 * ((i-1) * length(cols) / cols[length(cols)])
+              mean <- mean + change * (length(cols) / cols[length(cols)])
+            } else {
+              roots <- abs(roots)
+              maxima[cols] <- pmax(maxima[cols],apply(roots/se[rows],2L,max))
+              if (cdf) for (j in unique(xindex[jj])) {
+                r <- xindex[jj] == j
+                raw.max[j,cols] <- pmax(raw.max[j,cols],apply(roots[r,,drop=FALSE],2L,max))
+              }
+            }
+          }
+          state <- get(".Random.seed",.GlobalEnv,inherits=FALSE)
+          if (!is.null(end) && !identical(end,state))
+            stop("conditional-response bootstrap passes consumed different draws",call.=FALSE)
+          end <- state
+          if (pass == 1L) {
+            root.mean[rows] <- mean
+            se[rows] <- sqrt(ss/(B-1L))
+            if (any(!is.finite(se[rows]) | se[rows] <= 0))
+              stop("entire conditioning slice has undefined bootstrap scale",call.=FALSE)
+          }
+        }
+      }
+    }
+    if (cdf) {
+      scale <- vapply(seq_len(nrow(raw.max)), function(j) max(se[at[xindex==j]]),0)
+      slice.scale[at] <- scale[xindex]
+      slice.maxima <- pmax(slice.maxima,apply(raw.max/scale,2L,max))
+    }
+  }
+  cut <- unname(stats::quantile(maxima,1-alpha,type=1L))
+  radius <- cut*se
+  out <- list(center=center,se=se,scale=se,root_mean=root.mean,critical=cut,
+              calibration="symmetric-sd",B=B)
+  if (cdf) {
+    common <- unname(stats::quantile(slice.maxima,1-alpha,type=1L))
+    out <- .np_conditional_lp_cdf_metadata(out,common)
+    radius <- pmax(radius,common*slice.scale)
+  }
+  out$bands <- list(simultaneous=cbind(lower=center-radius,upper=center+radius))
+  out$original <- original
+  out
+}
+
+.np_conditional_lp_prepare <- function(bws, x, y, ex, ey, cdf, pilot) {
   unique.x <- !duplicated(ex[[1L]])
   gx <- ex[[1L]][unique.x]
   gy <- unique(ey[[1L]])
@@ -76,22 +185,7 @@
   iy <- match(ey[[1L]], gy)
   n <- nrow(x)
   m <- length(ix)
-  hx <- .npcdhat_physical_bandwidth(bws, "x")
   hy <- .npcdhat_physical_bandwidth(bws, "y")
-  # On a CDF surface the fitted predictor can switch to a constant kernel at
-  # one target even when the full displayed range includes distant targets.
-  # Restrict this option to nonflat training spans on both axes.
-  .np_conditional_pairs_kernel_guard(bws, x, y, if (cdf) x else ex, if (cdf) y else ey,
-    hx, hy, "LP response bootstrap", fitted.x = !cdf)
-  # The task generator uses its existing 128-draw logical blocks. Training
-  # donor probabilities are contracted 32 rows at a time, never held n by n.
-  bytes <- 8 * (8 * as.double(n) * length(gx) + 8 * as.double(m) * B +
-    5 * as.double(n) * B + 14 * n * min(128L, B) + 6 * n * min(32L, n) +
-    8 * as.double(m) + 32 * n)
-  if (cdf) bytes <- bytes + 8 * (6 * as.double(n) * length(gy) +
-    3 * as.double(length(gx)) * length(gy) + m * as.double(min(B, 128L)))
-  if (!is.finite(bytes) || bytes > 256 * 1024^2)
-    stop("LP response bootstrap exceeds the 256 MiB numerical workspace; reduce draws or grid size", call. = FALSE)
   W <- .np_conditional_lp_response_rows(bws, x, y, ex[unique.x, , drop = FALSE],
                                          ey[unique.x, , drop = FALSE], cdf)
   if (!identical(dim(W), c(length(gx), n)) || any(!is.finite(W)))
@@ -129,32 +223,69 @@
     if (!cdf) original[ii] <- (W %*% kernel(d, hy))[ix[ii]]
   }
   if (cdf) original <- as.numeric(.np_conditional_lp_cdf_levels(as.matrix(z$y), plan))
-  roots <- .np_conditional_dispatch(.np_conditional_tasks(z, B), plan, "lp-response", m) - target
+  list(z = z, plan = plan, target = target, center = center, original = original)
+}
+
+.np_conditional_lp_draws <- function(prep, B) {
+  .np_conditional_dispatch(.np_conditional_tasks(prep$z, B), prep$plan,
+                           "lp-response", length(prep$target)) - prep$target
+}
+
+.np_conditional_lp_tile <- function(bws, x, y, ex, ey, cdf, pilot, B, alpha) {
+  prep <- .np_conditional_lp_prepare(bws, x, y, ex, ey, cdf, pilot)
+  m <- nrow(ex)
+  ix <- prep$plan$ix
+  original <- prep$original
+  center <- prep$center
+  roots <- .np_conditional_lp_draws(prep, B)
   out <- .np_conditional_bootstrap_slice(center, roots, seq_len(m), "symmetric-sd", alpha)
   out$bands <- out$bands["simultaneous"]
   if (cdf) {
     by.x <- vapply(split(out$se, ix), max, 0)
     scale <- unname(by.x[as.character(ix)])
     cut <- unname(quantile(apply(abs(roots / scale), 2L, max), 1-alpha, type = 1L))
-    out$settings <- list(critical.components = c(coordinate = out$critical, predictor = cut))
-    out$critical <- NULL
-    out$construction <- "lp-response"
-    out$target <- "raw conditional CDF at the displayed coordinates"
-    out$critical.units <- "standard deviations"
-    out$coverage.status <- "experimental finite-grid confidence band"
-    out$studentization <- "coordinate SD and maximum response-grid SD at each predictor"
-    out$endpoint.construction <- "envelope of two whole-grid bootstrap maxima"
+    out <- .np_conditional_lp_cdf_metadata(out, cut)
     radius <- cut * scale
     out$bands$simultaneous[, 1L] <- pmin(out$bands$simultaneous[, 1L], center - radius)
     out$bands$simultaneous[, 2L] <- pmax(out$bands$simultaneous[, 2L], center + radius)
   }
   out$original <- original
+  out
+}
+
+.np_conditional_lp_response <- function(bws, x, y, ex, ey, cdf, pilot, B, alpha) {
+  B <- .np_plot_gaussian_integer(B, "conditional inference draws")
+  if (B < 2L || !is.finite(alpha) || alpha <= 0 || alpha >= 0.5)
+    stop("invalid conditional-response draw count or tail probability", call. = FALSE)
+  .np_conditional_runtime_admit(nrow(x), B)
+  unique.x <- !duplicated(ex[[1L]])
+  gx <- ex[[1L]][unique.x]
+  gy <- unique(ey[[1L]])
+  n <- nrow(x)
+  m <- nrow(ex)
+  hx <- .npcdhat_physical_bandwidth(bws, "x")
+  hy <- .npcdhat_physical_bandwidth(bws, "y")
+  # On a CDF surface the fitted predictor can switch to a constant kernel at
+  # one target even when the full displayed range includes distant targets.
+  # Restrict this option to nonflat training spans on both axes.
+  .np_conditional_pairs_kernel_guard(bws, x, y, if (cdf) x else ex, if (cdf) y else ey,
+    hx, hy, "LP response bootstrap", fitted.x = !cdf)
+  # The task generator uses its existing 128-draw logical blocks. Training
+  # donor probabilities are contracted 32 rows at a time, never held n by n.
+  bytes <- 8 * (8 * as.double(n) * length(gx) + 8 * as.double(m) * B +
+    5 * as.double(n) * B + 14 * n * min(128L, B) + 6 * n * min(32L, n) +
+    8 * as.double(m) + 32 * n)
+  if (cdf) bytes <- bytes + 8 * (6 * as.double(n) * length(gy) +
+    3 * as.double(length(gx)) * length(gy) + m * as.double(min(B, 128L)))
+  tiled <- bytes > 256 * 1024^2
+  out <- if (tiled) .np_conditional_lp_tiled(bws, x, y, ex, ey, cdf, pilot, B, alpha)
+         else .np_conditional_lp_tile(bws, x, y, ex, ey, cdf, pilot, B, alpha)
   out$grid <- data.frame(x = ex[[1L]], y = ey[[1L]])
   out$law <- "conditional-pilot"
   out$correction <- "lp-response"
   out$physical.bandwidth <- c(x = hx, y = hy)
   out$pilot.bandwidth <- pilot
   out$alpha <- alpha
-  out$estimated.numerical.bytes <- bytes
+  if (!tiled) out$estimated.numerical.bytes <- bytes
   out
 }
