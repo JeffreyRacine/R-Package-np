@@ -52,6 +52,7 @@
     saved.plot.style <- list(xlab = xlab, ylab = ylab,
         main = main, sub = sub, xlim = xlim, ylim = ylim, col = col,
         lty = lty, lwd = lwd, type = type)
+    saved.common.ylim <- NULL
     publish.plot <- function(value) .np_plot_data_publish_display(value,
       coordinates = data.frame(index = train.index), roles = "index", response = ydat,
       overlay = isTRUE(plot.data.overlay) && !gradients, rug = plot.rug,
@@ -59,6 +60,7 @@
         list(law = plot.errors.boot.method,
              block_length = if (plot.errors.boot.method %in% c("fixed", "geom")) plot.errors.boot.blocklen,
              wild_multiplier = if (plot.errors.boot.method == "wild") plot.errors.boot.wild),
+      common_ylim = saved.common.ylim, legend = plot.legend,
       axes = list(index = index.axis.label), value_label = response.axis.label,
       caption = if (!sub.supplied && plot.errors.method != "none")
         list(band = plot.errors.type, construction = NULL),
@@ -551,6 +553,7 @@
 
         if (is.null(ylim)) {
           common.ylim <- singleindex_gradient_common_range()
+          if (isTRUE(common.scale)) saved.common.ylim <- common.ylim
         } else {
           common.ylim <- ylim
         }

@@ -18,7 +18,7 @@
                                           overlay = FALSE, rug = FALSE, style = list(),
                                           points_args = list(), boxplot = FALSE, interval_style = list(),
                                           axes = NULL, value_label = NULL, surface_label = value_label,
-                                          caption = NULL, resampling = NULL) {
+                                          caption = NULL, resampling = NULL, legend = TRUE, common_ylim = NULL, surface_zlim = NULL) {
   observation <- NULL
   if (isTRUE(overlay) || isTRUE(rug)) {
     if (isTRUE(overlay) && is.data.frame(response)) {
@@ -32,7 +32,7 @@
     overlay = isTRUE(overlay), rug = isTRUE(rug),
     style = style[!vapply(style, is.null, logical(1L))],
     axes = axes, value_label = value_label, surface_label = surface_label, caption = caption,
-    resampling = resampling,
+    resampling = resampling, legend = legend, common_ylim = common_ylim, surface_zlim = surface_zlim,
     points_args = points_args, boxplot = isTRUE(boxplot), interval_style = interval_style)
   value
 }
@@ -143,7 +143,8 @@
   selection <- select_values(.np_plot_data_field(settings, "bandwidth.procedure", list()),
     c("status", "rule", "objective", "bandwidth.units", "original.rule.replayed", "descriptor.version"))
   errors <- request$errors
-  actual.law <- get("law", if (identical(errors, "bootstrap")) request$bootstrap else NULL)
+  recorded.law <- get("law")
+  actual.law <- if (is.null(recorded.law)) request$bootstrap else recorded.law
   meta <- list(errors = errors, center = request$center,
     projection = list(requested = scalar(raw$proper.requested),
       applied = scalar(raw$proper.applied), method = scalar(raw$proper.method),
@@ -151,7 +152,10 @@
     construction = get("construction"), correction = get("correction"),
     calibration = get("calibration.method", get("calibration.requested", get("calibration", get("method")))),
     resampling_law = if (identical(errors, "bootstrap")) actual.law else NULL,
-    pilot_model = if (identical(actual.law, "conditional-pilot")) actual.law else NULL,
+    law_source = if (identical(errors, "bootstrap")) {
+      if (is.null(recorded.law)) "resolved request" else "inference provider"
+    },
+    pilot_model = if (identical(errors, "bootstrap") && identical(actual.law, "conditional-pilot")) actual.law else NULL,
     reference_law = if (identical(errors, "asymptotic")) get("reference.law", "Gaussian") else NULL,
     scope = get("scope", get("family", "finite grid within panel and scalar target")),
     alpha = request$alpha, draws = get("draws", get("B")),
@@ -337,6 +341,7 @@
     for (j in seq_len(nt)) {
       meta <- .np_plot_data_metadata(o, request, variable.index, j, quantile)
       if (!is.null(settings) && identical(settings$law, meta$resampling_law)) {
+        meta$law_source <- "plot engine"
         meta$block_length <- settings$block_length
         meta$wild_multiplier <- settings$wild_multiplier
       }
@@ -680,6 +685,7 @@
     defaults$xlab <- axes[cols[1L]]
     defaults$ylab <- axes[cols[2L]]
     defaults$zlab <- published$surface_label[1L]
+    if (is.null(style$zlim)) defaults$zlim <- published$surface_zlim
   } else {
     col <- cols[1L]
     z <- identical(roles[col], "Z")
@@ -706,6 +712,7 @@
     defaults$ylab <- ylabels[[1L]]
     if (length(ylabels) > 1L) display$target_ylab <- setNames(ylabels, targets$target_id)
   }
+  if (!surface && !is.null(published$common_ylim)) defaults$ylim <- published$common_ylim
   display$graphics_defaults <- defaults
   graphics <- defaults
   keys <- c(names(defaults), "sub", "xlim", "ylim", if (surface) "zlim")
@@ -715,6 +722,7 @@
     if (!is.null(style[[source]])) graphics[[key]] <- style[[source]]
   }
   display$graphics <- graphics
+  display["legend"] <- published["legend"]
   display$caption <- published$caption
   display
 }
