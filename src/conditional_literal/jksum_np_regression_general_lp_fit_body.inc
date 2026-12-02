@@ -729,7 +729,8 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	                     &owner->inference_reuse, 0,
 	                     owner->solve_workspace.rhs_work,
 	                     owner->basis, owner->nterms, owner->mpi_kernel_row, 1.0,
-	                     call->hc0_context, &out_owner[1], NULL)) {
+	                     call->hc0_context, &out_owner[1], NULL,
+                     beta_affine && solve_diagnostics_owner.ridge_total==0.0 ? owner->eval_basis : NULL)) {
 	                  owner_solve_failed = 1;
 	                  break;
 	                }
@@ -756,7 +757,8 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	                           projection,
 	                           owner->basis, owner->nterms, owner->mpi_kernel_row, 1.0,
 	                           call->hc0_context,
-	                           &out_owner[2 + call->do_merr + l*2], NULL)) {
+	                           &out_owner[2 + call->do_merr + l*2], NULL,
+                     beta_affine && solve_diagnostics_owner.ridge_total==0.0 ? owner->solve_workspace.rhs_source+(size_t)rhs*owner->nterms : NULL)) {
 	                        owner_solve_failed = 1;
 	                        break;
 	                      }
@@ -1330,7 +1332,8 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
                owner->basis, owner->nterms, hc0_kernel_row, hc0_kernel_divisor,
                call->hc0_context, &call->mean_stderr[j],
                call->hc0_context->mean_unavailable != NULL ?
-                 &call->hc0_context->mean_unavailable[j] : NULL))) {
+                 &call->hc0_context->mean_unavailable[j] : NULL,
+                     beta_affine && solve_diagnostics.ridge_total==0.0 ? owner->eval_basis : NULL))) {
             execution->status = NP_REGRESSION_GENERAL_LP_FIT_ERR_HC0;
             return R_NilValue;
           }
@@ -1362,7 +1365,8 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
                      owner->basis, owner->nterms, hc0_kernel_row, hc0_kernel_divisor,
                      call->hc0_context, &call->gradient_stderr[l][j],
                      call->hc0_context->gradient_unavailable != NULL ?
-                       &call->hc0_context->gradient_unavailable[l][j] : NULL))) {
+                       &call->hc0_context->gradient_unavailable[l][j] : NULL,
+                     beta_affine && solve_diagnostics.ridge_total==0.0 ? owner->solve_workspace.rhs_source+(size_t)rhs*owner->nterms : NULL))) {
                   execution->status = NP_REGRESSION_GENERAL_LP_FIT_ERR_HC0;
                   return R_NilValue;
                 }

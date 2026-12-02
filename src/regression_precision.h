@@ -39,6 +39,7 @@ int np_regression_precision_factor(NPRegressionPrecision *q,
 int np_regression_precision_row(NPRegressionPrecision *q,
   const double *direction);
 int np_precision_small_affine_group(double *const *b, const double *weights, int n, int p, const double *v);
+int np_affine_unknown_donor_zero(double *const *b,const double *w,int n,int p,const double *v,int donor);
 int np_regression_precision_group_zero(const NPRegressionPrecision *q,const double *v,int donor);
 double np_regression_precision_dot(const double *row, const double *response, int n);
 double np_regression_precision_apply(const NPRegressionPrecision *q,

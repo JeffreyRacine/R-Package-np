@@ -439,6 +439,7 @@ test_that("a singleton has no residual information off a populated affine line",
                   ckerlb = c(0, 0), ckerub = c(1, 1))
     fit <- suppressWarnings(npreg(bw, txdat = z, tydat = y, se = TRUE))
     h <- npreghat(bw, txdat = z)
+    expect_true(all(is.finite(fit$merr[1:4])))
     expect_true(is.na(fit$merr[5]))
     expect_equal(as.numeric(h[5L, ]), c(0, 0, 0, 0, 1), tolerance = 1e-12)
   }
