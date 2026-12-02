@@ -2804,9 +2804,14 @@ plot.npdensity <- function(x, ..., shape = NULL) {
   .np_plot_npdensity(x, ...,
                      .plot_dots_call = match.call(expand.dots = FALSE)$...)
 }
-plot.condensity <- function(x, ...)
-  .np_plot_condensity(x, ...,
-                      .plot_dots_call = match.call(expand.dots = FALSE)$...)
+plot.condensity <- function(x, ..., shape = NULL) {
+  if (!is.null(shape)) {
+    if (!inherits(shape, "npcdensshape") || !identical(x, shape$unrestricted))
+      stop("shape must come from this unrestricted conditional density fit", call. = FALSE)
+    return(plot(shape, ...))
+  }
+  .np_plot_condensity(x, ..., .plot_dots_call = match.call(expand.dots = FALSE)$...)
+}
 plot.condistribution <- function(x, ...)
   .np_plot_condistribution(x, ...,
                            .plot_dots_call = match.call(expand.dots = FALSE)$...)

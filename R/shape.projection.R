@@ -1,7 +1,7 @@
 # Project delta=w-1 in whitened displacement coordinates. The active-set QP
 # may use an interior margin for public replay. Always compute the dual bound
 # with the original relaxed right-hand sides, including omitted coordinates.
-.np_shape_linear_projection <- function(M, target, neq, B, density, margin = numeric(nrow(M)), coordinates = NULL) {
+.np_shape_linear_projection <- function(M, target, neq, B, density, margin = numeric(nrow(M)), coordinates = NULL, mass = NULL) {
   n <- ncol(M)
   rhs <- target - rowSums(M)
   G <- M
@@ -151,7 +151,7 @@
   if (density) {
     if (any(w < -1e-8)) return(NULL)
     w <- pmax(w,0)
-    w <- n*w/sum(w)
+    w <- if (is.null(mass)) n*w/sum(w) else w/sum(w*mass)
   }
   # Evaluate the dual lower bound in the original matrix and metric.
   # Strong convexity bounds the remaining stationarity error. Compensated

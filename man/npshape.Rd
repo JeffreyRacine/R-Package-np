@@ -1,5 +1,8 @@
 \name{npshape}
 \alias{npshape}
+\alias{npshape.condensity}
+\alias{predict.npcdensshape}
+\alias{plot.npcdensshape}
 \alias{npshape.default}
 \alias{npshape.npregression}
 \alias{npshape.singleindex}
@@ -47,13 +50,13 @@ Choose the fitted model and identify the scalar function to constrain.
 }
   \item{object}{For \code{npshape()}, a fitted \code{npreg},
     Ichimura \code{npindex}, \code{npplreg}, noniterated \code{npscoef}
-    or univariate \code{npudens} object, or a scalar \code{npqreg} or \code{nplsqreg} fit. For \code{npshaperefine()},
+    or univariate \code{npudens} object, a supported \code{npcdens} fit, or a scalar \code{npqreg} or \code{nplsqreg} fit. For \code{npshaperefine()},
     the constrained fit returned by either function.}
   \item{target}{The default \code{NULL} selects the target from the
     model family. The corresponding explicit values are \code{"mean"}
     for \code{npreg}, \code{"link"} for \code{npindex}, \code{"smooth"}
     for \code{npplreg}, \code{"coefficient"} for \code{npscoef} and
-    \code{"density"} for \code{npudens}.}
+    \code{"density"} for \code{npudens} and \code{npcdens}.}
 
 \subsection{Grid Coordinates}{
 Choose where the restrictions must hold.
@@ -117,10 +120,43 @@ Choose which change to minimize subject to the restrictions.
 \subsection{Additional Arguments}{
 Identify the coefficient in a smooth-coefficient fit.
 }
-  \item{...}{For \code{npscoef}, supply \code{coefficient} as a single
+  \item{...}{For \code{npcdens}, pass \code{x} as a single conditioning
+    value on the fitted predictor scale. The default is the sample median for
+    a numeric predictor or the most frequent observed level for a factor,
+    including an ordered factor. Ties use the first fitted level.
+    For \code{npscoef}, supply \code{coefficient} as a single
     coefficient name. Use \code{coefficient = "(Intercept)"} for the intercept.}
 }
 \details{
+\subsection{Conditional density at a fixed predictor}{
+With one continuous response and one continuous or categorical predictor,
+\code{npshape(fit, x = x0, ...)} restricts the density as a function of
+the response at \code{x0}. A fixed-bandwidth local-constant fit (including
+local-polynomial degree zero) must have a nonnegative predictor kernel and
+an unbounded second-order Gaussian response kernel. The ordinary local
+weights at \code{x0} are \eqn{a_i}. The fitted slice is
+\eqn{\sum_i a_i p_i K_h(y-Y_i)}, where \eqn{p_i\ge 0} and
+\eqn{\sum_i a_i p_i=1}. The weight distance minimizes
+\eqn{\sum_i(p_i-1)^2/2}. An observation with zero conditioning weight
+keeps multiplier one and contributes zero density. Unit multipliers recover
+the fitted conditional estimator. The fit distance uses the original
+response-grid ordinates and the same multiplier regularization as for
+\code{npudens}.
+
+Monotonicity, curvature, log-concavity, a specified mode and level or
+first- or second-derivative bounds apply along the response axis. Predictions
+are a proper density over the entire response line. Shape restrictions are
+certified on the enforcement nodes. Use \code{npshaperefine(sc, grid)}
+to add response nodes at the same conditioning value. Call \code{npshape()}
+on the unrestricted fit to select another predictor value.
+
+\code{fitted(sc)} returns the density at the enforcement nodes.
+\code{predict(sc, eydat = y)} evaluates additional response values, and
+\code{s = 1} or \code{s = 2} returns response derivatives.
+\code{weights(sc)} gives the observation multipliers. \code{plot(sc)}
+and \code{plot(fit, shape = sc)} compare the unrestricted and constrained
+slices at the same predictor value. These plots provide point estimates.
+}
 \subsection{Conditional quantiles}{
 For one continuous predictor and one fitted probability, request
 \code{"nondecreasing"}, \code{"nonincreasing"}, \code{"convex"} or
@@ -851,6 +887,13 @@ peak <- npshape(pdf.fit, c("unimodal", "log-concave"), mode = -1,
 peak$shape$nodes
 weights(npshaperefine(peak, grid = -.5))
 npRmpi.quit()
+# Compare the conditional density of stopping distance at two speeds.
+data(cars)
+cd <- npcdens(dist ~ speed, data = cars, regtype = "lc")
+sc <- npshape(cd, lower = 0)
+at20 <- npshape(cd, x = 20, lower = 0)
+predict(at20, eydat = c(20, 40, 60))
+plot(at20)
 } % enddontrun
 }
 \keyword{nonparametric}
