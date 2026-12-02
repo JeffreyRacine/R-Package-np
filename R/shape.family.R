@@ -629,6 +629,7 @@
   display$style$ylab <- if (is.null(dots$ylab)) label else dots$ylab
   # This is a separate scientific target. The full mean's title and axis
   # defaults cannot describe a component or its response-coordinate slope.
+  display$graphics_defaults <- list(xlab = coordinate, ylab = label, main = "")
   if (is.null(display$style$main)) display$style$main <- ""
   display$graphics <- display$style[intersect(names(display$style),
     c("xlab", "ylab", "zlab", "main", "sub", "xlim", "ylim", "zlim"))]

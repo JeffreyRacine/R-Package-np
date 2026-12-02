@@ -207,7 +207,8 @@ plot.npcdensshape <- function(x, ..., xlab = names(x$shape$x), ylab = NULL, main
   order <- as.integer(isTRUE(gradients))
   base <- .np_shape_slice_values(s, at, rep(1,length(s$weights)), order)
   constrained <- if (all(s$weights == 1)) base else .np_shape_slice_values(s, at, s$weights, order)
-  if (is.null(main)) main <- paste(names(s$conditioning), "=", as.character(s$conditioning[[1L]]))
+  condition.title <- paste(names(s$conditioning), "=", as.character(s$conditioning[[1L]]))
+  if (is.null(main)) main <- condition.title
   coordinate <- names(s$x)[1L]
   label <- if (order) .np_plot_gradient_axis_label("Conditional Density", coordinate) else "Conditional Density"
   if (is.null(xlab)) xlab <- coordinate
@@ -222,6 +223,7 @@ plot.npcdensshape <- function(x, ..., xlab = names(x$shape$x), ylab = NULL, main
                   xlim = if (is.null(xlim)) domain else xlim), dots)
   style[c("layout", "renderer", "data.overlay")] <- NULL
   display <- list(kind = "curve", style = style,
+                  graphics_defaults = list(xlab = coordinate, ylab = label, main = condition.title),
                   graphics = style[intersect(names(style), c("xlab", "ylab", "main", "sub", "xlim", "ylim"))],
                   shape = list(estimate = constrained, legend = legend, interval_owner = "unrestricted"))
   if (isTRUE(data.rug)) display$rug <- list(s$sample)

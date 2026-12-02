@@ -138,5 +138,6 @@ test_that("conditional shape graphics preserve the response grid and statistical
   expect_identical(p$display$style$xlim, c(-.4,.4))
   expect_identical(p$display$style$main, "x = b")
   expect_identical(d$targets$label, "Conditional Density")
+  expect_identical(p$display$graphics_defaults, list(xlab="y", ylab="Conditional Density", main="x = b"))
   expect_error(plot(sc, output="data", data.overlay=TRUE), "data.overlay")
 })
