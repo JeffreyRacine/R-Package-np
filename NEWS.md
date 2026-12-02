@@ -1,5 +1,9 @@
 # npRmpi 0.80-4
 
+* `npshape()` now constrains the response density of a supported
+  `npcdens()` fit at one numeric or categorical conditioning value.
+  `x` selects the slice, and `npshaperefine()` adds response coordinates.
+  The observation multipliers preserve unit mass at the selected value.
 * Fixed-bandwidth, degree-one beta location-scale median fits now offer
   opt-in simultaneous bootstrap bands on an interior predictor grid through
   `interval = "smoothing-envelope"`. The band uses a studentized maximum
