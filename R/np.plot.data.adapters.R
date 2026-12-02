@@ -284,7 +284,8 @@
     if (is.null(terms)) terms <- bws$xnames
     panels$panel_1 <- .np_plot_data_panel(data.frame(term = terms), "term", values,
       intervals, list(kind = "coefficients", style = raw$style,
-                      graphics = list(xlab = "Regressor", ylab = "Linear Coefficient", main = "")))
+                      graphics_defaults = list(xlab = "Regressor", ylab = "Linear Coefficient", main = ""),
+                      graphics = utils::modifyList(list(xlab = "Regressor", ylab = "Linear Coefficient", main = ""), .np_plot_data_field(raw, "style", list()))))
     targets <- .np_plot_data_target(id, "coefficient", "Parametric coefficient")
     if (joint.interval) {
       targets$inference_id <- "inference_1"
@@ -667,18 +668,16 @@
     }
   }
   style <- published$style
-  get <- function(key, fallback) .np_plot_data_field(style, key, fallback)
   surface <- identical(display$kind, "surface") && length(cols) == 2L
-  graphics <- list(main = get("main", ""))
+  defaults <- list(main = "")
   if (surface) {
-    graphics$xlab <- get("xlab", axes[cols[1L]])
-    graphics$ylab <- get("ylab", axes[cols[2L]])
-    graphics$zlab <- get("zlab", published$surface_label[1L])
+    defaults$xlab <- axes[cols[1L]]
+    defaults$ylab <- axes[cols[2L]]
+    defaults$zlab <- published$surface_label[1L]
   } else {
     col <- cols[1L]
     z <- identical(roles[col], "Z")
-    graphics$xlab <- get(if (z) "zlab" else "xlab", axes[col])
-    graphics$xlim <- style[[if (z) "zlim" else "xlim"]]
+    defaults$xlab <- axes[col]
     labels <- published$value_label
     ylabels <- lapply(seq_len(nrow(targets)), function(i) {
       t <- targets[i, , drop = FALSE]
@@ -696,13 +695,19 @@
         base <- .np_plot_gradient_axis_label(base, predictor,
           order = if (is.na(t$order)) 1L else t$order, categorical = t$quantity == "contrast")
       }
-      get("ylab", base)
+      base
     })
-    graphics$ylab <- ylabels[[1L]]
+    defaults$ylab <- ylabels[[1L]]
     if (length(ylabels) > 1L) display$target_ylab <- setNames(ylabels, targets$target_id)
   }
-  for (key in c("sub", "ylim", if (surface) c("xlim","zlim")))
-    if (!is.null(style[[key]])) graphics[[key]] <- style[[key]]
+  display$graphics_defaults <- defaults
+  graphics <- defaults
+  keys <- c(names(defaults), "sub", "xlim", "ylim", if (surface) "zlim")
+  for (key in keys) {
+    source <- if (!surface && z && key == "xlab") "zlab" else
+      if (!surface && z && key == "xlim") "zlim" else key
+    if (!is.null(style[[source]])) graphics[[key]] <- style[[source]]
+  }
   display$graphics <- graphics
   display$caption <- published$caption
   display

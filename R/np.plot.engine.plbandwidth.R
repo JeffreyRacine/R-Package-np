@@ -71,7 +71,7 @@
       coordinates = cbind(xdat, zdat), roles = c(rep("X", ncol(xdat)), rep("Z", if (is.null(zdat)) 0L else ncol(zdat))), response = ydat,
       overlay = isTRUE(plot.data.overlay) && !coef, rug = plot.rug,
       axes = list(X = bws$xnames, Z = bws$znames), value_label = response.axis.label,
-      surface_label = gen.label(names(ydat), "Conditional Mean"),
+      surface_label = response.axis.label,
       caption = if (!sub.supplied && plot.errors.method != "none")
         list(band = plot.errors.type, construction = NULL),
       style = utils::modifyList(plot.user.args, saved.plot.style),
@@ -641,7 +641,7 @@
 
       xlab.val <- scalar_default(xlab, gen.label(names(xdat)[1], "X1"))
       ylab.val <- scalar_default(ylab, gen.label(names(zdat)[1], "Z1"))
-      zlab.val <- scalar_default(zlab, gen.label(names(ydat),"Conditional Mean"))
+      zlab.val <- scalar_default(zlab, response.axis.label)
 
       if (identical(renderer, "rgl")) {
         rgl.view <- .np_plot_rgl_view_angles(theta = theta, phi = phi)

@@ -68,7 +68,7 @@
       coordinates = if (is.null(zdat)) xdat else cbind(xdat, zdat), roles = c(rep("X", ncol(xdat)), rep("Z", if (is.null(zdat)) 0L else ncol(zdat))), response = ydat,
       overlay = isTRUE(plot.data.overlay) && !gradients && !coef, rug = plot.rug,
       axes = list(X = bws$xnames, Z = bws$znames), value_label = default.value.ylab,
-      surface_label = gen.label(bws$ynames, "Conditional Mean"),
+      surface_label = response.axis.label,
       caption = if (!sub.supplied && plot.errors.method != "none")
         list(band = plot.errors.type, construction = NULL),
       style = utils::modifyList(plot.user.args, saved.plot.style),
@@ -548,7 +548,7 @@
 
       xlab.val <- scalar_default(xlab, gen.label(bws$xnames[1], "X1"))
       ylab.val <- scalar_default(ylab, gen.label(x2.names[1], "X2"))
-      zlab.val <- scalar_default(zlab, gen.label(bws$ynames,"Conditional Mean"))
+      zlab.val <- scalar_default(zlab, response.axis.label)
 
       if (identical(renderer, "rgl")) {
         rgl.view <- .np_plot_rgl_view_angles(theta = theta, phi = phi)
@@ -580,7 +580,7 @@
           zlab = zlab.val,
           theta = rgl.view$theta,
           phi = rgl.view$phi,
-          main = main.val,
+          main = main.val, sub = sub,
           par3d.args = rgl.controls$par3d,
           view3d.args = rgl.controls$view3d,
           persp3d.args = rgl.controls$persp3d,
@@ -670,7 +670,7 @@
                              zlab = zlab.val,
                              theta = i,
                              phi = phi,
-                             main = scalar_default(main, ""))
+                             main = scalar_default(main, ""), sub = sub)
           persp.args <- .np_plot_merge_user_args(persp.args, persp.user.args)
           persp.args <- .np_plot_apply_limits(persp.args, xlim, ylim)
           persp.mat <- .np_plot_render_surface_base_frame(

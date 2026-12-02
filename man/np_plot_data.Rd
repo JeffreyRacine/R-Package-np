@@ -39,7 +39,8 @@ without fitting, bandwidth selection, bootstrap simulation or RNG use.
      target = NULL,
      band = NULL,
      renderer = c("base", "rgl"),
-     layout = "auto")
+     layout = "auto",
+     view = "fixed")
 }
 \arguments{
 \subsection{Plot Data}{
@@ -78,6 +79,10 @@ Choose the plot renderer or supply data-frame method arguments.
 to fill the current device layout in order. Logical values are accepted.
 The current \code{plot.par.mfrow} option takes precedence when set. A single
 panel uses the device's current layout.}
+
+  \item{view}{The default \code{"fixed"} draws a single frame. For one base
+perspective surface, \code{"rotate"} draws successive views of the saved
+geometry using the ordinary rotation pacing.}
 
   \item{renderer}{Base graphics or the existing interactive \pkg{rgl} surface
 renderer. One-dimensional, coefficient, contour and image replay use base graphics.}
