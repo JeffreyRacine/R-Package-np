@@ -10,10 +10,25 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Private timing experiment for the common one- and two-coordinate affine
+ * designs. All rows retain the incumbent physical-coordinate policy solve. */
+typedef struct NPAffineMoments {
+  double *columns, *origin, *radius;
+  const double **identity;
+  NPLPSolveWorkspace solve;
+  int n,p;
+} NPAffineMoments;
+
 void np_regression_precision_init(NPRegressionPrecision *q)
 { memset(q, 0, sizeof(*q)); }
 void np_regression_precision_clear(NPRegressionPrecision *q)
 {
+  if(q->affine_moments != NULL) {
+    free(q->affine_moments->columns); free(q->affine_moments->origin);
+    free(q->affine_moments->radius); free(q->affine_moments->identity);
+    np_lp_solve_workspace_clear(&q->affine_moments->solve);
+  }
+  free(q->affine_moments);
   free(q->local_columns); free(q->active_donors); free(q->a); free(q->vectors); free(q->work); free(q->pivot);
   np_regression_precision_init(q);
 }
@@ -141,11 +156,87 @@ static int local_cubic_columns(NPRegressionPrecision *q, const double *linear,
   q->cubic_center=center; q->cubic_scale=scale;
   return 1;
 }
+/* All directions share the same affine basis for this call. Work in a
+ * centered, scaled basis only after canonical zero-ridge acceptance. The
+ * unchanged condition screen sends uncertain systems to pivoted QR. */
+static int np_affine_moments_factor(NPRegressionPrecision *q, double *const *b,
+                                    const double *w)
+{
+  const int n=q->n,p=q->p;
+  if(q->m!=n || q->active_count) return 0;
+  if(q->affine_moments==NULL) q->affine_moments=calloc(1,sizeof(*q->affine_moments));
+  NPAffineMoments *c=q->affine_moments;
+  if(c==NULL) return 0;
+  int same=c->columns!=NULL && c->n==n && c->p==p;
+  for(int k=0;same && k<p;++k) same=c->identity[k]==b[k];
+  if(!same) {
+    c->n=0;
+    free(c->columns);free(c->origin);free(c->radius);free(c->identity);
+    c->columns=malloc((size_t)n*p*sizeof(double));
+    c->origin=malloc((size_t)p*sizeof(double));c->radius=malloc((size_t)p*sizeof(double));
+    c->identity=malloc((size_t)p*sizeof(*c->identity));
+    if(c->columns==NULL || c->origin==NULL || c->radius==NULL || c->identity==NULL ||
+       !np_lp_solve_workspace_reserve(&c->solve,p,1)) return 0;
+    for(int i=0;i<n;++i)c->columns[i]=1.0;
+    c->origin[0]=0.0;c->radius[0]=1.0;
+    for(int k=1;k<p;++k){
+      double lo=b[k][0],hi=lo;
+      for(int i=0;i<n;++i){
+        if(!R_FINITE(b[k][i]))return 0;
+        lo=fmin(lo,b[k][i]);hi=fmax(hi,b[k][i]);
+      }
+      c->origin[k]=0.5*lo+0.5*hi;
+      c->radius[k]=fmax(hi-c->origin[k],c->origin[k]-lo);
+      if(!(c->radius[k]>0.0) || !R_FINITE(c->radius[k]))return 0;
+      for(int i=0;i<n;++i)c->columns[i+(size_t)n*k]=(b[k][i]-c->origin[k])/c->radius[k];
+    }
+    for(int k=0;k<p;++k)c->identity[k]=b[k];
+    c->n=n;c->p=p;
+  }
+  NPLPSolveWorkspace *s=&c->solve;
+  for(int k=0;k<p;++k)
+    for(int i=0;i<n;++i) q->a[i+(size_t)k*n]=c->columns[i+(size_t)k*n]*w[i];
+  const double alpha=1.0,beta=0.0;
+  F77_CALL(dgemm)("T","N",&p,&p,&n,&alpha,c->columns,&n,q->a,&n,
+                  &beta,s->gram_source,&p FCONE FCONE);
+  for(int k=0;k<p;++k){
+    q->scale[k]=sqrt(s->gram_source[k+(size_t)k*p]);
+    if(!(q->scale[k]>0.0)||!R_FINITE(q->scale[k]))return 0;
+  }
+  for(int k=0;k<p;++k)for(int j=0;j<p;++j)
+    s->gram_source[j+(size_t)p*k]=(s->gram_source[j+(size_t)p*k]/q->scale[k])/q->scale[j];
+  memcpy(s->gram_work,s->gram_source,(size_t)p*p*sizeof(double));
+  int info=0;
+  F77_CALL(dgetrf)(&p,&p,s->gram_work,&p,s->ipiv,&info);
+  s->factor_ready=!info;s->factor_p=p;
+  return !info && !np_regression_precision_needed(s,p);
+}
+
+static int np_affine_moments_row(NPRegressionPrecision *q,const double *v)
+{
+  NPAffineMoments *c=q->affine_moments;
+  const int n=q->n,p=q->p,one=1;
+  double *a=c->solve.rhs_work;
+  for(int k=0;k<p;++k)a[k]=((v[k]-v[0]*c->origin[k])/c->radius[k])/q->scale[k];
+  int info=0;
+  F77_CALL(dgetrs)("N",&p,&one,c->solve.gram_work,&p,c->solve.ipiv,a,&p,&info FCONE);
+  if(info)return 0;
+  for(int k=0;k<p;++k)a[k]/=q->scale[k];
+  const double alpha=1.0,beta=0.0;
+  F77_CALL(dgemv)("N",&n,&p,&alpha,c->columns,&n,a,&one,&beta,q->row,&one FCONE);
+  for(int i=0;i<n;++i){
+    q->row[i]*=q->weights[i];
+    if(!R_FINITE(q->row[i]))return 0;
+  }
+  return 1;
+}
+
 int np_regression_precision_factor(NPRegressionPrecision *q,
   double *const *basis, const double *weights, int n, int p,
   double ridge, double anchor)
 {
   q->weights=NULL;
+  q->fast_affine = 0;
   q->ordinary_basis = q->center_affine == NP_PRECISION_ORDINARY_AFFINE && ridge == 0.0
     ? basis : NULL;
   if(n<1||p<1||n>INT_MAX-p||!R_FINITE(ridge)||ridge<0||
@@ -185,6 +276,13 @@ int np_regression_precision_factor(NPRegressionPrecision *q,
     if(weights[i]>maxw)maxw=weights[i];
   }
   if(maxw==0)return 0;
+  if(q->ordinary_basis != NULL && np_affine_moments_factor(q, basis, weights)) {
+    q->fast_affine = 1;
+    q->weights = weights;
+    q->max_weight = maxw;
+    q->root_ridge = 0.0;
+    return 1;
+  }
   double *local[4];
   q->affine_origin=NULL;
   if(q->center_affine && q->local_cubic)return 0;
@@ -289,31 +387,111 @@ static int np_precision_certify_triangular(NPRegressionPrecision *q)
     inverse = fmax(inverse,q->u[i]);
     norm = fmax(norm,row + diagonal);
   }
-  return (q->m*q->p*(double)DBL_EPSILON)*norm*inverse < 1.0;
+  return ((double)q->m*q->p*DBL_EPSILON)*norm*inverse < 1.0;
 }
-static int np_precision_training_tail(NPRegressionPrecision *q,
-                                      const double *direction, int self)
+static int np_precision_matches(double *const *basis, int p, const double *v, int row)
 {
-  int count = 0;
-  for(int i = 0; i < q->n; ++i) count += i != self && q->weights[i] > 0.0;
-  if(count == q->p - 1) {
-    /* The existing full-rank square-support interpolation certificate. */
-    memset(q->row,0,(size_t)q->n*sizeof(double));
-    q->row[self] = 1.0;
-    return 1;
+  for(int k=1;k<p;++k) if(basis[k][row] != v[k]) return 0;
+  return 1;
+}
+
+/* Compare products of exact coordinate differences. An uncertain result
+ * declines this optional structural certificate. The exponent limits ensure
+ * the low part of each binary64 product is representable, including on
+ * machines where long double has the same precision as double. */
+static int np_precision_plane_side(double x, double y, double a, double b,
+                                   double u, double v)
+{
+  NPContrastNumber d[4]={np_contrast_two_sum(a,-x), np_contrast_two_sum(v,-y),
+                         np_contrast_two_sum(b,-y), np_contrast_two_sum(u,-x)};
+  NPContrastNumber prod[2];
+  for(int k=0;k<2;++k){
+    double left=d[2*k].hi, right=d[2*k+1].hi;
+    if(d[2*k].lo!=0.0 || d[2*k+1].lo!=0.0 || !R_FINITE(left) || !R_FINITE(right))
+      return -1;
+    if(left!=0.0 && right!=0.0){
+      int exponent=ilogb(fabs(left))+ilogb(fabs(right));
+      if(exponent<DBL_MIN_EXP+DBL_MANT_DIG || exponent>DBL_MAX_EXP-3) return -1;
+    }
+    prod[k]=np_contrast_two_product(left,right);
   }
-  if(count < q->p) return 1;
-  const size_t width = q->p + (size_t)1;
-  if((size_t)count > SIZE_MAX/sizeof(double)/width) return 0;
-  NPPrecisionDonor *order = malloc((size_t)count*sizeof(*order));
-  double *storage = malloc((size_t)count*width*sizeof(double));
-  double **b = malloc((size_t)q->p*sizeof(*b));
-  NPRegressionPrecision aux = {0};
-  int ok = 0;
-  if(order == NULL || storage == NULL || b == NULL) goto cleanup;
-  for(int i = 0, j = 0; i < q->n; ++i)
-    if(i != self && q->weights[i] > 0.0)
-      order[j++] = (NPPrecisionDonor){q->weights[i],i};
+  return prod[0].hi!=prod[1].hi || prod[0].lo!=prod[1].lo;
+}
+
+/* A separating affine coordinate proves the queried group exactly
+ * interpolating as a group. In two coordinates the same proof covers a
+ * non-axis-aligned line through the other supported locations. */
+static int np_precision_separating_plane(const NPRegressionPrecision *q,
+                                         const NPPrecisionDonor *far,int n,
+                                         const double *v)
+{
+  if(n==0) return 1;
+  double *const *b=q->ordinary_basis;
+  const int a=far[0].donor;
+  for(int k=1;k<q->p;++k){
+    if(v[k]==b[k][a]) continue;
+    int t=1;
+    while(t<n && b[k][far[t].donor]==b[k][a]) ++t;
+    if(t==n) return 1;
+  }
+  if(q->p!=3) return 0;
+  int u=1;
+  while(u<n && b[1][far[u].donor]==b[1][a] && b[2][far[u].donor]==b[2][a]) ++u;
+  if(u==n) return 0;
+  const int c=far[u].donor;
+  if(np_precision_plane_side(b[1][a],b[2][a],b[1][c],b[2][c],v[1],v[2])!=1)
+    return 0;
+  for(int t=u+1;t<n;++t){
+    const int j=far[t].donor;
+    if(np_precision_plane_side(b[1][a],b[2][a],b[1][c],b[2][c],b[1][j],b[2][j])!=0)
+      return 0;
+  }
+  return 1;
+}
+
+int np_regression_precision_group_zero(const NPRegressionPrecision *q,
+                                       const double *v,int donor)
+{
+  return q->saturated_group && !np_precision_matches(q->ordinary_basis,q->p,v,donor);
+}
+
+static int np_precision_training_tail(NPRegressionPrecision *q,const double *direction)
+{
+  const int n=q->n,p=q->p;
+  int count=0;
+  double group_max=0.0;
+  for(int i=0;i<n;++i){
+    if(q->weights[i]==0.0) continue;
+    if(np_precision_matches(q->ordinary_basis,p,direction,i))
+      group_max=fmax(group_max,q->weights[i]);
+    else ++count;
+  }
+  if(!(group_max>0.0)) return 1;
+  NPPrecisionDonor *order=malloc((size_t)(count ? count : 1)*sizeof(*order));
+  double *storage=NULL, **b=NULL;
+  NPRegressionPrecision aux={0};
+  int ok=0;
+  if(order==NULL) goto cleanup;
+  double group_mass=0.0;
+  for(int i=0,j=0;i<n;++i){
+    if(q->weights[i]==0.0)continue;
+    if(np_precision_matches(q->ordinary_basis,p,direction,i)) group_mass+=q->weights[i]/group_max;
+    else order[j++]=(NPPrecisionDonor){q->weights[i],i};
+  }
+  if(np_precision_separating_plane(q,order,count,direction)) {
+    for(int i=0;i<n;++i)
+      q->row[i]=np_precision_matches(q->ordinary_basis,p,direction,i) ?
+        (q->weights[i]/group_max)/group_mass : 0.0;
+    q->saturated_group=1;
+    ok=1;
+    goto cleanup;
+  }
+  if(count<p) { ok=1;goto cleanup; }
+  const size_t width=(size_t)p+1;
+  if((size_t)count>SIZE_MAX/sizeof(double)/width) goto cleanup;
+  storage=malloc((size_t)count*width*sizeof(double));
+  b=malloc((size_t)p*sizeof(*b));
+  if(storage==NULL || b==NULL) goto cleanup;
   qsort(order,(size_t)count,sizeof(*order),np_precision_weight_order);
   for(int j = 0; j < count; ++j) storage[j] = order[j].weight;
   for(int k = 0; k < q->p; ++k) {
@@ -331,7 +509,7 @@ static int np_precision_training_tail(NPRegressionPrecision *q,
   const int one = 1;
   const double norm = F77_CALL(dnrm2)(&count,aux.u,&one);
   if(!(norm > 0.0) || !R_FINITE(norm)) goto cleanup;
-  const double odds = log(q->weights[self])-log(aux.max_weight)+2.0*log(norm);
+  const double odds = log(group_mass)+log(group_max)-log(aux.max_weight)+2.0*log(norm);
   const double logden = fmax(0.0,odds)+log1p(exp(-fabs(odds)));
   const double scale = exp(-logden);
   memset(q->row,0,(size_t)q->n*sizeof(double));
@@ -340,7 +518,9 @@ static int np_precision_training_tail(NPRegressionPrecision *q,
     q->row[order[j].donor] = scale >= DBL_MIN ? h*scale :
       (h == 0.0 ? 0.0 : copysign(exp(log(fabs(h))-logden),h));
   }
-  q->row[self] = exp(odds-logden);
+  const double share=exp(odds-logden)/group_mass;
+  for(int i=0;i<n;++i) if(np_precision_matches(q->ordinary_basis,p,direction,i))
+    q->row[i]=(q->weights[i]/group_max)*share;
   ok = 1;
 cleanup:
   np_regression_precision_clear(&aux);
@@ -350,7 +530,12 @@ cleanup:
 
 int np_regression_precision_row(NPRegressionPrecision *q, const double *direction)
 {
+  q->saturated_group=0;
   if(q->weights==NULL||direction==NULL)return 0;
+  if(q->fast_affine) {
+    if(!np_affine_moments_row(q,direction)) return 0;
+    goto check_training_tail;
+  }
   double local[4];
   if(q->cubic_scale>0) {
     /* In the normalized Legendre basis B2=sqrt(5)*(B1^2-1)/2.
@@ -397,13 +582,12 @@ int np_regression_precision_row(NPRegressionPrecision *q, const double *directio
     q->row[i]=q->sw[i]*q->u[i]+correction*q->weights[i];
     if(!R_FINITE(q->row[i]))return 0;
   }
+check_training_tail:
   if(q->ordinary_basis != NULL && direction[0] == 1.0) {
-    for(int i = 0; i < n; ++i) {
-      if(q->row[i] <= 0.5 || q->weights[i] == 0.0) continue;
-      int k = 1;
-      while(k < p && q->ordinary_basis[k][i] == direction[k]) ++k;
-      if(k == p) return np_precision_training_tail(q, direction, i);
-    }
+    double leverage=0.0;
+    for(int i=0;i<q->n;++i)
+      if(np_precision_matches(q->ordinary_basis,q->p,direction,i)) leverage+=q->row[i];
+    if(leverage>0.5) return np_precision_training_tail(q,direction);
   }
   return 1;
 }

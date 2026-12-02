@@ -235,6 +235,15 @@ np_beta_status np_beta_pdf_component_prepare_coefficient(
   int order,
   int component_index);
 
+/* Shared arithmetic for a prepared, interior observation. */
+static inline double np_beta_log_pdf_interior(const np_beta_pdf_component *component,
+                                              const np_beta_pdf_observation *observation)
+{
+  return -component->log_support_length +
+      component->alpha_minus_one * observation->log_unit +
+      component->beta_minus_one * observation->log_complement_unit -
+      component->log_beta;
+}
 double np_beta_log_pdf_component_prepared(
   const np_beta_pdf_component *component,
   const np_beta_pdf_observation *observation,

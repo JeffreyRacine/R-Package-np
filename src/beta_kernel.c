@@ -534,10 +534,7 @@ double np_beta_log_pdf_component_prepared(
       np_beta_set_status(status, NP_BETA_ERR_NUMERIC);
       return NAN;
     }
-    log_value = -component->log_support_length +
-      component->alpha_minus_one * observation->log_unit +
-      component->beta_minus_one * observation->log_complement_unit -
-      component->log_beta;
+    log_value = np_beta_log_pdf_interior(component, observation);
   }
 
   if(ISNAN(log_value)) {

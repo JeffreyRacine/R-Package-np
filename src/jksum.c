@@ -27027,6 +27027,7 @@ typedef struct {
   double *moments;
   double *power2_moments;
   double *retained_kernel_row;
+  NPBetaScaledRowContext *affine_beta_rows;
   NPRegressionPrecision precision;
   double *precision_kernel;
   NPGLPBasisCtx *basis_context;
@@ -27240,6 +27241,7 @@ static void np_regression_general_lp_fit_owner_init(
   owner->moments = NULL;
   owner->power2_moments = NULL;
   owner->retained_kernel_row = NULL;
+  owner->affine_beta_rows = NULL;
   np_regression_precision_init(&owner->precision);
   owner->precision_kernel = NULL;
   owner->basis_context = NULL;
@@ -27293,6 +27295,11 @@ static void np_regression_general_lp_fit_owner_cleanup(
   free(owner->squared_response);
   free(owner->moments);
   free(owner->power2_moments);
+  if(owner->affine_beta_rows != NULL) {
+    free(owner->affine_beta_rows->row_result.row);
+    np_beta_scaled_row_context_clear(owner->affine_beta_rows);
+    free(owner->affine_beta_rows);
+  }
   free(owner->retained_kernel_row);
   np_regression_precision_clear(&owner->precision);
   free(owner->precision_kernel);
@@ -27479,6 +27486,50 @@ static int np_regression_precision_eligible(const NPRegressionGeneralLPFitCall *
 /* A categorical contrast consumes w_i B_i' a. For a refined endpoint its
  * actual influence is already available. Store it in the owned weight buffer
  * with an intercept-only projection for the unchanged contrast accumulator. */
+static int np_affine_beta_prepare_rows(const NPRegressionGeneralLPFitCall *call,
+                                       NPRegressionGeneralLPFitOwner *owner)
+{
+  NPBetaScaledRowContext *c = malloc(sizeof(*c));
+  if(c == NULL) return 0;
+  owner->affine_beta_rows = c;
+  np_beta_scaled_row_context_init(c);
+  double *row = malloc((size_t)call->num_obs_train*sizeof(double));
+  if(row == NULL) return 0;
+  int status = np_beta_scaled_row_context_prepare(c, call->kernel_route,
+      call->kernel_route_diagnostics, call->bandwidth_mode, call->num_obs_train,
+      call->num_obs_eval, call->num_reg_continuous, call->num_reg_unordered,
+      call->num_reg_ordered, call->matrix_X_continuous_train, call->matrix_X_continuous_eval,
+      call->matrix_X_unordered_train, call->matrix_X_unordered_eval,
+      call->matrix_X_ordered_train, call->matrix_X_ordered_eval,
+      call->matrix_bandwidth,call->matrix_bandwidth,call->operator,call->kernel_u,
+      call->kernel_o,call->lambda,call->num_categories,call->matrix_categorical_vals,
+      call->categorical_compress, row);
+  if(status == NP_CONTINUOUS_ROW_OK)
+    np_continuous_kernel_beta_enable_affine_product(&c->beta_prepared);
+  if(c->row_result.row != row) free(row);
+  return status == NP_CONTINUOUS_ROW_OK;
+}
+
+static int np_affine_beta_moments(const NPRegressionGeneralLPFitCall *call,
+                                  NPRegressionGeneralLPFitOwner *owner, int j,
+                                  int stride, double *power2, const double *scale,
+                                  double *weights, NPLPSupportRankContext *rank)
+{
+  NPBetaScaledRowContext *c=owner->affine_beta_rows;
+  const int p=owner->nterms;
+  const int status=np_continuous_kernel_beta_dual_power_rows_validated(
+    &c->plan,0,0,c->has_categories ? &c->categorical_provider : NULL,
+    owner->basis,p,owner->response_columns,stride,
+    power2 ? owner->basis : NULL,power2 ? p : 0,
+    power2 ? owner->basis : NULL,power2 ? p : 0,
+    &c->row_workspace,&c->row_result,owner->moments,power2,power2 ? scale : NULL,
+    1,weights,call->kernel_route_diagnostics,NULL,j,1);
+  if(status != NP_CONTINUOUS_ROW_OK) return 1;
+  rank->count=np_lp_rank_upper_bound_from_design(c->row_result.row,call->num_obs_train,
+                                                 rank->cap,rank->design);
+  return 0;
+}
+
 static int np_beta_affine_contrast_endpoint(NPRegressionGeneralLPFitOwner *owner,
                                             double *weights, double *projection)
 {
@@ -27576,7 +27627,8 @@ static int np_regression_precision_se(NPRegressionPrecision *q,
   for(int i=0;i<q->n;++i){
     const NPResidualInformation information=context->residual_information!=NULL?
       context->residual_information[i]:NP_RESIDUAL_IDENTIFIED;
-    const int structural_zero=zero || q->weights[i]==0;
+    const int structural_zero=zero || q->weights[i]==0 ||
+      np_regression_precision_group_zero(q,direction,i);
     if(information==NP_RESIDUAL_UNIDENTIFIED && !structural_zero) {
       *out=NA_REAL;if(unavailable!=NULL)*unavailable=1;return 1;
     }
