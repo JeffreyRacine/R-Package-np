@@ -244,7 +244,15 @@ test_that("joint native prediction and residual extractors retain the training r
   expect_equal(predict(fit, newdata = data.frame(area = area[i], price = price[i])),
                fitted(fit)[i])
   expect_equal(residuals(fit), y - fitted(fit))
-  expect_error(nppltest(fit, bw.method = "object"), "joint CV")
+  result <- nppltest(fit, bw.method = "object", integration = "exact",
+                     B = 9L, random.seed = 291L)
+  h <- npplreghat(bw, output = "matrix")
+  design <- data.frame(price, area)
+  A <- .pltest_angles(design, FALSE)
+  e <- y - drop(h %*% y)
+  expect_equal(result$statistic, drop(crossprod(e, A %*% e)), tolerance = 1e-10)
+  expect_equal(unname(result$bandwidths), matrix(.22))
+  expect_identical(rownames(result$bandwidths), "shared")
   sun <- nppltest(fit, bw.method = "sun", integration = "exact", B = 9L)
   expect_identical(sun$n, length(y))
   expect_length(sun$bootstrap, 9L)

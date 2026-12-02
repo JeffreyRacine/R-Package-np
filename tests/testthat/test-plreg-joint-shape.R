@@ -19,6 +19,10 @@ test_that("joint shape restrictions reproduce the weighted public fit", {
     a<-predict(f,type="g",ezdat=data.frame(z=grid+step));b0<-predict(f,type="g",ezdat=data.frame(z=grid-step))
     stopifnot(max(abs(deriv-(a-b0)/(2*step)))<2e-5,min(deriv)> -1e-7)
   }
+  if (type == "active") {
+    expect_error(stats::update(sc), "constrained")
+    expect_error(stats::update(sc$bws, evaluate = FALSE), "constrained")
+  }
   expect_true(all(is.finite(wt)))
  }
 })
