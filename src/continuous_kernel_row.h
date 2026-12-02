@@ -34,6 +34,7 @@ typedef struct {
   struct NPBetaLCNNRows *lc_nn_rows;
   int pdf_active;
   int pdf_row_component_active;
+  int affine_interior_product;
   int cdf_active;
   int cdf_concentration_active;
   int allocation_active;
@@ -170,6 +171,7 @@ void np_continuous_kernel_row_workspace_init(
 void np_continuous_kernel_beta_prepared_context_init(
   NPContinuousKernelBetaPreparedContext *context);
 
+void np_continuous_kernel_beta_enable_affine_product(NPContinuousKernelBetaPreparedContext *context);
 void np_continuous_kernel_beta_prepared_context_release(
   NPContinuousKernelBetaPreparedContext *context);
 

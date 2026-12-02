@@ -359,6 +359,7 @@ int np_regression_lp_hat_matrix(double *vector_scale_factor,
   const int beta_affine = np_beta_affine_precision(kernel_route, num_reg_continuous_extern,
                                                   np_glp_cv_cache.nterms);
   precision.center_affine = beta_affine ? NP_PRECISION_ORDINARY_AFFINE : 0;
+  if(beta_affine) np_continuous_kernel_beta_enable_affine_product(&beta_row_context.beta_prepared);
   /* Block the transpose into R's column-major output. Limit scratch to
    * four MiB and leave short matrices on the ordinary scatter. */
   if(beta_affine && num_eval >= 16 && num_train >= 128) {

@@ -24437,6 +24437,8 @@ static int np_affine_beta_prepare_rows(const NPRegressionGeneralLPFitCall *call,
       call->matrix_bandwidth,call->matrix_bandwidth,call->operator,call->kernel_u,
       call->kernel_o,call->lambda,call->num_categories,call->matrix_categorical_vals,
       call->categorical_compress, row);
+  if(status == NP_CONTINUOUS_ROW_OK)
+    np_continuous_kernel_beta_enable_affine_product(&c->beta_prepared);
   if(c->row_result.row != row) free(row);
   return status == NP_CONTINUOUS_ROW_OK;
 }
