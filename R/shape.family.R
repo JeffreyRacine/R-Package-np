@@ -175,6 +175,18 @@
        z = NULL)
 }
 
+# Explicit Robinson evaluation uses the retained columns. Formula terms and
+# omission records describe how the model frame acquired those rows.
+.np_shape_same_frame <- function(a, b) {
+  if (identical(class(a), "data.frame") && identical(class(b), "data.frame")) {
+    attr(a, "terms") <- NULL
+    attr(b, "terms") <- NULL
+    attr(a, "na.action") <- NULL
+    attr(b, "na.action") <- NULL
+  }
+  identical(a, b)
+}
+
 .np_shape_finish <- function(object, s) {
   if (s$family == "npcdens")
     return(structure(list(unrestricted = object, shape = s), class = "npcdensshape"))
@@ -221,8 +233,14 @@
     object$log_likelihood <- sum(log(level))
   } else {
     object$mean <- extended
-    train <- if (s$family %in% c("npplreg","npscoef"))
-      .np_shape_full(object, s, s$x, s$z, w)$mean else .np_shape_component(object, s, s$sample, w)
+    train <- if (s$family == "npplreg" && .np_shape_same_frame(x, s$x) &&
+                 .np_shape_same_frame(z, s$z)) {
+      level
+    } else if (s$family %in% c("npplreg", "npscoef")) {
+      .np_shape_full(object, s, s$x, s$z, w)$mean
+    } else {
+      .np_shape_component(object, s, s$sample, w)
+    }
     err <- s$y - train
     omit <- attr(object$bws[[".np.formula.training"]][["frame"]], "na.action")
     object$resid <- if (inherits(omit, "exclude")) stats::naresid(omit, err) else err

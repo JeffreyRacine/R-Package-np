@@ -365,6 +365,23 @@ test_that("partially linear slope bounds refit every linear coefficient", {
   refit <- npplreg(b, txdat = X, tydat = y*expected, tzdat = Z)
   expect_identical(class(sc), class(fit))
   expect_equal(fitted(sc), fitted(refit), tolerance = 1e-8)
+
+  # Count the complete Robinson evaluations during finalization.
+  calls <- 0L
+  full <- .np_shape_full
+  testthat::local_mocked_bindings(.np_shape_full = function(...) {
+    calls <<- calls + 1L
+    full(...)
+  }, .package = "np")
+  expect_identical(.np_shape_finish(fit, sc$shape)$resid, sc$resid)
+  expect_identical(calls, 1L)
+
+  external <- npplreg(b, txdat = X, tydat = y, tzdat = Z, exdat = X, ezdat = -Z)
+  calls <- 0L
+  evaluated <- .np_shape_finish(external, sc$shape)
+  expect_identical(calls, 2L)
+  expect_identical(evaluated$resid, sc$resid)
+  expect_false(identical(fitted(evaluated), fitted(sc)))
   expect_error(npshape(fit, bounds = list(list(s = 2, upper = 0))),
                "s = 2 is unavailable for this npplreg fit")
 })

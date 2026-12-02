@@ -1,5 +1,7 @@
 # np 0.80-4
 
+* Robinson partially linear shape fits and refinements now reuse fitted levels
+  when computing residuals on the same training rows.
 * Ordinary beta local-linear regression now uses centred coordinates for
   numerically sensitive fits and hat rows. This improves accuracy on shifted
   supports and preserves the existing rank and ridge decisions.
