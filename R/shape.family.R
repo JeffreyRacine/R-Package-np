@@ -600,6 +600,10 @@
     implicit <- setdiff(c("center", "bootstrap", "output"), supplied)
     value$request$supplied <- unique(c(setdiff(value$request$supplied, implicit), "band.target"))
   }
+  # The parent receives computational defaults inserted by this wrapper.
+  # Report only controls matched at the public shape call.
+  value$request$argument_origin <- list(version = 1L,
+    supplied = .np_plot_data_supplied_names(setdiff(names(match.call())[-1L], c("object", "shape"))))
   if (output != "data") {
     rendered <- .np_shape_render_plot(value, dots)
     if (output == "plot") return(invisible(rendered))

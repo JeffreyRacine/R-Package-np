@@ -232,7 +232,9 @@ plot.npcdensshape <- function(x, ..., xlab = names(x$shape$x), ylab = NULL, main
   target <- .np_plot_data_target("target_1", if (order) "derivative" else "conditional_density",
     label, variable=coordinate, order=if (order) order else NA_integer_)
   result <- .np_plot_data("npcdens", list(errors="none", gradients=isTRUE(gradients),
-      conditioning=s$conditioning), list(panel_1=panel), target)
+      conditioning=s$conditioning, argument_origin=list(version=1L,
+        supplied=.np_plot_data_supplied_names(setdiff(names(match.call())[-1L], "x")))),
+      list(panel_1=panel), target)
   if (output != "data") {
     rendered <- .np_shape_render_plot(result, dots)
     if (output == "plot") return(invisible(rendered))

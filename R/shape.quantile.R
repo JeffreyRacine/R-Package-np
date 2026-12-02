@@ -175,6 +175,8 @@ plot.npquantileshape <- function(x, ..., shape = NULL) {
     value$panels[[i]]$display$shape <- list(estimate = as.double(overlay),
       legend = if ("legend" %in% names(dots)) dots[["legend"]] else TRUE, interval_owner = "unrestricted")
   }
+  value$request$argument_origin <- list(version = 1L,
+    supplied = .np_plot_data_supplied_names(setdiff(names(match.call())[-1L], c("parent", "shape"))))
   if (output != "data") {
     rendered <- .np_shape_render_plot(value, dots)
     if (output == "plot") return(invisible(rendered))

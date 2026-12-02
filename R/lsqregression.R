@@ -922,8 +922,14 @@ predict.lsqregression <- function(object, se.fit = FALSE, ..., tau = NULL) {
 plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
                                data.overlay = NULL,
                                xlab = NULL, ylab = NULL, ylim = NULL, ..., shape = NULL) {
-  if (!is.null(shape)) return(.np_quantile_shape_plot(x, shape, ..., tau = tau,
-    gradients = gradients, data.overlay = data.overlay, xlab = xlab, ylab = ylab, ylim = ylim))
+  if (!is.null(shape)) {
+    # Preserve omission, including the difference between omitted and explicit NULL.
+    formal.args <- list(tau = tau, gradients = gradients, data.overlay = data.overlay,
+                        xlab = xlab, ylab = ylab, ylim = ylim)
+    supplied <- intersect(names(formal.args), names(match.call()))
+    args <- c(list(parent = x, shape = shape), list(...), formal.args[supplied])
+    return(do.call(.np_quantile_shape_plot, .np_plot_literal_labels(args)))
+  }
   plot.data.overlay <- data.overlay
   dots.call <- match.call(expand.dots = FALSE)$...
   .np_plot_validate_public_dots(
