@@ -28,25 +28,31 @@
 # Pure replay: no estimator, bandwidth-selection, bootstrap or RNG operation is
 # reachable from this method. Every endpoint comes from the interval table.
 plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
-                               band = NULL, renderer = c("base", "rgl"), layout = "auto") {
-  .np_plot_check_public_names(.np_plot_dot_names(substitute(list(...))[-1L]),
-                              replay = TRUE)
-  if ("interval" %in% .np_plot_dot_names(substitute(list(...))[-1L]))
+                               band = NULL, renderer = c("base", "rgl"), layout = "auto", view = "fixed") {
+  dot.names <- .np_plot_dot_names(substitute(list(...))[-1L])
+  .np_plot_check_public_names(dot.names, replay = TRUE)
+  if ("interval" %in% dot.names)
     stop("replay uses stored intervals; select a stored scope with band", call. = FALSE)
+  computed <- intersect(dot.names, c("B", "alpha", "center", "errors", "bootstrap",
+    "boot.control", "bias.control", "random.seed", "gaussian.draws",
+    "gradients", "gradient.order", "tau"))
+  if (length(computed))
+    stop("create new plot data to change ", paste(computed, collapse = ", "), call. = FALSE)
   if (!is.null(y)) stop("y is not used when replaying plot data", call. = FALSE)
   .np_plot_data_validate(x)
   renderer <- match.arg(renderer)
+  view <- match.arg(view, c("fixed", "rotate"))
   layout <- .np_plot_match_layout(layout)
   auto.layout <- .np_plot_resolve_mfrow(layout)
   dots <- list(...)
   if (x$family %in% c("npcopula", "npconmode"))
     .np_plot_reject_unconstructed_grid(dots, "saved copula/conditional-mode replay",
                                       "create new plot data to change the grid")
-  computed <- intersect(names(dots), c("B", "alpha", "center", "errors", "bootstrap",
-    "boot.control", "bias.control", "neval", "grid.control", "random.seed",
-    "gaussian.draws", "gradients", "gradient.order", "tau"))
-  if (length(computed))
-    stop("create new plot data to change ", paste(computed, collapse = ", "), call. = FALSE)
+  # Other families historically accept neval on replay. Explain the retained
+  # grid and remove the option before it can reach the graphics device.
+  if (!is.null(dots[["neval"]]))
+    warning("replaying the stored grid; create new plot data to change neval", call. = FALSE)
+  dots$neval <- NULL
   panels <- if (is.null(panel)) names(x$panels) else .np_plot_data_select(panel, names(x$panels), "panel")
   jobs <- list()
   for (pid in panels) {
@@ -65,6 +71,10 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     }
   }
   if (!length(jobs)) stop("plot data contains no targets to draw", call. = FALSE)
+  if (view == "rotate" && (length(jobs) != 1L || renderer != "base" ||
+      !identical(x$panels[[jobs[[1L]]$panel]]$display$kind, "surface") ||
+      isTRUE(x$panels[[jobs[[1L]]$panel]]$display$view %in% c("contour", "image"))))
+    stop("select one stored perspective surface for base rotation", call. = FALSE)
   if (length(jobs) > 1L && renderer == "base" && isTRUE(auto.layout)) {
     old <- graphics::par(no.readonly = TRUE); on.exit(graphics::par(old), add = TRUE)
     graphics::par(mfrow = grDevices::n2mfrow(length(jobs)))
@@ -84,15 +94,26 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     display <- p$display
     style <- .np_plot_data_field(display, "style", list())
     native <- display[["graphics"]]
+    defaults <- display[["graphics_defaults"]]
     if (!is.null(native)) {
       # Replace the shared X-role limits even if this Z panel has automatic limits.
       if (identical(display$kind, "curve") && length(display$columns) &&
           identical(p$variables$role[display$columns[1L]], "Z")) style$xlim <- NULL
       style[names(native)] <- native
       ylab <- display[["target_ylab"]][[job$target]]
-      if (!is.null(ylab)) style$ylab <- ylab
+      if (!is.null(ylab)) {
+        defaults$ylab <- ylab
+        if (is.null(display$style$ylab)) style$ylab <- ylab
+      }
     }
     style[names(dots)] <- dots
+    # Base graphics deparses x/y when a label is removed. Restore the
+    # semantic default before assembling the graphics call.
+    for (key in intersect(names(dots), c("main", "sub", "xlab", "ylab", "zlab"))) {
+      if (is.null(dots[[key]])) style[[key]] <- defaults[[key]]
+    }
+    if ("xlim" %in% names(dots) && is.null(dots$xlim)) style$xlim <- NULL
+    if ("ylim" %in% names(dots) && is.null(dots$ylim)) style$ylim <- NULL
     if (renderer == "base") .np_plot_variability_panel_begin(annotation)
     shape <- display$shape
     restricted <- if (!is.null(shape)) shape$estimate[p$values$target_id == job$target]
@@ -214,30 +235,44 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
           zlim = style[["zlim", exact = TRUE]]))
         widget <- do.call(.np_plot_render_surface_rgl, .np_plot_literal_labels(args))
       } else {
-        mat <- .np_plot_render_surface_base_frame(
-          args, range(args$x), range(args$y), args$zlim)
         if (!is.null(surface) || !is.null(corrected))
           mesh <- .np_plot_wireframe_templates_persp(g$x, g$y)
-        if (!is.null(corrected))
-          .np_plot_draw_wire_surface_persp(mesh, corrected$z, mat, "#555555", lty = 3L)
-        if (!is.null(surface)) {
-          .np_plot_draw_wire_surface_persp(mesh, surface$z, mat, "#0072B2", lty = 1L)
-          if (!is.null(restricted.corrected))
-            .np_plot_draw_wire_surface_persp(mesh, restricted.corrected$z, mat, "#A34300", lty = 1L)
-          draw.legend(surface = TRUE)
+        draw.frame <- function(theta) {
+          args$theta <- theta
+          mat <- .np_plot_render_surface_base_frame(
+            args, range(args$x), range(args$y), args$zlim)
+          if (!is.null(corrected))
+            .np_plot_draw_wire_surface_persp(mesh, corrected$z, mat, "#555555", lty = 3L)
+          if (!is.null(surface)) {
+            .np_plot_draw_wire_surface_persp(mesh, surface$z, mat, "#0072B2", lty = 1L)
+            if (!is.null(restricted.corrected))
+              .np_plot_draw_wire_surface_persp(mesh, restricted.corrected$z, mat, "#A34300", lty = 1L)
+            draw.legend(surface = TRUE)
+          }
+          if (!is.null(display$overlay)) do.call(.np_plot_overlay_points_persp,
+            c(list(x1 = as.numeric(display$overlay$grid[[1L]]),
+              x2 = as.numeric(display$overlay$grid[[2L]]), y = display$overlay$value,
+              persp.mat = mat), display$points_args))
+          if (!is.null(display$rug)) .np_plot_draw_floor_rug_persp(
+            x1 = as.numeric(display$rug[[1L]]), x2 = as.numeric(display$rug[[2L]]),
+            zlim = args$zlim, persp.mat = mat)
+          if (length(lower)) .np_plot_draw_error_wireframes_persp(
+            x = args$x, y = args$y, persp.mat = mat,
+            plot.errors.type = if (all) "all" else names(lower),
+            lerr = lower[[1L]], herr = upper[[1L]],
+            lerr.all = if (all) lower else NULL, herr.all = if (all) upper else NULL)
         }
-        if (!is.null(display$overlay)) do.call(.np_plot_overlay_points_persp,
-          c(list(x1 = as.numeric(display$overlay$grid[[1L]]),
-            x2 = as.numeric(display$overlay$grid[[2L]]), y = display$overlay$value,
-            persp.mat = mat), display$points_args))
-        if (!is.null(display$rug)) .np_plot_draw_floor_rug_persp(
-          x1 = as.numeric(display$rug[[1L]]), x2 = as.numeric(display$rug[[2L]]),
-          zlim = args$zlim, persp.mat = mat)
-        if (length(lower)) .np_plot_draw_error_wireframes_persp(
-          x = args$x, y = args$y, persp.mat = mat,
-          plot.errors.type = if (all) "all" else names(lower),
-          lerr = lower[[1L]], herr = upper[[1L]],
-          lerr.all = if (all) lower else NULL, herr.all = if (all) upper else NULL)
+        if (view == "fixed") draw.frame(args$theta) else {
+          pace <- .np_plot_rotate_defaults()
+          angles <- args$theta + (seq_len(360 %/% pace$dtheta) - 1L) * pace$dtheta
+          progress <- .np_plot_rotation_progress_begin(length(angles))
+          on.exit(.np_plot_rotation_progress_end(progress), add = TRUE)
+          for (i in seq_along(angles)) {
+            draw.frame(angles[i])
+            progress <- .np_plot_rotation_progress_tick(progress, done = i)
+            Sys.sleep(pace$sleep)
+          }
+        }
       }
       next
     }
@@ -250,7 +285,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       if ("zlim" %in% names(dots)) style$xlim <- dots$zlim
       else if (is.null(native) && !"xlim" %in% names(dots) &&
                (is.null(shape) || !is.null(style$zlim))) style$xlim <- style$zlim
-      if ("zlab" %in% names(dots)) style$xlab <- dots$zlab
+      if ("zlab" %in% names(dots)) style$xlab <- .np_plot_data_field(dots, "zlab", defaults$xlab)
       else if (is.null(native) && !"xlab" %in% names(dots) &&
                (is.null(shape) || !is.null(style$zlab))) style$xlab <- style$zlab
     }
@@ -309,7 +344,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     if (!is.null(caption) && nrow(intervals) && !identical(shape$interval_owner, "constrained")) {
       scope <- if (is.null(band)) caption$band else if (identical(caption$band, "pmzsd")) "pmzsd" else selected
       spec <- .np_plot_variability_annotation_spec(x$request$errors, scope,
-        x$request$alpha, x$request$center, "sub" %in% names(style), args,
+        x$request$alpha, x$request$center, "sub" %in% names(dots) || "sub" %in% names(style), args,
         context = annotation, continuous = !categorical, construction = caption$construction)
       .np_plot_draw_variability_annotation(spec)
     }
