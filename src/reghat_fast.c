@@ -186,6 +186,16 @@ static SEXP np_reghat_width_one_matrix(SEXP kw,
   return out;
 }
 
+static void np_reghat_lp_project(int n, int p, const double *design,
+                                 const double *coefficients, double *prediction)
+{
+  const char trans = 'N';
+  const int one = 1;
+  const double alpha = 1.0, beta = 0.0;
+  F77_CALL(dgemv)(&trans, &n, &p, &alpha, design, &n, coefficients, &one,
+                  &beta, prediction, &one FCONE);
+}
+
 static NPReghatLPRowStatus np_reghat_lp_prediction_raw(
   const int ntrain,
   const int nterms,
@@ -203,15 +213,13 @@ static NPReghatLPRowStatus np_reghat_lp_prediction_raw(
   const double ridge_fraction = 1.0/(double)ntrain;
   const char trans_t = 'T';
   const char trans_n = 'N';
-  const int one = 1;
   NPLPSolvePolicyDiagnostics diagnostics;
   int term;
   int i;
 
   if((ntrain <= 0) || (nterms <= 1) || (design == NULL) ||
      (weights == NULL) || (basis_eval == NULL) ||
-     (weighted_design == NULL) || (solve_workspace == NULL) ||
-     (prediction == NULL))
+     (weighted_design == NULL) || (solve_workspace == NULL))
     return NP_REGHAT_LP_ROW_INVALID;
 
   for(term = 0; term < nterms; term++) {
@@ -250,9 +258,8 @@ static NPReghatLPRowStatus np_reghat_lp_prediction_raw(
   }
 
   if(accepted_ridge!=NULL)*accepted_ridge=diagnostics.ridge_total;
-  F77_CALL(dgemv)(&trans_n, &ntrain, &nterms, &alpha,
-                  design, &ntrain, solve_workspace->rhs_work, &one,
-                  &beta, prediction, &one FCONE);
+  if(prediction != NULL)
+    np_reghat_lp_project(ntrain, nterms, design, solve_workspace->rhs_work, prediction);
   return NP_REGHAT_LP_ROW_OK;
 }
 
@@ -366,10 +373,11 @@ NPReghatLPRowStatus np_reghat_lp_workspace_influence_row_ranked_precision(
     return NP_REGHAT_LP_ROW_INVALID;
   if(row_out == NULL || output_stride == 0U)
     return NP_REGHAT_LP_ROW_INVALID;
+  const int defer_projection = precision != NULL && precision->center_affine;
   status = np_reghat_lp_prediction_raw(
     workspace->ntrain, workspace->nterms, workspace->design,
     weights, basis_eval, workspace->weighted_design,
-    &workspace->solve_workspace, workspace->prediction, 0, support_rank,
+    &workspace->solve_workspace, defer_projection ? NULL : workspace->prediction, 0, support_rank,
     precision ? &anchor : NULL, (precision || ridge_used) ? &ridge : NULL);
   if(status != NP_REGHAT_LP_ROW_OK)
     return status;
@@ -384,6 +392,9 @@ NPReghatLPRowStatus np_reghat_lp_workspace_influence_row_ranked_precision(
       row_out[(size_t)observation*output_stride] = precision->row[observation];
     return NP_REGHAT_LP_ROW_OK;
   }
+  if(defer_projection)
+    np_reghat_lp_project(workspace->ntrain, workspace->nterms, workspace->design,
+                         workspace->solve_workspace.rhs_work, workspace->prediction);
   for(observation = 0; observation < workspace->ntrain; ++observation) {
     const double value =
       weights[observation]*workspace->prediction[observation];

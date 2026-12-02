@@ -14,6 +14,7 @@ static SEXP np_precision_replay(void *data)
   NPPrecisionReplay *c=data;
   const int n=nrows(c->basis),p=ncols(c->basis),g=nrows(c->projection);
   SEXP cubic = getAttrib(c->basis,install(".np.cubic.support"));
+  c->q.center_affine = getAttrib(c->basis,install(".np.beta.center.affine")) != R_NilValue;
   c->q.local_cubic = p==4 && getAttrib(c->basis,install(".np.beta.local.cubic")) != R_NilValue;
   if(TYPEOF(cubic) == INTSXP && XLENGTH(cubic) == 1 &&
      (INTEGER(cubic)[0] == 1 || INTEGER(cubic)[0] == 2))

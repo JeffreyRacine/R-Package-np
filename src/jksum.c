@@ -27323,6 +27323,21 @@ static void np_regression_general_lp_fit_owner_cleanup(
 }
 
 
+/* Only the raw affine design has a constant intercept and one physical
+ * slope per coordinate. The canonical solve still owns rank and ridge. */
+static int np_beta_affine_precision(const NPContinuousKernelRoute *route,
+                                    int ncon, int nterms)
+{
+  if(route == NULL || int_glp_bernstein_extern || ncon < 1 || nterms-1 != ncon ||
+     vector_glp_degree_extern == NULL || route->segment_count != 1 ||
+     route->segment[0].coordinate_offset != 0 || route->segment[0].coordinate_count != ncon ||
+     route->segment[0].descriptor.family != NP_CKERNEL_FAMILY_BETA ||
+     route->segment[0].descriptor.order != 2) return 0;
+  for(int d = 0; d < ncon; ++d)
+    if(vector_glp_degree_extern[d] != 1) return 0;
+  return 1;
+}
+
 /* Fixed univariate beta fits can concentrate their weights at a support
  * boundary. Keep the original accepted solve and its own kernel weights. */
 static int np_fixed_beta_precision(const NPContinuousKernelRoute *route, int bandwidth,
@@ -27461,11 +27476,29 @@ static int np_regression_precision_eligible(const NPRegressionGeneralLPFitCall *
        !(call->bandwidth_mode==BW_GEN_NN && call->kernel_c[d]==4))return 0;
   return 1;
 }
+/* A categorical contrast consumes w_i B_i' a. For a refined endpoint its
+ * actual influence is already available. Store it in the owned weight buffer
+ * with an intercept-only projection for the unchanged contrast accumulator. */
+static int np_beta_affine_contrast_endpoint(NPRegressionGeneralLPFitOwner *owner,
+                                            double *weights, double *projection)
+{
+  if(!np_regression_precision_row(&owner->precision, owner->eval_basis)) return 0;
+  memcpy(weights, owner->precision.row, (size_t)owner->precision.n*sizeof(double));
+  memset(projection, 0, (size_t)owner->nterms*sizeof(double));
+  projection[0] = 1.0;
+  return 1;
+}
+
 static int np_regression_precision_prepare(
   const NPRegressionGeneralLPFitCall *call, NPRegressionGeneralLPFitOwner *owner,
   const double *retained, double divisor, double ridge, double anchor)
 {
   const int n=call->num_obs_train;
+  /* Affine rows already carry the beta traversal's own scaled weights.
+   * All QR readers finish before the row buffer is reused. */
+  if(owner->precision.center_affine && retained != NULL && divisor == 1.0)
+    return np_regression_precision_factor(&owner->precision, owner->basis, retained,
+                                          n, owner->nterms, ridge, anchor);
   if(call->bandwidth_mode == BW_ADAP_NN)
     return retained != NULL && divisor == 1.0 &&
       np_regression_precision_factor(&owner->precision,owner->basis,retained,

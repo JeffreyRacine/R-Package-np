@@ -356,6 +356,9 @@ int np_regression_lp_hat_matrix(double *vector_scale_factor,
     np_pooled_gaussian_quadratic(BANDWIDTH_den_extern, int_cxker_bound_extern, kernel_cx[0],
       num_reg_continuous_extern, num_reg_unordered_extern, num_reg_ordered_extern,
       kernel_ux, num_categories_extern_X, lambdax);
+  const int beta_affine = np_beta_affine_precision(kernel_route, num_reg_continuous_extern,
+                                                  np_glp_cv_cache.nterms);
+  precision.center_affine = beta_affine;
   if(kernel_route != NULL) {
     pooled_beta = deriv_order == 0 && np_pooled_beta_linear_precision(kernel_route,
       BANDWIDTH_den_extern, num_reg_continuous_extern, num_reg_unordered_extern,
@@ -450,8 +453,8 @@ int np_regression_lp_hat_matrix(double *vector_scale_factor,
            &reghat_workspace, kw, eval_basis, weights_out + i,
            (size_t)num_eval,
            rank_bound,
-           (precise_beta_ann || pooled_beta || fixed_beta || beta_edge_row || local_full_rank) ? &precision : NULL, np_glp_cv_cache.basis,
-           pooled_beta || fixed_beta || beta_edge_row || local_full_rank,
+           (beta_affine || precise_beta_ann || pooled_beta || fixed_beta || beta_edge_row || local_full_rank) ? &precision : NULL, np_glp_cv_cache.basis,
+           beta_affine || pooled_beta || fixed_beta || beta_edge_row || local_full_rank,
            beta_edge_row && np_linear_beta_ann_at_training_limit(linear_range, matrix_X_continuous_eval_extern[0][i]),
            ridge_used_out ? ridge_used_out+i : NULL) != NP_REGHAT_LP_ROW_OK) {
         if(np_lp_failed_system_is_finite(&reghat_workspace.solve_workspace,
