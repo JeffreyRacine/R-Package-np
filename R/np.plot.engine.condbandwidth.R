@@ -60,7 +60,7 @@
            plot.rug = FALSE,
            ...,
            random.seed, .np.empty.report = NULL,
-           tol = 1.490116e-04, small = 1.490116e-05, itmax = 10000, gaussian.draws = 9999L){
+           tol = 1.490116e-04, small = 1.490116e-05, itmax = 10000, gaussian.draws = 9999L, .np.response.pilot = FALSE){
 
     # Preserve historical quantile slices unless the caller selects a surface.
     # Capture presence before argument forwarding or local assignments.
@@ -223,6 +223,10 @@
     
     error.request <- .np_plot_normalize_error_request(plot.errors.method,
                                                       plot.errors.type)
+    if (.np.response.pilot && .np_conditional_response_eligible(bws, xdat, ydat)) {
+      bias.control <- np_conditional_bias_control("analytic")
+      plot.errors.boot.method <- "conditional-pilot"
+    }
     quantile.parent <- quantreg && inherits(bws, "condbandwidth") &&
       identical(plot.errors.boot.calibration, "cdf-inversion")
     if (quantile.parent && (isTRUE(gradients) || isTRUE(proper) || isTRUE(plot.bxp) ||
@@ -429,6 +433,9 @@
         } else if (!identical(error.request$type, "pmzsd") || !missing(gaussian.draws))
           stop("smoothed-variance requires interval='normal-sd' and pointwise scope without Gaussian draws", call.=FALSE)
       } else if (!identical(bias.control$construction, "lp-response") &&
+                 !(identical(error.request$type, "pmzsd") &&
+                   identical(bias.control$construction,
+                     "analytic")) &&
                  !error.request$type %in% c("pointwise","simultaneous","bonferroni","all"))
         stop('conditional inference requires an explicit pointwise, simultaneous, bonferroni or all band',call.=FALSE)
       if (isTRUE(plot.bxp) || (!is.null(plot.errors.boot.blocklen) && !identical(bias.control$construction,"block-reference")) ||
