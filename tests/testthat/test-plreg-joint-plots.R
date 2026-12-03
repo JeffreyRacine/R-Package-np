@@ -108,3 +108,19 @@ test_that("joint HC3 and the wild bootstrap use the full fitted operator", {
   expect_equal(streamed$lower, dense$lower, tolerance = 1e-10)
   expect_equal(streamed$upper, dense$upper, tolerance = 1e-10)
 })
+
+test_that("joint MPI bootstrap surfaces use the fitted surface ordinates", {
+  if (!spawn_mpi_slaves(1L)) skip("MPI pool unavailable")
+  on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
+  set.seed(621)
+  d <- data.frame(y = rnorm(65), x = rnorm(65), z = runif(65))
+  b <- npplregbw(y ~ x | z, data = d, plmethod = "joint.cv", bws = .2,
+                 bandwidth.compute = FALSE)
+  surface <- plot(b, errors = "bootstrap", perspective = TRUE, band = "all",
+                  boot.control = np_boot_control(wild = "rademacher"), B = 519L,
+                  neval = 5L, random.seed = 7481L, output = "data")
+  info <- surface$inference[[1L]]
+  expect_equal(info$components$bonferroni$resolution$m, 25L)
+  panel <- as.data.frame(surface, panel = 1L, band = "simultaneous")
+  expect_true(all(is.finite(panel$lower) & is.finite(panel$upper)))
+})
