@@ -217,11 +217,7 @@
     }
     if (.np.response.pilot && identical(bws$regtype, "lp") &&
         .np_conditional_response_eligible(bws, xdat, ydat, fitted.x = TRUE)) {
-      if (isTRUE(perspective)) .np_conditional_lp_surface_size(neval)
-      # Use the complete fitting rows once. Pilot CV must not consume bootstrap draws.
-      pilot <- .np_plot_corrected_activity_run("Selecting local-constant response pilot",
-        .np_with_seed(42L, npcdensbw(xdat = xdat, ydat = ydat, regtype = "lc")))
-      bias.control <- np_conditional_bias_control("lp-response", pilot.bandwidth = pilot)
+      bias.control <- .np_conditional_lp_default_control(xdat, ydat, perspective, neval, FALSE)
       plot.errors.boot.method <- "conditional-pilot"
       plot.errors.boot.calibration <- "symmetric-sd"
     }

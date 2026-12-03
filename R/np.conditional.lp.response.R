@@ -1,3 +1,11 @@
+.np_conditional_lp_default_control <- function(x, y, perspective, neval, cdf) {
+  if (isTRUE(perspective)) .np_conditional_lp_surface_size(neval)
+  pilot <- .np_plot_corrected_activity_run("Selecting local-constant response pilot",
+    .np_with_seed(42L, npcdensbw(xdat=x, ydat=y, regtype="lc")))
+  np_conditional_bias_control("lp-response", pilot.bandwidth=pilot,
+    simultaneous=if (cdf) "slice-bonferroni")
+}
+
 # Conditional on the observed predictors, the LP level is a linear map of
 # response kernels. Capture the accepted fit once at each distinct predictor.
 .np_conditional_lp_response_rows <- function(bws, x, y, ex, ey, cdf) {
@@ -99,7 +107,7 @@
 # Two passes over identical logical draw blocks give all coordinate SDs and
 # whole-grid maxima without retaining B by grid roots. Group size also bounds
 # the fitted rows and the native response-kernel matrix when neval is large.
-.np_conditional_lp_tiled <- function(bws, x, y, ex, ey, cdf, pilot, B, alpha, band = "simultaneous") {
+.np_conditional_lp_tiled <- function(bws, x, y, ex, ey, cdf, pilot, B, alpha, band = "simultaneous", guarded = FALSE) {
   m <- nrow(ex)
   ix <- match(ex[[1L]], unique(ex[[1L]]))
   iy <- match(ey[[1L]], unique(ey[[1L]]))
@@ -135,7 +143,7 @@
         blocks <- max(1L,min(8L,floor(64*1024^2 / (8*4*128*max(nrow(x),length(rows))))))
         size <- 128L * blocks
         if (marginal) saved <- matrix(NA_real_, length(rows), B)
-        for (pass in seq_len(if (joint) 2L else 1L)) {
+        for (pass in seq_len(if (joint && !guarded) 2L else 1L)) {
           reuse <- marginal && pass == 2L
           if (!reuse) .np_rng_scope_state(scope, start)
           for (i in seq.int(1L,B,by=size)) {
@@ -152,7 +160,12 @@
             } else {
               roots <- abs(roots)
               maxima[cols] <- pmax(maxima[cols],apply(roots/se[rows],2L,max))
-              if (cdf) for (j in unique(xindex[jj])) {
+            }
+            # The slice maximum uses unscaled absolute errors. The guarded
+            # variant therefore needs only one pass, even for large grids.
+            if (cdf && joint && pass == (if (guarded) 1L else 2L)) {
+              if (guarded) roots <- abs(roots)
+              for (j in unique(xindex[jj])) {
                 r <- xindex[jj] == j
                 raw.max[j,cols] <- pmax(raw.max[j,cols],apply(roots[r,,drop=FALSE],2L,max))
               }
@@ -165,7 +178,7 @@
           if (pass == 1L) {
             root.mean[rows] <- mean
             se[rows] <- sqrt(ss/(B-1L))
-            if (joint && any(!is.finite(se[rows]) | se[rows] <= 0))
+            if (joint && any(!is.finite(se[rows]) | (!guarded & se[rows] <= 0)))
               stop("LP response joint band has undefined bootstrap scale at a grid coordinate",call.=FALSE)
           }
         }
@@ -178,19 +191,27 @@
     }
     if (cdf && joint) {
       scale <- vapply(seq_len(nrow(raw.max)), function(j) max(se[at[xindex==j]]),0)
+      if (any(!is.finite(scale) | scale <= 0))
+        stop("LP response joint band requires a positive scale in every predictor slice", call.=FALSE)
       slice.scale[at] <- scale[xindex]
       slice.maxima <- pmax(slice.maxima,apply(raw.max/scale,2L,max))
     }
   }
   if (!joint)
     return(.np_conditional_lp_marginal(original, center, se, root.mean, B, alpha, band, point))
-  cut <- unname(stats::quantile(maxima,1-alpha,type=1L))
+  cut <- if (guarded) stats::qnorm(alpha/(2*m),lower.tail=FALSE) else
+    unname(stats::quantile(maxima,1-alpha,type=1L))
   radius <- cut*se
   out <- list(center=center,se=se,scale=se,root_mean=root.mean,critical=cut,
               calibration="symmetric-sd",B=B)
   if (cdf) {
     common <- unname(stats::quantile(slice.maxima,1-alpha,type=1L))
     out <- .np_conditional_lp_cdf_metadata(out,common)
+    if (guarded) {
+      out$endpoint.construction <- "whole-grid bootstrap slice maximum enclosing Gaussian Bonferroni radii"
+      if (any(se == 0))
+        .np_warning("Some coordinates have zero response SD. Joint limits retain slice protection. Marginal ranks can miss tail uncertainty.")
+    }
     radius <- pmax(radius,common*slice.scale)
   }
   out$bands <- list(simultaneous=cbind(lower=center-radius,upper=center+radius))
@@ -343,7 +364,7 @@
   out
 }
 
-.np_conditional_lp_response <- function(bws, x, y, ex, ey, cdf, pilot, B, alpha, band = "simultaneous") {
+.np_conditional_lp_response <- function(bws, x, y, ex, ey, cdf, pilot, B, alpha, band = "simultaneous", guarded = FALSE) {
   B <- .np_plot_gaussian_integer(B, "conditional inference draws")
   if (B < 2L || !is.finite(alpha) || alpha <= 0 || alpha >= 0.5)
     stop("invalid conditional-response draw count or tail probability", call. = FALSE)
@@ -367,9 +388,10 @@
     8 * as.double(m) + 32 * n)
   if (cdf) bytes <- bytes + 8 * (6 * as.double(n) * length(gy) +
     3 * as.double(length(gx)) * length(gy) + m * as.double(min(B, 128L)))
-  tiled <- bytes > 256 * 1024^2
-  compute <- if (tiled) .np_conditional_lp_tiled else .np_conditional_lp_tile
-  out <- compute(bws, x, y, ex, ey, cdf, pilot, B, alpha, band)
+  tiled <- guarded || bytes > 256 * 1024^2
+  out <- if (tiled)
+    .np_conditional_lp_tiled(bws, x, y, ex, ey, cdf, pilot, B, alpha, band, guarded)
+  else .np_conditional_lp_tile(bws, x, y, ex, ey, cdf, pilot, B, alpha, band)
   out$grid <- data.frame(x = ex[[1L]], y = ey[[1L]])
   if (cdf && band %in% c("pointwise", "pmzsd")) {
     out$construction <- "lp-response"

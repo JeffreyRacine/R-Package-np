@@ -248,7 +248,9 @@ for pointwise nesting. The Wilson scale assumes locally homogeneous conditional
 probabilities. Coverage is experimental; joint inference is for the finite
 requested grid. Known-support beta2 conditioning is also available with a Gaussian2 or known-support beta2 response. Fixed two-predictor profiles with a Gaussian2 response can use two unbounded Gaussian2 predictors, or one such predictor and an unordered Aitchison--Aitken or ordered Li--Racine predictor. Each displayed panel has its own finite simultaneous family. Categorical bandwidths are doubled at the wider scale and must remain admissible. For higher-order responses, bounded beta response or conditioning, and two-predictor profiles, the sharp-score calculation uses an outer bound on the donor range. The public inference field \code{endpoint_construction} identifies that bound. The strongest evidence is on trimmed explanatory grids.}
 
-  \item{simultaneous}{For local-constant conditional density with two continuous
+  \item{simultaneous}{For \code{"lp-response"} conditional CDF bands,
+  \code{"slice-bonferroni"} selects the protected slice maximum described below.
+  For local-constant conditional density with two continuous
 unbounded Gaussian predictors, a continuous unbounded response with Gaussian,
 Epanechnikov or uniform kernel, and
 fixed second-order bandwidths, \code{construction="pairs-score"} supports
@@ -605,7 +607,21 @@ In \code{output="data"}, \code{request$bootstrap_selection} records
 \code{pilot_bandwidth} values, named \code{x} and \code{y}.
 To reuse the same pilot in later plots, supply it in the explicit control
 above with \code{bootstrap="conditional-pilot"} and \code{interval="symmetric-sd"}.
-Conditional CDF plots require the explicit construction.
+For eligible raw conditional CDF levels, omitting the bootstrap, interval
+and other method controls selects the same local-constant density pilot
+and \code{simultaneous="slice-bonferroni"}. Omitting the band selects
+pointwise absolute ranks. An explicit normal-SD request retains its
+previous law. The protected simultaneous radius is the larger of the
+bootstrap slice radius and the two-sided Gaussian Bonferroni critical
+value times the corrected bootstrap SD at that coordinate. The bootstrap
+maximum divides each absolute corrected error by the largest response
+SD at its predictor. This requires positive spread in each slice, even
+when individual coordinates have zero empirical spread. Pointwise ranks
+can miss uncertainty in such tails. Bonferroni limits enclose both the
+marginal Bonferroni absolute ranks and this joint band. The protection
+is approximate and may be conservative. To reproduce this choice with
+a supplied pilot, use that simultaneous setting with \code{"lp-response"}.
+Leaving it NULL in an explicit control retains the two bootstrap maxima.
 This calculation is experimental and requires \code{proper=FALSE}.
 
 For raw interior conditional CDF levels, \code{construction="smoothed-variance"}

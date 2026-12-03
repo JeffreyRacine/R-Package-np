@@ -17,11 +17,17 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     if (!is.numeric(pilot.bandwidth) || !is.null(dim(pilot.bandwidth)) ||
         !identical(names(pilot.bandwidth), c("x", "y")) ||
         any(!is.finite(pilot.bandwidth) | pilot.bandwidth <= 0) ||
-        !is.null(pointwise) || !is.null(simultaneous) || !is.null(block.check) || !is.null(cdf.constraint))
+        !is.null(pointwise) || !is.null(block.check) || !is.null(cdf.constraint))
       stop("lp-response requires separate positive physical pilot bandwidths named x and y", call. = FALSE)
-    return(structure(list(construction = construction,
-                          pilot.bandwidth = setNames(as.double(pilot.bandwidth), c("x", "y")),
-                          version = 9L), class = "np_conditional_bias_control"))
+    control <- list(construction = construction,
+                    pilot.bandwidth = setNames(as.double(pilot.bandwidth), c("x", "y")),
+                    version = 9L)
+    if (!is.null(simultaneous)) {
+      if (!identical(simultaneous, "slice-bonferroni"))
+        stop("lp-response admits only simultaneous='slice-bonferroni' or NULL", call. = FALSE)
+      control$simultaneous <- simultaneous
+    }
+    return(structure(control, class = "np_conditional_bias_control"))
   }
   if (!is.null(pilot.bandwidth))
     stop("pilot.bandwidth requires construction = 'lp-response'", call. = FALSE)
@@ -379,7 +385,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     !"boot.control" %in% request$supplied &&
     !isTRUE(dots[["proper"]]) && !isTRUE(dots[["gradients"]]) &&
     !isTRUE(dots[["quantreg"]]) && !isTRUE(dots[["plot.bxp"]]) &&
-    ((inherits(bws, "conbandwidth") && isTRUE(.np_conditional_lp_eligible(bws))) ||
+    ((isTRUE(.np_conditional_lp_eligible(bws)) &&
+      (inherits(bws, "conbandwidth") || is.null(request$interval))) ||
      ((is.null(dots[["plot.errors.type"]]) || identical(dots[["plot.errors.type"]], "pmzsd")) &&
       .np_conditional_lc_default_model(bws, dots)))
 }
@@ -407,7 +414,10 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         c("analytic", "jackknife", "jackknife-mp1", "pairs-score", "nearest-pairs", "stratified-pairs", "nearest-jackknife", "slope-score", "bounded-response", "block-reference", "density-spacing", "smoothed-variance", "smoothed-density", "lp-response"), TRUE) ||
       (!is.null(pointwise) && !(identical(pointwise, "local-wilson") &&
         identical(control[["construction", exact = TRUE]], "pairs-score"))) ||
-      (!is.null(simultaneous) && !((identical(simultaneous, "rms-envelope") || identical(simultaneous, "design-envelope") ||
+      (!is.null(simultaneous) &&
+       !(identical(control[["construction", exact = TRUE]], "lp-response") &&
+         identical(simultaneous, "slice-bonferroni")) &&
+       !((identical(simultaneous, "rms-envelope") || identical(simultaneous, "design-envelope") ||
                                     identical(simultaneous, "scale-sensitivity")) &&
         identical(control[["construction", exact = TRUE]], "pairs-score"))) ||
       !identical(control, np_conditional_bias_control(control[["construction", exact = TRUE]], pointwise, simultaneous, block.check, cdf.constraint, control[["pilot.bandwidth", exact = TRUE]])))
@@ -416,6 +426,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       !method %in% c("bootstrap", "asymptotic"))
     stop('conditional bias.control requires center="bias-corrected" and errors="asymptotic" or "bootstrap"', call. = FALSE)
   if (identical(control$construction, "lp-response")) {
+    if (!is.null(simultaneous) && (!cdf || identical(band, "pmzsd")))
+      stop("slice-bonferroni requires a named conditional CDF scope", call. = FALSE)
     if (gradients || quantreg || proper || !identical(method, "bootstrap") ||
         !identical(law, "conditional-pilot") ||
         !(identical(calibration, "symmetric-sd") ||
@@ -1052,7 +1064,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     }
   }
   if (identical(construction, "lp-response")) {
-    a <- .np_conditional_lp_response(bws, x, y, ex, ey, cdf, pilot.bandwidth, B, alpha, band)
+    a <- .np_conditional_lp_response(bws, x, y, ex, ey, cdf, pilot.bandwidth, B, alpha, band,
+      guarded = identical(simultaneous, "slice-bonferroni"))
   } else if (identical(construction, "smoothed-density")) {
     a <- .np_conditional_smooth_density(bws, x, y, ex, ey, alpha, band, B,
                                         paired=identical(method, "bootstrap"), block.selection=selection)
