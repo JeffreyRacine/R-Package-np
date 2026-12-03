@@ -431,7 +431,8 @@
             stop("smoothed-variance iid bootstrap requires a simultaneous percentile band; pointwise normal-SD requires asymptotic errors",call.=FALSE)
         } else if (!identical(error.request$type, "pmzsd") || !missing(gaussian.draws))
           stop("smoothed-variance requires interval='normal-sd' and pointwise scope without Gaussian draws", call.=FALSE)
-      } else if (!error.request$type %in% c("pointwise","simultaneous","bonferroni","all"))
+      } else if (!identical(bias.control$construction, "lp-response") &&
+                 !error.request$type %in% c("pointwise","simultaneous","bonferroni","all"))
         stop('conditional inference requires an explicit pointwise, simultaneous, bonferroni or all band',call.=FALSE)
       if (isTRUE(plot.bxp) || (!is.null(plot.errors.boot.blocklen) && !identical(bias.control$construction,"block-reference")) ||
           !identical(as.character(plot.errors.boot.nonfixed)[1L],"exact"))

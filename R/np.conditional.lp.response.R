@@ -111,7 +111,9 @@
   maxima <- slice.maxima <- numeric(B)
   # Marginal ranks need all draws for each ordinate. Retain at most 32 MiB
   # (or one ordinate) and reuse these roots instead of generating them twice.
-  marginal <- band != "simultaneous"
+  joint <- !band %in% c("pointwise", "pmzsd")
+  marginal <- !band %in% c("simultaneous", "pmzsd")
+  point <- NULL
   tile.size <- 4096L
   if (marginal) {
     tile.size <- max(1L, min(tile.size, floor(32 * 1024^2 / (8 * B))))
@@ -119,7 +121,7 @@
   }
   for (at in split(seq_len(m), (ix - 1L) %/% 64L)) {
     xindex <- match(ix[at], unique(ix[at]))
-    raw.max <- if (cdf) matrix(0, max(xindex), B)
+    raw.max <- if (cdf && joint) matrix(0, max(xindex), B)
     for (y.group in split(seq_along(at), (iy[at] - 1L) %/% 64L)) {
       for (jj in split(y.group, (seq_along(y.group) - 1L) %/% tile.size)) {
         rows <- at[jj]
@@ -133,7 +135,7 @@
         blocks <- max(1L,min(8L,floor(64*1024^2 / (8*4*128*max(nrow(x),length(rows))))))
         size <- 128L * blocks
         if (marginal) saved <- matrix(NA_real_, length(rows), B)
-        for (pass in 1:2) {
+        for (pass in seq_len(if (joint) 2L else 1L)) {
           reuse <- marginal && pass == 2L
           if (!reuse) .np_rng_scope_state(scope, start)
           for (i in seq.int(1L,B,by=size)) {
@@ -163,8 +165,8 @@
           if (pass == 1L) {
             root.mean[rows] <- mean
             se[rows] <- sqrt(ss/(B-1L))
-            if (any(!is.finite(se[rows]) | se[rows] <= 0))
-              stop("entire conditioning slice has undefined bootstrap scale",call.=FALSE)
+            if (joint && any(!is.finite(se[rows]) | se[rows] <= 0))
+              stop("LP response joint band has undefined bootstrap scale at a grid coordinate",call.=FALSE)
           }
         }
         if (marginal) {
@@ -174,12 +176,14 @@
         }
       }
     }
-    if (cdf) {
+    if (cdf && joint) {
       scale <- vapply(seq_len(nrow(raw.max)), function(j) max(se[at[xindex==j]]),0)
       slice.scale[at] <- scale[xindex]
       slice.maxima <- pmax(slice.maxima,apply(raw.max/scale,2L,max))
     }
   }
+  if (!joint)
+    return(.np_conditional_lp_marginal(original, center, se, root.mean, B, alpha, band, point))
   cut <- unname(stats::quantile(maxima,1-alpha,type=1L))
   radius <- cut*se
   out <- list(center=center,se=se,scale=se,root_mean=root.mean,critical=cut,
@@ -252,6 +256,29 @@
                            "lp-response", length(prep$target)) - prep$target
 }
 
+# Marginal ranks and normal limits need no standardized whole-grid maximum.
+# Both storage paths publish the same corrected scale and endpoint provenance.
+.np_conditional_lp_marginal <- function(original, center, se, mean, B, alpha, band, point) {
+  if (any(!is.finite(se)))
+    stop("LP response has nonfinite bootstrap scale at a grid coordinate", call. = FALSE)
+  out <- list(original = original, center = center, se = se, scale = se,
+              root_mean = mean, B = B, calibration = "symmetric-sd")
+  if (band == "pmzsd") {
+    if (any(se <= 0))
+      stop("LP response normal-sd requires positive bootstrap scale at every coordinate", call. = FALSE)
+    out$critical <- stats::qnorm(1 - alpha / 2)
+    radius <- out$critical * se
+    out$bands <- list(pmzsd = cbind(lower = center - radius, upper = center + radius))
+    out$calibration <- "normal-sd"
+    out$endpoint.construction <- "normal critical value times conditional-response bootstrap SD"
+    return(out)
+  }
+  if (any(se == 0))
+    .np_warning("LP response has zero bootstrap SD at some coordinates. Marginal absolute ranks remain defined but can miss tail uncertainty.")
+  out$bands <- list(pointwise = cbind(lower = center - point, upper = center + point))
+  .np_conditional_lp_scopes(out, band, alpha)
+}
+
 .np_conditional_lp_tile <- function(bws, x, y, ex, ey, cdf, pilot, B, alpha, band = "simultaneous") {
   prep <- .np_conditional_lp_prepare(bws, x, y, ex, ey, cdf, pilot)
   m <- nrow(ex)
@@ -259,6 +286,12 @@
   original <- prep$original
   center <- prep$center
   roots <- .np_conditional_lp_draws(prep, B)
+  if (band %in% c("pointwise", "pmzsd")) {
+    avg <- rowMeans(roots)
+    se <- sqrt(rowSums((roots - avg)^2) / (B - 1L))
+    return(.np_conditional_lp_marginal(original, center, se, avg, B, alpha, band,
+      .np_conditional_absolute_widths(roots, alpha, m)$point))
+  }
   out <- .np_conditional_bootstrap_slice(center, roots, seq_len(m), "symmetric-sd", alpha)
   if (cdf) {
     by.x <- vapply(split(out$se, ix), max, 0)
@@ -337,6 +370,10 @@
   compute <- if (tiled) .np_conditional_lp_tiled else .np_conditional_lp_tile
   out <- compute(bws, x, y, ex, ey, cdf, pilot, B, alpha, band)
   out$grid <- data.frame(x = ex[[1L]], y = ey[[1L]])
+  if (cdf && band %in% c("pointwise", "pmzsd")) {
+    out$construction <- "lp-response"
+    out$target <- "raw conditional CDF at the displayed coordinates"
+  }
   out$law <- "conditional-pilot"
   out$correction <- "lp-response"
   out$physical.bandwidth <- c(x = hx, y = hy)

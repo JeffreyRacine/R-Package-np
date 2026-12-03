@@ -203,6 +203,19 @@ test_that("conditional density selects one reusable LP pilot across profile pane
   explicit <- do.call(plot, modifyList(args, list(bootstrap = "inid", band = "pointwise")))
   expect_identical(explicit$request$bootstrap, "inid")
   expect_identical(.Random.seed, seed)
+  args.normal <- args
+  args.normal$band <- NULL
+  normal <- do.call(plot, args.normal)
+  named <- do.call(plot, c(args.normal, list(interval = "normal-sd")))
+  expect_identical(normal$panels, named$panels)
+  expect_true(all(summary(normal)$bands$interval == "normal-sd"))
+  expect_true(all(summary(normal)$bands$resampling == "conditional-pilot"))
+  for (j in 1:2) {
+    v <- combined$panels[[j]]$values
+    limits <- normal$panels[[j]]$intervals
+    expect_equal(limits$lower, v$bias_corrected - qnorm(.975) * v$std_error)
+    expect_equal(limits$upper, v$bias_corrected + qnorm(.975) * v$std_error)
+  }
   pilot <- auto$inference[[1L]]$pilot_bandwidth
   expect_named(pilot, c("x", "y"))
   expect_identical(auto$inference[[2L]]$pilot_bandwidth, pilot)
@@ -243,6 +256,15 @@ test_that("explicit LP scopes use absolute ranks and the complete joint envelope
     expect_identical(.Random.seed, end)
     expect_equal(tiled$bands, small$bands, tolerance = 1e-12)
     expect_identical(small$bands$simultaneous, old$bands$simultaneous)
+    for (scope in c("pointwise", "pmzsd")) {
+      set.seed(761)
+      marginal <- do.call(.np_conditional_lp_tiled, c(args, list(band = scope)))
+      expect_identical(.Random.seed, end)
+      radius <- if (scope == "pmzsd") qnorm(.975) * apply(roots, 1L, sd) else
+        apply(abs(roots), 1L, function(v) sort(v)[ceiling(.95 * B)])
+      expect_equal(marginal$bands[[scope]][, 1L], prep$center - radius)
+      expect_equal(marginal$bands[[scope]][, 2L], prep$center + radius)
+    }
     point <- apply(abs(roots), 1, function(v) sort(v)[ceiling(.95 * B)])
     bonf <- apply(abs(roots), 1, max)
     joint <- old$bands$simultaneous

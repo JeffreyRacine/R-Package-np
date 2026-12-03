@@ -235,7 +235,8 @@
           stop("smoothed-density pairs bootstrap requires a simultaneous percentile band and bootstrap draws", call.=FALSE)
         if (!missing(gaussian.draws) && !error.request$type %in% c("simultaneous","all"))
           stop("smoothed-density uses Gaussian draws only for simultaneous or all bands", call.=FALSE)
-      } else if (!error.request$type %in% c("pointwise","simultaneous","bonferroni","all"))
+      } else if (!identical(bias.control$construction, "lp-response") &&
+                 !error.request$type %in% c("pointwise","simultaneous","bonferroni","all"))
         stop('conditional inference requires an explicit pointwise, simultaneous, bonferroni or all band',call.=FALSE)
       time.blocks <- identical(bias.control$construction,"block-reference") ||
         (identical(bias.control$construction,"smoothed-density") && identical(error.request$method,"bootstrap") &&
