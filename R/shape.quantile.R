@@ -43,7 +43,7 @@ npshape.qregression <- npshape.lsqregression <- function(object, constraint = NU
   if (envelope && !is.ordered(toFrame(object$xeval)[[1L]]))
     stop("quantile shapes support named monotonicity and curvature restrictions on the level for continuous predictors", call. = FALSE)
   if (inherits(object, "lsqregression")) {
-    child <- npshape(object$fit, constraint = if (length(shapes)) shapes, at = at, grid = grid,
+    child <- npshape(object$fit, constraint = constraint, at = at, grid = grid,
                      ngrid = ngrid, distance = distance, lower = lower, upper = upper, bounds = bounds)
     return(.np_quantile_shape_object(object, child$shape$nodes$x,
       child$shape$weights, shapes, child = child))
@@ -56,11 +56,11 @@ npshape.qregression <- npshape.lsqregression <- function(object, constraint = NU
     grid <- .np_shape_grid(object, list(sample = state$x, ordinal = state$ordinal), ngrid)
     if (at == "sample+grid" && is.null(state$ordinal)) grid <- .np_shape_snap_generated(grid, state$x)
   }
-  nodes <- sort(unique(c(if (at != "grid") state$x, if (!is.null(grid)) .np_shape_ranks(grid, state$ordinal))))
+  parts <- list()
+  if (at != "grid") parts$sample <- state$x
+  if (at != "sample") parts$grid <- .np_shape_ranks(grid, state$ordinal)
+  nodes <- sort(unique(unlist(parts, use.names = FALSE)))
   if (!is.null(state$ordinal)) {
-    parts <- list()
-    if (at != "grid") parts$sample <- state$x
-    if (at != "sample") parts$grid <- .np_shape_ranks(grid, state$ordinal)
     state <- .np_quantile_envelopes(state, parts, lower, upper, bounds)
   }
   .np_quantile_inverse_fit(object, state, shapes, nodes)
@@ -88,6 +88,8 @@ npshape.qregression <- npshape.lsqregression <- function(object, constraint = NU
   state <- object$inverse
   if (!is.null(ordinal)) {
     if (is.null(state$parts)) state$parts <- list(grid = object$nodes)
+    if (length(object$constraint) && !all(ranks %in% object$nodes))
+      state$prior.grids <- c(state$prior.grids, list(object$nodes))
     state <- .np_quantile_envelopes(state, list(grid = ranks), lower, upper, bounds)
   }
   .np_quantile_inverse_fit(object$unrestricted, state, object$constraint,
@@ -167,7 +169,7 @@ predict.npquantileshape <- function(object, newdata = NULL, ..., exdat = NULL, s
 print.npquantileshape <- function(x, ...) {
   if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "print.npquantileshape")
   cat("Shape-constrained conditional quantile at tau =", x$tau, "\n",
-      paste(x$constraint, collapse = ", "), "on", length(x$nodes),
+      if (length(x$constraint)) paste(x$constraint, collapse = ", ") else "Bounds", "on", length(x$nodes),
       "distinct predictor coordinates\n")
   invisible(x)
 }

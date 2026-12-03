@@ -206,4 +206,12 @@ test_that("ordered log-concavity preserves normalization and contiguous support"
   z <- ordered(rep(c("a","d"),c(3,6)),levels=letters[1:4])
   holes <- npudens(npudensbw(~z,bws=0,okertype="racineliyan",bandwidth.compute=FALSE))
   expect_equal(npshape(holes,"log-concave")$shape$nodes$fitted,c(0,0,0,1))
+  # The symmetric three-level optimum is uniform. Each category has
+  # constant donor multipliers, so the objective is available independently.
+  z <- ordered(rep(letters[1:3],c(9,5,9)))
+  f <- npudens(npudensbw(~z,bws=0,okertype="racineliyan",bandwidth.compute=FALSE))
+  sc <- npshape(f,"log-concave")
+  loss <- sum(c(9,5,9)*(23/(3*c(9,5,9))-1)^2)/2
+  expect_lte(sc$shape$log.search$lower,loss+1e-11)
+  expect_gte(sc$shape$log.search$upper,loss-1e-11)
 })
