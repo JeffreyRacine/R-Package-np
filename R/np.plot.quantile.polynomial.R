@@ -85,11 +85,47 @@
     progress.label=if(isTRUE(job$slope)) "Resampling fitted quantile derivatives" else if(isTRUE(job$root)) "Resampling fitted quantile roots" else "Resampling fitted conditional CDFs",job=job))
 }
 
+# For larger families retain disjoint blocks of draws and reduce one
+# predictor at a time. Every draw still evaluates the entire response grid.
+# No second fit, RNG rewind or change to the 32-draw stream boundaries.
+.np_plot_quantile_polynomial_reduce <- function(B, job, center, ny, batch) {
+  groups <- lapply(seq.int(1L,B,by=batch), function(first) {
+    count <- as.integer(min(batch,B-first+1L))
+    if (count == B) return(.np_plot_quantile_polynomial_draws(count,job))
+    label <- sprintf("Resampling conditional CDFs (draws %d to %d of %d)",
+                     first,first+count-1L,B)
+    .np_plot_corrected_activity_run(label, .np_plot_quantile_polynomial_draws(count,job))
+  })
+  m <- length(center) %/% ny
+  se <- numeric(length(center))
+  mx <- matrix(0,B,m)
+  for (i in seq_len(m)) {
+    jj <- (i-1L)*ny+seq_len(ny)
+    draws <- if (length(groups)==1L) groups[[1L]][jj,,drop=FALSE] else
+      do.call(cbind,lapply(groups,function(g) g[jj,,drop=FALSE]))
+    s <- apply(draws,1L,sd)
+    if (any(!is.finite(s))) stop("nonfinite uncertainty for a polynomial conditional CDF",call.=FALSE)
+    zero <- s == 0
+    mu <- center[jj]
+    if (any(zero) && any(abs(draws[zero,1L]-mu[zero]) >
+        64*.Machine$double.eps*pmax(1,abs(mu[zero]))))
+      stop("a constant resampled CDF ordinate differs from the observed center",call.=FALSE)
+    if (all(zero)) stop("a predictor has no conditional CDF variation",call.=FALSE)
+    se[jj] <- s
+    mx[,i] <- apply(abs((draws[!zero,,drop=FALSE]-mu[!zero])/s[!zero]),2L,max)
+  }
+  list(se=se,maximum=mx)
+}
+
 .np_plot_quantile_polynomial <- function(bws,x,y,grid,tau,B,alpha,band) {
   m <- nrow(grid)
   n <- nrow(x)
-  if (8*(as.double(B)*m*25*5 + as.double(n)*m*25*4) > 128*1024^2)
+  limit <- 128*1024^2
+  roots <- 8*as.double(B)*m*25
+  fit <- 8*as.double(n)*m*25*4
+  if (max(roots,fit) > limit)
     stop("polynomial CDF inversion exceeds the bounded plot workspace", call. = FALSE)
+  batch <- if (5*roots+fit <= limit) B else 512L
   ry <- range(y[[1L]])
   yy <- seq(ry[1L]-.15*diff(ry),ry[2L]+.15*diff(ry),length.out=25L)
   recipe <- bws[c("degree","regtype","basis","bernstein.basis","cxkertype","cykertype")]
@@ -118,21 +154,9 @@
   wider <- lapply(pilots,function(h) .np_plot_quantile_polynomial_bw(job,h))
   observed <- .np_plot_quantile_polynomial_correct(job,bws,wider,seq_len(n))
   center <- observed$center
-  draws <- .np_plot_quantile_polynomial_draws(B,job)
-  se <- apply(draws,1L,sd)
-  if(any(!is.finite(se))) stop("nonfinite uncertainty for a polynomial conditional CDF",call.=FALSE)
-  zero <- se == 0
-  if (any(zero) && any(abs(draws[zero,1L]-center[zero]) >
-      64*.Machine$double.eps*pmax(1,abs(center[zero]))))
-    stop("a constant resampled CDF ordinate differs from the observed center",call.=FALSE)
-  # Keep deterministic response ordinates in the inversion. Each predictor
-  # must have at least one stochastic ordinate to calibrate its family.
-  mx <- vapply(seq_len(m),function(i) {
-    jj <- (i-1L)*length(yy)+seq_along(yy)
-    pos <- jj[se[jj]>0]
-    if(!length(pos)) stop("a predictor has no conditional CDF variation",call.=FALSE)
-    apply(abs((draws[pos,,drop=FALSE]-center[pos])/se[pos]),2L,max)
-  },numeric(B))
+  reduced <- .np_plot_quantile_polynomial_reduce(B,job,center,length(yy),batch)
+  se <- reduced$se
+  mx <- reduced$maximum
   support <- c(-Inf,Inf)
   mu <- matrix(center,length(yy),m)
   scopes <- if(band=="all") c("pointwise","simultaneous","bonferroni") else band
