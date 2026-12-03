@@ -397,6 +397,7 @@
     panel.result <- function(result, ex, ez, mean) {
       if (joint.cv) {
         if (with.errors) interval.info$degrees.of.freedom <- result$df
+        if (joint.boot) interval.info$resolution <- result$wild.resolution
         return(list(mean = result$mean, evalx = ex, evalz = ez,
                     inference = if (with.errors || joint.boot) interval.info))
       }
@@ -494,6 +495,7 @@
       }
       if (joint.cv && joint.boot) {
         out$endpoints <- cbind(cf - width, cf + width)
+        interval.info$resolution <- result$resolution
         out$family.endpoints <- lapply(result$boot.all.err, function(w) cbind(cf - w[,1L], cf + w[,2L]))
         out$inference <- interval.info
       }
@@ -625,6 +627,7 @@
           bws = bws)
         terr <- terr.obj[["boot.err"]]
         terr.all <- terr.obj[["boot.all.err"]]
+        if (joint.cv && joint.boot) tobj$wild.resolution <- terr.obj$resolution
 
         pc = (.np_plot_center_is_bias_corrected(plot.errors.center))
         center.val <- if(pc) terr[,3] else {tobj$mean}
@@ -992,6 +995,7 @@
                       bws = bws)
             temp.err[seq_len(xi.neval),] <- temp.boot[["boot.err"]]
             temp.all.err <- temp.boot[["boot.all.err"]]
+            if (joint.cv && joint.boot) tobj$wild.resolution <- temp.boot$resolution
             temp.boot <- temp.boot[["bxp"]]
             if (!plot.bxp.out){
               temp.boot$out <- numeric()
@@ -1282,6 +1286,7 @@
                       bws = bws)
             temp.err[seq_len(xi.neval),] <- temp.boot[["boot.err"]]
             temp.all.err <- temp.boot[["boot.all.err"]]
+            if (joint.cv && joint.boot) tobj$wild.resolution <- temp.boot$resolution
             temp.boot <- temp.boot[["bxp"]]
             if (!plot.bxp.out){
               temp.boot$out <- numeric()

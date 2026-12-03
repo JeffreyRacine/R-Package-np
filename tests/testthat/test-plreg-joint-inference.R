@@ -146,6 +146,7 @@ test_that("structural joint inference uses exact replicated numeric smoothing va
   grid$years[2] <- grid$years[1] + 8*.Machine$double.eps*grid$years[1]
   grid$f <- grid$f[rep(1,2)]
   lim <- predict(fit, newdata = grid, target = "structural", interval = "confidence")
+  expect_identical(rownames(lim), rownames(grid))
   expect_identical(attr(lim, "target"), "structural")
   expect_identical(attr(lim, "coverage"), "pointwise")
   expect_true(all(is.finite(lim[1, ])))

@@ -934,8 +934,11 @@ predict.pljointregression <- function(object, newdata = NULL, ..., exdat = NULL,
       curve$mean <- pad(curve$mean)
       curve$se <- pad(curve$se)
     }
-    return(.np_pljoint_cell_interval(value, curve$mean, curve$se, ref$df, level,
-                                      interval == "simultaneous", include.fit = TRUE))
+    limits <- .np_pljoint_cell_interval(value, curve$mean, curve$se, ref$df, level,
+                                        interval == "simultaneous", include.fit = TRUE)
+    labels <- rownames(toFrame(at$z))
+    rownames(limits) <- if (length(labels) == nrow(limits)) labels else names(value)
+    return(limits)
   }
   if (with.errors) {
     if (current && type == "mean" && !is.null(object$mean.uncertainty)) {
@@ -984,9 +987,9 @@ predict.pljointbandwidth <- function(object, ..., se.fit = FALSE,
 }
 
 plot.pljointbandwidth <- function(x, ...)
-  .np_plot_call_method(.np_plot_plbandwidth_engine, bws = x, ...,
+  .np_udens_resolution_run(.np_plot_call_method(.np_plot_plbandwidth_engine, bws = x, ...,
                        .plot_dots_call = match.call(expand.dots = FALSE)$...,
-                       .plot_context = "plot.pljointbandwidth")
+                       .plot_context = "plot.pljointbandwidth"))
 print.pljointregression <- function(x, ...) {
   if (!is.null(x[["shape", exact = TRUE]])) .np_shape_print(x$shape)
   print(summary(x), ...)
@@ -1024,9 +1027,9 @@ plot.pljointregression <- function(x, ..., shape = NULL) {
     return(.np_shape_plot(x, ..., shape = shape))
   bws <- x$bws
   attr(bws, "np.plot.fit") <- x
-  .np_plot_call_method(.np_plot_plbandwidth_engine, bws = bws, ...,
+  .np_udens_resolution_run(.np_plot_call_method(.np_plot_plbandwidth_engine, bws = bws, ...,
                        .plot_dots_call = match.call(expand.dots = FALSE)$...,
-                       .plot_context = "plot.pljointregression")
+                       .plot_context = "plot.pljointregression"))
 }
 
 .np_pljoint_search <- function(template, setup, start, degrees, candidate, d,

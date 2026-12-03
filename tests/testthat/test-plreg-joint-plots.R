@@ -81,7 +81,17 @@ test_that("joint HC3 and the wild bootstrap use the full fitted operator", {
   control <- np_boot_control(wild = "rademacher")
   panel <- function() plot(b, errors = "bootstrap", band = "all", boot.control = control,
       neval = 4L, B = 79L, random.seed = 43L, output = "data", perspective = FALSE)
-  obj <- panel()
+  issues <- list()
+  obj <- withCallingHandlers(panel(), np_band_resolution_warning = function(w) {
+    issues[[length(issues)+1L]] <<- w$diagnostics
+    invokeRestart("muffleWarning")
+  })
+  expect_length(issues, 1L)
+  expect_true(all(issues[[1L]]$band == "bonferroni"))
+  resolution <- obj$inference[[1L]]$components$bonferroni$resolution
+  expect_true(resolution$resolution_limited)
+  expect_equal(resolution$B, 79L)
+  expect_equal(resolution$m, 4L)
   dense <- as.data.frame(obj, panel = 1L, band = "simultaneous")
   expect_identical(rng, .Random.seed)
   expect_match(obj$inference[[1L]]$target, "fixed-tuning")
@@ -89,7 +99,8 @@ test_that("joint HC3 and the wild bootstrap use the full fitted operator", {
   saved <- options(np.plot.wild.apply.operator.threshold.bytes = 0,
                    np.plot.wild.chunk.size = 13L)
   on.exit(options(saved))
-  streamed <- as.data.frame(panel(), panel = 1L, band = "simultaneous")
+  expect_warning(streamed <- as.data.frame(panel(), panel = 1L, band = "simultaneous"),
+                 class = "np_band_resolution_warning")
   expect_equal(streamed$lower, dense$lower, tolerance = 1e-10)
   expect_equal(streamed$upper, dense$upper, tolerance = 1e-10)
 })

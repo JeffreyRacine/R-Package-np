@@ -135,6 +135,8 @@ recomputes its HC3 standard errors. These approximate intervals target the
 conditional expectation of the fitted smoother. They require independent
 errors and regular leverage; they do not account for smoothing or selection
 bias. Mammen bootstrap-t undercovered the projected grid in validation.
+For empirical bands, the returned inference records give the available tail
+draws and rank for each band. A warning identifies limited draw resolution.
 
 Point plots accept data-driven bandwidths. For intervals, fix tuning
 independently of the inference responses. For example, select bandwidths

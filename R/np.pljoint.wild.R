@@ -59,6 +59,7 @@
       part <- .np_pljoint_wild_interval(state, ex[supported, , drop = FALSE],
         ez[supported, , drop = FALSE], t0[supported], B, wild, band, alpha, label, boxes = boxes)
       result$boot.err[supported, ] <- part$boot.err
+      result$resolution <- part$resolution
       result$se[supported] <- part$se
       for (name in names(part$boot.all.err)) result$boot.all.err[[name]][supported, ] <- part$boot.all.err[[name]]
       if (boxes) result$draws[, supported] <- part$draws
@@ -123,12 +124,13 @@
     progress <- .np_plot_progress_tick(progress, done = tail(idx, 1L))
   }
   half <- function(x) cbind(x, x, deparse.level = 0L)
-  many <- NULL
+  many <- resolution <- NULL
   if (!student) {
     interval <- half(qnorm(1-alpha/2) * sqrt(sum.squares / (B-1L)))
   } else {
     quant <- function(x, p) unname(quantile(x, p, type = 1L))
     scopes <- if (band == "all") c("pointwise","simultaneous","bonferroni") else band
+    resolution <- .np_band_resolution(B, rep(label, m), alpha, rep(TRUE, m), scopes)
     many <- lapply(setNames(scopes, scopes), function(s) {
       critical <- if (s == "simultaneous") quant(maximum, 1-alpha) else
         apply(pivot, 2L, quant, p = 1-alpha / if (s == "bonferroni") m else 1)
@@ -137,7 +139,8 @@
     interval <- many[[1L]]
     if (band != "all") many <- NULL
   }
-  list(boot.err = cbind(interval, center = t0), boot.all.err = many, se = se,
+  .np_band_resolution_warn(resolution)
+  list(boot.err = cbind(interval, center = t0), boot.all.err = many, se = se, resolution = resolution,
        draws = if (boxes) sweep(value, 2L, t0, "+"))
 }
 
