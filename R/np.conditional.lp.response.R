@@ -295,10 +295,14 @@
                                tail = tail, order.index = order,
                                limited = (as.double(out$B) + 1) * tail < 1)
   out$resolution.limited <- any(out$resolution$limited)
-  out$endpoint.construction <- switch(band,
-    pointwise = "marginal absolute conditional-response errors",
-    bonferroni = "Bonferroni absolute errors enclosing the simultaneous band",
-    all = "marginal absolute errors, simultaneous maximum and Bonferroni envelope")
+  joint <- if (is.null(out$endpoint.construction))
+    "studentized whole-grid bootstrap maximum" else out$endpoint.construction
+  descriptions <- c(pointwise = "marginal absolute conditional-response errors",
+                    simultaneous = joint,
+                    bonferroni = paste("Bonferroni absolute errors enclosing the", joint))
+  out$resolution$endpoint <- unname(descriptions[scopes])
+  out$endpoint.construction <- if (band == "all")
+    "conditional-response limits by scope" else out$resolution$endpoint
   if (band == "pointwise") {
     out$critical <- out$settings <- out$critical.units <- out$studentization <- NULL
   }

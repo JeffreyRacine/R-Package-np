@@ -254,6 +254,12 @@ test_that("explicit LP single and combined public requests agree", {
     expect_warning(full <- get.plot("all"), "limited finite-draw resolution")
     expect_identical(.Random.seed, before)
     expect_true(full$inference[[1]]$resolution_limited)
+    components <- full$inference[[1]]$components
+    expect_null(components$pointwise$studentization)
+    expect_match(components$pointwise$endpoint_construction, "marginal absolute")
+    expect_match(components$simultaneous$endpoint_construction, "whole-grid")
+    expect_match(components$bonferroni$endpoint_construction, "limited finite-draw")
+    expect_false(grepl("limited finite-draw", components$pointwise$endpoint_construction))
     rows <- full$panels[[1]]$intervals
     for (scope in c("pointwise", "simultaneous", "bonferroni")) {
       if (scope == "bonferroni") {

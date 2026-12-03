@@ -222,6 +222,14 @@
     }
     calibration <- actual
     studentization <- meta$studentization
+    # The joint CDF safeguard does not studentize the marginal ranks.
+    if (identical(meta[["correction"]], "lp-response") &&
+        is.data.frame(resolution) && nrow(resolution) == 1L && "endpoint" %in% names(resolution)) {
+      endpoint <- resolution[["endpoint"]]
+      if (isTRUE(resolution[["limited"]]))
+        endpoint <- paste0(endpoint, " (limited finite-draw resolution)")
+      if (key == "pointwise") studentization <- NULL
+    }
     if (normal && !is.na(method)) {
       calibration <- "normal critical value"
       endpoint <- "center plus or minus a normal critical value times the marginal scale"
