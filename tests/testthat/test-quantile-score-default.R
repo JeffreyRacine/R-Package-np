@@ -20,6 +20,7 @@ test_that("corrected quantile defaults preserve the explicit score endpoints", {
       expect_identical(a$panels[[1]]$intervals, b$panels[[1]]$intervals)
       expect_identical(cdf$panels[[1]]$intervals, b$panels[[1]]$intervals)
       expect_true(all(summary(a)$bands$interval == "score-envelope"))
+      if (method == "asymptotic") expect_true(all(summary(a)$bands$reported_draws == "199"))
     }
   }
 })

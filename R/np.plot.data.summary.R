@@ -63,12 +63,15 @@ summary.np_plot_data <- function(object, ...) {
       interval <- if (se.display) "one standard error" else scalar(component[["interval"]])
       bootstrap <- identical(errors, "bootstrap")
       # The reference law alone does not identify a simulated critical value.
-      # Corrected regression publishes empirical ranks per component. The two
-      # density envelopes protect Bonferroni with the simulated joint radius.
+      # Only use rank records from known simulated providers. Some analytic
+      # pointwise procedures also publish a generic order index.
       resolution <- component[["resolution"]]
       empirical.draws <- NULL
-      if (x$family == "npreg" && identical(m[["construction"]], "iterated") &&
-          is.data.frame(resolution)) {
+      simulated.ranks <- (x$family %in% c("npreg", "nplsqreg") &&
+        identical(m[["construction"]], "iterated")) ||
+        (x$family == "npqreg" &&
+         identical(m[["construction"]], "conditional-quantile-score-inversion"))
+      if (simulated.ranks && is.data.frame(resolution)) {
         selected <- resolution[["computed"]] %in% TRUE &
           is.finite(resolution[["order_index"]]) & is.finite(resolution[["B"]])
         empirical.draws <- unique(resolution[["B"]][selected])
@@ -82,9 +85,14 @@ summary.np_plot_data <- function(object, ...) {
       # Absolute CDF Bonferroni bounds include the joint radius. With a
       # single stochastic coordinate the marginal and joint limits coincide.
       absolute.cdf <- identical(m[["construction"]], "cdf-absolute-process-v1")
+      # The LC range envelope also includes the simulated joint bound in
+      # Bonferroni, even when its analytic bound wins on this realization.
+      lc.score <- x$family %in% c("npcdens", "npcdist") &&
+        identical(m[["calibration"]], "gaussian-score") &&
+        isTRUE(m[["correction"]] %in% c("analytic", "jackknife"))
       uses.draws <- if (absolute.cdf)
         .np_plot_data_field(m, "stochastic_family_size", length(rows)) > 1L &&
-          scope %in% c("simultaneous", "bonferroni") else if (length(empirical.draws)) TRUE else if (local.reference)
+          scope %in% c("simultaneous", "bonferroni") else if (length(empirical.draws)) TRUE else if (local.reference || lc.score)
         scope %in% c("simultaneous", "bonferroni") else if (envelope)
         isTRUE(m[["grid_size"]] > 1L) && scope %in% c("simultaneous", "bonferroni") else
         scope == "simultaneous"
@@ -104,6 +112,8 @@ summary.np_plot_data <- function(object, ...) {
         seed_setting = if (bootstrap || gaussian) scalar(r[["random_seed"]]) else NA_character_,
         reference_law = scalar(m[["reference_law"]]),
         reported_draws = if (bootstrap || gaussian) scalar(draws) else NA_character_, calibration = scalar(.np_plot_data_field(component, "calibration", if (x$schema_version == 1L) m[["calibration"]])),
+        endpoint = scalar(component[["endpoint_construction"]]),
+        conditioning = scalar(m[["conditioning"]]),
         correction = scalar(m[["correction"]]), construction = scalar(m[["construction"]]),
         shape_method = if (identical(p$display$shape$interval_owner, "constrained"))
           scalar(.np_plot_data_shape_method(x, tid)) else NA_character_,
@@ -155,7 +165,7 @@ print.summary_np_plot_data <- function(x, ...) {
         reference = b$reference_law, calibration = b$calibration,
         construction = b$construction, correction = b$correction,
         pilot = m[["pilot_model"]], "pilot bandwidth" = bandwidth,
-        conditioning = if (isTRUE(m[["structural_band"]])) m[["conditioning"]],
+        conditioning = m[["conditioning"]],
         "Bernoulli bandwidth" = m[["bernoulli"]][["bandwidth"]],
         "endpoints" = component[["endpoint_construction"]],
         studentization = component[["studentization"]], covariance = m[["covariance_provenance"]],
