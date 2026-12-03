@@ -67,9 +67,10 @@
 
 .np_pljoint_cell_curve <- function(reference, object, at, type) {
   d <- object$bws$training
-  id <- match(.np_pljoint_stratum_keys(at$z, reference$support), reference$occupied)
-  ex <- if (type == "g") matrix(0, nrow(at$z), length(reference$slope)) else
-    toMatrix(adjustLevels(at$x, untangle(d$x), allowNewCells = TRUE))
+  z <- toFrame(at$z)
+  id <- match(.np_pljoint_stratum_keys(z, reference$support), reference$occupied)
+  ex <- if (type == "g") matrix(0, nrow(z), length(reference$slope)) else
+    toMatrix(adjustLevels(toFrame(at$x), untangle(d$x), allowNewCells = TRUE))
   delta <- ex - reference$x[id, , drop = FALSE]
   mean <- reference$mean[id] + drop(delta %*% reference$slope)
   variance <- reference$cell.var[id] + rowSums((delta %*% reference$cov) * delta)
@@ -80,8 +81,14 @@
 
 # The centred interval contains the saturated-model reference interval for
 # every possible joint estimate, including a response-selected estimate.
-.np_pljoint_cell_interval <- function(value, center, se, df, level, family = FALSE) {
+.np_pljoint_cell_interval <- function(value, center, se, df, level, family = FALSE, include.fit = FALSE) {
   .np_pljoint_level(level)
   half <- abs(value - center) + .np_pljoint_halfwidth(center, se, df, 1-level, family)
-  cbind(lower = value - half, upper = value + half)
+  out <- cbind(lower = value - half, upper = value + half)
+  if (include.fit) out <- cbind(fit = value, out)
+  attr(out, "target") <- "structural"
+  attr(out, "reference") <- "within-stratum linear model"
+  attr(out, "coverage") <- if (family) "Bonferroni over the defined evaluation rows" else "pointwise"
+  attr(out, "variance.method") <- if (is.infinite(df)) "known Gaussian variances" else "estimated common Gaussian variance"
+  out
 }
