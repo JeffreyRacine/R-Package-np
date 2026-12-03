@@ -156,6 +156,7 @@ print.summary_np_plot_data <- function(x, ...) {
         construction = b$construction, correction = b$correction,
         pilot = m[["pilot_model"]], "pilot bandwidth" = bandwidth,
         conditioning = if (isTRUE(m[["structural_band"]])) m[["conditioning"]],
+        "Bernoulli bandwidth" = m[["bernoulli"]][["bandwidth"]],
         "endpoints" = component[["endpoint_construction"]],
         studentization = component[["studentization"]], covariance = m[["covariance_provenance"]],
         scope = b$coverage,

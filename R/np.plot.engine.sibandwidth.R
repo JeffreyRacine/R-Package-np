@@ -39,7 +39,7 @@
            plot.data.overlay = TRUE,
            plot.rug = FALSE,
            ...,
-           random.seed, .np.empty.report = NULL, gaussian.draws = 9999L){
+           random.seed, .np.empty.report = NULL, gaussian.draws = 9999L, .np.structural.training = NULL){
 
     if (.np_data_formal_supplied(sys.call(), sys.function()))
       .np_plot_data_error()
@@ -89,6 +89,10 @@
     ydat <- xy$ydat
     if (!is.null(bws[["index.design", exact = TRUE]]))
       xdat <- .np_index_design_apply(bws[["index.design", exact = TRUE]], xdat)
+    if (!is.null(.np.structural.training)) {
+      .np.structural.training$x <- xdat
+      .np.structural.training$y <- ydat
+    }
 
 
     if (missing(plot.errors.method) &
