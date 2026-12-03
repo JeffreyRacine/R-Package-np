@@ -100,14 +100,84 @@
                        convex = curvature, concave = -curvature))
 }
 
+# Store realized bounds only. Refinement uses the same source and intersection
+# rules as regression, including verification of resupplied functions.
+.np_quantile_envelopes <- function(s, parts, lower, upper, bounds) {
+  lower <- .np_shape_label_bound(lower, s$ordinal)
+  upper <- .np_shape_label_bound(upper, s$ordinal)
+  realized <- .np_shape_coordinator({
+    specs <- .np_shape_bound_records(bounds, NULL, list(family = "npqreg", ordinal = s$ordinal))
+    if (is.null(s$parts))
+      list(bounds = list(lower = .np_shape_bounds(lower, parts, "lower"),
+                         upper = .np_shape_bounds(upper, parts, "upper")),
+           records = lapply(specs, .np_shape_realize, parts = parts))
+    else list(bounds = .np_shape_extend_bounds(s, parts, lower, upper),
+              records = .np_shape_extend_records(s$records, specs, parts))
+  })
+  s$parts <- c(s$parts, parts)
+  s$bounds <- realized$bounds
+  s$records <- realized$records
+  s
+}
+
+.np_quantile_bands <- function(s) {
+  if (is.null(s$parts)) return(list())
+  orders <- unique(c(0L, vapply(s$records, "[[", integer(1L), "s")))
+  bands <- lapply(orders, function(order) {
+    initial <- if (!order) s$bounds else list(lower = list(), upper = list())
+    env <- .np_shape_envelope(s$parts, .np_shape_collect(s$records, order, initial), order, s$ordinal)
+    i <- is.finite(env$lower) | is.finite(env$upper)
+    list(s = order, env = env[i, , drop = FALSE])
+  })
+  Filter(function(d) nrow(d$env) > 0L, bands)
+}
+
+# Apply one linear map to both levels and implicit derivatives. Only levels
+# carry the affine endpoint offsets. Subtract in response units before scaling.
+.np_quantile_restrictions <- function(values, nodes, shapes, spec, jacobian = FALSE) {
+  values <- as.matrix(values)
+  rows <- list()
+  if (length(shapes)) {
+    v <- if (jacobian) values else values - spec$origin
+    v <- v / spec$scale
+    for (grid in spec$grids)
+      rows[[length(rows) + 1L]] <- .np_quantile_differences(v[grid$index, , drop = FALSE],
+                                                            grid$x, shapes)
+  }
+  for (d in spec$bands) {
+    v <- if (d$s) .np_shape_difference_rows(values, nodes, d$env$x, d$s) else
+      values[match(d$env$x, nodes), , drop = FALSE]
+    for (side in c("lower", "upper")) {
+      b <- d$env[[side]]
+      i <- which(is.finite(b))
+      if (!length(i)) next
+      gap <- v[i, , drop = FALSE]
+      if (!jacobian) gap <- gap - b[i]
+      rows[[length(rows) + 1L]] <- (if (side == "lower") gap else -gap) / spec$scale
+    }
+  }
+  do.call(rbind, rows)
+}
+
 .np_quantile_inverse_fit <- function(parent, s, shapes, nodes, initial = NULL) {
   n <- length(s$x)
+  selected <- nodes
+  bands <- .np_quantile_bands(s)
+  if (!length(shapes) && !length(bands))
+    stop("no applicable ordered quantile bounds at the selected levels", call. = FALSE)
+  nodes <- sort(unique(c(nodes, unlist(lapply(bands, function(d)
+    .np_shape_stencil(d$env$x, d$s))))))
   m <- length(nodes)
   minimum <- if (any(shapes %in% c("convex", "concave"))) 3L else 2L
-  if (m < minimum)
+  if (length(shapes) && length(selected) < minimum)
     stop("too few distinct predictor coordinates for this shape", call. = FALSE)
+  # Retain the actual comparisons at each refinement. The numerical
+  # feasibility allowance on two short intervals need not hold on their union.
+  grids <- if (length(shapes)) lapply(c(s$prior.grids, list(selected)), function(x)
+    list(index = match(x, nodes), x = (x - x[1L]) / diff(range(x))))
+  spec <- list(grids = grids, bands = bands, origin = min(s$y), scale = diff(range(s$y)))
   if (8 * (10 * as.double(m) * n + 8 * as.double(n)^2 +
-           4 * length(shapes) * m * as.double(n + m)) > .np_shape_byte_limit())
+           4 * (length(shapes) * length(grids) + 2 * length(bands)) * as.double(m) * as.double(n + m)) > .np_shape_byte_limit())
     stop("quantile optimization exceeds the dense shape memory limit", call. = FALSE)
   public <- as.double(predict(parent, exdat = .np_shape_frame(.np_shape_labels(nodes, s$ordinal), parent$bws$xnames)))
   .np_quantile_regular(public, s)
@@ -115,36 +185,34 @@
   # on all ranks before the coordinator enters the nonlinear optimizer.
   ordered.kernel <- if (!is.null(s$ordinal)) .np_quantile_shape_kernel(s, nodes)
   result <- .np_shape_coordinator({
-    out <- .np_quantile_inverse_solve(s, shapes, nodes, initial, public, parent$fit.controls, ordered.kernel)
+    out <- .np_quantile_inverse_solve(s, shapes, nodes, initial, public, parent$fit.controls, ordered.kernel, spec)
     # Replay the reported levels in their original response and predictor units,
     # including when the optimizer used the reflected response.
     levels <- if (all(out$weights == 1)) public else if (is.null(ordered.kernel))
       .np_quantile_inverse_predict(s, nodes, out$weights) else
       .np_quantile_regular(.np_quantile_inverse_rows(s, ordered.kernel, out$weights)$q, s)
-    normalized <- (levels - min(s$y)) / diff(range(s$y))
-    x <- (nodes - nodes[1L]) / diff(range(nodes))
-    out$certificate$min.slack <- min(.np_quantile_differences(normalized, x, shapes))
+    out$certificate$min.slack <- min(.np_quantile_restrictions(levels, nodes, shapes, spec))
     if (out$certificate$min.slack < -out$certificate$tolerance)
       stop("reported quantile levels failed the shape check", call. = FALSE)
     out
   })
-  .np_quantile_shape_object(parent, nodes, setNames(result$weights, s$row.names),
+  .np_quantile_shape_object(parent, selected, setNames(result$weights, s$row.names),
     shapes, inverse = s, certificate = result$certificate)
 }
 
-.np_quantile_inverse_solve <- function(s, shapes, nodes, initial, public, controls, kernel = NULL) {
+.np_quantile_inverse_solve <- function(s, shapes, nodes, initial, public, controls, kernel, spec) {
   # Use the same numerical problem for a convex quantile and its reflected
   # concave dual: Q_tau(Y | x) = -Q_(1-tau)(-Y | x) at regular roots.
-  if ("convex" %in% shapes && !("concave" %in% shapes) && (1 - s$tau) < 1) {
+  if (!length(spec$bands) && "convex" %in% shapes && !("concave" %in% shapes) && (1 - s$tau) < 1) {
     dual <- c(convex = "concave", nondecreasing = "nonincreasing",
               nonincreasing = "nondecreasing")
     shapes <- unname(dual[shapes])
     s$y <- -s$y
     s$tau <- 1 - s$tau
     public <- -public
+    spec$origin <- min(s$y)
   }
   k <- if (is.null(kernel)) .np_quantile_shape_kernel(s, nodes) else kernel
-  x <- (nodes - nodes[1L]) / diff(range(nodes))
   scale <- diff(range(s$y))
   n <- length(s$x)
   unit <- rep.int(1, n)
@@ -155,8 +223,8 @@
     if (!identical(w, last)) {
       if (!is.null(progress)) .np_progress_activity_step(progress, detail = "re-inverting the tilted distribution")
       r <- .np_quantile_inverse_rows(s, k, w, TRUE)
-      cached <<- list(q = r$q, slack = as.double(.np_quantile_differences((r$q - min(s$y)) / scale, x, shapes)),
-                      jac = .np_quantile_differences(r$jac / scale, x, shapes))
+      cached <<- list(q = r$q, slack = as.double(.np_quantile_restrictions(r$q, nodes, shapes, spec)),
+                      jac = .np_quantile_restrictions(r$jac, nodes, shapes, spec, TRUE))
       last <<- w
     }
     cached
@@ -169,7 +237,7 @@
     stop("unit-weight inversion does not reproduce the fitted quantile within its inversion tolerance", call. = FALSE)
   tolerance <- 1e-8
   if (min(baseline$slack) >= -tolerance) {
-    slack <- min(.np_quantile_differences((public - min(s$y)) / scale, x, shapes))
+    slack <- min(.np_quantile_restrictions(public, nodes, shapes, spec))
     if (slack < -tolerance)
       stop("refit npqreg with tighter tol and small to certify the unrestricted curve", call. = FALSE)
     return(list(weights = unit, certificate = list(tolerance = tolerance, stationarity = 0)))
