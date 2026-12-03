@@ -62,3 +62,17 @@ test_that("short corrected LC calls use the complete scale and respect explicit 
     }
   }
 })
+
+test_that("conditional range protection reports the joint Gaussian budget by scope", {
+  d <- data.frame(x=seq(-1,1,length.out=65))
+  d$y <- cos(seq_len(nrow(d))) + d$x
+  for (bw in list(npcdensbw,npcdistbw)) {
+    b <- bw(y~x,data=d,bws=c(.4,.5),bwscaling=FALSE,bandwidth.compute=FALSE)
+    saved <- plot(b, errors="asymptotic", center="bias-corrected", band="all",
+                  neval=4L, perspective=TRUE, gaussian.draws=199L, output="data")
+    tab <- summary(saved)$bands
+    expect_identical(tab$reported_draws[match(c("pointwise","simultaneous","bonferroni"),tab$band)],
+                     c(NA_character_,"199","199"))
+    expect_match(tab$endpoint[tab$band=="bonferroni"],"simulated simultaneous")
+  }
+})

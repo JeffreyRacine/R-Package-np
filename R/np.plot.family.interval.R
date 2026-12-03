@@ -235,6 +235,15 @@
     }
     calibration <- actual
     studentization <- meta$studentization
+    if (family %in% c("npcdens", "npcdist") && identical(actual, "gaussian-score") &&
+        isTRUE(meta[["correction"]] %in% c("analytic", "jackknife"))) {
+      endpoint <- switch(key,
+        pointwise = "normal limits enlarged by the marginal range score",
+        simultaneous = "Gaussian grid maximum with marginal range protection",
+        bonferroni = "adjusted normal limits including the protected simulated simultaneous band")
+      if (identical(meta[["correction"]], "analytic"))
+        studentization <- if (key == "pointwise") "coordinate SD" else "maximum SD within predictor slice"
+    }
     # The joint CDF safeguard does not studentize the marginal ranks.
     if (identical(meta[["correction"]], "lp-response") &&
         is.data.frame(resolution) && nrow(resolution) == 1L && "endpoint" %in% names(resolution)) {
