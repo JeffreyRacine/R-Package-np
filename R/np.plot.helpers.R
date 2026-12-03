@@ -786,6 +786,8 @@
     candidates <- sprintf("%s %s conditional-response bootstrap band with coordinate and predictor-slice maxima", level, band)
   if (identical(construction, "lp-response"))
     candidates <- sprintf("%s %s conditional-response bootstrap band; studentized LP maximum", level, band)
+  if (isTRUE(construction %in% c("lp-response", "lp-response-cdf")) && band != "simultaneous")
+    candidates <- sprintf("%s %s conditional-response bootstrap band", level, band)
   if (identical(construction,"conditional-pilot")) {
     candidates <- c(sprintf("%s %s conditional-pilot band; corrected center with score safeguard%s", level, band,
       if(band %in% c("simultaneous","all")) "; finite grid within panel" else ""),
@@ -8625,10 +8627,12 @@ plotFactor <- function(f, y, ...){
     return(c(pointwise = "Pointwise (sharp score and basic pairs)",
       simultaneous = "Simultaneous (score and pairs, finite grid)",
       bonferroni = "Bonferroni (basic pairs tails and joint envelope)"))
-  if (identical(construction, "lp-response-cdf"))
-    return(c(simultaneous = "Simultaneous (coordinate and predictor-slice maxima, finite grid)"))
-  if (identical(construction, "lp-response"))
-    return(c(simultaneous="Simultaneous (studentized conditional-response maximum, finite grid)"))
+  if (isTRUE(construction %in% c("lp-response", "lp-response-cdf")))
+    return(c(pointwise = "Pointwise (absolute conditional-response errors)",
+             simultaneous = if (identical(construction, "lp-response-cdf"))
+               "Simultaneous (coordinate and predictor-slice maxima, finite grid)" else
+               "Simultaneous (studentized conditional-response maximum, finite grid)",
+             bonferroni = "Bonferroni (absolute errors and simultaneous envelope)"))
   if (identical(construction, "conditional-pilot"))
     return(c(pointwise="Pointwise (score safeguard)",
       simultaneous="Simultaneous (finite grid, score safeguard)",

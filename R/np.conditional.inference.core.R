@@ -211,6 +211,14 @@
     (s$squares[k] - k * lambda[k]^2)/4
 }
 
+# Absolute roots have one tail. Keep type-1 ranks identical on whole grids
+# and on tiles, where the multiplicity is still that of the full panel.
+.np_conditional_absolute_widths <- function(root, alpha, family.size) {
+    probs <- c(1 - alpha, 1 - alpha/family.size)
+    w <- apply(abs(root), 1L, quantile, probs = probs, type = 1L, names = FALSE)
+    list(point = w[1L, ], bonf = w[2L, ])
+}
+
 .np_conditional_bootstrap_slice <- function(center, root, group, mode, alpha = 0.05, family.size = nrow(root)) {
     stopifnot(is.matrix(root), nrow(root) == length(center), all(is.finite(root)), ncol(root) > 1)
     B <- ncol(root)
@@ -221,8 +229,9 @@
         stop("entire conditioning slice has undefined bootstrap scale")
     R <- root/sg
     if (mode == "symmetric-sd") {
-        point <- apply(abs(root), 1, quantile, probs = 1 - alpha, type = 1, names = FALSE)
-        bonf <- apply(abs(root), 1, quantile, probs = 1 - alpha/family.size, type = 1, names = FALSE)
+        marginal <- .np_conditional_absolute_widths(root, alpha, family.size)
+        point <- marginal$point
+        bonf <- marginal$bonf
         critical <- quantile(apply(abs(R), 2, max), 1 - alpha, type = 1, names = FALSE)
         width <- critical * sg
         bands <- list(pointwise = cbind(center - point, center + point), simultaneous = cbind(center -

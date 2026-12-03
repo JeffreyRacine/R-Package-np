@@ -198,3 +198,73 @@ test_that("conditional density selects one reusable LP pilot across profile pane
   for (j in 1:2)
     expect_identical(as.data.frame(auto, panel = j), as.data.frame(replay, panel = j))
 })
+
+test_that("explicit LP scopes use absolute ranks and the complete joint envelope", {
+  x <- data.frame(x = seq(-1, 1, length.out = 61L))
+  y <- data.frame(y = sin(2 * x$x) + cos(seq_len(nrow(x))))
+  # Cross a response tile boundary and revisit coordinates out of order.
+  grid <- expand.grid(x = c(.3, -.4), y = seq(-1, 1, length.out = 65L))
+  grid <- rbind(grid, grid[c(5, 2), ])
+  h <- c(x = .5, y = .4)
+  B <- 133L
+  for (cdf in c(FALSE, TRUE)) {
+    bw <- if (cdf) npcdistbw else npcdensbw
+    b <- bw(xdat = x, ydat = y, bws = c(.4, .6), bwscaling = FALSE,
+            bandwidth.compute = FALSE, regtype = "lp", degree = 1L, bernstein.basis = TRUE)
+    args <- list(b, x, y, grid["x"], grid["y"], cdf, h)
+    prep <- do.call(.np_conditional_lp_prepare, args)
+    set.seed(761)
+    roots <- .np_conditional_lp_draws(prep, B)
+    end <- .Random.seed
+    args <- c(args, list(B, .05))
+    set.seed(761)
+    old <- do.call(.np_conditional_lp_tile, args)
+    set.seed(761)
+    small <- do.call(.np_conditional_lp_tile, c(args, list(band = "all")))
+    expect_identical(.Random.seed, end)
+    set.seed(761)
+    tiled <- do.call(.np_conditional_lp_tiled, c(args, list(band = "all")))
+    expect_identical(.Random.seed, end)
+    expect_equal(tiled$bands, small$bands, tolerance = 1e-12)
+    expect_identical(small$bands$simultaneous, old$bands$simultaneous)
+    point <- apply(abs(roots), 1, function(v) sort(v)[ceiling(.95 * B)])
+    bonf <- apply(abs(roots), 1, max)
+    joint <- old$bands$simultaneous
+    expect_equal(small$bands$pointwise[, 1], prep$center - point)
+    expect_equal(small$bands$pointwise[, 2], prep$center + point)
+    expect_equal(small$bands$bonferroni[, 1], pmin(prep$center - bonf, joint[, 1]))
+    expect_equal(small$bands$bonferroni[, 2], pmax(prep$center + bonf, joint[, 2]))
+    expect_identical(small$resolution$limited, c(FALSE, FALSE, TRUE))
+  }
+})
+
+test_that("explicit LP single and combined public requests agree", {
+  x <- seq(-1, 1, length.out = 61L)
+  d <- data.frame(x = x, y = sin(2 * x) + cos(seq_along(x)))
+  control <- np_conditional_bias_control("lp-response", pilot.bandwidth = c(x = .5, y = .4))
+  for (bw in list(npcdensbw, npcdistbw)) {
+    b <- bw(y ~ x, data = d, bws = c(.4, .6), bwscaling = FALSE,
+            bandwidth.compute = FALSE, regtype = "lp", degree = 2L, bernstein.basis = TRUE)
+    get.plot <- function(scope) plot(b, errors = "bootstrap", center = "bias-corrected",
+      band = scope, interval = "symmetric-sd", bootstrap = "conditional-pilot",
+      bias.control = control, random.seed = 42L, B = 99L, perspective = TRUE,
+      neval = 6L, output = "data")
+    set.seed(902)
+    before <- .Random.seed
+    expect_warning(full <- get.plot("all"), "limited finite-draw resolution")
+    expect_identical(.Random.seed, before)
+    expect_true(full$inference[[1]]$resolution_limited)
+    rows <- full$panels[[1]]$intervals
+    for (scope in c("pointwise", "simultaneous", "bonferroni")) {
+      if (scope == "bonferroni") {
+        expect_warning(single <- get.plot(scope), "limited finite-draw resolution")
+      } else single <- get.plot(scope)
+      expect_identical(.Random.seed, before)
+      if (scope == "pointwise") expect_null(single$inference[[1]]$critical_value)
+      v <- single$panels[[1]]$intervals
+      expect_identical(unique(v$band), scope)
+      for (k in c("lower", "upper"))
+        expect_identical(v[[k]], rows[[k]][rows$band == scope])
+    }
+  }
+})
