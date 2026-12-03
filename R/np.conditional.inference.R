@@ -385,10 +385,19 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     !"boot.control" %in% request$supplied &&
     !isTRUE(dots[["proper"]]) && !isTRUE(dots[["gradients"]]) &&
     !isTRUE(dots[["quantreg"]]) && !isTRUE(dots[["plot.bxp"]]) &&
-    ((isTRUE(.np_conditional_lp_eligible(bws)) &&
-      (inherits(bws, "conbandwidth") || is.null(request$interval))) ||
+    (isTRUE(.np_conditional_lp_eligible(bws)) ||
      ((is.null(dots[["plot.errors.type"]]) || identical(dots[["plot.errors.type"]], "pmzsd")) &&
       .np_conditional_lc_default_model(bws, dots)))
+}
+
+# Resolve once on the training data, before forming panels. Only the LP
+# response process uses the actual fitted predictor row at flat kernels.
+.np_conditional_response_control <- function(bws, x, y, perspective, neval) {
+  polynomial <- identical(bws$regtype, "lp")
+  if (!.np_conditional_response_eligible(bws, x, y, fitted.x = polynomial))
+    return(NULL)
+  if (!polynomial) return(np_conditional_bias_control("analytic"))
+  .np_conditional_lp_default_control(x, y, perspective, neval, inherits(bws, "condbandwidth"))
 }
 
 .np_conditional_response_eligible <- function(bws, x, y, fitted.x = FALSE) {
@@ -426,8 +435,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       !method %in% c("bootstrap", "asymptotic"))
     stop('conditional bias.control requires center="bias-corrected" and errors="asymptotic" or "bootstrap"', call. = FALSE)
   if (identical(control$construction, "lp-response")) {
-    if (!is.null(simultaneous) && (!cdf || identical(band, "pmzsd")))
-      stop("slice-bonferroni requires a named conditional CDF scope", call. = FALSE)
+    if (!is.null(simultaneous) && !cdf)
+      stop("slice-bonferroni requires a conditional CDF", call. = FALSE)
     if (gradients || quantreg || proper || !identical(method, "bootstrap") ||
         !identical(law, "conditional-pilot") ||
         !(identical(calibration, "symmetric-sd") ||
@@ -1008,6 +1017,9 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control[["pointwise", exact = TRUE]], "local-wilson"))
     return("pairs-local-wilson")
   construction <- control[["construction", exact = TRUE]]
+  if (identical(construction, "lp-response") &&
+      identical(control[["simultaneous", exact = TRUE]], "slice-bonferroni"))
+    return("lp-response-slice")
   if (identical(construction, "lp-response"))
     return(if (inherits(bws, "condbandwidth")) "lp-response-cdf" else construction)
   if (identical(construction, "jackknife") && inherits(bws, "condbandwidth"))

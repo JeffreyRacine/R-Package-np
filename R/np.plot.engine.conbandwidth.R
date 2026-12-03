@@ -210,16 +210,13 @@
     
     error.request <- .np_plot_normalize_error_request(plot.errors.method,
                                                       plot.errors.type)
-    if (.np.response.pilot && identical(bws$regtype, "lc") &&
-        .np_conditional_response_eligible(bws, xdat, ydat)) {
-      bias.control <- np_conditional_bias_control("analytic")
-      plot.errors.boot.method <- "conditional-pilot"
-    }
-    if (.np.response.pilot && identical(bws$regtype, "lp") &&
-        .np_conditional_response_eligible(bws, xdat, ydat, fitted.x = TRUE)) {
-      bias.control <- .np_conditional_lp_default_control(xdat, ydat, perspective, neval, FALSE)
-      plot.errors.boot.method <- "conditional-pilot"
-      plot.errors.boot.calibration <- "symmetric-sd"
+    if (.np.response.pilot) {
+      bias.control <- .np_conditional_response_control(bws, xdat, ydat, perspective, neval)
+      if (!is.null(bias.control)) {
+        plot.errors.boot.method <- "conditional-pilot"
+        if (identical(bias.control$construction, "lp-response"))
+          plot.errors.boot.calibration <- "symmetric-sd"
+      }
     }
     new.conditional <- .np_conditional_control(bias.control, bws, cdf,
       error.request$method, as.character(plot.errors.center)[1L],

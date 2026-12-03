@@ -280,10 +280,6 @@
   if (automatic.response) {
     request$bootstrap <- "conditional-pilot"
     request$bootstrap_selection <- "default"
-    if (identical(family, "npcdist") &&
-        identical(raw[[1L]][["inference"]][["correction"]], "lp-response") &&
-        identical(request$band, "pmzsd"))
-      request$band <- "pointwise"
     family.request$interval <- if (identical(request$band, "pmzsd")) "normal-sd" else "symmetric-sd"
   }
   reg.request <- attr(options,"np.reg.interval",exact=TRUE)
@@ -387,6 +383,9 @@
       if (identical(inf[["correction"]], "lp-response")) {
         meta$construction <- "lp-response"
         meta$pilot_bandwidth <- inf[["pilot.bandwidth"]]
+        meta$pilot_selection <- if (automatic.response)
+          "Local-constant conditional density CV on the fitting rows (pilot seed 42)" else
+          "Supplied pilot bandwidths"
       }
       id <- paste0("target_", nrow(targets) + 1L); owner <- paste0("inference_", length(inference) + 1L)
       box <- if (!is.null(publication)) publication$boxplot else .np_plot_data_field(o, "bxp")

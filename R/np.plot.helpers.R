@@ -782,11 +782,13 @@
   if (identical(construction, "pairs-score"))
     candidates <- c(sprintf("%s %s sharp-score band with inid pairs companion; jackknife-corrected center", level, band),
       sprintf("%s %s score and pairs band; corrected center", level, band))
+  if (identical(construction, "lp-response-slice"))
+    candidates <- sprintf("%s %s conditional-response bootstrap band with slice maximum and Bonferroni protection", level, band)
   if (identical(construction, "lp-response-cdf"))
     candidates <- sprintf("%s %s conditional-response bootstrap band with coordinate and predictor-slice maxima", level, band)
   if (identical(construction, "lp-response"))
     candidates <- sprintf("%s %s conditional-response bootstrap band; studentized LP maximum", level, band)
-  if (isTRUE(construction %in% c("lp-response", "lp-response-cdf")) && band != "simultaneous")
+  if (isTRUE(construction %in% c("lp-response", "lp-response-cdf", "lp-response-slice")) && band != "simultaneous")
     candidates <- sprintf("%s %s conditional-response bootstrap band", level, band)
   if (identical(construction,"conditional-pilot")) {
     candidates <- c(sprintf("%s %s conditional-pilot band; corrected center with score safeguard%s", level, band,
@@ -794,6 +796,10 @@
       sprintf("%s %s conditional-pilot; corrected center, score safeguard",level,band))
   }
   if (identical(center, "bias-corrected")) {
+    conditional.normal <- band == "pmzsd" && isTRUE(construction %in%
+      c("conditional-pilot", "lp-response", "lp-response-cdf", "lp-response-slice", "cdf-jackknife"))
+    if (conditional.normal)
+      candidates <- sprintf("%s %s %s band (normal critical value times corrected SD)", level, band, method)
     # Scope is supplied by the caller, including for construction overrides.
     scope <- switch(band, pmzsd = "pointwise", pointwise = "pointwise",
                     bonferroni = "Bonferroni", simultaneous = "simultaneous")
@@ -803,7 +809,7 @@
       candidates <- sub(" simultaneous ", paste0(" ", display.scope, " "),
                         candidates, fixed = TRUE)
     } else if (isTRUE(construction %in% c("guide-region", "smoothed-beta-binomial",
-                                          "conditional-pilot", "lp-response", "lp-response-cdf", "cdf-jackknife", "stratified-density-jackknife", "pairs-score", "pairs-score-sd", "pairs-local-wilson", "slope-score", "bounded-response", "density-spacing", "density-spacing-sd",
+                                          "conditional-pilot", "lp-response", "lp-response-cdf", "lp-response-slice", "cdf-jackknife", "stratified-density-jackknife", "pairs-score", "pairs-score-sd", "pairs-local-wilson", "slope-score", "bounded-response", "density-spacing", "density-spacing-sd",
                                           "nearest-jackknife", "bounded-nearest-jackknife", "nearest-sd", "nearest-directional-sd", "shape-constrained-sd", "bounded-nearest-symmetric-sd", "bounded-nearest-asymmetric-sd",
                                           "nearest-pairs", "stratified-pairs", "block-reference",
                                           "block-symmetric-sd", "block-asymmetric-sd"))) {
@@ -851,6 +857,7 @@
     if (!is.null(construction)) compact.method <- switch(construction,
       "guide-region" = "guide/residual", "smoothed-percentile" = "smoothed-percentile",
       "smoothed-q6" = "Q6 bootstrap", "smoothed-beta-binomial" = "beta-binomial bootstrap",
+      "lp-response-slice" = "LP response bootstrap",
       "lp-response-cdf" = "LP response bootstrap envelope",
       "lp-response" = "LP conditional-response bootstrap", "conditional-pilot" = "conditional-pilot", "cdf-jackknife" = "Gaussian jackknife",
       "stratified-density-jackknife" = "within-category Gaussian density",
@@ -863,6 +870,7 @@
       "bounded-response" = if (method == "bootstrap") "bounded pairs" else "bounded Gaussian",
       "block-symmetric-sd" = "ordered symmetric SD", "block-asymmetric-sd" = "ordered asymmetric SD",
       "block-reference" = "ordered pairs", "slope-score" = if(method=="bootstrap") "pairs slope score" else "Gaussian slope score", compact.method)
+    if (conditional.normal) compact.method <- paste(method, "z x corrected SD")
     family <- if (band %in% c("simultaneous", "bonferroni", "all") && isTRUE(per.quantile))
       "; within each quantile curve" else
       if (band %in% c("simultaneous", "all") && identical(construction, "guide-region"))
@@ -8627,9 +8635,10 @@ plotFactor <- function(f, y, ...){
     return(c(pointwise = "Pointwise (sharp score and basic pairs)",
       simultaneous = "Simultaneous (score and pairs, finite grid)",
       bonferroni = "Bonferroni (basic pairs tails and joint envelope)"))
-  if (isTRUE(construction %in% c("lp-response", "lp-response-cdf")))
+  if (isTRUE(construction %in% c("lp-response", "lp-response-cdf", "lp-response-slice")))
     return(c(pointwise = "Pointwise (absolute conditional-response errors)",
-             simultaneous = if (identical(construction, "lp-response-cdf"))
+             simultaneous = if (identical(construction, "lp-response-slice"))
+               "Simultaneous (slice maximum and Bonferroni protection)" else if (identical(construction, "lp-response-cdf"))
                "Simultaneous (coordinate and predictor-slice maxima, finite grid)" else
                "Simultaneous (studentized conditional-response maximum, finite grid)",
              bonferroni = "Bonferroni (absolute errors and simultaneous envelope)"))
