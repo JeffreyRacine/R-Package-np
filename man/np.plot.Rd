@@ -722,14 +722,14 @@ Further plotting controls are passed through \code{\dots} to the relevant plot m
   pointwise normal limits with the same corrected bootstrap SD as explicit
   \code{interval="normal-sd"}. Use \code{summary()} on saved plot data to
   inspect the method. A supplied pilot can be reused across plots.
-  For the corresponding raw conditional CDF, omitting the interval and
-  bootstrap selects absolute marginal ranks for pointwise limits (also
-  when the band is omitted). Joint limits use a bootstrap maximum with one
-  SD scale per predictor and enclose Gaussian Bonferroni radii computed
-  from the corrected coordinate SDs. This experimental protection can be
-  conservative. Explicit normal-SD retains the ordinary pairs procedure
-  unless a conditional pilot is supplied. The latter requires a positive
-  marginal SD everywhere. Explicit LP response controls retain the two
+  The corresponding raw conditional CDF uses the same marginal
+  convention. Omitting the band and interval selects normal-SD.
+  Naming pointwise alone selects empirical absolute errors. Joint
+  limits use a bootstrap maximum with one SD scale per predictor and
+  enclose Gaussian Bonferroni radii computed from the corrected
+  coordinate SDs. This experimental protection can be conservative.
+  Normal-SD requires a positive marginal SD everywhere. Explicit
+  LP response controls retain the two
   bootstrap maxima unless the new protection is requested. See
   \code{\link{np_conditional_bias_control}} for the fixed-Gaussian scope
   including the near-constant-kernel restriction and the \code{pilot.bandwidth} argument.

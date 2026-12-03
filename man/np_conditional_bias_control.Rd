@@ -606,16 +606,20 @@ positive scale. Marginal absolute ranks do not divide by a grid maximum
 and can remain defined when a joint request fails. Zero empirical spread
 can indicate unresolved tail uncertainty. One local-constant CV pilot is
 selected on the fitting rows.
-In \code{output="data"}, \code{request$bootstrap_selection} records
+In \code{output="data"}, \code{summary()} distinguishes this CV choice
+(pilot seed 42) from supplied pilot bandwidths. The bootstrap seed is
+reported separately. In the saved object, \code{request$bootstrap_selection} records
 \code{"default"} and each inference record contains the two physical
 \code{pilot_bandwidth} values, named \code{x} and \code{y}.
 To reuse the same pilot in later plots, supply it in the explicit control
 above with \code{bootstrap="conditional-pilot"} and \code{interval="symmetric-sd"}.
 For eligible raw conditional CDF levels, omitting the bootstrap, interval
 and other method controls selects the same local-constant density pilot
-and \code{simultaneous="slice-bonferroni"}. Omitting the band selects
-pointwise absolute ranks. An explicit normal-SD request retains its
-previous law. The protected simultaneous radius is the larger of the
+and \code{simultaneous="slice-bonferroni"}. As for density, omitting
+both band and interval or requesting normal-SD uses the corrected
+bootstrap SD. Naming pointwise alone uses absolute ranks. The joint
+calibration does not enter marginal limits. The protected simultaneous
+radius is the larger of the
 bootstrap slice radius and the two-sided Gaussian Bonferroni critical
 value times the corrected bootstrap SD at that coordinate. The bootstrap
 maximum divides each absolute corrected error by the largest response

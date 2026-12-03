@@ -223,20 +223,13 @@
     
     error.request <- .np_plot_normalize_error_request(plot.errors.method,
                                                       plot.errors.type)
-    if (.np.response.pilot &&
-        .np_conditional_response_eligible(bws, xdat, ydat,
-                                          fitted.x = identical(bws$regtype, "lp"))) {
-      if (identical(bws$regtype, "lp")) {
-        # The automatic CDF route admits only an omitted interval. If the
-        # scope was omitted too, use the same marginal ranks as a named call.
-        if (identical(error.request$type, "pmzsd")) {
-          plot.errors.type <- "pointwise"
-          error.request <- .np_plot_normalize_error_request(plot.errors.method, plot.errors.type)
-        }
-        bias.control <- .np_conditional_lp_default_control(xdat, ydat, perspective, neval, TRUE)
-        plot.errors.boot.calibration <- "symmetric-sd"
-      } else bias.control <- np_conditional_bias_control("analytic")
-      plot.errors.boot.method <- "conditional-pilot"
+    if (.np.response.pilot) {
+      bias.control <- .np_conditional_response_control(bws, xdat, ydat, perspective, neval)
+      if (!is.null(bias.control)) {
+        plot.errors.boot.method <- "conditional-pilot"
+        if (identical(bias.control$construction, "lp-response"))
+          plot.errors.boot.calibration <- "symmetric-sd"
+      }
     }
     quantile.parent <- quantreg && inherits(bws, "condbandwidth") &&
       identical(plot.errors.boot.calibration, "cdf-inversion")

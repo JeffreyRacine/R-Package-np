@@ -338,7 +338,7 @@ test_that("corrected CDF defaults share the response draws and disclose the slic
   expect_match(info$endpoint[info$band=="simultaneous"],"Gaussian Bonferroni")
   expect_true(all(info$band_argument=="explicit"))
   expect_true(all(grepl("vary together",info$correction_uncertainty)))
-  expect_match(summary(draw(interval="normal-sd"))$bands$correction_uncertainty,
+  expect_match(summary(draw(interval="normal-sd", bootstrap="inid"))$bands$correction_uncertainty,
                "Correction uncertainty is omitted")
   expect_true(all(info$bootstrap_argument=="default"))
   h <- all$inference[[1]]$pilot_bandwidth
@@ -352,8 +352,27 @@ test_that("corrected CDF defaults share the response draws and disclose the slic
   }
   for (s in c("pointwise","simultaneous","bonferroni"))
     expect_equal(endpoints(draw(band=s),s),endpoints(all,s),tolerance=1e-12)
-  expect_equal(endpoints(draw(),"pointwise"),endpoints(all,"pointwise"),tolerance=1e-12)
-  expect_identical(summary(draw(interval="normal-sd"))$bands$resampling,"inid")
+  normal <- draw(interval="normal-sd")
+  expect_identical(summary(normal)$bands$resampling,"conditional-pilot")
+  expect_identical(summary(normal)$bands$interval,"normal-sd")
+  expect_identical(normal$request$band, "pointwise")
+  expect_match(summary(normal)$bands$pilot_selection, "density CV.*seed 42")
+  expect_true(all(summary(explicit)$bands$pilot_selection == "Supplied pilot bandwidths"))
+  expect_true(any(grepl("density CV.*seed 42", capture.output(print(summary(normal))))))
+  caption <- normal$panels[[1L]]$display$caption
+  expect_identical(caption$band, "pmzsd")
+  expect_identical(caption$construction, "lp-response-slice")
+  expect_match(.np_plot_variability_descriptor("bootstrap", "pmzsd", .05,
+    "bias-corrected", construction = caption$construction)$candidates[1L], "corrected SD")
+  expect_match(.np_plot_all_band_legend_labels("bootstrap", "lp-response-slice")[["simultaneous"]],
+               "Bonferroni protection")
+  expect_error(.np_conditional_lp_marginal(0, 0, 0, 0, 19L, .05, "pmzsd", NULL),
+               "positive bootstrap scale")
+  expect_equal(endpoints(draw(),"pointwise"),endpoints(normal,"pointwise"),tolerance=1e-12)
+  ref <- as.data.frame(all,panel=1L,band="pointwise")
+  radius <- qnorm(.975) * ref$std_error
+  expect_equal(endpoints(normal,"pointwise"),
+               cbind(ref$bias_corrected-radius,ref$bias_corrected+radius),tolerance=1e-12)
   expect_true(all(summary(draw(band="all",bootstrap="inid"))$bands$resampling=="inid"))
   expect_identical(globalenv()$.Random.seed,before)
   expect_error(np_conditional_bias_control("lp-response",pilot.bandwidth=h,simultaneous="other"),

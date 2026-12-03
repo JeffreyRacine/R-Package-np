@@ -5,9 +5,8 @@
   normal limits use corrected variability. Degree-one and degree-two
   Bernstein levels use a common response pilot for named bootstrap
   scopes. The experimental conditional CDF joint band protects a slice
-  maximum with Gaussian Bonferroni radii. Omitted CDF scope and interval
-  select marginal ranks there. Explicit normal-SD retains ordinary pairs
-  unless a corrected response pilot is requested.
+  maximum with Gaussian Bonferroni radii. Both families use corrected
+  bootstrap SDs for normal limits and preserve explicit resampling laws.
 * Eligible corrected quantile plots select score inversion, CDF inversion
   or a refitted envelope when the interval is omitted. Saved plot summaries
   report endpoint construction, conditioning and scope-specific use of
