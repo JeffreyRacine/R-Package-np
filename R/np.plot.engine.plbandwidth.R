@@ -54,7 +54,7 @@
            plot.data.overlay = TRUE,
            plot.rug = FALSE,
            ...,
-           random.seed, .np.empty.report = NULL, gaussian.draws = 9999L){
+           random.seed, .np.empty.report = NULL, gaussian.draws = 9999L, .np.structural.training = NULL){
 
     if (.np_data_formal_supplied(sys.call(), sys.function()) &&
         !(missing(xdat) && missing(ydat) && missing(zdat) &&
@@ -188,6 +188,16 @@
       zdat <- .np_data_rows(zdat, keep.rows)
     }
 
+
+    if (!is.null(.np.structural.training)) {
+      .np.structural.training$x <- xdat
+      .np.structural.training$z <- zdat
+      .np.structural.training$y <- ydat
+      if (joint.cv) {
+        .np.structural.training$provenance <- .np_pljoint_tuning_provenance(fit$bws)
+        .np.structural.training$joint.fit <- fit
+      }
+    }
 
     nxcon = sum(bws$xdati$icon)
     nxuno = sum(bws$xdati$iuno)
@@ -391,7 +401,8 @@
           exdat = ex, ezdat = ez, .np.empty.report = .np.empty.report,
           joint = joint.eligible, .training.cache = training.cache))
       .np_plot_plreg_local_fit(bws = bws, xdat = xdat, ydat = ydat, zdat = zdat,
-        exdat = ex, ezdat = ez, .np.empty.report = .np.empty.report, se = plot.behavior != "plot")
+        exdat = ex, ezdat = ez, .np.empty.report = .np.empty.report, se = plot.behavior != "plot",
+        structural = !is.null(.np.structural.training))
     }
     panel.result <- function(result, ex, ez, mean) {
       if (joint.cv) {
@@ -426,6 +437,7 @@
             ydat = ydat,
             zdat = zdat,
             .np.empty.report = .np.empty.report,
+            structural = !is.null(.np.structural.training),
             se = plot.errors || plot.behavior != "plot"
           )
         }

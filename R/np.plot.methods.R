@@ -321,10 +321,10 @@ np_render_control <- function(style = c("band", "bar"),
 
 .np_plot_normalize_public_dots <- function(dots, context = "plot", allow_asymptotic_bias = FALSE,
                                             allow_smoothed_q6 = FALSE, allow_smoothed_beta_binomial = FALSE,
-                                            allow_basic_local_envelope = FALSE) {
+                                            allow_basic_local_envelope = FALSE, structural.bands = FALSE) {
   dots <- .np_plot_unique_args(dots)
   if (context %in% names(.np_plot_interval_families))
-    dots <- .np_plot_family_interval_request(dots, .np_plot_interval_families[[context]])
+    dots <- .np_plot_family_interval_request(dots, .np_plot_interval_families[[context]], structural.bands)
   if (identical(dots[["bootstrap", exact=TRUE]], "smoothed-q6") ||
       identical(dots[["plot.errors.boot.method", exact=TRUE]], "smoothed-q6"))
     .np_udens_q6_options(dots, allow_smoothed_q6)
@@ -590,6 +590,7 @@ np_render_control <- function(style = c("band", "bar"),
     dots <- resolved$dots
     .np.reg.request <- resolved$request
   }
+  structural.bands <- .np_plot_structural_request(bws, dots)
   if (isTRUE(dots$coef)) {
     # Fitted wrappers have already normalized these request fields; bandwidth
     # wrappers have not. Apply the same display-only policy at this shared owner.
@@ -603,11 +604,11 @@ np_render_control <- function(style = c("band", "bar"),
       "plot.errors.boot.blocklen", "plot.errors.boot.calibration")
     coefficient.inference <- !is.null(dots[["interval", exact = TRUE]]) ||
       any(coefficient.inference.args %in% names(dots))
-    if (inherits(bws, "scbandwidth") &&
+    if (inherits(bws, "scbandwidth") && !structural.bands &&
         ((!is.null(coefficient.errors) && !identical(coefficient.errors, "none")) ||
          coefficient.inference))
       stop("smooth coefficient displays do not implement confidence intervals; use errors='none'", call. = FALSE)
-    if (inherits(bws, "plbandwidth") && coefficient.inference)
+    if (inherits(bws, "plbandwidth") && coefficient.inference && !structural.bands)
       stop("parametric coefficient bars show one standard error; band/alpha/calibration requests are not supported", call. = FALSE)
   }
   if (!is.null(dots[["bias.control", exact = TRUE]]))
@@ -621,7 +622,8 @@ np_render_control <- function(style = c("band", "bar"),
     allow_basic_local_envelope = inherits(bws, "rbandwidth"),
     allow_smoothed_q6 = inherits(bws, "bandwidth"),
     allow_smoothed_beta_binomial = inherits(bws, "bandwidth"),
-    allow_asymptotic_bias = conditional.optin || identical(method, .np_plot_rbandwidth_engine) ||
+    structural.bands = structural.bands,
+    allow_asymptotic_bias = structural.bands || conditional.optin || identical(method, .np_plot_rbandwidth_engine) ||
       identical(method, .np_plot_bandwidth_engine) ||
       identical(method, .np_plot_dbandwidth_engine) ||
       (identical(method, .np_plot_compat_dispatch) &&
@@ -648,7 +650,7 @@ np_render_control <- function(style = c("band", "bar"),
     identical(selection$interval, "score-envelope") &&
     identical(dots[["plot.errors.boot.calibration", exact = TRUE]], "score-envelope")
   if (!is.null(dots[["plot.errors.boot.calibration", exact = TRUE]]) &&
-      !inherits(bws, c("rbandwidth", "bandwidth", "dbandwidth")) && !conditional.optin && !quantile.score)
+      !inherits(bws, c("rbandwidth", "bandwidth", "dbandwidth")) && !conditional.optin && !quantile.score && !structural.bands)
     stop("explicit bootstrap calibration currently requires bias-corrected regression or supported density/distribution inference", call. = FALSE)
   if (isTRUE(dots[["plot.errors.boot.calibration", exact = TRUE]] %in%
              c("basic-envelope", "basic-local-envelope")) &&
@@ -739,7 +741,7 @@ np_render_control <- function(style = c("band", "bar"),
   family.request <- dots[[".np.interval.request", exact = TRUE]]
   if (inherits(bws, "conbandwidth") && .np_conditional_lp_default(bws, dots, family.request))
     dots$.np.lp.pilot <- TRUE
-  if (inherits(bws, "pljointbandwidth") && !is.null(family.request$interval)) {
+  if (inherits(bws, "pljointbandwidth") && !structural.bands && !is.null(family.request$interval)) {
     if (!identical(family.request$interval, "normal-sd"))
       stop("joint CV plots support the normal-sd selector or the default fixed-tuning interval", call. = FALSE)
     attr(bws, "np.plot.normal.sd") <- TRUE
@@ -756,6 +758,17 @@ np_render_control <- function(style = c("band", "bar"),
   if (!is.null(family.request)) attr(dots, "np.family.interval") <- family.request
   if (!is.null(.np.reg.request)) attr(dots,"np.reg.interval") <- .np.reg.request
   .np_plot_rng_replay_preflight(method, bws, dots)
+  if (structural.bands &&
+      identical(dots[["plot.errors.boot.nonfixed"]], "frozen") &&
+      isTRUE(dots[["plot.errors.boot.method"]] %in% c("inid", "fixed", "geom"))) {
+    smoothers <- if (inherits(bws, "pljointbandwidth")) list(bws[["smoother"]]) else
+      if (inherits(bws, "plbandwidth")) bws[["bw"]] else list(bws)
+    if (any(vapply(smoothers, function(b) !identical(b[["type"]], "fixed"), logical(1L))))
+      stop("Structural pairs bands recompute neighbour geometry. Use np_boot_control(nonfixed = 'exact').",
+           call. = FALSE)
+  }
+  if (structural.bands)
+    return(.np_with_seed(random.seed, .np_plot_structural_run(bws, dots, random.seed)))
 
   owns.empty.rows <- identical(method, .np_plot_rbandwidth_engine) ||
     identical(method, .np_plot_conbandwidth_engine) ||
@@ -2688,7 +2701,9 @@ np_render_control <- function(style = c("band", "bar"),
     context = "plot.smoothcoefficient"
   )
   dots <- list(...)
-  dots <- .np_plot_normalize_public_dots(dots, context = "plot.smoothcoefficient")
+  structural.bands <- .np_plot_structural_request(obj.bws, dots)
+  dots <- .np_plot_normalize_public_dots(dots, context = "plot.smoothcoefficient",
+    allow_asymptotic_bias = structural.bands, structural.bands = structural.bands)
 
   if (is.null(dots$xdat) && is.null(dots$ydat) && is.null(dots$zdat) &&
       isTRUE(object$trainiseval) &&
@@ -2725,7 +2740,9 @@ np_render_control <- function(style = c("band", "bar"),
     context = "plot.plregression"
   )
   dots <- list(...)
-  dots <- .np_plot_normalize_public_dots(dots, context = "plot.plregression")
+  structural.bands <- .np_plot_structural_request(obj.bws, dots)
+  dots <- .np_plot_normalize_public_dots(dots, context = "plot.plregression",
+    allow_asymptotic_bias = structural.bands, structural.bands = structural.bands)
 
   if (is.null(dots$xdat) && is.null(dots$ydat) && is.null(dots$zdat) &&
       isTRUE(object$trainiseval) &&

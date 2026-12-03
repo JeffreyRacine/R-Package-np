@@ -55,7 +55,7 @@
            plot.data.overlay = TRUE,
            plot.rug = FALSE,
            ...,
-           random.seed, gaussian.draws = 9999L){
+           random.seed, gaussian.draws = 9999L, .np.structural.training = NULL){
 
     if (.np_data_formal_supplied(sys.call(), sys.function()))
       .np_plot_data_error()
@@ -213,7 +213,11 @@
       ydat <- .np_data_rows(ydat, keep.rows, frame = FALSE)
     }
 
-    ## ydat = as.double(ydat)
+    if (!is.null(.np.structural.training)) {
+      .np.structural.training$x <- xdat
+      .np.structural.training$z <- if (miss.z) xdat else zdat
+      .np.structural.training$y <- ydat
+    }
 
     xq = double(ncol(xdat))+xq
     xtrim = .np_plot_recycle_xtrim(xtrim, ncol(xdat))
@@ -825,6 +829,7 @@
             se = (plot.errors && identical(plot.errors.method, "asymptotic")),
             betas = coef
           )
+          if (!is.null(.np.structural.training)) tx.args$iterate <- FALSE
           if (joint.eligible)
             tx.args$residuals <- TRUE
           if (!miss.z) {

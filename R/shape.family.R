@@ -550,7 +550,12 @@
   dots$output <- "data"
   if (separate || !gradient) dots$gradients <- NULL
   # The ordinary family selects the grid, targets, observations and all inference.
-  value <- do.call(plot, .np_plot_literal_labels(c(list(x = object), dots)))
+  parent <- object
+  # The constrained solver reconstructs the original affine correction rows.
+  # Its input must use that same operator, including when controls are omitted.
+  if (restricted.band && s$family %in% c("npplreg", "npscoef"))
+    attr(parent$bws, "np.plot.shape.affine") <- TRUE
+  value <- do.call(plot, .np_plot_literal_labels(c(list(x = parent), dots)))
   unit <- all(s$weights == 1)
   weighted <- NULL
   if (!unit && !separate && s$family != "npudens") {

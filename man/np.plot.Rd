@@ -147,7 +147,8 @@ variance the fit uses residual contrasts. For approximate heteroskedastic
 inference, fit with \code{error.variance="HC3"} to use the residual sandwich. The target is the expected
 fixed-tuning estimate conditional on the inference design.
 
-With \code{errors="asymptotic"}, explicit \code{band="pointwise"} uses
+For estimate-centered plots with \code{errors="asymptotic"},
+explicit \code{band="pointwise"} uses
 the joint prediction or coefficient confidence interval. Explicit
 \code{band="bonferroni"} adjusts over the finite, defined grid rows within
 one panel or the displayed coefficients. These use normal critical values
@@ -171,13 +172,86 @@ Use \code{band="simultaneous"} for a maximum over the displayed panel or
  can produce wider intervals than Bonferroni; \code{band="all"} reports both.
  Monte Carlo critical values can vary with observation order under a fixed seed.
  When the panel exhausts the contrast space, its marginal and Bonferroni intervals
- remain available. Joint CV uses estimate-centered intervals. A linear-part factor retains the
+ remain available. For corrected structural targets see the next section.
+ A linear-part factor retains the
 estimator's single slope on its numeric coding. Declared factor levels
 without training observations can yield extrapolated predictions or an
 undefined value when the kernel has no support. The grid always uses
 external predictions, including with generalized nearest neighbours.
 For training residuals, also after a fit with evaluation data, use
 \code{plot(fit$fitted.values, residuals(fit))}.
+}
+
+\subsection{Experimental structural bands for semiparametric regression}{
+For example, use
+\code{plot(fit, errors="bootstrap", center="bias-corrected", band="simultaneous", output="data")}
+and inspect \code{summary()} of the result for the construction used.
+The target is the specified regression function or component. Coverage
+requires correct specification, identification, adequate local support and
+small remaining smoothing bias. Tuning stays fixed during inference.
+Simultaneity applies to one displayed target on its finite panel grid, or
+to the displayed common slopes together. Changing the grid can change the
+critical value. These experimental limits can be wide and coverage can
+be poor, especially in sparse regions or for weakly identified effects.
+
+\strong{Smooth coefficients and partially linear regression.}
+With continuous modifiers, a Gaussian polynomial pilot is fitted within
+each observed combination of unordered and ordered modifiers. Its degree
+is at least two and exceeds the largest main degree. Write \eqn{H} for the
+main response rows, \eqn{P} for the pilot at the training observations and
+\eqn{Q} for the pilot at the target. The corrected rows
+\eqn{Q + H(I-P)} carry the covariance of the correction and the original
+fit. The partially linear calculation estimates a common slope across
+strata. With purely categorical modifiers and fixed bandwidths the
+structural fit uses cell regression, with common slopes where required.
+With estimated variance, the cell calculation uses leverage-adjusted
+(HC2) residuals for Gaussian and wild inference. Small cells can give
+imprecise scales. A pairs or block resample that loses a required cell or
+its rank stops the calculation. For independent observations with adequate
+within-cell variation, a wild bootstrap keeps the observed design fixed.
+Confounding and inadequate residual information can prevent inference.
+
+For \code{npscoef}, separate modifiers allow coefficient curves
+(\code{coef=TRUE}) and numeric linear-predictor slopes
+(\code{gradients=TRUE}). Grid plots use the overall, noniterated fit
+even when component bandwidths were selected for training-point backfitting.
+When the linear predictors also serve as the modifiers, only the mean has
+this structural interpretation. For \code{npplreg}, use \code{coef=TRUE}
+for the common slopes. Joint CV requires independently fixed tuning as
+described above. Use asymptotic inference for supplied observation variances.
+
+Single-index plots retain their existing interval methods. Shape-constrained
+inference has separate eligibility rules in the shape manual.
+
+\strong{Calibration.} On these structural routes \code{errors="asymptotic"}
+uses Gaussian marginal quantiles and a simulated Gaussian maximum for
+simultaneous limits. The wild bootstrap applies common observation multipliers
+across coordinates. Independent pairs (\code{"inid"}) and fixed or geometric
+blocks resample whole rows. Choose a resampling law appropriate to the data.
+Block results depend on observation order and block length. Nearest-neighbour
+pairs refits recompute radii at the selected neighbour count. An explicit
+frozen geometry request is incompatible with this calculation.
+
+For empirical bootstrap scopes the usual structural calibration uses
+separate standardized tails. Explicit \code{interval} choices include
+\code{"asymmetric-sd"}, \code{"symmetric-sd"} and \code{"percentile"}.
+Use \code{band="pointwise"}, \code{"simultaneous"}, \code{"bonferroni"}
+or \code{"all"}. Normal-SD displays summarize marginal variability.
+Small draw budgets limit tail resolution.
+
+For eligible Gaussian and wild calculations with omitted calibration,
+limits also cover a companion variance calculation. With a separate modifier
+design that includes continuous variables and unknown variance, the
+smooth-coefficient and partially linear mean panels use two estimates of
+variability. One uses pilot HC3 residuals. The other pools residual
+variation within each stratum and adjusts for the residual operator.
+Pairs and block intervals use the refitted sample limits alone.
+For wild inference,
+the companion variance has no observed residual sign. Its limits use the
+larger of the two calibrated tail distances on both sides. The primary
+calculation retains separate tails. Reported standard
+errors describe the primary calculation. Explicit bootstrap calibration
+selects its own limits. Use saved endpoints when reproducing a default band.
 }
 
 \subsection{Plot Options Passed Through \code{\dots}}{
@@ -1707,7 +1781,7 @@ training range, full-rank and zero-ridge requirements. On the two saved ANN
 fits the simultaneous slope widths averaged 39.98 and 17.59. The pointwise
 slope bands covered 50 and 46 of their respective 50 coordinates.
 
-  When bootstrap errors are requested, \code{center="bias-corrected"}
+  In the legacy bootstrap construction, \code{center="bias-corrected"}
   recenters the plotted bootstrap bounds on a method-specific
   Efron-Tibshirani bootstrap bias-corrected estimate, where available.
   This produces bounds that are closer in spirit to confidence intervals
@@ -1738,7 +1812,7 @@ slope bands covered 50 and 46 of their respective 50 coordinates.
   variables in that regression route. For ordinary second-order
   kernels with one continuous smoothing variable this reduces to
   \eqn{g_j = h_j n^{4/45}}. Categorical variables do not enter this
-  continuous-rate exponent. Supported semiparametric regression and
+  continuous-rate exponent. Legacy semiparametric regression and
   single-index plot routes use the square-root version of this rule.
 
   For unconditional density and distribution plots with continuous
@@ -1847,7 +1921,7 @@ slope bands covered 50 and 46 of their respective 50 coordinates.
   inherit the residual normalization described in \code{\link{npreg}}.
   This does not replace other families' covariance formulas.
 
-  Outside iterated regression correction, bootstrap resampling is conducted pairwise on \eqn{(y,X,Z)} (i.e., by
+  Pairs methods resample jointly on \eqn{(y,X,Z)} (i.e., by
   resampling rows of \eqn{(y,X)} or \eqn{(y,X,Z)} as appropriate).
   Bootstrap method support differs by estimator family:
   \preformatted{
@@ -1856,9 +1930,8 @@ slope bands covered 50 and 46 of their respective 50 coordinates.
   }
   hence \code{"wild"} is only available for regression-family plotting.
   Legacy bias-corrected bootstrap centering is restricted to supported
-  fixed-bandwidth plot routes. Non-fixed, adaptive-nearest-neighbor, and
-  generalized-nearest-neighbor bandwidth routes fail closed for
-  \code{center="bias-corrected"}. Conditional quantile
+  fixed-bandwidth plot routes. The structural methods described above
+  also support eligible nearest-neighbour fits. Conditional quantile
   \code{npqreg} bootstrap plots currently require \code{center="estimate"};
   \code{center="bias-corrected"} fails clearly for this route. Copula
   \code{npcopula} and instrumental-variable \code{npregiv}

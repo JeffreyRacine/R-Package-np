@@ -143,6 +143,10 @@ print.summary_np_plot_data <- function(x, ...) {
       b <- x$bands[i, ]
       m <- if (!is.na(b$owner)) x$inference[[b$owner]]
       component <- m[["components"]][[b$band]]
+      bandwidth <- m[["pilot_bandwidth"]]
+      if (isTRUE(m[["structural_band"]]) && is.matrix(bandwidth) && length(bandwidth) > 8L)
+        bandwidth <- sprintf("%d strata, range %.6g to %.6g (see inference record)",
+                             nrow(bandwidth), min(bandwidth), max(bandwidth))
       settings <- list(center = b$center, errors = b$errors, interval = b$interval,
         "interval argument" = b$interval_argument, resampling = b$resampling, "law source" = b$law_source,
         "bootstrap argument" = if (b$bootstrap_argument %in% c("omitted", "default")) "omitted (package default)" else b$bootstrap_argument, "requested draws" = b$requested_draws,
@@ -150,7 +154,8 @@ print.summary_np_plot_data <- function(x, ...) {
         "provider-reported draws" = b$reported_draws, "seed setting" = b$seed_setting,
         reference = b$reference_law, calibration = b$calibration,
         construction = b$construction, correction = b$correction,
-        pilot = m[["pilot_model"]], "pilot bandwidth" = m[["pilot_bandwidth"]],
+        pilot = m[["pilot_model"]], "pilot bandwidth" = bandwidth,
+        conditioning = if (isTRUE(m[["structural_band"]])) m[["conditioning"]],
         "endpoints" = component[["endpoint_construction"]],
         studentization = component[["studentization"]], covariance = m[["covariance_provenance"]],
         scope = b$coverage,

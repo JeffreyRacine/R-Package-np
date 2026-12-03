@@ -272,7 +272,9 @@ npplreg.call <-
            exdat,
            ezdat,
            .np.empty.report = NULL,
-           se = TRUE) {
+           se = TRUE, structural = FALSE, local.payload = FALSE) {
+    if (local.payload && !isTRUE(getOption("npRmpi.local.regression.mode")))
+      stop("structural plot refits require local native execution", call. = FALSE)
     se <- npValidateScalarLogical(se, "se")
     activity <- .np_plot_activity_begin("Computing partially linear plot fit")
     on.exit(.np_plot_activity_end(activity), add = TRUE)
@@ -435,6 +437,11 @@ npplreg.call <-
     empty.state <- new.env(hash = FALSE, parent = emptyenv())
     empty.state$rows <- NULL
     reg_mean <- function(regbw, ytrain, zeval = NULL) {
+      if (structural && .np_plot_structural_adaptive_lc(regbw)) {
+        if (local.payload)
+          return(.np_plot_structural_adaptive_mean(regbw, zdat, ytrain, zeval))
+        return(.npRmpi_with_local_regression(.np_plot_structural_adaptive_mean(regbw, zdat, ytrain, zeval)))
+      }
       out <- reg_mean_cat_cached(regbw = regbw, ytrain = ytrain, zeval = zeval)
       if (is.null(out)) {
         out <- .np_regression_cat_profile_mean(
@@ -451,12 +458,13 @@ npplreg.call <-
         bws = regbw,
         txdat = zdat,
         tydat = ytrain,
-        local.mode = local.direct
+        local.mode = local.direct && !local.payload
       )
       if (!is.null(zeval))
         args$exdat <- zeval
       args$allow.empty.rows <- !is.null(zeval)
-      fit <- .npRmpi_with_local_regression(do.call(.np_regression_direct, args))
+      fit <- if (local.payload) do.call(.np_regression_direct, args) else
+        .npRmpi_with_local_regression(do.call(.np_regression_direct, args))
       empty.state$rows <- .npreg_merge_empty_rows(empty.state$rows,
         attr(fit, ".np.empty.rows", exact = TRUE))
       as.vector(fit$mean)

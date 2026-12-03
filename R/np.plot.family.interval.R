@@ -13,7 +13,7 @@
   plot.conmode = "npconmode", plot.npcopula = "npcopula"
 )
 
-.np_plot_family_interval_request <- function(dots, family) {
+.np_plot_family_interval_request <- function(dots, family, structural.bands = FALSE) {
   supplied <- as.character(intersect(names(dots), c("interval", "band", "boot.control", "random.seed")))
   interval <- dots[["interval", exact = TRUE]]
   band <- dots[["band", exact = TRUE]]
@@ -134,7 +134,8 @@
       (family=="nplsqreg" && corrected && is.null(bias)))
     if (identical(bias[["calibration", exact = TRUE]], "score-envelope")) available <- FALSE
   } else {
-    available <- specialized || (family == "nplsqreg" && corrected && is.null(bias) &&
+    available <- (structural.bands && interval %in% c("symmetric-sd", "asymmetric-sd")) ||
+      specialized || (family == "nplsqreg" && corrected && is.null(bias) &&
       interval %in% c("symmetric-sd", "asymmetric-sd", "asymmetric-sd-envelope",
                     "basic-envelope", "basic-local-envelope", "outer-calibrated-percentile"))
     calibration <- switch(interval, `asymmetric-sd-envelope` = "tail-envelope",
@@ -175,7 +176,8 @@
       "normal-sd"
     } else if (identical(meta$correction,"pairs-score") && isTRUE(actual %in% c("symmetric-sd","asymmetric-sd"))) {
       actual
-    } else if (identical(meta$correction, "pairs-score") || identical(actual, "pairs-percentile")) {
+    } else if (identical(meta$correction, "pairs-score") || identical(actual, "pairs-percentile") ||
+               (family %in% c("npplreg", "npscoef") && identical(actual, "percentile"))) {
       "percentile"
     } else if (isTRUE(actual %in% c("cdf-inversion", "smoothing-envelope", "rank-envelope"))) {
       actual
