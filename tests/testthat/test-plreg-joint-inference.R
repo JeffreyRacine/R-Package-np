@@ -129,3 +129,27 @@ test_that("saved positive-degree signed research objects retain the public guard
   expect_error(predict(f, newdata = d[1:3, ]), "higher-order joint kernels")
   expect_error(npplreghat(b, output = "matrix"), "higher-order joint kernels")
 })
+
+test_that("structural joint inference uses exact replicated numeric smoothing values", {
+  set.seed(917)
+  n <- 160L
+  d <- data.frame(years = sample(8:15, n, TRUE), f = factor(sample(c("a","b"), n, TRUE)),
+                  x = rnorm(n), y = rnorm(n))
+  b <- npplregbw(y ~ x | years + f, data = d, bws = c(1.4,.18),
+                 plmethod = "joint.cv", bandwidth.compute = FALSE)
+  fit <- npplreg(b)
+  m <- lm(y ~ 0 + interaction(years, f, drop = TRUE) + x, data = d)
+  ci <- confint(fit, target = "structural")
+  half <- abs(coef(fit) - coef(m)["x"]) + qt(.975, df.residual(m)) * sqrt(vcov(m)["x","x"])
+  expect_equal(unname(ci[1, ]), as.numeric(coef(fit) + c(-1,1)*half))
+  grid <- d[1:2, , drop = FALSE]
+  grid$years[2] <- grid$years[1] + 8*.Machine$double.eps*grid$years[1]
+  grid$f <- grid$f[rep(1,2)]
+  lim <- predict(fit, newdata = grid, target = "structural", interval = "confidence")
+  expect_true(all(is.finite(lim[1, ])))
+  expect_true(is.finite(lim[2,1]) && all(is.na(lim[2,2:3])))
+  d$years <- runif(n)
+  one <- npplreg(y ~ x | years + f, data = d, plmethod = "joint.cv",
+                 bws = c(.2,.18), bandwidth.compute = FALSE)
+  expect_error(confint(one, target = "structural"), "within-stratum variation")
+})

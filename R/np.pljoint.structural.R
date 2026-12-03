@@ -1,25 +1,34 @@
-# Structural reference after eliminating an unrestricted mean for every
-# occupied categorical cell. Selection of joint tuning does not enter this QR.
+# Exact grouping retains factor labels and every distinct numeric value.
+# Building keys from integer indices avoids rounding numeric predictors to text.
+.np_pljoint_stratum_keys <- function(z, support) {
+  index <- Map(match, z, support)
+  .np_cat_profile_keys(unname(as.data.frame(index)))
+}
+
+# Eliminate one unrestricted mean per occupied smoothing value. Selection of
+# joint tuning does not enter the reference QR.
 .np_pljoint_cell_reference <- function(object, error.variance) {
   .np_shape_guard(object)
   d <- object$bws$training
-  if (!all(vapply(d$z, is.factor, logical(1L))))
-    stop("structural intervals require categorical smoothing variables", call. = FALSE)
   if (missing(error.variance)) {
     info <- object[["inference", exact = TRUE]]
     if (identical(info$variance.method, "HC3 residual sandwich"))
       stop("structural intervals require a common Gaussian variance or known Gaussian variances", call. = FALSE)
     error.variance <- info$variance
   }
-  groups <- .np_pljoint_cat_profiles(d$z, TRUE)
-  id <- groups$id
+  support <- lapply(d$z, unique)
+  keys <- .np_pljoint_stratum_keys(d$z, support)
+  occupied <- unique(keys)
+  p <- ncol(d$x)
+  if (length(keys) - length(occupied) < p)
+    stop("structural intervals require within-stratum variation to identify the slopes; too few replicated smoothing values", call. = FALSE)
+  id <- match(keys, occupied)
   count <- tabulate(id)
   raw <- cbind(toMatrix(d$x), d$y)
   centered <- scale(raw, scale = FALSE)
   origin <- attr(centered, "scaled:center")
   cell <- .np_cat_profile_rowsum(centered, id, length(count)) / count
   within <- centered - cell[id, , drop = FALSE]
-  p <- ncol(d$x)
   cols <- seq_len(p)
   q <- .np_pljoint_identified_qr(within[, cols, drop = FALSE],
     .np_pljoint_col_norms(centered[, cols, drop = FALSE]),
@@ -53,16 +62,12 @@
   }
   list(slope = slope, cov = cov, df = df, mean = cell[, p+1L] + origin[p+1L],
        x = sweep(cell[, cols, drop = FALSE], 2L, origin[cols], "+"), cross = cross,
-       cell.var = cell.var, cells = d$z[!duplicated(id), , drop = FALSE])
+       cell.var = cell.var, support = support, occupied = occupied)
 }
 
 .np_pljoint_cell_curve <- function(reference, object, at, type) {
   d <- object$bws$training
-  # Match level labels before forming keys, including renumbered ordered
-  # factors. An unseen cell has no saturated reference on this design.
-  codes <- function(z) as.data.frame(Map(function(col, training)
-    match(as.character(col), levels(training)), z, d$z))
-  id <- match(.np_cat_profile_keys(codes(at$z)), .np_cat_profile_keys(codes(reference$cells)))
+  id <- match(.np_pljoint_stratum_keys(at$z, reference$support), reference$occupied)
   ex <- if (type == "g") matrix(0, nrow(at$z), length(reference$slope)) else
     toMatrix(adjustLevels(at$x, untangle(d$x), allowNewCells = TRUE))
   delta <- ex - reference$x[id, , drop = FALSE]
