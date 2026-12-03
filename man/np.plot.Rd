@@ -220,8 +220,39 @@ this structural interpretation. For \code{npplreg}, use \code{coef=TRUE}
 for the common slopes. Joint CV requires independently fixed tuning as
 described above. Use asymptotic inference for supplied observation variances.
 
-Single-index plots retain their existing interval methods. Shape-constrained
-inference has separate eligibility rules in the shape manual.
+\strong{Single index.} Add \code{direction.refit=TRUE} to the example above
+to request this experimental construction on a single-index plot. The
+default is \code{FALSE}. Existing bootstrap calls then retain the earlier
+fixed-direction spread, which does not propagate the estimated correction.
+The refit option can be substantially slower. Failed refits stop the
+calculation. No draw is discarded or replaced. The target is the link at fixed displayed index
+coordinates. Gradient curves multiply the link derivative by each normalized
+direction coefficient. For a factor this is a derivative in the coded design
+column. A change between levels would require evaluating the link at two
+different indices. The fitted direction must be identified and estimated
+on the inference sample. Reproducing its saved objective checks consistency
+only. Each direction refit holds scalar tuning fixed and starts once at the
+fitted direction using the stored optimizer. Without a recorded search the
+plot uses Nelder-Mead below eight design columns and BFGS otherwise.
+Refits can be costly. Gaussian and wild calculations use centered
+delete-one contributions for the corrected link and direction. Pairs methods
+refit both on each resample. A failed search or a deleted point without kernel
+support can prevent a band, particularly with compact kernels.
+For an estimated direction the saved plot reports how many refits returned
+the starting direction exactly. Its inference metadata also gives the raw
+spread of the free coefficients across refits. This spread is diagnostic.
+If all refits give the same direction the calculation stops. With a uniform
+kernel a small change in direction can abruptly change neighbourhood
+membership. Even converged searches with distinct solutions may give
+unreliable intervals. Check sensitivity to the kernel in this case.
+
+For the unbounded second-order Gaussian index the refit option supports
+Gaussian and bootstrap inference. For other eligible kernels use Gaussian
+inference or explicit symmetric or asymmetric SD bootstrap calibration.
+Some nearest-neighbour pairs constructions also support percentile limits.
+Affine shape bands cannot use direction refits. Fixed index bounds and local-constant uniform link derivatives
+lie outside the refit construction. Shape-constrained inference has separate
+eligibility rules in the shape manual.
 
 \strong{Calibration.} On these structural routes \code{errors="asymptotic"}
 uses Gaussian marginal quantiles and a simulated Gaussian maximum for
@@ -245,8 +276,21 @@ design that includes continuous variables and unknown variance, the
 smooth-coefficient and partially linear mean panels use two estimates of
 variability. One uses pilot HC3 residuals. The other pools residual
 variation within each stratum and adjusts for the residual operator.
+For an indicator response with both zero and one observed, the unbounded
+second-order Gaussian index link through degree two uses the Bernoulli
+variance bound \eqn{1/4} at fixed direction as a companion. This assumes a
+binary outcome for either Ichimura or Klein-Spady estimation.
+For other Ichimura responses in this same kernel and degree range,
+the default wild bands also include symmetric limits computed at
+the fitted direction. Their scale pools squared pilot residuals relative
+to the squared residual-row norms. This estimates a common noise scale
+when the pilot reproduces the mean. Under heterogeneous noise the pooled
+scale is an auxiliary reference. The primary deletion limits retain
+direction uncertainty. For derivatives the reference standard errors
+describe the link slope. Multiply by the absolute fitted direction
+coefficient for the corresponding predictor effect.
 Pairs and block intervals use the refitted sample limits alone.
-For wild inference,
+The primary calculation includes direction estimation. For wild inference,
 the companion variance has no observed residual sign. Its limits use the
 larger of the two calibrated tail distances on both sides. The primary
 calculation retains separate tails. Reported standard

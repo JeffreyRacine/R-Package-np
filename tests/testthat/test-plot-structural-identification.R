@@ -26,3 +26,9 @@ test_that("the pilot checks polynomial products and actual resampled support", {
   expect_error(check(x, rep(1:2, 12L)), "rank deficient")
   expect_error(check(x, 1:6), "more observations than terms")
 })
+
+test_that("a linear shift can leave the normalized index unidentified", {
+  x <- cbind(seq_len(21L), 2 * seq_len(21L) + 4)
+  expect_error(.np_plot_structural_check_rank(sweep(x, 2L, colMeans(x)), x),
+               "rank deficient")
+})

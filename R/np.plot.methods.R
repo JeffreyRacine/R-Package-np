@@ -239,7 +239,7 @@ np_render_control <- function(style = c("band", "bar"),
     return(character())
   args <- setdiff(names(formals(method)), c("bws", "...", ".np.empty.report", ".np.shape", ".np.lp.pilot"))
   if (identical(method, .np_plot_sibandwidth_engine))
-    args <- c(args, "gradient.order")
+    args <- c(setdiff(args, ".np.structural.training"), "gradient.order", "direction.refit")
   args
 }
 
@@ -578,6 +578,16 @@ np_render_control <- function(style = c("band", "bar"),
     dots <- resolved$dots
     .np.reg.request <- resolved$request
   }
+  index.refit <- FALSE
+  if ("direction.refit" %in% names(dots)) {
+    index.refit <- dots[["direction.refit"]]
+    if (!inherits(bws, "sibandwidth") || !is.logical(index.refit) ||
+        length(index.refit) != 1L || is.na(index.refit) || !is.null(dim(index.refit)))
+      stop("direction.refit requires a single TRUE or FALSE for a single-index plot.", call. = FALSE)
+    dots[["direction.refit"]] <- NULL
+    if (index.refit && !.np_plot_index_structural_request(bws, dots))
+      stop("direction.refit = TRUE requires a supported bias-corrected single-index band without an affine shape restriction.", call. = FALSE)
+  }
   structural.bands <- .np_plot_structural_request(bws, dots)
   if (isTRUE(dots$coef)) {
     # Fitted wrappers have already normalized these request fields; bandwidth
@@ -610,8 +620,8 @@ np_render_control <- function(style = c("band", "bar"),
     allow_basic_local_envelope = inherits(bws, "rbandwidth"),
     allow_smoothed_q6 = inherits(bws, "bandwidth"),
     allow_smoothed_beta_binomial = inherits(bws, "bandwidth"),
-    structural.bands = structural.bands,
-    allow_asymptotic_bias = structural.bands || conditional.optin || identical(method, .np_plot_rbandwidth_engine) ||
+    structural.bands = structural.bands || index.refit,
+    allow_asymptotic_bias = structural.bands || index.refit || conditional.optin || identical(method, .np_plot_rbandwidth_engine) ||
       identical(method, .np_plot_bandwidth_engine) ||
       identical(method, .np_plot_dbandwidth_engine) ||
       (identical(method, .np_plot_compat_dispatch) &&
@@ -638,7 +648,7 @@ np_render_control <- function(style = c("band", "bar"),
     identical(selection$interval, "score-envelope") &&
     identical(dots[["plot.errors.boot.calibration", exact = TRUE]], "score-envelope")
   if (!is.null(dots[["plot.errors.boot.calibration", exact = TRUE]]) &&
-      !inherits(bws, c("rbandwidth", "bandwidth", "dbandwidth")) && !conditional.optin && !quantile.score && !structural.bands)
+      !inherits(bws, c("rbandwidth", "bandwidth", "dbandwidth")) && !conditional.optin && !quantile.score && !structural.bands && !index.refit)
     stop("explicit bootstrap calibration currently requires bias-corrected regression or supported density/distribution inference", call. = FALSE)
   if (isTRUE(dots[["plot.errors.boot.calibration", exact = TRUE]] %in%
              c("basic-envelope", "basic-local-envelope")) &&
@@ -724,7 +734,7 @@ np_render_control <- function(style = c("band", "bar"),
   if (!is.null(family.request)) attr(dots, "np.family.interval") <- family.request
   if (!is.null(.np.reg.request)) attr(dots,"np.reg.interval") <- .np.reg.request
   .np_plot_rng_replay_preflight(method, bws, dots)
-  if (structural.bands &&
+  if ((index.refit || structural.bands) &&
       identical(dots[["plot.errors.boot.nonfixed"]], "frozen") &&
       isTRUE(dots[["plot.errors.boot.method"]] %in% c("inid", "fixed", "geom"))) {
     smoothers <- if (inherits(bws, "pljointbandwidth")) list(bws[["smoother"]]) else
@@ -733,6 +743,8 @@ np_render_control <- function(style = c("band", "bar"),
       stop("Structural pairs bands recompute neighbour geometry. Use np_boot_control(nonfixed = 'exact').",
            call. = FALSE)
   }
+  if (index.refit)
+    return(.np_with_seed(random.seed, .np_plot_index_structural_run(bws, dots, random.seed)))
   if (structural.bands)
     return(.np_with_seed(random.seed, .np_plot_structural_run(bws, dots, random.seed)))
 
