@@ -30689,6 +30689,16 @@ int np_pljoint_beta_rows(double *bandwidth, const double *rhs, int nrhs,
   int affine = polynomial && int_glp_basis_extern == 1 && !int_glp_bernstein_extern;
   for(int d=0; affine && d<pc; ++d)
     affine = vector_glp_degree_extern[d] == 1;
+  int max_degree = 0, active_dimensions = 0;
+  for(int d=0; polynomial && d<pc; ++d) {
+    max_degree = MAX(max_degree, vector_glp_degree_extern[d]);
+    active_dimensions += vector_glp_degree_extern[d] > 0;
+  }
+  const int local_basis = max_degree > 2 ||
+    (int_glp_basis_extern == 2 && !int_glp_bernstein_extern &&
+     max_degree >= 2 && active_dimensions > 1);
+  NPConditionalQRFast local_qr = {0};
+  if(local_basis) affine = 0;
   precision.center_affine = polynomial;
   int terms = pc + 1;
   double **unit = NULL, **unit_eval = NULL;
@@ -30788,9 +30798,19 @@ int np_pljoint_beta_rows(double *bandwidth, const double *rhs, int nrhs,
         }
       }
       int rank = np_lp_rank_upper_bound_from_design(row, n, terms, &design);
-      if(check_coordinate_support && rank == terms)
+      if(!local_basis && check_coordinate_support && rank == terms)
         rank = np_pljoint_beta_quadratic_rank_bound(row, unit, pc, n, terms);
-      if(np_reghat_lp_workspace_influence_row_ranked_precision(
+      int complete = 0;
+      if(local_basis && rank == terms) {
+        double **at = fold ? unit : unit_eval;
+        NPConditionalLocalQRStatus local = np_cqr_local_row_at(&local_qr, &workspace.solve_workspace, n, pc, terms,
+            np_glp_cv_cache.terms, unit, row, fold ? i : -1, at, i,
+            mode != BW_FIXED, influence, NULL);
+        complete = local == NP_CQR_LOCAL_FULL;
+        if(local == NP_CQR_LOCAL_DEFICIENT) rank = terms-1;
+        else if(!complete && local != NP_CQR_LOCAL_AMBIGUOUS) goto done;
+      }
+      if(!complete && np_reghat_lp_workspace_influence_row_ranked_precision(
            &workspace, row, direction, influence, 1U, rank, &precision,
            basis, 0, 0, &ridge_total) != NP_REGHAT_LP_ROW_OK) goto done;
       h = influence;
@@ -30810,6 +30830,7 @@ int np_pljoint_beta_rows(double *bandwidth, const double *rhs, int nrhs,
   }
   status = NP_REGRESSION_LP_MATRIX_OK;
 done:
+  np_cqr_fast_clear(&local_qr);
   np_regression_precision_clear(&precision);
   np_reghat_lp_workspace_clear(&workspace);
   if(geometry.status == NP_NN_GEOMETRY_ZERO_RADIUS) status = NP_REGRESSION_LP_MATRIX_ZERO_RADIUS;

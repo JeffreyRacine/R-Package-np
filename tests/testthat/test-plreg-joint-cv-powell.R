@@ -70,3 +70,18 @@ test_that("Powell returns the incumbent on a refused certificate and propagates 
   zero$objective <- 0
   expect_identical(run(error, refuse, zero)$record$calls, 0L)
 })
+
+test_that("joint Powell honors solver controls within one evaluation budget", {
+  set.seed(438)
+  d <- data.frame(y = rnorm(49), x = rnorm(49), z = runif(49))
+  b <- npplregbw(y ~ x | z, data = d, plmethod = "joint.cv",
+                 nomad.opts = list(MAX_BB_EVAL = 2L), search.engine = "nomad+powell",
+                 ftol = .001, tol = .002, small = .0003, itmax = 3L, powell.remin = TRUE,
+                 powell.maxeval = 29L)
+  expect_identical(b$search$polish$controls,
+                   list(ftol = .001, tol = .002, small = .0003, itmax = 3L, remin = TRUE))
+  expect_lte(b$search$polish$calls, 29L)
+  expect_lte(b$search$objective, b$search$polish$nomad.objective)
+  expect_error(npplregbw(y ~ x | z, data = d, plmethod = "joint.cv", ftol = .01),
+               "Powell controls")
+})

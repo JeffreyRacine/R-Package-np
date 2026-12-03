@@ -93,8 +93,9 @@ test_that("second-order joint beta local-linear fits use the physically deleted 
   expect_equal(as.numeric(actual[1L, 1L]), as.numeric(expected), tolerance = 1e-10)
   args$regtype <- "lp"
   args$degree <- 3L
-  expect_error(do.call(npplregbw, c(list(formula = y ~ x | z, data = d, plmethod = "joint.cv"), args)),
-               "positive-degree joint beta")
+  cubic <- do.call(npplregbw, c(list(formula = y ~ x | z, data = d,
+                                    plmethod = "joint.cv"), args))
+  expect_true(is.finite(npplreg(cubic)$fval))
 })
 
 test_that("joint beta local-linear ridge decisions respect the coordinate system of the stored support", {
@@ -186,7 +187,7 @@ test_that("beta quadratic recognizes insufficient marginal support within a fact
   expect_equal(check(seq_len(n)), check(sample.int(n)), tolerance = 1e-10)
 })
 
-test_that("joint beta tensor quadratics require grading with multiple active coordinates", {
+test_that("joint beta tensor fits support raw and graded multivariate polynomials", {
   set.seed(348)
   z <- data.frame(s = runif(60), t = runif(60))
   x <- data.frame(x = rnorm(60))
@@ -195,21 +196,17 @@ test_that("joint beta tensor quadratics require grading with multiple active coo
     bws = c(.25, .25), bandwidth.compute = FALSE, plmethod = "joint.cv", regtype = "lp",
     ckertype = "beta", ckerbound = "fixed", ckerlb = c(0, 0), ckerub = c(1, 1),
     basis = "tensor", degree = degree, bernstein.basis = graded)
-  diagnostic <- "raw multivariate tensor quadratics"
-  expect_error(bw(c(2L, 1L)), diagnostic)
-  expect_error(bw(c(1L, 2L)), diagnostic)
-  for (degree in list(c(2L, 0L), c(0L, 2L), c(1L, 1L)))
-    expect_true(is.finite(npplreg(bw(degree))$fval))
-  expect_true(is.finite(npplreg(bw(c(2L, 1L), TRUE))$fval))
-  expect_error(npplregbw(xdat = x, zdat = z, ydat = y, plmethod = "joint.cv",
-    nomad = TRUE, ckertype = "beta", ckerbound = "fixed", ckerlb = c(0, 0),
-    ckerub = c(1, 1), basis = "tensor", bernstein.basis = FALSE,
-    degree.start = c(2L, 1L)), diagnostic)
+  for (degree in list(c(2L, 0L), c(1L, 1L), c(1L, 2L), c(2L, 2L), c(3L, 1L))) {
+    raw <- npplreg(bw(degree))
+    graded <- npplreg(bw(degree, TRUE))
+    expect_equal(coef(raw), coef(graded), tolerance = 1e-9)
+    expect_equal(raw$fval, graded$fval, tolerance = 1e-9)
+  }
   selected <- npplregbw(xdat = x, zdat = z, ydat = y, plmethod = "joint.cv",
     nomad = TRUE, ckertype = "beta", ckerbound = "fixed", ckerlb = c(0, 0),
     ckerub = c(1, 1), basis = "tensor", bernstein.basis = FALSE,
     degree.min = c(2L, 0L), degree.max = c(2L, 1L), nmulti = 1L,
     nomad.opts = list(MAX_BB_EVAL = 12L))
-  expect_equal(selected$smoother$degree, c(2L, 0L))
+  expect_true(selected$smoother$degree[1L] == 2L && selected$smoother$degree[2L] %in% 0:1)
   expect_equal(npplreg(selected)$fval, selected$search$objective)
 })

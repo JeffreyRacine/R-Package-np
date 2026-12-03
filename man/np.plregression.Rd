@@ -307,6 +307,9 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  the joint score before restarting. This recovery remains eligible when later starts succeed, preserving the candidate available with a single start. The counts are tested at the starting
  degree and categorical bandwidths. The total candidate count includes
  these probes, whose count is also recorded in \code{recovery.evaluations}.
+ The Powell polishing step accepts the usual positive \code{ftol}, \code{tol},
+ \code{small}, and \code{itmax} controls. Setting \code{powell.remin=TRUE}
+ restarts from the best point within the same total evaluation budget.
 
  The bandwidth types \code{fixed}, \code{generalized_nn} and \code{adaptive_nn}
  use the same joint objective. For either NN type, supply integer neighbour
@@ -328,21 +331,14 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  occurrence identities. Explicit \code{newdata} supplies external queries,
  including when its coordinates match training rows.
 
- Joint CV supports second-order Gaussian, Epanechnikov and uniform kernels.
- Local-constant fits also accept Gaussian and Epanechnikov orders four,
- six and eight. For signed kernels the denominator is the sum of signed
- donor weights, and the effective-mass test uses its absolute value.
- With declared finite support, local-constant beta smoothing of orders two, four,
- six and eight uses the ordinary
- regression beta kernel and occurrence-aware nearest-neighbour deletion.
- With kernel order two, local-linear and local-polynomial beta fits support
- fixed and nearest-neighbour bandwidths. Each continuous coordinate may
- have degree zero, one or two. The polynomial design uses the declared
- support units. Additive and generalized local polynomials support both
- raw and graded bases. For a tensor fit with two or more positive-degree
- coordinates and a quadratic term, use \code{bernstein.basis=TRUE}.
- Automatic raw tensor searches skip these degree combinations and require
- an admissible starting degree.
+ Joint CV supports Gaussian, Epanechnikov and beta kernels of orders two,
+ four, six and eight for local constants, and the second-order uniform kernel.
+ Positive-degree fits require second-order kernels. With signed weights
+ local polynomial moments can become singular between training observations. Beta kernels use declared support units. Local-linear and
+ additive, generalized and tensor local-polynomial fits support fixed and
+ nearest-neighbour bandwidths. Unpenalized full-rank fits use an equivalent
+ local polynomial basis. Rank-deficient fits use the original basis and
+ the regression ridge convention.
  For continuous predictors, \code{ckerbound}, \code{ckerlb} and \code{ckerub}
  use the regression bandwidth conventions. A refit retains explicitly supplied
  limits and recomputes range bounds on replacement training data.
@@ -365,6 +361,9 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  values can occur in independent samples. With a searched bandwidth and no
  replacement training data, point estimates and predictor plots are available.
  Fixed-tuning inference requires an independent sample in this case.
+ At independently fixed tuning, \code{predict(fit, se.fit=TRUE)} can
+ compute prediction uncertainty on demand. Supplied error variances are
+ retained when the original fit was made with \code{se=TRUE}.
 
  The coefficient and mean targets are the expected values of the fixed-tuning
  estimators conditional on the design. These may differ from the structural slope
@@ -373,8 +372,14 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  response differences orthogonalized against the target. Residual mean contrasts
  can make intervals conservative. For independent Gaussian errors with known
  variances, supply \code{error.variance} through \code{...}, either a scalar or
- a vector aligned with the complete training cases. Heteroskedastic inference
- requires supplying those variances. With an unknown common variance, a
+ a vector aligned with the complete training cases. For independent errors
+ of unknown variance, \code{error.variance="HC3"} estimates each variance
+ with the squared full-fit residual divided by squared one minus leverage.
+ Coefficient intervals use a first-order normal approximation for the
+ fixed-tuning slope target under regular leverage. For means and the smooth
+ component, HC3 supplies standard errors. For curve limits use a studentized
+ Rademacher wild bootstrap plot. They do not
+ account for selection or structural smoothing bias. With an unknown common variance, a
  simultaneous band uses one Student denominator per simulated grid. The
  scale charges each distinct smoothing coordinate one contrast degree of
  freedom. The residual projection varies continuously, partially retaining

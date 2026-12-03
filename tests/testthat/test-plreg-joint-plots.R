@@ -65,3 +65,35 @@ test_that("joint plot intervals use independently fixed response uncertainty", {
                  perspective = FALSE, output = "data", neval = 4L)
   expect_true(all(is.finite(family$panels[[1L]]$intervals$lower)))
 })
+
+test_that("joint HC3 and the wild bootstrap use the full fitted operator", {
+  set.seed(99291)
+  d <- data.frame(x = rnorm(54), z = runif(54), f = factor(rep(0:1, 27)), y = rnorm(54))
+  b <- npplregbw(y ~ x | z + f, data = d, regtype = "ll", plmethod = "joint.cv",
+                 bws = c(.19, .12), bandwidth.compute = FALSE)
+  fit <- npplreg(b, se = TRUE, error.variance = "HC3")
+  h <- npplreghat(b, output = "matrix")
+  amp <- (d$y - drop(h %*% d$y)) / (1 - diag(h))
+  expect_equal(fit$inference$variance, unname(amp^2), tolerance = 1e-10, ignore_attr = TRUE)
+  expect_equal(vcov(fit), tcrossprod(sweep(fit$inference$map, 2L, amp, "*")), tolerance = 1e-10)
+  expect_error(predict(fit, newdata = d[1:2, ], interval = "confidence"), "studentized")
+  expect_true(all(is.finite(confint(fit))))
+  expect_error(plot(b, errors = "bootstrap", band = "pointwise", output = "data", B = 39L),
+               "Rademacher")
+  set.seed(723)
+  rng <- .Random.seed
+  control <- np_boot_control(wild = "rademacher")
+  panel <- function() plot(b, errors = "bootstrap", band = "all", boot.control = control,
+      neval = 4L, B = 79L, random.seed = 43L, output = "data", perspective = FALSE)
+  obj <- panel()
+  dense <- as.data.frame(obj, panel = 1L, band = "simultaneous")
+  expect_identical(rng, .Random.seed)
+  expect_match(obj$inference[[1L]]$target, "fixed-tuning")
+  expect_match(obj$inference[[1L]]$calibration, "studentized")
+  saved <- options(np.plot.wild.apply.operator.threshold.bytes = 0,
+                   np.plot.wild.chunk.size = 13L)
+  on.exit(options(saved))
+  streamed <- as.data.frame(panel(), panel = 1L, band = "simultaneous")
+  expect_equal(streamed$lower, dense$lower, tolerance = 1e-10)
+  expect_equal(streamed$upper, dense$upper, tolerance = 1e-10)
+})

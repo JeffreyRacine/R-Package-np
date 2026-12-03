@@ -476,6 +476,9 @@ These arguments collect remaining controls passed through S3 methods.
  the joint score before restarting. This recovery remains eligible when later starts succeed, preserving the candidate available with a single start. The counts are tested at the starting
  degree and categorical bandwidths. The total candidate count includes
  these probes, whose count is also recorded in \code{recovery.evaluations}.
+ The Powell polishing step accepts the usual positive \code{ftol}, \code{tol},
+ \code{small}, and \code{itmax} controls. Setting \code{powell.remin=TRUE}
+ restarts from the best point within the same total evaluation budget.
 
  The bandwidth types \code{fixed}, \code{generalized_nn} and \code{adaptive_nn}
  use the same joint objective. For either NN type, supply integer neighbour
@@ -497,27 +500,14 @@ These arguments collect remaining controls passed through S3 methods.
  occurrence identities. Explicit \code{newdata} supplies external queries,
  including when its coordinates match training rows.
 
- Joint CV supports second-order Gaussian, Epanechnikov and uniform kernels.
- Local-constant fits also accept Gaussian and Epanechnikov orders four,
- six and eight. For signed kernels the denominator is the sum of signed
- donor weights, and the effective-mass test uses its absolute value.
- With declared finite support, local-constant beta smoothing of orders two, four,
- six and eight uses the ordinary
- regression beta kernel and occurrence-aware nearest-neighbour deletion.
- With kernel order two, local-linear and local-polynomial beta fits support
- fixed and nearest-neighbour bandwidths. Each continuous coordinate may
- have degree zero, one or two. The polynomial design uses the declared
- support units. Additive and generalized local polynomials support both
- raw and graded bases. For a tensor fit with two or more positive-degree
- coordinates and a quadratic term, use \code{bernstein.basis=TRUE}.
- Automatic raw tensor searches skip these degree combinations and require
- an admissible starting degree.
- For these local-linear fits, the polynomial coordinates are expressed on
- the unit interval defined by the bandwidth object's stored support. This
- keeps the rank and ridge decisions comparable across measurement origins
- and units. Each deleted fit retains that support, including when
- \code{ckerbound="range"} was used to construct it. Nearest-neighbour radii
- are recomputed for the deleted sample.
+ Joint CV supports Gaussian, Epanechnikov and beta kernels of orders two,
+ four, six and eight for local constants, and the second-order uniform kernel.
+ Positive-degree fits require second-order kernels. With signed weights
+ local polynomial moments can become singular between training observations. Beta kernels use declared support units. Local-linear and
+ additive, generalized and tensor local-polynomial fits support fixed and
+ nearest-neighbour bandwidths. Unpenalized full-rank fits use an equivalent
+ local polynomial basis. Rank-deficient fits use the original basis and
+ the regression ridge convention.
  For continuous predictors, \code{ckerbound}, \code{ckerlb} and \code{ckerub}
  use the regression bandwidth conventions. A refit retains explicitly supplied
  limits and recomputes range bounds on replacement training data.

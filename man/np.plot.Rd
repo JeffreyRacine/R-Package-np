@@ -126,12 +126,23 @@ the fitted mean at the complete set of grid coordinates. \code{coef=TRUE}
 displays the profiled slopes. \code{output="data"} returns the exact grid
 and fitted values in an \code{np_plot_data} object.
 
+At independently fixed tuning, estimate-centered wild bootstrap plots allow
+normal-SD variability with Mammen or Rademacher multipliers. With Rademacher
+multipliers (\code{boot.control=np_boot_control(wild="rademacher")}),
+pointwise, simultaneous, and Bonferroni limits use absolute
+bootstrap-t statistics. Each draw reapplies the training operator and
+recomputes its HC3 standard errors. These approximate intervals target the
+conditional expectation of the fitted smoother. They require independent
+errors and regular leverage; they do not account for smoothing or selection
+bias. Mammen bootstrap-t undercovered the projected grid in validation.
+
 Point plots accept data-driven bandwidths. For intervals, fix tuning
 independently of the inference responses. For example, select bandwidths
 on one sample and use \code{fit <- npplreg(bw, data=heldout, se=TRUE)}
 on an independent sample. Supply known independent Gaussian error variances
 in that fit via \code{error.variance}. With unknown common Gaussian
-variance the fit uses residual contrasts. The target is the expected
+variance the fit uses residual contrasts. For approximate heteroskedastic
+inference, fit with \code{error.variance="HC3"} to use the residual sandwich. The target is the expected
 fixed-tuning estimate conditional on the inference design.
 
 With \code{errors="asymptotic"}, explicit \code{band="pointwise"} uses
