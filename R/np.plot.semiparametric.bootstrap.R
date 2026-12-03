@@ -1,0 +1,102 @@
+# Conditioning on the resampled predictors changes even a linear fit's rows.
+# Use the occupied-cell QR on the actual paired frequencies for each sample.
+.np_plot_cell_pairs_refit <- function(design, count) {
+  fit <- function(X, y, w, source = X) {
+    root <- sqrt(w)
+    norm <- .np_pljoint_col_norms(source * root)
+    q <- .np_pljoint_identified_qr(X * root, norm, .Machine$double.eps * norm)$qr
+    drop(qr.coef(q, root * y))
+  }
+  x <- design$x
+  y <- design$y
+  donors <- design$donors
+  contrast <- design$contrast
+  out <- numeric(nrow(contrast))
+  if (design$common.slope) {
+    id <- integer(nrow(x))
+    for (j in seq_along(donors)) id[donors[[j]]] <- j
+    size <- drop(.np_cat_profile_rowsum(matrix(count), id, length(donors)))
+    if (any(size <= 0)) stop("a modifier cell is absent from the resample", call. = FALSE)
+    xm <- .np_cat_profile_rowsum(x * count, id, length(donors)) / size
+    ym <- drop(.np_cat_profile_rowsum(matrix(y * count), id, length(donors))) / size
+    beta <- fit(x - xm[id, , drop = FALSE], y - ym[id], count, x)
+    for (key in names(design$target)) {
+      k <- design$target[[key]]
+      j <- id[donors[[key]][1L]]
+      out[k] <- contrast[k,1L] * (ym[j] - sum(xm[j,] * beta)) +
+        drop(contrast[k,-1L,drop=FALSE] %*% beta)
+    }
+  } else {
+    for (key in names(donors)) {
+      ii <- donors[[key]]
+      if (!any(count[ii] > 0))
+        stop("a modifier cell is absent from the resample", call. = FALSE)
+      coef <- fit(cbind(1, x[ii,,drop=FALSE]), y[ii], count[ii])
+      k <- design$target[[key]]
+      if (length(k)) out[k] <- drop(contrast[k,,drop=FALSE] %*% coef)
+    }
+  }
+  out
+}
+
+.np_plot_cell_pairs_chunk <- function(design, first, last, B, law, blocklen) {
+  count <- 1 + .np_bias_process_innovations(length(design$y), first, last, B, law, blocklen)
+  ans <- matrix(0, ncol(count), nrow(design$contrast))
+  for (j in seq_len(nrow(ans)))
+    ans[j,] <- tryCatch(.np_plot_cell_pairs_refit(design, count[,j]), error = function(e)
+      stop(sprintf("finite-cell pairs draw %d is unidentified: %s. Check within-cell support. For independent observations consider a wild bootstrap.",
+        first + j - 1L, conditionMessage(e)), call. = FALSE))
+  ans
+}
+
+# The same finite-grid draws feed every scope and respect all dependencies
+# among displayed locations. Normal-SD uses the empirical marginal SD only.
+.np_plot_structural_boot_bounds <- function(draws, center, band, interval, alpha) {
+  B <- nrow(draws)
+  m <- ncol(draws)
+  se <- apply(draws, 2L, stats::sd)
+  if (any(!is.finite(se)) || any(se <= 0))
+    stop("structural bootstrap needs positive resampled variation", call. = FALSE)
+  resolution <- NULL
+  normal <- identical(interval, "normal-sd")
+  scopes <- if (band == "all") c("pointwise","simultaneous","bonferroni") else band
+  if (normal) {
+    if (!identical(scopes, "pointwise")) stop("normal-SD bootstrap requires a pointwise scope", call. = FALSE)
+    delta <- stats::qnorm(alpha / 2, lower.tail = FALSE) * se
+    bands <- list(pointwise = cbind(lower = center - delta, upper = center + delta))
+  } else if (interval == "percentile") {
+    ci <- compute.bootstrap.quantile.bounds(draws, alpha, band)
+    bands <- if (band == "all") ci else setNames(list(ci), band)
+  } else {
+    pivots <- (t(draws) - center) / se
+    if (interval == "symmetric-sd") {
+      lim <- .np_bias_limits(abs(pivots), rep.int(1L, m), alpha)$limits
+    } else if (interval == "asymmetric-sd") {
+      map <- data.frame(row = seq_len(m), target = 1L)
+      state <- .np_band_tail_prepare(B, map, alpha)
+      state <- .np_band_tail_update(state, pivots, map, seq_len(B))
+      tails <- .np_band_tail_finish(state)
+      lim <- tails$limits
+    } else stop("unrecognized structural bootstrap calibration", call. = FALSE)
+    signed <- interval == "asymmetric-sd"
+    resolution <- .np_band_resolution(B, rep.int(1L, m), alpha, rep.int(TRUE, m), scopes,
+      signed = signed, simultaneous.index = if (signed) matrix(tails$kS, 1L))
+    if (signed) resolution$calibration <- "separate-tails"
+    bands <- lapply(.np_band_rank_invert(center, se, lim[scopes]), function(x)
+      cbind(lower = x[,1L,1L], upper = x[,2L,1L]))
+  }
+  list(center = center, se = se, bands = bands, resolution = resolution)
+}
+
+.np_plot_cell_pairs_draws <- function(design, B, law, blocklen) {
+  out <- matrix(0, B, nrow(design$contrast))
+  size <- min(32L, .np_wild_chunk_size(length(design$y), B))
+  progress <- .np_plot_bootstrap_progress_begin(B, "Refitting structural pairs")
+  on.exit(.np_plot_progress_end(progress))
+  for (first in seq.int(1L, B, size)) {
+    last <- min(B, first + size - 1L)
+    out[first:last,] <- .np_plot_cell_pairs_chunk(design, first, last, B, law, blocklen)
+    progress <- .np_plot_progress_tick(progress, done=last)
+  }
+  out
+}

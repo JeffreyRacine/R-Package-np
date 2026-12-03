@@ -1,3 +1,21 @@
+test_that("constrained components retain the affine parent used by their grid solver", {
+  skip_if_not_installed("lpSolveAPI")
+  z <- seq(-1, 1, length.out = 29L)
+  x <- cos(7 * z) + .4 * z
+  y <- 1 + z + .8 * z^2 + .4 * sin(3 * z) + .22 * sin(21 * z)
+  d <- data.frame(y, x, z)
+  bw <- npplregbw(y ~ x | z, data = d, bws = matrix(c(.32, .45), 2L),
+                  regtype = "ll", bandwidth.compute = FALSE)
+  fit <- npplreg(bws = bw)
+  shape <- npshape(fit, at = "grid", grid = c(-.6, 0, .6), lower = -1e5)
+  saved <- plot(shape, band.target = "constrained", errors = "bootstrap",
+                center = "bias-corrected", band = "pointwise", B = 99L,
+                neval = 9L, perspective = FALSE, output = "data")
+  owner <- saved$targets$inference_id[1L]
+  expect_match(saved$inference[[owner]]$projection$method, "grid-band intersection")
+  expect_null(attr(fit$bws, "np.plot.shape.affine", exact = TRUE))
+})
+
 test_that("component extrema respect unrestricted nuisance directions", {
   skip_if_not_installed("lpSolveAPI")
   # Latent mean a + b measured at two predictor values, across a bounded a.

@@ -241,17 +241,26 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       which(vapply(grid, function(g) length(unique(g)) > 1L, logical(1L)))
     if (identical(display$kind, "coefficients")) {
       if (renderer != "base") stop("coefficient displays use the base renderer", call. = FALSE)
-      style$ylim <- .np_plot_coefficient_ylim(style$ylim, values$estimate, intervals$lower, intervals$upper)
+      heights <- if (isTRUE(display$corrected_bars)) values$bias_corrected else values$estimate
+      style$ylim <- .np_plot_coefficient_ylim(style$ylim, heights, intervals$lower, intervals$upper)
       if (!is.null(shape) && is.null(p$display$style$ylim) && is.null(dots$ylim))
         style$ylim <- .np_plot_data_limits(c(0, values$estimate, restricted, intervals$lower, intervals$upper))
-      positions <- do.call(graphics::barplot, .np_plot_literal_labels(utils::modifyList(list(height = values$estimate,
+      positions <- do.call(graphics::barplot, .np_plot_literal_labels(utils::modifyList(list(height = heights,
         names.arg = grid[[1L]], ylab = label, xlab = "Regressor"),
         style[intersect(names(style), c("col", "border", "main", "sub", "xlab", "ylab", "ylim", "xlim"))])))
       if (!is.null(shape)) {
         graphics::points(positions, restricted, col = "#0072B2", pch = 4L, lwd = 2)
         draw.legend(points = TRUE)
       }
-      if (nrow(intervals)) draw.error.bars(as.vector(positions), intervals$lower, intervals$upper)
+      if (isTRUE(display$corrected_bars) && nrow(intervals)) {
+        colors <- .np_plot_all_band_colors()
+        scopes <- unique(intervals$band)
+        for (scope in scopes) {
+          tab <- intervals[intervals$band == scope, , drop = FALSE]
+          col <- if (length(scopes) > 1L && scope %in% names(colors)) colors[[scope]] else par("fg")
+          draw.error.bars(as.vector(positions)[tab$row_id], tab$lower, tab$upper, col = col)
+        }
+      } else if (nrow(intervals)) draw.error.bars(as.vector(positions), intervals$lower, intervals$upper)
       next
     }
     if (identical(display$kind, "scatter")) {

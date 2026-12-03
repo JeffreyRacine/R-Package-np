@@ -468,6 +468,15 @@ Reusing retained training does not re-run its missing-value callback.
 }
 
 
+\section{Structural plot bands}{
+For the overall mean and identifiable coefficient curves, see
+\code{\link{plot.np}} for the assumptions, supported settings and
+calibration of experimental semiparametric bands. For example, request
+\code{errors="bootstrap"}, \code{center="bias-corrected"} and
+\code{band="simultaneous"}. With \code{output="data"}, use
+\code{summary()} on the returned plot object to inspect the calculation.
+}
+
 \section{Experimental status of bias-corrected inference}{
 \strong{All bias-corrected confidence intervals and bands are experimental
 (pre-beta research), incomplete, and not recommended for general-purpose

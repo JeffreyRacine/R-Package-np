@@ -177,6 +177,13 @@
     conditioning = get("conditioning"),
     studentization = get("studentization"),
     covariance_provenance = scalar(.np_plot_data_field(inf, "covariance.provenance")))
+  if (isTRUE(inf[["structural.band"]])) meta$structural_band <- TRUE
+  if (!is.null(inf[["variance.reference"]])) meta$variance_reference <- inf[["variance.reference"]]
+  pilot <- inf[["structural.pilot"]]
+  if (!is.null(pilot)) {
+    meta$pilot_model <- pilot$model
+    meta$pilot_bandwidth <- pilot$bandwidth
+  }
   if (identical(meta$construction, "cdf-absolute-process-v1"))
     meta$stochastic_family_size <- get("stochastic.family.size", length(inf[["center"]]))
   if (!is.null(inf$degrees.of.freedom)) meta$degrees_of_freedom <- inf$degrees.of.freedom
@@ -252,6 +259,15 @@
   list(grid = frames, roles = roles)
 }
 
+.np_plot_data_resampling <- function(meta, settings) {
+  if (!is.null(settings) && identical(settings$law, meta$resampling_law)) {
+    meta$law_source <- "plot engine"
+    meta$block_length <- settings$block_length
+    meta$wild_multiplier <- settings$wild_multiplier
+  }
+  meta
+}
+
 .np_plot_data_from_engine <- function(raw, bws, options, method = NULL) {
   request <- .np_plot_data_request(options, method)
   request$argument_origin <- attr(options, "np.plot.origin", exact = TRUE)
@@ -272,17 +288,21 @@
   if (family == "npcdist" && isTRUE(options$quantreg)) family <- "npqreg"
   if (inherits(bws, "lsqregressionbandwidth")) family <- "nplsqreg"
   panels <- list(); targets <- .np_plot_data_targets(); inference <- list(); families <- list()
+  settings <- attr(raw, "np_plot_display", exact = TRUE)[["resampling"]]
   if (family == "npplreg" && request$coef) {
     n <- length(raw$coefficients); id <- "target_1"
     values <- .np_plot_data_values(raw$coefficients, id, std_error = raw$coefficient.stderr)
+    structural <- !is.null(raw[["structural.coefficients"]])
+    if (structural) values$bias_corrected <- as.double(raw[["structural.coefficients"]])
     intervals <- .np_plot_data_empty_intervals()
-    joint.interval <- inherits(bws, "pljointbandwidth") && !is.null(raw$endpoints)
+    joint.interval <- structural || (inherits(bws, "pljointbandwidth") && !is.null(raw$endpoints))
     if (joint.interval) {
       endpoints <- if (length(raw$family.endpoints)) raw$family.endpoints else
         setNames(list(raw$endpoints), request$band)
       intervals <- .np_plot_data_intervals(endpoints,
                                            id, request$alpha, "family_1",
-        display.only = identical(raw$inference$coverage.status, "normal-SD variability"))
+        display.only = identical(if (structural) raw$inference$settings$coverage.status else
+          raw$inference$coverage.status, "normal-SD variability"))
     } else if (request$errors != "none" && all(is.finite(raw$coefficient.stderr)))
       intervals <- .np_plot_data_intervals(list(std_error = cbind(
         raw$coefficients - raw$coefficient.stderr, raw$coefficients + raw$coefficient.stderr)),
@@ -293,10 +313,12 @@
       intervals, list(kind = "coefficients", style = raw$style,
                       graphics_defaults = list(xlab = "Regressor", ylab = "Linear Coefficient", main = ""),
                       graphics = utils::modifyList(list(xlab = "Regressor", ylab = "Linear Coefficient", main = ""), .np_plot_data_field(raw, "style", list()))))
+    if (structural) panels$panel_1$display$corrected_bars <- TRUE
     targets <- .np_plot_data_target(id, "coefficient", "Parametric coefficient")
     if (joint.interval) {
       targets$inference_id <- "inference_1"
       meta <- .np_plot_data_metadata(raw, request)
+      if (structural) meta <- .np_plot_data_resampling(meta, settings)
       return(.np_plot_data_direct(family.request, family, request, panels, targets,
         list(inference_1 = meta), list(family_1 = list(scope = "displayed coefficients"))))
     }
@@ -304,7 +326,6 @@
       request <- .np_plot_family_request_record(request, family.request)
     return(.np_plot_data(family, request, panels, targets))
   }
-  settings <- attr(raw, "np_plot_display", exact = TRUE)[["resampling"]]
   for (p in seq_along(raw)) {
     o <- raw[[p]]; panel_id <- paste0("panel_", p)
     coordinates <- .np_plot_data_grid(o, family); n <- nrow(coordinates$grid)
@@ -342,11 +363,7 @@
     inf <- .np_plot_data_field(o, "inference", list())
     for (j in seq_len(nt)) {
       meta <- .np_plot_data_metadata(o, request, variable.index, j, quantile)
-      if (!is.null(settings) && identical(settings$law, meta$resampling_law)) {
-        meta$law_source <- "plot engine"
-        meta$block_length <- settings$block_length
-        meta$wild_multiplier <- settings$wild_multiplier
-      }
+      meta <- .np_plot_data_resampling(meta, settings)
       if (identical(inf[["correction"]], "lp-response")) {
         meta$construction <- "lp-response"
         meta$pilot_bandwidth <- inf[["pilot.bandwidth"]]
@@ -415,7 +432,7 @@
           is.matrix(o$congerr)) se.raw <- o$congerr[, variable.index]
       # The incumbent smooth-coefficient provider exposes mean SEs, not beta
       # SEs. Never label a mean SE as uncertainty for a coefficient curve.
-      if (family == "npscoef" && request$coef) se.raw <- NULL
+      if (family == "npscoef" && request$coef && is.null(inf$se)) se.raw <- NULL
       if (is.matrix(se.raw)) se.raw <- se.raw[, j]
       se <- .np_plot_data_vector(se.raw, n, unavailable = TRUE)
       meta$std_error_reference <- if (!is.null(inf$se)) request$center else "estimate"

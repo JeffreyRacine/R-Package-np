@@ -684,7 +684,8 @@
 
 .np_plot_plreg_influence <- function(bws, xdat, ydat, zdat, exdat, ezdat,
                                      factor = FALSE, block.bytes = 4 * 1024^2,
-                                     max.bytes = 64 * 1024^2, cache = NULL) {
+                                     max.bytes = 64 * 1024^2, cache = NULL,
+                                     response.rows = FALSE) {
   n <- nrow(xdat); p <- ncol(xdat); g <- nrow(exdat)
   bandwidths <- bws[["bw", exact = TRUE]]
   ydat <- .np_hat_response(ydat, bws[["ydati", exact = TRUE]])
@@ -723,7 +724,11 @@
     adjusted <- .np_regression_response_levels(dat[, j, drop = FALSE], yi, allowNewCells = evaluation)
     yi$all.dlev[[1L]][as.integer(adjusted[[1L]])]
   }
-  cached <- if (is.null(cache)) NULL else cache$training
+  # Reconstruct the corrected rows with the complete fitted geometry. A
+  # fresh tile can make different large-bandwidth and pooling decisions.
+  make.operator <- if (response.rows) .np_plot_plreg_corrected_operator else .np_plot_plreg_operator
+  cache.key <- if (response.rows) "corrected.training" else "training"
+  cached <- if (is.null(cache)) NULL else cache[[cache.key]]
   rx <- if (is.null(cached)) matrix(0, n, p) else cached$rx
   re <- matrix(0, g, p); formation <- numeric(p)
   for (j in seq_len(p)) {
@@ -743,17 +748,34 @@
     B <- matrix(0, p, n)
     B[qrR$pivot, ] <- backsolve(qr.R(qrR), t(qr.Q(qrR)))
     yz <- bandwidths[["yzbw", exact = TRUE]]
-    training <- .np_plot_response_residuals(yz, zdat, ydat, rows, rx, B,
-      training.operator = .np_plot_plreg_operator(yz, zdat, ydat))
-    K <- training$coefficient.map
-    z <- training$residual
-    if (!is.null(cache)) cache$training <- list(rx = rx, K = K, z = z)
+    training <- make.operator(yz, zdat, ydat)
+    if (response.rows) {
+      K <- B - .np_plot_structural_compose(B, training)
+      z <- NULL
+    } else {
+      residuals <- .np_plot_response_residuals(yz, zdat, ydat, rows, rx, B,
+        training.operator = training)
+      K <- residuals$coefficient.map
+      z <- residuals$residual
+    }
+    if (!is.null(cache)) {
+      saved <- list(rx = rx, K = K, z = z)
+      if (response.rows) saved$training <- training
+      cache[[cache.key]] <- saved
+    }
   } else {
     K <- cached$K
     z <- cached$z
+    if (response.rows) training <- cached$training
   }
-  operator <- .np_plot_plreg_operator(
+  operator <- make.operator(
     bandwidths[["yzbw", exact = TRUE]], zdat, ydat, ezdat)
+  if (response.rows) {
+    return(list(
+      evaluation = function(ii) operator(ii) + re[ii, , drop = FALSE] %*% K,
+      training = function(ii) training(ii) + rx[ii, , drop = FALSE] %*% K,
+      coefficient = K))
+  }
   influence <- if (factor) matrix(0, g, n) else NULL
   se <- mean <- numeric(g)
   for (start in seq.int(1L, g, by = rows)) {

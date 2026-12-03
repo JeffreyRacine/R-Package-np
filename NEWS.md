@@ -1,5 +1,12 @@
 # np 0.80-4
 
+* Smooth-coefficient and partially linear plots gain experimental
+  structural bands under correct specification. Use `center = "bias-corrected"`
+  with asymptotic or bootstrap errors. The correction accounts for pilot
+  variation and, where applicable, estimated slopes.
+  Simultaneity applies to the displayed grid for each target. See
+  `?plot.np` for tuning assumptions and `summary()` of saved plot data for
+  the construction used.
 * Automatic polynomial degree searches use 0 through 10 by default, including
   location-scale quantile regression and joint partially linear beta fits.
   Explicit bounds are respected.
