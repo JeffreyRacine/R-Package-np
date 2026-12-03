@@ -13,6 +13,7 @@
 .np_pljoint_hat <- function(bws, txdat, tzdat, exdat, ezdat, y, output,
                             training, ...) {
   .np_reject_unused_dots(list(...), "npplreghat")
+  .np_pljoint_saved_smoother(bws)
   d <- bws$training
   tx <- toFrame(txdat)
   tz <- toFrame(tzdat)

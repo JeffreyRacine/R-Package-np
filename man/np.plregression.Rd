@@ -387,6 +387,22 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  endpoints with pointwise and Bonferroni intervals. Each panel has its own
  coverage event.
 
+ When all smoothing variables are factors, structural inference is available
+ even after tuning on the same responses. Use
+ \code{confint(fit, target="structural")} for slopes or
+ \code{predict(fit, newdata=grid, target="structural", interval="confidence")}
+ for the full mean. Use \code{type="g"} for the smooth component and
+ \code{interval="simultaneous"} for Bonferroni limits over the defined grid.
+ The returned intervals are centred on the reported joint estimates. Each
+ contains the corresponding interval from a linear regression with one
+ unrestricted intercept per occupied cell. This gives at least the requested
+ coverage under the partially linear model, conditional on identified
+ within-cell covariates and independent Gaussian errors with common
+ variance. Known independent Gaussian variances may be supplied through
+ \code{error.variance}. A cell absent from training has undefined structural
+ limits. The reference standard error belongs to the saturated cell fit.
+ Structural interval construction does not require \code{se=TRUE}.
+
  Use \code{coef(fit, se=TRUE)}, \code{vcov(fit)} and \code{confint(fit)}
  for slopes. Use \code{se(fit)} or \code{predict(fit, newdata=grid, se.fit=TRUE)}
  for fitted-mean standard errors. With \code{type="g"}, prediction and intervals

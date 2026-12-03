@@ -156,6 +156,8 @@ These arguments control automatic local-polynomial degree search.
 }
 
   \item{degree.max}{
+    For joint CV with a second-order beta kernel, the default upper degree
+    is two. Set this argument to search higher supported degrees.
     optional scalar or integer vector giving upper bounds for automatic
     degree search over continuous \code{zdat} predictors when
     \code{degree.select != "manual"}.
