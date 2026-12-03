@@ -187,6 +187,22 @@ test_that("conditional density selects one reusable LP pilot across profile pane
   expect_identical(auto$request$interval, "symmetric-sd")
   expect_identical(auto$request$bootstrap_selection, "default")
   expect_false(any(c(".np.lp.pilot", "bootstrap", "interval", "bias.control") %in% auto$request$supplied))
+  combined <- suppressWarnings(do.call(plot, modifyList(args, list(band = "all"))))
+  for (scope in c("pointwise", "simultaneous", "bonferroni")) {
+    one <- suppressWarnings(do.call(plot, modifyList(args, list(band = scope))))
+    expect_identical(one$request$bootstrap, "conditional-pilot")
+    expect_true(all(summary(one)$bands$resampling == "conditional-pilot"))
+    # A combined object numbers its interval families across all scopes.
+    for (j in 1:2) {
+      a <- as.data.frame(one, panel = j, band = scope)
+      b <- as.data.frame(combined, panel = j, band = scope)
+      a$family_id <- b$family_id <- NULL
+      expect_equal(a, b, tolerance = 1e-11)
+    }
+  }
+  explicit <- do.call(plot, modifyList(args, list(bootstrap = "inid", band = "pointwise")))
+  expect_identical(explicit$request$bootstrap, "inid")
+  expect_identical(.Random.seed, seed)
   pilot <- auto$inference[[1L]]$pilot_bandwidth
   expect_named(pilot, c("x", "y"))
   expect_identical(auto$inference[[2L]]$pilot_bandwidth, pilot)

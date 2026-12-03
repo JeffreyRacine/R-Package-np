@@ -348,7 +348,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
                  "gaussian.draws")
   identical(dots[["plot.errors.method"]], "bootstrap") &&
     identical(dots[["plot.errors.center"]], "bias-corrected") &&
-    identical(dots[["plot.errors.type"]], "simultaneous") &&
+    isTRUE(dots[["plot.errors.type"]] %in% c("pointwise", "simultaneous", "bonferroni", "all")) &&
     !any(overrides %in% names(dots)) && is.null(request$interval) &&
     !any(c("interval", "boot.control") %in% request$supplied) &&
     !isTRUE(dots[["proper"]]) && !isTRUE(dots[["gradients"]]) &&

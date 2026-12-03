@@ -705,10 +705,9 @@ Further plotting controls are passed through \code{\dots} to the relevant plot m
   For degree-one or degree-two conditional density and CDF levels, the experimental
   \code{"lp-response"} construction uses a separately tuned local-constant
   pilot. Explicit conditional-response draws support pointwise, simultaneous,
-  Bonferroni and all three together. The automatic choice below applies
-  only to a simultaneous request. For eligible conditional density
+  Bonferroni and all three together. For eligible conditional density
   levels, \code{errors="bootstrap"}, \code{center="bias-corrected"} and
-  \code{band="simultaneous"} select this experimental construction when the
+  any of these four scopes select this experimental construction when the
   bootstrap law, interval and bias controls are omitted. The plot selects a
   local-constant CV pilot once on the fitting rows and holds both bandwidths
   fixed across draws and panels. A supplied pilot can be reused across plots.
