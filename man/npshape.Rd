@@ -92,7 +92,7 @@ Choose the restricted quantity and supply the bounds it must satisfy.
     \code{"monotonic increasing"} and \code{"mono.incr"} name the
     nondecreasing restriction. \code{"antitonic"},
     \code{"monotonic decreasing"} and \code{"mono.decr"} name the
-    nonincreasing restriction. A univariate Gaussian density also accepts
+    nonincreasing restriction. Supported Gaussian densities and ordered mass functions also accept
     \code{"log-concave"} and \code{"unimodal"}. With \code{NULL}, supply
     a level or derivative bound.}
   \item{lower, upper}{Lower and upper bounds on the target level.
@@ -165,7 +165,7 @@ A gradient is taken along the response at the fixed predictor value.
 These plots provide point estimates.
 }
 \subsection{Conditional quantiles}{
-For a continuous predictor and one fitted probability, request
+For a continuous or ordered predictor and one fitted probability, request
 \code{"nondecreasing"}, \code{"nonincreasing"}, \code{"convex"} or
 \code{"concave"}. The condition holds on the sorted enforcement coordinates.
 Predictions elsewhere evaluate the fitted estimator with the same observation
@@ -199,27 +199,41 @@ smoothed probability. Use \code{at="sample"} to constrain observed levels only. 
 to select a subset, also when refining. \code{ngrid} applies to numeric
 coordinates. Bound functions receive an ordered factor with the fitted levels.
 
-For \code{npreg}, either \code{npplreg} method, and a selected
-\code{npscoef} coefficient, monotonicity and level bounds apply to the
-scalar curve. The same monotonicity constraints apply to either quantile
-estimator at a single \code{tau}. For an ordered coordinate, curvature and
-log-concavity require a quantitative spacing that the factor does not supply.
-An Ichimura link uses its numeric fitted index, including when an input
-variable is ordered.
+Each step in the fitted order counts as one category, regardless of the
+labels. For example, convexity means that successive changes are
+nondecreasing. With a subset of levels, named curvature compares changes
+per rank step between consecutive selected levels. This describes the
+shape on the rank scale. It makes no claim about physical distances.
 
-Where derivative envelopes are supported, \code{bounds=list(list(s=1,
-lower=0))} bounds the change from the preceding fitted level to the
-current one. The predecessor is determined on the fitted support, including
-when the enforcement grid skips levels. The first level has no such effect
-and is omitted from the envelope. \code{predict(sc, component=TRUE,
-grid=levels, gradient.order=1)} returns these changes for regression and
-marginal mass targets, including \code{NA} at the first level.
-For a conditional mass slice use \code{predict(sc, eydat=levels, s=1)}.
-For either ordered quantile fit, \code{gradients(sc)} reports adjacent
-changes at the fitted evaluation coordinates.
+For the regression mean, either partially linear smooth, a selected
+smooth coefficient, either quantile at one fitted probability, or a mass
+function, use \code{bounds} with \code{s = 0} for levels and positive
+\code{s} for backward differences. With \eqn{K} fitted levels, orders
+through \eqn{K-1} are defined. For example,
+\code{bounds = list(list(s = 2, upper = 0))} limits the increase in the
+adjacent change to zero. This uses the current and two preceding fitted
+levels even when the enforcement grid skips one. The first \eqn{s}
+levels have no difference of order \eqn{s}. They supply no inequality
+and their predicted difference is \code{NA}. High orders can magnify
+rounding error and prevent numerical certification.
 
-Marginal masses and fixed-predictor conditional masses accept level bounds,
-first-effect bounds, monotonicity and unimodality at a specified level.
+For a regression component or marginal mass use
+\code{predict(sc, component = TRUE, grid = labels, gradient.order = s)}.
+For a conditional mass at fixed predictor use
+\code{predict(sc, eydat = labels, s = s)}. For either ordered quantile
+fit, \code{gradients(sc, gradient.order = s)} reports differences at the
+fitted evaluation rows and defaults to the first change. A numeric
+Ichimura index remains the link coordinate even with ordered inputs.
+
+Marginal and fixed-predictor conditional masses also accept unimodality
+at a specified level and discrete log-concavity. For log-concavity use
+the complete fitted support with at least three levels. Positive masses
+must occupy a contiguous interval and each interior mass must be at
+least the geometric mean of its neighbours. The search subdivides
+intervals for the relative share of the left neighbour in their sum.
+Chords of the geometric mean give linear relaxations. The numerical
+objective gap and region limit below apply. If an empty level separates
+possible support intervals, the search compares their feasible costs.
 Use the fitted Racine--Li--Yan ordered response kernel or zero response
 smoothing so that probabilities sum to one on fitted support. The conditional
 predictor retains its fitted kernel. Plot intervals, where available, belong
@@ -302,7 +316,7 @@ function is called separately on the sample vector and the grid vector.
 Write it pointwise so the bound at a coordinate is the same in either
 call.
 
-Each function receives one numeric vector. Its entries are predictor
+On a continuous coordinate each function receives one numeric vector. Its entries are predictor
 values for regression, fitted index values for a single-index model,
 smoothing-coordinate values for a component model, or evaluation points
 for a density. Extra parameters can have defaults or come from the
@@ -315,7 +329,7 @@ most the upper bound at every enforcement node.
 }
 
 \subsection{Derivative Bounds And Joint Feasibility}{
-For regression, positive orders bound the analytic derivative of the curve
+For regression on a continuous coordinate, positive orders bound the analytic derivative of the curve
 obtained by predicting with the final observation weights and bandwidths.
 A local polynomial produces both a level and Taylor coefficients at each
 query. As the query moves, the local fit also changes. Differentiating
@@ -453,7 +467,7 @@ the precision of that agreement.
 }
 
 \subsection{Density Log-Concavity And A Specified Mode}{
-The experimental \code{"log-concave"} restriction imposes nonpositive second derivative of the
+For a continuous response, the experimental \code{"log-concave"} restriction imposes nonpositive second derivative of the
 log of the fitted Gaussian mixture at each enforcement coordinate. For a
 Gaussian bandwidth \eqn{h}, let \eqn{V(x)} be the variance of the component
 centres in bandwidth units, with local probabilities proportional to each

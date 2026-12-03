@@ -288,7 +288,8 @@
     if (length(dots)) {
       order <- dots[["gradient.order"]]
       if (!is.numeric(order) || !is.null(dim(order)) || length(order) != 1L ||
-          !is.finite(order) || !order %in% c(0, if (!is.null(s$ordinal)) 1, as.numeric(names(s$derivatives))))
+          !is.finite(order) || !(if (is.null(s$ordinal)) order %in% c(0, as.numeric(names(s$derivatives))) else
+            order == floor(order) && order >= 0 && order < length(s$ordinal)))
         stop("choose gradient.order = 0 or a derivative order included in the constrained fit", call. = FALSE)
       if (order > 0)
         return(.np_shape_derivative(normal, s, grid, s$weights, as.integer(order),
@@ -385,8 +386,8 @@
     missing.function <- missing.function || unavailable(records)
     denv <- display.bounds(records, order)
     if (!is.null(s$ordinal)) {
-      denv$lower[full == 1L] <- -Inf
-      denv$upper[full == 1L] <- Inf
+      denv$lower[full <= order] <- -Inf
+      denv$upper[full <= order] <- Inf
     }
     value <- s$derivatives[[key]]$fitted[match(full, s$derivatives[[key]]$x)]
     needed <- fresh & (is.finite(denv$lower) | is.finite(denv$upper))

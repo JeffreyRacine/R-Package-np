@@ -36,19 +36,20 @@ npshape.qregression <- npshape.lsqregression <- function(object, constraint = NU
   distance <- match.arg(distance)
   if (length(object$tau) != 1L)
     stop("fit one tau before imposing a quantile shape", call. = FALSE)
-  if (length(list(...)) || !is.null(lower) || !is.null(upper) ||
-      !is.null(bounds) || !is.null(target) || !is.null(mode) || !length(shapes) ||
+  envelope <- !is.null(lower) || !is.null(upper) || !is.null(bounds)
+  if (length(list(...)) || !is.null(target) || !is.null(mode) || (!length(shapes) && !envelope) ||
       !all(shapes %in% c("nondecreasing", "nonincreasing", "convex", "concave")))
-    stop("quantile shapes support named monotonicity and curvature restrictions on the level", call. = FALSE)
+    stop("quantile shapes support named monotonicity and curvature restrictions and ordered envelopes", call. = FALSE)
+  if (envelope && !is.ordered(toFrame(object$xeval)[[1L]]))
+    stop("quantile shapes support named monotonicity and curvature restrictions on the level for continuous predictors", call. = FALSE)
   if (inherits(object, "lsqregression")) {
-    child <- npshape(object$fit, constraint = shapes, at = at, grid = grid,
-                     ngrid = ngrid, distance = distance)
+    child <- npshape(object$fit, constraint = if (length(shapes)) shapes, at = at, grid = grid,
+                     ngrid = ngrid, distance = distance, lower = lower, upper = upper, bounds = bounds)
     return(.np_quantile_shape_object(object, child$shape$nodes$x,
       child$shape$weights, shapes, child = child))
   }
   if (distance != "weights") stop("inverse-CDF quantile shapes require distance = 'weights'", call. = FALSE)
   state <- .np_quantile_inverse_state(object)
-  .np_shape_ordinal_constraints(shapes, state$ordinal)
   if ((!is.null(grid) && !is.null(ngrid)) || (at == "sample" && (!is.null(grid) || !is.null(ngrid))))
     stop("choose one grid specification and a grid-enabled 'at'", call. = FALSE)
   if (at != "sample" && is.null(grid)) {
@@ -56,6 +57,12 @@ npshape.qregression <- npshape.lsqregression <- function(object, constraint = NU
     if (at == "sample+grid" && is.null(state$ordinal)) grid <- .np_shape_snap_generated(grid, state$x)
   }
   nodes <- sort(unique(c(if (at != "grid") state$x, if (!is.null(grid)) .np_shape_ranks(grid, state$ordinal))))
+  if (!is.null(state$ordinal)) {
+    parts <- list()
+    if (at != "grid") parts$sample <- state$x
+    if (at != "sample") parts$grid <- .np_shape_ranks(grid, state$ordinal)
+    state <- .np_quantile_envelopes(state, parts, lower, upper, bounds)
+  }
   .np_quantile_inverse_fit(object, state, shapes, nodes)
 }
 
@@ -67,17 +74,23 @@ npshape.qregression <- npshape.lsqregression <- function(object, constraint = NU
 }
 
 .np_quantile_shape_refine <- function(object, grid, lower, upper, bounds) {
-  if (!is.null(lower) || !is.null(upper) || !is.null(bounds))
-    stop("quantile refinement accepts additional predictor coordinates", call. = FALSE)
+  supplied <- !is.null(lower) || !is.null(upper) || !is.null(bounds)
   ordinal <- if (!is.null(object$child)) object$child$shape$ordinal else object$inverse$ordinal
+  if (supplied && is.null(ordinal))
+    stop("quantile refinement accepts additional predictor coordinates", call. = FALSE)
   ranks <- .np_shape_ranks(grid, ordinal)
-  if (all(ranks %in% object$nodes)) return(object)
+  if (!supplied && all(ranks %in% object$nodes)) return(object)
   if (!is.null(object$child)) {
-    child <- npshaperefine(object$child, grid)
+    child <- npshaperefine(object$child, grid, lower, upper, bounds)
     return(.np_quantile_shape_object(object$unrestricted, child$shape$nodes$x,
       child$shape$weights, object$constraint, child = child))
   }
-  .np_quantile_inverse_fit(object$unrestricted, object$inverse, object$constraint,
+  state <- object$inverse
+  if (!is.null(ordinal)) {
+    if (is.null(state$parts)) state$parts <- list(grid = object$nodes)
+    state <- .np_quantile_envelopes(state, list(grid = ranks), lower, upper, bounds)
+  }
+  .np_quantile_inverse_fit(object$unrestricted, state, object$constraint,
                            sort(unique(c(object$nodes, ranks))), object$weights)
 }
 
@@ -163,10 +176,13 @@ summary.npquantileshape <- function(object, ...) {
   print(object)
 }
 se.npquantileshape <- function(x, ...) stop("constrained quantile standard errors are unavailable", call. = FALSE)
-gradients.npquantileshape <- function(x, ...) {
+gradients.npquantileshape <- function(x, ..., gradient.order = 1L) {
   if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "gradients.npquantileshape")
   ordinal <- if (!is.null(x$child)) x$child$shape$ordinal else x$inverse$ordinal
   if (is.null(ordinal)) stop("quantile shape fits supply the level only", call. = FALSE)
+  if (!is.numeric(gradient.order) || length(gradient.order) != 1L ||
+      !is.null(dim(gradient.order)) || !gradient.order %in% seq_len(length(ordinal) - 1L))
+    stop("choose a positive difference order below the number of levels", call. = FALSE)
   e <- toFrame(x$unrestricted$xeval)
   level <- function(at) {
     grid <- .np_shape_frame(.np_shape_labels(at, ordinal), names(e))
@@ -176,7 +192,7 @@ gradients.npquantileshape <- function(x, ...) {
   keep <- !is.na(result)
   at <- e[[1L]][stats::complete.cases(e)]
   if (sum(keep) != length(at)) stop("retained quantile evaluation rows do not align", call. = FALSE)
-  if (length(at)) result[keep] <- .np_shape_effect(at, level, ordinal)
+  if (length(at)) result[keep] <- .np_shape_effect(at, level, ordinal, gradient.order)
   attr(result, "npqreg.clamp") <- NULL
   result
 }
