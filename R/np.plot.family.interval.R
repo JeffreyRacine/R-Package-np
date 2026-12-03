@@ -15,7 +15,7 @@
 
 # Select a published construction by target. Its existing provider owns
 # the precise kernel, probability, resampling and model admission checks.
-.np_plot_quantile_default <- function(bws, gradients, errors) {
+.np_plot_quantile_default <- function(bws, gradients, errors, tau) {
   if (identical(errors, "asymptotic")) {
     if (!gradients) return("score-envelope")
     return(NULL)
@@ -25,7 +25,12 @@
   if (identical(bws$type, "fixed") && bws$cxkerorder == 2L &&
       (identical(bws$regtype, "lc") || isTRUE(bws$degree == 0L)))
     return("score-envelope")
-  if (identical(bws$cxkertype, "beta")) return("rank-envelope")
+  # The Gaussian generalized-neighbour upper quartile has a refitted
+  # rank band, but no qualified polynomial inversion bracket.
+  if (identical(bws$cxkertype, "beta") ||
+      (identical(bws$type, "generalized_nn") && identical(bws$cxkertype, "gaussian") &&
+       bws$cxkerorder == 2L && (identical(bws$regtype,"lc") || isTRUE(bws$degree == 0L)) &&
+       any(tau %in% .75) && all(tau %in% c(.5,.75)))) return("rank-envelope")
   "cdf-inversion"
 }
 
@@ -65,7 +70,7 @@
       identical(dots[["center"]], "bias-corrected") &&
       isTRUE(dots[["errors"]] %in% c("bootstrap", "asymptotic")) &&
       is.null(interval) && is.null(dots[["bias.control"]]) && !is.null(quantile.bws))
-    interval <- .np_plot_quantile_default(quantile.bws, isTRUE(dots[["gradients"]]), dots[["errors"]])
+    interval <- .np_plot_quantile_default(quantile.bws, isTRUE(dots[["gradients"]]), dots[["errors"]], dots[["tau"]])
   if (family == "nplsqreg" && is.null(interval) &&
       identical(dots[["errors", exact = TRUE]], "asymptotic") &&
       identical(dots[["center", exact = TRUE]], "bias-corrected") &&

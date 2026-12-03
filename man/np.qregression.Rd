@@ -254,7 +254,8 @@ prediction/evaluation route, or plot route as appropriate.
   \code{bootstrap="inid"} and \code{interval="score-envelope"}.
   When the interval is omitted, eligible fixed second-order local-constant
   levels use this score envelope. For other supported bootstrap fits,
-  categorical targets and nearest-neighbour beta levels use the rank
+  eligible categorical targets, nearest-neighbour beta levels and the
+  Gaussian generalized-neighbour local-constant upper quartile use the rank
   envelope, continuous derivatives use the smoothing envelope, and
   polynomial and other eligible neighbour levels use CDF inversion.
   Each construction retains the restrictions below. Large inversion
