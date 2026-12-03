@@ -722,8 +722,15 @@ Further plotting controls are passed through \code{\dots} to the relevant plot m
   pointwise normal limits with the same corrected bootstrap SD as explicit
   \code{interval="normal-sd"}. Use \code{summary()} on saved plot data to
   inspect the method. A supplied pilot can be reused across plots.
-  The conditional CDF construction requires explicit selection. Its joint bands also enclose the
-  maximum using a common scale across each predictor's response ordinates. See
+  For the corresponding raw conditional CDF, omitting the interval and
+  bootstrap selects absolute marginal ranks for pointwise limits (also
+  when the band is omitted). Joint limits use a bootstrap maximum with one
+  SD scale per predictor and enclose Gaussian Bonferroni radii computed
+  from the corrected coordinate SDs. This experimental protection can be
+  conservative. Explicit normal-SD retains the ordinary pairs procedure
+  unless a conditional pilot is supplied. The latter requires a positive
+  marginal SD everywhere. Explicit LP response controls retain the two
+  bootstrap maxima unless the new protection is requested. See
   \code{\link{np_conditional_bias_control}} for the fixed-Gaussian scope
   including the near-constant-kernel restriction and the \code{pilot.bandwidth} argument.
   Experimental local-constant conditional CDF and density corrected bands are
@@ -1985,9 +1992,11 @@ slope bands covered 50 and 46 of their respective 50 coordinates.
   hence \code{"wild"} is only available for regression-family plotting.
   Legacy bias-corrected bootstrap centering is restricted to supported
   fixed-bandwidth plot routes. The structural methods described above
-  also support eligible nearest-neighbour fits. Conditional quantile
-  \code{npqreg} bootstrap plots currently require \code{center="estimate"};
-  \code{center="bias-corrected"} fails clearly for this route. Copula
+  also support eligible nearest-neighbour fits. For eligible corrected
+  conditional quantiles, omitting the interval selects a supported score,
+  inversion or envelope construction. See \code{\link{npqreg}} for limits
+  by probability, kernel, derivative and bandwidth type. Score inversion
+  can return infinite endpoints. Copula
   \code{npcopula} and instrumental-variable \code{npregiv}
   bias-corrected bootstrap plot routes are not claimed in this release
   tranche and fail clearly when unsupported bias-corrected bootstrap

@@ -280,6 +280,10 @@
   if (automatic.response) {
     request$bootstrap <- "conditional-pilot"
     request$bootstrap_selection <- "default"
+    if (identical(family, "npcdist") &&
+        identical(raw[[1L]][["inference"]][["correction"]], "lp-response") &&
+        identical(request$band, "pmzsd"))
+      request$band <- "pointwise"
     family.request$interval <- if (identical(request$band, "pmzsd")) "normal-sd" else "symmetric-sd"
   }
   reg.request <- attr(options,"np.reg.interval",exact=TRUE)
@@ -366,6 +370,18 @@
     for (j in seq_len(nt)) {
       meta <- .np_plot_data_metadata(o, request, variable.index, j, quantile)
       meta <- .np_plot_data_resampling(meta, settings)
+      # Publish this at creation. A missing field in an old serialized
+      # object cannot establish which resampling operator produced it.
+      if (identical(request$errors,"bootstrap") && identical(request$center,"bias-corrected")) {
+        if (identical(meta[["correction"]],"lp-response"))
+          meta$correction_uncertainty <- "Main and pilot response terms vary together at fixed tuning and predictors."
+        else if (!length(inf) && family %in% c("npindex","nplsqreg","npcdens","npcdist") &&
+                 (family != "nplsqreg" || length(bws[["tau"]]) == 1L))
+          meta$correction_uncertainty <- switch(family,
+            npindex="Ordinary bootstrap spread with the fitted direction held fixed. Correction uncertainty is omitted.",
+            nplsqreg="Ordinary transformed-response bootstrap spread. Correction uncertainty is omitted.",
+            "Ordinary bootstrap spread. Correction uncertainty is omitted.")
+      }
       critical <- inf[["critical.by.target"]]
       if (!is.null(critical)) meta$critical_value <- critical[[j]]
       if (identical(inf[["correction"]], "lp-response")) {
@@ -713,6 +729,10 @@
       tab <- panels[[pid]]$intervals
       for (tid in unique(tab$target_id)) {
         owner <- targets$inference_id[match(tid, targets$target_id)]
+        if (family == "npconmode" && identical(request$errors,"bootstrap") &&
+            identical(request$center,"bias-corrected"))
+          inference[[owner]]$correction_uncertainty <-
+            "Ordinary probability bootstrap spread. Correction uncertainty is omitted."
         inference[[owner]] <- .np_plot_family_components(inference[[owner]],
           tab[tab$target_id == tid, , drop = FALSE], request, family)
       }

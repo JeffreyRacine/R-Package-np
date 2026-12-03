@@ -322,3 +322,53 @@ test_that("explicit LP single and combined public requests agree", {
     }
   }
 })
+
+test_that("corrected CDF defaults share the response draws and disclose the slice protection", {
+  d <- data.frame(x=seq(-1,1,length.out=65))
+  d$y <- d$x + cos(seq_len(nrow(d)))
+  b <- npcdistbw(y~x,data=d,regtype="lp",degree=2L,bernstein.basis=TRUE,
+                 bws=c(.4,.5),bwscaling=FALSE,bandwidth.compute=FALSE)
+  draw <- function(...) suppressWarnings(plot(b,errors="bootstrap",center="bias-corrected",
+    output="data",neval=5L,perspective=TRUE,B=133L,random.seed=42L,...))
+  set.seed(17)
+  before <- globalenv()$.Random.seed
+  all <- draw(band="all")
+  info <- summary(all)$bands
+  expect_true(all(info$resampling=="conditional-pilot"))
+  expect_match(info$endpoint[info$band=="simultaneous"],"Gaussian Bonferroni")
+  expect_true(all(info$band_argument=="explicit"))
+  expect_true(all(grepl("vary together",info$correction_uncertainty)))
+  expect_match(summary(draw(interval="normal-sd"))$bands$correction_uncertainty,
+               "Correction uncertainty is omitted")
+  expect_true(all(info$bootstrap_argument=="default"))
+  h <- all$inference[[1]]$pilot_bandwidth
+  control <- np_conditional_bias_control("lp-response",pilot.bandwidth=h,
+                                        simultaneous="slice-bonferroni")
+  explicit <- draw(bootstrap="conditional-pilot",interval="symmetric-sd",band="all",bias.control=control)
+  expect_identical(explicit$panels[[1]]$intervals,all$panels[[1]]$intervals)
+  endpoints <- function(z,s) {
+    a <- as.data.frame(z,panel=1L,band=s)
+    cbind(a$lower,a$upper)
+  }
+  for (s in c("pointwise","simultaneous","bonferroni"))
+    expect_equal(endpoints(draw(band=s),s),endpoints(all,s),tolerance=1e-12)
+  expect_equal(endpoints(draw(),"pointwise"),endpoints(all,"pointwise"),tolerance=1e-12)
+  expect_identical(summary(draw(interval="normal-sd"))$bands$resampling,"inid")
+  expect_true(all(summary(draw(band="all",bootstrap="inid"))$bands$resampling=="inid"))
+  expect_identical(globalenv()$.Random.seed,before)
+  expect_error(np_conditional_bias_control("lp-response",pilot.bandwidth=h,simultaneous="other"),
+               "slice-bonferroni")
+
+  # Literal single-matrix calculation, independent of the tiled reducer.
+  g <- all$panels[[1]]$grid
+  ex <- data.frame(x=g$eval_1)
+  ey <- data.frame(y=g$eval_2)
+  prep <- .np_conditional_lp_prepare(b,d["x"],d["y"],ex,ey,TRUE,h)
+  set.seed(42)
+  roots <- .np_conditional_lp_draws(prep,133L)
+  sd <- apply(roots,1L,stats::sd)
+  scale <- stats::ave(sd,ex$x,FUN=max)
+  critical <- unname(stats::quantile(apply(abs(roots/scale),2L,max),.95,type=1L))
+  width <- pmax(scale*critical,stats::qnorm(.025/nrow(g),lower.tail=FALSE)*sd)
+  expect_equal(endpoints(all,"simultaneous"),cbind(prep$center-width,prep$center+width),tolerance=1e-11)
+})

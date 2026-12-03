@@ -113,6 +113,8 @@ summary.np_plot_data <- function(object, ...) {
         reference_law = scalar(m[["reference_law"]]),
         reported_draws = if (bootstrap || gaussian) scalar(draws) else NA_character_, calibration = scalar(.np_plot_data_field(component, "calibration", if (x$schema_version == 1L) m[["calibration"]])),
         endpoint = scalar(component[["endpoint_construction"]]),
+        band_argument = source.of("band"),
+        correction_uncertainty = scalar(m[["correction_uncertainty"]]),
         conditioning = scalar(m[["conditioning"]]),
         correction = scalar(m[["correction"]]), construction = scalar(m[["construction"]]),
         shape_method = if (identical(p$display$shape$interval_owner, "constrained"))
@@ -165,6 +167,9 @@ print.summary_np_plot_data <- function(x, ...) {
         reference = b$reference_law, calibration = b$calibration,
         construction = b$construction, correction = b$correction,
         pilot = m[["pilot_model"]], "pilot bandwidth" = bandwidth,
+        "band argument" = b$band_argument,
+        "correction uncertainty" = m[["correction_uncertainty"]],
+        "critical components" = if (b$band != "pointwise") m[["calibration_details"]][["critical_components"]],
         conditioning = m[["conditioning"]],
         "Bernoulli bandwidth" = m[["bernoulli"]][["bandwidth"]],
         "endpoints" = component[["endpoint_construction"]],
