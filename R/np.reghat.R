@@ -1197,8 +1197,6 @@ npreghat <-
 
   beta.kernel <- identical(bws[["ckertype", exact = TRUE]], "beta")
   joint.beta.lp <- beta.kernel && (joint.prediction || !is.null(fold.rows)) && any(degree > 0L)
-  if (joint.beta.lp && identical(basis, "tensor") && !bernstein.basis)
-    .np_pljoint_check_raw_tensor_degree(degree)
   npCheckRegressionDesignCondition(reg.code = reg.c$code,
                                    xcon = if (joint.beta.lp) .np_pljoint_beta_design(tcon, bws) else tcon,
                                    basis = basis,

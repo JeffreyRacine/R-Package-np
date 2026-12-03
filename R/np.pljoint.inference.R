@@ -120,7 +120,7 @@
   if (!is.null(bws$search) || isTRUE(bws$tuning.same.sample))
     stop("joint inference requires tuning independent of the inference responses; refit on an independent sample", call. = FALSE)
   list(status = if (is.null(bws$selection.search)) "supplied tuning" else "explicit refit",
-       assumption = "Tuning is independent of the inference responses.")
+       assumption = "The caller assumes that tuning is independent of the inference responses.")
 }
 
 .np_pljoint_uncertainty <- function(object, error.variance = NULL, block.size = NULL, design = NULL) {
@@ -132,19 +132,21 @@
     stop("joint inference requires identified slopes and residual information", call. = FALSE)
   n <- nrow(b$training$z)
   width <- if (is.null(block.size)) max(1L, min(128L, floor(2^20 / n))) else block.size
-  if (!is.null(error.variance) && (!is.numeric(error.variance) || !is.null(dim(error.variance)) ||
+  robust <- identical(error.variance, "HC3")
+  if (!robust && !is.null(error.variance) && (!is.numeric(error.variance) || !is.null(dim(error.variance)) ||
       !length(error.variance) %in% c(1L, n) || any(!is.finite(error.variance)) || any(error.variance < 0)))
     stop("error.variance must be finite and nonnegative, one value or one per complete training row")
   map <- .np_pljoint_coef_map(object, width, design)
   scale <- if (is.null(error.variance)) .np_pljoint_scale(object, map)
-  variance <- if (is.null(scale)) rep_len(error.variance, n)
+  variance <- if (robust) .np_pljoint_hc3_training(object, map, width)$residual^2 else
+    if (is.null(scale)) rep_len(error.variance, n)
   covariance <- if (is.null(scale)) tcrossprod(sweep(map, 2L, sqrt(variance), "*")) else
     tcrossprod(map) * scale$variance
   list(map = map, variance = variance, scale = scale, covariance = covariance,
        df = if (is.null(scale)) Inf else scale$df, block.size = width,
        tuning.provenance = provenance,
        target = "fixed-design, fixed-tuning linear response target",
-       variance.method = if (is.null(scale)) "supplied variances" else "common variance, Gaussian error contrasts")
+       variance.method = if (robust) "HC3 residual sandwich" else if (is.null(scale)) "supplied variances" else "common variance, Gaussian error contrasts")
 }
 
 .np_pljoint_row_uncertainty <- function(h, inference) {

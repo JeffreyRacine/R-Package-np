@@ -133,8 +133,14 @@
       stop("one of, but not both, xdat and ydat was specified")
     else if (joint.cv) {
       method <- match.arg(plot.errors.method)
-      if (method == "bootstrap" || match.arg(plot.errors.center) != "estimate")
-        stop("joint CV plots support fixed-tuning asymptotic intervals at the estimate center", call. = FALSE)
+      joint.boot <- identical(method, "bootstrap")
+      if (match.arg(plot.errors.center) != "estimate")
+        stop("joint CV intervals require the estimate center", call. = FALSE)
+      if (joint.boot && match.arg(plot.errors.boot.method) != "wild")
+        stop("joint CV supports the wild bootstrap at independently fixed tuning", call. = FALSE)
+      if (joint.boot && match.arg(plot.errors.type) != "pmzsd" &&
+          match.arg(plot.errors.boot.wild) != "rademacher")
+        stop("joint bootstrap-t limits require Rademacher multipliers; Mammen supports normal-SD variability", call. = FALSE)
       with.errors <- identical(method, "asymptotic")
       fit <- attr(bws, "np.plot.fit", exact = TRUE)
       attr(bws, "np.plot.fit") <- NULL
@@ -308,19 +314,40 @@
       )
     }
 
+    if (joint.cv && joint.boot) {
+      attr(bws, "np.plot.joint.wild") <- .np_pljoint_wild_setup(fit)
+      normal.sd <- identical(plot.errors.type, "pmzsd")
+      provenance <- .np_pljoint_tuning_provenance(fit$bws)
+      interval.info <- list(coverage.status = if (normal.sd) "normal-SD variability" else "approximate confidence interval",
+        tuning.provenance = provenance, target = "fixed-design, fixed-tuning linear response target",
+        conditioning = "fixed design and independently fixed tuning", marginal.scale = "HC3 residuals",
+        construction = "fixed-tuning wild bootstrap", reference.law = plot.errors.boot.wild,
+        draws = plot.errors.boot.num, studentization = if (!normal.sd) "HC3 in each draw",
+        calibration = if (normal.sd) "normal-quantile" else "studentized wild bootstrap",
+        endpoint.construction = if (normal.sd) "normal-SD variability" else "absolute bootstrap-t quantiles")
+      if (!sub.supplied) {
+        sub <- "Smoothed fixed-tuning target (wild bootstrap)"
+        saved.plot.style$sub <- sub
+        sub.supplied <- TRUE
+      }
+    }
     if (joint.cv && with.errors) {
       provenance <- .np_pljoint_tuning_provenance(fit$bws)
       normal.sd <- identical(plot.errors.type, "pmzsd") || isTRUE(attr(bws, "np.plot.normal.sd"))
       bonferroni <- identical(plot.errors.type, "bonferroni")
       known <- is.null(fit$inference$scale)
+      robust <- identical(fit$inference$variance.method, "HC3 residual sandwich")
+      if (robust && !coef && !normal.sd)
+        stop("HC3 curve errors describe variability; use a studentized Rademacher plot for curve limits", call. = FALSE)
       if (!sub.supplied) {
-        sub <- if (normal.sd && !known) "Smoothed fixed-tuning target (normal-SD variability)" else
+        sub <- if (normal.sd && (!known || robust)) "Smoothed fixed-tuning target (normal-SD variability)" else
           "Smoothed fixed-tuning target"
         saved.plot.style$sub <- sub
         sub.supplied <- TRUE
       }
       interval.info <- list(
-        coverage.status = if (normal.sd && !known) "normal-SD variability" else "confidence interval",
+        coverage.status = if (normal.sd && (!known || robust)) "normal-SD variability" else
+          if (robust) "approximate confidence interval" else "confidence interval",
         tuning.provenance = provenance, target = fit$inference$target, conditioning = "fixed design and independently fixed tuning",
         marginal.scale = fit$inference$variance.method,
         construction = "joint fixed-tuning linear response",
@@ -371,7 +398,7 @@
       if (joint.cv) {
         if (with.errors) interval.info$degrees.of.freedom <- result$df
         return(list(mean = result$mean, evalx = ex, evalz = ez,
-                    inference = if (with.errors) interval.info))
+                    inference = if (with.errors || joint.boot) interval.info))
       }
       plregression(bws = bws, xcoef = result$xcoef, xcoefvcov = vcov(result),
         xcoeferr = result$xcoeferr, evalx = ex, evalz = ez, mean = mean,
@@ -422,6 +449,13 @@
         intervals <- grid.interval(uncertainty, length(cf))
         width <- intervals$err[, 1L]
       }
+      if (joint.cv && joint.boot) {
+        result <- .np_pljoint_wild_interval(attr(bws, "np.plot.joint.wild"), NULL, NULL, cf,
+                    plot.errors.boot.num, plot.errors.boot.wild, plot.errors.type, plot.errors.alpha,
+                    "Plot coefficient bootstrap", coefficients = TRUE)
+        se <- result$se
+        width <- result$boot.err[, 1L]
+      }
       draw.errors <- plot.errors && length(se) == length(cf) && all(is.finite(se))
       if (plot.behavior != "data") {
         bp <- barplot(cf,
@@ -456,6 +490,11 @@
             function(w) cbind(cf - w[, 1L], cf + w[, 2L]))
         }
         interval.info$degrees.of.freedom <- fit$inference$df
+        out$inference <- interval.info
+      }
+      if (joint.cv && joint.boot) {
+        out$endpoints <- cbind(cf - width, cf + width)
+        out$family.endpoints <- lapply(result$boot.all.err, function(w) cbind(cf - w[,1L], cf + w[,2L]))
         out$inference <- interval.info
       }
       if (joint.cv) attr(out, "np.plot.factor.support") <- .np_pljoint_plot_support(xdat, zdat)

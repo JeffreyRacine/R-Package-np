@@ -12,10 +12,18 @@ npplreg <-
       if (!missing(bws) && (inherits(bws, "pljointbandwidth") && method != "joint.cv" ||
           inherits(bws, "plbandwidth") && method != "robinson"))
         stop("plmethod conflicts with the saved bandwidth object", call. = FALSE)
-      cl <- match.call()
+      # Keep a positional formula in its original position beside named bandwidths.
+      # Mark the matched bandwidth slot so an expression supplying it runs only once.
+      cl <- if (method == "robinson") match.call(definition = function(...) NULL) else match.call()
+      if (!missing(bws)) {
+        if (method == "robinson") {
+          slots <- cl
+          for (i in seq_along(cl)[-1L]) slots[[i]] <- i
+          cl[match.call(call = slots)[["bws"]]] <- list(bws)
+        } else cl["bws"] <- list(bws)
+      }
       cl$plmethod <- NULL
       cl[[1L]] <- if (method == "joint.cv") .np_pljoint_fit else npplreg
-      if (!missing(bws)) cl$bws <- bws
       value <- eval(cl, parent.frame())
       if (method == "joint.cv") value$call <- .np_public_replay_call(mc, "npplreg")
       if (method == "robinson") {

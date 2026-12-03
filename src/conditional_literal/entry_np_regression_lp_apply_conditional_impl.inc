@@ -256,9 +256,6 @@ static SEXP np_regression_lp_apply_conditional_impl(SEXP txuno,
   if(joint_beta && lp_engine == NP_LP_ENGINE_GENERAL) {
     if(descriptor.order != 2)
       error("positive-degree joint beta rows require kernel order two");
-    for(i = 0; i < ncol_txcon; ++i)
-      if(INTEGER(degree_i)[i] > 2)
-        error("joint beta rows support polynomial degrees through two");
   }
   if(return_hat_flag && lp_engine == NP_LP_ENGINE_SCALAR &&
      derivative_order > 0 &&

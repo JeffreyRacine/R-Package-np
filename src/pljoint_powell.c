@@ -7,6 +7,7 @@
 typedef struct NPJointPowellCall {
   SEXP objective;
   int dimension;
+  const double *parameters;
   struct NPJointPowellCall *previous;
 } NPJointPowellCall;
 
@@ -45,8 +46,8 @@ static SEXP np_joint_powell_run(void *data) {
   /* Zero restrictions leave every coordinate free and retain conjugate
      direction updates in the package direction-set implementation. */
   np_conditional_powell(1, 0, restriction, point, direction, n,
-                        1.490116e-7, 1.490116e-4, 1.490116e-5,
-                        10000, &iterations, &value, np_joint_powell_value);
+                        ctx->parameters[0], ctx->parameters[1], ctx->parameters[2],
+                        (int)ctx->parameters[3], &iterations, &value, np_joint_powell_value);
   return R_NilValue;
 }
 
@@ -55,10 +56,18 @@ static void np_joint_powell_restore(void *data) {
   current_joint_powell = ctx->previous;
 }
 
-SEXP C_np_pljoint_powell(SEXP fn, SEXP dimension) {
+SEXP C_np_pljoint_powell(SEXP fn, SEXP dimension, SEXP controls) {
   if (!isFunction(fn) || TYPEOF(dimension) != INTSXP || XLENGTH(dimension) != 1 ||
       INTEGER(dimension)[0] < 1 || INTEGER(dimension)[0] >= INT_MAX)
     error("invalid joint Powell call");
-  NPJointPowellCall ctx = {fn, INTEGER(dimension)[0], current_joint_powell};
+  if (TYPEOF(controls) != REALSXP || XLENGTH(controls) != 4)
+    error("invalid joint Powell controls");
+  const double *parameters = REAL(controls);
+  for (int i = 0; i < 4; ++i)
+    if (!R_FINITE(parameters[i]) || parameters[i] <= 0)
+      error("invalid joint Powell control");
+  if (parameters[3] > INT_MAX || parameters[3] != (int)parameters[3])
+    error("invalid joint Powell iteration limit");
+  NPJointPowellCall ctx = {fn, INTEGER(dimension)[0], parameters, current_joint_powell};
   return R_ExecWithCleanup(np_joint_powell_run, &ctx, np_joint_powell_restore, &ctx);
 }
