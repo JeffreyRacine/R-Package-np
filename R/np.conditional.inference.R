@@ -348,9 +348,12 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
                  "gaussian.draws")
   identical(dots[["plot.errors.method"]], "bootstrap") &&
     identical(dots[["plot.errors.center"]], "bias-corrected") &&
-    isTRUE(dots[["plot.errors.type"]] %in% c("pointwise", "simultaneous", "bonferroni", "all")) &&
-    !any(overrides %in% names(dots)) && is.null(request$interval) &&
-    !any(c("interval", "boot.control") %in% request$supplied) &&
+    (is.null(dots[["plot.errors.type"]]) ||
+     isTRUE(dots[["plot.errors.type"]] %in% c("pmzsd", "pointwise", "simultaneous", "bonferroni", "all"))) &&
+    !any(overrides %in% names(dots)) &&
+    (identical(request$interval, "normal-sd") ||
+     (is.null(request$interval) && !"interval" %in% request$supplied)) &&
+    !"boot.control" %in% request$supplied &&
     !isTRUE(dots[["proper"]]) && !isTRUE(dots[["gradients"]]) &&
     !isTRUE(dots[["quantreg"]]) && !isTRUE(dots[["plot.bxp"]]) &&
     isTRUE(.np_conditional_lp_eligible(bws))
@@ -383,9 +386,11 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     stop('conditional bias.control requires center="bias-corrected" and errors="asymptotic" or "bootstrap"', call. = FALSE)
   if (identical(control$construction, "lp-response")) {
     if (gradients || quantreg || proper || !identical(method, "bootstrap") ||
-        !identical(law, "conditional-pilot") || !identical(calibration, "symmetric-sd") ||
-        !band %in% c("pointwise", "simultaneous", "bonferroni", "all") || !.np_conditional_lp_eligible(bws))
-      stop("lp-response requires fixed unbounded Gaussian2 LP(1) or LP(2) density or CDF levels, one continuous X and Y, and conditional-pilot symmetric-sd pointwise, simultaneous, Bonferroni or all bands", call. = FALSE)
+        !identical(law, "conditional-pilot") ||
+        !(identical(calibration, "symmetric-sd") ||
+          (identical(band, "pmzsd") && identical(calibration, "default"))) ||
+        !band %in% c("pmzsd", "pointwise", "simultaneous", "bonferroni", "all") || !.np_conditional_lp_eligible(bws))
+      stop("lp-response requires fixed unbounded Gaussian2 LP(1) or LP(2) density or CDF levels, one continuous X and Y, and conditional-pilot symmetric-sd pointwise, simultaneous, Bonferroni or all bands, or pointwise normal-sd", call. = FALSE)
     return(TRUE)
   }
   if (identical(control$construction, "smoothed-density")) {

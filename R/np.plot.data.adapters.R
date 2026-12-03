@@ -280,7 +280,7 @@
   if (automatic.lp) {
     request$bootstrap <- "conditional-pilot"
     request$bootstrap_selection <- "default"
-    family.request$interval <- "symmetric-sd"
+    family.request$interval <- if (identical(request$band, "pmzsd")) "normal-sd" else "symmetric-sd"
   }
   reg.request <- attr(options,"np.reg.interval",exact=TRUE)
   if (!is.null(reg.request)) {

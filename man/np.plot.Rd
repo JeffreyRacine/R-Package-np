@@ -718,7 +718,10 @@ Further plotting controls are passed through \code{\dots} to the relevant plot m
   any of these four scopes select this experimental construction when the
   bootstrap law, interval and bias controls are omitted. The plot selects a
   local-constant CV pilot once on the fitting rows and holds both bandwidths
-  fixed across draws and panels. A supplied pilot can be reused across plots.
+  fixed across draws and panels. Omitting both band and interval uses
+  pointwise normal limits with the same corrected bootstrap SD as explicit
+  \code{interval="normal-sd"}. Use \code{summary()} on saved plot data to
+  inspect the method. A supplied pilot can be reused across plots.
   The conditional CDF construction requires explicit selection. Its joint bands also enclose the
   maximum using a common scale across each predictor's response ordinates. See
   \code{\link{np_conditional_bias_control}} for the fixed-Gaussian scope

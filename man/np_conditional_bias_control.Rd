@@ -591,8 +591,15 @@ At a fixed grid size, the donor workspace grows linearly with the sample
 size. Drawing a donor from each training row still takes quadratic time.
 An eligible raw conditional density level plot selects this construction for
 \code{errors="bootstrap"}, \code{center="bias-corrected"} and
-\code{band="simultaneous"} when the bootstrap law, interval and bias controls
-are omitted. It selects one local-constant CV pilot on the fitting rows.
+any of the four named scopes when the bootstrap law, interval and bias controls
+are omitted. An omitted scope and interval, or explicit pointwise
+\code{interval="normal-sd"}, uses a normal critical value times the
+bootstrap SD of the corrected response process. This differs from the
+absolute ranks for \code{band="pointwise"} alone. A normal limit requires
+positive scale. Marginal absolute ranks do not divide by a grid maximum
+and can remain defined when a joint request fails. Zero empirical spread
+can indicate unresolved tail uncertainty. One local-constant CV pilot is
+selected on the fitting rows.
 In \code{output="data"}, \code{request$bootstrap_selection} records
 \code{"default"} and each inference record contains the two physical
 \code{pilot_bandwidth} values, named \code{x} and \code{y}.
