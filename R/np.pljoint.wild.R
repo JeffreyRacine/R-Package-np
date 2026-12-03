@@ -47,6 +47,24 @@
                                       label, coefficients = FALSE, boxes = FALSE) {
   n <- length(state$residual)
   m <- length(t0)
+  supported <- which(is.finite(t0))
+  if (length(supported) < m) {
+    # Point prediction already publishes the reason for undefined rows. Keep
+    # their positions, and calibrate the family on the displayed finite rows.
+    limits <- matrix(NA_real_, m, 2L)
+    result <- list(boot.err = cbind(limits, center = t0), se = rep(NA_real_, m),
+                   draws = if (boxes) matrix(NA_real_, B, m))
+    if (band == "all") result$boot.all.err <- list(pointwise = limits, simultaneous = limits, bonferroni = limits)
+    if (length(supported)) {
+      part <- .np_pljoint_wild_interval(state, ex[supported, , drop = FALSE],
+        ez[supported, , drop = FALSE], t0[supported], B, wild, band, alpha, label, boxes = boxes)
+      result$boot.err[supported, ] <- part$boot.err
+      result$se[supported] <- part$se
+      for (name in names(part$boot.all.err)) result$boot.all.err[[name]][supported, ] <- part$boot.all.err[[name]]
+      if (boxes) result$draws[, supported] <- part$draws
+    }
+    return(result)
+  }
   width <- .np_plot_wild_hat_block_rows(n, m)
   blocks <- .np_pljoint_blocks(m, width)
   operator <- function(rows) {
@@ -61,8 +79,14 @@
     stop("joint wild bootstrap requires finite positive standard errors throughout the requested grid", call. = FALSE)
   draw <- if (identical(wild, "mammen")) .np_mammen_draws else .np_rademacher_draws
   student <- band != "pmzsd"
-  value <- if (!student || boxes) matrix(0, B, m)
-  pivot <- if (student) matrix(0, B, m)
+  value <- if (boxes) matrix(0, B, m)
+  point.pivots <- student && band != "simultaneous"
+  pivot <- if (point.pivots) matrix(0, B, m)
+  maximum <- if (band %in% c("simultaneous", "all")) numeric(B)
+  if (!student) {
+    average <- numeric(m)
+    sum.squares <- numeric(m)
+  }
   chunk <- .np_wild_chunk_size(5 * as.double(n), B)
   progress <- .np_plot_bootstrap_progress_begin(total = B, label = label)
   on.exit(.np_plot_progress_end(progress))
@@ -82,7 +106,18 @@
         sd <- sqrt((h*h) %*% scale2)
         if (any(!is.finite(sd)) || any(sd <= 0))
           stop("a joint wild bootstrap draw has undefined studentization", call. = FALSE)
-        pivot[idx, at] <- t(abs(delta / sd))
+        statistic <- abs(delta / sd)
+        if (point.pivots) pivot[idx, at] <- t(statistic)
+        if (!is.null(maximum))
+          maximum[idx] <- pmax(maximum[idx], apply(statistic, 2L, max))
+      } else {
+        # Combine the centred sums of squares of consecutive draw blocks.
+        block.mean <- rowMeans(delta)
+        shift <- block.mean - average[at]
+        count <- tail(idx, 1L)
+        sum.squares[at] <- sum.squares[at] + rowSums((delta - block.mean)^2) +
+          shift^2 * (j-1L) * length(idx) / count
+        average[at] <- average[at] + shift * length(idx) / count
       }
     }
     progress <- .np_plot_progress_tick(progress, done = tail(idx, 1L))
@@ -90,12 +125,12 @@
   half <- function(x) cbind(x, x, deparse.level = 0L)
   many <- NULL
   if (!student) {
-    interval <- half(qnorm(1-alpha/2) * .np_plot_bootstrap_col_sds(value))
+    interval <- half(qnorm(1-alpha/2) * sqrt(sum.squares / (B-1L)))
   } else {
     quant <- function(x, p) unname(quantile(x, p, type = 1L))
     scopes <- if (band == "all") c("pointwise","simultaneous","bonferroni") else band
     many <- lapply(setNames(scopes, scopes), function(s) {
-      critical <- if (s == "simultaneous") quant(apply(pivot, 1L, max), 1-alpha) else
+      critical <- if (s == "simultaneous") quant(maximum, 1-alpha) else
         apply(pivot, 2L, quant, p = 1-alpha / if (s == "bonferroni") m else 1)
       half(se * critical)
     })

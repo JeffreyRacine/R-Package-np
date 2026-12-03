@@ -76,3 +76,60 @@ test_that("joint search releases its progress owner when refinement is interrupt
   expect_null(.np_progress_registry$active_id)
   expect_null(.np_progress_runtime$bandwidth_state)
 })
+
+test_that("structural joint limits contain the saturated categorical reference", {
+  set.seed(19277)
+  n <- 103L
+  d <- data.frame(x = rnorm(n), v = rnorm(n), f = factor(sample(letters[1:3], n, TRUE)),
+                  z = ordered(sample(1:2, n, TRUE)), y = rnorm(n))
+  d <- d[!(d$f == "c" & d$z == "2"), ]
+  b <- npplregbw(y ~ x + v | f + z, data = d, plmethod = "joint.cv",
+                 nmulti = 1L, nomad.opts = list(MAX_BB_EVAL = 11L))
+  fit <- npplreg(b)
+  independent <- lm(y ~ 0 + interaction(f, z, drop = TRUE) + x + v, data = d)
+  mat <- model.matrix(independent)
+  ib <- match(c("x", "v"), names(coef(independent)))
+  query <- d[c(3L, 7L, 11L), ]
+  for (var in list(NULL, seq(.25, 1.4, length.out = nrow(d)))) {
+    covariance <- if (is.null(var)) vcov(independent) else {
+      a <- solve(crossprod(mat), t(mat))
+      tcrossprod(sweep(a, 2L, sqrt(var), "*"))
+    }
+    df <- if (is.null(var)) df.residual(independent) else Inf
+    ci <- confint(fit, target = "structural", error.variance = var)
+    h <- qt(.975, df) * sqrt(diag(covariance)[ib]) +
+      abs(unname(coef(fit)) - unname(coef(independent)[ib]))
+    expect_equal(unname(ci[, 2L]), unname(coef(fit) + h), tolerance = 1e-11)
+    for (type in c("mean", "g")) {
+      weights <- mat[c(3L,7L,11L), , drop = FALSE]
+      if (type == "g") weights[, ib] <- 0
+      reference <- drop(weights %*% coef(independent))
+      sd <- sqrt(rowSums((weights %*% covariance) * weights))
+      out <- predict(fit, newdata = query, type = type, target = "structural",
+                     interval = "simultaneous", error.variance = var)
+      half <- abs(out[,1L] - reference) + qt(1-.05/6, df) * sd
+      expect_equal(as.numeric(out[,2L]), as.numeric(out[,1L] - half), tolerance = 1e-11)
+      expect_equal(as.numeric(out[,3L]), as.numeric(out[,1L] + half), tolerance = 1e-11)
+      expect_equal(predict(b, newdata = query, type = type, target = "structural",
+                           interval = "simultaneous", error.variance = var), out)
+    }
+  }
+  novel <- query[1L, , drop = FALSE]
+  novel$f <- factor("c", levels = levels(d$f))
+  novel$z <- ordered("2", levels = levels(d$z))
+  outside <- suppressWarnings(predict(fit, newdata = novel, target = "structural", interval = "confidence"))
+  expect_true(all(is.na(outside[,2:3])))
+})
+
+test_that("saved positive-degree signed research objects retain the public guard", {
+  set.seed(731)
+  d <- data.frame(y = rnorm(40), x = rnorm(40), z = runif(40))
+  b <- npplregbw(y ~ x | z, data = d, bws = .2, bandwidth.compute = FALSE,
+                 regtype = "ll", plmethod = "joint.cv")
+  f <- npplreg(b)
+  b$smoother$ckerorder <- 4L
+  f$bws <- b
+  expect_error(npplreg(b), "higher-order joint kernels")
+  expect_error(predict(f, newdata = d[1:3, ]), "higher-order joint kernels")
+  expect_error(npplreghat(b, output = "matrix"), "higher-order joint kernels")
+})

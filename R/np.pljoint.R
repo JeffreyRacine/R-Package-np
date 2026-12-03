@@ -562,6 +562,7 @@
   degrees <- NULL
   if (automatic) {
     options$regtype <- "lp"
+    if (is.null(degree.max) && identical(options$ckertype, "beta")) degree.max <- 2L
     if (shortcut && is.null(degree.max)) degree.max <- 10L
     degrees <- .npplregbw_degree_search_controls("lp", TRUE, compute,
       sum(vapply(d$z, is.numeric, TRUE)), nrow(d$z), options$basis,
@@ -807,6 +808,12 @@
        omit = attr(frame, "na.action"), policy = attr(frame, ".np.na.policy"))
 }
 
+.np_pljoint_saved_smoother <- function(bws) {
+  sm <- bws$smoother
+  if (sm$ckerorder != 2L && any(sm$degree.engine > 0L))
+    stop("higher-order joint kernels require a local-constant smoother", call. = FALSE)
+}
+
 .np_pljoint_fit <- function(bws = NULL, txdat, tydat, tzdat, ..., plmethod = "joint.cv",
                             formula, data, subset, na.action, exdat = NULL, ezdat = NULL,
                             newdata = NULL, eydat = NULL, y.eval = FALSE, se = FALSE, residuals = TRUE,
@@ -817,6 +824,7 @@
   y.eval <- npValidateScalarLogical(y.eval, "y.eval")
   if (!is.null(eydat)) .np_require_numeric_response(eydat, "npplreg", "eydat")
   saved <- inherits(bws, "pljointbandwidth")
+  if (saved) .np_pljoint_saved_smoother(bws)
   if (!saved) {
     # Give the bandwidth dispatcher the caller's positional formula/data
     # pair intact. Matching these here would assign data to a native role.
@@ -991,14 +999,22 @@ se.pljointregression <- function(x) {
   .np_pljoint_stored(x)
   x$mean.uncertainty$se
 }
-confint.pljointregression <- function(object, parm, level = 0.95, ...) {
-  info <- .np_pljoint_stored(object)
+confint.pljointregression <- function(object, parm, level = 0.95, ...,
+                                      target = c("smoothed", "structural"), error.variance) {
+  target <- match.arg(target)
   .np_pljoint_level(level)
   beta <- coef(object)
   if (missing(parm)) parm <- seq_along(beta)
   if (is.character(parm)) parm <- match(parm, names(beta))
   if (!is.numeric(parm) || anyNA(parm) || any(parm < 1 | parm > length(beta) | parm != floor(parm)))
     stop("unknown joint coefficient")
+  if (target == "structural") {
+    ref <- .np_pljoint_cell_reference(object, error.variance)
+    return(.np_pljoint_cell_interval(beta[parm], ref$slope[parm], sqrt(diag(ref$cov))[parm],
+                                     ref$df, level))
+  }
+  if (!missing(error.variance)) stop("supply error.variance when fitting for smoothed-target intervals")
+  info <- .np_pljoint_stored(object)
   half <- stats::qt((1-level)/2, info$df, lower.tail = FALSE) * sqrt(diag(info$covariance))[parm]
   cbind(lower = beta[parm] - half, upper = beta[parm] + half)
 }
@@ -1026,8 +1042,12 @@ residuals.pljointregression <- function(object, ...) {
 predict.pljointregression <- function(object, newdata = NULL, ..., exdat = NULL,
                                       ezdat = NULL, se.fit = FALSE,
                                       interval = c("none", "confidence", "simultaneous"), level = .95,
-                                      type = c("mean", "g")) {
+                                      type = c("mean", "g"), target = c("smoothed", "structural"), error.variance) {
   type <- match.arg(type)
+  structural <- match.arg(target) == "structural"
+  .np_pljoint_saved_smoother(object$bws)
+  if (!structural && !missing(error.variance))
+    stop("supply error.variance when fitting for smoothed-target intervals")
   if (!is.null(object[["shape", exact = TRUE]]) && ...length()) {
     dots <- list(...)
     if (isTRUE(dots$component) && !isTRUE(se.fit) &&
@@ -1039,7 +1059,9 @@ predict.pljointregression <- function(object, newdata = NULL, ..., exdat = NULL,
   if (...length()) stop("unsupported joint prediction argument")
   se.fit <- npValidateScalarLogical(se.fit, "se.fit")
   interval <- match.arg(interval)
-  with.errors <- se.fit || interval != "none"
+  if (structural && (se.fit || interval == "none"))
+    stop("structural prediction requires interval limits and se.fit=FALSE", call. = FALSE)
+  with.errors <- !structural && (se.fit || interval != "none")
   if (with.errors) {
     .np_shape_guard(object)
     info <- object[["inference", exact = TRUE]]
@@ -1053,7 +1075,7 @@ predict.pljointregression <- function(object, newdata = NULL, ..., exdat = NULL,
   training <- FALSE
   if (current) {
     value <- object[[type]]
-    if (with.errors && (type == "g" || is.null(object$mean.uncertainty))) {
+    if (structural || (with.errors && (type == "g" || is.null(object$mean.uncertainty)))) {
       at <- object$evaluation
       training <- is.null(at)
       if (training) at <- list(x = d$x, z = d$z)
@@ -1063,6 +1085,17 @@ predict.pljointregression <- function(object, newdata = NULL, ..., exdat = NULL,
       exdat <- d$x[rep.int(1L, nrow(toFrame(ezdat))), , drop = FALSE]
     at <- .np_pljoint_eval_data(object, newdata, exdat, ezdat)
     value <- .np_pljoint_predict(b, d, object$coef, at$x, at$z)[[type]]
+  }
+  if (structural) {
+    ref <- .np_pljoint_cell_reference(object, error.variance)
+    curve <- .np_pljoint_cell_curve(ref, object, at, type)
+    if (training) {
+      pad <- function(x) napredict(b$omit, .np_plreg_pad_eval_vector(x, d$keep))
+      curve$mean <- pad(curve$mean)
+      curve$se <- pad(curve$se)
+    }
+    return(cbind(fit = value, .np_pljoint_cell_interval(value, curve$mean, curve$se,
+                   ref$df, level, interval == "simultaneous")))
   }
   if (with.errors) {
     if (current && type == "mean" && !is.null(object$mean.uncertainty)) {
@@ -1085,8 +1118,12 @@ predict.pljointregression <- function(object, newdata = NULL, ..., exdat = NULL,
 }
 predict.pljointbandwidth <- function(object, ..., se.fit = FALSE,
                                      interval = c("none", "confidence", "simultaneous"),
-                                     error.variance = NULL) {
+                                     error.variance = NULL, target = c("smoothed", "structural")) {
+  target <- match.arg(target)
   interval <- match.arg(interval)
+  if (target == "structural")
+    return(predict(npplreg(object), ..., se.fit = se.fit, interval = interval,
+                   target = target, error.variance = error.variance))
   se.fit <- npValidateScalarLogical(se.fit, "se.fit")
   fit <- npplreg(object, se = se.fit || interval != "none", error.variance = error.variance)
   predict(fit, ..., se.fit = se.fit, interval = interval)
