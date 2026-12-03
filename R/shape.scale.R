@@ -28,7 +28,7 @@
   bad <- which(abs(rowSums(H) - constant) > 1e-9)
   if (length(bad)) stop(sprintf("level operator fails constant reproduction at %.16g",
                                 x[bad[1L]]), call. = FALSE)
-  linear <- state$family %in% c("npreg", "npindex") &&
+  linear <- is.null(state$ordinal) && state$family %in% c("npreg", "npindex") &&
     (identical(bw$regtype,"ll") || (identical(bw$regtype,"lp") && isTRUE(bw$degree > 0L)))
   ridge <- attr(H, "ridge.used", exact = TRUE)
   if (linear && length(ridge) == length(x)) {

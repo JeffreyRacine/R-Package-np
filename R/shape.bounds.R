@@ -17,11 +17,13 @@
     max.order <- switch(state$family,
       npreg = max(1L, object$bws[["degree", exact = TRUE]]),
       npindex = 1L, npplreg = 1L, npscoef = 1L, npudens = 2L, npcdens = 2L, 0L)
+    if (!is.null(state$ordinal)) max.order <- 1L
     if (order > max.order)
       stop(sprintf("s = %d is unavailable for this %s fit (highest supported order %d)",
                    as.integer(order), state$family, max.order), call. = FALSE)
-    if (order == 1L && state$family == "npscoef") .np_shape_check_scoef_slope(object$bws)
-    list(s = as.integer(order), lower = record[["lower"]], upper = record[["upper"]])
+    if (order == 1L && is.null(state$ordinal) && state$family == "npscoef") .np_shape_check_scoef_slope(object$bws)
+    list(s = as.integer(order), lower = .np_shape_label_bound(record[["lower"]], state$ordinal),
+         upper = .np_shape_label_bound(record[["upper"]], state$ordinal))
   })
 }
 
@@ -84,6 +86,11 @@
 
 # Both operators use the scalar coordinate of the restricted function.
 .np_shape_derivative_matrix <- function(object, state, x, order) {
+  if (!is.null(state$ordinal)) {
+    at <- unique(c(x, x - 1L))
+    H <- .np_shape_matrix(object, state, at)
+    return(H[match(x, at), , drop = FALSE] - H[match(x - 1L, at), , drop = FALSE])
+  }
   if (state$family == "npcdens") return(.np_shape_slice_rows(state, x, order))
   if (state$family == "npscoef") return(.np_shape_scoef_slope(object, state, x))
   if (state$family == "npplreg")
@@ -97,6 +104,8 @@
 
 .np_shape_derivative <- function(object, state, x, w, order, plotting = FALSE,
                                  training = FALSE, beta = NULL) {
+  if (!is.null(state$ordinal))
+    return(.np_shape_effect(x, function(at) .np_shape_component(object, state, at, w), state$ordinal))
   if (state$family == "npcdens") return(.np_shape_slice_values(state, x, w, order))
   if (isTRUE(state$version < 2L) && state$family %in% c("npreg", "npindex", "npplreg"))
     stop("this fit stores Taylor derivative bounds; reapply npshape() to the original fit", call. = FALSE)

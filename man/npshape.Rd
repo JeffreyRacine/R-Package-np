@@ -64,7 +64,7 @@ Choose where the restrictions must hold.
   \item{at}{The default \code{"sample+grid"} uses the union of the
     retained training coordinates and the grid. Use \code{"sample"} for
     the observations alone or \code{"grid"} for the grid alone.}
-  \item{grid}{Optional numeric vector of finite coordinates on the
+  \item{grid}{Optional vector of fitted level labels for an ordered factor, or finite numeric coordinates on the
     target's scale. The default grid uses the coordinates of the ordinary
     plot for that target. In a sample-plus-generated grid, a generated value
     within four machine epsilons times the largest absolute sample coordinate
@@ -104,7 +104,7 @@ Choose the restricted quantity and supply the bounds it must satisfy.
     coordinate the tightest bounds apply. Use \code{-Inf} for an open
     lower bound and \code{Inf} for an open upper bound.}
 
-  \item{mode}{One finite numeric coordinate for a density with
+  \item{mode}{One fitted level label or finite numeric coordinate for a density with
     \code{constraint = "unimodal"}. The fit includes this coordinate in
     its shape checks. Supply it among the sample or grid points to apply
     the corresponding level or derivative bounds there as well.}
@@ -165,7 +165,7 @@ A gradient is taken along the response at the fixed predictor value.
 These plots provide point estimates.
 }
 \subsection{Conditional quantiles}{
-For one continuous predictor and one fitted probability, request
+For a continuous predictor and one fitted probability, request
 \code{"nondecreasing"}, \code{"nonincreasing"}, \code{"convex"} or
 \code{"concave"}. The condition holds on the sorted enforcement coordinates.
 Predictions elsewhere evaluate the fitted estimator with the same observation
@@ -177,7 +177,7 @@ Both regression distance criteria are available. See \code{\link{nplsqreghat}}.
 
 For \code{npqreg}, the initial implementation supports a fixed-bandwidth
 local-constant conditional distribution with unbounded second-order Gaussian
-kernels. One set of nonnegative observation weights with mean one tilts the
+kernels for continuous variables or the fitted ordered predictor kernel. One set of nonnegative observation weights with mean one tilts the
 conditional distribution at every predictor value. The fitted level is its
 inverse at the original probability. A binding fit requires \pkg{nloptr}.
 The numerical optimization minimizes squared deviation from unit weights.
@@ -192,16 +192,51 @@ Inference for the restricted quantile and joint restrictions across fitted
 probabilities require separate methods.
 }
 
+\subsection{Ordered scalar coordinates}{
+Ordered factors use their fitted level order. The default enforcement grid
+contains the fitted factor levels. An unoccupied level can receive positive
+smoothed probability. Use \code{at="sample"} to constrain observed levels only. Supply \code{grid} with level labels
+to select a subset, also when refining. \code{ngrid} applies to numeric
+coordinates. Bound functions receive an ordered factor with the fitted levels.
+
+For \code{npreg}, either \code{npplreg} method, and a selected
+\code{npscoef} coefficient, monotonicity and level bounds apply to the
+scalar curve. The same monotonicity constraints apply to either quantile
+estimator at a single \code{tau}. For an ordered coordinate, curvature and
+log-concavity require a quantitative spacing that the factor does not supply.
+An Ichimura link uses its numeric fitted index, including when an input
+variable is ordered.
+
+Where derivative envelopes are supported, \code{bounds=list(list(s=1,
+lower=0))} bounds the change from the preceding fitted level to the
+current one. The predecessor is determined on the fitted support, including
+when the enforcement grid skips levels. The first level has no such effect
+and is omitted from the envelope. \code{predict(sc, component=TRUE,
+grid=levels, gradient.order=1)} returns these changes for regression and
+marginal mass targets, including \code{NA} at the first level.
+For a conditional mass slice use \code{predict(sc, eydat=levels, s=1)}.
+For either ordered quantile fit, \code{gradients(sc)} reports adjacent
+changes at the fitted evaluation coordinates.
+
+Marginal masses and fixed-predictor conditional masses accept level bounds,
+first-effect bounds, monotonicity and unimodality at a specified level.
+Use the fitted Racine--Li--Yan ordered response kernel or zero response
+smoothing so that probabilities sum to one on fitted support. The conditional
+predictor retains its fitted kernel. Plot intervals, where available, belong
+to the unrestricted fit. Constrained intervals on an ordered coordinate
+require separate calibration.
+}
+
 \subsection{Restricted Function}{
 The model family determines which curve the restrictions apply to.
 \describe{
-  \item{\code{npreg}}{The conditional mean in one continuous predictor.}
+  \item{\code{npreg}}{The conditional mean in one continuous or ordered predictor.}
   \item{\code{npindex}}{The link along the fitted scalar index.
     The direction of the Ichimura index stays fixed.}
-  \item{\code{npplreg}}{The smooth component in one continuous variable.
+  \item{\code{npplreg}}{The smooth component in one continuous or ordered variable.
     Level bounds restrict the smooth component and order-one bounds restrict
     its slope. The linear coefficients are recomputed from the adjusted response.}
-  \item{\code{npscoef}}{One named coefficient in one continuous smoothing
+  \item{\code{npscoef}}{One named coefficient in one continuous or ordered smoothing
     variable. All coefficient curves are recomputed from the same adjusted
     response. The intercept curve depends on how the regressors are coded
     or centered.}

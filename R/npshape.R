@@ -366,6 +366,7 @@ npshape.default <- function(object, ...)
   orders <- sort(unique(vapply(records, "[[", integer(1L), "s")))
   derivatives <- lapply(orders[orders > 0L], function(order) {
     band <- .np_shape_envelope(parts, .np_shape_collect(records, order), order)
+    if (!is.null(state$ordinal)) band <- band[band$x > 1L, , drop = FALSE]
     list(s = order, env = band[is.finite(band$lower) | is.finite(band$upper), , drop = FALSE])
   })
   shape <- state$constraint
@@ -394,13 +395,14 @@ npshape.default <- function(object, ...)
   bad <- which(rowSums(!is.finite(A)) != 0L)
   if (length(bad)) stop(sprintf("undefined operator at %.16g; narrow the grid or refit", env$x[bad[1L]]), call. = FALSE)
   .np_shape_hat_check(A, state, object$bws, env$x)
-  A <- .np_shape_gaussian_ll(A,state,object$bws,env$x)
+  if (is.null(state$ordinal)) A <- .np_shape_gaussian_ll(A,state,object$bws,env$x)
   reproduced <- NULL
   constant <- as.numeric(state$family != "npscoef" || state$index == 1L)
   if (!density && length(shape) &&
       all(abs(rowSums(A)-constant) <= 1e-10*pmax(1,rowSums(abs(A))))) {
       b <- object$bws
-      local.linear <- identical(b$regtype,"ll") || (identical(b$regtype,"lp") && b$degree>0L)
+      local.linear <- is.null(state$ordinal) && (identical(b$regtype,"ll") ||
+        (identical(b$regtype,"lp") && b$degree>0L))
       affine <- if (state$family %in% c("npreg","npindex") && isTRUE(local.linear)) {
         scale <- pmax(1,abs(env$x),drop(abs(A)%*%abs(state$sample)))
         abs(drop(A%*%state$sample)-env$x) <= 256*.Machine$double.eps*scale
@@ -419,6 +421,7 @@ npshape.default <- function(object, ...)
     state$scale <- if (state$family == "npcdens")
       .np_shape_scale(A[, order(state$sample, state$conditioning.mass), drop = FALSE], state$sample)
     else .np_shape_scale(A, state$sample)
+    if (!is.null(state$ordinal)) state$scale$span <- 1
   }
   scale <- state$scale
   .np_shape_monotone_bounds(env, shape, scale)
@@ -538,6 +541,7 @@ npshape.default <- function(object, ...)
   state$parts <- parts
   state$bounds <- bounds
   state$nodes <- transform(env, fitted = evaluated$levels)
+  if (!is.null(state$ordinal)) state$nodes$level <- .np_shape_labels(env$x, state$ordinal)
   if (log.shape && is.null(state$log.search))
     state$log.search <- list(method = "unit weights", regions = 0L, lower = 0, upper = 0, tolerance = 0)
   if (length(derivatives)) state$derivatives <- evaluated$derivatives
@@ -575,9 +579,11 @@ npshape.default <- function(object, ...)
   if (!length(shapes) && is.null(lower) && is.null(upper) && is.null(bounds))
     stop("supply a shape or a level or derivative bound", call. = FALSE)
   state <- .np_shape_state(object, target, ...)
+  .np_shape_ordinal_constraints(shapes, state$ordinal)
   if (any(shapes %in% c("unimodal", "log-concave")) && !(state$family %in% c("npudens", "npcdens")))
     stop("log-concave and unimodal constraints require a univariate npudens fit", call. = FALSE)
   if ("unimodal" %in% shapes) {
+    if (!is.null(state$ordinal)) mode <- .np_shape_ranks(mode, state$ordinal)
     if (!is.numeric(mode) || length(mode) != 1L || !is.null(dim(mode)) || !is.finite(mode))
       stop("unimodal requires one finite numeric mode", call. = FALSE)
     state$mode <- as.double(mode)
@@ -592,13 +598,15 @@ npshape.default <- function(object, ...)
   if (at != "sample") {
     if (is.null(grid)) {
       grid <- .np_shape_grid(object, state, ngrid)
-      if (at == "sample+grid") {
+      if (at == "sample+grid" && is.null(state$ordinal)) {
         mapped <- .np_shape_snap_generated(grid, state$sample)
         grid <- mapped
       }
     }
-    parts$grid <- .np_shape_coordinates(grid)
+    parts$grid <- .np_shape_ranks(grid, state$ordinal)
   }
+  lower <- .np_shape_label_bound(lower, state$ordinal)
+  upper <- .np_shape_label_bound(upper, state$ordinal)
   if (!is.null(bounds))
     state$envelopes <- .np_shape_coordinator(lapply(.np_shape_bound_records(bounds, object, state),
                                                     .np_shape_realize, parts = parts))
@@ -622,7 +630,9 @@ npshaperefine <- function(object, grid, lower = NULL, upper = NULL, bounds = NUL
     stop("reapply npshape() to the original fit to replace legacy Taylor derivative bounds", call. = FALSE)
   if (is.null(s$scale))
     stop("reapply npshape() to the original fit before refining legacy fixed-tolerance constraints",call.=FALSE)
-  new <- list(grid = .np_shape_coordinates(grid))
+  new <- list(grid = .np_shape_ranks(grid, s$ordinal))
+  lower <- .np_shape_label_bound(lower, s$ordinal)
+  upper <- .np_shape_label_bound(upper, s$ordinal)
   if (!is.null(bounds) || length(s[["envelopes", exact = TRUE]])) {
     specs <- .np_shape_coordinator(.np_shape_bound_records(bounds, object, s))
     s$envelopes <- .np_shape_coordinator(.np_shape_extend_records(s$envelopes, specs, new))
@@ -659,7 +669,7 @@ weights.npregression <- function(object, ...) {
 .np_shape_print <- function(s) {
   cat("Shape-constrained", s$target, "on", nrow(s$nodes), "distinct coordinates\n")
   if (length(s$constraint)) cat("Shape:", paste(s$constraint, collapse = ", "), "\n")
-  if (!is.null(s$mode)) cat("Specified mode:", format(s$mode), "\n")
+  if (!is.null(s$mode)) cat("Specified mode:", format(.np_shape_labels(s$mode, s$ordinal)), "\n")
   label <- if (identical(s$distance, "fits")) "Regularized squared component distance / 2:" else
     "Squared weight distance / 2:"
   cat(label, format(s$objective), "\n")

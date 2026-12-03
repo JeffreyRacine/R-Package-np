@@ -988,8 +988,11 @@ np_render_control <- function(style = c("band", "bar"),
   supplied <- .np_plot_unique_args(list(...))
   if (!is.null(shape)) {
     s <- if (inherits(shape, "npregression")) shape[["shape", exact = TRUE]]
-    if (!identical(s$family, "npreg") || object$bws$ndim != 1L || object$bws$ncon != 1L)
-      stop("shape requires a constrained regression on one continuous predictor", call. = FALSE)
+    if (!identical(s$family, "npreg") || object$bws$ndim != 1L ||
+        (object$bws$ncon != 1L && is.null(s$ordinal)))
+      stop("shape requires a constrained regression on one continuous predictor or one ordered factor", call. = FALSE)
+    if (!is.null(s$ordinal) && identical(band.target, "constrained"))
+      stop("constrained intervals are unavailable on an ordered shape coordinate", call. = FALSE)
     if (!is.null(supplied$gradients))
       supplied$gradients <- npValidateScalarLogical(supplied$gradients, "gradients")
     gradient <- isTRUE(supplied$gradients)

@@ -5,11 +5,11 @@
   if (!is.null(target) && !identical(target, "density"))
     stop("npcdens supports target='density'", call. = FALSE)
   b <- object$bws
-  if (length(b$xnames) != 1L || length(b$ynames) != 1L || b$yncon != 1L ||
-      !identical(b$type, "fixed") || !identical(b$cykertype, "gaussian") ||
-      b$cykerorder != 2L || !identical(b$cykerbound, "none") ||
+  if (length(b$xnames) != 1L || length(b$ynames) != 1L || !(b$yncon == 1L || b$ynord == 1L) ||
+      !identical(b$type, "fixed") || (b$yncon == 1L &&
+      (!identical(b$cykertype, "gaussian") || b$cykerorder != 2L || !identical(b$cykerbound, "none"))) ||
       !.np_condens_is_already_proper_by_design(b) || isTRUE(object$proper.applied))
-    stop("conditional density shape requires one predictor, one continuous response, fixed bandwidths, a nonnegative local-constant predictor kernel and an unbounded second-order Gaussian response kernel", call. = FALSE)
+    stop("conditional density shape requires one predictor, one continuous response or a normalized ordered response kernel, fixed bandwidths, a nonnegative local-constant predictor kernel and an unbounded second-order Gaussian response kernel", call. = FALSE)
   .np_conditional_require_replay_policy(object, "npshape")
   if (is.null(b[[".np.native.training", exact = TRUE]]) &&
       is.null(b[[".np.formula.training", exact = TRUE]]))
@@ -40,13 +40,14 @@
   total <- sum(sort(k, method = "radix", na.last = TRUE))
   if (length(k) != nrow(tx) || !is.finite(total) || total <= 0 || any(k < 0))
     stop("undefined conditional mass at the requested x", call. = FALSE)
-  list(version = 3L, family = "npcdens", target = "density", x = ty,
-       sample = as.double(ty[[1L]]), conditioning = ex, conditioning.mass = k / total,
+  ordinal <- .np_shape_ordinal(ty[[1L]])
+  list(version = 3L, ordinal = ordinal, family = "npcdens", target = "density", x = ty,
+       sample = if (is.null(ordinal)) as.double(ty[[1L]]) else .np_shape_ranks(ty[[1L]], ordinal), conditioning = ex, conditioning.mass = k / total,
        response.kernel = .npcdhat_make_ybw(b, ty), response.bandwidth = as.double(.np_physical_bandwidth(b, "y")))
 }
 
 .np_shape_slice_rows <- function(s, at, order = 0L) {
-  ey <- .np_shape_frame(at, names(s$x))
+  ey <- .np_shape_frame(.np_shape_labels(at, s$ordinal), names(s$x))
   if (order) {
     K <- .np_udenshat_derivative_rows(s$response.kernel, s$x, ey, NULL, "matrix", order)
     return(sweep(K, 2L, length(s$sample) * s$conditioning.mass, "*"))
@@ -57,9 +58,21 @@
 
 .np_shape_slice_values <- function(s, at, w, order = 0L) {
   if (!length(at)) return(numeric())
+  if (!is.null(s$ordinal)) {
+    if (order == 1L) return(.np_shape_effect(at, function(x) .np_shape_slice_values(s, x, w), s$ordinal))
+    if (order != 0L) stop("ordered response shapes supply first adjacent differences", call. = FALSE)
+    nodes <- unique(at)
+    value <- numeric(length(nodes))
+    block <- max(1L, floor(65536 / length(w)))
+    for (first in seq.int(1L, length(nodes), by = block)) {
+      rows <- seq.int(first, min(length(nodes), first + block - 1L))
+      value[rows] <- drop(.np_shape_slice_rows(s, nodes[rows]) %*% unname(w))
+    }
+    return(value[match(at, nodes)])
+  }
   mass <- unname(w) * s$conditioning.mass
   if (order)
-    return(.np_udenshat_derivative_rows(s$response.kernel, s$x, .np_shape_frame(at, names(s$x)),
+    return(.np_udenshat_derivative_rows(s$response.kernel, s$x, .np_shape_frame(.np_shape_labels(at, s$ordinal), names(s$x)),
               matrix(length(mass) * mass), "apply", order))
   h <- s$response.bandwidth
   value <- numeric(length(at))
@@ -178,6 +191,12 @@ predict.npcdensshape <- function(object, newdata, eydat, ..., s = 0L, se.fit = F
     if (ncol(y) != 1L || !identical(names(y), nm)) stop("supply the fitted response column for this fixed-x slice", call. = FALSE)
     y <- y[[1L]]
   }
+  if (!is.null(state$ordinal) && (!missing(eydat) || !missing(newdata))) {
+    missing.level <- is.na(y)
+    ranks <- rep(NA_real_, length(y))
+    if (any(!missing.level)) ranks[!missing.level] <- .np_shape_ranks(y[!missing.level], state$ordinal)
+    y <- ranks
+  }
   if (!is.numeric(y) || !is.null(dim(y)) || any(is.infinite(y)) ||
       !is.numeric(s) || length(s) != 1L || !s %in% 0:2) stop("supply numeric response coordinates and derivative order 0, 1 or 2", call. = FALSE)
   value <- rep(NA_real_, length(y)); keep <- !is.na(y)
@@ -210,7 +229,7 @@ plot.npcdensshape <- function(x, ..., xlab = names(x$shape$x), ylab = NULL, main
   if (!is.null(xlim) && (!is.numeric(xlim) || length(xlim) != 2L || any(!is.finite(xlim))))
     stop("xlim must contain two finite response coordinates", call. = FALSE)
   domain <- range(s$sample, s$nodes$x)
-  at <- seq(domain[1L], domain[2L], length.out = neval)
+  at <- if (is.null(s$ordinal)) seq(domain[1L], domain[2L], length.out = neval) else seq_along(s$ordinal)
   order <- as.integer(isTRUE(gradients))
   base <- .np_shape_slice_values(s, at, rep(1,length(s$weights)), order)
   constrained <- if (all(s$weights == 1)) base else .np_shape_slice_values(s, at, s$weights, order)
@@ -218,6 +237,7 @@ plot.npcdensshape <- function(x, ..., xlab = names(x$shape$x), ylab = NULL, main
   if (is.null(main)) main <- condition.title
   coordinate <- names(s$x)[1L]
   label <- if (order) .np_plot_gradient_axis_label("Conditional Density", coordinate) else "Conditional Density"
+  if (!is.null(s$ordinal)) label <- if (order) "Adjacent change in conditional probability" else "Conditional probability"
   if (is.null(xlab)) xlab <- coordinate
   if (is.null(ylab)) ylab <- label
   dots <- .np_plot_unique_args(list(...))
@@ -234,7 +254,7 @@ plot.npcdensshape <- function(x, ..., xlab = names(x$shape$x), ylab = NULL, main
                   graphics = style[intersect(names(style), c("xlab", "ylab", "main", "sub", "xlim", "ylim"))],
                   shape = list(estimate = constrained, legend = legend, interval_owner = "unrestricted"))
   if (isTRUE(data.rug)) display$rug <- list(s$sample)
-  panel <- .np_plot_data_panel(.np_shape_frame(at,names(s$x)), "Y",
+  panel <- .np_plot_data_panel(.np_shape_frame(.np_shape_labels(at, s$ordinal), names(s$x)), "Y",
     .np_plot_data_values(base, "target_1"), .np_plot_data_empty_intervals(), display)
   target <- .np_plot_data_target("target_1", if (order) "derivative" else "conditional_density",
     label, variable=coordinate, order=if (order) order else NA_integer_)
