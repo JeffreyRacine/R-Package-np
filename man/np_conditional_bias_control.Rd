@@ -576,14 +576,18 @@ and asymmetric-mixture designs with 200 and 400 observations.
 
 For the same polynomial degrees and fixed unbounded Gaussian kernels,
 \code{"lp-response"} also supports raw conditional CDF levels. Supply a
-separately tuned local-constant CDF pilot or its two named physical bandwidths.
+local-constant pilot through its two named physical bandwidths or a
+compatible bandwidth object. Automatic selection uses a density pilot.
 The simultaneous band encloses two maxima from the same response draws.
 One uses the standard deviation at each displayed coordinate. The other
 uses the largest standard deviation over the displayed response ordinates
 at each predictor. For a predictor profile at one response ordinate the
 two scales coincide. For a response profile the second scale is common to
-that curve. The training span on each axis must pass the near-constant
-Gaussian kernel check. Wide bands at extreme predictors can include the
+that curve. For this original two-maximum construction the training
+span on each axis must pass the near-constant Gaussian kernel check.
+The slice construction below also admits a nearly constant predictor
+kernel. Both terms that use the fitted predictor row preserve its
+target-specific weights. The response check always applies. Wide bands at extreme predictors can include the
 whole unit interval. The returned endpoints are unconstrained.
 For \code{"lp-response"}, large plot grids are processed in batches using
 the same bootstrap draws across the entire displayed family. A surface with

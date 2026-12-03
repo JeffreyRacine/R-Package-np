@@ -223,7 +223,9 @@
     
     error.request <- .np_plot_normalize_error_request(plot.errors.method,
                                                       plot.errors.type)
-    if (.np.response.pilot && .np_conditional_response_eligible(bws, xdat, ydat)) {
+    if (.np.response.pilot &&
+        .np_conditional_response_eligible(bws, xdat, ydat,
+                                          fitted.x = identical(bws$regtype, "lp"))) {
       if (identical(bws$regtype, "lp")) {
         # The automatic CDF route admits only an omitted interval. If the
         # scope was omitted too, use the same marginal ranks as a named call.
