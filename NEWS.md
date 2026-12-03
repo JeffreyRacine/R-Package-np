@@ -7,8 +7,9 @@
   Simultaneity applies to the displayed grid for each target. See
   `?plot.np` for tuning assumptions and `summary()` of saved plot data for
   the construction used.
-* Scalar shape restrictions support ordered factors, including adjacent level
-  effects, monotone conditional quantiles and unimodal finite-support masses.
+* `npshape()` supports curvature and bounds on successive differences
+  across ordered levels, including both conditional quantile estimators.
+  Ordered probability masses also support discrete log-concavity.
 * Automatic polynomial degree searches use 0 through 10 by default, including
   location-scale quantile regression and joint partially linear beta fits.
   Explicit bounds are respected.

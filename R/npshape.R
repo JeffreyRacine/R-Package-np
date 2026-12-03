@@ -366,11 +366,17 @@ npshape.default <- function(object, ...)
   orders <- sort(unique(vapply(records, "[[", integer(1L), "s")))
   derivatives <- lapply(orders[orders > 0L], function(order) {
     band <- .np_shape_envelope(parts, .np_shape_collect(records, order), order)
-    if (!is.null(state$ordinal)) band <- band[band$x > 1L, , drop = FALSE]
+    if (!is.null(state$ordinal)) band <- band[band$x > order, , drop = FALSE]
     list(s = order, env = band[is.finite(band$lower) | is.finite(band$upper), , drop = FALSE])
   })
   shape <- state$constraint
+  if (!is.null(state$ordinal) && !length(shape) && !any(is.finite(env$lower) | is.finite(env$upper)) &&
+      length(derivatives) && !any(vapply(derivatives, function(d) nrow(d$env) > 0L, logical(1L))))
+    stop("no applicable ordered differences at the selected levels", call. = FALSE)
   log.shape <- "log-concave" %in% shape
+  discrete.log <- log.shape && !is.null(state$ordinal)
+  if (discrete.log && (nrow(env) != length(state$ordinal) || nrow(env) < 3L))
+    stop("discrete log-concavity requires the complete fitted support and at least three levels", call. = FALSE)
   if ((any(shape %in% c("nondecreasing", "nonincreasing", "unimodal")) && nrow(env) < 2L) ||
       (any(shape %in% c("convex", "concave")) && nrow(env) < 3L))
     stop("too few distinct coordinates for the requested shape", call. = FALSE)
@@ -389,13 +395,18 @@ npshape.default <- function(object, ...)
     length(shape) * (m + sum(lengths(state$comparison.grids))) + density * n
   extra.operators <- length(derivatives) + 2L * log.shape
   if (log.shape) rows <- rows + 3 * m
-  bytes <- 8 * (6 * n * m * (1 + extra.operators) + 5 * n * rows + 3 * n^2)
-  # The coordinator factors a dense augmented reference operator for fit distance.
-  if (length(reference) > 0L) bytes <- bytes + 8 * (6 * n^2 + 4 * n * length(reference) + 2 * n * rows)
-  limit <- .np_shape_byte_limit()
-  if (bytes > limit) stop(sprintf("dense shape problem needs an estimated %.1f MiB; use a smaller grid or raise options(np.shape.max.bytes=...) if memory permits", bytes/1024^2), call. = FALSE)
+  support <- env$x
+  if (!is.null(state$ordinal) && length(derivatives)) {
+    support <- sort(unique(c(env$x, unlist(lapply(derivatives, function(d)
+      .np_shape_stencil(d$env$x, d$s))))))
+  }
+  .np_shape_coordinator(.np_shape_memory_check(n, length(support), rows, length(reference), extra.operators))
   .np_shape_check_training(object, state, rep(1, n))
-  A <- .np_shape_matrix(object, state, env$x)
+  ordered.rows <- NULL
+  if (!is.null(state$ordinal) && length(derivatives)) {
+    ordered.rows <- .np_shape_matrix(object, state, support)
+    A <- ordered.rows[match(env$x, support), , drop = FALSE]
+  } else A <- .np_shape_matrix(object, state, env$x)
   bad <- which(rowSums(!is.finite(A)) != 0L)
   if (length(bad)) stop(sprintf("undefined operator at %.16g; narrow the grid or refit", env$x[bad[1L]]), call. = FALSE)
   .np_shape_hat_check(A, state, object$bws, env$x)
@@ -448,32 +459,39 @@ npshape.default <- function(object, ...)
       derivatives[[j]]$A <- matrix(numeric(), 0L, n)
       next
     }
-    H <- .np_shape_derivative_matrix(object, state, dx, d$s)
+    H <- if (is.null(ordered.rows)) .np_shape_derivative_matrix(object, state, dx, d$s) else
+      .np_shape_difference_rows(ordered.rows, support, dx, d$s)
     if (!identical(dim(H), c(length(dx), n)) || any(!is.finite(H)))
       stop("undefined derivative operator for s = ", d$s, call. = FALSE)
     if (!is.null(hat)) derivatives[[j]]$hat <- H
     derivatives[[j]]$A <- if (density) H else sweep(H, 2L, state$y, "*")
   }
   mass <- state[["conditioning.mass", exact = TRUE]]
-  geometry <- if (log.shape)
+  geometry <- if (discrete.log) list(probability = A) else if (log.shape)
     .np_shape_log_geometry(state$sample, env$x, if (is.null(mass)) .np_physical_bandwidth(object$bws) else state$response.bandwidth)
   w <- if (is.null(initial)) rep(1, n) else unname(initial)
   check <- function(w) {
     pl <- if (state$family == "npplreg" && length(derivatives))
-      .np_shape_component_fit(object, state, env$x, w)
-    fitted <- .np_shape_component(object, state, env$x, w, fit = pl)
+      .np_shape_component_fit(object, state, support, w)
+    replay <- .np_shape_component(object, state, support, w, fit = pl)
+    fitted <- if (is.null(ordered.rows)) replay else replay[match(env$x, support)]
     modeled <- drop(A %*% w)
     diagnostics <- .np_shape_certify(fitted, env, shape, state$mode, scale, groups)
     qp <- .np_shape_certify(modeled, env, shape, state$mode, scale, groups)
     mismatch <- which(abs(fitted - modeled) > 1e-8 * pmax(1, abs(fitted), abs(modeled)))
     if (length(mismatch)) stop(sprintf("target operator and fixed-bandwidth evaluator disagree at %.16g",
                                         env$x[mismatch[1L]]), call. = FALSE)
-    if (log.shape)
+    if (discrete.log) {
+      diagnostics <- rbind(diagnostics, .np_shape_mass_diagnostics(fitted))
+      qp <- rbind(qp, .np_shape_mass_diagnostics(modeled))
+    } else if (log.shape)
       diagnostics <- rbind(diagnostics, .np_shape_log_diagnostics(geometry, if (is.null(mass)) w else w * mass))
     values <- list()
     for (d in derivatives) {
       dx <- d$env$x
-      fitted.d <- if (length(dx)) .np_shape_derivative(object, state, dx, w, d$s, beta = pl$xcoef) else numeric()
+      fitted.d <- if (!length(dx)) numeric() else if (!is.null(ordered.rows))
+        as.double(.np_shape_difference_rows(replay, support, dx, d$s)) else
+        .np_shape_derivative(object, state, dx, w, d$s, beta = pl$xcoef)
       modeled.d <- drop(d$A %*% w)
       .np_shape_agree(fitted.d, modeled.d, dx, d$s, "derivative operator and evaluator disagree")
       if (any(state$sample %in% dx) && .np_shape_has_generalized_nn(object$bws, state$family)) {
@@ -494,6 +512,8 @@ npshape.default <- function(object, ...)
   }
   evaluated <- check(w)
   solved <- !evaluated$ok
+  # A refined nonlinear fit can start feasible but cease to be optimal.
+  if (discrete.log && any(w != 1)) solved <- TRUE
   if (!solved && !log.shape) solved <- !.np_shape_coordinator(.np_shape_solve(
     A,env,shape,density,reference,derivatives,state$mode,scale=scale,groups=groups,
     reproduced=reproduced,hat=hat,candidate=w,mass=mass))
@@ -583,9 +603,8 @@ npshape.default <- function(object, ...)
   if (!length(shapes) && is.null(lower) && is.null(upper) && is.null(bounds))
     stop("supply a shape or a level or derivative bound", call. = FALSE)
   state <- .np_shape_state(object, target, ...)
-  .np_shape_ordinal_constraints(shapes, state$ordinal)
   if (any(shapes %in% c("unimodal", "log-concave")) && !(state$family %in% c("npudens", "npcdens")))
-    stop("log-concave and unimodal constraints require a univariate npudens fit", call. = FALSE)
+    stop("log-concave and unimodal constraints require a univariate npudens fit or a supported conditional density slice", call. = FALSE)
   if ("unimodal" %in% shapes) {
     if (!is.null(state$ordinal)) mode <- .np_shape_ranks(mode, state$ordinal)
     if (!is.numeric(mode) || length(mode) != 1L || !is.null(dim(mode)) || !is.finite(mode))
@@ -723,3 +742,12 @@ update.pljointregression <- update.pljointbandwidth <-
 }
 
 .np_shape_coordinator <- function(expr) expr
+
+.np_shape_memory_check <- function(n, m, rows, nref, nderiv = 0L) {
+  bytes <- 8 * (6 * n * m * (1 + nderiv) + 5 * n * rows + 3 * n^2)
+  # The coordinator factors a dense augmented reference operator for fit distance.
+  if (nref > 0L) bytes <- bytes + 8 * (6 * n^2 + 4 * n * nref + 2 * n * rows)
+  limit <- .np_shape_byte_limit()
+  if (bytes > limit) stop(sprintf("dense shape problem needs an estimated %.1f MiB; use a smaller grid or raise options(np.shape.max.bytes=...) if memory permits", bytes/1024^2), call. = FALSE)
+  invisible(TRUE)
+}

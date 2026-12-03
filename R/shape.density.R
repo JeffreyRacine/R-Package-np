@@ -98,7 +98,8 @@
   lo <- -Inf
   hi <- Inf
   empty <- function()
-    stop("joint log-concavity restrictions are numerically infeasible on the supplied nodes", call. = FALSE)
+    stop(structure(simpleError("joint log-concavity restrictions are numerically infeasible on the supplied nodes"),
+                   class = c("np_shape_empty_region", "error", "condition")))
   for (i in seq_along(target)) {
     target.i <- target[i]
     a <- left.value[i]
@@ -175,11 +176,21 @@
   (sum((B %*% delta)^2) + sqrt(.Machine$double.eps) * sum(delta^2)) / 2
 }
 
-.np_shape_log_solve <- function(g, M, target, neq, labels, B, mass = NULL) {
-  limit <- getOption("np.shape.log.max.nodes", 4096L)
+.np_shape_log_solve <- function(g, M, target, neq, labels, B, mass = NULL, limit = getOption("np.shape.log.max.nodes", 4096L)) {
   if (!is.numeric(limit) || length(limit) != 1L || !is.finite(limit) ||
       limit < 1 || limit > .Machine$integer.max || limit != floor(limit))
     stop("np.shape.log.max.nodes must be a positive integer", call. = FALSE)
+  if (!is.null(g$probability)) {
+    A <- g$probability
+    occupied <- which(rowSums(A) > 0)
+    if (any(diff(occupied) > 1L))
+      return(.np_shape_mass_blocks(A, occupied, M, target, neq, labels, B, mass, limit))
+    root <- cbind(rep(0, nrow(A) - 2L), rep(1, nrow(A) - 2L))
+    return(.np_shape_log_search(M, target, neq, labels, B, mass, limit, root,
+      function(region) .np_shape_mass_rows(A, region),
+      function(w, region) .np_shape_mass_split(drop(A %*% w), region),
+      "ordered probability subdivision"))
+  }
   u <- sort(unique(g$u))
   if (length(u) == 2L) {
     if (!is.null(mass)) return(.np_shape_slice_two(g, M, target, neq, B, mass))
@@ -195,6 +206,34 @@
          call. = FALSE)
   m <- length(g$x)
   root <- cbind(rep(min(u), m), rep(max(u), m))
+  split <- function(w, region) {
+    moments <- .np_shape_log_moments(g, w)
+    i <- which.max(moments$variance)
+    if (moments$variance[i] <= 1 + .np_shape_relative) return(NULL)
+    # Between adjacent donors a,b, E[(u-a)(u-b)] >= 0. If a gap
+    # exceeds two bandwidths, exclude the analytically impossible means.
+    center <- moments$mean[i]
+    j <- findInterval(center, u)
+    middle <- mean(region[i, ])
+    cut <- rep(middle, 2L)
+    if (j > 0L && j < length(u)) {
+      gap <- u[j + 1L] - u[j]
+      if (gap > 2*sqrt(1 + .np_shape_relative)) {
+        threshold <- 2*sqrt(1 + .np_shape_relative)
+        offset <- 2*(1 + .np_shape_relative) / (gap + sqrt(gap - threshold) * sqrt(gap + threshold))
+        hole <- c(u[j] + offset, u[j + 1L] - offset)
+        if (hole[1L] < center && center < hole[2L]) cut <- hole
+      }
+    }
+    list(i = i, cut = cut)
+  }
+  .np_shape_log_search(M, target, neq, labels, B, mass, limit, root,
+    function(region) .np_shape_log_rows(g, k, region), split,
+    "posterior mean subdivision", g$u)
+}
+
+.np_shape_log_search <- function(M, target, neq, labels, B, mass, limit, root,
+                                 relaxation, split, method, centers = NULL) {
   # Store only the changed interval per child. Siblings share their prior path.
   queue <- list(list(path = NULL, lower = 0))
   unresolved <- Inf
@@ -204,8 +243,8 @@
   tolerance <- function(value) 1e-12 + 1e-8 * value
   # Each single-centre Gaussian is log-concave everywhere. Feasible vertices
   # provide upper bounds while the relaxations certify the selected optimum.
-  for (center in u) {
-    take <- g$u == center
+  for (center in sort(unique(centers))) {
+    take <- centers == center
     w <- if (is.null(mass)) length(take) * take / sum(take) else take / sum(mass[take])
     residual <- drop(M %*% w) - target
     if (all(residual >= 0) && all(residual[seq_len(neq)] == 0)) {
@@ -240,7 +279,7 @@
       region[i, 2L] <- min(region[i, 2L], path$hi)
       path <- path$parent
     }
-    extra <- .np_shape_log_rows(g, k, region)
+    extra <- relaxation(region)
     nr <- nrow(extra)
     ans <- tryCatch(if (!is.null(mass)) .np_shape_slice_relax(M, target, neq, B, mass, extra, numeric(nr)) else
                     .np_shape_project(rbind(M, extra), c(target, numeric(nr)), neq,
@@ -275,9 +314,8 @@
         ans$value <- .np_shape_loss(trial,B)
       }
     }
-    moments <- .np_shape_log_moments(g, ans$weights)
-    i <- which.max(moments$variance)
-    if (moments$variance[i] <= 1 + .np_shape_relative) {
+    branch <- split(ans$weights, region)
+    if (is.null(branch)) {
       if (ans$value < best) {
         best <- ans$value
         best.w <- ans$weights
@@ -285,21 +323,8 @@
       bound <- min(bound, ans$lower)
       next
     }
-    # Between adjacent donors a,b, E[(u-a)(u-b)] >= 0. If a gap
-    # exceeds two bandwidths, exclude the analytically impossible means.
-    center <- moments$mean[i]
-    j <- findInterval(center, u)
-    middle <- mean(region[i, ])
-    cut <- rep(middle, 2L)
-    if (j > 0L && j < length(u)) {
-      gap <- u[j + 1L] - u[j]
-      if (gap > 2*sqrt(1 + .np_shape_relative)) {
-        threshold <- 2*sqrt(1 + .np_shape_relative)
-        offset <- 2*(1 + .np_shape_relative) / (gap + sqrt(gap - threshold) * sqrt(gap + threshold))
-        hole <- c(u[j] + offset, u[j + 1L] - offset)
-        if (hole[1L] < center && center < hole[2L]) cut <- hole
-      }
-    }
+    i <- branch$i
+    cut <- branch$cut
     if (cut[1L] >= region[i, 2L] || cut[2L] <= region[i, 1L]) {
       unresolved <- min(unresolved, ans$lower)
       next
@@ -319,10 +344,11 @@
       (is.finite(bound) && (!is.finite(best) || best - bound > tolerance(best))))
     stop("joint log-concavity optimum could not be certified at the numerical tolerance", call. = FALSE)
   if (is.null(best.w))
-    stop("joint log-concavity restrictions are numerically infeasible on the supplied nodes", call. = FALSE)
+    stop(structure(simpleError("joint log-concavity restrictions are numerically infeasible on the supplied nodes"),
+                   regions = visited, class = c("np_shape_empty_region", "error", "condition")))
   .np_progress_end(progress, detail = sprintf("%d regions", visited))
   progress <- NULL
-  list(weights = best.w, certificate = list(method = "posterior mean subdivision", regions = visited,
+  list(weights = best.w, certificate = list(method = method, regions = visited,
        lower = min(best, bound), upper = best, tolerance = tolerance(best)))
 }
 

@@ -59,8 +59,7 @@
 .np_shape_slice_values <- function(s, at, w, order = 0L) {
   if (!length(at)) return(numeric())
   if (!is.null(s$ordinal)) {
-    if (order == 1L) return(.np_shape_effect(at, function(x) .np_shape_slice_values(s, x, w), s$ordinal))
-    if (order != 0L) stop("ordered response shapes supply first adjacent differences", call. = FALSE)
+    if (order > 0L) return(.np_shape_effect(at, function(x) .np_shape_slice_values(s, x, w), s$ordinal, order))
     nodes <- unique(at)
     value <- numeric(length(nodes))
     block <- max(1L, floor(65536 / length(w)))
@@ -94,7 +93,10 @@
   M <- M[rows,keep,drop = FALSE]; target <- target[rows]; labels <- labels[rows]
   if (!is.null(B)) B <- B[,keep,drop = FALSE]
   alpha <- mass[keep]
-  if (!is.null(g) && length(unique(g$u[keep])) > 1L) {
+  if (!is.null(g$probability)) {
+    g$probability <- g$probability[, keep, drop = FALSE]
+    result <- .np_shape_log_solve(g, M, target, neq, labels, B, mass = alpha)
+  } else if (!is.null(g) && length(unique(g$u[keep])) > 1L) {
     g$u <- g$u[keep]
     g$logk <- g$logk[,keep,drop = FALSE]
     g$logk <- g$logk - apply(g$logk, 1L, max)
@@ -198,7 +200,9 @@ predict.npcdensshape <- function(object, newdata, eydat, ..., s = 0L, se.fit = F
     y <- ranks
   }
   if (!is.numeric(y) || !is.null(dim(y)) || any(is.infinite(y)) ||
-      !is.numeric(s) || length(s) != 1L || !s %in% 0:2) stop("supply numeric response coordinates and derivative order 0, 1 or 2", call. = FALSE)
+      !is.numeric(s) || length(s) != 1L || !is.null(dim(s)) || !is.finite(s) || s != floor(s) || s < 0 ||
+      s > (if (is.null(state$ordinal)) 2L else length(state$ordinal) - 1L))
+    stop("supply valid response coordinates and a supported derivative or difference order", call. = FALSE)
   value <- rep(NA_real_, length(y)); keep <- !is.na(y)
   value[keep] <- .np_shape_slice_values(state, y[keep], state$weights, s)
   value
