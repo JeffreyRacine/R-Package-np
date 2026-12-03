@@ -146,10 +146,28 @@ test_that("structural joint inference uses exact replicated numeric smoothing va
   grid$years[2] <- grid$years[1] + 8*.Machine$double.eps*grid$years[1]
   grid$f <- grid$f[rep(1,2)]
   lim <- predict(fit, newdata = grid, target = "structural", interval = "confidence")
+  expect_identical(attr(lim, "target"), "structural")
+  expect_identical(attr(lim, "coverage"), "pointwise")
   expect_true(all(is.finite(lim[1, ])))
   expect_true(is.finite(lim[2,1]) && all(is.na(lim[2,2:3])))
   d$years <- runif(n)
   one <- npplreg(y ~ x | years + f, data = d, plmethod = "joint.cv",
                  bws = c(.2,.18), bandwidth.compute = FALSE)
   expect_error(confint(one, target = "structural"), "within-stratum variation")
+})
+
+test_that("joint structural predictions accept native vectors", {
+  set.seed(329)
+  z <- factor(rep(1:3, 26))
+  x <- rnorm(length(z))
+  y <- x + rnorm(length(z))
+  b <- npplregbw(xdat = x, ydat = y, zdat = z, bws = .1,
+                 plmethod = "joint.cv", bandwidth.compute = FALSE)
+  f <- npplreg(b)
+  ix <- seq_len(5L)
+  for (type in c("mean", "g")) {
+    interval <- function(ex, ez) predict(f, exdat = ex, ezdat = ez, type = type,
+                               interval = "confidence", target = "structural")
+    expect_equal(interval(x[ix], z[ix]), interval(data.frame(x = x[ix]), data.frame(z = z[ix])))
+  }
 })

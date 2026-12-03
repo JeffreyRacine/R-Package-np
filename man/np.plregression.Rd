@@ -404,7 +404,10 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  within-cell covariates and independent Gaussian errors with common
  variance. Known independent Gaussian variances may be supplied through
  \code{error.variance}. A cell absent from training has undefined structural
- limits. The reference standard error belongs to the saturated cell fit.
+ limits. Fix the evaluation grid or requested contrasts independently of the
+ inference responses. The interval matrix records the target, reference,
+ coverage family and variance assumption as attributes. The reference
+ standard error belongs to the saturated cell fit.
  Structural interval construction does not require \code{se=TRUE}.
 
  Use \code{coef(fit, se=TRUE)}, \code{vcov(fit)} and \code{confint(fit)}

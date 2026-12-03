@@ -934,8 +934,8 @@ predict.pljointregression <- function(object, newdata = NULL, ..., exdat = NULL,
       curve$mean <- pad(curve$mean)
       curve$se <- pad(curve$se)
     }
-    return(cbind(fit = value, .np_pljoint_cell_interval(value, curve$mean, curve$se,
-                   ref$df, level, interval == "simultaneous")))
+    return(.np_pljoint_cell_interval(value, curve$mean, curve$se, ref$df, level,
+                                      interval == "simultaneous", include.fit = TRUE))
   }
   if (with.errors) {
     if (current && type == "mean" && !is.null(object$mean.uncertainty)) {
