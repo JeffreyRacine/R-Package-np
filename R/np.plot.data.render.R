@@ -46,6 +46,16 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     "bias.control", "random.seed", "gaussian.draws", "gradients", "gradient.order",
     "tau", "coef", "coef.index", "output", "perspective")
   control <- which(dot.names %in% computation | grepl("^plot[.]errors([.]|$)", dot.names))
+  grid.names <- c("neval", "xq", "xtrim", "yq", "ytrim", "zq", "ztrim", "grid.control")
+  overrides <- dot.names[setdiff(seq_along(dot.names), control)]
+  if (length(overrides)) {
+    display <- unique(c(.np_plot_graphics_arg_names(), .np_plot_rgl_prefixed_arg_names(),
+      unlist(lapply(c("plot","points","lines","persp","bxp"), .np_plot_user_arg_names),
+             use.names=FALSE), grid.names, "legend",
+      setdiff(names(formals(graphics::contour.default)), c("x","y","z","...")),
+      setdiff(names(formals(graphics::image.default)), c("x","y","z","..."))))
+    .np_plot_stop_unused_args(setdiff(overrides, display), display)
+  }
   # Only a symbol can forward a caller's NULL default. A call such as
   # B = refit() is an invalid request and must never run during redraw.
   reject <- function(nm) {
@@ -71,7 +81,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
                                       "create new plot data to change the grid")
   # Other families historically accept grid controls on replay. Explain the retained
   # grid and remove the option before it can reach the graphics device.
-  grid.controls <- intersect(names(dots), c("neval", "xq", "xtrim", "yq", "ytrim", "zq", "ztrim", "grid.control"))
+  grid.controls <- intersect(names(dots), grid.names)
   changed.grid <- grid.controls[!vapply(dots[grid.controls], is.null, logical(1L))]
   if (length(changed.grid))
     warning("replaying the stored grid; create new plot data to change ",

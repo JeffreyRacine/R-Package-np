@@ -104,3 +104,31 @@ test_that("bounded Gaussian local-constant pairs bands preserve the fitted shift
   }
   expect_error(run(FALSE,"wild"))
 })
+
+test_that("deleted polynomial shift derivatives agree with independent donor perturbations", {
+  withr::local_seed(68L)
+  x <- data.frame(t=sort(runif(61L,-1,1)))
+  n <- nrow(x)
+  response <- cbind(y=cos(2*x$t)+rnorm(n,sd=.13),scale=.2+.07*x$t)
+  k <- runif(n)/n
+  weight <- rnorm(n)/n
+  direction <- sin(seq_len(n))
+  for (degree in c(2L,6L,10L)) {
+    b <- npregbw(xdat=x, ydat=response[,1L], bws=.95, bandwidth.compute=FALSE,
+                 regtype="lp", degree=degree, basis="glp", bernstein.basis=TRUE)
+    result <- .np_plot_lsq_deleted_projection(b,x,response,k,weight)
+    design <- cbind(1,stats::poly(x$t,degree))
+    target <- function(step) {
+      fitted <- vapply(seq_len(n), function(i) {
+        w <- 1 + step*direction
+        w[i] <- w[i]-1
+        w <- w*dnorm((x$t-x$t[i])/.95)
+        drop(design[i,,drop=FALSE] %*% solve(crossprod(design,w*design),crossprod(design,w*response)))
+      }, numeric(2L))
+      sum(-k*fitted[1L,]+weight*fitted[2L,])
+    }
+    slope <- function(step) (target(step)-target(-step))/(2*step)
+    derivative <- (4*slope(1e-5)-slope(2e-5))/3
+    expect_lt(abs(sum(result$derivative*direction)-derivative), 1e-8)
+  }
+})

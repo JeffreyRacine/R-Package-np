@@ -195,3 +195,34 @@ test_that("bounded fitted-shift eligibility follows degree, scale, probability a
   b$reg.bws$ckerub <- Inf
   expect_false(.np_plot_lsq_gaussian_eligible(b,FALSE))
 })
+
+test_that("estimated-scale projections reproduce perturbations of both pilot fits", {
+  withr::local_seed(71L)
+  x <- seq(-1,1,length.out=57L)
+  y <- x^2 + .2*rnorm(length(x))
+  h <- .41
+  pilot <- function(values, step) {
+    vapply(seq_along(x), function(i) {
+      u <- (x-x[i])/h
+      X <- cbind(1,u)
+      w <- dnorm(u)*(1+step*cos(seq_along(x)))
+      solve(crossprod(X,w*X),crossprod(X,w*values))[1L]
+    }, numeric(1L))
+  }
+  mu <- pilot(y,0)
+  variance <- pilot((y-mu)^2,0)
+  reg <- list(ckertype="gaussian", ckerbound="none", type="fixed", regtype="ll",
+              ckerorder=2L, bandwidth=list(x=h))
+  state <- list(scale.type="estimated",reg.bws=reg,
+                mean.fit=structure(list(fitted.values=mu,bws=reg),class="lm"),
+                scale.fit=structure(list(fitted.values=variance,bws=reg),class="lm"))
+  row <- rbind(sin(x),cos(x))/length(x)
+  scale <- .nplsqreg_finalize_scale_pilot(variance,y-mu)
+  projected <- .np_plot_lsq_scale_projection(state,x,y,scale)(row)
+  target <- function(step) {
+    e <- y-pilot(y,step)
+    drop(row %*% .nplsqreg_finalize_scale_pilot(pilot(e^2,step),e))
+  }
+  expect_lt(max(abs(drop(projected %*% cos(seq_along(x))) -
+                      (target(1e-5)-target(-1e-5))/2e-5)), 1e-8)
+})

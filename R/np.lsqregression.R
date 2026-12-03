@@ -1213,7 +1213,12 @@ nplsqregbw.formula <-
 }
 
 nplsqregbw.lsqregressionbandwidth <- function(bws, tau = bws$tau, ...) {
-  .nplsqreg_check_reuse_data(bws, substitute(list(...))[-1L])
+  dots <- substitute(list(...))[-1L]
+  .nplsqreg_check_reuse_data(bws, dots)
+  if (length(dots)) {
+    unused <- setdiff(seq_along(dots), which(names(dots) == "data"))
+    .np_reject_unused_dots(dots[unused], "nplsqregbw")
+  }
 
   tau <- .nplsqreg_validate_tau_values(tau)
   if (length(tau) != length(bws$tau) || !isTRUE(all.equal(tau, bws$tau)))
@@ -1436,16 +1441,7 @@ nplsqregbw.default <-
     nomad.shortcut <- .np_prepare_nomad_shortcut(
       nomad = nomad,
       call_names = unique(c(scalar.mc.names, dot.names)),
-      preset = list(
-        regtype = "lp",
-        search.engine = "nomad+powell",
-        degree.select = "coordinate",
-        bernstein.basis = TRUE,
-        degree.min = 0L,
-        degree.max = 10L,
-        degree.verify = FALSE,
-        bwtype = "fixed"
-      ),
+      preset = .np_polynomial_nomad_preset,
       values = list(
         regtype = if (regtype.supplied) regtype else NULL,
         search.engine = dot.value("search.engine"),

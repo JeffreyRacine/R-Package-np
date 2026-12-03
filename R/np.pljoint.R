@@ -405,8 +405,6 @@
   degrees <- NULL
   if (automatic) {
     options$regtype <- "lp"
-    if (is.null(degree.max) && identical(options$ckertype, "beta")) degree.max <- 2L
-    if (shortcut && is.null(degree.max)) degree.max <- 10L
     degrees <- .npplregbw_degree_search_controls("lp", TRUE, compute,
       sum(vapply(d$z, is.numeric, TRUE)), nrow(d$z), options$basis,
       if (shortcut) "coordinate" else degree.select, search.engine,
@@ -831,16 +829,21 @@
   object$inference
 }
 coef.pljointregression <- function(object, se = FALSE, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "coef.pljointregression")
   if (npValidateScalarLogical(se, "se")) return(sqrt(diag(vcov(object))))
   object$coef
 }
-vcov.pljointregression <- function(object, ...) .np_pljoint_stored(object)$covariance
+vcov.pljointregression <- function(object, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "vcov.pljointregression")
+  .np_pljoint_stored(object)$covariance
+}
 se.pljointregression <- function(x) {
   .np_pljoint_stored(x)
   x$mean.uncertainty$se
 }
 confint.pljointregression <- function(object, parm, level = 0.95, ...,
                                       target = c("smoothed", "structural"), error.variance) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "confint.pljointregression")
   target <- match.arg(target)
   .np_pljoint_level(level)
   beta <- coef(object)
@@ -869,11 +872,16 @@ confint.pljointregression <- function(object, parm, level = 0.95, ...,
     stop("level must be a probability strictly between zero and one")
 }
 nobs.pljointregression <- function(object, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "nobs.pljointregression")
   at <- object[["evaluation", exact = TRUE]]
   if (is.null(at)) object$bws$nobs else sum(complete.cases(at$x, at$z))
 }
-fitted.pljointregression <- function(object, ...) object$mean
+fitted.pljointregression <- function(object, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "fitted.pljointregression")
+  object$mean
+}
 residuals.pljointregression <- function(object, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "residuals.pljointregression")
   if (!is.null(object$residuals)) return(object$residuals)
   d <- object$bws$training
   response <- napredict(object$bws$omit, .np_plreg_pad_eval_vector(d$y, d$keep))
@@ -896,7 +904,7 @@ predict.pljointregression <- function(object, newdata = NULL, ..., exdat = NULL,
   }
   if ("na.action" %in% names(substitute(list(...))[-1L]))
     stop("na.action override is not supported for this stored-fit prediction; preprocess replacement evaluation data", call. = FALSE)
-  if (...length()) stop("unsupported joint prediction argument")
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "unsupported joint prediction argument")
   se.fit <- npValidateScalarLogical(se.fit, "se.fit")
   interval <- match.arg(interval)
   if (structural && (se.fit || interval == "none"))
@@ -996,6 +1004,7 @@ print.pljointregression <- function(x, ...) {
   invisible(x)
 }
 summary.pljointregression <- function(object, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "summary.pljointregression")
   b <- object$bws
   structure(list(coefficients = object$coef, CV = object$fval, diagnostics = object$diagnostics,
     inference = if (is.null(object$inference)) "not requested" else
@@ -1008,6 +1017,7 @@ summary.pljointregression <- function(object, ...) {
     MSE = object$MSE, R2 = object$R2), class = "summary.pljointregression")
 }
 print.summary.pljointregression <- function(x, digits = getOption("digits"), ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "print.summary.pljointregression")
   cat("\nPartially Linear Model\nPartially Linear Method (plmethod): joint.cv\n",
       "Regression data: ", x$ntrain, " training points",
       if (!is.null(x$neval)) paste0(", ", x$neval, " evaluation points"), "\n", sep = "")

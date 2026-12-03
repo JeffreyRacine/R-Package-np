@@ -283,6 +283,7 @@ print.plbandwidth <- function(x, digits = NULL, ...) {
 predict.plbandwidth <- function(object, ...) { npplreg(bws = object, ...) }
 
 summary.plbandwidth <- function(object, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "summary.plbandwidth")
   .np_plbandwidth_header(object)
   joint <- inherits(object, "pljointbandwidth")
   if (joint) {

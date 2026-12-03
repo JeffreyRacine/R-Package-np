@@ -2590,8 +2590,7 @@ npregbw.rbandwidth <-
   bounds <- .np_degree_normalize_bounds(
     ncon = ncon,
     degree.min = degree.min,
-    degree.max = degree.max,
-    default.max = 3L
+    degree.max = degree.max
   )
 
   baseline.degree <- rep.int(0L, ncon)
@@ -2857,16 +2856,7 @@ npregbw.default <-
     nomad.shortcut <- .np_prepare_nomad_shortcut(
       nomad = nomad,
       call_names = mc.names,
-      preset = list(
-        regtype = "lp",
-        search.engine = "nomad+powell",
-        degree.select = "coordinate",
-        bernstein.basis = TRUE,
-        degree.min = 0L,
-        degree.max = 10L,
-        degree.verify = FALSE,
-        bwtype = "fixed"
-      ),
+      preset = .np_polynomial_nomad_preset,
       values = list(
         regtype = if ("regtype" %in% mc.names) regtype else NULL,
         search.engine = if ("search.engine" %in% mc.names) search.engine else NULL,

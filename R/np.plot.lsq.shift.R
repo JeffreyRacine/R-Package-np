@@ -309,7 +309,8 @@
   if (reg$ckertype == "beta")
     return(.np_plot_lsq_beta_interval(bws, reg, x, y, grid, gradients, bounds, B, alpha, band))
   gaussian <- method=="asymptotic"
-  if (gaussian && 8*(24*as.double(n)^2 + 8*m*as.double(n) +
+  if (gaussian && 8*((if (.np_plot_lsq_block_polynomial(bws))
+      as.double(n)*(16*min(32L,n) + 8*(1+bws$degree.engine)) else 24*as.double(n)^2) + 8*m*as.double(n) +
       (if(band %in% c("all","simultaneous")) as.double(gaussian.draws)*m else 0)) > 128*1024^2)
     stop("the fitted-shift Gaussian factor exceeds the bounded plot workspace",call.=FALSE)
   state <- .np_bias_regression_prepare(reg, x, bws[["qdat", exact = TRUE]],

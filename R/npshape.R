@@ -656,6 +656,7 @@ npshaperefine <- function(object, grid, lower = NULL, upper = NULL, bounds = NUL
 
 weights.npregression <- function(object, ...) {
   if (is.null(object[["shape", exact = TRUE]])) return(NextMethod())
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "weights")
   object$shape$weights
 }
 
