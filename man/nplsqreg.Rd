@@ -300,11 +300,12 @@ selection, prediction, or plotting route.
   a common estimated scale reuse the saved pilots from the first fit.
   This construction requires identified pilot rows, an interior shift and positive joint
   variance. It conditions on fitted bandwidths and degree.
-  At the median this approximation also supports a fixed Gaussian quadratic
-  Bernstein fit on one continuous predictor. Each fitted leave-one-out row
-  must have zero ridge and agree with the reconstructed weighted quadratic
-  row. This includes uncertainty in the fitted shift for the level and its
-  first derivative.
+  At the median this approximation supports higher-degree Bernstein GLP fits
+  on one continuous predictor with a fixed unbounded second-order Gaussian
+  kernel, including the default degree search from 0 through 10. The level
+  and first derivative include uncertainty in the fitted shift. For degrees
+  two and above, the calculation projects blocks of deleted training rows.
+  Each row must be unregularized and reproduce the fitted polynomial weights.
   With a supplied scale and an estimated shift, a fixed second-order
   Epanechnikov local-constant fit supports levels and first derivatives from
   the lower to the upper quartile. Fixed uniform local-constant fits support

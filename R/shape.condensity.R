@@ -159,8 +159,14 @@
        lower=lower.bound,upper=best,tolerance=tol))
 }
 
-weights.npcdensshape <- function(object, ...) object$shape$weights
-fitted.npcdensshape <- function(object, ...) object$shape$nodes$fitted
+weights.npcdensshape <- function(object, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "weights.npcdensshape")
+  object$shape$weights
+}
+fitted.npcdensshape <- function(object, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "fitted.npcdensshape")
+  object$shape$nodes$fitted
+}
 
 predict.npcdensshape <- function(object, newdata, eydat, ..., s = 0L, se.fit = FALSE) {
   .np_reject_unused_dots(list(...), "predict.npcdensshape")
@@ -182,6 +188,7 @@ predict.npcdensshape <- function(object, newdata, eydat, ..., s = 0L, se.fit = F
 gradients.npcdensshape <- function(x, ...) predict(x, ..., s = 1L)
 se.npcdensshape <- function(x) stop("standard errors for the constrained conditional slice are unavailable", call. = FALSE)
 print.npcdensshape <- function(x, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "print.npcdensshape")
   s <- x$shape
   cat("Conditional density at ", names(s$conditioning), " = ", as.character(s$conditioning[[1L]]), "\n", sep = "")
   .np_shape_print(s)

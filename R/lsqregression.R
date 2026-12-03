@@ -496,6 +496,7 @@ lsqregression <-
 }
 
 print.lsqregressionbandwidth <- function(x, digits = NULL, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "print.lsqregressionbandwidth")
   cat("\nLocation-scale quantile regression bandwidth object\n", sep = "")
   if (length(x$tau) > 1L) {
     cat("Tau values: ", paste(format(x$tau, trim = TRUE), collapse = ", "),
@@ -513,6 +514,7 @@ print.lsqregressionbandwidth <- function(x, digits = NULL, ...) {
 }
 
 summary.lsqregressionbandwidth <- function(object, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "summary.lsqregressionbandwidth")
   .nplsqreg_summary_common(object, bandwidth = TRUE)
 }
 
@@ -545,14 +547,17 @@ print.lsqregression <- function(x, digits = NULL, ...) {
 }
 
 summary.lsqregression <- function(object, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "summary.lsqregression")
   .nplsqreg_summary_common(object, bandwidth = FALSE)
 }
 
 fitted.lsqregression <- function(object, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "fitted.lsqregression")
   object$quantile
 }
 
 quantile.lsqregression <- function(x, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "quantile.lsqregression")
   x$quantile
 }
 
@@ -568,6 +573,7 @@ se.lsqregression <- function(x) {
 }
 
 residuals.lsqregression <- function(object, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "residuals.lsqregression")
   if (length(object$tau) > 1L) {
     if (is.null(object$tau.fits) || length(object$tau.fits) != length(object$tau))
       stop("residuals are not available: vector nplsqreg object lacks per-tau fit state",
@@ -592,6 +598,7 @@ gradients.lsqregression <- function(x, se = FALSE,
   .np_reject_gradient_order_alias(substitute(list(...))[-1L],
                                   "gradients.lsqregression", suggest = TRUE)
   npRejectLegacyBooleanErrors(list(...), "gradients.lsqregression")
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "gradients.lsqregression")
   se <- npValidateScalarLogical(se, "se")
   gout <- if (!se) x$quantgrad else x$quantgerr
   if (is.null(gout) || (length(gout) == 1L && is.logical(gout) && is.na(gout)))

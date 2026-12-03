@@ -1,5 +1,14 @@
 # npRmpi 0.80-4
 
+* Automatic polynomial degree searches use 0 through 10 by default, including
+  location-scale quantile regression and joint partially linear beta fits.
+  Explicit bounds are respected.
+* Location-scale median plots support corrected Gaussian intervals for
+  higher-degree univariate Bernstein fits with fixed Gaussian bandwidths.
+  Quantile and shape plots use the fitted response name on the vertical axis.
+  Quantile search and bias-correction progress identify the active calculation.
+* Joint-fit, quantile, shape and saved-plot methods diagnose unused arguments.
+
 * Objects returned by `plot(..., output = "data")` or `output = "plot-data"`
   now report the panels, targets and interval methods used. Use `summary()`
   to inspect the effective band settings and `plot()` to redraw saved

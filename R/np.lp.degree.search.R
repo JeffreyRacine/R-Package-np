@@ -206,10 +206,16 @@
   if (identical(direction, "min")) candidate < incumbent else candidate > incumbent
 }
 
+# Shared by the polynomial bandwidth selectors and their explicit degree searches.
+.np_polynomial_nomad_preset <- list(
+  regtype="lp", search.engine="nomad+powell", degree.select="coordinate",
+  bernstein.basis=TRUE, degree.min=0L, degree.max=10L, degree.verify=FALSE, bwtype="fixed"
+)
+
 .np_degree_normalize_bounds <- function(ncon,
                                         degree.min = NULL,
                                         degree.max = NULL,
-                                        default.max = 3L) {
+                                        default.max = .np_polynomial_nomad_preset$degree.max) {
   if (!is.numeric(ncon) || length(ncon) != 1L || is.na(ncon) || ncon < 1L)
     stop("automatic degree search requires at least one continuous regressor")
 
@@ -225,7 +231,7 @@
     as.integer(x)
   }
 
-  lower <- normalize_one(degree.min, "degree.min", 0L)
+  lower <- normalize_one(degree.min, "degree.min", .np_polynomial_nomad_preset$degree.min)
   upper <- normalize_one(degree.max, "degree.max", default.max)
 
   if (any(lower < 0L))

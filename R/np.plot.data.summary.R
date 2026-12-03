@@ -9,6 +9,7 @@
 # These readers use only published data. Public arguments describe the request;
 # an inference owner and its component describe the calculation for one band.
 summary.np_plot_data <- function(object, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "summary.np_plot_data")
   x <- object
   if (!identical(x$schema_version, 1L) && !identical(x$schema_version, 2L))
     stop("unknown plot-data schema", call. = FALSE)
@@ -124,6 +125,7 @@ summary.np_plot_data <- function(object, ...) {
 }
 
 print.summary_np_plot_data <- function(x, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "print.summary_np_plot_data")
   cat(sprintf("%s saved plot (schema %d)\n", x$family, x$schema_version))
   for (pid in names(x$panels)) {
     p <- x$panels[[pid]]

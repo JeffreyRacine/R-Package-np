@@ -227,6 +227,7 @@
 }
 
 print.np_plot_data <- function(x, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "print.np_plot_data")
   cat("Plot data: ", x$family, " (schema ", x$schema_version, ")\n", sep = "")
   cat(length(x$panels), "panel(s),", nrow(x$targets), "target(s),",
       sum(vapply(x$panels, function(p) nrow(p$intervals), integer(1L))),

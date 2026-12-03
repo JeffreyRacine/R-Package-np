@@ -92,9 +92,13 @@ print.qregression <- function(x, digits=NULL, ...){
 }
 
 fitted.qregression <- function(object, ...){
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "fitted.qregression")
  object$quantile 
 }
-quantile.qregression <- function(x, ...){ x$quantile }
+quantile.qregression <- function(x, ...){
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "quantile.qregression")
+  x$quantile
+}
 .npqreg_predict_newdata_to_exdat <- function(object, newdata) {
   if (!is.null(object$bws$formula)) {
     npValidateNewdataFormula(newdata, .np_formula_conditional_rhs_terms(object$bws),
@@ -170,6 +174,7 @@ gradients.qregression <- function(x, se = FALSE, ...) {
   .np_reject_gradient_order_alias(substitute(list(...))[-1L],
                                   "gradients.qregression")
   npRejectLegacyBooleanErrors(list(...), "gradients.qregression")
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "gradients.qregression")
   se <- npValidateScalarLogical(se, "se")
   if (se) {
     value <- x[["quantgerr", exact = TRUE]]
@@ -192,6 +197,7 @@ gradients.qregression <- function(x, se = FALSE, ...) {
 }
 
 summary.qregression <- function(object, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "summary.qregression")
   cat("\nQuantile Regression Data: ", object$ntrain, " training points,",
       if (object$trainiseval) "" else paste(" and ", object$nobs, " evaluation points,\n", sep=""),
       " in ", object$xndim + object$yndim, " variable(s)",

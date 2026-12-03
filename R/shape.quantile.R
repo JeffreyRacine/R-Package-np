@@ -79,7 +79,10 @@ npshape.qregression <- npshape.lsqregression <- function(object, constraint = NU
                            sort(unique(c(object$nodes, grid))), object$weights)
 }
 
-weights.npquantileshape <- function(object, ...) object$weights
+weights.npquantileshape <- function(object, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "weights.npquantileshape")
+  object$weights
+}
 
 .np_quantile_shape_values <- function(object, exdat) {
   e <- toFrame(exdat)
@@ -90,6 +93,7 @@ weights.npquantileshape <- function(object, ...) object$weights
 }
 
 fitted.npquantileshape <- function(object, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "fitted.npquantileshape")
   parent <- object$unrestricted
   value <- fitted(parent)
   if (all(object$weights == 1)) return(value)
@@ -103,9 +107,13 @@ fitted.npquantileshape <- function(object, ...) {
   attr(value, "npqreg.clamp") <- NULL
   value
 }
-quantile.npquantileshape <- function(x, ...) fitted(x)
+quantile.npquantileshape <- function(x, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "quantile.npquantileshape")
+  fitted(x)
+}
 
 residuals.npquantileshape <- function(object, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "residuals.npquantileshape")
   parent <- object$unrestricted
   if (is.null(object$child) || !isTRUE(parent$residuals))
     stop("quantile shape residuals require an nplsqreg fit with residuals = TRUE", call. = FALSE)
@@ -141,12 +149,16 @@ predict.npquantileshape <- function(object, newdata = NULL, ..., exdat = NULL, s
 }
 
 print.npquantileshape <- function(x, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "print.npquantileshape")
   cat("Shape-constrained conditional quantile at tau =", x$tau, "\n",
       paste(x$constraint, collapse = ", "), "on", length(x$nodes),
       "distinct predictor coordinates\n")
   invisible(x)
 }
-summary.npquantileshape <- function(object, ...) print(object)
+summary.npquantileshape <- function(object, ...) {
+  if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "summary.npquantileshape")
+  print(object)
+}
 se.npquantileshape <- function(x, ...) stop("constrained quantile standard errors are unavailable", call. = FALSE)
 gradients.npquantileshape <- function(x, ...) stop("quantile shape fits supply the level only", call. = FALSE)
 
