@@ -321,10 +321,11 @@ np_render_control <- function(style = c("band", "bar"),
 
 .np_plot_normalize_public_dots <- function(dots, context = "plot", allow_asymptotic_bias = FALSE,
                                             allow_smoothed_q6 = FALSE, allow_smoothed_beta_binomial = FALSE,
-                                            allow_basic_local_envelope = FALSE, structural.bands = FALSE) {
+                                            allow_basic_local_envelope = FALSE, structural.bands = FALSE,
+                                            quantile.bws = NULL) {
   dots <- .np_plot_unique_args(dots)
   if (context %in% names(.np_plot_interval_families))
-    dots <- .np_plot_family_interval_request(dots, .np_plot_interval_families[[context]], structural.bands)
+    dots <- .np_plot_family_interval_request(dots, .np_plot_interval_families[[context]], structural.bands, quantile.bws)
   if (identical(dots[["bootstrap", exact=TRUE]], "smoothed-q6") ||
       identical(dots[["plot.errors.boot.method", exact=TRUE]], "smoothed-q6"))
     .np_udens_q6_options(dots, allow_smoothed_q6)
@@ -629,6 +630,7 @@ np_render_control <- function(style = c("band", "bar"),
   if (conditional.optin && !inherits(bws,c("conbandwidth","condbandwidth")))
     stop("np_conditional_bias_control requires conditional density/distribution plots",call.=FALSE)
   dots <- .np_plot_normalize_public_dots(dots, context = .plot_context,
+    quantile.bws = bws,
     allow_basic_local_envelope = inherits(bws, "rbandwidth"),
     allow_smoothed_q6 = inherits(bws, "bandwidth"),
     allow_smoothed_beta_binomial = inherits(bws, "bandwidth"),
@@ -1119,7 +1121,7 @@ np_render_control <- function(style = c("band", "bar"),
     context = "plot.qregression"
   )
   dots <- list(...)
-  dots <- .np_plot_normalize_public_dots(dots, context = "plot.qregression")
+  dots <- .np_plot_normalize_public_dots(dots, context = "plot.qregression", quantile.bws = object$bws)
   if (is.null(dots$quantreg))
     dots$quantreg <- TRUE
   if (isTRUE(dots$quantreg))
