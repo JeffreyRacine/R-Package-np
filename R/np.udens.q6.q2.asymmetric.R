@@ -42,7 +42,7 @@
     plus[ix] <- z$plus; minus[ix] <- z$minus; critical[ix] <- z$pointwise
     maximum <- pmax(maximum,z$maximum)
     error <- max(error,draws[,ncol(draws)])
-    .np_plot_progress_notify(stage="Calibrating directional q=2 Q6 bands",
+    .np_plot_progress_notify(stage="Calibrating directional paired bands",
       done=max(ix),total=m,unit="targets")
   }
   ix <- reference$index

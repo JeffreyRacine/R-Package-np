@@ -37,7 +37,7 @@
   }
   t(.npRmpi_bootstrap_run_fanout(tasks, worker, ncol.out = nrow(factor),
     what = "D8 positive-pilot process", profile.where = "mpi.applyLB:d8-pilot",
-    progress.label = "Calibrating full-grid D8 Gaussian maximum", factors = factor))
+    progress.label = "Calibrating the Gaussian maximum over the grid", factors = factor))
 }
 
 .np_udens_d8_pilot_inference <- function(state, grid, alpha = .05, B = 9999L,
@@ -97,7 +97,7 @@
         for (row in seq_len(nrow(values))) maximum <- pmax(maximum, abs(values[row, ]))
       }
       maxima[jj] <- maximum
-      .np_plot_progress_notify(stage = "Calibrating full-grid D8 Gaussian maximum",
+      .np_plot_progress_notify(stage = "Calibrating the Gaussian maximum over the grid",
         done = max(jj), total = B, unit = "draws")
     }
     if (!is.null(normal.stream) && normal.stream$remaining != 0)

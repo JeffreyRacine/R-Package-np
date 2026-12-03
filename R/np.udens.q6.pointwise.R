@@ -61,7 +61,7 @@
       maximum <- pmax(maximum,apply(draws[,seq_along(ix),drop=FALSE],1L,max))
     }
     error <- max(error, draws[, ncol(draws)])
-    .np_plot_progress_notify(stage = "Calibrating Q6 pointwise bands",
+    .np_plot_progress_notify(stage = "Calibrating pointwise bands",
       done = max(ix), total = length(reference$grid), unit = "targets")
   }
   index <- reference$index
@@ -84,7 +84,7 @@
   .np_udens_q6_geometry(state$x[[1L]], state$h, grid[[1L]], state$kernel)
   .np_udens_q6_pointwise_budget(state$n, length(unique(grid[[1L]])), B)
   progress <- function(stage, done, total) .np_plot_progress_notify(
-    stage = paste("Q6 density:", stage), done = done, total = total, unit = "work")
+    stage = paste("Density:", stage), done = done, total = total, unit = "work")
   companions <- band %in% c("bonferroni","all")
   inference <- .np_plot_corrected_activity_run("Constructing Q6 density marginal intervals",
     .np_with_seed(state$plot.random.seed, {

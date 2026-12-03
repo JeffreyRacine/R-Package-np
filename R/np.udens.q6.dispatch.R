@@ -22,7 +22,7 @@
       tasks[[i]]$noise <- get(".Random.seed", .GlobalEnv, inherits = FALSE)
       invisible(rnorm(n * tasks[[i]]$bsz))
       tasks[[i]]$noise.end <- get(".Random.seed", .GlobalEnv, inherits = FALSE)
-      .np_plot_progress_notify(stage = "Preparing Q6 conditional draws",
+      .np_plot_progress_notify(stage = "Preparing conditional draws",
         done = i, total = length(tasks), unit = "blocks")
     }
     tasks
@@ -61,7 +61,7 @@
   .npRmpi_bootstrap_run_fanout(tasks, worker, ncol.out = 2L,
     what = "Q6 density simultaneous process",
     profile.where = "mpi.applyLB:q6-density",
-    progress.label = "Constructing Q6 simultaneous bands",
+    progress.label = "Constructing simultaneous bands",
     required.bindings = list(
       .np_udens_q6_chunk = .np_udens_q6_chunk,
       .np_udens_q6_samples = .np_udens_q6_samples,
@@ -81,7 +81,7 @@
   worker <- function(task, reference) .np_udens_q6_pointwise_chunk(task, reference)
   .npRmpi_bootstrap_run_fanout(tasks, worker, ncol.out=length(reference$grid)+1L,
     what="Q6 density pointwise process", profile.where="mpi.applyLB:q6-density-pointwise",
-    progress.label="Constructing Q6 pointwise bands",
+    progress.label="Constructing pointwise bands",
     required.bindings=list(.np_udens_q6_pointwise_chunk=.np_udens_q6_pointwise_chunk,
       .np_udens_q6_samples=.np_udens_q6_samples, .np_udens_q6_curve=.np_udens_q6_curve,
       .np_udens_q6_convolution=.np_udens_q6_convolution, .np_udens_q6_rule=.np_udens_q6_rule,

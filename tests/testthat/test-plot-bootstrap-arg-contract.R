@@ -196,7 +196,7 @@ test_that("estimate centering is not a bootstrap control for asymptotics", {
     expect_error(normalize(args), 'bootstrap controls require errors', fixed = TRUE)
   }
   expect_error(normalize(list(errors = "asymptotic", center = "bias-corrected")),
-               'bootstrap controls require errors', fixed = TRUE)
+               'asymptotic bias correction is unavailable', fixed = TRUE)
   expect_identical(normalize(list(errors = "asymptotic", center = "bias-corrected"),
                              allow_asymptotic_bias = TRUE)$plot.errors.center,
                    "bias-corrected")

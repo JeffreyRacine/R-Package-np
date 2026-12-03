@@ -535,7 +535,15 @@ np_render_control <- function(style = c("band", "bar"),
   center.only <- if (.np_plot_center_needs_bootstrap(
     dots[["plot.errors.center", exact = TRUE]], method, allow_asymptotic_bias))
     c("center", "plot.errors.center") else character()
-  boot.supplied <- any(c("bootstrap", "B", "boot.control", center.only, boot.only) %in% supplied)
+  boot.supplied <- any(c("bootstrap", "B", "boot.control", boot.only) %in% supplied)
+  if (any(center.only %in% supplied) && !boot.supplied && identical(method, "asymptotic")) {
+    if (identical(context, "plot.qregression") && isTRUE(dots[["gradients", exact = TRUE]]))
+      stop("asymptotic bias correction is unavailable for conditional quantile derivatives and factor contrasts",
+           call. = FALSE)
+    stop(sprintf("asymptotic bias correction is unavailable for this %s request", context),
+         call. = FALSE)
+  }
+  boot.supplied <- boot.supplied || any(center.only %in% supplied)
   if (!identical(method, "bootstrap") && boot.supplied)
     stop("bootstrap controls require errors = \"bootstrap\"",
          call. = FALSE)

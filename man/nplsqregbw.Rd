@@ -171,7 +171,9 @@ These arguments control the main check-loss bandwidth and
     the local-polynomial NOMAD route for joint bandwidth, \code{delta}, and
     continuous degree-vector search. \code{"auto"} uses exhaustive/cell
     degree search for one continuous smoothing dimension and NOMAD/Powell for
-    two or more. Defaults to \code{FALSE}.
+    two or more. The default degree range is \code{degree.min=0L} through
+    \code{degree.max=10L}, inclusive. Explicit bounds override these defaults.
+    The default for \code{nomad} is \code{FALSE}.
   }
 
   \item{nomad.opts}{

@@ -53,7 +53,7 @@
       mu[ii] <- mu[ii]+rowSums(.np_udens_d8_polynomial_gaussian(t,c1,.5,log.normal-q*log(2)/2))
       second[ii] <- second[ii]+rowSums(.np_udens_d8_polynomial_gaussian(t,c2,2/3,2*log.normal-q*log(3)/2))
     }
-    .np_plot_progress_notify(stage="Constructing complete D8 pilot moments",done=max(ii),total=m,unit="targets")
+    .np_plot_progress_notify(stage="Computing pilot moments",done=max(ii),total=m,unit="targets")
   }
   mu <- mu/n; variance <- (second/n-mu^2)/n
   if (any(!is.finite(variance)) || any(variance<=0))

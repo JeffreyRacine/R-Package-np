@@ -48,7 +48,7 @@
       }
     }
     error <- max(error,draws[,ncol(draws)])
-    .np_plot_progress_notify(stage="Calibrating asymmetric Q6 marginal bands",done=max(ix),total=m,unit="targets")
+    .np_plot_progress_notify(stage="Calibrating asymmetric marginal bands",done=max(ix),total=m,unit="targets")
   }
   make <- function(q)list(lower=reference$center-q[,2L],upper=reference$center-q[,1L])
   result <- list(pointwise=make(cuts),refinement=error)
@@ -71,7 +71,7 @@
   B <- .np_plot_gaussian_integer(B,"Q6 B",.Machine$integer.max)
   .np_udens_q6_geometry(state$x[[1L]],state$h,grid[[1L]],state$kernel)
   .np_udens_q6_asymmetric_pointwise_block(state$n,length(family$targets),B)
-  progress <- function(stage,done,total).np_plot_progress_notify(stage=paste("Asymmetric Q6 density:",stage),done=done,total=total,unit="work")
+  progress <- function(stage,done,total).np_plot_progress_notify(stage=paste("Asymmetric density bands:",stage),done=done,total=total,unit="work")
   companions <- band %in% c("bonferroni","all")
   inference <- .np_plot_corrected_activity_run("Constructing asymmetric Q6 density marginal intervals",
     .np_with_seed(state$plot.random.seed,{

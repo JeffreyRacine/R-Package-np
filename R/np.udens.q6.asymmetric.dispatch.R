@@ -11,7 +11,7 @@
   worker <- function(task,reference) .np_udens_q6_asymmetric_chunk(task,reference)
   .npRmpi_bootstrap_run_fanout(tasks,worker,ncol.out=3L,
     what="asymmetric Q6 density simultaneous process",profile.where="mpi.applyLB:q6-density-asymmetric",
-    progress.label="Constructing asymmetric Q6 simultaneous bands",
+    progress.label="Constructing asymmetric simultaneous bands",
     required.bindings=list(.np_udens_q6_asymmetric_chunk=.np_udens_q6_asymmetric_chunk,
       .np_udens_q6_asymmetric_maximum=.np_udens_q6_asymmetric_maximum,
       .np_udens_q6_samples=.np_udens_q6_samples,.np_udens_q6_density=.np_udens_q6_density,

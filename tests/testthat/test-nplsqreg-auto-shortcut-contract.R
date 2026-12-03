@@ -109,3 +109,14 @@ test_that("nplsqreg AUTO rejects only incompatible controls", {
     fixed = TRUE
   )
 })
+
+
+test_that("nplsqreg AUTO visits the full default degree range", {
+  skip_if_not(spawn_mpi_slaves(1L), "MPI pool unavailable")
+  on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
+  withr::local_options(list(np.messages = FALSE))
+  dat <- make_nplsqreg_auto_fixture(n = 64L)
+  bw <- nplsqregbw(y ~ x1, data = dat, scale = rep(1, nrow(dat)),
+                   nomad = "auto", nmulti = 1L, optim.control = list(maxit = 1L))
+  expect_setequal(as.integer(bw$reg.bws$degree.search$trace$degree), 0:10)
+})

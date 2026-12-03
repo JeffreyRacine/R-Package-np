@@ -733,7 +733,7 @@
     labels <- published$value_label
     ylabels <- lapply(seq_len(nrow(targets)), function(i) {
       t <- targets[i, , drop = FALSE]
-      base <- if (is.finite(t$tau)) paste(t$tau, "quantile") else labels[1L]
+      base <- labels[1L]
       slope <- t$quantity %in% c("derivative", "contrast")
       if (family == "npreg") {
         base <- .np_plot_regression_section_ylab(base, t$variable, slope,

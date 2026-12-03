@@ -227,7 +227,7 @@
   joint <- band %in% c("simultaneous","all");m <- length(unique(target))
   if (joint) { B <- .np_plot_gaussian_integer(B,"gaussian.draws",.Machine$integer.max)
     .np_udens_u5_joint_budget(state$n,m,B);.np_plot_gaussian_draws(B,alpha,m) }
-  progress <- function(stage,done,total) .np_plot_progress_notify(stage=paste("U5 density:",stage),done=done,total=total,unit="work")
+  progress <- function(stage,done,total) .np_plot_progress_notify(stage=paste("Density:",stage),done=done,total=total,unit="work")
   z <- .np_plot_corrected_activity_run("Constructing higher-order density normal intervals",
     .np_udens_u5_moments(state$normalized,state$h,target,progress,kernel.order=state$kernel.order,joint=joint))
   center <- z$center/state$width;se <- z$se/state$width

@@ -33,7 +33,7 @@
       !is.finite(alpha) || alpha<=0 || alpha>=1)
     stop("invalid M4 normal-band request",call.=FALSE)
   progress <- function(stage,done,total) .np_plot_progress_notify(
-    stage=paste("Compact density M4:",stage),done=done,total=total,unit="work")
+    stage=paste("Compact density:",stage),done=done,total=total,unit="work")
   inference <- .np_plot_corrected_activity_run("Constructing compact density normal intervals", {
     if (band=="all") {
       # Reuse the incumbent maximum and its exact stream/endpoints once.
@@ -159,7 +159,7 @@
       !is.finite(alpha) || alpha<=0 || alpha>=1)
     stop("invalid uniform normal-band request",call.=FALSE)
   progress <- function(stage,done,total) .np_plot_progress_notify(
-    stage=paste("Compact density Q6 normal:",stage),done=done,total=total,unit="work")
+    stage=paste("Compact density:",stage),done=done,total=total,unit="work")
   joint <- band %in% c("simultaneous", "all")
   if (joint) {
     B <- .np_plot_gaussian_integer(B, "density draws", .Machine$integer.max)

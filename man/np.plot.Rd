@@ -2004,6 +2004,12 @@ where supported. \code{outer-calibrated-percentile} requests the qualified outer
 calibration. Density also accepts the literal \code{absolute}, \code{separate-tails}
 and \code{percentile-tails} choices where the provider supports them. The CDF
 asymptotic score envelope can be selected with \code{interval="score-envelope"}.
+For eligible location-scale quantile fits, \code{errors="asymptotic"} and
+\code{center="bias-corrected"} use the symmetric Gaussian construction when
+\code{interval} is omitted. The same fit and derivative restrictions apply as
+for \code{interval="symmetric-sd"}. Conditional quantile regression
+(\code{npqreg}) supports asymptotic correction for selected level intervals.
+Its derivatives and factor contrasts do not have an asymptotic bias correction.
 Inspect the inference record for the fitted provider and each returned component.
 
 To migrate a saved bootstrap control, create a fresh \code{np_boot_control()}

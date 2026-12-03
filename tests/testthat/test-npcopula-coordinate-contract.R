@@ -116,14 +116,24 @@ test_that("copula plain plots preserve omitted center suppliedness", {
     expect_identical(unname(as.matrix(as.data.frame(plain)[c("eval_1", "eval_2")])),
       unname(as.matrix(as.data.frame(fit)[c("u1", "u2")])))
     explicit.none <- plot(fit, errors = "none", output = "data")
+    expect_setequal(explicit.none$request$argument_origin$supplied,
+      c(plain$request$argument_origin$supplied, "errors"))
+    explicit.none$request$argument_origin$supplied <- setdiff(
+      explicit.none$request$argument_origin$supplied, "errors")
     expect_identical(explicit.none, plain)
     implicit.center <- plot(fit, errors = "asymptotic", output = "data")
     explicit.center <- plot(fit, errors = "asymptotic", center = "estimate", output = "data")
-    expect_identical(implicit.center, explicit.center)
+    expect_setequal(explicit.center$request$argument_origin$supplied,
+      c(implicit.center$request$argument_origin$supplied, "center"))
+    explicit.center$request$argument_origin$supplied <- setdiff(
+      explicit.center$request$argument_origin$supplied, "center")
+    expect_identical(explicit.center, implicit.center)
     expect_error(plot(fit, center = "estimate", output = "data"),
       'bootstrap controls require errors = "bootstrap"', fixed = TRUE)
     expect_error(plot(fit, center = "bias-corrected", output = "data"),
       'bootstrap controls require errors = "bootstrap"', fixed = TRUE)
+    expect_error(plot(fit, errors = "asymptotic", center = "bias-corrected", output = "data"),
+      "asymptotic bias correction is unavailable for copula plots", fixed = TRUE)
     expect_error(plot(fit, B = 3L, output = "data"),
       'bootstrap controls require errors = "bootstrap"', fixed = TRUE)
     expect_identical(fit, retained)

@@ -43,6 +43,11 @@
   if (is.character(band) && length(band) == 1L && !is.na(band) && band == "pmzsd")
     stop("use interval='normal-sd', band='pointwise' in place of band='pmzsd'", call. = FALSE)
   if (!is.null(interval) && is.character(interval)) interval <- as.character(interval)
+  if (family == "nplsqreg" && is.null(interval) &&
+      identical(dots[["errors", exact = TRUE]], "asymptotic") &&
+      identical(dots[["center", exact = TRUE]], "bias-corrected") &&
+      is.null(dots[["bias.control", exact = TRUE]]))
+    interval <- "symmetric-sd"
   dots$interval <- NULL
   dots$.np.interval.request <- list(interval = interval, supplied = supplied)
   if (is.null(interval)) return(dots)

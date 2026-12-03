@@ -88,7 +88,7 @@
   .np_udens_q6_geometry(state$x[[1L]],state$h,grid[[1L]],state$kernel)
   .np_udens_q6_asymmetric_budget(state$n,length(family$targets),B)
   progress <- function(stage,done,total) .np_plot_progress_notify(
-    stage=paste("Asymmetric Q6 density:",stage),done=done,total=total,unit="work")
+    stage=paste("Asymmetric density bands:",stage),done=done,total=total,unit="work")
   inference <- .np_plot_corrected_activity_run("Constructing asymmetric Q6 density intervals",
     .np_with_seed(state$plot.random.seed, {
       reference <- .np_udens_q6_reference(state$x[[1L]],state$h,grid[[1L]],state$kernel,progress)

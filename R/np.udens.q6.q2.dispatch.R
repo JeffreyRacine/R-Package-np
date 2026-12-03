@@ -19,7 +19,7 @@
       tasks[[i]]$noise[[j]] <- get(".Random.seed",.GlobalEnv,inherits=FALSE)
       invisible(rnorm(n*tasks[[i]]$bsz))
       tasks[[i]]$noise.end[[j]] <- get(".Random.seed",.GlobalEnv,inherits=FALSE)
-      .np_plot_progress_notify(stage="Preparing paired q=2 Q6 draws",
+      .np_plot_progress_notify(stage="Preparing paired draws",
         done=(j-1L)*length(tasks)+i,total=2L*length(tasks),unit="blocks")
     }
     tasks
@@ -65,7 +65,7 @@
   worker <- function(task,reference) .np_udens_q6_q2_chunk(task,reference)
   .npRmpi_bootstrap_run_fanout(tasks,worker,ncol.out=nrow(reference$grid)+1L,
     what="q=2 Q6 density process",profile.where="mpi.applyLB:q6-density-q2",
-    progress.label="Constructing paired q=2 Q6 bands",
+    progress.label="Constructing paired bands",
     required.bindings=list(.np_udens_q6_q2_chunk=.np_udens_q6_q2_chunk,
       .np_udens_q6_q2_samples=.np_udens_q6_q2_samples,
       .np_udens_q6_q2_curve=.np_udens_q6_q2_curve,
