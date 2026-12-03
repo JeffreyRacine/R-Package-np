@@ -566,6 +566,8 @@
   parent <- object
   # The constrained solver reconstructs the original affine correction rows.
   # Its input must use that same operator, including when controls are omitted.
+  if (restricted.band && identical(s$family, "npindex") && isTRUE(dots[["direction.refit"]]))
+    stop("direction.refit = TRUE is unavailable for affine shape bands.", call. = FALSE)
   if (restricted.band && s$family %in% c("npplreg", "npscoef"))
     attr(parent$bws, "np.plot.shape.affine") <- TRUE
   value <- do.call(plot, .np_plot_literal_labels(c(list(x = parent), dots)))

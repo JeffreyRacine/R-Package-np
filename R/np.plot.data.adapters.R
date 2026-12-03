@@ -178,6 +178,8 @@
     studentization = get("studentization"),
     covariance_provenance = scalar(.np_plot_data_field(inf, "covariance.provenance")))
   if (isTRUE(inf[["structural.band"]])) meta$structural_band <- TRUE
+  if (!is.null(inf[["bernoulli"]])) meta$bernoulli <- inf[["bernoulli"]]
+  if (!is.null(inf[["direction.refits"]])) meta$direction_refits <- inf[["direction.refits"]]
   if (!is.null(inf[["variance.reference"]])) meta$variance_reference <- inf[["variance.reference"]]
   pilot <- inf[["structural.pilot"]]
   if (!is.null(pilot)) {
@@ -364,6 +366,8 @@
     for (j in seq_len(nt)) {
       meta <- .np_plot_data_metadata(o, request, variable.index, j, quantile)
       meta <- .np_plot_data_resampling(meta, settings)
+      critical <- inf[["critical.by.target"]]
+      if (!is.null(critical)) meta$critical_value <- critical[[j]]
       if (identical(inf[["correction"]], "lp-response")) {
         meta$construction <- "lp-response"
         meta$pilot_bandwidth <- inf[["pilot.bandwidth"]]

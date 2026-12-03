@@ -177,7 +177,9 @@
     } else if (identical(meta$correction,"pairs-score") && isTRUE(actual %in% c("symmetric-sd","asymmetric-sd"))) {
       actual
     } else if (identical(meta$correction, "pairs-score") || identical(actual, "pairs-percentile") ||
-               (family %in% c("npplreg", "npscoef") && identical(actual, "percentile"))) {
+               ((family %in% c("npplreg", "npscoef") ||
+                 (family == "npindex" && isTRUE(meta[["structural_band"]]))) &&
+                identical(actual, "percentile"))) {
       "percentile"
     } else if (isTRUE(actual %in% c("cdf-inversion", "smoothing-envelope", "rank-envelope"))) {
       actual
