@@ -391,8 +391,12 @@ Further arguments are passed to \code{\link{npplregbw}} and its component \code{
  endpoints with pointwise and Bonferroni intervals. Each panel has its own
  coverage event.
 
- When all smoothing variables are factors, structural inference is available
- even after tuning on the same responses. Use
+ When repeated combinations of smoothing values provide enough within-stratum
+ variation to identify every linear slope, structural inference is available
+ even after tuning on the same responses. The strata may contain factors or
+ exactly repeated numeric values such as years of experience. A continuous
+ smoothing variable with a different value at every observation precludes
+ this construction. Use
  \code{confint(fit, target="structural")} for slopes or
  \code{predict(fit, newdata=grid, target="structural", interval="confidence")}
  for the full mean. Use \code{type="g"} for the smooth component and
