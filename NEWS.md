@@ -1,5 +1,15 @@
 # npRmpi 0.80-4
 
+* Conditional density and distribution plots now share the corrected
+  response draws across pointwise, simultaneous and Bonferroni bands.
+  For eligible fixed Gaussian LP(1) and LP(2) levels, use
+  `center = "bias-corrected"`, `bootstrap = "conditional-pilot"`,
+  `interval = "symmetric-sd"` and
+  `bias.control = np_conditional_bias_control("lp-response", pilot.bandwidth = pilot)`.
+  Set `errors = "bootstrap"` and `band = "all"` to obtain all three.
+  These bands are experimental. Skewed responses can lead to undercoverage.
+  Existing defaults are unchanged.
+
 * Single-index plots offer experimental bias-corrected bands with
   `direction.refit = TRUE`. They account for direction and pilot variation
   at fixed tuning. Existing calls retain their previous behavior.
@@ -304,11 +314,6 @@
   with a degree-one or degree-two Bernstein fit uses the Mammen wild basic
   local envelope when the controls are omitted. Pointwise slopes retain the
   explicit local-envelope requirement.
-
-* Conditional-density plots offer an experimental simultaneous LP confidence band
-  using a separately tuned local-constant response pilot. Use
-  `bootstrap = "conditional-pilot"`, `interval = "symmetric-sd"` and
-  `np_conditional_bias_control("lp-response", pilot.bandwidth = pilot)`.
 
 # npRmpi 0.80-3
 
