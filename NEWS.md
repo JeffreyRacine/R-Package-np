@@ -1,5 +1,9 @@
 # npRmpi 0.80-4
 
+* Single-index plots offer experimental bias-corrected bands with
+  `direction.refit = TRUE`. They account for direction and pilot variation
+  at fixed tuning. Existing calls retain their previous behavior.
+
 * Smooth-coefficient and partially linear plots gain experimental
   structural bands under correct specification. Use `center = "bias-corrected"`
   with asymptotic or bootstrap errors. The correction accounts for pilot
