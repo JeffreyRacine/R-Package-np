@@ -1133,14 +1133,14 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     normal <- identical(band, "pmzsd")
     lc.gaussian <- method == "asymptotic" &&
       identical(construction, if (cdf) "analytic" else "jackknife")
-    if (lc.gaussian && (normal || .np_conditional_dense_bytes(nrow(x), nrow(grid),
-        length(unique(grid$x)), length(unique(grid$y)), B) > 256*1024^2)) {
+    if (normal && (lc.gaussian || (method == "bootstrap" && identical(construction, "analytic")))) {
+      cc <- if (cdf) .np_conditional_normal_centers(bws, x, y, ex, ey)
+      a <- .np_conditional_normal_grid(x[[1L]], y[[1L]], grid, h, B, alpha, cc, method == "bootstrap")
+    } else if (lc.gaussian && .np_conditional_dense_bytes(nrow(x), nrow(grid),
+        length(unique(grid$x)), length(unique(grid$y)), B) > 256*1024^2) {
       .np_conditional_grid_admit(nrow(grid), length(unique(grid$y)), TRUE)
       cc <- if (cdf) .np_conditional_normal_centers(bws, x, y, ex, ey)
-      a <- .np_conditional_lc_gaussian(x[[1L]], y[[1L]], grid, h, B, alpha, cc, normal)
-    } else if (normal && method == "bootstrap" && identical(construction, "analytic")) {
-      cc <- if (cdf) .np_conditional_normal_centers(bws, x, y, ex, ey)
-      a <- .np_conditional_normal_boot(x[[1L]], y[[1L]], grid, h, B, alpha, cc)
+      a <- .np_conditional_lc_gaussian(x[[1L]], y[[1L]], grid, h, B, alpha, cc, FALSE)
     } else {
       .np_conditional_workspace(x[[1L]], y[[1L]], grid, h, B, identical(construction, "pairs-score"))
       if (!cdf && identical(construction, "pairs-score"))
