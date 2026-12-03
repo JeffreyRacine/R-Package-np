@@ -1078,13 +1078,13 @@ np_render_control <- function(style = c("band", "bar"),
     context = "plot.qregression"
   )
   dots <- list(...)
+  if (is.null(dots$tau) && !is.null(object$tau))
+    dots$tau <- object$tau
   dots <- .np_plot_normalize_public_dots(dots, context = "plot.qregression", quantile.bws = object$bws)
   if (is.null(dots$quantreg))
     dots$quantreg <- TRUE
   if (isTRUE(dots$quantreg))
     dots <- .npqreg_replay_controls(object, dots)
-  if (is.null(dots$tau) && !is.null(object$tau))
-    dots$tau <- object$tau
   if (is.null(dots$plot.data.overlay) && !isTRUE(dots$gradients))
     dots$plot.data.overlay <- TRUE
   do.call(.np_plot_from_slot, .np_plot_literal_labels(c(list(object = object, slot = "bws", .np.public.names = names(.plot_dots_call)), dots)))

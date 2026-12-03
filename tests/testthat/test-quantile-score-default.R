@@ -44,3 +44,17 @@ test_that("polynomial and neighbour quantiles select the published inversion", {
     expect_true(all(summary(a)$bands$interval=="cdf-inversion"))
   }
 })
+
+test_that("the Gaussian generalized-neighbour upper quartile selects the refitted rank band", {
+  d <- data.frame(x=seq(-1,1,length.out=120))
+  d$y <- sin(seq_len(120)) + .25*d$x
+  d$y[1:8] <- rep(c(-4,4),4)
+  b <- npcdistbw(xdat=d["x"],ydat=d["y"],bwtype="generalized_nn",
+                 bwscaling=FALSE,bws=c(20,30),bandwidth.compute=FALSE)
+  f <- npqreg(bws=b,txdat=d["x"],tydat=d["y"],tau=.75)
+  draw <- function(...) suppressWarnings(plot(f,errors="bootstrap",center="bias-corrected",
+    band="all",neval=3L,B=39L,random.seed=42L,output="data",xtrim=.3,...))
+  a <- draw()
+  expect_true(all(summary(a)$bands$interval=="rank-envelope"))
+  expect_identical(a$panels,draw(interval="rank-envelope")$panels)
+})
