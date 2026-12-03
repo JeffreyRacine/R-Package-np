@@ -1,3 +1,39 @@
+# Marginal limits need no cross-tile maxima. Replay the identical donor
+# stream on each tile and return in caller order, including repeated rows.
+.np_conditional_normal_grid <- function(x,y,grid,h,B,alpha,cc,bootstrap) {
+  calculate <- function(i) {
+    g <- grid[i,,drop=FALSE]
+    target <- if (!is.null(cc)) cc[i,,drop=FALSE]
+    if (bootstrap) .np_conditional_normal_boot(x,y,g,h,B,alpha,target)
+    else .np_conditional_lc_gaussian(x,y,g,h,B,alpha,target,TRUE)
+  }
+  n <- nrow(grid)
+  side <- max(1L,min(50L,floor(2^20/length(x))))
+  ix <- match(grid$x,unique(grid$x))
+  iy <- match(grid$y,unique(grid$y))
+  if (n <= 2500L && max(ix,iy) <= side) return(calculate(seq_len(n)))
+  # Group occupied blocks only. Repeated rows can exceed the provider cap.
+  block <- paste((ix-1L)%/%side,(iy-1L)%/%side)
+  rows <- unname(split(seq_len(n),block))
+  rows <- unlist(lapply(rows,function(i) split(i,ceiling(seq_along(i)/2500L))),
+                 recursive=FALSE,use.names=FALSE)
+  if (bootstrap) {
+    scope <- .np_rng_scope_capture()
+    start <- get(".Random.seed",.GlobalEnv,inherits=FALSE)
+  }
+  original <- center <- se <- numeric(n)
+  for (j in seq_along(rows)) {
+    if (bootstrap && j>1L) .np_rng_scope_state(scope,start)
+    i <- rows[[j]]
+    part <- calculate(i)
+    original[i] <- part$original
+    center[i] <- part$center
+    se[i] <- part$se
+  }
+  .np_conditional_normal_result(original,center,se,part$correction,
+    part$covariance.provenance,part$B,alpha,grid,h)
+}
+
 # Use the native CDF at the same coordinates. Bound temporary donor matrices.
 .np_conditional_normal_centers <- function(bws, x, y, ex, ey) {
   size <- max(1L, min(128L, floor(2^20 / nrow(x))))

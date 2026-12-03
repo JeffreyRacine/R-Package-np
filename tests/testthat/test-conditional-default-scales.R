@@ -76,3 +76,22 @@ test_that("conditional range protection reports the joint Gaussian budget by sco
     expect_match(tab$endpoint[tab$band=="bonferroni"],"simulated simultaneous")
   }
 })
+
+test_that("larger marginal grids preserve common donor draws and row order", {
+  x <- seq(-1,1,length.out=41)
+  y <- sin(x)
+  g <- data.frame(x=rep(c(.1,-.3),26),y=seq(-1,1,length.out=52))
+  g <- rbind(g,g[1,,drop=FALSE])
+  for (boot in c(FALSE,TRUE)) {
+    run <- function(i) {
+      set.seed(42)
+      .np_conditional_normal_grid(x,y,g[i,,drop=FALSE],c(.45,.4),129L,.05,NULL,boot)
+    }
+    a <- run(seq_len(nrow(g)))
+    end <- globalenv()$.Random.seed
+    i <- c(52L,1L,51L,53L)
+    b <- run(i)
+    expect_identical(globalenv()$.Random.seed,end)
+    expect_equal(unname(a$bands$pmzsd[i,]),unname(b$bands$pmzsd),tolerance=1e-12)
+  }
+})
