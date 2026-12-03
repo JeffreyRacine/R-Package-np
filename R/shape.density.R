@@ -189,7 +189,7 @@
     return(.np_shape_log_search(M, target, neq, labels, B, mass, limit, root,
       function(region) .np_shape_mass_rows(A, region),
       function(w, region) .np_shape_mass_split(drop(A %*% w), region),
-      "ordered probability subdivision"))
+      "ordered probability subdivision", tangent = function(w) .np_shape_mass_tangent(A, w)))
   }
   u <- sort(unique(g$u))
   if (length(u) == 2L) {
@@ -233,7 +233,14 @@
 }
 
 .np_shape_log_search <- function(M, target, neq, labels, B, mass, limit, root,
-                                 relaxation, split, method, centers = NULL) {
+                                 relaxation, split, method, centers = NULL, tangent = NULL) {
+  project <- function(extra) {
+    nr <- nrow(extra)
+    tryCatch(if (!is.null(mass)) .np_shape_slice_relax(M, target, neq, B, mass, extra, numeric(nr)) else
+      .np_shape_project(rbind(M, extra), c(target, numeric(nr)), neq,
+                        c(labels, rep("log-concavity relaxation", nr)), B, TRUE, dual = TRUE),
+      error = identity)
+  }
   # Store only the changed interval per child. Siblings share their prior path.
   queue <- list(list(path = NULL, lower = 0))
   unresolved <- Inf
@@ -279,12 +286,7 @@
       region[i, 2L] <- min(region[i, 2L], path$hi)
       path <- path$parent
     }
-    extra <- relaxation(region)
-    nr <- nrow(extra)
-    ans <- tryCatch(if (!is.null(mass)) .np_shape_slice_relax(M, target, neq, B, mass, extra, numeric(nr)) else
-                    .np_shape_project(rbind(M, extra), c(target, numeric(nr)), neq,
-                    c(labels, rep("log-concavity relaxation", nr)), B, TRUE, dual = TRUE),
-                    error = function(e) e)
+    ans <- project(relaxation(region))
     if (inherits(ans, "np_shape_empty_region")) next
     if (inherits(ans, "error")) {
       if (!inherits(ans, "np_shape_unresolved_region")) stop(ans)
@@ -322,6 +324,28 @@
       }
       bound <- min(bound, ans$lower)
       next
+    }
+    if (!is.null(tangent)) {
+      inner <- tangent(ans$weights)
+      if (!is.null(inner)) {
+        trial <- project(inner)
+        if (inherits(trial, "error") &&
+            !inherits(trial, c("np_shape_empty_region", "np_shape_unresolved_region"))) stop(trial)
+        if (!inherits(trial, "error") && trial$value < best) {
+          w <- trial$weights
+          residual <- drop(M %*% w) - target
+          residual[seq_len(neq)] <- -abs(residual[seq_len(neq)])
+          rounding <- 64 * .Machine$double.eps * pmax(1, abs(target), drop(abs(M) %*% w))
+          if (all(w >= 0) && all(residual >= -rounding) && is.null(split(w, region))) {
+            best <- trial$value
+            best.w <- w
+          }
+        }
+      }
+      if (is.finite(best) && ans$lower >= best - tolerance(best)) {
+        bound <- min(bound, ans$lower)
+        next
+      }
     }
     i <- branch$i
     cut <- branch$cut

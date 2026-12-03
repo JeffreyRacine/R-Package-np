@@ -37,12 +37,16 @@
 .np_shape_stencil <- function(x, order) {
   x <- sort(unique(x[x > order]))
   if (!length(x)) return(numeric())
-  first <- pmax(x - order, c(1, head(x, -1L) + 1))
-  sequence(x - first + 1L, from = first)
+  breaks <- which(diff(x) > order + 1L)
+  first <- x[c(1L, breaks + 1L)] - order
+  last <- x[c(breaks, length(x))]
+  unlist(Map(seq.int, first, last), use.names = FALSE)
 }
 
 .np_shape_difference_rows <- function(level, at, x, order) {
   i <- match(x, at) - order
+  if (anyNA(i) || any(i < 1L) || any(at[i] != x - order))
+    stop("ordered difference requires consecutive fitted levels", call. = FALSE)
   d <- diff(as.matrix(level), differences = order)[i, , drop = FALSE]
   if (any(!is.finite(d))) stop("nonfinite ordered difference", call. = FALSE)
   d
@@ -62,6 +66,8 @@
 # Nonnegative masses are log-concave when their positive support is contiguous
 # and each interior mass dominates the geometric mean of its neighbours.
 .np_shape_mass_diagnostics <- function(p) {
+  if (any(!is.finite(p) | p < 0))
+    stop("discrete log-concavity requires finite nonnegative fitted masses", call. = FALSE)
   i <- seq_len(length(p) - 2L) + 1L
   middle <- p[i]
   required <- sqrt(p[i - 1L]) * sqrt(p[i + 1L])
@@ -69,7 +75,7 @@
   units <- pmax(middle, required)
   data.frame(type = "log-concave", x = i,
              slack = ifelse(gap, -1, middle - required),
-             tolerance = .np_shape_relative * units,
+             tolerance = numeric(length(i)),
              roundoff = 128 * .Machine$double.eps * units)
 }
 
@@ -82,12 +88,29 @@
   b <- region[i, 2L]
   left <- A[i, , drop = FALSE]
   right <- A[i + 2L, , drop = FALSE]
-  total <- left + right
-  fa <- sqrt(a * (1 - a))
-  fb <- sqrt(b * (1 - b))
-  lo <- left - a * total
-  hi <- b * total - left
-  rbind(lo, hi, A[i + 1L, , drop = FALSE] - (fb * lo + fa * hi) / (b - a))
+  lo <- (1 - a) * left - a * right
+  hi <- b * right - (1 - b) * left
+  # Rationalized chord endpoints avoid cancellation as the interval narrows.
+  at.zero <- function(a, b) 1 / (sqrt((1 - a) / a) + sqrt((1 - b) / b))
+  chord <- at.zero(1 - b, 1 - a) * left + at.zero(a, b) * right
+  rows <- rbind(lo, hi, A[i + 1L, , drop = FALSE] - chord)
+  # At zero smoothing a box can touch a simplex face exactly. Round only
+  # the outer relaxation outwards in total-mass units. This weakens its
+  # lower bound safely. Feasible candidates still face the original checks.
+  if (nrow(rows)) rows <- sweep(rows, 2L, 128 * .Machine$double.eps * colSums(A), "+")
+  rows
+}
+
+# A tangent to the geometric mean is an upper bound. Projecting onto
+# these stronger linear restrictions can supply a feasible incumbent long
+# before a chord becomes exact. A failed tangent never excludes a region.
+.np_shape_mass_tangent <- function(A, w) {
+  p <- drop(A %*% w)
+  if (any(p <= 0)) return(NULL)
+  i <- seq_len(length(p) - 2L)
+  ratio <- sqrt(p[i + 2L]) / sqrt(p[i])
+  A[i + 1L, , drop = FALSE] -
+    (ratio * A[i, , drop = FALSE] + A[i + 2L, , drop = FALSE] / ratio) / 2
 }
 
 .np_shape_mass_split <- function(p, region) {
@@ -97,7 +120,13 @@
   i <- bad[which.min(d$slack[bad])]
   if (p[i + 1L] == 0 && (p[i] == 0 || p[i + 2L] == 0))
     stop("could not certify a contiguous positive mass support", call. = FALSE)
-  list(i = i, cut = rep(mean(region[i, ]), 2L))
+  # The relaxation is exact at a cut through the current neighbour ratio.
+  # Bisect near endpoints to guarantee progress in both children.
+  cut <- p[i] / (p[i] + p[i + 2L])
+  interval <- region[i, ]
+  if (!is.finite(cut) || min(abs(interval - cut)) < diff(interval)/10 ||
+      cut <= interval[1L] || cut >= interval[2L]) cut <- mean(interval)
+  list(i = i, cut = rep(cut, 2L))
 }
 
 # A structurally empty level separates mutually exclusive support intervals.
@@ -116,6 +145,8 @@
       stop("ordered mass support cannot be separated by donor", call. = FALSE)
     rows <- c(seq_len(nrow(M) - n), nrow(M) - n + which(keep))
     metric <- if (!is.null(B)) B[, keep, drop = FALSE]
+    if (!is.null(B) && any(rowSums(abs(metric)) > 0 & rowSums(abs(B[, !keep, drop = FALSE])) > 0))
+      stop("fit distance couples separated mass intervals", call. = FALSE)
     if (visited >= limit) stop("log-concavity search limit reached", call. = FALSE)
     g <- list(probability = A[, keep, drop = FALSE])
     fit <- tryCatch(.np_shape_log_solve(g, M[rows, keep, drop = FALSE], target[rows],

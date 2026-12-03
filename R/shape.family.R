@@ -287,9 +287,11 @@
     grid <- if (is.null(grid)) s$nodes$x else .np_shape_ranks(grid, s$ordinal)
     if (length(dots)) {
       order <- dots[["gradient.order"]]
-      if (!is.numeric(order) || !is.null(dim(order)) || length(order) != 1L ||
-          !is.finite(order) || !(if (is.null(s$ordinal)) order %in% c(0, as.numeric(names(s$derivatives))) else
-            order == floor(order) && order >= 0 && order < length(s$ordinal)))
+      valid <- is.numeric(order) && is.null(dim(order)) && length(order) == 1L && is.finite(order)
+      if (!is.null(s$ordinal)) {
+        if (!valid || order != floor(order) || order < 0 || order >= length(s$ordinal))
+          stop("choose a nonnegative difference order below the number of levels", call. = FALSE)
+      } else if (!valid || !order %in% c(0, as.numeric(names(s$derivatives))))
         stop("choose gradient.order = 0 or a derivative order included in the constrained fit", call. = FALSE)
       if (order > 0)
         return(.np_shape_derivative(normal, s, grid, s$weights, as.integer(order),
@@ -348,7 +350,7 @@
   full <- sort(unique(c(s$nodes$x, x)))
   fresh <- !full %in% s$nodes$x
   display.bounds <- function(records, order) {
-    env <- .np_shape_envelope(list(full), records, order)
+    env <- .np_shape_envelope(list(full), records, order, s$ordinal)
     for (side in c("lower", "upper"))
       for (r in records[[side]]) if (r$kind == "scalar")
         env[[side]][fresh] <- if (side == "lower") pmax(env[[side]][fresh], r$value[1L]) else

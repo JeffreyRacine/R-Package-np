@@ -125,8 +125,8 @@
   orders <- unique(c(0L, vapply(s$records, "[[", integer(1L), "s")))
   bands <- lapply(orders, function(order) {
     initial <- if (!order) s$bounds else list(lower = list(), upper = list())
-    env <- .np_shape_envelope(s$parts, .np_shape_collect(s$records, order, initial), order)
-    i <- env$x > order & (is.finite(env$lower) | is.finite(env$upper))
+    env <- .np_shape_envelope(s$parts, .np_shape_collect(s$records, order, initial), order, s$ordinal)
+    i <- is.finite(env$lower) | is.finite(env$upper)
     list(s = order, env = env[i, , drop = FALSE])
   })
   Filter(function(d) nrow(d$env) > 0L, bands)
@@ -139,8 +139,10 @@
   rows <- list()
   if (length(shapes)) {
     v <- if (jacobian) values else values - spec$origin
-    rows[[1L]] <- .np_quantile_differences(v[spec$index, , drop = FALSE] / spec$scale,
-                                          spec$x, shapes)
+    v <- v / spec$scale
+    for (grid in spec$grids)
+      rows[[length(rows) + 1L]] <- .np_quantile_differences(v[grid$index, , drop = FALSE],
+                                                            grid$x, shapes)
   }
   for (d in spec$bands) {
     v <- if (d$s) .np_shape_difference_rows(values, nodes, d$env$x, d$s) else
@@ -166,14 +168,16 @@
   nodes <- sort(unique(c(nodes, unlist(lapply(bands, function(d)
     .np_shape_stencil(d$env$x, d$s))))))
   m <- length(nodes)
-  spec <- list(index = match(selected, nodes), bands = bands, origin = min(s$y),
-               scale = diff(range(s$y)), x = if (length(shapes))
-                 (selected - selected[1L]) / diff(range(selected)))
   minimum <- if (any(shapes %in% c("convex", "concave"))) 3L else 2L
   if (length(shapes) && length(selected) < minimum)
     stop("too few distinct predictor coordinates for this shape", call. = FALSE)
+  # Retain the actual comparisons at each refinement. The numerical
+  # feasibility allowance on two short intervals need not hold on their union.
+  grids <- if (length(shapes)) lapply(c(s$prior.grids, list(selected)), function(x)
+    list(index = match(x, nodes), x = (x - x[1L]) / diff(range(x))))
+  spec <- list(grids = grids, bands = bands, origin = min(s$y), scale = diff(range(s$y)))
   if (8 * (10 * as.double(m) * n + 8 * as.double(n)^2 +
-           4 * (length(shapes) + 2 * length(bands)) * m * as.double(n + m)) > .np_shape_byte_limit())
+           4 * (length(shapes) * length(grids) + 2 * length(bands)) * as.double(m) * as.double(n + m)) > .np_shape_byte_limit())
     stop("quantile optimization exceeds the dense shape memory limit", call. = FALSE)
   public <- as.double(predict(parent, exdat = .np_shape_frame(.np_shape_labels(nodes, s$ordinal), parent$bws$xnames)))
   .np_quantile_regular(public, s)

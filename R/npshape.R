@@ -49,7 +49,7 @@ npshape.default <- function(object, ...)
   })
 }
 
-.np_shape_envelope <- function(parts, records, order = 0L) {
+.np_shape_envelope <- function(parts, records, order = 0L, ordinal = NULL) {
   x <- sort(unique(unlist(parts, use.names = FALSE)))
   aggregate.side <- function(group, lower) {
     vals <- rep(if (lower) -Inf else Inf, length(x))
@@ -66,6 +66,10 @@ npshape.default <- function(object, ...)
   }
   lo <- aggregate.side(records$lower, TRUE)
   hi <- aggregate.side(records$upper, FALSE)
+  if (!is.null(ordinal) && order > 0L) {
+    lo[x <= order] <- -Inf
+    hi[x <= order] <- Inf
+  }
   bad <- which(lo > hi)
   if (length(bad)) stop(sprintf("incompatible lower and upper bounds at %.16g (s = %d)",
                                 x[bad[1L]], order), call. = FALSE)
@@ -365,8 +369,7 @@ npshape.default <- function(object, ...)
   env <- .np_shape_envelope(coordinates, bounds)
   orders <- sort(unique(vapply(records, "[[", integer(1L), "s")))
   derivatives <- lapply(orders[orders > 0L], function(order) {
-    band <- .np_shape_envelope(parts, .np_shape_collect(records, order), order)
-    if (!is.null(state$ordinal)) band <- band[band$x > order, , drop = FALSE]
+    band <- .np_shape_envelope(parts, .np_shape_collect(records, order), order, state$ordinal)
     list(s = order, env = band[is.finite(band$lower) | is.finite(band$upper), , drop = FALSE])
   })
   shape <- state$constraint
