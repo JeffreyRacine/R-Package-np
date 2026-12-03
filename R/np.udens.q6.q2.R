@@ -152,7 +152,7 @@
     out$functional[ix] <- ma - .np_udens_q6_q2_convolution(target,moment$mu,moment$S,h,rule) +
       .np_udens_q6_q2_normal(target,moment$mu,moment$S)
     out$ma[ix] <- ma; out$X[ix,] <- X; out$D[ix,] <- D
-    .np_plot_progress_notify(stage="Constructing q=2 Q6 reference",
+    .np_plot_progress_notify(stage="Constructing the paired reference",
       done=max(ix),total=nrow(grid),unit="targets")
   }
   out

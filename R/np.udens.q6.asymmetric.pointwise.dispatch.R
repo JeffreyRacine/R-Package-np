@@ -3,7 +3,7 @@
   for(task in tasks) {
     ix <- seq.int(task$start,length.out=task$bsz)
     out[ix,] <- .np_udens_q6_asymmetric_pointwise_chunk(task,reference)
-    .np_plot_progress_notify(stage="Constructing asymmetric Q6 marginal bands",done=max(ix),total=B,unit="draws")
+    .np_plot_progress_notify(stage="Constructing asymmetric marginal bands",done=max(ix),total=B,unit="draws")
   }
   out
 }

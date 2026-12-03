@@ -94,7 +94,7 @@
         list(law = plot.errors.boot.method,
              block_length = if (plot.errors.boot.method %in% c("fixed", "geom")) plot.errors.boot.blocklen),
       common_ylim = saved.common.ylim, surface_zlim = zlim, legend = plot.legend,
-      axes = list(X = bws$xnames, Y = bws$ynames), value_label = if (quantreg) paste(tau, "quantile") else if (cdf) "Conditional Distribution" else "Conditional Density",
+      axes = list(X = bws$xnames, Y = bws$ynames), value_label = value.label,
       caption = if (!sub.supplied && plot.errors.method != "none")
         list(band = plot.errors.type, construction = conditional.label),
       style = utils::modifyList(plot.user.args, saved.plot.style),
@@ -162,6 +162,8 @@
     if (!is.null(border)) bxp.args$border <- border
 
     cdf <- TRUE
+    value.label <- if (quantreg)
+      .np_plot_resolve_axis_label(bws$ynames, "Conditional quantile") else "Conditional Distribution"
     miss.xy = c(missing(xdat),missing(ydat))
     
     if (any(miss.xy) && !all(miss.xy))
@@ -849,8 +851,7 @@
       xlab.val <- scalar_default(xlab, gen.label(names(xdat)[1], "X"))
       ylab.val <- scalar_default(ylab, if (quantreg)
         gen.label(names(xdat)[2], "X2") else gen.label(names(ydat)[1], "Y"))
-      zlab.val <- scalar_default(zlab, if (quantreg) paste(tau, "quantile") else
-        paste("Conditional", if (cdf) "Distribution" else "Density"))
+      zlab.val <- scalar_default(zlab, value.label)
       surface.overlay <- isTRUE(quantreg) && isTRUE(plot.data.overlay)
       if (surface.overlay) {
         overlay.x1 <- xdat[[1L]]; overlay.x2 <- xdat[[2L]]
@@ -1096,9 +1097,7 @@
       temp.dens = replicate(maxneval, NA)
       ## plotting controls
       plot.bootstrap <- plot.errors.method == "bootstrap"
-      tylabE <- if (quantreg) {
-        if (multi.tau) "Conditional quantile" else paste(tau, "quantile")
-      } else paste("Conditional", if (cdf) "Distribution" else "Density")
+      tylabE <- value.label
       plotOnEstimate <- (plot.errors.center == "estimate")
 
       conditional_gradient_axis_label <- function(component) {

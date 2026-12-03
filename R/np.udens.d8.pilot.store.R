@@ -142,7 +142,7 @@
     .np_udens_d8_store_append(store, column)
     pivots[store$rank] <- pivot
     residual <- pmax(updated, 0)
-    .np_plot_progress_notify(stage = "Factoring complete D8 pilot covariance",
+    .np_plot_progress_notify(stage = "Factoring the pilot covariance matrix",
       done = store$rank, total = m, unit = "columns")
   }
   list(rank = store$rank, pivots = pivots[seq_len(store$rank)], residual = residual,

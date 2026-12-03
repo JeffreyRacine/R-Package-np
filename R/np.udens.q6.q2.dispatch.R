@@ -19,7 +19,7 @@
       tasks[[i]]$noise[[j]] <- get(".Random.seed",.GlobalEnv,inherits=FALSE)
       invisible(rnorm(n*tasks[[i]]$bsz))
       tasks[[i]]$noise.end[[j]] <- get(".Random.seed",.GlobalEnv,inherits=FALSE)
-      .np_plot_progress_notify(stage="Preparing paired q=2 Q6 draws",
+      .np_plot_progress_notify(stage="Preparing paired draws",
         done=(j-1L)*length(tasks)+i,total=2L*length(tasks),unit="blocks")
     }
     tasks
@@ -64,7 +64,7 @@
   for (task in tasks) {
     ix <- seq.int(task$start,length.out=task$bsz)
     out[ix,] <- .np_udens_q6_q2_chunk(task,reference)
-    .np_plot_progress_notify(stage="Constructing paired q=2 Q6 bands",
+    .np_plot_progress_notify(stage="Constructing paired bands",
       done=max(ix),total=B,unit="draws")
   }
   out

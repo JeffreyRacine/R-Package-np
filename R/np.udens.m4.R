@@ -162,7 +162,7 @@
       !is.finite(alpha) || alpha <= 0 || alpha >= 1)
     stop("invalid M4 simultaneous-band request",call.=FALSE)
   progress <- function(stage,done,total).np_plot_progress_notify(
-    stage=paste("Compact density M4:",stage),done=done,total=total,unit="work")
+    stage=paste("Compact density:",stage),done=done,total=total,unit="work")
   inference <- .np_plot_corrected_activity_run("Constructing compact density simultaneous intervals",
     .np_with_seed(state$plot.random.seed,
       .np_udens_m4_inference(state,grid,alpha,B,progress)))

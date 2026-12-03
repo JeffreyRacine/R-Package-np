@@ -62,6 +62,12 @@ test_that("Gaussian fitted-shift bands work between the quartiles", {
   entry <- .Random.seed
   padded <- as.data.frame(band("smoothing-envelope"), panel=1L, target=1L)
   raw <- as.data.frame(band("symmetric-sd"), panel=1L, target=1L)
+  default <- suppressWarnings(plot(model, center="bias-corrected",
+    errors="asymptotic", band="simultaneous", neval=5L, xtrim=.2,
+    gaussian.draws=99L, random.seed=47L, output="data"))
+  expect_identical(as.data.frame(default, panel=1L, target=1L), raw)
+  expect_identical(default$request$interval, "symmetric-sd")
+  expect_false("interval" %in% default$request$supplied)
   displacement <- abs(raw$bias_corrected - raw$estimate)
   expect_equal(padded$lower, raw$lower - displacement)
   expect_equal(padded$upper, raw$upper + displacement)

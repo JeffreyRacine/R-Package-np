@@ -957,6 +957,9 @@ nplsqregbw <-
     handoff_before_build = identical(degree.search$engine, "nomad+powell"),
     remin = isTRUE(opt.args$nomad.remin),
     nomad.opts = nomad.opts,
+    source = degree.search$source,
+    progress_label = .np_degree_search_label(degree.search$engine, degree.search$source),
+    forward.objective.activity = TRUE,
     native.r.bridge = TRUE,
     preserve.eval.error = TRUE,
     start.lower = c(bw.start.bounds$lower, delta.bounds[1L], degree.search$lower),
@@ -1288,7 +1291,8 @@ nplsqregbw.default <-
     progress.wrapped <- isTRUE(.np_progress_runtime$nplsqreg_bw_wrapped)
     if (isTRUE(bandwidth.compute) &&
         !progress.wrapped &&
-        !.np_progress_bandwidth_active()) {
+        !.np_progress_bandwidth_active() &&
+        npValidateNomadControl(nomad, "nomad") == "false") {
       public.call <- match.call(expand.dots = FALSE)
       mc <- .nplsqreg_owned_call(public.call, environment())
       mc[[1L]] <- as.name("nplsqregbw.default")
@@ -1438,7 +1442,7 @@ nplsqregbw.default <-
         degree.select = "coordinate",
         bernstein.basis = TRUE,
         degree.min = 0L,
-        degree.max = 3L,
+        degree.max = 10L,
         degree.verify = FALSE,
         bwtype = "fixed"
       ),

@@ -1081,6 +1081,8 @@ plot.npcopula <- function(x,
     stop("this calibration requires supported bias-corrected density, distribution or regression inference", call. = FALSE)
   center.supplied <- center.argument.supplied &&
     .np_plot_center_needs_bootstrap(center, errors)
+  if (identical(errors, "asymptotic") && center.supplied && !bootstrap.supplied)
+    stop("asymptotic bias correction is unavailable for copula plots", call. = FALSE)
   if (!identical(errors, "bootstrap") && (bootstrap.supplied || center.supplied))
     stop("bootstrap controls require errors = \"bootstrap\"", call. = FALSE)
   if (identical(errors, "none") && interval.supplied)

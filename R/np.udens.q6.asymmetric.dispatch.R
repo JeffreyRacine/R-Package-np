@@ -9,7 +9,7 @@
   for(task in tasks) {
     ix <- seq.int(task$start,length.out=task$bsz)
     out[ix,] <- .np_udens_q6_asymmetric_chunk(task,reference)
-    .np_plot_progress_notify(stage="Constructing asymmetric Q6 simultaneous bands",
+    .np_plot_progress_notify(stage="Constructing asymmetric simultaneous bands",
       done=max(ix),total=B,unit="draws")
   }
   out

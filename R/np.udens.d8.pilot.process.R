@@ -69,7 +69,7 @@
         for (row in seq_len(nrow(values))) maximum <- pmax(maximum, abs(values[row, ]))
       }
       maxima[jj] <- maximum
-      .np_plot_progress_notify(stage = "Calibrating full-grid D8 Gaussian maximum",
+      .np_plot_progress_notify(stage = "Calibrating the Gaussian maximum over the grid",
         done = max(jj), total = B, unit = "draws")
     }
     if (!is.null(normal.stream) && normal.stream$remaining != 0)

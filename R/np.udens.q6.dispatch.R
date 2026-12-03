@@ -22,7 +22,7 @@
       tasks[[i]]$noise <- get(".Random.seed", .GlobalEnv, inherits = FALSE)
       invisible(rnorm(n * tasks[[i]]$bsz))
       tasks[[i]]$noise.end <- get(".Random.seed", .GlobalEnv, inherits = FALSE)
-      .np_plot_progress_notify(stage = "Preparing Q6 conditional draws",
+      .np_plot_progress_notify(stage = "Preparing conditional draws",
         done = i, total = length(tasks), unit = "blocks")
     }
     tasks
@@ -59,7 +59,7 @@
   for (task in tasks) {
     ix <- seq.int(task$start, length.out = task$bsz)
     out[ix, ] <- .np_udens_q6_chunk(task, reference)
-    .np_plot_progress_notify(stage = "Constructing Q6 simultaneous bands",
+    .np_plot_progress_notify(stage = "Constructing simultaneous bands",
       done = max(ix), total = B, unit = "draws")
   }
   out
@@ -71,7 +71,7 @@
   for (task in tasks) {
     ix <- seq.int(task$start, length.out=task$bsz)
     out[ix, ] <- .np_udens_q6_pointwise_chunk(task, reference)
-    .np_plot_progress_notify(stage="Constructing Q6 pointwise bands", done=max(ix), total=B, unit="draws")
+    .np_plot_progress_notify(stage="Constructing pointwise bands", done=max(ix), total=B, unit="draws")
   }
   out
 }

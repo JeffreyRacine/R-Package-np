@@ -35,7 +35,7 @@
     }
     maximum <- pmax(maximum,apply(draws[,seq_along(ix),drop=FALSE],1L,max))
     error <- max(error,draws[,ncol(draws)])
-    .np_plot_progress_notify(stage="Calibrating paired q=2 Q6 bands",
+    .np_plot_progress_notify(stage="Calibrating paired bands",
       done=max(ix),total=m,unit="targets")
   }
   simultaneous <- unname(quantile(maximum,1-alpha,type=7)); ix <- reference$index
