@@ -219,14 +219,15 @@
     list(point = w[1L, ], bonf = w[2L, ])
 }
 
-.np_conditional_bootstrap_slice <- function(center, root, group, mode, alpha = 0.05, family.size = nrow(root)) {
+.np_conditional_bootstrap_slice <- function(center, root, group, mode, alpha = 0.05, family.size = nrow(root),
+        scale.error = "entire conditioning slice has undefined bootstrap scale") {
     stopifnot(is.matrix(root), nrow(root) == length(center), all(is.finite(root)), ncol(root) > 1)
     B <- ncol(root)
     se <- sqrt(rowSums((root - rowMeans(root))^2)/(B - 1))
     maximum <- vapply(split(se, group), max, 0)
     sg <- unname(maximum[as.character(group)])
     if (any(!is.finite(sg)) || any(sg <= 0))
-        stop("entire conditioning slice has undefined bootstrap scale")
+        stop(scale.error)
     R <- root/sg
     if (mode == "symmetric-sd") {
         marginal <- .np_conditional_absolute_widths(root, alpha, family.size)

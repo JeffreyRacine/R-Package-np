@@ -292,7 +292,8 @@
     return(.np_conditional_lp_marginal(original, center, se, avg, B, alpha, band,
       .np_conditional_absolute_widths(roots, alpha, m)$point))
   }
-  out <- .np_conditional_bootstrap_slice(center, roots, seq_len(m), "symmetric-sd", alpha)
+  out <- .np_conditional_bootstrap_slice(center, roots, seq_len(m), "symmetric-sd", alpha,
+    scale.error="LP response joint band has undefined bootstrap scale at a grid coordinate")
   if (cdf) {
     by.x <- vapply(split(out$se, ix), max, 0)
     scale <- unname(by.x[as.character(ix)])
