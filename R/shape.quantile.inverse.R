@@ -1,12 +1,13 @@
 .np_quantile_inverse_state <- function(object) {
   b <- object$bws
   if (!identical(b$type, "fixed") || !identical(b$regtype, "lc") ||
-      !identical(b$cxkertype, "gaussian") || !identical(b$cykertype, "gaussian") ||
-      !isTRUE(b$cxkerorder == 2) || !isTRUE(b$cykerorder == 2) ||
-      !identical(b$cxkerbound, "none") || !identical(b$cykerbound, "none") ||
+      (b$xncon == 1L && (!identical(b$cxkertype, "gaussian") ||
+       !isTRUE(b$cxkerorder == 2) || !identical(b$cxkerbound, "none"))) ||
+      !identical(b$cykertype, "gaussian") || !isTRUE(b$cykerorder == 2) ||
+      !identical(b$cykerbound, "none") ||
       length(b$xnames) != 1L || length(b$ynames) != 1L ||
-      !isTRUE(b$xncon == 1L) || !isTRUE(b$yncon == 1L))
-    stop("inverse-CDF shapes require fixed, unbounded, second-order Gaussian local-constant smoothing in one continuous predictor and response", call. = FALSE)
+      !(isTRUE(b$xncon == 1L) || isTRUE(b$xnord == 1L)) || !isTRUE(b$yncon == 1L))
+    stop("inverse-CDF shapes require fixed, unbounded, second-order Gaussian local-constant smoothing with one continuous or ordered predictor and a continuous response", call. = FALSE)
   if (is.null(b[[".np.native.training", exact = TRUE]]) &&
       is.null(b[[".np.formula.training", exact = TRUE]]))
     stop("refit npqreg to retain the training sample for shape restrictions", call. = FALSE)
@@ -18,7 +19,10 @@
   if (nrow(x) != object$ntrain || length(y) != nrow(x) ||
       any(!is.finite(x[[1L]])) || any(!is.finite(y)) || diff(range(y)) <= 0)
     stop("quantile shape inversion requires a finite retained sample with varying response", call. = FALSE)
-  list(x = as.double(x[[1L]]), y = as.double(y), hx = .npcdhat_physical_bandwidth(b, "x"),
+  ordinal <- .np_shape_ordinal(x[[1L]])
+  list(x = if (is.null(ordinal)) as.double(x[[1L]]) else .np_shape_ranks(x[[1L]], ordinal),
+       ordinal = ordinal, xframe = if (!is.null(ordinal)) x,
+       xkernel = if (!is.null(ordinal)) .npcdhat_make_xkbw(b, x), y = as.double(y), hx = .npcdhat_physical_bandwidth(b, "x"),
        # The selected native integrated Gaussian uses erf(0.7071067810 * z).
        hy = .npcdhat_physical_bandwidth(b, "y") / (sqrt(2) * 0.7071067810), tau = object$tau, row.names = row.names(x))
 }
@@ -64,19 +68,27 @@
   q
 }
 
+.np_quantile_shape_kernel <- function(s, x) {
+  if (is.null(s$ordinal)) return(.np_conditional_gaussian_x_weights(s$x, x, s$hx))
+  e <- .np_shape_frame(.np_shape_labels(x, s$ordinal), names(s$xframe))
+  t(.np_conditional_literal_density_matrix(s$xkernel, s$xframe, e, "normal"))
+}
+
 .np_quantile_inverse_predict <- function(s, x, weights) {
   if (!length(x)) return(numeric())
   if (any(!is.finite(x))) stop("quantile evaluation coordinates must be finite", call. = FALSE)
   # Prediction reuses the fitted masses and requires no n by n solve.
   capacity <- floor(min(16 * 1024^2, .np_shape_byte_limit()) / (80 * length(weights)))
   if (capacity < 1) stop("quantile prediction exceeds the dense shape memory limit", call. = FALSE)
+  index <- if (!is.null(s$ordinal) && anyDuplicated(x)) match(x, unique(x))
+  if (length(index)) x <- unique(x)
   result <- numeric(length(x))
   for (start in seq(1, length(x), by = capacity)) {
     ids <- seq.int(start, min(length(x), start + capacity - 1))
-    kernel <- .np_conditional_gaussian_x_weights(s$x, x[ids], s$hx)
+    kernel <- .np_quantile_shape_kernel(s, x[ids])
     result[ids] <- .np_quantile_inverse_rows(s, kernel, weights)$q
   }
-  .np_quantile_regular(result, s)
+  .np_quantile_regular(if (length(index)) result[index] else result, s)
 }
 
 # Apply exactly the same divided-difference operator to levels and Jacobian
@@ -97,13 +109,18 @@
   if (8 * (10 * as.double(m) * n + 8 * as.double(n)^2 +
            4 * length(shapes) * m * as.double(n + m)) > .np_shape_byte_limit())
     stop("quantile optimization exceeds the dense shape memory limit", call. = FALSE)
-  public <- as.double(predict(parent, exdat = .np_shape_frame(nodes, parent$bws$xnames)))
+  public <- as.double(predict(parent, exdat = .np_shape_frame(.np_shape_labels(nodes, s$ordinal), parent$bws$xnames)))
   .np_quantile_regular(public, s)
+  # Ordered kernel rows are collective in npRmpi. Finish the evaluation
+  # on all ranks before the coordinator enters the nonlinear optimizer.
+  ordered.kernel <- if (!is.null(s$ordinal)) .np_quantile_shape_kernel(s, nodes)
   result <- .np_shape_coordinator({
-    out <- .np_quantile_inverse_solve(s, shapes, nodes, initial, public, parent$fit.controls)
+    out <- .np_quantile_inverse_solve(s, shapes, nodes, initial, public, parent$fit.controls, ordered.kernel)
     # Replay the reported levels in their original response and predictor units,
     # including when the optimizer used the reflected response.
-    levels <- if (all(out$weights == 1)) public else .np_quantile_inverse_predict(s, nodes, out$weights)
+    levels <- if (all(out$weights == 1)) public else if (is.null(ordered.kernel))
+      .np_quantile_inverse_predict(s, nodes, out$weights) else
+      .np_quantile_regular(.np_quantile_inverse_rows(s, ordered.kernel, out$weights)$q, s)
     normalized <- (levels - min(s$y)) / diff(range(s$y))
     x <- (nodes - nodes[1L]) / diff(range(nodes))
     out$certificate$min.slack <- min(.np_quantile_differences(normalized, x, shapes))
@@ -115,7 +132,7 @@
     shapes, inverse = s, certificate = result$certificate)
 }
 
-.np_quantile_inverse_solve <- function(s, shapes, nodes, initial, public, controls) {
+.np_quantile_inverse_solve <- function(s, shapes, nodes, initial, public, controls, kernel = NULL) {
   # Use the same numerical problem for a convex quantile and its reflected
   # concave dual: Q_tau(Y | x) = -Q_(1-tau)(-Y | x) at regular roots.
   if ("convex" %in% shapes && !("concave" %in% shapes) && (1 - s$tau) < 1) {
@@ -126,7 +143,7 @@
     s$tau <- 1 - s$tau
     public <- -public
   }
-  k <- .np_conditional_gaussian_x_weights(s$x, nodes, s$hx)
+  k <- if (is.null(kernel)) .np_quantile_shape_kernel(s, nodes) else kernel
   x <- (nodes - nodes[1L]) / diff(range(nodes))
   scale <- diff(range(s$y))
   n <- length(s$x)

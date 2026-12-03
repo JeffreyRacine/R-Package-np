@@ -34,6 +34,7 @@
   if (!is.null(z)) z <- z[ok,,drop = FALSE]
   ntrain <- if (joint) b$nobs else object$ntrain
   if (nrow(x) != ntrain) stop("cannot identify the retained training sample; refit the model", call. = FALSE)
+  ordinal <- NULL
   if (family == "npindex") {
     if (!identical(b$method, "ichimura") || !identical(as.double(b$beta), as.double(object$beta)))
       stop("shape constraints require an Ichimura fit with its fitted direction", call. = FALSE)
@@ -42,11 +43,15 @@
     sample <- as.vector(toMatrix(adjustLevels(encoded, b$xdati)) %*% b$beta)
   } else {
     coord <- if (is.null(z)) x else z
-    if (ncol(coord) != 1L || !is.numeric(coord[[1L]]))
-      stop(family, " requires one continuous smoothing coordinate", call. = FALSE)
-    sample <- as.double(coord[[1L]])
+    if (ncol(coord) != 1L || !(is.numeric(coord[[1L]]) || is.ordered(coord[[1L]])))
+      stop(family, " requires one continuous smoothing coordinate or one ordered factor", call. = FALSE)
+    ordinal <- .np_shape_ordinal(coord[[1L]])
+    sample <- if (is.null(ordinal)) as.double(coord[[1L]]) else .np_shape_ranks(coord[[1L]], ordinal)
   }
-  if (density && !(identical(b$type, "fixed") && identical(b$ckertype, "gaussian") &&
+  if (density && !is.null(ordinal) &&
+      !(identical(b$type, "fixed") && (identical(b$okertype, "racineliyan") || all(b$bw == 0))))
+    stop("ordered density shapes require a kernel normalized over the fitted levels (Racine-Li-Yan or zero smoothing)", call. = FALSE)
+  if (density && is.null(ordinal) && !(identical(b$type, "fixed") && identical(b$ckertype, "gaussian") &&
                    b$ckerorder == 2L && identical(b$ckerbound, "none")))
     stop("density requires a fixed, unbounded, second-order Gaussian kernel", call. = FALSE)
   index <- NULL
@@ -65,7 +70,7 @@
     index <- match(coefficient, labels)
   } else if (!is.null(coefficient)) stop("coefficient applies to npscoef", call. = FALSE)
   state <- list(version = 3L,
-       family = family, target = target.name, coefficient = coefficient,
+       ordinal = ordinal, family = family, target = target.name, coefficient = coefficient,
        index = index, x = x, z = z, sample = sample, y = as.double(y[ok]),
        plot.reference = if (family %in% c("npreg", "npplreg", "npscoef"))
          list(mean = if (isTRUE(object$trainiseval)) object$mean,
@@ -83,6 +88,10 @@
 }
 
 .np_shape_grid <- function(object, s, ngrid) {
+  if (!is.null(s$ordinal)) {
+    if (!is.null(ngrid)) stop("use grid to select fitted ordered levels", call. = FALSE)
+    return(.np_shape_labels(seq_along(s$ordinal), s$ordinal))
+  }
   engine <- if (inherits(object, "pljointregression")) .np_plot_plbandwidth_engine else
     .np_plot_engine_for_bws(object$bws)
   n <- if (is.null(ngrid)) formals(engine)$neval else ngrid
@@ -99,7 +108,7 @@
   if (s$family == "npcdens") return(.np_shape_slice_rows(s, x))
   b <- object$bws
   coord <- if (is.null(s$z)) s$x else s$z
-  e <- .np_shape_frame(x, names(coord)[1L])
+  e <- .np_shape_frame(.np_shape_labels(x, s$ordinal), names(coord)[1L])
   if (!is.null(s$joint.map))
     return(.np_pljoint_shape_rows(object, s, e, pl.order))
   switch(s$family,
@@ -137,7 +146,7 @@
 # Evaluate at one observed linear profile so factor coding is retained.
 .np_shape_component_fit <- function(object, s, x, w) {
   coord <- if (is.null(s$z)) s$x else s$z
-  e <- .np_shape_frame(x, names(coord)[1L])
+  e <- .np_shape_frame(.np_shape_labels(x, s$ordinal), names(coord)[1L])
   ref <- if (is.null(s$z)) e else s$x[rep(1L, length(x)),,drop = FALSE]
   .np_shape_full(object, s, ref, e, w)
 }
@@ -148,7 +157,7 @@
     return(as.double(.np_plot_singleindex_hat_apply_index(object$bws, data.frame(index = s$sample),
       data.frame(index = x), s$y * unname(w), allow.empty.rows = TRUE)))
   if (s$family == "npudens") {
-    e <- .np_shape_frame(x, names(s$x)[1L])
+    e <- .np_shape_frame(.np_shape_labels(x, s$ordinal), names(s$x)[1L])
     return(as.double(npudenshat(object$bws, tdat = s$x, edat = e, y = unname(w), output = "apply")))
   }
   if (is.null(fit)) fit <- .np_shape_component_fit(object, s, x, w)
@@ -272,17 +281,17 @@
   if (isTRUE(component)) {
     if (length(dots) && !identical(names(dots), "gradient.order"))
       stop("component prediction takes a scalar-coordinate grid and optional gradient.order", call. = FALSE)
-    if (is.null(grid)) grid <- s$nodes$x
+    grid <- if (is.null(grid)) s$nodes$x else .np_shape_ranks(grid, s$ordinal)
     if (length(dots)) {
       order <- dots[["gradient.order"]]
       if (!is.numeric(order) || !is.null(dim(order)) || length(order) != 1L ||
-          !is.finite(order) || !order %in% c(0, as.numeric(names(s$derivatives))))
+          !is.finite(order) || !order %in% c(0, if (!is.null(s$ordinal)) 1, as.numeric(names(s$derivatives))))
         stop("choose gradient.order = 0 or a derivative order included in the constrained fit", call. = FALSE)
       if (order > 0)
-        return(.np_shape_derivative(normal, s, .np_shape_coordinates(grid), s$weights, as.integer(order),
+        return(.np_shape_derivative(normal, s, grid, s$weights, as.integer(order),
                                     beta = normal$xcoef))
     }
-    return(.np_shape_component(normal, s, .np_shape_coordinates(grid), s$weights))
+    return(.np_shape_component(normal, s, grid, s$weights))
   }
   if (!is.null(grid)) stop("use component=TRUE for a scalar-coordinate grid", call. = FALSE)
   allowed <- switch(s$family, npudens = "edat", npplreg = , npscoef = c("exdat","ezdat"), "exdat")
@@ -307,7 +316,7 @@
   }
   ordinary <- do.call(npudens, c(list(bws = b, se = FALSE), dots))
   coords <- toFrame(ordinary$eval)[[1L]]
-  ok <- is.finite(coords)
+  ok <- !is.na(coords)
   result <- rep(NA_real_, length(coords))
   if (any(ok)) result[ok] <- .np_shape_component(normal, s, coords[ok], s$weights)
   if (length(result) != length(ordinary$dens) && inherits(ordinary$omit, "exclude"))
@@ -316,6 +325,7 @@
 }
 
 .np_shape_plot_check <- function(object, s, x, fitted = NULL) {
+  if (!is.null(s$ordinal) && is.factor(x)) x <- .np_shape_ranks(x, s$ordinal)
   if (!is.null(fitted)) fitted <- fitted[is.finite(x)]
   x <- x[is.finite(x)]
   # These are viewport coordinates generated by the ordinary plot engine.
@@ -371,6 +381,10 @@
     records <- .np_shape_collect(s$envelopes, order)
     missing.function <- missing.function || unavailable(records)
     denv <- display.bounds(records, order)
+    if (!is.null(s$ordinal)) {
+      denv$lower[full == 1L] <- -Inf
+      denv$upper[full == 1L] <- Inf
+    }
     value <- s$derivatives[[key]]$fitted[match(full, s$derivatives[[key]]$x)]
     needed <- fresh & (is.finite(denv$lower) | is.finite(denv$upper))
     if (any(needed)) value[needed] <- .np_shape_derivative(object, s, full[needed], s$weights,
@@ -493,6 +507,8 @@
   restricted.band <- !is.null(band.target) &&
     identical(match.arg(band.target, c("unrestricted","constrained")), "constrained")
   supplied <- if (restricted.band) names(dots)
+  if (restricted.band && !is.null(s$ordinal))
+    stop("constrained intervals are unavailable on an ordered shape coordinate", call. = FALSE)
   density.band <- restricted.band && identical(s$family, "npudens")
   if (restricted.band && !is.null(s$joint.map))
     stop("constrained joint CV interval estimation is unavailable", call. = FALSE)
@@ -569,7 +585,10 @@
     j <- if (!is.null(s$z)) which(p$variables$role == "Z") else 1L
     p$grid[[j]]
   }
-  checked <- sort(unique(unlist(lapply(value$panels, coords), use.names = FALSE)))
+  checked <- sort(unique(unlist(lapply(value$panels, function(panel) {
+    x <- coords(panel)
+    if (length(x) && !is.null(s$ordinal)) .np_shape_ranks(x, s$ordinal) else x
+  }), use.names = FALSE)))
   if (separate) {
     comparison <- .np_shape_component_plot(object, shape, checked, gradient, value, dots)
     value <- comparison$plot
@@ -624,10 +643,10 @@
     if (gradient) .np_shape_derivative(object, s, checked, w, 1L, beta = beta) else
       .np_shape_component(object, s, checked, w)
   }
-  if (gradient && s$family == "npscoef") .np_shape_check_scoef_slope(object$bws)
+  if (gradient && s$family == "npscoef" && is.null(s$ordinal)) .np_shape_check_scoef_slope(object$bws)
   estimate <- as.double(eval(units, object$xcoef))
   restricted <- if (all(s$weights == 1)) estimate else as.double(eval(s$weights, shape$xcoef))
-  label <- if (gradient) paste0("d ", name, " / d ", coordinate) else name
+  label <- if (gradient && !is.null(s$ordinal)) paste("Adjacent change in", name) else if (gradient) paste0("d ", name, " / d ", coordinate) else name
   target <- .np_plot_data_target("target_1", if (gradient) "derivative" else s$target, label,
     variable = coordinate, order = if (gradient) 1L else NA_integer_)
   display <- list(kind = "curve", style = value$panels[[1L]]$display$style)
@@ -640,7 +659,7 @@
   display$graphics <- display$style[intersect(names(display$style),
     c("xlab", "ylab", "zlab", "main", "sub", "xlim", "ylim", "zlim"))]
   if (isTRUE(dots$data.rug)) display$rug <- list(s$sample)
-  panel <- .np_plot_data_panel(.np_shape_frame(checked, coordinate), if (is.null(s$z)) "X" else "Z",
+  panel <- .np_plot_data_panel(.np_shape_frame(.np_shape_labels(checked, s$ordinal), coordinate), if (is.null(s$z)) "X" else "Z",
     .np_plot_data_values(estimate, "target_1"), .np_plot_data_empty_intervals(), display)
   value$request$gradients <- gradient
   value$request$perspective <- FALSE

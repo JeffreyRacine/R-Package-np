@@ -276,7 +276,9 @@
     observed.y <- ydat
     if (!is.null(.np.shape)) {
       s <- .np.shape$state
-      if (!identical(as.double(xdat[[1L]]), s$sample) ||
+      same.x <- if (is.null(s$ordinal)) identical(as.double(xdat[[1L]]), s$sample) else
+        identical(xdat[[1L]], s$x[[1L]])
+      if (!same.x ||
           !isTRUE(all.equal(as.double(observed.y), s$y, tolerance = 8 * .Machine$double.eps)))
         stop("shape must use the original regression training data", call. = FALSE)
     }
@@ -877,7 +879,8 @@
 
         if (xi.factor){
           ei = if (new.bias) .np_bias_observed_factor_values(xdat[,i]) else levels(xdat[,i])
-          ei = .np_factor_with_levels(ei, levels = levels(xdat[,i]))
+          ei = .np_factor_with_levels(ei, levels = levels(xdat[,i]),
+                                      ordered = !is.null(.np.shape$state$ordinal) || is.ordered(ei))
           xi.neval = length(ei)
         } else {
           xi.neval = neval
@@ -905,25 +908,26 @@
 
         temp.mean[seq_len(xi.neval)] = if (gradients) tr$grad[, i] else tr$mean
         if (!is.null(.np.shape)) {
+          shape.grid <- ei[seq_len(xi.neval)]
           # The ordinary fit and its inference keep their own response and center.
           if (gradients) {
             # Unit weights reproduce the unrestricted curve, including its undefined rows.
             # Both fits use the same kernel rows, already reported by the unrestricted fit.
             constrained <- if (all(s$weights == 1)) tr else
               .np_plot_regression_eval(bws, s$x, s$y * unname(s$weights),
-                .np_shape_frame(ei, names(s$x)), gradients = TRUE,
+                .np_shape_frame(shape.grid, names(s$x)), gradients = TRUE,
                 .np.empty.report = function(...) invisible(NULL))
             overlay <- as.double(constrained$grad[, i])
             level <- constrained$mean  # Shape diagnostics certify the fitted level.
           } else {
             level <- if (all(s$weights == 1)) tr$mean else
-              as.double(npreghat.rbandwidth(bws, txdat = s$x, exdat = .np_shape_frame(ei, names(s$x)),
+              as.double(npreghat.rbandwidth(bws, txdat = s$x, exdat = .np_shape_frame(shape.grid, names(s$x)),
                 y = s$y * unname(s$weights), output = "apply"))
             overlay <- level
           }
           shape.display <- list(estimate = overlay, legend = plot.legend,
             construction = if (percentile.request) "smoothed-percentile" else if (new.bias) "iterated",
-            diagnostics = .np_shape_plot_check(list(bws = bws), s, ei, level))
+            diagnostics = .np_shape_plot_check(list(bws = bws), s, shape.grid, level))
         }
 
         if (plot.errors && component.available){
@@ -1537,7 +1541,7 @@
       }
 
       if (plot.behavior != "data" && !is.null(shape.display$estimate))
-        .np_shape_draw_overlay(ei, shape.display$estimate, plot.args, plot.legend,
+        .np_shape_draw_overlay(shape.grid, shape.display$estimate, plot.args, plot.legend,
           corrected = !plotOnEstimate, bands = plot.errors, gradients = gradients)
       if (plot.behavior != "data" && plot.par.mfrow)
         par(mfrow=c(1,1),cex=par()$cex)
