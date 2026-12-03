@@ -43,6 +43,19 @@
   if (is.character(band) && length(band) == 1L && !is.na(band) && band == "pmzsd")
     stop("use interval='normal-sd', band='pointwise' in place of band='pmzsd'", call. = FALSE)
   if (!is.null(interval) && is.character(interval)) interval <- as.character(interval)
+  # A conditional bandwidth can also be the public quantile entry point.
+  # Keep the original supplied names. The score engine checks the model,
+  # probability and law once, for both implicit and explicit selection.
+  quantile.level <- (family == "npqreg" && !identical(dots[["quantreg"]], FALSE)) ||
+    (family == "npcdist" && isTRUE(dots[["quantreg"]]))
+  if (quantile.level && !isTRUE(dots[["gradients"]]) &&
+      identical(dots[["center"]], "bias-corrected") &&
+      isTRUE(dots[["errors"]] %in% c("bootstrap", "asymptotic")) &&
+      is.null(dots[["bias.control"]]) &&
+      (is.null(interval) || identical(interval, "score-envelope"))) {
+    family <- "npqreg"
+    interval <- "score-envelope"
+  }
   if (family == "nplsqreg" && is.null(interval) &&
       identical(dots[["errors", exact = TRUE]], "asymptotic") &&
       identical(dots[["center", exact = TRUE]], "bias-corrected") &&

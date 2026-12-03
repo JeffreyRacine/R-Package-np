@@ -252,6 +252,11 @@ prediction/evaluation route, or plot route as appropriate.
   An experimental independent-pairs score band is available with
   \code{center="bias-corrected"}, \code{errors="bootstrap"},
   \code{bootstrap="inid"} and \code{interval="score-envelope"}.
+  On supported corrected quantile levels this score envelope is also the
+  default for bootstrap and asymptotic inference when the interval is
+  omitted. Omitting the band then gives pointwise limits. The endpoints
+  come from score inversion and can be infinite. They are not normal-SD
+  limits. Use \code{summary()} on saved plot data to see the selected method.
   It targets central quantiles (0.25 through 0.75) for a fixed-bandwidth
   second-order local-constant fit with one continuous predictor. Independent
   pairs and fixed-length or geometric block pairs use the selected law.
