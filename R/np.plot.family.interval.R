@@ -13,7 +13,24 @@
   plot.conmode = "npconmode", plot.npcopula = "npcopula"
 )
 
-.np_plot_family_interval_request <- function(dots, family, structural.bands = FALSE) {
+# Select a published construction by target. Its existing provider owns
+# the precise kernel, probability, resampling and model admission checks.
+.np_plot_quantile_default <- function(bws, gradients, errors) {
+  if (identical(errors, "asymptotic")) {
+    if (!gradients) return("score-envelope")
+    return(NULL)
+  }
+  if (bws$xncon < bws$xndim) return("rank-envelope")
+  if (gradients) return("smoothing-envelope")
+  if (identical(bws$type, "fixed") && bws$cxkerorder == 2L &&
+      (identical(bws$regtype, "lc") || isTRUE(bws$degree == 0L)))
+    return("score-envelope")
+  if (identical(bws$cxkertype, "beta")) return("rank-envelope")
+  "cdf-inversion"
+}
+
+.np_plot_family_interval_request <- function(dots, family, structural.bands = FALSE,
+                                             quantile.bws = NULL) {
   supplied <- as.character(intersect(names(dots), c("interval", "band", "boot.control", "random.seed")))
   interval <- dots[["interval", exact = TRUE]]
   band <- dots[["band", exact = TRUE]]
@@ -43,19 +60,12 @@
   if (is.character(band) && length(band) == 1L && !is.na(band) && band == "pmzsd")
     stop("use interval='normal-sd', band='pointwise' in place of band='pmzsd'", call. = FALSE)
   if (!is.null(interval) && is.character(interval)) interval <- as.character(interval)
-  # A conditional bandwidth can also be the public quantile entry point.
-  # Keep the original supplied names. The score engine checks the model,
-  # probability and law once, for both implicit and explicit selection.
-  quantile.level <- (family == "npqreg" && !identical(dots[["quantreg"]], FALSE)) ||
-    (family == "npcdist" && isTRUE(dots[["quantreg"]]))
-  if (quantile.level && !isTRUE(dots[["gradients"]]) &&
+  if (family == "npcdist" && isTRUE(dots[["quantreg"]])) family <- "npqreg"
+  if (family == "npqreg" && !identical(dots[["quantreg"]], FALSE) &&
       identical(dots[["center"]], "bias-corrected") &&
       isTRUE(dots[["errors"]] %in% c("bootstrap", "asymptotic")) &&
-      is.null(dots[["bias.control"]]) &&
-      (is.null(interval) || identical(interval, "score-envelope"))) {
-    family <- "npqreg"
-    interval <- "score-envelope"
-  }
+      is.null(interval) && is.null(dots[["bias.control"]]) && !is.null(quantile.bws))
+    interval <- .np_plot_quantile_default(quantile.bws, isTRUE(dots[["gradients"]]), dots[["errors"]])
   if (family == "nplsqreg" && is.null(interval) &&
       identical(dots[["errors", exact = TRUE]], "asymptotic") &&
       identical(dots[["center", exact = TRUE]], "bias-corrected") &&

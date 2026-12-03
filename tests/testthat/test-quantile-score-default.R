@@ -4,6 +4,9 @@ test_that("corrected quantile defaults preserve the explicit score endpoints", {
   bw <- npcdistbw(y ~ x, data = d, bws = c(.45, .6), bwscaling = FALSE,
                   bandwidth.compute = FALSE)
   fit <- npqreg(bws = bw, tau = .5)
+  slope <- function(...) suppressWarnings(plot(fit, gradients=TRUE, neval=3L,
+    B=39L, errors="bootstrap", center="bias-corrected", output="data", ...))
+  expect_identical(slope()$panels, slope(interval="smoothing-envelope")$panels)
   for (method in c("bootstrap", "asymptotic")) {
     args <- list(errors = method, center = "bias-corrected", output = "data",
                  neval = 5L, random.seed = 42L)
@@ -22,5 +25,22 @@ test_that("corrected quantile defaults preserve the explicit score endpoints", {
       expect_true(all(summary(a)$bands$interval == "score-envelope"))
       if (method == "asymptotic") expect_true(all(summary(a)$bands$reported_draws == "199"))
     }
+  }
+})
+
+test_that("polynomial and neighbour quantiles select the published inversion", {
+  d <- data.frame(x=seq(-1,1,length.out=64))
+  d$y <- sin(d$x)+cos(seq_len(nrow(d)))
+  for (type in c("fixed","generalized_nn","adaptive_nn")) {
+    args <- list(xdat=d["x"],ydat=d["y"],bwtype=type,bwscaling=FALSE,
+                 bws=if(type=="fixed")c(.4,.5) else c(17,19),bandwidth.compute=FALSE)
+    if (type=="fixed") args <- c(args,list(regtype="lp",degree=1L,bernstein.basis=TRUE))
+    b <- do.call(npcdistbw,args)
+    fit <- npqreg(bws=b,txdat=d["x"],tydat=d["y"],tau=.5)
+    draw <- function(...) suppressWarnings(plot(fit,errors="bootstrap",center="bias-corrected",
+      band="all",neval=3L,B=39L,random.seed=42L,output="data",...))
+    a <- draw()
+    expect_identical(a$panels,draw(interval="cdf-inversion")$panels)
+    expect_true(all(summary(a)$bands$interval=="cdf-inversion"))
   }
 })
