@@ -256,6 +256,16 @@
   }, error = identity, interrupt = identity)
 }
 
+.np_pljoint_worker_part <- function(b, data, folds) {
+  # Native local mode replaces the communicator. Restore it before gathering
+  # even when a fold fails. Force the assigned rows before changing rank.
+  force(folds)
+  owner <- new.env(parent = emptyenv())
+  on.exit(.npRmpi_local_entry_end(owner), add = TRUE)
+  .npRmpi_local_entry_begin(owner)
+  .np_pljoint_mpi_part(b, data, folds)
+}
+
 .np_pljoint_worker <- function() {
   data <- mpi.bcast.Robj(rank = 0L, comm = 1L)
   if (!is.null(data$options)) {
@@ -268,7 +278,7 @@
   repeat {
     b <- mpi.bcast.Robj(rank = 0L, comm = 1L)
     if (is.null(b)) break
-    packet <- if (inherits(data$cells, "condition")) data$cells else .np_pljoint_mpi_part(b, data, folds)
+    packet <- if (inherits(data$cells, "condition")) data$cells else .np_pljoint_worker_part(b, data, folds)
     .npRmpi_gather_object(packet, root = 0L, comm = 1L, simplify = FALSE)
   }
   invisible(NULL)
