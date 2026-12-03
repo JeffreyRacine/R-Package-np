@@ -127,6 +127,9 @@ test_that("conditional-mode rug defaults and explicit selection reach drawing", 
                   data.rug = { evaluated <- evaluated + 1L; TRUE })
   expect_gt(rug.calls, 0L)
   expect_identical(evaluated, 1L)
-  expect_identical(omitted, disabled)
+  origin <- disabled$request$argument_origin$supplied
+  expect_identical(origin, c(omitted$request$argument_origin$supplied, "data.rug"))
   expect_identical(enabled, disabled)
+  disabled$request$argument_origin$supplied <- omitted$request$argument_origin$supplied
+  expect_identical(omitted, disabled)
 })
