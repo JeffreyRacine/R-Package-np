@@ -1,0 +1,64 @@
+test_that("conditional covariance contracts both response features on repeated unordered targets", {
+  x <- seq(-1,1,length.out=65)
+  y <- cos(seq_along(x)) + x
+  grid <- data.frame(x=c(.4,-.1,.4,.4,-.1), y=c(1,-1,0,1,1))
+  h <- c(.4,.5)
+  for (cdf in c(FALSE,TRUE)) {
+    z <- .np_conditional_den_context(x,y,grid,h)
+    if (cdf) {
+      z$ref <- as.numeric(z$gy > median(y))
+      ref <- .np_conditional_conditional_cov(z,.np_conditional_moments(z,sqrt(2),96L),"analytic")
+    } else {
+      z <- .np_conditional_jack_context(z)
+      ref <- .np_conditional_jack_pilot(z)$covariance
+    }
+    expect_equal(.np_conditional_lc_cov(z,cdf,FALSE),ref,tolerance=1e-12)
+    expect_equal(.np_conditional_lc_cov(z,cdf,FALSE,tile=1L),ref,tolerance=1e-12)
+    expect_equal(.np_conditional_lc_cov(z,cdf,TRUE),diag(ref),tolerance=1e-12)
+  }
+})
+
+test_that("short corrected LC calls use the complete scale and respect explicit pairs", {
+  d <- data.frame(x=seq(-1,1,length.out=65))
+  d$y <- cos(seq_len(nrow(d))) + d$x
+  for (cdf in c(FALSE,TRUE)) {
+    bw <- if(cdf) npcdistbw else npcdensbw
+    b <- bw(y~x,data=d,bws=c(.4,.5),bwscaling=FALSE,bandwidth.compute=FALSE)
+    for (method in c("bootstrap","asymptotic")) {
+      boot <- method=="bootstrap"
+      control <- np_conditional_bias_control(if(boot || cdf) "analytic" else "jackknife")
+      args <- list(x=b,errors=method,center="bias-corrected",output="data",neval=5L,
+                   perspective=TRUE,random.seed=42L)
+      extra <- list(bias.control=control)
+      if (boot) {
+        args$B <- 199L
+        extra$bootstrap <- "conditional-pilot"
+        extra$interval <- "symmetric-sd"
+      }
+      set.seed(451)
+      before <- globalenv()$.Random.seed
+      draw <- function(a) suppressWarnings(do.call(plot,a))
+      a <- draw(args)
+      n <- draw(c(args,list(interval="normal-sd")))
+      ref <- draw(c(args,list(band="all"),extra))
+      expect_identical(before,globalenv()$.Random.seed)
+      expect_identical(a$panels,n$panels)
+      p <- a$panels[[1]]
+      v <- ref$panels[[1]]$values
+      expect_equal(p$values$std_error,v$std_error,tolerance=1e-11)
+      expect_equal(p$intervals$lower,v$bias_corrected-qnorm(.975)*v$std_error,tolerance=1e-11)
+      expect_equal(p$intervals$upper,v$bias_corrected+qnorm(.975)*v$std_error,tolerance=1e-11)
+      info <- summary(a)$bands
+      expect_identical(info$interval,"normal-sd")
+      expect_identical(info$interval_argument,"omitted")
+      if (boot) {
+        expect_identical(info$resampling,"conditional-pilot")
+        expect_identical(info$bootstrap_argument,"default")
+        expect_identical(summary(draw(c(args,list(bootstrap="inid"))))$bands$resampling,"inid")
+      } else {
+        expect_true(is.na(info$reported_draws))
+        expect_identical(draw(c(args,list(band="all")))$panels,ref$panels)
+      }
+    }
+  }
+})

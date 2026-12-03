@@ -237,7 +237,7 @@ np_render_control <- function(style = c("band", "bar"),
     method <- .np_plot_engine_for_bws(bws)
   if (is.null(method))
     return(character())
-  args <- setdiff(names(formals(method)), c("bws", "...", ".np.empty.report", ".np.shape", ".np.lp.pilot"))
+  args <- setdiff(names(formals(method)), c("bws", "...", ".np.empty.report", ".np.shape", ".np.response.pilot"))
   if (identical(method, .np_plot_sibandwidth_engine))
     args <- c(setdiff(args, ".np.structural.training"), "gradient.order", "direction.refit")
   args
@@ -612,7 +612,7 @@ np_render_control <- function(style = c("band", "bar"),
   if (!is.null(dots[["bias.control", exact = TRUE]]))
     .np_udist_score_scope(dots[["bias.control", exact = TRUE]], inherits(bws, "dbandwidth"))
   if (.plot_context %in% c("plot.conbandwidth", "plot.condbandwidth"))
-    dots <- .np_conditional_percentile_default(bws, dots)
+    dots <- .np_conditional_default(bws, dots)
   conditional.optin <- inherits(dots[["bias.control", exact=TRUE]], "np_conditional_bias_control")
   if (conditional.optin && !inherits(bws,c("conbandwidth","condbandwidth")))
     stop("np_conditional_bias_control requires conditional density/distribution plots",call.=FALSE)
@@ -715,8 +715,8 @@ np_render_control <- function(style = c("band", "bar"),
   }
 
   family.request <- dots[[".np.interval.request", exact = TRUE]]
-  if (inherits(bws, "conbandwidth") && .np_conditional_lp_default(bws, dots, family.request))
-    dots$.np.lp.pilot <- TRUE
+  if (inherits(bws, c("conbandwidth", "condbandwidth")) && .np_conditional_response_default(bws, dots, family.request))
+    dots$.np.response.pilot <- TRUE
   if (inherits(bws, "pljointbandwidth") && !structural.bands && !is.null(family.request$interval)) {
     if (!identical(family.request$interval, "normal-sd"))
       stop("joint CV plots support the normal-sd selector or the default fixed-tuning interval", call. = FALSE)
@@ -1052,7 +1052,7 @@ np_render_control <- function(style = c("band", "bar"),
                                 bws = object$bws, context = context)
   dots <- .np_plot_unique_args(dots)
   dots <- .np_conditional_replay_proper(object, dots)
-  dots <- .np_conditional_percentile_default(object$bws, dots)
+  dots <- .np_conditional_default(object$bws, dots)
   .np_plot_normalize_public_dots(dots, context = context,
     allow_asymptotic_bias = inherits(dots[["bias.control", exact = TRUE]], "np_conditional_bias_control"))
 }

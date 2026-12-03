@@ -295,6 +295,37 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     .np_conditional_fixed_profile_support(bws, "y")
 }
 
+.np_conditional_lc_default_model <- function(bws, dots) {
+  cdf <- inherits(bws, "condbandwidth")
+  if ((!cdf && isTRUE(dots[["proper", exact = TRUE]])) ||
+      !identical(bws[["regtype"]], "lc") || !identical(bws[["type"]], "fixed") ||
+      !isTRUE(bws[["xncon"]] == 1L && bws[["xndim"]] == 1L &&
+              bws[["yncon"]] == 1L && bws[["yndim"]] == 1L) ||
+      !identical(bws[["cxkertype"]], "gaussian") || !identical(bws[["cykertype"]], "gaussian") ||
+      !isTRUE(bws[["cxkerorder"]] == 2L && bws[["cykerorder"]] == 2L) ||
+      !identical(bws[["cxkerbound"]], "none") || !identical(bws[["cykerbound"]], "none") ||
+      any(is.finite(c(bws[["cxkerlb"]], bws[["cxkerub"]], bws[["cykerlb"]], bws[["cykerub"]]))))
+    return(FALSE)
+  TRUE
+}
+
+.np_conditional_default <- function(bws, dots) {
+  if (!identical(dots[["center"]], "bias-corrected") ||
+      !is.null(dots[["bias.control"]]) || isTRUE(dots[["gradients"]]) ||
+      isTRUE(dots[["quantreg"]]) || isTRUE(dots[["factor.boxplot"]]))
+    return(dots)
+  interval <- dots[["interval"]]
+  if (identical(dots[["errors"]], "bootstrap"))
+    return(.np_conditional_percentile_default(bws, dots))
+  if (!identical(dots[["errors"]], "asymptotic") ||
+      !(is.null(interval) || identical(interval, "normal-sd")) ||
+      isTRUE(dots[["proper"]]) || !.np_conditional_lc_default_model(bws, dots))
+    return(dots)
+  dots$bias.control <- np_conditional_bias_control(
+    if (inherits(bws, "condbandwidth")) "analytic" else "jackknife")
+  dots
+}
+
 # Resolve the ordinary corrected percentile request before bootstrap controls
 # and MPI plot ownership are normalized. An omitted band and interval is normal-SD.
 .np_conditional_percentile_default <- function(bws, dots) {
@@ -318,16 +349,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
        !is.null(boot[["blocklen", exact = TRUE]])))
     return(dots)
 
+  if (!.np_conditional_lc_default_model(bws, dots)) return(dots)
   cdf <- inherits(bws, "condbandwidth")
-  if ((!cdf && isTRUE(dots[["proper", exact = TRUE]])) ||
-      !identical(bws[["regtype"]], "lc") || !identical(bws[["type"]], "fixed") ||
-      !isTRUE(bws[["xncon"]] == 1L && bws[["xndim"]] == 1L &&
-              bws[["yncon"]] == 1L && bws[["yndim"]] == 1L) ||
-      !identical(bws[["cxkertype"]], "gaussian") || !identical(bws[["cykertype"]], "gaussian") ||
-      !isTRUE(bws[["cxkerorder"]] == 2L && bws[["cykerorder"]] == 2L) ||
-      !identical(bws[["cxkerbound"]], "none") || !identical(bws[["cykerbound"]], "none") ||
-      any(is.finite(c(bws[["cxkerlb"]], bws[["cxkerub"]], bws[["cykerlb"]], bws[["cykerub"]]))))
-    return(dots)
   dots$bias.control <- np_conditional_bias_control(if (cdf) "pairs-score" else "density-spacing")
   dots
 }
@@ -342,7 +365,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     bws$cxkerbound == "none" && bws$cykerbound == "none"
 }
 
-.np_conditional_lp_default <- function(bws, dots, request) {
+.np_conditional_response_default <- function(bws, dots, request) {
   overrides <- c("bias.control", "plot.errors.boot.method", "plot.errors.boot.calibration",
                  "plot.errors.boot.nonfixed", "plot.errors.boot.blocklen", "plot.errors.boot.wild",
                  "gaussian.draws")
@@ -356,7 +379,15 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     !"boot.control" %in% request$supplied &&
     !isTRUE(dots[["proper"]]) && !isTRUE(dots[["gradients"]]) &&
     !isTRUE(dots[["quantreg"]]) && !isTRUE(dots[["plot.bxp"]]) &&
-    isTRUE(.np_conditional_lp_eligible(bws))
+    ((inherits(bws, "conbandwidth") && isTRUE(.np_conditional_lp_eligible(bws))) ||
+     ((is.null(dots[["plot.errors.type"]]) || identical(dots[["plot.errors.type"]], "pmzsd")) &&
+      .np_conditional_lc_default_model(bws, dots)))
+}
+
+.np_conditional_response_eligible <- function(bws, x, y, fitted.x = FALSE) {
+  .np_conditional_pairs_kernel_guard(bws, x, y, x, y,
+    .npcdhat_physical_bandwidth(bws, "x"), .npcdhat_physical_bandwidth(bws, "y"),
+    "conditional response bootstrap", fitted.x = fitted.x, eligibility.only = TRUE)
 }
 
 .np_conditional_control <- function(control, bws, cdf, method, center,
@@ -689,6 +720,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (!identical(control$construction, construction))
     stop(sprintf('this conditional inference route requires construction="%s"', construction), call. = FALSE)
   if (method == "bootstrap" && (!identical(law, "conditional-pilot") ||
+      !(identical(band, "pmzsd") && identical(calibration, "default")) &&
       !calibration %in% c("symmetric-sd", "asymmetric-sd")))
     stop('conditional bootstrap requires explicit bootstrap="conditional-pilot" and interval="symmetric-sd" or interval="asymmetric-sd"', call. = FALSE)
   TRUE
@@ -703,6 +735,14 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
                  cap[1L], cap[2L]), call. = FALSE)
 }
 
+.np_conditional_dense_bytes <- function(n, m, nx, ny, B) {
+  within.old.grid <- m <= 256L && ny <= 25L
+  if (within.old.grid)
+    8 * (4*n*(3*ny+1)^2 + 12*n*(nx+ny) +
+      2*n*B + 8*m*B + 12*m*m + 12*n*128 + 256*n)
+  else Inf
+}
+
 .np_conditional_workspace <- function(x, y, grid, h, B, pairs.score = FALSE) {
   if (!is.numeric(x) || !is.numeric(y) || length(x) != length(y) || length(x) < 3L ||
       !is.data.frame(grid) || !identical(names(grid), c("x", "y")) ||
@@ -714,11 +754,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   n <- length(x); m <- nrow(grid); ny <- length(unique(grid$y)); nx <- length(unique(grid$x))
   .np_conditional_grid_admit(m, ny, pairs.score)
   limit <- 256 * 1024^2
-  within.old.grid <- m <= 256L && ny <= 25L
-  bytes <- if (within.old.grid)
-    8 * (4*n*(3*ny+1)^2 + 12*n*(nx+ny) +
-      2*n*B + 8*m*B + 12*m*m + 12*n*128 + 256*n)
-  else Inf
+  bytes <- .np_conditional_dense_bytes(n, m, nx, ny, B)
   if (pairs.score && bytes > limit) {
     # The pairs provider builds donor and draw matrices, not analytic moments.
     # Preserve the reported budget on old admissions; use the same pairs bound
@@ -800,9 +836,16 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   e <- eigen(C, symmetric=TRUE)
   if (min(e$values) < -max(e$values)*1e-10) stop("conditional pilot covariance is not positive semidefinite", call.=FALSE)
   F <- sweep(e$vectors, 2L, sqrt(pmax(e$values, 0)), `*`)
-  tasks <- .np_conditional_tasks(list(m=size), B, gaussian=TRUE)
-  roots <- .np_conditional_dispatch(tasks, list(factor=F), "gaussian", size)
-  critical <- max(stats::qnorm(1-alpha/2), as.numeric(stats::quantile(apply(abs(roots)/scale[distinct], 2L, max), 1-alpha, type=1L)))
+  # Chunk only at complete RNG blocks. Retain one maximum per draw.
+  maxima <- numeric(B)
+  batch <- as.integer(128L * max(1L, floor(2^22 / (128 * size))))
+  for (first in seq.int(1L, B, by=batch)) {
+    ii <- first:min(B, first+batch-1L)
+    tasks <- .np_conditional_tasks(list(m=size), length(ii), gaussian=TRUE)
+    roots <- .np_conditional_dispatch(tasks, list(factor=F), "gaussian", size)
+    maxima[ii] <- apply(abs(roots)/scale[distinct], 2L, max)
+  }
+  critical <- max(stats::qnorm(1-alpha/2), as.numeric(stats::quantile(maxima, 1-alpha, type=1L)))
   make <- function(w) cbind(lower=center-w, upper=center+w)
   bands <- list(pointwise=make(stats::qnorm(1-alpha/2)*s), simultaneous=make(critical*scale),
     bonferroni=make(if(cdf) max(critical,stats::qnorm(1-alpha/(2*size)))*scale else pmax(stats::qnorm(1-alpha/(2*size))*s,critical*scale)))
@@ -1066,14 +1109,27 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   } else {
     grid <- data.frame(x=ex[[1L]], y=ey[[1L]])
     h <- c(.npcdhat_physical_bandwidth(bws,"x"), .npcdhat_physical_bandwidth(bws,"y"))
-    .np_conditional_workspace(x[[1L]], y[[1L]], grid, h, B, identical(construction, "pairs-score"))
-    if (!cdf && identical(construction, "pairs-score"))
-      .np_conditional_pairs_kernel_guard(bws, x, y, ex, ey, h[1L], h[2L], "density")
-    cc <- if(cdf) .np_conditional_cdf_centers(bws,x,y,ex,ey) else NULL
-    a <- .np_conditional_inference(x[[1L]],y[[1L]],grid,h,cdf,method,calibration,B,alpha,cc,construction,response.kernel=bws$cykertype,pointwise=pointwise,
-                                   response.bounds=if (identical(bws$cykertype, "beta")) c(bws$cykerlb, bws$cykerub), response.order=bws$cykerorder,
-                                   conditioning.bounds=if (identical(bws$cxkertype, "beta")) c(bws$cxkerlb, bws$cxkerub),
-                                   simultaneous=simultaneous,shape=shape)
+    normal <- identical(band, "pmzsd")
+    lc.gaussian <- method == "asymptotic" &&
+      identical(construction, if (cdf) "analytic" else "jackknife")
+    if (lc.gaussian && (normal || .np_conditional_dense_bytes(nrow(x), nrow(grid),
+        length(unique(grid$x)), length(unique(grid$y)), B) > 256*1024^2)) {
+      .np_conditional_grid_admit(nrow(grid), length(unique(grid$y)), TRUE)
+      cc <- if (cdf) .np_conditional_normal_centers(bws, x, y, ex, ey)
+      a <- .np_conditional_lc_gaussian(x[[1L]], y[[1L]], grid, h, B, alpha, cc, normal)
+    } else if (normal && method == "bootstrap" && identical(construction, "analytic")) {
+      cc <- if (cdf) .np_conditional_normal_centers(bws, x, y, ex, ey)
+      a <- .np_conditional_normal_boot(x[[1L]], y[[1L]], grid, h, B, alpha, cc)
+    } else {
+      .np_conditional_workspace(x[[1L]], y[[1L]], grid, h, B, identical(construction, "pairs-score"))
+      if (!cdf && identical(construction, "pairs-score"))
+        .np_conditional_pairs_kernel_guard(bws, x, y, ex, ey, h[1L], h[2L], "density")
+      cc <- if(cdf) .np_conditional_cdf_centers(bws,x,y,ex,ey) else NULL
+      a <- .np_conditional_inference(x[[1L]],y[[1L]],grid,h,cdf,method,calibration,B,alpha,cc,construction,response.kernel=bws$cykertype,pointwise=pointwise,
+                                     response.bounds=if (identical(bws$cykertype, "beta")) c(bws$cykerlb, bws$cykerub), response.order=bws$cykerorder,
+                                     conditioning.bounds=if (identical(bws$cxkertype, "beta")) c(bws$cxkerlb, bws$cxkerub),
+                                     simultaneous=simultaneous,shape=shape)
+    }
   }
   if (isTRUE(a$resolution.limited)) {
     if (identical(construction, "lp-response")) {

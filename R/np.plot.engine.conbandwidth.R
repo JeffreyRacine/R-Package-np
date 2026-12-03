@@ -62,7 +62,7 @@
            proper.method = c("project"),
            proper.control = list(),
            ...,
-           random.seed, .np.empty.report = NULL, gaussian.draws = 9999L, .np.lp.pilot = FALSE){
+           random.seed, .np.empty.report = NULL, gaussian.draws = 9999L, .np.response.pilot = FALSE){
 
     if (.np_data_formal_supplied(sys.call(), sys.function()))
       .np_plot_data_error()
@@ -210,10 +210,13 @@
     
     error.request <- .np_plot_normalize_error_request(plot.errors.method,
                                                       plot.errors.type)
-    if (.np.lp.pilot && .np_conditional_pairs_kernel_guard(
-        bws, xdat, ydat, xdat, ydat, .npcdhat_physical_bandwidth(bws, "x"),
-        .npcdhat_physical_bandwidth(bws, "y"), "LP response bootstrap",
-        fitted.x = TRUE, eligibility.only = TRUE)) {
+    if (.np.response.pilot && identical(bws$regtype, "lc") &&
+        .np_conditional_response_eligible(bws, xdat, ydat)) {
+      bias.control <- np_conditional_bias_control("analytic")
+      plot.errors.boot.method <- "conditional-pilot"
+    }
+    if (.np.response.pilot && identical(bws$regtype, "lp") &&
+        .np_conditional_response_eligible(bws, xdat, ydat, fitted.x = TRUE)) {
       if (isTRUE(perspective)) .np_conditional_lp_surface_size(neval)
       # Use the complete fitting rows once. Pilot CV must not consume bootstrap draws.
       pilot <- .np_plot_corrected_activity_run("Selecting local-constant response pilot",
@@ -236,6 +239,9 @@
         if (!missing(gaussian.draws) && !error.request$type %in% c("simultaneous","all"))
           stop("smoothed-density uses Gaussian draws only for simultaneous or all bands", call.=FALSE)
       } else if (!identical(bias.control$construction, "lp-response") &&
+                 !(identical(error.request$type, "pmzsd") &&
+                   identical(bias.control$construction,
+                     if (error.request$method == "bootstrap") "analytic" else "jackknife")) &&
                  !error.request$type %in% c("pointwise","simultaneous","bonferroni","all"))
         stop('conditional inference requires an explicit pointwise, simultaneous, bonferroni or all band',call.=FALSE)
       time.blocks <- identical(bias.control$construction,"block-reference") ||
@@ -328,7 +334,7 @@
     )
 
     if (surface.supported && perspective && !gradients){
-      if (!.np.lp.pilot && new.conditional && identical(bias.control$construction, "lp-response"))
+      if (!.np.response.pilot && new.conditional && identical(bias.control$construction, "lp-response"))
         .np_conditional_lp_surface_size(neval)
       .np_plot_progress_plan(1L)
       view = match.arg(view)

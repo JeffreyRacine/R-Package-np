@@ -175,10 +175,10 @@
     cbind(lower = b$lower + b$span * lo, upper = b$lower + b$span * hi)
 }
 
-.np_conditional_range_envelope <- function(base, group, b, method = "score", alpha = 0.05) {
+.np_conditional_range_envelope <- function(base, group, b, method = "score", alpha = 0.05, score = NULL) {
     center <- base$center
     bands <- base$bands
-    score <- .np_conditional_range_interval(center, b, method, alpha)
+    if (is.null(score)) score <- .np_conditional_range_interval(center, b, method, alpha)
     point <- cbind(lower = pmin(bands$pointwise[, 1], score[, 1]), upper = pmax(bands$pointwise[, 2],
         score[, 2]))
     required <- pmax(center - bands$simultaneous[, 1], bands$simultaneous[, 2] - center, center - point[,
@@ -516,8 +516,8 @@
         range = list(lower = lo, upper = hi))
 }
 
-.np_conditional_marginal_guard <- function(base, bounds, ref, alpha = 0.05) {
-    pointscore <- ref$range_interval(base$center, bounds, "sharp-score", alpha)
+.np_conditional_marginal_guard <- function(base, bounds, ref, alpha = 0.05, pointscore = NULL) {
+    if (is.null(pointscore)) pointscore <- ref$range_interval(base$center, bounds, "sharp-score", alpha)
     hull <- function(a, b) cbind(lower = pmin(a[, 1], b[, 1]), upper = pmax(a[, 2], b[, 2]))
     point <- hull(base$bands$pointwise, pointscore)
     sim <- hull(base$bands$simultaneous, point)

@@ -719,10 +719,16 @@ Further plotting controls are passed through \code{\dots} to the relevant plot m
   \code{\link{np_conditional_bias_control}} for the fixed-Gaussian scope
   including the near-constant-kernel restriction and the \code{pilot.bandwidth} argument.
   Experimental local-constant conditional CDF and density corrected bands are
-  available through \code{\link{np_conditional_bias_control}}. The conditional-pilot methods require explicit selection. Their bootstrap response law
-  is selected explicitly by \code{bootstrap="conditional-pilot"}, with
-  \code{interval="symmetric-sd"} or \code{"asymmetric-sd"}; it is not pairs
-  resampling. For conditional CDFs, the separate \code{"pairs-score"}
+  available through \code{\link{np_conditional_bias_control}}.
+  With one continuous predictor and response, fixed unbounded second-order
+  Gaussian kernels and raw local-constant levels, corrected asymptotic plots
+  select jackknife density or analytic CDF correction. Normal-SD uses the
+  complete corrected marginal variance. Named scopes include marginal
+  score protection. Corrected bootstrap normal-SD uses the SD of analytic
+  conditional-response corrections on eligible grids, holding predictors
+  fixed. This includes omission of both band and interval. Explicit pairs
+  retain their law. Named bootstrap scopes retain their separate pairs
+  defaults. See the saved summary for the actual selection. For conditional CDFs, the separate \code{"pairs-score"}
   construction uses \code{bootstrap="inid"} and \code{interval="percentile"}.
   For \code{center="bias-corrected"} with fixed local-constant levels
   and one unbounded second-order Gaussian continuous predictor and response,

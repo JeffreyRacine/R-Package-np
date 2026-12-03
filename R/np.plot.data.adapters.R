@@ -275,9 +275,9 @@
   request$argument_origin <- attr(options, "np.plot.origin", exact = TRUE)
   family <- .np_plot_data_engine_family(bws)
   family.request <- attr(options, "np.family.interval", exact = TRUE)
-  automatic.lp <- isTRUE(options[[".np.lp.pilot"]]) && length(raw) > 0L &&
-    identical(raw[[1L]][["inference"]][["correction"]], "lp-response")
-  if (automatic.lp) {
+  automatic.response <- isTRUE(options[[".np.response.pilot"]]) && length(raw) > 0L &&
+    isTRUE(raw[[1L]][["inference"]][["correction"]] %in% c("lp-response", "analytic"))
+  if (automatic.response) {
     request$bootstrap <- "conditional-pilot"
     request$bootstrap_selection <- "default"
     family.request$interval <- if (identical(request$band, "pmzsd")) "normal-sd" else "symmetric-sd"

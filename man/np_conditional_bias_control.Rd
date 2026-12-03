@@ -1339,7 +1339,17 @@ The family consists of the actual requested finite evaluation points within
 one panel or surface. Separate panels are not a joint family; a finite grid is
 not the entire continuous domain. The original analytic and conditional-pilot
 calculations admit up to 256 target points and 25 distinct response
-coordinates. The \code{"lp-response"} calculation described above can batch
+coordinates. For fixed unbounded Gaussian local-constant levels with one
+continuous predictor and response, the corrected asymptotic default uses
+jackknife density or analytic CDF correction. Larger Gaussian families
+use batched covariance calculations up to 2,500 targets and 50 response
+coordinates. The final eigensystem is quadratic in grid size. Normal-SD
+uses only diagonal moments. For eligible raw levels the corrected bootstrap
+normal-SD default uses the complete analytic response-draw SD. The fixed
+predictors and fitted bandwidths are held constant. Subtracting a common
+pilot expectation has no effect on that SD. Explicit resampling laws
+remain explicit. Named pairs scopes retain their own constructions.
+The \code{"lp-response"} calculation described above can batch
 larger displays. The explicit \code{"pairs-score"}
 method admits up to 2,500 points and 50 response coordinates when its numerical
 workspace fits. For requests up to 9,999 draws, target tiles can share the same pairs draws
