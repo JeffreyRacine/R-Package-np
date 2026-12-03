@@ -376,11 +376,11 @@
   m <- nrow(ex)
   hx <- .npcdhat_physical_bandwidth(bws, "x")
   hy <- .npcdhat_physical_bandwidth(bws, "y")
-  # On a CDF surface the fitted predictor can switch to a constant kernel at
-  # one target even when the full displayed range includes distant targets.
-  # Restrict this option to nonflat training spans on both axes.
+  # The slice construction uses the fitted predictor row, including any
+  # target-specific constant substitution, in both main and convolved terms.
+  # Keep the response check and the original two-maximum admission unchanged.
   .np_conditional_pairs_kernel_guard(bws, x, y, if (cdf) x else ex, if (cdf) y else ey,
-    hx, hy, "LP response bootstrap", fitted.x = !cdf)
+    hx, hy, "LP response bootstrap", fitted.x = !cdf || guarded)
   # The task generator uses its existing 128-draw logical blocks. Training
   # donor probabilities are contracted 32 rows at a time, never held n by n.
   bytes <- 8 * (8 * as.double(n) * length(gx) + 8 * as.double(m) * B +

@@ -362,3 +362,32 @@ test_that("corrected CDF defaults share the response draws and disclose the slic
   width <- pmax(scale*critical,stats::qnorm(.025/nrow(g),lower.tail=FALSE)*sd)
   expect_equal(endpoints(all,"simultaneous"),cbind(prep$center-width,prep$center+width),tolerance=1e-11)
 })
+
+test_that("CDF slice limits retain fitted flat and nonflat predictor rows", {
+  withr::local_options(list(np.messages = FALSE, np.largeh = TRUE, np.largeh.rel.tol = .001))
+  x <- data.frame(x = seq(-1, 1, length.out = 61L))
+  y <- data.frame(y = sin(2*x$x))
+  ex <- data.frame(x = c(-2, 0, 1, 0, 2))
+  ey <- data.frame(y = c(-.75, 0, .75, -.25, .5))
+  for (degree in 1:2) {
+    make <- function(hy) npcdistbw(xdat = x, ydat = y, bws = c(hy, 46),
+      bwscaling = FALSE, bandwidth.compute = FALSE, regtype = "lp",
+      degree = degree, bernstein.basis = TRUE)
+    b <- make(.3)
+    h <- c(x = .5, y = .4)
+    p <- .np_conditional_lp_prepare(b, x, y, ex, ey, TRUE, h)
+    samples <- cbind(y$y, rev(y$y))
+    levels <- .np_conditional_lp_cdf_levels(samples, p$plan)
+    for (j in 1:2) {
+      fit <- npcdist(bws = b, txdat = x, tydat = data.frame(y = samples[, j]),
+                    exdat = ex, eydat = ey, se = FALSE)
+      expect_equal(levels[, j], as.numeric(fitted(fit)), tolerance = 1e-11)
+    }
+    expect_error(.np_conditional_lp_response(make(1000), x, y, ex, ey, TRUE,
+      h, 19L, .05, guarded = TRUE), "near-constant")
+    z <- suppressWarnings(plot(b, xdat = x, ydat = y, errors = "bootstrap",
+      center = "bias-corrected", band = "all", B = 99L, random.seed = 42L,
+      perspective = TRUE, neval = 5L, output = "data"))
+    expect_true(all(summary(z)$bands$resampling == "conditional-pilot"))
+  }
+})
