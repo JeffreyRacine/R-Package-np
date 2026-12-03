@@ -99,7 +99,7 @@
 # Two passes over identical logical draw blocks give all coordinate SDs and
 # whole-grid maxima without retaining B by grid roots. Group size also bounds
 # the fitted rows and the native response-kernel matrix when neval is large.
-.np_conditional_lp_tiled <- function(bws, x, y, ex, ey, cdf, pilot, B, alpha) {
+.np_conditional_lp_tiled <- function(bws, x, y, ex, ey, cdf, pilot, B, alpha, band = "simultaneous") {
   m <- nrow(ex)
   ix <- match(ex[[1L]], unique(ex[[1L]]))
   iy <- match(ey[[1L]], unique(ey[[1L]]))
@@ -109,11 +109,19 @@
   end <- NULL
   original <- center <- se <- root.mean <- slice.scale <- numeric(m)
   maxima <- slice.maxima <- numeric(B)
+  # Marginal ranks need all draws for each ordinate. Retain at most 32 MiB
+  # (or one ordinate) and reuse these roots instead of generating them twice.
+  marginal <- band != "simultaneous"
+  tile.size <- 4096L
+  if (marginal) {
+    tile.size <- max(1L, min(tile.size, floor(32 * 1024^2 / (8 * B))))
+    point <- bonf <- numeric(m)
+  }
   for (at in split(seq_len(m), (ix - 1L) %/% 64L)) {
     xindex <- match(ix[at], unique(ix[at]))
     raw.max <- if (cdf) matrix(0, max(xindex), B)
     for (y.group in split(seq_along(at), (iy[at] - 1L) %/% 64L)) {
-      for (jj in split(y.group, (seq_along(y.group) - 1L) %/% 4096L)) {
+      for (jj in split(y.group, (seq_along(y.group) - 1L) %/% tile.size)) {
         rows <- at[jj]
         prep <- .np_conditional_lp_prepare(bws,x,y,ex[rows,,drop=FALSE],
                                           ey[rows,,drop=FALSE],cdf,pilot)
@@ -124,12 +132,16 @@
         # of the archived stream. Several tasks can run concurrently on MPI.
         blocks <- max(1L,min(8L,floor(64*1024^2 / (8*4*128*max(nrow(x),length(rows))))))
         size <- 128L * blocks
+        if (marginal) saved <- matrix(NA_real_, length(rows), B)
         for (pass in 1:2) {
-          .np_rng_scope_state(scope, start)
+          reuse <- marginal && pass == 2L
+          if (!reuse) .np_rng_scope_state(scope, start)
           for (i in seq.int(1L,B,by=size)) {
             cols <- seq.int(i,min(B,as.double(i)+size-1))
-            roots <- .np_conditional_lp_draws(prep,length(cols))
+            roots <- if (reuse) saved[, cols, drop = FALSE] else
+              .np_conditional_lp_draws(prep,length(cols))
             if (pass == 1L) {
+              if (marginal) saved[, cols] <- roots
               avg <- rowMeans(roots)
               change <- avg - mean
               ss <- ss + rowSums((roots - avg)^2) +
@@ -155,6 +167,11 @@
               stop("entire conditioning slice has undefined bootstrap scale",call.=FALSE)
           }
         }
+        if (marginal) {
+          widths <- .np_conditional_absolute_widths(saved, alpha, m)
+          point[rows] <- widths$point
+          bonf[rows] <- widths$bonf
+        }
       }
     }
     if (cdf) {
@@ -173,8 +190,12 @@
     radius <- pmax(radius,common*slice.scale)
   }
   out$bands <- list(simultaneous=cbind(lower=center-radius,upper=center+radius))
+  if (marginal) {
+    out$bands$pointwise <- cbind(lower = center - point, upper = center + point)
+    out$bands$bonferroni <- cbind(lower = center - bonf, upper = center + bonf)
+  }
   out$original <- original
-  out
+  .np_conditional_lp_scopes(out, band, alpha)
 }
 
 .np_conditional_lp_prepare <- function(bws, x, y, ex, ey, cdf, pilot) {
@@ -231,7 +252,7 @@
                            "lp-response", length(prep$target)) - prep$target
 }
 
-.np_conditional_lp_tile <- function(bws, x, y, ex, ey, cdf, pilot, B, alpha) {
+.np_conditional_lp_tile <- function(bws, x, y, ex, ey, cdf, pilot, B, alpha, band = "simultaneous") {
   prep <- .np_conditional_lp_prepare(bws, x, y, ex, ey, cdf, pilot)
   m <- nrow(ex)
   ix <- prep$plan$ix
@@ -239,7 +260,6 @@
   center <- prep$center
   roots <- .np_conditional_lp_draws(prep, B)
   out <- .np_conditional_bootstrap_slice(center, roots, seq_len(m), "symmetric-sd", alpha)
-  out$bands <- out$bands["simultaneous"]
   if (cdf) {
     by.x <- vapply(split(out$se, ix), max, 0)
     scale <- unname(by.x[as.character(ix)])
@@ -250,10 +270,42 @@
     out$bands$simultaneous[, 2L] <- pmax(out$bands$simultaneous[, 2L], center + radius)
   }
   out$original <- original
+  .np_conditional_lp_scopes(out, band, alpha)
+}
+
+# Apply the final whole-panel envelope after both CDF maxima are known.
+# Marginal limits never inherit a maximum or its critical value.
+.np_conditional_lp_scopes <- function(out, band, alpha) {
+  if (band == "simultaneous") {
+    out$bands <- out$bands["simultaneous"]
+    return(out)
+  }
+  m <- length(out$center)
+  scopes <- if (band == "all") c("pointwise", "simultaneous", "bonferroni") else band
+  if ("bonferroni" %in% scopes) {
+    joint <- out$bands$simultaneous
+    b <- out$bands$bonferroni
+    out$bands$bonferroni <- cbind(lower = pmin(b[, 1L], joint[, 1L]),
+                                  upper = pmax(b[, 2L], joint[, 2L]))
+  }
+  out$bands <- out$bands[scopes]
+  tail <- ifelse(scopes == "bonferroni", alpha / m, alpha)
+  order <- stats::quantile(seq_len(out$B), 1 - tail, type = 1L, names = FALSE)
+  out$resolution <- data.frame(band = scopes, family.size = m, B = out$B,
+                               tail = tail, order.index = order,
+                               limited = (as.double(out$B) + 1) * tail < 1)
+  out$resolution.limited <- any(out$resolution$limited)
+  out$endpoint.construction <- switch(band,
+    pointwise = "marginal absolute conditional-response errors",
+    bonferroni = "Bonferroni absolute errors enclosing the simultaneous band",
+    all = "marginal absolute errors, simultaneous maximum and Bonferroni envelope")
+  if (band == "pointwise") {
+    out$critical <- out$settings <- out$critical.units <- out$studentization <- NULL
+  }
   out
 }
 
-.np_conditional_lp_response <- function(bws, x, y, ex, ey, cdf, pilot, B, alpha) {
+.np_conditional_lp_response <- function(bws, x, y, ex, ey, cdf, pilot, B, alpha, band = "simultaneous") {
   B <- .np_plot_gaussian_integer(B, "conditional inference draws")
   if (B < 2L || !is.finite(alpha) || alpha <= 0 || alpha >= 0.5)
     stop("invalid conditional-response draw count or tail probability", call. = FALSE)
@@ -278,8 +330,8 @@
   if (cdf) bytes <- bytes + 8 * (6 * as.double(n) * length(gy) +
     3 * as.double(length(gx)) * length(gy) + m * as.double(min(B, 128L)))
   tiled <- bytes > 256 * 1024^2
-  out <- if (tiled) .np_conditional_lp_tiled(bws, x, y, ex, ey, cdf, pilot, B, alpha)
-         else .np_conditional_lp_tile(bws, x, y, ex, ey, cdf, pilot, B, alpha)
+  compute <- if (tiled) .np_conditional_lp_tiled else .np_conditional_lp_tile
+  out <- compute(bws, x, y, ex, ey, cdf, pilot, B, alpha, band)
   out$grid <- data.frame(x = ex[[1L]], y = ey[[1L]])
   out$law <- "conditional-pilot"
   out$correction <- "lp-response"

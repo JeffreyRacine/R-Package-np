@@ -548,11 +548,22 @@ continuous predictor and one continuous response, \code{"lp-response"}
 estimates the smoothing bias of a degree-one or degree-two Bernstein GLP fit
 under a separately tuned local-constant pilot. Each bootstrap sample keeps
 the predictors and both sets of bandwidths fixed, draws new responses from
-the pilot, and recomputes the corrected density. The critical value is the
+the pilot, and recomputes the corrected density. The simultaneous critical value is the
 empirical quantile of the maximum absolute deviation from the generating
 pilot, scaled by each target's bootstrap standard deviation. Request
 \code{bootstrap="conditional-pilot"}, \code{interval="symmetric-sd"},
-\code{center="bias-corrected"} and \code{band="simultaneous"}.
+\code{center="bias-corrected"} and an explicit band.
+For density and raw CDF levels, \code{band="pointwise"} uses marginal
+absolute deviations from the generating pilot. The simultaneous band uses
+the studentized maximum. Bonferroni divides the absolute tail probability
+by the number of displayed coordinates in the panel and encloses the
+simultaneous band. Use \code{band="all"} for all three on identical draws.
+With a supplied pilot and these explicit controls the separate requests
+give the corresponding limits. For new marginal requests the inference
+record gives empirical orders and flags limited tail resolution.
+Increase the number of draws if flagged. A sample extreme cannot resolve
+an arbitrarily small tail probability. Coverage can be poor for skewed
+responses even at interior coordinates.
 The response kernel must pass the near-constant-kernel check. The
 bootstrap reuses the fitted predictor rows, including those for which
 the fit selected constant Gaussian predictor weights.

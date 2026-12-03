@@ -18,7 +18,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         !identical(names(pilot.bandwidth), c("x", "y")) ||
         any(!is.finite(pilot.bandwidth) | pilot.bandwidth <= 0) ||
         !is.null(pointwise) || !is.null(simultaneous) || !is.null(block.check) || !is.null(cdf.constraint))
-      stop("lp-response requires separate positive physical pilot bandwidths named x and y and a simultaneous band", call. = FALSE)
+      stop("lp-response requires separate positive physical pilot bandwidths named x and y", call. = FALSE)
     return(structure(list(construction = construction,
                           pilot.bandwidth = setNames(as.double(pilot.bandwidth), c("x", "y")),
                           version = 9L), class = "np_conditional_bias_control"))
@@ -384,8 +384,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control$construction, "lp-response")) {
     if (gradients || quantreg || proper || !identical(method, "bootstrap") ||
         !identical(law, "conditional-pilot") || !identical(calibration, "symmetric-sd") ||
-        !identical(band, "simultaneous") || !.np_conditional_lp_eligible(bws))
-      stop("lp-response requires fixed unbounded Gaussian2 LP(1) or LP(2) density or CDF levels, one continuous X and Y, and a simultaneous conditional-pilot symmetric-sd band", call. = FALSE)
+        !band %in% c("pointwise", "simultaneous", "bonferroni", "all") || !.np_conditional_lp_eligible(bws))
+      stop("lp-response requires fixed unbounded Gaussian2 LP(1) or LP(2) density or CDF levels, one continuous X and Y, and conditional-pilot symmetric-sd pointwise, simultaneous, Bonferroni or all bands", call. = FALSE)
     return(TRUE)
   }
   if (identical(control$construction, "smoothed-density")) {
@@ -1025,7 +1025,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     }
   }
   if (identical(construction, "lp-response")) {
-    a <- .np_conditional_lp_response(bws, x, y, ex, ey, cdf, pilot.bandwidth, B, alpha)
+    a <- .np_conditional_lp_response(bws, x, y, ex, ey, cdf, pilot.bandwidth, B, alpha, band)
   } else if (identical(construction, "smoothed-density")) {
     a <- .np_conditional_smooth_density(bws, x, y, ex, ey, alpha, band, B,
                                         paired=identical(method, "bootstrap"), block.selection=selection)
@@ -1092,7 +1092,11 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
                                    simultaneous=simultaneous,shape=shape)
   }
   if (isTRUE(a$resolution.limited)) {
-    if (scalar.gaussian.density || identical(a$resolution.scope, "pointwise")) {
+    if (identical(construction, "lp-response")) {
+      limited <- a$resolution$band[a$resolution$limited]
+      .np_warning(sprintf("LP response %s tails have limited finite-draw resolution on this grid. Increase B for finer resolution.",
+                          paste(limited, collapse = " and ")))
+    } else if (scalar.gaussian.density || identical(a$resolution.scope, "pointwise")) {
       .np_warning("Pointwise pairs tails have limited finite-draw resolution; increase B for better tail resolution")
     } else if (identical(construction, "density-spacing")) {
       .np_warning("Density-spacing pairs tails have limited finite-draw resolution on the requested grid; increase B for finer tail resolution")
