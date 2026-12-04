@@ -17,7 +17,7 @@
   \code{a} is set to \code{-Inf} and \code{b} to \code{Inf} and the
   Gaussian type 1 kernel function is used, this will deliver the
   standard unadjusted kernel density estimate.
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 
 \usage{
 npuniden.boundary(X = NULL,

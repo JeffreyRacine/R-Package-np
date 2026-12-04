@@ -1,8 +1,9 @@
 # np 0.80-4
 
 * The Function Guide groups functions by task. The package overview and
-  public function descriptions in HTML help link to the guide and the
-  Gallery of Code. Open the guide directly with `help("np-guide")`.
+  public function descriptions link to the guide and the Gallery of Code
+  in HTML help and PDF manuals. Console help gives the Gallery URL and
+  the guide lookup. Open the guide directly with `help("np-guide")`.
 
 * Recompute smooth-coefficient pairs and block intervals from earlier
   versions. Each resample now updates the entire local regression system,

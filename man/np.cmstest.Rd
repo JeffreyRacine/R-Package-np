@@ -6,7 +6,7 @@
   \code{npcmstest} implements a consistent test for correct
   specification of parametric regression models (linear or nonlinear) as
   described in Hsiao, Li, and Racine (2007).
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 \details{
   Documentation guide: see \code{\link{np.kernels}} for kernels,
   \code{\link{np.options}} for global options, and

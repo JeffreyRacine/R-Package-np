@@ -15,7 +15,7 @@
   explanatory data and dependent data, and possibly evaluation data.
   Automatically computes various in sample and out of sample measures of
   accuracy.
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 \details{
   Conditional fitting and replay use the literal categorical kernels for
   both explanatory and response variables. Near-upper categorical bandwidths

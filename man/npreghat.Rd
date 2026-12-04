@@ -10,7 +10,7 @@
 Constructs nonparametric regression hat operators for \code{npreg}-compatible
 bandwidth objects. The returned operator \eqn{H^{(s)}} maps responses to fitted
 values or derivative estimates via \eqn{H^{(s)} y}.
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 \usage{
 npreghat(bws,
          ...)

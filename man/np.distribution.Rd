@@ -12,7 +12,7 @@
   bandwidth specification (a \code{dbandwidth} object or a bandwidth
   vector, bandwidth type, and kernel type) using the method of Li, Li
   and Racine (2017).
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 \usage{
 npudist(bws,
         \dots)

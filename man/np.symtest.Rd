@@ -4,7 +4,7 @@
 \description{
   \code{npsymtest} implements the consistent metric entropy test of
   asymmetry as described in Maasoumi and Racine (2009).
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 \usage{
 npsymtest(data = NULL,
           method = c("integration","summation"),

@@ -9,7 +9,7 @@ section below.
   Constructs the auxiliary settings for \code{plot.npregression} and
   regression bandwidth plots with \code{center="bias-corrected"}.
   The fitted model's bandwidths, polynomial degree and basis remain fixed.
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 \usage{
 np_bias_control(construction = c("iterated", "legacy"),
                 iterations = 16L,

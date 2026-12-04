@@ -8,7 +8,7 @@
   unconditional kernel cumulative distribution estimate given data and,
   optionally, a bandwidth specification i.e. a \code{dbandwidth} object
   using the bandwidth selection method of Li, Li and Racine (2017).
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 \usage{
 npquantile(x = NULL,
            tau = c(0.01,0.05,0.25,0.50,0.75,0.95,0.99),
