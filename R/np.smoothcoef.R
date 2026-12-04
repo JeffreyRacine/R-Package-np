@@ -355,6 +355,43 @@ npscoef.default <- function(bws, txdat, tydat, tzdat, nomad = FALSE,
 
 }
 
+.npscoef_fast_moment_solve <- function(tww.slice, tyw.slice, ridge.add, ridge.val) {
+  ncoef.local <- nrow(tww.slice)
+
+  if (ncoef.local == 1L) {
+    denom <- tww.slice[1L, 1L] + ridge.add
+    if (!is.finite(denom) || abs(denom) <= .Machine$double.eps)
+      return(NULL)
+    return((tyw.slice[1L] + ridge.val) / denom)
+  }
+
+  if (ncoef.local == 2L) {
+    a11 <- tww.slice[1L, 1L] + ridge.add
+    a12 <- tww.slice[1L, 2L]
+    a21 <- tww.slice[2L, 1L]
+    a22 <- tww.slice[2L, 2L] + ridge.add
+    b1 <- tyw.slice[1L] + ridge.val
+    b2 <- tyw.slice[2L]
+    detA <- a11 * a22 - a12 * a21
+    scale <- max(abs(c(a11, a12, a21, a22, b1, b2)), 1.0)
+    # For a 2 by 2 matrix, |det| / (||A||_1 ||adj(A)||_1) is
+    # the reciprocal condition number. Near cancellation delegate to
+    # the existing checked solve. Only that solve can trigger more ridge.
+    norm.product <- max(abs(a11) + abs(a21), abs(a12) + abs(a22)) *
+      max(abs(a22) + abs(a21), abs(a12) + abs(a11))
+    if (!is.finite(detA) || !is.finite(norm.product) ||
+        abs(detA) <= max(.Machine$double.eps * scale,
+                         sqrt(.Machine$double.eps) * norm.product))
+      return(NULL)
+    return(c(
+      (b1 * a22 - a12 * b2) / detA,
+      (a11 * b2 - b1 * a21) / detA
+    ))
+  }
+
+  NULL
+}
+
 .np_scoef_fit_internal <-
   function(bws,
            txdat = stop("training data 'txdat' missing"),
@@ -647,36 +684,6 @@ npscoef.default <- function(bws, txdat, tydat, tzdat, nomad = FALSE,
         cm %*% s %*% t(cm)
     }
 
-    fast_moment_solve <- function(tww.slice, tyw.slice, ridge.add, ridge.val) {
-      ncoef.local <- nrow(tww.slice)
-
-      if (ncoef.local == 1L) {
-        denom <- tww.slice[1L, 1L] + ridge.add
-        if (!is.finite(denom) || abs(denom) <= .Machine$double.eps)
-          return(NULL)
-        return((tyw.slice[1L] + ridge.val) / denom)
-      }
-
-      if (ncoef.local == 2L) {
-        a11 <- tww.slice[1L, 1L] + ridge.add
-        a12 <- tww.slice[1L, 2L]
-        a21 <- tww.slice[2L, 1L]
-        a22 <- tww.slice[2L, 2L] + ridge.add
-        b1 <- tyw.slice[1L] + ridge.val
-        b2 <- tyw.slice[2L]
-        detA <- a11 * a22 - a12 * a21
-        scale <- max(abs(c(a11, a12, a21, a22, b1, b2)), 1.0)
-        if (!is.finite(detA) || abs(detA) <= .Machine$double.eps * scale)
-          return(NULL)
-        return(c(
-          (b1 * a22 - a12 * b2) / detA,
-          (a11 * b2 - b1 * a21) / detA
-        ))
-      }
-
-      NULL
-    }
-
     solve_moment_system <- function(tyw, tww, W.eval.design, Wz.eval = NULL,
                                      progress_detail = NULL, allow.undefined = FALSE) {
       neval.local <- ncol(tyw)
@@ -716,7 +723,7 @@ npscoef.default <- function(bws, txdat, tydat, tzdat, nomad = FALSE,
             pristine.anchor = tww[, , ii][1L, 1L]
           )
           if (is.finite(ridge.val)) {
-            theta.ii <- fast_moment_solve(
+            theta.ii <- .npscoef_fast_moment_solve(
               tww.slice = tww[, , ii],
               tyw.slice = tyw[, ii],
               ridge.add = ridge[ii],
@@ -779,7 +786,7 @@ npscoef.default <- function(bws, txdat, tydat, tzdat, nomad = FALSE,
         )
         if (!is.finite(ridge.val))
           break
-        theta <- fast_moment_solve(
+        theta <- .npscoef_fast_moment_solve(
           tww.slice = tww.mat,
           tyw.slice = tyw.vec,
           ridge.add = ridge,
