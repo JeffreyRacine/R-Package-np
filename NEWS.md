@@ -1,5 +1,9 @@
 # npRmpi 0.80-4
 
+* npscoefhat() now uses the fitted kernel normalization for automatic
+  ridge adjustments in matrix, apply and constraint output. Explicit
+  positive ridge values retain their previous units.
+
 * Smooth-coefficient fits now check nearly singular two-column systems
   before accepting a zero-ridge solution. The existing ridge sequence
   and intercept correction are unchanged.

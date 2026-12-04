@@ -1508,7 +1508,8 @@ npreghat <-
                                       kernel.pow = 1.0,
                                       operator = NULL,
                                       int.do.tree = NULL,
-                                      fold.rows = NULL) {
+                                      fold.rows = NULL,
+                                      fitted.units = FALSE) {
   miss.ex <- is.null(exdat)
   txdat <- toFrame(txdat)
   if (!miss.ex) {
@@ -1630,7 +1631,7 @@ npreghat <-
   )
   myopti <- c(myopti, npContinuousKernelDescriptorOptions(bws))
   myopti <- c(myopti, list(divide.returned.kernel.weights =
-                           identical(bws$type, "adaptive_nn")))
+                           fitted.units || identical(bws$type, "adaptive_nn")))
   myopti <- c(myopti, list(
     categorical.compress = identical(bws$ckertype, "beta") &&
       bws$nuno + bws$nord > 0L &&
