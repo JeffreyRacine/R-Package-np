@@ -27,9 +27,7 @@ test_that("npconmode proper controls fail fast on invalid control objects", {
 })
 
 test_that("npconmode bandwidth route reports all-NA training data clearly", {
-  owned <- !.mpi_pool_active()
   if (!spawn_mpi_slaves()) skip("Could not spawn MPI slaves")
-  if (owned) on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
 
   set.seed(20260511)
@@ -43,9 +41,7 @@ test_that("npconmode bandwidth route reports all-NA training data clearly", {
 })
 
 test_that("npconmode rejects non-categorical responses before modal fitting", {
-  owned <- !.mpi_pool_active()
   if (!spawn_mpi_slaves()) skip("Could not spawn MPI slaves")
-  if (owned) on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
 
   set.seed(20260513)
@@ -80,9 +76,7 @@ test_that("npconmode proper defaults follow the canonical regression type", {
 
 test_that("npconmode formula route forwards NOMAD shortcut controls", {
   skip_if_not_installed("crs")
-  owned <- !.mpi_pool_active()
   if (!spawn_mpi_slaves()) skip("Could not spawn MPI slaves")
-  if (owned) on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
 
   set.seed(20260511)
@@ -109,9 +103,7 @@ test_that("npconmode formula route forwards NOMAD shortcut controls", {
 })
 
 test_that("npconmode formula route treats response-free newdata strictly", {
-  owned <- !.mpi_pool_active()
   if (!spawn_mpi_slaves()) skip("Could not spawn MPI slaves")
-  if (owned) on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
 
   nested_call <- function() {
@@ -141,9 +133,7 @@ test_that("npconmode formula route treats response-free newdata strictly", {
 })
 
 test_that("npconmode formula route keeps native exdat out of bandwidth selection", {
-  owned <- !.mpi_pool_active()
   if (!spawn_mpi_slaves()) skip("Could not spawn MPI slaves")
-  if (owned) on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
 
   set.seed(20260514)
@@ -166,9 +156,7 @@ test_that("npconmode formula route keeps native exdat out of bandwidth selection
 
 test_that("npconmode NOMAD fit metadata propagates through evaluation and bandwidth plots", {
   skip_if_not_installed("crs")
-  owned <- !.mpi_pool_active()
   if (!spawn_mpi_slaves()) skip("Could not spawn MPI slaves")
-  if (owned) on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
 
   count_namespace_calls <- function(fun, expr) {
@@ -229,9 +217,7 @@ test_that("npconmode NOMAD fit metadata propagates through evaluation and bandwi
 })
 
 test_that("npconmode binary class-probability gradients are stored and plotted", {
-  owned <- !.mpi_pool_active()
   if (!spawn_mpi_slaves()) skip("Could not spawn MPI slaves")
-  if (owned) on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
 
   set.seed(20260511)
@@ -383,9 +369,7 @@ test_that("npconmode binary class-probability gradients are stored and plotted",
 })
 
 test_that("npconmode fixed surface payload is object-fed and predict-aligned", {
-  owned <- !.mpi_pool_active()
   if (!spawn_mpi_slaves()) skip("Could not spawn MPI slaves")
-  if (owned) on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
 
   set.seed(20260514)
@@ -501,9 +485,7 @@ test_that("npconmode fixed surface payload is object-fed and predict-aligned", {
 })
 
 test_that("npconmode class-probability gradients are level-specific for multinomial responses", {
-  owned <- !.mpi_pool_active()
   if (!spawn_mpi_slaves()) skip("Could not spawn MPI slaves")
-  if (owned) on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
 
   set.seed(20260511)
