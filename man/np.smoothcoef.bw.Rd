@@ -15,8 +15,8 @@
     u_i} where \eqn{W_i'=(1,X_i')}{t(W_i) = (1,t(X_i))}
   given training points (consisting of explanatory data and dependent
   data), and a bandwidth specification, which can be a \code{rbandwidth}
-  object, or a bandwidth vector, bandwidth type and kernel type. 
-}
+  object, or a bandwidth vector, bandwidth type and kernel type.
+  \if{html}{\npGuideLinks}}
 
 \usage{
 npscoefbw(\dots)

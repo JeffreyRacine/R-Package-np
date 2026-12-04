@@ -22,7 +22,7 @@ econometric model: \eqn{E [Y - \varphi (Z,X) | W ] = 0}{E [Y - phi (Z,X)
 exogenous variables \eqn{X} and instruments \eqn{W}. The derivative
 function \eqn{\varphi'}{phi'} is the solution of an ill-posed inverse
 problem, and is computed using Landweber-Fridman regularization.
-}
+  \if{html}{\npGuideLinks}}
 \usage{
 npregivderiv(y,
              \dots)

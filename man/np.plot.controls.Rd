@@ -12,7 +12,7 @@ section below.
   \pkg{np} plotting interface. Common choices such as \code{errors},
   \code{band}, \code{alpha}, \code{bootstrap}, and \code{B} remain direct
   \code{plot} arguments; these helpers collect less common options.
-}
+  \if{html}{\npGuideLinks}}
 \usage{
 np_boot_control(nonfixed = c("exact", "frozen"),
                 wild = c("mammen", "rademacher"),

@@ -5,7 +5,8 @@
 \strong{Bias-corrected bounds are experimental (pre-beta research), incomplete,
 and not recommended for general-purpose inference.} See the experimental-status
 section below.
-Selects the research CDF construction or legacy bootstrap centering.}
+Selects the research CDF construction or legacy bootstrap centering.
+  \if{html}{\npGuideLinks}}
 \usage{
 np_udist_bias_control(construction = c("joint-process", "cdf", "legacy",
                         "categorical-extrapolation", "bounded-polynomial",

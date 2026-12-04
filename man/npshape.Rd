@@ -23,7 +23,7 @@ class. Use \code{plot()} and \code{predict()} on the result.
 For example, \code{npshape(fit, constraint = "concave")} fits a
 concave curve on the enforcement grid. \code{npshaperefine()} adds
 coordinates and returns a new constrained fit.
-}
+  \if{html}{\npGuideLinks}}
 \usage{
 npshape(object,
         constraint = NULL,

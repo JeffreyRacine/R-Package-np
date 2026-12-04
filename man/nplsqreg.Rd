@@ -20,7 +20,7 @@
   by inverting an estimated conditional distribution, \code{nplsqreg}
   estimates the requested conditional quantile surface directly using a
   locally weighted quantile-kernel construction.
-}
+  \if{html}{\npGuideLinks}}
 \usage{
 nplsqreg(bws,
          \dots)

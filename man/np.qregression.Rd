@@ -16,7 +16,7 @@
   using the methods of Li and Racine (2008) and Li, Lin and Racine
   (2013). A bandwidth specification can be a \code{condbandwidth} object,
   or a bandwidth vector, bandwidth type and kernel type.
-}
+  \if{html}{\npGuideLinks}}
 
 \usage{
 npqreg(bws,
