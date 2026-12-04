@@ -1,5 +1,9 @@
 # npRmpi 0.80-4
 
+* Recompute local-constant smooth-coefficient pairs and block intervals
+  from earlier versions. Each resample now updates the entire local
+  regression system, including its automatic ridge adjustment.
+
 * Corrected joint-process distribution plots accept gaussian.draws
   for standalone Bonferroni bands, which use the simultaneous bound.
 
