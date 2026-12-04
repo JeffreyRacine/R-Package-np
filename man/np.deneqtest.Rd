@@ -6,7 +6,7 @@
   \code{npdeneqtest} implements a consistent integrated squared
   difference test for equality of densities as described in Li, Maasoumi,
   and Racine (2009).
-}
+  \if{html}{\npGuideLinks}}
 \usage{
 npdeneqtest(x = NULL,
             y = NULL,

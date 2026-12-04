@@ -6,7 +6,7 @@
 \description{
 Constructs hat operators for semiparametric estimators so that fitted values
 or bootstrap draws can be computed by matrix application in one step.
-}
+  \if{html}{\npGuideLinks}}
 \usage{
 npindexhat(bws,
            txdat = stop("training data 'txdat' missing"),

@@ -6,7 +6,7 @@
   generalized local-polynomial, or tensor-product basis specification.
   It is a compatibility wrapper around the internal \code{dim_basis()}
   helper used by \pkg{npRmpi}.
-}
+  \if{html}{\npGuideLinks}}
 \usage{
 dimBS(basis = "additive",
       kernel = TRUE,

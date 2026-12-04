@@ -13,8 +13,7 @@
   specification (a \code{bandwidth} object or a bandwidth vector,
   bandwidth type, and kernel type) using the method of Li and Racine
   (2003).
-
-}
+  \if{html}{\npGuideLinks}}
 \usage{
 npudens(bws, 
         \dots)

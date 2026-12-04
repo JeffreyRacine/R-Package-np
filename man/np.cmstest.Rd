@@ -6,7 +6,7 @@
   \code{npcmstest} implements a consistent test for correct
   specification of parametric regression models (linear or nonlinear) as
   described in Hsiao, Li, and Racine (2007).
-}
+  \if{html}{\npGuideLinks}}
 \details{
   For MPI startup/performance guidance (including message-passing tradeoffs and the manual-broadcast template), see \code{\link{npRmpi.init}} details and \code{inst/Rprofile}.
   Documentation guide: see \code{\link{np.kernels}} for kernels,

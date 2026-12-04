@@ -16,7 +16,7 @@
   specification. Note that for this semiparametric estimator, the
   bandwidth object contains parameters for the single index model and
   the (scalar) bandwidth for the index function.
-}
+  \if{html}{\npGuideLinks}}
 
 \usage{
 npindex(bws,

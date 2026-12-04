@@ -9,6 +9,10 @@
   intersections explicitly. Joint univariate CDF bounds also respect
   response order within each conditioning value and coverage family.
 
+* The Function Guide groups functions by task. The package overview and
+  public function descriptions in HTML help link to the guide and the
+  Gallery of Code. Open the guide directly with `help("npRmpi-guide")`.
+
 * Recompute smooth-coefficient pairs and block intervals from earlier
   versions. Each resample now updates the entire local regression system,
   including its automatic ridge adjustment and the represented predictor

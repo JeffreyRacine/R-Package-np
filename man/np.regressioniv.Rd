@@ -28,7 +28,7 @@ constant kernel weighting which corresponds to setting \code{p=0}; see
 below for details). When \code{method="Landweber-Fridman"},
 \code{npregiv} uses the approach of Horowitz (2011) again using local
 polynomial kernel regression (Horowitz uses B-spline weighting).
-}
+  \if{html}{\npGuideLinks}}
 \usage{
 npregiv(y,
         \dots)

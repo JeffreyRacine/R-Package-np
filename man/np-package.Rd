@@ -14,9 +14,7 @@
 	\code{vignette("npRmpi_getting_started", package = "npRmpi")}.
   It includes prediction, no-search uncertainty/gradient refitting, and a
   migration guide for users updating from 0.70-5.
-
-  For a listing of all routines in the \pkg{npRmpi} package type:
-  \sQuote{library(help="npRmpi")}.  
+  \npGuideLinks
 
   Bandwidth selection is a key aspect of sound nonparametric and
   semiparametric kernel estimation. \code{npRmpi} is designed from the

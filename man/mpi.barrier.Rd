@@ -13,7 +13,7 @@ MPI communicator on which to synchronize ranks.
 }
 \description{
   \code{mpi.barrier} blocks the caller until all members have called it.
-}
+  \if{html}{\npGuideLinks}}
 \value{
   1 if success. Otherwise 0. 
 }

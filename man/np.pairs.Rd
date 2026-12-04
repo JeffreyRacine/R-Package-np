@@ -5,7 +5,7 @@
 \description{
 Compute pairwise nonparametric regressions and densities for a set of
 variables, then plot a pairs-style display with fitted smoothers.
-}
+  \if{html}{\npGuideLinks}}
 \usage{
 np.pairs(y.vars,
          y.dat,

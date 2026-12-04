@@ -4,7 +4,7 @@
 \description{
   \code{np.mpi.initialize} initializes the caller and worker ranks for the
   profile/manual-broadcast \pkg{npRmpi} workflow.
-}
+  \if{html}{\npGuideLinks}}
 \details{
   \code{np.mpi.initialize()} is the helper used after ranks have already
   been started with the profile/manual-broadcast route. The usual pattern

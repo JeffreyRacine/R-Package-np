@@ -14,7 +14,7 @@
   kernel type) using the method of Hall, Racine, and Li (2004).
   The data may be continuous, discrete (unordered and ordered
   factors), or some combination thereof.
-}
+  \if{html}{\npGuideLinks}}
 
 \usage{
 npcdens(bws,
