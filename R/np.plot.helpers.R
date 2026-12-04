@@ -4050,208 +4050,170 @@
     isTRUE(bws$ncon == 0L) &&
     isTRUE((bws$nuno + bws$nord) > 0L)
 
-  if (profile.eligible) {
-    return(.np_inid_boot_from_scoef_cat_profile(
-      txdat = txdat,
-      ydat = .np_inid_scoef_numeric_y(ydat = ydat, bws = bws),
-      tzdat = tzdat,
-      exdat = exdat,
-      ezdat = ezdat,
-      bws = bws,
-      B = B,
-      counts = counts,
-      counts.drawer = counts.drawer,
-      progress.label = progress.label
-    ))
-  }
-
-  hat.args <- list(
-    bws = bws,
-    txdat = txdat,
-    exdat = exdat,
-    output = "matrix",
-    iterate = FALSE,
-    leave.one.out = leave.one.out
-  )
-  if (!miss.z) {
-    hat.args$tzdat <- tzdat
-    hat.args$ezdat <- ezdat
-  }
-
-  H <- do.call(npscoefhat, hat.args)
-  .np_inid_lc_boot_from_hat(
-    H = H,
-    ydat = .np_inid_scoef_numeric_y(ydat = ydat, bws = bws),
-    B = B,
-    counts = counts,
-    counts.drawer = counts.drawer,
-    progress.label = progress.label
-  )
-}
-
-.np_inid_boot_from_scoef_cat_profile <- function(txdat,
-                                                 ydat,
-                                                 tzdat,
-                                                 exdat,
-                                                 ezdat,
-                                                 bws,
-                                                 B,
-                                                 counts = NULL,
-                                                 counts.drawer = NULL,
-                                                 progress.label = NULL,
-                                                 ridge = 0.0) {
   txdat <- adjustLevels(txdat, bws$xdati)
   exdat <- adjustLevels(exdat, bws$xdati, allowNewCells = TRUE)
-  tzdat <- adjustLevels(tzdat, bws$zdati)
-  ezdat <- adjustLevels(ezdat, bws$zdati, allowNewCells = TRUE)
-
-  X.train <- toMatrix(txdat)
-  X.eval <- toMatrix(exdat)
-  W.train <- cbind(1.0, X.train)
-  W.eval <- cbind(1.0, X.eval)
-  ydat <- as.double(ydat)
-  B <- as.integer(B)
-  n <- nrow(W.train)
-  m <- nrow(W.eval)
-  p <- ncol(W.train)
-
-  train.codes <- .np_cat_profile_code_matrix(tzdat)
-  eval.codes <- .np_cat_profile_code_matrix(ezdat)
-  train.keys <- .np_cat_profile_keys(train.codes)
-  profile.keys <- unique(train.keys)
-  train.id <- match(train.keys, profile.keys)
-  train.rep <- match(profile.keys, train.keys)
-  G <- length(profile.keys)
-  L.eval <- .np_regression_cat_profile_kernel_matrix(
-    eval.codes = eval.codes,
-    train.codes = train.codes[train.rep, , drop = FALSE],
-    xdat = tzdat[train.rep, , drop = FALSE],
-    bws = bws
-  )
-
-  sww.profile <- matrix(0.0, nrow = G, ncol = p * p)
-  swy.profile <- matrix(0.0, nrow = G, ncol = p)
-  for (j in seq_len(p)) {
-    for (k in seq_len(p)) {
-      sww.profile[, (j - 1L) * p + k] <-
-        .np_cat_profile_rowsum(W.train[, j] * W.train[, k],
-                               train.id, G)[, 1L]
-    }
-    swy.profile[, j] <-
-      .np_cat_profile_rowsum(W.train[, j] * ydat, train.id, G)[, 1L]
+  if (miss.z) {
+    tzdat <- txdat
+    ezdat <- exdat
+  } else {
+    tzdat <- adjustLevels(tzdat, bws$zdati)
+    ezdat <- adjustLevels(ezdat, bws$zdati, allowNewCells = TRUE)
   }
+  W <- cbind(1, toMatrix(txdat))
+  E <- cbind(1, toMatrix(exdat))
+  y <- .np_inid_scoef_numeric_y(ydat, bws)
+  n <- nrow(W)
+  # Match exact column values before forming keys. Printed doubles can collide.
+  key <- if (leave.one.out) seq_len(nrow(E)) else
+    do.call(paste, c(unname(lapply(ezdat, function(x) match(x, x))), sep = "/"))
+  idx <- which(!duplicated(key))
+  groups <- split(seq_along(key), factor(match(key, key[idx]), levels = seq_along(idx)))
+  profile <- NULL
+  if (profile.eligible) {
+    train <- .np_cat_profile_code_matrix(tzdat)
+    keys <- .np_cat_profile_keys(train)
+    first <- which(!duplicated(keys))
+    profile <- match(keys, keys[first])
+    geometry <- list(eval = .np_cat_profile_code_matrix(ezdat[idx, , drop = FALSE]),
+                     train = train[first, , drop = FALSE],
+                     x = tzdat[first, , drop = FALSE], bws = bws)
+  } else {
+    geometry <- list(state = .npscoef_effective_weight_state(bws, tzdat, ezdat, leave.one.out),
+                     idx = idx)
+  }
+  # Keep ordinary grids reusable. Stream unusually large grids by modifier.
+  K <- NULL
+  if (as.double(n) * length(idx) <= 8e6) {
+    K <- .np_scoef_draw_weights(geometry, seq_along(idx))
+    geometry <- NULL
+  }
+  # Counts change every entry of the local Gram matrix, even at degree zero.
+  ij <- which(upper.tri(matrix(0, ncol(W), ncol(W)), diag = TRUE), arr.ind = TRUE)
+  features <- cbind(W[, ij[, 1L], drop = FALSE] * W[, ij[, 2L], drop = FALSE], W * y)
+  design <- list(K = K, geometry = geometry, profile = profile, features = features, E = E,
+                 groups = groups, ij = ij)
+  t0 <- as.vector(.np_scoef_draw_predictions(design, matrix(1, n, 1L)))
+  if (!is.null(counts))
+    counts <- .np_inid_counts_matrix(n, B, counts)
+  chunk <- .np_inid_chunk_size(n, B, progress_cap = !is.null(counts.drawer))
+  if (is.null(progress.label))
+    progress.label <- if (is.null(counts.drawer)) "Plot bootstrap inid" else "Plot bootstrap block"
+  ans <- matrix(NA_real_, B, nrow(E))
+  progress <- .np_plot_bootstrap_progress_begin(total = B, label = progress.label)
+  on.exit(.np_plot_progress_end(progress), add = TRUE)
+  controller <- .np_plot_progress_chunk_controller(chunk.size = chunk, progress = progress)
+  start <- 1L
+  while (start <= B) {
+    end <- min(B, start + controller$chunk.size - 1L)
+    size <- end - start + 1L
+    clock <- .np_progress_now()
+    C <- if (!is.null(counts)) counts[, start:end, drop = FALSE] else
+      if (is.null(counts.drawer)) stats::rmultinom(size, n, rep.int(1/n, n)) else
+        .np_inid_counts_matrix(n, size, counts.drawer(start, end))
+    ans[start:end, ] <- .np_scoef_draw_predictions(design, C)
+    progress <- .np_plot_progress_tick(progress, done = end)
+    controller <- .np_plot_progress_chunk_observe(controller, bsz = size,
+                                                   elapsed.sec = .np_progress_now() - clock)
+    start <- end + 1L
+  }
+  list(t = ans, t0 = t0)
+}
 
-  sww.eval <- L.eval %*% sww.profile
-  swy.eval <- L.eval %*% swy.profile
-  ridge.grid <- npRidgeSequenceFromBase(
-    n.train = n,
-    ridge.base = max(0.0, as.double(ridge)),
-    cap = 1.0
-  )
-  V <- matrix(NA_real_, nrow = p, ncol = m)
-  for (ii in seq_len(m)) {
-    XtWX <- matrix(sww.eval[ii, ], nrow = p, ncol = p, byrow = TRUE)
-    diag.loc <- cbind(seq_len(p), seq_len(p))
-    XtWX.diag <- XtWX[diag.loc]
-    solved <- FALSE
-    for (ridge.try in ridge.grid) {
-      A <- XtWX
-      if (ridge.try > 0)
-        A[diag.loc] <- XtWX.diag + ridge.try
-      v <- tryCatch(
-        solve(t(A), matrix(W.eval[ii, ], ncol = 1L)),
-        error = function(e) NULL
-      )
-      if (!is.null(v) && all(is.finite(v))) {
-        V[, ii] <- drop(v)
-        solved <- TRUE
+.np_scoef_draw_weights <- function(geometry, ids) {
+  if (!is.null(geometry[["state"]]))
+    return(.npscoef_effective_weight_chunk(geometry$state, geometry$idx[ids],
+                                            fitted.units = TRUE))
+  t(.np_regression_cat_profile_kernel_matrix(
+    eval.codes = geometry$eval[ids, , drop = FALSE], train.codes = geometry$train,
+    xdat = geometry$x, bws = geometry$bws))
+}
+
+.np_scoef_draw_predictions <- function(design, counts) {
+  p <- ncol(design$E)
+  ij <- design$ij
+  g <- nrow(ij)
+  B <- ncol(counts)
+  mass <- colSums(counts)
+  # Multiply across modifiers together. Reweight the small kernel grid,
+  # avoiding a full donor-by-draw temporary for every evaluation row.
+  ans <- matrix(NA_real_, B, nrow(design$E))
+  map <- matrix(0L, p, p)
+  map[ij] <- seq_len(g)
+  map[ij[, 2:1, drop = FALSE]] <- seq_len(g)
+  width <- max(1L, floor(8e6 / (nrow(counts) + B * (g + p))))
+  for (first in seq.int(1L, length(design$groups), by = width)) {
+    ids <- first:min(length(design$groups), first + width - 1L)
+    K <- if (is.null(design$K)) .np_scoef_draw_weights(design$geometry, ids) else
+      design$K[, ids, drop = FALSE]
+    moments <- lapply(seq_len(g + p), function(j) {
+      if (is.null(design$profile))
+        crossprod(counts, K * design$features[, j])
+      else
+        crossprod(.np_cat_profile_rowsum(counts * design$features[, j],
+                                        design$profile, nrow(K)), K)
+    })
+    # For one regressor solve the well-conditioned systems as a tile.
+    # Leave the entire affected column to the fitted solver near cancellation.
+    if (p == 2L) {
+      a <- moments[[1L]]
+      b <- moments[[2L]]
+      d <- moments[[3L]]
+      det <- a*d - b*b
+      bound <- pmax(abs(a), abs(d)) + abs(b)
+      # Reserve a roundoff margin for direct two-column arithmetic.
+      safe <- is.finite(det) & det > 64 * sqrt(.Machine$double.eps) * bound^2
+      fast <- which(colSums(safe) == B)
+      if (length(fast)) {
+        r <- moments[[4L]][, fast, drop = FALSE]
+        s <- moments[[5L]][, fast, drop = FALSE]
+        intercept <- (d[, fast] * r - b[, fast] * s) / det[, fast]
+        slope <- (a[, fast] * s - b[, fast] * r) / det[, fast]
+        for (j in seq_along(fast)) {
+          rows <- design$groups[[ids[fast[j]]]]
+          ans[, rows] <- intercept[, j] + outer(slope[, j], design$E[rows, 2L])
+        }
+      }
+    } else fast <- integer()
+    for (i in setdiff(seq_along(ids), fast)) {
+      rows <- design$groups[[ids[i]]]
+      m <- do.call(rbind, lapply(moments, function(x) x[, i]))
+      gram <- array(m[as.vector(map), , drop = FALSE], c(p, p, B))
+      rhs <- m[g + seq_len(p), , drop = FALSE]
+      beta <- .npscoef_batch_zero_solve(rhs, gram)
+      if (is.null(beta))
+        beta <- .np_scoef_draw_solve(gram, rhs, mass)
+      ans[, rows] <- crossprod(beta, t(design$E[rows, , drop = FALSE]))
+    }
+  }
+  ans
+}
+
+# Match the fitted additive ridge sequence and its pristine intercept anchor.
+.np_scoef_draw_solve <- function(gram, rhs, mass) {
+  p <- nrow(rhs)
+  out <- matrix(NA_real_, p, ncol(rhs))
+  for (j in seq_len(ncol(rhs))) {
+    A <- gram[, , j]
+    for (ridge in npRidgeSequenceAdditive(mass[j], cap = 1)) {
+      b <- rhs[, j]
+      delta <- npRidgeInterceptCorrection(ridge, b[1L], A[1L, 1L])
+      if (!is.finite(delta)) break
+      value <- .npscoef_fast_moment_solve(A, b, ridge, delta)
+      if (is.null(value)) {
+        b[1L] <- b[1L] + delta
+        M <- A
+        diag(M) <- diag(A) + ridge
+        value <- tryCatch(solve(M, b), error = function(e) NULL)
+      }
+      if (!is.null(value) && all(is.finite(value))) {
+        out[, j] <- value
         break
       }
     }
-    if (!solved)
-      stop(sprintf("failed to solve smooth coefficient profile bootstrap row %d", ii))
+    if (any(!is.finite(out[, j])))
+      stop("undefined smooth-coefficient bootstrap moment system", call. = FALSE)
   }
-
-  t0 <- as.vector(colSums(V * t(swy.eval)))
-  tmat <- matrix(NA_real_, nrow = B, ncol = m)
-
-  if (!is.null(counts)) {
-    counts.mat <- .np_inid_counts_matrix(n = n, B = B, counts = counts)
-    for (bb in seq_len(B)) {
-      cw.profile <- matrix(0.0, nrow = G, ncol = p)
-      cwy.profile <- matrix(0.0, nrow = G, ncol = p)
-      counts.b <- counts.mat[, bb]
-      for (j in seq_len(p)) {
-        cw.profile[, j] <-
-          .np_cat_profile_rowsum(counts.b * W.train[, j],
-                                 train.id, G)[, 1L]
-        cwy.profile[, j] <-
-          .np_cat_profile_rowsum(counts.b * W.train[, j] * ydat,
-                                 train.id, G)[, 1L]
-      }
-      den <- L.eval %*% cw.profile
-      num <- L.eval %*% cwy.profile
-      tmat[bb, ] <- .np_bootstrap_ratio(
-        colSums(V * t(num)), colSums(V * t(den)),
-        "smooth-coefficient profile bootstrap", first.replication = bb)
-    }
-    return(list(t = tmat, t0 = t0))
-  }
-
-  chunk.size <- .np_inid_chunk_size(n = n, B = B,
-                                    progress_cap = !is.null(counts.drawer))
-  prob <- rep.int(1 / n, n)
-  progress.label <- if (is.null(progress.label)) {
-    if (!is.null(counts.drawer)) "Plot bootstrap block" else "Plot bootstrap inid"
-  } else {
-    progress.label
-  }
-  progress <- .np_plot_bootstrap_progress_begin(total = B, label = progress.label)
-  on.exit({
-    .np_plot_progress_end(progress)
-  }, add = TRUE)
-  chunk.controller <- .np_plot_progress_chunk_controller(chunk.size = chunk.size,
-                                                        progress = progress)
-
-  start <- 1L
-  while (start <= B) {
-    stopi <- min(B, start + chunk.controller$chunk.size - 1L)
-    bsz <- stopi - start + 1L
-    chunk.started <- .np_progress_now()
-    counts.chunk <- if (!is.null(counts.drawer)) {
-      .np_inid_counts_matrix(n = n, B = bsz, counts = counts.drawer(start, stopi))
-    } else {
-      stats::rmultinom(n = bsz, size = n, prob = prob)
-    }
-    for (jj in seq_len(bsz)) {
-      bb <- start + jj - 1L
-      cw.profile <- matrix(0.0, nrow = G, ncol = p)
-      cwy.profile <- matrix(0.0, nrow = G, ncol = p)
-      counts.b <- counts.chunk[, jj]
-      for (j in seq_len(p)) {
-        cw.profile[, j] <-
-          .np_cat_profile_rowsum(counts.b * W.train[, j],
-                                 train.id, G)[, 1L]
-        cwy.profile[, j] <-
-          .np_cat_profile_rowsum(counts.b * W.train[, j] * ydat,
-                                 train.id, G)[, 1L]
-      }
-      den <- L.eval %*% cw.profile
-      num <- L.eval %*% cwy.profile
-      tmat[bb, ] <- .np_bootstrap_ratio(
-        colSums(V * t(num)), colSums(V * t(den)),
-        "smooth-coefficient profile bootstrap", first.replication = bb)
-    }
-    progress <- .np_plot_progress_tick(state = progress, done = stopi)
-    chunk.controller <- .np_plot_progress_chunk_observe(
-      controller = chunk.controller,
-      bsz = bsz,
-      elapsed.sec = .np_progress_now() - chunk.started
-    )
-    start <- stopi + 1L
-  }
-
-  list(t = tmat, t0 = t0)
+  out
 }
 
 .np_inid_boot_from_scoef_localpoly_fixed <- function(txdat,
