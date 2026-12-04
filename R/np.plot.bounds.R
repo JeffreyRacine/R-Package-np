@@ -38,7 +38,9 @@
 
 # Opt-in extraction. Do not alter stored plots, fitted values, family
 # membership or the shape projection requested by a caller.
-np_plot_bounds <- function(x, panel = NULL, band = NULL) {
+np_plot_bounds <- function(x, panel = NULL, band = NULL, population = FALSE) {
+  if (!identical(population, TRUE))
+    stop("set population = TRUE only for an underlying population density or distribution", call. = FALSE)
   if (!inherits(x, "np_plot_data"))
     stop("x must be saved plot data", call. = FALSE)
   z <- as.data.frame(x, panel = panel, band = band)
@@ -64,8 +66,9 @@ np_plot_bounds <- function(x, panel = NULL, band = NULL) {
     for (key in names(groups)) {
       rows <- groups[[key]]
       members <- x$coverage_families[[key]]$members
-      if (!is.data.frame(members) || nrow(members) != length(rows) ||
+      if (anyDuplicated(rows) || anyNA(rows) || !is.data.frame(members) || nrow(members) != length(rows) ||
           !all(c("panel_id","row_id","target_id") %in% names(members)) ||
+          anyNA(members[c("panel_id","row_id","target_id")]) ||
           !all(members$panel_id == id) || !all(members$target_id == unique(z$target_id)) ||
           !setequal(members$row_id, rows))
         stop("requires complete within-panel coverage families", call. = FALSE)

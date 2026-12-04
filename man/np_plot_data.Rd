@@ -18,7 +18,7 @@ fitted estimator objects. These methods inspect, extract or replay that data
 without fitting, bandwidth selection, bootstrap simulation or RNG use.
 }
 \usage{
-np_plot_bounds(x, panel = NULL, band = NULL)
+np_plot_bounds(x, panel = NULL, band = NULL, population = FALSE)
 
 \method{print}{np_plot_data}(x,
       ...)
@@ -63,6 +63,10 @@ draws are separate fields.}
 Select the part of the saved result to extract or plot.
 }
 
+  \item{population}{For bounds extraction, explicitly set this to \code{TRUE}
+    to assert that the intended estimand is the underlying population density
+    or distribution. Saved levels alone cannot establish this. In particular,
+    signed kernel smoothing can give a different target outside the range.}
   \item{band}{An available band name. Extraction requires a selection if several
 bands were computed. Replay defaults to all computed bands. This selects saved
 endpoints; it never computes a missing band.}
@@ -280,7 +284,7 @@ p <- plot(bw, errors = "asymptotic", band = "pointwise",
           neval = 7, output = "data")
 d <- as.data.frame(p)
 d[c("eval_1", "estimate", "lower", "upper")]
-np_plot_bounds(p)
+np_plot_bounds(p, population = TRUE)
 summary(p)
 p$targets
 p$panels[[1]]$variables
