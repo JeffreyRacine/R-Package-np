@@ -1,5 +1,10 @@
 # np 0.80-4
 
+* np_plot_bounds() extracts population bounds from saved density and
+  distribution plots. It keeps the original endpoints and reports empty
+  intersections explicitly. Joint univariate CDF bounds also respect
+  response order within each conditioning value and coverage family.
+
 * Recompute smooth-coefficient pairs and block intervals from earlier
   versions. Each resample now updates the entire local regression system,
   including its automatic ridge adjustment and the represented predictor

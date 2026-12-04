@@ -1,5 +1,6 @@
 \name{np_plot_data}
 \alias{np_plot_data}
+\alias{np_plot_bounds}
 \alias{print.np_plot_data}
 \alias{summary.np_plot_data}
 \alias{print.summary_np_plot_data}
@@ -17,6 +18,8 @@ fitted estimator objects. These methods inspect, extract or replay that data
 without fitting, bandwidth selection, bootstrap simulation or RNG use.
 }
 \usage{
+np_plot_bounds(x, panel = NULL, band = NULL)
+
 \method{print}{np_plot_data}(x,
       ...)
 
@@ -216,7 +219,31 @@ Fitted-model APIs and control-constructor arguments are unchanged. For plot
 arguments, use dotted spellings such as \code{boot.control},
 \code{bias.control}, \code{gaussian.draws} and \code{gradient.order}.
 }
+\section{Population bounds}{
+Use \code{np_plot_bounds} only for ordinary population density or distribution levels. It extracts one panel and band without changing the saved curve or its original limits.
+Densities and probabilities are nonnegative. Distribution functions are
+also bounded above by one. For simultaneous and Bonferroni distribution
+bands the function additionally imposes nondecreasing response order within
+each recorded joint family at each fixed predictor value. This requires one
+numeric response coordinate and at most one conditioning coordinate.
+Marginal intervals use range restrictions alone.
+
+A true population curve satisfying the restrictions belongs to the original
+joint band exactly when it belongs to the intersection. This preserves
+the original coverage event, including failures. It cannot repair statistical
+undercoverage. An empty joint intersection means no admissible curve fits
+the entire family. No mass normalization is imposed on a truncated grid.
+An estimate may fall outside the restricted bounds.
+
+Do not use these restrictions for a smoothed target that can violate them,
+a derivative, or a contrast. This operation is distinct from fitting or
+projecting a proper curve.
+}
 \value{
+\code{np_plot_bounds} returns the extracted data frame, including the original endpoints, with
+\code{restricted_lower}, \code{restricted_upper} and \code{empty_set}.
+Both added endpoints are missing for an empty marginal set or for every
+member of an empty joint family.
 \code{as.data.frame} returns the selected grid and values joined to the selected
 absolute interval columns. Interval status is named \code{interval_status} in
 this flattened table. Without intervals it returns only coordinates and values.
@@ -251,6 +278,7 @@ p <- plot(bw, errors = "asymptotic", band = "pointwise",
           neval = 7, output = "data")
 d <- as.data.frame(p)
 d[c("eval_1", "estimate", "lower", "upper")]
+np_plot_bounds(p)
 summary(p)
 p$targets
 p$panels[[1]]$variables
