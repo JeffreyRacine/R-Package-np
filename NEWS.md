@@ -1,5 +1,8 @@
 # np 0.80-4
 
+* Corrected joint-process distribution plots accept gaussian.draws
+  for standalone Bonferroni bands, which use the simultaneous bound.
+
 * npscoefhat() now uses the fitted kernel normalization for automatic
   ridge adjustments in matrix, apply and constraint output. Explicit
   positive ridge values retain their previous units.

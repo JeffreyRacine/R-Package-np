@@ -127,14 +127,7 @@
                                                       plot.errors.type)
     joint.request <- identical(error.request$method, "asymptotic") &&
       error.request$type %in% c("simultaneous", "all")
-    ranked.bonferroni <- identical(error.request$method, "asymptotic") &&
-      identical(error.request$type, "bonferroni") && inherits(bias.control, "np_udist_bias_control") &&
-      identical(bias.control[["calibration", exact = TRUE]], "boundary-rank")
-    if (!missing(gaussian.draws) && !joint.request && !ranked.bonferroni)
-      stop("gaussian.draws requires asymptotic simultaneous or all bands", call. = FALSE)
     joint.eligible <- joint.request
-    if (joint.request || ranked.bonferroni)
-      gaussian.draws <- .np_plot_gaussian_integer(gaussian.draws, "gaussian.draws")
     block.automatic <- is.null(plot.errors.boot.blocklen)
     normalized.opts <- .np_plot_normalize_common_options(
       plot.behavior = plot.behavior,
@@ -173,6 +166,15 @@
     bias.state <- .np_udist_plot_prepare(bias.control, bws, xdat,
       plot.errors.center, plot.errors.method, plot.errors.boot.method, plot.errors.type,
       plot.errors.boot.blocklen, block.automatic, plot.errors.boot.calibration)
+    # The corrected joint process protects Bonferroni limits with
+    # the simulated simultaneous width even on a standalone request.
+    simulated.bonferroni <- identical(plot.errors.method, "asymptotic") &&
+      identical(plot.errors.type, "bonferroni") &&
+      identical(bias.state[["plot.construction"]], "joint-process")
+    if (joint.request || simulated.bonferroni)
+      gaussian.draws <- .np_plot_gaussian_integer(gaussian.draws, "gaussian.draws")
+    else if (!missing(gaussian.draws))
+      stop("gaussian.draws requires asymptotic simultaneous or all bands, or corrected joint-process Bonferroni bounds", call. = FALSE)
     if (isTRUE(bias.state[["nn.percentile", exact = TRUE]]) &&
         !identical(as.character(plot.errors.boot.nonfixed)[1L], "exact"))
       stop("nearest-neighbour CDF percentiles require exact resampled radii", call. = FALSE)
