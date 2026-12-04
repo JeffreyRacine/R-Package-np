@@ -17,7 +17,9 @@ test_that("plot batches preserve every checked singleton and mark only rejects",
 })
 
 test_that("smooth-coefficient LP count draws follow the fitted ridge and sample ranges", {
+  owned <- !.mpi_pool_active()
   if (!spawn_mpi_slaves()) skip("Could not spawn MPI slaves")
+  if (owned) on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   set.seed(352)
   n <- 150L
   Z <- data.frame(z = runif(n))

@@ -1,5 +1,7 @@
 test_that("a supplied pilot control survives serialization and is distinguished from omission", {
+  owned <- !.mpi_pool_active()
   if (!spawn_mpi_slaves()) skip("Could not spawn MPI slaves")
+  if (owned) on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   set.seed(85)
   x <- runif(200)
   y <- x + exp(-200 * (x - .5)^2) + rnorm(200, sd = .2)
@@ -17,7 +19,9 @@ test_that("a supplied pilot control survives serialization and is distinguished 
 })
 
 test_that("categorical quantile labels identify the actual estimand", {
+  owned <- !.mpi_pool_active()
   if (!spawn_mpi_slaves()) skip("Could not spawn MPI slaves")
+  if (owned) on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   set.seed(808)
   x <- runif(150)
   f <- factor(sample(c("a", "b"), 150, TRUE))

@@ -1,5 +1,7 @@
 test_that("copula bootstrap owns one temporary stream and recognizes legacy plots", {
+  owned <- !.mpi_pool_active()
   if (!spawn_mpi_slaves()) skip("Could not spawn MPI slaves")
+  if (owned) on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   set.seed(90)
   d <- data.frame(x = rnorm(75), z = rnorm(75))
   fit <- npcopula(~ x + z, data = d, u = expand.grid(x = (1:3)/4, z = (1:3)/4))

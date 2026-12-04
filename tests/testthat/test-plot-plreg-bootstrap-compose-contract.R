@@ -93,7 +93,9 @@ test_that("partial-linear bootstrap helpers materialize zero-ridge-first policy"
 })
 
 test_that("supplied Robinson counts leave the next panel stream intact", {
+  owned <- !.mpi_pool_active()
   if (!spawn_mpi_slaves()) skip("Could not spawn MPI slaves")
+  if (owned) on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   set.seed(2026)
   n <- 100L
   d <- data.frame(x = rnorm(n), z = runif(n), y = rnorm(n))

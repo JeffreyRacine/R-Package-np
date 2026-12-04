@@ -1,5 +1,7 @@
 test_that("a rank-one smooth-coefficient neighbourhood takes the fitted ridge path", {
+  owned <- !.mpi_pool_active()
   if (!spawn_mpi_slaves()) skip("Could not spawn MPI slaves")
+  if (owned) on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   set.seed(352)
   n <- 150L
   z <- runif(n)

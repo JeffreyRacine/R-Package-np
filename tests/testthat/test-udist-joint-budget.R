@@ -1,5 +1,7 @@
 test_that("standalone corrected joint CDF Bonferroni honors the Gaussian budget", {
+  owned <- !.mpi_pool_active()
   if (!spawn_mpi_slaves()) skip("Could not spawn MPI slaves")
+  if (owned) on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   set.seed(202)
   d <- data.frame(x = runif(200))
   fit <- npudist(~x, data = d)

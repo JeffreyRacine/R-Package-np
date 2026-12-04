@@ -1,5 +1,7 @@
 test_that("fixed LC class probability batches reproduce expanded donor samples", {
+  owned <- !.mpi_pool_active()
   if (!spawn_mpi_slaves()) skip("Could not spawn MPI slaves")
+  if (owned) on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   set.seed(491)
   x <- data.frame(z = rnorm(75))
   y <- data.frame(label = factor(rep(letters[1:3], 25)))

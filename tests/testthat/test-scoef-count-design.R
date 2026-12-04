@@ -1,5 +1,7 @@
 test_that("LC smooth-coefficient counts update the complete local design", {
+  owned <- !.mpi_pool_active()
   if (!spawn_mpi_slaves()) skip("Could not spawn MPI slaves")
+  if (owned) on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   set.seed(352)
   n <- 120L
   z <- runif(n)

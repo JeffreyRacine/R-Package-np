@@ -82,6 +82,9 @@ test_that("saved common scales include the response overlay across profile famil
 })
 
 test_that("saved surface height limits respect response overlays and explicit limits", {
+  owned <- !.mpi_pool_active()
+  if (!spawn_mpi_slaves()) skip("Could not spawn MPI slaves")
+  if (owned) on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   withr::local_options(list(np.messages = FALSE))
   d <- data.frame(x = seq(.05, .95, length.out = 30L), z = cos(seq(.1, 5, length.out = 30L)))
   d$y <- sin(3 * d$x) + rep(c(-3, 3), 15L)
