@@ -177,6 +177,11 @@
     conditioning = get("conditioning"),
     studentization = get("studentization"),
     covariance_provenance = scalar(.np_plot_data_field(inf, "covariance.provenance")))
+  if (!is.null(inf[["paired.decision"]])) meta$paired_decision <- inf[["paired.decision"]]
+  if (!is.null(inf[["paired.slope"]])) {
+    meta$paired_slope <- inf[["paired.slope"]]
+    meta$pilot_bandwidth <- meta$paired_slope$bandwidth
+  }
   if (isTRUE(inf[["structural.band"]])) meta$structural_band <- TRUE
   if (!is.null(inf[["bernoulli"]])) meta$bernoulli <- inf[["bernoulli"]]
   if (!is.null(inf[["direction.refits"]])) meta$direction_refits <- inf[["direction.refits"]]

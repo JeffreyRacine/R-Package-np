@@ -103,6 +103,37 @@ Set auxiliary bandwidths in predictor units or through scale factors.
   Omitting this argument with \code{center="bias-corrected"} uses the iterated
   defaults. \code{center="estimate"} remains the ordinary plot default.
 
+  \strong{Paired first-derivative pilots.}
+  With omitted or NULL \code{bias.control} and default calibration,
+  ordinary regression plots can refine a first derivative using a second
+  pilot. This requires one continuous predictor alone, fixed bandwidth,
+  an unbounded second-order Gaussian kernel and Bernstein GLP degree
+  2 through 5. The rule covers Gaussian asymptotic and Mammen wild
+  pointwise, simultaneous and Bonferroni bands, including \code{band="all"}.
+  Mean, local constant, local linear and \code{interval="normal-sd"}
+  calculations are unchanged. Supply \code{bias.control=np_bias_control()}
+  to retain the earlier single pilot. Explicit auxiliary settings and
+  non-default calibrations retain their existing constructions.
+
+  For fitted degree \eqn{p}, the finer pilot uses degree
+  \eqn{q=\max(3,p+1)}. Its bandwidth is at least the fitted bandwidth
+  and at least half the largest distance to the \eqn{(q+1)}th nearest
+  distinct site over the observed range. Active local-to-global adaptation,
+  too few distinct sites or spacing that leaves no finer bandwidth retains
+  the original construction. The saved plot records that decision.
+
+  Local residual moments and relative variability weight the finer
+  correction by at most one half. Common draws jointly calibrate the
+  original corrected slope and the midpoint between the two corrected
+  slopes. The midpoint uses a relative radius of 1.2. The displayed
+  radius interpolates their calibrated radii. It can increase locally.
+  There is no single standard error for this selected mixture, so the
+  saved standard error is missing. Inspect the saved plot summary and
+  the target's \code{paired_slope} inference record for the method,
+  bandwidths, weights and scales. The construction conditions on fitted
+  tuning. Residual smoothing bias can still affect coverage, especially
+  when the fitted bandwidth makes the polynomial nearly global.
+
   For \eqn{d} continuous predictors, let \eqn{s_j} be the package's
   \code{EssDee} spread on the retained training sample and let \eqn{n_{min}}
   be the smallest observed joint categorical-profile size (the full sample

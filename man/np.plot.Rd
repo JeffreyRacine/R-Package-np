@@ -858,6 +858,14 @@ Further plotting controls are passed through \code{\dots} to the relevant plot m
   \code{np_bias_control(construction="iterated")}, \code{interval="normal-sd"}
   retains the symmetric normal-quantile rule around the corrected center.
   The other three band types use empirical quantiles of the corrected process.
+  For ordinary first-derivative plots, omitting \code{bias.control}
+  allows a paired pilot for fixed second-order Gaussian Bernstein GLP
+  degrees 2 through 5 with one continuous predictor and no bounds.
+  This applies to default Gaussian and Mammen wild empirical calibration.
+  Supply \code{bias.control=np_bias_control()} for the previous single
+  pilot. See \code{\link{np_bias_control}} for the scope and limitations.
+  The summary of the saved plot reports the selected calculation.
+
   For fixed Gaussian cubic regression, cross-validation can select a bandwidth
   much wider than the observed predictor range on an oscillating response.
   In a comparison on 16 saved datasets, the default Mammen simultaneous

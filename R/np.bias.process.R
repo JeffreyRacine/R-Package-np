@@ -316,6 +316,8 @@
   map <- expand.grid(row=seq_len(nrow(grid)),target=targets,stringsAsFactors=FALSE)
   M <- nrow(map);B <- as.integer(B)
   center <- original <- se <- score.se <- numeric(M)
+  paired <- !is.null(state[["paired"]])
+  if (paired) paired.detail <- list()
   generation.se <- if(wild.local) numeric(M) else NULL
   student <- isTRUE(studentize) && (law %in% c("gaussian","mammen") ||
     (isTRUE(state$pooled) && law=="rademacher"))
@@ -378,9 +380,20 @@
     divisor <- ifelse(value$se==0,1,value$se)
     if (student) {
       if (is.null(prepared)) prepared <- .np_bias_student_prepare(state)
+      if (paired) {
+        tile <- .np_bias_paired_tile(state,value)
+        paired.detail[[length(paired.detail)+1L]] <- tile$detail
+        center[rr] <- tile$center
+        se[rr] <- tile$scale
+        value <- tile
+      }
       part <- if(rank.calibration) .np_bias_stream(rng,
         .np_bias_student_draws(prepared,value$W,value$se,B,law,signed=TRUE,innovations=innovations)) else
         .np_bias_stream(rng,.np_bias_student_draws(prepared,value$W,value$se,B,law,innovations=innovations))
+      if (paired) {
+        i <- seq_along(rr)
+        part$value <- pmax(part$value[i,,drop=FALSE],part$value[length(i)+i,,drop=FALSE]/state$paired$relative)
+      }
     } else if (score.calibration) {
       F <- sweep(value$W,2L,state$residual,"*")
       F <- F-rowMeans(F)
@@ -534,6 +547,19 @@
     calibration=calibrated,score.se=if(score)score.se else NULL,
     rng=list(kind=rng.kind,start=rng,end=end,convention="common observation draws across all target blocks"),
     scope="finite grid within each scalar-target family",owner="bounded corrected observation factors")
+  if (paired) {
+    result$paired.slope <- list(version=4L, relative=state$paired$relative, cutoff=stats::qchisq(.95,3L),
+      bandwidth=c(broad=unname(state$settings$bandwidth$p1),fine=state$paired$bandwidth),
+      degree=c(broad=state$q,fine=state$paired$degree), support.radius=state$paired$radius,
+      rows=do.call(rbind,paired.detail), radius.scale=se)
+    result$covariance.provenance <- sprintf(paste(
+      "Paired slope pilots with degree %d refinement of the complete corrected row,",
+      "joint absolute studentized maximum over original and midpoint (relative radius %.2f),",
+      "local residual weighting, convex radius scale, no single post-selection SE"),
+      state$paired$degree, state$paired$relative)
+    result$covariance$calibration <- result$covariance.provenance
+    result$se <- rep(NA_real_,length(se))
+  }
   if (pilot.block) {
     result$provider.refinement <- list(method=refinement,
       owner=if(score.calibration) {
@@ -567,7 +593,7 @@
 .np_bias_plot_errors <- function(state, grid, target, method, bootstrap, wild,
                                  alpha, B, gaussian.draws, blocklen, band, fit=NULL,
                                  resolution.context=NULL, calibration="default",
-                                 effective.calibration=NULL) {
+                                 effective.calibration=NULL, automatic.slope=FALSE) {
   law <- if(method=="asymptotic")"gaussian" else if(bootstrap=="wild")wild else bootstrap
   effective <- if(!is.null(effective.calibration))effective.calibration else
     if(calibration=="default")"absolute" else
@@ -606,6 +632,11 @@
     state[["beta.nn.first.derivative"]] <- TRUE
   }
   refinement <- if(law %in% c("fixed","geom") && band!="pmzsd")"pilot-block" else "none"
+  proposal <- NULL
+  if (automatic.slope && identical(calibration, "default")) {
+    proposal <- .np_bias_paired_setup(state,target,law,band,effective)
+    if (!is.null(proposal) && is.null(proposal[["reason"]])) state$paired <- proposal
+  }
   inference <- .np_plot_corrected_activity_run("Constructing bias-corrected intervals",
     if (identical(effective, "smoothed-percentile"))
       .np_reg_percentile_plot(state, fit, grid, target, B,
@@ -616,6 +647,11 @@
       resolution.bands=if(band=="pmzsd")character() else if(band=="all")
         c("pointwise","simultaneous","bonferroni") else band,
       resolution.warn=is.null(resolution.context),calibration=effective,refinement=refinement))
+  if (!is.null(proposal[["reason"]])) {
+    inference$paired.decision <- proposal
+    inference$covariance.provenance <- paste(inference$covariance.provenance,
+      "Single pilot retained by paired rule,", proposal$reason)
+  }
   inference$calibration.requested <- calibration
   inference$calibration.method <- effective
   if (effective %in% c("separate-tails","tail-envelope","basic-envelope","basic-local-envelope")) {
