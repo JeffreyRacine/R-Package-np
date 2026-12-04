@@ -1,5 +1,9 @@
 # np 0.80-4
 
+* Smooth-coefficient fits now check nearly singular two-column systems
+  before accepting a zero-ridge solution. The existing ridge sequence
+  and intercept correction are unchanged.
+
 * Copula bootstrap plots now use a temporary seed (42 by default)
   and restore the caller's random stream. Set random.seed in plot()
   to vary draws across calls. Saved summaries identify older bootstrap
