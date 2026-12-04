@@ -14,10 +14,10 @@
  *
  * The return value is a p x neval solution matrix when every row is finite,
  * nonsingular, and passes solve.default's reciprocal-condition threshold.
- * Any inadmissible row returns NULL so the R caller can execute its complete
+ * In the fitted entry an inadmissible row returns NULL so the R caller can execute its complete
  * historical ridge loop.  The input arrays are never modified.
  */
-SEXP C_np_npscoef_batch_zero_solve(SEXP tww_r, SEXP tyw_r)
+static SEXP npscoef_solve_batch(SEXP tww_r, SEXP tyw_r, int partial)
 {
   SEXP tww_dim;
   SEXP tyw_dim;
@@ -86,55 +86,62 @@ SEXP C_np_npscoef_batch_zero_solve(SEXP tww_r, SEXP tyw_r)
       R_CheckUserInterrupt();
 
     for(j = 0; j < gram_count; j++)
-      if(!R_FINITE(gram_source[j])){
-        UNPROTECT(3);
-        return R_NilValue;
-      }
+      if(!R_FINITE(gram_source[j]))
+        goto rejected;
     for(j = 0; j < (size_t)p; j++)
-      if(!R_FINITE(rhs_source[j])){
-        UNPROTECT(3);
-        return R_NilValue;
-      }
+      if(!R_FINITE(rhs_source[j]))
+        goto rejected;
 
     anorm = F77_CALL(dlange)(&norm, &p, &p, gram_source, &p,
                              (double *)NULL FCONE);
-    if(!R_FINITE(anorm) || (anorm <= 0.0)){
-      UNPROTECT(3);
-      return R_NilValue;
-    }
+    if(!R_FINITE(anorm) || (anorm <= 0.0))
+      goto rejected;
 
     memcpy(gram, gram_source, gram_count*sizeof(double));
     memcpy(rhs, rhs_source, (size_t)p*sizeof(double));
     F77_CALL(dgesv)(&p, &one, gram, &p, ipiv, rhs, &p, &info);
-    if(info != 0){
-      UNPROTECT(3);
-      return R_NilValue;
-    }
+    if(info != 0)
+      goto rejected;
 
     for(j = 0; j < gram_count; j++)
-      if(!R_FINITE(gram[j])){
-        UNPROTECT(3);
-        return R_NilValue;
-      }
+      if(!R_FINITE(gram[j]))
+        goto rejected;
 
     F77_CALL(dgecon)(&norm, &p, gram, &p, &anorm, &rcond,
                      condition_work, ipiv, &info FCONE);
-    if((info != 0) || !R_FINITE(rcond) || (rcond < DBL_EPSILON)){
+    if((info != 0) || !R_FINITE(rcond) || (rcond < DBL_EPSILON))
+      goto rejected;
+
+    for(j = 0; j < (size_t)p; j++){
+      if(!R_FINITE(rhs[j]))
+        goto rejected;
+      solution[j + (size_t)row*(size_t)p] = rhs[j];
+    }
+    continue;
+
+  rejected:
+    if(!partial){
       UNPROTECT(3);
       return R_NilValue;
     }
-
-    for(j = 0; j < (size_t)p; j++){
-      if(!R_FINITE(rhs[j])){
-        UNPROTECT(3);
-        return R_NilValue;
-      }
-      solution[j + (size_t)row*(size_t)p] = rhs[j];
-    }
+    for(j = 0; j < (size_t)p; j++)
+      solution[j + (size_t)row*(size_t)p] = NA_REAL;
   }
 
   UNPROTECT(3);
   return answer;
+}
+
+SEXP C_np_npscoef_batch_zero_solve(SEXP tww_r, SEXP tyw_r)
+{
+  return npscoef_solve_batch(tww_r, tyw_r, 0);
+}
+
+/* Plot resampling retains successful columns. NA marks a rejected system
+ * for the caller's existing ridge sequence, never an accepted estimate. */
+SEXP C_np_npscoef_plot_solve(SEXP tww_r, SEXP tyw_r)
+{
+  return npscoef_solve_batch(tww_r, tyw_r, 1);
 }
 
 /*

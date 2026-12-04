@@ -68,6 +68,7 @@ extern SEXP C_np_reghat_lp_matrix_norm(SEXP, SEXP, SEXP);
 extern SEXP C_np_reghat_lp_matrix_external(SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_np_reghat_row_norm(SEXP);
 extern SEXP C_np_npscoef_batch_zero_solve(SEXP, SEXP);
+extern SEXP C_np_npscoef_plot_solve(SEXP, SEXP);
 extern SEXP C_np_npscoef_batch_project(SEXP, SEXP);
 extern SEXP C_np_entropy_gaussian_integrand(SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_np_entropy_symmetric_summation_counts(SEXP, SEXP, SEXP);
@@ -212,6 +213,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"C_np_reghat_lp_matrix_external",   (DL_FUNC) &C_np_reghat_lp_matrix_external,    4},
     {"C_np_reghat_row_norm",             (DL_FUNC) &C_np_reghat_row_norm,              1},
     {"C_np_npscoef_batch_zero_solve",    (DL_FUNC) &C_np_npscoef_batch_zero_solve,     2},
+    {"C_np_npscoef_plot_solve",    (DL_FUNC) &C_np_npscoef_plot_solve,     2},
     {"C_np_npscoef_batch_project",       (DL_FUNC) &C_np_npscoef_batch_project,        2},
     {"C_np_entropy_gaussian_integrand",  (DL_FUNC) &C_np_entropy_gaussian_integrand,   4},
     {"C_np_entropy_symmetric_summation_counts",(DL_FUNC) &C_np_entropy_symmetric_summation_counts,3},
