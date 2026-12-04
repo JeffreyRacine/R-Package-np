@@ -109,7 +109,10 @@ summary.np_plot_data <- function(object, ...) {
         block_length = if (bootstrap) scalar(m[["block_length"]]) else NA_character_,
         requested_draws = if (bootstrap) scalar(r[["B"]]) else NA_character_,
         gaussian_budget = if (gaussian) scalar(r[["gaussian_draws"]]) else NA_character_,
-        seed_setting = if (bootstrap || gaussian) scalar(r[["random_seed"]]) else NA_character_,
+        seed_setting = if (bootstrap && identical(x$family, "npcopula") &&
+                            is.null(r[["seed_scope"]])) {
+          "caller stream (initial state unrecorded)"
+        } else if (bootstrap || gaussian) scalar(r[["random_seed"]]) else NA_character_,
         reference_law = scalar(m[["reference_law"]]),
         reported_draws = if (bootstrap || gaussian) scalar(draws) else NA_character_, calibration = scalar(.np_plot_data_field(component, "calibration", if (x$schema_version == 1L) m[["calibration"]])),
         endpoint = scalar(component[["endpoint_construction"]]),

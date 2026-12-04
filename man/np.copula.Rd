@@ -328,8 +328,13 @@ surface plots.
   }
 
   \item{gaussian.draws, random.seed}{
-    Gaussian maximum simulation count and reproducible seed for asymptotic
-    \code{band="simultaneous"} or \code{band="all"}. Before changing the
+    The Gaussian simulation count applies to asymptotic
+    \code{band="simultaneous"} or \code{band="all"}. The temporary
+    \code{random.seed} (default 42) applies to these simulations and
+    to all bootstrap intervals. Earlier bootstrap plots consumed the
+    caller's stream. To vary the draws across calls now, use, for example,
+    \code{for (i in 1:2) plot(fit, errors="bootstrap", random.seed=i)}.
+    Before changing the
     seed, the temporary seed scope refuses Box--Muller and uncertifiable
     user-supplied generator state that cannot be restored from the seed
     representation. Admitted built-in states retain caller continuation and

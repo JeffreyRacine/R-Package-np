@@ -1033,12 +1033,15 @@ plot.npcopula <- function(x,
   errors <- match.arg(errors)
   band <- if (is.null(interval)) match.arg(band) else translated$band
   joint.request <- identical(errors, "asymptotic") && band %in% c("simultaneous", "all")
-  if ((!missing(gaussian.draws) || !missing(random.seed)) && !joint.request)
+  seeded <- joint.request || identical(errors, "bootstrap")
+  if (!missing(gaussian.draws) && !joint.request)
     stop("Gaussian controls require asymptotic simultaneous or all bands", call. = FALSE)
-  if (joint.request) {
+  if (!missing(random.seed) && !seeded)
+    stop("random.seed requires bootstrap or asymptotic simultaneous or all bands", call. = FALSE)
+  if (joint.request)
     gaussian.draws <- .np_plot_gaussian_integer(gaussian.draws, "gaussian.draws")
+  if (seeded)
     npValidateNonNegativeInteger(random.seed, "random.seed")
-  }
   bootstrap <- match.arg(bootstrap)
   center <- match.arg(center)
   finish.data <- function(value, selected.view = view) {
@@ -1062,7 +1065,8 @@ plot.npcopula <- function(x,
     .np_plot_data_from_copula(
     value, list(errors = errors, band = band, alpha = alpha, center = center,
                 bootstrap = bootstrap, B = B, gaussian_draws = gaussian.draws,
-                random_seed = random.seed, argument_origin = argument.origin), density = isTRUE(x$density), view = selected.view,
+                random_seed = random.seed, seed_scope = if (seeded) "plot",
+                argument_origin = argument.origin), density = isTRUE(x$density), view = selected.view,
     style = style, interval.request = translated$.np.interval.request)
   }
   output <- match.arg(output)
@@ -1201,7 +1205,7 @@ plot.npcopula <- function(x,
     plot.errors.boot.blocklen = boot.control$blocklen,
     gaussian.draws = gaussian.draws
   ), enabled = identical(errors, "bootstrap"))
-  payload <- if (joint.request) .np_with_seed(random.seed, interval.compute()) else interval.compute()
+  payload <- if (seeded) .np_with_seed(random.seed, interval.compute()) else interval.compute()
   plot.data <- .npcopula_add_interval_columns(x, payload)
   if (identical(output, "data"))
     return(finish.data(plot.data))
