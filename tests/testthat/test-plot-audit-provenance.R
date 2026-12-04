@@ -29,9 +29,13 @@ test_that("categorical quantile labels identify the actual estimand", {
   for (degree in 0:1) {
     fit <- npqreg(y ~ x + f, tau = .5, regtype = "lp", degree = degree,
                   bernstein.basis = TRUE)
-    p <- plot(fit, gradients = TRUE, output = "data", neval = 9L)
+    p <- plot(fit, gradients = TRUE, errors = "asymptotic", output = "data", neval = 9L)
     label <- if (degree) "Quantile difference" else "Density-scaled CDF contrast"
     expect_true(any(grepl(label, p$targets$label, fixed = TRUE)))
+    # The reference category has a collapsed interval. Replay must still
+    # draw the nonzero bars without asking graphics for zero-length arrows.
+    grDevices::pdf(NULL)
+    tryCatch(expect_warning(plot(p), NA), finally = grDevices::dev.off())
     text <- capture.output(print(summary(p)))
     expect_true(any(grepl(if (degree) "upper quantile minus" else "lower minus upper CDF", text)))
   }
