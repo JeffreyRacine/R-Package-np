@@ -1003,7 +1003,7 @@
   min(as.integer(neval), max(1L, chunk))
 }
 
-.npscoef_effective_weight_chunk <- function(state, eval.indices) {
+.npscoef_effective_weight_chunk <- function(state, eval.indices, fitted.units = FALSE) {
   eval.indices <- as.integer(eval.indices)
   if (!length(eval.indices))
     return(matrix(0.0, nrow = nrow(state$z.train), ncol = 0L))
@@ -1018,6 +1018,7 @@
     txdat = state$z.train,
     exdat = eval.rows,
     bws = bw.use,
+    fitted.units = fitted.units,
     fold.rows = if (isTRUE(state$leave.one.out)) eval.indices else NULL,
     bandwidth.divide = TRUE,
     kernel.pow = 1.0
@@ -1486,7 +1487,7 @@ npscoefhat <-
     if (is.null(y) && constraint.output)
       stop("argument 'y' is required when output='constraint'")
 
-    cat.profile.apply.eligible <- identical(output, "apply") &&
+    cat.profile.eligible <-
       npIsCanonicalLp0Spec(spec, ncon = bws$ncon) &&
       !leave.one.out &&
       identical(bws$type, "fixed") &&
@@ -1495,6 +1496,13 @@ npscoefhat <-
       !miss.z &&
       isTRUE(bws$ncon == 0L) &&
       isTRUE((bws$nuno + bws$nord) > 0L)
+
+    # Automatic regularization must use the fitted moment units. Preserve
+    # the historical matrix units of an explicitly positive base ridge.
+    fitted.units <- ridge == 0
+    cat.profile.apply.eligible <- cat.profile.eligible && identical(output, "apply")
+    profile.scale <- if (cat.profile.eligible)
+      .np_regression_cat_profile_ridge_scale(tzdat, bws) else 1
 
     npscoefhat_cat_profile_apply <- function(yy) {
       train.codes <- .np_cat_profile_code_matrix(tzdat)
@@ -1542,7 +1550,7 @@ npscoefhat <-
       # Profile moments retain unnormalised Li--Racine unordered weights while
       # the ordinary hat owner uses their normalised counterpart.  Convert the
       # additive ridge, not the fitted result, so both solve the same system.
-      ridge.scale <- .np_regression_cat_profile_ridge_scale(tzdat, bws)
+      ridge.scale <- if (fitted.units) 1 else profile.scale
       for (ii in seq_len(m)) {
         XtWX <- matrix(sww.eval[ii, ], nrow = p, ncol = p, byrow = TRUE)
         rhs <- matrix(wy.eval[ii, ], nrow = p, ncol = q, byrow = TRUE)
@@ -1597,7 +1605,9 @@ npscoefhat <-
         for (start in seq.int(1L, m, by = chunk.size)) {
           stopi <- min(m, start + chunk.size - 1L)
           idx <- seq.int(start, stopi)
-          kw.chunk <- .npscoef_effective_weight_chunk(state = state, eval.indices = idx)
+          kw.chunk <- .npscoef_effective_weight_chunk(state, idx, fitted.units)
+          if (fitted.units && profile.scale != 1)
+            kw.chunk <- kw.chunk * profile.scale
 
           if (ncol(yy) > 1L) {
             for (jj in seq_along(idx)) {
@@ -1650,6 +1660,7 @@ npscoefhat <-
             txdat = lp_state$z.train,
             exdat = lp_state$z.eval[idx, , drop = FALSE],
             bws = lp_state$rbw,
+            fitted.units = fitted.units,
             fold.rows = if (leave.one.out) idx else NULL,
             bandwidth.divide = TRUE,
             kernel.pow = 1.0
@@ -1712,7 +1723,9 @@ npscoefhat <-
       for (start in seq.int(1L, m, by = chunk.size)) {
         stopi <- min(m, start + chunk.size - 1L)
         idx <- seq.int(start, stopi)
-        kw.chunk <- .npscoef_effective_weight_chunk(state = state, eval.indices = idx)
+        kw.chunk <- .npscoef_effective_weight_chunk(state, idx, fitted.units)
+        if (fitted.units && profile.scale != 1)
+          kw.chunk <- kw.chunk * profile.scale
 
         for (jj in seq_along(idx)) {
           ii <- idx[[jj]]
@@ -1747,6 +1760,7 @@ npscoefhat <-
           txdat = lp_state$z.train,
           exdat = lp_state$z.eval[idx, , drop = FALSE],
           bws = lp_state$rbw,
+          fitted.units = fitted.units,
           fold.rows = if (leave.one.out) idx else NULL,
           bandwidth.divide = TRUE,
           kernel.pow = 1.0
