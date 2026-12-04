@@ -5545,6 +5545,16 @@
 }
 
 .np_scoef_draw_weights <- function(geometry, ids) {
+  if (!is.null(geometry[["lp"]])) {
+    state <- geometry$lp
+    rows <- geometry$idx[ids]
+    K <- .np_kernel_weights_direct(txdat = state$z.train,
+      exdat = state$z.eval[rows, , drop = FALSE], bws = state$rbw,
+      fold.rows = if (state$leave.one.out) rows else NULL,
+      bandwidth.divide = TRUE, kernel.pow = 1, fitted.units = TRUE)
+    if (state$leave.one.out) K[cbind(rows, seq_along(rows))] <- 0
+    return(K)
+  }
   if (!is.null(geometry[["state"]]))
     return(.npscoef_effective_weight_chunk(geometry$state, geometry$idx[ids],
                                             fitted.units = TRUE))
@@ -5569,7 +5579,7 @@
   for (first in seq.int(1L, length(design$groups), by = width)) {
     ids <- first:min(length(design$groups), first + width - 1L)
     K <- if (is.null(design$K)) .np_scoef_draw_weights(design$geometry, ids) else
-      design$K[, ids, drop = FALSE]
+      if (length(ids) == ncol(design$K)) design$K else design$K[, ids, drop = FALSE]
     moments <- lapply(seq_len(g + p), function(j) {
       if (is.null(design$profile))
         crossprod(counts, K * design$features[, j])
@@ -5599,27 +5609,66 @@
         }
       }
     } else fast <- integer()
-    for (i in setdiff(seq_along(ids), fast)) {
-      rows <- design$groups[[ids[i]]]
-      m <- do.call(rbind, lapply(moments, function(x) x[, i]))
-      gram <- array(m[as.vector(map), , drop = FALSE], c(p, p, B))
-      rhs <- m[g + seq_len(p), , drop = FALSE]
-      beta <- .npscoef_batch_zero_solve(rhs, gram)
-      if (is.null(beta))
-        beta <- .np_scoef_draw_solve(gram, rhs, mass)
-      ans[, rows] <- crossprod(beta, t(design$E[rows, , drop = FALSE]))
+    slow <- setdiff(seq_along(ids), fast)
+    if (!length(slow)) next
+    # Stack the remaining systems in modifier-major order. A rejected
+    # batch must use the same checked solve and ridge sequence as the fit.
+    m <- do.call(rbind, lapply(moments, function(x) as.vector(x[, slow, drop = FALSE])))
+    gram <- array(m[as.vector(map), , drop = FALSE], c(p, p, ncol(m)))
+    rhs <- m[g + seq_len(p), , drop = FALSE]
+    beta <- .np_scoef_draw_solve(gram, rhs, rep(mass, length(slow)))
+    groups <- design$groups[ids[slow]]
+    if (all(lengths(groups) == 1L)) {
+      rows <- unlist(groups, use.names = FALSE)
+      ans[, rows] <- colSums(beta * t(design$E[rep(rows, each = B), , drop = FALSE]))
+    } else {
+      for (j in seq_along(groups)) {
+        rows <- groups[[j]]
+        cols <- (j - 1L) * B + seq_len(B)
+        ans[, rows] <- crossprod(beta[, cols, drop = FALSE], t(design$E[rows, , drop = FALSE]))
+      }
     }
   }
   ans
 }
 
-# Match the fitted additive ridge sequence and its pristine intercept anchor.
+# Keep every accepted zero solve. For larger systems solve.default and
+# the native check use the same LU and reciprocal-condition criterion.
+# Batch the first additive step, always correcting the pristine intercept.
+# The two-column shortcut and deeper retries stay with the fitted sequence.
 .np_scoef_draw_solve <- function(gram, rhs, mass) {
+  solve.rows <- function(A, b)
+    .Call("C_np_npscoef_plot_solve", A, b, PACKAGE = "npRmpi")
+  out <- solve.rows(gram, rhs)
+  pending <- which(is.na(out[1L, ]))
+  if (!length(pending)) return(out)
+  p <- nrow(rhs)
+  if (p > 2L) {
+    A <- gram[, , pending, drop = FALSE]
+    b <- rhs[, pending, drop = FALSE]
+    if (any(!is.finite(A)) || any(!is.finite(b)) || any(mass[pending] < 1))
+      stop("undefined smooth-coefficient bootstrap moment system", call. = FALSE)
+    step <- 1 / mass[pending]
+    b[1L, ] <- b[1L, ] + npRidgeInterceptCorrection(step, b[1L, ], A[1L, 1L, ])
+    for (j in seq_len(p)) A[j, j, ] <- A[j, j, ] + step
+    out[, pending] <- solve.rows(A, b)
+    pending <- pending[is.na(out[1L, pending])]
+  }
+  if (length(pending))
+    out[, pending] <- .np_scoef_draw_ridge(gram[, , pending, drop = FALSE],
+                                           rhs[, pending, drop = FALSE], mass[pending])
+  out
+}
+
+# Match the fitted additive ridge sequence and its pristine intercept anchor.
+.np_scoef_draw_ridge <- function(gram, rhs, mass) {
   p <- nrow(rhs)
   out <- matrix(NA_real_, p, ncol(rhs))
+  grids <- lapply(unique(mass), npRidgeSequenceAdditive, cap = 1)
+  which.grid <- match(mass, unique(mass))
   for (j in seq_len(ncol(rhs))) {
     A <- gram[, , j]
-    for (ridge in npRidgeSequenceAdditive(mass[j], cap = 1)) {
+    for (ridge in grids[[which.grid[j]]]) {
       b <- rhs[, j]
       delta <- npRidgeInterceptCorrection(ridge, b[1L], A[1L, 1L])
       if (!is.finite(delta)) break
@@ -5639,6 +5688,53 @@
       stop("undefined smooth-coefficient bootstrap moment system", call. = FALSE)
   }
   out
+}
+
+# The fitted Bernstein basis depends on the represented donor ranges.
+# Share its design across draws with identical extrema, including tied data.
+.np_scoef_lp_draws <- function(design, counts) {
+  z <- design$z
+  spec <- design$spec
+  if (!isTRUE(spec$bernstein.basis.engine))
+    return(.np_scoef_draw_predictions(design, counts))
+  numeric.z <- z[vapply(z, is.numeric, logical(1))]
+  if (!length(numeric.z)) return(.np_scoef_draw_predictions(design, counts))
+  # Code the full range as zero so it can reuse the original design.
+  keys <- lapply(numeric.z, function(x) {
+    ord <- order(x)
+    present <- t(counts[ord, , drop = FALSE] > 0)
+    code <- match(x[ord], x)
+    lo <- code[max.col(present, ties.method = "first")]
+    hi <- code[max.col(present, ties.method = "last")]
+    ifelse(lo == code[1L] & hi == code[length(code)], "0", paste(lo, hi, sep = "/"))
+  })
+  full <- Reduce(`&`, lapply(keys, function(k) k == "0"))
+  if (all(full)) return(.np_scoef_draw_predictions(design, counts))
+  groups <- split(seq_len(ncol(counts)), do.call(paste, c(unname(keys), sep = ":")))
+  ans <- matrix(NA_real_, ncol(counts), nrow(design$E))
+  at <- rbind(z, design$ez)
+  for (ii in groups) {
+    d <- design
+    if (!full[ii[1L]]) {
+      base <- z[counts[, ii[1L]] > 0, , drop = FALSE]
+      Z <- W.lp(xdat = base, exdat = at, degree = spec$degree.engine,
+                basis = spec$basis.engine, bernstein.basis = TRUE)
+      train <- seq_len(nrow(z))
+      d <- .np_scoef_lp_design(design, Z[train, , drop = FALSE], Z[-train, , drop = FALSE])
+    }
+    ans[ii, ] <- .np_scoef_draw_predictions(d, counts[, ii, drop = FALSE])
+  }
+  ans
+}
+
+.np_scoef_lp_design <- function(design, train, eval) {
+  W <- .npscoef_row_tensor_design(design$X, train)
+  design$E <- .npscoef_row_tensor_design(design$ex, eval)
+  ij <- which(upper.tri(matrix(0, ncol(W), ncol(W)), diag = TRUE), arr.ind = TRUE)
+  design$ij <- ij
+  design$features <- cbind(W[, ij[, 1L], drop = FALSE] * W[, ij[, 2L], drop = FALSE],
+                           W * design$y)
+  design
 }
 
 .np_inid_boot_from_scoef_localpoly_fixed <- function(txdat,
@@ -5701,103 +5797,31 @@
     leave.one.out = leave.one.out,
     where = "smooth coefficient local-polynomial helper"
   )
-  tensor.train <- .npscoef_row_tensor_design(W.train, lp_state$W.train)
-  tensor.eval <- .npscoef_row_tensor_design(W.eval, lp_state$W.eval)
-  kw <- .np_kernel_weights_direct(
-    txdat = lp_state$z.train,
-    exdat = lp_state$z.eval,
-    bws = lp_state$rbw,
-    bandwidth.divide = TRUE,
-    kernel.pow = 1.0
-  )
-  if (!is.matrix(kw))
-    kw <- matrix(kw, nrow = nrow(tensor.train))
-  if (leave.one.out) {
-    for (jj in seq_len(min(nrow(kw), ncol(kw))))
-      kw[jj, jj] <- 0.0
+  n <- nrow(W.train)
+  neval <- nrow(W.eval)
+  key <- if (leave.one.out) seq_len(neval) else
+    do.call(paste, c(unname(lapply(lp_state$z.eval, function(x) match(x, x))), sep = "/"))
+  idx <- which(!duplicated(key))
+  groups <- split(seq_along(key), factor(match(key, key[idx]), levels = seq_along(idx)))
+  geometry <- list(lp = lp_state, idx = idx)
+  K <- NULL
+  if (as.double(n) * length(idx) <= 8e6) {
+    K <- .np_scoef_draw_weights(geometry, seq_along(idx))
+    geometry <- NULL
   }
-
-  n <- nrow(tensor.train)
-  neval <- nrow(tensor.eval)
-  p <- ncol(tensor.train)
-  mcols <- p * (p + 1L) / 2L
-  rhs <- tensor.eval
-  ones <- matrix(1.0, nrow = n, ncol = 1L)
-
-  Mfeat <- vector("list", neval)
-  Zfeat <- vector("list", neval)
-  t0 <- numeric(neval)
-  prep.label <- if (is.null(prep.label)) {
-    if (!is.null(counts.drawer)) "Preparing plot bootstrap block" else "Preparing plot bootstrap inid"
-  } else {
-    prep.label
-  }
-  prep.progress <- .np_plot_stage_progress_begin(total = neval, label = prep.label)
-  prep.progress.active <- TRUE
-  on.exit({
-    if (isTRUE(prep.progress.active))
-      .np_plot_progress_end(prep.progress)
-  }, add = TRUE)
-
-  for (i in seq_len(neval)) {
-    if (i == 1L)
-      prep.progress$last_emit <- -Inf
-    prep.progress <- .np_progress_step(
-      state = prep.progress,
-      done = i - 1L,
-      detail = sprintf("eval %d/%d", i, neval)
-    )
-
-    k <- as.double(kw[, i])
-    WK <- tensor.train * k
-    Zfeat[[i]] <- WK * ydat
-
-    mf <- matrix(0.0, nrow = n, ncol = mcols)
-    idx <- 1L
-    for (a in seq_len(p)) {
-      for (b in a:p) {
-        mf[, idx] <- WK[, a] * tensor.train[, b]
-        idx <- idx + 1L
-      }
-    }
-    Mfeat[[i]] <- mf
-
-    M0 <- crossprod(ones, mf)
-    Z0 <- crossprod(ones, Zfeat[[i]])
-    t0[i] <- .np_inid_lp_batch_project(
-      Mvals = M0,
-      Zvals = Z0,
-      rhs = rhs[i, ],
-      represented.mass = n
-    )[1L]
-    prep.progress <- .np_plot_progress_tick(state = prep.progress, done = i)
-  }
-  .np_plot_progress_end(prep.progress)
-  prep.progress.active <- FALSE
-
+  design <- list(X = W.train, ex = W.eval, y = ydat, z = lp_state$z.train,
+                 ez = lp_state$z.eval, spec = spec, groups = groups, K = K,
+                 geometry = geometry)
+  design <- .np_scoef_lp_design(design, lp_state$W.train, lp_state$W.eval)
+  t0 <- as.vector(.np_scoef_draw_predictions(design, matrix(1, n, 1L)))
   tmat <- matrix(NA_real_, nrow = B, ncol = neval)
   progress.label <- if (is.null(progress.label)) {
     if (!is.null(counts.drawer)) "Plot bootstrap block" else "Plot bootstrap inid"
   } else {
     progress.label
   }
-  compute_chunk <- function(counts.chunk, represented.mass) {
-    counts.chunk <- as.matrix(counts.chunk)
-    bsz <- ncol(counts.chunk)
-    out <- matrix(NA_real_, nrow = bsz, ncol = neval)
-    for (i in seq_len(neval)) {
-      Mvals <- crossprod(counts.chunk, Mfeat[[i]])
-      Zvals <- crossprod(counts.chunk, Zfeat[[i]])
-      out[, i] <- .np_inid_lp_batch_project(
-        Mvals = Mvals,
-        Zvals = Zvals,
-        rhs = rhs[i, ],
-        represented.mass = represented.mass
-      )
-    }
-    out
-  }
-
+  compute_chunk <- function(counts.chunk)
+    .np_scoef_lp_draws(design, counts.chunk)
   chunk.size <- .npRmpi_bootstrap_tune_chunk_size(
     B = B,
     chunk.size = .np_inid_chunk_size(n = n, B = B, progress_cap = !is.null(counts.drawer)),
@@ -5815,14 +5839,13 @@
           chunk.size = chunk.size,
           what = "inid-scoef-localpoly-counts"
         )) {
-      tasks <- .npRmpi_bootstrap_chunk_tasks(B = B, chunk.size = chunk.size)
+      tasks <- .npRmpi_bootstrap_chunk_tasks(B = B, chunk.size = chunk.size, with.seeds = FALSE)
       worker <- function(task) {
         start <- as.integer(task$start)
         stopi <- start + as.integer(task$bsz) - 1L
         counts.chunk <- counts.mat[, start:stopi, drop = FALSE]
         compute_chunk(
-          counts.chunk = counts.chunk,
-          represented.mass = .np_inid_lp_represented_mass(counts.chunk)
+          counts.chunk = counts.chunk
         )
       }
       tmat <- .npRmpi_bootstrap_run_fanout(
@@ -5835,7 +5858,7 @@
         comm = 1L,
         required.bindings = list(
           counts.mat = counts.mat,
-          compute_chunk = compute_chunk
+          design = design, compute_chunk = compute_chunk
         )
       )
     }
@@ -5864,8 +5887,7 @@
           counts = .npRmpi_bootstrap_task_counts_drawer(task, counts.drawer)
         )
         compute_chunk(
-          counts.chunk = counts.chunk,
-          represented.mass = .np_inid_lp_represented_mass(counts.chunk)
+          counts.chunk = counts.chunk
         )
       }
       tmat <- .npRmpi_bootstrap_run_fanout(
@@ -5879,7 +5901,7 @@
         required.bindings = list(
           n = n,
           counts.drawer = counts.drawer,
-          compute_chunk = compute_chunk
+          design = design, compute_chunk = compute_chunk
         )
       )
     }
@@ -5908,8 +5930,7 @@
       worker <- function(task) {
         counts.chunk <- .npRmpi_bootstrap_task_rmultinom(task = task, n = n, prob = prob)
         compute_chunk(
-          counts.chunk = counts.chunk,
-          represented.mass = rep.int(as.double(n), ncol(counts.chunk))
+          counts.chunk = counts.chunk
         )
       }
       tmat <- .npRmpi_bootstrap_run_fanout(
@@ -5923,7 +5944,7 @@
         required.bindings = list(
           n = n,
           prob = prob,
-          compute_chunk = compute_chunk
+          design = design, compute_chunk = compute_chunk
         )
       )
     }

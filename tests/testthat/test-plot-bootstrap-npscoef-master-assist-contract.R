@@ -71,7 +71,7 @@ test_that("npscoef inid plot bootstrap uses all slaves plus master assist", {
               info = paste(trace, collapse = "\n"))
 })
 
-test_that("npscoef LC inid plot bootstrap uses streamed hat-route fanout", {
+test_that("npscoef LC inid plot bootstrap streams complete local design solves", {
   skip_on_cran()
 
   trace.file <- tempfile("npscoef-lc-plot-master-assist-", fileext = ".tsv")
@@ -145,6 +145,7 @@ test_that("npscoef LC inid plot bootstrap uses streamed hat-route fanout", {
   expect_true(any(grepl("what=inid", trace, fixed = TRUE) &
                     grepl("event=fanout.master_local_chunk.done", trace, fixed = TRUE)),
               info = paste(trace, collapse = "\n"))
-  expect_false(any(grepl("what=inid-scoef", trace, fixed = TRUE)),
+  expect_true(any(grepl("what=inid-scoef\t", assists, fixed = TRUE) &
+                    grepl("stream_results=TRUE", assists, fixed = TRUE)),
                info = paste(trace, collapse = "\n"))
 })
