@@ -1,5 +1,8 @@
 # npRmpi 0.80-4
 
+* Robinson bootstrap plots now preserve the resampling stream across
+  panels when workers process counts already drawn by the caller.
+
 * npscoefhat() now uses the fitted kernel normalization for automatic
   ridge adjustments in matrix, apply and constraint output. Explicit
   positive ridge values retain their previous units.

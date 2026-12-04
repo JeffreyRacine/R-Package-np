@@ -4412,7 +4412,10 @@
           chunk.size = chunk.size,
           what = "inid-regression-exact-counts"
         )) {
-      tasks <- .npRmpi_bootstrap_chunk_tasks(B = B, chunk.size = chunk.size)
+      # Counts already specify every resample. Scheduling these deterministic
+      # refits must not advance the stream used by subsequent panels.
+      tasks <- .npRmpi_bootstrap_chunk_tasks(B = B, chunk.size = chunk.size,
+                                            with.seeds = FALSE)
       worker <- function(task) {
         start <- as.integer(task$start)
         stopi <- start + as.integer(task$bsz) - 1L
@@ -7708,7 +7711,9 @@
       chunk.size = chunk.size,
       what = "inid-plreg-compose"
     )
-    tasks <- .npRmpi_bootstrap_chunk_tasks(B = B, chunk.size = chunk.size)
+    # Composition is deterministic given the shared counts and fitted rows.
+    tasks <- .npRmpi_bootstrap_chunk_tasks(B = B, chunk.size = chunk.size,
+                                          with.seeds = FALSE)
     worker <- function(task) {
       start <- as.integer(task$start)
       stopi <- start + as.integer(task$bsz) - 1L

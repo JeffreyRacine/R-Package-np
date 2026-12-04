@@ -91,3 +91,18 @@ test_that("partial-linear bootstrap helpers materialize zero-ridge-first policy"
     seq.int(from = 0, to = 1, by = 1 / 6)
   )
 })
+
+test_that("supplied Robinson counts leave the next panel stream intact", {
+  if (!spawn_mpi_slaves()) skip("Could not spawn MPI slaves")
+  set.seed(2026)
+  n <- 100L
+  d <- data.frame(x = rnorm(n), z = runif(n), y = rnorm(n))
+  fit <- npplreg(y ~ x | z, data = d, bwtype = "adaptive_nn")
+  counts <- rmultinom(31L, n, rep(1, n))
+  refit <- getFromNamespace(".np_inid_boot_from_plreg_exact", "npRmpi")
+  before <- .Random.seed
+  out <- refit(d["x"], d$y, d["z"], d[1:5, "x", drop = FALSE],
+               d[1:5, "z", drop = FALSE], fit$bws, ncol(counts), counts = counts)
+  expect_identical(.Random.seed, before)
+  expect_true(all(is.finite(out$t)))
+})
