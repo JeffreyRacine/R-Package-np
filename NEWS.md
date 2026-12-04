@@ -1,5 +1,12 @@
 # np 0.80-4
 
+* Bias-corrected first-derivative plots now pair two pilots for
+  eligible fixed Gaussian Bernstein regressions of degrees 2 through 5.
+  Gaussian and Mammen bands account for both pilots using common draws.
+  See the saved plot summary for the calculation used. Supply
+  `bias.control = np_bias_control()` to retain the single pilot.
+  Mean bands, local constant and local linear defaults are unchanged.
+
 * Eligible corrected fixed Gaussian conditional plots select their
   construction across separate and combined scopes. Local-constant
   normal limits use corrected variability. Degree-one and degree-two

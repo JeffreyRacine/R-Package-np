@@ -709,8 +709,38 @@
     if(step>1L)delta <- delta-.np_bias_right_residual(.np_bias_stable_product(delta,op),op$projectors)
     W <- W+delta
   }
-  pilot <- spec;pilot$b <- spec$p1$b;pilot$pilot.bws <- spec$p1$pilot.bws
-  WP <- .np_bias_right_compose(W,.np_bias_pilot_owner(pilot))
+  paired <- !is.null(spec[["paired"]])
+  moments <- if (paired) .np_bias_paired_moments(spec,grid)
+  broad <- .np_bias_final_rows(spec,grid,map,W,spec$p1,moments)
+  C <- broad$rows
+  units <- vapply(map$target,function(t)if(startsWith(t,"d"))spec$scale[as.integer(substring(t,2L))]^.np_bias_derivative_order(spec,as.integer(substring(t,2L))) else 1,numeric(1))
+  C <- sweep(C,1L,units,"/"); L <- sweep(L,1L,units,"/")
+  factor <- sweep(C,2L,sqrt(spec$variance),"*")
+  if(any(!is.finite(factor)))stop("nonfinite corrected influence rows",call.=FALSE)
+  value <- list(W=C,original=L,center=drop(C%*%spec$y),original_center=drop(L%*%spec$y),
+    se=sqrt(rowSums(factor^2)),factor=factor,main.regularization=regularization)
+  if (paired) {
+    value$energy <- broad$energy
+    local <- spec
+    local$q <- spec$paired$degree
+    # Apply the finer correction to the complete broad row in normalized units.
+    fine <- .np_bias_final_rows(local,grid,map,broad$rows,spec$paired)
+    value$paired.rows <- sweep(fine$rows,1L,units,"/")
+  }
+  value
+}
+
+# Reuse the fitted and iterated rows when only the final pilot changes.
+.np_bias_final_rows <- function(spec,grid,map,W,last,moments=NULL) {
+  pilot <- spec;pilot$b <- last$b;pilot$pilot.bws <- last$pilot.bws
+  A <- if (is.null(moments)) W else rbind(W,moments)
+  WP <- .np_bias_right_compose(A,.np_bias_pilot_owner(pilot))
+  energy <- NULL
+  if (!is.null(moments)) {
+    i <- seq_len(nrow(W))
+    energy <- .np_bias_paired_energy(spec,moments-WP[-i,,drop=FALSE])
+    WP <- WP[i,,drop=FALSE]
+  }
   # Category contrasts use differences of complete pilot rows, including covariance.
   T <- matrix(0,nrow(map),nrow(spec$x))
   for(r in seq_len(nrow(map))) {
@@ -721,11 +751,5 @@
       T[r,p$indices] <- T[r,p$indices]+f$sign[k]*h
     }
   }
-  C <- W-(WP-T)
-  units <- vapply(map$target,function(t)if(startsWith(t,"d"))spec$scale[as.integer(substring(t,2L))]^.np_bias_derivative_order(spec,as.integer(substring(t,2L))) else 1,numeric(1))
-  C <- sweep(C,1L,units,"/"); L <- sweep(L,1L,units,"/")
-  factor <- sweep(C,2L,sqrt(spec$variance),"*")
-  if(any(!is.finite(factor)))stop("nonfinite corrected influence rows",call.=FALSE)
-  list(W=C,original=L,center=drop(C%*%spec$y),original_center=drop(L%*%spec$y),
-    se=sqrt(rowSums(factor^2)),factor=factor,main.regularization=regularization)
+  list(rows=W-(WP-T),energy=energy)
 }
