@@ -1,5 +1,10 @@
 # npRmpi 0.80-4
 
+* Copula bootstrap plots now use a temporary seed (42 by default)
+  and restore the caller's random stream. Set random.seed in plot()
+  to vary draws across calls. Saved summaries identify older bootstrap
+  results whose starting state was unrecorded.
+
 * Bias-corrected first-derivative plots now pair two pilots for
   eligible fixed Gaussian Bernstein regressions of degrees 2 through 5.
   Gaussian and Mammen bands account for both pilots using common draws.
