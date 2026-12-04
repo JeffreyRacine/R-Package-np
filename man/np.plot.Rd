@@ -702,10 +702,12 @@ Further plotting controls are passed through \code{\dots} to the relevant plot m
   retain their existing behavior; numeric nearest-neighbor replay has a separate
   construction and is not qualified by this restriction.
 
-  For degree-one or degree-two conditional density and CDF levels, the experimental
+  For local-linear, degree-one GLP or degree-two Bernstein GLP conditional density and CDF levels, the experimental
   \code{"lp-response"} construction uses a separately tuned local-constant
   pilot. Explicit conditional-response draws support pointwise, simultaneous,
-  Bonferroni and all three together. For eligible conditional density
+  Bonferroni and all three together. Local-linear and raw degree-one
+  fits require an explicit conditional response request. For eligible
+  Bernstein GLP conditional density
   levels, \code{errors="bootstrap"}, \code{center="bias-corrected"} and
   any of these four scopes select this experimental construction when the
   bootstrap law, interval and bias controls are omitted. The plot selects a

@@ -361,9 +361,14 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   dots
 }
 
-.np_conditional_lp_eligible <- function(bws) {
-  identical(bws$regtype, "lp") && identical(bws$basis, "glp") &&
-    isTRUE(bws$bernstein.basis) && length(bws$degree) == 1L && bws$degree %in% 1:2 &&
+# Explicit response inference uses the fitted row in its original basis.
+# Changing an omitted resampling law requires separate coverage qualification.
+.np_conditional_lp_eligible <- function(bws, explicit = FALSE) {
+  linear <- explicit && isTRUE(bws$regtype %in% c("ll", "lp")) &&
+    identical(bws$basis, "glp") && length(bws$degree) == 1L && isTRUE(bws$degree == 1L)
+  incumbent <- identical(bws$regtype, "lp") && identical(bws$basis, "glp") &&
+    isTRUE(bws$bernstein.basis) && length(bws$degree) == 1L && bws$degree %in% 1:2
+  (linear || incumbent) &&
     bws$type == "fixed" && bws$xndim == 1L && bws$xncon == 1L &&
     bws$yndim == 1L && bws$yncon == 1L &&
     bws$cxkertype == "gaussian" && bws$cykertype == "gaussian" &&
@@ -441,8 +446,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         !identical(law, "conditional-pilot") ||
         !(identical(calibration, "symmetric-sd") ||
           (identical(band, "pmzsd") && identical(calibration, "default"))) ||
-        !band %in% c("pmzsd", "pointwise", "simultaneous", "bonferroni", "all") || !.np_conditional_lp_eligible(bws))
-      stop("lp-response requires fixed unbounded Gaussian2 LP(1) or LP(2) density or CDF levels, one continuous X and Y, and conditional-pilot symmetric-sd pointwise, simultaneous, Bonferroni or all bands, or pointwise normal-sd", call. = FALSE)
+        !band %in% c("pmzsd", "pointwise", "simultaneous", "bonferroni", "all") || !.np_conditional_lp_eligible(bws, explicit = TRUE))
+      stop("lp-response requires fixed unbounded Gaussian2 local-linear, GLP(1) or Bernstein GLP(2) density or CDF levels, one continuous X and Y, and conditional-pilot symmetric-sd pointwise, simultaneous, Bonferroni or all bands, or pointwise normal-sd", call. = FALSE)
     return(TRUE)
   }
   if (identical(control$construction, "smoothed-density")) {

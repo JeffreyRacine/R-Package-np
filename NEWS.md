@@ -1,5 +1,9 @@
 # np 0.80-4
 
+* Explicit lp-response intervals for fixed Gaussian conditional density and
+  distribution levels now accept local-linear and raw degree-one GLP fits.
+  The default resampling choices are unchanged.
+
 * np_plot_bounds() extracts population bounds from saved density and
   distribution plots. It keeps the original endpoints and reports empty
   intersections explicitly. Joint univariate CDF bounds also respect
