@@ -1,8 +1,17 @@
 # npRmpi 0.80-4
 
-* Recompute local-constant smooth-coefficient pairs and block intervals
-  from earlier versions. Each resample now updates the entire local
-  regression system, including its automatic ridge adjustment.
+* Recompute smooth-coefficient pairs and block intervals from earlier
+  versions. Each resample now updates the entire local regression system,
+  including its automatic ridge adjustment and the represented predictor
+  ranges for Bernstein polynomials.
+
+* Saved plot summaries distinguish pilot selection, omitted controls and
+  the contribution of simulated draws to selected normal limits. Conditional
+  quantile plots identify the categorical contrast. Plot data preserve fitted
+  coordinate names and replay draws factor intervals over the observations.
+
+* Fixed local-constant class probability plots reuse conditional kernel
+  weights across bootstrap samples on eligible grids.
 
 * Corrected joint-process distribution plots accept gaussian.draws
   for standalone Bonferroni bands, which use the simultaneous bound.

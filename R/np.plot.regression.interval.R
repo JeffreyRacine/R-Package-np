@@ -115,7 +115,7 @@
         "nominal marginal ranks" else if (gradient) "E6 outer rank calibration" else
         "E1 outer rank calibration"
     }
-    student <- if (normal) "normal critical value applied to the reported SD or standard error" else meta$studentization
+    student <- if (normal) "normal critical value applied to the computed marginal scale (not always stored separately)" else meta$studentization
     if (is.null(student) && !normal)
       student <- raw.inference[["covariance",exact=TRUE]][["studentization",exact=TRUE]]
     # Scalar Gaussian-maxima metadata belongs to the joint component.

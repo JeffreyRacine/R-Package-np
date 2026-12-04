@@ -98,6 +98,27 @@ summary.np_plot_data <- function(object, ...) {
         scope == "simultaneous"
       gaussian <- identical(errors, "asymptotic") && uses.draws &&
         length(draws) == 1L && isTRUE(draws > 0)
+      # Distinguish simulation of a process from use of its draws in a
+      # particular endpoint. A reported budget alone proves neither.
+      normal <- identical(interval, "normal-sd") && identical(scope, "pointwise")
+      analytic.bootstrap <- bootstrap && normal && identical(m[["center"]], "bias-corrected") &&
+        ((x$family == "npreg" && identical(m[["construction"]], "iterated") &&
+            identical(m[["resampling_law"]], "wild")) ||
+         (identical(m[["resampling_law"]], "inid") &&
+            ((x$family == "npudist" && absolute.cdf) ||
+             (x$family == "npudens" && identical(m[["construction"]], "density-joint-scale-envelope-S-v1")))))
+      response <- bootstrap && identical(m[["resampling_law"]], "conditional-pilot")
+      draw.use <- if (analytic.bootstrap)
+        "Process innovations generated. The marginal scale and normal critical value are analytic." else
+        if (response && normal) "Normal critical value with a simulated marginal scale." else
+        if (gaussian) "Gaussian draws enter calibration." else NA_character_
+      selection <- m[["pilot_selection"]]
+      if (is.null(selection) && !is.null(m[["paired_slope"]]))
+        selection <- "paired slope pilots"
+      if (is.null(selection) && !is.null(m[["paired_decision"]][["reason"]]))
+        selection <- paste("single slope pilot", m[["paired_decision"]][["reason"]])
+      omit <- c("band", "interval", "bootstrap", "bias.control")
+      omit <- omit[vapply(omit, function(arg) source.of(arg) %in% c("omitted","default"), logical(1))]
       bands[[length(bands) + 1L]] <- list(panel = pid, target = tid,
         owner = scalar(owner), band = scope, alpha = if(length(alpha)==1L) alpha else NA_real_,
         center = scalar(.np_plot_data_field(m,"center",r$center)), errors = errors,
@@ -117,7 +138,10 @@ summary.np_plot_data <- function(object, ...) {
         reported_draws = if (bootstrap || gaussian) scalar(draws) else NA_character_, calibration = scalar(.np_plot_data_field(component, "calibration", if (x$schema_version == 1L) m[["calibration"]])),
         endpoint = scalar(component[["endpoint_construction"]]),
         band_argument = source.of("band"),
-        pilot_selection = scalar(m[["pilot_selection"]]),
+        bias_control_argument = source.of("bias.control"),
+        omit_to_repeat = if (length(omit)) paste(omit, collapse = ", ") else NA_character_,
+        draw_use = draw.use,
+        pilot_selection = scalar(selection),
         correction_uncertainty = scalar(m[["correction_uncertainty"]]),
         conditioning = scalar(m[["conditioning"]]),
         correction = scalar(m[["correction"]]), construction = scalar(m[["construction"]]),
@@ -149,6 +173,15 @@ print.summary_np_plot_data <- function(x, ...) {
       paste(p$coordinates$label, collapse = ", "), p$grid_rows, paste(p$targets, collapse = ", ")))
   }
   print(x$targets[c("target_id", "quantity", "label")], row.names = FALSE)
+  if (identical(x$family, "npqreg")) {
+    for (id in names(x$inference)) {
+      contrast <- x$inference[[id]][["contrast"]]
+      if (is.list(contrast) && length(contrast[["operation"]]) &&
+          !identical(contrast[["operation"]], "upper minus lower"))
+        cat("  ", id, ": ", contrast[["operation"]],
+            ". See lower_level and upper_level in the stored contrast.\n", sep = "")
+    }
+  }
   if (nrow(x$bands)) {
     format.setting <- function(value) {
       if (is.numeric(value) && !is.null(names(value)))
@@ -170,7 +203,10 @@ print.summary_np_plot_data <- function(x, ...) {
         "provider-reported draws" = b$reported_draws, "seed setting" = b$seed_setting,
         reference = b$reference_law, calibration = b$calibration,
         construction = b$construction, correction = b$correction,
-        pilot = m[["pilot_model"]], "pilot selection" = m[["pilot_selection"]],
+        "draw use" = b$draw_use, "bias.control argument" = b$bias_control_argument,
+        "leave omitted to repeat" = b$omit_to_repeat,
+        pilot = m[["pilot_model"]], "pilot selection" = b$pilot_selection,
+        "paired degrees" = m[["paired_slope"]][["degree"]],
         "pilot bandwidth" = bandwidth,
         "band argument" = b$band_argument,
         "correction uncertainty" = m[["correction_uncertainty"]],

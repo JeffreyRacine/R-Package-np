@@ -1112,6 +1112,9 @@
       plotOnEstimate <- (plot.errors.center == "estimate")
 
       conditional_gradient_axis_label <- function(component) {
+        if (isTRUE(quantreg) && !inherits(bws, "lsqregressionbandwidth") &&
+            !isTRUE(bws$ixcon[component]))
+          return(.np_plot_quantile_contrast(bws)$label)
         .np_plot_conditional_gradient_axis_label(
           target = tylabE,
           predictor = bws$xnames[component],
