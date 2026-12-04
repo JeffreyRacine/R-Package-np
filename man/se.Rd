@@ -17,8 +17,8 @@ Object to interrogate for standard errors.
 }
 \description{
   \code{se} is a generic function which extracts standard errors 
-  from objects. 
-}
+  from objects.
+  \if{html}{\npGuideLinks}}
 \details{
   This function extracts stored standard errors; it does not select
   bandwidths, refit a model, or run a bootstrap. For estimators with a

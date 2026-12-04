@@ -19,7 +19,7 @@ Seed value used to reset the package C backend random number generator.
 \description{
   \code{npseed} is a function which sets the random seed in the
   \code{\link{np}} C backend, resetting the random number generator.
-}
+  \if{html}{\npGuideLinks}}
 
 \details{
   Documentation guide: see \code{\link{np.kernels}} for kernels, \code{\link{np.options}} for global options, and \code{\link{plot}} for plotting options.

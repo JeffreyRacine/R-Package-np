@@ -5,7 +5,7 @@
   \code{npunitest} implements the consistent metric entropy test of
   Maasoumi and Racine (2002) for two arbitrary, stationary
   univariate nonparametric densities on common support.
-}
+  \if{html}{\npGuideLinks}}
 \usage{
 npunitest(data.x = NULL,
           data.y = NULL,

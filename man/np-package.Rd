@@ -16,9 +16,7 @@
   for users updating from 0.70-5. An installed
 	vignette for the entropy-based test family can be accessed via
 	\code{vignette("np_entropy_tests", package = "np")}.
-
-  For a listing of all routines in the \pkg{np} package type:
-  \sQuote{library(help="np")}.  
+  \npGuideLinks
 
   Bandwidth selection is a key aspect of sound nonparametric and
   semiparametric kernel estimation. \code{np} is designed from the

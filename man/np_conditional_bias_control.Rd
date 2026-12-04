@@ -12,7 +12,8 @@ both with unbounded second-order Gaussian kernels, omitting this control selects
 \code{"density-spacing"} for density or \code{"pairs-score"} for the CDF.
 Each supplies its own corrected center. Explicit block lengths and frozen-nonfixed controls retain their previous construction. Request CDF shape projection with
 \code{proper=TRUE}. Omitting both \code{interval} and \code{band} retains the
-usual pointwise normal-SD request.}
+usual pointwise normal-SD request.
+  \if{html}{\npGuideLinks}}
 \usage{
 np_conditional_bias_control(construction = c("analytic", "jackknife",
                               "jackknife-mp1", "pairs-score", "nearest-pairs",

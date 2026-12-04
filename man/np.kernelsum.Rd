@@ -9,8 +9,7 @@
   \code{npksum} computes kernel sums on evaluation
   data, given a set of training data, data to be weighted (optional), and a
   bandwidth specification (any bandwidth object).
-
-}
+  \if{html}{\npGuideLinks}}
 \usage{
 npksum(\dots)
 

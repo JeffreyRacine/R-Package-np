@@ -6,7 +6,7 @@ Constructs the unconditional distribution hat operator associated with
 \code{\link{npudist}} bandwidth objects. The returned operator maps a
 right-hand side \code{y} to \eqn{H y}; with \code{y = 1} this reproduces the
 fitted unconditional distribution function.
-}
+  \if{html}{\npGuideLinks}}
 \usage{
 npudisthat(bws,
            tdat = stop("training data 'tdat' missing"),

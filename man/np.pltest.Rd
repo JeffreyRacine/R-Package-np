@@ -8,7 +8,7 @@
   \eqn{E(Y\mid X,Z)=X^T\beta+g(Z)} against an unrestricted conditional
   mean. A rejection can indicate curvature in the linear regressors or an
   interaction between the linear and nuisance regressors.
-}
+  \if{html}{\npGuideLinks}}
 \usage{
 nppltest(object,
          bw.method = c("sun", "cv", "object"),

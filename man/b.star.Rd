@@ -51,7 +51,7 @@ Control for rounding the selected block lengths.
   \code{b.star} is a function which computes the optimal block length
   for the continuous variable \code{data} using the method described in
   Patton, Politis and White (2009).
-}
+  \if{html}{\npGuideLinks}}
 \details{
   \code{b.star} is a function which computes optimal block lengths for
   the stationary and circular bootstraps. This allows the use of

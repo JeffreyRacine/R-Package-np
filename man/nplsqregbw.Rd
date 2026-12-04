@@ -11,7 +11,7 @@
   \code{nplsqregbw} selects bandwidths and the scalar location-scale shift
   parameter \code{delta} for \code{\link{nplsqreg}} by minimizing
   leave-one-out check loss.
-}
+  \if{html}{\npGuideLinks}}
 \usage{
 nplsqregbw(bws,
            \dots)

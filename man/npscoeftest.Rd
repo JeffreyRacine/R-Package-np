@@ -3,7 +3,8 @@
 \alias{print.scoeftest}
 \alias{summary.scoeftest}
 \title{Kernel Specification Test for a Smooth-Coefficient Regression}
-\description{Tests whether the conditional mean is affine in the slope regressors at each value of the modifiers. Both the intercept and the slopes may vary freely with the modifiers.}
+\description{Tests whether the conditional mean is affine in the slope regressors at each value of the modifiers. Both the intercept and the slopes may vary freely with the modifiers.
+  \if{html}{\npGuideLinks}}
 \usage{
 npscoeftest(object,
             method = c("wide", "jlwy"),

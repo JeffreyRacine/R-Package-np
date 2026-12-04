@@ -15,7 +15,7 @@
   points, training points (consisting of explanatory data and dependent
   data), and a bandwidth specification, which can be a \code{rbandwidth}
   object, or a bandwidth vector, bandwidth type and kernel type.
-}
+  \if{html}{\npGuideLinks}}
 
 \usage{
 npplreg(bws, 

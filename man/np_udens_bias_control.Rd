@@ -5,7 +5,8 @@
 \strong{Bias-corrected bounds are experimental (pre-beta research), incomplete,
 and not recommended for general-purpose inference.} See the experimental-status
 section below.
-Selects joint-scale bias-corrected density intervals, the earlier positive-covariance construction, or legacy bootstrap centering.}
+Selects joint-scale bias-corrected density intervals, the earlier positive-covariance construction, or legacy bootstrap centering.
+  \if{html}{\npGuideLinks}}
 \usage{
 np_udens_bias_control(construction = c("joint-scale", "positive-covariance", "legacy",
                         "nearest-pairs", "categorical-extrapolation",

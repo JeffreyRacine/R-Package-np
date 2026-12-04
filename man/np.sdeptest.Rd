@@ -6,7 +6,7 @@
   \code{npsdeptest} implements the consistent metric entropy test of
   nonlinear serial dependence as described in Granger, Maasoumi and
   Racine (2004).
-}
+  \if{html}{\npGuideLinks}}
 \usage{
 
 npsdeptest(data = NULL,
