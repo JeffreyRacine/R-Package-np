@@ -10,7 +10,7 @@ session mode (the \code{"spawn"} code path) and attach mode
 (\code{mode="attach"}). These helpers are the recommended entry points
 for routine interactive use and for \code{mpiexec}-launched scripts that
 attach to an already-running MPI world.
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 \usage{
 npRmpi.init(..., 
             nslaves = 1, 

@@ -5,7 +5,7 @@
   \code{mpi.bcast.cmd} is an extension of \code{\link{mpi.bcast}}. 
   It is mainly used to transmit a command from master to all R slaves 
   spawned by using slavedaemon.R script.
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 \usage{
 mpi.bcast.cmd(cmd=NULL,
               ...,

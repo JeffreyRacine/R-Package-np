@@ -15,7 +15,7 @@ Data Types}
   the normal-reference rule-of-thumb or least-squares cross validation
   method of Li and Racine (2008) and Li, Lin and Racine
   (2013).
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 
 \usage{
 npcdistbw(\dots)

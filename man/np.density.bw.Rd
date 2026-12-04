@@ -13,7 +13,7 @@
   and discrete (unordered, ordered) data using either the normal
   reference rule-of-thumb, likelihood cross-validation, or least-squares
   cross validation using the method of Li and Racine (2003).
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 
 \usage{
 

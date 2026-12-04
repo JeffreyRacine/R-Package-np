@@ -18,7 +18,7 @@
   which case the appropriate bandwidth object is selected internally.
   Continuous marginal kernel bounds retain their original variable identity
   when continuous and categorical columns are mixed or reordered.
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 
 \usage{
 npcopula(bws,

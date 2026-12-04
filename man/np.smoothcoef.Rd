@@ -16,7 +16,7 @@
   data), and a bandwidth specification. A bandwidth specification can be
   a \code{scbandwidth} object, or a bandwidth vector, bandwidth type and
   kernel type.
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 
 \usage{
 npscoef(bws,

@@ -6,7 +6,7 @@ Constructs the conditional density hat operator associated with
 \code{\link{npcdens}} bandwidth objects. The returned operator maps a
 right-hand side \code{y} to \eqn{H y}; with \code{y = 1} this reproduces the
 fitted conditional density.
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 \usage{
 npcdenshat(bws,
            txdat = stop("training data 'txdat' missing"),

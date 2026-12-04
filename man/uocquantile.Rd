@@ -19,7 +19,7 @@ Variable and requested probability for mixed-type quantile extraction.
 \description{
   \code{uocquantile} is a function which computes quantiles of an
   unordered, ordered or continuous variable  \code{x}.
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 \details{
   \code{uocquantile} is a function which computes quantiles of
   an unordered, ordered or continuous variable \code{x}. If \code{x}

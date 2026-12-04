@@ -3,7 +3,7 @@
 \title{Final regression operator for a location-scale conditional quantile}
 \description{Extract or apply the regression operator that produces a fitted
 scalar location-scale quantile at its selected tuning parameters.
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 \usage{
 nplsqreghat(bws,
             exdat = NULL,

@@ -13,7 +13,7 @@
   continuous and discrete (unordered, ordered) data using expected
   Kullback-Leibler cross-validation, or least-squares cross validation
   using the method of Racine and Li (2004) and Li and Racine (2004).
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 
 \usage{
 npregbw(\dots)

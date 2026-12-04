@@ -5,7 +5,7 @@
 \description{
 \code{mpi.close.Rslaves} shuts down (or soft-closes) R slave daemons managed by
 \code{npRmpi}. \code{tailslave.log} shows tail output from slave log files.
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 \usage{
 mpi.close.Rslaves(dellog = TRUE,
                   comm = 1,

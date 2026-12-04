@@ -14,7 +14,7 @@ MPI communicator to deallocate.
 \description{
   \code{mpi.comm.free}  deallocates a communicator so it 
   points to MPI_COMM_NULL.
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 \details{
   When members associated with a communicator finish jobs or exit, they have to 
   call \code{mpi.comm.free} to release resource so \code{\link{mpi.comm.size}} 

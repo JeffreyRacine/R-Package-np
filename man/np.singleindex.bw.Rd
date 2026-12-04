@@ -17,7 +17,7 @@
   cross-validation function with respect to the parameters and
   bandwidth. The bandwidth object contains parameters for the single
   index model and the (scalar) bandwidth for the index function.
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 
 \usage{
 npindexbw(\dots)

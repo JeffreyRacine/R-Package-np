@@ -6,7 +6,7 @@ Constructs the unconditional density hat operator associated with
 \code{\link{npudens}} bandwidth objects. The returned operator maps a
 right-hand side \code{y} to \eqn{H y}. At order zero, a vector of ones
 reproduces the fitted unconditional density.
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 \usage{
 npudenshat(bws,
            tdat = stop("training data 'tdat' missing"),

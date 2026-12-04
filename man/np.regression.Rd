@@ -16,7 +16,7 @@
   using the method of Racine and Li (2004) and Li and Racine (2004). A
   bandwidth specification can be a \code{rbandwidth} object, or a
   bandwidth vector, bandwidth type and kernel type.
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 
 \usage{
 npreg(bws,

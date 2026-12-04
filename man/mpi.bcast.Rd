@@ -4,7 +4,7 @@
 \description{
   \code{mpi.bcast} is a collective call among all members in a comm. It 
   broadcasts a message from the specified rank to all members.
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 \usage{
 mpi.bcast(x, 
           type, 

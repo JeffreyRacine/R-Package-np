@@ -5,7 +5,7 @@
 \description{
   \code{mpi.bcast.Robj} and \code{mpi.bcast.Robj2slave} are used to move 
 a general R object around among master and all slaves.
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 \usage{
 mpi.bcast.Robj(obj = NULL,
                rank = 0,

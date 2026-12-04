@@ -11,7 +11,7 @@
   and discrete (ordered) data using either the normal reference
   rule-of-thumb or least-squares cross validation using the method of
   Li, Li and Racine (2017).
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 
 \usage{
 

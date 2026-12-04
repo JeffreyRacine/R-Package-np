@@ -9,7 +9,7 @@ uses \code{mpi.spawn.Rslaves}, to start R slaves on selected hosts. This is a
 MPI implementation specific function.
 
 \code{mpi.is.master} checks if it is running on master or slaves.
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 \usage{
 lamhosts()
 mpi.is.master()

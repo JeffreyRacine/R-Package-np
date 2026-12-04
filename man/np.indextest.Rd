@@ -8,7 +8,7 @@
 Tests whether the conditional mean of a continuous response, or the success
 probability of a binary response, depends on the covariates through one
 unknown linear index with an unrestricted link (Maistre and Patilea, 2019).
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 \usage{
 npindextest(object,
             bw.method = c("published", "maximum", "separate"),

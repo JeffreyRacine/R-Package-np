@@ -14,7 +14,7 @@ Control for abbreviated versus full processor names.
 \description{
   \code{mpi.get.processor.name} returns the host name (a string) where 
 it is executed.
-  \if{html}{\npGuideLinks}}
+  \npGuideLinks}
 \value{
 a base host name if \code{short = TRUE} and a full host name otherwise.
 }
