@@ -1,5 +1,8 @@
 # npRmpi 0.80-4
 
+* Corrected joint-process distribution plots accept gaussian.draws
+  for standalone Bonferroni bands, which use the simultaneous bound.
+
 * Robinson bootstrap plots now preserve the resampling stream across
   panels when workers process counts already drawn by the caller.
 
