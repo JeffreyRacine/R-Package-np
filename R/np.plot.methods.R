@@ -1589,6 +1589,7 @@ np_render_control <- function(style = c("band", "bar"),
         bws = object$bws,
         B = B,
         cdf = FALSE,
+        seed.count.tasks = FALSE,
         counts = counts
       )
       if (is.null(out) || !is.matrix(out$t) ||
@@ -1642,7 +1643,13 @@ np_render_control <- function(style = c("band", "bar"),
     blocklen = blocklen
   )
   level.idx <- match(level, levels)
-  if (.np_plot_conmode_apply_needs_chunk(ntrain = n, neval = nrow(exdat))) {
+  # At fixed LC tuning the numerator (including the response kernel)
+  # and denominator are linear in donor counts. Reuse the tiled operator
+  # on ordinary grids too. Other small-grid fits still refit each draw.
+  bw <- object$bws
+  batch <- identical(bw$type, "fixed") && identical(.np_con_xregtype(bw), "lc") &&
+    !.np_con_has_beta_kernel(bw) && .np_con_inid_ksum_eligible(bw)
+  if (batch || .np_plot_conmode_apply_needs_chunk(ntrain = n, neval = nrow(exdat))) {
     return(.np_plot_conmode_bootstrap_values_chunked(
       object = object,
       xtrain = xtrain,

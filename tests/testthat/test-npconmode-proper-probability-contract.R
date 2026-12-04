@@ -407,8 +407,8 @@ test_that("npconmode fixed surface payload is object-fed and predict-aligned", {
   expect_true(all(plot_target(surf)$estimate <= 1 + 1e-10))
 
   surf.err <- plot(fit, view = "fixed", perspective = TRUE,
-                   neval = 5L, output = "data",
-                   errors = "asymptotic", level = surf$targets$level[1])
+                   neval = 5L, errors = "asymptotic",
+                   level = surf$targets$level[1], output = "data")
   expect_true(all(c("std_error", "lower", "upper") %in% names(plot_target(surf.err))))
   expect_true(any(is.finite(plot_target(surf.err)$std_error)))
   surface.device <- tempfile(fileext = ".pdf")
@@ -445,10 +445,14 @@ test_that("npconmode fixed surface payload is object-fed and predict-aligned", {
   data.only <- plot(fit, perspective = TRUE, neval = 5L,
                     output = "data")
   expect_equal(rendered, data.only)
+  # The explicit renderer belongs in the saved provenance, even for data.
+  expected.rgl <- data.only
+  expected.rgl$request$argument_origin$supplied <-
+    c("perspective", "renderer", "neval", "output")
   expect_equal(
     plot(fit, perspective = TRUE, renderer = "rgl", neval = 5L,
          output = "data"),
-    data.only
+    expected.rgl
   )
   expect_error(plot(fit, renderer = "rgl", output = "data"),
                "renderer='rgl' is supported only")
@@ -457,7 +461,7 @@ test_that("npconmode fixed surface payload is object-fed and predict-aligned", {
       plot(fit, perspective = TRUE, renderer = "rgl", neval = 5L,
            output = "plot-data")
     )
-    expect_equal(rgl.rendered, data.only)
+    expect_equal(rgl.rendered, expected.rgl)
   }
   expect_error(plot(fit, plot.vars = c("x1", "x2"), output = "data"),
                "'plot.vars' is only supported")

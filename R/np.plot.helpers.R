@@ -11193,7 +11193,8 @@
                                                 cdf,
                                                 counts = NULL,
                                                 counts.drawer = NULL,
-                                                progress.label = NULL) {
+                                                progress.label = NULL,
+                                                seed.count.tasks = TRUE) {
   regtype <- .np_con_xregtype(bws)
 
   if (!identical(bws$type, "fixed")) {
@@ -11303,7 +11304,8 @@
         chunk.size = chunk.size,
         what = "inid-ksum-conditional-fixed-lc-counts"
       )
-      tasks <- .npRmpi_bootstrap_chunk_tasks(B = B, chunk.size = chunk.size)
+      tasks <- .npRmpi_bootstrap_chunk_tasks(B = B, chunk.size = chunk.size,
+                                             with.seeds = seed.count.tasks)
       worker <- function(task) {
         start <- as.integer(task$start)
         stopi <- start + as.integer(task$bsz) - 1L
