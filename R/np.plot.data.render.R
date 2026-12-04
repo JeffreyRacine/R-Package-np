@@ -455,8 +455,12 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
         count <- display$interval_style$bar_num
         if (!categorical && length(count) && length(keep) > count)
           keep <- keep[unique(round(seq(1, length(keep), length.out = count)))]
-        if (length(keep)) graphics::arrows(xpos[keep], d$lower[ord][keep], xpos[keep], d$upper[ord][keep],
-          angle = 90, code = 3, length = if (categorical || identical(display$interval_style$bar[1L], "I")) .03 else 0, col = col)
+        if (length(keep) && categorical) {
+          # Match immediate factor panels, including zero reference contrasts.
+          draw.error.bars(xpos[keep], d$lower[ord][keep], d$upper[ord][keep],
+                          hbar = TRUE, col = col)
+        } else if (length(keep)) graphics::arrows(xpos[keep], d$lower[ord][keep], xpos[keep], d$upper[ord][keep],
+          angle = 90, code = 3, length = if (identical(display$interval_style$bar[1L], "I")) .03 else 0, col = col)
       } else {
         geometry <- .np_plot_interval_geometry(xpos, d$lower[ord], d$upper[ord])
         graphics::lines(geometry$x, geometry$lower, col = col, lty = 2)
