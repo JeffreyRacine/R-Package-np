@@ -547,8 +547,10 @@ Only known CDF endpoints have zero-width intervals by construction.
 \details{
 For a fixed-bandwidth, unbounded Gaussian conditional density with one
 continuous predictor and one continuous response, \code{"lp-response"}
-estimates the smoothing bias of a degree-one or degree-two Bernstein GLP fit
-under a separately tuned local-constant pilot. Each bootstrap sample keeps
+estimates the smoothing bias of a local-linear, degree-one GLP or degree-two
+Bernstein GLP fit under a separately tuned local-constant pilot. For
+local-linear and raw degree-one fits, request this law explicitly. The
+calculation uses the original fitted predictor rows. Each bootstrap sample keeps
 the predictors and both sets of bandwidths fixed, draws new responses from
 the pilot, and recomputes the corrected density. The simultaneous critical value is the
 empirical quantile of the maximum absolute deviation from the generating
