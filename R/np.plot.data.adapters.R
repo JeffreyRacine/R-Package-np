@@ -177,6 +177,10 @@
     conditioning = get("conditioning"),
     studentization = get("studentization"),
     covariance_provenance = scalar(.np_plot_data_field(inf, "covariance.provenance")))
+  if (!is.null(inf[["pilot.selection"]])) {
+    meta$pilot_selection <- inf[["pilot.selection"]]
+    meta$pilot_bandwidth <- settings[["bandwidth"]][["p1"]]
+  }
   if (!is.null(inf[["paired.decision"]])) meta$paired_decision <- inf[["paired.decision"]]
   if (!is.null(inf[["paired.slope"]])) {
     meta$paired_slope <- inf[["paired.slope"]]
@@ -241,7 +245,19 @@
   families[i[1L]]
 }
 
-.np_plot_data_grid <- function(raw, family) {
+.np_plot_quantile_contrast <- function(bws) {
+  spec <- npConditionalRegEngineSpec(bws, where = "quantile contrast label")
+  difference <- npGlpCategoricalEffectsRequired(
+    regtype.engine = spec$reg.engine, degree.engine = spec$degree.engine,
+    ncat = bws$xnuno + bws$xnord, gradients = TRUE)
+  if (difference)
+    list(label = "Quantile difference", operation = "upper quantile minus lower quantile")
+  else
+    list(label = "Density-scaled CDF contrast",
+         operation = "lower minus upper CDF at the upper quantile, divided by the upper density there")
+}
+
+.np_plot_data_grid <- function(raw, family, bws = NULL) {
   frames <- roles <- NULL
   add <- function(x, role) {
     if (is.null(x)) return(invisible(NULL))
@@ -263,6 +279,17 @@
     add(raw$xeval, "X"); add(raw$yeval, "Y")
   } else add(raw$eval, "X")
   if (is.null(frames)) stop("plot result has no evaluation grid", call. = FALSE)
+  # Surface constructors and response slices can supply generated names.
+  # Assign by fitted role and position, including literal V1 and Var1 names.
+  if (family %in% c("npudens", "npudist", "npcdens", "npcdist")) {
+    for (role in unique(roles)) {
+      at <- which(roles == role)
+      fitted <- bws[[if (role == "Y") "ynames" else "xnames"]]
+      if (is.character(fitted) && length(fitted) == length(at) &&
+          !anyNA(fitted) && all(nzchar(fitted)))
+        names(frames)[at] <- fitted
+    }
+  }
   list(grid = frames, roles = roles)
 }
 
@@ -279,6 +306,8 @@
   request <- .np_plot_data_request(options, method)
   request$argument_origin <- attr(options, "np.plot.origin", exact = TRUE)
   family <- .np_plot_data_engine_family(bws)
+  if (family == "npreg" && inherits(options[["bias.control"]], "np_bias_control"))
+    request$bias_control <- options[["bias.control"]]
   family.request <- attr(options, "np.family.interval", exact = TRUE)
   automatic.response <- isTRUE(options[[".np.response.pilot"]]) && length(raw) > 0L &&
     isTRUE(raw[[1L]][["inference"]][["correction"]] %in% c("lp-response", "analytic"))
@@ -335,7 +364,7 @@
   }
   for (p in seq_along(raw)) {
     o <- raw[[p]]; panel_id <- paste0("panel_", p)
-    coordinates <- .np_plot_data_grid(o, family); n <- nrow(coordinates$grid)
+    coordinates <- .np_plot_data_grid(o, family, bws); n <- nrow(coordinates$grid)
     panel.first <- nrow(targets) + 1L
     gradient <- request$gradients
     quantile <- family %in% c("npqreg", "nplsqreg")
@@ -371,6 +400,21 @@
     for (j in seq_len(nt)) {
       meta <- .np_plot_data_metadata(o, request, variable.index, j, quantile)
       meta <- .np_plot_data_resampling(meta, settings)
+      if (identical(request$center, "bias-corrected")) {
+        if (family == "npreg" && identical(meta[["construction"]], "iterated")) {
+          meta$conditioning <- "Fitted tuning and evaluation grid held fixed."
+          meta$correction_uncertainty <- "Complete corrected observation rows include the pilot response contribution."
+        }
+        if (isTRUE(meta[["structural_band"]]) && family %in% c("npindex","npplreg","npscoef") &&
+            !is.null(inf[["structural.pilot"]]))
+          meta$correction_uncertainty <- "Includes the structural pilot contribution at fixed tuning."
+        if (family %in% c("npcdens","npcdist") &&
+            identical(meta[["resampling_law"]], "conditional-pilot") &&
+            isTRUE(meta[["correction"]] %in% c("analytic", "jackknife", "lp-response"))) {
+          meta$conditioning <- "Predictors, fitted tuning and response pilot law held fixed."
+          meta$correction_uncertainty <- "Both terms of the corrected estimate vary with the resampled responses."
+        }
+      }
       # Publish this at creation. A missing field in an old serialized
       # object cannot establish which resampling operator produced it.
       if (identical(request$errors,"bootstrap") && identical(request$center,"bias-corrected")) {
@@ -421,6 +465,11 @@
           quantity <- "contrast"
           label <- paste("Contrast:", variable)
           meta$contrast <- .np_plot_data_contrast(coordinates$grid, coordinate)
+          if (family == "npqreg") {
+            definition <- .np_plot_quantile_contrast(bws)
+            meta$contrast$operation <- definition$operation
+            label <- sprintf("%s for %s (tau=%s)", definition$label, variable, format(tau))
+          }
         } else {
           continuous <- bws$xnames
           numeric.x <- coordinates$roles == "X" & vapply(coordinates$grid, is.numeric, logical(1L))
@@ -783,6 +832,8 @@
       if (family == "npreg") {
         base <- .np_plot_regression_section_ylab(base, t$variable, slope,
           t$quantity == "contrast", t$order)
+      } else if (family == "npqreg" && t$quantity == "contrast") {
+        base <- .np_plot_quantile_contrast(bws)$label
       } else if (slope && family != "npscoef") {
         predictor <- t$variable
         j <- match(predictor, bws$xnames)

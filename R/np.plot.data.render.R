@@ -456,13 +456,16 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
         if (!categorical && length(count) && length(keep) > count)
           keep <- keep[unique(round(seq(1, length(keep), length.out = count)))]
         if (length(keep)) graphics::arrows(xpos[keep], d$lower[ord][keep], xpos[keep], d$upper[ord][keep],
-          angle = 90, code = 3, length = if (identical(display$interval_style$bar[1L], "I")) .03 else 0, col = col)
+          angle = 90, code = 3, length = if (categorical || identical(display$interval_style$bar[1L], "I")) .03 else 0, col = col)
       } else {
         geometry <- .np_plot_interval_geometry(xpos, d$lower[ord], d$upper[ord])
         graphics::lines(geometry$x, geometry$lower, col = col, lty = 2)
         graphics::lines(geometry$x, geometry$upper, col = col, lty = 2)
       }
     }
+    if (categorical && is.null(shape) && !identical(args$type, "n") &&
+        (nrow(intervals) || !is.null(display$overlay)) && args$type %in% c("p","b","o"))
+      do.call(graphics::points, args[intersect(c("x","y","pch","cex","col","bg","lwd"), names(args))])
     if (nrow(intervals)) {
       .np_plot_draw_variability_annotation(caption.spec(args, !categorical))
       if (is.null(shape) && !is.null(ordinary.legend)) {

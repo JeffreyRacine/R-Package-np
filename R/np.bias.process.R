@@ -637,6 +637,14 @@
     inference$covariance.provenance <- paste(inference$covariance.provenance,
       "Single pilot retained by paired rule,", proposal$reason)
   }
+  if (identical(inference[["construction"]], "iterated") && identical(target, "d1")) {
+    inference$pilot.selection <- if (!is.null(inference[["paired.slope"]]))
+      "paired slope pilots selected by the automatic rule" else if (!is.null(proposal[["reason"]]))
+      paste("single slope pilot retained by the paired rule", proposal$reason) else if (!automatic.slope)
+      "single slope pilot (automatic pairing was not requested on this route)" else if (!identical(calibration, "default"))
+      "single slope pilot (explicit calibration)" else
+      "single slope pilot (outside the paired rule)"
+  }
   inference$calibration.requested <- calibration
   inference$calibration.method <- effective
   if (effective %in% c("separate-tails","tail-envelope","basic-envelope","basic-local-envelope")) {

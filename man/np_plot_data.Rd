@@ -98,6 +98,23 @@ These arguments depend on the method used.
 extraction arguments are rejected.}
 }
 \details{
+To reproduce a calculation, use the original fitted object, grid and explicit
+controls. Check \code{summary(object)$bands} for the pilot selection and
+\code{omit_to_repeat}. Leave the listed arguments omitted. For example, an
+explicit \code{bias.control=np_bias_control()} can select a single slope
+pilot where omission selects paired pilots. When recorded, the regression
+control is available in \code{object$request$bias_control}. A draw budget
+alone does not identify how a particular endpoint was computed. Some
+normal limits use an analytic scale even when a process was generated.
+Older objects may lack these details. Replaying the stored plot uses its
+saved numbers and cannot update intervals computed by an earlier version.
+
+For categorical conditional quantile effects, inspect the inference
+record's \code{contrast} for the lower and upper levels. The local constant
+contrast takes the lower-level CDF minus the upper-level CDF at the
+upper-level quantile, divided by the upper-level density there. The direct
+quantile difference subtracts the lower-level quantile from the upper one.
+
 All families use the same endpoint convention: \code{lower} and \code{upper}
 are absolute values on the target scale. Do not add the estimate or corrected
 estimate to them. The corrected estimate need not be the interval midpoint,
@@ -169,6 +186,22 @@ controls; only the latter draws the original estimator plot. \code{plot(x)} on
 saved plot data replays its geometry. It does not recompute inferential quantities
 or acquire missing fitted state. The original estimator methods retain their
 existing annotations and graphical controls.
+
+For example, to repeat a default corrected slope calculation use
+\code{plot(fit, gradients=TRUE, center="bias-corrected", errors="bootstrap",
+band="simultaneous", output="data")} with the original tuning, seed and grid.
+Omitting \code{band} can instead request a descriptive normal-SD interval.
+Different targets may occupy separate panels so each retains its grid,
+interval family and labels.
+
+For the fixed second-order Gaussian conditional level response pilot,
+use the qualified one-predictor, one-response Bernstein GLP degree one
+or two route and inspect the resolved law. Ordinary pairs spreads on other
+routes can omit uncertainty in the correction. To supply the pilot again,
+specify \code{bootstrap="conditional-pilot"} and the matching
+\code{\link{np_conditional_bias_control}}. For a pointwise normal limit,
+also specify \code{interval="normal-sd"} and \code{band="pointwise"}.
+Preserve the original simultaneous setting when reproducing CDF bounds.
 
 When printing bias-corrected conditional density or CDF levels, the summary
 reports how many available simultaneous intervals exclude every value in the
