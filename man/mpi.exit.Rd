@@ -7,7 +7,7 @@
 package \code{npRmpi}. After that, you can still work in R.
 
 \code{mpi.quit} terminates MPI execution environment and quits R.
-}
+  \if{html}{\npGuideLinks}}
 \usage{
 mpi.exit()
 mpi.quit(save = "no")

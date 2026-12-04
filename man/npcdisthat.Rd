@@ -6,7 +6,7 @@ Constructs the conditional distribution hat operator associated with
 \code{\link{npcdist}} bandwidth objects. The returned operator maps a
 right-hand side \code{y} to \eqn{H y}; with \code{y = 1} this reproduces the
 fitted conditional distribution function.
-}
+  \if{html}{\npGuideLinks}}
 \usage{
 npcdisthat(bws,
            txdat = stop("training data 'txdat' missing"),

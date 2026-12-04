@@ -20,8 +20,8 @@ Existing communicator and optional target communicator for duplication.
 \description{
 \code{mpi.comm.dup} duplicates (copies) a comm to a new comm. \code{mpi.comm.rank} 
 returns its rank in a comm. \code{mpi.comm.size} returns 
-the total number of members in a comm. 
-}
+the total number of members in a comm.
+  \if{html}{\npGuideLinks}}
 \value{
 \itemize{
   \item \code{mpi.comm.dup}: integer identifier of the duplicated communicator.

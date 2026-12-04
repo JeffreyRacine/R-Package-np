@@ -95,8 +95,8 @@ Further method-specific arguments.
 }
 \description{
   \code{gradients} is a generic function which extracts gradients 
-  from objects. 
-}
+  from objects.
+  \if{html}{\npGuideLinks}}
 \details{
   This function provides a generic interface for extraction of gradients
   from objects. For \code{npregression}, \code{condensity},

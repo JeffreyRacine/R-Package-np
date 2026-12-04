@@ -7,7 +7,7 @@
 \description{
   \code{mpi.get.version} returns the runtime MPI API version as reported by
   \code{MPI_Get_version}.
-}
+  \if{html}{\npGuideLinks}}
 \value{
 An integer vector of length two named \code{major} and \code{minor}.
 }

@@ -12,8 +12,7 @@
   [\code{a},\code{b}] can be supplied (default is [0,1]) and if \code{a}
   is set to \code{-Inf} there is only one bound on the right, while if
   \code{b} is set to \code{Inf} there is only one bound on the left.
-
-}
+  \if{html}{\npGuideLinks}}
 
 \usage{
 npuniden.reflect(X = NULL,

@@ -6,8 +6,7 @@
 
   \code{npdeptest} implements the consistent metric entropy test of
   pairwise independence as described in Maasoumi and Racine (2002).
-
-}
+  \if{html}{\npGuideLinks}}
 \usage{
 
 npdeptest(data.x = NULL,

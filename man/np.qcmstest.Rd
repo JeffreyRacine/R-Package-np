@@ -7,7 +7,7 @@ with Mixed Data Types }
   specification of parametric quantile regression models (linear or
   nonlinear) as described in Racine (2006) which extends the work of
   Zheng (1998).
-}
+  \if{html}{\npGuideLinks}}
 \details{
   For MPI startup/performance guidance (including message-passing tradeoffs and the manual-broadcast template), see \code{\link{npRmpi.init}} details and \code{inst/Rprofile}.
   Documentation guide: see \code{\link{np.kernels}} for kernels,

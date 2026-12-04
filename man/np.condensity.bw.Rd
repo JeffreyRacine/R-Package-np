@@ -12,7 +12,8 @@
   density estimator defined over mixed continuous and discrete
   (unordered, ordered) data using either the normal-reference
   rule-of-thumb, likelihood cross-validation, or least-squares cross
-  validation using the method of Hall, Racine, and Li (2004). }
+  validation using the method of Hall, Racine, and Li (2004).
+  \if{html}{\npGuideLinks}}
 
 \usage{
 npcdensbw(\dots)

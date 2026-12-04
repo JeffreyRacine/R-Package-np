@@ -14,7 +14,7 @@
   analogous to a simple \eqn{t}-test (\eqn{F}-test) in a parametric
   regression setting. The test is based on Racine, Hart, and Li (2006)
   and Racine (1997).
-}
+  \if{html}{\npGuideLinks}}
 \usage{
 npsigtest(bws,
           \dots,

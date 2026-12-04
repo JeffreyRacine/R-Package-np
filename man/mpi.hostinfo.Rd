@@ -5,7 +5,7 @@
 \description{
 \code{mpi.hostinfo} prints host and rank information for the calling rank.
 \code{slave.hostinfo} prints host/rank summaries for active slave ranks.
-}
+  \if{html}{\npGuideLinks}}
 \usage{
 mpi.hostinfo(comm = 1)
 slave.hostinfo(comm = 1,
