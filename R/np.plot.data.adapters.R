@@ -401,6 +401,22 @@
       meta <- .np_plot_data_metadata(o, request, variable.index, j, quantile)
       meta <- .np_plot_data_resampling(meta, settings)
       if (identical(request$center, "bias-corrected")) {
+        construction <- meta[["construction"]]
+        correction <- meta[["correction"]]
+        if (family == "npudens" && isTRUE(construction %in%
+            c("density-d8-positive-pilot-v2", "density-joint-scale-envelope-S-v1")))
+          meta$correction_uncertainty <- "The main and pilot density contributions vary together at fixed tuning."
+        if (family == "npudist" && identical(construction, "cdf-absolute-process-v1"))
+          meta$correction_uncertainty <- "The process uses corrected donor contributions at fixed tuning."
+        if (family %in% c("npcdens", "npcdist")) {
+          if (identical(request$errors, "asymptotic") &&
+              identical(meta[["calibration"]], "gaussian-score") &&
+              isTRUE(correction %in% c("analytic", "jackknife")))
+            meta$correction_uncertainty <- "The Gaussian process uses the corrected score at fixed tuning."
+          if (identical(request$errors, "bootstrap") &&
+              isTRUE(correction %in% c("pairs-score", "density-spacing")))
+            meta$correction_uncertainty <- "The pairs calculation includes the correction at fixed tuning."
+        }
         if (family == "npreg" && identical(meta[["construction"]], "iterated")) {
           meta$conditioning <- "Fitted tuning and evaluation grid held fixed."
           meta$correction_uncertainty <- "Complete corrected observation rows include the pilot response contribution."
@@ -421,16 +437,30 @@
         if (identical(meta[["correction"]],"lp-response"))
           meta$correction_uncertainty <- "Main and pilot response terms vary together at fixed tuning and predictors."
         else if (!length(inf) && family %in% c("npindex","nplsqreg","npcdens","npcdist") &&
-                 (family != "nplsqreg" || length(bws[["tau"]]) == 1L))
+                 (family != "nplsqreg" || length(bws[["tau"]]) == 1L)) {
           meta$correction_uncertainty <- switch(family,
             npindex="Ordinary bootstrap spread with the fitted direction held fixed. Correction uncertainty is omitted.",
             nplsqreg="Ordinary transformed-response bootstrap spread. Correction uncertainty is omitted.",
             "Ordinary bootstrap spread. Correction uncertainty is omitted.")
+          if (family %in% c("npcdens", "npcdist") && identical(bws[["regtype"]], "lp") &&
+              !identical(bws[["basis"]], "glp"))
+            meta$conditioning <- paste("The fitted basis is", bws[["basis"]],
+              "and the automatic LP response procedure requires GLP among its conditions.")
+        }
       }
       critical <- inf[["critical.by.target"]]
       if (!is.null(critical)) meta$critical_value <- critical[[j]]
       if (identical(inf[["correction"]], "lp-response")) {
         meta$construction <- "lp-response"
+        row.info <- inf[["fitted.rows"]]
+        if (!is.null(row.info)) {
+          meta$fitted_rows <- row.info
+          meta$conditioning <- sprintf(
+            paste("Fixed predictors, tuning and response pilot law. Bernstein GLP degree %d.",
+                  "Maximum fitted ridge %.8g. Constant predictor rows %s. Anchored rows %s."),
+            bws$degree, row.info[["max.ridge"]], if (row.info[["constant"]]) "present" else "absent",
+            if (row.info[["anchored"]]) "present" else "absent")
+        }
         meta$pilot_bandwidth <- inf[["pilot.bandwidth"]]
         meta$pilot_selection <- if (automatic.response)
           "Local-constant conditional density CV on the fitting rows (pilot seed 42)" else

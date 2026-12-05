@@ -820,18 +820,20 @@ np_render_control <- function(style = c("band", "bar"),
       enabled = progress.enabled, label = progress.label)
     return(.np_plot_data_finish(value, bws, dots, method, random.seed))
   }
-  if(!owns.empty.rows) {
-    value <- .np_plot_progress_run(
-      .np_with_seed(random.seed, do.call(method, .np_plot_literal_labels(c(list(bws = bws), dots)))),
-      enabled = progress.enabled, label = progress.label)
-    return(.np_plot_data_finish(value, bws, dots, method, random.seed))
-  }
-  publisher <- .npreg_plot_empty_publisher(.plot_context)
-  dots$.np.empty.report <- publisher$record
-  value <- .np_plot_progress_run(.npreg_finish_plot_call(
-    .np_with_seed(random.seed, do.call(method, .np_plot_literal_labels(c(list(bws = bws), dots)))), publisher),
-    enabled = progress.enabled, label = progress.label)
-  .np_plot_data_finish(value, bws, dots, method, random.seed)
+  .np_plot_spread_notice({
+    if(!owns.empty.rows) {
+      value <- .np_plot_progress_run(
+        .np_with_seed(random.seed, do.call(method, .np_plot_literal_labels(c(list(bws = bws), dots)))),
+        enabled = progress.enabled, label = progress.label)
+    } else {
+      publisher <- .npreg_plot_empty_publisher(.plot_context)
+      dots$.np.empty.report <- publisher$record
+      value <- .np_plot_progress_run(.npreg_finish_plot_call(
+        .np_with_seed(random.seed, do.call(method, .np_plot_literal_labels(c(list(bws = bws), dots)))), publisher),
+        enabled = progress.enabled, label = progress.label)
+    }
+    .np_plot_data_finish(value, bws, dots, method, random.seed)
+  })
 }
 
 .np_plot_compat_dispatch <- function(bws, ...) {
@@ -2581,6 +2583,8 @@ np_render_control <- function(style = c("band", "bar"),
     }
   })
 
+  if (identical(errors, "bootstrap") && identical(center, "bias-corrected"))
+    .np_plot_ordinary_warning()
   plot.result <- if (!identical(output, "plot"))
     .np_plot_data_from_conmode(plot.data,
       list(errors = errors, band = band, alpha = alpha, center = center,

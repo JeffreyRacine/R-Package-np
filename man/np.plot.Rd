@@ -702,11 +702,30 @@ Further plotting controls are passed through \code{\dots} to the relevant plot m
   retain their existing behavior; numeric nearest-neighbor replay has a separate
   construction and is not qualified by this restriction.
 
-  For local-linear, degree-one GLP or degree-two Bernstein GLP conditional density and CDF levels, the experimental
+  Bias correction changes the center. The treatment of its uncertainty
+  depends on the procedure. When the ordinary bootstrap spread accompanies
+  a corrected center, a warning identifies the omitted uncertainty.
+  Inspect the method for each target with \code{summary()} on saved plot
+  data. An absent description in an older object gives no information about
+  propagation. Simulation evidence is specific to the design, sample size,
+  smoothing choices, grid and scope. You are responsible for checking
+  coverage under plausible designs for your application, including any
+  tuning selection. See \link{np_conditional_bias_control} for the tested
+  cubic conditional distribution settings and limitations.
+
+  For central conditional quantiles, polynomial CDF inversion uses paired
+  fits at the selected and wider bandwidths. For a single continuous predictor
+  with fixed unbounded second-order Gaussian kernels, degree-one GLP inversion
+  also accepts local-linear and raw degree-one fits. The other restrictions
+  on quantiles, support and computation still apply.
+
+  For local-linear, degree-one GLP or degree-two Bernstein GLP conditional
+  density and CDF levels, and degree-three Bernstein GLP CDF levels, the experimental
   \code{"lp-response"} construction uses a separately tuned local-constant
   pilot. Explicit conditional-response draws support pointwise, simultaneous,
   Bonferroni and all three together. For eligible
-  Bernstein GLP density and CDF levels of degree one or two, and for
+  Bernstein GLP density and CDF levels of degree one or two, degree-three
+  Bernstein GLP CDF levels, and for
   local-linear and raw degree-one GLP CDF levels, \code{errors="bootstrap"}, \code{center="bias-corrected"} and
   any of these four scopes select this experimental construction when the
   bootstrap law, interval and bias controls are omitted. The plot selects a

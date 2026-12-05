@@ -200,7 +200,9 @@ test_that("conditional density selects one reusable LP pilot across profile pane
       expect_equal(a, b, tolerance = 1e-11)
     }
   }
-  explicit <- do.call(plot, modifyList(args, list(bootstrap = "inid", band = "pointwise")))
+  expect_warning(
+    explicit <- do.call(plot, modifyList(args, list(bootstrap = "inid", band = "pointwise"))),
+    "ordinary bootstrap spread")
   expect_identical(explicit$request$bootstrap, "inid")
   expect_identical(.Random.seed, seed)
   args.normal <- args
