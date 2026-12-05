@@ -364,7 +364,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 # Explicit response inference uses the fitted row in its original basis.
 # Changing an omitted resampling law requires separate coverage qualification.
 .np_conditional_lp_eligible <- function(bws, explicit = FALSE) {
-  linear <- explicit && isTRUE(bws$regtype %in% c("ll", "lp")) &&
+  linear <- (explicit || inherits(bws, "condbandwidth")) && isTRUE(bws$regtype %in% c("ll", "lp")) &&
     identical(bws$basis, "glp") && length(bws$degree) == 1L && isTRUE(bws$degree == 1L)
   incumbent <- identical(bws$regtype, "lp") && identical(bws$basis, "glp") &&
     isTRUE(bws$bernstein.basis) && length(bws$degree) == 1L && bws$degree %in% 1:2
@@ -398,7 +398,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 # Resolve once on the training data, before forming panels. Only the LP
 # response process uses the actual fitted predictor row at flat kernels.
 .np_conditional_response_control <- function(bws, x, y, perspective, neval) {
-  polynomial <- identical(bws$regtype, "lp")
+  polynomial <- isTRUE(bws$regtype %in% c("ll", "lp"))
   if (!.np_conditional_response_eligible(bws, x, y, fitted.x = polynomial))
     return(NULL)
   if (!polynomial) return(np_conditional_bias_control("analytic"))

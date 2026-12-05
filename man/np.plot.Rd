@@ -705,10 +705,9 @@ Further plotting controls are passed through \code{\dots} to the relevant plot m
   For local-linear, degree-one GLP or degree-two Bernstein GLP conditional density and CDF levels, the experimental
   \code{"lp-response"} construction uses a separately tuned local-constant
   pilot. Explicit conditional-response draws support pointwise, simultaneous,
-  Bonferroni and all three together. Local-linear and raw degree-one
-  fits require an explicit conditional response request. For eligible
-  Bernstein GLP conditional density
-  levels, \code{errors="bootstrap"}, \code{center="bias-corrected"} and
+  Bonferroni and all three together. For eligible
+  Bernstein GLP density and CDF levels of degree one or two, and for
+  local-linear and raw degree-one GLP CDF levels, \code{errors="bootstrap"}, \code{center="bias-corrected"} and
   any of these four scopes select this experimental construction when the
   bootstrap law, interval and bias controls are omitted. The plot selects a
   local-constant CV pilot once on the fitting rows and holds both bandwidths
@@ -716,7 +715,9 @@ Further plotting controls are passed through \code{\dots} to the relevant plot m
   pointwise normal limits with the same corrected bootstrap SD as explicit
   \code{interval="normal-sd"}. Use \code{summary()} on saved plot data to
   inspect the method. A supplied pilot can be reused across plots.
-  The corresponding raw conditional CDF uses the same marginal
+  For local-linear and raw degree-one GLP density levels, request the
+  response law explicitly. Use \code{bootstrap="inid"} to select independent
+  pairs for CDF levels. The corresponding raw conditional CDF uses the same marginal
   convention. Omitting the band and interval selects normal-SD.
   Naming pointwise alone selects empirical absolute errors. Joint
   limits use a bootstrap maximum with one SD scale per predictor and
