@@ -248,8 +248,10 @@
     if (quantile.polynomial) {
       spec <- npConditionalRegEngineSpec(bws, where="polynomial quantile inversion")
       polynomial <- identical(spec$reg.engine,"lp") && identical(spec$basis.engine,"glp") &&
-        isTRUE(spec$bernstein.engine) && length(spec$degree.engine)==1L &&
-        isTRUE(spec$degree.engine %in% 1:2) && bws$cxkerorder==2L &&
+        length(spec$degree.engine)==1L && isTRUE(spec$degree.engine %in% 1:2) &&
+        (isTRUE(spec$bernstein.engine) ||
+         (spec$degree.engine == 1L && bws$type == "fixed" && bws$cxkertype == "gaussian")) &&
+        bws$cxkerorder==2L &&
         identical(bws$cxkertype,bws$cykertype) &&
         (bws$cxkertype=="gaussian" ||
          (bws$cxkertype %in% c("epanechnikov","uniform") &&
@@ -267,7 +269,7 @@
           bws$xndim!=1L || bws$xncon!=1L || bws$cykerorder!=2L ||
           bws$cxkerbound!="none" || bws$cykerbound!="none" ||
           !(polynomial || local.constant) || any(tau<.25 | tau>.75))
-        stop("CDF inversion without a parent control requires a central quantile and a qualified unbounded polynomial or local-constant fit",call.=FALSE)
+        stop("CDF inversion without a parent control requires a central quantile and a qualified unbounded polynomial or local-constant fit (polynomials require Bernstein GLP except fixed Gaussian GLP degree one)",call.=FALSE)
       .np_plot_gaussian_integer(plot.errors.boot.num,"polynomial CDF draws",maximum=.Machine$integer.max)
     }
     new.conditional <- !quantile.parent && .np_conditional_control(bias.control, bws, cdf,

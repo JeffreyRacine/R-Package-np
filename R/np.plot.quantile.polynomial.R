@@ -124,10 +124,9 @@
   yy <- seq(ry[1L]-.15*diff(ry),ry[2L]+.15*diff(ry),length.out=25L)
   recipe <- bws[c("degree","regtype","basis","bernstein.basis","cxkertype","cykertype")]
   local.constant <- identical(bws$regtype,"lc") || isTRUE(bws$degree == 0L)
-  if (local.constant) {
-    recipe$cxkerorder <- bws$cxkerorder
-    if (bws$regtype != "lp") recipe[c("basis", "degree", "bernstein.basis")] <- NULL
-  }
+  if (local.constant) recipe$cxkerorder <- bws$cxkerorder
+  # LC and LL fix their own degree and basis in the public constructor.
+  if (bws$regtype != "lp") recipe[c("basis", "degree", "bernstein.basis")] <- NULL
   recipe$bwtype <- bws$type
   h <- vapply(c("y","x"),function(k).npcdhat_physical_bandwidth(bws,k),numeric(1L))
   power <- c(2, if (local.constant) bws$cxkerorder else 2*ceiling((bws$degree+1)/2))
