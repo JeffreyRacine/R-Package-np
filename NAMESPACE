@@ -419,6 +419,7 @@ S3method(npscoef, formula)
 S3method(npscoef, scbandwidth)
 
 export(np_conditional_bias_control)
+export(np_plot_bounds)
 
 S3method(print,np_plot_data)
 S3method(summary,np_plot_data)
