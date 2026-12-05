@@ -550,7 +550,7 @@ For a fixed-bandwidth, unbounded Gaussian conditional density with one
 continuous predictor and one continuous response, \code{"lp-response"}
 estimates the smoothing bias of a local-linear, degree-one GLP or degree-two
 Bernstein GLP fit under a separately tuned local-constant pilot. For
-local-linear and raw degree-one fits, request this law explicitly. The
+local-linear and raw degree-one density fits, request this law explicitly. The
 calculation uses the original fitted predictor rows. Each bootstrap sample keeps
 the predictors and both sets of bandwidths fixed, draws new responses from
 the pilot, and recomputes the corrected density. The simultaneous critical value is the
@@ -598,7 +598,7 @@ the same bootstrap draws across the entire displayed family. A surface with
 can exceed the index range or the R vector heap available for this output.
 At a fixed grid size, the donor workspace grows linearly with the sample
 size. Drawing a donor from each training row still takes quadratic time.
-An eligible raw conditional density level plot selects this construction for
+An eligible Bernstein GLP degree-one or degree-two raw density level plot selects this construction for
 \code{errors="bootstrap"}, \code{center="bias-corrected"} and
 any of the four named scopes when the bootstrap law, interval and bias controls
 are omitted. An omitted scope and interval, or explicit pointwise
@@ -616,7 +616,8 @@ reported separately. In the saved object, \code{request$bootstrap_selection} rec
 \code{pilot_bandwidth} values, named \code{x} and \code{y}.
 To reuse the same pilot in later plots, supply it in the explicit control
 above with \code{bootstrap="conditional-pilot"} and \code{interval="symmetric-sd"}.
-For eligible raw conditional CDF levels, omitting the bootstrap, interval
+For eligible raw conditional CDF levels (local-linear, degree-one GLP or
+degree-two Bernstein GLP), omitting the bootstrap, interval
 and other method controls selects the same local-constant density pilot
 and \code{simultaneous="slice-bonferroni"}. As for density, omitting
 both band and interval or requesting normal-SD uses the corrected

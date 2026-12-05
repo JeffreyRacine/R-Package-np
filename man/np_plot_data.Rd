@@ -202,8 +202,9 @@ Different targets may occupy separate panels so each retains its grid,
 interval family and labels.
 
 For the fixed second-order Gaussian conditional level response pilot,
-use the qualified one-predictor, one-response Bernstein GLP degree one
-or two route and inspect the resolved law. Ordinary pairs spreads on other
+inspect the resolved law. With one continuous predictor and response,
+eligible Bernstein GLP degrees one and two use the response default.
+For CDF levels this also applies to local-linear and raw degree-one GLP fits. Ordinary pairs spreads on other
 routes can omit uncertainty in the correction. To supply the pilot again,
 specify \code{bootstrap="conditional-pilot"} and the matching
 \code{\link{np_conditional_bias_control}}. For a pointwise normal limit,

@@ -14,12 +14,12 @@ test_that("explicit conditional response uses actual local-linear and raw degree
         bw(y~x,data=d,regtype="lp",degree=1L,bernstein.basis=kind=="bern",
            bws=c(.4,.5),bwscaling=FALSE,bandwidth.compute=FALSE)
       eligible <- .np_conditional_lp_eligible
-      expect_identical(eligible(b), kind == "bern")
+      expect_identical(eligible(b), cdf || kind == "bern")
       expect_true(eligible(b, explicit = TRUE))
       for (override in list(list(type = "adaptive_nn"), list(type = "generalized_nn"),
                             list(cxkertype = "uniform"), list(cykerorder = 4L),
                             list(cxkerbound = "range"), list(xndim = 2L),
-                            list(degree = 2L, bernstein.basis = FALSE))) {
+                            list(degree = 3L), list(degree = 2L, bernstein.basis = FALSE))) {
         other <- b
         other[names(override)] <- override
         expect_false(eligible(other, explicit = TRUE))
@@ -31,6 +31,13 @@ test_that("explicit conditional response uses actual local-linear and raw degree
         random.seed=42L,B=133L,perspective=TRUE,neval=5L,output="data"))
       expect_identical(globalenv()$.Random.seed,before)
       expect_true(all(summary(p)$bands$resampling=="conditional-pilot"))
+      if (cdf && kind != "bern") {
+        auto <- suppressWarnings(plot(b, errors="bootstrap", center="bias-corrected",
+          band="all", random.seed=42L, B=133L, perspective=TRUE, neval=5L, output="data"))
+        expect_identical(globalenv()$.Random.seed, before)
+        expect_identical(auto$request$bootstrap_selection, "default")
+        expect_true(all(summary(auto)$bands$resampling == "conditional-pilot"))
+      }
       z <- np_plot_bounds(p, band = "simultaneous", population = TRUE)
       expect_equal(z$estimate,as.data.frame(p,band="pointwise")$estimate)
       damaged <- p
