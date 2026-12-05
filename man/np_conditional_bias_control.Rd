@@ -577,7 +577,44 @@ band can include negative values. This experimental option has been
 assessed at 95 percent on linear-normal, nonlinear heteroskedastic-normal,
 and asymmetric-mixture designs with 200 and 400 observations.
 
-For the same polynomial degrees and fixed unbounded Gaussian kernels,
+For cubic Bernstein GLP conditional CDF levels, the response procedure
+uses the fitted predictor row, including its actual ridge and any constant
+kernel substitution. Both terms of the correction vary with the same
+simulated responses. Predictors, selected bandwidths and the fitted pilot
+law remain fixed. A positive ridge can affect polynomial reproduction.
+The saved plot records the largest fitted ridge and whether constant or
+anchored rows occurred. When supplying a pilot for this cubic procedure,
+set \code{simultaneous="slice-bonferroni"} even for a marginal request.
+The joint safeguard only affects joint scopes. Explicit independent pairs
+remain available through \code{bootstrap="inid"}.
+
+\strong{Evidence limits for cubic CDF levels.} The following simulation
+designs used one continuous predictor, no unordered or ordered factors,
+one continuous response, fixed unbounded second-order Gaussian kernels
+and cross-validated bandwidths. The cubic used a Bernstein GLP basis.
+\itemize{
+  \item Twenty-four historical samples of size 150 or 400 used trimmed
+  50 by 50 grids and 199 draws.
+  \item Forty further samples of size 200 or 400 included linear, irrelevant,
+  nonlinear, skewed and mixture designs, 50-point slices and 9 by 9 or
+  13 by 13 surfaces with 3999 draws.
+  \item A separate comparison used 24 new samples of size 150 or 400,
+  Gaussian predictors, linear, irrelevant, nonlinear heteroscedastic and
+  skewed responses, 50-point slices and 13 by 13 surfaces with 3999 draws.
+}
+These checks provide limited evidence at the nominal 95 percent level.
+A simultaneous event concerns the specified finite grid. Residual predictor
+bias, especially with wide bandwidths, can persist. Joint bounds can be
+conservative. Marginal coverage may suffer near probability zero or one.
+Omitting both scope and interval selects pointwise normal-SD without a
+separate allowance for residual bias. Naming \code{band="pointwise"}
+instead uses marginal absolute ranks. Neither constrains probabilities.
+With \code{population=TRUE}, \code{np_plot_bounds()} reports an empty
+intersection when the data interval lies wholly outside the probability
+range. Inspect the raw endpoints and the empty-set indicator.
+You are responsible for assessing coverage by simulation for your design.
+
+For these polynomial degrees and fixed unbounded Gaussian kernels,
 \code{"lp-response"} also supports raw conditional CDF levels. Supply a
 local-constant pilot through its two named physical bandwidths or a
 compatible bandwidth object. Automatic selection uses a density pilot.
@@ -617,7 +654,7 @@ reported separately. In the saved object, \code{request$bootstrap_selection} rec
 To reuse the same pilot in later plots, supply it in the explicit control
 above with \code{bootstrap="conditional-pilot"} and \code{interval="symmetric-sd"}.
 For eligible raw conditional CDF levels (local-linear, degree-one GLP or
-degree-two Bernstein GLP), omitting the bootstrap, interval
+degree-two or degree-three Bernstein GLP), omitting the bootstrap, interval
 and other method controls selects the same local-constant density pilot
 and \code{simultaneous="slice-bonferroni"}. As for density, omitting
 both band and interval or requesting normal-SD uses the corrected

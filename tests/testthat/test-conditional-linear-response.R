@@ -20,7 +20,8 @@ test_that("explicit conditional response uses actual local-linear and raw degree
                             list(degree = 3L), list(degree = 2L, bernstein.basis = FALSE))) {
         other <- b
         other[names(override)] <- override
-        expect_false(eligible(other, explicit = TRUE))
+        cubic.cdf <- cdf && kind == "bern" && identical(override, list(degree = 3L))
+        expect_identical(eligible(other, explicit = TRUE), cubic.cdf)
       }
       set.seed(17)
       before <- globalenv()$.Random.seed

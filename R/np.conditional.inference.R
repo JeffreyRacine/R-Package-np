@@ -366,9 +366,10 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
 .np_conditional_lp_eligible <- function(bws, explicit = FALSE) {
   linear <- (explicit || inherits(bws, "condbandwidth")) && isTRUE(bws$regtype %in% c("ll", "lp")) &&
     identical(bws$basis, "glp") && length(bws$degree) == 1L && isTRUE(bws$degree == 1L)
-  incumbent <- identical(bws$regtype, "lp") && identical(bws$basis, "glp") &&
-    isTRUE(bws$bernstein.basis) && length(bws$degree) == 1L && bws$degree %in% 1:2
-  (linear || incumbent) &&
+  bernstein <- identical(bws$regtype, "lp") && identical(bws$basis, "glp") &&
+    isTRUE(bws$bernstein.basis) && length(bws$degree) == 1L &&
+    (bws$degree %in% 1:2 || (inherits(bws, "condbandwidth") && isTRUE(bws$degree == 3L)))
+  (linear || bernstein) &&
     bws$type == "fixed" && bws$xndim == 1L && bws$xncon == 1L &&
     bws$yndim == 1L && bws$yncon == 1L &&
     bws$cxkertype == "gaussian" && bws$cykertype == "gaussian" &&
@@ -447,7 +448,9 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         !(identical(calibration, "symmetric-sd") ||
           (identical(band, "pmzsd") && identical(calibration, "default"))) ||
         !band %in% c("pmzsd", "pointwise", "simultaneous", "bonferroni", "all") || !.np_conditional_lp_eligible(bws, explicit = TRUE))
-      stop("lp-response requires fixed unbounded Gaussian2 local-linear, GLP(1) or Bernstein GLP(2) density or CDF levels, one continuous X and Y, and conditional-pilot symmetric-sd pointwise, simultaneous, Bonferroni or all bands, or pointwise normal-sd", call. = FALSE)
+      stop("lp-response requires fixed unbounded Gaussian2 local-linear, GLP(1) or Bernstein GLP(2) density or CDF levels, or Bernstein GLP(3) CDF levels, one continuous X and Y, and conditional-pilot symmetric-sd pointwise, simultaneous, Bonferroni or all bands, or pointwise normal-sd", call. = FALSE)
+    if (isTRUE(bws$degree == 3L) && !identical(simultaneous, "slice-bonferroni"))
+      stop('Cubic lp-response requires simultaneous="slice-bonferroni" in np_conditional_bias_control()', call. = FALSE)
     return(TRUE)
   }
   if (identical(control$construction, "smoothed-density")) {

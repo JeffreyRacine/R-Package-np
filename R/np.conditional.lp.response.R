@@ -6,24 +6,61 @@
     simultaneous=if (cdf) "slice-bonferroni")
 }
 
+# Cubic fits may use different precision paths at adjacent coordinates.
+# Slot one is the level direction of the accepted anchored solve. Ordinary
+# and ridge rows use the stored adjoint. Never solve a second set of equations.
+.np_conditional_lp_level_rows <- function(capture, n, m) {
+  policy <- attr(capture, ".np.fit.precision", exact = TRUE)
+  if (!is.matrix(policy) || nrow(policy) != m || ncol(policy) < 2L ||
+      any(!is.finite(policy)) || any(policy[, 1L] < 0) ||
+      length(capture$constant) != m || !all(capture$constant %in% 0:1) ||
+      !is.matrix(capture$projection) || nrow(capture$projection) != m)
+    stop("Invalid fitted conditional projection metadata", call. = FALSE)
+  anchored <- policy[, 1L] == 0 & policy[, 2L] > 0
+  stride <- nrow(capture$coordinate)
+  if (any(anchored) && (length(stride) != 1L || stride < 1L ||
+      length(capture$captured) != m || !isTRUE(all(capture$captured[anchored] >= 1L)) ||
+      !is.matrix(capture$directions) ||
+      ncol(capture$directions) < 1L + (max(which(anchored)) - 1L) * stride))
+    stop("Missing fitted conditional level direction", call. = FALSE)
+  H <- matrix(0, m, n)
+  for (j in seq_len(m)) {
+    if (anchored[j]) {
+      P <- matrix(capture$directions[, 1L + (j - 1L) * stride], nrow = 1L)
+      attr(P, ".np.fit.precision") <- policy[j, , drop = FALSE]
+    } else P <- capture$projection[j, , drop = FALSE]
+    H[j, ] <- .Call("C_np_plot_projection_apply", capture$basis, P,
+                    if (capture$constant[j]) NULL else capture$weights[, j, drop = FALSE],
+                    PACKAGE = "np")
+  }
+  attr(H, "fitted.rows") <- c(max.ridge = max(policy[, 1L]),
+                              constant = as.numeric(any(capture$constant != 0L)),
+                              anchored = as.numeric(any(anchored)))
+  H
+}
+
 # Conditional on the observed predictors, the LP level is a linear map of
 # response kernels. Capture the accepted fit once at each distinct predictor.
 .np_conditional_lp_response_rows <- function(bws, x, y, ex, ey, cdf) {
   quadratic <- bws$degree == 2L
   fit <- .np_conditional_eval_selected(bws, x, y, ex, ey, cdf = cdf,
     gradients = FALSE, categorical.effects = FALSE, se = !quadratic,
-    projection.request = if (quadratic) "quadratic-conditional-hat" else 2L)
+    projection.request = if (quadratic) "quadratic-conditional-hat" else as.integer(bws$degree + 1L))
   if (quadratic) return(fit)
   capture <- attr(fit, ".np.conditional.projection", exact = TRUE)
   if (is.null(capture))
     stop("LP response bootstrap requires fitted Gaussian projection rows", call. = FALSE)
-  # The fitted constant-kernel branch omits the donor weight multiplier.
-  # Ordinary rows retain their original weights and donor order.
-  flat <- capture$constant != 0L
-  weights <- capture$weights
-  if (all(flat)) weights <- NULL else if (any(flat)) weights[, flat] <- 1
-  H <- .Call("C_np_plot_projection_apply", capture$basis, capture$projection,
-             weights, PACKAGE = "np")
+  if (bws$degree > 2L) {
+    H <- .np_conditional_lp_level_rows(capture, nrow(x), nrow(ex))
+  } else {
+    # The fitted constant-kernel branch omits the donor weight multiplier.
+    # Ordinary rows retain their original weights and donor order.
+    flat <- capture$constant != 0L
+    weights <- capture$weights
+    if (all(flat)) weights <- NULL else if (any(flat)) weights[, flat] <- 1
+    H <- .Call("C_np_plot_projection_apply", capture$basis, capture$projection,
+               weights, PACKAGE = "np")
+  }
   replay <- rowSums(H * t(capture$responses)) * exp(capture$response.logscale)
   level <- fitted(fit)
   if (any(!is.finite(replay)) || any(abs(replay - level) > 1e-8 * (1 + abs(level))))
@@ -127,6 +164,7 @@
     tile.size <- max(1L, min(tile.size, floor(32 * 1024^2 / (8 * B))))
     point <- bonf <- numeric(m)
   }
+  fitted.rows <- NULL
   for (at in split(seq_len(m), (ix - 1L) %/% 64L)) {
     xindex <- match(ix[at], unique(ix[at]))
     raw.max <- if (cdf && joint) matrix(0, max(xindex), B)
@@ -135,6 +173,9 @@
         rows <- at[jj]
         prep <- .np_conditional_lp_prepare(bws,x,y,ex[rows,,drop=FALSE],
                                           ey[rows,,drop=FALSE],cdf,pilot)
+        info <- attr(prep$plan$weights, "fitted.rows", exact = TRUE)
+        if (!is.null(info))
+          fitted.rows <- if (is.null(fitted.rows)) info else pmax(fitted.rows, info)
         original[rows] <- prep$original
         center[rows] <- prep$center
         mean <- ss <- numeric(length(rows))
@@ -198,12 +239,13 @@
     }
   }
   if (!joint)
-    return(.np_conditional_lp_marginal(original, center, se, root.mean, B, alpha, band, point))
+    return(.np_conditional_lp_marginal(original, center, se, root.mean, B, alpha, band, point, fitted.rows))
   cut <- if (guarded) stats::qnorm(alpha/(2*m),lower.tail=FALSE) else
     unname(stats::quantile(maxima,1-alpha,type=1L))
   radius <- cut*se
   out <- list(center=center,se=se,scale=se,root_mean=root.mean,critical=cut,
               calibration="symmetric-sd",B=B)
+  out$fitted.rows <- fitted.rows
   if (cdf) {
     common <- unname(stats::quantile(slice.maxima,1-alpha,type=1L))
     out <- .np_conditional_lp_cdf_metadata(out,common)
@@ -279,11 +321,12 @@
 
 # Marginal ranks and normal limits need no standardized whole-grid maximum.
 # Both storage paths publish the same corrected scale and endpoint provenance.
-.np_conditional_lp_marginal <- function(original, center, se, mean, B, alpha, band, point) {
+.np_conditional_lp_marginal <- function(original, center, se, mean, B, alpha, band, point, fitted.rows = NULL) {
   if (any(!is.finite(se)))
     stop("LP response has nonfinite bootstrap scale at a grid coordinate", call. = FALSE)
   out <- list(original = original, center = center, se = se, scale = se,
               root_mean = mean, B = B, calibration = "symmetric-sd")
+  out$fitted.rows <- fitted.rows
   if (band == "pmzsd") {
     if (any(se <= 0))
       stop("LP response normal-sd requires positive bootstrap scale at every coordinate", call. = FALSE)
