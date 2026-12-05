@@ -1,5 +1,14 @@
 # npRmpi 0.80-4
 
+* Eligible cubic Bernstein GLP conditional CDF plots now select the protected
+  response bootstrap for bias-corrected levels. This experimental procedure
+  reuses the fitted predictor rows. Explicit pairs and lower degrees retain
+  their previous behavior.
+* Bias-corrected plots warn when ordinary bootstrap spread omits correction
+  uncertainty. Saved plot summaries describe additional density and
+  distribution procedures and the fitted rows used for cubic CDF bands.
+* Central quantile CDF inversion accepts local-linear and raw degree-one
+  GLP fits in the scalar fixed Gaussian setting.
 * Explicit lp-response intervals for fixed Gaussian conditional density and
   distribution levels now accept local-linear and raw degree-one GLP fits.
   For these fits, eligible bias-corrected CDF bootstrap plots now select

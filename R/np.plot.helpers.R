@@ -17513,9 +17513,28 @@ compute.default.error.range <- function(center, err) {
        call. = FALSE)
 }
 
+# Only the ordinary bootstrap reducer emits this internal condition. Collect
+# it across panels, without relying on progress settings or global state.
+.np_plot_ordinary_warning <- function() {
+  .np_warning(paste("The bias-corrected center uses ordinary bootstrap spread.",
+                    "The intervals omit uncertainty in the estimated correction.",
+                    "See ?plot.np and check coverage for your design."), call. = FALSE)
+}
+
+.np_plot_spread_notice <- function(expr) {
+  ordinary <- FALSE
+  result <- withVisible(withCallingHandlers(expr,
+    np_ordinary_spread = function(cnd) ordinary <<- TRUE))
+  if (ordinary) .np_plot_ordinary_warning()
+  if (result$visible) result$value else invisible(result$value)
+}
+
 .np_plot_bootstrap_center <- function(center, t0, boot.t, oversmooth.boot = NULL) {
   if (identical(center, "estimate"))
     return(t0)
+  if (identical(center, "bias-corrected"))
+    signalCondition(structure(list(message = "ordinary bootstrap spread", call = NULL),
+                              class = c("np_ordinary_spread", "condition")))
   if (identical(center, "bias-corrected") && !is.null(oversmooth.boot)) {
     if (is.null(oversmooth.boot$t))
       stop("oversmoothed bootstrap center was requested but no oversmoothed bootstrap matrix is available", call. = FALSE)

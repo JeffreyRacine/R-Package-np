@@ -1009,9 +1009,11 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
   attr(args, "np.family.interval") <- family.request
   publisher <- .npreg_plot_empty_publisher("plot.nplsqreg")
   args$.np.empty.report <- publisher$record
-  value <- .npreg_finish_plot_call(
-    .np_with_seed(random.seed, do.call(.np_plot_condbandwidth_engine, .np_plot_literal_labels(args))), publisher)
-  .np_plot_data_finish(value, x$bws, args, .np_plot_condbandwidth_engine, random.seed)
+  .np_plot_spread_notice({
+    value <- .npreg_finish_plot_call(
+      .np_with_seed(random.seed, do.call(.np_plot_condbandwidth_engine, .np_plot_literal_labels(args))), publisher)
+    .np_plot_data_finish(value, x$bws, args, .np_plot_condbandwidth_engine, random.seed)
+  })
 }
 
 compute.bootstrap.errors.lsqregressionbandwidth <-
