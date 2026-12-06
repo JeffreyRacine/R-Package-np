@@ -61,3 +61,91 @@
   list(err=cbind(widths[[chosen]],center=center),all.err=widths,se=se,
        draws=if(simulate) B else 0L,resolution=resolution)
 }
+
+# Share one innovation sequence across the finite family. The percentile
+# branch reproduces the public type-7 marginals and two-sided mean-tie
+# SCS ranks. Only a multi-tile simultaneous percentile needs a second pass.
+.np_plot_joint_resample <- function(n,m,rows,law,blocklen,B,alpha,band,interval,tile=64L) {
+  size <- min(tile,max(1,floor(2^20/max(n,B))))
+  parts <- split(seq_len(m),ceiling(seq_len(m)/size))
+  seed <- get(".Random.seed",globalenv(),inherits=FALSE)
+  .np_bias_replay_check(law,blocklen,length(parts)>1L,seed=seed)
+  scopes <- if (band=="all") c("pointwise","simultaneous","bonferroni") else band
+  normal <- band=="pmzsd"
+  percentile <- !normal && interval=="percentile"
+  joint <- percentile && "simultaneous" %in% scopes
+  groups <- rep.int("grid",m)
+  widths <- setNames(lapply(scopes,function(s) matrix(NA_real_,m,2L,
+    dimnames=list(NULL,c("lower","upper")))),scopes)
+  center <- se <- numeric(m)
+  state <- if (!normal && !percentile) .np_bias_limits_prepare(groups,alpha,FALSE,B)
+  if (joint) worst <- numeric(B)
+  replay <- joint && length(parts)>1L
+  total <- if (replay) 2*m else m
+  generate <- function(ii) {
+    part <- rows(ii)
+    F <- part$factor
+    if (!identical(dim(F),c(length(ii),as.integer(n))) ||
+        length(part$center)!=length(ii) || any(!is.finite(part$center)) || any(!is.finite(F)))
+      stop("Invalid joint response rows.",call.=FALSE)
+    if (law %in% c("inid","fixed","geom")) F <- F-rowMeans(F)
+    z <- .np_bias_stream(seed,.np_bias_process_draws(F,B,law,blocklen))
+    list(mu=part$center,value=z$value,end=z$end)
+  }
+  for (ii in parts) {
+    part <- generate(ii)
+    if (ii[1L]==1L) end <- part$end
+    else if (!identical(end,part$end)) stop("Inconsistent joint resampling stream.",call.=FALSE)
+    center[ii] <- part$mu
+    se[ii] <- .np_plot_bootstrap_col_sds(t(part$value))
+    if (any(!is.finite(se[ii]) | se[ii]<=0))
+      stop("Joint resampling requires positive variation.",call.=FALSE)
+    if (normal) {
+      half <- stats::qnorm(alpha/2,lower.tail=FALSE)*se[ii]
+      widths[[band]][ii,] <- cbind(half,half)
+    } else if (percentile) {
+      draw <- t(part$mu + part$value)
+      for (s in intersect(scopes,c("pointwise","bonferroni"))) {
+        p <- alpha/(2*if(s=="pointwise") 1L else m)
+        q <- .np_plot_quantile_bounds_single(draw,c(p,1-p))
+        widths[[s]][ii,] <- cbind(part$mu-q[,1L],q[,2L]-part$mu)
+      }
+      if (joint) for (j in seq_along(ii)) {
+        r <- rank(draw[,j])
+        worst <- pmax(worst,r,B+1-r)
+      }
+    } else state <- .np_bias_limits_update(state,abs(part$value/se[ii]),ii)
+    .np_plot_progress_notify(stage="Constructing bias-corrected intervals",done=max(ii),total=total,unit="grid")
+  }
+  if (joint) {
+    k <- round(sort.int(worst)[round((1-alpha)*B)])
+    if (!isTRUE(k>=(B+1)/2 && k<=B)) stop("Insufficient rank resolution.",call.=FALSE)
+    for (ii in parts) {
+      if (replay) {
+        part <- generate(ii)
+        if (!identical(end,part$end) || !isTRUE(all.equal(center[ii],part$mu,check.attributes=FALSE)))
+          stop("Inconsistent percentile replay.",call.=FALSE)
+        draw <- t(part$mu + part$value)
+      }
+      for (j in seq_along(ii)) {
+        x <- sort.int(draw[,j])
+        widths$simultaneous[ii[j],] <- c(part$mu[j]-x[B+1L-k],x[k]-part$mu[j])
+      }
+      if (replay) .np_plot_progress_notify(stage="Constructing bias-corrected intervals",
+        done=m+max(ii),total=total,unit="grid")
+    }
+  }
+  resolution <- NULL
+  if (!normal) {
+    if (!percentile) {
+      lim <- .np_bias_limits_finish(state)$limits
+      widths <- lapply(lim[scopes],function(z)cbind(lower=-se*z[,1L,1L],upper=se*z[,2L,1L]))
+    }
+    resolution <- .np_band_resolution(B,groups,alpha,se>0,scopes,signed=percentile,
+      simultaneous.index=if(joint) matrix(B+1L-k,1L))
+    .np_band_resolution_warn(resolution)
+  }
+  assign(".Random.seed",end,globalenv())
+  key <- if (band=="all") "simultaneous" else band
+  list(err=cbind(widths[[key]],center=center),all.err=widths,se=se,draws=B,resolution=resolution)
+}

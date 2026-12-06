@@ -1,3 +1,23 @@
+.np_plot_data_correction_note <- function(m) {
+  note <- m[["correction_uncertainty"]]
+  if (!is.null(note)) return(note)
+  if (identical(m[["construction"]], "conditional-quantile-score-inversion") &&
+      identical(m[["endpoint_construction"]],
+                "outer enclosure of the null-scaled root score with main/wide displacement"))
+    return("The inverted score varies the main and wider smoothing contributions jointly at fixed bandwidths.")
+  if (!identical(m[["center"]], "bias-corrected")) return(NULL)
+  if (identical(m[["construction"]], "cdf-separate-tails-v1") &&
+      identical(m[["calibration"]], "separate-tails"))
+    return("The process uses corrected donor contributions at fixed tuning.")
+  if (identical(m[["construction"]], "location-scale-fitted-shift")) {
+    details <- m[["calibration_details"]]
+    parts <- if (is.list(details)) details[["critical_components"]]
+    if (is.list(parts) && identical(parts[["shift"]], "common-draw profiled check loss"))
+      return("The corrected regression contribution and profiled shift vary together at fixed tuning.")
+  }
+  NULL
+}
+
 .np_plot_data_shape_method <- function(x, target) {
   owner <- x$targets$inference_id[match(target, x$targets$target_id)]
   method <- if (!is.na(owner)) x$inference[[owner]][["projection"]][["method"]]
@@ -142,7 +162,7 @@ summary.np_plot_data <- function(object, ...) {
         omit_to_repeat = if (length(omit)) paste(omit, collapse = ", ") else NA_character_,
         draw_use = draw.use,
         pilot_selection = scalar(selection),
-        correction_uncertainty = scalar(m[["correction_uncertainty"]]),
+        correction_uncertainty = scalar(.np_plot_data_correction_note(m)),
         conditioning = scalar(m[["conditioning"]]),
         correction = scalar(m[["correction"]]), construction = scalar(m[["construction"]]),
         shape_method = if (identical(p$display$shape$interval_owner, "constrained"))
@@ -209,7 +229,7 @@ print.summary_np_plot_data <- function(x, ...) {
         "paired degrees" = m[["paired_slope"]][["degree"]],
         "pilot bandwidth" = bandwidth,
         "band argument" = b$band_argument,
-        "correction uncertainty" = m[["correction_uncertainty"]],
+        "correction uncertainty" = .np_plot_data_correction_note(m),
         "critical components" = if (b$band != "pointwise") m[["calibration_details"]][["critical_components"]],
         conditioning = m[["conditioning"]],
         "Bernoulli bandwidth" = m[["bernoulli"]][["bandwidth"]],

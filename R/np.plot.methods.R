@@ -580,8 +580,6 @@ np_render_control <- function(style = c("band", "bar"),
     .np.reg.request <- resolved$request
   }
   index.auto <- inherits(bws, "sibandwidth") && !"direction.refit" %in% names(dots) &&
-    !any(c("bootstrap","boot.control","plot.errors.boot.method","plot.errors.boot.wild",
-           "plot.errors.boot.blocklen","plot.errors.boot.nonfixed") %in% .np.public.names) &&
     .np_plot_index_default(bws, dots)
   index.refit <- index.auto
   if ("direction.refit" %in% names(dots)) {
@@ -2482,7 +2480,12 @@ np_render_control <- function(style = c("band", "bar"),
          call. = FALSE)
   B <- as.integer(B)
   boot.blocklen <- dots$plot.errors.boot.blocklen
+  process.method <- if (is.null(dots$plot.errors.boot.method)) "wild" else bootstrap
+  process.law <- if (process.method=="wild") .np_plot_data_field(dots,"plot.errors.boot.wild","rademacher") else process.method
   process <- identical(center,"bias-corrected") && errors %in% c("bootstrap","asymptotic") &&
+    identical(process.method,"wild") && is.null(boot.blocklen) &&
+    (is.null(dots[["plot.errors.boot.nonfixed"]]) ||
+     identical(dots[["plot.errors.boot.nonfixed"]],"exact")) &&
     .np_class_process_ok(object$bws,dot.names,family.request$interval,gradients)
   if (!process && !identical(center, "estimate") && !identical(errors, "bootstrap"))
     stop("bias-corrected interval centering requires errors=\"bootstrap\"",
@@ -2618,7 +2621,7 @@ np_render_control <- function(style = c("band", "bar"),
       )
     }
     if (process) .np_class_process(frames,object,view,errors,band,alpha,
-      if (errors=="bootstrap") B else gaussian.draws) else frames
+      if (errors=="bootstrap") B else gaussian.draws,process.law,family.request$interval,boot.blocklen) else frames
   })
 
   decline <- NULL
@@ -2636,7 +2639,7 @@ np_render_control <- function(style = c("band", "bar"),
   plot.result <- if (!identical(output, "plot"))
     .np_plot_data_from_conmode(plot.data,
       list(errors = errors, band = band, alpha = alpha, center = center,
-           bootstrap = if (process && identical(errors,"bootstrap")) "wild" else bootstrap,
+           bootstrap = if (process && identical(errors,"bootstrap")) process.method else bootstrap,
            B = B, gradients = gradients, view = view,
            gaussian_draws = gaussian.draws, random_seed = random.seed,
            argument_origin = list(version = 1L, supplied = .np_plot_data_supplied_names(dot.names))), gradients = gradients,

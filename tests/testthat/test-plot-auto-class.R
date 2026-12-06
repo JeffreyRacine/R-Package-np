@@ -40,6 +40,9 @@ test_that("corrected class probabilities share the complete affine correction ac
       expect_equal(normal$panels[[1L]]$intervals, omitted$panels[[1L]]$intervals)
     }
   }
+  wild <- run("bootstrap",bootstrap="wild",interval="percentile",band="all")
+  expect_true(all(summary(wild)$bands$interval=="percentile"))
+  expect_true(all(summary(wild)$bands$resampling=="rademacher"))
   explicit <- suppressWarnings(run("bootstrap", bootstrap = "inid", band = "simultaneous"))
   expect_false(any(summary(explicit)$bands$construction %in% "class-indicator-affine"))
   expect_identical(.Random.seed, before)

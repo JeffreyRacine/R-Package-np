@@ -1008,14 +1008,12 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
       .np_plot_data_finish(value, x$bws, args, .np_plot_condbandwidth_engine, random.seed)
     })
   }
-  supplied <- names(dots.call)
-  controls <- c("bootstrap", "boot.control", "bias.control")
-  if (any(supplied %in% controls) || any(startsWith(supplied, "plot.errors.boot.")) ||
-      !.np_plot_lsq_profile_default(x$bws, args, family.request, gradients))
+  if (!.np_plot_lsq_profile_default(x$bws, args, family.request, gradients))
     return(draw(args))
 
   candidate <- args
-  candidate$plot.errors.boot.calibration <- "profile-pairs"
+  candidate$plot.errors.boot.calibration <- if (identical(family.request$interval,"percentile"))
+    "profile-percentile" else "profile-pairs"
   # This scalar route constructs its only interval before painting a panel.
   # Preserve the original request and start its own scoped random stream
   # if the additional, mandatory pilot cannot be identified.

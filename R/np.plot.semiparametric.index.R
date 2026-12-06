@@ -40,7 +40,7 @@
   law <- .np_plot_data_field(dots, "bootstrap", dots[["plot.errors.boot.method"]])
   interval <- .np_plot_data_field(dots, "interval", dots[["plot.errors.boot.calibration"]])
   if ((!is.null(law) && !identical(law, "wild")) ||
-      (!is.null(interval) && !identical(interval, "normal-sd"))) return(FALSE)
+      (!is.null(interval) && !isTRUE(interval %in% c("normal-sd","percentile")))) return(FALSE)
   if (identical(bws[["pmethod"]], "Manual")) return(FALSE)
   if (length(bws[["beta"]]) == 1L) return(TRUE)
   score <- bws[["fval"]]
@@ -59,9 +59,59 @@
   .np_semihat_make_regbw_state(source, index, y, hp)
 }
 
+.np_index_moving_pilot <- function(bws) {
+  identical(bws[["type"]],"fixed") && identical(.np_index_kernel(bws),"gaussian") &&
+    isTRUE(bws[["ckerorder"]]==2L) && identical(bws[["ckerbound"]],"none")
+}
+
+# Gaussian fixed pilot only. With u=(X-x)/hp, the derivative in scaled
+# units is the coefficient row plus the residual part of u times the
+# intercept row. A weighted orthogonal polynomial recurrence obtains
+# both evaluation functionals and the one extra component. Reuse each
+# normalized column across every donor in a tile.
+.np_index_moving_rows <- function(x, grid, hp, degree, response = NULL) {
+  part <- function(g) {
+    u <- outer(g,x,function(a,b)(b-a)/hp)
+    logw <- -0.5*u^2
+    w <- exp(logw-apply(logw,1L,max))
+    w <- w/rowSums(w)
+    prev <- u*0
+    q <- prev+1
+    v0 <- dv0 <- dv <- b <- numeric(length(g))
+    v <- rep.int(1,length(g))
+    row <- prev
+    for (k in seq_len(degree+1L)) {
+      a <- rowSums(w*q*q*u)
+      z <- (u-a)*q-b*prev
+      if (k > degree) {
+        drift <- v*z
+        break
+      }
+      norm <- sqrt(rowSums(w*z*z))
+      if (any(!is.finite(norm) | norm<=0))
+        stop("Cannot identify the Gaussian pilot derivative.",call.=FALSE)
+      vn <- (-a*v-b*v0)/norm
+      dn <- (v-a*dv-b*dv0)/norm
+      prev <- q
+      q <- z/norm
+      row <- row+dn*q
+      b <- norm
+      v0 <- v
+      dv0 <- dv
+      v <- vn
+      dv <- dn
+    }
+    if (is.null(response)) return(w*(row+drift)/hp)
+    cbind(local=drop((w*row)%*%response)/hp,
+          drift=drop((w*drift)%*%response)/hp)
+  }
+  if(length(grid)<=32L) return(part(grid))
+  do.call(rbind,lapply(split(grid,ceiling(seq_along(grid)/32L)),part))
+}
+
 # Both companions use the fixed-direction corrected response rows. Only the
 # pooled reference needs training residuals and the residual operator's row norms.
-.np_plot_index_reference <- function(bws, index, y, grid, hp, gradient, pool) {
+.np_plot_index_reference <- function(bws, index, y, grid, hp, gradient, pool, moving = FALSE) {
   train <- data.frame(index = index)
   evaluation <- data.frame(index = grid)
   scalar <- .np_indexhat_rbw(bws, train)
@@ -70,7 +120,9 @@
     derivative <- function(bw)
       .npreghat_complete(bw, txdat = train, exdat = evaluation, deriv = 1L, output = "matrix")
     main <- derivative(scalar)
-    initial <- derivative(pilot)
+    initial <- if (moving)
+      .np_index_moving_rows(index,grid,hp,.np_plot_index_pilot_degree(bws))
+    else derivative(pilot)
     training <- .np_plot_plreg_operator(pilot, train, y, train)
   } else {
     at <- seq_along(grid)
@@ -97,19 +149,31 @@
   })
 }
 
-.np_plot_index_pilot_value <- function(x, y, bws, grid, hp, gradients) {
+.np_plot_index_pilot_value <- function(x, y, bws, grid, hp, gradients, moving = FALSE) {
   index <- data.frame(index = drop(toMatrix(x) %*% bws[["beta"]]))
   evaluation <- data.frame(index = grid)
   n <- nrow(index)
   scalar <- .np_indexhat_rbw(bws, index)
   pilot <- .np_plot_index_pilot_bandwidth(bws, index, y, hp)
+  if (moving) y <- y-mean(y)
   # Only the displayed locations need derivatives; the training curve feeds
   # the bias correction. The combined native call reuses its fitted design.
   P <- .np_regression_direct(pilot, index, y, rbind(index, evaluation), gradients = gradients)
   at <- n + seq_along(grid)
   S <- .np_regression_direct(scalar, index, y - P$mean[seq_len(n)], evaluation, gradients = gradients)
-  if (gradients)
-    return(outer(as.double(P$grad[at]) + as.double(S$grad), as.double(bws[["beta"]])))
+  if (gradients) {
+    slope <- as.double(P$grad[at])
+    if (moving) {
+      # Keep the native fitted slope and certify agreement before adding
+      # the derivative of the Gaussian weights at the displayed sites.
+      extra <- .np_index_moving_rows(index$index,grid,hp,.np_plot_index_pilot_degree(bws),y)
+      if (any(!is.finite(extra)) ||
+          any(abs(extra[,1L]-slope)>sqrt(.Machine$double.eps)*pmax(1,abs(slope))))
+        stop("The moving pilot derivative could not be reconciled with the fitted local slope.",call.=FALSE)
+      slope <- slope+extra[,2L]
+    }
+    return(outer(slope + as.double(S$grad), as.double(bws[["beta"]])))
+  }
   matrix(P$mean[at] + S$mean, ncol = 1L)
 }
 
@@ -189,7 +253,7 @@
 }
 
 .np_plot_index_paired_chunk <- function(x, y, bws, grid, hp, gradients, indices, first,
-                                        report.direction = FALSE) {
+                                        report.direction = FALSE, moving = FALSE) {
   targets <- if (gradients) length(bws[["beta"]]) else 1L
   free <- if (report.direction) length(bws[["beta"]]) - 1L else 0L
   out <- matrix(0, ncol(indices), length(grid) * targets + free)
@@ -203,7 +267,7 @@
       if (!identical(as.double(fitted[["bw"]]), as.double(bws[["bw"]])) ||
           fitted[["beta"]][1L] != 1)
         stop("the refit changed the scalar bandwidth or index normalization", call. = FALSE)
-      value <- .np_plot_index_pilot_value(X, Y, fitted, grid, hp, gradients)
+      value <- .np_plot_index_pilot_value(X, Y, fitted, grid, hp, gradients, moving)
       if (free) c(value, fitted[["beta"]][-1L]) else value
     }, error = function(e) stop(sprintf("conditional index refit failed at draw %d: %s",
                                          first + j - 1L, conditionMessage(e)), call. = FALSE))
@@ -243,7 +307,9 @@
   degree <- .np_plot_index_pilot_degree(bws)
   hp <- stats::sd(idx) * length(idx)^(-.np_plot_structural_pilot_rate(degree, 1L))
   if (!is.finite(hp) || hp <= 0) stop("single-index pilot has no index variation", call. = FALSE)
-  center <- .np_plot_index_pilot_value(x, y, bws, grid, hp, gradient)
+  indicator <- all(y == 0 | y == 1) && any(y == 0) && any(y == 1)
+  moving <- gradient && !indicator && .np_index_moving_pilot(bws)
+  center <- .np_plot_index_pilot_value(x, y, bws, grid, hp, gradient, moving)
   bootstrap <- identical(request$errors, "bootstrap")
   scope <- if (request$band == "pmzsd") "pointwise" else request$band
   if (!is.null(dots[["gaussian.draws"]]) && (bootstrap || !scope %in% c("simultaneous", "all")))
@@ -268,7 +334,7 @@
     if (jackknife) n else request$B, if (jackknife) "delete-one" else law, block,
     .np_plot_index_paired_chunk,
     list(x = x, y = y, bws = bws, grid = grid, hp = hp, gradients = gradient,
-         report.direction = TRUE),
+         report.direction = TRUE, moving = moving),
     if (jackknife) "Deleting observations and refitting the index" else "Refitting the single-index direction")
   refits <- NULL
   if (length(start)) {
@@ -284,16 +350,16 @@
   interval <- if (bootstrap) .np_plot_structural_calibration(dots, request$band)
   wild <- if (bootstrap && jackknife) .np_plot_data_field(dots, "plot.errors.boot.wild", "mammen")
   selection <- attr(dots, "np.family.interval", exact = TRUE)
-  indicator <- all(y == 0 | y == 1) && any(y == 0) && any(y == 1)
   pool <- !indicator && bootstrap && identical(bws[["method"]], "ichimura")
   protect <- (indicator || pool) && jackknife && is.null(selection$interval) && request$band != "pmzsd" &&
     identical(.np_index_kernel(bws), "gaussian") &&
     isTRUE(bws[["ckerorder"]] == 2L) && identical(bws[["ckerbound"]], "none") &&
     isTRUE(bws[["degree.engine"]] <= 2L)
   if (protect) {
-    reference <- .np_plot_index_reference(bws, idx, y, grid, hp, gradient, pool)
+    response <- if (moving) y-mean(y) else y
+    reference <- .np_plot_index_reference(bws, idx, response, grid, hp, gradient, pool, moving)
     link <- center[, 1L]
-    if (any(abs(drop(reference$rows %*% y) - link) >
+    if (any(abs(drop(reference$rows %*% response) - link) >
             sqrt(.Machine$double.eps) * pmax(1, abs(link))))
       stop("reference rows disagree with the corrected index fit", call. = FALSE)
     # Calibrate the pooled companion at unit scale, including when the
@@ -346,6 +412,8 @@
   settings$conditioning <- if (ncol(x) == 1L) "fixed scalar tuning and normalized link grid" else
     paste("fixed scalar tuning and normalized link grid; assumes an estimated direction;",
           "one", .np_plot_index_optimizer(bws), "search from the fitted start per refit;", direction.status)
+  if (moving) settings$construction <- paste(settings$construction,
+    "using the derivative of the moving Gaussian pilot level")
   if (automatic)
     settings$conditioning <- paste(settings$conditioning,
       "(selected automatically with direction.refit omitted)")
@@ -394,7 +462,8 @@
   if (bootstrap) display$resampling <- list(law = law, block_length = block, wild_multiplier = wild)
   if (!is.null(display$common_ylim)) display$common_ylim <- range(
     display$common_ylim, center, unlist(bands), finite = TRUE)
-  if (!"sub" %in% names(dots)) display$caption <- list(band = scope, construction = NULL)
+  if (!"sub" %in% names(dots)) display$caption <- list(band = scope,
+    construction = if (bootstrap && interval=="asymmetric-sd") "joint index signed limits")
   attr(raw, "np_plot_display") <- display
   .np_plot_structural_finish(raw, bws, dots, engine, seed)
 }

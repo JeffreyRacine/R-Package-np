@@ -4,10 +4,8 @@
 # L its weighted least squares map, the full row is
 # rho A + (e1 - rho A Z) L. Only one adjoint solve is needed per coordinate.
 .np_class_process_ok <- function(b, supplied, interval, gradients) {
-  identical(gradients, FALSE) && !any(supplied %in% c("bootstrap","boot.control",
-    "plot.errors.boot.method","plot.errors.boot.nonfixed","plot.errors.boot.wild",
-    "plot.errors.boot.blocklen")) &&
-    (is.null(interval) || identical(interval,"normal-sd")) &&
+  identical(gradients, FALSE) &&
+    (is.null(interval) || isTRUE(interval %in% c("normal-sd","percentile"))) &&
     identical(b[["type"]],"fixed") && identical(b[["regtype"]],"lc") &&
     identical(b[["cxkertype"]],"gaussian") && isTRUE(b[["cxkerorder"]]==2) &&
     identical(b[["cxkerbound"]],"none") &&
@@ -15,7 +13,7 @@
     length(b[["iyuno"]])==1L && length(b[["ixcon"]])>0L && isTRUE(all(b[["ixcon"]])) && isTRUE(all(b[["iyuno"]]))
 }
 
-.np_class_process <- function(frames, object, view, errors, band, alpha, B) {
+.np_class_process <- function(frames, object, view, errors, band, alpha, B, law="rademacher", interval=NULL, blocklen=NULL) {
   unavailable <- function(message) {
     e <- simpleError(message, call = NULL)
     class(e) <- c("np_class_unavailable", class(e))
@@ -75,7 +73,8 @@
     sigma[j] <- sqrt(q*(1-q))
   }
   gaussian <- identical(errors,"asymptotic")
-  law <- if (gaussian) "gaussian" else "rademacher"
+  if (gaussian) law <- "gaussian"
+  percentile <- !gaussian && identical(interval,"percentile")
   for (j in seq_along(frames)) {
     dat <- frames[[j]]
     grid <- attr(dat,"plot.grid",exact=TRUE)
@@ -95,7 +94,9 @@
         W <- affine(g,A)
         list(center=drop(W%*%y),factor=sweep(W,2L,sigma,"*"))
       }
-      v <- .np_plot_joint_scale(n,nrow(grid),rows,law,B,alpha,band)
+      v <- if (percentile)
+        .np_plot_joint_resample(n,nrow(grid),rows,law,NULL,B,alpha,band,"percentile")
+      else .np_plot_joint_scale(n,nrow(grid),rows,law,B,alpha,band)
     }
     dat$stderr <- v$se
     dat$center <- v$err[,3L]
@@ -108,7 +109,7 @@
     attr(dat,"probability.inference") <- list(
       construction="class-indicator-affine",
       correction="Local affine pilot with class-smoothed indicator residuals",
-      calibration.method=if (gaussian) "Gaussian maximum and normal quantiles" else if (band=="pmzsd") "normal-sd" else "symmetric-sd",
+      calibration.method=if (gaussian) "Gaussian maximum and normal quantiles" else if (band=="pmzsd") "normal-sd" else if (percentile) "percentile" else "symmetric-sd",
       law=law,draws=v$draws,resolution=v$resolution,
       scope="finite grid within panel and response level",
       settings=list(critical.components=list(pilot.bandwidth=h,response.attenuation=rho),

@@ -363,9 +363,9 @@
       .np_plot_gaussian_integer(if (gaussian.score) gaussian.draws else plot.errors.boot.num,
         "quantile score draws", maximum = .Machine$integer.max)
     }
-    profile.pairs <- identical(plot.errors.boot.calibration,"profile-pairs")
+    profile.pairs <- isTRUE(plot.errors.boot.calibration %in% c("profile-pairs","profile-percentile"))
     fitted.shift <- quantreg && inherits(bws, "lsqregressionbandwidth") &&
-      isTRUE(plot.errors.boot.calibration %in% c("profile-pairs","symmetric-sd","asymmetric-sd","smoothing-envelope","rank-envelope",
+      isTRUE(plot.errors.boot.calibration %in% c("profile-pairs","profile-percentile","symmetric-sd","asymmetric-sd","smoothing-envelope","rank-envelope",
         "tail-envelope","basic-envelope","basic-local-envelope","smoothed-percentile"))
     gaussian.shift <- fitted.shift && error.request$method=="asymptotic" &&
       plot.errors.boot.calibration %in% c("smoothing-envelope","symmetric-sd")
@@ -384,7 +384,7 @@
         if (.np_plot_lsq_fixed_target(one))
           return(child.envelope || plot.errors.boot.calibration %in% c("asymmetric-sd", "symmetric-sd"))
         if (profile.pairs)
-          return(ncol(xdat)==1L && law=="inid" && .np_plot_lsq_gaussian_eligible(one,gradients))
+          return(ncol(xdat)==1L && law %in% c("wild","inid","fixed","geom") && .np_plot_lsq_gaussian_eligible(one,gradients))
         if (gaussian.shift)
           return(ncol(xdat)==1L && bws$xncon==1L &&
                  .np_plot_lsq_gaussian_eligible(one, gradients))
@@ -421,7 +421,7 @@
       if (!all(eligible) || bws$xncon < 1L ||
           (gradients && !is.null(gradient.order) && any(as.integer(gradient.order)!=1L)) ||
           !error.request$method %in% c("bootstrap",if(fixed.response || gaussian.shift) "asymptotic") ||
-          (!gaussian.shift && !law %in% c("inid","fixed","geom",if(fixed.response) "wild", if(residual.envelope) "residual")) ||
+          (!gaussian.shift && !law %in% c("inid","fixed","geom",if(fixed.response || profile.pairs) "wild", if(residual.envelope) "residual")) ||
           isTRUE(plot.bxp) ||
           !identical(as.character(plot.errors.boot.nonfixed)[1L], "exact") ||
           !error.request$type %in% c("pointwise", "simultaneous", "bonferroni", "all",
@@ -433,6 +433,9 @@
     conditional.label <- if (new.conditional)
       .np_conditional_display_construction(bias.control, plot.errors.boot.calibration, bws)
     if (fitted.shift) conditional.label <- if (fixed.response) "fixed transformed-response band" else "experimental profiled location-scale band"
+    if (fitted.shift && profile.pairs)
+      conditional.label <- if (plot.errors.boot.calibration=="profile-percentile")
+        "joint median percentiles" else "joint median standardized limits"
     if (quantile.parent) conditional.label <- "inverted simultaneous conditional CDF"
     if (quantile.rank) conditional.label <- "experimental refitted quantile rank band"
     if (quantile.slope) conditional.label <- "experimental quantile slope sensitivity band"

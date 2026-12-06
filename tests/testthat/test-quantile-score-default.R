@@ -23,6 +23,8 @@ test_that("corrected quantile defaults preserve the explicit score endpoints", {
       expect_identical(a$panels[[1]]$intervals, b$panels[[1]]$intervals)
       expect_identical(cdf$panels[[1]]$intervals, b$panels[[1]]$intervals)
       expect_true(all(summary(a)$bands$interval == "score-envelope"))
+      expect_true(all(grepl("inverted score", summary(a)$bands$correction_uncertainty)))
+      expect_true(any(grepl("inverted score", capture.output(print(summary(a))))))
       if (method == "asymptotic") expect_true(all(summary(a)$bands$reported_draws == "199"))
     }
   }
@@ -57,4 +59,30 @@ test_that("the Gaussian generalized-neighbour upper quartile selects the refitte
   a <- draw()
   expect_true(all(summary(a)$bands$interval=="rank-envelope"))
   expect_identical(a$panels,draw(interval="rank-envelope")$panels)
+})
+
+test_that("saved quantile attribution requires a recognized construction", {
+  m <- list(construction = "conditional-quantile-score-inversion")
+  expect_null(.np_plot_data_correction_note(m))
+  m$endpoint_construction <- "outer enclosure of the null-scaled root score with main/wide displacement"
+  expect_match(.np_plot_data_correction_note(m), "jointly")
+  m$correction_uncertainty <- "recorded"
+  expect_identical(.np_plot_data_correction_note(m), "recorded")
+  m$correction_uncertainty <- m$construction <- NULL
+  expect_null(.np_plot_data_correction_note(m))
+})
+
+test_that("saved correction descriptions require compatible provider evidence", {
+  m <- list(center = "bias-corrected", construction = "cdf-separate-tails-v1")
+  expect_null(.np_plot_data_correction_note(m))
+  m$calibration <- "separate-tails"
+  expect_match(.np_plot_data_correction_note(m), "corrected donor")
+  m$construction <- "location-scale-fitted-shift"
+  expect_null(.np_plot_data_correction_note(m))
+  m$calibration_details <- list(critical_components = list(shift = "common-draw profiled check loss"))
+  expect_match(.np_plot_data_correction_note(m), "profiled shift")
+  m$center <- "estimate"
+  expect_null(.np_plot_data_correction_note(m))
+  m$correction_uncertainty <- "original"
+  expect_identical(.np_plot_data_correction_note(m), "original")
 })

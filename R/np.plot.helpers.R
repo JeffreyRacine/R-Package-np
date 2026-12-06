@@ -8541,9 +8541,26 @@ plotFactor <- function(f, y, ...){
   invisible(TRUE)
 }
 
+.np_class_legend_method <- function(info) {
+  if (identical(info[["calibration.method"]],"percentile")) "class-wild-percentile"
+  else info[["construction"]]
+}
+
 .np_plot_all_band_legend_labels <- function(plot.errors.method, construction = NULL) {
   method <- match.arg(as.character(plot.errors.method)[1L],
                       c("bootstrap", "asymptotic"))
+  if (identical(construction,"joint median standardized limits") && method=="bootstrap")
+    return(c(pointwise="Pointwise (standardized)",
+             simultaneous="Simultaneous (standardized maximum)",
+             bonferroni="Bonferroni (standardized)"))
+  if (identical(construction,"joint index signed limits") && method=="bootstrap")
+    return(c(pointwise="Pointwise (signed limits)",
+             simultaneous="Simultaneous (joint signed limits)",
+             bonferroni="Bonferroni (signed limits)"))
+  if (identical(construction,"class-wild-percentile") && method=="bootstrap")
+    return(c(pointwise="Pointwise (wild percentiles)",
+             simultaneous="Simultaneous (wild ranks)",
+             bonferroni="Bonferroni (wild percentiles)"))
   if (identical(construction, "class-indicator-affine") && method == "bootstrap")
     return(c(pointwise = "Pointwise (wild, standardized)",
              simultaneous = "Simultaneous (wild maximum)",
