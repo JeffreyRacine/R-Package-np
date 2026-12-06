@@ -321,7 +321,7 @@
     stop("the fitted-shift Gaussian factor exceeds the bounded plot workspace",call.=FALSE)
   # Prepare the identical estimated correction and its scale for both
   # linearized laws. The innovations enter after the joint factor is built.
-  profile.pairs <- identical(interval, "profile-pairs")
+  profile.pairs <- interval %in% c("profile-pairs","profile-percentile")
   joint.scale <- gaussian || profile.pairs
   state <- .np_bias_regression_prepare(reg, x, bws[["qdat", exact = TRUE]],
     np_bias_control(), adapt = TRUE, law = if(joint.scale) "gaussian" else "inid",
@@ -342,7 +342,9 @@
   factor <- factor - rowMeans(factor)
   if (profile.pairs)
     return(.np_plot_lsq_profile_bootstrap(bws,x[[1L]],y,W,factor,child.se,center,alpha,band,B,
-      if (gradients) "slope of the location-scale quantile curve" else "location-scale quantile curve"))
+      if (gradients) "slope of the location-scale quantile curve" else "location-scale quantile curve",
+      if (law=="wild") wild else law, blocklen,
+      if (interval=="profile-percentile") "percentile" else "symmetric-sd",state$residual_raw))
   if (gaussian) {
     original <- unlist(lapply(pieces,"[[","original_center"),use.names=FALSE)
     return(.np_plot_lsq_gaussian_band(bws,x[[1L]],y,W,factor,child.se,center,original,

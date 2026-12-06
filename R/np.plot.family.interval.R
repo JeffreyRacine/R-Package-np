@@ -204,6 +204,10 @@
       "normal-sd"
     } else if (identical(meta$correction,"pairs-score") && isTRUE(actual %in% c("symmetric-sd","asymmetric-sd"))) {
       actual
+    } else if (family %in% c("npconmode","nplsqreg") && identical(actual,"percentile") &&
+               isTRUE(construction %in% c("class-indicator-affine","location-scale-linearized-pairs",
+                                         "location-scale-linearized-wild"))) {
+      "percentile"
     } else if (identical(meta$correction, "pairs-score") || identical(actual, "pairs-percentile") ||
                ((family %in% c("npplreg", "npscoef") ||
                  (family == "npindex" && isTRUE(meta[["structural_band"]]))) &&

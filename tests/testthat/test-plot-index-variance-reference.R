@@ -116,7 +116,7 @@ test_that("binary slopes retain deletion limits and identify the extra variance 
   expect_false(reports(plain))
   expect_true(any(grepl("without a Bernoulli companion", capture.output(print(summary(plain))))))
 })
-test_that("index direction re-estimation is explicit and does not replace ordinary calls", {
+test_that("eligible wild requests refit unless explicitly disabled", {
   set.seed(903847L)
   d <- data.frame(a = runif(85L, -1, 1), b = rnorm(85L, sd = .45))
   d$y <- sin(2 * (d$a - .42 * d$b)) + rnorm(85L, sd = .35)
@@ -128,8 +128,8 @@ test_that("index direction re-estimation is explicit and does not replace ordina
   seed <- .Random.seed
   old <- do.call(plot, args)
   disabled <- do.call(plot, c(args, list(direction.refit = FALSE)))
-  expect_identical(old$panels, disabled$panels)
-  expect_null(old$inference[[1L]][["direction_refits"]])
+  expect_null(disabled$inference[[1L]][["direction_refits"]])
+  expect_equal(old$inference[[1L]]$direction_refits$refits,nrow(d))
   new <- do.call(plot, c(args, list(direction.refit = TRUE)))
   expect_equal(new$inference[[1L]]$direction_refits$refits, nrow(d))
   expect_error(do.call(plot, c(args, list(direction.refit = NA))), "TRUE or FALSE")

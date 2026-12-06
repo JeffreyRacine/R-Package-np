@@ -1,4 +1,13 @@
 # npRmpi 0.80-4
+* Eligible bias-corrected single-index gradients now differentiate the
+  moving Gaussian pilot curve. This improves coverage in several designs,
+  particularly with a known direction. Indicator responses retain their
+  previous pilot derivative.
+* More explicit bootstrap requests account for correction uncertainty in
+  eligible single-index, location-scale median and class probability plots.
+  Direct percentiles can still undercover. Saved plot summaries describe
+  additional quantile and distribution constructions.
+
 * Plot help distinguishes estimate-centred variability from the coverage
   targeted by bias-corrected intervals. It explains which grid values
   belong to a simultaneous band and how Bonferroni bounds relate to it.

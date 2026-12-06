@@ -452,9 +452,11 @@
   if (!identical(args[["plot.errors.method"]], "bootstrap") ||
       !identical(args[["plot.errors.center"]], "bias-corrected") ||
       !is.null(args[["bias.control"]]) ||
-      (!is.null(selection$interval) && !identical(selection$interval, "normal-sd")) ||
-      !isTRUE(identical(args[["plot.errors.boot.method"]], "inid") ||
-              is.null(args[["plot.errors.boot.method"]])) ||
+      (!is.null(selection$interval) && !isTRUE(selection$interval %in% c("normal-sd","percentile"))) ||
+      (!is.null(args[["plot.errors.boot.method"]]) &&
+       !isTRUE(args[["plot.errors.boot.method"]] %in% c("wild","inid","fixed","geom"))) ||
+      (!is.null(args[["plot.errors.boot.nonfixed"]]) &&
+       !identical(args[["plot.errors.boot.nonfixed"]],"exact")) ||
       !isTRUE(length(args[["tau"]]) == 1L && args[["tau"]] == .5) ||
       !isTRUE(length(bws[["tau"]]) == 1L && bws[["tau"]] == .5) ||
       .np_plot_lsq_fixed_target(bws)) return(FALSE)
@@ -464,21 +466,31 @@
     .np_plot_lsq_gaussian_eligible(bws,gradients)
 }
 
-.np_plot_lsq_profile_bootstrap <- function(bws,x,y,W,factor,child.se,center,alpha,band,B,target) {
+.np_plot_lsq_profile_bootstrap <- function(bws,x,y,W,factor,child.se,center,alpha,band,B,target,
+    law="inid",blocklen=NULL,interval="symmetric-sd",residual=NULL) {
   joint <- .np_plot_lsq_gaussian_factor(bws,x,y,W,factor,child.se,blocked=TRUE,sharp=TRUE)
+  if (law %in% c("mammen","rademacher"))
+    joint$factor <- joint$factor-rowMeans(joint$factor)
   rows <- function(ii) list(center=center[ii],factor=joint$factor[ii,,drop=FALSE])
-  out <- .np_plot_joint_scale(ncol(joint$factor),length(center),rows,"inid",B,alpha,band)
-  out$inference <- list(construction="location-scale-linearized-pairs",
-         calibration.method=if (band=="pmzsd") "normal-sd" else "symmetric-sd",
-         law="inid",se=out$se,draws=B,resolution=out$resolution,
+  block <- if (law %in% c("fixed","geom")) .np_bias_block_selection(residual,law,blocklen)
+  if (law=="inid" && interval=="symmetric-sd")
+    out <- .np_plot_joint_scale(ncol(joint$factor),length(center),rows,"inid",B,alpha,band)
+  else
+    out <- .np_plot_joint_resample(ncol(joint$factor),length(center),rows,law,block$length,B,alpha,band,interval)
+  pairs <- law %in% c("inid","fixed","geom")
+  out$inference <- list(construction=if (pairs) "location-scale-linearized-pairs" else "location-scale-linearized-wild",
+         calibration.method=if (band=="pmzsd") "normal-sd" else interval,
+         law=law,se=out$se,draws=B,resolution=out$resolution,
          target=target,grid_size=length(center),
          scope="displayed predictors for one quantile and one target",
          coverage.status="experimental",
-         studentization="multinomial frequencies on the linearized joint correction at fixed tuning, with the observed check score and a smoothed Jacobian",
+         studentization=if (law=="inid") "multinomial frequencies on the linearized joint correction at fixed tuning, with the observed check score and a smoothed Jacobian"
+         else "shared observation perturbations on the linearized joint correction at fixed tuning",
          conditioning=if (identical(bws[["scale.type"]],"supplied"))
            "selected bandwidths and degree; supplied scale fixed, profiled shift and corrected regression perturbed together"
          else "selected bandwidths and degree; both scale pilots, profiled shift and corrected regression perturbed together",
          settings=list(critical.components=list(score.bandwidth=joint$score.bandwidth,
                                                 shift.jacobian=joint$jacobian)))
+  if (!is.null(block)) out$inference$settings$block.selection <- block
   out
 }

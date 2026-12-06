@@ -227,7 +227,15 @@ ordinary controls, a nonmanual fit and either a known unit direction or evidence
 whose objective matches the plotting sample. A unit direction stays fixed.
 Otherwise the calculation reestimates the direction on each deletion.
 This can take substantially longer. Inspect \code{summary()} of the saved
-plot for the conditioning assumptions.
+plot for the conditioning assumptions. With the default or wild bootstrap,
+the structural calculation also applies to an explicit percentile
+request. Other resampling laws require an explicit direction refit
+to include direction uncertainty when the direction is estimated.
+For non-indicator responses the gradient pilot contribution differentiates the fitted Gaussian
+pilot curve, including the change in weights as the evaluation location
+moves. The residual correction retains the fitted estimator's derivative.
+The product of a small direction coefficient and an uncertain slope can
+still have poor simultaneous coverage.
 
 Use \code{direction.refit=TRUE} to request the structural calculation
 explicitly, including with custom resampling controls. An explicit
@@ -2046,8 +2054,14 @@ slope bands covered 50 and 46 of their respective 50 coordinates.
   \preformatted{
   Regression-family (npreg/npindex/npscoef/npplreg): wild, inid, fixed, geom
   Density/distribution-family (npudens/npudist/npcdens/npcdist/npconmode): inid, fixed, geom
+  Eligible corrected npconmode probability slices also support wild.
   }
-  hence \code{"wild"} is only available for regression-family plotting.
+  Availability also depends on the target and interval. Eligible
+  corrected location-scale median plots support wild multipliers.
+  With \code{center="bias-corrected"}, inspect \code{summary()} of
+  the saved plot for the construction and its conditioning assumptions.
+  Some explicit choices retain ordinary spread and omit uncertainty in
+  the estimated correction. These intervals can substantially undercover.
   Legacy bias-corrected bootstrap centering is restricted to supported
   fixed-bandwidth plot routes. The structural methods described above
   also support eligible nearest-neighbour fits. For eligible corrected
@@ -2208,8 +2222,10 @@ same corrected weights and a smoothed, leave-one-out Bernoulli variance.
 Each family covers one displayed panel for one requested response level.
 The ordinary probability remains available. Corrected values and endpoints
 can extend outside the unit interval. Verify coverage for your design,
-especially for rare classes. An explicit resampling law keeps the earlier
-route. If the extra pilot cannot be identified, the automatic bootstrap
+especially for rare classes. Explicit wild resampling uses the same joint
+indicator correction. Percentiles use the perturbed corrected curve,
+with joint ranks for a simultaneous band. Pairs resampling retains the
+earlier calculation and omits correction uncertainty. If the extra pilot cannot be identified, the automatic bootstrap
 warns before trying the earlier calculation. See the saved plot summary.
 
 For a scalar \code{nplsqreg} median with a fitted shift, the default
@@ -2221,9 +2237,14 @@ calculation applies to levels and slopes with one continuous predictor,
 fixed unbounded second-order Gaussian smoothing and an eligible polynomial
 fit (Bernstein GLP above degree one). The named scopes use the same joint
 variation. A normal-SD display uses the simulated standard deviation.
-Explicit resampling or bias controls retain their requested routes. For
-example, supplying \code{bootstrap="inid"} selects the earlier pairs
-calculation. If an additional identification check fails, the automatic
+With the interval omitted or set to normal SD or percentiles, eligible
+independent pairs, fixed or geometric blocks and wild multipliers
+perturb the joint influence at fixed tuning. A block request
+resamples observations in their supplied order. Check dependence and
+block length for the application. Direct percentiles of these perturbations
+can give appreciably lower simultaneous coverage than the default.
+A block bootstrap alone does not establish validity for dependent data.
+If an additional identification check fails, the automatic
 route warns before trying the ordinary bootstrap, which omits uncertainty
 in the correction. Inspect \code{summary()} on saved plot data for the
 actual construction. Coverage can be poor where observations are sparse.

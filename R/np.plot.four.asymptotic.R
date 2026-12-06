@@ -677,8 +677,8 @@
     .np_plot_draw_variability_annotation(annotation)
   }
   if(length(bands)>1L) .np_plot_draw_all_band_legend(legend = legend,
-    plot.errors.method = if (identical(info$law,"rademacher")) "bootstrap" else "asymptotic",
-    construction = info$construction, drawn = c(pointwise = TRUE, simultaneous = TRUE, bonferroni = TRUE))
+    plot.errors.method = if (isTRUE(info$law %in% c("mammen","rademacher"))) "bootstrap" else "asymptotic",
+    construction = .np_class_legend_method(info), drawn = c(pointwise = TRUE, simultaneous = TRUE, bonferroni = TRUE))
   invisible(NULL)
 }
 

@@ -423,6 +423,10 @@
             "Pairs frequencies perturb the joint influence of the profiled shift and corrected fit at fixed tuning."
           else
             "The Gaussian process includes the joint influence of the profiled shift and corrected fit at fixed tuning."
+        if (family=="nplsqreg" && identical(construction,"location-scale-linearized-wild"))
+          meta$wild_multiplier <- meta$resampling_law
+        if (family=="nplsqreg" && identical(construction,"location-scale-linearized-wild"))
+          meta$correction_uncertainty <- "Wild multipliers perturb the joint influence of the profiled shift and corrected fit at fixed tuning."
         if (family == "npreg" && identical(meta[["construction"]], "iterated")) {
           meta$conditioning <- "Fitted tuning and evaluation grid held fixed."
           meta$correction_uncertainty <- "Complete corrected observation rows include the pilot response contribution."
@@ -713,6 +717,8 @@
            inference = attr(d,"probability.inference",exact=TRUE)), request)
     if (!is.null(attr(d,"probability.inference",exact=TRUE)))
       inference[[owner]]$correction_uncertainty <- "Joint indicator correction with smoothed Bernoulli variance."
+    if (isTRUE(inference[[owner]]$resampling_law %in% c("mammen","rademacher")))
+      inference[[owner]]$wild_multiplier <- inference[[owner]]$resampling_law
     if (identical(quantity, "probability_contrast"))
       inference[[owner]]$contrast <- .np_plot_data_contrast(grid,
         match(as.character(d$variable[1L]), names(grid)))
@@ -734,7 +740,7 @@
     display["legend"] <- list(legend)
     if (request$errors != "none") display$caption <- list(band = request$band)
     if (!is.null(attr(d,"probability.inference",exact=TRUE)))
-      display$caption$construction <- "class-indicator-affine"
+      display$caption$construction <- .np_class_legend_method(attr(d,"probability.inference",exact=TRUE))
     panels[[panel_id]] <- .np_plot_data_panel(grid, rep("X", ncol(grid)), values, intervals, display)
   }
   .np_plot_data_direct(interval.request, "npconmode", request, panels, targets, inference, families,
