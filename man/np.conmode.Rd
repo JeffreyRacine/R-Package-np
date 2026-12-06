@@ -86,15 +86,18 @@
   the returned \code{conmode} object for convenient inspection and summary
   reporting; the bandwidth object remains the canonical source.
 
-  For non-local-constant conditional-mode fits, \code{npconmode} constructs
-  the full set of fitted probabilities over the discrete response support and
-  projects them onto the probability simplex before selecting and reporting
-  the modal outcome. Thus the probabilities used for modal selection are
-  non-negative and sum to one over the discrete support. For binary outcomes
-  this is the complement contract
-  \eqn{\Pr(Y=\ell_2\mid X=x)=1-\Pr(Y=\ell_1\mid X=x)}. Local-constant fits
-  are already proper by construction, so omitted \code{proper} resolves to
-  \code{FALSE} for \code{regtype="lc"} and to \code{TRUE} otherwise.
+  With an unsmoothed binary response and the same predictor weights,
+  estimating a class probability is equivalent to regressing its indicator.
+  Smoothing across response levels changes this equivalence. Nonnegative
+  weights summing to one preserve probability bounds but do not eliminate
+  smoothing bias. Signed weights, including those from local polynomial
+  fits or bias correction, can give values outside the unit interval.
+
+  By default, non-local-constant fits project the fitted class probabilities
+  onto the probability simplex before modal selection when needed.
+  Local-constant fits omit this step by default. Set \code{proper=TRUE}
+  to request it explicitly. Projection concerns fitted probabilities.
+  It does not guarantee coverage or constrain all corrected plot intervals.
 
   The \code{\link{predict}} method follows the usual S3
   \code{newdata} convention. With no evaluation arguments,
@@ -389,7 +392,16 @@ prediction/evaluation route, or plot route as appropriate.
     corresponding interactive surface when \pkg{rgl} is available. Both
     renderers use the package-wide viridis surface palette and neutral-gray
     three-face reference grid. Use \code{output="data"} to return an \code{\link{np_plot_data}}
-    object or \code{output="plot-data"} to draw and return the same object. For class-probability plots, \code{errors="asymptotic"}
+    object or \code{output="plot-data"} to draw and return the same object.
+    With \code{center="bias-corrected"}, eligible local-constant plots
+    target the underlying class probability. Simultaneous and Bonferroni
+    calibration concern one named level on one panel's grid. See
+    \code{\link{plot.np}} for the assumptions and inspect \code{summary()}
+    on saved plot data for the calculation used.
+
+    With the default \code{center="estimate"}, class-probability plots
+    describe sampling variability at the selected smoothing settings.
+    The option \code{errors="asymptotic"}
     adds probability-level asymptotic standard errors and intervals for the
     selected response level. These intervals target the smooth probability
     \eqn{\Pr(Y=\ell\mid X=x)}, not the discrete modal class label. Rows whose
@@ -425,9 +437,9 @@ prediction/evaluation route, or plot route as appropriate.
     covariance and marginal scale of that particular target. Bootstrap
     gradient intervals remain unsupported.
 
-    These are selected-smoothing variability approximations for the named
-    level, not confidence bands for the winning class, all classes jointly,
-    smoothing bias or values between grid points. Independent observations,
+    These variability bounds omit smoothing bias. They give no joint
+    guarantee across classes or between grid points and do not quantify
+    uncertainty about which class is most probable. Independent observations,
     regular local neighborhoods and valid covariance/marginal approximations
     are required. Local-polynomial and fixed-view response factors use local
     response moments as a working covariance approximation conditional on the

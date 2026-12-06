@@ -26,6 +26,29 @@
         isTRUE(bws[["degree.engine"]] == 0L))
 }
 
+# Select the same public structural calculation as an explicit refit. A
+# unit direction is known. Otherwise require evidence of a fitted search
+# here and verify its objective on the actual plotting sample below.
+.np_plot_index_default <- function(bws, dots) {
+  if (isTRUE(attr(bws, "np.plot.shape.affine", exact = TRUE)) ||
+      !.np_plot_index_structural_request(bws, dots) ||
+      !identical(.np_index_kernel(bws), "gaussian") ||
+      !isTRUE(bws[["ckerorder"]] == 2L) ||
+      !identical(bws[["ckerbound"]], "none") ||
+      !identical(bws[["type"]], "fixed") ||
+      !is.null(dots[["bias.control"]])) return(FALSE)
+  law <- .np_plot_data_field(dots, "bootstrap", dots[["plot.errors.boot.method"]])
+  interval <- .np_plot_data_field(dots, "interval", dots[["plot.errors.boot.calibration"]])
+  if ((!is.null(law) && !identical(law, "wild")) ||
+      (!is.null(interval) && !identical(interval, "normal-sd"))) return(FALSE)
+  if (identical(bws[["pmethod"]], "Manual")) return(FALSE)
+  if (length(bws[["beta"]]) == 1L) return(TRUE)
+  score <- bws[["fval"]]
+  evaluations <- bws[["num.feval"]]
+  length(score) == 1L && is.finite(score) &&
+    length(evaluations) == 1L && is.finite(evaluations) && evaluations > 0
+}
+
 .np_plot_index_pilot_degree <- function(bws) {
   max(2L, bws[["degree.engine"]] + 1L)
 }
@@ -93,7 +116,7 @@
 # Refits estimate the direction on the displayed sample. A matching score
 # is a provenance check only. It cannot establish uniqueness or strong
 # identification, and a supplied direction may have no stored score.
-.np_plot_index_direction_status <- function(bws, design, y) {
+.np_plot_index_direction_status <- function(bws, design, y, automatic = FALSE) {
   beta <- bws[["beta"]]
   if (length(beta) != ncol(design) || any(!is.finite(beta)) || beta[1L] != 1)
     stop("structural index bands require a normalized fitted direction", call. = FALSE)
@@ -108,6 +131,8 @@
       return("saved direction score reproduced")
     status <- "saved direction score differs on these data"
   } else status <- "no saved direction score"
+  if (automatic)
+    return(structure(list(reason=status), class="np_index_unverified"))
   warning("Structural index bands assume the direction was estimated on these data. ",
           "Check this assumption before interpreting coverage (", status, ").", call. = FALSE)
   status
@@ -201,7 +226,7 @@
   list(refits = nrow(directions), unchanged = sum(unchanged), refit.sd = spread)
 }
 
-.np_plot_index_structural_run <- function(bws, dots, seed) {
+.np_plot_index_structural_run <- function(bws, dots, seed, automatic = FALSE) {
   engine <- .np_plot_sibandwidth_engine
   request <- .np_plot_data_request(dots, engine)
   capture <- new.env(parent = emptyenv())
@@ -212,7 +237,8 @@
   grid <- as.double(obj$index)
   gradient <- request$gradients
   design <- toMatrix(x)
-  direction.status <- .np_plot_index_direction_status(bws, design, y)
+  direction.status <- .np_plot_index_direction_status(bws, design, y, automatic)
+  if (inherits(direction.status, "np_index_unverified")) return(direction.status)
   idx <- drop(design %*% bws[["beta"]])
   degree <- .np_plot_index_pilot_degree(bws)
   hp <- stats::sd(idx) * length(idx)^(-.np_plot_structural_pilot_rate(degree, 1L))
@@ -320,6 +346,9 @@
   settings$conditioning <- if (ncol(x) == 1L) "fixed scalar tuning and normalized link grid" else
     paste("fixed scalar tuning and normalized link grid; assumes an estimated direction;",
           "one", .np_plot_index_optimizer(bws), "search from the fitted start per refit;", direction.status)
+  if (automatic)
+    settings$conditioning <- paste(settings$conditioning,
+      "(selected automatically with direction.refit omitted)")
   if (!is.null(refits)) {
     settings$conditioning <- paste(settings$conditioning,
       sprintf("(%d of %d refits returned the starting direction exactly)", refits$unchanged, refits$refits))

@@ -337,7 +337,14 @@ selection, prediction, or plotting route.
   Each draw refits the check-loss shift on its resampled observations.
   The bootstrap and Gaussian versions use different reference distributions.
 
-  An experimental fitted-shift band uses \code{center="bias-corrected"},
+  For an eligible scalar median with a fitted shift, the default
+  bias-corrected bootstrap accounts jointly for variation in the shift
+  and the corrected regression at fixed tuning. See \code{\link{plot.np}}
+  for eligibility and inspect \code{summary()} on saved plot data for
+  the calculation used. Explicit bootstrap controls can select a
+  different calculation.
+
+  An alternative experimental fitted-shift band uses \code{center="bias-corrected"},
   \code{errors="bootstrap"}, \code{bootstrap="inid"} and
   \code{interval="asymmetric-sd"}. It applies separately to each fitted quantile
   with a check-loss-selected shift, one continuous predictor and an
@@ -469,7 +476,8 @@ selection, prediction, or plotting route.
   coordinates are used only for drawing. The data overlay can be disabled
   with \code{data.overlay=FALSE}.
 
-  Asymptotic \code{plot(..., band="simultaneous")} and \code{band="all"}
+  With \code{center="estimate"}, asymptotic bands requested with
+  \code{band="simultaneous"} or \code{band="all"}
   use the accepted local regression response maps for each fitted
   transformed-response curve. Level, continuous-derivative and paired
   categorical-effect factors retain common observation columns, the selected
@@ -486,8 +494,8 @@ selection, prediction, or plotting route.
   \code{.Random.seed} binding (or its absence), but not hidden generator state,
   including a pending Box--Muller normal or custom state absent from that binding.
   Subsequent caller draws can therefore differ. This is separate from replay
-  within the current band calculation. These are
-  variability bands under the frozen transformation convention below; they
+  within the current band calculation. These variability bands use
+  the frozen transformation described below. They
   do not add uncertainty from transformation selection or remove smoothing
   bias, and do not cover points between the declared grid. Coverage requires
   a valid joint Gaussian approximation and consistent local marginal scales;

@@ -187,6 +187,12 @@ These arguments control optional post-estimation properization of the fitted con
     a logical value specifying whether to apply post-estimation
     properization to the conditional density estimate. Defaults to
     \code{FALSE}.
+    Signed local polynomial weights can yield a negative density.
+    At a fixed predictor value, weights summing to one still preserve
+    total mass if they do not vary with the response coordinate and each
+    response kernel integrates to one. This guarantee can fail, for
+    example, with a response bandwidth that varies over evaluation points.
+    Integration over a truncated plotting range can also omit tail mass.
     Local-constant or degree-zero fits bypass correction only when their
     kernels and bandwidth geometry guarantee nonnegative, unit-mass response
     components and nonnegative predictor weights. Signed kernels,

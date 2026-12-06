@@ -188,6 +188,10 @@ These arguments control optional post-estimation properization of the fitted con
     a logical value specifying whether to apply post-estimation
     properization to the conditional distribution estimate. Defaults to
     \code{FALSE}.
+    Signed local polynomial weights can yield a decreasing segment
+    or a value outside the unit interval even when the weights sum to one.
+    With weights independent of the response coordinate, a convex mixture
+    of valid response CDFs preserves monotonicity and the probability bounds.
     Local-constant or degree-zero fits bypass correction only when their
     kernels and bandwidth geometry guarantee a convex mixture of proper
     response CDFs. Signed kernels and generalized-nearest-neighbour response

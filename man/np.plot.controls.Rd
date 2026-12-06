@@ -571,10 +571,13 @@ and estimator-specific qualifications.
 
 \section{Experimental status of bias-corrected inference}{
 Plot annotations call estimate-centered bounds variability intervals or bands
-and bias-corrected bounds confidence intervals or bands. Pointwise, Bonferroni
-and simultaneous refer to coverage scope, independently of asymptotic or
-bootstrap construction. Simultaneous scope is the method's documented finite
-family; \code{interval="normal-sd", band="pointwise"} is pointwise. Confidence
+and bias-corrected bounds confidence intervals or bands. Pointwise intervals target
+each evaluation point separately. Both simultaneous and Bonferroni bands
+target joint coverage of the specified finite family, using different
+calibrations. This distinction applies to both asymptotic and bootstrap
+methods. The combination \code{interval="normal-sd", band="pointwise"}
+is pointwise. Joint calibration alone does not correct smoothing bias.
+See \code{\link{plot.np}} for \code{center} and \code{band}. Confidence
 wording does not establish nominal coverage for experimental methods.
 
 \strong{All bias-corrected confidence intervals and bands are experimental

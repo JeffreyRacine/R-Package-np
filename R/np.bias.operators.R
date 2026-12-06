@@ -1,3 +1,12 @@
+# A failed identification check remains an error for a requested method.
+# Automatic selectors may use its type to retain an eligible incumbent.
+.np_bias_unavailable <- function(message, role, call=NULL) {
+    e <- simpleError(message, call=call)
+    e$role <- role
+    class(e) <- c("np_bias_unavailable",class(e))
+    stop(e)
+}
+
 # Bounded operators for bias-corrected inference. Regression supplies the
 # polynomial/profile adapter; composition and residual application are generic.
 # Extracted from the admitted Gate26 arithmetic; no observation-square storage.
@@ -7,7 +16,7 @@ function (W, k, v, role = "auxiliary pilot")
 {
     out <- .npreghat_solve_eval(W, v, k, ridge.base = 0, canonical.lp = TRUE, allow.empty.rows = FALSE)
     if (is.null(out) || !is.finite(out$ridge) || out$ridge != 0)
-        stop(paste0(role, " requires regularization; bias correction needs an identified auxiliary fit. Inspect sparse training tails and the corresponding pilot bandwidth/degree controls."), call. = FALSE)
+        .np_bias_unavailable(paste0(role, " requires regularization; bias correction needs an identified auxiliary fit. Inspect sparse training tails and the corresponding pilot bandwidth/degree controls."),role)
     row <- k * drop(W %*% out$v)
     if (any(!is.finite(row)))
         stop(paste0(role, " produced nonfinite observation weights"), call. = FALSE)
@@ -51,7 +60,7 @@ function (spec, anchor)
             z <- .Call("C_np_lp_adjoint_prepared_ridge", G, as.double(rhs), as.integer(length(ii)), as.integer(rank.bound),
                 PACKAGE = "np")
             if (!is.finite(z$ridge) || z$ridge != 0 || any(!is.finite(z$v)))
-                stop("P0 projection requires regularization; inspect sparse training profiles and p0.bandwidth/p0.scale or the auxiliary degree", call. = FALSE)
+                .np_bias_unavailable("P0 projection requires regularization; inspect sparse training profiles and p0.bandwidth/p0.scale or the auxiliary degree", "P0")
             z$v
         }
         inverse <- matrix(0, width, width)
@@ -110,13 +119,13 @@ function (spec, grid, map, block = 16L)
         g <- drop(.np_kernel_weights_direct(spec$pilot.bws, txdat = spec$xcon, exdat = projectors[[a]]$e[spec$numeric.cols],
             bandwidth.divide = TRUE))
         if (any(!is.finite(g)) || any(g <= 0))
-            stop("P0 stability weights underflowed; inspect sparse training tails and p0.bandwidth/p0.scale", call. = FALSE)
+            .np_bias_unavailable("P0 stability weights underflowed; inspect sparse training tails and p0.bandwidth/p0.scale", "P0")
         for (b in seq_along(projectors[[a]]$blocks)) {
             p <- projectors[[a]]$blocks[[b]]
             ii <- p$indices
             qrfit <- qr(p$Q * sqrt(g[ii]))
             if (qrfit$rank != ncol(p$Q))
-                stop("P0 weighted polynomial design is rank deficient; inspect the auxiliary degree and training support", call. = FALSE)
+                .np_bias_unavailable("P0 weighted polynomial design is rank deficient; inspect the auxiliary degree and training support", "P0")
             p$g <- g[ii]
             p$thin <- qr.Q(qrfit) * sqrt(g[ii])
             p$projected.trace <- 0
@@ -138,7 +147,7 @@ function (spec, grid, map, block = 16L)
             p$projected.trace <- sum(tr[(a - 1L) * width + seq_len(width)])
             p$normalizer <- sum(p$g) - p$projected.trace
             if (!is.finite(p$normalizer) || p$normalizer <= 1e-08 * sum(p$g))
-                stop("P0 residual operator has insufficient positive trace for bias correction", call. = FALSE)
+                .np_bias_unavailable("P0 residual operator has insufficient positive trace for bias correction", "P0")
             p$thin <- NULL
             projectors[[a]]$blocks[[b]] <- p
         }
@@ -218,7 +227,7 @@ function (spec, grid, map, op)
     }
     scale <- sqrt(colSums(A * A))
     if (any(!is.finite(scale)) || any(scale <= 0) || nrow(A) < ncol(A))
-        stop("P1 auxiliary pilot requires an identified weighted design")
+        .np_bias_unavailable("P1 auxiliary pilot requires an identified weighted design", "P1", call=sys.call())
     factor <- qr(sweep(A, 2L, scale, "/"), LAPACK = TRUE)
     R <- qr.R(factor)
     p <- ncol(Q)
@@ -254,9 +263,9 @@ function (spec, grid, map, op)
  weighted<-Q*sqrt(weight)
  augmented<-if(any(penalty>0))rbind(weighted,diag(sqrt(penalty),P)) else weighted
  norm<-sqrt(colSums(augmented^2))
- if(any(!is.finite(norm))||any(norm<=0))stop(role," has an unsupported column",call.=FALSE)
+ if(any(!is.finite(norm))||any(norm<=0)).np_bias_unavailable(paste0(role," has an unsupported column"), role)
  fit<-qr(sweep(augmented,2L,norm,"/"),tol=rank.tolerance,LAPACK=FALSE)
- if(fit$rank!=P)stop(role," is numerically unidentified",call.=FALSE)
+ if(fit$rank!=P).np_bias_unavailable(paste0(role," is numerically unidentified"), role)
  R<-qr.R(fit);U<-qr.Q(fit)[seq_len(n),,drop=FALSE]
  V<-sweep(value,2L,norm,"/")
  target<-t(forwardsolve(t(R),t(V[,fit$pivot,drop=FALSE])))
@@ -472,7 +481,7 @@ function (spec, responses, block = 16L, centered = NULL)
                 .np.require.finite = TRUE)
             ridge <- attr(H, "ridge.used", exact = TRUE)
             if (is.null(ridge) || any(!is.finite(ridge)) || any(ridge != 0))
-                stop("P0 residual fit requires regularization at a training observation; trimming the evaluation grid cannot repair it. Inspect training tails and p0.bandwidth/p0.scale or the auxiliary degree", call. = FALSE)
+                .np_bias_unavailable("P0 residual fit requires regularization at a training observation; trimming the evaluation grid cannot repair it. Inspect training tails and p0.bandwidth/p0.scale or the auxiliary degree","P0 residual")
             H
         }
         v <- .np_bias_residual_apply(owner, responses[ii, , drop = FALSE], block,

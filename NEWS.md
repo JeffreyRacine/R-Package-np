@@ -1,4 +1,21 @@
 # np 0.80-4
+* Plot help distinguishes estimate-centred variability from the coverage
+  targeted by bias-corrected intervals. It explains which grid values
+  belong to a simultaneous band and how Bonferroni bounds relate to it.
+
+* Eligible bias-corrected `npindex()` plots now account for estimation of
+  the correction and fitted direction at fixed scalar tuning. The default
+  can take substantially longer. Use `summary()` on saved plot data to
+  check the construction. Free-direction derivatives remain challenging.
+  Explicit direction choices and affine shape bands retain their behavior.
+
+* Eligible local-constant `npconmode()` probability plots use a shared
+  corrected indicator calculation for default bias-corrected bands.
+
+* Eligible bias-corrected `nplsqreg()` median plots now propagate fitted
+  shift and smoothing uncertainty together in default bootstrap bands at
+  fixed tuning. Saved plot summaries describe the calculation. Explicit
+  resampling choices and Gaussian intervals retain their previous methods.
 
 * Eligible cubic Bernstein GLP conditional CDF plots now select the protected
   response bootstrap for bias-corrected levels. This experimental procedure

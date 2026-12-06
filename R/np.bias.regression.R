@@ -517,7 +517,7 @@
     if (isTRUE(spec[["beta.gnn.mean"]]))
       stop("experimental positive-degree beta GNN mean bands require zero-ridge main rows",call.=FALSE)
     if (!admitted)
-      stop("regularized main rows require a qualified fitted capture or generalized-NN GLP model with a stored Bernstein basis; the fitted model has not been changed",call.=FALSE)
+      .np_bias_unavailable("regularized main rows require a qualified fitted capture or generalized-NN GLP model with a stored Bernstein basis; the fitted model has not been changed","main rows")
   }
   attr(H,"ridge.used") <- ridge
   H

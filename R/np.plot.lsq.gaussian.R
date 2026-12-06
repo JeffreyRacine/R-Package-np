@@ -32,15 +32,15 @@
 # The intercept and its derivative with respect to donor frequencies. Removing
 # one occurrence from the training fit reproduces the fitted check-loss owner.
 .np_plot_lsq_linear_derivative <- function(x, y, h, leave.one.out=FALSE, local.constant=FALSE, ckertype="gaussian",
-                                            rows=seq_along(x)) {
+                                            rows=seq_along(x), flat=FALSE) {
   u <- outer(x[rows],x,function(at,donor) (donor-at)/h)
-  kernel <- .np_plot_lsq_kernel_weights(u, ckertype)
+  kernel <- if (flat) matrix(1, nrow(u), ncol(u)) else .np_plot_lsq_kernel_weights(u, ckertype)
   weights <- kernel
   if (leave.one.out) weights[cbind(seq_along(rows), rows)] <- 0
   mass <- rowSums(weights)
   if (local.constant) {
     if (any(!is.finite(mass) | mass <= 0))
-      stop("the fitted Gaussian shift requires positive local-constant mass", call.=FALSE)
+      .np_bias_unavailable("the fitted Gaussian shift requires positive local-constant mass", "identification")
     H <- weights / mass
     value <- drop(H %*% y)
     residual <- matrix(y,length(rows),length(y),byrow=TRUE) - value
@@ -50,7 +50,7 @@
   second <- rowSums(weights*u^2)
   det <- mass*second-first^2
   if (any(!is.finite(det) | mass<=0 | det<=128*.Machine$double.eps*abs(mass*second)))
-    stop("the fitted Gaussian shift requires identified local-linear rows",call.=FALSE)
+    .np_bias_unavailable("the fitted Gaussian shift requires identified local-linear rows", "identification")
   row <- (second-first*u)/det
   H <- weights*row
   value <- drop(H%*%y)
@@ -66,7 +66,7 @@
   ridge <- attr(native,"ridge.used",exact=TRUE)
   n <- length(x)
   if (!identical(dim(native),c(n,n)) || length(ridge)!=n || any(!is.finite(ridge) | ridge != 0))
-    stop("the fitted shift requires zero ridge on every requested training row",call.=FALSE)
+    .np_bias_unavailable("the fitted shift requires zero ridge on every requested training row","deleted shift")
   attributes(native) <- list(dim=dim(native))
   native
 }
@@ -87,10 +87,10 @@
     weights[i] <- 0
     mass <- sum(weights)
     if (!is.finite(mass) || mass <= 0)
-      stop("the local-constant fitted shift has zero leave-one-out kernel mass", call.=FALSE)
+      .np_bias_unavailable("the local-constant fitted shift has zero leave-one-out kernel mass", "identification")
     row <- weights / mass
     if (any(!is.finite(native[i,])) || max(abs(native[i,] - row)) > 1e-10 * (1 + max(row)))
-      stop("the local-constant fitted shift does not reproduce the fitted leave-one-out row", call.=FALSE)
+      .np_bias_unavailable("the local-constant fitted shift does not reproduce the fitted leave-one-out row", "reproduction")
     row[i] <- 1 / mass
     dy[i,] <- row * (responses[,1L] - value[i,1L])
     ds[i,] <- row * (responses[,2L] - value[i,2L])
@@ -115,7 +115,7 @@
     fac <- qr(design*sqrt(weights))
     R <- qr.R(fac)
     if (fac$rank != degree+1L || rcond(R) < sqrt(.Machine$double.eps))
-      stop("the fitted polynomial Gaussian shift has an unidentified leave-one-out row",call.=FALSE)
+      .np_bias_unavailable("the fitted polynomial Gaussian shift has an unidentified leave-one-out row", "identification")
     intercept <- as.numeric(fac$pivot==1L)
     coeff <- backsolve(R,forwardsolve(t(R),intercept))
     local <- drop(design[,fac$pivot,drop=FALSE]%*%coeff)*kernel
@@ -124,7 +124,7 @@
     compare <- local
     compare[i] <- 0
     if(max(abs(native[i,]-compare))>1e-10*(1+max(abs(compare))))
-      stop("the polynomial Gaussian shift does not reproduce the fitted leave-one-out row",call.=FALSE)
+      .np_bias_unavailable("the polynomial Gaussian shift does not reproduce the fitted leave-one-out row", "reproduction")
     model <- qr.coef(fac,responses*sqrt(weights))
     residual <- responses-design%*%model
     dy[i,] <- local*residual[,1L]
@@ -140,7 +140,7 @@
     row <- rows[i,]
     if (any(!is.finite(row)) || any(!is.finite(native[i,])) ||
         max(abs(native[i,]-row)) > 1e-10*(1+max(abs(row))))
-      stop("local-linear shift does not reproduce the fitted training row", call.=FALSE)
+      .np_bias_unavailable("local-linear shift does not reproduce the fitted training row", "reproduction")
   }
 }
 
@@ -170,7 +170,7 @@
       bernstein.basis=reg$bernstein.basis.engine, return.hat=TRUE, leave.one.out=TRUE, fold.rows=ii)
     ridge <- attr(H, "ridge.used", exact=TRUE)
     if (length(ridge) != length(ii) || any(!is.finite(ridge) | ridge != 0))
-      stop("the fitted shift requires zero ridge on every deleted training row", call.=FALSE)
+      .np_bias_unavailable("the fitted shift requires zero ridge on every deleted training row","deleted shift")
     scale.row <- scale.row + drop(crossprod(weight[ii], H))
     for (j in seq_along(ii)) {
       i <- ii[j]
@@ -180,19 +180,56 @@
       fac <- qr(design*sw)
       R <- qr.R(fac)
       if (fac$rank != ncol(design) || rcond(R) < sqrt(.Machine$double.eps))
-        stop("the fitted polynomial shift has an unidentified deleted row", call.=FALSE)
+        .np_bias_unavailable("the fitted polynomial shift has an unidentified deleted row", "identification")
       inverse <- backsolve(R, forwardsolve(t(R), design[i,fac$pivot]))
       local <- kernel*drop(design[,fac$pivot,drop=FALSE] %*% inverse)
       self <- local[i]
       local[i] <- 0
       if (max(abs(local-H[j,])) > 1e-10*(1+max(abs(local))))
-        stop("the polynomial shift does not reproduce the fitted deleted row", call.=FALSE)
+        .np_bias_unavailable("the polynomial shift does not reproduce the fitted deleted row", "reproduction")
       local[i] <- self
       res <- response - design %*% qr.coef(fac, response*sw)
       derivative <- derivative + local*(weight[i]*res[,2L] - k[i]*res[,1L])
     }
   }
   list(derivative=derivative, scale.row=rbind(scale.row))
+}
+
+# Use the package's univariate global-kernel decision, including its
+# enable switch, tolerance and support arithmetic. A saved score and
+# the actual pilot rows are verified separately.
+.np_plot_lsq_global_kernel <- function(x,h) {
+  groups <- .Call("C_np_regression_global_groups",as.double(x),as.double(x),
+                  as.double(h),0L,PACKAGE="np")
+  length(groups)==length(x) && all(groups>0L)
+}
+
+# A sufficiently broad unbounded Gaussian pilot can use the native
+# global linear fit. Certify its actual rows before using constant weights.
+.np_plot_lsq_pilot_derivative <- function(fit,x,y,h,rows=seq_along(x),kernel="gaussian",bounded=FALSE) {
+  ordinary <- function() .np_plot_lsq_linear_derivative(x,y,h,ckertype=kernel,rows=rows)
+  if (bounded || kernel!="gaussian" || !.np_plot_lsq_global_kernel(x,h))
+    return(ordinary())
+  reg <- fit[["bws"]]
+  frame <- data.frame(x)
+  names(frame) <- reg[["xnames"]]
+  flat <- .np_plot_lsq_linear_derivative(x,y,h,rows=rows,flat=TRUE)
+  matches <- c(TRUE,TRUE)
+  exact <- ordinary()
+  for (first in seq.int(1L,length(rows),by=32L)) {
+    ii <- seq.int(first,min(length(rows),first+31L))
+    native <- .npreghat_complete(reg,txdat=frame,exdat=frame[rows[ii],,drop=FALSE],
+                                deriv=0L,output="matrix")
+    ridge <- attr(native,"ridge.used",exact=TRUE)
+    if (length(ridge)!=length(ii) || any(!is.finite(ridge) | ridge!=0))
+      .np_bias_unavailable("the fitted scale pilots require unregularized local-linear rows", "identification")
+    agrees <- function(a) max(abs(native-a$H[ii,,drop=FALSE])) <= 1e-10*max(abs(native))
+    matches[1L] <- matches[1L] && agrees(flat)
+    matches[2L] <- matches[2L] && agrees(exact)
+  }
+  if (matches[1L]) return(flat)
+  if (matches[2L]) return(exact)
+  .np_bias_unavailable("the fitted local-linear pilot rows cannot be reproduced", "reproduction")
 }
 
 # Apply the chain rule to selected linear combinations of the two pilot
@@ -205,9 +242,9 @@
   variance <- as.numeric(fitted(bws$scale.fit))
   if (length(mu) != n || length(variance) != n ||
       any(abs(variance) <= 128*.Machine$double.eps*max(abs(variance))))
-    stop("the variance pilot is at its nondifferentiable scale boundary", call.=FALSE)
+    .np_bias_unavailable("the variance pilot is at its nondifferentiable scale boundary", "boundary")
   if (max(abs(sigma-.nplsqreg_finalize_scale_pilot(variance,residual))) > 1e-8*max(1,sigma))
-    stop("the Gaussian calculation does not reproduce the fitted scale", call.=FALSE)
+    .np_bias_unavailable("the Gaussian calculation does not reproduce the fitted scale", "reproduction")
   function(rows) {
     positive <- variance > 0
     mult <- rows
@@ -216,9 +253,9 @@
     out <- through.mean <- matrix(0,nrow(rows),n)
     blocks <- split(seq_len(n), (seq_len(n)-1L) %/% 32L)
     for (ii in blocks) {
-      v <- .np_plot_lsq_linear_derivative(x, residual^2, hs[2L], rows=ii)
+      v <- .np_plot_lsq_pilot_derivative(bws$scale.fit,x,residual^2,hs[2L],rows=ii)
       if (max(abs(v$value-variance[ii])) > 1e-8*(1+max(abs(variance[ii]))))
-        stop("the Gaussian calculation does not reproduce the fitted variance pilot", call.=FALSE)
+        .np_bias_unavailable("the Gaussian calculation does not reproduce the fitted variance pilot", "reproduction")
       out <- out + mult[,ii,drop=FALSE] %*% v$derivative
       through.mean <- through.mean + mult[,ii,drop=FALSE] %*% v$H
     }
@@ -230,16 +267,41 @@
       out <- out + fallback %o% (residual^2-rms^2)
     }
     for (ii in blocks) {
-      v <- .np_plot_lsq_linear_derivative(x, y, hs[1L], rows=ii)
+      v <- .np_plot_lsq_pilot_derivative(bws$mean.fit,x,y,hs[1L],rows=ii)
       if (max(abs(v$value-mu[ii])) > 1e-8*(1+max(abs(mu[ii]))))
-        stop("the Gaussian calculation does not reproduce the fitted mean pilot", call.=FALSE)
+        .np_bias_unavailable("the Gaussian calculation does not reproduce the fitted mean pilot", "reproduction")
       out <- out - through.mean[,ii,drop=FALSE] %*% v$derivative
     }
     out
   }
 }
 
-.np_plot_lsq_gaussian_factor <- function(bws, x, y, W, child, child.se) {
+# Global univariate polynomial limit of the fitted check-loss objective.
+# Leave one occurrence out. Its frequency can still vary in a pairs draw.
+.np_lsq_global_deleted <- function(x, response, degree) {
+  n <- length(x)
+  Q <- matrix(1/sqrt(n),n,1L)
+  if (degree>0L) Q <- cbind(Q,stats::poly(x,degree))
+  leverage <- rowSums(Q^2)
+  keep <- 1-leverage
+  if (any(!is.finite(keep) | keep<=sqrt(.Machine$double.eps)))
+    .np_bias_unavailable("the global polynomial shift requires identified deleted rows", "identification")
+  project <- function(v) drop(Q%*%crossprod(Q,v))
+  residual <- response-Q%*%crossprod(Q,response)
+  contract <- function(k,weight) {
+    derivative <- function(v,e) {
+      # The rank-one deletion updates each donor residual in the fold.
+      A <- crossprod(Q,Q*(v*e/keep^2))
+      e*project(v/keep)+rowSums((Q%*%A)*Q)
+    }
+    list(derivative=derivative(weight,residual[,2L])-derivative(k,residual[,1L]),
+         scale.row=rbind(project(weight/keep)-weight*leverage/keep))
+  }
+  list(value=response-residual/keep,contract=contract)
+}
+
+.np_plot_lsq_gaussian_factor <- function(bws, x, y, W, child, child.se,
+                                         blocked=.np_plot_lsq_block_polynomial(bws), sharp=FALSE) {
   n <- length(y)
   h <- bws$reg.bws$bandwidth$x
   reg <- bws[["reg.bws",exact=TRUE]]
@@ -249,21 +311,20 @@
   a <- qnorm(bws$delta)
   sigma <- as.numeric(bws[["scale",exact=TRUE]])
   supplied <- identical(bws[["scale.type",exact=TRUE]],"supplied")
-  blocked <- .np_plot_lsq_block_polynomial(bws)
   if (!supplied && blocked) {
     project.scale <- .np_plot_lsq_scale_projection(bws, x, y, sigma)
   } else if (!supplied) {
     hs <- .np_plot_lsq_pilot_bandwidths(bws, bounded=bounded)
-    mu <- .np_plot_lsq_linear_derivative(x,y,hs[1L],ckertype=kernel)
+    mu <- .np_plot_lsq_pilot_derivative(bws$mean.fit,x,y,hs[1L],kernel=kernel,bounded=bounded)
     if (bounded) .np_plot_lsq_verify_linear(bws$mean.fit$bws,x,mu$H,FALSE)
     residual <- y-mu$value
-    vv <- .np_plot_lsq_linear_derivative(x,residual^2,hs[2L],ckertype=kernel)
+    vv <- .np_plot_lsq_pilot_derivative(bws$scale.fit,x,residual^2,hs[2L],kernel=kernel,bounded=bounded)
     if (bounded) .np_plot_lsq_verify_linear(bws$scale.fit$bws,x,vv$H,FALSE)
     if (any(abs(vv$value)<=128*.Machine$double.eps*max(abs(vv$value))))
-      stop("the variance pilot is at its nondifferentiable scale boundary",call.=FALSE)
+      .np_bias_unavailable("the variance pilot is at its nondifferentiable scale boundary", "boundary")
     sigma <- .nplsqreg_finalize_scale_pilot(vv$value,residual)
     if (max(abs(sigma-bws$scale))>1e-8*max(1,sigma))
-      stop("the Gaussian calculation does not reproduce the fitted scale",call.=FALSE)
+      .np_bias_unavailable("the Gaussian calculation does not reproduce the fitted scale", "reproduction")
     project.scale <- function(rows) {
       positive <- vv$value>0
       mult <- sweep(rows[,positive,drop=FALSE],2L,2*sigma[positive],"/")
@@ -277,13 +338,27 @@
       ans
     }
   }
-  if (blocked) {
+  # The loss search uses the global kernel gate. The ordinary deleted
+  # hat can retain finite Gaussian weights at exactly the same bandwidth.
+  global <- !bounded && kernel=="gaussian" && reg$ckerorder==2L &&
+    reg$type=="fixed" && .np_plot_lsq_global_kernel(x,h)
+  if (global) {
+    frame <- setNames(data.frame(x),reg$xnames)
+    responses <- cbind(y,sigma)
+    witness <- npreghat(bws=reg,txdat=frame,y=responses,output="apply",leave.one.out=TRUE)
+    ridge <- attr(witness,"ridge.used",exact=TRUE)
+    if (length(ridge)!=n || any(!is.finite(ridge) | ridge!=0))
+      .np_bias_unavailable("the fitted shift requires zero ridge on every deleted training row","deleted shift")
+    deleted <- .np_lsq_global_deleted(x,responses,degree)
+    leave.y <- list(value=deleted$value[,1L])
+    leave.s <- list(value=deleted$value[,2L])
+  } else if (blocked) {
     frame <- setNames(data.frame(x), reg$xnames)
     responses <- cbind(y, sigma)
     values <- npreghat(bws=reg, txdat=frame, y=responses, output="apply", leave.one.out=TRUE)
     ridge <- attr(values, "ridge.used", exact=TRUE)
     if (length(ridge) != n || any(!is.finite(ridge) | ridge != 0))
-      stop("the fitted shift requires zero ridge on every deleted training row", call.=FALSE)
+      .np_bias_unavailable("the fitted shift requires zero ridge on every deleted training row","deleted shift")
     leave.y <- list(value=values[,1L])
     leave.s <- list(value=values[,2L])
   } else if (degree == 0L && (kernel != "gaussian" || bounded)) {
@@ -303,23 +378,24 @@
   error <- y-leave.y$value-a*leave.s$value
   loss <- mean(error*(bws$tau-(error<0)))
   if (abs(loss-bws$objective)>1e-8*(1+abs(bws$objective)))
-    stop("the Gaussian calculation does not reproduce fitted quantile check loss",call.=FALSE)
+    .np_bias_unavailable("the Gaussian calculation does not reproduce fitted quantile check loss",
+                         "loss reproduction")
   bounds <- .np_plot_lsq_shift_bounds(bws)
   profiled <- .np_plot_lsq_shift_minimum(y-leave.y$value,leave.s$value,rep(1L,n),bws$tau)
   if (pnorm(profiled)<=bounds[1L] || pnorm(profiled)>=bounds[2L])
-    stop("the fitted quantile shift reached its search boundary",call.=FALSE)
+    .np_bias_unavailable("the fitted quantile shift reached its search boundary", "boundary")
   smooth <- .9*min(sd(error),stats::IQR(error)/1.349)*n^(-1/5)
   if (!is.finite(smooth) || smooth<=0)
-    stop("the fitted-shift residual score has no positive smoothing scale",call.=FALSE)
+    .np_bias_unavailable("the fitted-shift residual score has no positive smoothing scale", "scale")
   score <- bws$tau-pnorm(-error/smooth)
   density <- dnorm(error/smooth)/smooth
   jacobian <- sum(leave.s$value^2*density)
   if (!is.finite(jacobian) || jacobian<=0)
-    stop("the fitted shift has no positive score derivative",call.=FALSE)
+    .np_bias_unavailable("the fitted shift has no positive score derivative", "scale")
   k <- leave.s$value*density
   weight <- score-a*k
-  if (blocked) {
-    projected <- .np_plot_lsq_deleted_projection(reg, frame, responses, k, weight)
+  if (blocked || global) {
+    projected <- if (global) deleted$contract(k,weight) else .np_plot_lsq_deleted_projection(reg, frame, responses, k, weight)
     d.shift <- leave.s$value*score + projected$derivative
     scale.row <- projected$scale.row
   } else {
@@ -327,6 +403,9 @@
       drop(crossprod(weight,leave.s$derivative))
     if (!supplied) scale.row <- crossprod(weight,leave.s$H)
   }
+  # Perturb the actual check score in the direct empirical term.
+  # Keep the smooth derivative for motion of the fitted nuisance rows.
+  if (sharp) d.shift <- d.shift+leave.s$value*(bws$tau-(error<0)-score)
   if (!supplied)
     d.shift <- d.shift + drop(project.scale(scale.row))
   pilot <- drop(W%*%sigma) %o% (d.shift/jacobian)
@@ -334,7 +413,7 @@
   pilot <- pilot-rowMeans(pilot)
   norm <- sqrt(rowSums(child^2))
   if (any(!is.finite(norm) | norm<=0))
-    stop("the Gaussian fitted-shift calculation requires positive regression variance",call.=FALSE)
+    .np_bias_unavailable("the Gaussian fitted-shift calculation requires positive regression variance", "scale")
   list(factor=child*(child.se/norm)+pilot,score.bandwidth=smooth,jacobian=jacobian)
 }
 
@@ -365,4 +444,41 @@
          else "selected bandwidths and degree; both scale pilots and the profiled shift contribute",
          settings=list(critical.components=list(score.bandwidth=joint$score.bandwidth,
              shift.jacobian=joint$jacobian,smoothing.sensitivity=abs(center-original)))))
+}
+
+# Empirical frequencies perturb the same joint, centered influence rows as
+# the Gaussian calculation. This is a linearized pairs process at fixed tuning.
+.np_plot_lsq_profile_default <- function(bws, args, selection, gradients) {
+  if (!identical(args[["plot.errors.method"]], "bootstrap") ||
+      !identical(args[["plot.errors.center"]], "bias-corrected") ||
+      !is.null(args[["bias.control"]]) ||
+      (!is.null(selection$interval) && !identical(selection$interval, "normal-sd")) ||
+      !isTRUE(identical(args[["plot.errors.boot.method"]], "inid") ||
+              is.null(args[["plot.errors.boot.method"]])) ||
+      !isTRUE(length(args[["tau"]]) == 1L && args[["tau"]] == .5) ||
+      !isTRUE(length(bws[["tau"]]) == 1L && bws[["tau"]] == .5) ||
+      .np_plot_lsq_fixed_target(bws)) return(FALSE)
+  reg <- bws[["reg.bws"]]
+  isTRUE(reg$ncon==1L && reg$nuno==0L && reg$nord==0L) &&
+    identical(reg$ckertype,"gaussian") && identical(reg$ckerbound,"none") &&
+    .np_plot_lsq_gaussian_eligible(bws,gradients)
+}
+
+.np_plot_lsq_profile_bootstrap <- function(bws,x,y,W,factor,child.se,center,alpha,band,B,target) {
+  joint <- .np_plot_lsq_gaussian_factor(bws,x,y,W,factor,child.se,blocked=TRUE,sharp=TRUE)
+  rows <- function(ii) list(center=center[ii],factor=joint$factor[ii,,drop=FALSE])
+  out <- .np_plot_joint_scale(ncol(joint$factor),length(center),rows,"inid",B,alpha,band)
+  out$inference <- list(construction="location-scale-linearized-pairs",
+         calibration.method=if (band=="pmzsd") "normal-sd" else "symmetric-sd",
+         law="inid",se=out$se,draws=B,resolution=out$resolution,
+         target=target,grid_size=length(center),
+         scope="displayed predictors for one quantile and one target",
+         coverage.status="experimental",
+         studentization="multinomial frequencies on the linearized joint correction at fixed tuning, with the observed check score and a smoothed Jacobian",
+         conditioning=if (identical(bws[["scale.type"]],"supplied"))
+           "selected bandwidths and degree; supplied scale fixed, profiled shift and corrected regression perturbed together"
+         else "selected bandwidths and degree; both scale pilots, profiled shift and corrected regression perturbed together",
+         settings=list(critical.components=list(score.bandwidth=joint$score.bandwidth,
+                                                shift.jacobian=joint$jacobian)))
+  out
 }

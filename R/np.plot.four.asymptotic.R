@@ -641,10 +641,11 @@
   columns <- if(identical(band,"all")) unlist(lapply(bands, function(b) paste0(b, c(".lower", ".upper")))) else c("lower","upper")
   if (!all(columns %in% names(dat)))
     stop("missing conmode joint interval columns", call. = FALSE)
+  info <- attr(dat,"probability.inference",exact=TRUE)
   annotation <- args$annotation
   args$annotation <- NULL
   if (is.null(args$plot.user.args$ylim) && is.null(args$line.user.args$ylim))
-    args$plot.user.args$ylim <- range(c(if(isTRUE(dat$gradients[1L]))dat$effect else dat$probability, unlist(dat[columns])), finite = TRUE)
+    args$plot.user.args$ylim <- range(c(if(isTRUE(dat$gradients[1L]))dat$effect else dat$probability, if (!is.null(info)) dat$center, unlist(dat[columns])), finite = TRUE)
   # Let the unchanged legacy panel own the central curve and axes. Supply no
   # legacy interval so it cannot overdraw one band with an ambiguous style.
   central <- dat
@@ -652,6 +653,7 @@
   do.call(.np_plot_conmode_panel, .np_plot_literal_labels(c(list(dat = central), args)))
   x <- if (is.factor(dat$x)) as.numeric(dat$x) else dat$x
   ord <- order(x)
+  if (!is.null(info)) graphics::lines(x[ord],dat$center[ord],lty=3)
   colors <- .np_plot_all_band_colors()
   # The accepted normal-band alias uses the same palette role as pointwise.
   colors[["pmzsd"]] <- colors[["pointwise"]]
@@ -672,7 +674,8 @@
     .np_plot_draw_variability_annotation(annotation)
   }
   if(length(bands)>1L) .np_plot_draw_all_band_legend(legend = legend,
-    plot.errors.method = "asymptotic", drawn = c(pointwise = TRUE, simultaneous = TRUE, bonferroni = TRUE))
+    plot.errors.method = if (identical(info$law,"rademacher")) "bootstrap" else "asymptotic",
+    construction = info$construction, drawn = c(pointwise = TRUE, simultaneous = TRUE, bonferroni = TRUE))
   invisible(NULL)
 }
 

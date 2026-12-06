@@ -8544,6 +8544,10 @@ plotFactor <- function(f, y, ...){
 .np_plot_all_band_legend_labels <- function(plot.errors.method, construction = NULL) {
   method <- match.arg(as.character(plot.errors.method)[1L],
                       c("bootstrap", "asymptotic"))
+  if (identical(construction, "class-indicator-affine") && method == "bootstrap")
+    return(c(pointwise = "Pointwise (wild, standardized)",
+             simultaneous = "Simultaneous (wild maximum)",
+             bonferroni = "Bonferroni (wild, standardized)"))
   if (identical(construction, "guide-region"))
     return(c(pointwise = "Pointwise (guide + residual envelope)",
       simultaneous = "Simultaneous (guide + residual envelope, finite family)",

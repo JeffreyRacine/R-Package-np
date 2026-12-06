@@ -305,7 +305,7 @@
   m <- nrow(grid)
   # Match the finite workspace used by the existing signed-process reducer.
   if (max(8 * as.double(m) * (B + n) * 5, 8 * as.double(n) * 64 * 12) > 128 * 1024^2)
-    stop("fitted-shift band workspace exceeds the bounded plot calculation", call. = FALSE)
+    .np_bias_unavailable("fitted-shift band workspace exceeds the bounded plot calculation", "workspace")
   if (reg$ckertype == "beta")
     return(.np_plot_lsq_beta_interval(bws, reg, x, y, grid, gradients, bounds, B, alpha, band))
   gaussian <- method=="asymptotic"
@@ -313,10 +313,14 @@
       as.double(n)*(16*min(32L,n) + 8*(1+bws$degree.engine)) else 24*as.double(n)^2) + 8*m*as.double(n) +
       (if(band %in% c("all","simultaneous")) as.double(gaussian.draws)*m else 0)) > 128*1024^2)
     stop("the fitted-shift Gaussian factor exceeds the bounded plot workspace",call.=FALSE)
+  # Prepare the identical estimated correction and its scale for both
+  # linearized laws. The innovations enter after the joint factor is built.
+  profile.pairs <- identical(interval, "profile-pairs")
+  joint.scale <- gaussian || profile.pairs
   state <- .np_bias_regression_prepare(reg, x, bws[["qdat", exact = TRUE]],
-    np_bias_control(), adapt = TRUE, law = if(gaussian) "gaussian" else "inid",
+    np_bias_control(), adapt = TRUE, law = if(joint.scale) "gaussian" else "inid",
     calibration = if (gaussian && reg$ckertype %in% c("epanechnikov", "uniform")) "absolute"
-                  else if (gaussian) "symmetric-sd" else "separate-tails",
+                  else if (joint.scale) "symmetric-sd" else "separate-tails",
     gradient.order = if (gradients) rep.int(1L,reg$ncon))
   target <- if (!gradients) "mean" else if (reg$icon[component])
     paste0("d",match(component,which(reg$icon))) else paste0("c",component)
@@ -330,6 +334,9 @@
   child.se <- unlist(lapply(pieces, "[[", "se"), use.names = FALSE)
   factor <- sweep(W, 2L, state$residual, "*")
   factor <- factor - rowMeans(factor)
+  if (profile.pairs)
+    return(.np_plot_lsq_profile_bootstrap(bws,x[[1L]],y,W,factor,child.se,center,alpha,band,B,
+      if (gradients) "slope of the location-scale quantile curve" else "location-scale quantile curve"))
   if (gaussian) {
     original <- unlist(lapply(pieces,"[[","original_center"),use.names=FALSE)
     return(.np_plot_lsq_gaussian_band(bws,x[[1L]],y,W,factor,child.se,center,original,

@@ -220,11 +220,22 @@ this structural interpretation. For \code{npplreg}, use \code{coef=TRUE}
 for the common slopes. Joint CV requires independently fixed tuning as
 described above. Use asymptotic inference for supplied observation variances.
 
-\strong{Single index.} Add \code{direction.refit=TRUE} to the example above
-to request this experimental construction on a single-index plot. The
-default is \code{FALSE}. Existing bootstrap calls then retain the earlier
-fixed-direction spread, which does not propagate the estimated correction.
-The refit option can be substantially slower. Failed refits stop the
+\strong{Single index.} For bias-corrected Gaussian inference and the
+default bootstrap, eligible plots use the structural calculation automatically.
+This applies to fixed, unbounded, second-order Gaussian smoothing with
+ordinary controls, a nonmanual fit and either a known unit direction or evidence of a fitted direction
+whose objective matches the plotting sample. A unit direction stays fixed.
+Otherwise the calculation reestimates the direction on each deletion.
+This can take substantially longer. Inspect \code{summary()} of the saved
+plot for the conditioning assumptions.
+
+Use \code{direction.refit=TRUE} to request the structural calculation
+explicitly, including with custom resampling controls. An explicit
+\code{direction.refit=FALSE} retains the fixed-direction calculation. If an
+automatic check finds a different saved objective, the bootstrap warns
+and retains that earlier calculation. Structural Gaussian inference then
+requires an explicit request. Constrained affine bands retain their own
+construction. Failed refits stop the
 calculation. No draw is discarded or replaced. The target is the link at fixed displayed index
 coordinates. Gradient curves multiply the link derivative by each normalized
 direction coefficient. For a factor this is a derivative in the coded design
@@ -428,11 +439,23 @@ Named options passed via \code{\dots} include:
         the bootstrap replication count.
       }
       \item{\code{band}}{
-        Coverage scope. Choose \code{"pointwise"}, \code{"simultaneous"},
-        \code{"bonferroni"} or \code{"all"} where supported. With both selectors
-        omitted, bandwidth-engine plots retain their usual marginal normal-SD
-        display. Copula and conditional-mode plots retain their pointwise default.
-        Simultaneous coverage refers to the finite target family recorded for that component.
+        Use \code{"pointwise"} for separate calibration at each evaluation
+        point. Both \code{"simultaneous"} and \code{"bonferroni"} calibrate
+        over a finite family. For confidence bands the nominal probability
+        concerns covering every member of a finite family at once.
+        The simultaneous construction uses the method's joint calibration.
+        Bonferroni adjusts marginal significance levels for multiplicity.
+        Use \code{"all"} to compare the available constructions.
+
+        The family usually consists of one target on one panel's grid.
+        Connecting the limits does not imply coverage between grid points.
+        Separate panels or targets share a coverage claim only when the
+        method calibrates their union. To see the exact members, inspect
+        \code{coverage_families} in the saved \code{\link{np_plot_data}} object.
+
+        With \code{band} and \code{interval} omitted, bandwidth-engine
+        plots retain their usual marginal normal-SD display. Copula and
+        conditional-mode plots retain their pointwise default.
       }
       \item{\code{bias.control}}{
         regression auxiliary settings created by \code{\link{np_bias_control}},
@@ -469,12 +492,19 @@ Named options passed via \code{\dots} include:
         displays when available.
       }
       \item{\code{center}}{
-        one of \code{"estimate"} (the default) or \code{"bias-corrected"}.
-        For ordinary regression, the latter selects iterated correction with
-        Gaussian or bootstrap calibration; see \code{\link{np_bias_control}}
-        for its supported scope, auxiliary settings and coverage qualifications.
-        Other estimator families retain their method-specific bootstrap
-        corrections. Unsupported combinations fail explicitly.
+        The default \code{"estimate"} gives variability intervals or bands.
+        They describe sampling variation. Interpreting them as confidence
+        bounds for the underlying function requires negligible smoothing
+        bias or a separate allowance for it. Joint calibration alone does
+        not correct bias. Asymmetric limits need not bracket the estimate.
+        Holding fitted tuning fixed omits variation from selecting it again.
+
+        With \code{"bias-corrected"}, confidence intervals or bands target
+        the underlying function after allowing for estimated bias.
+        Coverage depends on the remaining bias and on how the calculation
+        accounts for uncertainty in the correction. Check the saved plot
+        summary for the method used. For ordinary regression see
+        \code{\link{np_bias_control}}.
         For one-dimensional regression curves, the
         ordinary estimate remains visible and the selected bias-corrected
         estimate is drawn as an additional center line when available.
@@ -1678,7 +1708,8 @@ outside this experimental derivative scope.
   its absolute interval endpoints and compact calibration metadata, including
   available draw counts, grid sizes, critical values and dependence contracts.
 
-  Single-index bands additionally condition on the fitted index coefficients;
+  The structural single-index calculation propagates direction estimation
+  when the direction is fitted. In the earlier fixed-direction calculation,
   gradient panels multiply the scalar-index derivative by the corresponding
   fitted index coefficient and its widths by that coefficient's absolute value;
   negative coefficients exchange lower and upper widths for asymmetric
@@ -1744,13 +1775,10 @@ outside this experimental derivative scope.
   \code{"95\% symmetric variability band (normal quantile × asymptotic SE)"}
   and
   \code{"95\% pointwise bootstrap variability band (quantiles)"}.
-  With \code{center="estimate"}, these are labelled variability bands:
-  smoothing bias is not removed. With \code{center="bias-corrected"},
-  the labels instead say confidence bands or intervals, and identify
-  pointwise, Bonferroni-adjusted or simultaneous scope. With \code{band="all"},
-  the subtitle describes confidence bands and the legend distinguishes their
-  scopes. Detailed labels identify the corrected center; compact fallbacks
-  retain construction and family instead of repeating that explanation.
+  Labels distinguish variability bounds from bias-corrected confidence
+  bounds as described under \code{center}. With \code{band="all"}, the
+  legend distinguishes the constructions. Compact labels retain the
+  construction and family when space is limited.
   Simultaneous coverage concerns the method's documented finite family,
   usually the evaluation grid within a panel. \code{interval="normal-sd", band="pointwise"}
   is pointwise, not simultaneous. Confidence terminology describes the
@@ -2150,6 +2178,36 @@ where supported. \code{outer-calibrated-percentile} requests the qualified outer
 calibration. Density also accepts the literal \code{absolute}, \code{separate-tails}
 and \code{percentile-tails} choices where the provider supports them. The CDF
 asymptotic score envelope can be selected with \code{interval="score-envelope"}.
+For \code{npconmode}, experimental bias-corrected class probability
+intervals on one-dimensional plots use a local affine pilot with a
+smoothed indicator residual correction. This default requires a local
+constant fit with continuous predictors, fixed unbounded second-order
+Gaussian smoothing and an unordered Aitchison--Aitken response. Inference
+holds tuning fixed. Gaussian inference and wild bootstrap signs use the
+same corrected weights and a smoothed, leave-one-out Bernoulli variance.
+Each family covers one displayed panel for one requested response level.
+The ordinary probability remains available. Corrected values and endpoints
+can extend outside the unit interval. Verify coverage for your design,
+especially for rare classes. An explicit resampling law keeps the earlier
+route. If the extra pilot cannot be identified, the automatic bootstrap
+warns before trying the earlier calculation. See the saved plot summary.
+
+For a scalar \code{nplsqreg} median with a fitted shift, the default
+bias-corrected bootstrap perturbs the estimated shift and the corrected
+regression together. It uses independent pairs frequencies on their joint
+linear approximation. Estimated scale enters that approximation. Supplied
+scale, selected bandwidths and polynomial degree stay fixed. This experimental
+calculation applies to levels and slopes with one continuous predictor,
+fixed unbounded second-order Gaussian smoothing and an eligible polynomial
+fit (Bernstein GLP above degree one). The named scopes use the same joint
+variation. A normal-SD display uses the simulated standard deviation.
+Explicit resampling or bias controls retain their requested routes. For
+example, supplying \code{bootstrap="inid"} selects the earlier pairs
+calculation. If an additional identification check fails, the automatic
+route warns before trying the ordinary bootstrap, which omits uncertainty
+in the correction. Inspect \code{summary()} on saved plot data for the
+actual construction. Coverage can be poor where observations are sparse.
+
 For eligible location-scale quantile fits, \code{errors="asymptotic"} and
 \code{center="bias-corrected"} use the symmetric Gaussian construction when
 \code{interval} is omitted. The same fit and derivative restrictions apply as
@@ -2267,6 +2325,12 @@ estimation, corrected inference, derivatives, or declared outside-support zeros.
 
   Hall, P. (1992b), \dQuote{On bootstrap confidence intervals in
     nonparametric regression,} The Annals of Statistics, 20, 695-711.
+
+  Bowman, A.W. and A. Azzalini (1997), \emph{Applied Smoothing Techniques
+  for Data Analysis}. Oxford University Press.
+
+  Ruppert, D., M.P. Wand and R.J. Carroll (2003), \emph{Semiparametric
+  Regression}, Section 6.2. Cambridge University Press.
 
   Hardle, W. and J.S. Marron (1991), \dQuote{Bootstrap simultaneous
     error bars for nonparametric regression,} The Annals of Statistics,

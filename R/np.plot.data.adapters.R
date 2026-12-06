@@ -417,6 +417,12 @@
               isTRUE(correction %in% c("pairs-score", "density-spacing")))
             meta$correction_uncertainty <- "The pairs calculation includes the correction at fixed tuning."
         }
+        if (family == "nplsqreg" && isTRUE(construction %in%
+            c("location-scale-linearized-pairs", "location-scale-Gaussian-profile")))
+          meta$correction_uncertainty <- if (identical(construction, "location-scale-linearized-pairs"))
+            "Pairs frequencies perturb the joint influence of the profiled shift and corrected fit at fixed tuning."
+          else
+            "The Gaussian process includes the joint influence of the profiled shift and corrected fit at fixed tuning."
         if (family == "npreg" && identical(meta[["construction"]], "iterated")) {
           meta$conditioning <- "Fitted tuning and evaluation grid held fixed."
           meta$correction_uncertainty <- "Complete corrected observation rows include the pilot response contribution."
@@ -703,7 +709,10 @@
       level = level, order = if (gradients && !is.factor(d$x)) 1L else NA_integer_,
       inference_id = owner))
     inference[[owner]] <- .np_plot_data_metadata(
-      list(band.calibration = attr(d, "band.calibration", exact = TRUE)), request)
+      list(band.calibration = attr(d, "band.calibration", exact = TRUE),
+           inference = attr(d,"probability.inference",exact=TRUE)), request)
+    if (!is.null(attr(d,"probability.inference",exact=TRUE)))
+      inference[[owner]]$correction_uncertainty <- "Joint indicator correction with smoothed Bernoulli variance."
     if (identical(quantity, "probability_contrast"))
       inference[[owner]]$contrast <- .np_plot_data_contrast(grid,
         match(as.character(d$variable[1L]), names(grid)))
@@ -724,6 +733,8 @@
     if (!is.null(display$style$main)) display$graphics$main <- display$style$main
     display["legend"] <- list(legend)
     if (request$errors != "none") display$caption <- list(band = request$band)
+    if (!is.null(attr(d,"probability.inference",exact=TRUE)))
+      display$caption$construction <- "class-indicator-affine"
     panels[[panel_id]] <- .np_plot_data_panel(grid, rep("X", ncol(grid)), values, intervals, display)
   }
   .np_plot_data_direct(interval.request, "npconmode", request, panels, targets, inference, families,
@@ -812,7 +823,7 @@
       tab <- panels[[pid]]$intervals
       for (tid in unique(tab$target_id)) {
         owner <- targets$inference_id[match(tid, targets$target_id)]
-        if (family == "npconmode" && identical(request$errors,"bootstrap") &&
+        if (family == "npconmode" && is.null(inference[[owner]]$correction_uncertainty) && identical(request$errors,"bootstrap") &&
             identical(request$center,"bias-corrected"))
           inference[[owner]]$correction_uncertainty <-
             "Ordinary probability bootstrap spread. Correction uncertainty is omitted."
