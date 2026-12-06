@@ -591,7 +591,11 @@ np_render_control <- function(style = c("band", "bar"),
     dots <- resolved$dots
     .np.reg.request <- resolved$request
   }
-  index.refit <- FALSE
+  index.auto <- inherits(bws, "sibandwidth") && !"direction.refit" %in% names(dots) &&
+    !any(c("bootstrap","boot.control","plot.errors.boot.method","plot.errors.boot.wild",
+           "plot.errors.boot.blocklen","plot.errors.boot.nonfixed") %in% .np.public.names) &&
+    .np_plot_index_default(bws, dots)
+  index.refit <- index.auto
   if ("direction.refit" %in% names(dots)) {
     index.refit <- dots[["direction.refit"]]
     if (!inherits(bws, "sibandwidth") || !is.logical(index.refit) ||
@@ -779,8 +783,30 @@ np_render_control <- function(style = c("band", "bar"),
       stop("Structural pairs bands recompute neighbour geometry. Use np_boot_control(nonfixed = 'exact').",
            call. = FALSE)
   }
-  if (index.refit)
-    return(.np_with_seed(random.seed, .np_plot_index_structural_run(bws, dots, random.seed)))
+  if (index.refit) {
+    ans <- .np_with_seed(random.seed, .np_plot_index_structural_run(
+      bws, dots, random.seed, automatic=index.auto))
+    if (!inherits(ans, "np_index_unverified")) return(ans)
+    if (!identical(dots$plot.errors.method, "bootstrap"))
+      stop("Cannot verify the fitted direction on these data. Check the sample before requesting direction.refit=TRUE.", call.=FALSE)
+    reason <- paste("Keeping the fitted direction fixed because the", ans$reason)
+    warning(structure(list(message=reason,call=NULL),
+                      class=c("np_index_unverified_warning","warning","condition")))
+    # Resolve from the original arguments so no structural calibration,
+    # labels or supplied-control flags leak into the ordinary construction.
+    out <- .np_plot_call_method(method, bws, ..., direction.refit=FALSE,
+      .plot_dots_call=.plot_dots_call, .np.reg.request=.np.reg.request,
+      .np.public.names=.np.public.names, .plot_context=.plot_context)
+    if (inherits(out, "np_plot_data")) {
+      for (i in seq_along(out$inference)) {
+        info <- out$inference[[i]]
+        info$direction_status <- reason
+        info$conditioning <- paste(c(info[["conditioning"]], reason), collapse = " ")
+        out$inference[[i]] <- info
+      }
+    }
+    return(invisible(out))
+  }
   if (structural.bands)
     return(.np_with_seed(random.seed, .np_plot_structural_run(bws, dots, random.seed)))
 
@@ -2448,7 +2474,9 @@ np_render_control <- function(style = c("band", "bar"),
   persp.raw <- dots$persp
   dots$perspective <- NULL
   dots$persp <- NULL
-  dots <- .np_plot_normalize_public_dots(dots, context = "plot.conmode")
+  dots <- .np_plot_normalize_public_dots(dots, context = "plot.conmode",
+    allow_asymptotic_bias = .np_class_process_ok(object$bws,dot.names,
+      dots[["interval",exact=TRUE]],gradients))
   family.request <- dots[[".np.interval.request", exact = TRUE]]
   dots$.np.interval.request <- NULL
   if (!is.null(perspective.raw))
@@ -2506,7 +2534,9 @@ np_render_control <- function(style = c("band", "bar"),
          call. = FALSE)
   B <- as.integer(B)
   boot.blocklen <- dots$plot.errors.boot.blocklen
-  if (!identical(center, "estimate") && !identical(errors, "bootstrap"))
+  process <- identical(center,"bias-corrected") && errors %in% c("bootstrap","asymptotic") &&
+    .np_class_process_ok(object$bws,dot.names,family.request$interval,gradients)
+  if (!process && !identical(center, "estimate") && !identical(errors, "bootstrap"))
     stop("bias-corrected interval centering requires errors=\"bootstrap\"",
          call. = FALSE)
   unsupported.interval <- intersect(
@@ -2545,6 +2575,11 @@ np_render_control <- function(style = c("band", "bar"),
   if (isTRUE(perspective) && isTRUE(gradients))
     stop("surface plot.conmode payloads are currently available for probabilities, not gradients",
          call. = FALSE)
+  if (process && isTRUE(perspective)) {
+    if (identical(errors, "asymptotic"))
+      stop("Corrected Gaussian class intervals require one-dimensional views.", call. = FALSE)
+    process <- FALSE
+  }
   view <- dots$view
   if (is.null(view))
     view <- if (isTRUE(perspective) || length(grid.supplied)) "fixed" else "sample"
@@ -2587,8 +2622,9 @@ np_render_control <- function(style = c("band", "bar"),
   if (!is.null(dots$type))
     line.user.args$type <- dots$type
 
-  plot.data <- .np_with_seed(random.seed, {
-    if (isTRUE(perspective)) {
+  compute <- function(process) .np_with_seed(random.seed, {
+    build.errors <- if (process) "none" else errors
+    frames <- if (isTRUE(perspective)) {
       .np_plot_conmode_surface_data(
         object,
         level = level,
@@ -2596,7 +2632,7 @@ np_render_control <- function(style = c("band", "bar"),
         xtrim = xtrim,
         xq = xq,
         plot.vars = dots$plot.vars,
-        errors = errors,
+        errors = build.errors,
         alpha = alpha,
         band = band,
         gaussian.draws = gaussian.draws
@@ -2609,10 +2645,10 @@ np_render_control <- function(style = c("band", "bar"),
         neval = neval,
         xtrim = xtrim,
         xq = xq,
-        errors = errors,
+        errors = build.errors,
         alpha = alpha,
         band = band,
-        center = center,
+        center = if (process) "estimate" else center,
         bootstrap = bootstrap,
         B = B,
         blocklen = boot.blocklen,
@@ -2623,30 +2659,46 @@ np_render_control <- function(style = c("band", "bar"),
         object,
         gradients = gradients,
         level = level,
-        errors = errors,
+        errors = build.errors,
         alpha = alpha,
         band = band,
-        center = center,
+        center = if (process) "estimate" else center,
         bootstrap = bootstrap,
         B = B,
         blocklen = boot.blocklen,
         gaussian.draws = gaussian.draws
       )
     }
+    if (process) .np_class_process(frames,object,view,errors,band,alpha,
+      if (errors=="bootstrap") B else gaussian.draws) else frames
   })
 
-  if (identical(errors, "bootstrap") && identical(center, "bias-corrected"))
+  decline <- NULL
+  plot.data <- tryCatch(compute(process), np_class_unavailable = identity)
+  if (inherits(plot.data, "np_class_unavailable")) {
+    if (!process || !identical(errors, "bootstrap")) stop(plot.data)
+    decline <- conditionMessage(plot.data)
+    warning("Joint class correction unavailable. ", decline,
+            ". Trying ordinary probability bootstrap intervals.", call. = FALSE)
+    process <- FALSE
+    plot.data <- compute(FALSE)
+  }
+  if (!process && identical(errors, "bootstrap") && identical(center, "bias-corrected"))
     .np_plot_ordinary_warning()
   plot.result <- if (!identical(output, "plot"))
     .np_plot_data_from_conmode(plot.data,
       list(errors = errors, band = band, alpha = alpha, center = center,
-           bootstrap = bootstrap, B = B, gradients = gradients, view = view,
+           bootstrap = if (process && identical(errors,"bootstrap")) "wild" else bootstrap,
+           B = B, gradients = gradients, view = view,
            gaussian_draws = gaussian.draws, random_seed = random.seed,
            argument_origin = list(version = 1L, supplied = .np_plot_data_supplied_names(dot.names))), gradients = gradients,
       interval.request = family.request,
       style = c(dots[intersect(names(dots), c("xlim", "ylim", "zlim", "xlab", "ylab", "zlab",
         "main", "sub", "col", "lty", "lwd", "pch", "cex",
         if (isTRUE(perspective)) c("theta", "phi", "border")))], list(legend = legend))) else NULL
+  if (!is.null(decline) && inherits(plot.result,"np_plot_data"))
+    for (i in seq_along(plot.result$inference))
+      plot.result$inference[[i]]$conditioning <- paste("Ordinary probability bootstrap.",decline)
 
   if (isTRUE(perspective)) {
     if (identical(output, "data"))
@@ -2685,8 +2737,9 @@ np_render_control <- function(style = c("band", "bar"),
     panel.dots <- plot.user.args
     if (!is.null(dots$main) && length(plot.data) > 1L)
       panel.dots$main <- .np_plot_conmode_panel_title(dots$main, names(plot.data)[i])
-    joint.all <- identical(errors, "asymptotic") && (identical(band, "all") || isTRUE(gradients)) &&
-      !is.null(attr(plot.data[[i]], "band.calibration", exact = TRUE))
+    joint.all <- process || (identical(errors, "asymptotic") &&
+      (identical(band, "all") || isTRUE(gradients)) &&
+      !is.null(attr(plot.data[[i]], "band.calibration", exact = TRUE)))
     panel <- if (joint.all) function(...) .np_plot_conmode_all_panel(..., legend = legend, band = band) else
       .np_plot_conmode_panel
     panel(

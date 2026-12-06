@@ -557,7 +557,9 @@ For the link on a fixed index grid and its supported effects, see
 \code{\link{plot.np}} for the assumptions, supported settings and
 calibration of experimental semiparametric bands. For example, request
 \code{errors="bootstrap"}, \code{center="bias-corrected"} and
-\code{band="simultaneous"}, adding \code{direction.refit=TRUE}. With \code{output="data"}, use
+\code{band="simultaneous"}. Eligible fixed Gaussian fits use the structural
+calculation automatically. See \code{\link{plot.np}} for the conditions,
+the cost of refitting and the explicit \code{direction.refit} choices. With \code{output="data"}, use
 \code{summary()} on the returned plot object to inspect the calculation.
 }
 

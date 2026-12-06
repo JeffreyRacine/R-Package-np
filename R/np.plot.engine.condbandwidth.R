@@ -360,8 +360,9 @@
       .np_plot_gaussian_integer(if (gaussian.score) gaussian.draws else plot.errors.boot.num,
         "quantile score draws", maximum = .Machine$integer.max)
     }
+    profile.pairs <- identical(plot.errors.boot.calibration,"profile-pairs")
     fitted.shift <- quantreg && inherits(bws, "lsqregressionbandwidth") &&
-      isTRUE(plot.errors.boot.calibration %in% c("symmetric-sd","asymmetric-sd","smoothing-envelope","rank-envelope",
+      isTRUE(plot.errors.boot.calibration %in% c("profile-pairs","symmetric-sd","asymmetric-sd","smoothing-envelope","rank-envelope",
         "tail-envelope","basic-envelope","basic-local-envelope","smoothed-percentile"))
     gaussian.shift <- fitted.shift && error.request$method=="asymptotic" &&
       plot.errors.boot.calibration %in% c("smoothing-envelope","symmetric-sd")
@@ -379,6 +380,8 @@
         reg <- one[["reg.bws", exact = TRUE]]
         if (.np_plot_lsq_fixed_target(one))
           return(child.envelope || plot.errors.boot.calibration %in% c("asymmetric-sd", "symmetric-sd"))
+        if (profile.pairs)
+          return(ncol(xdat)==1L && law=="inid" && .np_plot_lsq_gaussian_eligible(one,gradients))
         if (gaussian.shift)
           return(ncol(xdat)==1L && bws$xncon==1L &&
                  .np_plot_lsq_gaussian_eligible(one, gradients))
@@ -419,7 +422,7 @@
           isTRUE(plot.bxp) ||
           !identical(as.character(plot.errors.boot.nonfixed)[1L], "exact") ||
           !error.request$type %in% c("pointwise", "simultaneous", "bonferroni", "all",
-              if ((fixed.response || gaussian.shift) && error.request$method=="asymptotic") "pmzsd"))
+              if (profile.pairs || ((fixed.response || gaussian.shift) && error.request$method=="asymptotic")) "pmzsd"))
         stop("the requested location-scale band requires a qualified fitted shift, pilot, resampling law and derivative order; see the nplsqreg plot details", call. = FALSE)
       if (error.request$method=="bootstrap")
         .np_plot_gaussian_integer(plot.errors.boot.num, "fitted-shift draws", maximum = .Machine$integer.max)
@@ -498,10 +501,16 @@
     if (fitted.shift) lsq.interval <- function(grid, component=1L) {
       wild <- dots[["plot.errors.boot.wild",exact=TRUE]]
       if (is.null(wild)) wild <- "mammen"
-      .np_plot_lsq_shift_panels(members, xdat, ydat, grid, plot.errors.boot.num,
-        plot.errors.alpha, plot.errors.type, gradients, plot.errors.boot.method,
-        plot.errors.boot.blocklen, plot.errors.boot.calibration, component,
-        plot.errors.method, gaussian.draws, wild)
+      compute <- function()
+        .np_plot_lsq_shift_panels(members, xdat, ydat, grid, plot.errors.boot.num,
+          plot.errors.alpha, plot.errors.type, gradients, plot.errors.boot.method,
+          plot.errors.boot.blocklen, plot.errors.boot.calibration, component,
+          plot.errors.method, gaussian.draws, wild)
+      if (!profile.pairs) return(compute())
+      tryCatch(compute(), np_bias_unavailable=function(e) {
+        class(e) <- c("np_lsq_profile_unavailable",class(e))
+        stop(e)
+      })
     }
     if (quantile.score || quantile.rank || quantile.slope)
       root.controls <- list(tol=tol, small=small, itmax=itmax)

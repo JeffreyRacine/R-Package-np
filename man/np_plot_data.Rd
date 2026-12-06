@@ -171,10 +171,13 @@ SE reference, projection and available resolution diagnostics. Categorical
 contrast metadata records the lower and upper comparison levels for every grid
 row, with orientation \code{upper minus lower}. Full bootstrap
 draws, covariance workspaces, fitted models and RNG states are not plot results.}
-\item{coverage_families}{The finite-grid event and its explicit panel/row/target
-members. Pointwise intervals do not imply joint coverage. Simultaneous and
-Bonferroni scopes remain those of the selected method; panels, derivatives and
-quantiles are not combined unless that method actually calibrated their union.
+\item{coverage_families}{The coverage event and its members. Match an interval's
+\code{family_id} to an entry here. Its \code{members} identify the panels,
+rows and targets. A pointwise interval concerns one member. Simultaneous
+and Bonferroni bands both target coverage of every member of their
+respective families. Returning several bands with \code{band="all"} adds
+no joint claim across bands. Separate panels, derivatives or quantiles
+share a claim only when the method calibrates them together.
 No coverage between grid points is implied.}
 \item{diagnostics}{Additional plot-result diagnostics when available.}
 }

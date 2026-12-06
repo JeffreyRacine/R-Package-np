@@ -1007,13 +1007,45 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
     attr(args, "np.plot.origin") <- list(version = 1L,
       supplied = .np_plot_data_supplied_names(setdiff(names(match.call())[-1L], "x")))
   attr(args, "np.family.interval") <- family.request
-  publisher <- .npreg_plot_empty_publisher("plot.nplsqreg")
-  args$.np.empty.report <- publisher$record
-  .np_plot_spread_notice({
-    value <- .npreg_finish_plot_call(
-      .np_with_seed(random.seed, do.call(.np_plot_condbandwidth_engine, .np_plot_literal_labels(args))), publisher)
-    .np_plot_data_finish(value, x$bws, args, .np_plot_condbandwidth_engine, random.seed)
-  })
+  draw <- function(args) {
+    publisher <- .npreg_plot_empty_publisher("plot.nplsqreg")
+    args$.np.empty.report <- publisher$record
+    .np_plot_spread_notice({
+      value <- .npreg_finish_plot_call(
+        .np_with_seed(random.seed, do.call(.np_plot_condbandwidth_engine, .np_plot_literal_labels(args))), publisher)
+      .np_plot_data_finish(value, x$bws, args, .np_plot_condbandwidth_engine, random.seed)
+    })
+  }
+  supplied <- names(dots.call)
+  controls <- c("bootstrap", "boot.control", "bias.control")
+  if (any(supplied %in% controls) || any(startsWith(supplied, "plot.errors.boot.")) ||
+      !.np_plot_lsq_profile_default(x$bws, args, family.request, gradients))
+    return(draw(args))
+
+  candidate <- args
+  candidate$plot.errors.boot.calibration <- "profile-pairs"
+  # This scalar route constructs its only interval before painting a panel.
+  # Preserve the original request and start its own scoped random stream
+  # if the additional, mandatory pilot cannot be identified.
+  decline <- function(e) {
+    reason <- paste0("[",e$role,"] ",conditionMessage(e))
+    warning("The joint fitted-shift interval is unavailable. ", reason,
+            "\nUsing the ordinary bootstrap, which omits correction uncertainty.",
+            call. = FALSE)
+    result <- withVisible(draw(args))
+    value <- result$value
+    if (inherits(value, "np_plot_data")) {
+      for (i in seq_along(value$inference)) {
+        info <- value$inference[[i]]
+        info$selection_reason <- reason
+        info$conditioning <- paste(c(info[["conditioning"]],
+          "Joint shift correction unavailable.", reason), collapse = " ")
+        value$inference[[i]] <- info
+      }
+    }
+    if (result$visible) value else invisible(value)
+  }
+  tryCatch(draw(candidate), np_lsq_profile_unavailable=decline)
 }
 
 compute.bootstrap.errors.lsqregressionbandwidth <-
