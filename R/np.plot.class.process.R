@@ -38,7 +38,9 @@
   rho <- 1 - lambda*K/(K-1L)
   X <- as.matrix(x)
   intercept <- c(1, numeric(d))
-  pairs <- identical(errors,"bootstrap") && identical(law,"inid")
+  direct <- identical(errors, "bootstrap") && identical(interval, "percentile") &&
+    law %in% c("inid", "fixed", "geom")
+  pairs <- !direct && identical(errors,"bootstrap") && identical(law,"inid")
   affine <- function(g,A) {
     G <- as.matrix(g)
     W <- rho*A
@@ -74,7 +76,7 @@
   # Positive leave-one-out probabilities avoid using the same rare
   # observation to fit both the local center and its own variance.
   sigma <- numeric(n)
-  for (first in seq.int(1L,n,by=32L)) {
+  if (!direct) for (first in seq.int(1L,n,by=32L)) {
     j <- seq.int(first,min(n,first+31L))
     logw <- matrix(0,length(j),n)
     for (k in seq_len(d))
@@ -111,7 +113,10 @@
         if (pairs) return(W)
         list(center=drop(W%*%y),factor=sweep(W,2L,sigma,"*"))
       }
-      v <- if (percentile)
+      v <- if (direct)
+        .np_class_refit_percentile(grid, dat$probability, X, y, h, kbw, lambda, K, rho,
+                                   law, blocklen, B, alpha, band)
+      else if (percentile)
         .np_plot_joint_resample(n,nrow(grid),rows,law,NULL,B,alpha,band,"percentile")
       else .np_plot_joint_scale(n,nrow(grid),rows,law,B,alpha,band)
     }
@@ -132,6 +137,14 @@
       settings=list(critical.components=list(pilot.bandwidth=h,response.attenuation=rho),
                     coverage.status="experimental",studentization="leave-one-out Bernoulli with a half count per class at the effective sample size",
                     conditioning="fixed predictors and tuning, local affine pilot at convolved widths, deleted Bernoulli variance with a half count per class"))
+    if (direct) {
+      info <- attr(dat, "probability.inference", exact=TRUE)
+      info$construction <- "class-refitted-pairs"
+      info$settings$studentization <- NULL
+      info$settings$conditioning <- "Fixed bandwidths and displayed grid. Both the affine pilot and class-smoothed residual mean are refitted to each sampled set of cases."
+      info$block.length <- if (law %in% c("fixed", "geom")) as.integer(blocklen)
+      attr(dat, "probability.inference") <- info
+    }
     if (pairs) {
       info <- attr(dat,"probability.inference",exact=TRUE)
       info$construction <- "class-calibrated-pairs"

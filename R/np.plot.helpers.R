@@ -799,6 +799,8 @@
       if(band %in% c("simultaneous","all")) "; finite grid within panel" else ""),
       sprintf("%s %s conditional-pilot; corrected center, score safeguard",level,band))
   }
+  if (identical(construction, "class-refitted-pairs"))
+    candidates <- sprintf("%s %s bootstrap percentile band from refitted class probabilities", level, band)
   if (identical(center, "bias-corrected")) {
     conditional.normal <- band == "pmzsd" && isTRUE(construction %in%
       c("conditional-pilot", "lp-response", "lp-response-cdf", "lp-response-slice", "cdf-jackknife"))
@@ -813,7 +815,7 @@
       candidates <- sub(" simultaneous ", paste0(" ", display.scope, " "),
                         candidates, fixed = TRUE)
     } else if (isTRUE(construction %in% c("guide-region", "smoothed-beta-binomial",
-                                          "lp-response-coordinate-sd", "lp-response-direct-ranks",
+                                          "class-refitted-pairs", "lp-response-coordinate-sd", "lp-response-direct-ranks",
                                           "conditional-pilot", "lp-response", "lp-response-cdf", "lp-response-slice", "cdf-jackknife", "stratified-density-jackknife", "pairs-score", "pairs-score-sd", "pairs-local-wilson", "slope-score", "bounded-response", "density-spacing", "density-spacing-sd",
                                           "nearest-jackknife", "bounded-nearest-jackknife", "nearest-sd", "nearest-directional-sd", "shape-constrained-sd", "bounded-nearest-symmetric-sd", "bounded-nearest-asymmetric-sd",
                                           "nearest-pairs", "stratified-pairs", "block-reference",
@@ -862,6 +864,7 @@
     if (!is.null(construction)) compact.method <- switch(construction,
       "guide-region" = "guide/residual", "smoothed-percentile" = "smoothed-percentile",
       "smoothed-q6" = "Q6 bootstrap", "smoothed-beta-binomial" = "beta-binomial bootstrap",
+      "class-refitted-pairs" = "refitted class percentiles",
       "lp-response-coordinate-sd" = "conditional-response SD",
       "lp-response-direct-ranks" = "conditional-response percentiles",
       "lp-response-slice" = "LP response bootstrap",
@@ -8570,6 +8573,7 @@ plotFactor <- function(f, y, ...){
 }
 
 .np_class_legend_method <- function(info) {
+  if (identical(info[["construction"]], "class-refitted-pairs")) return("class-refitted-pairs")
   if (identical(info[["calibration.method"]],"percentile")) "class-wild-percentile"
   else info[["construction"]]
 }
@@ -8597,6 +8601,10 @@ plotFactor <- function(f, y, ...){
     return(c(pointwise="Pointwise (calibrated pairs)",
              simultaneous="Simultaneous (calibrated pairs maximum)",
              bonferroni="Bonferroni (calibrated pairs)"))
+  if (identical(construction,"class-refitted-pairs") && method=="bootstrap")
+    return(c(pointwise="Pointwise (refitted class percentiles)",
+             simultaneous="Simultaneous (joint ranks of refitted probabilities)",
+             bonferroni="Bonferroni (adjusted class percentiles)"))
   if (identical(construction,"class-wild-percentile") && method=="bootstrap")
     return(c(pointwise="Pointwise (wild percentiles)",
              simultaneous="Simultaneous (wild ranks)",
