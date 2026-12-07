@@ -168,7 +168,7 @@
 }
 
 .np_plot_quantile_slope_interval <- function(bws, x, y, grid, tau, B, alpha, band, law, blocklen, level=FALSE,
-  controls=list(tol=1.490116e-4, small=1.490116e-5, itmax=10000L), rank=level, component=1L) {
+  controls=list(tol=1.490116e-4, small=1.490116e-5, itmax=10000L), rank=level, component=1L, interval=NULL) {
   m <- nrow(grid)
   if (8*(as.double(nrow(x))*320 + as.double(B)*m*5) > 128*1024^2)
     stop("quantile derivative bands exceed the bounded plot workspace", call. = FALSE)
@@ -223,7 +223,9 @@
     wide <- drop(.np_plot_quantile_slope_rows(counts, job, sqrt(2)*job$h))
     center <- 2*main-wide
     sensitivity <- abs(main-wide)
-    process <- .np_plot_quantile_slope_draws(B, job) - center
+    process <- .np_plot_quantile_slope_draws(B, job)
+    if (!is.null(interval)) return(.np_plot_quantile_root_limits(process, center, alpha, band, interval, law, blocklen))
+    process <- process - center
   }
   se <- apply(process, 1L, sd)
   self <- rep(FALSE, m)
@@ -261,4 +263,51 @@
          settings=list(critical.components=list(smoothing.sensitivity=sensitivity,
            block.length=if(law %in% c("fixed","geom")) blocklen)),
          resolution=resolution,coverage.status="experimental"))
+}
+
+.np_plot_quantile_root_eligible <- function(bws, tau) {
+  inherits(bws, "condbandwidth") && !inherits(bws, "lsqregressionbandwidth") &&
+    is.numeric(tau) && length(tau) == 1L && isTRUE(tau == .5) &&
+    identical(bws$type, "fixed") && isTRUE(bws$xndim == 1L && bws$xncon == 1L) &&
+    isTRUE(bws$yndim == 1L && bws$yncon == 1L) &&
+    identical(bws$cxkertype, "gaussian") && identical(bws$cykertype, "gaussian") &&
+    isTRUE(bws$cxkerorder == 2L && bws$cykerorder == 2L) &&
+    identical(bws$cxkerbound, "none") && identical(bws$cykerbound, "none") &&
+    .np_conditional_scalar_level(bws, npConditionalRegEngineSpec(bws))
+}
+
+# Raw empirical limits use the same predictor-grid family on every resample.
+.np_plot_quantile_root_limits <- function(curves, center, alpha, band, interval, law, blocklen) {
+  B <- ncol(curves)
+  m <- nrow(curves)
+  scopes <- if (band == "all") c("pointwise","simultaneous","bonferroni") else band
+  if (interval == "sd") {
+    fit <- .np_plot_structural_boot_bounds(t(curves), center, band, "symmetric-sd", alpha)
+    bounds <- fit$bands
+    se <- fit$se
+    resolution <- fit$resolution
+  } else {
+    ids <- seq_len(B)
+    map <- data.frame(row = seq_len(m), target = "conditional median")
+    state <- .np_band_rank_prepare(B, map, alpha)
+    state <- .np_band_rank_update(state, curves, map, ids)
+    joint <- "simultaneous" %in% scopes
+    if (joint) {
+      state <- .np_band_rank_cutoff(state)
+      state <- .np_band_rank_update(state, curves, map, ids, replay = TRUE)
+    }
+    limits <- list(pointwise=state$point, simultaneous=state$sim, bonferroni=state$bonf)
+    bounds <- lapply(limits[scopes], matrix, nrow=m, ncol=2L)
+    se <- apply(curves, 1L, stats::sd)
+    resolution <- .np_band_resolution(B, map$target, alpha, se > 0, scopes, signed=TRUE,
+                                      simultaneous.index=if (joint) matrix(state$kS, 1L))
+  }
+  .np_band_resolution_warn(resolution)
+  widths <- lapply(bounds, function(b) cbind(lower=center-b[,1L], upper=b[,2L]-center))
+  list(err=cbind(widths[[if (band == "all") "simultaneous" else band]], center=center),
+       all.err=widths, se=se,
+       inference=list(se=se, construction="conditional-median-refitted-roots", calibration.method=interval,
+         law=law, draws=B, target="conditional median", scope="displayed predictor grid at one quantile",
+         settings=list(critical.components=list(block.length=if(law %in% c("fixed","geom")) blocklen)),
+         resolution=resolution, coverage.status="experimental"))
 }

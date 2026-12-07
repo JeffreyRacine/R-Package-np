@@ -281,7 +281,10 @@
     quantile.score <- quantreg && inherits(bws, "condbandwidth") &&
       identical(plot.errors.boot.calibration, "score-envelope")
     quantile.slope <- quantreg && inherits(bws, "condbandwidth") && identical(plot.errors.boot.calibration, "smoothing-envelope")
-    quantile.rank <- quantreg && inherits(bws, "condbandwidth") && identical(plot.errors.boot.calibration, "rank-envelope")
+    root.interval <- if (quantreg && isTRUE(plot.errors.boot.calibration %in% c("median-root-sd","median-root-percentile")))
+      sub("^median-root-", "", plot.errors.boot.calibration)
+    quantile.rank <- quantreg && inherits(bws, "condbandwidth") &&
+      (identical(plot.errors.boot.calibration, "rank-envelope") || !is.null(root.interval))
     if (quantile.slope || quantile.rank) {
       spec <- npConditionalRegEngineSpec(bws, where="quantile derivative plot")
       lc <- .np_conditional_scalar_level(bws,spec)
@@ -325,7 +328,7 @@
       block <- pairs.law %in% c("fixed", "geom")
       pairs.ok <- if (block)
         gaussian && lc && bws$xncon == 1L && bws$type=="fixed" && all(tau == .5) &&
-          (quantile.slope || pairs.law=="fixed")
+          (quantile.slope || !is.null(root.interval) || pairs.law=="fixed")
       else pairs.law=="inid" && is.null(plot.errors.boot.blocklen)
       if ((quantile.slope && !isTRUE(gradients)) || !length(tau) || isTRUE(proper) ||
           (if (quantile.rank && isTRUE(gradients)) !(factor.slope || mixed.rank) || block
@@ -440,6 +443,7 @@
         "joint median percentiles" else "joint median standardized limits"
     if (quantile.parent) conditional.label <- "inverted simultaneous conditional CDF"
     if (quantile.rank) conditional.label <- "experimental refitted quantile rank band"
+    if (!is.null(root.interval)) conditional.label <- paste0("median-root-", root.interval)
     if (quantile.slope) conditional.label <- "experimental quantile slope sensitivity band"
     if (quantile.score) conditional.label <- "experimental quantile score inversion"
     draw.label <- conditional.label
@@ -540,7 +544,7 @@
         .np_plot_quantile_slope_interval(bws, xdat, ydat, grid, prob, plot.errors.boot.num,
           plot.errors.alpha, plot.errors.type, as.character(plot.errors.boot.method)[1L],
           plot.errors.boot.blocklen, level=!isTRUE(gradients), controls=root.controls,
-          rank=quantile.rank, component=component))
+          rank=quantile.rank, component=component, interval=root.interval))
     if (quantile.score) score.interval <- function(grid)
       .np_plot_quantile_score_interval(bws,xdat,ydat,grid,tau,
         if (gaussian.score) gaussian.draws else plot.errors.boot.num,plot.errors.alpha,plot.errors.type,
