@@ -1,4 +1,8 @@
 # Pure, one-pass empirical tail envelopes over explicit scalar-target families.
+.np_band_tail_reserved <- function(B, m, a) {
+  96 * as.double(B) + 48 * as.double(m) * a
+}
+
 .np_band_tail_prepare <- function(B, map, alpha, byte.limit=128*1024^2) {
   if(!is.numeric(B)||length(B)!=1L||!is.finite(B)||B<1||B!=floor(B)||B>.Machine$integer.max)
     stop("invalid tail draw count",call.=FALSE)
@@ -9,7 +13,7 @@
      any(alpha<=0|alpha>=.5)||anyDuplicated(alpha))stop("invalid tail alpha",call.=FALSE)
   m<-nrow(map);a<-length(alpha)
   if(!is.numeric(byte.limit)||length(byte.limit)!=1L||!is.finite(byte.limit)||
-     96*as.double(B)+48*as.double(m)*a>byte.limit)
+     .np_band_tail_reserved(B, m, a)>byte.limit)
     stop("tail workspace exceeds declared byte budget before allocation",call.=FALSE)
   B<-as.integer(B)
   list(B=B,map=map,alpha=alpha,kP=1+floor(B*alpha/2),kB=1+floor(B*alpha/(2*m)),
@@ -23,7 +27,7 @@
      any(!is.finite(signed))||anyNA(rr)||anyDuplicated(rr)||
      !identical(map,state$map[rr,,drop=FALSE])||!identical(replication.ids,seq_len(state$B)))
     stop("invalid tail tile, target map or replication identities",call.=FALSE)
-  if(8*as.double(length(signed))+96*as.double(state$B)+48*nrow(state$map)*length(state$alpha)>state$byte.limit)
+  if(8*as.double(length(signed))+.np_band_tail_reserved(state$B, nrow(state$map), length(state$alpha))>state$byte.limit)
     stop("tail tile exceeds declared byte budget",call.=FALSE)
   if(any(state$seen[rr]))stop("duplicate tail target",call.=FALSE)
   for(j in seq_along(rr)) {

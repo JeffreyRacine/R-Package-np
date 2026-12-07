@@ -68,13 +68,24 @@
     ci <- compute.bootstrap.quantile.bounds(draws, alpha, band)
     bands <- if (band == "all") ci else setNames(list(ci), band)
   } else {
-    pivots <- (t(draws) - center) / se
     if (interval == "symmetric-sd") {
+      pivots <- (t(draws) - center) / se
       lim <- .np_bias_limits(abs(pivots), rep.int(1L, m), alpha)$limits
     } else if (interval == "asymmetric-sd") {
       map <- data.frame(row = seq_len(m), target = 1L)
       state <- .np_band_tail_prepare(B, map, alpha)
-      state <- .np_band_tail_update(state, pivots, map, seq_len(B))
+      # Keep each replicate's extrema over the entire family. Only the
+      # temporary standardized rows are local to a tile.
+      room <- state$byte.limit - .np_band_tail_reserved(B, m, length(alpha))
+      size <- min(m, floor(room / (8 * B)), max(1, floor(8 * 1024^2 / (8 * B))))
+      if (size < 1) stop("tail tile exceeds declared byte budget", call. = FALSE)
+      ids <- seq_len(B)
+      for (first in seq.int(1L, m, by = size)) {
+        at <- seq.int(first, min(m, first + size - 1L))
+        tile <- if (size == m) draws else draws[, at, drop = FALSE]
+        pivots <- (t(tile) - center[at]) / se[at]
+        state <- .np_band_tail_update(state, pivots, map[at, , drop = FALSE], ids)
+      }
       tails <- .np_band_tail_finish(state)
       lim <- tails$limits
     } else stop("unrecognized structural bootstrap calibration", call. = FALSE)
