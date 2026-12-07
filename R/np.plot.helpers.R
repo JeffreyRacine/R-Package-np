@@ -795,6 +795,8 @@
       sprintf("%s %s score and pairs band; corrected center", level, band))
   if (identical(construction, "structural-sd"))
     candidates <- sprintf("%s %s band using corrected structural %s SD", level, band, method)
+  if (identical(construction, "ordinary-bootstrap-sd"))
+    candidates <- sprintf("%s %s bootstrap variability intervals using coordinate standard deviations",level,band)
   if (identical(construction, "donor-sd"))
     candidates <- sprintf("%s %s band using corrected donor standard deviations", level, band)
   if (isTRUE(construction %in% c("median-root-sd","median-root-percentile")))
@@ -840,7 +842,7 @@
       candidates <- sub(" simultaneous ", paste0(" ", display.scope, " "),
                         candidates, fixed = TRUE)
     } else if (isTRUE(construction %in% c("guide-region", "smoothed-beta-binomial",
-                                          "median-derivative-sd", "median-derivative-percentile", "median-root-sd", "median-root-percentile", "structural-sd", "donor-sd", "donor-percentile", "unit-refitted-percentile", "class-refitted-pairs", "lp-response-coordinate-sd", "lp-response-direct-ranks",
+                                          "median-derivative-sd", "median-derivative-percentile", "ordinary-bootstrap-sd", "median-root-sd", "median-root-percentile", "structural-sd", "donor-sd", "donor-percentile", "unit-refitted-percentile", "class-refitted-pairs", "lp-response-coordinate-sd", "lp-response-direct-ranks",
                                           "conditional-pilot", "lp-response", "lp-response-cdf", "lp-response-slice", "cdf-jackknife", "stratified-density-jackknife", "pairs-score", "pairs-score-sd", "pairs-local-wilson", "slope-score", "bounded-response", "density-spacing", "density-spacing-sd",
                                           "nearest-jackknife", "bounded-nearest-jackknife", "nearest-sd", "nearest-directional-sd", "shape-constrained-sd", "bounded-nearest-symmetric-sd", "bounded-nearest-asymmetric-sd",
                                           "nearest-pairs", "stratified-pairs", "block-reference",
@@ -890,6 +892,7 @@
       "guide-region" = "guide/residual", "smoothed-percentile" = "smoothed-percentile",
       "smoothed-q6" = "Q6 bootstrap", "smoothed-beta-binomial" = "beta-binomial bootstrap",
       "median-derivative-sd" = "median derivative SD", "median-derivative-percentile" = "median derivative percentiles",
+      "ordinary-bootstrap-sd" = "bootstrap SD",
       "median-root-sd" = "corrected median SD", "median-root-percentile" = "refitted median percentiles",
       "unit-refitted-percentile" = "refitted index percentiles",
       "structural-sd" = "corrected structural SD",
@@ -1218,12 +1221,16 @@
     all.err <- asym.obj$all.err
   }
 
-  list(
+  payload <- list(
     err = err,
     all.err = all.err,
     center = center,
     bxp = bxp
   )
+  if (identical(plot.errors.method, "bootstrap") && !is.null(bootstrap_raw[["inference"]]) &&
+      identical(bootstrap_raw[["inference"]][["construction"]], "ordinary-bootstrap-sd"))
+    payload$inference <- bootstrap_raw[["inference"]]
+  payload
 }
 
 .np_plot_add_bias_fields <- function(object, estimate, bias.corrected) {
@@ -13363,6 +13370,9 @@ plotFactor <- function(f, y, ...){
   if (identical(construction, "median-derivative-sd"))
     return(c(pointwise="Pointwise (derivative SD)", simultaneous="Simultaneous (standardized derivative maximum)",
              bonferroni="Bonferroni (derivative SD)"))
+  if (identical(construction, "ordinary-bootstrap-sd"))
+    return(c(pointwise="Pointwise (normal critical value x SD)", simultaneous="Simultaneous (standardized maximum)",
+             bonferroni="Bonferroni (joint-protected SD)"))
   if (identical(construction, "median-root-percentile"))
     return(c(pointwise="Pointwise (corrected median percentiles)", simultaneous="Simultaneous (joint median curve ranks)",
              bonferroni="Bonferroni (adjusted median percentiles)"))
@@ -16145,6 +16155,48 @@ compute.bootstrap.quantile.bounds <- function(boot.t,
   )
 }
 
+# One bootstrap curve per row. Translation protects nearly constant probabilities.
+.np_plot_ordinary_boot_sd <- function(draws, alpha, band) {
+  B <- nrow(draws)
+  m <- ncol(draws)
+  joint <- band != "pointwise"
+  order <- ceiling((B + 1) * (1 - alpha))
+  if (B < 2L || m < 1L || (joint && order > B))
+    stop("Insufficient bootstrap draws for the requested SD critical value.", call.=FALSE)
+  se <- numeric(m)
+  maxima <- if (joint) numeric(B)
+  progress <- .np_plot_stage_progress_begin(total=m, label="Calibrating bootstrap SD intervals")
+  on.exit(.np_plot_progress_end(progress), add=TRUE)
+  for (j in seq_len(m)) {
+    v <- draws[, j]
+    if (any(!is.finite(v)))
+      stop("Bootstrap SD intervals require finite values on every resampled curve.", call.=FALSE)
+    v <- v - v[1L]
+    residual <- v - mean(v)
+    se[j] <- sqrt(sum(residual^2)/(B-1L))
+    if (!is.finite(se[j]) || (se[j]==0 && any(v!=0)))
+      stop("Failed to resolve a finite bootstrap standard deviation.", call.=FALSE)
+    if (joint && se[j] > 0) maxima <- pmax(maxima, abs(residual)/se[j])
+    progress <- .np_plot_progress_tick(state=progress,done=j)
+  }
+  pt <- qnorm(alpha/2, lower.tail=FALSE)
+  active <- sum(se > 0)
+  crit <- c(pointwise=pt)
+  if (joint) {
+    maximum <- max(pt, sort.int(maxima, partial=order)[order])
+    crit <- c(crit, simultaneous=maximum,
+              bonferroni=max(maximum,qnorm(alpha/(2*max(active,1L)),lower.tail=FALSE)))
+  }
+  scopes <- if (band=="all") names(crit) else band
+  widths <- lapply(crit[scopes],function(k)cbind(lower=k*se,upper=k*se))
+  list(err=widths[[1L]], all.err=if (band=="all") widths,
+       inference=list(construction="ordinary-bootstrap-sd",calibration.method="sd",se=se,
+         draws=B,grid.size=m,positive.variance=active,
+         studentization="coordinate bootstrap SD at the original estimate",
+         settings=list(critical.components=list(multipliers=crit[scopes],
+           joint.order=if(joint) order))))
+}
+
 .np_plot_bootstrap_centered_interval_payload <- function(boot.t,
                                                          t0,
                                                          alpha,
@@ -18745,6 +18797,7 @@ compute.bootstrap.errors.bandwidth =
            plot.errors.type,
            plot.errors.alpha,
            ...,
+           .ordinary.sd = FALSE,
            bws){
     activity <- .np_plot_activity_begin(
       sprintf("Preparing plot bootstrap %s", plot.errors.boot.method)
@@ -18857,6 +18910,14 @@ compute.bootstrap.errors.bandwidth =
       eval.values = exdat[[slice.index]]
     )
 
+    if (.ordinary.sd) {
+      if (!identical(plot.errors.center, "estimate"))
+        stop("Ordinary SD intervals require an estimate-centered bootstrap.",call.=FALSE)
+      result <- .np_plot_ordinary_boot_sd(boot.out$t, plot.errors.alpha, plot.errors.type)
+      boot.err[,1:2] <- result$err
+      boot.err[,3] <- boot.out$t0
+      return(list(boot.err=boot.err, bxp=all.bp, boot.all.err=result$all.err, inference=result$inference))
+    }
     if (plot.errors.type == "pmzsd") {
       pmz.progress <- .np_plot_stage_progress_begin(
         total = 2L,
@@ -18910,6 +18971,7 @@ compute.bootstrap.errors.dbandwidth =
            plot.errors.type,
            plot.errors.alpha,
            ...,
+           .ordinary.sd = FALSE,
            bws){
     activity <- .np_plot_activity_begin(
       sprintf("Preparing plot bootstrap %s", plot.errors.boot.method)
@@ -19016,6 +19078,14 @@ compute.bootstrap.errors.dbandwidth =
       eval.values = exdat[[slice.index]]
     )
 
+    if (.ordinary.sd) {
+      if (!identical(plot.errors.center, "estimate"))
+        stop("Ordinary SD intervals require an estimate-centered bootstrap.",call.=FALSE)
+      result <- .np_plot_ordinary_boot_sd(boot.out$t, plot.errors.alpha, plot.errors.type)
+      boot.err[,1:2] <- result$err
+      boot.err[,3] <- boot.out$t0
+      return(list(boot.err=boot.err, bxp=all.bp, boot.all.err=result$all.err, inference=result$inference))
+    }
     if (plot.errors.type == "pmzsd") {
       pmz.progress <- .np_plot_stage_progress_begin(
         total = 2L,

@@ -754,6 +754,7 @@ np_render_control <- function(style = c("band", "bar"),
   }
 
   family.request <- dots[[".np.interval.request", exact = TRUE]]
+  if (isTRUE(family.request[["ordinary.bootstrap.sd"]])) dots$.ordinary.sd <- TRUE
   if (isTRUE(family.request[["median.roots"]]))
     dots$plot.errors.boot.calibration <- paste0("median-root-", family.request$interval)
   if (isTRUE(family.request[["marginal.draws"]]))

@@ -147,6 +147,12 @@
   calibration <- NULL
   if (interval == "sd") {
     if (!corrected) {
+      if (method=="bootstrap" && family %in% c("npudens","npudist") &&
+          is.null(bias) && !isTRUE(dots[["proper"]])) {
+        dots$.np.interval.request$ordinary.bootstrap.sd <- TRUE
+        dots$band <- scope
+        return(dots)
+      }
       dots$.np.interval.request <- .np_plot_ordinary_sd_request(dots$.np.interval.request, method, scope)
       dots$band <- if (method == "bootstrap") "pmzsd" else scope
       return(dots)
@@ -305,6 +311,8 @@
       is.null(meta$correction))
     method <- if (identical(states, "undefined")) {
       NA_character_
+    } else if (identical(construction,"ordinary-bootstrap-sd")) {
+      "sd"
     } else if (isTRUE(construction %in% c("conditional-median-refitted-roots","conditional-median-refitted-derivatives")) &&
                isTRUE(actual %in% c("sd","percentile"))) {
       actual
@@ -402,6 +410,12 @@
     }
     calibration <- actual
     studentization <- meta$studentization
+    if (identical(construction,"ordinary-bootstrap-sd")) {
+      endpoint <- switch(key,
+        pointwise="Normal critical value times bootstrap SD",
+        simultaneous="Maximum absolute studentized bootstrap deviation, with normal pointwise protection",
+        bonferroni="Bonferroni normal critical value times bootstrap SD, with joint maximum protection")
+    }
     if (family %in% c("npcdens", "npcdist") && identical(actual, "gaussian-score") &&
         isTRUE(meta[["correction"]] %in% c("analytic", "jackknife"))) {
       endpoint <- switch(key,
@@ -443,7 +457,9 @@
       endpoint <- .np_plot_percentile_endpoint(endpoint, family, meta, public)
     parts[[public]] <- list(interval = method, calibration = calibration, status = states,
       endpoint_construction = endpoint, studentization = studentization, resolution = resolution,
-      critical_value = if (key == "simultaneous") meta$critical_value else NULL)
+      critical_value = if (identical(construction,"ordinary-bootstrap-sd"))
+        unname(meta$calibration_details$critical_components$multipliers[[key]])
+      else if (key == "simultaneous") meta$critical_value else NULL)
   }
   meta$components <- parts
   meta
