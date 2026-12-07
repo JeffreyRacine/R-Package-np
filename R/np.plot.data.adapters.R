@@ -735,7 +735,8 @@
     inference[[owner]] <- .np_plot_data_metadata(
       list(band.calibration = attr(d, "band.calibration", exact = TRUE),
            inference = attr(d,"probability.inference",exact=TRUE)), request)
-    if (!is.null(attr(d,"probability.inference",exact=TRUE)))
+    if (!is.null(attr(d,"probability.inference",exact=TRUE)) &&
+        !identical(inference[[owner]]$construction,"ordinary-bootstrap-sd"))
       inference[[owner]]$correction_uncertainty <-
         if (identical(attr(d,"probability.inference",exact=TRUE)[["construction"]],"class-calibrated-pairs"))
           "Joint linearized pairs for the normalized smoother and affine pilot, calibrated to smoothed Bernoulli variance."
