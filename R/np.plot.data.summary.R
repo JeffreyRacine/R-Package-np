@@ -108,7 +108,7 @@ summary.np_plot_data <- function(object, ...) {
       # The LC range envelope also includes the simulated joint bound in
       # Bonferroni, even when its analytic bound wins on this realization.
       lc.score <- x$family %in% c("npcdens", "npcdist") &&
-        identical(m[["calibration"]], "gaussian-score") &&
+        isTRUE(m[["calibration"]] %in% c("gaussian-score", "coordinate-sd")) &&
         isTRUE(m[["correction"]] %in% c("analytic", "jackknife"))
       uses.draws <- if (absolute.cdf)
         .np_plot_data_field(m, "stochastic_family_size", length(rows)) > 1L &&

@@ -798,8 +798,12 @@ Further plotting controls are passed through \code{\dots} to the relevant plot m
   With one continuous predictor and response, fixed unbounded second-order
   Gaussian kernels and raw local-constant levels, corrected asymptotic plots
   select jackknife density or analytic CDF correction. Normal-SD uses the
-  complete corrected marginal variance. Named scopes include marginal
-  score protection. Corrected bootstrap normal-SD uses the SD of analytic
+  complete corrected marginal variance. With the interval omitted, named scopes
+  include marginal score protection. Explicit \code{interval="sd"} uses each
+  coordinate's corrected SD. Its pointwise critical value is normal, its
+  simultaneous critical value comes from the Gaussian maximum over distinct
+  grid points, and its Bonferroni critical value is the larger of the joint and
+  adjusted normal critical values. Corrected bootstrap normal-SD uses the SD of analytic
   conditional-response corrections on eligible grids, holding predictors
   fixed. This includes omission of both band and interval. Explicit pairs
   retain their law. Named bootstrap scopes retain their separate pairs

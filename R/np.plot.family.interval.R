@@ -125,6 +125,15 @@
     dots$band <- scope
     return(dots)
   }
+  if (corrected && interval == "sd" && method == "asymptotic" &&
+      family %in% c("npcdens","npcdist") && !is.null(quantile.bws) &&
+      .np_conditional_lc_default_model(quantile.bws, dots) &&
+      !any(vapply(dots[intersect(names(dots), c("gradients","proper","factor.boxplot"))], isTRUE, logical(1))) &&
+      identical(bias, np_conditional_bias_control(if (family == "npcdens") "jackknife" else "analytic"))) {
+    dots$.np.interval.request$conditional.gaussian.sd <- TRUE
+    dots$band <- scope
+    return(dots)
+  }
   specialized <- corrected && (family %in% c("npudens", "npudist") ||
                     inherits(bias, "np_conditional_bias_control")) &&
     !identical(bias[["construction", exact = TRUE]], "legacy")
@@ -329,6 +338,8 @@
       actual
     } else if (normal) {
       "normal-sd"
+    } else if (identical(actual,"coordinate-sd") && family %in% c("npcdens","npcdist")) {
+      "sd"
     } else if (identical(meta$correction,"pairs-score") && isTRUE(actual %in% c("symmetric-sd","asymmetric-sd"))) {
       actual
     } else if (family %in% c("npconmode","nplsqreg") && identical(actual,"percentile") &&
@@ -414,6 +425,11 @@
       scoped <- meta$calibration_details$critical_components$endpoint[[key]]
       if (!is.null(scoped)) endpoint <- scoped
     }
+    if (identical(actual, "coordinate-sd"))
+      endpoint <- switch(key,
+        pointwise="Normal critical value times corrected coordinate SD",
+        simultaneous="Gaussian finite-grid maximum times corrected coordinate SD",
+        bonferroni="Adjusted normal critical value with Gaussian joint protection times corrected coordinate SD")
     calibration <- actual
     studentization <- meta$studentization
     if (identical(construction,"ordinary-bootstrap-sd")) {
