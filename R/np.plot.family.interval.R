@@ -81,6 +81,7 @@
   if (is.null(interval)) return(dots)
   choices <- c("normal-sd", "percentile", "symmetric-sd", "asymmetric-sd",
                "asymmetric-sd-envelope", "outer-calibrated-percentile")
+  if (family %in% c("npconmode", "nplsqreg")) choices <- c(choices, "sd")
   if (family %in% c("npudist", "npqreg")) choices <- c(choices, "score-envelope")
   if (family %in% c("npqreg","nplsqreg")) choices <- c(choices, "smoothing-envelope")
   if (family %in% c("nplsqreg", "npqreg")) choices <- c(choices, "rank-envelope")
@@ -110,7 +111,9 @@
                     inherits(bias, "np_conditional_bias_control")) &&
     !identical(bias[["construction", exact = TRUE]], "legacy")
   calibration <- NULL
-  if (interval == "normal-sd") {
+  if (interval == "sd") {
+    available <- corrected && (family == "npconmode" || (family == "nplsqreg" && is.null(bias)))
+  } else if (interval == "normal-sd") {
     available <- scope == "pointwise" || (method == "asymptotic" && !specialized && scope == "bonferroni")
     if (scope == "pointwise") scope <- "pmzsd"
   } else if (interval == "percentile") {

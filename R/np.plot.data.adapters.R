@@ -725,7 +725,10 @@
       list(band.calibration = attr(d, "band.calibration", exact = TRUE),
            inference = attr(d,"probability.inference",exact=TRUE)), request)
     if (!is.null(attr(d,"probability.inference",exact=TRUE)))
-      inference[[owner]]$correction_uncertainty <- "Joint indicator correction with smoothed Bernoulli variance."
+      inference[[owner]]$correction_uncertainty <-
+        if (identical(attr(d,"probability.inference",exact=TRUE)[["construction"]],"class-calibrated-pairs"))
+          "Joint linearized pairs for the normalized smoother and affine pilot, calibrated to smoothed Bernoulli variance."
+        else "Joint indicator correction with smoothed Bernoulli variance."
     if (isTRUE(inference[[owner]]$resampling_law %in% c("mammen","rademacher")))
       inference[[owner]]$wild_multiplier <- inference[[owner]]$resampling_law
     if (identical(quantity, "probability_contrast"))

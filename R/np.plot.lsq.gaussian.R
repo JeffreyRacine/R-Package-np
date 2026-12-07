@@ -463,12 +463,16 @@
   if (!identical(args[["plot.errors.method"]], "bootstrap") ||
       !identical(args[["plot.errors.center"]], "bias-corrected") ||
       !is.null(args[["bias.control"]]) ||
-      (!is.null(selection$interval) && !isTRUE(selection$interval %in% c("normal-sd","percentile"))) ||
+      (!is.null(selection$interval) && !isTRUE(selection$interval %in% c("normal-sd","percentile","sd"))) ||
       (!is.null(args[["plot.errors.boot.method"]]) &&
        !isTRUE(args[["plot.errors.boot.method"]] %in% c("wild","inid","fixed","geom"))) ||
       (!is.null(args[["plot.errors.boot.nonfixed"]]) &&
-       !identical(args[["plot.errors.boot.nonfixed"]],"exact")) ||
-      !isTRUE(length(args[["tau"]]) == 1L && args[["tau"]] == .5) ||
+       !identical(args[["plot.errors.boot.nonfixed"]],"exact"))) return(FALSE)
+  .np_plot_lsq_profile_target(bws, args[["tau"]], gradients)
+}
+
+.np_plot_lsq_profile_target <- function(bws, tau, gradients) {
+  if (!isTRUE(length(tau) == 1L && tau == .5) ||
       !isTRUE(length(bws[["tau"]]) == 1L && bws[["tau"]] == .5) ||
       .np_plot_lsq_fixed_target(bws)) return(FALSE)
   reg <- bws[["reg.bws"]]
