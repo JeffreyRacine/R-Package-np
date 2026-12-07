@@ -148,7 +148,7 @@
   if (interval == "sd") {
     if (!corrected) {
       if (method=="bootstrap" &&
-          (family %in% c("npudens","npudist","npcdens","npcdist","npindex") ||
+          (family %in% c("npudens","npudist","npcdens","npcdist","npindex","npconmode") ||
            (family %in% c("npplreg","npscoef") && !isTRUE(dots[["coef"]]) &&
             !inherits(quantile.bws,"pljointbandwidth")) ||
            (family=="nplsqreg" && inherits(quantile.bws,"lsqregressionbandwidth")) ||

@@ -1140,7 +1140,7 @@ np_render_control <- function(style = c("band", "bar"),
                                   bootstrap = "inid",
                                   B = 399L,
                                   blocklen = NULL,
-                                       gaussian.draws = 9999L) {
+                                       gaussian.draws = 9999L, .ordinary.sd = FALSE) {
   reconstruct.uncertainty <- (identical(errors, "bootstrap") && !isTRUE(gradients)) ||
     (identical(errors, "asymptotic") &&
        (isTRUE(gradients) || band %in% c("simultaneous", "all")))
@@ -1220,7 +1220,7 @@ np_render_control <- function(style = c("band", "bar"),
       center = center,
       method = bootstrap,
       B = B,
-      blocklen = blocklen
+      blocklen = blocklen, .ordinary.sd = .ordinary.sd
     )
     boot.se <- rep(NA_real_, nrow(xeval))
   }
@@ -1684,7 +1684,7 @@ np_render_control <- function(style = c("band", "bar"),
                                            center,
                                            method,
                                            B,
-                                           blocklen) {
+                                           blocklen, .ordinary.sd = FALSE) {
   # Padded display rows are not bootstrap targets. Compute on defined
   # conditioning rows, then restore the original display positions.
   if (anyNA(exdat)) {
@@ -1693,12 +1693,15 @@ np_render_control <- function(style = c("band", "bar"),
     if (length(omit)) {
       out <- .np_plot_conmode_bootstrap_raw(object, xtrain, ytrain,
         exdat[keep, , drop = FALSE], level, levels, t0[keep], alpha, band,
-        center, method, B, blocklen)
+        center, method, B, blocklen, .ordinary.sd)
       out$boot.err <- .npConmodeNapredictRows(omit, out$boot.err)
       if (!is.null(out$boot.all.err))
         out$boot.all.err <- lapply(out$boot.all.err, function(z)
           .npConmodeNapredictRows(omit, z))
-      out$boot.t <- t(.npConmodeNapredictRows(omit, t(out$boot.t)))
+      if (.ordinary.sd) {
+        out$bootstrap.se <- .npConmodeNapredictRows(omit, out$bootstrap.se)
+        out$inference$se <- out$bootstrap.se
+      } else out$boot.t <- t(.npConmodeNapredictRows(omit, t(out$boot.t)))
       return(out)
     }
   }
@@ -1714,6 +1717,8 @@ np_render_control <- function(style = c("band", "bar"),
     method = method,
     blocklen = blocklen
   )
+  if (.ordinary.sd)
+    return(.np_plot_ordinary_boot_payload(boot.out, list(), alpha, band, center))
   if (identical(band, "pmzsd")) {
     boot.err <- matrix(NA_real_, nrow = length(t0), ncol = 3L)
     boot.sd <- .np_plot_bootstrap_col_sds(boot.out$t)
@@ -1758,7 +1763,10 @@ np_render_control <- function(style = c("band", "bar"),
     bootstrap_raw = bootstrap_raw,
     family_size = family_size
   )
-  dat$stderr <- if (identical(errors, "bootstrap") &&
+  if (identical(bootstrap_raw$inference$construction, "ordinary-bootstrap-sd"))
+    attr(dat,"probability.inference") <- bootstrap_raw$inference
+  dat$stderr <- if (!is.null(bootstrap_raw$bootstrap.se)) as.numeric(bootstrap_raw$bootstrap.se)
+    else if (identical(errors, "bootstrap") &&
                     !is.null(bootstrap_raw$boot.t)) {
     .np_plot_bootstrap_col_sds(bootstrap_raw$boot.t)
   } else {
@@ -1789,7 +1797,7 @@ np_render_control <- function(style = c("band", "bar"),
                                        bootstrap = "inid",
                                        B = 399L,
                                        blocklen = NULL,
-                                       gaussian.draws = 9999L) {
+                                       gaussian.draws = 9999L, .ordinary.sd = FALSE) {
   if (!isTRUE(gradients) && is.null(object$probabilities))
     stop("class probabilities are not available: fit with probabilities=TRUE or gradients=TRUE",
          call. = FALSE)
@@ -1937,7 +1945,7 @@ np_render_control <- function(style = c("band", "bar"),
             center = center,
             method = bootstrap,
             B = B,
-            blocklen = blocklen
+            blocklen = blocklen, .ordinary.sd = .ordinary.sd
           )
           se <- rep(NA_real_, nrow(exdat))
         } else {
@@ -2497,7 +2505,8 @@ np_render_control <- function(style = c("band", "bar"),
   boot.blocklen <- dots$plot.errors.boot.blocklen
   process.method <- if (is.null(dots$plot.errors.boot.method)) "wild" else bootstrap
   process.law <- if (process.method=="wild") .np_plot_data_field(dots,"plot.errors.boot.wild","rademacher") else process.method
-  strict.sd <- identical(family.request[["interval"]], "sd")
+  ordinary.sd <- isTRUE(family.request[["ordinary.bootstrap.sd"]])
+  strict.sd <- !ordinary.sd && identical(family.request[["interval"]], "sd")
   case.percentile <- identical(family.request[["interval"]], "percentile") &&
     identical(errors, "bootstrap") && process.method %in% c("inid", "fixed", "geom") &&
     identical(center, "bias-corrected") && !isTRUE(dots$perspective) && !isTRUE(dots$persp)
@@ -2628,7 +2637,7 @@ np_render_control <- function(style = c("band", "bar"),
         bootstrap = bootstrap,
         B = B,
         blocklen = boot.blocklen,
-        gaussian.draws = gaussian.draws
+        gaussian.draws = gaussian.draws, .ordinary.sd = ordinary.sd
       )
     } else {
       .np_plot_conmode_data(
@@ -2642,7 +2651,7 @@ np_render_control <- function(style = c("band", "bar"),
         bootstrap = bootstrap,
         B = B,
         blocklen = boot.blocklen,
-        gaussian.draws = gaussian.draws
+        gaussian.draws = gaussian.draws, .ordinary.sd = ordinary.sd
       )
     }
     if (process) .np_class_process(frames,object,view,errors,band,alpha,
@@ -2739,7 +2748,7 @@ np_render_control <- function(style = c("band", "bar"),
       data_rug = data.rug,
       annotation = .np_plot_variability_annotation_spec(
         errors, band, alpha, center,
-        construction = if (ordinary.spread) "ordinary-spread",
+        construction = if (ordinary.sd) "ordinary-bootstrap-sd" else if (ordinary.spread) "ordinary-spread",
         sub.supplied = "sub" %in% names(dots),
         plot.args = dots,
         context = annotation.context
