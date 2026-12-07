@@ -2175,11 +2175,23 @@ slope bands covered 50 and 46 of their respective 50 coordinates.
 }
 
 \section{Interval constructions across families}{
-For a marginal normal interval use \code{interval="normal-sd", band="pointwise"}.
-For ordinary empirical bootstrap intervals on eligible estimate-centered or legacy
-routes use \code{interval="percentile"} with the desired \code{band}. For an
-ordinary Gaussian simultaneous band use \code{errors="asymptotic"},
-\code{interval="symmetric-sd"} and \code{band="simultaneous"}.
+To use the family default, choose \code{center}, \code{errors} and \code{band}
+and omit \code{interval}. For example,
+\code{plot(fit, center="bias-corrected", errors="bootstrap",
+band="simultaneous", output="data")} uses the default for that fitted target.
+Inspect \code{summary()} of the returned object for the effective procedure
+and the coordinates covered together. Changing the resampling law can change
+which procedures are available.
+
+Where supported, \code{interval="sd"} places each endpoint a critical value
+times a sampling standard deviation from the displayed centre. A joint
+critical value may come from simulated maxima. \code{interval="percentile"}
+uses bootstrap quantiles or joint curve ranks. The summary identifies the
+resampled quantity, including linearized curves and older calculations that
+hold an estimated correction fixed. An inversion or a safeguarded envelope
+may be the default for a particular target. Its reported construction retains
+that name. \code{band="all"} returns the pointwise, simultaneous and
+Bonferroni limits for the displayed family.
 
 An explicit construction selects an existing provider. Density and distribution
 correction depend on the kernel, support, bandwidth type, resampling law and
@@ -2204,8 +2216,10 @@ The ordinary probability remains available. Corrected values and endpoints
 can extend outside the unit interval. Verify coverage for your design,
 especially for rare classes. Explicit wild resampling uses the same joint
 indicator correction. Percentiles use the perturbed corrected curve,
-with joint ranks for a simultaneous band. Pairs resampling retains the
-earlier calculation and omits correction uncertainty. If the extra pilot cannot be identified, the automatic bootstrap
+with joint ranks for a simultaneous band. On supported LC probability
+slices an explicit pairs percentile resamples the affine pilot and the
+normalized class mean together. Inspect the construction in the summary
+when ordinary bootstrap spread is used. If the extra pilot cannot be identified, the automatic bootstrap
 warns before trying the earlier calculation. See the saved plot summary.
 
 For a scalar \code{nplsqreg} median with a fitted shift, the default
