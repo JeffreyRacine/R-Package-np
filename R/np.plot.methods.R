@@ -754,6 +754,8 @@ np_render_control <- function(style = c("band", "bar"),
   }
 
   family.request <- dots[[".np.interval.request", exact = TRUE]]
+  if (isTRUE(family.request[["marginal.draws"]]))
+    dots$plot.errors.boot.calibration <- paste0("donor-", family.request$interval)
   if (isTRUE(family.request[["response.draws"]])) {
     dots$.np.response.pilot <- is.null(dots[["bias.control"]])
     dots$plot.errors.boot.method <- "conditional-pilot"
@@ -839,7 +841,7 @@ np_render_control <- function(style = c("band", "bar"),
       do.call(method, .np_plot_literal_labels(c(list(bws = bws), dots)))), enabled = TRUE, label = progress.label)
     return(.np_plot_data_finish(value, bws, dots, method, random.seed))
   }
-  if (!owns.empty.rows && .np_udens_d8_default(bws, dots$bias.control,
+  if (!owns.empty.rows && !isTRUE(family.request[["marginal.draws"]]) && .np_udens_d8_default(bws, dots$bias.control,
       dots$plot.errors.center, dots$plot.errors.method,
       if (is.null(dots$plot.errors.alpha)) .05 else dots$plot.errors.alpha)) {
     # The D8 entry owns its seed. An outer set.seed scope would destroy the
@@ -1122,6 +1124,7 @@ np_render_control <- function(style = c("band", "bar"),
          call. = FALSE)
   dots <- list(...)
   dots <- .np_plot_normalize_public_dots(dots, context = "plot.npdensity",
+    quantile.bws = if (isTRUE(dots[["interval"]] %in% c("sd","percentile"))) object$bws,
     allow_asymptotic_bias = TRUE, allow_smoothed_q6 = TRUE, allow_smoothed_beta_binomial = TRUE)
   do.call(.np_plot_from_slot, .np_plot_literal_labels(c(list(object = object, slot = "bws", .np.public.names = names(.plot_dots_call)), dots)))
 }
