@@ -793,6 +793,10 @@
   if (identical(construction, "pairs-score"))
     candidates <- c(sprintf("%s %s sharp-score band with inid pairs companion; jackknife-corrected center", level, band),
       sprintf("%s %s score and pairs band; corrected center", level, band))
+  if (identical(construction, "lp-response-coordinate-sd"))
+    candidates <- sprintf("%s %s conditional-response bootstrap band using corrected coordinate SD", level, band)
+  if (identical(construction, "lp-response-direct-ranks"))
+    candidates <- sprintf("%s %s conditional-response percentile band from corrected curves", level, band)
   if (identical(construction, "lp-response-slice"))
     candidates <- sprintf("%s %s conditional-response bootstrap band with slice maximum and Bonferroni protection", level, band)
   if (identical(construction, "lp-response-cdf"))
@@ -820,6 +824,7 @@
       candidates <- sub(" simultaneous ", paste0(" ", display.scope, " "),
                         candidates, fixed = TRUE)
     } else if (isTRUE(construction %in% c("guide-region", "smoothed-beta-binomial",
+                                          "lp-response-coordinate-sd", "lp-response-direct-ranks",
                                           "conditional-pilot", "lp-response", "lp-response-cdf", "lp-response-slice", "cdf-jackknife", "stratified-density-jackknife", "pairs-score", "pairs-score-sd", "pairs-local-wilson", "slope-score", "bounded-response", "density-spacing", "density-spacing-sd",
                                           "nearest-jackknife", "bounded-nearest-jackknife", "nearest-sd", "nearest-directional-sd", "shape-constrained-sd", "bounded-nearest-symmetric-sd", "bounded-nearest-asymmetric-sd",
                                           "nearest-pairs", "stratified-pairs", "block-reference",
@@ -868,6 +873,8 @@
     if (!is.null(construction)) compact.method <- switch(construction,
       "guide-region" = "guide/residual", "smoothed-percentile" = "smoothed-percentile",
       "smoothed-q6" = "Q6 bootstrap", "smoothed-beta-binomial" = "beta-binomial bootstrap",
+      "lp-response-coordinate-sd" = "conditional-response SD",
+      "lp-response-direct-ranks" = "conditional-response percentiles",
       "lp-response-slice" = "LP response bootstrap",
       "lp-response-cdf" = "LP response bootstrap envelope",
       "lp-response" = "LP conditional-response bootstrap", "conditional-pilot" = "conditional-pilot", "cdf-jackknife" = "Gaussian jackknife",
@@ -13316,6 +13323,14 @@ plotFactor <- function(f, y, ...){
     return(c(pointwise = "Pointwise (sharp score and basic pairs)",
       simultaneous = "Simultaneous (score and pairs, finite grid)",
       bonferroni = "Bonferroni (basic pairs tails and joint envelope)"))
+  if (identical(construction, "lp-response-coordinate-sd"))
+    return(c(pointwise = "Pointwise (normal critical value times corrected SD)",
+             simultaneous = "Simultaneous (studentized response maximum)",
+             bonferroni = "Bonferroni (adjusted normal critical value times corrected SD)"))
+  if (identical(construction, "lp-response-direct-ranks"))
+    return(c(pointwise = "Pointwise (corrected response percentiles)",
+             simultaneous = "Simultaneous (joint ranks of corrected curves)",
+             bonferroni = "Bonferroni (adjusted corrected response percentiles)"))
   if (isTRUE(construction %in% c("lp-response", "lp-response-cdf", "lp-response-slice")))
     return(c(pointwise = "Pointwise (absolute conditional-response errors)",
              simultaneous = if (identical(construction, "lp-response-slice"))

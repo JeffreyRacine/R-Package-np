@@ -210,7 +210,8 @@
       bias.control <- .np_conditional_response_control(bws, xdat, ydat, perspective, neval)
       if (!is.null(bias.control)) {
         plot.errors.boot.method <- "conditional-pilot"
-        if (identical(bias.control$construction, "lp-response"))
+        if (identical(bias.control$construction, "lp-response") &&
+            !plot.errors.boot.calibration %in% c("response-sd","response-percentile"))
           plot.errors.boot.calibration <- "symmetric-sd"
       }
     }
