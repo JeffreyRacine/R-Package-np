@@ -533,6 +533,9 @@ Named options passed via \code{\dots} include:
         or supplying \code{NULL} preserves the provider's default. A selected
         construction defaults to pointwise coverage on routes that allow an
         omitted scope. Specialist smoothed density laws require an explicit scope.
+        For scalar local-constant Gaussian conditional density and CDF plots,
+        named bootstrap bands can include local spacing or score protection.
+        Omit \code{interval} to use these protected bands.
         See Interval constructions across families and Regression interval constructions below.
       }
     }
@@ -803,12 +806,12 @@ Further plotting controls are passed through \code{\dots} to the relevant plot m
   conditional-response corrections on eligible grids, holding predictors
   fixed. This includes omission of both band and interval. Explicit pairs
   retain their law. Named bootstrap scopes retain their separate pairs
-  defaults. See the saved summary for the actual selection. For conditional CDFs, the separate \code{"pairs-score"}
-  construction uses \code{bootstrap="inid"} and \code{interval="percentile"}.
-  For \code{center="bias-corrected"} with fixed local-constant levels
-  and one unbounded second-order Gaussian continuous predictor and response,
-  independent-pairs percentiles default to \code{"density-spacing"} for density
-  and \code{"pairs-score"} for the CDF. These methods supply the corrected
+  defaults. For fixed local-constant levels with one continuous predictor and
+  response, both using unbounded second-order Gaussian kernels, choose
+  \code{bootstrap="inid"}, name the band and omit \code{interval}.
+  The density band includes local spacing protection. The CDF band combines
+  a sharp-score envelope with a basic pairs interval. The saved summary
+  identifies which construction supplied the endpoints. These methods supply the corrected
   curve as well as its bands. CDF projection requires a request for
   \code{proper=TRUE} at fitting or plotting. Omitting both \code{band} and
   \code{interval} retains the usual pointwise normal-SD request.

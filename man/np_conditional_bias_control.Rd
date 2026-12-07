@@ -6,7 +6,7 @@
 and not recommended for general-purpose inference.} See the experimental-status
 section below.
 Selects explicitly experimental conditional
-inference constructions. For independent-pairs percentile bands on fixed-bandwidth
+inference constructions. For named independent-pairs bands with the interval argument omitted on fixed-bandwidth
 local-constant levels with one continuous predictor and one continuous response,
 both with unbounded second-order Gaussian kernels, omitting this control selects
 \code{"density-spacing"} for density or \code{"pairs-score"} for the CDF.
@@ -202,7 +202,7 @@ For levels with one continuous predictor and one continuous response,
 an explicit \code{regtype="lp", degree=0} fit uses the same scalar
 estimator as \code{regtype="lc"}. Its qualified local-constant level
 bands accept either fit, subject to the same kernel, bandwidth, interval
-and resampling requirements. For example, independent-pairs percentile
+and resampling requirements. For example, independent-pairs
 bands can use \code{"density-spacing"} for a fixed Gaussian density,
 \code{"pairs-score"} for the corresponding CDF, and \code{"nearest-pairs"}
 with nearest-neighbour bandwidths. The CDF retains the same projection
@@ -1328,8 +1328,11 @@ conditional Gaussian donor mixture, with pilot bandwidths multiplied by
 \eqn{\sqrt{2}}. It is not ordinary pairs resampling and does not replace
 \code{inid}, \code{fixed}, \code{geom}, residual or wild resampling.
 
-With \code{construction="pairs-score"}, specify \code{errors="bootstrap"},
-\code{bootstrap="inid"} and \code{interval="percentile"}.
+With \code{construction="pairs-score"}, specify \code{errors="bootstrap"}
+and \code{bootstrap="inid"}. For the scalar fixed-bandwidth local-constant CDF
+with unbounded second-order Gaussian kernels, name the band and omit
+\code{interval} to request the score-protected limits. Other supported kernel
+configurations have the interval requirements specified in their descriptions.
 For a uniform response, both ratios use its integrated rectangular kernel.
 The signed donor range is computed at the four support knots. The widened
 response bandwidth must also preserve the fitted kernel. Sparse explanatory

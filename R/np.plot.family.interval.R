@@ -125,6 +125,18 @@
     dots$band <- scope
     return(dots)
   }
+  if (corrected && method == "bootstrap" && interval == "percentile" &&
+      family %in% c("npcdens", "npcdist") && !is.null(quantile.bws) &&
+      inherits(bias, "np_conditional_bias_control") &&
+      .np_conditional_lc_default_model(quantile.bws, dots) &&
+      !any(vapply(dots[intersect(names(dots), c("proper", "gradients", "factor.boxplot"))], isTRUE, logical(1))) &&
+      identical(.np_plot_data_field(dots, "bootstrap", "inid"), "inid")) {
+    protected <- if (family == "npcdens") "density-spacing" else "pairs-score"
+    if (identical(bias, np_conditional_bias_control(protected)))
+      stop(sprintf(paste("The %s construction includes protection beyond empirical percentiles.",
+                         "To use it, omit interval and specify band='%s'."), protected, scope),
+           call. = FALSE)
+  }
   specialized <- corrected && (family %in% c("npudens", "npudist") ||
                     inherits(bias, "np_conditional_bias_control")) &&
     !identical(bias[["construction", exact = TRUE]], "legacy")
@@ -271,6 +283,20 @@
        endpoint = endpoint)
 }
 
+# A pairs calibration can use empirical quantiles as one ingredient of a
+# protected interval. A saved construction must identify the actual provider.
+.np_plot_protected_pairs <- function(method, family, meta) {
+  if (!identical(method, "percentile")) return(method)
+  if (identical(family, "npcdens") && identical(meta[["correction"]], "density-spacing") &&
+      identical(meta[["calibration"]], "pairs-percentile"))
+    return("spacing-protected pairs")
+  if (identical(family, "npcdist") && identical(meta[["correction"]], "pairs-score") &&
+      identical(meta[["calibration"]], "percentile") &&
+      identical(meta[["primary"]], "fixed-X sharp-score envelope and basic inid pairs companion"))
+    return("score-protected pairs")
+  method
+}
+
 # Publish components alongside provider-specific diagnostics. Historical result
 # readers operate on the original objects and never enter this construction path.
 # Use the emitted provider identity and the band actually returned. The literal
@@ -414,6 +440,7 @@
       scoped <- meta$calibration_details$critical_components$endpoint[[key]]
       if (!is.null(scoped)) endpoint <- scoped
     }
+    method <- .np_plot_protected_pairs(method, family, meta)
     calibration <- actual
     studentization <- meta$studentization
     if (identical(construction,"ordinary-bootstrap-sd")) {
