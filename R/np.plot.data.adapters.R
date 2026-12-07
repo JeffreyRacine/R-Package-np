@@ -197,6 +197,10 @@
   }
   if (identical(meta$construction, "cdf-absolute-process-v1"))
     meta$stochastic_family_size <- get("stochastic.family.size", length(inf[["center"]]))
+  if (.np_plot_cdf_has_score(settings))
+    meta$calibration_details$marginal_calibration <- list(
+      method = settings[["marginal.calibration"]],
+      size = get("stochastic.family.size", length(inf[["center"]])))
   if (!is.null(inf$degrees.of.freedom)) meta$degrees_of_freedom <- inf$degrees.of.freedom
   if (identical(calibration$method, "common-scale Student t")) {
     meta$family_scale_df <- calibration$degrees.of.freedom

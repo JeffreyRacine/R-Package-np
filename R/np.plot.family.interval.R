@@ -177,6 +177,39 @@
   dots
 }
 
+.np_plot_cdf_has_score <- function(settings) {
+  isTRUE(settings[["construction"]] %in%
+           c("cdf-absolute-process-v1", "cdf-score-envelope-v1",
+             "cdf-separate-tails-v1", "cdf-tail-envelope-v1")) &&
+    isTRUE(settings[["marginal.calibration"]] %in%
+             c("signed-contribution score envelope", "side-specific signed-contribution score envelope"))
+}
+
+# Describe the final CDF limits separately from the requested calibration.
+.np_plot_cdf_score_component <- function(meta, key) {
+  signed <- !identical(meta[["construction"]], "cdf-absolute-process-v1")
+  pairs <- identical(meta[["calibration"]], "pairs-percentile")
+  hull <- identical(meta[["construction"]], "cdf-tail-envelope-v1")
+  tails <- identical(meta[["construction"]], "cdf-separate-tails-v1") || hull
+  marginal <- if (pairs) "corrected CDF percentiles" else if (tails)
+    "signed tail limits" else if (identical(meta[["errors"]], "asymptotic"))
+      "Gaussian marginal limits" else "absolute bootstrap displacement limits"
+  size <- meta[["calibration_details"]][["marginal_calibration"]][["size"]]
+  if (isTRUE(size == 0L))
+    return(list(method = "exact support", endpoint = "deterministic CDF support limits"))
+  if (isTRUE(size == 1L)) key <- "pointwise"
+  endpoint <- switch(key,
+    pointwise = paste(marginal, "enlarged to include the marginal score interval"),
+    simultaneous = if (signed)
+      "side-specific CDF radii enclosing the process and score-protected pointwise limits" else
+      "common absolute CDF radius enclosing the process and score-protected pointwise limits",
+    bonferroni = paste("Bonferroni", marginal, "enlarged to include the simultaneous limits"))
+  if (hull) endpoint <- paste(endpoint, "and the absolute-process envelope")
+  list(method = if (pairs && key != "simultaneous") "score-protected percentiles" else
+         if (signed) "side-specific score envelope" else "score-protected absolute process",
+       endpoint = endpoint)
+}
+
 # Publish components alongside provider-specific diagnostics. Historical result
 # readers operate on the original objects and never enter this construction path.
 # Use the emitted provider identity and the band actually returned. The literal
@@ -285,6 +318,12 @@
     }
     if (is.null(studentization) && identical(meta$critical_units, "CDF"))
       studentization <- "absolute CDF displacement without a studentizing divisor"
+    if (family == "npudist" && !normal && !is.na(method) &&
+        !is.null(meta[["calibration_details"]][["marginal_calibration"]])) {
+      final <- .np_plot_cdf_score_component(meta, key)
+      method <- final$method
+      endpoint <- final$endpoint
+    }
     parts[[public]] <- list(interval = method, calibration = calibration, status = states,
       endpoint_construction = endpoint, studentization = studentization, resolution = resolution,
       critical_value = if (key == "simultaneous") meta$critical_value else NULL)
