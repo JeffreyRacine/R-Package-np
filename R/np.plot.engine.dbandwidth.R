@@ -66,7 +66,9 @@
       axes = list(X = bws$xnames), value_label = "Distribution",
       surface_label = "Joint Distribution",
       caption = if ((!sub.supplied || identical(caption.method, "cdf-score-protected")) && plot.errors.method != "none")
-        list(band = plot.errors.type, construction = caption.method),
+        if (sub.supplied)
+          list(band = plot.errors.type, construction = caption.method, suppressed = TRUE)
+        else list(band = plot.errors.type, construction = caption.method),
       style = utils::modifyList(plot.user.args, saved.plot.style),
       points_args = list(), boxplot = plot.bxp,
       interval_style = list(style = plot.errors.style, bar = plot.errors.bar,
@@ -294,6 +296,7 @@
           plot.errors.type = plot.errors.type,
           plot.errors.alpha = plot.errors.alpha,
           bws = bws)
+        if (score.caption(terr.obj)) caption.method <- "cdf-score-protected"
         terr <- if (new.bias) terr.obj$err else terr.obj[["boot.err"]]
         terr.all <- if (new.bias) terr.obj$all.err else terr.obj[["boot.all.err"]]
 
@@ -621,7 +624,7 @@
               plot.errors.alpha, if (plot.errors.method == "asymptotic") gaussian.draws else plot.errors.boot.num,
               plot.errors.type)
             if (score.caption(temp.payload)) caption.method <- "cdf-score-protected"
-          temp.err[seq_len(xi.neval),] <- temp.payload$err
+            temp.err[seq_len(xi.neval),] <- temp.payload$err
             temp.all.err <- temp.payload$all.err
           } else if (plot.errors.method == "asymptotic") {
             asym.obj <- .np_plot_asymptotic_error_from_se(

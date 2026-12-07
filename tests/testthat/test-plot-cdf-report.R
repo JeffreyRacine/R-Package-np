@@ -18,3 +18,16 @@ test_that("corrected CDF reporting distinguishes marginal percentiles from the j
   expect_identical(summary(ordinary)$bands$interval, "normal-sd")
   expect_null(ordinary$panels[[1L]]$display$caption$construction)
 })
+
+test_that("surface legends retain score protection when the subtitle is suppressed", {
+  skip_if_not(spawn_mpi_slaves(), "MPI pool unavailable")
+  d <- data.frame(x = qnorm(ppoints(120L)), z = sin(seq_len(120L)))
+  bw <- npudistbw(dat = d, bws = c(.35, .4), bandwidth.compute = FALSE)
+  z <- suppressWarnings(plot(bw, xdat = d, perspective = TRUE, view = "fixed",
+    errors = "bootstrap", center = "bias-corrected", band = "all", sub = NULL,
+    B = 199L, random.seed = 783L, neval = 7L, output = "data"))
+  caption <- z$panels[[1L]]$display$caption
+  expect_identical(caption$construction, "cdf-score-protected")
+  expect_true(caption$suppressed)
+  expect_false(any(grepl("rank", .np_plot_all_band_legend_labels("bootstrap", caption$construction))))
+})
