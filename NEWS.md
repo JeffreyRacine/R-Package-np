@@ -1,4 +1,8 @@
 # np 0.80-4
+* Corrected bootstrap percentile plots require variation in the estimated
+  correction. Expert density and distribution pairs bands that incorporate
+  additional references can be requested with `interval="reference-pairs"`.
+  Saved plots retain their original limits.
 * Location-scale bootstrap plots now apply an explicitly selected Rademacher
   multiplier to the ordinary wild calculations. Selecting one quantile from
   a vector fit uses its stored scalar fit for bootstrap bands. Saved plots

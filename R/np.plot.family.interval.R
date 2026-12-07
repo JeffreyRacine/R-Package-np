@@ -82,6 +82,8 @@
   choices <- c("normal-sd", "percentile", "symmetric-sd", "asymmetric-sd",
                "asymmetric-sd-envelope", "outer-calibrated-percentile")
   if (family != "npcopula") choices <- c(choices, "sd")
+  if (family %in% c("npudens", "npudist", "npcdens", "npcdist"))
+    choices <- c(choices, "reference-pairs")
   if (family %in% c("npudist", "npqreg")) choices <- c(choices, "score-envelope")
   if (family %in% c("npqreg","nplsqreg")) choices <- c(choices, "smoothing-envelope")
   if (family %in% c("nplsqreg", "npqreg")) choices <- c(choices, "rank-envelope")
@@ -107,6 +109,11 @@
   bias <- dots[["bias.control", exact = TRUE]]
   if (!is.null(bias) && !is.list(bias))
     stop("bias.control must be created by the corresponding family constructor", call. = FALSE)
+  if (corrected && method == "bootstrap" && interval == "percentile" &&
+      ((family == "npudens" && inherits(bias, "np_udens_bias_control")) ||
+       (family == "npudist" && inherits(bias, "np_udist_bias_control"))) &&
+      identical(bias[["construction", exact = TRUE]], "legacy"))
+    .np_plot_percentile_correction_error()
   if (family == "npqreg" && corrected && method == "bootstrap" &&
       interval %in% c("sd","percentile") && is.null(bias) && !identical(dots[["quantreg"]], FALSE) &&
       !isTRUE(dots[["proper"]]) &&
@@ -195,7 +202,7 @@
   } else if (interval == "normal-sd") {
     available <- scope == "pointwise" || (method == "asymptotic" && !specialized && scope == "bonferroni")
     if (scope == "pointwise") scope <- "pmzsd"
-  } else if (interval == "percentile") {
+  } else if (interval %in% c("percentile", "reference-pairs")) {
     marginal.pairs <- family == "npudist" && corrected &&
       (is.null(bias) || identical(bias, np_udist_bias_control()))
     if (family == "npudens" && corrected && (identical(bias, np_udens_bias_control("nearest-pairs")) ||
@@ -209,13 +216,24 @@
                                                 identical(bias, np_udist_bias_control("block-reference")) ||
                                                 identical(bias, np_udist_bias_control("orthant-envelope"))))))
       marginal.pairs <- TRUE
+    # The expert pairs calibration can combine resample quantiles with a
+    # score interval, a pilot displacement or a maximum over coordinates.
+    provider <- bias[["construction", exact = TRUE]]
+    conditional.reference <- inherits(bias, "np_conditional_bias_control") &&
+      ((family == "npcdens" && isTRUE(provider %in% c("density-spacing", "smoothed-density"))) ||
+       (family == "npcdist" && identical(provider, "smoothed-variance")) ||
+       (family %in% c("npcdens", "npcdist") && isTRUE(provider %in%
+          c("pairs-score", "slope-score", "nearest-pairs", "stratified-pairs",
+            "bounded-response", "block-reference"))))
+    reference <- corrected && method == "bootstrap" && (marginal.pairs || conditional.reference)
+    if (interval == "reference-pairs" && !reference)
+      stop("reference-pairs requires a supported corrected density or distribution pairs construction",
+           call. = FALSE)
+    if (reference && interval == "percentile")
+      stop("This construction adds a reference interval or a process maximum. Use interval='reference-pairs' for its calibrated limits.",
+           call. = FALSE)
     if (marginal.pairs) calibration <- "pairs-percentile"
-    available <- method == "bootstrap" && (!specialized || marginal.pairs ||
-      (family %in% c("npcdist","npcdens") && identical(bias[["construction", exact = TRUE]],"slope-score")) ||
-      (family == "npcdens" && isTRUE(bias[["construction", exact = TRUE]] %in% c("density-spacing","smoothed-density"))) ||
-      (family == "npcdist" && identical(bias[["construction", exact=TRUE]],"smoothed-variance")) ||
-      (family %in% c("npcdens","npcdist") && isTRUE(bias[["construction", exact = TRUE]] %in% c("block-reference","bounded-response"))) ||
-      (family %in% c("npcdens", "npcdist") && isTRUE(bias[["construction", exact = TRUE]] %in% c("pairs-score", "nearest-pairs", "stratified-pairs"))))
+    available <- method == "bootstrap" && (!specialized || marginal.pairs || conditional.reference)
   } else if (interval %in% c("smoothing-envelope","rank-envelope")) {
     if (family == "nplsqreg" && method=="bootstrap") calibration <- interval
     available <- (method == "bootstrap" || (family=="nplsqreg" && interval=="smoothing-envelope" &&
@@ -473,6 +491,8 @@
       if (!is.null(scoped)) endpoint <- scoped
     }
     method <- .np_plot_protected_pairs(method, family, meta)
+    if (identical(request[["interval"]], "reference-pairs") && identical(method, "percentile"))
+      method <- "reference-pairs"
     if (identical(actual, "coordinate-sd"))
       endpoint <- switch(key,
         pointwise="Normal critical value times corrected coordinate SD",
@@ -509,6 +529,7 @@
     } else if (is.null(endpoint) && !is.na(method)) {
       endpoint <- switch(method,
         percentile = "empirical bootstrap curve quantiles",
+        `reference-pairs` = "provider-calibrated pairs limits",
         `symmetric-sd` = "symmetric absolute-process bounds",
         `separate-tails` =, `asymmetric-sd` = "signed process limits",
         `asymmetric-sd-envelope` = "hull of signed and absolute process bounds",

@@ -10,7 +10,7 @@ test_that("corrected compact conditional density uses the selected pairs constru
     spec <- if (k == "uniform") "scale-sensitivity"
     controls <- np_conditional_bias_control("pairs-score", simultaneous = spec)
     go <- function(control) suppressWarnings(plot(bw, center = "bias-corrected",
-      errors = "bootstrap", bootstrap = "inid", interval = "percentile",
+      errors = "bootstrap", bootstrap = "inid", interval = "reference-pairs",
       bias.control = control, band = "all", neval = 4L, B = 199L,
       output = "data", random.seed = 309L))
     ans <- go(controls)
@@ -18,7 +18,7 @@ test_that("corrected compact conditional density uses the selected pairs constru
     expect_identical(info$resampling_law, "inid")
     expect_identical(info$critical_units, "density")
     expect_match(info$scope, "conditional density")
-    expect_identical(info$components$pointwise$interval, "percentile")
+    expect_identical(info$components$pointwise$interval, "reference-pairs")
     bands <- lapply(c("pointwise", "simultaneous", "bonferroni"),
       function(s) as.data.frame(ans, panel = 1L, target = 1L, band = s))
     expect_true(all(bands[[3L]]$lower <= bands[[2L]]$lower &

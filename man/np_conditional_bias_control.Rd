@@ -82,7 +82,7 @@ qualified \code{"bounded-response"} construction is available.
 For a second-order beta response kernel on a known finite interval and a
 second-order Gaussian predictor kernel on the real line or known finite support,
 \code{"smoothed-density"} also admits pointwise and Bonferroni asymptotic
-intervals, and an \code{interval="percentile"} simultaneous band under
+intervals, and an \code{interval="reference-pairs"} simultaneous band under
 \code{bootstrap="inid"}. The calculation integrates products of the fitted
 beta response kernels against a common beta donor distribution. The joint
 pairs band resamples whole observations and uses the largest standardized discrepancy
@@ -125,7 +125,7 @@ and random-predictor contributions across these coordinates and both scales.
 the two-sided normal quantile for the number of distinct displayed coordinates.
 The joint calculation uses bounded workspaces and reproducible 32-draw blocks.
 For an experimental iid-pairs simultaneous band use \code{errors="bootstrap"},
-\code{bootstrap="inid"}, \code{interval="percentile"} and \code{band="simultaneous"}.
+\code{bootstrap="inid"}, \code{interval="reference-pairs"} and \code{band="simultaneous"}.
 Each draw resamples whole observations and refits both kernel ratios. The
 critical value is the empirical quantile of the largest absolute change from
 the two-scale estimate, divided at each coordinate by the original smoothed
@@ -155,7 +155,7 @@ Restrict both displayed coordinates to the empirical central deciles, for
 example with \code{xtrim=.1, ytrim=.1}. These pointwise intervals are intended
 for independent observations and do not adjust for bandwidth selection.
 For an experimental simultaneous CDF band, select \code{errors="bootstrap"},
-\code{bootstrap="inid"}, \code{interval="percentile"} and
+\code{bootstrap="inid"}, \code{interval="reference-pairs"} and
 \code{band="simultaneous"} with \code{"smoothed-variance"}.
 With an unbounded Gaussian response, the Gaussian predictor may be unbounded
 or have known fixed limits. With a Gaussian response on a known interval or
@@ -262,7 +262,7 @@ predictor's observed deciles (for example, \code{xtrim=0.1}). Each panel has
 its own simultaneous family. Both smoothing scales require positive conditioning
 mass in the original sample and in every requested pairs resample.
 For a single unbounded Gaussian predictor and response the same
-control supports \code{band="pointwise"} with \code{interval="percentile"}.
+control supports \code{band="pointwise"} with \code{interval="reference-pairs"}.
 Both conditional density and conditional CDF also support explicit
 \code{"pairs-score"} independent-pairs percentiles for a local-constant
 fit with two beta2 predictors on declared finite intervals and a Gaussian2
@@ -302,7 +302,7 @@ fixed unbounded bandwidths, a local-constant fit, Gaussian2 X and Epanechnikov2
 or uniform Y, \code{"scale-sensitivity"} includes an auxiliary corrected density
 computed at 0.75 times both fitted bandwidths. This option is required for
 uniform Y. Use \code{construction="pairs-score"}, \code{errors="bootstrap"},
-\code{bootstrap="inid"} and \code{interval="percentile"}. Each pairs draw
+\code{bootstrap="inid"} and \code{interval="reference-pairs"}. Each pairs draw
 recomputes the normalized density at the fitted and widened bandwidths.
 Pointwise limits contain the signed bootstrap percentiles and a bounded-donor
 score interval. Simultaneous limits use the maximum absolute centered density
@@ -352,7 +352,7 @@ whole-line Gaussian, Epanechnikov or uniform response of order two. A beta predi
 use either paired SD construction with a whole-line second-order Gaussian,
 Epanechnikov or uniform response. With beta conditioning on a declared finite
 interval and a whole-line Epanechnikov or uniform response, independent pairs
-also admit \code{interval="percentile"}. Each draw renormalizes the fitted
+also admit \code{interval="reference-pairs"}. Each draw renormalizes the fitted
 and wider-bandwidth donor weights. Marginal bounds include signed-score
 limits and finer-pilot displacement. Simultaneous bounds include raw and
 standardized whole-panel maxima. Bonferroni also includes the adjusted
@@ -675,7 +675,7 @@ This calculation is experimental and requires \code{proper=FALSE}.
 
 For raw interior conditional CDF levels, \code{construction="smoothed-variance"}
 also supports \code{errors="bootstrap"}, \code{bootstrap="inid"},
-\code{interval="percentile"} and \code{band="simultaneous"} with two fixed
+\code{interval="reference-pairs"} and \code{band="simultaneous"} with two fixed
 second-order Gaussian kernels. The response must be unbounded. The predictor
 can be unbounded or have a known lower, upper, or pair of limits. On a known
 support, displayed predictor values must be strictly interior. At fixed evaluation
@@ -940,7 +940,7 @@ positive conditioning mass at the original and pilot bandwidths. An iid pairs
 band also requires positive mass in every resample. Sparse predictor tails
 can therefore give a refusal; no resamples are replaced. Set \code{errors="asymptotic"}
 and \code{interval="symmetric-sd"}, or use \code{errors="bootstrap"},
-\code{bootstrap="inid"} with \code{interval="percentile"},
+\code{bootstrap="inid"} with \code{interval="reference-pairs"},
 \code{"symmetric-sd"} or \code{"asymmetric-sd"}. Paired SD intervals
 standardize the simultaneous maximum over stochastic coordinates and include
 the raw maximum and the local reference. The symmetric choice has equal
@@ -1196,7 +1196,7 @@ For generalized and adaptive nearest-neighbour pairs levels the conditioning ker
 The experimental \code{construction="stratified-pairs"} estimates a conditional
 CDF or density for one factor predictor and one continuous response, with a
 fixed local-constant fit. Select \code{bootstrap="inid"} and
-\code{interval="percentile"}. The original fit retains smoothing across factor
+\code{interval="reference-pairs"}. The original fit retains smoothing across factor
 levels. The corrected estimate extrapolates two response bandwidths within
 each displayed level. Pairs resampling recomputes the number of observations in
 each group. Every displayed group must occur in each draw. The response kernel
@@ -1278,7 +1278,7 @@ The experimental \code{construction="nearest-pairs"} computes corrected
 local-constant conditional levels for a continuous Gaussian conditioning
 coordinate and a continuous Gaussian, Epanechnikov or uniform response (order two,
 unbounded adaptive nearest-neighbour fits), or a beta2 response with known finite bounds. The beta density and integrated beta kernel retain their respective query and donor orientation. Its two fixed CDF endpoints have zero uncertainty. Use \code{errors="bootstrap"},
-\code{bootstrap="inid"} and \code{interval="percentile"}. The observations
+\code{bootstrap="inid"} and \code{interval="reference-pairs"}. The observations
 must be untied. Selected donor-neighbour counts are held fixed, and both
 physical radii and the conditional normalization are recomputed in each paired
 draw. The signed correction compares the selected physical radii with radii

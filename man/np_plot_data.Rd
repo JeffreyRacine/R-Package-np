@@ -199,7 +199,9 @@ existing annotations and graphical controls.
 
 Use \code{summary(x)$bands} to see the stored construction for each target
 and scope. Compare it with \code{summary(x)$request} to distinguish a
-family default from an explicit request. When recorded, the endpoint and
+family default from an explicit request. An older corrected plot can contain ordinary bootstrap spread with a fixed
+correction. Replaying it preserves the originally computed limits.
+When recorded, the endpoint and
 correction-uncertainty descriptions identify what varied across draws.
 
 For example, to repeat a default corrected slope calculation use

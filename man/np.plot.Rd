@@ -539,11 +539,12 @@ Named options passed via \code{\dots} include:
         Where supported, \code{"sd"} asks for a critical value times the
         sampling standard deviation on either side of the center. The
         critical value can be empirical. Bootstrap \code{"percentile"}
-        uses empirical quantiles or joint ranks. For an estimated single
-        index, the structural wild bootstrap applies multipliers to
-        delete-one influences. Its direction searches occur at deletion.
-        A supported pairs bootstrap instead refits the direction within
-        each resample.
+        uses empirical quantiles or joint ranks. For a structural wild
+        percentile with an estimated index direction, the direction is
+        re-estimated at each deletion. The bootstrap applies multipliers to
+        the resulting corrected influences. A supported case bootstrap
+        re-estimates the direction within each resample. For its construction
+        and scope, inspect \code{summary(saved)$bands} on saved plot data.
         See Interval constructions across families and Regression interval constructions below.
       }
     }
@@ -2202,10 +2203,15 @@ Where supported, \code{interval="sd"} places each endpoint a critical value
 times a sampling standard deviation from the displayed centre. A joint
 critical value may come from simulated maxima. \code{interval="percentile"}
 uses bootstrap quantiles or joint curve ranks. The summary identifies the
-resampled quantity, including linearized corrected curves. On conditional,
-index, class-probability and location-scale fits, an explicit corrected
-percentile request requires resampling uncertainty in the correction.
-A saved historical plot can report ordinary spread with the correction held fixed. An inversion or a safeguarded envelope
+resampled quantity, including linearized corrected curves. A fresh corrected
+percentile request requires bootstrap variation in the estimated correction.
+Where only ordinary spread is available, the plot reports that limitation.
+For density and distribution bands that also use a score interval, a pilot
+reference or a process maximum, \code{interval="reference-pairs"} selects
+the existing calibrated pairs construction. The saved summary identifies its
+endpoints and resampling law. Replaying a historical plot preserves its
+stored limits, including those computed with a fixed correction.
+An inversion or a safeguarded envelope
 may be the default for a particular target. Its reported construction retains
 that name. \code{band="all"} returns the pointwise, simultaneous and
 Bonferroni limits for the displayed family.

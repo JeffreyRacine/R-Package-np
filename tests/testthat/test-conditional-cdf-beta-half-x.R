@@ -12,7 +12,7 @@ test_that("conditional beta CDF pointwise normal intervals use the specified hal
     do.call(npcdistbw,args)
   }
   draw <- function(b,method="asymptotic",sc="pointwise") {
-    args <- list(x=b,errors=method,center="bias-corrected",band=sc,interval=if(method=="bootstrap")"percentile"else"normal-sd",
+    args <- list(x=b,errors=method,center="bias-corrected",band=sc,interval=if(method=="bootstrap")"reference-pairs"else"normal-sd",
                  bias.control=np_conditional_bias_control("smoothed-variance"),xtrim=.1,ytrim=.1,neval=5L,output="data")
     if(method=="bootstrap") args<-c(args,list(bootstrap="inid",B=99L,random.seed=803L))
     as.data.frame(suppressWarnings(do.call(plot,args)))

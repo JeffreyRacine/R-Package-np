@@ -2,7 +2,7 @@ test_that("ordered conditional density pairs publish and honor the selected leng
   i <- seq_len(76L)
   d <- data.frame(x=sin(.37*i),y=.4*sin(.37*i)+cos(.61*i))
   bw <- npcdensbw(y~x,data=d,bws=c(.33,.42),bandwidth.compute=FALSE)
-  args <- list(x=bw,errors="bootstrap",interval="percentile",band="simultaneous",
+  args <- list(x=bw,errors="bootstrap",interval="reference-pairs",band="simultaneous",
     center="bias-corrected",bias.control=np_conditional_bias_control("smoothed-density"),
     random.seed=721L,B=95L,output="data",neval=3L,xtrim=.1,ytrim=.1)
   f <- function(law,L=NULL) {

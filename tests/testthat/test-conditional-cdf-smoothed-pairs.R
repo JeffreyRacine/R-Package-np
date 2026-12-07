@@ -4,7 +4,7 @@ test_that("whole-pair CDF maxima use the two published pilot scales on the same 
   h <- c(.32,.42)
   bw <- npcdistbw(y~x,data=d,bws=h,bandwidth.compute=FALSE)
   args <- list(x=bw,errors="bootstrap",bootstrap="inid",B=95L,random.seed=981L,
-    interval="percentile",band="simultaneous",center="bias-corrected",
+    interval="reference-pairs",band="simultaneous",center="bias-corrected",
     bias.control=np_conditional_bias_control("smoothed-variance"),
     xtrim=.1,ytrim=.1,neval=3L,output="data")
   run <- function(a) suppressWarnings(do.call(plot,a))
@@ -12,7 +12,7 @@ test_that("whole-pair CDF maxima use the two published pilot scales on the same 
   out <- as.data.frame(pd)
   meta <- pd$inference[[1L]]
   expect_identical(meta$resampling_law,"inid")
-  expect_identical(meta$components$simultaneous$interval,"percentile")
+  expect_identical(meta$components$simultaneous$interval,"reference-pairs")
   keys <- meta$calibration_details$critical_components
   expect_identical(names(keys),c("fitted","broader"))
   expect_true(all(is.finite(keys) & keys>0))

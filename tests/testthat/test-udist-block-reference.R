@@ -3,7 +3,7 @@ test_that("dependent CDF reference keeps the selected law and uses time groups",
   b <- npudistbw(dat=d,bws=.32,bandwidth.compute=FALSE,ckertype="epanechnikov")
   ar <- list(x=b,xdat=d,center="bias-corrected",errors="bootstrap",bootstrap="geom",
     boot.control=np_boot_control(blocklen=4),bias.control=np_udist_bias_control("block-reference"),
-    interval="percentile",band="all",B=99L,neval=6L,output="data",random.seed=38L)
+    interval="reference-pairs",band="all",B=99L,neval=6L,output="data",random.seed=38L)
   set.seed(101);before <- .Random.seed
   a <- suppressWarnings(do.call(plot,ar));expect_identical(before,.Random.seed)
   expect_identical(a$inference[[1]]$resampling_law,"geom")

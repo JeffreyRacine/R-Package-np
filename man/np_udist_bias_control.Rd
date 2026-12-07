@@ -87,7 +87,7 @@ value times the bootstrap SD. The stricter beta normal limit remains unqualified
 
 The experimental \code{construction="block-reference"} extends scalar fixed-bandwidth and second-order generalized/adaptive-neighbour
 CDF percentiles to \code{bootstrap="fixed"} and \code{bootstrap="geom"} on serially
-ordered observations. Select \code{interval="percentile"} and retain the selected
+ordered observations. Select \code{interval="reference-pairs"} and retain the selected
 or explicit block length. The smooth CDF uses its second-order kernel correction.
 Supported kernels are unbounded Gaussian, Epanechnikov and uniform, or beta on a
 known finite interval. Fixed or nearest-neighbour radial kernels also support known finite,
@@ -224,7 +224,7 @@ data can also yield overly narrow intervals for nonconstant donor contributions.
 A normal quantile supplies the pointwise endpoints.
 
 The experimental \code{construction="orthant-envelope"} uses
-\code{bootstrap="inid"} and \code{interval="percentile"} for a joint CDF
+\code{bootstrap="inid"} and \code{interval="reference-pairs"} for a joint CDF
 with two through five ordered or continuous coordinates, including at least one continuous coordinate. In higher-dimensional slice plots each panel defines its own simultaneous family. All coordinates enter the joint CDF, including those fixed for display.
 For fixed second-order kernels, a two-scale extrapolation reduces leading
 smoothing bias. The marginal intervals include the exact binomial bounds
@@ -278,7 +278,7 @@ For adaptive and generalized neighbour bandwidths, the scalar
 \code{orthant-envelope} supports second-order radial kernels on a known
 finite interval, known half-line or fitted sample range. The second-order beta
 kernel also supports a fitted sample range. With declared finite beta bounds,
-\code{errors="bootstrap"}, \code{bootstrap="inid"} and \code{interval="percentile"}
+\code{errors="bootstrap"}, \code{bootstrap="inid"} and \code{interval="reference-pairs"}
 give an empirical-reference percentile band. It uses the signed beta CDF and
 an empirical count interval at each coordinate. The simultaneous band contains
 the uniform empirical CDF band. With the same known support,
@@ -317,7 +317,7 @@ interval or with \code{ckerbound="range"}. With fitted bounds, both bounds
 and the selected neighbour count are held fixed when computing the standard
 error. Coverage is experimental and can be low on individual samples,
 particularly in small samples with generalized neighbours. The empirical-reference
-\code{interval="percentile"} and \code{interval="symmetric-sd"} bands
+\code{interval="reference-pairs"} and \code{interval="symmetric-sd"} bands
 are separate alternatives.
 The integrated kernel is normalized at each donor, and its two-scale
 extrapolation is computed at each resampled radius. A zero resampled radius
@@ -329,13 +329,13 @@ support interval. It projects the empirical CDF onto local polynomials with
 both known CDF endpoint values imposed. The original estimate is returned
 separately. Use \code{errors="asymptotic"} for the Gaussian process and
 \code{interval="normal-sd"} for pointwise normal limits. With
-\code{bootstrap="inid"} and \code{interval="percentile"}, the marginal
+\code{bootstrap="inid"} and \code{interval="reference-pairs"}, the marginal
 percentiles include the movement at physical bandwidth divided by the square
 root of two. Simultaneous limits use the maximum on the requested finite grid.
 The fixed support endpoints have zero uncertainty. Unsampled interior values
 are not forced into the probability range.
-The experimental \code{construction="categorical-extrapolation"} admits one observed ordered coordinate with the finite-support Racine-Li-Yan kernel. Each declared category must be represented. At the fitted categorical bandwidth the corrected probability is twice the estimate at half that bandwidth minus the original estimate. The asymptotic construction uses its empirical contribution covariance; \code{interval="normal-sd"} is pointwise. With \code{bootstrap="inid"} and \code{interval="percentile"}, the forward percentiles include a marginal signed-donor score envelope. The simultaneous interval uses the maximum absolute draw departure over the requested levels. All inference holds the selected smoothing parameter fixed.\cr
-For the explicit combination \code{interval="percentile"}, \code{errors="bootstrap"},
+The experimental \code{construction="categorical-extrapolation"} admits one observed ordered coordinate with the finite-support Racine-Li-Yan kernel. Each declared category must be represented. At the fitted categorical bandwidth the corrected probability is twice the estimate at half that bandwidth minus the original estimate. The asymptotic construction uses its empirical contribution covariance; \code{interval="normal-sd"} is pointwise. With \code{bootstrap="inid"} and \code{interval="reference-pairs"}, the forward percentiles include a marginal signed-donor score envelope. The simultaneous interval uses the maximum absolute draw departure over the requested levels. All inference holds the selected smoothing parameter fixed.\cr
+For the explicit combination \code{interval="reference-pairs"}, \code{errors="bootstrap"},
 \code{bootstrap="inid"} and \code{center="bias-corrected"}, an experimental
 univariate nearest-neighbour CDF construction holds the selected neighbour
 count fixed and recomputes the physical bandwidth in every resampled dataset.
@@ -417,7 +417,7 @@ simultaneous and Bonferroni bands. Each draw resamples the complete corrected
 donor contributions with a common set of observation counts across the grid.
 The marginal score protection also applies to these bands.
 For these kernels and the univariate fixed whole-line Gaussian2 kernel,
-\code{interval="percentile"} takes empirical quantiles of the corrected
+\code{interval="reference-pairs"} takes empirical quantiles of the corrected
 resampled CDF at each coordinate. It uses the maximum absolute centered
 displacement for the simultaneous band and expands the intervals outwards
 for score protection and nesting. This construction holds bandwidths fixed.

@@ -45,6 +45,8 @@
   if (corrected && legacy && method=="asymptotic")
     stop("legacy corrected intervals require bootstrap errors",call.=FALSE)
   empirical <- identical(method, "bootstrap")
+  if (corrected && legacy && empirical && interval == "percentile")
+    .np_plot_percentile_correction_error()
   calibration <- NULL
   if (interval == "sd" && !corrected) {
     if (empirical && ordinary.curves && is.null(bias)) {

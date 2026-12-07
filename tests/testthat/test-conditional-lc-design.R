@@ -31,7 +31,7 @@ test_that("the local-constant design envelope preserves its sharp-score marginal
                    regtype = "lc", bandwidth.compute = FALSE)
   model <- npcdist(bws)
   args <- list(x = model, center = "bias-corrected", errors = "bootstrap",
-               bootstrap = "inid", interval = "percentile", band = "all",
+               bootstrap = "inid", interval = "reference-pairs", band = "all",
                neval = 5L, B = 131L, xtrim = .1, output = "data", random.seed = 17L)
   retrieve <- function(ctrl) suppressWarnings(do.call(plot, c(args, list(bias.control = ctrl))))
   base <- retrieve(np_conditional_bias_control("pairs-score"))

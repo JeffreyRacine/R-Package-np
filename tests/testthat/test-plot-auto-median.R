@@ -25,7 +25,8 @@ test_that("automatic fitted-shift median bands identify the joint correction", {
   expect_identical(old$panels[[1L]]$intervals,h)
   for (law in c("wild","inid","fixed","geom")) {
     ctrl <- if (law %in% c("fixed","geom")) np_boot_control(blocklen=5L) else np_boot_control()
-    v <- request(bootstrap=law,boot.control=ctrl,interval="percentile",band="all")
+    expect_warning(v <- request(bootstrap=law,boot.control=ctrl,interval="percentile",band="all"),
+                   "limited draw resolution")
     info <- summary(v)$bands
     expect_true(all(info$interval=="percentile"))
     expect_true(all(info$resampling==if (law=="wild") "mammen" else law))

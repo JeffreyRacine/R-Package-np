@@ -7,7 +7,7 @@ test_that("interior CDF pairs preserve each known Gaussian predictor support", {
   fit <- function(spec) do.call(npcdistbw,c(list(formula=y~x,data=d,
                                                   bws=c(.37,.15),bandwidth.compute=FALSE),spec))
   call <- function(b,...) suppressWarnings(plot(b,errors="bootstrap",bootstrap="inid",
-    interval="percentile",band="simultaneous",center="bias-corrected",
+    interval="reference-pairs",band="simultaneous",center="bias-corrected",
     bias.control=np_conditional_bias_control("smoothed-variance"),random.seed=552L,B=95L,
     neval=5L,xtrim=.1,ytrim=.1,output="data",...))
   first <- call(fit(specs[[1L]]))

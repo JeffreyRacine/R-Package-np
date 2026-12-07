@@ -6,7 +6,7 @@ test_that("finite constant adaptive uniform CDF draws retain positive tail inter
   b <- npcdistbw(y~x,data=d,bwtype="adaptive_nn",regtype="lc",
     cxkertype="uniform",cykertype="uniform",bws=c(21L,34L),bandwidth.compute=FALSE)
   p <- suppressWarnings(plot(b,errors="bootstrap",center="bias-corrected",bootstrap="inid",
-    interval="percentile",bias.control=np_conditional_bias_control("nearest-pairs"),
+    interval="reference-pairs",bias.control=np_conditional_bias_control("nearest-pairs"),
     random.seed=438L,B=399L,neval=8L,xtrim=.05,ytrim=0,band="all",output="data"))
   z <- as.data.frame(p,band="pointwise",panel=1L,target=1L)
   rows <- which(z$std_error == 0)

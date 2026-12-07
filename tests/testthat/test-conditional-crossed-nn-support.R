@@ -9,7 +9,7 @@ test_that("bounded NN response levels retain the independently fitted conditioni
       seed <- .Random.seed
       expect_true(.np_conditional_ann_admit(b,"bootstrap","inid","default",FALSE,FALSE,FALSE,cdf=TRUE))
       q <- suppressWarnings(plot(b,errors="bootstrap",center="bias-corrected",band="all",
-                    bootstrap="inid",interval="percentile",B=99L,random.seed=123L,neval=7L,
+                    bootstrap="inid",interval="reference-pairs",B=99L,random.seed=123L,neval=7L,
                     bias.control=np_conditional_bias_control("nearest-pairs"),output="data"))
       f <- as.data.frame(q,panel=1,target=1,band="simultaneous")
       expect_true(all(is.finite(f$bias_corrected) & f$lower <= f$bias_corrected & f$bias_corrected <= f$upper))

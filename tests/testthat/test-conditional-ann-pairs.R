@@ -23,11 +23,11 @@ test_that("conditional nearest-pairs plots retain explicit controls and all scop
   set.seed(715L);x<-runif(80);d<-data.frame(x=x,y=rnorm(80,x,.4));entry<-.Random.seed
   b<-npcdistbw(y~x,data=d,bwtype="adaptive_nn",regtype="lc",cykertype="epanechnikov",
                bws=c(20,18),bandwidth.compute=FALSE)
-  ar<-list(x=b,center="bias-corrected",errors="bootstrap",bootstrap="inid",interval="percentile",
+  ar<-list(x=b,center="bias-corrected",errors="bootstrap",bootstrap="inid",interval="reference-pairs",
            band="all",output="data",bias.control=np_conditional_bias_control("nearest-pairs"),
            random.seed=79L,B=99L,neval=5L)
   z<-suppressWarnings(do.call(plot,ar));expect_identical(.Random.seed,entry)
-  expect_identical(z$inference[[1L]]$components$pointwise$interval,"percentile")
+  expect_identical(z$inference[[1L]]$components$pointwise$interval,"reference-pairs")
   f<-lapply(c("pointwise","simultaneous","bonferroni"),function(s)as.data.frame(z,panel=1L,target=1L,band=s))
   expect_true(all(f[[3]]$lower<=f[[2]]$lower & f[[2]]$lower<=f[[1]]$lower &
                   f[[3]]$upper>=f[[2]]$upper & f[[2]]$upper>=f[[1]]$upper))
