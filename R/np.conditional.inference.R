@@ -876,6 +876,47 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   t(out)
 }
 
+# Audit the covariance on the scale entering the simulated maximum. A
+# tiny absolute error before standardization can dominate a tail coordinate.
+# Check both triangles even when inputs have small antisymmetric roundoff.
+# Avoid copying the complete factor for every block by reusing row tiles.
+.np_conditional_factor_ok <- function(C,F,scale) {
+  m <- nrow(C)
+  tol <- sqrt(.Machine$double.eps)
+  block <- 256L
+  for (first in seq.int(1L,m,by=block)) {
+    i <- first:min(m,first+block-1L)
+    A <- F[i,,drop=FALSE]
+    for (other in seq.int(1L,first,by=block)) {
+      j <- other:min(m,other+block-1L)
+      a <- if (other==first) tcrossprod(A) else tcrossprod(A,F[j,,drop=FALSE])
+      delta <- a-C[i,j,drop=FALSE]
+      if (!isTRUE(max(abs(t(delta/scale[i])/scale[j]))<=tol)) return(FALSE)
+      if (other!=first) {
+        delta <- t(a)-C[j,i,drop=FALSE]
+        if (!isTRUE(max(abs(t(delta/scale[j])/scale[i]))<=tol)) return(FALSE)
+      }
+    }
+  }
+  TRUE
+}
+
+.np_conditional_factor <- function(C, scale) {
+  factor <- function(M) {
+    e <- eigen(M, symmetric=TRUE)
+    if (min(e$values) < -max(e$values)*1e-10) stop("conditional pilot covariance is not positive semidefinite", call.=FALSE)
+    sweep(e$vectors, 2L, sqrt(pmax(e$values, 0)), `*`)
+  }
+  # Preserve both the original PSD check and the seeded draw basis
+  # whenever it reproduces the covariance used for calibration.
+  F <- factor(C)
+  if (.np_conditional_factor_ok(C,F,scale)) return(F)
+  F <- factor(t(C/scale)/scale)*scale
+  if (!.np_conditional_factor_ok(C,F,scale))
+    stop("could not reproduce conditional pilot covariance on the calibration scale", call.=FALSE)
+  F
+}
+
 .np_conditional_gaussian <- function(center, C, group, B, alpha, distinct, cdf) {
   s <- sqrt(diag(C))
   if (any(!is.finite(s)) || any(s <= 0)) stop("nonpositive conditional pilot variance", call.=FALSE)
@@ -883,9 +924,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   # Copies of a target share one simulated coordinate and one hypothesis.
   size <- sum(distinct)
   if (size < nrow(C)) C <- C[distinct, distinct, drop=FALSE]
-  e <- eigen(C, symmetric=TRUE)
-  if (min(e$values) < -max(e$values)*1e-10) stop("conditional pilot covariance is not positive semidefinite", call.=FALSE)
-  F <- sweep(e$vectors, 2L, sqrt(pmax(e$values, 0)), `*`)
+  F <- .np_conditional_factor(C,scale[distinct])
   # Chunk only at complete RNG blocks. Retain one maximum per draw.
   maxima <- numeric(B)
   batch <- as.integer(128L * max(1L, floor(2^22 / (128 * size))))
