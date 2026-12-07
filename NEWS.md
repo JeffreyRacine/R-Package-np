@@ -1,4 +1,8 @@
 # np 0.80-4
+* Location-scale bootstrap plots now apply an explicitly selected Rademacher
+  multiplier to the ordinary wild calculations. Selecting one quantile from
+  a vector fit uses its stored scalar fit for bootstrap bands. Saved plots
+  identify ordinary bootstrap spread and the scope of quantile bands on replay.
 * Eligible bias-corrected single-index gradients now differentiate the
   moving Gaussian pilot curve. This improves coverage in several designs,
   particularly with a known direction. Indicator responses retain their
