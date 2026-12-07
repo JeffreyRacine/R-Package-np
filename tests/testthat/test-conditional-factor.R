@@ -41,3 +41,20 @@ test_that("conditional factor verification covers both orientations across tiles
   C[n,1L] <- C[1L,n]
   expect_false(.np_conditional_factor_ok(C, F, scale))
 })
+
+test_that("conditional maxima preserve complete draws and full Gaussian coordinates", {
+  for (m in c(1L, 7L)) {
+    F <- diag(seq_len(m), nrow=m)
+    scale <- seq_len(m) / 3
+    for (n in c(1L, 127L, 128L, 129L)) {
+      value <- matrix(sin(seq_len(m*n)), m, n)
+      value[,1L] <- 0
+      task <- list(start=1L, bsz=n, value=value)
+      full <- .np_conditional_root_block(task, list(factor=F), "gaussian")
+      reduced <- .np_conditional_root_block(task, list(factor=F, scale=scale),
+                                             "gaussian-maximum")
+      expect_identical(full, t(F %*% value))
+      expect_identical(reduced, matrix(apply(abs(t(full))/scale, 2L, max), ncol=1L))
+    }
+  }
+})
