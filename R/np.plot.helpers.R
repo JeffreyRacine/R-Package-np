@@ -17738,10 +17738,20 @@ compute.default.error.range <- function(center, err) {
                     "See ?plot.np and check coverage for your design."), call. = FALSE)
 }
 
-.np_plot_spread_notice <- function(expr) {
+.np_plot_percentile_correction_error <- function() {
+  stop(paste("interval='percentile' with center='bias-corrected' requires the",
+             "estimated correction to vary across bootstrap draws.",
+             "Only ordinary bootstrap spread is available for this request."),
+       call. = FALSE)
+}
+
+.np_plot_spread_notice <- function(expr, require.correction = FALSE) {
   ordinary <- FALSE
   result <- withVisible(withCallingHandlers(expr,
-    np_ordinary_spread = function(cnd) ordinary <<- TRUE))
+    np_ordinary_spread = function(cnd) {
+      if (require.correction) .np_plot_percentile_correction_error()
+      ordinary <<- TRUE
+    }))
   if (ordinary) .np_plot_ordinary_warning()
   if (result$visible) result$value else invisible(result$value)
 }

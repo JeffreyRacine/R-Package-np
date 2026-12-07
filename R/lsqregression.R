@@ -1008,6 +1008,9 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
     attr(args, "np.plot.origin") <- list(version = 1L,
       supplied = .np_plot_data_supplied_names(setdiff(names(match.call())[-1L], "x")))
   attr(args, "np.family.interval") <- family.request
+  strict.percentile <- identical(family.request[["interval"]], "percentile") &&
+    identical(args[["plot.errors.center"]], "bias-corrected") &&
+    identical(args[["plot.errors.method"]], "bootstrap")
   draw <- function(args) {
     publisher <- .npreg_plot_empty_publisher("plot.nplsqreg")
     args$.np.empty.report <- publisher$record
@@ -1015,7 +1018,7 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
       value <- .npreg_finish_plot_call(
         .np_with_seed(random.seed, do.call(.np_plot_condbandwidth_engine, .np_plot_literal_labels(args))), publisher)
       .np_plot_data_finish(value, x$bws, args, .np_plot_condbandwidth_engine, random.seed)
-    })
+    }, require.correction = strict.percentile)
   }
   if (isTRUE(family.request[["ordinary.bootstrap.sd"]])) {
     args$.ordinary.sd <- TRUE
@@ -1056,7 +1059,7 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
     }
     if (result$visible) value else invisible(value)
   }
-  if (strict.sd) return(draw(candidate))
+  if (strict.sd || strict.percentile) return(draw(candidate))
   tryCatch(draw(candidate), np_lsq_profile_unavailable=decline)
 }
 

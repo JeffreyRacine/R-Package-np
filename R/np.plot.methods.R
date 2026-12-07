@@ -767,6 +767,17 @@ np_render_control <- function(style = c("band", "bar"),
     dots$plot.errors.boot.calibration <- paste0("response-", family.request$interval)
   } else if (inherits(bws, c("conbandwidth", "condbandwidth")) && .np_conditional_response_default(bws, dots, family.request))
     dots$.np.response.pilot <- TRUE
+  strict.percentile <- identical(family.request[["interval"]], "percentile") &&
+    identical(dots[["plot.errors.center"]], "bias-corrected") &&
+    identical(dots[["plot.errors.method"]], "bootstrap")
+  if (strict.percentile && identical(bws[["type"]], "fixed") &&
+      isTRUE(dots[["plot.errors.boot.method"]] %in% c("inid", "fixed", "geom"))) {
+    conditional <- inherits(bws, c("conbandwidth", "condbandwidth")) &&
+      !isTRUE(dots[["quantreg"]])
+    if ((inherits(bws, "sibandwidth") && !index.refit) ||
+        (conditional && is.null(dots[["bias.control"]]) && !isTRUE(dots[[".np.response.pilot"]])))
+      .np_plot_percentile_correction_error()
+  }
   if (inherits(bws, "pljointbandwidth") && !structural.bands && !is.null(family.request$interval)) {
     if (!identical(family.request$interval, "normal-sd"))
       stop("joint CV plots support the normal-sd selector or the default fixed-tuning interval", call. = FALSE)
@@ -906,7 +917,9 @@ np_render_control <- function(style = c("band", "bar"),
         enabled = progress.enabled, label = progress.label)
     }
     .np_plot_data_finish(value, bws, dots, method, random.seed)
-  })
+  }, require.correction = strict.percentile &&
+       inherits(bws, c("conbandwidth", "condbandwidth", "sibandwidth")) &&
+       !isTRUE(dots[["quantreg"]]))
 }
 
 .np_plot_compat_dispatch <- function(bws, ...) {
@@ -2572,6 +2585,11 @@ np_render_control <- function(style = c("band", "bar"),
     (is.null(dots[["plot.errors.boot.nonfixed"]]) ||
      identical(dots[["plot.errors.boot.nonfixed"]],"exact")) &&
     .np_class_process_ok(object$bws,dot.names,family.request$interval,gradients)
+  strict.percentile <- identical(family.request[["interval"]], "percentile") &&
+    identical(center, "bias-corrected") && identical(errors, "bootstrap")
+  if (strict.percentile && !process && !isTRUE(gradients) &&
+      !identical(bootstrap, "wild"))
+    .np_plot_percentile_correction_error()
   if (strict.sd && !process)
     stop("Class interval='sd' requires eligible corrected LC probabilities and Gaussian, wild or calibrated independent pairs inference.", call. = FALSE)
   if (!process && !identical(center, "estimate") && !identical(errors, "bootstrap"))
@@ -2715,7 +2733,7 @@ np_render_control <- function(style = c("band", "bar"),
   decline <- NULL
   plot.data <- tryCatch(compute(process), np_class_unavailable = identity)
   if (inherits(plot.data, "np_class_unavailable")) {
-    if (!process || !identical(errors, "bootstrap") || strict.sd || case.percentile)
+    if (!process || !identical(errors, "bootstrap") || strict.sd || strict.percentile)
       stop(plot.data)
     decline <- conditionMessage(plot.data)
     warning("Joint class correction unavailable. ", decline,
@@ -2724,7 +2742,10 @@ np_render_control <- function(style = c("band", "bar"),
     plot.data <- compute(FALSE)
   }
   ordinary.spread <- !process && identical(errors, "bootstrap") && identical(center, "bias-corrected")
-  if (ordinary.spread) .np_plot_ordinary_warning()
+  if (ordinary.spread) {
+    if (strict.percentile) .np_plot_percentile_correction_error()
+    .np_plot_ordinary_warning()
+  }
   plot.result <- if (!identical(output, "plot"))
     .np_plot_data_from_conmode(plot.data,
       list(errors = errors, band = band, alpha = alpha, center = center,
