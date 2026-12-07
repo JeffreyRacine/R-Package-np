@@ -237,9 +237,11 @@ np_render_control <- function(style = c("band", "bar"),
     method <- .np_plot_engine_for_bws(bws)
   if (is.null(method))
     return(character())
-  args <- setdiff(names(formals(method)), c("bws", "...", ".np.empty.report", ".np.shape", ".np.response.pilot"))
+  internal <- c("bws", "...", ".np.empty.report", ".np.shape", ".np.response.pilot",
+                ".np.structural.training", ".ordinary.sd", ".require.sd")
+  args <- setdiff(names(formals(method)), internal)
   if (identical(method, .np_plot_sibandwidth_engine))
-    args <- c(setdiff(args, ".np.structural.training"), "gradient.order", "direction.refit")
+    args <- c(args, "gradient.order", "direction.refit")
   args
 }
 
@@ -528,7 +530,7 @@ np_render_control <- function(style = c("band", "bar"),
   quantile.score <- isTRUE(dots[[".np.interval.request", exact = TRUE]]$interval %in% c("score-envelope", "cdf-inversion")) &&
     (identical(context, "plot.qregression") || isTRUE(dots[["quantreg", exact = TRUE]]))
   lsq.gaussian <- identical(context, "plot.lsqregression") &&
-    isTRUE(dots[[".np.interval.request",exact=TRUE]]$interval %in% c("symmetric-sd","normal-sd","smoothing-envelope"))
+    isTRUE(dots[[".np.interval.request",exact=TRUE]]$interval %in% c("symmetric-sd","normal-sd","smoothing-envelope","sd"))
   allow_asymptotic_bias <- allow_asymptotic_bias || quantile.score || lsq.gaussian
   boot.only <- c("plot.errors.boot.method", "plot.errors.boot.num",
                  "plot.errors.boot.nonfixed", "plot.errors.boot.wild",
@@ -665,7 +667,8 @@ np_render_control <- function(style = c("band", "bar"),
       !(inherits(bws, "rbandwidth") &&
         identical(dots[["plot.errors.boot.calibration", exact = TRUE]], "smoothed-percentile")))
     stop('bootstrap="residual" requires bias-corrected regression with interval="outer-calibrated-percentile"', call. = FALSE)
-  if (identical(dots[["plot.errors.boot.method", exact=TRUE]], "conditional-pilot") && !conditional.optin)
+  if (identical(dots[["plot.errors.boot.method", exact=TRUE]], "conditional-pilot") &&
+      !conditional.optin && !isTRUE(selection[["response.draws"]]))
     stop('bootstrap="conditional-pilot" requires np_conditional_bias_control()',call.=FALSE)
   random.seed <- if (!is.null(dots$random.seed)) dots$random.seed else 42L
   dots$random.seed <- NULL
@@ -719,8 +722,30 @@ np_render_control <- function(style = c("band", "bar"),
   }
 
   family.request <- dots[[".np.interval.request", exact = TRUE]]
-  if (inherits(bws, c("conbandwidth", "condbandwidth")) && .np_conditional_response_default(bws, dots, family.request))
+  if (isTRUE(family.request[["ordinary.bootstrap.sd"]])) dots$.ordinary.sd <- TRUE
+  if (isTRUE(family.request[["median.roots"]]))
+    dots$plot.errors.boot.calibration <- paste0("median-root-", family.request$interval)
+  if (isTRUE(family.request[["marginal.draws"]]))
+    dots$plot.errors.boot.calibration <- paste0("donor-", family.request$interval)
+  if (isTRUE(family.request[["conditional.gaussian.sd"]]))
+    dots$plot.errors.boot.calibration <- "coordinate-sd"
+  if (isTRUE(family.request[["response.draws"]])) {
+    dots$.np.response.pilot <- is.null(dots[["bias.control"]])
+    dots$plot.errors.boot.method <- "conditional-pilot"
+    dots$plot.errors.boot.calibration <- paste0("response-", family.request$interval)
+  } else if (inherits(bws, c("conbandwidth", "condbandwidth")) && .np_conditional_response_default(bws, dots, family.request))
     dots$.np.response.pilot <- TRUE
+  strict.percentile <- identical(family.request[["interval"]], "percentile") &&
+    identical(dots[["plot.errors.center"]], "bias-corrected") &&
+    identical(dots[["plot.errors.method"]], "bootstrap")
+  if (strict.percentile && identical(bws[["type"]], "fixed") &&
+      isTRUE(dots[["plot.errors.boot.method"]] %in% c("inid", "fixed", "geom"))) {
+    conditional <- inherits(bws, c("conbandwidth", "condbandwidth")) &&
+      !isTRUE(dots[["quantreg"]])
+    if ((inherits(bws, "sibandwidth") && !index.refit) ||
+        (conditional && is.null(dots[["bias.control"]]) && !isTRUE(dots[[".np.response.pilot"]])))
+      .np_plot_percentile_correction_error()
+  }
   if (inherits(bws, "pljointbandwidth") && !structural.bands && !is.null(family.request$interval)) {
     if (!identical(family.request$interval, "normal-sd"))
       stop("joint CV plots support the normal-sd selector or the default fixed-tuning interval", call. = FALSE)
@@ -736,6 +761,9 @@ np_render_control <- function(style = c("band", "bar"),
     attr(dots, "np.plot.origin") <- list(version = 1L,
       supplied = .np_plot_data_supplied_names(.np.public.names))
   if (!is.null(family.request)) attr(dots, "np.family.interval") <- family.request
+  if (isTRUE(.np.reg.request[["ordinary.bootstrap.sd"]])) dots$.ordinary.sd <- TRUE
+  else if (identical(.np.reg.request[["interval"]], "sd"))
+    dots$.require.sd <- TRUE
   if (!is.null(.np.reg.request)) attr(dots,"np.reg.interval") <- .np.reg.request
   .np_plot_rng_replay_preflight(method, bws, dots)
   if ((index.refit || structural.bands) &&
@@ -751,7 +779,7 @@ np_render_control <- function(style = c("band", "bar"),
     ans <- .np_with_seed(random.seed, .np_plot_index_structural_run(
       bws, dots, random.seed, automatic=index.auto))
     if (!inherits(ans, "np_index_unverified")) return(ans)
-    if (!identical(dots$plot.errors.method, "bootstrap"))
+    if (!identical(dots$plot.errors.method, "bootstrap") || isTRUE(family.request[["structural.sd"]]))
       stop("Cannot verify the fitted direction on these data. Check the sample before requesting direction.refit=TRUE.", call.=FALSE)
     reason <- paste("Keeping the fitted direction fixed because the", ans$reason)
     warning(structure(list(message=reason,call=NULL),
@@ -798,7 +826,7 @@ np_render_control <- function(style = c("band", "bar"),
       do.call(method, .np_plot_literal_labels(c(list(bws = bws), dots)))), enabled = TRUE, label = progress.label)
     return(.np_plot_data_finish(value, bws, dots, method, random.seed))
   }
-  if (!owns.empty.rows && .np_udens_d8_default(bws, dots$bias.control,
+  if (!owns.empty.rows && !isTRUE(family.request[["marginal.draws"]]) && .np_udens_d8_default(bws, dots$bias.control,
       dots$plot.errors.center, dots$plot.errors.method,
       if (is.null(dots$plot.errors.alpha)) .05 else dots$plot.errors.alpha)) {
     # The D8 entry owns its seed. An outer set.seed scope would destroy the
@@ -857,7 +885,9 @@ np_render_control <- function(style = c("band", "bar"),
         enabled = progress.enabled, label = progress.label)
     }
     .np_plot_data_finish(value, bws, dots, method, random.seed)
-  })
+  }, require.correction = strict.percentile &&
+       inherits(bws, c("conbandwidth", "condbandwidth", "sibandwidth")) &&
+       !isTRUE(dots[["quantreg"]]))
 }
 
 .np_plot_compat_dispatch <- function(bws, ...) {
@@ -1015,7 +1045,7 @@ np_render_control <- function(style = c("band", "bar"),
   target.shape <- identical(band.target, "constrained")
   if (target.shape)
     supplied <- .np_shape_band_request(supplied, if (!is.null(shape)) s)
-  resolved <- .np_reg_interval_request(supplied)
+  resolved <- .np_reg_interval_request(supplied, ordinary.curves=is.null(shape))
   dots <- resolved$dots
   dots <- .np_plot_normalize_public_dots(dots, context = "plot.npregression",
     allow_asymptotic_bias = TRUE, allow_basic_local_envelope = TRUE)
@@ -1072,6 +1102,7 @@ np_render_control <- function(style = c("band", "bar"),
          call. = FALSE)
   dots <- list(...)
   dots <- .np_plot_normalize_public_dots(dots, context = "plot.npdensity",
+    quantile.bws = if (isTRUE(dots[["interval"]] %in% c("sd","percentile"))) object$bws,
     allow_asymptotic_bias = TRUE, allow_smoothed_q6 = TRUE, allow_smoothed_beta_binomial = TRUE)
   do.call(.np_plot_from_slot, .np_plot_literal_labels(c(list(object = object, slot = "bws", .np.public.names = names(.plot_dots_call)), dots)))
 }
@@ -1082,6 +1113,7 @@ np_render_control <- function(style = c("band", "bar"),
   dots <- .np_conditional_replay_proper(object, dots)
   dots <- .np_conditional_default(object$bws, dots)
   .np_plot_normalize_public_dots(dots, context = context,
+    quantile.bws = if (isTRUE(dots[["interval"]] %in% c("sd","percentile"))) object$bws,
     allow_asymptotic_bias = inherits(dots[["bias.control", exact = TRUE]], "np_conditional_bias_control"))
 }
 .np_plot_condensity <- function(object, ..., .plot_dots_call = NULL) {
@@ -1125,7 +1157,7 @@ np_render_control <- function(style = c("band", "bar"),
                                   bootstrap = "inid",
                                   B = 399L,
                                   blocklen = NULL,
-                                       gaussian.draws = 9999L) {
+                                       gaussian.draws = 9999L, .ordinary.sd = FALSE) {
   reconstruct.uncertainty <- (identical(errors, "bootstrap") && !isTRUE(gradients)) ||
     (identical(errors, "asymptotic") &&
        (isTRUE(gradients) || band %in% c("simultaneous", "all")))
@@ -1205,7 +1237,7 @@ np_render_control <- function(style = c("band", "bar"),
       center = center,
       method = bootstrap,
       B = B,
-      blocklen = blocklen
+      blocklen = blocklen, .ordinary.sd = .ordinary.sd
     )
     boot.se <- rep(NA_real_, nrow(xeval))
   }
@@ -1669,7 +1701,7 @@ np_render_control <- function(style = c("band", "bar"),
                                            center,
                                            method,
                                            B,
-                                           blocklen) {
+                                           blocklen, .ordinary.sd = FALSE) {
   # Padded display rows are not bootstrap targets. Compute on defined
   # conditioning rows, then restore the original display positions.
   if (anyNA(exdat)) {
@@ -1678,12 +1710,15 @@ np_render_control <- function(style = c("band", "bar"),
     if (length(omit)) {
       out <- .np_plot_conmode_bootstrap_raw(object, xtrain, ytrain,
         exdat[keep, , drop = FALSE], level, levels, t0[keep], alpha, band,
-        center, method, B, blocklen)
+        center, method, B, blocklen, .ordinary.sd)
       out$boot.err <- .npConmodeNapredictRows(omit, out$boot.err)
       if (!is.null(out$boot.all.err))
         out$boot.all.err <- lapply(out$boot.all.err, function(z)
           .npConmodeNapredictRows(omit, z))
-      out$boot.t <- t(.npConmodeNapredictRows(omit, t(out$boot.t)))
+      if (.ordinary.sd) {
+        out$bootstrap.se <- .npConmodeNapredictRows(omit, out$bootstrap.se)
+        out$inference$se <- out$bootstrap.se
+      } else out$boot.t <- t(.npConmodeNapredictRows(omit, t(out$boot.t)))
       return(out)
     }
   }
@@ -1699,6 +1734,8 @@ np_render_control <- function(style = c("band", "bar"),
     method = method,
     blocklen = blocklen
   )
+  if (.ordinary.sd)
+    return(.np_plot_ordinary_boot_payload(boot.out, list(), alpha, band, center))
   if (identical(band, "pmzsd")) {
     boot.err <- matrix(NA_real_, nrow = length(t0), ncol = 3L)
     boot.sd <- .np_plot_bootstrap_col_sds(boot.out$t)
@@ -1743,7 +1780,10 @@ np_render_control <- function(style = c("band", "bar"),
     bootstrap_raw = bootstrap_raw,
     family_size = family_size
   )
-  dat$stderr <- if (identical(errors, "bootstrap") &&
+  if (identical(bootstrap_raw$inference$construction, "ordinary-bootstrap-sd"))
+    attr(dat,"probability.inference") <- bootstrap_raw$inference
+  dat$stderr <- if (!is.null(bootstrap_raw$bootstrap.se)) as.numeric(bootstrap_raw$bootstrap.se)
+    else if (identical(errors, "bootstrap") &&
                     !is.null(bootstrap_raw$boot.t)) {
     .np_plot_bootstrap_col_sds(bootstrap_raw$boot.t)
   } else {
@@ -1774,7 +1814,7 @@ np_render_control <- function(style = c("band", "bar"),
                                        bootstrap = "inid",
                                        B = 399L,
                                        blocklen = NULL,
-                                       gaussian.draws = 9999L) {
+                                       gaussian.draws = 9999L, .ordinary.sd = FALSE) {
   if (!isTRUE(gradients) && is.null(object$probabilities))
     stop("class probabilities are not available: fit with probabilities=TRUE or gradients=TRUE",
          call. = FALSE)
@@ -1922,7 +1962,7 @@ np_render_control <- function(style = c("band", "bar"),
             center = center,
             method = bootstrap,
             B = B,
-            blocklen = blocklen
+            blocklen = blocklen, .ordinary.sd = .ordinary.sd
           )
           se <- rep(NA_real_, nrow(exdat))
         } else {
@@ -2482,11 +2522,26 @@ np_render_control <- function(style = c("band", "bar"),
   boot.blocklen <- dots$plot.errors.boot.blocklen
   process.method <- if (is.null(dots$plot.errors.boot.method)) "wild" else bootstrap
   process.law <- if (process.method=="wild") .np_plot_data_field(dots,"plot.errors.boot.wild","rademacher") else process.method
+  ordinary.sd <- isTRUE(family.request[["ordinary.bootstrap.sd"]])
+  strict.sd <- !ordinary.sd && identical(family.request[["interval"]], "sd")
+  case.percentile <- identical(family.request[["interval"]], "percentile") &&
+    identical(errors, "bootstrap") && process.method %in% c("inid", "fixed", "geom") &&
+    identical(center, "bias-corrected") && !isTRUE(dots$perspective) && !isTRUE(dots$persp)
   process <- identical(center,"bias-corrected") && errors %in% c("bootstrap","asymptotic") &&
-    identical(process.method,"wild") && is.null(boot.blocklen) &&
+    (identical(process.method,"wild") ||
+     (strict.sd && identical(errors,"bootstrap") && identical(process.method,"inid")) ||
+     case.percentile) &&
+    (is.null(boot.blocklen) || (case.percentile && process.method %in% c("fixed", "geom"))) &&
     (is.null(dots[["plot.errors.boot.nonfixed"]]) ||
      identical(dots[["plot.errors.boot.nonfixed"]],"exact")) &&
     .np_class_process_ok(object$bws,dot.names,family.request$interval,gradients)
+  strict.percentile <- identical(family.request[["interval"]], "percentile") &&
+    identical(center, "bias-corrected") && identical(errors, "bootstrap")
+  if (strict.percentile && !process && !isTRUE(gradients) &&
+      !identical(bootstrap, "wild"))
+    .np_plot_percentile_correction_error()
+  if (strict.sd && !process)
+    stop("Class interval='sd' requires eligible corrected LC probabilities and Gaussian, wild or calibrated independent pairs inference.", call. = FALSE)
   if (!process && !identical(center, "estimate") && !identical(errors, "bootstrap"))
     stop("bias-corrected interval centering requires errors=\"bootstrap\"",
          call. = FALSE)
@@ -2527,6 +2582,7 @@ np_render_control <- function(style = c("band", "bar"),
     stop("surface plot.conmode payloads are currently available for probabilities, not gradients",
          call. = FALSE)
   if (process && isTRUE(perspective)) {
+    if (strict.sd) stop("Class interval='sd' requires one-dimensional views.", call. = FALSE)
     if (identical(errors, "asymptotic"))
       stop("Corrected Gaussian class intervals require one-dimensional views.", call. = FALSE)
     process <- FALSE
@@ -2603,7 +2659,7 @@ np_render_control <- function(style = c("band", "bar"),
         bootstrap = bootstrap,
         B = B,
         blocklen = boot.blocklen,
-        gaussian.draws = gaussian.draws
+        gaussian.draws = gaussian.draws, .ordinary.sd = ordinary.sd
       )
     } else {
       .np_plot_conmode_data(
@@ -2617,7 +2673,7 @@ np_render_control <- function(style = c("band", "bar"),
         bootstrap = bootstrap,
         B = B,
         blocklen = boot.blocklen,
-        gaussian.draws = gaussian.draws
+        gaussian.draws = gaussian.draws, .ordinary.sd = ordinary.sd
       )
     }
     if (process) .np_class_process(frames,object,view,errors,band,alpha,
@@ -2627,7 +2683,8 @@ np_render_control <- function(style = c("band", "bar"),
   decline <- NULL
   plot.data <- tryCatch(compute(process), np_class_unavailable = identity)
   if (inherits(plot.data, "np_class_unavailable")) {
-    if (!process || !identical(errors, "bootstrap")) stop(plot.data)
+    if (!process || !identical(errors, "bootstrap") || strict.sd || strict.percentile)
+      stop(plot.data)
     decline <- conditionMessage(plot.data)
     warning("Joint class correction unavailable. ", decline,
             ". Trying ordinary probability bootstrap intervals.", call. = FALSE)
@@ -2635,7 +2692,10 @@ np_render_control <- function(style = c("band", "bar"),
     plot.data <- compute(FALSE)
   }
   ordinary.spread <- !process && identical(errors, "bootstrap") && identical(center, "bias-corrected")
-  if (ordinary.spread) .np_plot_ordinary_warning()
+  if (ordinary.spread) {
+    if (strict.percentile) .np_plot_percentile_correction_error()
+    .np_plot_ordinary_warning()
+  }
   plot.result <- if (!identical(output, "plot"))
     .np_plot_data_from_conmode(plot.data,
       list(errors = errors, band = band, alpha = alpha, center = center,
@@ -2699,7 +2759,7 @@ np_render_control <- function(style = c("band", "bar"),
     joint.all <- process || (identical(errors, "asymptotic") &&
       (identical(band, "all") || isTRUE(gradients)) &&
       !is.null(attr(plot.data[[i]], "band.calibration", exact = TRUE)))
-    panel <- if (joint.all) function(...) .np_plot_conmode_all_panel(..., legend = legend, band = band) else
+    panel <- if (joint.all) function(...) .np_plot_conmode_all_panel(..., legend = legend, band = band, errors = errors) else
       .np_plot_conmode_panel
     panel(
       plot.data[[i]],
@@ -2713,7 +2773,7 @@ np_render_control <- function(style = c("band", "bar"),
       data_rug = data.rug,
       annotation = .np_plot_variability_annotation_spec(
         errors, band, alpha, center,
-        construction = if (ordinary.spread) "ordinary-spread",
+        construction = if (ordinary.sd) "ordinary-bootstrap-sd" else if (ordinary.spread) "ordinary-spread",
         sub.supplied = "sub" %in% names(dots),
         plot.args = dots,
         context = annotation.context

@@ -939,6 +939,7 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
   )
   dots <- .np_plot_normalize_public_dots(list(...),
                                          context = "plot.lsqregression",
+                                         quantile.bws = if (length(if (is.null(tau)) x$tau else tau) == 1L) x$bws,
                                          allow_basic_local_envelope = TRUE)
   random.seed <- if (!is.null(dots$random.seed)) dots$random.seed else 42L
   dots$random.seed <- NULL
@@ -999,6 +1000,9 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
     attr(args, "np.plot.origin") <- list(version = 1L,
       supplied = .np_plot_data_supplied_names(setdiff(names(match.call())[-1L], "x")))
   attr(args, "np.family.interval") <- family.request
+  strict.percentile <- identical(family.request[["interval"]], "percentile") &&
+    identical(args[["plot.errors.center"]], "bias-corrected") &&
+    identical(args[["plot.errors.method"]], "bootstrap")
   draw <- function(args) {
     publisher <- .npreg_plot_empty_publisher("plot.nplsqreg")
     args$.np.empty.report <- publisher$record
@@ -1006,10 +1010,22 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
       value <- .npreg_finish_plot_call(
         .np_with_seed(random.seed, do.call(.np_plot_condbandwidth_engine, .np_plot_literal_labels(args))), publisher)
       .np_plot_data_finish(value, x$bws, args, .np_plot_condbandwidth_engine, random.seed)
-    })
+    }, require.correction = strict.percentile)
   }
-  if (!.np_plot_lsq_profile_default(x$bws, args, family.request, gradients))
+  if (isTRUE(family.request[["ordinary.bootstrap.sd"]])) {
+    args$.ordinary.sd <- TRUE
     return(draw(args))
+  }
+  strict.sd <- identical(family.request[["interval"]], "sd")
+  if (!.np_plot_lsq_profile_default(x$bws, args, family.request, gradients)) {
+    if (strict.sd) {
+      if (!identical(args[["plot.errors.method"]], "asymptotic") ||
+          !.np_plot_lsq_profile_target(x$bws, tau, gradients))
+        stop("interval='sd' requires an eligible joint location-scale median profile.", call.=FALSE)
+      args$plot.errors.boot.calibration <- "symmetric-sd"
+    }
+    return(draw(args))
+  }
 
   candidate <- args
   candidate$plot.errors.boot.calibration <- if (identical(family.request$interval,"percentile"))
@@ -1035,6 +1051,7 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
     }
     if (result$visible) value else invisible(value)
   }
+  if (strict.sd || strict.percentile) return(draw(candidate))
   tryCatch(draw(candidate), np_lsq_profile_unavailable=decline)
 }
 
@@ -1057,6 +1074,7 @@ compute.bootstrap.errors.lsqregressionbandwidth <-
            plot.errors.alpha,
            progress.target = NULL,
            ...,
+           .ordinary.sd = FALSE,
            plot.errors.boot.wild = "mammen",
            bws) {
     if (!isTRUE(quantreg))
@@ -1070,7 +1088,8 @@ compute.bootstrap.errors.lsqregressionbandwidth <-
            call. = FALSE)
     if (length(idx) == 1L) {
       one <- if (length(bws$tau) == 1L) bws else bws$tau.bws[[idx[[1L]]]]
-      return(compute.bootstrap.errors.rbandwidth(
+      out <- compute.bootstrap.errors.rbandwidth(
+        .ordinary.sd = .ordinary.sd,
         xdat = xdat,
         ydat = one$qdat,
         exdat = exdat,
@@ -1091,7 +1110,10 @@ compute.bootstrap.errors.lsqregressionbandwidth <-
           include.tau = length(tau) > 1L || length(bws$tau) > 1L
         ),
         bws = one$reg.bws
-      ))
+      )
+      if (.ordinary.sd)
+        out$inference$conditioning <- "Transformed-response bootstrap at the fitted shift, scale and bandwidth"
+      return(out)
     }
 
     tau.labels <- .npqreg_tau_labels(tau)

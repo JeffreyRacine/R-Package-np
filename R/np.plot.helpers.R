@@ -782,6 +782,28 @@
   if (identical(construction, "pairs-score"))
     candidates <- c(sprintf("%s %s sharp-score band with inid pairs companion; jackknife-corrected center", level, band),
       sprintf("%s %s score and pairs band; corrected center", level, band))
+  if (identical(construction, "structural-sd"))
+    candidates <- sprintf("%s %s band using corrected structural %s SD", level, band, method)
+  if (identical(construction, "ordinary-bootstrap-sd"))
+    candidates <- sprintf("%s %s bootstrap variability intervals using coordinate standard deviations",level,band)
+  if (identical(construction, "donor-sd"))
+    candidates <- sprintf("%s %s band using corrected donor standard deviations", level, band)
+  if (isTRUE(construction %in% c("median-root-sd","median-root-percentile")))
+    candidates <- sprintf("%s %s band using %s of corrected median refits", level, band,
+      if (construction=="median-root-sd") "standard deviations" else "percentiles")
+  if (isTRUE(construction %in% c("median-derivative-sd","median-derivative-percentile")))
+    candidates <- sprintf("%s %s band using %s of corrected median derivative refits", level, band,
+      if (construction=="median-derivative-sd") "standard deviations" else "percentiles")
+  if (identical(construction, "unit-refitted-percentile"))
+    candidates <- sprintf("%s %s percentile band from corrected unit-direction refits", level, band)
+  if (identical(construction, "donor-percentile"))
+    candidates <- sprintf("%s %s percentile band from corrected donor resamples", level, band)
+  if (identical(construction, "conditional-gaussian-coordinate-sd"))
+    candidates <- sprintf("%s %s Gaussian band using corrected coordinate SD", level, band)
+  if (identical(construction, "lp-response-coordinate-sd"))
+    candidates <- sprintf("%s %s conditional-response bootstrap band using corrected coordinate SD", level, band)
+  if (identical(construction, "lp-response-direct-ranks"))
+    candidates <- sprintf("%s %s conditional-response percentile band from corrected curves", level, band)
   if (identical(construction, "lp-response-slice"))
     candidates <- sprintf("%s %s conditional-response bootstrap band with slice maximum and Bonferroni protection", level, band)
   if (identical(construction, "lp-response-cdf"))
@@ -795,6 +817,8 @@
       if(band %in% c("simultaneous","all")) "; finite grid within panel" else ""),
       sprintf("%s %s conditional-pilot; corrected center, score safeguard",level,band))
   }
+  if (identical(construction, "class-refitted-pairs"))
+    candidates <- sprintf("%s %s bootstrap percentile band from refitted class probabilities", level, band)
   if (identical(center, "bias-corrected")) {
     conditional.normal <- band == "pmzsd" && isTRUE(construction %in%
       c("conditional-pilot", "lp-response", "lp-response-cdf", "lp-response-slice", "cdf-jackknife"))
@@ -809,6 +833,7 @@
       candidates <- sub(" simultaneous ", paste0(" ", display.scope, " "),
                         candidates, fixed = TRUE)
     } else if (isTRUE(construction %in% c("guide-region", "smoothed-beta-binomial",
+                                          "median-derivative-sd", "median-derivative-percentile", "ordinary-bootstrap-sd", "median-root-sd", "median-root-percentile", "structural-sd", "donor-sd", "donor-percentile", "unit-refitted-percentile", "class-refitted-pairs", "lp-response-coordinate-sd", "lp-response-direct-ranks",
                                           "conditional-pilot", "lp-response", "lp-response-cdf", "lp-response-slice", "cdf-jackknife", "stratified-density-jackknife", "pairs-score", "pairs-score-sd", "pairs-local-wilson", "slope-score", "bounded-response", "density-spacing", "density-spacing-sd",
                                           "nearest-jackknife", "bounded-nearest-jackknife", "nearest-sd", "nearest-directional-sd", "shape-constrained-sd", "bounded-nearest-symmetric-sd", "bounded-nearest-asymmetric-sd",
                                           "nearest-pairs", "stratified-pairs", "block-reference",
@@ -857,6 +882,15 @@
     if (!is.null(construction)) compact.method <- switch(construction,
       "guide-region" = "guide/residual", "smoothed-percentile" = "smoothed-percentile",
       "smoothed-q6" = "Q6 bootstrap", "smoothed-beta-binomial" = "beta-binomial bootstrap",
+      "median-derivative-sd" = "median derivative SD", "median-derivative-percentile" = "median derivative percentiles",
+      "ordinary-bootstrap-sd" = "bootstrap SD",
+      "median-root-sd" = "corrected median SD", "median-root-percentile" = "refitted median percentiles",
+      "unit-refitted-percentile" = "refitted index percentiles",
+      "structural-sd" = "corrected structural SD",
+      "donor-sd" = "corrected donor SD", "donor-percentile" = "corrected donor percentiles",
+      "class-refitted-pairs" = "refitted class percentiles",
+      "lp-response-coordinate-sd" = "conditional-response SD",
+      "lp-response-direct-ranks" = "conditional-response percentiles",
       "lp-response-slice" = "LP response bootstrap",
       "lp-response-cdf" = "LP response bootstrap envelope",
       "lp-response" = "LP conditional-response bootstrap", "conditional-pilot" = "conditional-pilot", "cdf-jackknife" = "Gaussian jackknife",
@@ -1178,12 +1212,16 @@
     all.err <- asym.obj$all.err
   }
 
-  list(
+  payload <- list(
     err = err,
     all.err = all.err,
     center = center,
     bxp = bxp
   )
+  if (identical(plot.errors.method, "bootstrap") && !is.null(bootstrap_raw[["inference"]]) &&
+      identical(bootstrap_raw[["inference"]][["construction"]], "ordinary-bootstrap-sd"))
+    payload$inference <- bootstrap_raw[["inference"]]
+  payload
 }
 
 .np_plot_add_bias_fields <- function(object, estimate, bias.corrected) {
@@ -8563,6 +8601,7 @@ plotFactor <- function(f, y, ...){
 }
 
 .np_class_legend_method <- function(info) {
+  if (identical(info[["construction"]], "class-refitted-pairs")) return("class-refitted-pairs")
   if (identical(info[["calibration.method"]],"percentile")) "class-wild-percentile"
   else info[["construction"]]
 }
@@ -8586,6 +8625,14 @@ plotFactor <- function(f, y, ...){
     return(c(pointwise="Pointwise (signed limits)",
              simultaneous="Simultaneous (joint signed limits)",
              bonferroni="Bonferroni (signed limits)"))
+  if (identical(construction,"class-calibrated-pairs") && method=="bootstrap")
+    return(c(pointwise="Pointwise (calibrated pairs)",
+             simultaneous="Simultaneous (calibrated pairs maximum)",
+             bonferroni="Bonferroni (calibrated pairs)"))
+  if (identical(construction,"class-refitted-pairs") && method=="bootstrap")
+    return(c(pointwise="Pointwise (refitted class percentiles)",
+             simultaneous="Simultaneous (joint ranks of refitted probabilities)",
+             bonferroni="Bonferroni (adjusted class percentiles)"))
   if (identical(construction,"class-wild-percentile") && method=="bootstrap")
     return(c(pointwise="Pointwise (wild percentiles)",
              simultaneous="Simultaneous (wild ranks)",
@@ -8671,6 +8718,45 @@ plotFactor <- function(f, y, ...){
     return(c(pointwise = "Pointwise (sharp score and basic pairs)",
       simultaneous = "Simultaneous (score and pairs, finite grid)",
       bonferroni = "Bonferroni (basic pairs tails and joint envelope)"))
+  if (identical(construction, "structural-sd"))
+    return(c(pointwise = "Pointwise (corrected structural SD)",
+             simultaneous = "Simultaneous (standardized maximum)",
+             bonferroni = "Bonferroni (corrected structural SD)"))
+  if (identical(construction, "donor-sd"))
+    return(c(pointwise="Pointwise (corrected SD)", simultaneous="Simultaneous (standardized maximum)",
+             bonferroni="Bonferroni (corrected SD)"))
+  if (identical(construction, "median-derivative-percentile"))
+    return(c(pointwise="Pointwise (derivative percentiles)", simultaneous="Simultaneous (joint derivative ranks)",
+             bonferroni="Bonferroni (adjusted derivative percentiles)"))
+  if (identical(construction, "median-derivative-sd"))
+    return(c(pointwise="Pointwise (derivative SD)", simultaneous="Simultaneous (standardized derivative maximum)",
+             bonferroni="Bonferroni (derivative SD)"))
+  if (identical(construction, "ordinary-bootstrap-sd"))
+    return(c(pointwise="Pointwise (normal critical value x SD)", simultaneous="Simultaneous (standardized maximum)",
+             bonferroni="Bonferroni (joint-protected SD)"))
+  if (identical(construction, "median-root-percentile"))
+    return(c(pointwise="Pointwise (corrected median percentiles)", simultaneous="Simultaneous (joint median curve ranks)",
+             bonferroni="Bonferroni (adjusted median percentiles)"))
+  if (identical(construction, "median-root-sd"))
+    return(c(pointwise="Pointwise (corrected median SD)", simultaneous="Simultaneous (standardized median maximum)",
+             bonferroni="Bonferroni (corrected median SD)"))
+  if (identical(construction, "unit-refitted-percentile"))
+    return(c(pointwise = "Pointwise (corrected index percentiles)",
+             simultaneous = "Simultaneous (joint curve ranks)",
+             bonferroni = "Bonferroni (adjusted corrected index percentiles)"))
+  if (identical(construction, "donor-percentile"))
+    return(c(pointwise="Pointwise (corrected resample ranks)", simultaneous="Simultaneous (joint curve ranks)",
+             bonferroni="Bonferroni (adjusted resample ranks)"))
+  if (identical(construction, "conditional-gaussian-coordinate-sd"))
+    return("Gaussian critical value times corrected coordinate SD")
+  if (identical(construction, "lp-response-coordinate-sd"))
+    return(c(pointwise = "Pointwise (normal critical value times corrected SD)",
+             simultaneous = "Simultaneous (studentized response maximum)",
+             bonferroni = "Bonferroni (adjusted normal critical value times corrected SD)"))
+  if (identical(construction, "lp-response-direct-ranks"))
+    return(c(pointwise = "Pointwise (corrected response percentiles)",
+             simultaneous = "Simultaneous (joint ranks of corrected curves)",
+             bonferroni = "Bonferroni (adjusted corrected response percentiles)"))
   if (isTRUE(construction %in% c("lp-response", "lp-response-cdf", "lp-response-slice")))
     return(c(pointwise = "Pointwise (absolute conditional-response errors)",
              simultaneous = if (identical(construction, "lp-response-slice"))
@@ -11068,6 +11154,58 @@ compute.bootstrap.quantile.bounds <- function(boot.t,
   )
 }
 
+# One bootstrap curve per row. Translation protects nearly constant probabilities.
+.np_plot_ordinary_boot_sd <- function(draws, alpha, band) {
+  B <- nrow(draws)
+  m <- ncol(draws)
+  joint <- band != "pointwise"
+  order <- ceiling((B + 1) * (1 - alpha))
+  if (B < 2L || m < 1L || (joint && order > B))
+    stop("Insufficient bootstrap draws for the requested SD critical value.", call.=FALSE)
+  se <- numeric(m)
+  maxima <- if (joint) numeric(B)
+  progress <- .np_plot_stage_progress_begin(total=m, label="Calibrating bootstrap SD intervals")
+  on.exit(.np_plot_progress_end(progress), add=TRUE)
+  for (j in seq_len(m)) {
+    v <- draws[, j]
+    if (any(!is.finite(v)))
+      stop("Bootstrap SD intervals require finite values on every resampled curve.", call.=FALSE)
+    v <- v - v[1L]
+    residual <- v - mean(v)
+    se[j] <- sqrt(sum(residual^2)/(B-1L))
+    if (!is.finite(se[j]) || (se[j]==0 && any(v!=0)))
+      stop("Failed to resolve a finite bootstrap standard deviation.", call.=FALSE)
+    if (joint && se[j] > 0) maxima <- pmax(maxima, abs(residual)/se[j])
+    progress <- .np_plot_progress_tick(state=progress,done=j)
+  }
+  pt <- qnorm(alpha/2, lower.tail=FALSE)
+  active <- sum(se > 0)
+  crit <- c(pointwise=pt)
+  if (joint) {
+    maximum <- max(pt, sort.int(maxima, partial=order)[order])
+    crit <- c(crit, simultaneous=maximum,
+              bonferroni=max(maximum,qnorm(alpha/(2*max(active,1L)),lower.tail=FALSE)))
+  }
+  scopes <- if (band=="all") names(crit) else band
+  widths <- lapply(crit[scopes],function(k)cbind(lower=k*se,upper=k*se))
+  list(err=widths[[1L]], all.err=if (band=="all") widths,
+       inference=list(construction="ordinary-bootstrap-sd",calibration.method="sd",se=se,
+         draws=B,grid.size=m,positive.variance=active,
+         studentization="coordinate bootstrap SD at the original estimate",
+         settings=list(critical.components=list(multipliers=crit[scopes],
+           joint.order=if(joint) order))))
+}
+
+# Preserve the bootstrap error matrix layout used by the ordinary plot engines.
+.np_plot_ordinary_boot_payload <- function(boot, boxplots, alpha, band, center) {
+  if (!identical(center, "estimate"))
+    stop("Ordinary SD intervals require an estimate-centered bootstrap.", call.=FALSE)
+  result <- .np_plot_ordinary_boot_sd(boot$t, alpha, band)
+  err <- cbind(unname(result$err), as.numeric(boot$t0))
+  list(boot.err=err, bxp=boxplots, boot.all.err=result$all.err,
+       bootstrap.se=result$inference$se, inference=result$inference)
+}
+
 .np_plot_bootstrap_centered_interval_payload <- function(boot.t,
                                                          t0,
                                                          alpha,
@@ -12546,10 +12684,20 @@ compute.default.error.range <- function(center, err) {
                     "See ?plot.np and check coverage for your design."), call. = FALSE)
 }
 
-.np_plot_spread_notice <- function(expr) {
+.np_plot_percentile_correction_error <- function() {
+  stop(paste("interval='percentile' with center='bias-corrected' requires the",
+             "estimated correction to vary across bootstrap draws.",
+             "Only ordinary bootstrap spread is available for this request."),
+       call. = FALSE)
+}
+
+.np_plot_spread_notice <- function(expr, require.correction = FALSE) {
   ordinary <- FALSE
   result <- withVisible(withCallingHandlers(expr,
-    np_ordinary_spread = function(cnd) ordinary <<- TRUE))
+    np_ordinary_spread = function(cnd) {
+      if (require.correction) .np_plot_percentile_correction_error()
+      ordinary <<- TRUE
+    }))
   if (ordinary) .np_plot_ordinary_warning()
   if (result$visible) result$value else invisible(result$value)
 }
@@ -12597,6 +12745,7 @@ compute.bootstrap.errors.rbandwidth =
            plot.errors.alpha,
            progress.target = NULL,
            ...,
+           .ordinary.sd = FALSE,
            bws){
     prep.label <- .np_plot_bootstrap_stage_label(
       stage = "Preparing plot bootstrap",
@@ -12886,6 +13035,8 @@ compute.bootstrap.errors.rbandwidth =
       eval.values = exdat[[slice.index]]
     )
     
+    if (.ordinary.sd)
+      return(.np_plot_ordinary_boot_payload(boot.out, all.bp, plot.errors.alpha, plot.errors.type, plot.errors.center))
     if (plot.errors.type == "pmzsd") {
       pmz.progress <- .np_plot_stage_progress_begin(
         total = 2L,
@@ -12939,6 +13090,7 @@ compute.bootstrap.errors.scbandwidth =
            plot.errors.type,
            plot.errors.alpha,
            ...,
+           .ordinary.sd = FALSE,
            bws){
     if (is.null(progress.target)) {
       progress.target <- .np_plot_scoef_bootstrap_target_label(
@@ -13148,6 +13300,8 @@ compute.bootstrap.errors.scbandwidth =
       eval.values = if (slice.index <= ncol(xdat)) exdat[[slice.index]] else ezdat[[slice.index - ncol(xdat)]]
     )
     
+    if (.ordinary.sd)
+      return(.np_plot_ordinary_boot_payload(boot.out, all.bp, plot.errors.alpha, plot.errors.type, plot.errors.center))
     if (plot.errors.type == "pmzsd") {
       pmz.progress <- .np_plot_stage_progress_begin(
         total = 2L,
@@ -13200,6 +13354,7 @@ compute.bootstrap.errors.plbandwidth =
            plot.errors.type,
            plot.errors.alpha,
            ...,
+           .ordinary.sd = FALSE,
            bws){
     if (is.null(progress.target)) {
       progress.target <- .np_plot_scoef_bootstrap_target_label(
@@ -13391,6 +13546,8 @@ compute.bootstrap.errors.plbandwidth =
       eval.values = if (slice.index <= bws$xndim) exdat[[slice.index]] else ezdat[[slice.index - bws$xndim]]
     )
 
+    if (.ordinary.sd)
+      return(.np_plot_ordinary_boot_payload(boot.out, all.bp, plot.errors.alpha, plot.errors.type, plot.errors.center))
     if (plot.errors.type == "pmzsd") {
       pmz.progress <- .np_plot_stage_progress_begin(
         total = 2L,
@@ -13440,6 +13597,7 @@ compute.bootstrap.errors.bandwidth =
            plot.errors.type,
            plot.errors.alpha,
            ...,
+           .ordinary.sd = FALSE,
            bws){
     activity <- .np_plot_activity_begin(
       sprintf("Preparing plot bootstrap %s", plot.errors.boot.method)
@@ -13536,6 +13694,8 @@ compute.bootstrap.errors.bandwidth =
       eval.values = exdat[[slice.index]]
     )
 
+    if (.ordinary.sd)
+      return(.np_plot_ordinary_boot_payload(boot.out, all.bp, plot.errors.alpha, plot.errors.type, plot.errors.center))
     if (plot.errors.type == "pmzsd") {
       pmz.progress <- .np_plot_stage_progress_begin(
         total = 2L,
@@ -13624,6 +13784,7 @@ compute.bootstrap.errors.conbandwidth =
            proper.method = NULL,
            proper.control = list(),
            ...,
+           .ordinary.sd = FALSE,
            bws,
            tol = 1.490116e-04,
            small = 1.490116e-05,
@@ -14006,6 +14167,8 @@ compute.bootstrap.errors.conbandwidth =
       eval.values = if (slice.index <= bws$xndim) exdat[[ti]] else eydat[[ti]]
     )
 
+    if (.ordinary.sd)
+      return(.np_plot_ordinary_boot_payload(boot.out, all.bp, plot.errors.alpha, plot.errors.type, plot.errors.center))
     if (plot.errors.type == "pmzsd") {
       pmz.progress <- .np_plot_stage_progress_begin(
         total = 2L,
@@ -14101,6 +14264,7 @@ compute.bootstrap.errors.sibandwidth =
            plot.errors.type,
            plot.errors.alpha,
            ...,
+           .ordinary.sd = FALSE,
            bws){
     progress.target <- .np_plot_singleindex_bootstrap_target_label(gradients = gradients)
     prep.label <- .np_plot_bootstrap_stage_label(
@@ -14276,6 +14440,8 @@ compute.bootstrap.errors.sibandwidth =
       )
     }
     
+    if (.ordinary.sd)
+      return(.np_plot_ordinary_boot_payload(boot.out, list(), plot.errors.alpha, plot.errors.type, plot.errors.center))
     if (plot.errors.type == "pmzsd") {
       pmz.progress <- .np_plot_stage_progress_begin(
         total = 2L,

@@ -1,6 +1,6 @@
 # Translate only the two regression plot entries. The existing engine owns
 # law selection, kernel eligibility, draws, finite-B behavior and endpoints.
-.np_reg_interval_request <- function(dots) {
+.np_reg_interval_request <- function(dots, ordinary.curves = TRUE) {
   supplied <- names(dots)
   interval <- dots[["interval", exact=TRUE]]
   band <- dots[["band", exact=TRUE]]
@@ -21,7 +21,7 @@
   dots$interval <- NULL
   if (is.null(interval)) return(list(dots=dots, request=request))
 
-  choices <- c("normal-sd","symmetric-sd","asymmetric-sd","asymmetric-sd-envelope",
+  choices <- c("sd","normal-sd","symmetric-sd","asymmetric-sd","asymmetric-sd-envelope",
                "basic-envelope","basic-local-envelope","percentile","outer-calibrated-percentile")
   if (!is.character(interval) || length(interval) != 1L || is.na(interval) ||
       !interval %in% choices)
@@ -46,7 +46,18 @@
     stop("legacy corrected intervals require bootstrap errors",call.=FALSE)
   empirical <- identical(method, "bootstrap")
   calibration <- NULL
+  if (interval == "sd" && !corrected) {
+    if (empirical && ordinary.curves && is.null(bias)) {
+      request$ordinary.bootstrap.sd <- TRUE
+      dots$band <- scope
+      return(list(dots=dots, request=request))
+    }
+    request <- .np_plot_ordinary_sd_request(request, method, scope)
+    dots$band <- if (empirical) "pmzsd" else scope
+    return(list(dots = dots, request = request))
+  }
   available <- switch(interval,
+    "sd"=iterated && is.null(bias),
     "normal-sd"=scope=="pointwise" || (!empirical && !corrected && scope=="bonferroni"),
     "percentile"=empirical && !iterated,
     "symmetric-sd"=iterated || (!empirical && !corrected && scope=="simultaneous"),
@@ -54,7 +65,7 @@
   if (!available)
     stop(sprintf("interval='%s' is unavailable for this regression center, errors and band='%s'",interval,scope),call.=FALSE)
   if (interval == "normal-sd" && scope == "pointwise") scope <- "pmzsd"
-  if (empirical && iterated && interval != "normal-sd")
+  if (empirical && iterated && !interval %in% c("normal-sd","sd"))
     calibration <- switch(interval, "symmetric-sd"="absolute", "asymmetric-sd"="separate-tails",
       "asymmetric-sd-envelope"="tail-envelope", "outer-calibrated-percentile"="smoothed-percentile", interval)
   dots$band <- scope
@@ -83,7 +94,8 @@
         "basic-local-envelope"="basic-local-envelope",
         stop("regression interval publication has an unknown calibration",call.=FALSE)) else
       if (recipe$method=="asymptotic") "symmetric-sd" else "percentile"
-    if (!is.null(requested) && !identical(interval,as.character(requested)))
+    expected <- if (identical(requested,"sd")) "symmetric-sd" else requested
+    if (!is.null(expected) && !identical(interval,as.character(expected)))
       stop("regression interval provider returned a different construction",call.=FALSE)
     resolution <- meta$resolution
     if (is.data.frame(resolution)) resolution <- resolution[resolution$band==key,,drop=FALSE]

@@ -81,6 +81,7 @@
   if (is.null(interval)) return(dots)
   choices <- c("normal-sd", "percentile", "symmetric-sd", "asymmetric-sd",
                "asymmetric-sd-envelope", "outer-calibrated-percentile")
+  if (family != "npcopula") choices <- c(choices, "sd")
   if (family %in% c("npudist", "npqreg")) choices <- c(choices, "score-envelope")
   if (family %in% c("npqreg","nplsqreg")) choices <- c(choices, "smoothing-envelope")
   if (family %in% c("nplsqreg", "npqreg")) choices <- c(choices, "rank-envelope")
@@ -106,11 +107,92 @@
   bias <- dots[["bias.control", exact = TRUE]]
   if (!is.null(bias) && !is.list(bias))
     stop("bias.control must be created by the corresponding family constructor", call. = FALSE)
+  if (family == "npqreg" && corrected && method == "bootstrap" &&
+      interval %in% c("sd","percentile") && is.null(bias) && !identical(dots[["quantreg"]], FALSE) &&
+      !isTRUE(dots[["proper"]]) &&
+      (is.null(dots[["bootstrap"]]) || isTRUE(dots[["bootstrap"]] %in% c("inid","fixed","geom"))) &&
+      .np_plot_quantile_root_eligible(quantile.bws, .np_plot_data_field(dots, "tau", .5))) {
+    dots$.np.interval.request$median.roots <- TRUE
+    dots$band <- scope
+    return(dots)
+  }
+  if (corrected && family %in% c("npudens","npudist") && is.null(bias) &&
+      interval %in% c("sd","percentile") && .np_marginal_draw_eligible(quantile.bws) &&
+      ((method == "asymptotic" && interval == "sd") ||
+       (method == "bootstrap" && (is.null(dots[["bootstrap"]]) ||
+          isTRUE(dots[["bootstrap"]] %in% c("inid","fixed","geom")))))) {
+    dots$.np.interval.request$marginal.draws <- TRUE
+    dots$band <- scope
+    return(dots)
+  }
+  if (corrected && method == "bootstrap" && interval == "percentile" &&
+      family %in% c("npcdens", "npcdist") && !is.null(quantile.bws) &&
+      inherits(bias, "np_conditional_bias_control") &&
+      .np_conditional_lc_default_model(quantile.bws, dots) &&
+      !any(vapply(dots[intersect(names(dots), c("proper", "gradients", "factor.boxplot"))], isTRUE, logical(1))) &&
+      identical(.np_plot_data_field(dots, "bootstrap", "inid"), "inid")) {
+    protected <- if (family == "npcdens") "density-spacing" else "pairs-score"
+    if (identical(bias, np_conditional_bias_control(protected)))
+      stop(sprintf(paste("The %s construction includes protection beyond empirical percentiles.",
+                         "To use it, omit interval and specify band='%s'."), protected, scope),
+           call. = FALSE)
+  }
+  if (corrected && interval == "sd" && method == "asymptotic" &&
+      family %in% c("npcdens","npcdist") && !is.null(quantile.bws) &&
+      .np_conditional_lc_default_model(quantile.bws, dots) &&
+      !any(vapply(dots[intersect(names(dots), c("gradients","proper","factor.boxplot"))], isTRUE, logical(1))) &&
+      identical(bias, np_conditional_bias_control(if (family == "npcdens") "jackknife" else "analytic"))) {
+    dots$.np.interval.request$conditional.gaussian.sd <- TRUE
+    dots$band <- scope
+    return(dots)
+  }
   specialized <- corrected && (family %in% c("npudens", "npudist") ||
                     inherits(bias, "np_conditional_bias_control")) &&
     !identical(bias[["construction", exact = TRUE]], "legacy")
+  if (corrected && method == "bootstrap" && interval %in% c("sd", "percentile") &&
+      family %in% c("npcdens", "npcdist") && !is.null(quantile.bws) &&
+      .np_conditional_lp_eligible(quantile.bws, explicit = !is.null(bias)) &&
+      (is.null(bias) || (inherits(bias, "np_conditional_bias_control") &&
+                         identical(bias[["construction"]], "lp-response"))) &&
+      !any(c("boot.control", "plot.errors.boot.method", "plot.errors.boot.wild",
+             "plot.errors.boot.nonfixed", "plot.errors.boot.blocklen", "plot.errors.boot.calibration") %in% names(dots)) &&
+      !any(vapply(dots[intersect(names(dots), c("proper","quantreg","gradients","factor.boxplot"))], isTRUE, logical(1))) &&
+      (is.null(dots[["bootstrap"]]) || identical(dots[["bootstrap"]], "conditional-pilot"))) {
+    if (!is.null(bias[["simultaneous"]]) && scope != "pointwise")
+      stop("The explicit conditional-response interval conflicts with the supplied simultaneous safeguard.", call.=FALSE)
+    dots$.np.interval.request$response.draws <- TRUE
+    dots$.np.interval.request$law.supplied <- "bootstrap" %in% names(dots)
+    dots$band <- scope
+    return(dots)
+  }
   calibration <- NULL
-  if (interval == "normal-sd") {
+  if (interval == "sd") {
+    if (!corrected) {
+      if (method=="bootstrap" &&
+          (family %in% c("npudens","npudist","npcdens","npcdist","npindex","npconmode") ||
+           (family %in% c("npplreg","npscoef") && !isTRUE(dots[["coef"]]) &&
+            !inherits(quantile.bws,"pljointbandwidth")) ||
+           (family=="nplsqreg" && inherits(quantile.bws,"lsqregressionbandwidth")) ||
+           (family=="npqreg" && length(.np_plot_data_field(dots,"tau",.5))==1L)) &&
+          is.null(bias) && !isTRUE(dots[["proper"]])) {
+        dots$.np.interval.request$ordinary.bootstrap.sd <- TRUE
+        dots$band <- scope
+        return(dots)
+      }
+      dots$.np.interval.request <- .np_plot_ordinary_sd_request(dots$.np.interval.request, method, scope)
+      dots$band <- if (method == "bootstrap") "pmzsd" else scope
+      return(dots)
+    }
+    index.scale <- family == "npindex" && .np_index_moving_pilot(quantile.bws) &&
+      (length(quantile.bws[["beta"]]) == 1L || method == "asymptotic" ||
+       is.null(dots[["bootstrap"]]) || identical(dots[["bootstrap"]],"wild"))
+    if (structural.bands && (family %in% c("npplreg","npscoef") || index.scale) && is.null(bias)) {
+      dots$.np.interval.request$structural.sd <- TRUE
+      dots$band <- scope
+      return(dots)
+    }
+    available <- family == "npconmode" || (family == "nplsqreg" && is.null(bias))
+  } else if (interval == "normal-sd") {
     available <- scope == "pointwise" || (method == "asymptotic" && !specialized && scope == "bonferroni")
     if (scope == "pointwise") scope <- "pmzsd"
   } else if (interval == "percentile") {
@@ -210,6 +292,20 @@
        endpoint = endpoint)
 }
 
+# A pairs calibration can use empirical quantiles as one ingredient of a
+# protected interval. A saved construction must identify the actual provider.
+.np_plot_protected_pairs <- function(method, family, meta) {
+  if (!identical(method, "percentile")) return(method)
+  if (identical(family, "npcdens") && identical(meta[["correction"]], "density-spacing") &&
+      identical(meta[["calibration"]], "pairs-percentile"))
+    return("spacing-protected pairs")
+  if (identical(family, "npcdist") && identical(meta[["correction"]], "pairs-score") &&
+      identical(meta[["calibration"]], "percentile") &&
+      identical(meta[["primary"]], "fixed-X sharp-score envelope and basic inid pairs companion"))
+    return("score-protected pairs")
+  method
+}
+
 # Publish components alongside provider-specific diagnostics. Historical result
 # readers operate on the original objects and never enter this construction path.
 # Use the emitted provider identity and the band actually returned. The literal
@@ -227,6 +323,8 @@
     if (family %in% c("npcdens", "npcdist", "npindex", "nplsqreg"))
       return(paste("ordinary bootstrap", ranks, "shifted by the corrected estimate minus the bootstrap mean"))
   }
+  if (identical(family, "npconmode") && identical(construction, "class-refitted-pairs"))
+    return(paste("refitted case-weighted class probabilities, empirical", ranks))
   if (identical(family, "npconmode") && identical(construction, "class-indicator-affine"))
     return(paste("class indicator multiplier", ranks))
   if (identical(family, "npindex") && isTRUE(meta[["structural_band"]])) {
@@ -275,12 +373,24 @@
       is.null(meta$correction))
     method <- if (identical(states, "undefined")) {
       NA_character_
+    } else if (identical(construction,"ordinary-bootstrap-sd")) {
+      "sd"
+    } else if (isTRUE(construction %in% c("conditional-median-refitted-roots","conditional-median-refitted-derivatives")) &&
+               isTRUE(actual %in% c("sd","percentile"))) {
+      actual
+    } else if (isTRUE(meta[["structural_band"]]) && identical(actual,"sd")) {
+      "sd"
+    } else if (isTRUE(meta$correction %in% c("lp-response","corrected-donor")) &&
+               isTRUE(actual %in% c("sd","percentile"))) {
+      actual
     } else if (normal) {
       "normal-sd"
+    } else if (identical(actual,"coordinate-sd") && family %in% c("npcdens","npcdist")) {
+      "sd"
     } else if (identical(meta$correction,"pairs-score") && isTRUE(actual %in% c("symmetric-sd","asymmetric-sd"))) {
       actual
     } else if (family %in% c("npconmode","nplsqreg") && identical(actual,"percentile") &&
-               isTRUE(construction %in% c("class-indicator-affine","location-scale-linearized-pairs",
+               isTRUE(construction %in% c("class-indicator-affine","class-refitted-pairs","location-scale-linearized-pairs",
                                          "location-scale-linearized-wild"))) {
       "percentile"
     } else if (identical(meta$correction, "pairs-score") || identical(actual, "pairs-percentile") ||
@@ -323,12 +433,59 @@
     if (is.data.frame(resolution) && "band" %in% names(resolution))
       resolution <- resolution[resolution$band == key, , drop = FALSE]
     endpoint <- meta$endpoint_construction
+    if (isTRUE(construction %in% c("conditional-median-refitted-roots","conditional-median-refitted-derivatives"))) {
+      endpoint <- if (actual=="percentile") switch(key,
+        pointwise="Empirical quantiles of the corrected median refits",
+        simultaneous="Joint ranks of the corrected median curves",
+        bonferroni="Bonferroni-adjusted quantiles of the corrected median refits") else switch(key,
+        pointwise="Marginal absolute critical value times corrected median SD",
+        simultaneous="Joint maximum critical value times corrected median SD",
+        bonferroni="Bonferroni absolute critical value with joint protection, times corrected median SD")
+      if (identical(construction,"conditional-median-refitted-derivatives"))
+        endpoint <- sub("median", "median derivative", endpoint, fixed=TRUE)
+    }
+    if (isTRUE(meta[["structural_band"]]) && identical(actual,"sd")) {
+      endpoint <- if (request$errors=="asymptotic" && family=="npindex") switch(key,
+        pointwise="Normal critical value times corrected delete-one SD",
+        simultaneous="Gaussian finite-grid critical value times corrected delete-one SD",
+        bonferroni="Bonferroni normal critical value times corrected delete-one SD") else if (request$errors=="asymptotic") switch(key,
+        pointwise="Normal critical value times structural sandwich SD",
+        simultaneous="Gaussian finite-grid critical value times structural sandwich SD",
+        bonferroni="Bonferroni normal critical value times structural sandwich SD") else switch(key,
+        pointwise="Marginal absolute critical value times corrected structural draw SD",
+        simultaneous="Joint maximum critical value times corrected structural draw SD",
+        bonferroni="Bonferroni absolute critical value with joint protection, times corrected structural draw SD")
+    }
+    if (identical(meta$correction, "corrected-donor")) {
+      endpoint <- if (actual == "percentile") switch(key,
+        pointwise = "Empirical marginal ranks of corrected donor resamples",
+        simultaneous = "Joint inclusive ranks of corrected donor resamples",
+        bonferroni = "Bonferroni ranks of corrected donor resamples") else if (request$errors=="asymptotic") switch(key,
+        pointwise = "Normal critical value times corrected donor SD",
+        simultaneous = "Gaussian maximum critical value bounded by pointwise and Bonferroni normal values, times corrected donor SD",
+        bonferroni = "Bonferroni normal critical value times corrected donor SD") else switch(key,
+        pointwise = "Marginal absolute standardized quantile times corrected resampling SD",
+        simultaneous = "Maximum absolute standardized quantile times corrected resampling SD",
+        bonferroni = "Bonferroni absolute standardized quantile with joint protection, times corrected resampling SD")
+    }
     if (identical(meta$correction, "smoothed-density")) {
       scoped <- meta$calibration_details$critical_components$endpoint[[key]]
       if (!is.null(scoped)) endpoint <- scoped
     }
+    method <- .np_plot_protected_pairs(method, family, meta)
+    if (identical(actual, "coordinate-sd"))
+      endpoint <- switch(key,
+        pointwise="Normal critical value times corrected coordinate SD",
+        simultaneous="Gaussian finite-grid maximum times corrected coordinate SD",
+        bonferroni="Adjusted normal critical value with Gaussian joint protection times corrected coordinate SD")
     calibration <- actual
     studentization <- meta$studentization
+    if (identical(construction,"ordinary-bootstrap-sd")) {
+      endpoint <- switch(key,
+        pointwise="Normal critical value times bootstrap SD",
+        simultaneous="Maximum absolute studentized bootstrap deviation, with normal pointwise protection",
+        bonferroni="Bonferroni normal critical value times bootstrap SD, with joint maximum protection")
+    }
     if (family %in% c("npcdens", "npcdist") && identical(actual, "gaussian-score") &&
         isTRUE(meta[["correction"]] %in% c("analytic", "jackknife"))) {
       endpoint <- switch(key,
@@ -344,7 +501,7 @@
       endpoint <- resolution[["endpoint"]]
       if (isTRUE(resolution[["limited"]]))
         endpoint <- paste0(endpoint, " (limited finite-draw resolution)")
-      if (key == "pointwise") studentization <- NULL
+      if (key == "pointwise" && !identical(actual, "sd")) studentization <- NULL
     }
     if (normal && !is.na(method)) {
       calibration <- "normal critical value"
@@ -370,15 +527,26 @@
       endpoint <- .np_plot_percentile_endpoint(endpoint, family, meta, public)
     parts[[public]] <- list(interval = method, calibration = calibration, status = states,
       endpoint_construction = endpoint, studentization = studentization, resolution = resolution,
-      critical_value = if (key == "simultaneous") meta$critical_value else NULL)
+      critical_value = if (identical(construction,"ordinary-bootstrap-sd"))
+        unname(meta$calibration_details$critical_components$multipliers[[key]])
+      else if (key == "simultaneous") meta$critical_value else NULL)
   }
   meta$components <- parts
   meta
 }
 
+# Select the existing sampling-scale provider; retain the caller's spelling for replay.
+.np_plot_ordinary_sd_request <- function(request, method, scope) {
+  if (method == "bootstrap" && scope != "pointwise")
+    stop("Estimate-centered bootstrap interval='sd' currently supports pointwise limits.", call. = FALSE)
+  request["interval"] <- list(if (method == "bootstrap") "normal-sd" else NULL)
+  request$requested_interval <- "sd"
+  request
+}
+
 .np_plot_family_request_record <- function(request, selection) {
   if (identical(request$band, "pmzsd")) request$band <- "pointwise"
-  request["interval"] <- list(selection$interval)
+  request["interval"] <- list(if (is.null(selection$requested_interval)) selection$interval else selection$requested_interval)
   request$supplied <- union(setdiff(request$supplied, c("band", "interval", "boot.control", "random.seed")), selection$supplied)
   request
 }

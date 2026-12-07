@@ -33,6 +33,23 @@ summary.np_plot_data <- function(object, ...) {
   x <- object
   if (!identical(x$schema_version, 1L) && !identical(x$schema_version, 2L))
     stop("unknown plot-data schema", call. = FALSE)
+  if (identical(x$family, "npqreg")) {
+    for (id in names(x$inference)) {
+      meta <- x$inference[[id]]
+      method <- meta[["construction"]]
+      if (!isTRUE(method %in% c("conditional-median-refitted-roots", "conditional-median-refitted-derivatives")) ||
+          !identical(meta[["center"]], "bias-corrected") || !identical(meta[["errors"]], "bootstrap") ||
+          !isTRUE(meta[["calibration"]] %in% c("sd", "percentile")) ||
+          !isTRUE(meta[["resampling_law"]] %in% c("inid", "fixed", "geom"))) next
+      if (is.null(meta[["correction_uncertainty"]]))
+        x$inference[[id]]$correction_uncertainty <- if (identical(method, "conditional-median-refitted-roots"))
+          "Each case resample combines twice the main conditional median minus the wider-bandwidth median." else
+          "Each case resample combines twice the main conditional median derivative minus the wider-bandwidth derivative."
+      if (is.null(meta[["conditioning"]]))
+        x$inference[[id]]$conditioning <-
+          "The predictor grid and the main and wider predictor and response bandwidths are held fixed."
+    }
+  }
   targets <- x[["targets"]]
   if (anyNA(targets$target_id) || anyDuplicated(targets$target_id))
     stop("invalid plot target identifiers", call. = FALSE)
@@ -81,6 +98,7 @@ summary.np_plot_data <- function(object, ...) {
       se.display <- identical(scope, "std_error") && identical(status, "display_only")
       errors <- if (se.display) NA_character_ else scalar(.np_plot_data_field(m,"errors",r$errors))
       interval <- if (se.display) "one standard error" else scalar(component[["interval"]])
+      interval <- .np_plot_protected_pairs(interval, x$family, m)
       bootstrap <- identical(errors, "bootstrap")
       # The reference law alone does not identify a simulated critical value.
       # Only use rank records from known simulated providers. Some analytic
@@ -108,7 +126,7 @@ summary.np_plot_data <- function(object, ...) {
       # The LC range envelope also includes the simulated joint bound in
       # Bonferroni, even when its analytic bound wins on this realization.
       lc.score <- x$family %in% c("npcdens", "npcdist") &&
-        identical(m[["calibration"]], "gaussian-score") &&
+        isTRUE(m[["calibration"]] %in% c("gaussian-score", "coordinate-sd")) &&
         isTRUE(m[["correction"]] %in% c("analytic", "jackknife"))
       uses.draws <- if (absolute.cdf)
         .np_plot_data_field(m, "stochastic_family_size", length(rows)) > 1L &&

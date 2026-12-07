@@ -170,7 +170,7 @@
   out
 }
 
-.np_conditional_lc_gaussian <- function(x,y,grid,h,B,alpha,cc,normal) {
+.np_conditional_lc_gaussian <- function(x,y,grid,h,B,alpha,cc,normal,coordinate=FALSE) {
   cdf <- !is.null(cc)
   z <- .np_conditional_den_context(x,y,grid,h,pairs.score=TRUE)
   if (cdf) {
@@ -187,9 +187,13 @@
   C <- .np_conditional_lc_cov(z,cdf,normal)
   if (normal) return(.np_conditional_normal_result(original,center,sqrt(C),
     correction,provenance,NULL,alpha,grid,h))
-  group <- if (cdf) grid$x else seq_len(z$m)
+  group <- if (cdf && !coordinate) grid$x else seq_len(z$m)
   base <- .np_conditional_gaussian(center,C,group,B,alpha,
     .np_conditional_profile_rows(grid)$first,cdf)
+  if (coordinate)
+    return(c(base, list(original=original, covariance=C, covariance.provenance=provenance,
+                        alpha=alpha, B=B, law="conditional-pilot", correction=correction,
+                        physical.bandwidth=h, grid=grid, resolution.limited=FALSE)))
   # Evaluate the marginal score in bounded groups before joint protection.
   groups <- split(seq_len(z$m), ceiling(seq_len(z$m)/max(1L, floor(2^19/z$n))))
   point <- do.call(rbind, unname(lapply(groups, function(i) {

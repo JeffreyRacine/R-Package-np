@@ -630,7 +630,7 @@
 }
 
 
-.np_plot_conmode_all_panel <- function(dat, ..., legend = TRUE, band = "all") {
+.np_plot_conmode_all_panel <- function(dat, ..., legend = TRUE, band = "all", errors) {
   args <- list(...)
   # An unordered sample panel is an incumbent distributional boxplot, not a
   # curve at fixed covariates. Preserve that renderer and its interpretation.
@@ -674,7 +674,7 @@
     .np_plot_draw_variability_annotation(annotation)
   }
   if(length(bands)>1L) .np_plot_draw_all_band_legend(legend = legend,
-    plot.errors.method = if (isTRUE(info$law %in% c("mammen","rademacher"))) "bootstrap" else "asymptotic",
+    plot.errors.method = errors,
     construction = .np_class_legend_method(info), drawn = c(pointwise = TRUE, simultaneous = TRUE, bonferroni = TRUE))
   invisible(NULL)
 }

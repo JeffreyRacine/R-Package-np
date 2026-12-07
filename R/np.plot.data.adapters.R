@@ -8,9 +8,10 @@
 # Publish one already-computed scalar/component payload before legacy slots can
 # overwrite another component or omit undefined rows. This does no inference.
 .np_plot_data_publish_target <- function(object, key, corrected, std_error,
-                                         bands, boxplot) {
+                                         bands, boxplot, inference = NULL) {
   object[[".plot_targets"]][[key]] <- list(corrected = corrected,
     std_error = std_error, bands = bands, boxplot = boxplot)
+  if (!is.null(inference)) object[[".plot_targets"]][[key]]$inference <- inference
   object
 }
 
@@ -99,8 +100,8 @@
   x
 }
 
-.np_plot_data_metadata <- function(raw, request, component = 1L, tau = 1L, quantile = FALSE) {
-  inf <- .np_plot_data_field(raw, "inference", list())
+.np_plot_data_metadata <- function(raw, request, component = 1L, tau = 1L, quantile = FALSE,
+                                   inf = .np_plot_data_field(raw, "inference", list())) {
   settings <- .np_plot_data_field(inf, "settings", list())
   calibration <- .np_plot_data_field(raw, "band.calibration", list())
   if (quantile && length(calibration) && is.null(calibration$method)) {
@@ -315,7 +316,10 @@
   family.request <- attr(options, "np.family.interval", exact = TRUE)
   automatic.response <- isTRUE(options[[".np.response.pilot"]]) && length(raw) > 0L &&
     isTRUE(raw[[1L]][["inference"]][["correction"]] %in% c("lp-response", "analytic"))
-  if (automatic.response) {
+  if (isTRUE(family.request[["response.draws"]])) {
+    request$bootstrap <- "conditional-pilot"
+    request$bootstrap_selection <- if (isTRUE(family.request$law.supplied)) "explicit" else "default"
+  } else if (automatic.response) {
     request$bootstrap <- "conditional-pilot"
     request$bootstrap_selection <- "default"
     family.request$interval <- if (identical(request$band, "pmzsd")) "normal-sd" else "symmetric-sd"
@@ -400,13 +404,15 @@
     if (!is.matrix(estimate) || nrow(estimate) != n)
       stop("plot target row loss requires a provider-boundary repair", call. = FALSE)
     nt <- ncol(estimate)
-    inf <- .np_plot_data_field(o, "inference", list())
+    inf <- .np_plot_data_field(publication, "inference", .np_plot_data_field(o, "inference", list()))
     for (j in seq_len(nt)) {
-      meta <- .np_plot_data_metadata(o, request, variable.index, j, quantile)
+      meta <- .np_plot_data_metadata(o, request, variable.index, j, quantile, inf)
       meta <- .np_plot_data_resampling(meta, settings)
       if (identical(request$center, "bias-corrected")) {
         construction <- meta[["construction"]]
         correction <- meta[["correction"]]
+        if (identical(meta[["correction"]], "corrected-donor"))
+          meta$correction_uncertainty <- "The estimator and its correction vary together through their joint donor contributions at fixed bandwidth."
         if (family == "npudens" && isTRUE(construction %in%
             c("density-d8-positive-pilot-v2", "density-joint-scale-envelope-S-v1")))
           meta$correction_uncertainty <- "The main and pilot density contributions vary together at fixed tuning."
@@ -414,7 +420,7 @@
           meta$correction_uncertainty <- "The process uses corrected donor contributions at fixed tuning."
         if (family %in% c("npcdens", "npcdist")) {
           if (identical(request$errors, "asymptotic") &&
-              identical(meta[["calibration"]], "gaussian-score") &&
+              isTRUE(meta[["calibration"]] %in% c("gaussian-score", "coordinate-sd")) &&
               isTRUE(correction %in% c("analytic", "jackknife")))
             meta$correction_uncertainty <- "The Gaussian process uses the corrected score at fixed tuning."
           if (identical(request$errors, "bootstrap") &&
@@ -464,7 +470,8 @@
       critical <- inf[["critical.by.target"]]
       if (!is.null(critical)) meta$critical_value <- critical[[j]]
       if (identical(inf[["correction"]], "lp-response")) {
-        meta$construction <- "lp-response"
+        meta$construction <- if (isTRUE(family.request[["response.draws"]]))
+          inf[["construction"]] else "lp-response"
         row.info <- inf[["fitted.rows"]]
         if (!is.null(row.info)) {
           meta$fitted_rows <- row.info
@@ -614,7 +621,11 @@
           if (identical(block[["method"]], recipe[["bootstrap"]]))
             meta$block_length <- block[["length"]]
         }
-        meta <- .np_reg_interval_components(meta,recipe,names(bands),reg.request$interval,inf,interval,gradient,n)
+        if (isTRUE(reg.request[["ordinary.bootstrap.sd"]])) {
+          if (!identical(meta$construction,"ordinary-bootstrap-sd") && !all(interval$status=="undefined"))
+            stop("Regression bootstrap did not publish the selected SD construction.",call.=FALSE)
+          meta <- .np_plot_family_components(meta,interval,request,family)
+        } else meta <- .np_reg_interval_components(meta,recipe,names(bands),reg.request$interval,inf,interval,gradient,n)
         if (identical(recipe$band,"pmzsd")) interval$band[] <- "pointwise"
       } else if (!is.null(family.request)) {
         meta <- .np_plot_family_components(meta, interval, request, family)
@@ -724,8 +735,16 @@
     inference[[owner]] <- .np_plot_data_metadata(
       list(band.calibration = attr(d, "band.calibration", exact = TRUE),
            inference = attr(d,"probability.inference",exact=TRUE)), request)
-    if (!is.null(attr(d,"probability.inference",exact=TRUE)))
-      inference[[owner]]$correction_uncertainty <- "Joint indicator correction with smoothed Bernoulli variance."
+    if (!is.null(attr(d,"probability.inference",exact=TRUE)) &&
+        !identical(inference[[owner]]$construction,"ordinary-bootstrap-sd"))
+      inference[[owner]]$correction_uncertainty <-
+        if (identical(attr(d,"probability.inference",exact=TRUE)[["construction"]],"class-calibrated-pairs"))
+          "Joint linearized pairs for the normalized smoother and affine pilot, calibrated to smoothed Bernoulli variance."
+        else if (identical(inference[[owner]]$construction,"class-refitted-pairs"))
+          "Case frequencies vary both the affine pilot and normalized class residual mean at fixed tuning."
+        else "Joint indicator correction with smoothed Bernoulli variance."
+    if (identical(inference[[owner]]$construction,"class-refitted-pairs"))
+      inference[[owner]]$block_length <- attr(d,"probability.inference",exact=TRUE)[["block.length"]]
     if (isTRUE(inference[[owner]]$resampling_law %in% c("mammen","rademacher")))
       inference[[owner]]$wild_multiplier <- inference[[owner]]$resampling_law
     if (identical(quantity, "probability_contrast"))

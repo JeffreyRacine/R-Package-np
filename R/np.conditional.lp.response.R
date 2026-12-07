@@ -407,7 +407,8 @@
   out
 }
 
-.np_conditional_lp_response <- function(bws, x, y, ex, ey, cdf, pilot, B, alpha, band = "simultaneous", guarded = FALSE) {
+.np_conditional_lp_response <- function(bws, x, y, ex, ey, cdf, pilot, B, alpha, band = "simultaneous",
+                                        guarded = FALSE, calibration = "default") {
   B <- .np_plot_gaussian_integer(B, "conditional inference draws")
   if (B < 2L || !is.finite(alpha) || alpha <= 0 || alpha >= 0.5)
     stop("invalid conditional-response draw count or tail probability", call. = FALSE)
@@ -424,6 +425,12 @@
   # Keep the response check and the original two-maximum admission unchanged.
   .np_conditional_pairs_kernel_guard(bws, x, y, if (cdf) x else ex, if (cdf) y else ey,
     hx, hy, "LP response bootstrap", fitted.x = !cdf || guarded)
+  if (isTRUE(calibration %in% c("response-sd","response-percentile"))) {
+    result <- .np_conditional_lp_draw_intervals(bws,x,y,ex,ey,cdf,pilot,B,alpha,band,
+      if (calibration == "response-sd") "sd" else "percentile")
+    result$physical.bandwidth <- c(x=hx, y=hy)
+    return(result)
+  }
   # The task generator uses its existing 128-draw logical blocks. Training
   # donor probabilities are contracted 32 rows at a time, never held n by n.
   bytes <- 8 * (8 * as.double(n) * length(gx) + 8 * as.double(m) * B +

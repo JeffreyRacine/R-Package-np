@@ -13,6 +13,9 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
 }
 
 .np_udist_plot_prepare <- function(control, bws, x, center, method, bootstrap, band, blocklen = NULL, block.automatic = FALSE, calibration = NULL) {
+  if (isTRUE(calibration %in% c("donor-sd","donor-percentile")))
+    return(.np_marginal_draw_prepare(bws, x, method, bootstrap, calibration, blocklen,
+                                     block.automatic, density=FALSE))
   if (identical(control,np_udist_bias_control("nearest-jackknife"))) {
     normal <- identical(band,"pmzsd")
     if (!identical(center,"bias-corrected") || !identical(method,"asymptotic") ||
@@ -221,7 +224,9 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
   infer <- if (identical(state$plot.construction, "joint-process"))
     .np_udist_joint_inference else .np_udist_bc_inference
   inference <- .np_plot_corrected_activity_run("Constructing bias-corrected distribution intervals",
-    if (isTRUE(state[["bounded.nn",exact=TRUE]]) || !is.null(state[["kernel.order",exact=TRUE]]) ||
+    if (identical(state[["plot.construction"]], "corrected-donor"))
+      .np_marginal_draw_inference(state, grid, alpha, B, provider.band, density=FALSE)
+    else if (isTRUE(state[["bounded.nn",exact=TRUE]]) || !is.null(state[["kernel.order",exact=TRUE]]) ||
              (isTRUE(state[["nn.percentile",exact=TRUE]]) && identical(state$plot.law,"inid") &&
               identical(state$plot.calibration,"asymmetric-sd")))
       .np_udist_nn_empirical_envelope(state,grid,alpha,B,
@@ -272,7 +277,7 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
     inference$settings$calibration.requested <- state$plot.calibration.requested
   inference$bands <- inference$intervals
   if (band == "pmzsd") inference <- .np_plot_bias_normal(inference, alpha)
-  if (band != "pmzsd" && !identical(state[["plot.calibration", exact=TRUE]], "smoothed-percentile")) .np_band_resolution_warn(inference$resolution)
+  if (band != "pmzsd" && !(identical(state[["plot.construction"]],"corrected-donor") && identical(state[["plot.calibration"]],"sd")) && !identical(state[["plot.calibration", exact=TRUE]], "smoothed-percentile")) .np_band_resolution_warn(inference$resolution)
   all <- lapply(inference$bands, function(z)
     cbind(inference$center - z[, 1L, 1L], z[, 2L, 1L] - inference$center))
   width <- all[[if (band == "all") "pointwise" else band]]

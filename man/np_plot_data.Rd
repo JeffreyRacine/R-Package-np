@@ -197,6 +197,11 @@ saved plot data replays its geometry. It does not recompute inferential quantiti
 or acquire missing fitted state. The original estimator methods retain their
 existing annotations and graphical controls.
 
+Use \code{summary(x)$bands} to see the stored construction for each target
+and scope. Compare it with \code{summary(x)$request} to distinguish a
+family default from an explicit request. When recorded, the endpoint and
+correction-uncertainty descriptions identify what varied across draws.
+
 For example, to repeat a default corrected slope calculation use
 \code{plot(fit, gradients=TRUE, center="bias-corrected", errors="bootstrap",
 band="simultaneous", output="data")} with the original tuning, seed and grid.
