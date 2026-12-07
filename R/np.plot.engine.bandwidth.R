@@ -46,7 +46,7 @@
            plot.rug = FALSE,
            ...,
            random.seed, gaussian.draws = 9999L, bias.control = NULL,
-           plot.errors.boot.calibration = NULL){
+           plot.errors.boot.calibration = NULL, .ordinary.sd = FALSE){
 
     if (.np_data_formal_supplied(sys.call(), sys.function()))
       .np_plot_data_error()
@@ -238,7 +238,7 @@
       stop("nearest-pairs density requires exact resampled radii", call. = FALSE)
     new.bias <- !is.null(bias.state)
     # Presentation only: percentile endpoints are not a maximum-root band.
-    annotation.construction <- if (new.bias) {
+    annotation.construction <- if (.ordinary.sd) "ordinary-bootstrap-sd" else if (new.bias) {
       if (identical(bias.state[["plot.construction"]], "corrected-donor")) plot.errors.boot.calibration
       else if (.np_udens_bb_active(bias.state)) "smoothed-beta-binomial"
       else if (.np_udens_q6_active(bias.state) || .np_udens_q6_asymmetric_active(bias.state) ||
@@ -348,7 +348,7 @@
         plot.errors.center = plot.errors.center,
         bootstrap_raw = if (new.bias) bias.raw else if (identical(plot.errors.method, "bootstrap")) {
           compute.bootstrap.errors(
-            xdat = xdat,
+            xdat = xdat, .ordinary.sd = .ordinary.sd,
             exdat = x.eval,
             cdf = FALSE,
             slice.index = 0,
@@ -420,6 +420,7 @@
         if (joint.eligible)
           d1 <- .np_plot_density_band_fields(d1, terr.payload)
         if (new.bias) d1$inference <- bias.raw$inference
+          if (.ordinary.sd) d1$inference <- terr.payload$inference
         if (identical(plot.errors.method, "asymptotic"))
           d1[[".plot_std_error"]] <- plot.se
         if (plot.errors && identical(plot.errors.type, "all"))
@@ -723,7 +724,7 @@
             plot.errors.center = plot.errors.center,
             bootstrap_raw = if (new.bias) bias.raw else if (identical(plot.errors.method, "bootstrap")) {
               compute.bootstrap.errors(
-                xdat = xdat,
+                xdat = xdat, .ordinary.sd = .ordinary.sd,
                 exdat = subcol(exdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
                 cdf = FALSE,
                 slice.index = i,
@@ -894,6 +895,7 @@
             ntrain = bws$nobs, se = plot.errors
           )
           if (new.bias) plot.out[[i]]$inference <- bias.raw$inference
+          if (.ordinary.sd) plot.out[[i]]$inference <- temp.payload$inference
           plot.out[[i]]$bias = NA
           plot.out[[i]]$bias.corrected = NA
           if (.np_plot_center_is_bias_corrected(plot.errors.center))
