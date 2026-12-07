@@ -533,6 +533,11 @@ Named options passed via \code{\dots} include:
         or supplying \code{NULL} preserves the provider's default. A selected
         construction defaults to pointwise coverage on routes that allow an
         omitted scope. Specialist smoothed density laws require an explicit scope.
+        For a structural wild percentile with an estimated index direction, it is
+        re-estimated at each deletion. The bootstrap applies multipliers to
+        the resulting corrected influences. A supported case bootstrap
+        re-estimates the direction within each resample. For its construction
+        and scope, inspect \code{summary(saved)$bands} on saved plot data.
         See Interval constructions across families and Regression interval constructions below.
       }
     }

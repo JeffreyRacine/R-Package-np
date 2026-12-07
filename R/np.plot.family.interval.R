@@ -229,6 +229,27 @@
   }
   if (identical(family, "npconmode") && identical(construction, "class-indicator-affine"))
     return(paste("class indicator multiplier", ranks))
+  if (identical(family, "npindex") && isTRUE(meta[["structural_band"]])) {
+    law <- meta[["resampling_law"]]
+    variance <- meta[["studentization"]]
+    if (!is.character(variance) || length(variance) != 1L || is.na(variance)) return(endpoint)
+    variance <- sub(" without a Bernoulli companion$", "", variance)
+    estimated <- is.list(meta[["direction_refits"]]) &&
+      length(meta[["direction_refits"]][["refits"]]) == 1L
+    if (estimated && identical(law, "wild") &&
+        identical(variance, "delete-one covariance of the corrected link and direction"))
+      return(paste("wild multiplier", ranks,
+        "of corrected delete-one influences with the direction re-estimated at each deletion"))
+    if (!estimated && identical(law, "wild") && length(construction) == 1L &&
+        is.character(construction) && isTRUE(startsWith(construction, "debiased kernel link with unit direction")) &&
+        variance %in% c("delete-one covariance of the corrected link and direction",
+                        "wild multipliers on corrected unit-direction delete-one influences"))
+      return(paste("wild multiplier", ranks, "of corrected delete-one influences at a known unit direction"))
+    if (estimated && isTRUE(law %in% c("inid", "fixed", "geom")) &&
+        identical(variance, "resampled direction and corrected link"))
+      return(paste("empirical", ranks,
+        "of corrected curves with the direction re-estimated in each resample"))
+  }
   if (identical(family, "nplsqreg") &&
       isTRUE(construction %in% c("location-scale-linearized-pairs", "location-scale-linearized-wild")))
     return(paste("linearized location-scale bootstrap", ranks))
