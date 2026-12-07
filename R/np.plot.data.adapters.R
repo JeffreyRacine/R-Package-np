@@ -732,7 +732,11 @@
       inference[[owner]]$correction_uncertainty <-
         if (identical(attr(d,"probability.inference",exact=TRUE)[["construction"]],"class-calibrated-pairs"))
           "Joint linearized pairs for the normalized smoother and affine pilot, calibrated to smoothed Bernoulli variance."
+        else if (identical(inference[[owner]]$construction,"class-refitted-pairs"))
+          "Case frequencies vary both the affine pilot and normalized class residual mean at fixed tuning."
         else "Joint indicator correction with smoothed Bernoulli variance."
+    if (identical(inference[[owner]]$construction,"class-refitted-pairs"))
+      inference[[owner]]$block_length <- attr(d,"probability.inference",exact=TRUE)[["block.length"]]
     if (isTRUE(inference[[owner]]$resampling_law %in% c("mammen","rademacher")))
       inference[[owner]]$wild_multiplier <- inference[[owner]]$resampling_law
     if (identical(quantity, "probability_contrast"))

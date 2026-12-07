@@ -2543,10 +2543,14 @@ np_render_control <- function(style = c("band", "bar"),
   process.method <- if (is.null(dots$plot.errors.boot.method)) "wild" else bootstrap
   process.law <- if (process.method=="wild") .np_plot_data_field(dots,"plot.errors.boot.wild","rademacher") else process.method
   strict.sd <- identical(family.request[["interval"]], "sd")
+  case.percentile <- identical(family.request[["interval"]], "percentile") &&
+    identical(errors, "bootstrap") && process.method %in% c("inid", "fixed", "geom") &&
+    identical(center, "bias-corrected") && !isTRUE(dots$perspective) && !isTRUE(dots$persp)
   process <- identical(center,"bias-corrected") && errors %in% c("bootstrap","asymptotic") &&
     (identical(process.method,"wild") ||
-     (strict.sd && identical(errors,"bootstrap") && identical(process.method,"inid"))) &&
-    is.null(boot.blocklen) &&
+     (strict.sd && identical(errors,"bootstrap") && identical(process.method,"inid")) ||
+     case.percentile) &&
+    (is.null(boot.blocklen) || (case.percentile && process.method %in% c("fixed", "geom"))) &&
     (is.null(dots[["plot.errors.boot.nonfixed"]]) ||
      identical(dots[["plot.errors.boot.nonfixed"]],"exact")) &&
     .np_class_process_ok(object$bws,dot.names,family.request$interval,gradients)
@@ -2693,7 +2697,7 @@ np_render_control <- function(style = c("band", "bar"),
   decline <- NULL
   plot.data <- tryCatch(compute(process), np_class_unavailable = identity)
   if (inherits(plot.data, "np_class_unavailable")) {
-    if (!process || !identical(errors, "bootstrap") || strict.sd)
+    if (!process || !identical(errors, "bootstrap") || strict.sd || case.percentile)
       stop(plot.data)
     decline <- conditionMessage(plot.data)
     warning("Joint class correction unavailable. ", decline,

@@ -251,6 +251,8 @@
     if (family %in% c("npcdens", "npcdist", "npindex", "nplsqreg"))
       return(paste("ordinary bootstrap", ranks, "shifted by the corrected estimate minus the bootstrap mean"))
   }
+  if (identical(family, "npconmode") && identical(construction, "class-refitted-pairs"))
+    return(paste("refitted case-weighted class probabilities, empirical", ranks))
   if (identical(family, "npconmode") && identical(construction, "class-indicator-affine"))
     return(paste("class indicator multiplier", ranks))
   if (identical(family, "nplsqreg") &&
@@ -285,7 +287,7 @@
     } else if (identical(meta$correction,"pairs-score") && isTRUE(actual %in% c("symmetric-sd","asymmetric-sd"))) {
       actual
     } else if (family %in% c("npconmode","nplsqreg") && identical(actual,"percentile") &&
-               isTRUE(construction %in% c("class-indicator-affine","location-scale-linearized-pairs",
+               isTRUE(construction %in% c("class-indicator-affine","class-refitted-pairs","location-scale-linearized-pairs",
                                          "location-scale-linearized-wild"))) {
       "percentile"
     } else if (identical(meta$correction, "pairs-score") || identical(actual, "pairs-percentile") ||
