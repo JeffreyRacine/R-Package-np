@@ -2731,6 +2731,8 @@ np_render_control <- function(style = c("band", "bar"),
   if (identical(output, "data"))
     return(plot.result)
 
+  plot.user.args[["sub"]] <- dots[["sub"]]
+
   oldpar <- NULL
   annotation.context <- .np_plot_variability_context(
     isTRUE(plot.par.mfrow) && length(plot.data) > 1L
