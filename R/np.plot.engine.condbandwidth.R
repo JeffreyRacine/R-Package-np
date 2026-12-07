@@ -59,7 +59,7 @@
            proper.control = list(),
            plot.rug = FALSE,
            ...,
-           random.seed, .np.empty.report = NULL,
+           .ordinary.sd = FALSE, random.seed, .np.empty.report = NULL,
            tol = 1.490116e-04, small = 1.490116e-05, itmax = 10000, gaussian.draws = 9999L, .np.response.pilot = FALSE){
 
     # Preserve historical quantile slices unless the caller selects a surface.
@@ -444,7 +444,7 @@
     if (!is.null(root.interval)) conditional.label <- paste0(if(isTRUE(gradients)) "median-derivative-" else "median-root-", root.interval)
     if (quantile.slope) conditional.label <- "experimental quantile slope sensitivity band"
     if (quantile.score) conditional.label <- "experimental quantile score inversion"
-    draw.label <- conditional.label
+    draw.label <- if (.ordinary.sd) "ordinary-bootstrap-sd" else conditional.label
     mark.ordinary <- function(cnd) draw.label <<- "ordinary-spread"
     if (new.conditional) {
       if (identical(bias.control$construction, "smoothed-variance")) {
@@ -746,7 +746,7 @@
         }
       } else if (plot.errors.method == "bootstrap"){
 
-        terr.obj <- withCallingHandlers(bootstrap.errors(tol = tol, small = small, itmax = itmax,xdat = xdat, ydat = ydat,
+        terr.obj <- withCallingHandlers(bootstrap.errors(.ordinary.sd = .ordinary.sd, tol = tol, small = small, itmax = itmax,xdat = xdat, ydat = ydat,
           exdat = tex, eydat = tey,
           cdf = cdf,
           quantreg = quantreg,
@@ -870,6 +870,7 @@
         }
         cd1 <- do.call(ret.fun, ret.args)
         if (!is.null(surface.boot.se)) cd1[[".plot_std_error"]] <- surface.boot.se
+        if (.ordinary.sd) cd1$inference <- terr.obj$inference
         if (joint.eligible || quantile.joint)
           cd1 <- .np_plot_density_band_fields(cd1, terr.obj)
         if (plot.errors && identical(plot.errors.type, "all"))
@@ -1359,6 +1360,7 @@
           grad.j <- gradient_component_index(i, j)
           component.available <- !isTRUE(gradients) || plot.gradient.available[grad.j]
           component.boot.se <- NULL
+          component.inference <- NULL
           temp.boot = list()
           temp.all.err <- NULL
           temp.err <- matrix(data = NA, nrow = maxneval, ncol = 3)
@@ -1472,7 +1474,7 @@
               }
             }
             else if (plot.errors.method == "bootstrap"){
-              temp.boot.raw <- withCallingHandlers(bootstrap.errors(tol = tol, small = small, itmax = itmax,
+              temp.boot.raw <- withCallingHandlers(bootstrap.errors(.ordinary.sd = .ordinary.sd, tol = tol, small = small, itmax = itmax,
                         xdat = xdat,
                         ydat = ydat,
                         exdat = subcol(exdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
@@ -1509,6 +1511,7 @@
                 temp.boot <- temp.boot.raw[["bxp"]]
               } else {
                 component.boot.se <- temp.boot.raw[["bootstrap.se", exact = TRUE]]
+                if (.ordinary.sd) component.inference <- temp.boot.raw$inference
                 temp.err[seq_len(xi.neval),] <- temp.boot.raw[["boot.err"]]
                 temp.all.err <- temp.boot.raw[["boot.all.err"]]
                 temp.boot <- temp.boot.raw[["bxp"]]
@@ -1759,7 +1762,7 @@
               corrected = temp.err[seq_len(xi.neval), 3L],
               std_error = if (fixed.response || gaussian.shift) component.boot.se else if (identical(plot.errors.method, "asymptotic")) err.extract(tobj, grad.j) else component.boot.se,
               bands = if (identical(plot.errors.type, "all")) temp.all.err else NULL,
-              boxplot = temp.boot)
+              boxplot = temp.boot, inference = component.inference)
           }
         }
       }
@@ -1857,6 +1860,7 @@
             component.available <- !isTRUE(gradients) || plot.gradient.available[j]
             temp.err[,] <- NA_real_
             component.boot.se <- NULL
+            component.inference <- NULL
             temp.boot = list()
             temp.all.err <- NULL
             temp.dens[seq_len(xi.neval)] <- eval.extract(tobj, j)
@@ -1903,7 +1907,7 @@
                 temp.all.err <- asym.obj$all.err
               }
               else if (plot.errors.method == "bootstrap"){
-                temp.boot <- withCallingHandlers(bootstrap.errors(tol = tol, small = small, itmax = itmax,
+                temp.boot <- withCallingHandlers(bootstrap.errors(.ordinary.sd = .ordinary.sd, tol = tol, small = small, itmax = itmax,
                           xdat = xdat,
                           ydat = ydat,
                           exdat = exdat[seq_len(xi.neval),, drop = FALSE],
@@ -1933,6 +1937,7 @@
                           proper.control = proper.args$proper.control,
                           bws = bws), np_ordinary_spread = mark.ordinary)
                 component.boot.se <- temp.boot[["bootstrap.se", exact = TRUE]]
+                if (.ordinary.sd) component.inference <- temp.boot$inference
                 temp.err[seq_len(xi.neval),] <- temp.boot[["boot.err"]]
                 temp.all.err <- temp.boot[["boot.all.err"]]
                 temp.boot <- temp.boot[["bxp"]]
@@ -2096,7 +2101,7 @@
                 corrected = temp.err[seq_len(xi.neval), 3L],
                 std_error = if (identical(plot.errors.method, "asymptotic")) err.extract(tobj, j) else component.boot.se,
                 bands = if (identical(plot.errors.type, "all")) temp.all.err else NULL,
-                boxplot = temp.boot)
+                boxplot = temp.boot, inference = component.inference)
             }
           }
         }

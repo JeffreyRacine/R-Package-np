@@ -16197,6 +16197,16 @@ compute.bootstrap.quantile.bounds <- function(boot.t,
            joint.order=if(joint) order))))
 }
 
+# Preserve the bootstrap error matrix layout used by the ordinary plot engines.
+.np_plot_ordinary_boot_payload <- function(boot, boxplots, alpha, band, center) {
+  if (!identical(center, "estimate"))
+    stop("Ordinary SD intervals require an estimate-centered bootstrap.", call.=FALSE)
+  result <- .np_plot_ordinary_boot_sd(boot$t, alpha, band)
+  err <- cbind(unname(result$err), as.numeric(boot$t0))
+  list(boot.err=err, bxp=boxplots, boot.all.err=result$all.err,
+       bootstrap.se=result$inference$se, inference=result$inference)
+}
+
 .np_plot_bootstrap_centered_interval_payload <- function(boot.t,
                                                          t0,
                                                          alpha,
@@ -18910,14 +18920,8 @@ compute.bootstrap.errors.bandwidth =
       eval.values = exdat[[slice.index]]
     )
 
-    if (.ordinary.sd) {
-      if (!identical(plot.errors.center, "estimate"))
-        stop("Ordinary SD intervals require an estimate-centered bootstrap.",call.=FALSE)
-      result <- .np_plot_ordinary_boot_sd(boot.out$t, plot.errors.alpha, plot.errors.type)
-      boot.err[,1:2] <- result$err
-      boot.err[,3] <- boot.out$t0
-      return(list(boot.err=boot.err, bxp=all.bp, boot.all.err=result$all.err, inference=result$inference))
-    }
+    if (.ordinary.sd)
+      return(.np_plot_ordinary_boot_payload(boot.out, all.bp, plot.errors.alpha, plot.errors.type, plot.errors.center))
     if (plot.errors.type == "pmzsd") {
       pmz.progress <- .np_plot_stage_progress_begin(
         total = 2L,
@@ -19078,14 +19082,8 @@ compute.bootstrap.errors.dbandwidth =
       eval.values = exdat[[slice.index]]
     )
 
-    if (.ordinary.sd) {
-      if (!identical(plot.errors.center, "estimate"))
-        stop("Ordinary SD intervals require an estimate-centered bootstrap.",call.=FALSE)
-      result <- .np_plot_ordinary_boot_sd(boot.out$t, plot.errors.alpha, plot.errors.type)
-      boot.err[,1:2] <- result$err
-      boot.err[,3] <- boot.out$t0
-      return(list(boot.err=boot.err, bxp=all.bp, boot.all.err=result$all.err, inference=result$inference))
-    }
+    if (.ordinary.sd)
+      return(.np_plot_ordinary_boot_payload(boot.out, all.bp, plot.errors.alpha, plot.errors.type, plot.errors.center))
     if (plot.errors.type == "pmzsd") {
       pmz.progress <- .np_plot_stage_progress_begin(
         total = 2L,
@@ -19149,6 +19147,7 @@ compute.bootstrap.errors.conbandwidth =
            proper.method = NULL,
            proper.control = list(),
            ...,
+           .ordinary.sd = FALSE,
            bws,
            tol = 1.490116e-04,
            small = 1.490116e-05,
@@ -19562,6 +19561,8 @@ compute.bootstrap.errors.conbandwidth =
       eval.values = if (slice.index <= bws$xndim) exdat[[ti]] else eydat[[ti]]
     )
 
+    if (.ordinary.sd)
+      return(.np_plot_ordinary_boot_payload(boot.out, all.bp, plot.errors.alpha, plot.errors.type, plot.errors.center))
     if (plot.errors.type == "pmzsd") {
       pmz.progress <- .np_plot_stage_progress_begin(
         total = 2L,

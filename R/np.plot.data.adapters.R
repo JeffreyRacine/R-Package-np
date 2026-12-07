@@ -8,9 +8,10 @@
 # Publish one already-computed scalar/component payload before legacy slots can
 # overwrite another component or omit undefined rows. This does no inference.
 .np_plot_data_publish_target <- function(object, key, corrected, std_error,
-                                         bands, boxplot) {
+                                         bands, boxplot, inference = NULL) {
   object[[".plot_targets"]][[key]] <- list(corrected = corrected,
     std_error = std_error, bands = bands, boxplot = boxplot)
+  if (!is.null(inference)) object[[".plot_targets"]][[key]]$inference <- inference
   object
 }
 
@@ -99,8 +100,8 @@
   x
 }
 
-.np_plot_data_metadata <- function(raw, request, component = 1L, tau = 1L, quantile = FALSE) {
-  inf <- .np_plot_data_field(raw, "inference", list())
+.np_plot_data_metadata <- function(raw, request, component = 1L, tau = 1L, quantile = FALSE,
+                                   inf = .np_plot_data_field(raw, "inference", list())) {
   settings <- .np_plot_data_field(inf, "settings", list())
   calibration <- .np_plot_data_field(raw, "band.calibration", list())
   if (quantile && length(calibration) && is.null(calibration$method)) {
@@ -403,9 +404,9 @@
     if (!is.matrix(estimate) || nrow(estimate) != n)
       stop("plot target row loss requires a provider-boundary repair", call. = FALSE)
     nt <- ncol(estimate)
-    inf <- .np_plot_data_field(o, "inference", list())
+    inf <- .np_plot_data_field(publication, "inference", .np_plot_data_field(o, "inference", list()))
     for (j in seq_len(nt)) {
-      meta <- .np_plot_data_metadata(o, request, variable.index, j, quantile)
+      meta <- .np_plot_data_metadata(o, request, variable.index, j, quantile, inf)
       meta <- .np_plot_data_resampling(meta, settings)
       if (identical(request$center, "bias-corrected")) {
         construction <- meta[["construction"]]
