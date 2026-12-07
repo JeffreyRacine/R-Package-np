@@ -2040,8 +2040,8 @@ slope bands covered 50 and 46 of their respective 50 coordinates.
   corrected location-scale median plots support wild multipliers.
   With \code{center="bias-corrected"}, inspect \code{summary()} of
   the saved plot for the construction and its conditioning assumptions.
-  Some explicit choices retain ordinary spread and omit uncertainty in
-  the estimated correction. These intervals can substantially undercover.
+  On some fits an omitted interval or a historical calibration retains
+  ordinary spread and omits uncertainty in the estimated correction. These intervals can substantially undercover.
   Legacy bias-corrected bootstrap centering is restricted to supported
   fixed-bandwidth plot routes. The structural methods described above
   also support eligible nearest-neighbour fits. For eligible corrected
@@ -2187,8 +2187,10 @@ Where supported, \code{interval="sd"} places each endpoint a critical value
 times a sampling standard deviation from the displayed centre. A joint
 critical value may come from simulated maxima. \code{interval="percentile"}
 uses bootstrap quantiles or joint curve ranks. The summary identifies the
-resampled quantity, including linearized curves and older calculations that
-hold an estimated correction fixed. An inversion or a safeguarded envelope
+resampled quantity, including linearized corrected curves. On conditional,
+index, class-probability and location-scale fits, an explicit corrected
+percentile request requires resampling uncertainty in the correction.
+A saved historical plot can report ordinary spread with the correction held fixed. An inversion or a safeguarded envelope
 may be the default for a particular target. Its reported construction retains
 that name. \code{band="all"} returns the pointwise, simultaneous and
 Bonferroni limits for the displayed family.
@@ -2280,7 +2282,7 @@ envelope is selected. These replace the explicit regression calibrations
 qualified basic root constructions for the specified fit, target and
 resampling law. The local version also protects against locally scaled roots.}
 \item{\code{"percentile"}}{Empirical bootstrap curve quantiles for
-estimate-centered fits and the explicit legacy corrected bootstrap.
+estimate-centered fits and supported bias-corrected draws.
 Joint requests use the existing family rank procedure. With
 \code{center="estimate"}, the displayed curve or dot is the original fit.
 Percentile endpoints can be asymmetric about it and can both fall on the
