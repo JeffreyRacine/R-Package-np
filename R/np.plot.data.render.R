@@ -202,6 +202,17 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     caption <- display[["caption"]]
     band.scope <- if (is.null(band)) caption$band else if (identical(caption$band, "pmzsd")) "pmzsd" else job$scope
     constrained <- identical(shape$interval_owner, "constrained")
+    # Earlier saved plots already identify ordinary spread on the target.
+    # Never infer it from a missing construction or the endpoint geometry.
+    if (!constrained && !is.null(caption) && identical(x$request$errors, "bootstrap") &&
+        identical(x$request$center, "bias-corrected")) {
+      owner <- x$targets$inference_id[match(job$target, x$targets$target_id)]
+      if (length(owner) == 1L && !is.na(owner)) {
+        note <- x$inference[[owner]][["correction_uncertainty"]]
+        if (is.character(note) && identical(note, .np_plot_ordinary_note(x[["family"]])))
+          caption$construction <- "ordinary-spread"
+      }
+    }
     method <- if (constrained) .np_plot_data_shape_method(x, job$target)
     band.errors <- if (constrained && !is.null(method)) {
       owner <- x$targets$inference_id[match(job$target, x$targets$target_id)]
@@ -384,7 +395,8 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
             annotation = caption.spec(args, all(vapply(grid[varying], is.numeric, logical(1L))), view == "fixed"))
           if (all && is.null(shape) && !is.null(ordinary.legend))
             .np_plot_draw_all_band_legend(legend = ordinary.legend, x = "topright",
-              plot.errors.method = x$request$errors, construction = caption$construction,
+              plot.errors.method = x$request$errors,
+              construction = .np_plot_surface_legend_method(caption$construction, view != "fixed"),
               lerr.all = lower, herr.all = upper)
         }
         if (view == "fixed") draw.frame(args$theta) else {

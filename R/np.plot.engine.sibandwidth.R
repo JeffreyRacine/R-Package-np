@@ -68,6 +68,8 @@
       points_args = points.user.args, boxplot = FALSE)
 
     sub.supplied <- !missing(sub)
+    index.label <- NULL
+    mark.ordinary <- function(cnd) index.label <<- "ordinary-spread"
 
     dots <- list(...)
     .np_singleindex_reject_higher_gradient_order(
@@ -303,7 +305,7 @@
         temp.err[,1:2] <- asym.obj$err
         temp.all.err <- asym.obj$all.err
       } else if (plot.errors.method == "bootstrap") {
-        temp.boot.raw <- compute.bootstrap.errors(
+        temp.boot.raw <- withCallingHandlers(compute.bootstrap.errors(
                   xdat = xdat, ydat = ydat,
                   gradients = gradients,
                   plot.errors.boot.method = plot.errors.boot.method,
@@ -315,7 +317,7 @@
                   plot.errors.type = plot.errors.type,
                   plot.errors.alpha = plot.errors.alpha,
                   idx.eval = eval.info$idx.eval,
-                  bws = bws)
+                  bws = bws), np_ordinary_spread = mark.ordinary)
         temp.err[,] <- temp.boot.raw[["boot.err"]]
         temp.all.err <- temp.boot.raw[["boot.all.err"]]
       }
@@ -445,6 +447,7 @@
           if (plot.rug)
             .np_plot_draw_rug_1d(train.index)
           panel.annotation <- .np_plot_variability_annotation_spec(
+            construction = index.label,
             plot.errors.method = plot.errors.method,
             plot.errors.type = plot.errors.type,
             plot.errors.alpha = plot.errors.alpha,
@@ -643,6 +646,7 @@
             
             if (plot.errors){
               panel.annotation <- .np_plot_variability_annotation_spec(
+                construction = index.label,
                 plot.errors.method = plot.errors.method,
                 plot.errors.type = plot.errors.type,
                 plot.errors.alpha = plot.errors.alpha,

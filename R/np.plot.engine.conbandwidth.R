@@ -224,6 +224,8 @@
       gradients, quantreg, proper, band = error.request$type)
     conditional.label <- if (new.conditional)
       .np_conditional_display_construction(bias.control, plot.errors.boot.calibration, bws)
+    draw.label <- conditional.label
+    mark.ordinary <- function(cnd) draw.label <<- "ordinary-spread"
     if (new.conditional) {
       if (identical(bias.control$construction, "smoothed-density")) {
         if (identical(error.request$method, "bootstrap") &&
@@ -449,7 +451,7 @@
         }
       } else if (plot.errors.method == "bootstrap"){
 
-        terr.obj <- compute.bootstrap.errors(xdat = xdat, ydat = ydat,
+        terr.obj <- withCallingHandlers(compute.bootstrap.errors(xdat = xdat, ydat = ydat,
           exdat = tex, eydat = tey,
           cdf = cdf,
           quantreg = quantreg,
@@ -468,7 +470,7 @@
           proper = isTRUE(proper.args$proper.requested),
           proper.method = proper.args$proper.method,
           proper.control = proper.args$proper.control,
-          bws = bws)
+          bws = bws), np_ordinary_spread = mark.ordinary)
         terr <- terr.obj[["boot.err"]]
         surface.boot.se <- .np_plot_conditional_bootstrap_se(terr.obj, empty.uncertainty)
         terr.all <- terr.obj[["boot.all.err"]]
@@ -632,7 +634,7 @@
             }
             if (plot.errors) {
               .np_plot_error_surfaces_rgl(
-                  construction = conditional.label,
+                  construction = draw.label,
                 x = x1.eval,
                 y = x2.eval,
                 plot.errors.type = plot.errors.type,
@@ -727,7 +729,7 @@
               border = scalar_default(border, .np_plot_color("context_border")),
               lwd = scalar_default(lwd, par()$lwd),
               annotation = .np_plot_variability_annotation_spec(
-                construction = conditional.label,
+                construction = draw.label,
                 plot.errors.method = plot.errors.method,
                 plot.errors.type = plot.errors.type,
                 plot.errors.alpha = plot.errors.alpha,
@@ -745,7 +747,7 @@
             )
             if (plot.errors.type == "all" && !is.null(lerr.all) && !is.null(herr.all)) {
               .np_plot_draw_all_band_legend(
-                construction = conditional.label,
+                construction = .np_plot_surface_legend_method(draw.label, rotate),
                 legend = plot.legend,
                 x = "topright",
                 lty = .np_plot_lty("solid"),
@@ -990,7 +992,7 @@
               temp.all.err <- asym.obj$all.err
             }
             else if (plot.errors.method == "bootstrap"){
-              temp.boot <- compute.bootstrap.errors(
+              temp.boot <- withCallingHandlers(compute.bootstrap.errors(
                         xdat = xdat,
                         ydat = ydat,
                         exdat = subcol(exdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
@@ -1015,7 +1017,7 @@
                           gradients = gradients,
                           gradient.index = j
                         ),
-                        bws = bws)
+                        bws = bws), np_ordinary_spread = mark.ordinary)
               temp.err[seq_len(xi.neval),] <- temp.boot[["boot.err"]]
               temp.all.err <- temp.boot[["boot.all.err"]]
               disclosed <- .np_plot_conditional_empty_bands(temp.err, temp.all.err,
@@ -1102,7 +1104,7 @@
             if (plot.errors && component.available &&
                 !(xi.factor && plot.bootstrap && plot.bxp)){
               panel.annotation <- .np_plot_variability_annotation_spec(
-                construction = conditional.label,
+                construction = draw.label,
                 plot.errors.method = plot.errors.method,
                 plot.errors.type = plot.errors.type,
                 plot.errors.alpha = plot.errors.alpha,
@@ -1114,7 +1116,7 @@
               )
               if (plot.errors.type == "all") {
                 .np_plot_draw_all_errors_with_gaps(
-                  construction = conditional.label,
+                  construction = draw.label,
                   ex = as.numeric(ei),
                   center = .np_plot_error_center(temp.dens, temp.err, plotOnEstimate),
                   all.err = temp.all.err,
@@ -1327,7 +1329,7 @@
                 temp.all.err <- asym.obj$all.err
               }
               else if (plot.errors.method == "bootstrap"){
-                temp.boot <- compute.bootstrap.errors(
+                temp.boot <- withCallingHandlers(compute.bootstrap.errors(
                           xdat = xdat,
                           ydat = ydat,
                           exdat = exdat[seq_len(xi.neval),, drop = FALSE],
@@ -1355,7 +1357,7 @@
                           proper = isTRUE(proper.args$proper.requested),
                           proper.method = proper.args$proper.method,
                           proper.control = proper.args$proper.control,
-                          bws = bws)
+                          bws = bws), np_ordinary_spread = mark.ordinary)
                 temp.err[seq_len(xi.neval),] <- temp.boot[["boot.err"]]
                 temp.all.err <- temp.boot[["boot.all.err"]]
               disclosed <- .np_plot_conditional_empty_bands(temp.err, temp.all.err,
@@ -1442,7 +1444,7 @@
               if (plot.errors && component.available &&
                   !(xi.factor && plot.bootstrap && plot.bxp)){
                 panel.annotation <- .np_plot_variability_annotation_spec(
-                construction = conditional.label,
+                construction = draw.label,
                   plot.errors.method = plot.errors.method,
                   plot.errors.type = plot.errors.type,
                   plot.errors.alpha = plot.errors.alpha,
@@ -1454,7 +1456,7 @@
                 )
                 if (plot.errors.type == "all") {
                   .np_plot_draw_all_errors_with_gaps(
-                  construction = conditional.label,
+                  construction = draw.label,
                     ex = as.numeric(ei),
                     center = .np_plot_error_center(temp.dens, temp.err, plotOnEstimate),
                     all.err = temp.all.err,
@@ -1600,7 +1602,7 @@
             if (plot.errors && !(xi.factor && plot.bootstrap && plot.bxp)){
               err.block <- data.err[, seq(3*idx - 2L, length.out = 3L), drop = FALSE]
               panel.annotation <- .np_plot_variability_annotation_spec(
-                construction = conditional.label,
+                construction = draw.label,
                 plot.errors.method = plot.errors.method,
                 plot.errors.type = plot.errors.type,
                 plot.errors.alpha = plot.errors.alpha,
@@ -1612,7 +1614,7 @@
               )
               if (plot.errors.type == "all") {
                 .np_plot_draw_all_errors_with_gaps(
-                  construction = conditional.label,
+                  construction = draw.label,
                   ex = as.numeric(allei[,plot.index]),
                   center = .np_plot_error_center(data.eval[,idx], err.block, plotOnEstimate),
                   all.err = data.err.all[[idx]],

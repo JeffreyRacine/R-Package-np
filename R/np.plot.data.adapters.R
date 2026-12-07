@@ -452,10 +452,7 @@
           meta$correction_uncertainty <- "Main and pilot response terms vary together at fixed tuning and predictors."
         else if (!length(inf) && family %in% c("npindex","nplsqreg","npcdens","npcdist") &&
                  (family != "nplsqreg" || length(bws[["tau"]]) == 1L)) {
-          meta$correction_uncertainty <- switch(family,
-            npindex="Ordinary bootstrap spread with the fitted direction held fixed. Correction uncertainty is omitted.",
-            nplsqreg="Ordinary transformed-response bootstrap spread. Correction uncertainty is omitted.",
-            "Ordinary bootstrap spread. Correction uncertainty is omitted.")
+          meta$correction_uncertainty <- .np_plot_ordinary_note(family)
           if (family %in% c("npcdens", "npcdist") && identical(bws[["regtype"]], "lp") &&
               !identical(bws[["basis"]], "glp"))
             meta$conditioning <- paste("The fitted basis is", bws[["basis"]],
@@ -842,7 +839,7 @@
         if (family == "npconmode" && is.null(inference[[owner]]$correction_uncertainty) && identical(request$errors,"bootstrap") &&
             identical(request$center,"bias-corrected"))
           inference[[owner]]$correction_uncertainty <-
-            "Ordinary probability bootstrap spread. Correction uncertainty is omitted."
+            .np_plot_ordinary_note(family)
         inference[[owner]] <- .np_plot_family_components(inference[[owner]],
           tab[tab$target_id == tid, , drop = FALSE], request, family)
       }
