@@ -66,7 +66,7 @@ test_that("the explicit conditional CDF plot records both interval components", 
   bw <- npcdistbw(y ~ x, data=d, bws=c(.33,.4), regtype="lc", bandwidth.compute=FALSE)
   fit <- npcdist(bw)
   ans <- plot(fit, center="bias-corrected", errors="bootstrap", bootstrap="inid",
-    interval="percentile", bias.control=np_conditional_bias_control("pairs-score"),
+    bias.control=np_conditional_bias_control("pairs-score"),
     band="all", neval=3L, B=399L, output="data", random.seed=309L)
   info <- ans$inference[[1L]]
   expect_identical(info$resampling_law,"inid")
@@ -78,7 +78,7 @@ test_that("the explicit conditional CDF plot records both interval components", 
   control <- np_conditional_bias_control("pairs-score")
   expect_warning(
     large <- plot(fit, center = "bias-corrected", errors = "bootstrap",
-                  bootstrap = "inid", interval = "percentile", band = "all",
+                  bootstrap = "inid", band = "all",
                   bias.control = control, neval = 26L, B = 399L,
                   output = "data", random.seed = 309L),
     "Bonferroni tails have limited finite-draw resolution")

@@ -81,6 +81,7 @@ summary.np_plot_data <- function(object, ...) {
       se.display <- identical(scope, "std_error") && identical(status, "display_only")
       errors <- if (se.display) NA_character_ else scalar(.np_plot_data_field(m,"errors",r$errors))
       interval <- if (se.display) "one standard error" else scalar(component[["interval"]])
+      interval <- .np_plot_protected_pairs(interval, x$family, m)
       bootstrap <- identical(errors, "bootstrap")
       # The reference law alone does not identify a simulated critical value.
       # Only use rank records from known simulated providers. Some analytic
