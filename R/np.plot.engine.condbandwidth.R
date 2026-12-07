@@ -95,7 +95,8 @@
              block_length = if (plot.errors.boot.method %in% c("fixed", "geom")) plot.errors.boot.blocklen),
       common_ylim = saved.common.ylim, surface_zlim = zlim, legend = plot.legend,
       axes = list(X = bws$xnames, Y = bws$ynames), value_label = value.label,
-      caption = if (!sub.supplied && plot.errors.method != "none")
+      caption = if ((!sub.supplied || identical(conditional.label, "experimental quantile score inversion")) &&
+                    plot.errors.method != "none")
         list(band = plot.errors.type, construction = conditional.label),
       style = utils::modifyList(plot.user.args, saved.plot.style),
       points_args = .np_plot_user_args(dots, "points"), boxplot = plot.bxp,
