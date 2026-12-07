@@ -149,10 +149,10 @@
 
 # Project frequency derivatives onto the requested final rows. This avoids
 # composing two n-by-n derivative matrices to form a full pilot Jacobian.
-.np_plot_lsq_block_polynomial <- function(bws) {
+.np_plot_lsq_block_polynomial <- function(bws, reserved=0, limit=128*1024^2) {
   reg <- bws[["reg.bws", exact=TRUE]]
   length(bws$degree.engine) == 1L &&
-    (bws$degree.engine >= 2L || 24*8*as.double(length(bws$scale))^2 > 128*1024^2) &&
+    (bws$degree.engine >= 2L || 24*8*as.double(length(bws$scale))^2 + reserved > limit) &&
     identical(reg$ckertype, "gaussian") && identical(reg$ckerbound, "none") &&
     identical(reg$type, "fixed")
 }
@@ -426,8 +426,8 @@
   list(factor=child*(child.se/norm)+pilot,score.bandwidth=smooth,jacobian=jacobian,delete.case=delete.case)
 }
 
-.np_plot_lsq_gaussian_band <- function(bws,x,y,W,factor,child.se,center,original,alpha,band,draws,interval) {
-  joint <- .np_plot_lsq_gaussian_factor(bws,x,y,W,factor,child.se)
+.np_plot_lsq_gaussian_band <- function(bws,x,y,W,factor,child.se,center,original,alpha,band,draws,interval,blocked) {
+  joint <- .np_plot_lsq_gaussian_factor(bws,x,y,W,factor,child.se,blocked=blocked)
   se <- sqrt(rowSums(joint$factor^2))
   if(any(!is.finite(se) | se<=0))
     stop("the Gaussian fitted-shift calculation requires positive joint variance",call.=FALSE)

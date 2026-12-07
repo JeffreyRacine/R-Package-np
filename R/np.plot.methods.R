@@ -2647,6 +2647,12 @@ np_render_control <- function(style = c("band", "bar"),
       style = c(dots[intersect(names(dots), c("xlim", "ylim", "zlim", "xlab", "ylab", "zlab",
         "main", "sub", "col", "lty", "lwd", "pch", "cex",
         if (isTRUE(perspective)) c("theta", "phi", "border")))], list(legend = legend))) else NULL
+  if (!process && identical(errors, "bootstrap") &&
+      bootstrap %in% c("fixed", "geom") && inherits(plot.result, "np_plot_data")) {
+    # The ordinary probability drawer validates this integer before returning.
+    for (i in seq_along(plot.result$inference))
+      plot.result$inference[[i]]$block_length <- as.integer(boot.blocklen)
+  }
   if (!is.null(decline) && inherits(plot.result,"np_plot_data"))
     for (i in seq_along(plot.result$inference))
       plot.result$inference[[i]]$conditioning <- paste("Ordinary probability bootstrap.",decline)
