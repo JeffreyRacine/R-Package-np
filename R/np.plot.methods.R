@@ -237,9 +237,11 @@ np_render_control <- function(style = c("band", "bar"),
     method <- .np_plot_engine_for_bws(bws)
   if (is.null(method))
     return(character())
-  args <- setdiff(names(formals(method)), c("bws", "...", ".np.empty.report", ".np.shape", ".np.response.pilot"))
+  internal <- c("bws", "...", ".np.empty.report", ".np.shape", ".np.response.pilot",
+                ".np.structural.training", ".ordinary.sd", ".require.sd")
+  args <- setdiff(names(formals(method)), internal)
   if (identical(method, .np_plot_sibandwidth_engine))
-    args <- c(setdiff(args, ".np.structural.training"), "gradient.order", "direction.refit")
+    args <- c(args, "gradient.order", "direction.refit")
   args
 }
 
