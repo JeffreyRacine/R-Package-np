@@ -20,3 +20,15 @@ test_that("ordinary joint SD calibrates whole centered curves and preserves exac
   z[2L,3L] <- NaN
   expect_error(.np_plot_ordinary_boot_sd(z,.05,"all"),"finite values")
 })
+
+test_that("public engine arguments exclude internal interval selectors", {
+  internal <- c(".ordinary.sd", ".require.sd", ".np.structural.training")
+  engines <- list(.np_plot_rbandwidth_engine, .np_plot_bandwidth_engine,
+                  .np_plot_dbandwidth_engine, .np_plot_conbandwidth_engine,
+                  .np_plot_condbandwidth_engine, .np_plot_sibandwidth_engine,
+                  .np_plot_plbandwidth_engine, .np_plot_scbandwidth_engine)
+  for (engine in engines)
+    expect_length(intersect(internal, .np_plot_allowed_engine_args(engine)), 0L)
+  permitted <- .np_plot_allowed_engine_args(.np_plot_sibandwidth_engine)
+  expect_true(all(c("direction.refit", "gradient.order") %in% permitted))
+})
