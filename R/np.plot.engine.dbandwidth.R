@@ -66,7 +66,9 @@
       axes = list(X = bws$xnames), value_label = "Distribution",
       surface_label = "Joint Distribution",
       caption = if ((!sub.supplied || identical(caption.method, "cdf-score-protected")) && plot.errors.method != "none")
-        list(band = plot.errors.type, construction = caption.method),
+        if (sub.supplied)
+          list(band = plot.errors.type, construction = caption.method, suppressed = TRUE)
+        else list(band = plot.errors.type, construction = caption.method),
       style = utils::modifyList(plot.user.args, saved.plot.style),
       points_args = list(), boxplot = plot.bxp,
       interval_style = list(style = plot.errors.style, bar = plot.errors.bar,

@@ -97,7 +97,9 @@
       axes = list(X = bws$xnames, Y = bws$ynames), value_label = value.label,
       caption = if ((!sub.supplied || identical(conditional.label, "experimental quantile score inversion")) &&
                     plot.errors.method != "none")
-        list(band = plot.errors.type, construction = conditional.label),
+        if (sub.supplied)
+          list(band = plot.errors.type, construction = conditional.label, suppressed = TRUE)
+        else list(band = plot.errors.type, construction = conditional.label),
       style = utils::modifyList(plot.user.args, saved.plot.style),
       points_args = .np_plot_user_args(dots, "points"), boxplot = plot.bxp,
       interval_style = list(style = plot.errors.style, bar = plot.errors.bar,

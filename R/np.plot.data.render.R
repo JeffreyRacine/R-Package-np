@@ -212,7 +212,9 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     if (constrained && length(band.errors) && length(band.label))
       band.label <- paste(band.label, paste0("(", band.errors, ")"))
     caption.spec <- function(args, continuous, fixed = TRUE) {
-      if (is.null(caption) && !constrained) return(NULL)
+      # A supplied subtitle can suppress the caption while the legend
+      # still needs its construction, including on replay of explicit NULL.
+      if (!constrained && (is.null(caption) || isTRUE(caption[["suppressed"]]))) return(NULL)
       spec <- .np_plot_variability_annotation_spec(x$request$errors, band.scope, x$request$alpha,
         x$request$center, !is.null(style$sub), args,
         context = annotation, continuous = continuous, construction = caption$construction, fixed = fixed)
