@@ -2686,8 +2686,8 @@ np_render_control <- function(style = c("band", "bar"),
     process <- FALSE
     plot.data <- compute(FALSE)
   }
-  if (!process && identical(errors, "bootstrap") && identical(center, "bias-corrected"))
-    .np_plot_ordinary_warning()
+  ordinary.spread <- !process && identical(errors, "bootstrap") && identical(center, "bias-corrected")
+  if (ordinary.spread) .np_plot_ordinary_warning()
   plot.result <- if (!identical(output, "plot"))
     .np_plot_data_from_conmode(plot.data,
       list(errors = errors, band = band, alpha = alpha, center = center,
@@ -2763,6 +2763,7 @@ np_render_control <- function(style = c("band", "bar"),
       data_rug = data.rug,
       annotation = .np_plot_variability_annotation_spec(
         errors, band, alpha, center,
+        construction = if (ordinary.spread) "ordinary-spread",
         sub.supplied = "sub" %in% names(dots),
         plot.args = dots,
         context = annotation.context

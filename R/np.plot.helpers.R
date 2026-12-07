@@ -891,6 +891,15 @@
     compact <- paste0(level, " ", if (!is.null(scope)) paste0(scope, " ") else "",
                       compact.method, " confidence ", entity, family)
     candidates <- c(candidates, compact)
+    if (identical(construction, "ordinary-spread") && method == "bootstrap") {
+      label <- if (band == "all") "" else paste0(display.scope, " ")
+      family <- if (band %in% c("all", "simultaneous", "bonferroni")) "; panel grid" else ""
+      candidates <- c(
+        paste0(level, " ", label, "bootstrap variability ", entity, family,
+               "; uncertainty in the bias correction omitted"),
+        paste0(level, " ", label, "bootstrap spread", family,
+               "; correction uncertainty omitted"))
+    }
     inversion <- identical(construction, "experimental quantile score inversion")
     if (inversion || identical(construction, "cdf-score-protected")) {
       label <- if (band == "all") "" else paste0(display.scope, " ")
@@ -13383,7 +13392,7 @@ plotFactor <- function(f, y, ...){
   if (!length(band.names))
     return(NULL)
   labels <- .np_plot_all_band_legend_labels(plot.errors.method, construction)
-  .np_plot_legend_args(
+  args <- .np_plot_legend_args(
     list(x = x,
          legend = unname(labels[band.names]),
          lty = lty,
@@ -13394,6 +13403,17 @@ plotFactor <- function(f, y, ...){
     legend = legend.value,
     context = "legend"
   )
+  if (identical(construction, "ordinary-spread-rotation") && !is.null(args) &&
+      !("title" %in% names(args)) &&
+      !(is.list(legend.value) && "title" %in% names(legend.value)))
+    args$title <- "Correction uncertainty omitted"
+  args
+}
+
+.np_plot_surface_legend_method <- function(construction, rotate) {
+  if (isTRUE(rotate) && identical(construction, "ordinary-spread"))
+    "ordinary-spread-rotation"
+  else construction
 }
 
 .np_plot_draw_all_band_legend <- function(legend = TRUE,
@@ -17554,6 +17574,16 @@ compute.default.error.range <- function(center, err) {
 
 # Only the ordinary bootstrap reducer emits this internal condition. Collect
 # it across panels, without relying on progress settings or global state.
+.np_plot_ordinary_note <- function(family) {
+  if (!is.character(family) || length(family) != 1L) return(NULL)
+  description <- switch(family,
+    npindex = "Ordinary bootstrap spread with the fitted direction held fixed.",
+    nplsqreg = "Ordinary transformed-response bootstrap spread.",
+    npconmode = "Ordinary probability bootstrap spread.",
+    npcdens = , npcdist = "Ordinary bootstrap spread.")
+  if (!is.null(description)) paste(description, "Correction uncertainty is omitted.")
+}
+
 .np_plot_ordinary_warning <- function() {
   .np_warning(paste("The bias-corrected center uses ordinary bootstrap spread.",
                     "The intervals omit uncertainty in the estimated correction.",
