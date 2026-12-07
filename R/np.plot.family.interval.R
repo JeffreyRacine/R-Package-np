@@ -151,6 +151,7 @@
           (family %in% c("npudens","npudist","npcdens","npcdist","npindex") ||
            (family %in% c("npplreg","npscoef") && !isTRUE(dots[["coef"]]) &&
             !inherits(quantile.bws,"pljointbandwidth")) ||
+           (family=="nplsqreg" && inherits(quantile.bws,"lsqregressionbandwidth")) ||
            (family=="npqreg" && length(.np_plot_data_field(dots,"tau",.5))==1L)) &&
           is.null(bias) && !isTRUE(dots[["proper"]])) {
         dots$.np.interval.request$ordinary.bootstrap.sd <- TRUE
