@@ -593,7 +593,7 @@
 .np_bias_plot_errors <- function(state, grid, target, method, bootstrap, wild,
                                  alpha, B, gaussian.draws, blocklen, band, fit=NULL,
                                  resolution.context=NULL, calibration="default",
-                                 effective.calibration=NULL, automatic.slope=FALSE) {
+                                 effective.calibration=NULL, automatic.slope=FALSE, require.sd=FALSE) {
   law <- if(method=="asymptotic")"gaussian" else if(bootstrap=="wild")wild else bootstrap
   effective <- if(!is.null(effective.calibration))effective.calibration else
     if(calibration=="default")"absolute" else
@@ -635,7 +635,11 @@
   proposal <- NULL
   if (automatic.slope && identical(calibration, "default")) {
     proposal <- .np_bias_paired_setup(state,target,law,band,effective)
-    if (!is.null(proposal) && is.null(proposal[["reason"]])) state$paired <- proposal
+    if (!is.null(proposal) && is.null(proposal[["reason"]])) {
+      if (require.sd)
+        stop("The selected paired slope uses a combined radius. Omit interval to retain the paired band.", call.=FALSE)
+      state$paired <- proposal
+    }
   }
   inference <- .np_plot_corrected_activity_run("Constructing bias-corrected intervals",
     if (identical(effective, "smoothed-percentile"))

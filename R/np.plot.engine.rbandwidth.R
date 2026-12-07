@@ -111,7 +111,7 @@
            plot.rug = FALSE,
            ...,
            random.seed, .np.empty.report = NULL, .np.shape = NULL, gaussian.draws = 9999L,
-           bias.control = NULL, plot.errors.boot.calibration = "default"){
+           bias.control = NULL, plot.errors.boot.calibration = "default", .require.sd = FALSE){
 
     if (.np_data_formal_supplied(sys.call(), sys.function()))
       .np_plot_data_error()
@@ -324,6 +324,12 @@
       gradients = gradients, gradient.order = plot.gradient.order.label,
       default.controls = default.bias && missing(plot.errors.boot.wild)) else
       plot.errors.boot.calibration
+    if (.require.sd && !(new.bias && is.null(.np.shape) &&
+        isTRUE(bws$ncon == 1L && bws$nuno == 0L && bws$nord == 0L) &&
+        identical(bws$type,"fixed") && identical(bws$ckertype,"gaussian") &&
+        identical(bws$ckerbound,"none") && isTRUE(bws$ckerorder == 2L) &&
+        identical(effective.calibration,"absolute")))
+      stop("This corrected plot has no verified SD construction. Omit interval to retain automatic selection.", call.=FALSE)
     routes <- .np_plot_regression_envelope_routes(bws, new.bias, plot.errors.boot.calibration,
       effective.calibration, error.request$method, error.request$type,
       as.character(plot.errors.boot.method)[1L], as.character(plot.errors.boot.wild)[1L],
@@ -1103,7 +1109,8 @@
               plot.errors.boot.method,plot.errors.boot.wild,plot.errors.alpha,plot.errors.boot.num,
               gaussian.draws,plot.errors.boot.blocklen,plot.errors.type,fit=tr,resolution.context=resolution.context,calibration=plot.errors.boot.calibration,
               effective.calibration=effective.calibration,
-              automatic.slope=default.bias && gradients && is.null(.np.shape))
+              automatic.slope=default.bias && gradients && is.null(.np.shape),
+              require.sd=.require.sd)
             temp.err[seq_len(xi.neval),] <- corrected[["boot.err"]]
             temp.all.err <- corrected[["boot.all.err"]]
             bias.inference <- corrected[["inference"]]
