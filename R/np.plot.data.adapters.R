@@ -410,6 +410,8 @@
       if (identical(request$center, "bias-corrected")) {
         construction <- meta[["construction"]]
         correction <- meta[["correction"]]
+        if (identical(meta[["correction"]], "corrected-donor"))
+          meta$correction_uncertainty <- "The estimator and its correction vary together through their joint donor contributions at fixed bandwidth."
         if (family == "npudens" && isTRUE(construction %in%
             c("density-d8-positive-pilot-v2", "density-joint-scale-envelope-S-v1")))
           meta$correction_uncertainty <- "The main and pilot density contributions vary together at fixed tuning."

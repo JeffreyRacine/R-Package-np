@@ -107,6 +107,15 @@
   bias <- dots[["bias.control", exact = TRUE]]
   if (!is.null(bias) && !is.list(bias))
     stop("bias.control must be created by the corresponding family constructor", call. = FALSE)
+  if (corrected && family %in% c("npudens","npudist") && is.null(bias) &&
+      interval %in% c("sd","percentile") && .np_marginal_draw_eligible(quantile.bws) &&
+      ((method == "asymptotic" && interval == "sd") ||
+       (method == "bootstrap" && (is.null(dots[["bootstrap"]]) ||
+          isTRUE(dots[["bootstrap"]] %in% c("inid","fixed","geom")))))) {
+    dots$.np.interval.request$marginal.draws <- TRUE
+    dots$band <- scope
+    return(dots)
+  }
   specialized <- corrected && (family %in% c("npudens", "npudist") ||
                     inherits(bias, "np_conditional_bias_control")) &&
     !identical(bias[["construction", exact = TRUE]], "legacy")
@@ -280,7 +289,8 @@
       is.null(meta$correction))
     method <- if (identical(states, "undefined")) {
       NA_character_
-    } else if (identical(meta$correction, "lp-response") && isTRUE(actual %in% c("sd","percentile"))) {
+    } else if (isTRUE(meta$correction %in% c("lp-response","corrected-donor")) &&
+               isTRUE(actual %in% c("sd","percentile"))) {
       actual
     } else if (normal) {
       "normal-sd"
@@ -330,6 +340,18 @@
     if (is.data.frame(resolution) && "band" %in% names(resolution))
       resolution <- resolution[resolution$band == key, , drop = FALSE]
     endpoint <- meta$endpoint_construction
+    if (identical(meta$correction, "corrected-donor")) {
+      endpoint <- if (actual == "percentile") switch(key,
+        pointwise = "Empirical marginal ranks of corrected donor resamples",
+        simultaneous = "Joint inclusive ranks of corrected donor resamples",
+        bonferroni = "Bonferroni ranks of corrected donor resamples") else if (request$errors=="asymptotic") switch(key,
+        pointwise = "Normal critical value times corrected donor SD",
+        simultaneous = "Gaussian maximum critical value bounded by pointwise and Bonferroni normal values, times corrected donor SD",
+        bonferroni = "Bonferroni normal critical value times corrected donor SD") else switch(key,
+        pointwise = "Marginal absolute standardized quantile times corrected resampling SD",
+        simultaneous = "Maximum absolute standardized quantile times corrected resampling SD",
+        bonferroni = "Bonferroni absolute standardized quantile with joint protection, times corrected resampling SD")
+    }
     if (identical(meta$correction, "smoothed-density")) {
       scoped <- meta$calibration_details$critical_components$endpoint[[key]]
       if (!is.null(scoped)) endpoint <- scoped

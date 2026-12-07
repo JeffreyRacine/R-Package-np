@@ -239,7 +239,8 @@
     new.bias <- !is.null(bias.state)
     # Presentation only: percentile endpoints are not a maximum-root band.
     annotation.construction <- if (new.bias) {
-      if (.np_udens_bb_active(bias.state)) "smoothed-beta-binomial"
+      if (identical(bias.state[["plot.construction"]], "corrected-donor")) plot.errors.boot.calibration
+      else if (.np_udens_bb_active(bias.state)) "smoothed-beta-binomial"
       else if (.np_udens_q6_active(bias.state) || .np_udens_q6_asymmetric_active(bias.state) ||
           .np_udens_q6_q2_active(bias.state)) "smoothed-q6"
       else if (identical(bias.state[["normal.pmzsd", exact = TRUE]], TRUE)) NULL
@@ -413,7 +414,7 @@
 
       if (plot.behavior != "plot"){
         d1 <- npdensity(bws = bws, eval = x.eval, dens = tobj$dens,
-                        derr = if (new.bias && (isTRUE(bias.state[["nn.density", exact = TRUE]]) || .np_udens_bb_active(bias.state) || .np_udens_q6_q2_active(bias.state) || .np_udens_compact_active(bias.state) || .np_udens_fgd_active(bias.state) || .np_udens_beta_active(bias.state) || .np_udens_d8_active(bias.state) || bias.state$plot.control.version %in% c(2L, 3L)))
+                        derr = if (new.bias && (isTRUE(bias.state[["nn.density", exact = TRUE]]) || .np_udens_bb_active(bias.state) || .np_udens_q6_q2_active(bias.state) || .np_udens_compact_active(bias.state) || .np_udens_fgd_active(bias.state) || .np_udens_beta_active(bias.state) || .np_udens_d8_active(bias.state) || identical(bias.state[["plot.construction"]], "corrected-donor") || bias.state$plot.control.version %in% c(2L, 3L)))
                           cbind(-terr[,1L], terr[,2L]) else terr[,1:2],
                         ntrain = nrow(xdat), se = plot.errors)
         if (joint.eligible)

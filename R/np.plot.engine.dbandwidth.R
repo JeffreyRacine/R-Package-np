@@ -181,7 +181,8 @@
         !identical(as.character(plot.errors.boot.nonfixed)[1L], "exact"))
       stop("nearest-neighbour CDF percentiles require exact resampled radii", call. = FALSE)
     new.bias <- !is.null(bias.state)
-    caption.method <- if (identical(plot.errors.boot.calibration, "smoothed-percentile")) "smoothed-percentile"
+    caption.method <- if (isTRUE(plot.errors.boot.calibration %in% c("smoothed-percentile","donor-sd","donor-percentile")))
+      plot.errors.boot.calibration
     # Normal-SE uses only the reported scale, even if an envelope was computed.
     score.caption <- function(payload)
       new.bias && !identical(plot.errors.type, "pmzsd") &&
