@@ -32,7 +32,7 @@
 # The intercept and its derivative with respect to donor frequencies. Removing
 # one occurrence from the training fit reproduces the fitted check-loss owner.
 .np_plot_lsq_linear_derivative <- function(x, y, h, leave.one.out=FALSE, local.constant=FALSE, ckertype="gaussian",
-                                            rows=seq_along(x), flat=FALSE) {
+                                            rows=seq_along(x), flat=FALSE, delete.case=FALSE) {
   u <- outer(x[rows],x,function(at,donor) (donor-at)/h)
   kernel <- if (flat) matrix(1, nrow(u), ncol(u)) else .np_plot_lsq_kernel_weights(u, ckertype)
   weights <- kernel
@@ -44,7 +44,10 @@
     H <- weights / mass
     value <- drop(H %*% y)
     residual <- matrix(y,length(rows),length(y),byrow=TRUE) - value
-    return(list(value=value, H=H, derivative=(kernel / mass) * residual))
+    # A sampling deletion cannot put a validation case into its own fit.
+    # Varying its multiplicity in a pairs draw can add a second copy.
+    influence <- if (delete.case) H else kernel / mass
+    return(list(value=value, H=H, derivative=influence * residual))
   }
   first <- rowSums(weights*u)
   second <- rowSums(weights*u^2)
@@ -156,7 +159,7 @@
 
 # Accumulate the two contractions of the deleted-fit derivative and the
 # scale hat row. Only a block of native hat rows is materialized at a time.
-.np_plot_lsq_deleted_projection <- function(reg, frame, response, k, weight) {
+.np_plot_lsq_deleted_projection <- function(reg, frame, response, k, weight, delete.case=FALSE) {
   x <- frame[[1L]]
   n <- length(x)
   degree <- as.integer(reg$degree.engine)
@@ -187,7 +190,7 @@
       local[i] <- 0
       if (max(abs(local-H[j,])) > 1e-10*(1+max(abs(local))))
         .np_bias_unavailable("the polynomial shift does not reproduce the fitted deleted row", "reproduction")
-      local[i] <- self
+      if (!delete.case) local[i] <- self
       res <- response - design %*% qr.coef(fac, response*sw)
       derivative <- derivative + local*(weight[i]*res[,2L] - k[i]*res[,1L])
     }
@@ -288,11 +291,14 @@
     .np_bias_unavailable("the global polynomial shift requires identified deleted rows", "identification")
   project <- function(v) drop(Q%*%crossprod(Q,v))
   residual <- response-Q%*%crossprod(Q,response)
-  contract <- function(k,weight) {
+  contract <- function(k,weight,delete.case=FALSE) {
     derivative <- function(v,e) {
       # The rank-one deletion updates each donor residual in the fold.
       A <- crossprod(Q,Q*(v*e/keep^2))
-      e*project(v/keep)+rowSums((Q%*%A)*Q)
+      ans <- e*project(v/keep)+rowSums((Q%*%A)*Q)
+      # Both terms include the fold's own frequency derivative.
+      if (delete.case) ans <- ans - v*e*leverage/keep^2
+      ans
     }
     list(derivative=derivative(weight,residual[,2L])-derivative(k,residual[,1L]),
          scale.row=rbind(project(weight/keep)-weight*leverage/keep))
@@ -338,6 +344,8 @@
       ans
     }
   }
+  delete.case <- !sharp && degree == 0L && !bounded && kernel == "gaussian" &&
+    identical(reg$type, "fixed")
   # The loss search uses the global kernel gate. The ordinary deleted
   # hat can retain finite Gaussian weights at exactly the same bandwidth.
   global <- !bounded && kernel=="gaussian" && reg$ckerorder==2L &&
@@ -371,8 +379,8 @@
     leave.s <- leave$scale
   } else {
     local.constant <- degree == 0L
-    leave.y <- .np_plot_lsq_linear_derivative(x,y,h,TRUE,local.constant,kernel)
-    leave.s <- .np_plot_lsq_linear_derivative(x,sigma,h,TRUE,local.constant,kernel)
+    leave.y <- .np_plot_lsq_linear_derivative(x,y,h,TRUE,local.constant,kernel,delete.case=delete.case)
+    leave.s <- .np_plot_lsq_linear_derivative(x,sigma,h,TRUE,local.constant,kernel,delete.case=delete.case)
     if (bounded) .np_plot_lsq_verify_linear(reg,x,leave.y$H,TRUE)
   }
   error <- y-leave.y$value-a*leave.s$value
@@ -395,7 +403,8 @@
   k <- leave.s$value*density
   weight <- score-a*k
   if (blocked || global) {
-    projected <- if (global) deleted$contract(k,weight) else .np_plot_lsq_deleted_projection(reg, frame, responses, k, weight)
+    projected <- if (global) deleted$contract(k,weight,delete.case) else
+      .np_plot_lsq_deleted_projection(reg, frame, responses, k, weight, delete.case)
     d.shift <- leave.s$value*score + projected$derivative
     scale.row <- projected$scale.row
   } else {
@@ -414,7 +423,7 @@
   norm <- sqrt(rowSums(child^2))
   if (any(!is.finite(norm) | norm<=0))
     .np_bias_unavailable("the Gaussian fitted-shift calculation requires positive regression variance", "scale")
-  list(factor=child*(child.se/norm)+pilot,score.bandwidth=smooth,jacobian=jacobian)
+  list(factor=child*(child.se/norm)+pilot,score.bandwidth=smooth,jacobian=jacobian,delete.case=delete.case)
 }
 
 .np_plot_lsq_gaussian_band <- function(bws,x,y,W,factor,child.se,center,original,alpha,band,draws,interval) {
@@ -439,9 +448,11 @@
        inference=list(construction="location-scale-Gaussian-profile",calibration.method=if (identical(interval,"smoothing-envelope")) interval else "Gaussian maximum and normal quantiles",
          law="gaussian",se=se,draws=if("simultaneous"%in%scopes)draws else 0L,
          scope="displayed predictors for one quantile and one target",coverage.status="experimental",
-         conditioning=if (identical(bws[["scale.type",exact=TRUE]],"supplied"))
-           "selected bandwidths and degree; supplied scale fixed and shift profiled"
-         else "selected bandwidths and degree; both scale pilots and the profiled shift contribute",
+         conditioning=paste0(
+           if (identical(bws[["scale.type",exact=TRUE]],"supplied"))
+             "selected bandwidths and degree; supplied scale fixed and shift profiled"
+           else "selected bandwidths and degree; both scale pilots and the profiled shift contribute",
+           if (joint$delete.case) ". Each validation case stays out of its own smoother under deletion" else ""),
          settings=list(critical.components=list(score.bandwidth=joint$score.bandwidth,
              shift.jacobian=joint$jacobian,smoothing.sensitivity=abs(center-original)))))
 }
