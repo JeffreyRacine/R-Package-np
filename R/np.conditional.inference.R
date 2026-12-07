@@ -445,7 +445,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       stop("slice-bonferroni requires a conditional CDF", call. = FALSE)
     if (gradients || quantreg || proper || !identical(method, "bootstrap") ||
         !identical(law, "conditional-pilot") ||
-        !(identical(calibration, "symmetric-sd") ||
+        !(isTRUE(calibration %in% c("symmetric-sd","response-sd","response-percentile")) ||
           (identical(band, "pmzsd") && identical(calibration, "default"))) ||
         !band %in% c("pmzsd", "pointwise", "simultaneous", "bonferroni", "all") || !.np_conditional_lp_eligible(bws, explicit = TRUE))
       stop("lp-response requires fixed unbounded Gaussian2 local-linear, GLP(1) or Bernstein GLP(2) density or CDF levels, or Bernstein GLP(3) CDF levels, one continuous X and Y, and conditional-pilot symmetric-sd pointwise, simultaneous, Bonferroni or all bands, or pointwise normal-sd", call. = FALSE)
@@ -1070,6 +1070,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control[["pointwise", exact = TRUE]], "local-wilson"))
     return("pairs-local-wilson")
   construction <- control[["construction", exact = TRUE]]
+  if (identical(construction,"lp-response") && isTRUE(calibration %in% c("response-sd","response-percentile")))
+    return(if (calibration == "response-sd") "lp-response-coordinate-sd" else "lp-response-direct-ranks")
   if (identical(construction, "lp-response") &&
       identical(control[["simultaneous", exact = TRUE]], "slice-bonferroni"))
     return("lp-response-slice")
@@ -1130,7 +1132,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   }
   if (identical(construction, "lp-response")) {
     a <- .np_conditional_lp_response(bws, x, y, ex, ey, cdf, pilot.bandwidth, B, alpha, band,
-      guarded = identical(simultaneous, "slice-bonferroni"))
+      guarded = identical(simultaneous, "slice-bonferroni"), calibration = calibration)
   } else if (identical(construction, "smoothed-density")) {
     a <- .np_conditional_smooth_density(bws, x, y, ex, ey, alpha, band, B,
                                         paired=identical(method, "bootstrap"), block.selection=selection)

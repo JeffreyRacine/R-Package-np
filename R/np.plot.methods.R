@@ -665,7 +665,8 @@ np_render_control <- function(style = c("band", "bar"),
       !(inherits(bws, "rbandwidth") &&
         identical(dots[["plot.errors.boot.calibration", exact = TRUE]], "smoothed-percentile")))
     stop('bootstrap="residual" requires bias-corrected regression with interval="outer-calibrated-percentile"', call. = FALSE)
-  if (identical(dots[["plot.errors.boot.method", exact=TRUE]], "conditional-pilot") && !conditional.optin)
+  if (identical(dots[["plot.errors.boot.method", exact=TRUE]], "conditional-pilot") &&
+      !conditional.optin && !isTRUE(selection[["response.draws"]]))
     stop('bootstrap="conditional-pilot" requires np_conditional_bias_control()',call.=FALSE)
   random.seed <- if (!is.null(dots$random.seed)) dots$random.seed else 42L
   dots$random.seed <- NULL
@@ -719,7 +720,11 @@ np_render_control <- function(style = c("band", "bar"),
   }
 
   family.request <- dots[[".np.interval.request", exact = TRUE]]
-  if (inherits(bws, c("conbandwidth", "condbandwidth")) && .np_conditional_response_default(bws, dots, family.request))
+  if (isTRUE(family.request[["response.draws"]])) {
+    dots$.np.response.pilot <- is.null(dots[["bias.control"]])
+    dots$plot.errors.boot.method <- "conditional-pilot"
+    dots$plot.errors.boot.calibration <- paste0("response-", family.request$interval)
+  } else if (inherits(bws, c("conbandwidth", "condbandwidth")) && .np_conditional_response_default(bws, dots, family.request))
     dots$.np.response.pilot <- TRUE
   if (inherits(bws, "pljointbandwidth") && !structural.bands && !is.null(family.request$interval)) {
     if (!identical(family.request$interval, "normal-sd"))
@@ -1084,6 +1089,7 @@ np_render_control <- function(style = c("band", "bar"),
   dots <- .np_conditional_replay_proper(object, dots)
   dots <- .np_conditional_default(object$bws, dots)
   .np_plot_normalize_public_dots(dots, context = context,
+    quantile.bws = if (!isTRUE(dots[["quantreg"]]) && isTRUE(dots[["interval"]] %in% c("sd","percentile"))) object$bws,
     allow_asymptotic_bias = inherits(dots[["bias.control", exact = TRUE]], "np_conditional_bias_control"))
 }
 .np_plot_condensity <- function(object, ..., .plot_dots_call = NULL) {

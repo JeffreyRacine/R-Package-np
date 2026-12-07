@@ -315,7 +315,10 @@
   family.request <- attr(options, "np.family.interval", exact = TRUE)
   automatic.response <- isTRUE(options[[".np.response.pilot"]]) && length(raw) > 0L &&
     isTRUE(raw[[1L]][["inference"]][["correction"]] %in% c("lp-response", "analytic"))
-  if (automatic.response) {
+  if (isTRUE(family.request[["response.draws"]])) {
+    request$bootstrap <- "conditional-pilot"
+    request$bootstrap_selection <- if (isTRUE(family.request$law.supplied)) "explicit" else "default"
+  } else if (automatic.response) {
     request$bootstrap <- "conditional-pilot"
     request$bootstrap_selection <- "default"
     family.request$interval <- if (identical(request$band, "pmzsd")) "normal-sd" else "symmetric-sd"
@@ -464,7 +467,8 @@
       critical <- inf[["critical.by.target"]]
       if (!is.null(critical)) meta$critical_value <- critical[[j]]
       if (identical(inf[["correction"]], "lp-response")) {
-        meta$construction <- "lp-response"
+        meta$construction <- if (isTRUE(family.request[["response.draws"]]))
+          inf[["construction"]] else "lp-response"
         row.info <- inf[["fitted.rows"]]
         if (!is.null(row.info)) {
           meta$fitted_rows <- row.info

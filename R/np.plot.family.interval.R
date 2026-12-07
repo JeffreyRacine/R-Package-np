@@ -110,6 +110,22 @@
   specialized <- corrected && (family %in% c("npudens", "npudist") ||
                     inherits(bias, "np_conditional_bias_control")) &&
     !identical(bias[["construction", exact = TRUE]], "legacy")
+  if (corrected && method == "bootstrap" && interval %in% c("sd", "percentile") &&
+      family %in% c("npcdens", "npcdist") && !is.null(quantile.bws) &&
+      .np_conditional_lp_eligible(quantile.bws, explicit = !is.null(bias)) &&
+      (is.null(bias) || (inherits(bias, "np_conditional_bias_control") &&
+                         identical(bias[["construction"]], "lp-response"))) &&
+      !any(c("boot.control", "plot.errors.boot.method", "plot.errors.boot.wild",
+             "plot.errors.boot.nonfixed", "plot.errors.boot.blocklen", "plot.errors.boot.calibration") %in% names(dots)) &&
+      !any(vapply(dots[intersect(names(dots), c("proper","quantreg","gradients","factor.boxplot"))], isTRUE, logical(1))) &&
+      (is.null(dots[["bootstrap"]]) || identical(dots[["bootstrap"]], "conditional-pilot"))) {
+    if (!is.null(bias[["simultaneous"]]) && scope != "pointwise")
+      stop("The explicit conditional-response interval conflicts with the supplied simultaneous safeguard.", call.=FALSE)
+    dots$.np.interval.request$response.draws <- TRUE
+    dots$.np.interval.request$law.supplied <- "bootstrap" %in% names(dots)
+    dots$band <- scope
+    return(dots)
+  }
   calibration <- NULL
   if (interval == "sd") {
     if (!corrected) {
@@ -262,6 +278,8 @@
       is.null(meta$correction))
     method <- if (identical(states, "undefined")) {
       NA_character_
+    } else if (identical(meta$correction, "lp-response") && isTRUE(actual %in% c("sd","percentile"))) {
+      actual
     } else if (normal) {
       "normal-sd"
     } else if (identical(meta$correction,"pairs-score") && isTRUE(actual %in% c("symmetric-sd","asymmetric-sd"))) {
@@ -331,7 +349,7 @@
       endpoint <- resolution[["endpoint"]]
       if (isTRUE(resolution[["limited"]]))
         endpoint <- paste0(endpoint, " (limited finite-draw resolution)")
-      if (key == "pointwise") studentization <- NULL
+      if (key == "pointwise" && !identical(actual, "sd")) studentization <- NULL
     }
     if (normal && !is.na(method)) {
       calibration <- "normal critical value"
