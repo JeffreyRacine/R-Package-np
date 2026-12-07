@@ -147,7 +147,9 @@
   calibration <- NULL
   if (interval == "sd") {
     if (!corrected) {
-      if (method=="bootstrap" && family %in% c("npudens","npudist") &&
+      if (method=="bootstrap" &&
+          (family %in% c("npudens","npudist","npcdens","npcdist") ||
+           (family=="npqreg" && length(.np_plot_data_field(dots,"tau",.5))==1L)) &&
           is.null(bias) && !isTRUE(dots[["proper"]])) {
         dots$.np.interval.request$ordinary.bootstrap.sd <- TRUE
         dots$band <- scope
