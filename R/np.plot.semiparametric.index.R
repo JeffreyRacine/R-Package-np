@@ -44,7 +44,7 @@
   if (length(bws[["beta"]]) == 1L && isTRUE(interval %in% c("sd", "percentile")) &&
       (is.null(law) || isTRUE(law %in% c("wild", "inid", "fixed", "geom")))) return(TRUE)
   if ((!is.null(law) && !identical(law, "wild")) ||
-      (!is.null(interval) && !isTRUE(interval %in% c("normal-sd","percentile")))) return(FALSE)
+      (!is.null(interval) && !isTRUE(interval %in% c("sd","normal-sd","percentile")))) return(FALSE)
   if (length(bws[["beta"]]) == 1L) return(TRUE)
   score <- bws[["fval"]]
   evaluations <- bws[["num.feval"]]
@@ -418,7 +418,9 @@
     across[[1L]]$settings
   if (isTRUE(selection[["structural.sd"]])) {
     settings$calibration.method <- "sd"
-    settings$endpoint.construction <- "Critical value times corrected unit-direction sampling SD"
+    settings$endpoint.construction <- if (length(start))
+      "Critical value times corrected sampling SD including normalized direction refits" else
+      "Critical value times corrected unit-direction sampling SD"
   } else if (unit.pairs) {
     settings$endpoint.construction <- "empirical ranks of corrected unit-direction refits"
   }
@@ -440,7 +442,7 @@
   }
   settings$studentization <- if (jackknife) "delete-one covariance of the corrected link and direction" else
     "resampled direction and corrected link"
-  if (unit.pairs || isTRUE(selection[["structural.sd"]])) {
+  if (!length(start) && (unit.pairs || isTRUE(selection[["structural.sd"]]))) {
     settings$studentization <- if (!jackknife) "complete corrected link refits at a known unit direction" else
       if (bootstrap) "wild multipliers on corrected unit-direction delete-one influences" else
         "delete-one covariance of the corrected link at a known unit direction"

@@ -798,7 +798,7 @@ np_render_control <- function(style = c("band", "bar"),
     ans <- .np_with_seed(random.seed, .np_plot_index_structural_run(
       bws, dots, random.seed, automatic=index.auto))
     if (!inherits(ans, "np_index_unverified")) return(ans)
-    if (!identical(dots$plot.errors.method, "bootstrap"))
+    if (!identical(dots$plot.errors.method, "bootstrap") || isTRUE(family.request[["structural.sd"]]))
       stop("Cannot verify the fitted direction on these data. Check the sample before requesting direction.refit=TRUE.", call.=FALSE)
     reason <- paste("Keeping the fitted direction fixed because the", ans$reason)
     warning(structure(list(message=reason,call=NULL),

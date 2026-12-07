@@ -159,9 +159,10 @@
       dots$band <- if (method == "bootstrap") "pmzsd" else scope
       return(dots)
     }
-    unit.index <- family == "npindex" && length(quantile.bws[["beta"]]) == 1L &&
-      .np_index_moving_pilot(quantile.bws)
-    if (structural.bands && (family %in% c("npplreg","npscoef") || unit.index) && is.null(bias)) {
+    index.scale <- family == "npindex" && .np_index_moving_pilot(quantile.bws) &&
+      (length(quantile.bws[["beta"]]) == 1L || method == "asymptotic" ||
+       is.null(dots[["bootstrap"]]) || identical(dots[["bootstrap"]],"wild"))
+    if (structural.bands && (family %in% c("npplreg","npscoef") || index.scale) && is.null(bias)) {
       dots$.np.interval.request$structural.sd <- TRUE
       dots$band <- scope
       return(dots)
