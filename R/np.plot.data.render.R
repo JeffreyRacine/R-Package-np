@@ -204,13 +204,18 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     constrained <- identical(shape$interval_owner, "constrained")
     # Earlier saved plots already identify ordinary spread on the target.
     # Never infer it from a missing construction or the endpoint geometry.
-    if (!constrained && !is.null(caption) && identical(x$request$errors, "bootstrap") &&
+    if (!constrained && (!is.null(caption) || identical(view, "rotate")) &&
+        identical(x$request$errors, "bootstrap") &&
         identical(x$request$center, "bias-corrected")) {
       owner <- x$targets$inference_id[match(job$target, x$targets$target_id)]
       if (length(owner) == 1L && !is.na(owner)) {
         note <- x$inference[[owner]][["correction_uncertainty"]]
-        if (is.character(note) && identical(note, .np_plot_ordinary_note(x[["family"]])))
+        if (is.character(note) && identical(note, .np_plot_ordinary_note(x[["family"]]))) {
+          # Older surfaces can retain the target qualification with the
+          # subtitle suppressed. Use it for the rotating legend only.
+          if (is.null(caption)) caption <- list(suppressed = TRUE)
           caption$construction <- "ordinary-spread"
+        }
       }
     }
     method <- if (constrained) .np_plot_data_shape_method(x, job$target)
