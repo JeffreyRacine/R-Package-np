@@ -331,7 +331,8 @@
           (quantile.slope || !is.null(root.interval) || pairs.law=="fixed")
       else pairs.law=="inid" && is.null(plot.errors.boot.blocklen)
       if ((quantile.slope && !isTRUE(gradients)) || !length(tau) || isTRUE(proper) ||
-          (if (quantile.rank && isTRUE(gradients)) !(factor.slope || mixed.rank) || block
+          (if (!is.null(root.interval)) !.np_plot_quantile_root_eligible(bws,tau)
+           else if (quantile.rank && isTRUE(gradients)) !(factor.slope || mixed.rank) || block
            else if (quantile.rank) !(rank.lc || neighbour.rank || mixed.rank)
            else !(compact || native || neighbour.slope || factor.slope)) ||
           any(!is.finite(tau) | tau < .25 | tau > .75) ||
@@ -443,7 +444,7 @@
         "joint median percentiles" else "joint median standardized limits"
     if (quantile.parent) conditional.label <- "inverted simultaneous conditional CDF"
     if (quantile.rank) conditional.label <- "experimental refitted quantile rank band"
-    if (!is.null(root.interval)) conditional.label <- paste0("median-root-", root.interval)
+    if (!is.null(root.interval)) conditional.label <- paste0(if(isTRUE(gradients)) "median-derivative-" else "median-root-", root.interval)
     if (quantile.slope) conditional.label <- "experimental quantile slope sensitivity band"
     if (quantile.score) conditional.label <- "experimental quantile score inversion"
     draw.label <- conditional.label

@@ -224,7 +224,7 @@
     center <- 2*main-wide
     sensitivity <- abs(main-wide)
     process <- .np_plot_quantile_slope_draws(B, job)
-    if (!is.null(interval)) return(.np_plot_quantile_root_limits(process, center, alpha, band, interval, law, blocklen))
+    if (!is.null(interval)) return(.np_plot_quantile_root_limits(process, center, alpha, band, interval, law, blocklen, level))
     process <- process - center
   }
   se <- apply(process, 1L, sd)
@@ -277,7 +277,8 @@
 }
 
 # Raw empirical limits use the same predictor-grid family on every resample.
-.np_plot_quantile_root_limits <- function(curves, center, alpha, band, interval, law, blocklen) {
+.np_plot_quantile_root_limits <- function(curves, center, alpha, band, interval, law, blocklen, level) {
+  target <- if (level) "conditional median" else "first conditional median derivative"
   B <- ncol(curves)
   m <- nrow(curves)
   scopes <- if (band == "all") c("pointwise","simultaneous","bonferroni") else band
@@ -288,7 +289,7 @@
     resolution <- fit$resolution
   } else {
     ids <- seq_len(B)
-    map <- data.frame(row = seq_len(m), target = "conditional median")
+    map <- data.frame(row = seq_len(m), target = target)
     state <- .np_band_rank_prepare(B, map, alpha)
     state <- .np_band_rank_update(state, curves, map, ids)
     joint <- "simultaneous" %in% scopes
@@ -306,8 +307,9 @@
   widths <- lapply(bounds, function(b) cbind(lower=center-b[,1L], upper=b[,2L]-center))
   list(err=cbind(widths[[if (band == "all") "simultaneous" else band]], center=center),
        all.err=widths, se=se,
-       inference=list(se=se, construction="conditional-median-refitted-roots", calibration.method=interval,
-         law=law, draws=B, target="conditional median", scope="displayed predictor grid at one quantile",
+       inference=list(se=se, construction=if (level) "conditional-median-refitted-roots" else "conditional-median-refitted-derivatives",
+         calibration.method=interval,
+         law=law, draws=B, target=target, scope="displayed predictor grid at one quantile",
          settings=list(critical.components=list(block.length=if(law %in% c("fixed","geom")) blocklen)),
          resolution=resolution, coverage.status="experimental"))
 }
