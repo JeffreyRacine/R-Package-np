@@ -109,7 +109,7 @@
     stop("bias.control must be created by the corresponding family constructor", call. = FALSE)
   if (family == "npqreg" && corrected && method == "bootstrap" &&
       interval %in% c("sd","percentile") && is.null(bias) && !identical(dots[["quantreg"]], FALSE) &&
-      !isTRUE(dots[["gradients"]]) && !isTRUE(dots[["proper"]]) &&
+      !isTRUE(dots[["proper"]]) &&
       (is.null(dots[["bootstrap"]]) || isTRUE(dots[["bootstrap"]] %in% c("inid","fixed","geom"))) &&
       .np_plot_quantile_root_eligible(quantile.bws, .np_plot_data_field(dots, "tau", .5))) {
     dots$.np.interval.request$median.roots <- TRUE
@@ -305,7 +305,7 @@
       is.null(meta$correction))
     method <- if (identical(states, "undefined")) {
       NA_character_
-    } else if (identical(construction,"conditional-median-refitted-roots") &&
+    } else if (isTRUE(construction %in% c("conditional-median-refitted-roots","conditional-median-refitted-derivatives")) &&
                isTRUE(actual %in% c("sd","percentile"))) {
       actual
     } else if (isTRUE(meta[["structural_band"]]) && identical(actual,"sd")) {
@@ -361,7 +361,7 @@
     if (is.data.frame(resolution) && "band" %in% names(resolution))
       resolution <- resolution[resolution$band == key, , drop = FALSE]
     endpoint <- meta$endpoint_construction
-    if (identical(construction,"conditional-median-refitted-roots")) {
+    if (isTRUE(construction %in% c("conditional-median-refitted-roots","conditional-median-refitted-derivatives"))) {
       endpoint <- if (actual=="percentile") switch(key,
         pointwise="Empirical quantiles of the corrected median refits",
         simultaneous="Joint ranks of the corrected median curves",
@@ -369,6 +369,8 @@
         pointwise="Marginal absolute critical value times corrected median SD",
         simultaneous="Joint maximum critical value times corrected median SD",
         bonferroni="Bonferroni absolute critical value with joint protection, times corrected median SD")
+      if (identical(construction,"conditional-median-refitted-derivatives"))
+        endpoint <- sub("median", "median derivative", endpoint, fixed=TRUE)
     }
     if (isTRUE(meta[["structural_band"]]) && identical(actual,"sd")) {
       endpoint <- if (request$errors=="asymptotic" && family=="npindex") switch(key,
