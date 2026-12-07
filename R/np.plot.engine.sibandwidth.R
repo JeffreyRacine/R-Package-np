@@ -62,8 +62,7 @@
              wild_multiplier = if (plot.errors.boot.method == "wild") plot.errors.boot.wild),
       common_ylim = saved.common.ylim, legend = plot.legend,
       axes = list(index = index.axis.label), value_label = response.axis.label,
-      caption = if (!sub.supplied && plot.errors.method != "none")
-        list(band = plot.errors.type, construction = NULL),
+      caption = .np_plot_saved_band_caption(plot.errors.method, plot.errors.type, index.label, sub.supplied),
       style = utils::modifyList(plot.user.args, saved.plot.style),
       points_args = points.user.args, boxplot = FALSE)
 

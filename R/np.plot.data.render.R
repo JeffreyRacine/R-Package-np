@@ -228,7 +228,8 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       if (!constrained && (is.null(caption) || isTRUE(caption[["suppressed"]]))) return(NULL)
       spec <- .np_plot_variability_annotation_spec(x$request$errors, band.scope, x$request$alpha,
         x$request$center, !is.null(style$sub), args,
-        context = annotation, continuous = continuous, construction = caption$construction, fixed = fixed)
+        context = annotation, continuous = continuous, construction = caption$construction, fixed = fixed,
+        per.quantile = isTRUE(caption[["per_quantile"]]))
       if (constrained && !is.null(spec)) {
         if (!length(method)) return(NULL)
         spec$labels <- c(if (length(band.label)) paste(band.label, method, sep = " / "), method)

@@ -96,11 +96,8 @@
           if (!is.null(lsq.wild)) list(wild_multiplier = lsq.wild)),
       common_ylim = saved.common.ylim, surface_zlim = zlim, legend = plot.legend,
       axes = list(X = bws$xnames, Y = bws$ynames), value_label = value.label,
-      caption = if ((!sub.supplied || identical(conditional.label, "experimental quantile score inversion")) &&
-                    plot.errors.method != "none")
-        if (sub.supplied)
-          list(band = plot.errors.type, construction = conditional.label, suppressed = TRUE)
-        else list(band = plot.errors.type, construction = conditional.label),
+      caption = .np_plot_saved_band_caption(plot.errors.method, plot.errors.type, draw.label,
+                                            sub.supplied, per.quantile = multi.tau),
       style = utils::modifyList(plot.user.args, saved.plot.style),
       points_args = .np_plot_user_args(dots, "points"), boxplot = plot.bxp,
       interval_style = list(style = plot.errors.style, bar = plot.errors.bar,
