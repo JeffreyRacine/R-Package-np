@@ -91,8 +91,9 @@
       coordinates = cbind(xdat, ydat), roles = c(rep("X", ncol(xdat)), rep("Y", ncol(ydat))), response = ydat,
       overlay = isTRUE(quantreg) && isTRUE(plot.data.overlay) && !gradients, rug = plot.rug,
       resampling = if (plot.errors.method == "bootstrap")
-        list(law = plot.errors.boot.method,
-             block_length = if (plot.errors.boot.method %in% c("fixed", "geom")) plot.errors.boot.blocklen),
+        c(list(law = plot.errors.boot.method,
+               block_length = if (plot.errors.boot.method %in% c("fixed", "geom")) plot.errors.boot.blocklen),
+          if (!is.null(lsq.wild)) list(wild_multiplier = lsq.wild)),
       common_ylim = saved.common.ylim, surface_zlim = zlim, legend = plot.legend,
       axes = list(X = bws$xnames, Y = bws$ynames), value_label = value.label,
       caption = if ((!sub.supplied || identical(conditional.label, "experimental quantile score inversion")) &&
@@ -509,6 +510,17 @@
     plot.errors.bar <- normalized.opts$plot.errors.bar
     common.scale <- normalized.opts$common.scale
 
+    # Only the ordinary location-scale adapter delegates wild draws to
+    # regression. Keep unrelated conditional providers' calls unchanged.
+    bootstrap.errors <- compute.bootstrap.errors
+    lsq.wild <- NULL
+    if (inherits(bws, "lsqregressionbandwidth") && !fitted.shift &&
+        identical(plot.errors.method, "bootstrap") && identical(plot.errors.boot.method, "wild")) {
+      lsq.wild <- .np_plot_data_field(dots, "plot.errors.boot.wild", "mammen")
+      bootstrap.errors <- function(...)
+        compute.bootstrap.errors(..., plot.errors.boot.wild = lsq.wild)
+    }
+
     if (fitted.shift) lsq.interval <- function(grid, component=1L) {
       wild <- dots[["plot.errors.boot.wild",exact=TRUE]]
       if (is.null(wild)) wild <- "mammen"
@@ -732,7 +744,7 @@
         }
       } else if (plot.errors.method == "bootstrap"){
 
-        terr.obj <- withCallingHandlers(compute.bootstrap.errors(tol = tol, small = small, itmax = itmax,xdat = xdat, ydat = ydat,
+        terr.obj <- withCallingHandlers(bootstrap.errors(tol = tol, small = small, itmax = itmax,xdat = xdat, ydat = ydat,
           exdat = tex, eydat = tey,
           cdf = cdf,
           quantreg = quantreg,
@@ -1458,7 +1470,7 @@
               }
             }
             else if (plot.errors.method == "bootstrap"){
-              temp.boot.raw <- withCallingHandlers(compute.bootstrap.errors(tol = tol, small = small, itmax = itmax,
+              temp.boot.raw <- withCallingHandlers(bootstrap.errors(tol = tol, small = small, itmax = itmax,
                         xdat = xdat,
                         ydat = ydat,
                         exdat = subcol(exdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
@@ -1889,7 +1901,7 @@
                 temp.all.err <- asym.obj$all.err
               }
               else if (plot.errors.method == "bootstrap"){
-                temp.boot <- withCallingHandlers(compute.bootstrap.errors(tol = tol, small = small, itmax = itmax,
+                temp.boot <- withCallingHandlers(bootstrap.errors(tol = tol, small = small, itmax = itmax,
                           xdat = xdat,
                           ydat = ydat,
                           exdat = exdat[seq_len(xi.neval),, drop = FALSE],

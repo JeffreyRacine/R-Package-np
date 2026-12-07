@@ -1057,6 +1057,7 @@ compute.bootstrap.errors.lsqregressionbandwidth <-
            plot.errors.alpha,
            progress.target = NULL,
            ...,
+           plot.errors.boot.wild = "mammen",
            bws) {
     if (!isTRUE(quantreg))
       stop("location-scale quantile bootstrap requires quantreg=TRUE",
@@ -1074,6 +1075,7 @@ compute.bootstrap.errors.lsqregressionbandwidth <-
         slice.index = slice.index,
         plot.errors.boot.method = plot.errors.boot.method,
         plot.errors.boot.nonfixed = plot.errors.boot.nonfixed,
+        plot.errors.boot.wild = plot.errors.boot.wild,
         plot.errors.boot.blocklen = plot.errors.boot.blocklen,
         plot.errors.boot.num = plot.errors.boot.num,
         plot.errors.center = plot.errors.center,
@@ -1103,6 +1105,7 @@ compute.bootstrap.errors.lsqregressionbandwidth <-
         slice.index = slice.index,
         plot.errors.boot.method = plot.errors.boot.method,
         plot.errors.boot.nonfixed = plot.errors.boot.nonfixed,
+        plot.errors.boot.wild = plot.errors.boot.wild,
         plot.errors.boot.blocklen = plot.errors.boot.blocklen,
         plot.errors.boot.num = plot.errors.boot.num,
         plot.errors.center = plot.errors.center,
