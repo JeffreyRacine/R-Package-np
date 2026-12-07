@@ -224,7 +224,7 @@
   if (is.character(note) && identical(note, .np_plot_ordinary_note(family))) {
     if (identical(family, "npconmode"))
       return(paste("ordinary bootstrap", ranks, "shifted by the corrected minus original estimate"))
-    if (family %in% c("npcdens", "npcdist", "npindex"))
+    if (family %in% c("npcdens", "npcdist", "npindex", "nplsqreg"))
       return(paste("ordinary bootstrap", ranks, "shifted by the corrected estimate minus the bootstrap mean"))
   }
   if (identical(family, "npconmode") && identical(construction, "class-indicator-affine"))

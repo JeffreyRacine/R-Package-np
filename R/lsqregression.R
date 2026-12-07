@@ -1072,8 +1072,12 @@ compute.bootstrap.errors.lsqregressionbandwidth <-
            call. = FALSE)
     tau <- .nplsqreg_validate_tau_values(tau, allow.duplicates = TRUE)
     idx <- .nplsqreg_match_plot_tau(tau, bws$tau)
-    if (length(idx) == 1L && length(bws$tau) == 1L) {
-      one <- bws
+    if (length(bws$tau) > 1L &&
+        (is.null(bws$tau.bws) || length(bws$tau.bws) < max(idx)))
+      stop("vector nplsqreg bandwidth object lacks per-tau bandwidth state",
+           call. = FALSE)
+    if (length(idx) == 1L) {
+      one <- if (length(bws$tau) == 1L) bws else bws$tau.bws[[idx[[1L]]]]
       return(compute.bootstrap.errors.rbandwidth(
         xdat = xdat,
         ydat = one$qdat,
@@ -1098,9 +1102,6 @@ compute.bootstrap.errors.lsqregressionbandwidth <-
       ))
     }
 
-    if (is.null(bws$tau.bws) || length(bws$tau.bws) < max(idx))
-      stop("vector nplsqreg bandwidth object lacks per-tau bandwidth state",
-           call. = FALSE)
     tau.labels <- .npqreg_tau_labels(tau)
     one.out <- lapply(seq_along(idx), function(j) {
       one <- bws$tau.bws[[idx[[j]]]]
