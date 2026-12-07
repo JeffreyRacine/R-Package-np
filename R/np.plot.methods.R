@@ -727,6 +727,8 @@ np_render_control <- function(style = c("band", "bar"),
     dots$plot.errors.boot.calibration <- paste0("median-root-", family.request$interval)
   if (isTRUE(family.request[["marginal.draws"]]))
     dots$plot.errors.boot.calibration <- paste0("donor-", family.request$interval)
+  if (isTRUE(family.request[["conditional.gaussian.sd"]]))
+    dots$plot.errors.boot.calibration <- "coordinate-sd"
   if (isTRUE(family.request[["response.draws"]])) {
     dots$.np.response.pilot <- is.null(dots[["bias.control"]])
     dots$plot.errors.boot.method <- "conditional-pilot"

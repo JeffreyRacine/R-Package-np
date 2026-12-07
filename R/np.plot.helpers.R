@@ -798,6 +798,8 @@
     candidates <- sprintf("%s %s percentile band from corrected unit-direction refits", level, band)
   if (identical(construction, "donor-percentile"))
     candidates <- sprintf("%s %s percentile band from corrected donor resamples", level, band)
+  if (identical(construction, "conditional-gaussian-coordinate-sd"))
+    candidates <- sprintf("%s %s Gaussian band using corrected coordinate SD", level, band)
   if (identical(construction, "lp-response-coordinate-sd"))
     candidates <- sprintf("%s %s conditional-response bootstrap band using corrected coordinate SD", level, band)
   if (identical(construction, "lp-response-direct-ranks"))
@@ -8745,6 +8747,8 @@ plotFactor <- function(f, y, ...){
   if (identical(construction, "donor-percentile"))
     return(c(pointwise="Pointwise (corrected resample ranks)", simultaneous="Simultaneous (joint curve ranks)",
              bonferroni="Bonferroni (adjusted resample ranks)"))
+  if (identical(construction, "conditional-gaussian-coordinate-sd"))
+    return("Gaussian critical value times corrected coordinate SD")
   if (identical(construction, "lp-response-coordinate-sd"))
     return(c(pointwise = "Pointwise (normal critical value times corrected SD)",
              simultaneous = "Simultaneous (studentized response maximum)",

@@ -324,7 +324,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(dots[["errors"]], "bootstrap"))
     return(.np_conditional_percentile_default(bws, dots))
   if (!identical(dots[["errors"]], "asymptotic") ||
-      !(is.null(interval) || identical(interval, "normal-sd")) ||
+      !(is.null(interval) || isTRUE(interval %in% c("normal-sd", "sd"))) ||
       isTRUE(dots[["proper"]]) || !.np_conditional_lc_default_model(bws, dots))
     return(dots)
   dots$bias.control <- np_conditional_bias_control(
@@ -971,12 +971,14 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
     if (!is.matrix(cdf.centers) || !identical(dim(cdf.centers), c(nrow(grid),2L)) ||
         any(!is.finite(cdf.centers))) stop("CDF inference requires native-compatible centers", call.=FALSE)
     center <- cdf.centers[,2L]; original <- cdf.centers[,1L]
-    bounds <- .np_conditional_weighted_range(x,grid,h[1L])
+    coordinate <- identical(calibration, "coordinate-sd") && method == "asymptotic"
+    if (!coordinate) bounds <- .np_conditional_weighted_range(x,grid,h[1L])
     if (method=="asymptotic") {
       mm <- .np_conditional_moments(z,sqrt(2),96L)
       covariance <- .np_conditional_conditional_cov(z,mm,"analytic")
-      base <- .np_conditional_gaussian(center,covariance,grid$x,B,alpha,distinct,TRUE)
-      out <- .np_conditional_range_envelope(base,grid$x,bounds,"sharp-score",alpha)
+      group <- if (coordinate) seq_len(z$m) else grid$x
+      base <- .np_conditional_gaussian(center,covariance,group,B,alpha,distinct,TRUE)
+      out <- if (coordinate) base else .np_conditional_range_envelope(base,grid$x,bounds,"sharp-score",alpha)
     } else {
       plan <- .np_conditional_cp_plan(z,B,256*1024^2)
       roots <- .np_conditional_dispatch(.np_conditional_tasks(z,B),plan,"cdf",z$m)
@@ -991,7 +993,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
       z <- .np_conditional_jack_context(z); center <- .np_conditional_jack_center(z)
       p <- .np_conditional_jack_pilot(z); covariance <- p$covariance
       base <- .np_conditional_gaussian(center,covariance,seq_len(z$m),B,alpha,distinct,FALSE)
-      out <- .np_conditional_marginal_guard(base,.np_conditional_jack_range(z),
+      out <- if (identical(calibration, "coordinate-sd")) base else
+        .np_conditional_marginal_guard(base,.np_conditional_jack_range(z),
         list(range_interval=.np_conditional_range_interval),alpha)
     } else {
       center <- ctr$corrected; p <- .np_conditional_den_pilot(z)
@@ -1070,6 +1073,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (identical(control[["pointwise", exact = TRUE]], "local-wilson"))
     return("pairs-local-wilson")
   construction <- control[["construction", exact = TRUE]]
+  if (identical(calibration, "coordinate-sd"))
+    return("conditional-gaussian-coordinate-sd")
   if (identical(construction,"lp-response") && isTRUE(calibration %in% c("response-sd","response-percentile")))
     return(if (calibration == "response-sd") "lp-response-coordinate-sd" else "lp-response-direct-ranks")
   if (identical(construction, "lp-response") &&
@@ -1189,7 +1194,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   } else {
     grid <- data.frame(x=ex[[1L]], y=ey[[1L]])
     h <- c(.npcdhat_physical_bandwidth(bws,"x"), .npcdhat_physical_bandwidth(bws,"y"))
-    normal <- identical(band, "pmzsd")
+    coordinate <- identical(calibration, "coordinate-sd") && method == "asymptotic"
+    normal <- identical(band, "pmzsd") || (coordinate && identical(band, "pointwise"))
     lc.gaussian <- method == "asymptotic" &&
       identical(construction, if (cdf) "analytic" else "jackknife")
     if (normal && (lc.gaussian || (method == "bootstrap" && identical(construction, "analytic")))) {
@@ -1199,7 +1205,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
         length(unique(grid$x)), length(unique(grid$y)), B) > 256*1024^2) {
       .np_conditional_grid_admit(nrow(grid), length(unique(grid$y)), TRUE)
       cc <- if (cdf) .np_conditional_normal_centers(bws, x, y, ex, ey)
-      a <- .np_conditional_lc_gaussian(x[[1L]], y[[1L]], grid, h, B, alpha, cc, FALSE)
+      a <- .np_conditional_lc_gaussian(x[[1L]], y[[1L]], grid, h, B, alpha, cc, FALSE,
+                                       coordinate = coordinate)
     } else {
       .np_conditional_workspace(x[[1L]], y[[1L]], grid, h, B, identical(construction, "pairs-score"))
       if (!cdf && identical(construction, "pairs-score"))
@@ -1210,6 +1217,12 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
                                      conditioning.bounds=if (identical(bws$cxkertype, "beta")) c(bws$cxkerlb, bws$cxkerub),
                                      simultaneous=simultaneous,shape=shape)
     }
+  }
+  if (identical(calibration, "coordinate-sd")) {
+    if (band == "pointwise") names(a$bands) <- "pointwise"
+    a$calibration <- "coordinate-sd"
+    a$construction <- "conditional-gaussian-coordinate-sd"
+    a$studentization <- "coordinate SD from the complete corrected covariance"
   }
   if (isTRUE(a$resolution.limited)) {
     if (identical(construction, "lp-response")) {
