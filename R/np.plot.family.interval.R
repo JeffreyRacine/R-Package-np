@@ -148,7 +148,9 @@
   if (interval == "sd") {
     if (!corrected) {
       if (method=="bootstrap" &&
-          (family %in% c("npudens","npudist","npcdens","npcdist") ||
+          (family %in% c("npudens","npudist","npcdens","npcdist","npindex") ||
+           (family %in% c("npplreg","npscoef") && !isTRUE(dots[["coef"]]) &&
+            !inherits(quantile.bws,"pljointbandwidth")) ||
            (family=="npqreg" && length(.np_plot_data_field(dots,"tau",.5))==1L)) &&
           is.null(bias) && !isTRUE(dots[["proper"]])) {
         dots$.np.interval.request$ordinary.bootstrap.sd <- TRUE
