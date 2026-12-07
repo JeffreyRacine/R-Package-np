@@ -451,7 +451,9 @@
         if (identical(meta[["correction"]],"lp-response"))
           meta$correction_uncertainty <- "Main and pilot response terms vary together at fixed tuning and predictors."
         else if (!length(inf) && family %in% c("npindex","nplsqreg","npcdens","npcdist") &&
-                 (family != "nplsqreg" || length(bws[["tau"]]) == 1L)) {
+                 (family != "nplsqreg" || length(bws[["tau"]]) == 1L ||
+                  identical(attr(raw, "np_plot_display", exact = TRUE)[["caption"]][["construction"]],
+                            "ordinary-spread"))) {
           meta$correction_uncertainty <- .np_plot_ordinary_note(family)
           if (family %in% c("npcdens", "npcdist") && identical(bws[["regtype"]], "lp") &&
               !identical(bws[["basis"]], "glp"))

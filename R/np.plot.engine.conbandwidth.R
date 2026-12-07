@@ -80,8 +80,7 @@
              block_length = if (plot.errors.boot.method %in% c("fixed", "geom")) plot.errors.boot.blocklen),
       common_ylim = saved.common.ylim, surface_zlim = zlim, legend = plot.legend,
       axes = list(X = bws$xnames, Y = bws$ynames), value_label = if (cdf) "Conditional Distribution" else "Conditional Density",
-      caption = if (!sub.supplied && plot.errors.method != "none")
-        list(band = plot.errors.type, construction = conditional.label),
+      caption = .np_plot_saved_band_caption(plot.errors.method, plot.errors.type, draw.label, sub.supplied),
       style = utils::modifyList(plot.user.args, saved.plot.style),
       points_args = list(), boxplot = plot.bxp,
       interval_style = list(style = plot.errors.style, bar = plot.errors.bar,

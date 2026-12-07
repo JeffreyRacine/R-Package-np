@@ -882,7 +882,9 @@
     candidates <- c(candidates, compact)
     if (identical(construction, "ordinary-spread") && method == "bootstrap") {
       label <- if (band == "all") "" else paste0(display.scope, " ")
-      family <- if (band %in% c("all", "simultaneous", "bonferroni")) "; panel grid" else ""
+      family <- if (band %in% c("all", "simultaneous", "bonferroni")) {
+        if (isTRUE(per.quantile)) "; within each quantile curve" else "; panel grid"
+      } else ""
       candidates <- c(
         paste0(level, " ", label, "bootstrap variability ", entity, family,
                "; uncertainty in the bias correction omitted"),
@@ -8767,6 +8769,18 @@ plotFactor <- function(f, y, ...){
       !(is.list(legend.value) && "title" %in% names(legend.value)))
     args$title <- "Correction uncertainty omitted"
   args
+}
+
+.np_plot_saved_band_caption <- function(method, band, construction, sub.supplied,
+                                        per.quantile = FALSE) {
+  if (identical(method, "none")) return(NULL)
+  ordinary <- identical(construction, "ordinary-spread")
+  if (sub.supplied && !ordinary &&
+      !identical(construction, "experimental quantile score inversion")) return(NULL)
+  caption <- list(band = band, construction = construction)
+  if (sub.supplied) caption$suppressed <- TRUE
+  if (ordinary && per.quantile) caption$per_quantile <- TRUE
+  caption
 }
 
 .np_plot_surface_legend_method <- function(construction, rotate) {
