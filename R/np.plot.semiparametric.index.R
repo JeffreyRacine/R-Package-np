@@ -39,9 +39,12 @@
       !is.null(dots[["bias.control"]])) return(FALSE)
   law <- .np_plot_data_field(dots, "bootstrap", dots[["plot.errors.boot.method"]])
   interval <- .np_plot_data_field(dots, "interval", dots[["plot.errors.boot.calibration"]])
+  if (identical(bws[["pmethod"]], "Manual")) return(FALSE)
+  # In one dimension the normalized direction is known for every resample.
+  if (length(bws[["beta"]]) == 1L && isTRUE(interval %in% c("sd", "percentile")) &&
+      (is.null(law) || isTRUE(law %in% c("wild", "inid", "fixed", "geom")))) return(TRUE)
   if ((!is.null(law) && !identical(law, "wild")) ||
       (!is.null(interval) && !isTRUE(interval %in% c("normal-sd","percentile")))) return(FALSE)
-  if (identical(bws[["pmethod"]], "Manual")) return(FALSE)
   if (length(bws[["beta"]]) == 1L) return(TRUE)
   score <- bws[["fval"]]
   evaluations <- bws[["num.feval"]]
@@ -350,6 +353,8 @@
   interval <- if (bootstrap) .np_plot_structural_calibration(dots, request$band)
   wild <- if (bootstrap && jackknife) .np_plot_data_field(dots, "plot.errors.boot.wild", "mammen")
   selection <- attr(dots, "np.family.interval", exact = TRUE)
+  unit.pairs <- ncol(design) == 1L && bootstrap && !jackknife && identical(interval, "percentile") &&
+    .np_index_moving_pilot(bws)
   pool <- !indicator && bootstrap && identical(bws[["method"]], "ichimura")
   protect <- (indicator || pool) && jackknife && is.null(selection$interval) && request$band != "pmzsd" &&
     identical(.np_index_kernel(bws), "gaussian") &&
@@ -407,6 +412,12 @@
   if (!is.null(obj[[".plot_rows"]])) obj[[".plot_rows"]]$corrected <- center
   settings <- if (bootstrap) list(calibration.method = interval, law = law, draws = request$B) else
     across[[1L]]$settings
+  if (isTRUE(selection[["structural.sd"]])) {
+    settings$calibration.method <- "sd"
+    settings$endpoint.construction <- "Critical value times corrected unit-direction sampling SD"
+  } else if (unit.pairs) {
+    settings$endpoint.construction <- "empirical ranks of corrected unit-direction refits"
+  }
   settings$construction <- if (ncol(x) == 1L) "debiased kernel link with unit direction" else
     "debiased kernel link with a reestimated normalized index"
   settings$conditioning <- if (ncol(x) == 1L) "fixed scalar tuning and normalized link grid" else
@@ -425,6 +436,11 @@
   }
   settings$studentization <- if (jackknife) "delete-one covariance of the corrected link and direction" else
     "resampled direction and corrected link"
+  if (unit.pairs || isTRUE(selection[["structural.sd"]])) {
+    settings$studentization <- if (!jackknife) "complete corrected link refits at a known unit direction" else
+      if (bootstrap) "wild multipliers on corrected unit-direction delete-one influences" else
+        "delete-one covariance of the corrected link at a known unit direction"
+  }
   if (indicator && !protect)
     settings$studentization <- paste(settings$studentization, "without a Bernoulli companion")
   settings$coverage.status <- if (bootstrap && interval == "normal-sd") "normal-SD variability" else "experimental"
@@ -462,7 +478,10 @@
   if (bootstrap) display$resampling <- list(law = law, block_length = block, wild_multiplier = wild)
   if (!is.null(display$common_ylim)) display$common_ylim <- range(
     display$common_ylim, center, unlist(bands), finite = TRUE)
-  if (!"sub" %in% names(dots)) display$caption <- list(band = scope,
+  if (isTRUE(selection[["structural.sd"]]) || unit.pairs) {
+    display$caption <- list(band = scope, suppressed = "sub" %in% names(dots),
+      construction = if (unit.pairs) "unit-refitted-percentile" else "structural-sd")
+  } else if (!"sub" %in% names(dots)) display$caption <- list(band = scope,
     construction = if (bootstrap && interval=="asymmetric-sd") "joint index signed limits")
   attr(raw, "np_plot_display") <- display
   .np_plot_structural_finish(raw, bws, dots, engine, seed)

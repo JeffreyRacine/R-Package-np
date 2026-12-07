@@ -142,7 +142,9 @@
       dots$band <- if (method == "bootstrap") "pmzsd" else scope
       return(dots)
     }
-    if (structural.bands && family %in% c("npplreg","npscoef") && is.null(bias)) {
+    unit.index <- family == "npindex" && length(quantile.bws[["beta"]]) == 1L &&
+      .np_index_moving_pilot(quantile.bws)
+    if (structural.bands && (family %in% c("npplreg","npscoef") || unit.index) && is.null(bias)) {
       dots$.np.interval.request$structural.sd <- TRUE
       dots$band <- scope
       return(dots)
@@ -348,7 +350,10 @@
       resolution <- resolution[resolution$band == key, , drop = FALSE]
     endpoint <- meta$endpoint_construction
     if (isTRUE(meta[["structural_band"]]) && identical(actual,"sd")) {
-      endpoint <- if (request$errors=="asymptotic") switch(key,
+      endpoint <- if (request$errors=="asymptotic" && family=="npindex") switch(key,
+        pointwise="Normal critical value times corrected delete-one SD",
+        simultaneous="Gaussian finite-grid critical value times corrected delete-one SD",
+        bonferroni="Bonferroni normal critical value times corrected delete-one SD") else if (request$errors=="asymptotic") switch(key,
         pointwise="Normal critical value times structural sandwich SD",
         simultaneous="Gaussian finite-grid critical value times structural sandwich SD",
         bonferroni="Bonferroni normal critical value times structural sandwich SD") else switch(key,
