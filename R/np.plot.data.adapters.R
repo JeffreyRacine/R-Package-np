@@ -621,7 +621,11 @@
           if (identical(block[["method"]], recipe[["bootstrap"]]))
             meta$block_length <- block[["length"]]
         }
-        meta <- .np_reg_interval_components(meta,recipe,names(bands),reg.request$interval,inf,interval,gradient,n)
+        if (isTRUE(reg.request[["ordinary.bootstrap.sd"]])) {
+          if (!identical(meta$construction,"ordinary-bootstrap-sd") && !all(interval$status=="undefined"))
+            stop("Regression bootstrap did not publish the selected SD construction.",call.=FALSE)
+          meta <- .np_plot_family_components(meta,interval,request,family)
+        } else meta <- .np_reg_interval_components(meta,recipe,names(bands),reg.request$interval,inf,interval,gradient,n)
         if (identical(recipe$band,"pmzsd")) interval$band[] <- "pointwise"
       } else if (!is.null(family.request)) {
         meta <- .np_plot_family_components(meta, interval, request, family)

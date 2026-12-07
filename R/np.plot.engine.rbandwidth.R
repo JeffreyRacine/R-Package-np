@@ -111,7 +111,7 @@
            plot.rug = FALSE,
            ...,
            random.seed, .np.empty.report = NULL, .np.shape = NULL, gaussian.draws = 9999L,
-           bias.control = NULL, plot.errors.boot.calibration = "default", .require.sd = FALSE){
+           bias.control = NULL, plot.errors.boot.calibration = "default", .require.sd = FALSE, .ordinary.sd = FALSE){
 
     if (.np_data_formal_supplied(sys.call(), sys.function()))
       .np_plot_data_error()
@@ -144,7 +144,7 @@
       common_ylim = saved.common.ylim, surface_zlim = zlim, legend = plot.legend,
       axes = list(X = bws$xnames), value_label = gen.label(bws$ynames, "Conditional Mean"),
       caption = if (!sub.supplied && plot.errors.method != "none")
-        list(band = plot.errors.type, construction = if (percentile.request) "smoothed-percentile" else if (new.bias) "iterated"),
+        list(band = plot.errors.type, construction = interval.construction),
       style = utils::modifyList(plot.user.args, saved.plot.style),
       points_args = points.user.args, boxplot = plot.bxp,
       interval_style = list(style = plot.errors.style, bar = plot.errors.bar,
@@ -311,6 +311,8 @@
       np_bias_control(adaptation="none") else np_bias_control()
     if (bias.request) bias.control <- .np_bias_validate_control(bias.control)
     new.bias <- bias.request && identical(bias.control[["construction"]],"iterated")
+    interval.construction <- if (.ordinary.sd) "ordinary-bootstrap-sd" else
+      if (percentile.request) "smoothed-percentile" else if (new.bias) "iterated"
     if (!is.character(plot.errors.boot.calibration) || length(plot.errors.boot.calibration)!=1L ||
         is.na(plot.errors.boot.calibration) ||
         !plot.errors.boot.calibration %in% c("default","absolute","separate-tails","tail-envelope","basic-envelope","basic-local-envelope","symmetric-sd","asymmetric-sd","smoothed-percentile","legacy"))
@@ -611,7 +613,7 @@
         terr.obj <- if(new.bias).np_bias_plot_errors(bias.state,setNames(x.eval,names(xdat)),"mean",plot.errors.method,
           plot.errors.boot.method,plot.errors.boot.wild,plot.errors.alpha,plot.errors.boot.num,
           gaussian.draws,plot.errors.boot.blocklen,plot.errors.type,fit=tobj,resolution.context=resolution.context,calibration=plot.errors.boot.calibration,
-          effective.calibration=effective.calibration) else compute.bootstrap.errors(xdat = xdat, ydat = ydat,
+          effective.calibration=effective.calibration) else compute.bootstrap.errors(xdat = xdat, ydat = ydat, .ordinary.sd = .ordinary.sd,
           exdat = x.eval,
           fit.mean.train = fit.mean.train,
           gradients = FALSE,
@@ -629,7 +631,7 @@
           bws = bws)
         terr <- terr.obj[["boot.err"]]
         terr.all <- terr.obj[["boot.all.err"]]
-        if(new.bias)bias.inference <- terr.obj[["inference"]]
+        if (new.bias || .ordinary.sd) bias.inference <- terr.obj[["inference"]]
 
         pc = (.np_plot_center_is_bias_corrected(plot.errors.center))
         center.val <- if(pc) terr[,3] else tobj$mean
@@ -776,7 +778,7 @@
             }
             if (plot.errors) {
               .np_plot_error_surfaces_rgl(
-                construction = if(percentile.request) "smoothed-percentile" else if(new.bias) "iterated" else NULL,
+                construction = interval.construction,
                 x = x1.eval,
                 y = x2.eval,
                 plot.errors.type = plot.errors.type,
@@ -877,7 +879,7 @@
               border = scalar_default(border, .np_plot_color("context_border")),
               lwd = scalar_default(lwd, par()$lwd),
               annotation = .np_plot_variability_annotation_spec(
-                construction = if(percentile.request) "smoothed-percentile" else if(new.bias) "iterated" else NULL,
+                construction = interval.construction,
                 plot.errors.method = plot.errors.method,
                 plot.errors.type = plot.errors.type,
                 plot.errors.alpha = plot.errors.alpha,
@@ -891,7 +893,7 @@
             )
             if (plot.errors.type == "all" && !is.null(lerr.all) && !is.null(herr.all)) {
               .np_plot_draw_all_band_legend(
-                construction = if(percentile.request) "smoothed-percentile" else if(new.bias) "iterated" else NULL,
+                construction = interval.construction,
                 legend = plot.legend,
                 x = "topright",
                 lty = .np_plot_lty("solid"),
@@ -1097,7 +1099,7 @@
             overlay <- level
           }
           shape.display <- list(estimate = overlay, legend = plot.legend,
-            construction = if (percentile.request) "smoothed-percentile" else if (new.bias) "iterated",
+            construction = interval.construction,
             diagnostics = .np_shape_plot_check(list(bws = bws), s, shape.grid, level))
         }
 
@@ -1165,6 +1167,7 @@
             temp.all.err <- asym.obj$all.err
           } else if (plot.errors.method == "bootstrap"){
             temp.boot.raw <- compute.bootstrap.errors(
+                      .ordinary.sd = .ordinary.sd,
                       xdat = xdat, ydat = ydat,
                       exdat = subcol(exdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
                       fit.mean.train = fit.mean.train,
@@ -1187,6 +1190,7 @@
                       bws = bws)
             temp.err[seq_len(xi.neval),] = temp.boot.raw[["boot.err"]]
             temp.all.err <- temp.boot.raw[["boot.all.err"]]
+            if (.ordinary.sd) bias.inference <- temp.boot.raw[["inference"]]
             temp.boot <- temp.boot.raw[["bxp"]]
             if (!plot.bxp.out){
               temp.boot$out <- numeric()
@@ -1346,7 +1350,7 @@
           if (plot.errors && component.available &&
               !(xi.factor && plot.bootstrap && plot.bxp)){
             panel.annotation <- .np_plot_variability_annotation_spec(
-                construction = if(percentile.request) "smoothed-percentile" else if(new.bias) "iterated" else NULL,
+                construction = interval.construction,
               plot.errors.method = plot.errors.method,
               plot.errors.type = plot.errors.type,
               plot.errors.alpha = plot.errors.alpha,
@@ -1370,7 +1374,7 @@
 
             if (plot.errors.type == "all") {
               draw.all.error.types(
-                construction = if(percentile.request) "smoothed-percentile" else if(new.bias) "iterated" else NULL,
+                construction = interval.construction,
                 ex = as.numeric(ei),
                 center = as.numeric(if (plotOnEstimate) temp.mean else temp.err[,3]),
                 all.err = temp.all.err,
@@ -1646,7 +1650,7 @@
           ## error plotting evaluation
           if (plot.errors && !(xi.factor && plot.bootstrap && plot.bxp)){
             panel.annotation <- .np_plot_variability_annotation_spec(
-                construction = if(percentile.request) "smoothed-percentile" else if(new.bias) "iterated" else NULL,
+                construction = interval.construction,
               plot.errors.method = plot.errors.method,
               plot.errors.type = plot.errors.type,
               plot.errors.alpha = plot.errors.alpha,
@@ -1670,7 +1674,7 @@
             
             if (plot.errors.type == "all") {
               draw.all.error.types(
-                construction = if(percentile.request) "smoothed-percentile" else if(new.bias) "iterated" else NULL,
+                construction = interval.construction,
                 ex = as.numeric(allei[,i]),
                 center = as.numeric(if (plotOnEstimate) data.eval[,i] else data.err[,3*i]),
                 all.err = data.err.all[[i]],

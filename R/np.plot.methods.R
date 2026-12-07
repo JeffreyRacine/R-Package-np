@@ -780,7 +780,8 @@ np_render_control <- function(style = c("band", "bar"),
     attr(dots, "np.plot.origin") <- list(version = 1L,
       supplied = .np_plot_data_supplied_names(.np.public.names))
   if (!is.null(family.request)) attr(dots, "np.family.interval") <- family.request
-  if (identical(.np.reg.request[["interval"]], "sd"))
+  if (isTRUE(.np.reg.request[["ordinary.bootstrap.sd"]])) dots$.ordinary.sd <- TRUE
+  else if (identical(.np.reg.request[["interval"]], "sd"))
     dots$.require.sd <- TRUE
   if (!is.null(.np.reg.request)) attr(dots,"np.reg.interval") <- .np.reg.request
   .np_plot_rng_replay_preflight(method, bws, dots)
@@ -1063,7 +1064,7 @@ np_render_control <- function(style = c("band", "bar"),
   target.shape <- identical(band.target, "constrained")
   if (target.shape)
     supplied <- .np_shape_band_request(supplied, if (!is.null(shape)) s)
-  resolved <- .np_reg_interval_request(supplied)
+  resolved <- .np_reg_interval_request(supplied, ordinary.curves=is.null(shape))
   dots <- resolved$dots
   dots <- .np_plot_normalize_public_dots(dots, context = "plot.npregression",
     allow_asymptotic_bias = TRUE, allow_basic_local_envelope = TRUE)
