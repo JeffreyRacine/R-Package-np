@@ -880,10 +880,15 @@
     compact <- paste0(level, " ", if (!is.null(scope)) paste0(scope, " ") else "",
                       compact.method, " confidence ", entity, family)
     candidates <- c(candidates, compact)
-    if (identical(construction, "cdf-score-protected")) {
-      family <- if (band == "pointwise") "" else "; panel grid"
+    inversion <- identical(construction, "experimental quantile score inversion")
+    if (inversion || identical(construction, "cdf-score-protected")) {
       label <- if (band == "all") "" else paste0(display.scope, " ")
-      candidates <- paste0(level, " ", label, method, " score-protected confidence ", entity, family)
+      family <- if (identical(scope, "pointwise")) "" else if (inversion)
+        "; grid per quantile" else "; panel grid"
+      candidates <- if (inversion)
+        paste0(level, " ", label, method, " confidence ", entity, " by score inversion", family)
+      else
+        paste0(level, " ", label, method, " score-protected confidence ", entity, family)
     }
   }
   list(
@@ -8558,6 +8563,10 @@ plotFactor <- function(f, y, ...){
     return(c(pointwise = "Pointwise (score protection)",
              simultaneous = "Simultaneous (protected grid limits)",
              bonferroni = "Bonferroni (protected envelope)"))
+  if (identical(construction, "experimental quantile score inversion"))
+    return(c(pointwise = "Pointwise (score inversion)",
+             simultaneous = "Simultaneous (score inversion on grid)",
+             bonferroni = "Bonferroni (score inversion)"))
   if (identical(construction,"joint median standardized limits") && method=="bootstrap")
     return(c(pointwise="Pointwise (standardized)",
              simultaneous="Simultaneous (standardized maximum)",
