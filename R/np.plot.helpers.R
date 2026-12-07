@@ -797,6 +797,8 @@
     candidates <- sprintf("%s %s band using corrected structural %s SD", level, band, method)
   if (identical(construction, "donor-sd"))
     candidates <- sprintf("%s %s band using corrected donor standard deviations", level, band)
+  if (identical(construction, "unit-refitted-percentile"))
+    candidates <- sprintf("%s %s percentile band from corrected unit-direction refits", level, band)
   if (identical(construction, "donor-percentile"))
     candidates <- sprintf("%s %s percentile band from corrected donor resamples", level, band)
   if (identical(construction, "lp-response-coordinate-sd"))
@@ -832,7 +834,7 @@
       candidates <- sub(" simultaneous ", paste0(" ", display.scope, " "),
                         candidates, fixed = TRUE)
     } else if (isTRUE(construction %in% c("guide-region", "smoothed-beta-binomial",
-                                          "structural-sd", "donor-sd", "donor-percentile", "class-refitted-pairs", "lp-response-coordinate-sd", "lp-response-direct-ranks",
+                                          "structural-sd", "donor-sd", "donor-percentile", "unit-refitted-percentile", "class-refitted-pairs", "lp-response-coordinate-sd", "lp-response-direct-ranks",
                                           "conditional-pilot", "lp-response", "lp-response-cdf", "lp-response-slice", "cdf-jackknife", "stratified-density-jackknife", "pairs-score", "pairs-score-sd", "pairs-local-wilson", "slope-score", "bounded-response", "density-spacing", "density-spacing-sd",
                                           "nearest-jackknife", "bounded-nearest-jackknife", "nearest-sd", "nearest-directional-sd", "shape-constrained-sd", "bounded-nearest-symmetric-sd", "bounded-nearest-asymmetric-sd",
                                           "nearest-pairs", "stratified-pairs", "block-reference",
@@ -881,6 +883,7 @@
     if (!is.null(construction)) compact.method <- switch(construction,
       "guide-region" = "guide/residual", "smoothed-percentile" = "smoothed-percentile",
       "smoothed-q6" = "Q6 bootstrap", "smoothed-beta-binomial" = "beta-binomial bootstrap",
+      "unit-refitted-percentile" = "refitted index percentiles",
       "structural-sd" = "corrected structural SD",
       "donor-sd" = "corrected donor SD", "donor-percentile" = "corrected donor percentiles",
       "class-refitted-pairs" = "refitted class percentiles",
@@ -13346,6 +13349,10 @@ plotFactor <- function(f, y, ...){
   if (identical(construction, "donor-sd"))
     return(c(pointwise="Pointwise (corrected SD)", simultaneous="Simultaneous (standardized maximum)",
              bonferroni="Bonferroni (corrected SD)"))
+  if (identical(construction, "unit-refitted-percentile"))
+    return(c(pointwise = "Pointwise (corrected index percentiles)",
+             simultaneous = "Simultaneous (joint curve ranks)",
+             bonferroni = "Bonferroni (adjusted corrected index percentiles)"))
   if (identical(construction, "donor-percentile"))
     return(c(pointwise="Pointwise (corrected resample ranks)", simultaneous="Simultaneous (joint curve ranks)",
              bonferroni="Bonferroni (adjusted resample ranks)"))
