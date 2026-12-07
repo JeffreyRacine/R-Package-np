@@ -1,0 +1,16 @@
+test_that("stored percentile descriptions require positive owner evidence", {
+  generic <- "empirical bootstrap curve quantiles"
+  describe <- function(f, m, key = "pointwise", text = generic)
+    .np_plot_percentile_endpoint(text, f, m, key)
+  expect_identical(describe("npcdens", list()), generic)
+  expect_null(describe("npindex", list(), text = NULL))
+  m <- list(correction_uncertainty = .np_plot_ordinary_note("npcdist"))
+  expect_match(describe("npcdist", m), "minus the bootstrap mean")
+  expect_identical(describe("npindex", m), generic)
+  m <- list(correction_uncertainty = .np_plot_ordinary_note("npconmode"))
+  expect_match(describe("npconmode", m, "simultaneous"), "joint rank limits.*original estimate")
+  expect_identical(describe("npconmode", m, text = "specific"), "specific")
+  m <- list(construction = "location-scale-linearized-wild")
+  expect_match(describe("nplsqreg", m), "linearized")
+  expect_identical(describe("npqreg", m), generic)
+})

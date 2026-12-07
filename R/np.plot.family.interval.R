@@ -214,6 +214,27 @@
 # readers operate on the original objects and never enter this construction path.
 # Use the emitted provider identity and the band actually returned. The literal
 # selector can have two different owners across density kernels.
+# Narrow a generic description only when the owner identifies the
+# calculation. Older saved plots can have the same generic wording.
+.np_plot_percentile_endpoint <- function(endpoint, family, meta, scope) {
+  if (!identical(endpoint, "empirical bootstrap curve quantiles")) return(endpoint)
+  note <- meta[["correction_uncertainty"]]
+  construction <- meta[["construction"]]
+  ranks <- if (identical(scope, "simultaneous")) "joint rank limits" else "quantiles"
+  if (is.character(note) && identical(note, .np_plot_ordinary_note(family))) {
+    if (identical(family, "npconmode"))
+      return(paste("ordinary bootstrap", ranks, "shifted by the corrected minus original estimate"))
+    if (family %in% c("npcdens", "npcdist", "npindex"))
+      return(paste("ordinary bootstrap", ranks, "shifted by the corrected estimate minus the bootstrap mean"))
+  }
+  if (identical(family, "npconmode") && identical(construction, "class-indicator-affine"))
+    return(paste("class indicator multiplier", ranks))
+  if (identical(family, "nplsqreg") &&
+      isTRUE(construction %in% c("location-scale-linearized-pairs", "location-scale-linearized-wild")))
+    return(paste("linearized location-scale bootstrap", ranks))
+  endpoint
+}
+
 .np_plot_family_components <- function(meta, intervals, request, family) {
   parts <- list()
   actual <- meta$calibration
@@ -324,6 +345,8 @@
       method <- final$method
       endpoint <- final$endpoint
     }
+    if (identical(method, "percentile"))
+      endpoint <- .np_plot_percentile_endpoint(endpoint, family, meta, public)
     parts[[public]] <- list(interval = method, calibration = calibration, status = states,
       endpoint_construction = endpoint, studentization = studentization, resolution = resolution,
       critical_value = if (key == "simultaneous") meta$critical_value else NULL)
