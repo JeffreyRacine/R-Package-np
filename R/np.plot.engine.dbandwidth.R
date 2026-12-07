@@ -65,8 +65,8 @@
       common_ylim = saved.common.ylim, surface_zlim = zlim, legend = plot.legend,
       axes = list(X = bws$xnames), value_label = "Distribution",
       surface_label = "Joint Distribution",
-      caption = if (!sub.supplied && plot.errors.method != "none")
-        list(band = plot.errors.type, construction = if (identical(plot.errors.boot.calibration, "smoothed-percentile")) "smoothed-percentile"),
+      caption = if ((!sub.supplied || identical(caption.method, "cdf-score-protected")) && plot.errors.method != "none")
+        list(band = plot.errors.type, construction = caption.method),
       style = utils::modifyList(plot.user.args, saved.plot.style),
       points_args = list(), boxplot = plot.bxp,
       interval_style = list(style = plot.errors.style, bar = plot.errors.bar,
@@ -179,6 +179,11 @@
         !identical(as.character(plot.errors.boot.nonfixed)[1L], "exact"))
       stop("nearest-neighbour CDF percentiles require exact resampled radii", call. = FALSE)
     new.bias <- !is.null(bias.state)
+    caption.method <- if (identical(plot.errors.boot.calibration, "smoothed-percentile")) "smoothed-percentile"
+    # Normal-SE uses only the reported scale, even if an envelope was computed.
+    score.caption <- function(payload)
+      new.bias && !identical(plot.errors.type, "pmzsd") &&
+        .np_plot_cdf_has_score(payload[["inference"]][["settings"]])
     joint.eligible <- joint.eligible && !new.bias
     if (new.bias && isTRUE(plot.bxp))
       stop("new distribution bounds require factor.boxplot=FALSE", call. = FALSE)
@@ -300,6 +305,7 @@
           alpha = plot.errors.alpha, band.type = plot.errors.type,
           gaussian.draws = gaussian.draws)
 
+      if (score.caption(terr.payload)) caption.method <- "cdf-score-protected"
       terr <- terr.payload$err
       terr.all <- terr.payload$all.err
       center.val <- terr.payload$center
@@ -486,7 +492,7 @@
               border = scalar_default(border, .np_plot_color("context_border")),
               lwd = scalar_default(lwd, par()$lwd),
               annotation = .np_plot_variability_annotation_spec(
-                construction = if(identical(plot.errors.boot.calibration,"smoothed-percentile")) "smoothed-percentile" else NULL,
+                construction = caption.method,
                 plot.errors.method = plot.errors.method,
                 plot.errors.type = plot.errors.type,
                 plot.errors.alpha = plot.errors.alpha,
@@ -500,7 +506,7 @@
             )
             if (plot.errors.type == "all" && !is.null(lerr.all) && !is.null(herr.all)) {
               .np_plot_draw_all_band_legend(
-                construction = if(identical(plot.errors.boot.calibration,"smoothed-percentile")) "smoothed-percentile" else NULL,
+                construction = caption.method,
                 legend = plot.legend,
                 x = "topright",
                 lty = .np_plot_lty("solid"),
@@ -628,6 +634,7 @@
               bws, xdat, eval.slice, tobj$derr, tobj$dist, cdf = TRUE,
               alpha = plot.errors.alpha, band.type = plot.errors.type,
               gaussian.draws = gaussian.draws)
+          if (score.caption(temp.payload)) caption.method <- "cdf-score-protected"
           temp.err[seq_len(xi.neval),] <- temp.payload$err
           temp.all.err <- temp.payload$all.err
           temp.boot <- temp.payload$bxp
@@ -699,7 +706,7 @@
           ## error plotting evaluation
           if (plot.errors && !(xi.factor && plot.bootstrap && plot.bxp)){
             panel.annotation <- .np_plot_variability_annotation_spec(
-                construction = if(identical(plot.errors.boot.calibration,"smoothed-percentile")) "smoothed-percentile" else NULL,
+                construction = caption.method,
               plot.errors.method = plot.errors.method,
               plot.errors.type = plot.errors.type,
               plot.errors.alpha = plot.errors.alpha,
@@ -714,7 +721,7 @@
 
             if (plot.errors.type == "all") {
               .np_plot_draw_all_errors_with_gaps(
-                construction = if(identical(plot.errors.boot.calibration,"smoothed-percentile")) "smoothed-percentile" else NULL,
+                construction = caption.method,
                 ex = as.numeric(ei),
                 center = as.numeric(if (plotOnEstimate) temp.dens else temp.err[,3]),
                 all.err = temp.all.err,
@@ -846,7 +853,7 @@
           ## error plotting evaluation
           if (plot.errors && !(xi.factor && plot.bootstrap && plot.bxp)){
             panel.annotation <- .np_plot_variability_annotation_spec(
-                construction = if(identical(plot.errors.boot.calibration,"smoothed-percentile")) "smoothed-percentile" else NULL,
+                construction = caption.method,
               plot.errors.method = plot.errors.method,
               plot.errors.type = plot.errors.type,
               plot.errors.alpha = plot.errors.alpha,
@@ -861,7 +868,7 @@
 
             if (plot.errors.type == "all") {
               .np_plot_draw_all_errors_with_gaps(
-                construction = if(identical(plot.errors.boot.calibration,"smoothed-percentile")) "smoothed-percentile" else NULL,
+                construction = caption.method,
                 ex = as.numeric(allei[,i]),
                 center = as.numeric(if (plotOnEstimate) data.eval[,i] else data.err[,3*i]),
                 all.err = data.err.all[[i]],

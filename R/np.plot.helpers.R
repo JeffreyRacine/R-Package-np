@@ -880,6 +880,11 @@
     compact <- paste0(level, " ", if (!is.null(scope)) paste0(scope, " ") else "",
                       compact.method, " confidence ", entity, family)
     candidates <- c(candidates, compact)
+    if (identical(construction, "cdf-score-protected")) {
+      family <- if (band == "pointwise") "" else "; panel grid"
+      label <- if (band == "all") "" else paste0(display.scope, " ")
+      candidates <- paste0(level, " ", label, method, " score-protected confidence ", entity, family)
+    }
   }
   list(
     method = method,
@@ -8549,6 +8554,10 @@ plotFactor <- function(f, y, ...){
 .np_plot_all_band_legend_labels <- function(plot.errors.method, construction = NULL) {
   method <- match.arg(as.character(plot.errors.method)[1L],
                       c("bootstrap", "asymptotic"))
+  if (identical(construction, "cdf-score-protected"))
+    return(c(pointwise = "Pointwise (score protection)",
+             simultaneous = "Simultaneous (protected grid limits)",
+             bonferroni = "Bonferroni (protected envelope)"))
   if (identical(construction,"joint median standardized limits") && method=="bootstrap")
     return(c(pointwise="Pointwise (standardized)",
              simultaneous="Simultaneous (standardized maximum)",
