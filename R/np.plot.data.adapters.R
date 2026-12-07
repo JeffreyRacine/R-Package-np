@@ -605,6 +605,12 @@
           identical(meta$calibration_details$attainable, FALSE))
         interval$status <- rep("diagnostic_only", nrow(interval))
       if (!is.null(reg.request)) {
+        if (identical(recipe[["method"]], "bootstrap") &&
+            isTRUE(recipe[["bootstrap"]] %in% c("fixed", "geom"))) {
+          block <- inf[["block.selection"]]
+          if (identical(block[["method"]], recipe[["bootstrap"]]))
+            meta$block_length <- block[["length"]]
+        }
         meta <- .np_reg_interval_components(meta,recipe,names(bands),reg.request$interval,inf,interval,gradient,n)
         if (identical(recipe$band,"pmzsd")) interval$band[] <- "pointwise"
       } else if (!is.null(family.request)) {
