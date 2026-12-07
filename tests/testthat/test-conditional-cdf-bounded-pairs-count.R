@@ -8,7 +8,7 @@ test_that("known response supports retain the two fitted CDFs and enclose local 
                              cxkerbound="fixed",cxkerlb=0,cxkerub=1),bounds))
   }
   args <- function(bw) list(x=bw,center="bias-corrected",errors="bootstrap",bootstrap="inid",
-    interval="percentile",band="simultaneous",bias.control=np_conditional_bias_control("smoothed-variance"),
+    interval="reference-pairs",band="simultaneous",bias.control=np_conditional_bias_control("smoothed-variance"),
     B=99L,random.seed=514L,xtrim=.1,ytrim=.1,neval=5L,output="data")
   get.plot <- function(a) suppressWarnings(do.call(plot,a))
   for (bd in list(c(0,1),c(-Inf,1),c(0,Inf))) {

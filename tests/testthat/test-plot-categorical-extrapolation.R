@@ -24,7 +24,7 @@ test_that("categorical extrapolation honors the explicit scope and iid law", {
   x <- data.frame(k = factor(rep(1:4, c(9, 13, 18, 10))))
   b <- npudensbw(dat = x, bws = .2, bandwidth.compute = FALSE)
   arg <- list(x = b, xdat = x, errors = "bootstrap", bootstrap = "inid", B = 99L,
-              center = "bias-corrected", interval = "percentile", band = "all", output = "data",
+              center = "bias-corrected", interval = "reference-pairs", band = "all", output = "data",
               random.seed = 440L, bias.control = np_udens_bias_control("categorical-extrapolation"))
   set.seed(615L); start <- .Random.seed
   o <- suppressWarnings(do.call(plot, arg))
@@ -34,5 +34,5 @@ test_that("categorical extrapolation honors the explicit scope and iid law", {
   expect_equal(z[[1L]]$bias_corrected, as.numeric(table(x$k))/nrow(x), tolerance = 1e-13)
   expect_true(all(z[[3L]]$lower <= z[[2L]]$lower & z[[2L]]$lower <= z[[1L]]$lower &
                   z[[3L]]$upper >= z[[2L]]$upper & z[[2L]]$upper >= z[[1L]]$upper))
-  expect_identical(o$inference[[1L]]$components$pointwise$interval, "percentile")
+  expect_identical(o$inference[[1L]]$components$pointwise$interval, "reference-pairs")
 })

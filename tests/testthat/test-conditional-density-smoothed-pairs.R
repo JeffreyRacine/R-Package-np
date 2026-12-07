@@ -36,7 +36,7 @@ test_that("the iid-pairs maximum uses the fitted scale and has an explicit scope
   d <- data.frame(x=sin(.47*i),y=cos(.37*i)+.25*sin(.47*i))
   b <- npcdensbw(y~x,data=d,bws=c(.36,.31),bandwidth.compute=FALSE)
   call <- function(band="simultaneous",law="inid",...) plot(b,center="bias-corrected",errors="bootstrap",
-    interval="percentile",band=band,bootstrap=law,B=99L,random.seed=132L,output="data",
+    interval="reference-pairs",band=band,bootstrap=law,B=99L,random.seed=132L,output="data",
     bias.control=np_conditional_bias_control("smoothed-density"),xtrim=.1,ytrim=.1,neval=3L,...)
   p <- suppressWarnings(call())
   tab <- as.data.frame(p)
@@ -51,7 +51,7 @@ test_that("the iid-pairs maximum uses the fitted scale and has an explicit scope
   expect_equal(tab$lower,tab$bias_corrected-critical*tab$std_error,tolerance=1e-12)
   expect_identical(p$inference[[1L]]$draws,99L)
   expect_identical(p$inference[[1L]]$resampling_law,"inid")
-  expect_identical(p$inference[[1L]]$components$simultaneous$interval,"percentile")
+  expect_identical(p$inference[[1L]]$components$simultaneous$interval,"reference-pairs")
   expect_identical(p$inference[[1L]]$components$simultaneous$studentization,
                    "original coordinate-specific fitted smoothed standard error")
   for (scope in c("pointwise","bonferroni","all"))

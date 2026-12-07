@@ -6,7 +6,7 @@ test_that("known Gaussian predictor limits cancel in each smoothed density ratio
     a <- list(x=b,neval=5L,xtrim=.1,ytrim=.1,random.seed=52L,bias.control=np_conditional_bias_control("smoothed-density"),center="bias-corrected",output="data")
     if(key=="gaussian"){a$errors<-"asymptotic";a$interval<-"symmetric-sd";a$band<-"all";a$gaussian.draws<-99L}
     else if(key=="normal"){a$errors<-"asymptotic";a$interval<-"normal-sd";a$band<-"pointwise"}
-    else {a$errors<-"bootstrap";a$bootstrap<-key;a$B<-99L;a$interval<-"percentile";a$band<-"simultaneous"}
+    else {a$errors<-"bootstrap";a$bootstrap<-key;a$B<-99L;a$interval<-"reference-pairs";a$band<-"simultaneous"}
     suppressWarnings(do.call(plot,a))
   }
   laws <- c("normal","gaussian","inid","fixed","geom")

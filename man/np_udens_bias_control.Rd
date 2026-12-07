@@ -39,7 +39,7 @@ estimate and the original density. Each band encloses the original and
 bias-adjusted donor intervals symmetrically about the displayed center.
 For ordered observations, the same control also supports pointwise
 bootstrap percentiles with fixed-length or geometric blocks at those targets.
-Specify \code{interval="percentile"}, \code{band="pointwise"} and
+Specify \code{interval="reference-pairs"}, \code{band="pointwise"} and
 \code{bootstrap="fixed"} or \code{bootstrap="geom"}. Each endpoint is the
 outer of the two corresponding empirical curve quantiles. The reported
 standard error is the bootstrap SD of the displayed corrected curve.
@@ -389,7 +389,7 @@ two-scale correction uses the kernel order, and its uncertainty includes a
 bounded-donor comparison and a companion at half the fitted bandwidth.
 Choose \code{errors="asymptotic"} for a symmetric Gaussian-process envelope,
 or \code{errors="bootstrap"}, \code{bootstrap="inid"} and
-\code{interval="percentile"} for paired empirical limits. Both processes
+\code{interval="reference-pairs"} for paired empirical limits. Both processes
 share observations across targets and scales. The range comparison concerns
 the smoothed mean. Coverage of the population density remains approximate,
 particularly with a large cross-validated bandwidth in a mixture.
@@ -400,14 +400,14 @@ the evaluation point of a local polynomial fitted to the empirical CDF,
 subject to both CDF endpoint constraints. The correction and its uncertainty
 are in the original density units. Use interior evaluation coordinates.
 \code{errors="asymptotic"} uses the covariance of the corrected donor
-contributions. \code{bootstrap="inid"} with \code{interval="percentile"}
+contributions. \code{bootstrap="inid"} with \code{interval="reference-pairs"}
 uses the joint observation counts at all points and accounts for the change
 in the corrected center at a finer physical bandwidth. Sparse boundary
 regions can have wide density bands. The original estimate is retained.
-The experimental \code{construction="categorical-extrapolation"} admits one observed coordinate with an Aitchison--Aitken or Li--Racine unordered kernel, or a supported ordered mass kernel. Each declared category must be represented. At the fitted categorical bandwidth the corrected probability is twice the estimate at half that bandwidth minus the original estimate. The asymptotic construction uses its empirical contribution covariance; \code{interval="normal-sd"} is pointwise. With \code{bootstrap="inid"} and \code{interval="percentile"}, the forward percentiles include a marginal signed-donor score envelope. The simultaneous interval uses the maximum absolute draw departure over the requested levels. All inference holds the selected smoothing parameter fixed.\cr
+The experimental \code{construction="categorical-extrapolation"} admits one observed coordinate with an Aitchison--Aitken or Li--Racine unordered kernel, or a supported ordered mass kernel. Each declared category must be represented. At the fitted categorical bandwidth the corrected probability is twice the estimate at half that bandwidth minus the original estimate. The asymptotic construction uses its empirical contribution covariance; \code{interval="normal-sd"} is pointwise. With \code{bootstrap="inid"} and \code{interval="reference-pairs"}, the forward percentiles include a marginal signed-donor score envelope. The simultaneous interval uses the maximum absolute draw departure over the requested levels. All inference holds the selected smoothing parameter fixed.\cr
 For a univariate beta generalized- or adaptive-neighbour density with
 \code{ckerbound="range"}, \code{construction="nearest-pairs"},
-\code{bootstrap="inid"} and \code{interval="percentile"} hold the fitted
+\code{bootstrap="inid"} and \code{interval="reference-pairs"} hold the fitted
 beta support and selected count fixed. Each paired sample recomputes all
 neighbour radii. A zero resampled radius makes this construction undefined.
 Targets must be within the observed range. Local spacings compare the full
@@ -425,7 +425,7 @@ in each direction.\cr
 The experimental \code{construction="nearest-pairs"} selects a univariate
 Gaussian or uniform second-order generalized-nearest-neighbour density on the real line
 with \code{center="bias-corrected"}, \code{errors="bootstrap"},
-\code{bootstrap="inid"} and \code{interval="percentile"}. Observations must
+\code{bootstrap="inid"} and \code{interval="reference-pairs"}. Observations must
 be untied. The original neighbour count is held fixed and each bootstrap draw
 recomputes its physical radius. For Gaussian smoothing the corrected estimate
 is the local log-quadratic density obtained by matching the two tilted

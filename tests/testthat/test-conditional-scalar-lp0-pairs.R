@@ -8,7 +8,7 @@ test_that("explicit scalar LP0 preserves fixed Gaussian pairs level bands", {
                bernstein.basis=TRUE,bandwidth.compute=FALSE)
     higher <- make(y~x,data=d,bws=c(.35,.30),regtype="lp",degree=1L,bandwidth.compute=FALSE)
     ctrl <- np_conditional_bias_control(if (cdf) "pairs-score" else "density-spacing")
-    bands <- function(b, proper=FALSE, interval="percentile")
+    bands <- function(b, proper=FALSE, interval="reference-pairs")
       suppressWarnings(plot(b,center="bias-corrected",errors="bootstrap",bootstrap="inid",
         interval=interval,band="all",neval=6L,B=59L,random.seed=22L,
         proper=proper,bias.control=ctrl,output="data"))
@@ -42,7 +42,7 @@ test_that("nearest-neighbour conditional levels preserve the actual LP0 fit", {
       lp <- do.call(make,c(a,list(regtype="lp",degree=0L)))
       plot.one <- function(b) suppressWarnings(plot(b,
         center="bias-corrected",errors="bootstrap",bootstrap="inid",
-        interval="percentile",band="simultaneous",
+        interval="reference-pairs",band="simultaneous",
         bias.control=np_conditional_bias_control("nearest-pairs"),
         neval=5L,xtrim=.1,ytrim=.1,B=69L,random.seed=12L,output="data"))
       left <- as.data.frame(plot.one(lc),panel=1L,target=1L,band="simultaneous")

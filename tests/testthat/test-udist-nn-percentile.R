@@ -49,7 +49,7 @@ test_that("empirical nearest-neighbour CDFs preserve structural endpoints and ti
 test_that("new NN CDF percentiles enforce the selected bootstrap and support", {
   d <- data.frame(x=seq(-1,1,length.out=30L))
   b <- npudistbw(dat=d,bws=7,bwtype="adaptive_nn",bandwidth.compute=FALSE,ckertype="epanechnikov")
-  args <- list(x=b,xdat=d,center="bias-corrected",errors="bootstrap",interval="percentile",
+  args <- list(x=b,xdat=d,center="bias-corrected",errors="bootstrap",interval="reference-pairs",
                bootstrap="inid",band="all",output="data",random.seed=43L,B=99L,neval=5L)
   set.seed(44); before <- .Random.seed
   a <- suppressWarnings(do.call(plot,args))

@@ -9,7 +9,7 @@ test_that("LP0 slope bands use the public derivative of a changing local-constan
     lp <- do.call(make,c(a,list(regtype="lp",degree=0L,bernstein.basis=TRUE)))
     high <- do.call(make,c(a,list(regtype="lp",degree=1L)))
     slope <- function(b,order=1L) suppressWarnings(plot(b,errors="bootstrap",bootstrap="inid",
-      interval="percentile",band="all",center="bias-corrected",output="data",
+      interval="reference-pairs",band="all",center="bias-corrected",output="data",
       bias.control=np_conditional_bias_control("slope-score"),gradients=TRUE,
       gradient.order=order,neval=7L,B=99L,random.seed=11L))
     l <- slope(lc)

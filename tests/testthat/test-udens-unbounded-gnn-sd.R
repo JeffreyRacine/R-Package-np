@@ -6,7 +6,7 @@ test_that("generalized-neighbour SD bands preserve the corrected density owner",
                  bias.control=np_udens_bias_control("nearest-pairs"),neval=9L,B=99L,random.seed=177L,output="data")
     seed <- .Random.seed
     plot.data <- function(interval) suppressWarnings(do.call(plot,c(args,list(interval=interval))))
-    base <- as.data.frame(plot.data("percentile"),panel=1,target=1,band="pointwise")
+    base <- as.data.frame(plot.data("reference-pairs"),panel=1,target=1,band="pointwise")
     for (interval in c("symmetric-sd","asymmetric-sd")) {
       z <- plot.data(interval)
       f <- as.data.frame(z,panel=1,target=1,band="simultaneous")

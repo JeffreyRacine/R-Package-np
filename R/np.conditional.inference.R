@@ -343,7 +343,7 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   band <- dots[["band", exact = TRUE]]
   if (is.null(interval) && !isTRUE(as.character(band) %in% c("pointwise", "simultaneous", "bonferroni", "all")))
     return(dots)
-  if ((!is.null(interval) && !identical(as.character(interval), "percentile")) ||
+  if ((!is.null(interval) && !isTRUE(as.character(interval) %in% c("percentile", "reference-pairs"))) ||
       !identical(as.character(.np_plot_data_field(dots, "bootstrap", "inid")), "inid") ||
       isTRUE(dots[["gradients", exact = TRUE]]) || isTRUE(dots[["quantreg", exact = TRUE]]) ||
       isTRUE(dots[["factor.boxplot", exact = TRUE]]))

@@ -24,7 +24,7 @@ test_that("higher-order adaptive density admits only the qualified interval and 
   b <- npudensbw(dat=d,bws=14,bwtype="adaptive_nn",ckertype="epanechnikov",
                  ckerorder=6L,bandwidth.compute=FALSE)
   ar <- list(x=b,xdat=d,center="bias-corrected",errors="bootstrap",
-             bias.control=np_udens_bias_control("nearest-pairs"),interval="percentile",
+             bias.control=np_udens_bias_control("nearest-pairs"),interval="reference-pairs",
              bootstrap="inid",band="all",neval=9L,B=99L,random.seed=14L,output="data")
   set.seed(200); before <- .Random.seed
   obj <- suppressWarnings(do.call(plot,ar))

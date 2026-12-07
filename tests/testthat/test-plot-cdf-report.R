@@ -4,9 +4,9 @@ test_that("corrected CDF reporting distinguishes marginal percentiles from the j
   bw <- npudistbw(dat = d, bws = 0.35, bandwidth.compute = FALSE)
   args <- list(x = bw, xdat = d, center = "bias-corrected", errors = "bootstrap",
                B = 199L, random.seed = 783L, neval = 9L, output = "data")
-  named <- suppressWarnings(do.call(plot, c(args, list(interval = "percentile", band = "all"))))
+  named <- suppressWarnings(do.call(plot, c(args, list(interval = "reference-pairs", band = "all"))))
   tab <- summary(unserialize(serialize(named, NULL)))$bands
-  expect_identical(named$request$interval, "percentile")
+  expect_identical(named$request$interval, "reference-pairs")
   expect_setequal(tab$band, c("pointwise", "simultaneous", "bonferroni"))
   expect_true(all(grepl("score", tab$interval)))
   joint <- tab$band == "simultaneous"

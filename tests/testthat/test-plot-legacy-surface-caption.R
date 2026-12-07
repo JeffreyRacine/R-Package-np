@@ -4,7 +4,7 @@ test_that("a suppressed surface caption can retain the old target qualification"
   d <- data.frame(z=runif(n), y=rnorm(n))
   f <- npcdens(y~z, data=d, regtype="lp", degree=1L, nmulti=1L)
   obj <- suppressWarnings(plot(f, errors="bootstrap", center="bias-corrected",
-              band="all", interval="percentile", bootstrap="inid", view="fixed",
+              band="all", bootstrap="inid", view="fixed",
               sub="User subtitle", neval=5L, B=199L, random.seed=319L, output="data"))
   owner <- obj$targets$inference_id[[1L]]
   expect_identical(obj$inference[[owner]]$correction_uncertainty, .np_plot_ordinary_note("npcdens"))

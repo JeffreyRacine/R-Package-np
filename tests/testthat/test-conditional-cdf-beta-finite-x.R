@@ -11,7 +11,7 @@ test_that("beta CDF pairs bands admit declared finite intervals for both coordin
   draw <- function(b, sc="simultaneous") {
     a <- list(x=b,center="bias-corrected",bias.control=np_conditional_bias_control("smoothed-variance"),
               xtrim=.1,ytrim=.1,neval=5L,band=sc,output="data")
-    if (sc=="simultaneous") a <- c(a,list(errors="bootstrap",bootstrap="inid",interval="percentile",B=199L,random.seed=153L))
+    if (sc=="simultaneous") a <- c(a,list(errors="bootstrap",bootstrap="inid",interval="reference-pairs",B=199L,random.seed=153L))
     else a <- c(a,list(errors="asymptotic",interval="normal-sd"))
     suppressWarnings(do.call(plot,a))
   }

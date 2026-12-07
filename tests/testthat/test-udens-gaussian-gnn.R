@@ -18,7 +18,7 @@ test_that("public Gaussian balloon density keeps ordinary selected-radius estima
   b <- npudensbw(dat=d,bws=17,bwtype="generalized_nn",ckertype="gaussian",bandwidth.compute=FALSE)
   args <- list(x=b,xdat=d,output="data",neval=9L,xtrim=.1)
   original <- as.data.frame(do.call(plot,args),target=1,panel=1)
-  args <- c(args,list(B=99L,random.seed=23L,interval="percentile",bootstrap="inid",
+  args <- c(args,list(B=99L,random.seed=23L,interval="reference-pairs",bootstrap="inid",
             center="bias-corrected",errors="bootstrap",band="all",bias.control=np_udens_bias_control("nearest-pairs")))
   set.seed(321L);save <- .Random.seed;z <- suppressWarnings(do.call(plot,args))
   p <- as.data.frame(z,band="pointwise",target=1,panel=1)

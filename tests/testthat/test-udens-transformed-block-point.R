@@ -6,7 +6,7 @@ test_that("transformed-pilot block percentiles retain both signed curves", {
     ckertype="uniform",ckerbound="fixed",ckerlb=0,ckerub=Inf)
   bwctl <- np_udens_bias_control("transformed-pilot")
   request <- function(law,scope="pointwise",trim=.1,blocklen=4L) {
-    plot(b,xdat=df,errors="bootstrap",bootstrap=law,interval="percentile",
+    plot(b,xdat=df,errors="bootstrap",bootstrap=law,interval="reference-pairs",
       band=scope,center="bias-corrected",bias.control=bwctl,
       boot.control=np_boot_control(blocklen=blocklen),B=199L,neval=5L,xtrim=trim,
       random.seed=414L,output="data")
@@ -30,7 +30,7 @@ test_that("transformed-pilot block percentiles retain both signed curves", {
     expect_equal(frame$upper,pmax(a[,2L],z[,2L]),tolerance=1e-12)
     expect_equal(frame$bias_corrected,d$center,tolerance=1e-12)
     expect_equal(frame$std_error,apply(displayed,1L,sd),tolerance=1e-12)
-    expect_identical(result$inference[[1L]]$components$pointwise$interval,"percentile")
+    expect_identical(result$inference[[1L]]$components$pointwise$interval,"reference-pairs")
     expect_identical(result$inference[[1L]]$resampling_law,law)
     expect_identical(result$inference[[1L]]$draws,199L)
   }

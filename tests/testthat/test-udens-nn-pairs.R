@@ -10,11 +10,11 @@ test_that("uniform generalized-NN density returns finite nested percentile bands
   d <- data.frame(x=sin(1:75))
   b <- npudensbw(dat=d,bws=18,bwtype="generalized_nn",ckertype="uniform",bandwidth.compute=FALSE)
   arg <- list(x=b,xdat=d,output="data",errors="bootstrap",center="bias-corrected",
-              bias.control=np_udens_bias_control("nearest-pairs"),interval="percentile",
+              bias.control=np_udens_bias_control("nearest-pairs"),interval="reference-pairs",
               bootstrap="inid",band="all",neval=7L,xtrim=.05,B=99L,random.seed=72L)
   set.seed(421L); before <- .Random.seed
   a <- suppressWarnings(do.call(plot,arg));expect_identical(.Random.seed,before)
-  expect_identical(a$inference[[1L]]$components$simultaneous$interval,"percentile")
+  expect_identical(a$inference[[1L]]$components$simultaneous$interval,"reference-pairs")
   v <- lapply(c("pointwise","simultaneous","bonferroni"),
               function(s)as.data.frame(a,panel=1L,target=1L,band=s))
   expect_true(all(v[[3]]$lower <= v[[2]]$lower & v[[2]]$lower <= v[[1]]$lower &

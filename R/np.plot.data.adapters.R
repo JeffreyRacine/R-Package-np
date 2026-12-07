@@ -314,6 +314,8 @@
   if (family == "npreg" && inherits(options[["bias.control"]], "np_bias_control"))
     request$bias_control <- options[["bias.control"]]
   family.request <- attr(options, "np.family.interval", exact = TRUE)
+  if (identical(family.request[["interval"]], "reference-pairs"))
+    request$interval <- "reference-pairs"
   automatic.response <- isTRUE(options[[".np.response.pilot"]]) && length(raw) > 0L &&
     isTRUE(raw[[1L]][["inference"]][["correction"]] %in% c("lp-response", "analytic"))
   if (isTRUE(family.request[["response.draws"]])) {
@@ -454,7 +456,10 @@
       # Publish this at creation. A missing field in an old serialized
       # object cannot establish which resampling operator produced it.
       if (identical(request$errors,"bootstrap") && identical(request$center,"bias-corrected")) {
-        if (identical(meta[["correction"]],"lp-response"))
+        if (family %in% c("npreg", "npudens", "npudist") &&
+            identical(options[["bias.control", exact = TRUE]][["construction", exact = TRUE]], "legacy"))
+          meta$correction_uncertainty <- "Ordinary bootstrap spread. Correction uncertainty is omitted."
+        else if (identical(meta[["correction"]],"lp-response"))
           meta$correction_uncertainty <- "Main and pilot response terms vary together at fixed tuning and predictors."
         else if (!length(inf) && family %in% c("npindex","nplsqreg","npcdens","npcdist") &&
                  (family != "nplsqreg" || length(bws[["tau"]]) == 1L ||

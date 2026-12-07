@@ -206,7 +206,7 @@ test_that("the pairs companion admits only the requested compact response", {
     npcdist(bw)
   }
   a <- list(x = fit("gaussian", "epanechnikov"), center = "bias-corrected",
-            errors = "bootstrap", bootstrap = "inid", interval = "percentile",
+            errors = "bootstrap", bootstrap = "inid", interval = "reference-pairs",
             band = "all", bias.control = np_conditional_bias_control("pairs-score"),
             neval = 3L, B = 399L, output = "data", random.seed = 309L)
   old <- RNGkind()
@@ -294,7 +294,7 @@ test_that("uniform response pairs preserve the fit and reject the widened global
   old <- options(np.largeh=TRUE)
   on.exit(options(old))
   args <- list(x=npcdist(fit(.25)), center="bias-corrected", band="all",
-               errors="bootstrap", interval="percentile", bootstrap="inid",
+               errors="bootstrap", interval="reference-pairs", bootstrap="inid",
                bias.control=np_conditional_bias_control("pairs-score"),
                neval=3L, B=399L, output="data", random.seed=309L)
   set.seed(119L)
@@ -318,7 +318,7 @@ test_that("the local pointwise choice preserves compact response kernels", {
     bw <- npcdistbw(y ~ x, data = d, cykertype = kernel,
                     bws = c(.35, .4), bandwidth.compute = FALSE, regtype = "lc")
     args <- list(x = npcdist(bw), errors = "bootstrap", bootstrap = "inid",
-                 interval = "percentile", band = "all", center = "bias-corrected",
+                 interval = "reference-pairs", band = "all", center = "bias-corrected",
                  B = 399L, random.seed = 71L, neval = 3L, output = "data")
     args$bias.control <- np_conditional_bias_control("pairs-score")
     sharp <- do.call(plot, args)
@@ -379,7 +379,7 @@ test_that("beta pairs intervals respect response support and the native CDF", {
     expect_equal(unname(observed), as.numeric(native), tolerance = 2e-12)
   }
   args <- list(x = npcdist(bw), errors = "bootstrap", bootstrap = "inid",
-               band = "all", center = "bias-corrected", interval = "percentile",
+               band = "all", center = "bias-corrected", interval = "reference-pairs",
                B = 399L, neval = 3L, output = "data", random.seed = 17L)
   args$bias.control <- np_conditional_bias_control("pairs-score")
   sharp <- do.call(plot, args)
@@ -412,7 +412,7 @@ test_that("higher-order conditional CDF pairs retain both fitted kernels and dil
       expect_equal(colSums(z$plan$wide), as.numeric(evaluate(wide)), tolerance = 2e-12)
       expect_identical(z$score[1L, ], z$score[4L, ])
       args <- list(x = main, errors = "bootstrap", bootstrap = "inid",
-                   interval = "percentile", center = "bias-corrected", band = "all",
+                   interval = "reference-pairs", center = "bias-corrected", band = "all",
                    B = 99L, neval = 3L, random.seed = 71L, output = "data",
                    bias.control = np_conditional_bias_control("pairs-score", pointwise = "local-wilson"))
       set.seed(937L)
@@ -463,7 +463,7 @@ test_that("bounded beta conditioning retains the fitted rows and all pairs count
     expect_equal(colSums(tile$plan$main), main, tolerance = 2e-8)
     expect_equal(colSums(tile$plan$wide), wide, tolerance = 2e-8)
     controls <- list(x = bw, errors = "bootstrap", bootstrap = "inid", center = "bias-corrected",
-                     band = "all", interval = "percentile", output = "data", neval = 4,
+                     band = "all", interval = "reference-pairs", output = "data", neval = 4,
                      B = 99L, random.seed = 78L, bias.control = np_conditional_bias_control("pairs-score", "local-wilson"))
     set.seed(12L)
     before <- .Random.seed
@@ -491,7 +491,7 @@ test_that("conditional pairs use the complete fitted predictor profile", {
   cache <- .np_conditional_profile_weights(b, d[c("z","x")], ex[profiles$first, , drop = FALSE])
   expect_equal(colSums(cache$main), rep(1, 3L), tolerance = 2e-14, ignore_attr = TRUE)
   expect_equal(colSums(cache$wide), rep(1, 3L), tolerance = 2e-14, ignore_attr = TRUE)
-  args <- list(x = npcdist(b), errors = "bootstrap", bootstrap = "inid", interval = "percentile",
+  args <- list(x = npcdist(b), errors = "bootstrap", bootstrap = "inid", interval = "reference-pairs",
                center = "bias-corrected", band = "all", output = "data", neval = 7L, B = 99L,
                random.seed = 55L, bias.control = np_conditional_bias_control("pairs-score","local-wilson"))
   set.seed(29L)
@@ -532,7 +532,7 @@ test_that("a profile RMS envelope preserves both pointwise choices and the exist
   one <- npcdistbw(y ~ x, data = dat, regtype = "lc",
                    bws = c(.3,.4), bandwidth.compute = FALSE)
   args <- list(x = bw, neval = 7L, center = "bias-corrected", errors = "bootstrap",
-               interval = "percentile", bootstrap = "inid", band = "all",
+               interval = "reference-pairs", bootstrap = "inid", band = "all",
                xtrim = .1, B = 199L, random.seed = 51L, output = "data")
   set.seed(27L)
   before <- .Random.seed
@@ -573,7 +573,7 @@ test_that("compact CDF conditioning needs explicit RMS pairs and verifies mass",
   d <- data.frame(x = x, y = .3 * x + sin(seq_along(x)))
   b <- function(k, dat = d) npcdistbw(y ~ x, data = dat, regtype = "lc",
     cxkertype = k, bws = c(.35,.45), bandwidth.compute = FALSE)
-  args <- list(x = b("epanechnikov"), errors = "bootstrap", interval = "percentile",
+  args <- list(x = b("epanechnikov"), errors = "bootstrap", interval = "reference-pairs",
     bootstrap = "inid", center = "bias-corrected", band = "all", B = 199L,
     random.seed = 25L, xtrim = .1, neval = 6L, output = "data")
   set.seed(34L)
@@ -661,7 +661,7 @@ test_that("Gaussian conditional density profiles retain two coordinates and dens
   d <- data.frame(x=sin(k), z=cos(2*k), y=cos(k/3)+.2*sin(k))
   b <- npcdensbw(y~x+z, data=d, regtype="lc", bws=c(.31,.45,.6), bandwidth.compute=FALSE)
   args <- list(x=b, xdat=d[c("x","z")], ydat=d["y"], center="bias-corrected",
-    errors="bootstrap", interval="percentile", bootstrap="inid", band="all", neval=4L,
+    errors="bootstrap", interval="reference-pairs", bootstrap="inid", band="all", neval=4L,
     bias.control=np_conditional_bias_control("pairs-score"), B=399L, random.seed=309L, output="data")
   got <- do.call(plot,args)
   expect_length(got$panels,3L)
@@ -685,7 +685,7 @@ test_that("compact conditional density profiles use the fitted response kernel",
     b <- npcdensbw(y~x+z, data=d, regtype="lc", cykertype=kernel,
                   bws=c(.33,.51,.48), bandwidth.compute=FALSE)
     args <- list(x=b, xdat=d[c("x","z")], ydat=d["y"], center="bias-corrected",
-      errors="bootstrap", interval="percentile", bootstrap="inid", band="simultaneous",
+      errors="bootstrap", interval="reference-pairs", bootstrap="inid", band="simultaneous",
       bias.control=np_conditional_bias_control("pairs-score"), B=399L, neval=5L,
       random.seed=309L, output="data")
     bands <- do.call(plot,args)
@@ -709,7 +709,7 @@ test_that("mixed conditional density profiles respect fitted kernels and categor
       bws=c(.4,lambda,.51), bandwidth.compute=FALSE,
       oxkertype="liracine",uxkertype="aitchisonaitken")
     args <- list(x=fit(.1), xdat=d[c("z","x")],ydat=d["y"], center="bias-corrected",
-      errors="bootstrap",bootstrap="inid",interval="percentile",band="simultaneous",
+      errors="bootstrap",bootstrap="inid",interval="reference-pairs",band="simultaneous",
       bias.control=np_conditional_bias_control("pairs-score"),B=399L,neval=4L,
       random.seed=309L,output="data")
     obj <- do.call(plot,args)
@@ -731,7 +731,7 @@ test_that("scalar Gaussian pairs-score conditional density respects the requeste
   d <- data.frame(x=sin(i), y=cos(i/3)+.35*sin(i))
   b <- npcdensbw(y~x,data=d,regtype="lc",bws=c(.45,.38),bandwidth.compute=FALSE)
   ar <- list(x=b,xdat=d["x"],ydat=d["y"],center="bias-corrected",errors="bootstrap",
-    bootstrap="inid",interval="percentile",band="pointwise",bias.control=np_conditional_bias_control("pairs-score"),
+    bootstrap="inid",interval="reference-pairs",band="pointwise",bias.control=np_conditional_bias_control("pairs-score"),
     neval=4L,xtrim=.1,ytrim=.1,B=399L,random.seed=189L,output="data")
   p <- do.call(plot,ar)
   out <- as.data.frame(p,panel=1L,target=1L,band="pointwise")
@@ -765,7 +765,7 @@ test_that("qualified two-predictor level profiles accept the canonical zero-degr
       do.call(get(paste0(family,"bw")),a)
     }
     bands <- function(b) plot(b, xdat=d[c("x","z")], ydat=d["y"],
-      center="bias-corrected", errors="bootstrap", interval="percentile",
+      center="bias-corrected", errors="bootstrap", interval="reference-pairs",
       bootstrap="inid", band="all", bias.control=np_conditional_bias_control("pairs-score"),
       B=399L, random.seed=91L, neval=4L, xtrim=.1, output="data")
     a <- bands(make("lc"))
@@ -785,7 +785,7 @@ test_that("central conditional density pairs bands admit two Epanechnikov predic
               regtype="lp", degree=degree, cxkertype=xkernel, cykertype=ykernel)
   bands <- function(b, trim)
     plot(b, xdat=x, ydat=y, center="bias-corrected", errors="bootstrap",
-         interval="percentile", bootstrap="inid", band="all",
+         interval="reference-pairs", bootstrap="inid", band="all",
          bias.control=np_conditional_bias_control("pairs-score"),
          neval=4L, xtrim=trim, B=399L, random.seed=273L, output="data")
   result <- bands(bws(), .1)

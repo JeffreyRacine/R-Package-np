@@ -3,7 +3,7 @@ test_that("proper pairs bands preserve CDF order and coverage-scope nesting", {
   y <- sin(x)+.45*cos(19*x)
   b <- npcdistbw(y~x,bws=c(.32,.4),bandwidth.compute=FALSE)
   ar <- list(x=b,center="bias-corrected",bias.control=np_conditional_bias_control("pairs-score"),
-             errors="bootstrap",bootstrap="inid",interval="percentile",band="all",
+             errors="bootstrap",bootstrap="inid",interval="reference-pairs",band="all",
              output="data",neval=8L,B=99L,random.seed=802L)
   original <- suppressWarnings(do.call(plot,ar))
   ar$proper <- TRUE
@@ -35,7 +35,7 @@ test_that("proper CDF pairs use the fitted compact response kernel", {
   x <- seq(-1, 1, length.out=80)
   y <- sin(x) + .3*cos(16*x)
   args <- list(center="bias-corrected", bias.control=np_conditional_bias_control("pairs-score"),
-               errors="bootstrap", bootstrap="inid", interval="percentile", band="all",
+               errors="bootstrap", bootstrap="inid", interval="reference-pairs", band="all",
                proper=TRUE, output="data", neval=7L, B=99L, random.seed=187L)
   for (kernel in c("epanechnikov", "uniform")) {
     b <- npcdistbw(y~x, cykertype=kernel, bws=c(.35,.5), bandwidth.compute=FALSE)
@@ -56,7 +56,7 @@ test_that("proper CDF pairs respect the fitted conditioning limits", {
   b <- npcdistbw(y~x,data=d,cxkerbound="fixed",cxkerlb=0,cxkerub=1,
                  bws=c(.3,.2),bandwidth.compute=FALSE)
   args <- list(x=b,center="bias-corrected",errors="bootstrap",bootstrap="inid",
-               interval="percentile",band="all",proper=TRUE,output="data",neval=7L,
+               interval="reference-pairs",band="all",proper=TRUE,output="data",neval=7L,
                B=99L,random.seed=211L,bias.control=np_conditional_bias_control("pairs-score"))
   accepted <- suppressWarnings(do.call(plot,args))
   expect_true(accepted$inference[[1]]$projection$applied)
@@ -154,7 +154,7 @@ test_that("proper neighbour CDF inference uses a common ordered surface", {
   for (type in c("generalized_nn", "adaptive_nn")) {
     b <- npcdistbw(y~x, bwtype=type, cxkertype="epanechnikov",
                    bws=c(24L,28L), bandwidth.compute=FALSE)
-    args <- list(x=b, errors="bootstrap", bootstrap="inid", interval="percentile",
+    args <- list(x=b, errors="bootstrap", bootstrap="inid", interval="reference-pairs",
                  bias.control=np_conditional_bias_control("nearest-pairs"), center="bias-corrected",
                  band="all", B=99L, neval=7L, xtrim=.1, random.seed=810L, output="data")
     raw <- suppressWarnings(do.call(plot,args))
@@ -260,7 +260,7 @@ test_that("flat finite CDF draws retain pointwise uncertainty at a compact-kerne
                   bws=k,bandwidth.compute=FALSE)
     v <- suppressWarnings(plot(b,xdat=data.frame(x),ydat=data.frame(y),
               center="bias-corrected",bias.control=np_conditional_bias_control("nearest-pairs"),
-              errors="bootstrap",bootstrap="inid",interval="percentile",band="all",
+              errors="bootstrap",bootstrap="inid",interval="reference-pairs",band="all",
               neval=11L,xtrim=.1,ytrim=0,B=199L,random.seed=390L,output="data"))
     z <- as.data.frame(v,panel=1L,band="pointwise")
     at <- v$inference[[1L]]$calibration_details$constant_empirical_rows
@@ -333,7 +333,7 @@ test_that("proper raw-SD CDF limits retain raw uncertainty and identify the cons
   args$proper <- FALSE
   expect_error(do.call(plot, args), "cdf.constraint", fixed = TRUE)
   args$proper <- TRUE
-  args$interval <- "percentile"
+  args$interval <- "reference-pairs"
   expect_error(do.call(plot, args), "cdf.constraint", fixed = TRUE)
   expect_error(np_conditional_bias_control("pairs-score", cdf.constraint = "raw-sd"),
                "requires nearest-pairs")

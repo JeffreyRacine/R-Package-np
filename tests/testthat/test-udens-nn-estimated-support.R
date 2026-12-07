@@ -15,7 +15,7 @@ test_that("sample-range beta nearest density only admits the verified pairs law"
     b <- npudensbw(dat=d,bwtype=type,bws=16L,bandwidth.compute=FALSE,
                    ckertype="beta",ckerbound="range")
     a <- list(x=b,xdat=d,center="bias-corrected",errors="bootstrap",
-              interval="percentile",bootstrap="inid",band="all",output="data",
+              interval="reference-pairs",bootstrap="inid",band="all",output="data",
               bias.control=np_udens_bias_control("nearest-pairs"),
               neval=8L,xtrim=0,B=79L,random.seed=31L)
     out <- suppressWarnings(do.call(plot,a))
@@ -24,7 +24,7 @@ test_that("sample-range beta nearest density only admits the verified pairs law"
     expect_true(all(f$upper[c(1,nrow(f))]>f$lower[c(1,nrow(f))]))
     expect_equal(f$estimate,fitted(npudens(bws=b,tdat=d,edat=data.frame(x=f$eval_1))))
     expect_true(all(vapply(out$inference[[1L]]$components,function(z)
-      identical(z$interval,"percentile"),logical(1))))
+      identical(z$interval,"reference-pairs"),logical(1))))
     for (interval in c("symmetric-sd", "asymmetric-sd")) {
       a$interval <- interval
       sd.result <- suppressWarnings(do.call(plot,a))
@@ -41,7 +41,7 @@ test_that("sample-range beta nearest density only admits the verified pairs law"
     low <- npudensbw(dat=d,bwtype=type,bws=5L,bandwidth.compute=FALSE,
                      ckertype="beta",ckerbound="range")
     expect_error(do.call(plot,modifyList(a,list(x=low))), "count above five")
-    a$interval <- "percentile"; a$xtrim <- -.1
+    a$interval <- "reference-pairs"; a$xtrim <- -.1
     expect_error(do.call(plot,a),"Evaluation data violate .*ckerbound.* bounds")
   }
 })

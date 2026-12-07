@@ -13,7 +13,7 @@ test_that("realized fixed-block checks preserve the full-law default and the req
                bws = c(32L, 32L, 32L), bandwidth.compute = FALSE,
                cxkerbound = "fixed", cxkerlb = c(0, -1), cxkerub = c(1, 1),
                cykertype = "beta", cykerbound = "fixed", cykerlb = -2, cykerub = 2)
-    draw <- function(control, length, law = "fixed", interval = "percentile") {
+    draw <- function(control, length, law = "fixed", interval = "reference-pairs") {
       suppressWarnings(plot(bw, xdat = d[1:2], ydat = d[3], errors = "bootstrap",
             bootstrap = law, interval = interval, band = "all", center = "bias-corrected",
             bias.control = control, boot.control = np_boot_control(blocklen = length),

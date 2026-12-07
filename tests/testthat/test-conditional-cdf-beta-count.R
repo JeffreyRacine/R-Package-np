@@ -46,6 +46,6 @@ test_that("real-line Gaussian conditioning uses two beta response donors for CDF
   expect_equal(unname(v$settings$critical.components),critical,tolerance=2e-9)
   expect_equal(v$studentizer.ratio.range,range(second/p$se),tolerance=2e-9)
   expect_equal(v$bands$simultaneous[1,],v$bands$simultaneous[3,],tolerance=1e-12)
-  expect_error(plot(b,errors="bootstrap",bootstrap="geom",interval="percentile",band="simultaneous",
+  expect_error(plot(b,errors="bootstrap",bootstrap="geom",interval="reference-pairs",band="simultaneous",
       center="bias-corrected",bias.control=np_conditional_bias_control("smoothed-variance"),output="data"),"iid pairs")
 })
