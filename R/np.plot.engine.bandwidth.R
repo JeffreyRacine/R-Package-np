@@ -46,7 +46,7 @@
            plot.rug = FALSE,
            ...,
            random.seed, gaussian.draws = 9999L, bias.control = NULL,
-           plot.errors.boot.calibration = NULL){
+           plot.errors.boot.calibration = NULL, .ordinary.sd = FALSE){
 
     if (.np_data_formal_supplied(sys.call(), sys.function()))
       .np_plot_data_error()
@@ -239,8 +239,9 @@
       stop("nearest-pairs density requires exact resampled radii", call. = FALSE)
     new.bias <- !is.null(bias.state)
     # Presentation only: percentile endpoints are not a maximum-root band.
-    annotation.construction <- if (new.bias) {
-      if (.np_udens_bb_active(bias.state)) "smoothed-beta-binomial"
+    annotation.construction <- if (.ordinary.sd) "ordinary-bootstrap-sd" else if (new.bias) {
+      if (identical(bias.state[["plot.construction"]], "corrected-donor")) plot.errors.boot.calibration
+      else if (.np_udens_bb_active(bias.state)) "smoothed-beta-binomial"
       else if (.np_udens_q6_active(bias.state) || .np_udens_q6_asymmetric_active(bias.state) ||
           .np_udens_q6_q2_active(bias.state)) "smoothed-q6"
       else if (identical(bias.state[["normal.pmzsd", exact = TRUE]], TRUE)) NULL
@@ -341,7 +342,7 @@
       if (new.bias || plot.errors.method == "bootstrap"){
         terr.obj <- if (new.bias) .np_udens_plot_errors(bias.state, x.eval,
           plot.errors.alpha, if (identical(plot.errors.method, "asymptotic"))
-            gaussian.draws else plot.errors.boot.num, plot.errors.type, design = list(vary = seq_len(ncol(xdat)), xtrim = xtrim, xq = xq)) else compute.bootstrap.errors(xdat = xdat,
+            gaussian.draws else plot.errors.boot.num, plot.errors.type, design = list(vary = seq_len(ncol(xdat)), xtrim = xtrim, xq = xq)) else compute.bootstrap.errors(xdat = xdat, .ordinary.sd = .ordinary.sd,
           exdat = x.eval,
           cdf = FALSE,
           slice.index = 0,
@@ -426,12 +427,12 @@
 
       if (plot.behavior != "plot"){
         d1 <- npdensity(bws = bws, eval = x.eval, dens = tobj$dens,
-                        derr = if (new.bias && (isTRUE(bias.state[["nn.density", exact = TRUE]]) || .np_udens_bb_active(bias.state) || .np_udens_q6_q2_active(bias.state) || .np_udens_compact_active(bias.state) || .np_udens_fgd_active(bias.state) || .np_udens_beta_active(bias.state) || .np_udens_d8_active(bias.state) || bias.state$plot.control.version %in% c(2L, 3L)))
+                        derr = if (new.bias && (isTRUE(bias.state[["nn.density", exact = TRUE]]) || .np_udens_bb_active(bias.state) || .np_udens_q6_q2_active(bias.state) || .np_udens_compact_active(bias.state) || .np_udens_fgd_active(bias.state) || .np_udens_beta_active(bias.state) || .np_udens_d8_active(bias.state) || identical(bias.state[["plot.construction"]], "corrected-donor") || bias.state$plot.control.version %in% c(2L, 3L)))
                           cbind(-terr[,1L], terr[,2L]) else terr[,1:2],
                         ntrain = nrow(xdat), se = plot.errors)
         if (joint.eligible)
           d1 <- .np_plot_density_band_fields(d1, terr.obj)
-        if (new.bias) d1$inference <- terr.obj$inference
+        if (new.bias || .ordinary.sd) d1$inference <- terr.obj$inference
         if (identical(plot.errors.method, "asymptotic"))
           d1[[".plot_std_error"]] <- plot.se
         if (plot.errors && identical(plot.errors.type, "all"))
@@ -748,7 +749,7 @@
             temp.boot.raw <- if (new.bias) .np_udens_plot_errors(bias.state, eval.slice,
               plot.errors.alpha, if (identical(plot.errors.method, "asymptotic"))
             gaussian.draws else plot.errors.boot.num, plot.errors.type, design = list(vary = i, xtrim = xtrim, xq = xq)) else compute.bootstrap.errors(
-                      xdat = xdat,
+                      xdat = xdat, .ordinary.sd = .ordinary.sd,
                       exdat = subcol(exdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
                       cdf = FALSE,
                       slice.index = i,
@@ -909,7 +910,7 @@
                 joint.eligible, plot.errors.type),
             ntrain = bws$nobs, se = plot.errors
           )
-          if (new.bias) plot.out[[i]]$inference <- temp.boot.raw$inference
+          if (new.bias || .ordinary.sd) plot.out[[i]]$inference <- temp.boot.raw$inference
           plot.out[[i]]$bias = NA
           plot.out[[i]]$bias.corrected = NA
           if (.np_plot_center_is_bias_corrected(plot.errors.center))

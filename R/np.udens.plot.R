@@ -9,6 +9,9 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
 .np_udens_plot_prepare <- function(control, bws, x, center, method, bootstrap, band,
     calibration = NULL, blocklen = NULL, block.automatic = FALSE,
     alpha = .05, random.seed = 42L, compact.sd.explicit = FALSE) {
+  if (isTRUE(calibration %in% c("donor-sd","donor-percentile")))
+    return(.np_marginal_draw_prepare(bws, x, method, bootstrap, calibration, blocklen,
+                                     block.automatic, density=TRUE))
   if (inherits(control,"np_udens_bias_control") && identical(control[["construction",exact=TRUE]],"transformed-pilot")) {
     if (!identical(control,np_udens_bias_control("transformed-pilot"))) stop("invalid transformed-pilot control",call.=FALSE)
     return(.np_udens_log_pilot_prepare(bws,x,center,method,bootstrap,calibration,band,blocklen,block.automatic))
@@ -156,7 +159,9 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
     return(.np_udens_beta_public_errors(state, grid, alpha, B, band))
   provider.band <- if (band == "pmzsd") "pointwise" else band
   inference <- .np_plot_corrected_activity_run("Constructing bias-corrected density intervals",
-    if (isTRUE(state[["block.point",exact=TRUE]]))
+    if (identical(state[["plot.construction"]], "corrected-donor"))
+      .np_marginal_draw_inference(state, grid, alpha, B, provider.band, density=TRUE)
+    else if (isTRUE(state[["block.point",exact=TRUE]]))
       .np_marginal_block_point(state,grid,alpha,B,density=TRUE)
     else if (isTRUE(state[["time.group.density",exact=TRUE]]))
       .np_udist_block_reference(state,grid,alpha,B,
@@ -214,7 +219,7 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
   if (!is.null(state[["plot.calibration.requested", exact = TRUE]]))
     inference$settings$calibration.requested <- state[["plot.calibration.requested", exact = TRUE]]
   if (band == "pmzsd") inference <- .np_plot_bias_normal(inference, alpha)
-  if (band != "pmzsd") .np_band_resolution_warn(inference$resolution)
+  if (band != "pmzsd" && !(identical(state[["plot.construction"]],"corrected-donor") && identical(state[["plot.calibration"]],"sd"))) .np_band_resolution_warn(inference$resolution)
   all <- lapply(inference$bands, function(z)
     cbind(inference$center - z[, 1L, 1L], z[, 2L, 1L] - inference$center))
   width <- all[[if (band == "all") "pointwise" else band]]

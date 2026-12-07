@@ -46,7 +46,7 @@
            plot.rug = FALSE,
            ...,
            random.seed, gaussian.draws = 9999L, bias.control = NULL,
-           plot.errors.boot.calibration = NULL){
+           plot.errors.boot.calibration = NULL, .ordinary.sd = FALSE){
 
     if (.np_data_formal_supplied(sys.call(), sys.function()))
       .np_plot_data_error()
@@ -182,7 +182,9 @@
         !identical(as.character(plot.errors.boot.nonfixed)[1L], "exact"))
       stop("nearest-neighbour CDF percentiles require exact resampled radii", call. = FALSE)
     new.bias <- !is.null(bias.state)
-    caption.method <- if (identical(plot.errors.boot.calibration, "smoothed-percentile")) "smoothed-percentile"
+    caption.method <- if (isTRUE(plot.errors.boot.calibration %in% c("smoothed-percentile","donor-sd","donor-percentile")))
+      plot.errors.boot.calibration
+    if (.ordinary.sd) caption.method <- "ordinary-bootstrap-sd"
     # Normal-SE uses only the reported scale, even if an envelope was computed.
     score.caption <- function(payload)
       new.bias && !identical(plot.errors.type, "pmzsd") &&
@@ -284,7 +286,7 @@
       if (new.bias || plot.errors.method == "bootstrap"){
         terr.obj <- if (new.bias) .np_udist_plot_errors(bias.state, x.eval,
           plot.errors.alpha, if (plot.errors.method == "asymptotic") gaussian.draws else plot.errors.boot.num,
-          plot.errors.type) else compute.bootstrap.errors(xdat = xdat,
+          plot.errors.type) else compute.bootstrap.errors(xdat = xdat, .ordinary.sd = .ordinary.sd,
           exdat = x.eval,
           slice.index = 0,
           target.dist = tobj$dist,
@@ -366,7 +368,7 @@
                              ntrain = nrow(xdat), se = plot.errors)
         if (joint.eligible)
           d1 <- .np_plot_density_band_fields(d1, terr.obj)
-        if (new.bias) d1$inference <- terr.obj$inference
+        if (new.bias || .ordinary.sd) d1$inference <- terr.obj$inference
         if (identical(plot.errors.method, "asymptotic"))
           d1[[".plot_std_error"]] <- tobj$derr
         if (plot.errors && identical(plot.errors.type, "all"))
@@ -642,7 +644,7 @@
             temp.all.err <- asym.obj$all.err
           } else if (plot.errors.method == "bootstrap"){
             temp.boot.raw <- compute.bootstrap.errors(
-                      xdat = xdat,
+                      xdat = xdat, .ordinary.sd = .ordinary.sd,
                       exdat = subcol(exdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
                       slice.index = i,
                       target.dist = tobj$dist,
@@ -788,6 +790,7 @@
             ntrain = bws$nobs, se = plot.errors
           )
           if (new.bias) plot.out[[i]]$inference <- temp.payload$inference
+          if (.ordinary.sd) plot.out[[i]]$inference <- temp.boot.raw$inference
           plot.out[[i]]$bias = NA
           plot.out[[i]]$bias.corrected = NA
           if (.np_plot_center_is_bias_corrected(plot.errors.center))

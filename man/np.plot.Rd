@@ -522,22 +522,28 @@ Named options passed via \code{\dots} include:
       \item{\code{errors}}{
         one of \code{"none"}, \code{"bootstrap"}, or
         \code{"asymptotic"}. The default is \code{"none"}.
-        Bootstrap errors can use either a symmetric normal-quantile rule
-        based on bootstrap standard deviations or full bootstrap
-        quantile/rank distributions, according to \code{band}.
-        Asymptotic errors use pointwise standard errors and normal
-        quantiles where available.
+        The estimator, target, and requested scope determine the available
+        constructions. Gaussian simultaneous bands can use the distribution
+        of a maximum over the evaluation grid. For the construction used
+        in a particular plot, see \code{summary(saved)$bands} after saving
+        the plot with \code{output="data"}.
       }
       \item{\code{interval}}{
         Interval construction for plots that compute uncertainty. Omitting it
         or supplying \code{NULL} preserves the provider's default. A selected
         construction defaults to pointwise coverage on routes that allow an
         omitted scope. Specialist smoothed density laws require an explicit scope.
-        For a structural wild percentile with an estimated index direction, it is
-        re-estimated at each deletion. The bootstrap applies multipliers to
-        the resulting corrected influences. A supported case bootstrap
-        re-estimates the direction within each resample. For its construction
-        and scope, inspect \code{summary(saved)$bands} on saved plot data.
+        For scalar local-constant Gaussian conditional density and CDF plots,
+        named bootstrap bands can include local spacing or score protection.
+        Omit \code{interval} to use these protected bands.
+        Where supported, \code{"sd"} asks for a critical value times the
+        sampling standard deviation on either side of the center. The
+        critical value can be empirical. Bootstrap \code{"percentile"}
+        uses empirical quantiles or joint ranks. For an estimated single
+        index, the structural wild bootstrap applies multipliers to
+        delete-one influences. Its direction searches occur at deletion.
+        A supported pairs bootstrap instead refits the direction within
+        each resample.
         See Interval constructions across families and Regression interval constructions below.
       }
     }
@@ -803,17 +809,21 @@ Further plotting controls are passed through \code{\dots} to the relevant plot m
   With one continuous predictor and response, fixed unbounded second-order
   Gaussian kernels and raw local-constant levels, corrected asymptotic plots
   select jackknife density or analytic CDF correction. Normal-SD uses the
-  complete corrected marginal variance. Named scopes include marginal
-  score protection. Corrected bootstrap normal-SD uses the SD of analytic
+  complete corrected marginal variance. With the interval omitted, named scopes
+  include marginal score protection. Explicit \code{interval="sd"} uses each
+  coordinate's corrected SD. Its pointwise critical value is normal, its
+  simultaneous critical value comes from the Gaussian maximum over distinct
+  grid points, and its Bonferroni critical value is the larger of the joint and
+  adjusted normal critical values. Corrected bootstrap normal-SD uses the SD of analytic
   conditional-response corrections on eligible grids, holding predictors
   fixed. This includes omission of both band and interval. Explicit pairs
   retain their law. Named bootstrap scopes retain their separate pairs
-  defaults. See the saved summary for the actual selection. For conditional CDFs, the separate \code{"pairs-score"}
-  construction uses \code{bootstrap="inid"} and \code{interval="percentile"}.
-  For \code{center="bias-corrected"} with fixed local-constant levels
-  and one unbounded second-order Gaussian continuous predictor and response,
-  independent-pairs percentiles default to \code{"density-spacing"} for density
-  and \code{"pairs-score"} for the CDF. These methods supply the corrected
+  defaults. For fixed local-constant levels with one continuous predictor and
+  response, both using unbounded second-order Gaussian kernels, choose
+  \code{bootstrap="inid"}, name the band and omit \code{interval}.
+  The density band includes local spacing protection. The CDF band combines
+  a sharp-score envelope with a basic pairs interval. The saved summary
+  identifies which construction supplied the endpoints. These methods supply the corrected
   curve as well as its bands. CDF projection requires a request for
   \code{proper=TRUE} at fitting or plotting. Omitting both \code{band} and
   \code{interval} retains the usual pointwise normal-SD request.
@@ -2065,8 +2075,8 @@ slope bands covered 50 and 46 of their respective 50 coordinates.
   corrected location-scale median plots support wild multipliers.
   With \code{center="bias-corrected"}, inspect \code{summary()} of
   the saved plot for the construction and its conditioning assumptions.
-  Some explicit choices retain ordinary spread and omit uncertainty in
-  the estimated correction. These intervals can substantially undercover.
+  On some fits an omitted interval or a historical calibration retains
+  ordinary spread and omits uncertainty in the estimated correction. These intervals can substantially undercover.
   Legacy bias-corrected bootstrap centering is restricted to supported
   fixed-bandwidth plot routes. The structural methods described above
   also support eligible nearest-neighbour fits. For eligible corrected
@@ -2200,11 +2210,25 @@ slope bands covered 50 and 46 of their respective 50 coordinates.
 }
 
 \section{Interval constructions across families}{
-For a marginal normal interval use \code{interval="normal-sd", band="pointwise"}.
-For ordinary empirical bootstrap intervals on eligible estimate-centered or legacy
-routes use \code{interval="percentile"} with the desired \code{band}. For an
-ordinary Gaussian simultaneous band use \code{errors="asymptotic"},
-\code{interval="symmetric-sd"} and \code{band="simultaneous"}.
+To use the family default, choose \code{center}, \code{errors} and \code{band}
+and omit \code{interval}. For example,
+\code{plot(fit, center="bias-corrected", errors="bootstrap",
+band="simultaneous", output="data")} uses the default for that fitted target.
+Inspect \code{summary()} of the returned object for the effective procedure
+and the coordinates covered together. Changing the resampling law can change
+which procedures are available.
+
+Where supported, \code{interval="sd"} places each endpoint a critical value
+times a sampling standard deviation from the displayed centre. A joint
+critical value may come from simulated maxima. \code{interval="percentile"}
+uses bootstrap quantiles or joint curve ranks. The summary identifies the
+resampled quantity, including linearized corrected curves. On conditional,
+index, class-probability and location-scale fits, an explicit corrected
+percentile request requires resampling uncertainty in the correction.
+A saved historical plot can report ordinary spread with the correction held fixed. An inversion or a safeguarded envelope
+may be the default for a particular target. Its reported construction retains
+that name. \code{band="all"} returns the pointwise, simultaneous and
+Bonferroni limits for the displayed family.
 
 An explicit construction selects an existing provider. Density and distribution
 correction depend on the kernel, support, bandwidth type, resampling law and
@@ -2229,8 +2253,10 @@ The ordinary probability remains available. Corrected values and endpoints
 can extend outside the unit interval. Verify coverage for your design,
 especially for rare classes. Explicit wild resampling uses the same joint
 indicator correction. Percentiles use the perturbed corrected curve,
-with joint ranks for a simultaneous band. Pairs resampling retains the
-earlier calculation and omits correction uncertainty. If the extra pilot cannot be identified, the automatic bootstrap
+with joint ranks for a simultaneous band. On supported LC probability
+slices an explicit pairs percentile resamples the affine pilot and the
+normalized class mean together. Inspect the construction in the summary
+when ordinary bootstrap spread is used. If the extra pilot cannot be identified, the automatic bootstrap
 warns before trying the earlier calculation. See the saved plot summary.
 
 For a scalar \code{nplsqreg} median with a fitted shift, the default
@@ -2291,7 +2317,7 @@ envelope is selected. These replace the explicit regression calibrations
 qualified basic root constructions for the specified fit, target and
 resampling law. The local version also protects against locally scaled roots.}
 \item{\code{"percentile"}}{Empirical bootstrap curve quantiles for
-estimate-centered fits and the explicit legacy corrected bootstrap.
+estimate-centered fits and supported bias-corrected draws.
 Joint requests use the existing family rank procedure. With
 \code{center="estimate"}, the displayed curve or dot is the original fit.
 Percentile endpoints can be asymmetric about it and can both fall on the

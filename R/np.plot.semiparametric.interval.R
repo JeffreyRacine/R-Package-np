@@ -35,6 +35,7 @@
 .np_plot_structural_calibration <- function(dots, band) {
   if (band == "pmzsd") return("normal-sd")
   selection <- attr(dots, "np.family.interval", exact = TRUE)
+  if (isTRUE(selection[["structural.sd"]])) return("symmetric-sd")
   .np_plot_data_field(selection, "interval", "asymmetric-sd")
 }
 
@@ -246,6 +247,10 @@
       inf$variance.reference <- list(se = companion$se, critical = companion$settings$critical)
     }
     diagnostics[i] <- list(inf$resolution)
+    if (isTRUE(selection[["structural.sd"]])) {
+      inf$settings$calibration.method <- "sd"
+      inf$settings$endpoint.construction <- "Critical value times the primary corrected structural sampling SD"
+    }
     inf$structural.band <- TRUE
     inf$structural.pilot <- pilot
     inf$settings$conditioning <- if (overall)
@@ -273,7 +278,12 @@
   }
   .np_band_resolution_warn(unique(do.call(rbind, diagnostics)))
   display$common_ylim <- common
-  if (!"sub" %in% names(dots)) display$caption <- list(band = request$band, construction = NULL)
+  if (isTRUE(selection[["structural.sd"]])) {
+    display$caption <- list(band = request$band, construction = "structural-sd",
+                            suppressed = "sub" %in% names(dots))
+  } else if (!"sub" %in% names(dots)) {
+    display$caption <- list(band = request$band, construction = NULL)
+  }
   attr(raw, "np_plot_display") <- display
   .np_plot_structural_finish(raw, bws, dots, engine, seed)
 }

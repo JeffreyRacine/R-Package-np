@@ -47,3 +47,42 @@ test_that("corrected class probabilities share the complete affine correction ac
   expect_false(any(summary(explicit)$bands$construction %in% "class-indicator-affine"))
   expect_identical(.Random.seed, before)
 })
+
+test_that("explicit class SD keeps its law and every scope agrees with all", {
+  skip_if_not(spawn_mpi_slaves(), "MPI pool unavailable")
+  set.seed(743L)
+  d <- data.frame(z = runif(120))
+  d$y <- factor(rbinom(nrow(d), 1, plogis(3*d$z-1)))
+  f <- npconmode(y ~ z, data=d, probabilities=TRUE)
+  run <- function(...) plot(f, errors="bootstrap", center="bias-corrected",
+                            view="fixed", neval=9L, level="1", output="data",
+                            random.seed=883L, B=399L, ...)
+  before <- .Random.seed
+  auto <- run(band="all")
+  expect_identical(auto$request$bootstrap, "wild")
+  expect_equal(run(band="all",interval="sd")$panels[[1L]]$intervals,
+               auto$panels[[1L]]$intervals)
+  pair <- run(bootstrap="inid",interval="sd",band="all")
+  expect_identical(pair$request$interval,"sd")
+  b <- summary(pair)$bands
+  expect_true(all(b$resampling=="inid"))
+  expect_true(all(grepl("linearized pairs",b$correction_uncertainty)))
+  p <- pair$panels[[1L]]
+  for (scope in c("pointwise","simultaneous","bonferroni")) {
+    u <- run(bootstrap="inid",interval="sd",band=scope)$panels[[1L]]$intervals
+    v <- p$intervals[p$intervals$band==scope,]
+    expect_equal(u$lower,v$lower)
+    expect_equal(u$upper,v$upper)
+    expect_equal((u$upper+u$lower)/2,p$values$bias_corrected)
+    if (scope=="simultaneous")
+      expect_lt(diff(range((u$upper-u$lower)/(2*p$values$std_error))),1e-9)
+    if (scope=="pointwise") {
+      h <- run(bootstrap="inid",interval="sd")$panels[[1L]]$intervals
+      expect_equal(h$lower,u$lower)
+      expect_equal(h$upper,u$upper)
+    }
+  }
+  expect_error(run(bootstrap="geom",interval="sd"),"interval='sd'")
+  expect_error(run(bootstrap="fixed",interval="sd"),"interval='sd'")
+  expect_identical(.Random.seed,before)
+})

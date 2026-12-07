@@ -62,7 +62,7 @@
            proper.control = list(),
            plot.rug = FALSE,
            ...,
-           random.seed, .np.empty.report = NULL, gaussian.draws = 9999L, .np.response.pilot = FALSE){
+           .ordinary.sd = FALSE, random.seed, .np.empty.report = NULL, gaussian.draws = 9999L, .np.response.pilot = FALSE){
 
     if (.np_data_formal_supplied(sys.call(), sys.function()))
       .np_plot_data_error()
@@ -210,7 +210,8 @@
       bias.control <- .np_conditional_response_control(bws, xdat, ydat, perspective, neval)
       if (!is.null(bias.control)) {
         plot.errors.boot.method <- "conditional-pilot"
-        if (identical(bias.control$construction, "lp-response"))
+        if (identical(bias.control$construction, "lp-response") &&
+            !plot.errors.boot.calibration %in% c("response-sd","response-percentile"))
           plot.errors.boot.calibration <- "symmetric-sd"
       }
     }
@@ -220,7 +221,7 @@
       gradients, quantreg, proper, band = error.request$type)
     conditional.label <- if (new.conditional)
       .np_conditional_display_construction(bias.control, plot.errors.boot.calibration, bws)
-    draw.label <- conditional.label
+    draw.label <- if (.ordinary.sd) "ordinary-bootstrap-sd" else conditional.label
     mark.ordinary <- function(cnd) draw.label <<- "ordinary-spread"
     if (new.conditional) {
       if (identical(bias.control$construction, "smoothed-density")) {
@@ -449,7 +450,7 @@
         }
       } else if (plot.errors.method == "bootstrap"){
 
-        terr.obj <- withCallingHandlers(compute.bootstrap.errors(xdat = xdat, ydat = ydat,
+        terr.obj <- withCallingHandlers(compute.bootstrap.errors(xdat = xdat, .ordinary.sd = .ordinary.sd, ydat = ydat,
           exdat = tex, eydat = tey,
           cdf = cdf,
           quantreg = quantreg,
@@ -570,6 +571,7 @@
         }
         cd1 <- do.call(ret.fun, ret.args)
         if (!is.null(surface.boot.se)) cd1[[".plot_std_error"]] <- surface.boot.se
+        if (.ordinary.sd) cd1$inference <- terr.obj$inference
         if (joint.eligible || quantile.joint)
           cd1 <- .np_plot_density_band_fields(cd1, terr.obj)
         if (plot.errors && identical(plot.errors.type, "all"))
@@ -937,6 +939,7 @@
           temp.err[,] <- NA_real_
           temp.boot = list()
           component.boot.se <- NULL
+          component.inference <- NULL
           temp.all.err <- NULL
           temp.dens[seq_len(xi.neval)] <- eval.extract(tobj, j)
           
@@ -991,7 +994,7 @@
             }
             else if (plot.errors.method == "bootstrap"){
               temp.boot <- withCallingHandlers(compute.bootstrap.errors(
-                        xdat = xdat,
+                        xdat = xdat, .ordinary.sd = .ordinary.sd,
                         ydat = ydat,
                         exdat = subcol(exdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
                         eydat = eydat[seq_len(xi.neval),, drop = FALSE],
@@ -1022,6 +1025,7 @@
                 empty.uncertainty, plot.errors.type)
               temp.err <- disclosed$err; temp.all.err <- disclosed$all.err
               component.boot.se <- .np_plot_conditional_bootstrap_se(temp.boot, empty.uncertainty)
+              if (.ordinary.sd) component.inference <- temp.boot$inference
               temp.boot <- temp.boot[["bxp"]]
               if (!plot.bxp.out){
                 temp.boot$out <- numeric()
@@ -1182,7 +1186,7 @@
               corrected = temp.err[seq_len(xi.neval), 3L],
               std_error = if (identical(plot.errors.method, "asymptotic")) err.extract(tobj, j) else component.boot.se,
               bands = if (identical(plot.errors.type, "all")) temp.all.err else NULL,
-              boxplot = temp.boot)
+              boxplot = temp.boot, inference = component.inference)
           }
         }
       }
@@ -1285,6 +1289,7 @@
             temp.err[,] <- NA_real_
             temp.boot = list()
             component.boot.se <- NULL
+            component.inference <- NULL
             temp.all.err <- NULL
             temp.dens[seq_len(xi.neval)] <- eval.extract(tobj, j)
             
@@ -1328,7 +1333,7 @@
               }
               else if (plot.errors.method == "bootstrap"){
                 temp.boot <- withCallingHandlers(compute.bootstrap.errors(
-                          xdat = xdat,
+                          xdat = xdat, .ordinary.sd = .ordinary.sd,
                           ydat = ydat,
                           exdat = exdat[seq_len(xi.neval),, drop = FALSE],
                           eydat = subcol(eydat,ei,i)[seq_len(xi.neval),, drop = FALSE],
@@ -1362,6 +1367,7 @@
                 empty.uncertainty, plot.errors.type)
               temp.err <- disclosed$err; temp.all.err <- disclosed$all.err
                 component.boot.se <- .np_plot_conditional_bootstrap_se(temp.boot, empty.uncertainty)
+                if (.ordinary.sd) component.inference <- temp.boot$inference
                 temp.boot <- temp.boot[["bxp"]]
                 if (!plot.bxp.out){
                   temp.boot$out <- numeric()
@@ -1522,7 +1528,7 @@
                 corrected = temp.err[seq_len(xi.neval), 3L],
                 std_error = if (identical(plot.errors.method, "asymptotic")) err.extract(tobj, j) else component.boot.se,
                 bands = if (identical(plot.errors.type, "all")) temp.all.err else NULL,
-                boxplot = temp.boot)
+                boxplot = temp.boot, inference = component.inference)
             }
           }
         }

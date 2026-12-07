@@ -5,7 +5,7 @@
 # rho A + (e1 - rho A Z) L. Only one adjoint solve is needed per coordinate.
 .np_class_process_ok <- function(b, supplied, interval, gradients) {
   identical(gradients, FALSE) &&
-    (is.null(interval) || isTRUE(interval %in% c("normal-sd","percentile"))) &&
+    (is.null(interval) || isTRUE(interval %in% c("normal-sd","percentile","sd"))) &&
     identical(b[["type"]],"fixed") && identical(b[["regtype"]],"lc") &&
     identical(b[["cxkertype"]],"gaussian") && isTRUE(b[["cxkerorder"]]==2) &&
     identical(b[["cxkerbound"]],"none") &&
@@ -38,9 +38,13 @@
   rho <- 1 - lambda*K/(K-1L)
   X <- as.matrix(x)
   intercept <- c(1, numeric(d))
+  direct <- identical(errors, "bootstrap") && identical(interval, "percentile") &&
+    law %in% c("inid", "fixed", "geom")
+  pairs <- !direct && identical(errors,"bootstrap") && identical(law,"inid")
   affine <- function(g,A) {
     G <- as.matrix(g)
     W <- rho*A
+    if (pairs) F <- W
     for (i in seq_len(nrow(G))) {
       Z <- cbind(1,sweep(sweep(X,2L,G[i,]),2L,h,"/"))
       ell <- -rowSums(Z[,-1L,drop=FALSE]^2)/4
@@ -49,16 +53,30 @@
       if (fit$rank!=ncol(Z)) unavailable("unidentified affine pilot")
       v <- intercept-drop(crossprod(Z,W[i,]))
       W[i,] <- W[i,]+w*drop(qr.Q(fit)%*%forwardsolve(t(qr.R(fit)),v[fit$pivot]))
+      if (pairs) {
+        # Differentiate the normalized main row and affine pilot together.
+        r <- y-drop(Z %*% qr.coef(fit,w*y))
+        F[i,] <- W[i,]*r-rho*A[i,]*sum(A[i,]*r)
+      }
       residual <- drop(crossprod(Z,W[i,])) - intercept
       if (any(!is.finite(residual)) || max(abs(residual)) > 1e-8)
         unavailable("class probability row fails affine reproduction")
     }
-    W
+    if (!pairs) return(W)
+    # Centre for multinomial counts. Preserve their standardized joint
+    # perturbations while estimating marginal scale from the corrected
+    # conditional Bernoulli row, including the fitted pilot contribution.
+    F <- F-rowMeans(F)
+    den <- rowSums(F*F)
+    if (any(!is.finite(den) | den<=0))
+      unavailable("zero or undefined empirical class influence")
+    S <- sweep(W,2L,sigma,"*")
+    list(center=drop(W%*%y),factor=F*sqrt(rowSums(S*S)/den))
   }
   # Positive leave-one-out probabilities avoid using the same rare
   # observation to fit both the local center and its own variance.
   sigma <- numeric(n)
-  for (first in seq.int(1L,n,by=32L)) {
+  if (!direct) for (first in seq.int(1L,n,by=32L)) {
     j <- seq.int(first,min(n,first+31L))
     logw <- matrix(0,length(j),n)
     for (k in seq_len(d))
@@ -92,9 +110,13 @@
         if (!isTRUE(all.equal(estimate,as.numeric(dat$probability[ii]),tolerance=1e-8,check.attributes=FALSE)))
           unavailable("class probability rows disagree with displayed estimates")
         W <- affine(g,A)
+        if (pairs) return(W)
         list(center=drop(W%*%y),factor=sweep(W,2L,sigma,"*"))
       }
-      v <- if (percentile)
+      v <- if (direct)
+        .np_class_refit_percentile(grid, dat$probability, X, y, h, kbw, lambda, K, rho,
+                                   law, blocklen, B, alpha, band)
+      else if (percentile)
         .np_plot_joint_resample(n,nrow(grid),rows,law,NULL,B,alpha,band,"percentile")
       else .np_plot_joint_scale(n,nrow(grid),rows,law,B,alpha,band)
     }
@@ -115,6 +137,23 @@
       settings=list(critical.components=list(pilot.bandwidth=h,response.attenuation=rho),
                     coverage.status="experimental",studentization="leave-one-out Bernoulli with a half count per class at the effective sample size",
                     conditioning="fixed predictors and tuning, local affine pilot at convolved widths, deleted Bernoulli variance with a half count per class"))
+    if (direct) {
+      info <- attr(dat, "probability.inference", exact=TRUE)
+      info$construction <- "class-refitted-pairs"
+      info$settings$studentization <- NULL
+      info$settings$conditioning <- "Fixed bandwidths and displayed grid. Both the affine pilot and class-smoothed residual mean are refitted to each sampled set of cases."
+      info$block.length <- if (law %in% c("fixed", "geom")) as.integer(blocklen)
+      attr(dat, "probability.inference") <- info
+    }
+    if (pairs) {
+      info <- attr(dat,"probability.inference",exact=TRUE)
+      info$construction <- "class-calibrated-pairs"
+      info$settings$studentization <-
+        "Leave-one-out Bernoulli plug-in SD for the corrected class probability"
+      info$settings$conditioning <- paste("Fixed tuning, case frequencies perturb the affine pilot and normalized predictor row.",
+        "Marginal scales use deleted Bernoulli probabilities with a half count per class at the effective sample size.")
+      attr(dat,"probability.inference") <- info
+    }
     frames[[j]] <- dat
   }
   frames
