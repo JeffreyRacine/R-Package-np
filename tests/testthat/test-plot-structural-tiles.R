@@ -32,3 +32,31 @@ test_that("the signed reducer still enforces its exact workspace boundary", {
   expect_true(all(update(bytes)$seen))
   expect_error(update(bytes - 1), "tail tile exceeds declared byte budget")
 })
+test_that("structural SD uses one update for a fitting grid and exact smaller tiles otherwise", {
+  # This many targets crosses the private 8 MiB staging size but fits the
+  # former full-workspace limit. One fewer byte of budget forces a final tile.
+  B <- 4095L
+  m <- 257L
+  center <- seq(-1, 1, length.out = m)
+  draws <- outer(seq_len(B), seq_len(m), function(i, j) sin(i * j + j))
+  full.bytes <- .np_band_tail_reserved(B, m, 1L) + 8 * as.double(B) * m
+  calculate <- function(limit) {
+    result <- .np_plot_structural_boot_bounds
+    seam <- new.env(parent = environment(result))
+    seen <- integer()
+    seam$.np_band_tail_prepare <- function(B, map, alpha)
+      .np_band_tail_prepare(B, map, alpha, byte.limit = limit)
+    seam$.np_band_tail_update <- function(state, signed, map, replication.ids) {
+      seen <<- c(seen, nrow(signed))
+      .np_band_tail_update(state, signed, map, replication.ids)
+    }
+    environment(result) <- seam
+    ans <- result(draws, center, "all", "asymmetric-sd", .05)
+    list(ans = ans, seen = seen)
+  }
+  full <- calculate(full.bytes)
+  short <- calculate(full.bytes - 1)
+  expect_identical(full$seen, m)
+  expect_identical(short$seen, c(m - 1L, 1L))
+  expect_identical(short$ans, full$ans)
+})
