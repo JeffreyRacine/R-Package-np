@@ -315,10 +315,16 @@
   if (reg$ckertype == "beta")
     return(.np_plot_lsq_beta_interval(bws, reg, x, y, grid, gradients, bounds, B, alpha, band))
   gaussian <- method=="asymptotic"
-  if (gaussian && 8*((if (.np_plot_lsq_block_polynomial(bws))
-      as.double(n)*(16*min(32L,n) + 8*(1+bws$degree.engine)) else 24*as.double(n)^2) + 8*m*as.double(n) +
-      (if(band %in% c("all","simultaneous")) as.double(gaussian.draws)*m else 0)) > 128*1024^2)
-    stop("the fitted-shift Gaussian factor exceeds the bounded plot workspace",call.=FALSE)
+  if (gaussian) {
+    # Reserve the grid and draws before choosing the factor algorithm.
+    limit <- 128*1024^2
+    draws <- if (band %in% c("all","simultaneous")) as.double(gaussian.draws) else 0
+    reserved <- 8*m*(8*as.double(n) + draws)
+    blocked <- .np_plot_lsq_block_polynomial(bws, reserved, limit)
+    work <- if (blocked) as.double(n)*(16*min(32L,n) + 8*(1+bws$degree.engine)) else 24*as.double(n)^2
+    if (8*work + reserved > limit)
+      stop("the fitted-shift Gaussian factor exceeds the bounded plot workspace",call.=FALSE)
+  }
   # Prepare the identical estimated correction and its scale for both
   # linearized laws. The innovations enter after the joint factor is built.
   profile.pairs <- interval %in% c("profile-pairs","profile-percentile")
@@ -348,7 +354,7 @@
   if (gaussian) {
     original <- unlist(lapply(pieces,"[[","original_center"),use.names=FALSE)
     return(.np_plot_lsq_gaussian_band(bws,x[[1L]],y,W,factor,child.se,center,original,
-      alpha,band,gaussian.draws, interval))
+      alpha,band,gaussian.draws, interval,blocked))
   }
   supplied <- identical(bws[["scale.type", exact = TRUE]], "supplied")
   job <- list(x=x, y=y, scale=scale, h=h, tau=tau, selected=qnorm(bws[["delta", exact=TRUE]]),
