@@ -81,7 +81,7 @@
   if (is.null(interval)) return(dots)
   choices <- c("normal-sd", "percentile", "symmetric-sd", "asymmetric-sd",
                "asymmetric-sd-envelope", "outer-calibrated-percentile")
-  if (family %in% c("npconmode", "nplsqreg")) choices <- c(choices, "sd")
+  if (family != "npcopula") choices <- c(choices, "sd")
   if (family %in% c("npudist", "npqreg")) choices <- c(choices, "score-envelope")
   if (family %in% c("npqreg","nplsqreg")) choices <- c(choices, "smoothing-envelope")
   if (family %in% c("nplsqreg", "npqreg")) choices <- c(choices, "rank-envelope")
@@ -112,7 +112,12 @@
     !identical(bias[["construction", exact = TRUE]], "legacy")
   calibration <- NULL
   if (interval == "sd") {
-    available <- corrected && (family == "npconmode" || (family == "nplsqreg" && is.null(bias)))
+    if (!corrected) {
+      dots$.np.interval.request <- .np_plot_ordinary_sd_request(dots$.np.interval.request, method, scope)
+      dots$band <- if (method == "bootstrap") "pmzsd" else scope
+      return(dots)
+    }
+    available <- family == "npconmode" || (family == "nplsqreg" && is.null(bias))
   } else if (interval == "normal-sd") {
     available <- scope == "pointwise" || (method == "asymptotic" && !specialized && scope == "bonferroni")
     if (scope == "pointwise") scope <- "pmzsd"
@@ -358,9 +363,18 @@
   meta
 }
 
+# Select the existing sampling-scale provider; retain the caller's spelling for replay.
+.np_plot_ordinary_sd_request <- function(request, method, scope) {
+  if (method == "bootstrap" && scope != "pointwise")
+    stop("Estimate-centered bootstrap interval='sd' currently supports pointwise limits.", call. = FALSE)
+  request["interval"] <- list(if (method == "bootstrap") "normal-sd" else NULL)
+  request$requested_interval <- "sd"
+  request
+}
+
 .np_plot_family_request_record <- function(request, selection) {
   if (identical(request$band, "pmzsd")) request$band <- "pointwise"
-  request["interval"] <- list(selection$interval)
+  request["interval"] <- list(if (is.null(selection$requested_interval)) selection$interval else selection$requested_interval)
   request$supplied <- union(setdiff(request$supplied, c("band", "interval", "boot.control", "random.seed")), selection$supplied)
   request
 }

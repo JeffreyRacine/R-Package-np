@@ -46,6 +46,11 @@
     stop("legacy corrected intervals require bootstrap errors",call.=FALSE)
   empirical <- identical(method, "bootstrap")
   calibration <- NULL
+  if (interval == "sd" && !corrected) {
+    request <- .np_plot_ordinary_sd_request(request, method, scope)
+    dots$band <- if (empirical) "pmzsd" else scope
+    return(list(dots = dots, request = request))
+  }
   available <- switch(interval,
     "sd"=iterated && is.null(bias),
     "normal-sd"=scope=="pointwise" || (!empirical && !corrected && scope=="bonferroni"),
