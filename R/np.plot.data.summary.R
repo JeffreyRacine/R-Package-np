@@ -156,7 +156,9 @@ summary.np_plot_data <- function(object, ...) {
         } else if (bootstrap || gaussian) scalar(r[["random_seed"]]) else NA_character_,
         reference_law = scalar(m[["reference_law"]]),
         reported_draws = if (bootstrap || gaussian) scalar(draws) else NA_character_, calibration = scalar(.np_plot_data_field(component, "calibration", if (x$schema_version == 1L) m[["calibration"]])),
-        endpoint = scalar(component[["endpoint_construction"]]),
+        endpoint = scalar(if (identical(interval, "percentile"))
+          .np_plot_percentile_endpoint(component[["endpoint_construction"]], x$family, m, scope)
+          else component[["endpoint_construction"]]),
         band_argument = source.of("band"),
         bias_control_argument = source.of("bias.control"),
         omit_to_repeat = if (length(omit)) paste(omit, collapse = ", ") else NA_character_,
@@ -233,7 +235,7 @@ print.summary_np_plot_data <- function(x, ...) {
         "critical components" = if (b$band != "pointwise") m[["calibration_details"]][["critical_components"]],
         conditioning = m[["conditioning"]],
         "Bernoulli bandwidth" = m[["bernoulli"]][["bandwidth"]],
-        "endpoints" = component[["endpoint_construction"]],
+        "endpoints" = b$endpoint,
         studentization = component[["studentization"]], covariance = m[["covariance_provenance"]],
         scope = b$coverage,
         "band owner" = b$interval_owner, "shape construction" = b$shape_method, qualification = m[["coverage_status"]])
