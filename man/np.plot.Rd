@@ -522,11 +522,11 @@ Named options passed via \code{\dots} include:
       \item{\code{errors}}{
         one of \code{"none"}, \code{"bootstrap"}, or
         \code{"asymptotic"}. The default is \code{"none"}.
-        Bootstrap errors can use either a symmetric normal-quantile rule
-        based on bootstrap standard deviations or full bootstrap
-        quantile/rank distributions, according to \code{band}.
-        Asymptotic errors use pointwise standard errors and normal
-        quantiles where available.
+        The estimator, target, and requested scope determine the available
+        constructions. Gaussian simultaneous bands can use the distribution
+        of a maximum over the evaluation grid. For the construction used
+        in a particular plot, see \code{summary(saved)$bands} after saving
+        the plot with \code{output="data"}.
       }
       \item{\code{interval}}{
         Interval construction for plots that compute uncertainty. Omitting it
@@ -536,6 +536,14 @@ Named options passed via \code{\dots} include:
         For scalar local-constant Gaussian conditional density and CDF plots,
         named bootstrap bands can include local spacing or score protection.
         Omit \code{interval} to use these protected bands.
+        Where supported, \code{"sd"} asks for a critical value times the
+        sampling standard deviation on either side of the center. The
+        critical value can be empirical. Bootstrap \code{"percentile"}
+        uses empirical quantiles or joint ranks. For an estimated single
+        index, the structural wild bootstrap applies multipliers to
+        delete-one influences. Its direction searches occur at deletion.
+        A supported pairs bootstrap instead refits the direction within
+        each resample.
         See Interval constructions across families and Regression interval constructions below.
       }
     }
