@@ -10,6 +10,8 @@ test_that("explicit scalar median slope intervals retain their target and positi
     b <- summary(p)$bands
     expect_identical(unname(b$interval),rep(interval,3L))
     expect_true(all(grepl("median derivative",b$endpoint,fixed=TRUE)))
+    expect_true(all(grepl("twice the main conditional median derivative", b$correction_uncertainty, fixed=TRUE)))
+    expect_true(all(grepl("bandwidths are held fixed", b$conditioning, fixed=TRUE)))
     expect_identical(p$inference[[1L]]$target,"first conditional median derivative")
   }
 })
