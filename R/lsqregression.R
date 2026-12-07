@@ -1008,8 +1008,16 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
       .np_plot_data_finish(value, x$bws, args, .np_plot_condbandwidth_engine, random.seed)
     })
   }
-  if (!.np_plot_lsq_profile_default(x$bws, args, family.request, gradients))
+  strict.sd <- identical(family.request[["interval"]], "sd")
+  if (!.np_plot_lsq_profile_default(x$bws, args, family.request, gradients)) {
+    if (strict.sd) {
+      if (!identical(args[["plot.errors.method"]], "asymptotic") ||
+          !.np_plot_lsq_profile_target(x$bws, tau, gradients))
+        stop("interval='sd' requires an eligible joint location-scale median profile.", call.=FALSE)
+      args$plot.errors.boot.calibration <- "symmetric-sd"
+    }
     return(draw(args))
+  }
 
   candidate <- args
   candidate$plot.errors.boot.calibration <- if (identical(family.request$interval,"percentile"))
@@ -1035,6 +1043,7 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
     }
     if (result$visible) value else invisible(value)
   }
+  if (strict.sd) return(draw(candidate))
   tryCatch(draw(candidate), np_lsq_profile_unavailable=decline)
 }
 

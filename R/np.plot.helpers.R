@@ -8586,6 +8586,10 @@ plotFactor <- function(f, y, ...){
     return(c(pointwise="Pointwise (signed limits)",
              simultaneous="Simultaneous (joint signed limits)",
              bonferroni="Bonferroni (signed limits)"))
+  if (identical(construction,"class-calibrated-pairs") && method=="bootstrap")
+    return(c(pointwise="Pointwise (calibrated pairs)",
+             simultaneous="Simultaneous (calibrated pairs maximum)",
+             bonferroni="Bonferroni (calibrated pairs)"))
   if (identical(construction,"class-wild-percentile") && method=="bootstrap")
     return(c(pointwise="Pointwise (wild percentiles)",
              simultaneous="Simultaneous (wild ranks)",

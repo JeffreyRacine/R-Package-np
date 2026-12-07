@@ -528,7 +528,7 @@ np_render_control <- function(style = c("band", "bar"),
   quantile.score <- isTRUE(dots[[".np.interval.request", exact = TRUE]]$interval %in% c("score-envelope", "cdf-inversion")) &&
     (identical(context, "plot.qregression") || isTRUE(dots[["quantreg", exact = TRUE]]))
   lsq.gaussian <- identical(context, "plot.lsqregression") &&
-    isTRUE(dots[[".np.interval.request",exact=TRUE]]$interval %in% c("symmetric-sd","normal-sd","smoothing-envelope"))
+    isTRUE(dots[[".np.interval.request",exact=TRUE]]$interval %in% c("symmetric-sd","normal-sd","smoothing-envelope","sd"))
   allow_asymptotic_bias <- allow_asymptotic_bias || quantile.score || lsq.gaussian
   boot.only <- c("plot.errors.boot.method", "plot.errors.boot.num",
                  "plot.errors.boot.nonfixed", "plot.errors.boot.wild",
@@ -736,6 +736,8 @@ np_render_control <- function(style = c("band", "bar"),
     attr(dots, "np.plot.origin") <- list(version = 1L,
       supplied = .np_plot_data_supplied_names(.np.public.names))
   if (!is.null(family.request)) attr(dots, "np.family.interval") <- family.request
+  if (identical(.np.reg.request[["interval"]], "sd"))
+    dots$.require.sd <- TRUE
   if (!is.null(.np.reg.request)) attr(dots,"np.reg.interval") <- .np.reg.request
   .np_plot_rng_replay_preflight(method, bws, dots)
   if ((index.refit || structural.bands) &&
@@ -2482,11 +2484,16 @@ np_render_control <- function(style = c("band", "bar"),
   boot.blocklen <- dots$plot.errors.boot.blocklen
   process.method <- if (is.null(dots$plot.errors.boot.method)) "wild" else bootstrap
   process.law <- if (process.method=="wild") .np_plot_data_field(dots,"plot.errors.boot.wild","rademacher") else process.method
+  strict.sd <- identical(family.request[["interval"]], "sd")
   process <- identical(center,"bias-corrected") && errors %in% c("bootstrap","asymptotic") &&
-    identical(process.method,"wild") && is.null(boot.blocklen) &&
+    (identical(process.method,"wild") ||
+     (strict.sd && identical(errors,"bootstrap") && identical(process.method,"inid"))) &&
+    is.null(boot.blocklen) &&
     (is.null(dots[["plot.errors.boot.nonfixed"]]) ||
      identical(dots[["plot.errors.boot.nonfixed"]],"exact")) &&
     .np_class_process_ok(object$bws,dot.names,family.request$interval,gradients)
+  if (strict.sd && !process)
+    stop("Class interval='sd' requires eligible corrected LC probabilities and Gaussian, wild or calibrated independent pairs inference.", call. = FALSE)
   if (!process && !identical(center, "estimate") && !identical(errors, "bootstrap"))
     stop("bias-corrected interval centering requires errors=\"bootstrap\"",
          call. = FALSE)
@@ -2527,6 +2534,7 @@ np_render_control <- function(style = c("band", "bar"),
     stop("surface plot.conmode payloads are currently available for probabilities, not gradients",
          call. = FALSE)
   if (process && isTRUE(perspective)) {
+    if (strict.sd) stop("Class interval='sd' requires one-dimensional views.", call. = FALSE)
     if (identical(errors, "asymptotic"))
       stop("Corrected Gaussian class intervals require one-dimensional views.", call. = FALSE)
     process <- FALSE
@@ -2627,7 +2635,8 @@ np_render_control <- function(style = c("band", "bar"),
   decline <- NULL
   plot.data <- tryCatch(compute(process), np_class_unavailable = identity)
   if (inherits(plot.data, "np_class_unavailable")) {
-    if (!process || !identical(errors, "bootstrap")) stop(plot.data)
+    if (!process || !identical(errors, "bootstrap") || strict.sd)
+      stop(plot.data)
     decline <- conditionMessage(plot.data)
     warning("Joint class correction unavailable. ", decline,
             ". Trying ordinary probability bootstrap intervals.", call. = FALSE)
@@ -2699,7 +2708,7 @@ np_render_control <- function(style = c("band", "bar"),
     joint.all <- process || (identical(errors, "asymptotic") &&
       (identical(band, "all") || isTRUE(gradients)) &&
       !is.null(attr(plot.data[[i]], "band.calibration", exact = TRUE)))
-    panel <- if (joint.all) function(...) .np_plot_conmode_all_panel(..., legend = legend, band = band) else
+    panel <- if (joint.all) function(...) .np_plot_conmode_all_panel(..., legend = legend, band = band, errors = errors) else
       .np_plot_conmode_panel
     panel(
       plot.data[[i]],
