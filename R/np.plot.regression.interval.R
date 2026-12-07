@@ -1,6 +1,6 @@
 # Translate only the two regression plot entries. The existing engine owns
 # law selection, kernel eligibility, draws, finite-B behavior and endpoints.
-.np_reg_interval_request <- function(dots) {
+.np_reg_interval_request <- function(dots, ordinary.curves = TRUE) {
   supplied <- names(dots)
   interval <- dots[["interval", exact=TRUE]]
   band <- dots[["band", exact=TRUE]]
@@ -47,6 +47,11 @@
   empirical <- identical(method, "bootstrap")
   calibration <- NULL
   if (interval == "sd" && !corrected) {
+    if (empirical && ordinary.curves && is.null(bias)) {
+      request$ordinary.bootstrap.sd <- TRUE
+      dots$band <- scope
+      return(list(dots=dots, request=request))
+    }
     request <- .np_plot_ordinary_sd_request(request, method, scope)
     dots$band <- if (empirical) "pmzsd" else scope
     return(list(dots = dots, request = request))

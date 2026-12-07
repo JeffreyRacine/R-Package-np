@@ -12731,6 +12731,7 @@ compute.bootstrap.errors.rbandwidth =
            plot.errors.alpha,
            progress.target = NULL,
            ...,
+           .ordinary.sd = FALSE,
            bws){
     prep.label <- .np_plot_bootstrap_stage_label(
       stage = "Preparing plot bootstrap",
@@ -13020,6 +13021,8 @@ compute.bootstrap.errors.rbandwidth =
       eval.values = exdat[[slice.index]]
     )
     
+    if (.ordinary.sd)
+      return(.np_plot_ordinary_boot_payload(boot.out, all.bp, plot.errors.alpha, plot.errors.type, plot.errors.center))
     if (plot.errors.type == "pmzsd") {
       pmz.progress <- .np_plot_stage_progress_begin(
         total = 2L,
