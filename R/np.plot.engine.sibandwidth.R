@@ -39,7 +39,7 @@
            plot.data.overlay = TRUE,
            plot.rug = FALSE,
            ...,
-           random.seed, .np.empty.report = NULL, gaussian.draws = 9999L, .np.structural.training = NULL){
+           random.seed, .np.empty.report = NULL, gaussian.draws = 9999L, .np.structural.training = NULL, .ordinary.sd = FALSE){
 
     if (.np_data_formal_supplied(sys.call(), sys.function()))
       .np_plot_data_error()
@@ -67,7 +67,7 @@
       points_args = points.user.args, boxplot = FALSE)
 
     sub.supplied <- !missing(sub)
-    index.label <- NULL
+    index.label <- if (.ordinary.sd) "ordinary-bootstrap-sd"
     mark.ordinary <- function(cnd) index.label <<- "ordinary-spread"
 
     dots <- list(...)
@@ -305,6 +305,7 @@
         temp.all.err <- asym.obj$all.err
       } else if (plot.errors.method == "bootstrap") {
         temp.boot.raw <- withCallingHandlers(compute.bootstrap.errors(
+                  .ordinary.sd = .ordinary.sd,
                   xdat = xdat, ydat = ydat,
                   gradients = gradients,
                   plot.errors.boot.method = plot.errors.boot.method,
@@ -711,6 +712,11 @@
               temp.mean[i.sort] else temp.err[i.sort,3]
             lo.i <- bws$beta[i] * (center.out.i - temp.err[i.sort,1])
             hi.i <- bws$beta[i] * (center.out.i + temp.err[i.sort,2])
+            if (.ordinary.sd) {
+              widths <- singleindex_gradient_errors(temp.err[,1:2,drop = FALSE], bws$beta[i], i.sort)
+              lo.i <- grad.i - widths[,1L]
+              hi.i <- grad.i + widths[,2L]
+            }
             plot.out[[1]]$glerr[,i] = pmin(lo.i, hi.i)
             plot.out[[1]]$gherr[,i] = pmax(lo.i, hi.i)
             if (.np_plot_center_is_bias_corrected(plot.errors.center)) {
@@ -731,6 +737,12 @@
         for (name in c("grad", "glerr", "gherr", "gbias", "gradient.bias.corrected"))
           if (is.matrix(plot.out[[1L]][[name]]))
             colnames(plot.out[[1L]][[name]]) <- bws$xnames
+      }
+      if (.ordinary.sd) {
+        info <- temp.boot.raw[["inference"]]
+        info$conditioning <- "Fixed fitted index direction and conditional link bootstrap"
+        if (gradients) info$se <- outer(info$se[i.sort], abs(bws$beta))
+        plot.out[[1L]]$inference <- info
       }
       names(plot.out) = paste(if (gradients) "si.grad" else "si", seq_along(plot.out), sep = "")
       

@@ -55,7 +55,7 @@
            plot.data.overlay = TRUE,
            plot.rug = FALSE,
            ...,
-           random.seed, gaussian.draws = 9999L, .np.structural.training = NULL){
+           random.seed, gaussian.draws = 9999L, .np.structural.training = NULL, .ordinary.sd = FALSE){
 
     if (.np_data_formal_supplied(sys.call(), sys.function()))
       .np_plot_data_error()
@@ -76,12 +76,13 @@
       axes = list(X = bws$xnames, Z = bws$znames), value_label = default.value.ylab,
       surface_label = response.axis.label,
       caption = if (!sub.supplied && plot.errors.method != "none")
-        list(band = plot.errors.type, construction = NULL),
+        list(band = plot.errors.type, construction = interval.construction),
       style = utils::modifyList(plot.user.args, saved.plot.style),
       points_args = points.user.args, boxplot = plot.bxp,
       interval_style = list(style = plot.errors.style, bar = plot.errors.bar,
         bar_num = plot.errors.bar.num, boxplot_outliers = plot.bxp.out))
 
+    interval.construction <- if (.ordinary.sd) "ordinary-bootstrap-sd"
     sub.supplied <- !missing(sub)
     coef.index <- .np_plot_match_coef_index(coef.index)
     common.scale <- .np_plot_match_flag(common.scale, "common.scale")
@@ -422,6 +423,7 @@
 
       if (plot.errors.method == "bootstrap"){
         boot.args <- list(
+          .ordinary.sd = .ordinary.sd,
           xdat = xdat,
           ydat = ydat,
           gradients = FALSE,
@@ -541,6 +543,7 @@
           r1[[".plot_std_error"]] <- extract_scoef_se(tobj)
         if (plot.errors && identical(plot.errors.type, "all"))
           r1[[".plot_band_widths"]] <- terr.all
+        if (.ordinary.sd) r1$inference <- terr.obj[["inference"]]
         r1[[".plot_rows"]] <- list(estimate = as.double(treg),
           corrected = terr[, 3L], widths = terr[, 1:2, drop = FALSE])
         r1$bias = NA
@@ -608,6 +611,7 @@
             }
             if (plot.errors) {
               .np_plot_error_surfaces_rgl(
+                construction = interval.construction,
                 x = x1.eval,
                 y = x2.eval,
                 plot.errors.type = plot.errors.type,
@@ -714,6 +718,7 @@
               border = scalar_default(border, .np_plot_color("context_border")),
               lwd = scalar_default(lwd, par()$lwd),
               annotation = .np_plot_variability_annotation_spec(
+                construction = interval.construction,
                 plot.errors.method = plot.errors.method,
                 plot.errors.type = plot.errors.type,
                 plot.errors.alpha = plot.errors.alpha,
@@ -728,6 +733,7 @@
             )
             if (plot.errors.type == "all" && !is.null(lerr.all) && !is.null(herr.all)) {
               .np_plot_draw_all_band_legend(
+                construction = interval.construction,
                 legend = plot.legend,
                 x = "topright",
                 lty = .np_plot_lty("solid"),
@@ -944,6 +950,7 @@
             temp.all.err <- asym.obj$all.err
           } else if (plot.errors.method == "bootstrap"){
             boot.args <- list(
+              .ordinary.sd = .ordinary.sd,
               xdat = xdat,
               ydat = ydat,
               exdat = ex.slice,
@@ -1118,6 +1125,7 @@
           ## error plotting evaluation
           if (plot.errors && !(xi.factor && plot.bootstrap && plot.bxp)){
             panel.annotation <- .np_plot_variability_annotation_spec(
+              construction = interval.construction,
               plot.errors.method = plot.errors.method,
               plot.errors.type = plot.errors.type,
               plot.errors.alpha = plot.errors.alpha,
@@ -1138,6 +1146,7 @@
 
             if (plot.errors.type == "all") {
               draw.all.error.types(
+                construction = interval.construction,
                 ex = as.numeric(ei),
                 center = as.numeric(if (plotOnEstimate) temp.mean else temp.err[,3]),
                 all.err = temp.all.err,
@@ -1196,6 +1205,7 @@
                 temp.err[eval.rows, 3]
               )
             plot.out[[plot.index]]$bxp = temp.boot
+            if (.ordinary.sd) plot.out[[plot.index]]$inference <- temp.boot.raw[["inference"]]
             plot.out[[plot.index]][[".plot_rows"]] <- list(estimate = temp.mean[seq_len(xi.neval)],
               corrected = temp.err[seq_len(xi.neval), 3L],
               widths = temp.err[seq_len(xi.neval), 1:2, drop = FALSE])
@@ -1238,6 +1248,7 @@
                 temp.err[eval.rows, 3]
               )
             plot.out[[plot.index]]$bxp = temp.boot
+            if (.ordinary.sd) plot.out[[plot.index]]$inference <- temp.boot.raw[["inference"]]
             plot.out[[plot.index]][[".plot_rows"]] <- list(estimate = temp.mean[seq_len(xi.neval)],
               corrected = temp.err[seq_len(xi.neval), 3L],
               widths = temp.err[seq_len(xi.neval), 1:2, drop = FALSE])
@@ -1299,6 +1310,7 @@
               temp.all.err <- asym.obj$all.err
             } else if (plot.errors.method == "bootstrap"){
               temp.boot.raw <- compute.bootstrap.errors(
+                                                    .ordinary.sd = .ordinary.sd,
                                                     xdat = xdat,
                                                     ydat = ydat,
                                                     zdat = zdat,
@@ -1469,6 +1481,7 @@
             ## error plotting evaluation
             if (plot.errors && !(xi.factor && plot.bootstrap && plot.bxp)){
               panel.annotation <- .np_plot_variability_annotation_spec(
+                construction = interval.construction,
                 plot.errors.method = plot.errors.method,
                 plot.errors.type = plot.errors.type,
                 plot.errors.alpha = plot.errors.alpha,
@@ -1489,6 +1502,7 @@
 
               if (plot.errors.type == "all") {
                 draw.all.error.types(
+                  construction = interval.construction,
                   ex = as.numeric(ei),
                   center = as.numeric(if (plotOnEstimate) temp.mean else temp.err[,3]),
                   all.err = temp.all.err,
@@ -1542,6 +1556,7 @@
                   temp.err[eval.rows, 3]
                 )
               plot.out[[plot.index]]$bxp = temp.boot
+              if (.ordinary.sd) plot.out[[plot.index]]$inference <- temp.boot.raw[["inference"]]
               plot.out[[plot.index]][[".plot_rows"]] <- list(estimate = temp.mean[seq_len(xi.neval)],
                 corrected = temp.err[seq_len(xi.neval), 3L],
                 widths = temp.err[seq_len(xi.neval), 1:2, drop = FALSE])
@@ -1579,6 +1594,7 @@
                   temp.err[eval.rows, 3]
                 )
               plot.out[[plot.index]]$bxp = temp.boot
+              if (.ordinary.sd) plot.out[[plot.index]]$inference <- temp.boot.raw[["inference"]]
               plot.out[[plot.index]][[".plot_rows"]] <- list(estimate = temp.mean[seq_len(xi.neval)],
                 corrected = temp.err[seq_len(xi.neval), 3L],
                 widths = temp.err[seq_len(xi.neval), 1:2, drop = FALSE])
@@ -1744,6 +1760,7 @@
           ## error plotting evaluation
           if (plot.errors && !(xi.factor && plot.bootstrap && plot.bxp)){
             panel.annotation <- .np_plot_variability_annotation_spec(
+              construction = interval.construction,
               plot.errors.method = plot.errors.method,
               plot.errors.type = plot.errors.type,
               plot.errors.alpha = plot.errors.alpha,
@@ -1764,6 +1781,7 @@
 
             if (plot.errors.type == "all") {
               draw.all.error.types(
+                construction = interval.construction,
                 ex = as.numeric(allei[,plot.index]),
                 center = as.numeric(if (plotOnEstimate) data.eval[,plot.index] else data.err[,3*plot.index]),
                 all.err = data.err.all[[plot.index]],

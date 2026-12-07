@@ -13076,6 +13076,7 @@ compute.bootstrap.errors.scbandwidth =
            plot.errors.type,
            plot.errors.alpha,
            ...,
+           .ordinary.sd = FALSE,
            bws){
     if (is.null(progress.target)) {
       progress.target <- .np_plot_scoef_bootstrap_target_label(
@@ -13285,6 +13286,8 @@ compute.bootstrap.errors.scbandwidth =
       eval.values = if (slice.index <= ncol(xdat)) exdat[[slice.index]] else ezdat[[slice.index - ncol(xdat)]]
     )
     
+    if (.ordinary.sd)
+      return(.np_plot_ordinary_boot_payload(boot.out, all.bp, plot.errors.alpha, plot.errors.type, plot.errors.center))
     if (plot.errors.type == "pmzsd") {
       pmz.progress <- .np_plot_stage_progress_begin(
         total = 2L,
@@ -13337,6 +13340,7 @@ compute.bootstrap.errors.plbandwidth =
            plot.errors.type,
            plot.errors.alpha,
            ...,
+           .ordinary.sd = FALSE,
            bws){
     if (is.null(progress.target)) {
       progress.target <- .np_plot_scoef_bootstrap_target_label(
@@ -13528,6 +13532,8 @@ compute.bootstrap.errors.plbandwidth =
       eval.values = if (slice.index <= bws$xndim) exdat[[slice.index]] else ezdat[[slice.index - bws$xndim]]
     )
 
+    if (.ordinary.sd)
+      return(.np_plot_ordinary_boot_payload(boot.out, all.bp, plot.errors.alpha, plot.errors.type, plot.errors.center))
     if (plot.errors.type == "pmzsd") {
       pmz.progress <- .np_plot_stage_progress_begin(
         total = 2L,
@@ -14244,6 +14250,7 @@ compute.bootstrap.errors.sibandwidth =
            plot.errors.type,
            plot.errors.alpha,
            ...,
+           .ordinary.sd = FALSE,
            bws){
     progress.target <- .np_plot_singleindex_bootstrap_target_label(gradients = gradients)
     prep.label <- .np_plot_bootstrap_stage_label(
@@ -14419,6 +14426,8 @@ compute.bootstrap.errors.sibandwidth =
       )
     }
     
+    if (.ordinary.sd)
+      return(.np_plot_ordinary_boot_payload(boot.out, list(), plot.errors.alpha, plot.errors.type, plot.errors.center))
     if (plot.errors.type == "pmzsd") {
       pmz.progress <- .np_plot_stage_progress_begin(
         total = 2L,
