@@ -420,7 +420,7 @@
           meta$correction_uncertainty <- "The process uses corrected donor contributions at fixed tuning."
         if (family %in% c("npcdens", "npcdist")) {
           if (identical(request$errors, "asymptotic") &&
-              identical(meta[["calibration"]], "gaussian-score") &&
+              isTRUE(meta[["calibration"]] %in% c("gaussian-score", "coordinate-sd")) &&
               isTRUE(correction %in% c("analytic", "jackknife")))
             meta$correction_uncertainty <- "The Gaussian process uses the corrected score at fixed tuning."
           if (identical(request$errors, "bootstrap") &&
