@@ -142,6 +142,11 @@
       dots$band <- if (method == "bootstrap") "pmzsd" else scope
       return(dots)
     }
+    if (structural.bands && family %in% c("npplreg","npscoef") && is.null(bias)) {
+      dots$.np.interval.request$structural.sd <- TRUE
+      dots$band <- scope
+      return(dots)
+    }
     available <- family == "npconmode" || (family == "nplsqreg" && is.null(bias))
   } else if (interval == "normal-sd") {
     available <- scope == "pointwise" || (method == "asymptotic" && !specialized && scope == "bonferroni")
@@ -289,6 +294,8 @@
       is.null(meta$correction))
     method <- if (identical(states, "undefined")) {
       NA_character_
+    } else if (isTRUE(meta[["structural_band"]]) && identical(actual,"sd")) {
+      "sd"
     } else if (isTRUE(meta$correction %in% c("lp-response","corrected-donor")) &&
                isTRUE(actual %in% c("sd","percentile"))) {
       actual
@@ -340,6 +347,15 @@
     if (is.data.frame(resolution) && "band" %in% names(resolution))
       resolution <- resolution[resolution$band == key, , drop = FALSE]
     endpoint <- meta$endpoint_construction
+    if (isTRUE(meta[["structural_band"]]) && identical(actual,"sd")) {
+      endpoint <- if (request$errors=="asymptotic") switch(key,
+        pointwise="Normal critical value times structural sandwich SD",
+        simultaneous="Gaussian finite-grid critical value times structural sandwich SD",
+        bonferroni="Bonferroni normal critical value times structural sandwich SD") else switch(key,
+        pointwise="Marginal absolute critical value times corrected structural draw SD",
+        simultaneous="Joint maximum critical value times corrected structural draw SD",
+        bonferroni="Bonferroni absolute critical value with joint protection, times corrected structural draw SD")
+    }
     if (identical(meta$correction, "corrected-donor")) {
       endpoint <- if (actual == "percentile") switch(key,
         pointwise = "Empirical marginal ranks of corrected donor resamples",
