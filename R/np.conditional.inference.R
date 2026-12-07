@@ -830,6 +830,12 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   if (family == "slope-pairs") return(.np_cdf_slope_pairs_block(task,plan))
   if (family == "nn-slope-pairs") return(.np_cdf_nn_slope_block(task,plan))
   if (family == "pairs-score") return(.np_conditional_pairs_block(task, plan))
+  # Each task owns complete draws. Only this calibration can discard the
+  # site coordinates before gathering. Other Gaussian callers need them.
+  if (identical(family, "gaussian-maximum")) {
+    z <- abs(plan[["factor"]] %*% task[["value"]]) / plan[["scale"]]
+    return(matrix(matrixStats::colMaxs(z, useNames=FALSE), ncol=1L))
+  }
   if (family == "gaussian") return(t(plan$factor %*% task$value))
   if (family == "cdf") return(t(.np_conditional_cp_apply(plan, task$value)))
   z <- plan$z; Y <- task$value; out <- matrix(0, z$m, task$bsz)
@@ -910,8 +916,8 @@ np_conditional_bias_control <- function(construction = c("analytic", "jackknife"
   for (first in seq.int(1L, B, by=batch)) {
     ii <- first:min(B, first+batch-1L)
     tasks <- .np_conditional_tasks(list(m=size), length(ii), gaussian=TRUE)
-    roots <- .np_conditional_dispatch(tasks, list(factor=F), "gaussian", size)
-    maxima[ii] <- apply(abs(roots)/scale[distinct], 2L, max)
+    maxima[ii] <- .np_conditional_dispatch(tasks, list(factor=F, scale=scale[distinct]),
+                                            "gaussian-maximum", 1L)
   }
   critical <- max(stats::qnorm(1-alpha/2), as.numeric(stats::quantile(maxima, 1-alpha, type=1L)))
   make <- function(w) cbind(lower=center-w, upper=center+w)
