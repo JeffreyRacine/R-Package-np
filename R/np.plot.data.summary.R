@@ -181,6 +181,8 @@ summary.np_plot_data <- function(object, ...) {
         bias_control_argument = source.of("bias.control"),
         omit_to_repeat = if (length(omit)) paste(omit, collapse = ", ") else NA_character_,
         draw_use = draw.use,
+        support_qualification = if (isTRUE(m[["calibration_details"]][["support_used"]]))
+          "At least one interval for this target used the full bootstrap support." else NA_character_,
         pilot_selection = scalar(selection),
         correction_uncertainty = scalar(.np_plot_data_correction_note(m)),
         conditioning = scalar(m[["conditioning"]]),
@@ -243,7 +245,7 @@ print.summary_np_plot_data <- function(x, ...) {
         "provider-reported draws" = b$reported_draws, "seed setting" = b$seed_setting,
         reference = b$reference_law, calibration = b$calibration,
         construction = b$construction, correction = b$correction,
-        "draw use" = b$draw_use, "bias.control argument" = b$bias_control_argument,
+        "support qualification" = b$support_qualification, "draw use" = b$draw_use, "bias.control argument" = b$bias_control_argument,
         "leave omitted to repeat" = b$omit_to_repeat,
         pilot = m[["pilot_model"]], "pilot selection" = b$pilot_selection,
         "paired degrees" = m[["paired_slope"]][["degree"]],

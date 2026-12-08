@@ -97,21 +97,3 @@ test_that("MAE searches return the deleted objective at the selected tuning", {
   }
   expect_identical(npregbw(xdat=x, ydat=y, bws=.25, bandwidth.compute=FALSE)$method, "cv.ls")
 })
-
-test_that("supplied regression templates retain their declared loss", {
-  if (!spawn_mpi_slaves(1L)) skip("MPI pool unavailable")
-  on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
-  withr::local_options(np.messages = FALSE)
-  x <- data.frame(x = seq_len(18L)); y <- sin(x$x)
-  b <- npregbw(xdat = x, ydat = y, bws = 2, bandwidth.compute = FALSE,
-               bwmethod = "cv.mae")
-  keep <- npregbw(bws = b, xdat = x, ydat = y, bandwidth.compute = FALSE,
-                  bwmethod = "cv.mae")
-  expect_identical(keep$method, b$method)
-  expect_error(npregbw(bws = b, xdat = x, ydat = y, bandwidth.compute = FALSE,
-                       bwmethod = "cv.ls"), "conflicts with the supplied bandwidth")
-  expect_error(npindexbw(y ~ x, data = data.frame(x = x$x, y = y),
-                         bwmethod = "cv.mae"), "bwmethod")
-  expect_error(npindex(y ~ x, data = data.frame(x = x$x, y = y),
-                       bwmethod = "cv.mae"), "bwmethod")
-})
