@@ -488,6 +488,10 @@
             bws$degree, row.info[["max.ridge"]], if (row.info[["constant"]]) "present" else "absent",
             if (row.info[["anchored"]]) "present" else "absent")
         }
+        if (identical(meta$construction, "lp-response-direct-ranks"))
+          meta$conditioning <- paste(c(meta$conditioning,
+            "Direct ranks describe corrected curves drawn from the fitted response pilot.",
+            "Whole-grid coverage of the generating surface can fall below nominal."), collapse = " ")
         meta$pilot_bandwidth <- inf[["pilot.bandwidth"]]
         meta$pilot_selection <- if (automatic.response)
           "Local-constant conditional density CV on the fitting rows (pilot seed 42)" else

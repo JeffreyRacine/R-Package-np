@@ -157,6 +157,18 @@ test_that("an omitted smooth-coefficient modifier stays omitted in wild projecti
   truth <- t(vapply(seq_len(ncol(mult)), function(j)
     npscoef(b, txdat = x, tydat = pilot + (y - pilot)*mult[, j], exdat = g,
             iterate = FALSE)$grad[, 1L], numeric(nrow(g))))
+  # At modifier degree zero, the coefficient is the local weighted slope.
+  weighted <- function(yb) vapply(g$x, function(t) {
+    weight <- dnorm((x$x-t)/as.numeric(b$bw[1L]))
+    unname(stats::lm.wfit(cbind(1,x$x),yb,weight)$coefficients[2L])
+  }, 0)
+  expected <- t(vapply(seq_len(ncol(mult)), function(j)
+    weighted(pilot+(y-pilot)*mult[,j]), numeric(nrow(g))))
+  expect_equal(unname(truth), unname(expected), tolerance = 1e-8)
+  ll <- npscoefbw(xdat = x, ydat = y, bws = .35, regtype = "ll",
+                  bandwidth.compute = FALSE)
+  expect_error(.np_wild_boot_from_scoef_exact(txdat = x, ydat = y, exdat = g,
+    bws = ll, B = 7L, target = "grad"), "coefficient is unidentified")
   set.seed(2026)
   actual <- .np_wild_boot_from_scoef_exact(txdat = x, ydat = y, exdat = g, bws = b,
     B = 7L, wild = "rademacher", target = "grad", gradient.index = 1L)
