@@ -1,4 +1,10 @@
 # npRmpi 0.80-4
+* Bias-corrected location-scale median pairs bands warn when an isolated
+  Gaussian donor can make the fitted-shift interval width unstable.
+* For smooth-coefficient mean slices with separate scalar continuous predictors,
+  explicit Mammen wild percentile bands use a locally estimated residual scale
+  with fixed, second-order Gaussian smoothing.
+
 * Fixed Windows compilation of the significance tests and long-double MPI
   transfers used by regression standard errors and adaptive categorical gradients.
 
