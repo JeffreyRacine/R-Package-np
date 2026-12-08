@@ -121,3 +121,49 @@
     what="structural pairs", profile.where="mpi.applyLB:structural-pairs",
     progress.label="Refitting structural pairs", design=design, B=B, law=law, blocklen=blocklen)
 }
+
+# Estimate each residual's magnitude from other donors in the (x,z) plane.
+# Once k neighbours are strictly inside the search circle, points outside
+# either coordinate window cannot improve the result. Break ties by row ID.
+.np_plot_scoef_wild_rms <- function(x, z, residual) {
+  design <- scale(cbind(x, z))
+  n <- nrow(design)
+  if (n < 3L || any(!is.finite(design)))
+    stop("A local wild residual scale requires three donors and finite standardized coordinates.",
+         call. = FALSE)
+  k <- ceiling(sqrt(n))
+  index <- lapply(1:2, function(j) order(design[, j], method = "radix"))
+  sorted <- lapply(1:2, function(j) design[index[[j]], j])
+  squares <- residual^2
+  radius <- sqrt(k / n)
+  result <- numeric(n)
+  pending <- seq_len(n)
+  while (length(pending)) {
+    lo <- vapply(1:2, function(j)
+      findInterval(design[pending, j] - radius, sorted[[j]], left.open = TRUE),
+      integer(length(pending)))
+    hi <- vapply(1:2, function(j)
+      findInterval(design[pending, j] + radius, sorted[[j]]),
+      integer(length(pending)))
+    dim(lo) <- dim(hi) <- c(length(pending), 2L)
+    found <- logical(length(pending))
+    for (r in seq_along(pending)) {
+      i <- pending[r]
+      count <- hi[r, ] - lo[r, ]
+      j <- which.min(count)
+      if (count[j] <= k) next
+      ids <- index[[j]][seq.int(lo[r, j] + 1L, hi[r, j])]
+      distance2 <- (design[ids, 1L] - design[i, 1L])^2 +
+        (design[ids, 2L] - design[i, 2L])^2
+      inside <- ids != i & distance2 < radius^2
+      if (sum(inside) < k) next
+      ids <- ids[inside]
+      nearest <- order(distance2[inside], ids, method = "radix")[seq_len(k)]
+      result[i] <- sqrt(mean(squares[ids[nearest]]))
+      found[r] <- TRUE
+    }
+    pending <- pending[!found]
+    radius <- 2 * radius
+  }
+  sign(residual) * result
+}
