@@ -133,6 +133,7 @@
       is.null(calibrated$selection)) calibrated <- calibrated[[1L]]
   detail <- select_values(calibrated, c("attainable", "diagnostic.only", "boundary.used",
     "support.used", "outer.completions", "order.index", "endpoint.source", "calibration"))
+  detail$isolated_donor_rows <- .np_plot_data_field(settings, "isolated.donor.rows")
   detail$constant_empirical_rows <- .np_plot_data_field(inf, "constant.empirical.rows")
   components <- .np_plot_data_field(settings, "critical.components")
   if (!is.null(components)) detail$critical_components <- components
