@@ -1,4 +1,6 @@
 # np 0.80-4
+* Fixed a Windows compilation error in the significance-test standard-error code.
+
 * `npregbw()` accepts `bwmethod = "cv.mae"` to select bandwidths by
   mean absolute leave-one-out prediction error for the ordinary regression fit.
   Least-squares cross-validation remains the default.
