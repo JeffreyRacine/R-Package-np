@@ -97,7 +97,6 @@
     .np_public_dots_extras[[route]],
     .np_public_dots_specialized_rejections[[route]]
   )))
-  if (route %in% c("npindexbw", "npindex")) allowed <- setdiff(allowed, "bwmethod")
   policy <- list(
     allowed = allowed,
     suggest = allowed[!startsWith(allowed, ".")]
