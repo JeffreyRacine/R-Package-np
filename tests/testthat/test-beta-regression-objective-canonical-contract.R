@@ -4,10 +4,10 @@ beta_regression_objective_oracle <- function(training,
                                              bwtype,
                                              order,
                                              method) {
-  if (identical(method, "cv.ls") && !identical(bwtype, "fixed")) {
+  if (method %in% c("cv.ls", "cv.mae") && !identical(bwtype, "fixed")) {
     weights <- workhorse_nn_loo_weights(training,bandwidth,bwtype,order=order)
     fitted <- colSums(weights*response)/colSums(weights)
-    return(mean((response-fitted)^2))
+    return(if (method == "cv.mae") mean(abs(response - fitted)) else mean((response - fitted)^2))
   }
   weights <- npksum(
     bws = bandwidth,
@@ -22,11 +22,11 @@ beta_regression_objective_oracle <- function(training,
     ckerub = rep(1, ncol(training))
   )$kw
 
-  if (identical(method, "cv.ls")) {
+  if (method %in% c("cv.ls", "cv.mae")) {
     diag(weights) <- 0
     denominator <- colSums(weights)
     fitted <- colSums(weights * response) / denominator
-    return(mean((response - fitted)^2))
+    return(if (method == "cv.mae") mean(abs(response - fitted)) else mean((response - fitted)^2))
   }
 
   if (!identical(bwtype, "fixed"))
@@ -71,7 +71,7 @@ beta_regression_lp_objective_oracle <- function(training,
     ckerub = rep(1, ncol(training))
   )$kw
   n <- nrow(training)
-  if (identical(method,"cv.ls") && !identical(bwtype,"fixed"))
+  if (method %in% c("cv.ls", "cv.mae") && !identical(bwtype,"fixed"))
     weights <- workhorse_nn_loo_weights(training,bandwidth,bwtype,order=order)
   if (identical(method,"cv.aic") && !identical(bwtype,"fixed"))
     weights <- workhorse_nn_training_beta_weights(
@@ -87,9 +87,9 @@ beta_regression_lp_objective_oracle <- function(training,
     fitted <- sum(influence * response)
     residual <- response[evaluation] - fitted
 
-    if (identical(method, "cv.ls")) {
+    if (method %in% c("cv.ls", "cv.mae")) {
       residual <- residual / (1 - influence[evaluation])
-      loss <- loss + residual^2
+      loss <- loss + if (method == "cv.mae") abs(residual) else residual^2
     } else {
       loss <- loss + residual^2
       trace_hat <- trace_hat + influence[evaluation]
@@ -97,7 +97,7 @@ beta_regression_lp_objective_oracle <- function(training,
   }
 
   loss <- loss / n
-  if (identical(method, "cv.ls"))
+  if (method %in% c("cv.ls", "cv.mae"))
     return(loss)
   penalty <- (1 + trace_hat / n) / (1 - (trace_hat + 2) / n)
   if (!is.finite(loss) || loss <= 0 || !is.finite(penalty) || penalty < 0)
@@ -118,7 +118,7 @@ test_that("continuous scalar beta regression objectives use canonical rows", {
   for (order in c(2L, 4L, 6L, 8L)) {
     for (bwtype in c("fixed", "generalized_nn", "adaptive_nn")) {
       bandwidth <- if (identical(bwtype, "fixed")) c(0.17, 0.19) else c(4, 4)
-      for (method in c("cv.ls", "cv.aic")) {
+      for (method in c("cv.ls", "cv.mae", "cv.aic")) {
         bw <- npregbw(
           xdat = training,
           ydat = response,
@@ -176,7 +176,7 @@ test_that("continuous general LP beta objectives use canonical full rows", {
       for (basis in bases) {
         degree <- if (identical(basis, "tensor")) c(1L, 1L) else c(2L, 1L)
         for (bernstein in c(FALSE, TRUE)) {
-          for (method in c("cv.ls", "cv.aic")) {
+          for (method in c("cv.ls", "cv.mae", "cv.aic")) {
             bw <- npregbw(
               xdat = training,
               ydat = response,
@@ -227,7 +227,7 @@ test_that("beta ll and raw degree-one LP objectives share one canonical route", 
 
   for (bwtype in c("fixed", "generalized_nn", "adaptive_nn")) {
     bandwidth <- if (identical(bwtype, "fixed")) c(0.31, 0.34) else c(29, 31)
-    for (method in c("cv.ls", "cv.aic")) {
+    for (method in c("cv.ls", "cv.mae", "cv.aic")) {
       common <- list(
         xdat = training,
         ydat = response,

@@ -384,7 +384,8 @@ static double np_beta_regression_deleted_score(int bwm, double *response,
 
   np_beta_regression_bw_route_or_error(
     &beta_route, &beta_diagnostics,
-    bwm == RBWM_CVCHECK ? "regression check loss" : "regression CVLS");
+    bwm == RBWM_CVCHECK ? "regression check loss" :
+    bwm == RBWM_CVMAE ? "regression CVMAE" : "regression CVLS");
   start = clock();
   cv = np_kernel_estimate_regression_categorical_ls_aic_ctx(
     np_lp_engine_extern, bwm,
@@ -403,11 +404,11 @@ static double np_beta_regression_deleted_score(int bwm, double *response,
   return cv;
 }
 
-double cv_func_regression_categorical_ls(double *vector_scale_factor){
+static double np_regression_deleted_score(double *vector_scale_factor, int criterion){
   double cv = 0.0;
   clock_t start, diff;
   if(KERNEL_reg_extern == NP_CKERNEL_COORDINATE_CODE)
-    return np_beta_regression_deleted_score(RBWM_CVLS, vector_Y_extern,
+    return np_beta_regression_deleted_score(criterion, vector_Y_extern,
                                             vector_scale_factor);
 
   if(check_valid_scale_factor_cv(
@@ -438,7 +439,7 @@ double cv_func_regression_categorical_ls(double *vector_scale_factor){
 
     cv = (np_kernel_estimate_regression_categorical_ls_aic(
                                                             np_lp_engine_extern,
-                                                            RBWM_CVLS,
+                                                            criterion,
                                                             KERNEL_reg_extern,
                                                             KERNEL_reg_unordered_extern,
                                                             KERNEL_reg_ordered_extern,
@@ -458,6 +459,14 @@ double cv_func_regression_categorical_ls(double *vector_scale_factor){
 
     return(cv);
 
+}
+
+double cv_func_regression_categorical_ls(double *vector_scale_factor){
+  return np_regression_deleted_score(vector_scale_factor, RBWM_CVLS);
+}
+
+double cv_func_regression_categorical_mae(double *vector_scale_factor){
+  return np_regression_deleted_score(vector_scale_factor, RBWM_CVMAE);
 }
 
 double cv_func_regression_categorical_ks(double *vector_scale_factor){

@@ -2119,7 +2119,8 @@
   isTRUE(val)
 }
 
-.npRmpi_autodispatch_is_bw_lllp_cv <- function(mc, caller_env, call_name) {
+.npRmpi_autodispatch_is_bw_lllp_cv <- function(mc, caller_env, call_name,
+                                              methods = c("cv.ls", "cv.aic")) {
   if (!identical(.npRmpi_autodispatch_call_name(mc), call_name))
     return(FALSE)
   regtype <- .npRmpi_autodispatch_eval_char_arg(mc, caller_env, "regtype")
@@ -2127,7 +2128,7 @@
   if (is.null(regtype) || is.null(bwmethod))
     return(FALSE)
 
-  regtype %in% c("ll", "lp") && bwmethod %in% c("cv.ls", "cv.aic")
+  regtype %in% c("ll", "lp") && bwmethod %in% methods
 }
 
 .npRmpi_autodispatch_is_density_bw_cv <- function(mc, caller_env, call_name) {
@@ -2143,7 +2144,8 @@
 }
 
 .npRmpi_autodispatch_is_npregbw_lllp_cv <- function(mc, caller_env) {
-  .npRmpi_autodispatch_is_bw_lllp_cv(mc = mc, caller_env = caller_env, call_name = "npregbw")
+  .npRmpi_autodispatch_is_bw_lllp_cv(mc, caller_env, "npregbw",
+                                    methods = c("cv.ls", "cv.aic", "cv.mae"))
 }
 
 .npRmpi_autodispatch_is_npscoefbw_lllp_cv <- function(mc, caller_env) {

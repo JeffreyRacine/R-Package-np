@@ -21475,6 +21475,18 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
         bwm_penalty_mode = np_minimized_nonnegative_reference_penalty(
           reference, pmult, &bwm_penalty_value);
       }
+    } else if (penalty_criterion == RBWM_CVMAE) {
+      if (num_obs_train_extern > 1) {
+        const double n = (double)num_obs_train_extern;
+        const double anchor = vector_Y_extern[0];
+        double center = 0.0, sum_absolute = 0.0;
+        for (i = 0; i < num_obs_train_extern; ++i)
+          center += (vector_Y_extern[i] - anchor)/n;
+        for (i = 0; i < num_obs_train_extern; ++i)
+          sum_absolute += fabs((vector_Y_extern[i] - anchor) - center)/(n - 1.0);
+        bwm_penalty_mode = np_minimized_nonnegative_reference_penalty(
+          sum_absolute, pmult, &bwm_penalty_value);
+      }
     } else if (penalty_criterion == RBWM_CVKS) {
       double reference = DBL_MAX;
       if (np_cvks_null_reference(
@@ -21750,6 +21762,7 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
   switch(lsq_check_mode ? RBWM_CVCHECK : myopti[RBW_MI]){
   case RBWM_CVAIC : bwmfunc = cv_func_regression_categorical_aic_c; break;
   case RBWM_CVLS : bwmfunc = cv_func_regression_categorical_ls; break;
+  case RBWM_CVMAE : bwmfunc = cv_func_regression_categorical_mae; break;
   case RBWM_CVCHECK :
     bwmfunc = profile_width ? np_lsq_beta_fixed_objective : cv_func_lsqregression_categorical_check;
     break;

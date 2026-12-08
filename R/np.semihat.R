@@ -59,7 +59,7 @@
   args$basis <- spec$basis.engine
   args$degree <- spec$degree.engine
   args$bernstein.basis <- spec$bernstein.basis.engine
-  if (!is.null(source$method) && source$method %in% c("cv.ls", "cv.aic"))
+  if (!is.null(source$method) && source$method %in% c("cv.ls", "cv.aic", "cv.mae"))
     args$bwmethod <- source$method
   if (!is.null(source$scaling))
     args$bwscaling <- isTRUE(source$scaling)
@@ -114,7 +114,7 @@
   nobs <- nrow(xdat)
   ncon <- sum(xdati$icon)
   method <- resolve_choice(if (!is.null(args$bwmethod)) args$bwmethod else source$method,
-                           c("cv.ls", "cv.aic"))
+                           c("cv.ls", "cv.aic", "cv.mae"))
   bwtype <- resolve_choice(if (!is.null(args$bwtype)) args$bwtype else source$type,
                            c("fixed", "generalized_nn", "adaptive_nn"))
   # Kernel support belongs to the caller; never substitute another kernel.

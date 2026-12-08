@@ -451,9 +451,7 @@ npregbw.rbandwidth <-
           adaptive_nn = BW_ADAP_NN),
         itmax=itmax, int_RESTART_FROM_MIN=(if (remin) RE_MIN_TRUE else RE_MIN_FALSE),
         int_MINIMIZE_IO=if (isTRUE(getOption("np.messages"))) IO_MIN_FALSE else IO_MIN_TRUE,
-        bwmethod = switch(bws$method,
-          cv.aic = BWM_CVAIC,
-          cv.ls = BWM_CVLS),
+        bwmethod = .np_reg_bw_method_code(bws$method),
         kerneval = npContinuousKernelCode(bws),
         ukerneval = switch(bws$ukertype,
           aitchisonaitken = UKER_AIT,
@@ -705,7 +703,7 @@ npregbw.rbandwidth <-
     # Admit only compact NN search owners. Fitting, automatic
     # selection and other objectives retain their independent policies.
     if (isTRUE(cv.context) && bwtype %in% c("generalized_nn", "adaptive_nn") &&
-        method %in% c("cv.ls", "cv.aic") &&
+        method %in% c("cv.ls", "cv.aic", "cv.mae") &&
         identical(npTreeMode(), "on") &&
         npTreeAutoKernelEligible(bws = bws) &&
         identical(as.integer(bws[["ckerorder", exact = TRUE]]), 2L) &&
@@ -828,9 +826,7 @@ npregbw.rbandwidth <-
     itmax = itmax,
     int_RESTART_FROM_MIN = if (isTRUE(remin)) RE_MIN_TRUE else RE_MIN_FALSE,
     int_MINIMIZE_IO = if (isTRUE(eval.only) || !isTRUE(getOption("np.messages"))) IO_MIN_TRUE else IO_MIN_FALSE,
-    bwmethod = if (identical(objective, "ks")) RBWM_CVKS else switch(bws$method,
-      cv.aic = BWM_CVAIC,
-      cv.ls = BWM_CVLS),
+    bwmethod = if (identical(objective, "ks")) RBWM_CVKS else .np_reg_bw_method_code(bws$method),
     kerneval = npContinuousKernelCode(bws),
     ukerneval = switch(bws$ukertype,
       aitchisonaitken = UKER_AIT,
@@ -1283,7 +1279,7 @@ npRmpiPreparedObjectiveClearRegression <- function() {
   }
 
   bwtype %in% c("fixed", "generalized_nn", "adaptive_nn") &&
-    method %in% c("cv.ls", "cv.aic") &&
+    method %in% c("cv.ls", "cv.aic", "cv.mae") &&
     regtype %in% c("lc", "ll", "lp") &&
     bwsolver %in% c("mads", "mads+powell")
 }
@@ -1311,7 +1307,7 @@ npRmpiPreparedObjectiveClearRegression <- function() {
   }
 
   bwtype %in% c("fixed", "generalized_nn", "adaptive_nn") &&
-    method %in% c("cv.ls", "cv.aic") &&
+    method %in% c("cv.ls", "cv.aic", "cv.mae") &&
     identical(regtype, "lp") &&
     engine %in% c("nomad", "nomad+powell")
 }
@@ -1480,9 +1476,7 @@ npRmpiNomadEvalOnlyRegression <- function(runo,
     itmax = 0L,
     int_RESTART_FROM_MIN = RE_MIN_FALSE,
     int_MINIMIZE_IO = IO_MIN_TRUE,
-    bwmethod = switch(bws$method,
-      cv.aic = BWM_CVAIC,
-      cv.ls = BWM_CVLS),
+    bwmethod = .np_reg_bw_method_code(bws$method),
     kerneval = npContinuousKernelCode(bws),
     ukerneval = switch(bws$ukertype,
       aitchisonaitken = UKER_AIT,

@@ -403,6 +403,7 @@ double cv_func_con_distribution_categorical_ls(double *vector_scale_factor);
 double cv_func_distribution_categorical_ls(double *vector_scale_factor);
 /* double cv_func_np_density_categorical_ml(double *vector_scale_factor); */
 double cv_func_regression_categorical_ls(double *vector_scale_factor);
+double cv_func_regression_categorical_mae(double *vector_scale_factor);
 double cv_func_regression_categorical_ks(double *vector_scale_factor);
 double cv_func_lsqregression_categorical_check(double *vector_scale_factor);
 void np_beta_regression_bw_route_or_error(NPContinuousKernelRoute *route,
@@ -937,6 +938,7 @@ static const int OP_OFUN_OFFSETS[4] = { 0, 4, 8, 12 };
 #define RBWM_CVLS 1
 #define RBWM_CVCHECK 2
 #define RBWM_CVKS 3
+#define RBWM_CVMAE 4
 
 #define RBW_NOBSI   0
 #define RBW_IMULTII 1

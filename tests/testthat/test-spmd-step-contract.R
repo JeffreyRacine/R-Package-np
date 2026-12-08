@@ -205,6 +205,18 @@ test_that("SPMD opcode selection tags LL/LP CV routes for core bw families", {
   op.reg <- opcode.fun(mc = mc.reg, caller_env = environment())
   expect_identical(op.reg, "autodispatch.npregbw.cv_lllp")
 
+  for (type in c("ll", "lp")) {
+    mae.call <- substitute(npregbw(xdat = x, ydat = y, regtype = TYPE, bwmethod = "cv.mae"),
+                           list(TYPE = type))
+    mae.op <- opcode.fun(mc = mae.call, caller_env = environment())
+    expect_identical(mae.op, op.reg)
+    expect_identical(.npRmpi_spmd_timeout_class_from_opcode(mae.op), "cv-regression")
+  }
+  for (fn in c("npscoefbw", "npplregbw")) {
+    mae.call <- as.call(list(as.name(fn), regtype = "ll", bwmethod = "cv.mae"))
+    expect_identical(opcode.fun(mc = mae.call, caller_env = environment()), paste0("autodispatch.", fn))
+  }
+
   mc.sc <- quote(npscoefbw(xdat = x, ydat = y, zdat = z, regtype = "lp", degree = 1L, bwmethod = "cv.aic"))
   op.sc <- opcode.fun(mc = mc.sc, caller_env = environment())
   expect_identical(op.sc, "autodispatch.npscoefbw.cv_lllp")
