@@ -83,6 +83,17 @@
         bar_num = plot.errors.bar.num, boxplot_outliers = plot.bxp.out))
 
     interval.construction <- if (.ordinary.sd) "ordinary-bootstrap-sd"
+    # Record the calculation that actually supplied this panel's errors.
+    bootstrap.errors <- function(...) {
+      ordinary <- FALSE
+      result <- withCallingHandlers(compute.bootstrap.errors(...),
+        np_ordinary_spread = function(cnd) ordinary <<- TRUE)
+      if (ordinary) {
+        interval.construction <<- "ordinary-spread"
+        result$inference <- list(construction = "ordinary-spread")
+      }
+      result
+    }
     sub.supplied <- !missing(sub)
     coef.index <- .np_plot_match_coef_index(coef.index)
     common.scale <- .np_plot_match_flag(common.scale, "common.scale")
@@ -448,7 +459,7 @@
           boot.args$exdat <- x.eval[,1, drop = FALSE]
           boot.args$ezdat <- x.eval[,2, drop = FALSE]
         }
-        terr.obj <- do.call(compute.bootstrap.errors, boot.args)
+        terr.obj <- do.call(bootstrap.errors, boot.args)
         terr <- terr.obj[["boot.err"]]
         terr.all <- terr.obj[["boot.all.err"]]
 
@@ -543,7 +554,7 @@
           r1[[".plot_std_error"]] <- extract_scoef_se(tobj)
         if (plot.errors && identical(plot.errors.type, "all"))
           r1[[".plot_band_widths"]] <- terr.all
-        if (.ordinary.sd) r1$inference <- terr.obj[["inference"]]
+        if (identical(plot.errors.method, "bootstrap")) r1$inference <- terr.obj[["inference"]]
         r1[[".plot_rows"]] <- list(estimate = as.double(treg),
           corrected = terr[, 3L], widths = terr[, 1:2, drop = FALSE])
         r1$bias = NA
@@ -976,7 +987,7 @@
               boot.args$zdat <- zdat
               boot.args$ezdat <- ez.slice
             }
-            temp.boot.raw <- do.call(compute.bootstrap.errors, boot.args)
+            temp.boot.raw <- do.call(bootstrap.errors, boot.args)
             temp.err[seq_len(xi.neval),] <- temp.boot.raw[["boot.err"]]
             temp.all.err <- temp.boot.raw[["boot.all.err"]]
             temp.boot <- temp.boot.raw[["bxp"]]
@@ -1205,7 +1216,7 @@
                 temp.err[eval.rows, 3]
               )
             plot.out[[plot.index]]$bxp = temp.boot
-            if (.ordinary.sd) plot.out[[plot.index]]$inference <- temp.boot.raw[["inference"]]
+            if (identical(plot.errors.method, "bootstrap")) plot.out[[plot.index]]$inference <- temp.boot.raw[["inference"]]
             plot.out[[plot.index]][[".plot_rows"]] <- list(estimate = temp.mean[seq_len(xi.neval)],
               corrected = temp.err[seq_len(xi.neval), 3L],
               widths = temp.err[seq_len(xi.neval), 1:2, drop = FALSE])
@@ -1248,7 +1259,7 @@
                 temp.err[eval.rows, 3]
               )
             plot.out[[plot.index]]$bxp = temp.boot
-            if (.ordinary.sd) plot.out[[plot.index]]$inference <- temp.boot.raw[["inference"]]
+            if (identical(plot.errors.method, "bootstrap")) plot.out[[plot.index]]$inference <- temp.boot.raw[["inference"]]
             plot.out[[plot.index]][[".plot_rows"]] <- list(estimate = temp.mean[seq_len(xi.neval)],
               corrected = temp.err[seq_len(xi.neval), 3L],
               widths = temp.err[seq_len(xi.neval), 1:2, drop = FALSE])
@@ -1309,7 +1320,7 @@
               temp.err[seq_len(xi.neval),1:2] <- asym.obj$err
               temp.all.err <- asym.obj$all.err
             } else if (plot.errors.method == "bootstrap"){
-              temp.boot.raw <- compute.bootstrap.errors(
+              temp.boot.raw <- bootstrap.errors(
                                                     .ordinary.sd = .ordinary.sd,
                                                     xdat = xdat,
                                                     ydat = ydat,
@@ -1556,7 +1567,7 @@
                   temp.err[eval.rows, 3]
                 )
               plot.out[[plot.index]]$bxp = temp.boot
-              if (.ordinary.sd) plot.out[[plot.index]]$inference <- temp.boot.raw[["inference"]]
+              if (identical(plot.errors.method, "bootstrap")) plot.out[[plot.index]]$inference <- temp.boot.raw[["inference"]]
               plot.out[[plot.index]][[".plot_rows"]] <- list(estimate = temp.mean[seq_len(xi.neval)],
                 corrected = temp.err[seq_len(xi.neval), 3L],
                 widths = temp.err[seq_len(xi.neval), 1:2, drop = FALSE])
@@ -1594,7 +1605,7 @@
                   temp.err[eval.rows, 3]
                 )
               plot.out[[plot.index]]$bxp = temp.boot
-              if (.ordinary.sd) plot.out[[plot.index]]$inference <- temp.boot.raw[["inference"]]
+              if (identical(plot.errors.method, "bootstrap")) plot.out[[plot.index]]$inference <- temp.boot.raw[["inference"]]
               plot.out[[plot.index]][[".plot_rows"]] <- list(estimate = temp.mean[seq_len(xi.neval)],
                 corrected = temp.err[seq_len(xi.neval), 3L],
                 widths = temp.err[seq_len(xi.neval), 1:2, drop = FALSE])

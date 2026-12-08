@@ -413,6 +413,8 @@
       if (identical(request$center, "bias-corrected")) {
         construction <- meta[["construction"]]
         correction <- meta[["correction"]]
+        if (family == "npscoef" && identical(construction, "ordinary-spread"))
+          meta$correction_uncertainty <- .np_plot_ordinary_note(family)
         if (identical(meta[["correction"]], "corrected-donor"))
           meta$correction_uncertainty <- "The estimator and its correction vary together through their joint donor contributions at fixed bandwidth."
         if (family == "npudens" && isTRUE(construction %in%
