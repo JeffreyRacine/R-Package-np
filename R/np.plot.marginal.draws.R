@@ -37,12 +37,17 @@
     original[ii] <<- part$original.center
     part
   }
-  if (interval == "sd") {
+  if (interval %in% c("sd", "smoothed-sd")) {
     # Gaussian errors use the analytic row norm. Resampling uses the observed
     # SD of each full corrected empirical statistic with its actual law.
     z <- if (law == "gaussian")
       .np_plot_joint_scale(n, m, rows, law, B, alpha, band, tile = tile) else
-      .np_plot_joint_resample(n, m, rows, law, block$length, B, alpha, band, interval, tile = tile)
+      .np_plot_joint_resample(n, m, rows, law, block$length, B, alpha, band, "sd", tile = tile)
+    if (interval == "smoothed-sd") {
+      scale <- .np_density_smoothed_sd(state, grid, tile)
+      z$all.err <- lapply(z$all.err, function(width) width * (scale/z$se))
+      z$se <- scale
+    }
     center <- z$err[, "center"]
     limits <- lapply(z$all.err, function(width)
       array(c(center-width[,1L], center+width[,2L]), c(m,2L,1L)))
@@ -89,6 +94,7 @@
   list(original.center=original, center=unname(center), se=se, bands=limits, intervals=limits,
        correction="corrected-donor", construction=paste0("donor-", interval), law=law,
        calibration.method=interval, draws=draws, resolution=resolution,
-       studentization=if (interval=="sd") "Coordinate SD of the corrected donor process",
+       studentization=switch(interval, sd="Coordinate SD of the corrected donor process",
+                             `smoothed-sd`="Smoothed corrected-donor population SD at the fitted bandwidth. Simulated critical values use the empirical standardized process."),
        settings=list(primary=interval, block.selection=block))
 }

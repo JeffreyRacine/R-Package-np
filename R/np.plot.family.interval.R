@@ -81,6 +81,7 @@
   if (is.null(interval)) return(dots)
   choices <- c("normal-sd", "percentile", "symmetric-sd", "asymmetric-sd",
                "asymmetric-sd-envelope", "outer-calibrated-percentile")
+  if (family == "npudens") choices <- c(choices, "smoothed-sd")
   if (family != "npcopula") choices <- c(choices, "sd")
   if (family %in% c("npudens", "npudist", "npcdens", "npcdist"))
     choices <- c(choices, "reference-pairs")
@@ -120,6 +121,15 @@
       (is.null(dots[["bootstrap"]]) || isTRUE(dots[["bootstrap"]] %in% c("inid","fixed","geom"))) &&
       .np_plot_quantile_root_eligible(quantile.bws, .np_plot_data_field(dots, "tau", .5))) {
     dots$.np.interval.request$median.roots <- TRUE
+    dots$band <- scope
+    return(dots)
+  }
+  if (interval == "smoothed-sd") {
+    if (!corrected || !is.null(bias) || !.np_marginal_draw_eligible(quantile.bws) ||
+        !method %in% c("asymptotic", "bootstrap") ||
+        (!is.null(dots[["bootstrap"]]) && !identical(dots[["bootstrap"]], "inid")))
+      stop("smoothed-sd requires a bias-corrected scalar density with fixed, unbounded Gaussian2 smoothing and Gaussian errors or independent pairs.", call. = FALSE)
+    dots$.np.interval.request$marginal.draws <- TRUE
     dots$band <- scope
     return(dots)
   }
@@ -398,6 +408,8 @@
       actual
     } else if (isTRUE(meta[["structural_band"]]) && identical(actual,"sd")) {
       "sd"
+    } else if (identical(construction, "donor-smoothed-sd")) {
+      "sd"
     } else if (isTRUE(meta$correction %in% c("lp-response","corrected-donor")) &&
                isTRUE(actual %in% c("sd","percentile"))) {
       actual
@@ -486,6 +498,8 @@
         simultaneous = "Maximum absolute standardized quantile times corrected resampling SD",
         bonferroni = "Bonferroni absolute standardized quantile with joint protection, times corrected resampling SD")
     }
+    if (identical(construction, "donor-smoothed-sd"))
+      endpoint <- sub("times corrected (donor|resampling) SD$", "times smoothed population SD", endpoint)
     if (identical(meta$correction, "smoothed-density")) {
       scoped <- meta$calibration_details$critical_components$endpoint[[key]]
       if (!is.null(scoped)) endpoint <- scoped

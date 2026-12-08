@@ -1,4 +1,7 @@
 # np 0.80-4
+* Independent scalar density plots support an explicit smoothed population SD
+  with bias-corrected Gaussian or independent-pairs bands and fixed Gaussian2
+  smoothing. Use `interval="smoothed-sd"` to select it.
 * Bias-corrected location-scale median pairs bands warn when an isolated
   Gaussian donor can make the fitted-shift interval width unstable.
 * For smooth-coefficient mean slices with separate scalar continuous predictors,

@@ -786,6 +786,8 @@
     candidates <- sprintf("%s %s band using corrected structural %s SD", level, band, method)
   if (identical(construction, "ordinary-bootstrap-sd"))
     candidates <- sprintf("%s %s bootstrap variability intervals using coordinate standard deviations",level,band)
+  if (identical(construction, "donor-smoothed-sd"))
+    candidates <- sprintf("%s %s band using smoothed population SD", level, band)
   if (identical(construction, "donor-sd"))
     candidates <- sprintf("%s %s band using corrected donor standard deviations", level, band)
   if (isTRUE(construction %in% c("median-root-sd","median-root-percentile")))
@@ -833,7 +835,7 @@
       candidates <- sub(" simultaneous ", paste0(" ", display.scope, " "),
                         candidates, fixed = TRUE)
     } else if (isTRUE(construction %in% c("guide-region", "smoothed-beta-binomial",
-                                          "median-derivative-sd", "median-derivative-percentile", "ordinary-bootstrap-sd", "median-root-sd", "median-root-percentile", "structural-sd", "donor-sd", "donor-percentile", "unit-refitted-percentile", "class-refitted-pairs", "lp-response-coordinate-sd", "lp-response-direct-ranks",
+                                          "median-derivative-sd", "median-derivative-percentile", "ordinary-bootstrap-sd", "median-root-sd", "median-root-percentile", "structural-sd", "donor-sd", "donor-percentile", "donor-smoothed-sd", "unit-refitted-percentile", "class-refitted-pairs", "lp-response-coordinate-sd", "lp-response-direct-ranks",
                                           "conditional-pilot", "lp-response", "lp-response-cdf", "lp-response-slice", "cdf-jackknife", "stratified-density-jackknife", "pairs-score", "pairs-score-sd", "pairs-local-wilson", "slope-score", "bounded-response", "density-spacing", "density-spacing-sd",
                                           "nearest-jackknife", "bounded-nearest-jackknife", "nearest-sd", "nearest-directional-sd", "shape-constrained-sd", "bounded-nearest-symmetric-sd", "bounded-nearest-asymmetric-sd",
                                           "nearest-pairs", "stratified-pairs", "block-reference",
@@ -887,6 +889,7 @@
       "median-root-sd" = "corrected median SD", "median-root-percentile" = "refitted median percentiles",
       "unit-refitted-percentile" = "refitted index percentiles",
       "structural-sd" = "corrected structural SD",
+      "donor-smoothed-sd" = "smoothed population SD",
       "donor-sd" = "corrected donor SD", "donor-percentile" = "corrected donor percentiles",
       "class-refitted-pairs" = "refitted class percentiles",
       "lp-response-coordinate-sd" = "conditional-response SD",
@@ -8735,6 +8738,9 @@ plotFactor <- function(f, y, ...){
     return(c(pointwise = "Pointwise (corrected structural SD)",
              simultaneous = "Simultaneous (standardized maximum)",
              bonferroni = "Bonferroni (corrected structural SD)"))
+  if (identical(construction, "donor-smoothed-sd"))
+    return(c(pointwise="Pointwise (smoothed SD)", simultaneous="Simultaneous (maximum, smoothed SD)",
+             bonferroni="Bonferroni (smoothed SD)"))
   if (identical(construction, "donor-sd"))
     return(c(pointwise="Pointwise (corrected SD)", simultaneous="Simultaneous (standardized maximum)",
              bonferroni="Bonferroni (corrected SD)"))
