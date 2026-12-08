@@ -6312,10 +6312,13 @@
     stop("internal fit.mean.train payload is invalid for exact wild smooth coefficient bootstrap", call. = FALSE)
 
   if (identical(target, "grad") && !leave.one.out) {
-    state <- .np_plot_with_local_compiled_eval(
-      .np_scoef_fit_internal(bws = bws, txdat = txdat, tydat = ydat,
-        tzdat = tzdat, exdat = exdat, ezdat = ezdat, iterate = FALSE, se = FALSE,
-        .np_coefficient_projection = gradient.index))
+    state.args <- list(bws = bws, txdat = txdat, tydat = ydat, exdat = exdat,
+                       iterate = FALSE, se = FALSE, .np_coefficient_projection = gradient.index)
+    if (!miss.z) {
+      state.args$tzdat <- tzdat
+      state.args$ezdat <- ezdat
+    }
+    state <- .np_plot_with_local_compiled_eval(do.call(.np_scoef_fit_internal, state.args))
     out <- .np_plot_boot_from_hat_blocks_wild(
       hat.block.fun = function(first, last) .np_plot_with_local_compiled_eval(
         .npscoef_coefficient_projection_block(state, first, last)),
@@ -17731,6 +17734,7 @@ compute.default.error.range <- function(center, err) {
   description <- switch(family,
     npindex = "Ordinary bootstrap spread with the fitted direction held fixed.",
     nplsqreg = "Ordinary transformed-response bootstrap spread.",
+    npscoef = "Ordinary smooth-coefficient bootstrap spread.",
     npconmode = "Ordinary probability bootstrap spread.",
     npcdens = , npcdist = "Ordinary bootstrap spread.")
   if (!is.null(description)) paste(description, "Correction uncertainty is omitted.")

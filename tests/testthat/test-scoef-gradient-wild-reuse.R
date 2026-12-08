@@ -143,3 +143,31 @@ test_that("categorical coefficient projections retain their moment kernel units"
       expect_identical(.Random.seed,rng)
     }
 })
+
+test_that("an omitted smooth-coefficient modifier stays omitted in wild projections", {
+  withr::local_options(np.messages = FALSE)
+  withr::local_preserve_seed()
+  x <- data.frame(x = seq(-0.8, 1.3, length.out = 70L))
+  y <- x$x * cos(x$x) + 0.25 * sin(9 * seq_along(x$x))
+  b <- npscoefbw(xdat = x, ydat = y, bws = .35, bandwidth.compute = FALSE)
+  g <- x[c(4L, 17L, 39L, 67L), , drop = FALSE]
+  pilot <- fitted(npscoef(b, txdat = x, tydat = y, exdat = x, iterate = FALSE))
+  set.seed(2026)
+  mult <- matrix(ifelse(runif(nrow(x)*7L) <= .5, -1, 1), ncol = 7L)
+  truth <- t(vapply(seq_len(ncol(mult)), function(j)
+    npscoef(b, txdat = x, tydat = pilot + (y - pilot)*mult[, j], exdat = g,
+            iterate = FALSE)$grad[, 1L], numeric(nrow(g))))
+  set.seed(2026)
+  actual <- .np_wild_boot_from_scoef_exact(txdat = x, ydat = y, exdat = g, bws = b,
+    B = 7L, wild = "rademacher", target = "grad", gradient.index = 1L)
+  expect_equal(unname(actual$t), unname(truth), tolerance = 1e-9)
+  fit <- npscoef(b, txdat = x, tydat = y)
+  saved <- suppressWarnings(plot(fit, gradients = TRUE, errors = "bootstrap",
+    bootstrap = "inid", center = "bias-corrected", band = "pointwise", B = 99L,
+    neval = 5L, sub = "My subtitle", output = "data"))
+  owner <- saved$targets$inference_id[[1L]]
+  expect_identical(saved$inference[[owner]]$correction_uncertainty,
+                   .np_plot_ordinary_note("npscoef"))
+  expect_match(paste(capture.output(print(summary(saved))), collapse = " "),
+               "Correction uncertainty is omitted", fixed = TRUE)
+})
