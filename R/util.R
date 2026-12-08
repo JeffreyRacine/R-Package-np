@@ -4736,6 +4736,7 @@ bwmToPrint <- function(s){
          cv.ml = "Maximum Likelihood Cross-Validation",
          cv.cdf = "Least Squares Cross-Validation",
          cv.ls = "Least Squares Cross-Validation",
+         cv.mae = "Mean Absolute Error Cross-Validation",
          "normal-reference" = "Normal Reference")
 }
 
@@ -5259,6 +5260,12 @@ DBWM_CVLS = 0
 ##regression
 BWM_CVAIC = 0
 RBWM_CVKS = 3L
+RBWM_CVMAE = 4L
+
+.np_reg_bw_method_code <- function(method) {
+  switch(method, cv.ls = BWM_CVLS, cv.aic = BWM_CVAIC, cv.mae = RBWM_CVMAE,
+         stop("unsupported regression bandwidth selection method", call. = FALSE))
+}
 
 REGTYPE_LP0 = 0
 REGTYPE_LP = 2

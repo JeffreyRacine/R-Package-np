@@ -1606,6 +1606,7 @@ typedef struct {
   int *kernel_u;
   int *kernel_o;
   int bwm;
+  int absolute_loss;
   int bandwidth_mode;
   int num_obs;
   int num_reg_unordered;
@@ -1656,7 +1657,7 @@ static int np_regression_categorical_profile_cv_body(
   int *prof_id = NULL, *prof_rep = NULL;
   int nprof = 0;
   double **profile_unordered = NULL, **profile_ordered = NULL;
-  double *counts = NULL, *sums = NULL, *sums2 = NULL, *weighted_sum = NULL;
+  double *counts = NULL, *sums = NULL, *profile_moment = NULL, *weighted_sum = NULL;
   double *profile_y[2];
   double cv = 0.0;
   int ok = 0;
@@ -1709,21 +1710,21 @@ static int np_regression_categorical_profile_cv_body(
   np_categorical_profile_owner_take_vector(owner, counts);
   sums = alloc_vecd(nprof);
   np_categorical_profile_owner_take_vector(owner, sums);
-  sums2 = alloc_vecd(nprof);
-  np_categorical_profile_owner_take_vector(owner, sums2);
+  profile_moment = alloc_vecd(nprof);
+  np_categorical_profile_owner_take_vector(owner, profile_moment);
   weighted_sum = alloc_vecd(2*nprof);
   np_categorical_profile_owner_take_vector(owner, weighted_sum);
 
   if(((num_reg_unordered > 0) && profile_unordered == NULL) ||
      ((num_reg_ordered > 0) && profile_ordered == NULL) ||
-     counts == NULL || sums == NULL || sums2 == NULL || weighted_sum == NULL)
+     counts == NULL || sums == NULL || profile_moment == NULL || weighted_sum == NULL)
     goto cleanup;
 
   for(g = 0; g < nprof; g++){
     const int rep = prof_rep[g];
     counts[g] = 0.0;
     sums[g] = 0.0;
-    sums2[g] = 0.0;
+    profile_moment[g] = 0.0;
     for(j = 0; j < num_reg_unordered; j++)
       profile_unordered[j][g] = matrix_X_unordered[j][rep];
     for(j = 0; j < num_reg_ordered; j++)
@@ -1734,7 +1735,8 @@ static int np_regression_categorical_profile_cv_body(
     g = prof_id[i];
     counts[g] += 1.0;
     sums[g] += vector_Y[i];
-    sums2[g] += vector_Y[i]*vector_Y[i];
+    if(!call->absolute_loss)
+      profile_moment[g] += vector_Y[i]*vector_Y[i];
   }
 
   profile_y[0] = sums;
@@ -1822,16 +1824,30 @@ static int np_regression_categorical_profile_cv_body(
       const double D = B - L;
       if(!(fabs(D) > DBL_MIN) || !R_FINITE(D))
         goto cleanup;
-      contrib = (B*B*sums2[g] - 2.0*B*A*sums[g] + counts[g]*A*A)/(D*D);
+      if(call->absolute_loss){
+        /* Reuse the aggregate slots for the full fit and its PRESS factor. */
+        weighted_sum[2*g] = A/B;
+        profile_moment[g] = B/D;
+        continue;
+      }
+      contrib = (B*B*profile_moment[g] - 2.0*B*A*sums[g] + counts[g]*A*A)/(D*D);
     } else {
       const double m = A/B;
-      contrib = sums2[g] - 2.0*m*sums[g] + counts[g]*m*m;
+      contrib = profile_moment[g] - 2.0*m*sums[g] + counts[g]*m*m;
       *traceH_out += counts[g]*L/B;
     }
 
     if(!R_FINITE(contrib) || contrib < -1e-7)
       goto cleanup;
     cv += contrib;
+  }
+
+  /* Absolute deviations require the individual responses within each profile. */
+  if(call->absolute_loss){
+    for(i = 0; i < num_obs; ++i){
+      g = prof_id[i];
+      cv += fabs((vector_Y[i] - weighted_sum[2*g])*profile_moment[g]);
+    }
   }
 
   *cv_out = cv;
@@ -1857,7 +1873,7 @@ static int np_regression_categorical_profile_cv(
 int *kernel_c,
 int *kernel_u,
 int *kernel_o,
-const int bwm,
+const int bwm, const int absolute_loss,
 const int BANDWIDTH_reg,
 const int num_obs,
 const int num_reg_unordered,
@@ -1878,7 +1894,7 @@ double *traceH_out)
     .kernel_c = kernel_c,
     .kernel_u = kernel_u,
     .kernel_o = kernel_o,
-    .bwm = bwm,
+    .bwm = bwm, .absolute_loss = absolute_loss,
     .bandwidth_mode = BANDWIDTH_reg,
     .num_obs = num_obs,
     .num_reg_unordered = num_reg_unordered,
@@ -12401,7 +12417,13 @@ static inline double np_check_loss_value(const double residual, const double tau
   return residual * (tau - (residual < 0.0 ? 1.0 : 0.0));
 }
 
-static inline double np_regression_cv_loss_value(const int bwm,
+static inline double np_regression_residual_loss(const double residual,
+                                                 const int absolute_loss)
+{
+  return absolute_loss ? fabs(residual) : residual*residual;
+}
+
+static inline double np_regression_cv_loss_value(const int bwm, const int absolute_loss,
                                                  const double fit_response,
                                                  const double loss_response)
 {
@@ -12414,7 +12436,7 @@ static inline double np_regression_cv_loss_value(const int bwm,
   const double residual = loss_response - fit_response;
   return (bwm == RBWM_CVCHECK) ?
     np_check_loss_value(residual, np_lsq_tau_extern) :
-    residual*residual;
+    np_regression_residual_loss(residual, absolute_loss);
 }
 
 /*
@@ -14135,7 +14157,7 @@ static int np_cv_has_polynomial_support(const double *linear_basis,
 }
 
 static NPRegCvLpResult np_regression_cv_lp_basis_fixed(
-    const int bwm,
+    const int bwm, const int absolute_loss,
     const int num_obs,
     const int num_reg_unordered,
     const int num_reg_ordered,
@@ -14612,7 +14634,7 @@ static NPRegCvLpResult np_regression_cv_lp_basis_fixed(
         (bwm == RBWM_CVCHECK && vector_lsq_loss_extern != NULL) ?
         vector_lsq_loss_extern[eval_idx] :
         vector_Y[eval_idx];
-      result.cv += np_regression_cv_loss_value(bwm, fit, loss_y);
+      result.cv += np_regression_cv_loss_value(bwm, absolute_loss, fit, loss_y);
     }
 
     if(bwm == RBWM_CVAIC){
@@ -14774,7 +14796,7 @@ fail_reciprocal_prepare:
 }
 
 static NP_NOINLINE NPRegCvLpResult np_regression_cv_lp_basis_adaptive_blas(
-    const int bwm,
+    const int bwm, const int absolute_loss,
     const int num_obs,
     const int num_reg_unordered,
     const int num_reg_ordered,
@@ -15123,7 +15145,7 @@ static NP_NOINLINE NPRegCvLpResult np_regression_cv_lp_basis_adaptive_blas(
       double fit = 0.0;
       for(l = 0; l < nterms; l++)
         fit += eval_basis[l]*solve_workspace.rhs_work[l];
-      result.cv += np_regression_cv_loss_value(bwm, fit,
+      result.cv += np_regression_cv_loss_value(bwm, absolute_loss, fit,
         (bwm == RBWM_CVCHECK && vector_lsq_loss_extern != NULL) ?
         vector_lsq_loss_extern[j] : yj);
     }
@@ -15214,7 +15236,7 @@ static int np_regression_cv_ann_tree_moments(
   return status;
 }
 
-static NPRegCvLpResult np_regression_cv_lp_objective(const int bwm,
+static NPRegCvLpResult np_regression_cv_lp_objective(const int bwm, const int absolute_loss,
                                                      const int BANDWIDTH_reg,
                                                      const int num_obs,
                                                      const int num_reg_unordered,
@@ -15379,7 +15401,7 @@ static NPRegCvLpResult np_regression_cv_lp_objective(const int bwm,
                                &ov_cont_from_cache);
 
     if(use_canonical_lp_kernel && !all_large_gate){
-      result = np_regression_cv_lp_basis_fixed(bwm,
+      result = np_regression_cv_lp_basis_fixed(bwm, absolute_loss,
                                                    num_obs,
                                                    num_reg_unordered,
                                                    num_reg_ordered,
@@ -15578,7 +15600,7 @@ static NPRegCvLpResult np_regression_cv_lp_objective(const int bwm,
                   err/den;
                 result.cv += (bwm == RBWM_CVCHECK) ?
                   np_check_loss_value(err_loo, np_lsq_tau_extern) :
-                  err_loo*err_loo;
+                  np_regression_residual_loss(err_loo, absolute_loss);
               } else {
                 result.cv += err*err;
                 result.traceH += hii;
@@ -15604,7 +15626,7 @@ static NPRegCvLpResult np_regression_cv_lp_objective(const int bwm,
     if((BANDWIDTH_reg == BW_ADAP_NN) && !adaptive_tree && (glp_nterms >= 4)){
       NPRegCvLpResult adaptive_result =
         np_regression_cv_lp_basis_adaptive_blas(
-          bwm,
+          bwm, absolute_loss,
           num_obs,
           num_reg_unordered,
           num_reg_ordered,
@@ -16078,7 +16100,7 @@ static NPRegCvLpResult np_regression_cv_lp_objective(const int bwm,
               (bwm == RBWM_CVCHECK && vector_lsq_loss_extern != NULL) ?
               vector_lsq_loss_extern[j] :
               vector_Y[j];
-            result.cv += np_regression_cv_loss_value(bwm, mhat, loss_y);
+            result.cv += np_regression_cv_loss_value(bwm, absolute_loss, mhat, loss_y);
           }
         }
 
@@ -16650,7 +16672,7 @@ static int np_regression_ann_bounded_prepare(NPAdaptiveFoldRowContext *context,
 }
 
 static NPRegCvLpResult np_regression_cv_scalar_adaptive_exact(
-  const int bwm,
+  const int bwm, const int absolute_loss,
   const int num_obs,
   const int num_reg_unordered,
   const int num_reg_ordered,
@@ -16722,7 +16744,7 @@ static NPRegCvLpResult np_regression_cv_scalar_adaptive_exact(
       goto cleanup_adaptive_exact_scalar;
     fitted = numerator/denominator;
     result.cv += np_regression_cv_loss_value(
-      bwm, fitted,
+      bwm, absolute_loss, fitted,
       (bwm == RBWM_CVCHECK && vector_lsq_loss_extern != NULL) ?
       vector_lsq_loss_extern[held_out] : vector_Y[held_out]);
     if(!isfinite(result.cv))
@@ -16746,7 +16768,7 @@ cleanup_adaptive_exact_scalar:
 
 double np_kernel_estimate_regression_categorical_ls_aic(
 int lp_engine,
-int bwm,
+int criterion,
 int KERNEL_reg,
 int KERNEL_unordered_reg,
 int KERNEL_ordered_reg,
@@ -16761,6 +16783,9 @@ double **matrix_X_continuous,
 double *vector_Y,
 double *vector_scale_factor,
 int *num_categories){
+  const int absolute_loss = criterion == RBWM_CVMAE;
+  const int bwm = absolute_loss ? RBWM_CVLS : criterion;
+
 
   np_gate_override_clear();
 
@@ -16891,7 +16916,7 @@ int * kernel_c = NULL, * kernel_u = NULL, * kernel_o = NULL;
      adaptive_successor_bandwidth != NULL){
     const NPRegCvLpResult adaptive_exact =
       np_regression_cv_scalar_adaptive_exact(
-        bwm,
+        bwm, absolute_loss,
         num_obs,
         num_reg_unordered,
         num_reg_ordered,
@@ -16939,7 +16964,7 @@ int * kernel_c = NULL, * kernel_u = NULL, * kernel_o = NULL;
     ks_tree_use = 0;
 
   if(lp_engine == NP_LP_ENGINE_GENERAL){
-    NPRegCvLpResult lp_result = np_regression_cv_lp_objective(bwm,
+    NPRegCvLpResult lp_result = np_regression_cv_lp_objective(bwm, absolute_loss,
                                                               BANDWIDTH_reg,
                                                               num_obs,
                                                               num_reg_unordered,
@@ -16972,7 +16997,7 @@ int * kernel_c = NULL, * kernel_u = NULL, * kernel_o = NULL;
     if(np_regression_categorical_profile_cv(kernel_c,
                                             kernel_u,
                                             kernel_o,
-                                            bwm,
+                                            bwm, absolute_loss,
                                             BANDWIDTH_reg,
                                             num_obs,
                                             num_reg_unordered,
@@ -17077,7 +17102,7 @@ int * kernel_c = NULL, * kernel_u = NULL, * kernel_o = NULL;
               err/den;
             cv += (bwm == RBWM_CVCHECK) ?
               np_check_loss_value(err_loo, np_lsq_tau_extern) :
-              err_loo*err_loo;
+              np_regression_residual_loss(err_loo, absolute_loss);
           } else {
             cv += err*err;
             traceH += hii;
@@ -17102,7 +17127,7 @@ int * kernel_c = NULL, * kernel_u = NULL, * kernel_o = NULL;
                                          operator,
                                          ks_tree_use)){
     const NPRegCvLpResult lp0_result =
-      np_regression_cv_lp_basis_fixed(bwm,
+      np_regression_cv_lp_basis_fixed(bwm, absolute_loss,
                                       num_obs,
                                       num_reg_unordered,
                                       num_reg_ordered,
@@ -17323,7 +17348,7 @@ int * kernel_c = NULL, * kernel_u = NULL, * kernel_o = NULL;
         (bwm == RBWM_CVCHECK && vector_lsq_loss_extern != NULL) ?
         vector_lsq_loss_extern[ii] :
         vector_Y[ii];
-      cv += np_regression_cv_loss_value(bwm, mean[ii2]/sk, loss_y);
+      cv += np_regression_cv_loss_value(bwm, absolute_loss, mean[ii2]/sk, loss_y);
       if(bwm == RBWM_CVAIC){
         double row_aicc = np_rly_cv_diagonal(aicc,ii,
           num_reg_unordered,num_reg_ordered,kernel_o,lambda,matrix_X_ordered,
@@ -17392,7 +17417,7 @@ finish_cv_path:
  * CVLS/CVAIC algebra here so route providers never own estimator semantics.
  */
 static inline int np_regression_cv_scalar_accumulate_scaled_row(
-  const int bwm,
+  const int bwm, const int absolute_loss,
   const int evaluation,
   const int num_obs,
   const double * const response,
@@ -17416,7 +17441,10 @@ static inline int np_regression_cv_scalar_accumulate_scaled_row(
     numerator += row[observation]*response[observation];
   fitted = numerator/row_sum;
   residual = response[evaluation] - fitted;
-  *cv += residual*residual;
+  if(absolute_loss)
+    *cv += fabs(residual);
+  else
+    *cv += residual*residual;
   if(bwm == RBWM_CVAIC)
     *traceH += row[evaluation]/row_sum;
 
@@ -17515,6 +17543,7 @@ static int np_beta_loo_geometry_prepare(
  */
 typedef struct {
   int bwm;
+  int absolute_loss;
   int kernel_unordered;
   int kernel_ordered;
   int bandwidth_mode;
@@ -17715,7 +17744,7 @@ static int np_regression_cv_scalar_continuous_route_body(
       row_context, evaluation, omitted, &row_sum, NULL);
     if(row_status != NP_CONTINUOUS_ROW_OK ||
        np_regression_cv_scalar_accumulate_scaled_row(
-         bwm, evaluation, num_obs, vector_Y, row, row_sum,
+         bwm, call->absolute_loss, evaluation, num_obs, vector_Y, row, row_sum,
          &cv, &traceH) != 0)
       goto cleanup_route;
   }
@@ -17753,7 +17782,7 @@ static SEXP np_regression_cv_scalar_route_execute(void *data)
 }
 
 static NP_NOINLINE int np_regression_cv_scalar_continuous_route(
-  const int bwm,
+  const int bwm, const int absolute_loss,
   const int KERNEL_unordered_reg,
   const int KERNEL_ordered_reg,
   const int BANDWIDTH_reg,
@@ -17773,7 +17802,7 @@ static NP_NOINLINE int np_regression_cv_scalar_continuous_route(
   double * const objective)
 {
   const NPRegressionCvScalarRouteCall call = {
-    bwm,
+    bwm, absolute_loss,
     KERNEL_unordered_reg,
     KERNEL_ordered_reg,
     BANDWIDTH_reg,
@@ -18077,14 +18106,20 @@ static int np_regression_cv_lp_continuous_route_body(
       /* The shifted response is fitted, but the held-out observation is scored on its original scale. */
       cv += np_check_loss_value(vector_lsq_loss_extern[evaluation] - fitted, np_lsq_tau_extern);
     } else if(bwm == RBWM_CVLS && BANDWIDTH_reg != BW_FIXED) {
-      cv += residual*residual;
+      if(call->absolute_loss)
+        cv += fabs(residual);
+      else
+        cv += residual*residual;
     } else if(bwm == RBWM_CVLS) {
       double denominator;
 
       if(!np_lp_delete_denominator(leverage, &denominator))
         goto cleanup_lp_route;
       residual /= denominator;
-      cv += residual*residual;
+      if(call->absolute_loss)
+        cv += fabs(residual);
+      else
+        cv += residual*residual;
     } else {
       cv += residual*residual;
       traceH += leverage;
@@ -18126,7 +18161,7 @@ static SEXP np_regression_cv_lp_route_execute(void *data)
 }
 
 static NP_NOINLINE int np_regression_cv_lp_continuous_route(
-  const int bwm,
+  const int bwm, const int absolute_loss,
   const int KERNEL_unordered_reg,
   const int KERNEL_ordered_reg,
   const int BANDWIDTH_reg,
@@ -18146,7 +18181,7 @@ static NP_NOINLINE int np_regression_cv_lp_continuous_route(
   double * const objective)
 {
   const NPRegressionCvScalarRouteCall call = {
-    bwm,
+    bwm, absolute_loss,
     KERNEL_unordered_reg,
     KERNEL_ordered_reg,
     BANDWIDTH_reg,
@@ -18209,7 +18244,7 @@ int np_lsq_beta_deleted_rows(double bandwidth, const double *scale, double *rows
  */
 double np_kernel_estimate_regression_categorical_ls_aic_ctx(
 int lp_engine,
-int bwm,
+int criterion,
 int KERNEL_reg,
 int KERNEL_unordered_reg,
 int KERNEL_ordered_reg,
@@ -18228,12 +18263,15 @@ const NPContinuousKernelRoute * const kernel_route,
 NPContinuousKernelDerivativeDiagnostics * const kernel_route_diagnostics,
 const int categorical_compress)
 {
+  const int absolute_loss = criterion == RBWM_CVMAE;
+  const int bwm = absolute_loss ? RBWM_CVLS : criterion;
+
   double objective = DBL_MAX;
 
   if(kernel_route == NULL && kernel_route_diagnostics == NULL &&
      categorical_compress == 0)
     return np_kernel_estimate_regression_categorical_ls_aic(
-      lp_engine, bwm, KERNEL_reg, KERNEL_unordered_reg, KERNEL_ordered_reg,
+      lp_engine, criterion, KERNEL_reg, KERNEL_unordered_reg, KERNEL_ordered_reg,
       BANDWIDTH_reg, num_obs, num_reg_unordered, num_reg_ordered,
       num_reg_continuous, matrix_X_unordered, matrix_X_ordered,
       matrix_X_continuous, vector_Y, vector_scale_factor, num_categories);
@@ -18254,7 +18292,7 @@ const int categorical_compress)
 
   if(lp_engine == NP_LP_ENGINE_SCALAR) {
     if(np_regression_cv_scalar_continuous_route(
-         bwm, KERNEL_unordered_reg, KERNEL_ordered_reg, BANDWIDTH_reg,
+         bwm, absolute_loss, KERNEL_unordered_reg, KERNEL_ordered_reg, BANDWIDTH_reg,
          num_obs, num_reg_unordered, num_reg_ordered, num_reg_continuous,
          matrix_X_unordered, matrix_X_ordered, matrix_X_continuous,
          vector_Y, vector_scale_factor, num_categories,
@@ -18263,7 +18301,7 @@ const int categorical_compress)
       return DBL_MAX;
   } else {
     if(np_regression_cv_lp_continuous_route(
-         bwm, KERNEL_unordered_reg, KERNEL_ordered_reg, BANDWIDTH_reg,
+         bwm, absolute_loss, KERNEL_unordered_reg, KERNEL_ordered_reg, BANDWIDTH_reg,
          num_obs, num_reg_unordered, num_reg_ordered, num_reg_continuous,
          matrix_X_unordered, matrix_X_ordered, matrix_X_continuous,
          vector_Y, vector_scale_factor, num_categories,

@@ -170,3 +170,15 @@ test_that("copula grid coordinates cannot fall back to equal-length training dat
   x$evaluation <- "sample"
   expect_identical(coordinates(x)[[1L]], 1:4)
 })
+
+test_that("MAE and the default regression score use their respective deleted losses", {
+  withr::local_options(list(np.messages = FALSE))
+  x <- data.frame(g = factor(rep(1:2, each = 4)))
+  y <- c(0, 0, 0, 0, 1, 1, 1, 13)
+  ls <- npregbw(xdat = x, ydat = y, bws = 0, bandwidth.compute = FALSE)
+  mae <- npregbw(xdat = x, ydat = y, bws = 0, bandwidth.compute = FALSE,
+                 bwmethod = "cv.mae")
+  expect_identical(ls$method, "cv.ls")
+  expect_equal(.npregbw_eval_only(x, y, ls)$objective, 24)
+  expect_equal(.npregbw_eval_only(x, y, mae)$objective, 3)
+})

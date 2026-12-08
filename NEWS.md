@@ -1,4 +1,8 @@
 # np 0.80-4
+* `npregbw()` accepts `bwmethod = "cv.mae"` to select bandwidths by
+  mean absolute leave-one-out prediction error for the ordinary regression fit.
+  Least-squares cross-validation remains the default.
+
 * Corrected bootstrap percentile plots require variation in the estimated
   correction. Expert density and distribution pairs bands that incorporate
   additional references can be requested with `interval="reference-pairs"`.

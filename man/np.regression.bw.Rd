@@ -267,7 +267,13 @@ These arguments choose the selection criterion and the way continuous bandwidths
     which method to use to select bandwidths. \code{cv.aic} specifies
     expected Kullback-Leibler cross-validation (Hurvich, Simonoff, and
     Tsai (1998)), and \code{cv.ls} specifies least-squares
-    cross-validation. Defaults to \code{cv.ls}.
+    cross-validation. The default is \code{cv.ls}. Use \code{cv.mae} for
+    mean absolute delete-one prediction error, in response units. This
+    selects bandwidths for the ordinary least-squares regression fit.
+    Each deleted residual receives absolute loss. With asymmetric errors,
+    absolute prediction loss can favor a different bandwidth from squared
+    prediction loss even when the conditional mean is the target. See Wang and Scott
+    (1994, Section 2.4), \doi{10.1080/01621459.1994.10476446}.
   }
 
   \item{bwscaling}{ a logical value that when set to \code{TRUE} the
@@ -809,7 +815,7 @@ or standard-deviation factors.
   \code{ckerbound="fixed"} bounds or \code{ckerbound="range"} for each
   continuous predictor. Local-constant, local-linear and local-polynomial
   regression support mixed continuous and categorical predictors.
-  Explicit bandwidth objects and automatic \code{cv.ls}/\code{cv.aic}
+  Explicit bandwidth objects and automatic \code{cv.ls}/\code{cv.mae}/\code{cv.aic}
   search support fixed, generalized-NN, and adaptive-NN modes.
   Normal-reference selection is unsupported. Gradient and standard-error
   support is described in \code{\link{npreg}}. See

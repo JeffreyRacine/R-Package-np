@@ -4,7 +4,7 @@ rbandwidth <-
            basis = c("glp","additive","tensor"),
            degree = NULL,
            bernstein.basis = FALSE,
-           bwmethod = c("cv.ls","cv.aic"),
+           bwmethod = c("cv.ls","cv.aic","cv.mae"),
            bwscaling = FALSE,
            bwtype = c("fixed","generalized_nn","adaptive_nn"),
            ckertype = c("gaussian","epanechnikov","uniform","beta"),
