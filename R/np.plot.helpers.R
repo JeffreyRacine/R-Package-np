@@ -4650,6 +4650,15 @@
 
   miss.z <- missing(tzdat) || is.null(tzdat)
   if (miss.z) {
+    if (identical(target, "grad") && !leave.one.out) {
+      continuous <- which(vapply(txdat, is.numeric, logical(1L)))
+      coordinate <- match(gradient.index, continuous)
+      if (!is.na(coordinate)) {
+        spec <- .npscoef_canonical_spec(source = bws, zdat = txdat, where = "npscoef")
+        if (isTRUE(spec$degree.engine[coordinate] > 0L))
+          stop("The smooth coefficient is unidentified when its continuous regressor also serves as a positive-degree modifier. Supply distinct modifiers or request the fitted mean.", call. = FALSE)
+      }
+    }
     tzdat <- txdat
     ezdat <- exdat
   } else {

@@ -784,6 +784,11 @@ Further plotting controls are passed through \code{\dots} to the relevant plot m
   pointwise normal limits with the same corrected bootstrap SD as explicit
   \code{interval="normal-sd"}. Use \code{summary()} on saved plot data to
   inspect the method. A supplied pilot can be reused across plots.
+  With \code{interval="percentile"}, limits are empirical ranks of the
+  corrected curves under that pilot. Whole-grid coverage of the generating
+  density or CDF can be substantially below nominal. If the selected lower
+  rank is one, the limits already span the simulated range at each site.
+  See the saved summary for the rank and number of draws.
   For local-linear and raw degree-one GLP density levels, request the
   response law explicitly. Use \code{bootstrap="inid"} to select independent
   pairs for CDF levels. The corresponding raw conditional CDF uses the same marginal
