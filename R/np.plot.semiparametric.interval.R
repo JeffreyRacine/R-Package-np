@@ -187,6 +187,18 @@
           extra <- .np_plot_structural_same_draws(
             .np_plot_structural_wild_limits(reference, indices, request, wild, interval))
         }
+        if (smooth && identical(interval, "percentile") && identical(wild, "mammen") &&
+            !overall && is.null(component) && length(indices) == 2L &&
+            !is.null(bws[["zdati"]]) && identical(bws[["type"]], "fixed") &&
+            identical(bws[["ckertype"]], "gaussian") && isTRUE(bws[["ckerorder"]] == 2L) &&
+            identical(bws[["ckerbound"]], "none") && ncol(capture$x) == 1L &&
+            ncol(capture$z) == 1L && is.numeric(capture$x[[1L]]) &&
+            is.numeric(capture$z[[1L]]) && length(process$residual) >= 3L &&
+            stats::sd(capture$x[[1L]]) > 0 && stats::sd(capture$z[[1L]]) > 0) {
+          process$residual <- .np_plot_scoef_wild_rms(capture$x[[1L]], capture$z[[1L]], process$residual)
+          scale <- paste("signed pilot HC3 with local RMS over",
+                         ceiling(sqrt(length(process$residual))), "other training observations")
+        }
         primary <- .np_plot_structural_wild_limits(process, indices, request, wild, interval)
       } else draws <- .np_wild_boot_t(process$rows, process$fitted, process$residual, request$B, wild)
     } else if (continuous) {
