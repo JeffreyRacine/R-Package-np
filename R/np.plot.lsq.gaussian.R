@@ -489,11 +489,16 @@
   index <- order(x)
   gap <- diff(x[index])
   nearest <- pmin(c(Inf, gap), c(gap, Inf))
-  candidates <- index[1 + exp(-0.5 * (nearest / h)^2) == 1]
-  sort(candidates[vapply(candidates, function(i) {
+  largest <- exp(-0.5 * (nearest / h)^2)
+  # Even n-1 copies of the largest other weight cannot affect the rounded
+  # sum in this case. Leave a factor of two for floating-point rounding.
+  tiny <- (n - 1) * largest < .Machine$double.eps / 4
+  candidates <- index[!tiny & (1 + largest == 1)]
+  ambiguous <- vapply(candidates, function(i) {
     other <- exp(-0.5 * ((x[-i] - x[i]) / h)^2)
     1 + sum(other) == 1
-  }, logical(1L))])
+  }, logical(1L))
+  sort(c(index[tiny], candidates[ambiguous]))
 }
 
 .np_plot_lsq_profile_bootstrap <- function(bws,x,y,W,factor,child.se,center,alpha,band,B,target,
