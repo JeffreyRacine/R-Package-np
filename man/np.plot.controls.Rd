@@ -70,6 +70,13 @@ Supply these arguments to \code{np_render_control()}.
   \item{style}{Interval display style.}
 }
 \details{
+For independent observations, a scalar marginal density with an unbounded
+second-order Gaussian kernel and fixed bandwidth supports
+\code{center="bias-corrected", interval="smoothed-sd"}. With asymptotic
+errors or independent pairs (\code{bootstrap="inid"}), the band multiplies
+the usual scope-specific critical value by a population SD estimated from a
+Gaussian donor mixture at the fitted bandwidth. Bandwidth and evaluation
+coordinates are held fixed.
 The explicit density plot law \code{bootstrap="smoothed-beta-binomial"}
 requires \code{interval="symmetric-sd"}; it does not select a law implicitly.
 Its fixed-bound, univariate, order-four/six/eight Epanechnikov restrictions and complete

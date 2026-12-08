@@ -9,7 +9,7 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
 .np_udens_plot_prepare <- function(control, bws, x, center, method, bootstrap, band,
     calibration = NULL, blocklen = NULL, block.automatic = FALSE,
     alpha = .05, random.seed = 42L, compact.sd.explicit = FALSE) {
-  if (isTRUE(calibration %in% c("donor-sd","donor-percentile")))
+  if (isTRUE(calibration %in% c("donor-sd","donor-percentile","donor-smoothed-sd")))
     return(.np_marginal_draw_prepare(bws, x, method, bootstrap, calibration, blocklen,
                                      block.automatic, density=TRUE))
   if (inherits(control,"np_udens_bias_control") && identical(control[["construction",exact=TRUE]],"transformed-pilot")) {
@@ -219,7 +219,7 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
   if (!is.null(state[["plot.calibration.requested", exact = TRUE]]))
     inference$settings$calibration.requested <- state[["plot.calibration.requested", exact = TRUE]]
   if (band == "pmzsd") inference <- .np_plot_bias_normal(inference, alpha)
-  if (band != "pmzsd" && !(identical(state[["plot.construction"]],"corrected-donor") && identical(state[["plot.calibration"]],"sd"))) .np_band_resolution_warn(inference$resolution)
+  if (band != "pmzsd" && !(identical(state[["plot.construction"]],"corrected-donor") && isTRUE(state[["plot.calibration"]] %in% c("sd","smoothed-sd")))) .np_band_resolution_warn(inference$resolution)
   all <- lapply(inference$bands, function(z)
     cbind(inference$center - z[, 1L, 1L], z[, 2L, 1L] - inference$center))
   width <- all[[if (band == "all") "pointwise" else band]]

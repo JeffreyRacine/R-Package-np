@@ -1145,7 +1145,7 @@ np_render_control <- function(style = c("band", "bar"),
          call. = FALSE)
   dots <- list(...)
   dots <- .np_plot_normalize_public_dots(dots, context = "plot.npdensity",
-    quantile.bws = if (isTRUE(dots[["interval"]] %in% c("sd","percentile"))) object$bws,
+    quantile.bws = if (isTRUE(dots[["interval"]] %in% c("sd","percentile","smoothed-sd"))) object$bws,
     allow_asymptotic_bias = TRUE, allow_smoothed_q6 = TRUE, allow_smoothed_beta_binomial = TRUE)
   do.call(.np_plot_from_slot, .np_plot_literal_labels(c(list(object = object, slot = "bws", .np.public.names = names(.plot_dots_call)), dots)))
 }
