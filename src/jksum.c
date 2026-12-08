@@ -240,6 +240,7 @@ np_jksum_distribution_two_block_plan_or_die(int64_t train_alloc,
 #ifdef MPI2
 
 #include "mpi.h"
+#include "np_mpi_ld.h"
 
 extern  int my_rank;
 extern  int source;
@@ -8440,7 +8441,7 @@ static int np_regression_residual_kernel_reduce(
     if(adaptive) {
       scale = R_allocLD((size_t)n);
       for(int i = 0; i < n; ++i) scale[i] = context->state[i].scale;
-      MPI_Allreduce(MPI_IN_PLACE, scale, n, MPI_LONG_DOUBLE, MPI_MAX, comm[1]);
+      if(!np_ld_reduce(scale,n,MPI_MAX,comm[1],"ANN residual scale")) return 0;
     }
     for(int i = 0; i < n; ++i) {
       NPResidualOffDiagonal * const state = context->state + i;
@@ -8461,7 +8462,7 @@ static int np_regression_residual_kernel_reduce(
       }
     }
     packed[count - 1] = (long double)context->visited_rows;
-    MPI_Allreduce(MPI_IN_PLACE, packed, count, MPI_LONG_DOUBLE, MPI_SUM, comm[1]);
+    if(!np_ld_reduce(packed,count,MPI_SUM,comm[1],"residual sum")) return 0;
     for(int i = 0; i < n; ++i) {
       NPResidualOffDiagonal * const state = context->state + i;
       const size_t offset = (size_t)width*(size_t)i;
@@ -8480,6 +8481,11 @@ static int np_regression_residual_kernel_reduce(
 #else
   (void)bandwidth_mode;
   (void)suppress_parallel;
+#endif
+#ifdef MPI2
+  if(!suppress_parallel && context->visited_rows != context->num_rows)
+    REprintf("npRmpi: residual traversal visited %d of %d rows after MPI reduction\n",
+            context->visited_rows,context->num_rows);
 #endif
   return context->visited_rows == context->num_rows;
 }
@@ -10250,8 +10256,7 @@ static int np_regression_scalar_ann_information_finish(
   if(count > (size_t)INT_MAX) return 0;
 #ifdef MPI2
   if(!suppress_parallel)
-    MPI_Allreduce(MPI_IN_PLACE,replay->certificate,(int)count,
-                  MPI_LONG_DOUBLE,MPI_SUM,comm[1]);
+    if(!np_ld_reduce(replay->certificate,(int)count,MPI_SUM,comm[1],"ANN derivative information")) return 0;
 #else
   (void)suppress_parallel;
 #endif
@@ -10444,9 +10449,12 @@ static int np_regression_scalar_ann_contrast_finish(
         v[8]=sum->all_off_certified_zero;
         *sum=np_regression_contrast_begin(sum->anchor_response,context->want_variance);
       }
+      np_ld_transfer transfer;
+      if(!np_ld_open(&transfer,MPI_OP_NULL,comm[1])) return 0;
       for(int source=0;source<ranks;++source) {
         if(source==rank) memcpy(incoming,local,(size_t)count*sizeof(long double));
-        MPI_Bcast(incoming,count,MPI_LONG_DOUBLE,source,comm[1]);
+        np_ld_mpi_check(MPI_Bcast(incoming,count,transfer.type,source,comm[1]),
+                        comm[1],"ANN categorical contrast");
         for(int k=0;k<state->cells;++k) {
           NPRegressionContrastAccumulator *sum=state->sum+k;
           const long double *v=incoming+(size_t)k*(size_t)width;
@@ -10465,6 +10473,7 @@ static int np_regression_scalar_ann_contrast_finish(
           sum->all_off_certified_zero&=(int)v[8];
         }
       }
+      if(!np_ld_close(&transfer,comm[1])) return 0;
     }
   }
 #else

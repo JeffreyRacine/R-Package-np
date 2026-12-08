@@ -112,7 +112,7 @@ NPSigtestLPBatch *np_sigtest_lp_begin(SEXP responses, int n)
   tile->residual = (double *)R_alloc(cells, sizeof(double));
   tile->scale = (double *)R_alloc(tile->draws, sizeof(double));
   tile->gradient = (double *)R_alloc(cells, sizeof(double));
-  tile->stderr = (double *)R_alloc(cells, sizeof(double));
+  tile->standard_error = (double *)R_alloc(cells, sizeof(double));
   for (int b = 0; b < tile->draws; ++b) tile->scale[b] = 0.0;
   return tile;
 }
@@ -171,7 +171,7 @@ void np_sigtest_lp_contrast(NPSigtestLPBatch *tile, int row, int anchor, double 
   if (!tile->ready || tile->unsupported) return;
   for (int b = 0; b < tile->draws; ++b) {
     const size_t offset = (size_t)b*tile->n;
-    double gradient = 0.0, stderr = 0.0;
+    double gradient = 0.0, standard_error = 0.0;
     if (anchor >= 0) {
       const double *y = tile->response + offset;
       const double *r = tile->residual + offset;
@@ -183,15 +183,15 @@ void np_sigtest_lp_contrast(NPSigtestLPBatch *tile, int row, int anchor, double 
       const NPRegressionContrastResult applied = np_regression_contrast_finish(
         &sum, NP_RESIDUAL_IDENTIFIED, r[anchor], 0);
       gradient = sign * applied.contrast;
-      stderr = (double)((long double)tile->scale[b] * applied.standard_error);
+      standard_error = (double)((long double)tile->scale[b] * applied.standard_error);
       if (applied.information != NP_RESIDUAL_IDENTIFIED ||
-          !isfinite(gradient) || !isfinite(stderr)) {
+          !isfinite(gradient) || !isfinite(standard_error)) {
         tile->unsupported = 1;
         return;
       }
     }
     tile->gradient[offset + row] = gradient;
-    tile->stderr[offset + row] = stderr;
+    tile->standard_error[offset + row] = standard_error;
   }
   ++tile->contrast_rows;
 }
@@ -201,12 +201,12 @@ void np_sigtest_lp_attach(NPSigtestLPBatch *tile, SEXP result)
   if (!tile->ready || tile->unsupported || tile->contrast_rows != tile->n) return;
   SEXP values = PROTECT(allocVector(VECSXP, 2));
   SEXP gradient = PROTECT(allocMatrix(REALSXP, tile->n, tile->draws));
-  SEXP stderr = PROTECT(allocMatrix(REALSXP, tile->n, tile->draws));
+  SEXP standard_error = PROTECT(allocMatrix(REALSXP, tile->n, tile->draws));
   const size_t bytes = (size_t)tile->n * tile->draws * sizeof(double);
   memcpy(REAL(gradient), tile->gradient, bytes);
-  memcpy(REAL(stderr), tile->stderr, bytes);
+  memcpy(REAL(standard_error), tile->standard_error, bytes);
   SET_VECTOR_ELT(values, 0, gradient);
-  SET_VECTOR_ELT(values, 1, stderr);
+  SET_VECTOR_ELT(values, 1, standard_error);
   setAttrib(result, install(".np.sigtest.batch"), values);
   UNPROTECT(3);
 }

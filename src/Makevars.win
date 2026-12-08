@@ -99,3 +99,5 @@ jksum.o: np_conditional_gnn_prefix.h np_conditional_gnn_local.h np_conditional_g
 jksum_lp_row.o wide_lp_row.o: jksum_lp_row.h jksum_lp_wide_donor.inc
 
 conditional_cubic_reuse.o jksum.o np.o: conditional_cubic_reuse.h regression_precision.h
+
+jksum.o: np_mpi_ld.h

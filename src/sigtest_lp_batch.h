@@ -11,7 +11,7 @@ typedef struct NPSigtestLPBatch {
   const double *response;
   long double *weight, *rescale;
   NPContrastNumber *coefficient;
-  double *residual, *scale, *gradient, *stderr;
+  double *residual, *scale, *gradient, *standard_error;
 } NPSigtestLPBatch;
 
 NPSigtestLPBatch *np_sigtest_lp_begin(SEXP responses, int n);

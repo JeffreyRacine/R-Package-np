@@ -1,4 +1,7 @@
 # npRmpi 0.80-4
+* Fixed Windows compilation of the significance tests and long-double MPI
+  transfers used by regression standard errors and adaptive categorical gradients.
+
 * `npregbw()` accepts `bwmethod = "cv.mae"` to select bandwidths by
   mean absolute leave-one-out prediction error for the ordinary regression fit.
   Least-squares cross-validation remains the default.
