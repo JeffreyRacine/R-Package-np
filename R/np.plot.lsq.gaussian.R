@@ -481,6 +481,21 @@
     .np_plot_lsq_gaussian_eligible(bws,gradients)
 }
 
+# A nearest donor whose mass survives addition to the self weight rules out
+# isolation. Sum the other weights only for the remaining candidate rows.
+.np_plot_lsq_isolated_donors <- function(x, h) {
+  n <- length(x)
+  if (n < 2L) return(integer())
+  index <- order(x)
+  gap <- diff(x[index])
+  nearest <- pmin(c(Inf, gap), c(gap, Inf))
+  candidates <- index[1 + exp(-0.5 * (nearest / h)^2) == 1]
+  sort(candidates[vapply(candidates, function(i) {
+    other <- exp(-0.5 * ((x[-i] - x[i]) / h)^2)
+    1 + sum(other) == 1
+  }, logical(1L))])
+}
+
 .np_plot_lsq_profile_bootstrap <- function(bws,x,y,W,factor,child.se,center,alpha,band,B,target,
     law="inid",blocklen=NULL,interval="symmetric-sd",residual=NULL) {
   joint <- .np_plot_lsq_gaussian_factor(bws,x,y,W,factor,child.se,blocked=TRUE,sharp=TRUE)
@@ -506,6 +521,19 @@
          else "selected bandwidths and degree; both scale pilots, profiled shift and corrected regression perturbed together",
          settings=list(critical.components=list(score.bandwidth=joint$score.bandwidth,
                                                 shift.jacobian=joint$jacobian)))
+  reg <- bws[["reg.bws", exact=TRUE]]
+  if (law == "inid" && bws$tau == 0.5 && bws$degree.engine == 0L &&
+      identical(bws$scale.type, "pilot-ll") && reg$type == "fixed" &&
+      reg$ckertype == "gaussian" && reg$ckerorder == 2L && reg$ckerbound == "none") {
+    isolated <- .np_plot_lsq_isolated_donors(x, reg$bandwidth$x)
+    if (length(isolated)) {
+      out$inference$settings$isolated.donor.rows <- isolated
+      diagnostic <- paste("At one or more training observations the Gaussian self weight rounds to one.",
+                          "The fitted-shift pairs linearization can give unstable interval widths.")
+      out$inference$studentization <- paste(out$inference$studentization, diagnostic, sep=". ")
+      warning(diagnostic, call.=FALSE)
+    }
+  }
   if (!is.null(block)) out$inference$settings$block.selection <- block
   out
 }
