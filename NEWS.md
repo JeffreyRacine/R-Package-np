@@ -1,4 +1,10 @@
 # np 0.80-4
+* Bias-corrected location-scale median pairs bands warn when an isolated
+  Gaussian donor can make the fitted-shift interval width unstable.
+* For smooth-coefficient mean slices with separate scalar continuous predictors,
+  explicit Mammen wild percentile bands use a locally estimated residual scale
+  with fixed, second-order Gaussian smoothing.
+
 * Fixed a Windows compilation error in the significance-test standard-error code.
 
 * `npregbw()` accepts `bwmethod = "cv.mae"` to select bandwidths by
