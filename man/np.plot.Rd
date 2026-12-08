@@ -2136,18 +2136,11 @@ slope bands covered 50 and 46 of their respective 50 coordinates.
   separately re-projected to satisfy the density/distribution shape
   constraints.
 
-  For consistency of the block and stationary bootstrap, the (mean)
-  block length \eqn{b} should grow with the sample size \eqn{n} at an
-  appropriate rate. If \eqn{b} is not given, then a default growth rate
-  of \eqn{const \times n^{1/3}}{const n^{1/3}} is used. This rate is
-  \dQuote{optimal} under certain conditions (see Politis and Romano
-  (1994) for more details). However, in general the growth rate depends on
-  the specific properties of the DGP. A default value for \eqn{const}
-  (\eqn{3.15}) has been determined by a Monte Carlo simulation using a
-  Gaussian AR(1) process (AR(1)-parameter of 0.5, 500
-  observations). \eqn{const} has been chosen such that the mean square
-  error for the bootstrap estimate of the variance of the empirical mean
-  is minimized.
+  For fixed or stationary blocks, use \code{np_boot_control(blocklen=...)}
+  to supply the block length. Where the ordinary plot selects it
+  automatically, it uses the first entry of \code{b.star(xdat, round=TRUE)}.
+  Column order can therefore matter. Some corrected procedures select
+  the length from residuals or require an explicit length.
 
   The default bootstrap replication count is \code{B=9999}, including
   copula plots. Class-probability plots retain their default \code{B=399}.

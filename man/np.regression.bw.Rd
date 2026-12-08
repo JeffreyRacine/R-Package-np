@@ -272,7 +272,9 @@ These arguments choose the selection criterion and the way continuous bandwidths
     selects bandwidths for the ordinary least-squares regression fit.
     Each deleted residual receives absolute loss. With asymmetric errors,
     absolute prediction loss can favor a different bandwidth from squared
-    prediction loss even when the conditional mean is the target. See Wang and Scott
+    prediction loss even when the conditional mean is the target. For binary
+    responses absolute prediction risk favors a conditional median, which can
+    be zero or one even when the conditional mean is between them. See Wang and Scott
     (1994, Section 2.4), \doi{10.1080/01621459.1994.10476446}.
   }
 

@@ -483,6 +483,13 @@ npregbw.rbandwidth <-
            nomad.opts = list(), .np.context){
   .np_reject_native_data(.np.context$dots)
   .np_reject_native_frame_args(.np.context$dots)
+  if ("bwmethod" %in% names(.np.context$dots)) {
+    requested <- match.arg(...elt(match("bwmethod", names(.np.context$dots))),
+                           c("cv.ls", "cv.aic", "cv.mae"))
+    if (!identical(requested, bws[["method", exact = TRUE]]))
+      stop("bwmethod conflicts with the supplied bandwidth object. Construct a new bandwidth object for a different loss.", call. = FALSE)
+  }
+
 
     nomad.opts <- .np_nomad_normalize_user_opts(nomad.opts, "npregbw")
     dots <- .np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE)
