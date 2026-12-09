@@ -15,6 +15,11 @@ test_that("the independent rank band retains a separate inference owner and repl
                .001702848672659285, tolerance = 1e-8)
   expect_identical(p$panels, plot(bw, errors = "rank", output = "data")$panels)
   expect_identical(summary(unserialize(serialize(p, NULL)))$bands, summary(p)$bands)
+  one <- plot(fit, errors = "rank", neval = 1L, output = "data")
+  limits <- one$panels[[1L]]$intervals
+  expect_equal(nrow(limits), 1L)
+  expect_gt(limits$upper, limits$lower)
+  expect_silent(plot(one))
   expect_identical(summary(p)$bands$errors, "rank")
   expect_true(is.na(summary(p)$bands$reported_draws))
   expect_error(plot(fit, errors = "rank", bootstrap = "fixed"), "does not use")
