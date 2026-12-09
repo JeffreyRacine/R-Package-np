@@ -64,7 +64,10 @@
       axes = list(index = index.axis.label), value_label = response.axis.label,
       caption = .np_plot_saved_band_caption(plot.errors.method, plot.errors.type, index.label, sub.supplied),
       style = utils::modifyList(plot.user.args, saved.plot.style),
-      points_args = points.user.args, boxplot = FALSE)
+      points_args = points.user.args, boxplot = FALSE,
+      interval_style = if (identical(plot.errors.style, "bar"))
+        list(style = "bar", bar = plot.errors.bar, bar_num = plot.errors.bar.num)
+      else list())
 
     sub.supplied <- !missing(sub)
     index.label <- if (.ordinary.sd) "ordinary-bootstrap-sd"

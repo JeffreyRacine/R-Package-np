@@ -35,3 +35,17 @@ test_that("bias-corrected simultaneous shading uses only the selected target's a
   z$request$center <- "estimate"
   expect_length(paint(z), 0L)
 })
+
+test_that("single-index plots retain the requested bar geometry", {
+  x <- seq(-1, 1, length.out = 32L)
+  data <- data.frame(x = x, z = cos(5 * x), y = sin(2 * x))
+  bw <- npindexbw(y ~ x + z, data = data, bws = c(1, .3, .4),
+                  bandwidth.compute = FALSE)
+  saved <- plot(bw, errors = "asymptotic", band = "pointwise",
+                render.control = np_render_control(style = "bar", bar = "I", bar.num = 3L),
+                neval = 7L, output = "data")
+  style <- saved$panels[[1L]]$display$interval_style
+  expect_identical(style$style, "bar")
+  expect_identical(style$bar, "I")
+  expect_equal(style$bar_num, 3L)
+})
