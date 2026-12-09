@@ -91,15 +91,13 @@
     !any(construction %in% c("ordinary-spread", "ordinary-bootstrap-sd", "legacy"))
 }
 
-.np_plot_simultaneous_polygon <- function(x, lower, upper) {
+.np_plot_simultaneous_polygon <- function(x, lower, upper, fill) {
   valid <- is.finite(x) & is.finite(lower) & is.finite(upper) & lower <= upper
   if (graphics::par("xlog")) valid <- valid & x > 0
   if (graphics::par("ylog")) valid <- valid & lower > 0
   idx <- which(valid)
   if (length(idx) < 2L) return(invisible(NULL))
-  fill <- .np_plot_color("simultaneous_fill")
   runs <- split(idx, cumsum(c(TRUE, diff(idx) != 1L)))
-  # Opaque, preblended pale blue works on PostScript as well as PDF and screen.
   for (i in runs) {
     if (length(i) < 2L || all(x[i] == x[i[1L]])) next
     dx <- diff(x[i])
@@ -122,9 +120,19 @@
 .np_plot_ribbon_layer <- function(args, x, lower, upper) {
   if (!length(x) || length(x) != length(lower) || length(x) != length(upper))
     return(args)
+  fill <- .np_plot_color("simultaneous_fill")
+  if (!isTRUE(grDevices::dev.capabilities("semiTransparency")[[1L]])) {
+    # An opaque device cannot composite over ink already on the page.
+    if (isTRUE(graphics::par("new"))) return(args)
+    bg <- grDevices::col2rgb(graphics::par("bg"), alpha = TRUE)[, 1L]
+    if (bg[4L] == 0L) bg[1:3] <- 255
+    rgba <- grDevices::col2rgb(fill, alpha = TRUE)[, 1L]
+    mix <- round(bg[1:3] + (rgba[1:3] - bg[1:3]) * rgba[4L] / 255)
+    fill <- grDevices::rgb(mix[1L], mix[2L], mix[3L], maxColorValue = 255)
+  }
   # plot.default evaluates panel.first after plot.window and before plot.xy.
   layer <- as.call(list(.np_plot_simultaneous_polygon, as.double(x),
-                        as.double(lower), as.double(upper)))
+                        as.double(lower), as.double(upper), fill))
   prior <- args[["panel.first"]]
   args$panel.first <- if (is.null(prior)) layer else as.call(list(as.name("{"), layer, prior))
   args

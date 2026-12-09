@@ -455,8 +455,11 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       d <- intervals[intervals$band == "simultaneous", , drop = FALSE]
       owner <- x$targets$inference_id[match(job$target, x$targets$target_id)]
       meta <- if (length(owner) == 1L && !is.na(owner)) x$inference[[owner]]
-      note <- meta[["correction_uncertainty"]]
-      if (!isTRUE(endsWith(as.character(note), "Correction uncertainty is omitted.")) &&
+      note <- .np_plot_data_correction_note(meta)
+      # Some earlier writers recorded only the requested center and scope.
+      # Those fields alone cannot identify what varied in the band.
+      identified <- any(nzchar(c(note, meta[["construction"]]), keepNA = TRUE), na.rm = TRUE)
+      if (identified && !isTRUE(endsWith(as.character(note), "Correction uncertainty is omitted.")) &&
           .np_plot_ribbon_requested(x$request$center, "simultaneous", c(caption$construction, meta[["construction"]]))) {
         ord <- match(values$row_id, d$row_id)
         ord[which(d$status[ord] != "available")] <- NA_integer_
