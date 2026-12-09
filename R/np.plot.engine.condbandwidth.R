@@ -1694,6 +1694,7 @@
               )
               if (plot.errors.type == "all") {
                 draw.all.error.types(
+                  ribbon = .np_plot_ribbon_fill(plot.args),
                   construction = draw.label,
                   ex = as.numeric(ei),
                   center = .np_plot_error_center(temp.dens, temp.err, plotOnEstimate),
@@ -1714,6 +1715,7 @@
                   draw.legend = FALSE)
               } else {
                 .np_plot_draw_bias_center_1d(
+                  ribbon = if (plot.errors.type == "simultaneous") .np_plot_ribbon_fill(plot.args),
                   x = ei,
                   center = .np_plot_error_center(temp.dens, temp.err, plotOnEstimate),
                   xi.factor = xi.factor,
@@ -2047,6 +2049,7 @@
                 )
                 if (plot.errors.type == "all") {
                   draw.all.error.types(
+                  ribbon = .np_plot_ribbon_fill(plot.args),
                   construction = draw.label,
                     ex = as.numeric(ei),
                     center = .np_plot_error_center(temp.dens, temp.err, plotOnEstimate),
@@ -2067,6 +2070,7 @@
                     draw.legend = FALSE)
                 } else {
                   .np_plot_draw_bias_center_1d(
+                    ribbon = if (plot.errors.type == "simultaneous") .np_plot_ribbon_fill(plot.args),
                     x = ei,
                     center = .np_plot_error_center(temp.dens, temp.err, plotOnEstimate),
                     xi.factor = xi.factor,
@@ -2255,6 +2259,7 @@
               )
               if (plot.errors.type == "all") {
                 draw.all.error.types(
+                  ribbon = .np_plot_ribbon_fill(plot.args),
                   construction = draw.label,
                   ex = as.numeric(allei[,plot.index]),
                   center = .np_plot_error_center(data.eval[,idx], err.block, plotOnEstimate),
@@ -2275,6 +2280,7 @@
                   draw.legend = FALSE)
               } else {
                 .np_plot_draw_bias_center_1d(
+                  ribbon = if (plot.errors.type == "simultaneous") .np_plot_ribbon_fill(plot.args),
                   x = allei[,plot.index],
                   center = .np_plot_error_center(data.eval[,idx], err.block, plotOnEstimate),
                   xi.factor = xi.factor,

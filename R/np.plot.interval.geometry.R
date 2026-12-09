@@ -47,7 +47,7 @@
                                                xi.factor = FALSE,
                                                plot.errors.method,
                                                annotation = NULL,
-                                               construction = NULL) {
+                                               construction = NULL, ribbon = NULL) {
   if (is.null(all.err)) return(invisible(NULL))
   if (xi.factor) {
     plot.errors.style <- "bar"
@@ -78,7 +78,7 @@
       legend = legend, x = legend.loc, lty = .np_plot_lty("interval"),
       lwd = .np_plot_lwd("band_all_1d"),
       plot.errors.method = plot.errors.method, drawn = drawn,
-      construction = construction)
+      construction = construction, ribbon = ribbon)
   if (any(drawn))
     .np_plot_draw_variability_annotation(annotation)
   invisible(NULL)
@@ -91,7 +91,7 @@
     !any(construction %in% c("ordinary-spread", "ordinary-bootstrap-sd", "legacy"))
 }
 
-.np_plot_simultaneous_polygon <- function(x, lower, upper, fill) {
+.np_plot_simultaneous_polygon <- function(x, lower, upper, fill, key = NULL) {
   valid <- is.finite(x) & is.finite(lower) & is.finite(upper) & lower <= upper
   if (graphics::par("xlog")) valid <- valid & x > 0
   if (graphics::par("ylog")) valid <- valid & lower > 0
@@ -100,6 +100,7 @@
   runs <- split(idx, cumsum(c(TRUE, diff(idx) != 1L)))
   for (i in runs) {
     if (length(i) < 2L || all(x[i] == x[i[1L]])) next
+    if (!is.null(key) && any(lower[i] < upper[i])) key$fill <- fill
     dx <- diff(x[i])
     if (any(dx < 0) && any(dx > 0)) {
       # A saved sample-order line can double back. Fill its consecutive
@@ -131,8 +132,12 @@
     fill <- grDevices::rgb(mix[1L], mix[2L], mix[3L], maxColorValue = 255)
   }
   # plot.default evaluates panel.first after plot.window and before plot.xy.
+  # Shared only by layers and legends in this panel. Empty runs leave the key blank.
+  key <- attr(args, "ribbon.key", exact = TRUE)
+  if (is.null(key)) key <- new.env(parent = emptyenv())
+  attr(args, "ribbon.key") <- key
   layer <- as.call(list(.np_plot_simultaneous_polygon, as.double(x),
-                        as.double(lower), as.double(upper), fill))
+                        as.double(lower), as.double(upper), fill, key))
   prior <- args[["panel.first"]]
   args$panel.first <- if (is.null(prior)) layer else as.call(list(as.name("{"), layer, prior))
   args
@@ -144,4 +149,38 @@
   center <- .np_plot_range_center(center, list(width))
   i <- seq_along(center)
   .np_plot_ribbon_layer(args, x[i], center - width[, 1L], center + width[, 2L])
+}
+
+.np_plot_ribbon_fill <- function(args) attr(args, "ribbon.key", exact = TRUE)$fill
+
+# Let base legend lay out both strokes, including on log axes and in columns.
+# The first pass paints the box and the broad sample. The second paints the
+# original line samples, symbols and text at exactly the same positions.
+.np_plot_keyed_legend <- function(args, key, fill) {
+  if (is.null(args)) return(invisible(NULL))
+  n <- length(args$legend)
+  if (!is.null(fill) && length(key) == 1L && !is.na(key) && key <= n &&
+      !identical(args$plot, FALSE) && is.null(args$fill) && is.null(args$density)) {
+    under <- args
+    under$text.col <- under$title.col <- NA
+    under$pt.cex <- 0
+    under$col <- rep(NA_character_, n)
+    under$col[key] <- fill
+    under$lty <- replace(integer(n), key, 1L)
+    size <- if (is.null(args$cex)) 1 else rep_len(args$cex, n)[key]
+    under$lwd <- max(1, 0.65 * graphics::par("ps") * graphics::par("cex") * size)
+    old <- graphics::par(lend = "butt")
+    tryCatch(do.call(graphics::legend, under), finally = graphics::par(old))
+    args$bty <- "n"
+  }
+  invisible(do.call(graphics::legend, args))
+}
+
+.np_plot_single_band_key <- function(legend, fill, col = graphics::par("col"),
+                                     lty = .np_plot_lty("interval"), lwd = graphics::par("lwd")) {
+  if (is.null(fill)) return(invisible(NULL))
+  args <- .np_plot_legend_args(list(x = "topleft", legend = "Simultaneous",
+    col = col, lty = lty, lwd = lwd, bty = "n", cex = .np_plot_cex("legend")),
+    legend = .np_plot_legend_role(legend, "bands"))
+  .np_plot_keyed_legend(args, 1L, fill)
 }
