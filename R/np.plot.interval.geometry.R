@@ -83,3 +83,57 @@
     .np_plot_draw_variability_annotation(annotation)
   invisible(NULL)
 }
+
+# The fill is a panel background. All foreground primitives keep their native
+# arguments and order, including the original fit and the corrected reference.
+.np_plot_ribbon_requested <- function(center, band, construction = NULL) {
+  identical(center, "bias-corrected") && isTRUE(band %in% c("simultaneous", "all")) &&
+    !any(construction %in% c("ordinary-spread", "ordinary-bootstrap-sd", "legacy"))
+}
+
+.np_plot_simultaneous_polygon <- function(x, lower, upper) {
+  valid <- is.finite(x) & is.finite(lower) & is.finite(upper) & lower <= upper
+  if (graphics::par("xlog")) valid <- valid & x > 0
+  if (graphics::par("ylog")) valid <- valid & lower > 0
+  idx <- which(valid)
+  if (length(idx) < 2L) return(invisible(NULL))
+  fill <- .np_plot_color("simultaneous_fill")
+  runs <- split(idx, cumsum(c(TRUE, diff(idx) != 1L)))
+  # Opaque, preblended pale blue works on PostScript as well as PDF and screen.
+  for (i in runs) {
+    if (length(i) < 2L || all(x[i] == x[i[1L]])) next
+    dx <- diff(x[i])
+    if (any(dx < 0) && any(dx > 0)) {
+      # A saved sample-order line can double back. Fill its consecutive
+      # segments individually so the polygon cannot self-intersect.
+      left <- i[-length(i)]
+      right <- i[-1L]
+      xx <- rbind(x[left], x[right], x[right], x[left], NA_real_)
+      yy <- rbind(lower[left], lower[right], upper[right], upper[left], NA_real_)
+      graphics::polygon(as.vector(xx), as.vector(yy), col = fill, border = NA, xpd = FALSE)
+    } else {
+      graphics::polygon(c(x[i], rev(x[i])), c(lower[i], rev(upper[i])),
+                        col = fill, border = NA, xpd = FALSE)
+    }
+  }
+  invisible(NULL)
+}
+
+.np_plot_ribbon_layer <- function(args, x, lower, upper) {
+  if (!length(x) || length(x) != length(lower) || length(x) != length(upper))
+    return(args)
+  # plot.default evaluates panel.first after plot.window and before plot.xy.
+  layer <- as.call(list(.np_plot_simultaneous_polygon, as.double(x),
+                        as.double(lower), as.double(upper)))
+  prior <- args[["panel.first"]]
+  args$panel.first <- if (is.null(prior)) layer else as.call(list(as.name("{"), layer, prior))
+  args
+}
+
+.np_plot_width_ribbon <- function(args, x, center, err, all.err, band) {
+  width <- if (identical(band, "all")) all.err[["simultaneous"]] else err
+  if (!is.matrix(width) || ncol(width) < 2L) return(args)
+  center <- .np_plot_range_center(center, list(width))
+  i <- seq_along(center)
+  .np_plot_ribbon_layer(args, x[i], center - width[, 1L], center + width[, 2L])
+}

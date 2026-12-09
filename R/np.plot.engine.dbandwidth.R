@@ -719,6 +719,13 @@
             plot.args,
             if (xi.factor && plot.bootstrap && plot.bxp) bxp.args else plot.user.args
           )
+          if (plot.errors && !xi.factor && identical(plot.errors.style, "band") &&
+              !identical(bias.control[["construction"]], "legacy") &&
+              .np_plot_ribbon_requested(plot.errors.center, plot.errors.type, caption.method)) {
+            ribbon.err <- temp.err
+            plot.args <- .np_plot_width_ribbon(plot.args, plot.args$x,
+              temp.err[, 3L], ribbon.err, temp.all.err, plot.errors.type)
+          }
           .np_plot_first_render_begin(first.render)
           do.call(plot.fun, .np_plot_literal_labels(plot.args))
           .np_plot_first_render_end(first.render)
@@ -867,6 +874,13 @@
             plot.args,
             if (xi.factor && plot.bootstrap && plot.bxp) bxp.args else plot.user.args
           )
+          if (plot.errors && !xi.factor && identical(plot.errors.style, "band") &&
+              !identical(bias.control[["construction"]], "legacy") &&
+              .np_plot_ribbon_requested(plot.errors.center, plot.errors.type, caption.method)) {
+            ribbon.err <- data.err[, seq(3*i - 2L, length.out = 3L), drop = FALSE]
+            plot.args <- .np_plot_width_ribbon(plot.args, plot.args$x,
+              data.err[, 3*i], ribbon.err, data.err.all[[i]], plot.errors.type)
+          }
           .np_plot_first_render_begin(first.render)
           do.call(plot.fun, .np_plot_literal_labels(plot.args))
           .np_plot_first_render_end(first.render)

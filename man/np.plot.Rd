@@ -450,6 +450,8 @@ Named options passed via \code{\dots} include:
         The simultaneous construction uses the method's joint calibration.
         Bonferroni adjusts marginal significance levels for multiplicity.
         Use \code{"all"} to compare the available constructions.
+        On continuous curve panels, pale blue shading identifies the
+        bias-corrected simultaneous confidence band, including in \code{"all"}.
 
         The family usually consists of one target on one panel's grid.
         Connecting the limits does not imply coverage between grid points.

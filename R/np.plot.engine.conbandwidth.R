@@ -1098,6 +1098,13 @@
               plot.args,
               if (xi.factor && plot.bootstrap && plot.bxp) bxp.args else plot.user.args
             )
+            if (plot.errors && !xi.factor && identical(plot.errors.style, "band") &&
+                component.available &&
+                .np_plot_ribbon_requested(plot.errors.center, plot.errors.type, draw.label)) {
+              ribbon.err <- temp.err
+              plot.args <- .np_plot_width_ribbon(plot.args, plot.args$x,
+                .np_plot_error_center(plot.args$y, ribbon.err, FALSE), ribbon.err, temp.all.err, plot.errors.type)
+            }
             do.call(plot.fun, .np_plot_literal_labels(plot.args))
             if (plot.rug && !xi.factor)
               .np_plot_draw_rug_1d(if (xOrY == "x") xdat[,i] else ydat[,i])
@@ -1440,6 +1447,13 @@
                 plot.args,
                 if (xi.factor && plot.bootstrap && plot.bxp) bxp.args else plot.user.args
               )
+              if (plot.errors && !xi.factor && identical(plot.errors.style, "band") &&
+                  component.available &&
+                  .np_plot_ribbon_requested(plot.errors.center, plot.errors.type, draw.label)) {
+                ribbon.err <- temp.err
+                plot.args <- .np_plot_width_ribbon(plot.args, plot.args$x,
+                  .np_plot_error_center(plot.args$y, ribbon.err, FALSE), ribbon.err, temp.all.err, plot.errors.type)
+              }
               do.call(plot.fun, .np_plot_literal_labels(plot.args))
               if (plot.rug && !xi.factor)
                 .np_plot_draw_rug_1d(if (xOrY == "x") xdat[,i] else ydat[,i])
@@ -1598,6 +1612,12 @@
               plot.args,
               if (xi.factor && plot.bootstrap && plot.bxp) bxp.args else plot.user.args
             )
+            if (plot.errors && !xi.factor && identical(plot.errors.style, "band") &&
+                .np_plot_ribbon_requested(plot.errors.center, plot.errors.type, draw.label)) {
+              ribbon.err <- data.err[, seq(3*idx - 2L, length.out = 3L), drop = FALSE]
+              plot.args <- .np_plot_width_ribbon(plot.args, plot.args$x,
+                .np_plot_error_center(plot.args$y, ribbon.err, FALSE), ribbon.err, data.err.all[[idx]], plot.errors.type)
+            }
             do.call(plot.fun, .np_plot_literal_labels(plot.args))
             if (plot.rug && !xi.factor)
               .np_plot_draw_rug_1d(if (xOrY == "x") xdat[,i] else ydat[,i])

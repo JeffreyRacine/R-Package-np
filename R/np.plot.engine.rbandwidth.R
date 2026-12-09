@@ -960,6 +960,7 @@
       plot.bootstrap = plot.errors.method == "bootstrap"
 
       plotOnEstimate = (plot.errors.center == "estimate")
+      ribbon.diagnostic <- logical(bws$ndim)
 
 
       for (i in seq_len(bws$ndim)){
@@ -1116,6 +1117,8 @@
             temp.err[seq_len(xi.neval),] <- corrected[["boot.err"]]
             temp.all.err <- corrected[["boot.all.err"]]
             bias.inference <- corrected[["inference"]]
+            cal <- .np_plot_calibration_record(bias.inference)
+            ribbon.diagnostic[i] <- isTRUE(cal$diagnostic.only) || identical(cal$attainable, FALSE)
             if (isTRUE(.np.shape$constrained.band))
               shape.display$corrected.fit <- .np_shape_band_fit(s, bws, bias.state, ei, gradients)
           } else if (plot.errors.method == "asymptotic") {
@@ -1272,6 +1275,14 @@
             plot.args,
             if (xi.factor && plot.bootstrap && plot.bxp) bxp.args else plot.user.args
           )
+          if (plot.errors && !xi.factor && identical(plot.errors.style, "band") &&
+              component.available &&
+              !ribbon.diagnostic[i] && !identical(bias.control[["construction"]], "legacy") &&
+              .np_plot_ribbon_requested(plot.errors.center, plot.errors.type, interval.construction)) {
+            ribbon.err <- temp.err
+            plot.args <- .np_plot_width_ribbon(plot.args, plot.args$x,
+              temp.err[, 3L], ribbon.err, temp.all.err, plot.errors.type)
+          }
           if (overlay.ok && !xi.factor) {
             type.val <- plot.args$type
             plot.args$type <- "n"
@@ -1574,6 +1585,13 @@
             plot.args,
             if (xi.factor && plot.bootstrap && plot.bxp) bxp.args else plot.user.args
           )
+          if (plot.errors && !xi.factor && identical(plot.errors.style, "band") &&
+              !ribbon.diagnostic[i] && !identical(bias.control[["construction"]], "legacy") &&
+              .np_plot_ribbon_requested(plot.errors.center, plot.errors.type, interval.construction)) {
+            ribbon.err <- data.err[, seq(3*i - 2L, length.out = 3L), drop = FALSE]
+            plot.args <- .np_plot_width_ribbon(plot.args, plot.args$x,
+              data.err[, 3*i], ribbon.err, data.err.all[[i]], plot.errors.type)
+          }
           if (overlay.ok && !xi.factor) {
             type.val <- plot.args$type
             plot.args$type <- "n"

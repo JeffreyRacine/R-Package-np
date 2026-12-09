@@ -5,6 +5,14 @@
   if (is.null(value)) default else value
 }
 
+.np_plot_calibration_record <- function(inf) {
+  calibrated <- .np_plot_data_field(inf, "calibration", list())
+  if (!is.list(calibrated)) calibrated <- list()
+  if (length(calibrated) == 1L && is.list(calibrated[[1L]]) &&
+      is.null(calibrated$selection)) calibrated <- calibrated[[1L]]
+  calibrated
+}
+
 # Publish one already-computed scalar/component payload before legacy slots can
 # overwrite another component or omit undefined rows. This does no inference.
 .np_plot_data_publish_target <- function(object, key, corrected, std_error,
@@ -127,10 +135,7 @@
     }
     out
   }
-  calibrated <- .np_plot_data_field(inf, "calibration", list())
-  if (!is.list(calibrated)) calibrated <- list()
-  if (length(calibrated) == 1L && is.list(calibrated[[1L]]) &&
-      is.null(calibrated$selection)) calibrated <- calibrated[[1L]]
+  calibrated <- .np_plot_calibration_record(inf)
   detail <- select_values(calibrated, c("attainable", "diagnostic.only", "boundary.used",
     "support.used", "outer.completions", "order.index", "endpoint.source", "calibration"))
   detail$isolated_donor_rows <- .np_plot_data_field(settings, "isolated.donor.rows")

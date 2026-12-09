@@ -646,6 +646,7 @@
       ## plotting controls
       plot.bootstrap <- plot.errors.method == "bootstrap"
       plotOnEstimate <- (plot.errors.center == "estimate")
+      ribbon.diagnostic <- logical(bws$ndim)
 
       q6.q2.slices <- NULL
       if (new.bias && .np_udens_q6_q2_active(bias.state)) {
@@ -724,6 +725,8 @@
               seq.int((i-1L)*neval+1L, i*neval)) else .np_udens_plot_errors(bias.state, eval.slice,
               plot.errors.alpha, if (identical(plot.errors.method, "asymptotic"))
                 gaussian.draws else plot.errors.boot.num, plot.errors.type, design = list(vary = i, xtrim = xtrim, xq = xq))
+            cal <- .np_plot_calibration_record(temp.boot.raw[["inference"]])
+            ribbon.diagnostic[i] <- isTRUE(cal$diagnostic.only) || identical(cal$attainable, FALSE)
             if (isTRUE(bias.state[["near.pool", exact=TRUE]])) {
               tobj$dens <- temp.boot.raw$inference$original.center
               temp.dens[seq_len(xi.neval)] <- tobj$dens
@@ -827,6 +830,13 @@
             plot.args,
             if (xi.factor && plot.bootstrap && plot.bxp) bxp.args else plot.user.args
           )
+          if (plot.errors && !xi.factor && identical(plot.errors.style, "band") &&
+              !ribbon.diagnostic[i] && !identical(bias.control[["construction"]], "legacy") &&
+              .np_plot_ribbon_requested(plot.errors.center, plot.errors.type, annotation.construction)) {
+            ribbon.err <- temp.err
+            plot.args <- .np_plot_width_ribbon(plot.args, plot.args$x,
+              .np_plot_error_center(plot.args$y, ribbon.err, FALSE), ribbon.err, temp.all.err, plot.errors.type)
+          }
           .np_plot_first_render_begin(first.render)
           do.call(plot.fun, .np_plot_literal_labels(plot.args))
           .np_plot_first_render_end(first.render)
@@ -1000,6 +1010,13 @@
             plot.args,
             if (xi.factor && plot.bootstrap && plot.bxp) bxp.args else plot.user.args
           )
+          if (plot.errors && !xi.factor && identical(plot.errors.style, "band") &&
+              !ribbon.diagnostic[i] && !identical(bias.control[["construction"]], "legacy") &&
+              .np_plot_ribbon_requested(plot.errors.center, plot.errors.type, annotation.construction)) {
+            ribbon.err <- data.err[, seq(3*i - 2L, length.out = 3L), drop = FALSE]
+            plot.args <- .np_plot_width_ribbon(plot.args, plot.args$x,
+              .np_plot_error_center(plot.args$y, ribbon.err, FALSE), ribbon.err, data.err.all[[i]], plot.errors.type)
+          }
           .np_plot_first_render_begin(first.render)
           do.call(plot.fun, .np_plot_literal_labels(plot.args))
           .np_plot_first_render_end(first.render)

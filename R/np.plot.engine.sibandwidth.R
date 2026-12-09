@@ -439,6 +439,12 @@
                             sub = sub,
                             lwd = scalar_default(lwd, par()$lwd))
           plot.args <- .np_plot_merge_user_args(plot.args, plot.user.args)
+          if (plot.errors && identical(plot.errors.style, "band") &&
+              .np_plot_ribbon_requested(plot.errors.center, plot.errors.type, index.label)) {
+            width <- if (plot.errors.type == "all") temp.all.err[["simultaneous"]] else temp.err
+            if (!is.null(width)) plot.args <- .np_plot_ribbon_layer(plot.args, plot.args$x,
+              temp.err[i.sort, 3L] - width[i.sort, 1L], temp.err[i.sort, 3L] + width[i.sort, 2L])
+          }
           .np_plot_first_render_begin(first.render)
           do.call(plot, .np_plot_literal_labels(plot.args))
           .np_plot_first_render_end(first.render)
@@ -639,6 +645,16 @@
                               sub = sub,
                               lwd = scalar_default(lwd, par()$lwd))
             plot.args <- .np_plot_merge_user_args(plot.args, plot.user.args)
+            if (plot.errors && identical(plot.errors.style, "band") &&
+                .np_plot_ribbon_requested(plot.errors.center, plot.errors.type, index.label)) {
+              width <- if (plot.errors.type == "all") temp.all.err[["simultaneous"]] else temp.err
+              if (!is.null(width)) {
+                width <- singleindex_gradient_errors(width[, 1:2, drop = FALSE], bws$beta[i], i.sort)
+                center.i <- bws$beta[i] * temp.err[i.sort, 3L]
+                plot.args <- .np_plot_ribbon_layer(plot.args, plot.args$x,
+                  center.i - width[, 1L], center.i + width[, 2L])
+              }
+            }
             .np_plot_first_render_begin(first.render)
             do.call(plot, .np_plot_literal_labels(plot.args))
             .np_plot_first_render_end(first.render)
