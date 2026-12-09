@@ -588,6 +588,8 @@ np_render_control <- function(style = c("band", "bar"),
     context = .plot_context
   )
   dots <- .np_plot_unique_args(list(...))
+  if (identical(dots[["errors"]], "rank") && inherits(bws, "dbandwidth"))
+    return(.np_udist_rank_plot(bws, dots, .np.public.names))
   if (identical(.plot_context,"plot.rbandwidth")) {
     resolved <- .np_reg_interval_request(dots)
     dots <- resolved$dots

@@ -1,0 +1,23 @@
+test_that("rank limits use both ranks at an observation and neighbors between observations", {
+  knots <- list(x = c(-1, 1), lower = c(.01, .2), upper = c(.8, .99))
+  z <- .np_udist_rank_limits(knots, c(2, -1, 0, -2, 1))
+  expect_identical(z$lower, c(.2, .01, .01, 0, .2))
+  expect_identical(z$upper, c(1, .8, .99, .8, .99))
+})
+
+test_that("the independent rank band retains a separate inference owner and replay", {
+  skip_if_not_installed("qqconf")
+  dat <- data.frame(x = seq(-2, 2, length.out = 200L))
+  bw <- npudistbw(dat = dat, bws = .4, bandwidth.compute = FALSE)
+  fit <- npudist(bws = bw, tdat = dat)
+  p <- plot(fit, errors = "rank", output = "data")
+  expect_equal(p$inference[[1L]]$calibration_details$local_level,
+               .001702848672659285, tolerance = 1e-8)
+  expect_identical(p$panels, plot(bw, errors = "rank", output = "data")$panels)
+  expect_identical(summary(unserialize(serialize(p, NULL)))$bands, summary(p)$bands)
+  expect_identical(summary(p)$bands$errors, "rank")
+  expect_true(is.na(summary(p)$bands$reported_draws))
+  expect_error(plot(fit, errors = "rank", bootstrap = "fixed"), "does not use")
+  expect_error(plot(fit, errors = "rank", band = "pointwise"), "simultaneously")
+  expect_error(plot(fit, errors = "rank", center = "bias-corrected"), "kernel center")
+})

@@ -1247,6 +1247,18 @@ outside this experimental derivative scope.
   simultaneous limits are NA for the entire affected panel. The fitted curve
   is preserved; other panels retain their available bands.
 
+  For an independent sample from a continuous univariate distribution,
+  \code{plot(fit, errors="rank")} on an \code{npudist} fit or its bandwidth
+  object shows the kernel estimate with a separate simultaneous confidence band
+  for the population CDF. It uses two-sided equal-local-level limits for all
+  order statistics and extends them between observations by monotonicity.
+  Tied samples are unsupported. The optional \pkg{qqconf} package computes
+  the crossing probability. The band is independent of the fitted bandwidth,
+  can exclude the displayed kernel estimate, and uses no resampling.
+  Set \code{alpha} for the desired error probability. Saved plot data retain
+  the rank limits for replay. See Weine, McPeek and Abney (2023),
+  \doi{10.18637/jss.v106.i10}.
+
   Density and distribution plots (\code{npudens}, \code{npudist},
   \code{npcdens} and \code{npcdist}) also support Gaussian simultaneous
   variability bands for ordinary panels and complete perspective/rgl level

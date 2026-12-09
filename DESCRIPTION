@@ -4,7 +4,7 @@ Date: 2026-11-24
 Depends: R (>= 3.5.0)
 Imports: compiler, boot, methods, quadprog, quantreg, matrixStats (>= 1.0.0), stats, parallel, tools, crs (>= 0.15-46)
 SystemRequirements: MPI
-Suggests: nloptr, lpSolveAPI, carData, MASS, logspline, ks, testthat, np, withr, knitr, rmarkdown, rgl, htmlwidgets
+Suggests: qqconf, nloptr, lpSolveAPI, carData, MASS, logspline, ks, testthat, np, withr, knitr, rmarkdown, rgl, htmlwidgets
 LinkingTo: crs (>= 0.15-46)
 VignetteBuilder: knitr
 Config/testthat/edition: 3
