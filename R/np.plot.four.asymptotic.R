@@ -679,8 +679,12 @@
     .np_plot_draw_variability_annotation(annotation)
   }
   if(length(bands)>1L) .np_plot_draw_all_band_legend(legend = legend,
+    ribbon = .np_plot_ribbon_fill(args$plot.user.args),
     plot.errors.method = errors,
     construction = .np_class_legend_method(info), drawn = c(pointwise = TRUE, simultaneous = TRUE, bonferroni = TRUE))
+  else if (identical(bands, "simultaneous"))
+    .np_plot_single_band_key(legend, .np_plot_ribbon_fill(args$plot.user.args),
+      col = colors[["simultaneous"]], lty = .np_plot_lty("solid"), lwd = .np_plot_lwd("band_all_1d"))
   invisible(NULL)
 }
 

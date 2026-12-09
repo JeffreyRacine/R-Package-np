@@ -1223,6 +1223,7 @@
 
             if (plot.errors.type == "all") {
               draw.all.error.types(
+                ribbon = .np_plot_ribbon_fill(plot.args),
                 construction = interval.construction,
                 ex = as.numeric(ei),
                 center = as.numeric(if (plotOnEstimate) temp.mean else temp.err[,3]),
@@ -1251,6 +1252,7 @@
             }
             if (isTRUE(drew.bias.center) && is.null(shape.display$estimate))
               .np_plot_draw_bias_center_legend(
+                ribbon = if (plot.errors.type == "simultaneous") .np_plot_ribbon_fill(plot.args),
                 legend = plot.legend,
                 estimate.col = plot.args$col,
                 estimate.lty = plot.args$lty,
@@ -1532,6 +1534,7 @@
             
             if (plot.errors.type == "all") {
               draw.all.error.types(
+                ribbon = .np_plot_ribbon_fill(plot.args),
                 construction = interval.construction,
                 ex = as.numeric(allei[,i]),
                 center = as.numeric(if (plotOnEstimate) data.eval[,i] else data.err[,3*i]),
@@ -1560,6 +1563,7 @@
             }
             if (isTRUE(drew.bias.center) && is.null(shape.display$estimate))
               .np_plot_draw_bias_center_legend(
+                ribbon = if (plot.errors.type == "simultaneous") .np_plot_ribbon_fill(plot.args),
                 legend = plot.legend,
                 estimate.col = plot.args$col,
                 estimate.lty = plot.args$lty,

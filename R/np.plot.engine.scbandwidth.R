@@ -1153,6 +1153,7 @@
               continuous = !xi.factor
             )
             .np_plot_draw_bias_center_1d(
+              ribbon = if (plot.errors.type == "simultaneous") .np_plot_ribbon_fill(plot.args),
               x = ei,
               center = temp.err[, 3],
               xi.factor = xi.factor,
@@ -1163,6 +1164,7 @@
 
             if (plot.errors.type == "all") {
               draw.all.error.types(
+                ribbon = .np_plot_ribbon_fill(plot.args),
                 construction = interval.construction,
                 ex = as.numeric(ei),
                 center = as.numeric(if (plotOnEstimate) temp.mean else temp.err[,3]),
@@ -1515,6 +1517,7 @@
                 continuous = !xi.factor
               )
               .np_plot_draw_bias_center_1d(
+                ribbon = if (plot.errors.type == "simultaneous") .np_plot_ribbon_fill(plot.args),
                 x = ei,
                 center = temp.err[, 3],
                 xi.factor = xi.factor,
@@ -1525,6 +1528,7 @@
 
               if (plot.errors.type == "all") {
                 draw.all.error.types(
+                  ribbon = .np_plot_ribbon_fill(plot.args),
                   construction = interval.construction,
                   ex = as.numeric(ei),
                   center = as.numeric(if (plotOnEstimate) temp.mean else temp.err[,3]),
@@ -1800,6 +1804,7 @@
               continuous = !xi.factor
             )
             .np_plot_draw_bias_center_1d(
+              ribbon = if (plot.errors.type == "simultaneous") .np_plot_ribbon_fill(plot.args),
               x = allei[, plot.index],
               center = data.err[, 3 * plot.index],
               xi.factor = xi.factor,
@@ -1810,6 +1815,7 @@
 
             if (plot.errors.type == "all") {
               draw.all.error.types(
+                ribbon = .np_plot_ribbon_fill(plot.args),
                 construction = interval.construction,
                 ex = as.numeric(allei[,plot.index]),
                 center = as.numeric(if (plotOnEstimate) data.eval[,plot.index] else data.err[,3*plot.index]),

@@ -471,6 +471,7 @@
               err[i.sort,,drop = FALSE]
             })
             draw.all.error.types(
+              ribbon = .np_plot_ribbon_fill(plot.args),
               ex = tobj$index[i.sort],
               center = if (plot.errors.center == "estimate") temp.mean[i.sort] else temp.err[i.sort,3],
               all.err = sorted.all.err,
@@ -501,6 +502,7 @@
                         lty = .np_plot_lty("interval"),
                         annotation = panel.annotation)
             .np_plot_draw_bias_center_legend(
+              ribbon = if (plot.errors.type == "simultaneous") .np_plot_ribbon_fill(plot.args),
               legend = plot.legend,
               estimate.col = scalar_default(col, par()$col),
               estimate.lty = scalar_default(lty, par()$lty),
@@ -679,6 +681,7 @@
                   singleindex_gradient_errors(err, bws$beta[i], i.sort)
                 })
                 draw.all.error.types(
+                  ribbon = .np_plot_ribbon_fill(plot.args),
                   ex = tobj$index[i.sort],
                   center = bws$beta[i] * if (plot.errors.center == "estimate") temp.mean[i.sort] else temp.err[i.sort,3],
                   all.err = scaled.all.err,
@@ -713,6 +716,7 @@
                             lty = .np_plot_lty("interval"),
                             annotation = panel.annotation)
                 .np_plot_draw_bias_center_legend(
+                  ribbon = if (plot.errors.type == "simultaneous") .np_plot_ribbon_fill(plot.args),
                   legend = plot.legend,
                   estimate.col = scalar_default(col, par()$col),
                   estimate.lty = scalar_default(lty, par()$lty),

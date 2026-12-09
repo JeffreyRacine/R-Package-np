@@ -452,6 +452,7 @@ Named options passed via \code{\dots} include:
         Use \code{"all"} to compare the available constructions.
         On continuous curve panels, pale blue shading identifies the
         bias-corrected simultaneous confidence band, including in \code{"all"}.
+        Its legend key shows the same fill behind the simultaneous line.
 
         The family usually consists of one target on one panel's grid.
         Connecting the limits does not imply coverage between grid points.

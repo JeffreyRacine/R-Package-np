@@ -7501,7 +7501,7 @@ draw.all.error.types <- function(ex, center, all.err,
                                  legend = TRUE,
                                  xi.factor = FALSE,
                                  plot.errors.method,
-                                 annotation = NULL, construction = NULL){
+                                 annotation = NULL, construction = NULL, ribbon = NULL){
   if (is.null(all.err)) return(invisible(NULL))
 
   if (xi.factor) {
@@ -7543,7 +7543,7 @@ draw.all.error.types <- function(ex, center, all.err,
       lwd = .np_plot_lwd("band_all_1d"),
       plot.errors.method = plot.errors.method,
       drawn = drawn,
-      construction = construction
+      construction = construction, ribbon = ribbon
     )
   if (any(drawn))
     .np_plot_draw_variability_annotation(annotation)
@@ -8504,7 +8504,7 @@ plotFactor <- function(f, y, ...){
                                              center.col = par()$col,
                                              center.lwd = estimate.lwd,
                                              legend.loc = "topright",
-                                             factor.panel = FALSE) {
+                                             factor.panel = FALSE, ribbon = NULL) {
   if (is.null(estimate.col) || !length(estimate.col))
     estimate.col <- par()$col
   if (is.null(center.col) || !length(center.col))
@@ -8551,13 +8551,24 @@ plotFactor <- function(f, y, ...){
          cex = .np_plot_cex("legend"),
          bty = "n")
   }
+  # For a single shaded band keep the original fit keys and add one scope key.
+  # A caller-supplied set of labels owns its contents.
+  split.legend <- is.list(legend) && "bands" %in% names(legend)
+  append.key <- !is.null(ribbon) && !split.legend &&
+    !(is.list(legend.value) && "legend" %in% names(legend.value))
+  if (append.key) {
+    legend.defaults$legend <- c(legend.defaults$legend, "Simultaneous")
+    legend.defaults$col <- c(legend.defaults$col, graphics::par("col"))
+    legend.defaults$lty <- c(legend.defaults$lty, .np_plot_lty("interval"))
+    legend.defaults$lwd <- c(legend.defaults$lwd, graphics::par("lwd"))
+  }
   legend.args <- .np_plot_legend_args(
     legend.defaults,
     legend = legend.value,
     context = "legend"
   )
-  if (!is.null(legend.args))
-    do.call(graphics::legend, legend.args)
+  .np_plot_keyed_legend(legend.args, if (append.key) 3L, ribbon)
+  if (split.legend) .np_plot_single_band_key(legend, ribbon)
   invisible(NULL)
 }
 
@@ -8571,7 +8582,7 @@ plotFactor <- function(f, y, ...){
                                          estimate.lwd = par()$lwd,
                                          center.col = par()$col,
                                          center.lwd = estimate.lwd,
-                                         draw.legend = TRUE) {
+                                         draw.legend = TRUE, ribbon = NULL) {
   if (isTRUE(plotOnEstimate))
     return(invisible(FALSE))
 
@@ -8612,8 +8623,9 @@ plotFactor <- function(f, y, ...){
       estimate.lwd = estimate.lwd,
       center.col = center.col,
       center.lwd = center.lwd,
-      factor.panel = isTRUE(xi.factor)
+      factor.panel = isTRUE(xi.factor), ribbon = ribbon
     )
+  else .np_plot_single_band_key(legend, ribbon)
   invisible(TRUE)
 }
 
@@ -8844,7 +8856,7 @@ plotFactor <- function(f, y, ...){
                                           drawn = NULL,
                                           lerr.all = NULL,
                                           herr.all = NULL,
-                                          construction = NULL) {
+                                          construction = NULL, ribbon = NULL) {
   band.cols <- .np_plot_all_band_colors()
   band.names <- c("pointwise", "simultaneous", "bonferroni")
   explicit.labels <- is.list(legend.value) && !is.null(legend.value$legend)
@@ -8874,6 +8886,8 @@ plotFactor <- function(f, y, ...){
       !("title" %in% names(args)) &&
       !(is.list(legend.value) && "title" %in% names(legend.value)))
     args$title <- "Correction uncertainty omitted"
+  if (!is.null(ribbon) && length(args$legend) == length(band.names))
+    attr(args, "simultaneous.key") <- match("simultaneous", band.names)
   args
 }
 
@@ -8904,7 +8918,7 @@ plotFactor <- function(f, y, ...){
                                           drawn = NULL,
                                           lerr.all = NULL,
                                           herr.all = NULL,
-                                          construction = NULL) {
+                                          construction = NULL, ribbon = NULL) {
   if (is.null(plot.errors.method))
     plot.errors.method <- if (!is.null(lerr.all$simultaneous) ||
                               !is.null(herr.all$simultaneous)) {
@@ -8927,10 +8941,9 @@ plotFactor <- function(f, y, ...){
     drawn = drawn,
     lerr.all = lerr.all,
     herr.all = herr.all,
-    construction = construction
+    construction = construction, ribbon = ribbon
   )
-  if (!is.null(legend.args))
-    do.call(graphics::legend, legend.args)
+  .np_plot_keyed_legend(legend.args, attr(legend.args, "simultaneous.key", exact = TRUE), ribbon)
   invisible(NULL)
 }
 
@@ -9209,8 +9222,9 @@ plotFactor <- function(f, y, ...){
       legend = .np_plot_legend_role(legend, "bands"),
       context = "legend"
     )
-    if (!is.null(band.legend.args))
-      do.call(graphics::legend, band.legend.args)
+    .np_plot_keyed_legend(band.legend.args, 2L, .np_plot_ribbon_fill(plot.args))
+  } else if (identical(plot.errors.type, "simultaneous")) {
+    .np_plot_single_band_key(legend, .np_plot_ribbon_fill(plot.args), lty = 2L)
   }
   invisible(NULL)
 }

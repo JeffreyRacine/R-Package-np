@@ -732,6 +732,7 @@
 
             if (plot.errors.type == "all") {
               .np_plot_draw_all_errors_with_gaps(
+                ribbon = .np_plot_ribbon_fill(plot.args),
                 construction = caption.method,
                 ex = as.numeric(ei),
                 center = as.numeric(if (plotOnEstimate) temp.dens else temp.err[,3]),
@@ -759,11 +760,13 @@
             }
             if (bws$ndim == 1L && !xi.factor && !plotOnEstimate && plot.errors.type != "all")
               .np_plot_draw_bias_center_legend(
+                ribbon = if (plot.errors.type == "simultaneous") .np_plot_ribbon_fill(plot.args),
                 legend = plot.legend,
                 estimate.col = plot.args$col,
                 estimate.lty = plot.args$lty,
                 estimate.lwd = plot.args$lwd
-              )
+              ) else if (plot.errors.type == "simultaneous")
+                .np_plot_single_band_key(plot.legend, .np_plot_ribbon_fill(plot.args))
           }
         }
 
@@ -886,6 +889,7 @@
 
             if (plot.errors.type == "all") {
               .np_plot_draw_all_errors_with_gaps(
+                ribbon = .np_plot_ribbon_fill(plot.args),
                 construction = caption.method,
                 ex = as.numeric(allei[,i]),
                 center = as.numeric(if (plotOnEstimate) data.eval[,i] else data.err[,3*i]),
@@ -913,11 +917,13 @@
             }
             if (bws$ndim == 1L && !xi.factor && !plotOnEstimate && plot.errors.type != "all")
               .np_plot_draw_bias_center_legend(
+                ribbon = if (plot.errors.type == "simultaneous") .np_plot_ribbon_fill(plot.args),
                 legend = plot.legend,
                 estimate.col = plot.args$col,
                 estimate.lty = plot.args$lty,
                 estimate.lwd = plot.args$lwd
-              )
+              ) else if (plot.errors.type == "simultaneous")
+                .np_plot_single_band_key(plot.legend, .np_plot_ribbon_fill(plot.args))
           }
         }
       }
