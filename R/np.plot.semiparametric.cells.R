@@ -2,7 +2,8 @@
 # the correction removes smoothing across categories. Partial linear models
 # additionally constrain the slopes to be common to all cells.
 .np_plot_semiparametric_cells <- function(x, z, y, ex, ez, component = NULL,
-                                          common.slope = FALSE, retain.design = FALSE) {
+                                          common.slope = FALSE, retain.design = FALSE,
+                                          estimated.variance = TRUE) {
   if (!ncol(z) || !all(vapply(z, is.factor, TRUE)))
     stop("the finite-cell correction requires categorical modifiers", call. = FALSE)
   design <- toMatrix(x)
@@ -21,6 +22,7 @@
   target <- split(seq_len(nrow(ez)), target.key)
   if (length(y) != n || nrow(ex) != nrow(ez))
     stop("incompatible structural plot coordinates", call. = FALSE)
+  if (estimated.variance) .np_plot_require_profile_variance(z, ids)
   contrast <- cbind(1, external)
   if (!is.null(component)) {
     contrast[,] <- 0
