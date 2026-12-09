@@ -8504,7 +8504,8 @@ plotFactor <- function(f, y, ...){
                                              center.col = par()$col,
                                              center.lwd = estimate.lwd,
                                              legend.loc = "topright",
-                                             factor.panel = FALSE, ribbon = NULL) {
+                                             factor.panel = FALSE, ribbon = NULL,
+                                             ribbon.col = graphics::par("col")) {
   if (is.null(estimate.col) || !length(estimate.col))
     estimate.col <- par()$col
   if (is.null(center.col) || !length(center.col))
@@ -8553,12 +8554,12 @@ plotFactor <- function(f, y, ...){
   }
   # For a single shaded band keep the original fit keys and add one scope key.
   # A caller-supplied set of labels owns its contents.
-  split.legend <- is.list(legend) && "bands" %in% names(legend)
+  split.legend <- is.list(legend) && any(c("bands", "center") %in% names(legend))
   append.key <- !is.null(ribbon) && !split.legend &&
     !(is.list(legend.value) && "legend" %in% names(legend.value))
   if (append.key) {
     legend.defaults$legend <- c(legend.defaults$legend, "Simultaneous")
-    legend.defaults$col <- c(legend.defaults$col, graphics::par("col"))
+    legend.defaults$col <- c(legend.defaults$col, ribbon.col)
     legend.defaults$lty <- c(legend.defaults$lty, .np_plot_lty("interval"))
     legend.defaults$lwd <- c(legend.defaults$lwd, graphics::par("lwd"))
   }
@@ -8568,7 +8569,7 @@ plotFactor <- function(f, y, ...){
     context = "legend"
   )
   .np_plot_keyed_legend(legend.args, if (append.key) 3L, ribbon)
-  if (split.legend) .np_plot_single_band_key(legend, ribbon)
+  if (split.legend) .np_plot_single_band_key(legend, ribbon, col = ribbon.col)
   invisible(NULL)
 }
 
