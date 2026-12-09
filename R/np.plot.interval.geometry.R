@@ -118,6 +118,13 @@
   invisible(NULL)
 }
 
+# Only published constructions with a verified ordered target may use the key.
+.np_plot_ordered_owner <- function(family, construction) {
+  expected <- switch(family, npreg = "iterated", npudens = "density-joint-scale-envelope-S-v1",
+                     npudist = "cdf-absolute-process-v1", NULL)
+  !is.null(expected) && identical(expected, construction)
+}
+
 .np_plot_ordered_rectangles <- function(x, lower, upper, fill, key) {
   valid <- is.finite(x) & is.finite(lower) & is.finite(upper) & lower < upper
   if (graphics::par("xlog")) valid <- valid & x > 0
