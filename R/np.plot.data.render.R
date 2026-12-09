@@ -450,7 +450,9 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     frame <- args
     if (shape.points) frame$type <- "n"
     if (categorical) frame$xaxt <- "n"
-    if (!categorical && !identical(display$interval_style$style[1L], "bar") &&
+    ordered.shade <- is.ordered(coord) && identical(x$family, "npreg") &&
+      is.null(shape) && is.null(x$diagnostics$shape) && !isTRUE(display$boxplot_enabled)
+    if ((ordered.shade || (!categorical && !identical(display$interval_style$style[1L], "bar"))) &&
         identical(x$request$center, "bias-corrected") && "simultaneous" %in% intervals$band) {
       d <- intervals[intervals$band == "simultaneous", , drop = FALSE]
       owner <- x$targets$inference_id[match(job$target, x$targets$target_id)]
@@ -459,11 +461,12 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       # Some earlier writers recorded only the requested center and scope.
       # Those fields alone cannot identify what varied in the band.
       identified <- any(nzchar(c(note, meta[["construction"]]), keepNA = TRUE), na.rm = TRUE)
-      if (identified && !isTRUE(endsWith(as.character(note), "Correction uncertainty is omitted.")) &&
+      if (identified && (!ordered.shade || identical(meta[["construction"]], "iterated")) &&
+          !isTRUE(endsWith(as.character(note), "Correction uncertainty is omitted.")) &&
           .np_plot_ribbon_requested(x$request$center, "simultaneous", c(caption$construction, meta[["construction"]]))) {
         ord <- match(values$row_id, d$row_id)
         ord[which(d$status[ord] != "available")] <- NA_integer_
-        frame <- .np_plot_ribbon_layer(frame, xpos, d$lower[ord], d$upper[ord])
+        frame <- .np_plot_ribbon_layer(frame, xpos, d$lower[ord], d$upper[ord], discrete = ordered.shade)
       }
     }
     do.call(graphics::plot, .np_plot_literal_labels(frame))
