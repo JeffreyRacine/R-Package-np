@@ -159,21 +159,41 @@
 .np_plot_keyed_legend <- function(args, key, fill) {
   if (is.null(args)) return(invisible(NULL))
   n <- length(args$legend)
-  if (!is.null(fill) && length(key) == 1L && !is.na(key) && key <= n &&
-      !identical(args$plot, FALSE) && is.null(args$fill) && is.null(args$density)) {
-    under <- args
-    under$text.col <- under$title.col <- NA
-    under$pt.cex <- 0
-    under$col <- rep(NA_character_, n)
-    under$col[key] <- fill
-    under$lty <- replace(integer(n), key, 1L)
-    size <- if (is.null(args$cex)) 1 else rep_len(args$cex, n)[key]
-    under$lwd <- max(1, 0.65 * graphics::par("ps") * graphics::par("cex") * size)
-    old <- graphics::par(lend = "butt")
-    tryCatch(do.call(graphics::legend, under), finally = graphics::par(old))
-    args$bty <- "n"
+  if (is.null(fill) || length(key) != 1L || is.na(key) || key < 1L || key > n ||
+      identical(args$plot, FALSE) || !is.null(args$fill) || !is.null(args$density) ||
+      !is.null(args$pch))
+    return(invisible(do.call(graphics::legend, args)))
+
+  at.key <- function(value, default) {
+    if (is.null(value)) default else rep_len(value, n)[key]
   }
-  invisible(do.call(graphics::legend, args))
+  lty <- at.key(args$lty, 1L)
+  lwd <- at.key(args$lwd, graphics::par("lwd"))
+  if (is.na(lty) || lty %in% c("blank", "0") || is.na(lwd) || lwd <= 0)
+    return(invisible(do.call(graphics::legend, args)))
+
+  # Let legend lay out and paint every item, reserving the simultaneous line.
+  lines <- if (is.null(args$lty)) rep(1L, n) else rep_len(args$lty, n)
+  lines[key] <- if (is.character(lines)) "blank" else 0L
+  args$lty <- lines
+  if (is.null(args$lwd)) args$lwd <- lwd
+  box <- do.call(graphics::legend, args)
+
+  # Base legend measures the line and its gap from the returned text anchor
+  # in character widths, including on reversed or logarithmic axes.
+  size <- at.key(args$cex, 1) * graphics::par("cex")
+  char.width <- size * graphics::xinch(graphics::par("cin")[1L], warn.log = FALSE)
+  right <- box$text$x[key] - at.key(args$x.intersp, 1) * char.width
+  x <- c(right - at.key(args$seg.len, 2) * char.width, right)
+  y <- box$text$y[key]
+  if (graphics::par("xlog")) x <- 10^x
+  if (graphics::par("ylog")) y <- 10^y
+  xpd <- if (is.null(args$xpd)) graphics::par("xpd") else args$xpd
+  graphics::segments(x[1L], y, x[2L], y, col = fill, lty = 1L, lend = "butt",
+                     lwd = max(1, 0.65 * graphics::par("ps") * size), xpd = xpd)
+  graphics::segments(x[1L], y, x[2L], y, col = at.key(args$col, graphics::par("col")),
+                     lty = lty, lwd = lwd, xpd = xpd)
+  invisible(box)
 }
 
 .np_plot_single_band_key <- function(legend, fill, col = graphics::par("col"),
