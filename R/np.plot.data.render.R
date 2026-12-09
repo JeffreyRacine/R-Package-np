@@ -481,6 +481,13 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
                           hbar = TRUE, col = col)
         } else if (length(keep)) graphics::arrows(xpos[keep], d$lower[ord][keep], xpos[keep], d$upper[ord][keep],
           angle = 90, code = 3, length = if (identical(display$interval_style$bar[1L], "I")) .03 else 0, col = col)
+      } else if (!is.null(display[["rank_knots"]])) {
+        knots <- display$rank_knots
+        span <- range(xpos)
+        at <- sort(unique(c(span, knots$x[knots$x > span[1L] & knots$x < span[2L]])))
+        limits <- .np_udist_rank_limits(knots, at)
+        graphics::lines(at, limits$lower, type = "s", col = col, lty = 2)
+        graphics::lines(at, limits$upper, type = "S", col = col, lty = 2)
       } else {
         geometry <- .np_plot_interval_geometry(xpos, d$lower[ord], d$upper[ord])
         graphics::lines(geometry$x, geometry$lower, col = col, lty = 2)

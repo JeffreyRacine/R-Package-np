@@ -1,4 +1,6 @@
 # np 0.80-4
+* Independent continuous scalar CDF plots offer an equal-local-level simultaneous
+  rank band with `errors="rank"` and the optional qqconf package.
 * Independent scalar density plots support an explicit smoothed population SD
   with bias-corrected Gaussian or independent-pairs bands and fixed Gaussian2
   smoothing. Use `interval="smoothed-sd"` to select it.
