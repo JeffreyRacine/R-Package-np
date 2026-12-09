@@ -55,7 +55,10 @@
   # The ordinary plot owns the fitted curve, the displayed grid and the
   # matched training rows (including formula subsetting and NA handling).
   args <- dots
-  args[c("alpha", "band", "center")] <- NULL
+  render <- dots[["render.control", exact = TRUE]]
+  if (!is.null(render) && !inherits(render, "np_render_control"))
+    stop("render.control must be created by np_render_control()", call. = FALSE)
+  args[c("alpha", "band", "center", "render.control")] <- NULL
   args$errors <- "none"
   args$output <- "data"
   args$data.overlay <- TRUE
@@ -69,6 +72,11 @@
   ranks <- .np_qreg_median_rank_limits(obs$grid[[1L]], obs$value, at, alpha)
   tab <- ranks[match(as.character(at), ranks$group), , drop = FALSE]
   if (!overlay) p$display$overlay <- NULL
+  if (!is.null(render)) {
+    p$display$interval_style$style <- render$style
+    p$display$interval_style$bar <- render$bar
+    if (!is.null(render$bar_num)) p$display$interval_style$bar_num <- render$bar_num
+  }
   p$intervals <- .np_plot_data_intervals(list(simultaneous = cbind(tab$lower, tab$upper)),
     saved$targets$target_id, alpha, family_id = "family_1",
     status = ifelse(tab$rank > 0L, "available", "unbounded"))
