@@ -455,6 +455,9 @@ Named options passed via \code{\dots} include:
 
         The family usually consists of one target on one panel's grid.
         Connecting the limits does not imply coverage between grid points.
+        Older saved plots retain line bounds when the saved inference record
+        does not identify the correction. On devices without transparency,
+        overlaying a plot retains line bounds to preserve existing marks.
         Separate panels or targets share a coverage claim only when the
         method calibrates their union. To see the exact members, inspect
         \code{coverage_families} in the saved \code{\link{np_plot_data}} object.

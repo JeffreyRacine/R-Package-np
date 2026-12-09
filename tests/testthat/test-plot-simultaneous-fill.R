@@ -11,9 +11,9 @@ test_that("bias-corrected simultaneous shading uses only the selected target's a
   families <- list(family = list(scope = "finite grid", event = "all sites",
     members = data.frame(panel_id = "first", target_id = "mean", row_id = x)))
   z <- use(".np_plot_data")("npreg", list(center = "bias-corrected", errors = "asymptotic",
-    band = "all", alpha = .05), list(first = panel), targets, list(owner = list()), families)
+    band = "all", alpha = .05), list(first = panel), targets, list(owner = list(construction = "iterated")), families)
   captured <- list()
-  testthat::local_mocked_bindings(.np_plot_simultaneous_polygon = function(x, lower, upper) {
+  testthat::local_mocked_bindings(.np_plot_simultaneous_polygon = function(x, lower, upper, fill) {
     captured[[length(captured) + 1L]] <<- cbind(lower, upper)
   }, .package = getNamespaceName(ns))
   paint <- function(z, ...) {
@@ -32,6 +32,10 @@ test_that("bias-corrected simultaneous shading uses only the selected target's a
   z$inference$owner$correction_uncertainty <- "Ordinary bootstrap spread. Correction uncertainty is omitted."
   expect_length(paint(z), 0L)
   z$inference$owner <- list()
+  expect_length(paint(z), 0L)
+  z$inference$owner <- list(construction = "", correction_uncertainty = NA_character_)
+  expect_length(paint(z), 0L)
+  z$inference$owner <- list(construction = "iterated")
   z$request$center <- "estimate"
   expect_length(paint(z), 0L)
 })

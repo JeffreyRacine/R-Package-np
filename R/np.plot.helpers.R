@@ -8066,7 +8066,7 @@ plotFactor <- function(f, y, ...){
     support_floor = list(col = .np_plot_viridis_role(0.18), alpha = 0.55),
     surface_grid = list(col = "gray", alpha = 1),
     component_context = list(col = .np_plot_viridis_role(0.68), alpha = 1),
-    simultaneous_fill = list(col = "#DFEAF3", alpha = 1),
+    simultaneous_fill = list(col = "#1666A8", alpha = 35/255),
     interval_context = list(col = .np_plot_viridis_role(0.78), alpha = 1),
     legend_bg = list(col = .np_plot_viridis_role(0.98), alpha = 0.18),
     stop("unknown plot color role: ", role, call. = FALSE)
