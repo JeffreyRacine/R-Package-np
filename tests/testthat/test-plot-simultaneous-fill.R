@@ -98,3 +98,15 @@ test_that("ordered confidence marks preserve missing or degenerate levels", {
   draw(1:3, c(0, NA, 1), c(1, 1, 0), "blue", key)
   expect_identical(key$fill, "blue")
 })
+
+test_that("ordered conditional shading requires the published interval owner", {
+  eligible <- get(".np_plot_ordered_owner", environment(.np_plot_ribbon_requested), inherits = FALSE)
+  note <- "The pairs calculation includes the correction at fixed tuning."
+  expect_true(eligible("npcdist", NULL, note, list(correction = "pairs-score")))
+  expect_false(eligible("npcdist", NULL, note))
+  expect_false(eligible("npcdens", NULL, "Ordinary spread.", list(correction = "pairs-score")))
+  expect_true(eligible("nplsqreg", "location-scale-fitted-shift", meta = list(calibration = "smoothing-envelope")))
+  expect_false(eligible("nplsqreg", "location-scale-fitted-shift"))
+  expect_true(eligible("npqreg", "conditional-quantile-slope-pairs", meta = list(target = "conditional quantile categorical effect")))
+  expect_false(eligible("npqreg", "conditional-quantile-slope-pairs", meta = list(target = "conditional quantile")))
+})

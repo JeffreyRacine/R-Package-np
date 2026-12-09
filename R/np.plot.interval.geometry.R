@@ -119,9 +119,15 @@
 }
 
 # Only published constructions with a verified ordered target may use the key.
-.np_plot_ordered_owner <- function(family, construction) {
+.np_plot_ordered_owner <- function(family, construction, note = NULL, meta = NULL) {
+  if (family %in% c("npcdens", "npcdist"))
+    return(identical(meta[["correction"]], "pairs-score") &&
+           identical(note, "The pairs calculation includes the correction at fixed tuning."))
+  if (identical(family, "nplsqreg") && !identical(meta[["calibration"]], "smoothing-envelope")) return(FALSE)
+  if (identical(family, "npqreg") && !identical(meta[["target"]], "conditional quantile categorical effect")) return(FALSE)
   expected <- switch(family, npreg = "iterated", npudens = "density-joint-scale-envelope-S-v1",
                      npudist = "cdf-absolute-process-v1",
+                     nplsqreg = "location-scale-fitted-shift", npqreg = "conditional-quantile-slope-pairs",
                      npplreg = "within-stratum polynomial pilot with a common profiled slope",
                      npscoef = "within-stratum polynomial pilot for the varying-coefficient model", NULL)
   !is.null(expected) && identical(expected, construction)

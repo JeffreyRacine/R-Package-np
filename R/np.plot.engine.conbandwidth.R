@@ -226,6 +226,7 @@
       .np_conditional_display_construction(bias.control, plot.errors.boot.calibration, bws)
     draw.label <- if (.ordinary.sd) "ordinary-bootstrap-sd" else conditional.label
     mark.ordinary <- function(cnd) draw.label <<- "ordinary-spread"
+    ordered.pilot <- new.conditional && identical(bias.control$construction, "pairs-score")
     if (new.conditional) {
       if (identical(bias.control$construction, "smoothed-density")) {
         if (identical(error.request$method, "bootstrap") &&
@@ -1099,12 +1100,14 @@
               plot.args,
               if (xi.factor && plot.bootstrap && plot.bxp) bxp.args else plot.user.args
             )
-            if (plot.errors && !xi.factor && identical(plot.errors.style, "band") &&
+            ordered.shade <- xi.factor && ordered.pilot && xOrY == "x" &&
+              is.ordered(xdat[[i]]) && !(plot.bootstrap && plot.bxp)
+            if (plot.errors && (ordered.shade || (!xi.factor && identical(plot.errors.style, "band"))) &&
                 component.available &&
                 .np_plot_ribbon_requested(plot.errors.center, plot.errors.type, draw.label)) {
               ribbon.err <- temp.err
-              plot.args <- .np_plot_width_ribbon(plot.args, plot.args$x,
-                .np_plot_error_center(plot.args$y, ribbon.err, FALSE), ribbon.err, temp.all.err, plot.errors.type)
+              plot.args <- .np_plot_width_ribbon(plot.args, if (ordered.shade) plot.args$f else plot.args$x,
+                .np_plot_error_center(plot.args$y, ribbon.err, FALSE), ribbon.err, temp.all.err, plot.errors.type, discrete = ordered.shade)
             }
             do.call(plot.fun, .np_plot_literal_labels(plot.args))
             if (plot.rug && !xi.factor)
@@ -1450,12 +1453,14 @@
                 plot.args,
                 if (xi.factor && plot.bootstrap && plot.bxp) bxp.args else plot.user.args
               )
-              if (plot.errors && !xi.factor && identical(plot.errors.style, "band") &&
+              ordered.shade <- xi.factor && ordered.pilot && xOrY == "x" &&
+                is.ordered(xdat[[i]]) && !(plot.bootstrap && plot.bxp)
+              if (plot.errors && (ordered.shade || (!xi.factor && identical(plot.errors.style, "band"))) &&
                   component.available &&
                   .np_plot_ribbon_requested(plot.errors.center, plot.errors.type, draw.label)) {
                 ribbon.err <- temp.err
-                plot.args <- .np_plot_width_ribbon(plot.args, plot.args$x,
-                  .np_plot_error_center(plot.args$y, ribbon.err, FALSE), ribbon.err, temp.all.err, plot.errors.type)
+                plot.args <- .np_plot_width_ribbon(plot.args, if (ordered.shade) plot.args$f else plot.args$x,
+                  .np_plot_error_center(plot.args$y, ribbon.err, FALSE), ribbon.err, temp.all.err, plot.errors.type, discrete = ordered.shade)
               }
               do.call(plot.fun, .np_plot_literal_labels(plot.args))
               if (plot.rug && !xi.factor)
@@ -1617,11 +1622,13 @@
               plot.args,
               if (xi.factor && plot.bootstrap && plot.bxp) bxp.args else plot.user.args
             )
-            if (plot.errors && !xi.factor && identical(plot.errors.style, "band") &&
+            ordered.shade <- xi.factor && ordered.pilot && xOrY == "x" &&
+              is.ordered(xdat[[i]]) && !(plot.bootstrap && plot.bxp)
+            if (plot.errors && (ordered.shade || (!xi.factor && identical(plot.errors.style, "band"))) &&
                 .np_plot_ribbon_requested(plot.errors.center, plot.errors.type, draw.label)) {
               ribbon.err <- data.err[, seq(3*idx - 2L, length.out = 3L), drop = FALSE]
-              plot.args <- .np_plot_width_ribbon(plot.args, plot.args$x,
-                .np_plot_error_center(plot.args$y, ribbon.err, FALSE), ribbon.err, data.err.all[[idx]], plot.errors.type)
+              plot.args <- .np_plot_width_ribbon(plot.args, if (ordered.shade) plot.args$f else plot.args$x,
+                .np_plot_error_center(plot.args$y, ribbon.err, FALSE), ribbon.err, data.err.all[[idx]], plot.errors.type, discrete = ordered.shade)
             }
             do.call(plot.fun, .np_plot_literal_labels(plot.args))
             if (plot.rug && !xi.factor)
