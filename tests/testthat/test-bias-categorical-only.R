@@ -49,3 +49,22 @@ test_that("categorical-only public panels preserve declared levels and reference
   expect_error(capture_plot_provider(plot(b,errors="asymptotic",center="bias-corrected",band="all",
     gradients=TRUE,output="data",gaussian.draws=31L))$provider,"observed endpoint profiles")
 })
+
+
+test_that("singleton diagnostics identify observed profiles in factor-level order", {
+  reason <- function(x) {
+    tryCatch({
+      npRmpi:::.np_bias_categorical_prepare(list(type="fixed"), x, seq_len(nrow(x)),
+                                         np_bias_control(), "lc")
+      ""
+    }, error=conditionMessage)
+  }
+  x <- data.frame(age=ordered(c(12, 2, 2, 10, 10), levels=c(2, 10, 11, 12)),
+                  site=factor(c("east", "west", "west", "west", "east")))
+  expect_identical(reason(x), paste0(
+    "The full bias-corrected band is unavailable. Within-profile variance cannot ",
+    'be estimated from a single observation in (age="10", site="east"), ',
+    '(age="10", site="west"), (age="12", site="east").'))
+  many <- data.frame(age=ordered(12:1))
+  expect_match(reason(many), '(age="10") and 2 more.', fixed=TRUE)
+})
