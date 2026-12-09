@@ -249,6 +249,8 @@ prediction/evaluation route, or plot route as appropriate.
   }
 }
 \details{
+  Bias-corrected score-inversion bands can have unbounded limits where conditional information is sparse. Assess finite delivery as well as coverage, particularly for tail quantiles and gradients. See \code{\link{plot.np}} for the assessed constructions and their coverage limitations.
+
   An experimental independent-pairs score band is available with
   \code{center="bias-corrected"}, \code{errors="bootstrap"},
   \code{bootstrap="inid"} and \code{interval="score-envelope"}.

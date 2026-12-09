@@ -2,9 +2,6 @@
 \alias{np_udens_bias_control}
 \title{Controls for Bias-Corrected Unconditional Density Bands}
 \description{
-\strong{Bias-corrected bounds are experimental (pre-beta research), incomplete,
-and not recommended for general-purpose inference.} See the experimental-status
-section below.
 Selects joint-scale bias-corrected density intervals, the earlier positive-covariance construction, or legacy bootstrap centering.
   \npGuideLinks}
 \usage{
@@ -543,7 +540,7 @@ draw count, tolerance or statistical method is substituted.
 
 The coverage experiments condition on the selected bandwidth and supplied
 finite grid. They do not establish a continuum or a universal finite-sample
-coverage guarantee. The experimental-status warning applies to this method.
+coverage guarantee. This method remains experimental.
 }
 
 \subsection{Known-bound beta density inference}{
@@ -702,7 +699,7 @@ experiments show generally conservative finite-grid coverage. They do not
 establish continuum coverage, honesty over unknown boundary smoothness,
 uncertainty in estimated bounds or bandwidth-selection uncertainty. Very wide
 near-edge intervals, especially for singular densities, remain possible.
-The experimental status of bias-corrected inference applies to this method too.
+This construction remains experimental.
 Other bounded kernels, nearest-neighbour bandwidths, mixed data, dimensions
 above two, derivatives, other bootstrap laws and \code{pmzsd} are outside
 this beta construction.
@@ -727,7 +724,7 @@ These are experimental marginal normal intervals. They do not inherit the
 simultaneous coverage claims of the separate calibrated constructions. The
 fitted pilot can substantially understate uncertainty even with complete
 covariance calculations; sparse-tail deficits and residual mixture bias remain.
-See the experimental-status section of \code{\link{plot.np}}. Its warning also
+See the coverage section of \code{\link{plot.np}}. Its warning also
 applies to the separate one-dimensional uniform and Epanechnikov normal
 intervals described there. The calculation conditions on the selected
 bandwidth, fixed bounds and targets; it does not add bandwidth-selection or
@@ -762,7 +759,7 @@ nonlinear guide region, a variance floor or a maximum calibration. They are
 marginal intervals conditional on the bandwidth, fixed bounds and supplied
 targets. The pilot can substantially understate uncertainty; sparse-target
 information and residual bias can impair coverage even when numerical
-calculations succeed. See the experimental-status section of
+calculations succeed. See the coverage section of
 \code{\link{plot.np}}. There is no simultaneous coverage claim. Negative centers and endpoints are retained.
 
 The calculation processes targets in bounded blocks, recomputing target-specific
@@ -1023,21 +1020,8 @@ resolution diagnostics. Select a panel, scalar target and band with
 Full fitted state, covariance workspaces, bootstrap draws and RNG states are
 internal computation records, not public plot fields. The fitted object is unchanged.}
 
-\section{Experimental status of bias-corrected inference}{
-\strong{All bias-corrected confidence intervals and bands are experimental
-(pre-beta research), incomplete, and not recommended for general-purpose
-inference.} This status remains in effect unless the documentation explicitly
-states otherwise for a particular method and scope. It applies wherever
-bias-corrected bounds are available: asymptotic and bootstrap constructions,
-including legacy methods, pointwise intervals, Bonferroni intervals and
-simultaneous bands, for levels and supported derivatives.
-
-These methods form an ongoing research project. Implementation support,
-numerical checks and favorable simulation results in selected settings do not
-establish generally valid coverage. Coverage can fail outside the studied
-settings, and available options do not constitute a general solution to
-bias-corrected inference. Method-specific assumptions, restrictions and known
-failures must be considered when experimenting with these bounds.
+\section{Coverage of bias-corrected intervals}{
+See \code{\link{plot.np}} for the assessed constructions and their coverage limitations.
 }
 
 \seealso{\code{\link{npudens}}, \code{\link[=plot.np]{npplot}}, \code{\link{np_bias_control}}}

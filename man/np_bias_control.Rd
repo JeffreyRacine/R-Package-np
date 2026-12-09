@@ -2,10 +2,6 @@
 \alias{np_bias_control}
 \title{Auxiliary Controls for Bias-Corrected Regression Plot Intervals}
 \description{
-\strong{Bias-corrected bounds are experimental (pre-beta research), incomplete,
-and not recommended for general-purpose inference.} See the experimental-status
-section below.
-
   Constructs the auxiliary settings for \code{plot.npregression} and
   regression bandwidth plots with \code{center="bias-corrected"}.
   The fitted model's bandwidths, polynomial degree and basis remain fixed.
@@ -495,21 +491,8 @@ resolution diagnostics. Select a panel, scalar target and band with
 Full fitted state, covariance workspaces, bootstrap draws and RNG states are
 internal computation records, not public plot fields. The fitted object is unchanged.}
 
-\section{Experimental status of bias-corrected inference}{
-\strong{All bias-corrected confidence intervals and bands are experimental
-(pre-beta research), incomplete, and not recommended for general-purpose
-inference.} This status remains in effect unless the documentation explicitly
-states otherwise for a particular method and scope. It applies wherever
-bias-corrected bounds are available: asymptotic and bootstrap constructions,
-including legacy methods, pointwise intervals, Bonferroni intervals and
-simultaneous bands, for levels and supported derivatives.
-
-These methods form an ongoing research project. Implementation support,
-numerical checks and favorable simulation results in selected settings do not
-establish generally valid coverage. Coverage can fail outside the studied
-settings, and available options do not constitute a general solution to
-bias-corrected inference. Method-specific assumptions, restrictions and known
-failures must be considered when experimenting with these bounds.
+\section{Coverage of bias-corrected intervals}{
+See \code{\link{plot.np}} for the assessed constructions and their coverage limitations.
 }
 
 \seealso{\code{\link{plot.np}}, \code{\link{np_boot_control}}, \code{\link{b.star}}}

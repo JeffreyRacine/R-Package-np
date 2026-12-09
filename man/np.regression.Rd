@@ -771,21 +771,8 @@ Reusing retained training does not re-run its missing-value callback.
 }
 
 
-\section{Experimental status of bias-corrected inference}{
-\strong{All bias-corrected confidence intervals and bands are experimental
-(pre-beta research), incomplete, and not recommended for general-purpose
-inference.} This status remains in effect unless the documentation explicitly
-states otherwise for a particular method and scope. It applies wherever
-bias-corrected bounds are available: asymptotic and bootstrap constructions,
-including legacy methods, pointwise intervals, Bonferroni intervals and
-simultaneous bands, for levels and supported derivatives.
-
-These methods form an ongoing research project. Implementation support,
-numerical checks and favorable simulation results in selected settings do not
-establish generally valid coverage. Coverage can fail outside the studied
-settings, and available options do not constitute a general solution to
-bias-corrected inference. Method-specific assumptions, restrictions and known
-failures must be considered when experimenting with these bounds.
+\section{Coverage of bias-corrected intervals}{
+For the conditional mean, the ordinary local-constant and local-linear Gaussian and wild bands have been assessed on bounded scalar predictor designs. Derivative coverage can deteriorate with sparse support or a large bandwidth selected for the mean. See \code{\link{plot.np}} for the assessed constructions and their coverage limitations.
 }
 
 \seealso{
