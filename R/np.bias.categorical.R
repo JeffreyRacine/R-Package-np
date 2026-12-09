@@ -1,3 +1,19 @@
+.np_plot_require_profile_variance <- function(x, groups, sizes = lengths(groups)) {
+  if (!any(sizes == 1L)) return(invisible(NULL))
+  singleton <- x[unlist(groups[sizes == 1L], use.names=FALSE), , drop=FALSE]
+  shown <- utils::head(do.call(order, unname(as.list(singleton))), 10L)
+  fields <- Map(function(name, column) {
+    paste0(name, "=", encodeString(as.character(column[shown]), quote='"'))
+  }, names(singleton), singleton)
+  profiles <- do.call(paste, c(unname(fields), sep=", "))
+  remaining <- nrow(singleton) - length(shown)
+  stop("The full bias-corrected band is unavailable. Within-profile variance cannot ",
+       "be estimated from a single observation in ",
+       paste0("(", profiles, ")", collapse=", "),
+       if (remaining > 0L) paste0(" and ", remaining, " more"), ".",
+       call.=FALSE)
+}
+
 # Exact finite-profile reduction of the response-linear correction when q=0.
 # The saturated profile projection annihilates every residual update; neither
 # continuous pilot geometry nor a training-square projection is materialized.
@@ -15,20 +31,7 @@
     stop("local-to-global adaptation requires a continuous predictor", call.=FALSE)
   fc <- seq_len(ncol(x)); keys <- .np_bias_profile_keys(x, fc)
   groups <- split(seq_len(nrow(x)), keys); sizes <- lengths(groups)
-  if (any(sizes<2L)) {
-    singleton <- x[unlist(groups[sizes == 1L], use.names=FALSE), , drop=FALSE]
-    shown <- utils::head(do.call(order, unname(as.list(singleton))), 10L)
-    fields <- Map(function(name, column) {
-      paste0(name, "=", encodeString(as.character(column[shown]), quote='"'))
-    }, names(singleton), singleton)
-    profiles <- do.call(paste, c(unname(fields), sep=", "))
-    remaining <- nrow(singleton) - length(shown)
-    stop("The full bias-corrected band is unavailable. Within-profile variance cannot ",
-         "be estimated from a single observation in ",
-         paste0("(", profiles, ")", collapse=", "),
-         if (remaining > 0L) paste0(" and ", remaining, " more"), ".",
-         call.=FALSE)
-  }
+  .np_plot_require_profile_variance(x, groups, sizes)
   means <- vapply(groups, function(ii) mean(y[ii]), numeric(1))
   variances <- vapply(groups, function(ii) var(y[ii]), numeric(1))
   if (any(!is.finite(variances)) || any(variances<=0))

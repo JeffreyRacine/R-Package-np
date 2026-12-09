@@ -65,3 +65,19 @@ test_that("singleton diagnostics identify observed profiles in factor-level orde
   many <- data.frame(age=ordered(12:1))
   expect_match(reason(many), '(age="10") and 2 more.', fixed=TRUE)
 })
+
+test_that("within-profile variance identifies only the displayed unsupported profiles", {
+  x <- data.frame(age=ordered(c(21,21,42,42,65), levels=c(21,42,57,65)),
+                  site=factor(c("A","A","B","B","B")))
+  y <- data.frame(y=c(-1,1,-2,2,0))
+  b <- np::npcdistbw(xdat=x, ydat=y, bws=c(.4,.2,.2), bandwidth.compute=FALSE)
+  calc <- function(ex) np:::.np_conditional_strata_inference(
+    b, x, y, ex, data.frame(y=rep(0,nrow(ex))), 199L, .05, TRUE,
+    gaussian=TRUE, band="pointwise")
+  expect_error(calc(x[c(3,5),]), '(age="65", site="B")', fixed=TRUE)
+  unseen <- x[5,,drop=FALSE]
+  unseen$age[] <- "57"
+  expect_error(calc(rbind(unseen,x[5,,drop=FALSE])), "two observations in every displayed category")
+  expect_type(calc(x[1,,drop=FALSE]), "list")
+  expect_null(np:::.np_plot_require_profile_variance(stop("unused label data"), list(1:2)))
+})

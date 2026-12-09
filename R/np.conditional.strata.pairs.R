@@ -100,7 +100,11 @@
   }
   iy <- match(grid$y,gy[[1L]])
   totals <- lengths(groups)
-  if (any(totals<2L)) stop("stratified-pairs requires two observations in every displayed category",call.=FALSE)
+  if (any(totals < 2L)) {
+    if (any(totals == 0L))
+      stop("stratified-pairs requires two observations in every displayed category", call.=FALSE)
+    .np_plot_require_profile_variance(x, groups, totals)
+  }
   lo <- bws$cykerlb; hi <- bws$cykerub
   beta <- identical(bws$cykertype,"beta")
   if (cdf && identical(bws$cykerbound, "range") && any(grid$y < lo | grid$y > hi))

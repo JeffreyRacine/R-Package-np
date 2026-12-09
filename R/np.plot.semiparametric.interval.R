@@ -163,7 +163,8 @@
   } else {
     process <- .np_plot_semiparametric_cells(capture$x, capture$z, capture$y,
       ex, ez, component, common.slope = !smooth,
-      retain.design = bootstrap && request$bootstrap != "wild")
+      retain.design = bootstrap && request$bootstrap != "wild",
+      estimated.variance = !known && (!bootstrap || request$bootstrap == "wild"))
     construction <- if (smooth) "within-cell linear regression" else
       "within-cell intercepts and a common slope"
     scale <- "HC2"

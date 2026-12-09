@@ -131,8 +131,8 @@
   1 / (4L * (degree %/% 2L + 1L) + dimensions)
 }
 
-.np_plot_scoef_polynomial_pilot <- function(x, z, y, degree) {
-  setup <- .np_plot_structural_pilot_setup(x, z, y, degree, TRUE)
+.np_plot_scoef_polynomial_pilot <- function(x, z, y, degree, pool = FALSE) {
+  setup <- .np_plot_structural_pilot_setup(x, z, y, degree, TRUE, pool)
   .np_plot_structural_check_slopes(x, z[setup$strata$column], setup$strata$donors,
                                    common = FALSE, degree = setup$pilots[[1L]][["degree"]])
   strata <- setup$strata
@@ -202,7 +202,7 @@
     process$setup <- setup
     return(process)
   }
-  pilot <- .np_plot_scoef_polynomial_pilot(x, z, y, degree)
+  pilot <- .np_plot_scoef_polynomial_pilot(x, z, y, degree, pool)
   eval.rows <- .np_plot_scoef_row_owner(bws, x, z, y, ex, ez, component)
   main <- eval.rows(seq_len(nrow(ez)))
   initial <- pilot$evaluation(ex, ez, component)
@@ -279,8 +279,8 @@
   .np_plot_lsq_gate_level_operator(bws, xdat, ydat, exdat)
 }
 
-.np_plot_plreg_polynomial_pilot <- function(x, z, y, ex, ez, degree = 2L) {
-  setup <- .np_plot_structural_pilot_setup(x, z, y, degree, FALSE)
+.np_plot_plreg_polynomial_pilot <- function(x, z, y, ex, ez, degree = 2L, pool = FALSE) {
+  setup <- .np_plot_structural_pilot_setup(x, z, y, degree, FALSE, pool)
   .np_plot_structural_check_slopes(x, z[setup$strata$column], setup$strata$donors, common = TRUE)
   strata <- setup$strata
   ct <- strata$column
@@ -337,7 +337,7 @@
   H <- if (slope) state$coefficient else state$evaluation(seq_len(nrow(ex)))
   degree <- max(2L, unlist(lapply(bws[["bw"]], function(k) k[["degree.engine"]])) + 1L)
   pilot <- .np_plot_plreg_polynomial_pilot(toMatrix(x), z, y,
-    toMatrix(adjustLevels(ex, untangle(x))), ez, degree)
+    toMatrix(adjustLevels(ex, untangle(x))), ez, degree, pool)
   P <- if (slope) pilot$coefficient else pilot$evaluation
   process <- .np_plot_structural_pilot_process(H, P, pilot$training, y,
     strata = if (pool) pilot$setup$strata$donors)
@@ -361,7 +361,7 @@
   H <- if (slope) A else .np_pljoint_mean_rows(fit, A, ex, ez, seq_len(nrow(ez)), FALSE)
   degree <- max(2L, b$smoother$degree.engine + 1L)
   pilot <- .np_plot_plreg_polynomial_pilot(toMatrix(d$x), d$z, d$y,
-    toMatrix(adjustLevels(ex, untangle(d$x))), ez, degree)
+    toMatrix(adjustLevels(ex, untangle(d$x))), ez, degree, pool)
   P <- if (slope) pilot$coefficient else pilot$evaluation
   variance <- if (identical(fit$inference$variance.method, "supplied variances")) fit$inference$variance
   process <- .np_plot_structural_pilot_process(H, P, pilot$training, d$y, variance,
@@ -378,9 +378,11 @@
   q
 }
 
-.np_plot_structural_pilot_setup <- function(x, z, y, degree, smooth) {
+.np_plot_structural_pilot_setup <- function(x, z, y, degree, smooth, pool = FALSE) {
   strata <- .np_plot_structural_pilot_strata(z)
   ct <- strata$column
+  if (pool && length(ct) < ncol(z))
+    .np_plot_require_profile_variance(z[setdiff(names(z), ct)], strata$donors)
   exponent <- .np_plot_structural_pilot_rate(degree, length(ct))
   pilots <- lapply(strata$donors, function(ii) {
     train <- z[ii, ct, drop = FALSE]
