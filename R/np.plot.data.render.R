@@ -486,8 +486,12 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
         span <- range(xpos)
         at <- sort(unique(c(span, knots$x[knots$x > span[1L] & knots$x < span[2L]])))
         limits <- .np_udist_rank_limits(knots, at)
-        graphics::lines(at, limits$lower, type = "s", col = col, lty = 2)
-        graphics::lines(at, limits$upper, type = "S", col = col, lty = 2)
+        if (length(at) == 1L) {
+          graphics::segments(at, limits$lower, at, limits$upper, col = col)
+        } else {
+          graphics::lines(at, limits$lower, type = "s", col = col, lty = 2)
+          graphics::lines(at, limits$upper, type = "S", col = col, lty = 2)
+        }
       } else {
         geometry <- .np_plot_interval_geometry(xpos, d$lower[ord], d$upper[ord])
         graphics::lines(geometry$x, geometry$lower, col = col, lty = 2)
