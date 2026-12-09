@@ -1,3 +1,74 @@
+# Uniform order statistics are the arrival times of a rate-n Poisson process
+# conditional on N(1)=n. The two halves of the equal-local-level rectangle
+# are reflections. Evolve the allowed counts up to 1/2, then join the halves.
+.np_udist_rank_crossing <- function(lower, alpha) {
+  n <- length(lower)
+  upper <- 1 - rev(lower)
+  left <- lower[lower <= .5]
+  right <- upper[upper <= .5]
+  time <- c(left, right, .5)
+  change <- c(rep.int(1L, length(left)), rep.int(-1L, length(right)), 0L)
+  sequence <- order(time, -change)
+  increments <- n * diff(c(0, time[sequence]))
+  change <- change[sequence]
+
+  normalizer <- stats::dpois(n, n)
+  # A union bound controls the error from truncating Poisson increments,
+  # including the final conditioning. This is below the calibration tolerance.
+  tail <- .Machine$double.eps * alpha * normalizer / length(increments)
+  last <- min(n, stats::qpois(tail, max(increments), lower.tail = FALSE))
+  if (!is.finite(last)) stop("rank-band crossing probability is numerically unresolved", call. = FALSE)
+  jumps <- 0:last
+  padding <- numeric(last)
+  width <- 1L + max(cumsum(change))
+  offsets <- as.vector(outer(last:0, seq_len(width), "+"))
+  mass <- 1
+  for (first in seq.int(1L, length(change), by = 256L)) {
+    block <- seq.int(first, min(first + 255L, length(change)))
+    kernel <- matrix(stats::dpois(rep(jumps, times = length(block)),
+                                  rep(increments[block], each = length(jumps))),
+                     nrow = length(jumps))
+    for (j in seq_along(block)) {
+      m <- length(mass)
+      # Columns contain the predecessor counts for each admissible arrival
+      # count. Convolve only within the active band, with zero mass to its left.
+      if (m == 1L) {
+        mass <- mass * kernel[1L, j]
+      } else {
+        positions <- offsets[seq_len(length(jumps) * m)]
+        predecessors <- matrix(c(padding, mass)[positions], nrow = length(jumps))
+        mass <- drop(crossprod(kernel[, j], predecessors))
+      }
+      event <- change[block[j]]
+      if (event == 1L) mass <- c(mass, 0)
+      if (event == -1L) mass <- mass[-1L]
+    }
+  }
+  min.count <- length(right)
+  opposite <- n - 2 * min.count + 2 - seq_along(mass)
+  keep <- opposite >= 1 & opposite <= length(mass)
+  1 - sum(mass[keep] * mass[opposite[keep]]) / normalizer
+}
+
+.np_udist_rank_bounds <- function(n, alpha) {
+  ranks <- seq_len(n)
+  knots <- function(eta) stats::qbeta(eta/2, ranks, rev(ranks))
+  if (n == 1L) {
+    local <- achieved <- alpha
+  } else {
+    residual <- function(eta) .np_udist_rank_crossing(knots(eta), alpha) - alpha
+    # Zero local tail mass has zero crossing probability. A single rank
+    # alone crosses with probability alpha at the other bracket endpoint.
+    root <- stats::uniroot(residual, c(0, alpha), f.lower = -alpha, tol = 1e-12 * alpha)
+    local <- root$root
+    achieved <- alpha + root$f.root
+    if (!is.finite(achieved) || abs(achieved - alpha) > 1e-7 * alpha)
+      stop("the rank-band crossing probability could not be certified at the requested alpha", call. = FALSE)
+  }
+  lower <- knots(local)
+  list(lower = lower, upper = 1 - rev(lower), local_level = local, crossing = achieved)
+}
+
 # Equal-local-level limits for iid continuous observations. At an observed
 # value both limits use its rank. Between observations use neighboring ranks.
 .np_udist_rank_limits <- function(knots, at) {
@@ -30,12 +101,9 @@
   if (identical(dots$renderer, "rgl"))
     stop("a scalar CDF rank band uses the base renderer", call. = FALSE)
 
-  # The numerical crossing-probability dependency enters an Rcpp RNG scope.
-  # Protect the caller on first namespace load, on success and on refusal.
+  # The nested plot and its refusal paths share the public RNG guard.
   rng <- .np_rng_scope_capture()
   on.exit(.np_rng_scope_restore(rng), add = TRUE)
-  if (!requireNamespace("qqconf", quietly = TRUE))
-    stop("install the optional qqconf package to use errors='rank'", call. = FALSE)
 
   # Reuse the ordinary data-only route, including its reconstruction of the
   # actual training rows. Its observation payload is independent of rendering.
@@ -50,11 +118,8 @@
   if (!length(obs) || any(!is.finite(obs)) || anyDuplicated(obs))
     stop("the iid continuous CDF rank band requires finite, untied observations", call. = FALSE)
   if (!rug) p$display$rug <- NULL
-  bounds <- qqconf::get_bounds_two_sided(alpha, length(obs), method = "search")
-  knots <- list(x = obs, lower = bounds$lower_bound, upper = bounds$upper_bound)
-  achieved <- qqconf::get_level_from_bounds_two_sided(knots$lower, knots$upper)
-  if (!is.finite(achieved) || abs(achieved - alpha) > 1e-7 * alpha)
-    stop("the rank-band crossing probability could not be certified at the requested alpha", call. = FALSE)
+  bounds <- .np_udist_rank_bounds(length(obs), alpha)
+  knots <- list(x = obs, lower = bounds$lower, upper = bounds$upper)
   lim <- .np_udist_rank_limits(knots, p$grid[[1L]])
   p$intervals <- data.frame(row_id = p$values$row_id, target_id = p$values$target_id,
     band = "simultaneous", alpha = as.double(alpha), lower = lim$lower, upper = lim$upper,
@@ -86,7 +151,7 @@
   meta$scope <- "population CDF over the real line"
   meta$alpha <- alpha
   meta$calibration_details <- list(sample_size = length(obs), local_level = bounds$local_level,
-    crossing_probability = achieved)
+    crossing_probability = bounds$crossing)
   meta$components$simultaneous <- list(interval = "equal-local-level rank",
     calibration = "two-sided order-statistic crossing probability",
     endpoint_construction = "beta order-statistic limits extended by monotonicity",
