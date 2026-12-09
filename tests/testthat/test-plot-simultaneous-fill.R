@@ -84,3 +84,17 @@ test_that("the simultaneous legend sample follows the ribbon drawn on that panel
   use(".np_plot_draw_bias_center_legend")(legend = list(center = FALSE), ribbon = color)
   expect_identical(samples[[3L]], list("Simultaneous", 1L, color))
 })
+
+test_that("ordered confidence marks preserve missing or degenerate levels", {
+  ns <- environment(.np_plot_ribbon_requested)
+  draw <- get(".np_plot_ordered_rectangles", ns)
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  graphics::plot.new()
+  graphics::plot.window(c(0, 4), c(-1, 2))
+  key <- new.env(parent = emptyenv())
+  draw(1:3, c(0, NA, 1), c(0, 1, 0), "blue", key)
+  expect_null(key$fill)
+  draw(1:3, c(0, NA, 1), c(1, 1, 0), "blue", key)
+  expect_identical(key$fill, "blue")
+})

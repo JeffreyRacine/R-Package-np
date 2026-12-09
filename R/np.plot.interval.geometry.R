@@ -118,7 +118,25 @@
   invisible(NULL)
 }
 
-.np_plot_ribbon_layer <- function(args, x, lower, upper) {
+.np_plot_ordered_rectangles <- function(x, lower, upper, fill, key) {
+  valid <- is.finite(x) & is.finite(lower) & is.finite(upper) & lower < upper
+  if (graphics::par("xlog")) valid <- valid & x > 0
+  if (graphics::par("ylog")) valid <- valid & lower > 0
+  if (!any(valid)) return(invisible(NULL))
+  # Measure separation on the device, as for the existing error-bar caps.
+  xp <- graphics::grconvertX(x[valid], from = "user", to = "inches")
+  sites <- sort(unique(xp))
+  spacing <- if (length(sites) > 1L) min(min(diff(sites)), diff(range(sites))/length(sites))
+             else graphics::par("pin")[[1L]]/2
+  half <- 0.15 * spacing
+  left <- graphics::grconvertX(xp-half, from = "inches", to = "user")
+  right <- graphics::grconvertX(xp+half, from = "inches", to = "user")
+  graphics::rect(left, lower[valid], right, upper[valid], col = fill, border = NA, xpd = FALSE)
+  key$fill <- fill
+  invisible(NULL)
+}
+
+.np_plot_ribbon_layer <- function(args, x, lower, upper, discrete = FALSE) {
   if (!length(x) || length(x) != length(lower) || length(x) != length(upper))
     return(args)
   fill <- .np_plot_color("simultaneous_fill")
@@ -136,19 +154,27 @@
   key <- attr(args, "ribbon.key", exact = TRUE)
   if (is.null(key)) key <- new.env(parent = emptyenv())
   attr(args, "ribbon.key") <- key
-  layer <- as.call(list(.np_plot_simultaneous_polygon, as.double(x),
+  draw <- if (discrete) .np_plot_ordered_rectangles else .np_plot_simultaneous_polygon
+  layer <- as.call(list(draw, as.double(x),
                         as.double(lower), as.double(upper), fill, key))
   prior <- args[["panel.first"]]
   args$panel.first <- if (is.null(prior)) layer else as.call(list(as.name("{"), layer, prior))
   args
 }
 
-.np_plot_width_ribbon <- function(args, x, center, err, all.err, band) {
+.np_plot_width_ribbon <- function(args, x, center, err, all.err, band, discrete = FALSE) {
   width <- if (identical(band, "all")) all.err[["simultaneous"]] else err
   if (!is.matrix(width) || ncol(width) < 2L) return(args)
   center <- .np_plot_range_center(center, list(width))
   i <- seq_along(center)
-  .np_plot_ribbon_layer(args, x[i], center - width[, 1L], center + width[, 2L])
+  args <- .np_plot_ribbon_layer(args, x[i], center - width[, 1L], center + width[, 2L], discrete)
+  # The factor wrapper gathers ... before plot.window exists. Pass the layer
+  # as data until the actual plot.default call can evaluate panel.first.
+  if (discrete && !is.null(attr(args, "ribbon.key", exact = TRUE))) {
+    args$.np.background <- list(args$panel.first)
+    args$panel.first <- NULL
+  }
+  args
 }
 
 .np_plot_ribbon_fill <- function(args) attr(args, "ribbon.key", exact = TRUE)$fill
@@ -159,7 +185,7 @@
   n <- length(args$legend)
   if (is.null(fill) || length(key) != 1L || is.na(key) || key < 1L || key > n ||
       identical(args$plot, FALSE) || !is.null(args$fill) || !is.null(args$density) ||
-      !is.null(args$pch))
+      (!is.null(args$pch) && !is.na(rep_len(args$pch, n)[key])))
     return(invisible(do.call(graphics::legend, args)))
 
   at.key <- function(value, default) {

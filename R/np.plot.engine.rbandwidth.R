@@ -1111,13 +1111,15 @@
             plot.args,
             if (xi.factor && plot.bootstrap && plot.bxp) bxp.args else plot.user.args
           )
-          if (plot.errors && !xi.factor && identical(plot.errors.style, "band") &&
+          ordered.shade <- xi.factor && new.bias && is.ordered(xdat[,i]) &&
+            is.null(.np.shape) && !(plot.bootstrap && plot.bxp)
+          if (plot.errors && (ordered.shade || (!xi.factor && identical(plot.errors.style, "band"))) &&
               component.available &&
               !ribbon.diagnostic[i] && !identical(bias.control[["construction"]], "legacy") &&
               .np_plot_ribbon_requested(plot.errors.center, plot.errors.type, interval.construction)) {
             ribbon.err <- temp.err
-            plot.args <- .np_plot_width_ribbon(plot.args, plot.args$x,
-              temp.err[, 3L], ribbon.err, temp.all.err, plot.errors.type)
+            plot.args <- .np_plot_width_ribbon(plot.args, if (ordered.shade) plot.args$f else plot.args$x,
+              temp.err[, 3L], ribbon.err, temp.all.err, plot.errors.type, discrete = ordered.shade)
           }
           if (overlay.ok && !xi.factor) {
             type.val <- plot.args$type
@@ -1161,6 +1163,7 @@
             if (add.axis)
               base.args$xaxt <- "n"
             base.args <- .np_plot_merge_user_args(base.args, plot.user.args)
+            if (!is.null(plot.args$.np.background)) base.args$panel.first <- plot.args$.np.background[[1L]]
             .np_plot_first_render_begin(first.render)
             do.call(graphics::plot.default, .np_plot_literal_labels(base.args))
             .np_plot_first_render_end(first.render)
@@ -1425,12 +1428,14 @@
             plot.args,
             if (xi.factor && plot.bootstrap && plot.bxp) bxp.args else plot.user.args
           )
-          if (plot.errors && !xi.factor && identical(plot.errors.style, "band") &&
+          ordered.shade <- xi.factor && new.bias && is.ordered(xdat[,i]) &&
+            is.null(.np.shape) && !(plot.bootstrap && plot.bxp)
+          if (plot.errors && (ordered.shade || (!xi.factor && identical(plot.errors.style, "band"))) &&
               !ribbon.diagnostic[i] && !identical(bias.control[["construction"]], "legacy") &&
               .np_plot_ribbon_requested(plot.errors.center, plot.errors.type, interval.construction)) {
             ribbon.err <- data.err[, seq(3*i - 2L, length.out = 3L), drop = FALSE]
-            plot.args <- .np_plot_width_ribbon(plot.args, plot.args$x,
-              data.err[, 3*i], ribbon.err, data.err.all[[i]], plot.errors.type)
+            plot.args <- .np_plot_width_ribbon(plot.args, if (ordered.shade) plot.args$f else plot.args$x,
+              data.err[, 3*i], ribbon.err, data.err.all[[i]], plot.errors.type, discrete = ordered.shade)
           }
           if (overlay.ok && !xi.factor) {
             type.val <- plot.args$type
@@ -1473,6 +1478,7 @@
               base.args$xlim <- c(0.5, length(axis.labels) + 0.5)
             }
             base.args <- .np_plot_merge_user_args(base.args, plot.user.args)
+            if (!is.null(plot.args$.np.background)) base.args$panel.first <- plot.args$.np.background[[1L]]
             .np_plot_first_render_begin(first.render)
             do.call(graphics::plot.default, .np_plot_literal_labels(base.args))
             .np_plot_first_render_end(first.render)

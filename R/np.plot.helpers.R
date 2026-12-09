@@ -7550,7 +7550,7 @@ draw.all.error.types <- function(ex, center, all.err,
   invisible(NULL)
 }
 
-plotFactor <- function(f, y, ...){
+plotFactor <- function(f, y, ..., .np.background = NULL){
   dot.args <- list(...)
   dot.names <- names(dot.args)
   has.user.lty <- !is.null(dot.names) && any(dot.names == "lty")
@@ -7573,6 +7573,7 @@ plotFactor <- function(f, y, ...){
     base.args$lty <- "blank"
   if (is.fac && !has.user.pch)
     base.args$pch <- .np_plot_pch("factor_estimate")
+  if (!is.null(.np.background)) base.args$panel.first <- .np.background[[1L]]
   do.call(graphics::plot.default, .np_plot_literal_labels(base.args))
   if (add.axis)
     axis(1, at = seq_along(levels(f)), labels = levels(f))
@@ -8559,6 +8560,7 @@ plotFactor <- function(f, y, ...){
     !(is.list(legend.value) && "legend" %in% names(legend.value))
   if (append.key) {
     legend.defaults$legend <- c(legend.defaults$legend, "Simultaneous")
+    if (isTRUE(factor.panel)) legend.defaults$pch <- c(legend.defaults$pch, NA_integer_)
     legend.defaults$col <- c(legend.defaults$col, ribbon.col)
     legend.defaults$lty <- c(legend.defaults$lty, .np_plot_lty("interval"))
     legend.defaults$lwd <- c(legend.defaults$lwd, graphics::par("lwd"))
