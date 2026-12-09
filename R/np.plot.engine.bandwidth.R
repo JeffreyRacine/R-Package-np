@@ -640,6 +640,7 @@
       }
 
       plot.out = list()
+      ordered.shade <- FALSE
 
       temp.err = matrix(data = NA, nrow = maxneval, ncol = 3)
       temp.dens = replicate(maxneval, NA)
@@ -726,6 +727,8 @@
               plot.errors.alpha, if (identical(plot.errors.method, "asymptotic"))
                 gaussian.draws else plot.errors.boot.num, plot.errors.type, design = list(vary = i, xtrim = xtrim, xq = xq))
             cal <- .np_plot_calibration_record(temp.boot.raw[["inference"]])
+            if (bws$ndim == 1L && is.ordered(xdat[,i]) && !isTRUE(plot.bxp))
+              ordered.shade <- .np_plot_ordered_owner("npudens", temp.boot.raw[["inference"]][["settings"]][["construction"]])
             ribbon.diagnostic[i] <- isTRUE(cal$diagnostic.only) || identical(cal$attainable, FALSE)
             if (isTRUE(bias.state[["near.pool", exact=TRUE]])) {
               tobj$dens <- temp.boot.raw$inference$original.center
@@ -830,12 +833,12 @@
             plot.args,
             if (xi.factor && plot.bootstrap && plot.bxp) bxp.args else plot.user.args
           )
-          if (plot.errors && !xi.factor && identical(plot.errors.style, "band") &&
+          if (plot.errors && (ordered.shade || (!xi.factor && identical(plot.errors.style, "band"))) &&
               !ribbon.diagnostic[i] && !identical(bias.control[["construction"]], "legacy") &&
               .np_plot_ribbon_requested(plot.errors.center, plot.errors.type, annotation.construction)) {
             ribbon.err <- temp.err
-            plot.args <- .np_plot_width_ribbon(plot.args, plot.args$x,
-              .np_plot_error_center(plot.args$y, ribbon.err, FALSE), ribbon.err, temp.all.err, plot.errors.type)
+            plot.args <- .np_plot_width_ribbon(plot.args, if (ordered.shade) plot.args$f else plot.args$x,
+              .np_plot_error_center(plot.args$y, ribbon.err, FALSE), ribbon.err, temp.all.err, plot.errors.type, discrete = ordered.shade)
           }
           .np_plot_first_render_begin(first.render)
           do.call(plot.fun, .np_plot_literal_labels(plot.args))
@@ -1012,12 +1015,12 @@
             plot.args,
             if (xi.factor && plot.bootstrap && plot.bxp) bxp.args else plot.user.args
           )
-          if (plot.errors && !xi.factor && identical(plot.errors.style, "band") &&
+          if (plot.errors && (ordered.shade || (!xi.factor && identical(plot.errors.style, "band"))) &&
               !ribbon.diagnostic[i] && !identical(bias.control[["construction"]], "legacy") &&
               .np_plot_ribbon_requested(plot.errors.center, plot.errors.type, annotation.construction)) {
             ribbon.err <- data.err[, seq(3*i - 2L, length.out = 3L), drop = FALSE]
-            plot.args <- .np_plot_width_ribbon(plot.args, plot.args$x,
-              .np_plot_error_center(plot.args$y, ribbon.err, FALSE), ribbon.err, data.err.all[[i]], plot.errors.type)
+            plot.args <- .np_plot_width_ribbon(plot.args, if (ordered.shade) plot.args$f else plot.args$x,
+              .np_plot_error_center(plot.args$y, ribbon.err, FALSE), ribbon.err, data.err.all[[i]], plot.errors.type, discrete = ordered.shade)
           }
           .np_plot_first_render_begin(first.render)
           do.call(plot.fun, .np_plot_literal_labels(plot.args))
