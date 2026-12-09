@@ -6,7 +6,6 @@ test_that("rank limits use both ranks at an observation and neighbors between ob
 })
 
 test_that("the independent rank band retains a separate inference owner and replay", {
-  skip_if_not_installed("qqconf")
   dat <- data.frame(x = seq(-2, 2, length.out = 200L))
   bw <- npudistbw(dat = dat, bws = .4, bandwidth.compute = FALSE)
   fit <- npudist(bws = bw, tdat = dat)
@@ -25,4 +24,16 @@ test_that("the independent rank band retains a separate inference owner and repl
   expect_error(plot(fit, errors = "rank", bootstrap = "fixed"), "does not use")
   expect_error(plot(fit, errors = "rank", band = "pointwise"), "simultaneously")
   expect_error(plot(fit, errors = "rank", center = "bias-corrected"), "kernel center")
+})
+
+test_that("rank calibration agrees with the analytic two-observation rectangle", {
+  for (alpha in c(.001, .05, .4)) {
+    b <- .np_udist_rank_bounds(2L, alpha)
+    # Both observations must be between the outer limits; exclude the two
+    # squares where both lie left of L2 or right of U1.
+    span <- b$upper[2L] - b$lower[1L]
+    side <- b$lower[2L] - b$lower[1L]
+    expect_equal(1 - span^2 + 2 * side^2, alpha, tolerance = 1e-10)
+  }
+  expect_equal(.np_udist_rank_bounds(1L, .1)$lower, .05)
 })

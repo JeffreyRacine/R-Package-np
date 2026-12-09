@@ -1252,8 +1252,7 @@ outside this experimental derivative scope.
   object shows the kernel estimate with a separate simultaneous confidence band
   for the population CDF. It uses two-sided equal-local-level limits for all
   order statistics and extends them between observations by monotonicity.
-  Tied samples are unsupported. The optional \pkg{qqconf} package computes
-  the crossing probability. The band is independent of the fitted bandwidth,
+  The observations must be untied. The band is independent of the fitted bandwidth,
   can exclude the displayed kernel estimate, and uses no resampling.
   Set \code{alpha} for the desired error probability. Saved plot data retain
   the rank limits for replay. See Weine, McPeek and Abney (2023),
