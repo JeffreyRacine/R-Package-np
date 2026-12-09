@@ -15,9 +15,10 @@
   normalizer <- stats::dpois(n, n)
   # A union bound controls the error from truncating Poisson increments,
   # including the final conditioning. This is below the calibration tolerance.
-  tail <- .Machine$double.eps * alpha * normalizer / length(increments)
-  last <- min(n, stats::qpois(tail, max(increments), lower.tail = FALSE))
+  log.tail <- log(.Machine$double.eps) + log(alpha) + log(normalizer) - log(length(increments))
+  last <- stats::qpois(log.tail, max(increments), lower.tail = FALSE, log.p = TRUE)
   if (!is.finite(last)) stop("rank-band crossing probability is numerically unresolved", call. = FALSE)
+  last <- min(n, last)
   jumps <- 0:last
   padding <- numeric(last)
   width <- 1L + max(cumsum(change))
@@ -51,6 +52,9 @@
 }
 
 .np_udist_rank_bounds <- function(n, alpha) {
+  # This solver computes crossing as one minus the interior probability.
+  if (n > 1L && 1 - alpha == 1)
+    stop("the requested rank-band confidence level rounds to one in double precision", call. = FALSE)
   ranks <- seq_len(n)
   knots <- function(eta) stats::qbeta(eta/2, ranks, rev(ranks))
   if (n == 1L) {
@@ -59,7 +63,10 @@
     residual <- function(eta) .np_udist_rank_crossing(knots(eta), alpha) - alpha
     # Zero local tail mass has zero crossing probability. A single rank
     # alone crosses with probability alpha at the other bracket endpoint.
-    root <- stats::uniroot(residual, c(0, alpha), f.lower = -alpha, tol = 1e-12 * alpha)
+    upper <- residual(alpha)
+    if (!is.finite(upper) || upper < 0)
+      stop("the rank-band crossing probability is numerically unresolved at the requested alpha", call. = FALSE)
+    root <- stats::uniroot(residual, c(0, alpha), f.lower = -alpha, f.upper = upper, tol = 1e-12 * alpha)
     local <- root$root
     achieved <- alpha + root$f.root
     if (!is.finite(achieved) || abs(achieved - alpha) > 1e-7 * alpha)

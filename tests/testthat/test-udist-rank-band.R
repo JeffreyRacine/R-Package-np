@@ -37,3 +37,8 @@ test_that("rank calibration agrees with the analytic two-observation rectangle",
   }
   expect_equal(.np_udist_rank_bounds(1L, .1)$lower, .05)
 })
+
+test_that("rank calibration declines numerically indistinguishable confidence levels", {
+  expect_error(.np_udist_rank_bounds(100000L, 1e-308), "rounds to one")
+  expect_error(.np_udist_rank_bounds(100000L, 1e-19), "rounds to one")
+})
