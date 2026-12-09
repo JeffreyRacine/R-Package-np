@@ -81,8 +81,10 @@
     saved$targets$target_id, alpha, family_id = "family_1",
     status = ifelse(tab$rank > 0L, "available", "unbounded"))
   label <- sprintf("%g%% simultaneous order-statistic limits for group medians", 100 * (1-alpha))
-  if (any(ranks$rank == 0L))
-    label <- paste0(label, " (unbounded at ", paste(ranks$group[ranks$rank == 0L], collapse = ", "), ")")
+  unbounded <- sum(ranks$rank == 0L)
+  if (unbounded)
+    label <- sprintf("%g%% simultaneous median rank limits (%d of %d unbounded)",
+                     100 * (1-alpha), unbounded, nrow(ranks))
   p$display$graphics_defaults$sub <- label
   p$display$graphics$sub <- if (is.null(dots$sub)) label else dots$sub
   limits <- .np_plot_data_limits(c(p$values$estimate, tab$lower, tab$upper, if (overlay) obs$value))

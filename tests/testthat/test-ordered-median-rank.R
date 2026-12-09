@@ -66,7 +66,7 @@ test_that("sparse ordered medians retain the full family with unbounded limits",
   expect_identical(p$intervals$status, c("available","unbounded","available"))
   expect_equal(c(p$intervals$lower[2],p$intervals$upper[2]), c(-Inf,Inf))
   expect_identical(p$display$graphics$sub, "Sparse median levels")
-  expect_match(p$display$graphics_defaults$sub, "unbounded at B")
+  expect_match(p$display$graphics_defaults$sub, "1 of 3 unbounded")
   expect_true(all(p$intervals$family_id == "family_1"))
   expect_equal(nrow(result$coverage_families[[1L]]$members),3L)
   expect_silent(plot(unserialize(serialize(result,NULL))))
