@@ -576,8 +576,12 @@ np_render_control <- function(style = c("band", "bar"),
     context = .plot_context
   )
   dots <- .np_plot_unique_args(list(...))
-  if (identical(dots[["errors"]], "rank") && inherits(bws, "dbandwidth"))
-    return(.np_udist_rank_plot(bws, dots, .np.public.names))
+  if (identical(dots[["errors"]], "rank")) {
+    if (inherits(bws, "dbandwidth"))
+      return(.np_udist_rank_plot(bws, dots, .np.public.names))
+    if (inherits(bws, "condbandwidth") && isTRUE(dots[["quantreg", exact = TRUE]]))
+      return(.np_qreg_rank_plot(bws, dots, .np.public.names))
+  }
   if (identical(.plot_context,"plot.rbandwidth")) {
     resolved <- .np_reg_interval_request(dots)
     dots <- resolved$dots
@@ -1138,6 +1142,8 @@ np_render_control <- function(style = c("band", "bar"),
     context = "plot.qregression"
   )
   dots <- list(...)
+  if (identical(dots[["errors"]], "rank"))
+    return(.np_qreg_rank_plot(object, dots, names(.plot_dots_call)))
   if (is.null(dots$tau) && !is.null(object$tau))
     dots$tau <- object$tau
   dots <- .np_plot_normalize_public_dots(dots, context = "plot.qregression", quantile.bws = object$bws)

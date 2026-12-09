@@ -1244,6 +1244,15 @@ outside this experimental derivative scope.
   the rank limits for replay. See Weine, McPeek and Abney (2023),
   \doi{10.18637/jss.v106.i10}.
 
+  For an \code{npqreg} median fit with one ordered predictor and independent
+  observations, \code{plot(fit, errors="rank")} gives simultaneous confidence
+  limits for the population medians at the displayed levels. The plotted
+  estimate is the fitted kernel median. The limits use within-level response
+  order statistics and two-sided binomial sign tests with a Bonferroni
+  adjustment across levels. Conditional on the group counts the joint coverage
+  is at least \eqn{1-\alpha}; small groups can have unbounded limits.
+  This option applies to median levels only and requires no resampling.
+
   Density and distribution plots (\code{npudens}, \code{npudist},
   \code{npcdens} and \code{npcdist}) also support Gaussian simultaneous
   variability bands for ordinary panels and complete perspective/rgl level

@@ -1,4 +1,6 @@
 # np 0.80-4
+* Conditional median plots with a single ordered predictor offer simultaneous
+  order-statistic limits for independent observations with `errors="rank"`.
 * Continuous curve plots and saved plot replays shade bias-corrected simultaneous confidence bands and show the same fill behind the simultaneous legend line.
 * Independent continuous scalar CDF plots offer an equal-local-level simultaneous
   rank band with `errors="rank"` using the joint law of the order statistics.
