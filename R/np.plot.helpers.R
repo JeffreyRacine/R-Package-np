@@ -8066,6 +8066,7 @@ plotFactor <- function(f, y, ...){
     support_floor = list(col = .np_plot_viridis_role(0.18), alpha = 0.55),
     surface_grid = list(col = "gray", alpha = 1),
     component_context = list(col = .np_plot_viridis_role(0.68), alpha = 1),
+    simultaneous_fill = list(col = "#DFEAF3", alpha = 1),
     interval_context = list(col = .np_plot_viridis_role(0.78), alpha = 1),
     legend_bg = list(col = .np_plot_viridis_role(0.98), alpha = 0.18),
     stop("unknown plot color role: ", role, call. = FALSE)
@@ -9069,7 +9070,8 @@ plotFactor <- function(f, y, ...){
                                          cex.lab = NULL,
                                          cex.main = NULL,
                                          cex.sub = NULL,
-                                         annotation = NULL) {
+                                         annotation = NULL,
+                                         construction = NULL) {
   scalar_default <- function(value, default) {
     if (is.null(value)) default else value
   }
@@ -9122,6 +9124,14 @@ plotFactor <- function(f, y, ...){
     plot.args$xlim <- xlim
   plot.args <- .np_plot_merge_user_args(plot.args, plot.user.args)
 
+  if (!xi.factor && !plotOnEstimate && !is.null(err) && identical(plot.errors.style, "band") &&
+      .np_plot_ribbon_requested("bias-corrected", plot.errors.type, construction)) {
+    for (kk in seq_len(ncol(value))) {
+      widths <- matrix(err[, , kk], nrow = nkeep)
+      plot.args <- .np_plot_width_ribbon(plot.args, mat.x, widths[, 3L],
+        widths, all.err[[kk]], plot.errors.type)
+    }
+  }
   if (overlay.ok && !is.null(overlay.x) && !is.null(overlay.y)) {
     if (xi.factor) {
       data.args <- plot.args

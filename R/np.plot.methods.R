@@ -2761,7 +2761,7 @@ np_render_control <- function(style = c("band", "bar"),
     joint.all <- process || (identical(errors, "asymptotic") &&
       (identical(band, "all") || isTRUE(gradients)) &&
       !is.null(attr(plot.data[[i]], "band.calibration", exact = TRUE)))
-    panel <- if (joint.all) function(...) .np_plot_conmode_all_panel(..., legend = legend, band = band, errors = errors) else
+    panel <- if (joint.all) function(...) .np_plot_conmode_all_panel(..., legend = legend, band = band, errors = errors, corrected = process && !ordinary.sd) else
       .np_plot_conmode_panel
     panel(
       plot.data[[i]],

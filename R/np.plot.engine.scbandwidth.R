@@ -1058,6 +1058,12 @@
             plot.args,
             if (xi.factor && plot.bootstrap && plot.bxp) bxp.args else plot.user.args
           )
+          if (plot.errors && !xi.factor && identical(plot.errors.style, "band") &&
+              .np_plot_ribbon_requested(plot.errors.center, plot.errors.type, interval.construction)) {
+            ribbon.err <- temp.err
+            plot.args <- .np_plot_width_ribbon(plot.args, plot.args$x,
+              temp.err[, 3L], ribbon.err, temp.all.err, plot.errors.type)
+          }
           if (overlay.ok && !xi.factor) {
             type.val <- plot.args$type
             plot.args$type <- "n"
@@ -1414,6 +1420,12 @@
               plot.args,
               if (xi.factor && plot.bootstrap && plot.bxp) bxp.args else plot.user.args
             )
+            if (plot.errors && !xi.factor && identical(plot.errors.style, "band") &&
+                .np_plot_ribbon_requested(plot.errors.center, plot.errors.type, interval.construction)) {
+              ribbon.err <- temp.err
+              plot.args <- .np_plot_width_ribbon(plot.args, plot.args$x,
+                temp.err[, 3L], ribbon.err, temp.all.err, plot.errors.type)
+            }
             if (overlay.ok && !xi.factor) {
               type.val <- plot.args$type
               plot.args$type <- "n"
@@ -1694,6 +1706,12 @@
             plot.args,
             if (xi.factor && plot.bootstrap && plot.bxp) bxp.args else plot.user.args
           )
+          if (plot.errors && !xi.factor && identical(plot.errors.style, "band") &&
+              .np_plot_ribbon_requested(plot.errors.center, plot.errors.type, interval.construction)) {
+            ribbon.err <- data.err[, seq(3*plot.index - 2L, length.out = 3L), drop = FALSE]
+            plot.args <- .np_plot_width_ribbon(plot.args, plot.args$x,
+              data.err[, 3*plot.index], ribbon.err, data.err.all[[plot.index]], plot.errors.type)
+          }
           if (overlay.ok && !xi.factor) {
             type.val <- plot.args$type
             plot.args$type <- "n"

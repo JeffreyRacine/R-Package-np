@@ -630,7 +630,7 @@
 }
 
 
-.np_plot_conmode_all_panel <- function(dat, ..., legend = TRUE, band = "all", errors) {
+.np_plot_conmode_all_panel <- function(dat, ..., legend = TRUE, band = "all", errors, corrected = FALSE) {
   args <- list(...)
   # An unordered sample panel is an incumbent distributional boxplot, not a
   # curve at fixed covariates. Preserve that renderer and its interpretation.
@@ -648,11 +648,16 @@
     args$plot.user.args$ylim <- range(c(if(isTRUE(dat$gradients[1L]))dat$effect else dat$probability, if (!is.null(info)) dat$center, unlist(dat[columns])), finite = TRUE)
   # Let the unchanged legacy panel own the central curve and axes. Supply no
   # legacy interval so it cannot overdraw one band with an ambiguous style.
+  x <- if (is.factor(dat$x)) as.numeric(dat$x) else dat$x
+  ord <- order(x)
+  if (corrected && !is.factor(dat$x) && "simultaneous" %in% bands) {
+    cols <- if (length(bands) == 1L) c("lower", "upper") else c("simultaneous.lower", "simultaneous.upper")
+    args$plot.user.args <- .np_plot_ribbon_layer(args$plot.user.args, dat$x[ord],
+      dat[[cols[1L]]][ord], dat[[cols[2L]]][ord])
+  }
   central <- dat
   central$lower <- central$upper <- NULL
   do.call(.np_plot_conmode_panel, .np_plot_literal_labels(c(list(dat = central), args)))
-  x <- if (is.factor(dat$x)) as.numeric(dat$x) else dat$x
-  ord <- order(x)
   if (!is.null(info)) graphics::lines(x[ord],dat$center[ord],lty=3)
   colors <- .np_plot_all_band_colors()
   # The accepted normal-band alias uses the same palette role as pointwise.
