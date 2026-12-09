@@ -528,8 +528,8 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
         else if (any(is.finite(values$bias_corrected)))
           .np_plot_draw_bias_center_legend(legend = ordinary.legend, estimate.col = style$col,
             estimate.lty = style$lty, estimate.lwd = style$lwd, factor.panel = categorical,
-            ribbon = .np_plot_ribbon_fill(frame))
-        else .np_plot_single_band_key(ordinary.legend, .np_plot_ribbon_fill(frame))
+            ribbon = .np_plot_ribbon_fill(frame), ribbon.col = col)
+        else .np_plot_single_band_key(ordinary.legend, .np_plot_ribbon_fill(frame), col = col)
       }
     }
     if (!is.null(display$shape)) {
@@ -538,7 +538,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
           plot.errors.method = x$request$errors, construction = display$shape$construction,
           ribbon = .np_plot_ribbon_fill(frame),
           drawn = tapply(is.finite(intervals$lower) & is.finite(intervals$upper), intervals$band, any))
-      else .np_plot_single_band_key(shape.legend, .np_plot_ribbon_fill(frame))
+      else .np_plot_single_band_key(shape.legend, .np_plot_ribbon_fill(frame), col = "black")
       if (categorical || length(xpos) == 1L)
         graphics::points(xpos, restricted, col = "#0072B2", pch = 4L, lwd = 2)
       else graphics::lines(xpos, restricted, col = "#0072B2", lty = 4L, lwd = 2)

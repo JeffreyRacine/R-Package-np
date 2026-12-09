@@ -153,9 +153,7 @@
 
 .np_plot_ribbon_fill <- function(args) attr(args, "ribbon.key", exact = TRUE)$fill
 
-# Let base legend lay out both strokes, including on log axes and in columns.
-# The first pass paints the box and the broad sample. The second paints the
-# original line samples, symbols and text at exactly the same positions.
+# Draw the native legend once and use its layout for the shaded line key.
 .np_plot_keyed_legend <- function(args, key, fill) {
   if (is.null(args)) return(invisible(NULL))
   n <- length(args$legend)
@@ -199,6 +197,8 @@
 .np_plot_single_band_key <- function(legend, fill, col = graphics::par("col"),
                                      lty = .np_plot_lty("interval"), lwd = graphics::par("lwd")) {
   if (is.null(fill)) return(invisible(NULL))
+  if (is.list(legend) && "center" %in% names(legend) && !("bands" %in% names(legend)))
+    legend <- TRUE
   args <- .np_plot_legend_args(list(x = "topleft", legend = "Simultaneous",
     col = col, lty = lty, lwd = lwd, bty = "n", cex = .np_plot_cex("legend")),
     legend = .np_plot_legend_role(legend, "bands"))

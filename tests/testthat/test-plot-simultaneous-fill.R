@@ -81,4 +81,6 @@ test_that("the simultaneous legend sample follows the ribbon drawn on that panel
   expect_identical(samples[[2L]], list(c("Estimate", "Bias-corrected estimate", "Simultaneous"), 3L, color))
   use(".np_plot_draw_bias_center_legend")(legend = FALSE, ribbon = color)
   expect_length(samples, 2L)
+  use(".np_plot_draw_bias_center_legend")(legend = list(center = FALSE), ribbon = color)
+  expect_identical(samples[[3L]], list("Simultaneous", 1L, color))
 })
