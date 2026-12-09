@@ -194,6 +194,8 @@ selection, prediction, or plotting route.
   }
 }
 \details{
+  The ordinary Gaussian profile has been assessed for the local-constant median and its first derivative with one continuous predictor. In the pairs bootstrap, an isolated donor can produce unstable interval widths. See \code{\link{plot.np}} for the assessed constructions and their coverage limitations.
+
   At the upper quartile, the experimental independent-pairs smoothing envelope
   also supports the degree-one generalized-neighbour Epanechnikov fit with one
   continuous predictor. Each resample recomputes the selected pilot fits and

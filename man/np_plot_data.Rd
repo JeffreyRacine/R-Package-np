@@ -8,10 +8,6 @@
 \alias{plot.np_plot_data}
 \title{Common Data and Absolute Intervals Returned by Plot Methods}
 \description{
-\strong{Bias-corrected bounds are experimental (pre-beta research), incomplete,
-and not recommended for general-purpose inference.} See the experimental-status
-section below.
-
 Plot methods return an \code{np_plot_data} object for \code{output="data"}
 or \code{output="plot-data"}. It contains plotted targets and geometry, not
 fitted estimator objects. These methods inspect, extract or replay that data
@@ -267,21 +263,8 @@ this flattened table. Without intervals it returns only coordinates and values.
 interactive surface replay returns the renderer's widget.
 }
 
-\section{Experimental status of bias-corrected inference}{
-\strong{All bias-corrected confidence intervals and bands are experimental
-(pre-beta research), incomplete, and not recommended for general-purpose
-inference.} This status remains in effect unless the documentation explicitly
-states otherwise for a particular method and scope. It applies wherever
-bias-corrected bounds are available: asymptotic and bootstrap constructions,
-including legacy methods, pointwise intervals, Bonferroni intervals and
-simultaneous bands, for levels and supported derivatives.
-
-These methods form an ongoing research project. Implementation support,
-numerical checks and favorable simulation results in selected settings do not
-establish generally valid coverage. Coverage can fail outside the studied
-settings, and available options do not constitute a general solution to
-bias-corrected inference. Method-specific assumptions, restrictions and known
-failures must be considered when experimenting with these bounds.
+\section{Coverage of bias-corrected intervals}{
+See \code{\link{plot.np}} for the assessed constructions and their coverage limitations.
 }
 
 \seealso{\code{\link{plot.np}}, \code{\link{np_boot_control}}}

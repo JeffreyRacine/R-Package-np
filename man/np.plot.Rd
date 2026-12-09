@@ -17,10 +17,6 @@
 \title{General Purpose Plotting of Nonparametric Objects}
 
 \description{
-\strong{Bias-corrected bounds are experimental (pre-beta research), incomplete,
-and not recommended for general-purpose inference.} See the experimental-status
-section below.
-
   Plotting is provided via \code{\link{plot}} S3 methods, which generate
   plots of
   nonparametric statistical objects such as regressions, quantile
@@ -182,7 +178,7 @@ For training residuals, also after a fit with evaluation data, use
 \code{plot(fit$fitted.values, residuals(fit))}.
 }
 
-\subsection{Experimental structural bands for semiparametric regression}{
+\subsection{Structural bands for semiparametric regression}{
 For example, use
 \code{plot(fit, errors="bootstrap", center="bias-corrected", band="simultaneous", output="data")}
 and inspect \code{summary()} of the result for the construction used.
@@ -191,7 +187,7 @@ requires correct specification, identification, adequate local support and
 small remaining smoothing bias. Tuning stays fixed during inference.
 Simultaneity applies to one displayed target on its finite panel grid, or
 to the displayed common slopes together. Changing the grid can change the
-critical value. These experimental limits can be wide and coverage can
+critical value. These limits can be wide and coverage can
 be poor, especially in sparse regions or for weakly identified effects.
 
 \strong{Smooth coefficients and partially linear regression.}
@@ -1822,9 +1818,7 @@ outside this experimental derivative scope.
   Simultaneous coverage concerns the method's documented finite family,
   usually the evaluation grid within a panel. \code{interval="normal-sd", band="pointwise"}
   is pointwise, not simultaneous. Confidence terminology describes the
-  inferential target; all bias-corrected methods remain experimental
-  alpha/pre-beta, incomplete, and without a general nominal-coverage guarantee.
-  Their construction-specific and finite-family qualifications still apply.
+  inferential target. Coverage depends on the construction and declared family.
 
   The automatic subtitle uses the effective subtitle typography (including
   \code{cex.sub}) and only appears when an approved one-line wording fits
@@ -2678,21 +2672,43 @@ plot(fhat_both)
 }
 
 
-\section{Experimental status of bias-corrected inference}{
-\strong{All bias-corrected confidence intervals and bands are experimental
-(pre-beta research), incomplete, and not recommended for general-purpose
-inference.} This status remains in effect unless the documentation explicitly
-states otherwise for a particular method and scope. It applies wherever
-bias-corrected bounds are available: asymptotic and bootstrap constructions,
-including legacy methods, pointwise intervals, Bonferroni intervals and
-simultaneous bands, for levels and supported derivatives.
+\section{Coverage of bias-corrected intervals}{
+With \code{center="bias-corrected"}, the following ordinary constructions
+give approximate confidence intervals for the indicated targets:
+\itemize{
+  \item \code{npreg}: local-constant or local-linear conditional means with the
+  default Gaussian or Mammen wild construction, studied on bounded scalar predictors.
+  Derivatives are sensitive to sparse support and bandwidths chosen for the mean.
+  \item \code{npplreg} and \code{npscoef}: ordinary structural Gaussian or Mammen wild bands
+  for the mean and identified common slopes or coefficient curves, and for
+  the studied smooth-coefficient gradients. These require correct specification,
+  full rank and adequate local support. Inference holds tuning fixed; follow the
+  independent-tuning requirement for joint CV where applicable.
+  \item \code{nplsqreg}: the Gaussian profile for the local-constant median
+  and its first derivative with one continuous predictor. Bootstrap pairs can
+  give unstable widths when a donor is isolated.
+}
 
-These methods form an ongoing research project. Implementation support,
-numerical checks and favorable simulation results in selected settings do not
-establish generally valid coverage. Coverage can fail outside the studied
-settings, and available options do not constitute a general solution to
-bias-corrected inference. Method-specific assumptions, restrictions and known
-failures must be considered when experimenting with these bounds.
+These assessments cover named pointwise, simultaneous and Bonferroni
+intervals using ordinary controls. Pointwise coverage concerns each site.
+Joint coverage concerns the declared family on its evaluation grid.
+\code{band="all"} returns the component intervals. For a saved plot,
+\code{summary()} identifies the construction used, including when arguments
+are omitted. Explicit percentile limits, other resampling laws, projections,
+and alternative pilots require their own assessment.
+
+Other bias-corrected routes retain their method-specific experimental
+qualifications. Conditional density coverage can deteriorate on a trimmed
+grid; the protected conditional CDF response bands have often been
+conservative. Single-index derivatives and class probabilities can undercover
+in sparse designs. Conditional quantile score inversion can produce unbounded
+limits. For a dependent marginal CDF, automatic block lengths are selected
+from the observed series. When volatility clusters, threshold indicators can
+be serially dependent even with little serial correlation in the observations,
+and simultaneous bands can substantially undercover. For independent, untied
+observations from a common continuous scalar distribution, \code{errors="rank"}
+uses order statistics to cover the population CDF simultaneously over the
+whole real line.
 
 A known limitation concerns pilot-based normal-scale, bias-corrected density
 intervals, including the fixed-support beta and Gaussian constructions and

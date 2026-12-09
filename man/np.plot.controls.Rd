@@ -4,10 +4,6 @@
 \alias{np_render_control}
 \title{Validated plot control helpers}
 \description{
-\strong{Bias-corrected bounds are experimental (pre-beta research), incomplete,
-and not recommended for general-purpose inference.} See the experimental-status
-section below.
-
   Constructors for detailed \code{plot} controls used by the redesigned
   \pkg{np} plotting interface. Common choices such as \code{errors},
   \code{band}, \code{alpha}, \code{bootstrap}, and \code{B} remain direct
@@ -229,8 +225,7 @@ and Bonferroni bounds. Pointwise bounds are unchanged. Local offsets can vary
 across the grid; this is not replicate-studentized bootstrap-t. Zero standard
 error requires zero process draws. This option never narrows the existing
 basic envelope, but does not guarantee nominal coverage or correct remaining
-bias. Like all bias-corrected bounds it remains experimental, pre-beta and
-incomplete. With fixed bandwidths, this explicit option also admits second-order
+bias. This envelope remains experimental. With fixed bandwidths, this explicit option also admits second-order
 Epanechnikov kernels with \code{ckerbound="none"} or \code{"fixed"}, and
 second-order beta kernels with declared finite fixed support, for means,
 supported derivatives and categorical contrasts. The existing Gaussian
@@ -351,8 +346,7 @@ is incompletely characterized; structural qualification is not a coverage
 guarantee. The existing asymptotic and SD constructions remain available.
 The original \code{"basic-envelope"} does not support wild resampling or
 nearest-neighbour bandwidths. Neither envelope supports \code{interval="normal-sd"}. Existing methods and
-defaults are unchanged. Like all corrected bounds, this option is pre-beta
-research, with limited coverage evidence rather than a general guarantee.
+defaults are unchanged. This option remains experimental and has limited coverage evidence.
 
 For legacy corrected bootstrap plots, set \code{construction="legacy"} in
 the corresponding \code{np_bias_control()}, \code{np_udens_bias_control()} or
@@ -576,7 +570,7 @@ and estimator-specific qualifications.
   A small classed list consumed by \code{plot} methods.
 }
 
-\section{Experimental status of bias-corrected inference}{
+\section{Coverage of bias-corrected intervals}{
 Plot annotations call estimate-centered bounds variability intervals or bands
 and bias-corrected bounds confidence intervals or bands. Pointwise intervals target
 each evaluation point separately. Both simultaneous and Bonferroni bands
@@ -587,20 +581,7 @@ is pointwise. Joint calibration alone does not correct smoothing bias.
 See \code{\link{plot.np}} for \code{center} and \code{band}. Confidence
 wording does not establish nominal coverage for experimental methods.
 
-\strong{All bias-corrected confidence intervals and bands are experimental
-(pre-beta research), incomplete, and not recommended for general-purpose
-inference.} This status remains in effect unless the documentation explicitly
-states otherwise for a particular method and scope. It applies wherever
-bias-corrected bounds are available: asymptotic and bootstrap constructions,
-including legacy methods, pointwise intervals, Bonferroni intervals and
-simultaneous bands, for levels and supported derivatives.
-
-These methods form an ongoing research project. Implementation support,
-numerical checks and favorable simulation results in selected settings do not
-establish generally valid coverage. Coverage can fail outside the studied
-settings, and available options do not constitute a general solution to
-bias-corrected inference. Method-specific assumptions, restrictions and known
-failures must be considered when experimenting with these bounds.
+See \code{\link{plot.np}} for the assessed constructions and their coverage limitations.
 }
 
 \examples{

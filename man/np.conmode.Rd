@@ -17,6 +17,8 @@
   accuracy.
   \npGuideLinks}
 \details{
+  Bias-corrected bands for class probabilities remain experimental. Coverage can deteriorate with sparse predictors and explicit percentile intervals. The target is a specified class probability. See \code{\link{plot.np}} for the assessed constructions and their coverage limitations.
+
   Conditional fitting and replay use the literal categorical kernels for
   both explanatory and response variables. Near-upper categorical bandwidths
   are not replaced by approximate constant factors. The same target is used
