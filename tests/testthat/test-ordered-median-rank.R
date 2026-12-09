@@ -43,6 +43,12 @@ test_that("ordered conditional median rank plots keep the fitted curve and actua
   expect_equal(basic$panels[[1L]]$intervals$upper+9, p$intervals$upper)
   expect_identical(summary(unserialize(serialize(q,NULL)))$bands, summary(q)$bands)
   expect_identical(summary(q)$bands$errors, "rank")
+  bars <- plot(fit, errors = "rank", output = "plot-data",
+               render.control = np_render_control(style = "bar", bar = "I"))
+  expect_identical(bars$panels[[1L]]$intervals, p$intervals)
+  expect_identical(bars$panels[[1L]]$display$interval_style$bar, "I")
+  expect_error(plot(fit, errors = "rank", render.control = list()), "np_render_control")
+
   expect_true(is.na(summary(q)$bands$reported_draws))
   expect_equal(nrow(q$coverage_families[[1L]]$members), 3L)
   expect_error(plot(fit, errors="rank", band="pointwise"), "simultaneously")
