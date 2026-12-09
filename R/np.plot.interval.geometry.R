@@ -121,7 +121,9 @@
 # Only published constructions with a verified ordered target may use the key.
 .np_plot_ordered_owner <- function(family, construction) {
   expected <- switch(family, npreg = "iterated", npudens = "density-joint-scale-envelope-S-v1",
-                     npudist = "cdf-absolute-process-v1", NULL)
+                     npudist = "cdf-absolute-process-v1",
+                     npplreg = "within-stratum polynomial pilot with a common profiled slope",
+                     npscoef = "within-stratum polynomial pilot for the varying-coefficient model", NULL)
   !is.null(expected) && identical(expected, construction)
 }
 

@@ -451,7 +451,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     if (shape.points) frame$type <- "n"
     if (categorical) frame$xaxt <- "n"
     ordered.shade <- is.ordered(coord) && !is.null(x$family) &&
-      (identical(x$family, "npreg") || (x$family %in% c("npudens", "npudist") && length(x$panels) == 1L)) &&
+      (x$family %in% c("npreg", "npplreg", "npscoef") || (x$family %in% c("npudens", "npudist") && length(x$panels) == 1L)) &&
       is.null(shape) && is.null(x$diagnostics$shape) && !isTRUE(display$boxplot_enabled)
     if ((ordered.shade || (!categorical && !identical(display$interval_style$style[1L], "bar"))) &&
         identical(x$request$center, "bias-corrected") && "simultaneous" %in% intervals$band) {
