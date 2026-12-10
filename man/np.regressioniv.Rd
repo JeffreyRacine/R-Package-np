@@ -24,7 +24,7 @@ solution of an ill-posed inverse problem.
 When \code{method="Tikhonov"}, \code{npregiv} uses the approach of
 Darolles, Fan, Florens and Renault (2011) modified for local
 polynomial kernel regression of any order (Darolles et al use local
-constant kernel weighting which corresponds to setting \code{p=0}; see
+constant kernel weighting, selected by \code{regtype="lc"}; see
 below for details). When \code{method="Landweber-Fridman"},
 \code{npregiv} uses the approach of Horowitz (2011) again using local
 polynomial kernel regression (Horowitz uses B-spline weighting).
@@ -476,6 +476,11 @@ Further arguments are passed to lower-level kernel-sum and estimation routines.
 
 }
 \details{
+Use \code{\link{npregivbw}} to extract the selected tuning, then
+\code{npregiv(bws = tune)} to replay it. The matching
+\code{\link{npregivhat}} applies the frozen response operator to new
+response columns. The original fit selects its tuning once.
+
   Formula variables of class \code{ts}, including lagged variables, are
   aligned on their common time support before fitting. Other variables
   must already have the length of that intersection. Supply explicitly
@@ -725,6 +730,7 @@ This function should be considered to be in \sQuote{beta test} status until furt
 }
 
 \seealso{
+  \code{\link{npregivbw}}, \code{\link{npregivhat}},
   \code{\link{np.kernels}}, \code{\link{np.options}}, \code{\link{plot}}
 \code{\link{npregivderiv},\link{npreg}}
 }
