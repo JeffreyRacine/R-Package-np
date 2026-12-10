@@ -81,7 +81,7 @@ test_that("categorical IV intervals use the displayed family and report the requ
                                band="bonferroni", B=19L, output="data"), class="np_band_resolution_warning")
   expect_true(small$inference$iv_levels$resolution$resolution_limited)
   expect_error(plot(fit, center="bias-corrected", errors="bootstrap",
-                    bootstrap="fixed", output="data"), "wild bootstrap")
+                    bootstrap="fixed", interval="percentile", output="data"), "interval = 'sd'")
   expect_error(plot(fit, center="bias-corrected", errors="asymptotic",
                     B=199L, output="data"), "bootstrap controls")
   only <- npregiv(y, z, w, bw=bw, regtype="lc", method="Tikhonov", zeval=z[c(30L,30L)])
@@ -214,4 +214,44 @@ test_that("IV independent pairs refit both stages on the original cases", {
                "draw 7 omits an instrument or structural category")
   expect_error(plot(fit,errors="bootstrap",bootstrap="inid",center="bias-corrected",
                     boot.control=np_boot_control(wild="rademacher"),output="data"),"wild multiplier")
+})
+
+test_that("categorical IV block SD preserves chronology and calibrates the displayed levels", {
+  w <- factor(rep(c(1L,2L,1L,2L), each=15L))
+  z <- ordered(rep(c(1L,2L,1L,2L,1L,2L,1L,2L), c(12L,3L,5L,10L,9L,6L,2L,13L)))
+  i <- seq_along(z)
+  y <- 2 * as.integer(z) + cos(i/2) + sin(i/7)
+  bw <- list(bw.E.y.w=.12,bw.E.E.y.w.z=.14,bw.E.phi.w=.18,bw.E.E.phi.w.z=.16,
+             alpha=.08,alpha.iter=.08)
+  fit <- npregiv(y,z,w,bw=bw,regtype="lc",method="Tikhonov",zeval=z[c(25L,1L)])
+  calculate <- function(law,scope,block=4L) {
+    plot(fit,errors="bootstrap",bootstrap=law,center="bias-corrected",band=scope,
+         B=99L,random.seed=117L,boot.control=np_boot_control(blocklen=block),output="data")
+  }
+  for(law in c("fixed","geom")) {
+    combined <- calculate(law,"all")
+    owner <- combined$inference$iv_levels
+    expect_identical(owner$block_length,4L)
+    expect_equal(sqrt(unname(diag(owner$covariance))),combined$panels[[1L]]$values$std_error)
+    expect_match(owner$components$simultaneous$studentization,"chronologically")
+    expect_true(all(summary(combined)$bands$resampling==law))
+    for(scope in c("pointwise","simultaneous","bonferroni")) {
+      alone <- calculate(law,scope)$panels[[1L]]$intervals
+      e <- combined$panels[[1L]]$intervals
+      expect_identical(alone$lower,e$lower[e$band==scope])
+      expect_identical(alone$upper,e$upper[e$band==scope])
+    }
+  }
+  # Cross-covariances use the original chronological order.
+  data <- .np_iv_factor_pairs_setup(z,w,y,levels(z))
+  rows <- .np_iv_factor_fuller_rows(data)
+  rows <- rows-rowMeans(rows)
+  expected <- tcrossprod(rows)
+  for(j in 1:3) {
+    cross <- tcrossprod(rows[,1:(length(y)-j),drop=FALSE],rows[,(1L+j):length(y),drop=FALSE])
+    expected <- expected + (1-j/4)*(cross+t(cross))
+  }
+  expect_equal(unname(owner$covariance),unname(expected),tolerance=1e-10)
+  expect_error(calculate("fixed","all",length(y)),"shorter than the sample")
+  expect_error(calculate("geom","all",length(y)+1L),"blocklen")
 })
