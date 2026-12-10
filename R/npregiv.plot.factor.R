@@ -1,6 +1,8 @@
 # A structural value at each endogenous category exhausts the model on a
 # finite support. The saturated residual correction solves A theta = b.
 .np_iv_factor_process <- function(z, w, y, grid) {
+  if (!is.numeric(y) || length(y) != length(z) || length(w) != length(z) || any(!is.finite(y)))
+    stop("categorical IV inference requires finite responses aligned to the training categories", call. = FALSE)
   k <- nlevels(z)
   iz <- as.integer(z)
   iw <- as.integer(w)
@@ -44,11 +46,11 @@
   s <- .np_iv_tuning(x, "npregiv")
   z <- as.data.frame(s$design$z)
   w <- as.data.frame(s$design$w)
-  if (spec$gradients || !is.null(spec$shape) || !is.null(s$design$x) ||
+  if (spec$gradients || !is.null(spec$shape) || !is.null(s$design[["x"]]) ||
       ncol(z) != 1L || ncol(w) != 1L || !is.factor(z[[1L]]) || !is.factor(w[[1L]]) ||
       !nlevels(z[[1L]]) %in% 2:3 || nlevels(w[[1L]]) != nlevels(z[[1L]]))
     stop("IV confidence bands currently support structural levels for one endogenous factor and one instrument factor, each with two or three categories", call. = FALSE)
-  if (!identical(supplied$center, "bias-corrected"))
+  if (!identical(supplied[["center"]], "bias-corrected"))
     stop('IV categorical confidence bands require center = "bias-corrected"', call. = FALSE)
   for (key in intersect(names(supplied), c("band", "errors", "interval", "bootstrap", "alpha",
                                                "B", "gaussian.draws"))) {
@@ -58,13 +60,13 @@
   request <- .np_plot_data_request(supplied)
   request$argument_origin <- list(version = 1L, supplied = request$supplied)
   request$errors <- match.arg(request$errors, c("asymptotic", "bootstrap"))
-  request$band <- if (is.null(supplied$band)) "pointwise" else
-    match.arg(supplied$band, c("pointwise", "simultaneous", "bonferroni", "all"))
+  request$band <- if (is.null(supplied[["band"]])) "pointwise" else
+    match.arg(supplied[["band"]], c("pointwise", "simultaneous", "bonferroni", "all"))
   if (!is.numeric(request$alpha) || !is.finite(request$alpha) ||
       request$alpha <= 0 || request$alpha >= 1)
     stop("alpha must lie strictly between zero and one", call. = FALSE)
   boot <- identical(request$errors, "bootstrap")
-  seed <- if ("random.seed" %in% names(supplied)) supplied$random.seed else 42L
+  seed <- if ("random.seed" %in% names(supplied)) supplied[["random.seed"]] else 42L
   # Ordinary fitted curves can contain one row per observation. The
   # coverage family consists of distinct displayed structural categories.
   keep <- !duplicated(spec$curve.args$x)
@@ -74,16 +76,17 @@
   if (boot) {
     if ("gaussian.draws" %in% names(supplied))
       stop("gaussian.draws requires asymptotic errors", call. = FALSE)
-    if (!is.null(supplied$bootstrap) && !identical(supplied$bootstrap, "wild"))
+    if (!is.null(supplied[["bootstrap"]]) && !identical(supplied[["bootstrap"]], "wild"))
       stop("categorical IV bootstrap bands currently support the wild bootstrap", call. = FALSE)
-    ctrl <- if (is.null(supplied$boot.control)) np_boot_control() else supplied$boot.control
+    ctrl <- if (is.null(supplied[["boot.control"]])) np_boot_control() else supplied[["boot.control"]]
     if (!identical(.np_plot_boot_calibration(ctrl), "default") || !is.null(ctrl$blocklen))
       stop("categorical IV wild inference accepts a wild multiplier without block or calibration controls", call. = FALSE)
+    request$gaussian_draws <- NULL
     request$bootstrap <- "wild"
     request$wild <- match.arg(ctrl$wild, c("mammen", "rademacher"))
     request$B <- .np_iv_validate_integer(request$B, "B", 2L)
-    request$interval <- if (is.null(supplied$interval)) "sd" else
-      match.arg(supplied$interval, c("sd", "percentile"))
+    request$interval <- if (is.null(supplied[["interval"]])) "sd" else
+      match.arg(supplied[["interval"]], c("sd", "percentile"))
     interval <- if (request$interval == "sd") "symmetric-sd" else "percentile"
     result <- .np_with_seed(seed, .np_plot_structural_wild_limits(process,
       list(seq_along(process$center)), request, request$wild, interval)[[1L]])
@@ -93,7 +96,7 @@
     if ("gaussian.draws" %in% names(supplied) && !request$band %in% c("simultaneous", "all"))
       stop("gaussian.draws requires simultaneous or all asymptotic bands", call. = FALSE)
     request$gaussian_draws <- .np_iv_validate_integer(request$gaussian_draws, "gaussian.draws", 2L)
-    request$bootstrap <- request$B <- NULL
+    request$bootstrap <- request$interval <- request$B <- NULL
     if (length(process$center) == 1L) {
       result <- .np_plot_structural_gaussian(process, request$alpha, "pointwise", request$gaussian_draws)
       scopes <- if (request$band == "all") c("pointwise", "simultaneous", "bonferroni") else request$band
@@ -103,7 +106,11 @@
                                                                  request$band, request$gaussian_draws))
     }
   }
-  if (boot || !is.null(result$settings$draws)) request$random_seed <- seed
+  if (!boot && is.null(result$settings$draws)) request$gaussian_draws <- NULL
+  if (boot || !is.null(result$settings$draws)) {
+    request["random_seed"] <- list(seed)
+    if (is.null(seed)) result$settings$seed_source <- "R initialization with random.seed = NULL"
+  }
   result$covariance <- tcrossprod(process$rows)
   dimnames(result$covariance) <- rep(list(as.character(spec$curve.args$x)), 2L)
   .np_iv_factor_plot_data(spec, graphics, request, result, output)
@@ -122,22 +129,23 @@
   # category shading. Leave it the caller's graphical overrides verbatim.
   defaults <- list(xlab = spec$variable, ylab = "y", main = "")
   style <- utils::modifyList(defaults, graphics[setdiff(names(graphics), "legend")])
-  style$zlab <- style$xlab
-  style$zlim <- style$xlim
+  if (!"zlab" %in% names(graphics)) style$zlab <- style[["xlab"]]
+  if (!"zlim" %in% names(graphics)) style$zlim <- style[["xlim"]]
   boot <- identical(request$errors, "bootstrap")
   construction <- if (boot && request$interval == "sd") "structural-sd"
   overlay <- NULL
   if (spec$overlay) {
     categories <- as.character(spec$curve.args$x)
     use <- as.character(spec$overlay.x) %in% categories
-    overlay <- list(grid = data.frame(z = factor(spec$overlay.x[use], levels = categories)),
+    x <- factor(spec$overlay.x[use], levels = categories, ordered = is.ordered(spec$curve.args$x))
+    overlay <- list(grid = data.frame(z = x),
                     value = spec$overlay.y[use])
   }
   panel$display <- list(kind = "curve", columns = 1L, iv_factor_levels = TRUE, graphics = style,
     graphics_defaults = defaults, legend = if ("legend" %in% names(graphics)) graphics$legend else TRUE,
     caption = .np_plot_saved_band_caption(request$errors, request$band, construction, "sub" %in% names(graphics)),
     overlay = overlay,
-    points_args = spec$overlay.args, rug = if (spec$rug) data.frame(z = spec$rug.x))
+    points_args = spec$overlay.args)
   owner <- list(errors = request$errors, center = request$center,
     covariance = result$covariance,
     construction = "Saturated categorical IV moments",
@@ -156,7 +164,7 @@
            } else if (identical(request$interval, "percentile")) {
              if (scope == "simultaneous") "simultaneous bootstrap ranks" else "bootstrap quantiles"
            } else "empirical absolute standardized deviations",
-           endpoint_construction = if (identical(request$interval, "percentile")) "bootstrap quantiles"
+           endpoint_construction = if (boot && identical(request$interval, "percentile")) "bootstrap quantiles"
              else "center plus or minus critical value times standard deviation",
            studentization = "delete-one case influence")))
   out <- .np_plot_data("npregiv", request, list(panel_1 = panel), target, list(iv_levels = owner))
@@ -171,14 +179,14 @@
   labels <- .np_plot_all_band_legend_labels(request$errors, construction)[scopes]
   n <- length(scopes)
   colors <- if (n > 1L) unname(.np_plot_all_band_colors()[scopes]) else "black"
-  col <- if (is.null(style$col)) graphics::par("col") else style$col[1L]
-  pch <- if (is.null(style$pch)) .np_plot_pch("factor_estimate") else style$pch[1L]
+  col <- if (is.null(style[["col"]])) graphics::par("col") else style[["col"]][1L]
+  pch <- if (is.null(style[["pch"]])) .np_plot_pch("factor_estimate") else style[["pch"]][1L]
   args <- list(x = "topleft", legend = c("Regularized IV estimate", "Corrected structural level", unname(labels)),
     pch = c(pch, .np_plot_pch("bias_center"), rep(NA_integer_, n)),
     lty = c(0L, 0L, rep(.np_plot_lty("interval"), n)), col = c(col, graphics::par("col"), colors),
     lwd = .np_plot_lwd("band_all_1d"), cex = .np_plot_cex("legend"), bty = "n")
   args <- .np_plot_legend_args(args, legend, "legend")
-  key <- if (!is.null(args) && !is.null(ribbon) && length(args$legend) == n + 2L)
+  key <- if (!is.null(args) && !is.null(ribbon) && "simultaneous" %in% scopes && length(args$legend) == n + 2L)
     2L + match("simultaneous", scopes)
   .np_plot_keyed_legend(args, key, ribbon)
 }
