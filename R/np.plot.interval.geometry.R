@@ -125,7 +125,9 @@
            identical(note, "The pairs calculation includes the correction at fixed tuning."))
   if (identical(family, "nplsqreg") && !identical(meta[["calibration"]], "smoothing-envelope")) return(FALSE)
   if (identical(family, "npqreg") && !identical(meta[["target"]], "conditional quantile categorical effect")) return(FALSE)
-  expected <- switch(family, npregiv = "Saturated categorical IV moments",
+  expected <- switch(family, npregiv = if (identical(meta[["resampling_law"]], "inid") &&
+                                                identical(construction, "Fuller(1) categorical IV"))
+                       "Fuller(1) categorical IV" else "Saturated categorical IV moments",
                      npreg = "iterated", npudens = "density-joint-scale-envelope-S-v1",
                      npudist = "cdf-absolute-process-v1",
                      nplsqreg = "location-scale-fitted-shift", npqreg = "conditional-quantile-slope-pairs",

@@ -81,7 +81,7 @@ test_that("categorical IV intervals use the displayed family and report the requ
                                band="bonferroni", B=19L, output="data"), class="np_band_resolution_warning")
   expect_true(small$inference$iv_levels$resolution$resolution_limited)
   expect_error(plot(fit, center="bias-corrected", errors="bootstrap",
-                    bootstrap="inid", output="data"), "wild bootstrap")
+                    bootstrap="fixed", output="data"), "wild bootstrap")
   expect_error(plot(fit, center="bias-corrected", errors="asymptotic",
                     B=199L, output="data"), "bootstrap controls")
   only <- npregiv(y, z, w, bw=bw, regtype="lc", method="Tikhonov", zeval=z[c(30L,30L)])
@@ -141,6 +141,11 @@ test_that("only ordered IV levels shade separately and identify the displayed ce
   a$panels[[1L]]$grid[[1L]] <- factor(a$panels[[1L]]$grid[[1L]], ordered=FALSE)
   plot(a)
   expect_identical(capture$count,3L)
+  paired <- plot(fit, center="bias-corrected", errors="bootstrap", bootstrap="inid",
+                 band="all", B=199L, output="data")
+  plot(paired)
+  expect_identical(capture$args$legend[1:2], c("Regularized IV estimate", "Fuller(1) structural level"))
+  expect_true(nzchar(capture$fill))
 })
 
 test_that("externally evaluated IV bands retain the ordering of structural categories", {
@@ -158,4 +163,55 @@ test_that("externally evaluated IV bands retain the ordering of structural categ
   expect_identical(as.character(p$grid[[1L]]), labels[c(1L,3L)])
   expect_equal(p$values$estimate, as.numeric(fit$phi.eval)[2:1])
   expect_identical(row.names(b$inference[[1L]]$covariance),labels[c(1L,3L)])
+})
+
+test_that("IV independent pairs refit both stages on the original cases", {
+  w <- factor(rep(1:3, each=25L))
+  z <- ordered(c(rep(1:3,c(17,6,2)),rep(1:3,c(3,18,4)),rep(1:3,c(4,4,17))))
+  y <- c(1,-.5,.2)[as.integer(z)] + sin(seq_along(z))
+  bw <- list(bw.E.y.w=.12,bw.E.E.y.w.z=.14,bw.E.phi.w=.18,bw.E.E.phi.w.z=.16,
+             alpha=.08,alpha.iter=.08)
+  fit <- npregiv(y,z,w,bw=bw,regtype="lc",method="Tikhonov",zeval=z[c(75L,1L)])
+  B <- 199L; n <- length(y)
+  W <- model.matrix(~w-1); Z <- model.matrix(~factor(z)-1)
+  reference <- function(i) {
+    zi <- Z[i,,drop=FALSE];p <- qr.fitted(qr(W[i,,drop=FALSE]),zi)
+    x <- p+(zi-p)/(n-3L)
+    unname(drop(solve(crossprod(x,zi),crossprod(x,y[i])))[c(1L,3L)])
+  }
+  set.seed(78)
+  take <- .np_plot_structural_sampler(n,B,"inid",1L)(1L,B)
+  draws <- t(apply(take,2L,reference))
+  lost <- sum(apply(take, 2L, function(i) qr(crossprod(W[i,,drop=FALSE], Z[i,,drop=FALSE]))$rank < 3L))
+  center <- reference(seq_len(n))
+  seed <- .Random.seed
+  for (intr in c("sd","percentile")) {
+    s <- plot(fit,errors="bootstrap",bootstrap="inid",center="bias-corrected",interval=intr,
+              band="all",random.seed=78L,B=B,output="data")
+    expect_identical(.Random.seed,seed)
+    expect_identical(s$inference$iv_levels$resampling_law,"inid")
+    expect_identical(s$inference$iv_levels$rank_deficient_draws, as.integer(lost))
+    expect_null(s$request$wild)
+    expect_equal(s$panels[[1L]]$values$bias_corrected,center,tolerance=1e-10)
+    expect_equal(unname(s$inference$iv_levels$covariance),unname(cov(draws)),tolerance=1e-10)
+    lim <- .np_plot_structural_boot_bounds(draws,center,"all",if(intr=="sd")"symmetric-sd"else intr,.05)
+    for(scope in names(lim$bands)) {
+      v <- s$panels[[1L]]$intervals
+      got <- as.matrix(v[v$band==scope,c("lower","upper")])
+      expect_equal(as.numeric(got),as.numeric(lim$bands[[scope]]),tolerance=1e-9)
+    }
+  }
+  miss <- cbind(diag(9)[as.integer(w)+3L*(as.integer(z)-1L),],
+                W*y,Z*y)
+  # All nine observed cells remain in this draw, but all instrument rows
+  # have the same distribution over structural levels.
+  first.in.cell <- match(1:9, as.integer(w) + 3L * (as.integer(z)-1L))
+  singular <- c(rep(first.in.cell, 8L), first.in.cell[1:3])
+  measured <- .np_iv_factor_pairs_refit(miss, 3L, cbind(seq_len(n), singular), 1L, report.rank=TRUE)
+  expect_equal(unname(measured[,4L]), c(0,1))
+  expect_equal(unname(measured[2L,c(1L,3L)]), reference(singular), tolerance=1e-10)
+  expect_error(.np_iv_factor_pairs_refit(miss,3L,matrix(rep(1L,n),n),7L),
+               "draw 7 omits an instrument or structural category")
+  expect_error(plot(fit,errors="bootstrap",bootstrap="inid",center="bias-corrected",
+                    boot.control=np_boot_control(wild="rademacher"),output="data"),"wild multiplier")
 })
