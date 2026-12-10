@@ -103,11 +103,25 @@ Applying the final hat to a rescaled response implements a different statistic.
 \examples{
 \dontrun{
 data(Engel95)
-s <- npregivbw(food ~ logexp | logwages, data = Engel95, regtype = "ll")
+d <- head(na.omit(Engel95[c("food", "logexp", "logwages")]), 40)
+d$z <- as.numeric(scale(d$logexp))
+d$w <- as.numeric(scale(d$logwages))
+# Fixed local linear smoothing is the legacy p = 1 specification.
+s <- npregivbw(food ~ z | w, data = d, regtype = "ll",
+               nmulti = 1, iterate.max = 3)
 fit <- npregiv(s)
-op <- npregivhat(s, zeval = seq(11, 12, length.out = 5), output = "operator")
-op$offset() + drop(op$apply(s$response))
-ds <- npregivderivbw(food ~ logexp | logwages, data = Engel95)
+grid <- as.numeric(quantile(d$z, c(.25, .5, .75)))
+op <- npregivhat(fit, zeval = grid, output = "operator")
+Y <- cbind(observed = s$response, perturbed = s$response + .1 * d$w)
+curves <- sweep(op$apply(Y), 1, op$offset(), "+")
+refit <- npregiv(y = Y[, 2], bws = s, zeval = grid)
+stopifnot(isTRUE(all.equal(as.numeric(curves[, 2]),
+                           as.numeric(refit$phi.eval), tolerance = 1e-8)))
+# Response-tilt columns for slope constraints at these three sites.
+D <- npregivhat(s, grid, y = s$response, s = 1, output = "constraint")
+sc <- npshape(fit, at = "grid", grid = grid, upper = max(curves[, 1]) + .1)
+sc$diagnostics
+ds <- npregivderivbw(food ~ z | w, data = d, nmulti = 1, iterate.max = 3)
 slopes <- npregivderivhat(ds, y = ds$response, output = "apply")
 }
 }
