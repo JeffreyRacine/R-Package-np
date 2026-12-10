@@ -2109,16 +2109,16 @@ npregiv.default <- function(y,
 
       if(return.weights.phi) {
         H <- matrix(0, nrow(z), length(y))
-        if(!is.null(zeval)) H.eval <- matrix(0, nrow(zeval), length(y))
+        if(!is.null(zeval)) H.eval <- matrix(0, NROW(zeval), length(y))
         if(return.weights.phi.deriv.1) {
           H.deriv.1 <- matrix(0, nrow(z), length(y))
           if(!is.null(zeval))
-            H.deriv.eval.1 <- matrix(0, nrow(zeval), length(y))
+            H.deriv.eval.1 <- matrix(0, NROW(zeval), length(y))
         }
         if(p > 1 && return.weights.phi.deriv.2) {
           H.deriv.2 <- matrix(0, nrow(z), length(y))
           if(!is.null(zeval))
-            H.deriv.eval.2 <- matrix(0, nrow(zeval), length(y))
+            H.deriv.eval.2 <- matrix(0, NROW(zeval), length(y))
         }
       }
 

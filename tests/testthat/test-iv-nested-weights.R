@@ -20,3 +20,18 @@ test_that("nested IV starts compose the initial instrument smoother", {
                  as.numeric(direct[[target]] - initial[[target]]), tolerance = 1e-9)
   }
 })
+
+test_that("supplied IV starts accept a vector evaluation grid with weights", {
+  w <- seq(-1, 1, length.out = 22L)
+  z <- w + 0.2 * sin(seq_along(w))
+  grid <- z[c(7, 2, 12, 2)]
+  b <- list(bw.E.y.w = .55, bw.E.y.z = .45, bw.resid.w = matrix(.35),
+            bw.resid.fitted.w.z = matrix(.6), norm.index = 1L)
+  fit <- function(at) npregiv(y = cos(w), z = z, w = w, zeval = at, bw = b,
+    regtype = "lp", degree = 2L, starting.values = sin(z), return.weights.phi = TRUE,
+    return.weights.phi.deriv.1 = TRUE, return.weights.phi.deriv.2 = TRUE)
+  v <- fit(grid)
+  d <- fit(data.frame(z = grid))
+  for (target in c("phi.eval.weights", "phi.deriv.eval.1.weights", "phi.deriv.eval.2.weights"))
+    expect_equal(unname(v[[target]]), unname(d[[target]]))
+})
