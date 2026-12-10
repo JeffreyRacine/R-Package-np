@@ -191,6 +191,75 @@
   }
 }
 
+# Integral of the linearly interpolated training slopes, anchored to zero
+# training mean. Outside the training support the nearest slope stays fixed.
+.np_iv_grid_integrator <- function(z, at) {
+  geometry <- .np_quadrature_prepare(z)
+  first <- geometry$order[geometry$keep]
+  knots <- z[first]
+  nr <- length(knots)
+  if (nr < 2L || !is.numeric(at) || !length(at) || any(!is.finite(at)))
+    stop("integrated IV levels need two distinct training knots and finite evaluation coordinates")
+  left <- pmax.int(1L, findInterval(at, knots))
+  right <- pmin.int(nr, left + 1L)
+  dx <- at - knots[left]
+  w.right <- numeric(length(at))
+  inside <- at >= knots[1L] & left < nr
+  w.right[inside] <- dx[inside]^2 / (2 * geometry$dx[left[inside]])
+  w.left <- dx - w.right
+  mass <- tabulate(geometry$map, nbins = nr) / geometry$n
+
+  # rowsum retains the order of first occurrence when reorder is FALSE.
+  group <- function(value, index) {
+    out <- numeric(nr)
+    out[unique(index)] <- rowsum(value, index, reorder = FALSE)[, 1L]
+    out
+  }
+  function(rhs, transpose = FALSE) {
+    if (!transpose) {
+      out <- matrix(0, length(at), ncol(rhs))
+      for (j in seq_len(ncol(rhs))) {
+        v <- .np_quadrature_values(rhs[, j], geometry)
+        area <- c(0, cumsum(geometry$dx * (head(v, -1L) + tail(v, -1L)) / 2))
+        out[, j] <- area[left] + w.left*v[left] + w.right*v[right] -
+          mean(area[geometry$map])
+      }
+      return(out)
+    }
+    out <- matrix(0, geometry$n, ncol(rhs))
+    for (j in seq_len(ncol(rhs))) {
+      weights <- rhs[, j]
+      prefix <- group(weights, left) - sum(weights)*mass
+      edge <- rev(cumsum(rev(prefix[-1L]))) * geometry$dx / 2
+      out[first, j] <- c(edge, 0) + c(0, edge) +
+        group(weights*w.left, left) + group(weights*w.right, right)
+    }
+    out
+  }
+}
+
+.np_iv_integrated_operator <- function(tuning, z, at) {
+  slope <- .np_iv_prepare(tuning, "npregivderiv", NULL, NULL, 1L, 1L)
+  integrate <- .np_iv_grid_integrator(z, at)
+  n <- slope$n
+  m <- length(at)
+  forward <- function(rhs) {
+    rhs <- .np_iv_rhs(rhs, n)
+    value <- sweep(integrate(slope$apply(rhs)), 2L, colMeans(rhs), "+")
+    if (!is.null(colnames(rhs))) colnames(value) <- colnames(rhs)
+    value
+  }
+  backward <- function(rhs) {
+    rhs <- .np_iv_rhs(rhs, m)
+    value <- sweep(slope$transpose(integrate(rhs, TRUE)), 2L, colSums(rhs)/n, "+")
+    if (!is.null(colnames(rhs))) colnames(value) <- colnames(rhs)
+    value
+  }
+  offset <- function() drop(integrate(matrix(slope$offset(), n, 1L)))
+  structure(list(apply=forward, transpose=backward, offset=offset,
+                 n=n, m=m, family="npregivderiv"), class="npivoperator")
+}
+
 .np_iv_reg_stage <- function(bw, x, e, deriv, cache) {
   force(bw); force(deriv); force(e)
   rows <- function(i) unclass(npreghat(bw, txdat=x, exdat=e[i,,drop=FALSE], s=deriv))
@@ -352,7 +421,7 @@
       (order == 2L && (direct || s$smoothing$degree < 2L)))
     stop("this fitted IV model does not supply the requested partial derivative")
   if (direct && external && !order)
-    stop("off-training integrated levels are not defined for npregivderiv; use s=1")
+    return(.np_iv_integrated_operator(s, z[[1L]], e[[1L]]))
   fixed <- !is.null(s$controls$starting.values)
   if (direct && fixed && external && !identical(as.numeric(e[[1L]]),as.numeric(z[[1L]])))
     stop("starting.values with a separate zeval grid is not supported for npregivderiv")

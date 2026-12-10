@@ -143,8 +143,11 @@ to \code{"level"} or \code{"derivative"} for the desired curve.
 Bounds records index the order of the structural function, so
 \code{bounds=list(list(s=1, lower=0))} constrains its slope.
 A named monotonicity or convexity constraint applies to successive
-enforcement nodes on the selected target. For the integrated level of a
-direct derivative fit choose observed structural coordinates.
+enforcement nodes on the selected target. At new coordinates the level of
+a direct derivative fit integrates its interpolated training slopes, as in
+\code{\link{npregivderivhat}}. A derivative bound at a new site uses the
+direct slope estimate there. A fixed starting slope supports such slope
+bounds at observed coordinates.
 The \code{npivshape} result contains the unrestricted fit, the frozen
 tilted fit in \code{fit}, the tilts in \code{weights}, and the certified
 \code{nodes}, \code{values} and \code{diagnostics}. Use \code{fitted},
