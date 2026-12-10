@@ -8,7 +8,8 @@
   its leave-one-out and AIC scores. They now advance through the existing
   additive ridge sequence; the fit previously could return a penalty as a
   curve value. Frozen response weights diagnose a local system singular to
-  working precision.
+  working precision. The ridge increment uses the training sample size so
+  that adding display sites does not change an existing regularized fit.
 
 * Landweber–Fridman IV weights now include both smoothing steps when using
   the nested conditional-expectation start.
