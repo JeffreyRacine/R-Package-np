@@ -92,4 +92,22 @@ test_that("IV structural slices and constraint displays identify their evaluatio
   expect_identical(panel$grid[[1L]], shape$nodes)
   expect_equal(panel$values$estimate, shape$values)
   expect_true(panel$display$iv_constraint$enforced)
+  expect_equal(residuals(shape), as.numeric(f$y) - as.numeric(shape$fit$phi))
+})
+
+test_that("direct IV forward and reverse stages use the same fitted projection", {
+  z <- seq(-1, 1, length.out = 31L)
+  x <- data.frame(z)
+  at <- x[c(8L, 4L, 8L, 25L), , drop = FALSE]
+  y <- cbind(z, sin(3*z))
+  bw <- npregbw(xdat = x, ydat = y[,1L], bws = .35,
+                bandwidth.compute = FALSE, regtype = "lp", degree = 2L)
+  cache <- new.env(parent = emptyenv())
+  cache$remaining <- 0
+  for (deriv in list(NULL, 1L)) {
+    H <- as.matrix(npreghat(bw, txdat = x, exdat = at, s = deriv))
+    op <- .np_iv_reg_stage(bw, x, at, deriv, cache)
+    expect_equal(unname(op(y)), unname(H %*% y), tolerance = 1e-10)
+    expect_equal(unname(op(diag(4L), TRUE)), unname(t(matrix(H, 4L))), tolerance = 1e-10)
+  }
 })

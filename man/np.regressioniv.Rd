@@ -175,7 +175,8 @@ Choose the displayed quantity, data overlays and plot output.
     The other endogenous and exogenous coordinates are held at their
     empirical median profiles. The subtitle and saved request record these
     values. An enabled response overlay shows the original observations
-    across all profiles. A univariate fit uses its stored coordinates unless
+    across all profiles. A curve at marginal median coordinates can extend into
+    regions of sparse joint support. A univariate fit uses its stored coordinates unless
     a new slice is requested. Instruments do not enter the plotted axis.
   }
 

@@ -792,7 +792,8 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
   x <- if (!is.null(s$design$x)) as.data.frame(s$design$x)
   # Fitting resolves native vector and formula column names before combining Z and X.
   labels <- names(object$z)
-  if (length(labels) == ncol(z) + NCOL(x)) {
+  nx <- if (is.null(x)) 0L else ncol(x)
+  if (length(labels) == ncol(z) + nx) {
     names(z) <- labels[seq_along(z)]
     if (!is.null(x)) names(x) <- labels[ncol(z) + seq_along(x)]
   }
