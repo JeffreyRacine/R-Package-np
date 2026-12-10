@@ -189,7 +189,19 @@
 .np_iv_reg_stage <- function(bw, x, e, deriv, cache) {
   force(bw); force(deriv); force(e)
   rows <- function(i) unclass(npreghat(bw, txdat=x, exdat=e[i,,drop=FALSE], s=deriv))
-  .np_iv_row_stage(nrow(x), nrow(e), rows, cache)
+  stream <- nrow(x) * as.double(nrow(e)) > cache$remaining
+  stage <- .np_iv_row_stage(nrow(x), nrow(e), rows, cache)
+  if (!stream || !.np_regression_precision_scope(bw)) return(stage)
+  spec <- npConditionalRegEngineSpec(bw, ncon.field="ncon", where="IV regression stage")
+  if (!identical(spec$reg.engine, "lp") || any(spec$degree.engine < 1L)) return(stage)
+  # The fixed Gaussian LP owner applies one fitted projection across all
+  # evaluation rows. Transposes retain their bounded row accumulation.
+  function(rhs, transpose=FALSE) {
+    if (transpose) return(stage(rhs, TRUE))
+    rhs <- .np_iv_rhs(rhs, nrow(x))
+    value <- npreghat(bw, txdat=x, exdat=e, s=deriv, output="apply", y=rhs)
+    matrix(value, nrow=nrow(e), ncol=ncol(rhs))
+  }
 }
 
 .np_iv_deriv_adjoint <- function(z, e, h, dots, cache) {

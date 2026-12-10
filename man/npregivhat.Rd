@@ -62,7 +62,12 @@ Use \code{npregiv(bws=tune)} or \code{npregivderiv(bws=tune)} to replay the
 original selection. Supply \code{y=y.star} for a new response in retained
 training-row order, after the original formula's subset and omissions.
 Optional training roles must match the originals exactly. The refit uses
-the stored grid unless a new native grid is supplied. For Landweber--Fridman,
+the stored grid unless a new native grid is supplied. For a model with
+exogenous controls, a new \code{zeval} of training length uses the
+training \code{x} in its original row order when \code{xeval} is omitted.
+Supply both evaluation roles to set another conditioning profile. Formula
+metadata on a tuning object describes the fitted roles; frozen replay uses
+the retained model data, including evaluated transformations. For Landweber--Fridman,
 the refit stops at the originally selected iterate even when the original
 search continued further. A Tikhonov refit uses the bandwidths and
 regularization for each recorded refinement. The direct derivative estimator
@@ -99,6 +104,8 @@ instrument smoother \code{initial.w} and lists \code{residual.w},
 \code{update.z} and \code{update.eval} indexed by update. Each accepts a
 block of response columns and an optional logical \code{transpose}.
 Larger forward level updates combine response columns in kernel sums.
+The direct derivative also reuses the fixed Gaussian local-polynomial
+regression apply method on larger forward stages.
 Transpose applications evaluate bounded blocks of response rows. Preparing
 a Tikhonov operator factors its dense system once. These stage actions allow
 observation multipliers inside a Landweber--Fridman iteration.

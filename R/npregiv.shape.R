@@ -107,6 +107,10 @@ npshape.npregiv <- npshape.npregivderiv <- .np_iv_shape
 
 fitted.npivshape <- function(object, ...) fitted(object$fit, ...)
 gradients.npivshape <- function(x, ...) gradients(x$fit, ...)
+residuals.npivshape <- function(object, ...) {
+  .np_iv_restore_omit(object$unrestricted, as.numeric(object$unrestricted$y) -
+                       as.numeric(object$fit$phi))
+}
 print.npivshape <- function(x, ...) {
   cat("Shape-constrained IV",x$target,"on",length(x$nodes),"enforcement nodes\n")
   invisible(x)

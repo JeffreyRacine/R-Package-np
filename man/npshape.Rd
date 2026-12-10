@@ -10,6 +10,7 @@
 \alias{print.npivshape}
 \alias{gradients.npivshape}
 \alias{fitted.npivshape}
+\alias{residuals.npivshape}
 \alias{npshape.default}
 \alias{npshape.npregression}
 \alias{npshape.singleindex}
@@ -148,7 +149,12 @@ The \code{npivshape} result contains the unrestricted fit, the frozen
 tilted fit in \code{fit}, the tilts in \code{weights}, and the certified
 \code{nodes}, \code{values} and \code{diagnostics}. Use \code{fitted},
 \code{gradients} and \code{plot} on this result. To change its constraints,
-apply \code{npshape} to its unrestricted fit. These restrictions certify
+apply \code{npshape} to its unrestricted fit. The tilted fit consumes
+\code{weights * y}; \code{residuals(shape)} uses the observed response minus
+the constrained structural level. Response tilting depends on the origin of
+the response when constraints bind. A dense constraint problem on all sample
+sites can be expensive; use \code{at="grid"} to enforce restrictions at a
+chosen set of sites. These restrictions certify
 point estimates at the stated nodes. See \code{\link{npregivhat}}.
 
 \subsection{Conditional density at a fixed predictor}{
