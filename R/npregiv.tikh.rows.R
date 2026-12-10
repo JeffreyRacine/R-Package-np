@@ -64,6 +64,7 @@
     if(deriv<0||deriv>2)
         stop(paste("Error: deriv= (integer) is invalid\n[min = ", 0, ", max = ",  p, "]\n",sep=""))
 
+    if(!k) p <- 0L
     if(length(p) != 1) {
         p <- p[1]
     }

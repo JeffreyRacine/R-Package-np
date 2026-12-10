@@ -19,6 +19,12 @@
   s$metadata <- fit[intersect(c("formula", "terms", "role.terms", "omit",
                                 "rows.omit", "nobs.omit", "eval.omit",
                                 "eval.rows.omit", "eval.nobs.omit"), names(fit))]
+  if (!is.null(s$metadata$formula)) {
+    detach.frame <- function(x) { environment(x) <- baseenv(); x }
+    s$metadata$formula <- detach.frame(s$metadata$formula)
+    s$metadata$terms <- detach.frame(s$metadata$terms)
+    s$metadata$role.terms <- lapply(s$metadata$role.terms,detach.frame)
+  }
   if (family == "npregivderiv") {
     s$path <- fit[["iv.path"]]
   } else if (s$method == "Tikhonov") {
@@ -40,7 +46,9 @@ npregivbw <- function(y, ...) {
   }
   cl <- match.call()
   cl[[1L]] <- npregiv
-  .np_iv_tuning(eval(cl, parent.frame()), "npregiv")
+  cl$y <- quote(.iv.input)
+  caller <- list2env(list(.iv.input=y),parent=parent.frame())
+  .np_iv_tuning(eval(cl, caller), "npregiv")
 }
 
 npregivderivbw <- function(y, ...) {
@@ -50,7 +58,9 @@ npregivderivbw <- function(y, ...) {
   }
   cl <- match.call()
   cl[[1L]] <- npregivderiv
-  .np_iv_tuning(eval(cl, parent.frame()), "npregivderiv")
+  cl$y <- quote(.iv.input)
+  caller <- list2env(list(.iv.input=y),parent=parent.frame())
+  .np_iv_tuning(eval(cl, caller), "npregivderiv")
 }
 
 .np_iv_refit <- function(s, family, response, args, call) {
@@ -65,6 +75,10 @@ npregivderivbw <- function(y, ...) {
   if (!is.numeric(y) || NCOL(y) != 1L || NROW(y) != NROW(s$response) ||
       any(!is.finite(y)))
     stop("y must be finite and aligned to the retained IV training rows", call. = FALSE)
+  original.names <- if (is.matrix(s$response)) rownames(s$response) else names(s$response)
+  ids <- if (is.matrix(y)) rownames(y) else names(y)
+  if (!is.null(ids) && !is.null(original.names) && !identical(ids, original.names))
+    stop("named y must follow the retained IV training row order", call. = FALSE)
   for (role in intersect(names(args), names(s$design))) {
     if (!identical(args[[role]], s$design[[role]]))
       stop("the frozen IV training design differs in ", role, call. = FALSE)

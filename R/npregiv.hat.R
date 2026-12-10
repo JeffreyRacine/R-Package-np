@@ -36,7 +36,12 @@
   }
 }
 
-.np_iv_glp_stage <- function(x, e, h, p, order, variable, dots, cache) {
+.np_iv_unresolved <- function(...) {
+  stop(structure(list(message=paste0(...), call=NULL),
+                 class=c("npiv_unresolved_weights","error","condition")))
+}
+
+.np_iv_glp_stage <- function(x, e, h, p, order, variable, dots, cache, dense = FALSE) {
   force(h); force(p); force(order); force(variable); force(e)
   n <- nrow(x)
   numeric.cols <- vapply(x, is.numeric, logical(1))
@@ -55,12 +60,24 @@
     rows <- function(i) unclass(npreghat(reg, txdat=x, exdat=e[i,,drop=FALSE], s=s))
   } else {
     W <- W.lp(xdat=x, degree=degree)
+    if (p && qr(W, tol=.Machine$double.eps * max(dim(W)))$rank < ncol(W))
+       .np_iv_unresolved("IV response weights are numerically unresolved: the training support ",
+           "does not identify the requested polynomial basis")
     target <- if (order) .np_iv_partial_orders(length(degree), order)[, variable]
     E <- W.lp(xdat=x, exdat=e, degree=degree, gradient.vec=target)
     divided <- isTRUE(kernel$bandwidth.divide)
     bw <- do.call(kbandwidth, c(list(bw=h, xdati=untangle(x),
       xnames=names(x), ydati=untangle(as.data.frame(W))),
       kernel[setdiff(names(kernel),"bandwidth.divide")]))
+    # Returning individual kernel weights can select a different native
+    # accumulation order. Obtain the local normal equations from the exact
+    # scalar-fit owner with its full grid and original response-column layout.
+    # Its Gram columns are independent of the dummy response column.
+    if (p) {
+      moments <- do.call(npksum,c(list(txdat=x,exdat=e,bws=h,
+        tydat=cbind(0,W),weights=W),kernel))$ksum
+      grams <- array(moments,c(ncol(W),ncol(W)+1L,nrow(e)))[,-1L,,drop=FALSE]
+    }
     ridge <- npRidgeSequenceAdditive(n.train=nrow(e), cap=1.0)
     I <- diag(ncol(W))
     rows <- function(i) {
@@ -70,18 +87,20 @@
         weights=W, return.kernel.weights=TRUE, bandwidth.divide=divided,
         .np.internal.bandwidth.divide.weights=divided)
       K <- matrix(out$kw, nrow=n)
-      gram <- array(out$ksum, c(ncol(W), ncol(W), length(i)))
+      gram <- if (p) grams[,,i,drop=FALSE] else array(out$ksum,c(1L,1L,length(i)))
       lc <- t(K) / NZD(as.numeric(gram[1,1,]))
       if (!p) return(lc)
       H <- matrix(0, length(i), n)
       for (j in seq_along(i)) {
         G <- gram[,,j]
-        inverse <- NULL
-        for (lambda in ridge) {
-          inverse <- tryCatch(chol2inv(chol(G + lambda * I)), error=function(e) NULL)
-          if (!is.null(inverse)) break
-        }
-        if (is.null(inverse)) stop("no linear response map for an exhausted IV ridge sequence")
+        factor <- .np_iv_glp_inverse(G,ridge,I)
+        if (is.null(factor)) stop("no linear response map for an exhausted IV ridge sequence")
+        lambda <- factor$ridge
+        inverse <- factor$inverse
+        amplification <- norm(G + lambda*I,"1") * norm(inverse,"1")
+        if (!is.finite(amplification) || amplification*.Machine$double.eps >= 1)
+           .np_iv_unresolved("IV response weights are numerically unresolved at evaluation row ",
+               i[j], "; the selected local polynomial system is singular to working precision")
         H[j,] <- drop(W %*% (inverse %*% E[i[j],])) * K[,j]
         if (!order && lambda > 0)
           H[j,] <- (1-min(1,lambda))*H[j,] + min(1,lambda)*lc[j,]
@@ -89,7 +108,19 @@
       H
     }
   }
+  if (dense) return(rows(seq_len(nrow(e))))
   .np_iv_row_stage(n, nrow(e), rows, cache)
+}
+
+.np_iv_glp_weights <- function(mydata.train, mydata.eval=NULL, bws, p=0L,
+                               deriv=0L, deriv.index=1L, ...) {
+  x <- as.data.frame(mydata.train)
+  e <- if (is.null(mydata.eval)) x else as.data.frame(mydata.eval)
+  degree <- if (length(p)) p[1L] else 0L
+  # Preserve the historical LC arithmetic for continuous inputs.
+  if (!degree && all(vapply(x,is.numeric,logical(1))) && !length(list(...)))
+    return(.np_iv_tikh_rows(deriv,deriv.index,x,e,bws,0L))
+  .np_iv_glp_stage(x,e,bws,degree,deriv,deriv.index,list(...),NULL,dense=TRUE)
 }
 
 .np_iv_repeat_mean <- function(x) {
@@ -202,13 +233,22 @@
       deriv=deriv,deriv.index=variable),s$dots))
   A <- rows(w,w,path$bw.E.phi.w) %*% rows(z,z,path$bw.E.E.phi.w.z)
   diag(A) <- diag(A)+path$alpha.iter
-  # The incumbent uses solve.default's singularity and conditioning policy.
-  # Prepare its inverse once. Tikhonov already materializes the dense system.
-  inverse <- solve(A)
+  # Retain solve.default's reciprocal-condition threshold. Base R exposes
+  # reusable pivoted QR solves in both directions. Check conditioning once
+  # when preparing the system and never refactor for subsequent RHS blocks.
+  if (!all(is.finite(A)) || rcond(A) < .Machine$double.eps)
+    stop("the frozen Tikhonov system is computationally singular")
+  factor <- qr(A,LAPACK=TRUE)
+  upper <- qr.R(factor)
   target <- rows(z,e,path$bw.E.E.phi.w.z,order)
   initial <- .np_iv_glp_stage(w,w,path$bw.E.y.w,p,0L,1L,s$dots,cache)
-  list(apply=function(rhs) target %*% (inverse %*% initial(rhs)),
-       transpose=function(rhs) initial(crossprod(inverse,crossprod(target,rhs)),TRUE))
+  forward <- function(rhs) target %*% qr.coef(factor,initial(rhs))
+  backward <- function(rhs) {
+    rhs <- crossprod(target,.np_iv_rhs(rhs,nrow(target)))
+    q <- forwardsolve(t(upper),rhs[factor$pivot,,drop=FALSE])
+    initial(qr.qy(factor,q),TRUE)
+  }
+  list(apply=forward, transpose=backward)
 }
 
 .np_iv_prepare <- function(s, family, zeval, xeval, order, variable) {
@@ -311,6 +351,17 @@
   op
 }
 
+.np_iv_response_rows <- function(op, rows) {
+  H <- matrix(0,length(rows),op$n)
+  for (first in seq.int(1L,length(rows),by=32L)) {
+    i <- first:min(length(rows),first+31L)
+    basis <- matrix(0,op$m,length(i))
+    basis[cbind(rows[i],seq_along(i))] <- 1
+    H[i,] <- t(op$transpose(basis))
+  }
+  H
+}
+
 .np_iv_hat_result <- function(op, output, y) {
   if (output=="operator") return(op)
   if (output=="offset") return(op$offset())
@@ -319,12 +370,7 @@
     value <- op[[output]](.np_iv_rhs(y,if(output=="apply") op$n else op$m))
     return(if (is.null(dim(y))) drop(value) else value)
   }
-  H <- matrix(0,op$m,op$n)
-  for (first in seq.int(1L,op$m,by=32L)) {
-    i <- first:min(op$m,first+31L)
-    basis <- matrix(0,op$m,length(i)); basis[cbind(i,seq_along(i))] <- 1
-    H[i,] <- t(op$transpose(basis))
-  }
+  H <- .np_iv_response_rows(op,seq_len(op$m))
   if (output=="matrix") return(H)
   y <- .np_iv_rhs(y,op$n)
   if (ncol(y)!=1L) stop("constraint output requires one training response")

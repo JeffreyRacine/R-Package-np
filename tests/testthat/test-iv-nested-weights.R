@@ -35,3 +35,10 @@ test_that("supplied IV starts accept a vector evaluation grid with weights", {
   for (target in c("phi.eval.weights", "phi.deriv.eval.1.weights", "phi.deriv.eval.2.weights"))
     expect_equal(unname(v[[target]]), unname(d[[target]]))
 })
+
+test_that("IV polynomial retries advance in the caller on a failed Cholesky", {
+  factor <- .np_iv_glp_inverse(matrix(c(1, 1, 1, 1), 2L),
+                               c(0, .05, .10), diag(2))
+  expect_equal(factor$ridge, .05)
+  expect_equal(factor$inverse, solve(matrix(c(1.05,1,1,1.05),2L)))
+})

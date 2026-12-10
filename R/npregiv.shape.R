@@ -62,9 +62,9 @@
     stop("fixed starting slopes require observed structural coordinates")
   rows <- function(k) {
     op <- .np_iv_prepare(s,family,if (!training) nodes,NULL,k,1L)
-    H <- .np_iv_hat_result(op,"matrix",NULL)
-    a <- op$offset()
-    if (training) {H <- H[index,,drop=FALSE]; a <- a[index]}
+    i <- if (training) index else seq_len(op$m)
+    H <- .np_iv_response_rows(op,i)
+    a <- op$offset()[i]
     sweep(H,2L,as.numeric(s$response),"*") + a/n
   }
   A <- rows(base)

@@ -68,6 +68,7 @@
 
 npregivderiv <- function(y, ...) {
   if ("bws" %in% ...names() && (missing(y) || !inherits(y, "formula"))) {
+    if (anyDuplicated(...names())) stop("duplicate IV tuning or replay argument")
     args <- list(...)
     tuning <- args[["bws"]]
     args[["bws"]] <- NULL

@@ -1,3 +1,11 @@
+.np_iv_glp_inverse <- function(gram, grid, identity) {
+  for (ridge in grid) {
+    inverse <- tryCatch(chol2inv(chol(gram + ridge*identity)), error=function(e) NULL)
+    if (!is.null(inverse)) return(list(inverse=inverse, ridge=ridge))
+  }
+  NULL
+}
+
 .np_iv_kernel_activity <- function(total, expr) {
   if (total < 1L || !.np_progress_iv_active() ||
       !isTRUE(.np_progress_enabled(domain = "bandwidth")) ||
@@ -45,6 +53,7 @@
 
 npregiv <- function(y, ...) {
   if ("bws" %in% ...names() && (missing(y) || !inherits(y, "formula"))) {
+    if (anyDuplicated(...names())) stop("duplicate IV tuning or replay argument")
     args <- list(...)
     tuning <- args[["bws"]]
     args[["bws"]] <- NULL
@@ -323,6 +332,19 @@ npregiv.default <- function(y,
   ## the derivative stuff.
 
   Kmat.lp <- .np_iv_tikh_rows
+  # Historical weight fields remain readable on weak designs. They are
+  # explicitly identified when the fit has no numerically reliable hat.
+  legacy.weights.warned <- FALSE
+  response.weights <- function(...) {
+    tryCatch(.np_iv_glp_weights(...), npiv_unresolved_weights = function(e) {
+      if (!legacy.weights.warned) {
+        warning(conditionMessage(e), "; the historical IV weight fields on this fit ",
+                "are unreliable for response tilts", call.=FALSE)
+        legacy.weights.warned <<- TRUE
+      }
+      .np_iv_tikh_rows(...)
+    })
+  }
 
   Kmat.lp.partials <- function(deriv,
                                mydata.train,
@@ -517,34 +539,18 @@ npregiv.default <- function(y,
                     nrow=ncol(W), ncol=n.eval)
       tww <- tww.array[,-1,,drop=FALSE]
 
-      coef.mat <- matrix(maxPenalty, ncol(W), n.eval)
-      ridge.grid <- npRidgeSequenceAdditive(n.train = n.eval, cap = 1.0)
-      ridge <- rep.int(ridge.grid[1L], n.eval)
-      ridge.idx <- rep.int(1L, n.eval)
-      ridge.lc.mean <- double(n.eval)
-      doridge <- rep.int(TRUE, n.eval)
-
-      nc <- dim(tww)[1L]
+      nc <- ncol(W)
       I.nc <- diag(nc)
-
-      ## Test for singularity of the local polynomial (regtype = "lp")
-      ## estimator, shrink the mean towards the local constant mean.
-
-      while(any(doridge)){
-        iloo <- seq_len(n.eval)[doridge]
-        for(i in iloo) {
-          doridge[i] <- FALSE
-          ridge.lc.mean[i] <- tyw[1,i][1]/NZD(tww[,,i][1,1])
-          coef.mat[,i] <- tryCatch(chol2inv(chol(tww[,,i] + ridge[i]*I.nc))%*%tyw[,i],
-                                   error = function(e){
-                                     ridge.idx[i] <- ridge.idx[i] + 1L
-                                     if (ridge.idx[i] <= length(ridge.grid)) {
-                                       ridge[i] <- ridge.grid[ridge.idx[i]]
-                                       doridge[i] <- TRUE
-                                     }
-                                     return(rep(maxPenalty,nc))
-                                   })
-        }
+      coef.mat <- matrix(0, nc, n.eval)
+      ridge.grid <- npRidgeSequenceAdditive(n.train=n.eval, cap=1.0)
+      ridge <- numeric(n.eval)
+      ridge.lc.mean <- tyw[1,] / NZD(as.numeric(tww[1,1,]))
+      for (i in seq_len(n.eval)) {
+        factor <- .np_iv_glp_inverse(tww[,,i], ridge.grid, I.nc)
+        if (is.null(factor))
+          stop("IV local polynomial exhausted its ridge sequence at evaluation row ", i)
+        ridge[i] <- factor$ridge
+        coef.mat[,i] <- factor$inverse %*% tyw[,i]
       }
 
       ridge.alpha <- pmin(1.0, ridge)
@@ -640,35 +646,15 @@ npregiv.default <- function(y,
         tyw <- matrix(tww[,1,,drop=FALSE], nrow=ncol(W), ncol=n)
         tww <- tww[,-1,,drop=FALSE]
 
-        mean.loo <- rep(maxPenalty, n)
-        ridge.grid <- npRidgeSequenceAdditive(n.train = n, cap = 1.0)
-        ridge <- rep.int(ridge.grid[1L], n)
-        ridge.idx <- rep.int(1L, n)
-        ridge.lc.mean <- double(n)
-        doridge <- rep.int(TRUE, n)
-
-        nc <- ncol(tww[,,1])
-
-        ## Test for singularity of the local polynomial (regtype = "lp")
-        ## estimator, shrink the mean towards the local constant mean.
-
-        while(any(doridge)){
-          iloo <- seq_len(n)[doridge]
-          for(i in iloo) {
-            doridge[i] <- FALSE
-            ridge.lc.mean[i] <- tyw[1,i][1]/NZD(tww[,,i][1,1])
-            mean.i <- W[i,, drop = FALSE] %*% tryCatch(chol2inv(chol(tww[,,i]+diag(rep(ridge[i],nc))))%*%tyw[,i],
-                                                       error = function(e){
-                                                         ridge.idx[i] <- ridge.idx[i] + 1L
-                                                         if (ridge.idx[i] <= length(ridge.grid)) {
-                                                           ridge[i] <- ridge.grid[ridge.idx[i]]
-                                                           doridge[i] <- TRUE
-                                                         }
-                                                         return(rep(maxPenalty,nc))
-                                                       })
-            alpha.i <- min(1.0, ridge[i])
-            mean.loo[i] <- (1 - alpha.i) * mean.i + alpha.i * ridge.lc.mean[i]
-          }
+        ridge.grid <- npRidgeSequenceAdditive(n.train=n, cap=1.0)
+        I.nc <- diag(ncol(W))
+        mean.loo <- numeric(n)
+        for (i in seq_len(n)) {
+          factor <- .np_iv_glp_inverse(tww[,,i], ridge.grid, I.nc)
+          if (is.null(factor)) return(maxPenalty)
+          mean.i <- W[i,,drop=FALSE] %*% (factor$inverse %*% tyw[,i])
+          alpha.i <- min(1, factor$ridge)
+          mean.loo[i] <- (1-alpha.i)*mean.i + alpha.i*tyw[1,i]/NZD(tww[1,1,i])
         }
 
         if (!any(is.nan(mean.loo)) && !any(mean.loo == maxPenalty)){
@@ -770,46 +756,18 @@ npregiv.default <- function(y,
         tyw <- matrix(tww[,1,,drop=FALSE], nrow=ncol(W), ncol=n)
         tww <- tww[,-1,,drop=FALSE]
 
-        ghat <- trH.comp <- rep(maxPenalty, n)
-        ridge.grid <- npRidgeSequenceAdditive(n.train = n, cap = 1.0)
-        ridge <- rep.int(ridge.grid[1L], n)
-        ridge.idx <- rep.int(1L, n)
-        ridge.lc.mean <- double(n)
-        doridge <- rep.int(TRUE, n)
-
-        nc <- ncol(tww[,,1])
-
-        ## Test for singularity of the local polynomial (regtype = "lp")
-        ## estimator, shrink the mean towards the local constant mean.
-
-        while(any(doridge)){
-          ii <- seq_len(n)[doridge]
-          for(i in ii) {
-            doridge[i] <- FALSE
-            ridge.lc.mean[i] <- tyw[1,i][1]/NZD(tww[,,i][1,1])
-            # Use the same inverse for the fit and its diagonal leverage.
-            inverse <- NULL
-            ghat.i <- W[i,, drop = FALSE] %*% tryCatch({
-              inverse <- chol2inv(chol(tww[,,i] + diag(rep(ridge[i], nc))))
-              inverse %*% tyw[,i]
-            }, error = function(e) {
-              ridge.idx[i] <- ridge.idx[i] + 1L
-              if (ridge.idx[i] <= length(ridge.grid)) {
-                ridge[i] <- ridge.grid[ridge.idx[i]]
-                doridge[i] <- TRUE
-              }
-              rep(maxPenalty, nc)
-            })
-            alpha.i <- min(1.0, ridge[i])
-            ghat[i] <- (1 - alpha.i) * ghat.i + alpha.i * ridge.lc.mean[i]
-            if (!is.null(inverse)) {
-              trH.comp[i] <- tryCatch(
-                (1 - alpha.i) * W[i,, drop = FALSE] %*% inverse %*%
-                  t(W[i,, drop = FALSE]) + alpha.i / NZD(tww[,,i][1,1]),
-                error = function(e) maxPenalty
-              )
-            }
-          }
+        ridge.grid <- npRidgeSequenceAdditive(n.train=n, cap=1.0)
+        I.nc <- diag(ncol(W))
+        ghat <- trH.comp <- numeric(n)
+        for (i in seq_len(n)) {
+          factor <- .np_iv_glp_inverse(tww[,,i], ridge.grid, I.nc)
+          if (is.null(factor)) return(maxPenalty)
+          inverse <- factor$inverse
+          alpha.i <- min(1, factor$ridge)
+          ghat.i <- W[i,,drop=FALSE] %*% (inverse %*% tyw[,i])
+          ghat[i] <- (1-alpha.i)*ghat.i + alpha.i*tyw[1,i]/NZD(tww[1,1,i])
+          trH.comp[i] <- (1-alpha.i)*W[i,,drop=FALSE] %*% inverse %*%
+            t(W[i,,drop=FALSE]) + alpha.i/NZD(tww[1,1,i])
         }
 
         if (any(ghat == maxPenalty))
@@ -1421,8 +1379,10 @@ npregiv.default <- function(y,
 
       H <- NULL
       if(return.weights.phi) {
+          response.map <- response.weights(mydata.train=data.frame(w), bws=bw.E.y.w,
+                                             p=rep(p,num.w.numeric), ...)
           inverse.operator <- solve(alpha.iter*diag(nrow(KPHIWZ)) + KPHIW%*%KPHIWZ)
-          H <- KPHIWZ%*%inverse.operator%*%KYW
+          H <- KPHIWZ%*%inverse.operator%*%response.map
       }
       
       ## First derivative
@@ -1443,7 +1403,7 @@ npregiv.default <- function(y,
       if(return.weights.phi.deriv.1) {
           H.deriv.1 <- tikh.partial.weights(KPHIWZ.deriv.1,
                                             inverse.operator,
-                                            KYW)
+                                            response.map)
       }
       
       ## Second derivative
@@ -1469,7 +1429,7 @@ npregiv.default <- function(y,
           if(return.weights.phi.deriv.2) {
               H.deriv.2 <- tikh.partial.weights(KPHIWZ.deriv.2,
                                                 inverse.operator,
-                                                KYW)
+                                                response.map)
           }
           
       }
@@ -1497,7 +1457,7 @@ npregiv.default <- function(y,
           phi.eval.mat <- cbind(phi.eval.mat,phi.eval)
           
           if(return.weights.phi) {
-              H.eval <- KPHIWZ.eval%*%inverse.operator%*%KYW
+              H.eval <- KPHIWZ.eval%*%inverse.operator%*%response.map
           }
           
           KPHIWZ.eval.deriv.1 <- Kmat.lp.partials(deriv=1,
@@ -1516,7 +1476,7 @@ npregiv.default <- function(y,
           if(return.weights.phi.deriv.1) {
               H.deriv.eval.1 <- tikh.partial.weights(KPHIWZ.eval.deriv.1,
                                                      inverse.operator,
-                                                     KYW)
+                                                     response.map)
           }
           
           if(p >= 2) {
@@ -1537,7 +1497,7 @@ npregiv.default <- function(y,
               if(return.weights.phi.deriv.2) {
                   H.deriv.eval.2 <- tikh.partial.weights(KPHIWZ.eval.deriv.2,
                                                         inverse.operator,
-                                                        KYW)
+                                                        response.map)
               }
               
           }
@@ -1596,6 +1556,7 @@ npregiv.default <- function(y,
 
     ## Landweber-Fridman
 
+    if (return.weights.phi) Kmat.lp <- response.weights
     norm.stop <- numeric()
 
     if(!is.null(bw)) {
