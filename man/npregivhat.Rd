@@ -69,6 +69,12 @@ regularization for each recorded refinement. The direct derivative estimator
 supports one continuous endogenous variable. Its off-training target is
 the slope. A user-supplied starting slope applies on its training coordinates.
 
+For repeated applications on an MPI pool, make the tuning object, evaluation
+grid and response columns available on every rank. Preparing the operator
+and applying the response blocks together inside one
+\code{\link{mpi.bcast.cmd}} call with \code{caller.execute=TRUE} can reduce
+the cost of dispatching individual stages from the coordinator.
+
 At a local polynomial system that is singular to working precision,
 numerical response weights can diverge from direct perturbations.
 The hat helper reports an error for this condition. A request for historical
