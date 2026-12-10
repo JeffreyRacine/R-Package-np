@@ -275,3 +275,16 @@ test_that("IV blocks preserve chronological samples and their RNG continuation",
     })
   }
 })
+
+test_that("geometric block task boundaries retain the literal serial stream", {
+  withr::local_seed(509L)
+  for (rng in c("Mersenne-Twister", "L'Ecuyer-CMRG")) {
+    set.seed(509L, kind = rng, normal.kind = "Inversion")
+    sampler <- .np_iv_block_sampler(2300L, "geom", 2L)
+    sampler(1L, 4L, expand = FALSE)
+    expected <- list(seed = .Random.seed, normals = rnorm(4L))
+    set.seed(509L, kind = rng, normal.kind = "Inversion")
+    for (i in seq_len(4L)) .np_iv_geom_advance(2300L, 2L)
+    expect_identical(list(seed = .Random.seed, normals = rnorm(4L)), expected)
+  }
+})

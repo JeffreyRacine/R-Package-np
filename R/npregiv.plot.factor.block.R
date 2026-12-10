@@ -49,6 +49,33 @@
   }
 }
 
+# Advance the coordinator to the next replicate without constructing index
+# vectors. The final window can overrun the stopping point. Replay only that
+# window before sampling starts, so the workers get the literal serial stream.
+.np_iv_geom_advance <- function(n, block) {
+  remaining <- n
+  used <- 0
+  while (remaining > 0) {
+    count <- min(1024, ceiling(remaining / block) + 2)
+    checkpoint <- c(get(".Random.seed", .GlobalEnv, inherits = FALSE))
+    lengths <- 1 + stats::rgeom(count, 1 / block)
+    ends <- cumsum(lengths)
+    if (ends[count] >= remaining) {
+      needed <- which(ends >= remaining)[1L]
+      if (needed < count) {
+        assign(".Random.seed", checkpoint, .GlobalEnv)
+        stats::rgeom(needed, 1 / block)
+      }
+      used <- used + needed
+      break
+    }
+    used <- used + count
+    remaining <- remaining - ends[count]
+  }
+  sample.int(n, used, replace = TRUE)
+  invisible(NULL)
+}
+
 .np_iv_factor_block_worker <- function(task, n, law, block, context) {
   previous <- options(npRmpi.autodispatch.context = TRUE)
   on.exit(options(previous))
@@ -66,9 +93,17 @@
   .npRmpi_bootstrap_fanout_enabled(n = n, B = B, chunk.size = size, what = label)
   tasks <- .npRmpi_bootstrap_chunk_tasks(B, size, with.seeds = FALSE)
   draw <- .np_iv_block_sampler(n, law, block)
-  tasks <- .npRmpi_bootstrap_attach_rng_stream(tasks, function(task)
-    draw(task$start, task$start + task$bsz - 1L, expand = FALSE),
-    normal.draws = identical(law, "geom") && block > 1L)
+  advance <- function(task) draw(task$start, task$start + task$bsz - 1L, expand = FALSE)
+  geometric <- identical(law, "geom") && block > 1L
+  if (geometric && n / block >= 32) {
+    # Only these generators have their full state in the standard seed.
+    kind <- RNGkind()
+    if (kind[1L] %in% c("Mersenne-Twister", "L'Ecuyer-CMRG") && kind[2L] == "Inversion")
+      advance <- function(task) {
+        for (j in seq_len(task$bsz)) .np_iv_geom_advance(n, block)
+      }
+  }
+  tasks <- .npRmpi_bootstrap_attach_rng_stream(tasks, advance, normal.draws = geometric)
   .npRmpi_bootstrap_run_fanout(tasks, .np_iv_factor_block_worker, ncol.out = length(context$at) + 1L,
     what = label, profile.where = "mpi.applyLB:structural-refit", progress.label = label,
     n = n, law = law, block = block, context = context)
