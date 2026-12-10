@@ -53,12 +53,11 @@
   .np_shape_memory_check(n,length(nodes),2L*length(nodes)*(1L+length(orders)),
                          if (distance=="fits") length(nodes) else 0L,length(orders))
   # Identical training coordinates retain the training evaluation and its
-  # ridge convention. New levels of the integrated estimator are undefined.
+  # ridge convention.
   index <- match(nodes,sample)
   training <- !anyNA(index)
-  if (direct && !training && 0L %in% c(base,orders))
-    stop("integrated IV level constraints require observed structural coordinates")
-  if (direct && !training && !is.null(s$controls$starting.values))
+  needs.slope <- 1L %in% c(base, orders)
+  if (direct && !training && needs.slope && !is.null(s$controls$starting.values))
     stop("fixed starting slopes require observed structural coordinates")
   rows <- function(k) {
     op <- .np_iv_prepare(s,family,if (!training) nodes,NULL,k,1L)
@@ -79,8 +78,12 @@
   if (!solve.at(weights)) weights <- solve.at()$weights
   fun <- if (direct) npregivderiv else npregiv
   tilted <- if (all(weights == 1)) object else fun(y=weights*as.numeric(s$response),bws=s)
-  proof <- if (training) tilted else fun(y=weights*as.numeric(s$response),bws=s,zeval=nodes)
+  proof <- if (training || (direct && !needs.slope)) tilted else fun(y=weights*as.numeric(s$response),bws=s,zeval=nodes)
   get.value <- function(k) {
+    if (direct && k == 0L && !training) {
+      primitive <- .np_iv_grid_integrator(sample, nodes)
+      return(drop(primitive(matrix(tilted$phi.prime, ncol=1L))) + mean(tilted$y))
+    }
     name <- if (direct && k==1L) {
       if (training) "phi.prime" else "phi.prime.eval"
     } else if (k) paste0("phi.deriv.",if (!training) "eval.",k)

@@ -336,8 +336,9 @@ response columns. The original fit selects its tuning once.
   states into \code{phi.prime.eval} and \code{phi.prime.eval.mat}; it cannot
   change \code{phi}, \code{phi.prime}, their training paths, or
   \code{norm.stop}. Structural levels at arbitrary new points are not returned
-  because this derivative estimator's integration and centering normalization
-  is defined on the training support.
+  by the fitted object. Use \code{npregivderivhat(object, zeval=grid, s=0)}
+  to obtain the weights for the integrated training-slope curve on a new grid;
+  see \code{\link{npregivderivhat}} for its centering and endpoint convention.
 
 
   Let \eqn{\varphi'_0}{phi'[0]} denote the initialization derivative,

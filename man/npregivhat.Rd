@@ -43,8 +43,9 @@ are present, supply matching exogenous rows for a new structural grid.}
 \item{s}{Order of the structural target. For \code{npregivhat}, zero gives
 the level, one a first partial, and two a pure second partial for degree
 two or higher. For \code{npregivderivhat}, one gives the estimated
-structural slope and zero gives its integrated, centered level on the
-training rows.}
+structural slope and zero gives its integrated, centered level. At separate
+evaluation sites the level integrates the linearly interpolated training
+slopes. Beyond the training range it extends the nearest endpoint slope.}
 \item{variable}{One-based index among continuous structural predictors,
 including continuous exogenous covariates, for a pure partial.}
 \item{output}{Return the response matrix, apply it, build response-tilt
@@ -71,8 +72,11 @@ the retained model data, including evaluated transformations. For Landweber--Fri
 the refit stops at the originally selected iterate even when the original
 search continued further. A Tikhonov refit uses the bandwidths and
 regularization for each recorded refinement. The direct derivative estimator
-supports one continuous endogenous variable. Its off-training target is
-the slope. A user-supplied starting slope applies on its training coordinates.
+supports one continuous endogenous variable. For an integrated level, the
+constant makes its mean over the training observations equal the mean of
+the response. The direct slope estimate at a new site can differ from the
+interpolated slope used to integrate the level. A user-supplied starting
+slope applies on its training coordinates.
 
 For repeated applications on an MPI pool, make the tuning object, evaluation
 grid and response columns available on every rank. Preparing the operator

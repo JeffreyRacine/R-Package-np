@@ -4,6 +4,8 @@
   derivatives. They support batched response and transpose application and
   scalar shape constraints. Fixed-degree LC, LL and LP fits reuse the
   selected regularization path. Historical level-estimator p calls remain valid.
+* Direct IV derivative fits now supply integrated level weights on new scalar
+  grids. Their forward and transpose operators retain the training mean anchor.
 * Fixed a failed Cholesky retry in the IV-specific polynomial smoother and
   its leave-one-out and AIC scores. They now advance through the existing
   additive ridge sequence; the fit previously could return a penalty as a
