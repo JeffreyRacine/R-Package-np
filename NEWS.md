@@ -4,6 +4,8 @@
 
 * For independent categorical IV levels, explicit `bootstrap="inid"` refits Fuller(1) levels on each complete-case bootstrap sample.
 
+* Categorical IV levels support SD bands for stationary time series using circular fixed-length or geometric-length blocks.
+
 * Added frozen tuning and hat helpers for structural IV levels and direct
   derivatives. They support batched response and transpose application and
   scalar shape constraints. Fixed-degree LC, LL and LP fits reuse the

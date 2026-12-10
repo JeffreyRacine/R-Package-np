@@ -533,6 +533,17 @@ response columns. The original fit selects its tuning once.
   The inference record in the returned plot data includes the case-deletion or pairs
   covariance of the displayed structural levels. Ordered levels are unrestricted.
 
+  For stationary observations in chronological order, \code{bootstrap="fixed"}
+  resamples circular blocks and \code{bootstrap="geom"} resamples blocks of
+  geometric length. These options support \code{interval="sd"} and use the
+  same Fuller estimator in the original sample and every refit. They
+  standardize the deviations by a Bartlett long-run standard deviation
+  computed from the original case influences in each resample's order.
+  The saved covariance describes the original long-run variability. The
+  default fixed or mean geometric block length is the ceiling of the cube
+  root of the sample size. Set \code{boot.control=np_boot_control(blocklen=...)}
+  to supply a length. The sampling order is the order of the fitted cases.
+
   Documentation guide: see \code{\link{np.kernels}} for kernels, \code{\link{np.options}} for global options, and \code{\link{plot}} for plotting options.
 
   The formula interface uses explicit role order:
