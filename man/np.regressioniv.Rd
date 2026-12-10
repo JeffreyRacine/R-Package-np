@@ -347,7 +347,10 @@ These arguments control returned kernel weights, starting values, residual smoot
   \item{return.weights.phi}{
     a logical value (defaults to \code{FALSE}) indicating whether to
     return the weight matrix which when postmultiplied by the response
-    \eqn{y} delivers the instrumental regression
+    \eqn{y} delivers the instrumental regression with tuning fixed. With
+    \code{start.from="EEywz"}, the weights include the initial regression
+    on the instruments. With supplied starting values, the weights map changes
+    in the response to changes in the fit.
   }
 
 
