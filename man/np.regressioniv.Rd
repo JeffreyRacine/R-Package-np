@@ -468,6 +468,26 @@ response columns. The original fit selects its tuning once.
   inverse problem and does not apply the ordinary-regression residual
   uncertainty correction to IV inference.
 
+  For independent observations with one endogenous factor and one instrument
+  factor, each having two or three categories, a local-constant fit supports
+  approximate structural level intervals. Use \code{center="bias-corrected"} with
+  \code{errors="asymptotic"} or \code{errors="bootstrap"}. The corrected
+  levels solve the empirical instrument moment equations. Their values do
+  not depend on the regularization of the displayed IV fit. Separate markers
+  show the fitted and corrected values. Case deletion
+  propagates uncertainty in the outcome totals and estimated category
+  probabilities. The bootstrap defaults to wild Mammen multipliers and
+  \code{interval="sd"}. Selecting \code{interval="percentile"} uses bootstrap
+  quantiles. The default \code{band="pointwise"} gives marginal intervals.
+  \code{band="simultaneous"} and \code{band="bonferroni"} target all
+  displayed structural levels jointly. Use \code{band="all"} to obtain all three.
+  The Gaussian and wild approximations use the same delete-one influences.
+  Calibration requires independent observations and an informative first
+  stage. Full sample rank alone does not establish instrument strength.
+  A singular original or case-deleted table cannot supply these intervals.
+  The inference record in the returned plot data includes the jackknife
+  covariance of the displayed structural levels. Ordered levels are unrestricted.
+
   Documentation guide: see \code{\link{np.kernels}} for kernels, \code{\link{np.options}} for global options, \code{\link{plot}} for plotting options, and \code{\link{npRmpi.init}} for interactive/cluster MPI startup. See \code{\link{npRmpi.init}} details for performance tradeoffs (message passing/startup mode) and the \code{inst/Rprofile} manual-broadcast template.
 
   The formula interface uses explicit role order:
