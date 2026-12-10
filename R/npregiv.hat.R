@@ -87,6 +87,10 @@
     # stage requires m*q values even when its dense m*n weights would be large.
     C <- matrix(0,nrow(e),ncol(W))
     streaming <- !dense && !order && n * as.double(nrow(e)) > cache$remaining
+    sensitive <- logical(nrow(e))
+    if (p == 1L && ncol(x) == 1L && all(numeric.cols) && order <= 1L &&
+        .np_iv_ll_kernel(kernel))
+      sensitive[.np_iv_ll_sensitive(grams)] <- TRUE
     if (p) {
       ridge <- npRidgeSequenceAdditive(n.train=n,cap=1.0)
       I <- diag(ncol(W))
@@ -95,6 +99,7 @@
         factor <- .np_iv_glp_inverse(G,ridge,I)
         if (is.null(factor)) stop("no linear response map for an exhausted IV ridge sequence")
         lambda <- factor$ridge
+        if (lambda > 0) sensitive[j] <- FALSE
         amplification <- norm(G+lambda*I,"1") * norm(factor$inverse,"1")
         if (!is.finite(amplification) || amplification*.Machine$double.eps >= 1)
           .np_iv_unresolved("IV response weights are numerically unresolved at evaluation row ",
@@ -112,6 +117,12 @@
                     tydat=rep(1,n),weights=W),kernel))$ksum
       C[,1L] <- 1/NZD(as.numeric(total))
     }
+    kernel.rows <- function(i) {
+      kw <- npksum.default(txdat=x, exdat=e[i,,drop=FALSE], bws=bw,
+        return.kernel.weights=TRUE, bandwidth.divide=divided,
+        .np.internal.bandwidth.divide.weights=divided)$kw
+      matrix(kw, nrow=n)
+    }
     rows <- function(i) {
       if (!p && !streaming) {
         out <- npksum.default(txdat=x, exdat=e[i,,drop=FALSE], bws=bw,
@@ -119,10 +130,13 @@
           .np.internal.bandwidth.divide.weights=divided)
         return(t(matrix(out$kw,nrow=n)) / NZD(as.numeric(out$ksum)))
       }
-      K <- npksum.default(txdat=x, exdat=e[i,,drop=FALSE], bws=bw,
-        return.kernel.weights=TRUE, bandwidth.divide=divided,
-        .np.internal.bandwidth.divide.weights=divided)$kw
-      tcrossprod(C[i,,drop=FALSE],W) * t(matrix(K,nrow=n))
+      K <- kernel.rows(i)
+      out <- tcrossprod(C[i,,drop=FALSE], W) * t(K)
+      for (j in which(sensitive[i])) {
+        row <- .np_iv_ll_centered_row(x[[1L]], e[[1L]][i[j]], K[, j])
+        if (!is.null(row)) out[j, ] <- if (order) row$slope else row$level
+      }
+      out
     }
     if (streaming) {
       reverse <- .np_iv_row_stage(n,nrow(e),rows,cache)
@@ -131,11 +145,40 @@
       # two coefficient tables. Other kernel geometries retain exact rows.
       symmetric <- all(numeric.cols) && identical(x,e) &&
         !length(setdiff(names(kernel),c("ukertype","okertype","bandwidth.divide")))
+      # Determine the replacement rows once for both directions. An
+      # unresolvable kernel row keeps the original streamed contraction.
+      # Charge any retained rows to the path-wide cache budget.
+      candidates <- which(sensitive)
+      saved <- NULL
+      size <- max(1L, min(64L, floor(262144 / n)))
+      if (length(candidates)) {
+        if (length(candidates) * as.double(n) <= min(cache$remaining, 262144))
+          saved <- matrix(0, length(candidates), n)
+        for (first in seq.int(1L, length(candidates), by=size)) {
+          k <- first:min(length(candidates), first+size-1L)
+          i <- candidates[k]
+          K <- kernel.rows(i)
+          for (b in seq_along(i)) {
+            row <- .np_iv_ll_centered_row(x[[1L]], e[[1L]][i[b]], K[,b])
+            if (is.null(row)) sensitive[i[b]] <- FALSE
+            else if (!is.null(saved)) saved[k[b],] <- row$level
+          }
+        }
+        if (!is.null(saved)) {
+          saved <- saved[sensitive[candidates],,drop=FALSE]
+          cache$remaining <- cache$remaining - length(saved)
+        }
+      }
+      affected <- which(sensitive)
       return(function(rhs,transpose=FALSE) {
         if (transpose && !symmetric) return(reverse(rhs,TRUE))
         weights <- if (transpose) C else W
         terms <- if (transpose) W else C
         rhs <- .np_iv_rhs(rhs,n)
+        if (transpose && length(affected)) {
+          tail.rhs <- rhs[affected, , drop=FALSE]
+          rhs[affected, ] <- 0
+        }
         width <- max(1L,floor(262144 / max(n,length(C))))
         result <- matrix(0,nrow(e),ncol(rhs))
         for (first in seq.int(1L,ncol(rhs),by=width)) {
@@ -147,6 +190,18 @@
           for (k in seq_len(ncol(W)))
             out <- out + terms[,k] * t(matrix(moments[k,,],nrow=length(cols)))
           result[,cols] <- out
+        }
+        if (length(affected)) {
+          for (first in seq.int(1L, length(affected), by = size)) {
+            k <- first:min(length(affected), first + size - 1L)
+            j <- affected[k]
+            corrected <- if (is.null(saved)) rows(j) else saved[k,,drop=FALSE]
+            if (transpose) {
+              result <- result + crossprod(corrected, tail.rhs[k, , drop=FALSE])
+            } else {
+              result[j, ] <- corrected %*% rhs
+            }
+          }
         }
         result
       })
