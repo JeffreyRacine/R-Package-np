@@ -440,6 +440,7 @@ npregiv.default <- function(y,
   }
 
   tikh.partial.values <- function(partials, alpha, CZ, CY, r) {
+    if (!length(partials)) return(NULL)
     values <- vapply(partials, function(CY.eval) {
       as.vector(tikh.eval(alpha, CZ=CZ, CY=CY, CY.eval=CY.eval, r=r))
     }, numeric(nrow(partials[[1L]])))
@@ -1253,6 +1254,8 @@ npregiv.default <- function(y,
 
   result <- .np_progress_select_iv(.np_progress_iv_title(), {
   if(method=="Tikhonov") {
+    if (num.z.numeric == 0L && (return.weights.phi.deriv.1 || return.weights.phi.deriv.2))
+      stop("IV derivative weights require a continuous structural predictor", call. = FALSE)
 
     ## Now y=phi(z) + u, hence E(y|w)=E(phi(z)|w) so we need two
     ## bandwidths, one for y on w and one for phi(z) on w (in the
@@ -1626,7 +1629,7 @@ npregiv.default <- function(y,
                 phi.eval=phi.eval,
                 phi.mat=phi.mat,
                 phi.eval.mat=phi.eval.mat,
-                phi.deriv.1=as.matrix(phi.deriv.1),
+                phi.deriv.1=phi.deriv.1,
                 phi.deriv.eval.1=if(!is.null(phi.deriv.eval.1)){as.matrix(phi.deriv.eval.1)}else{NULL},
                 phi.deriv.2=if(!is.null(phi.deriv.2)){as.matrix(phi.deriv.2)}else{NULL},
                 phi.deriv.eval.2=if(!is.null(phi.deriv.eval.2)){as.matrix(phi.deriv.eval.2)}else{NULL},
