@@ -78,34 +78,69 @@
         tydat=cbind(0,W),weights=W),kernel))$ksum
       grams <- array(moments,c(ncol(W),ncol(W)+1L,nrow(e)))[,-1L,,drop=FALSE]
     }
-    ridge <- npRidgeSequenceAdditive(n.train=nrow(e), cap=1.0)
-    I <- diag(ncol(W))
-    rows <- function(i) {
-      # Use the incumbent kernel-sum Gram and additive grid. The ridge
-      # step depends on the size of the complete evaluation grid.
-      out <- npksum.default(txdat=x, exdat=e[i,,drop=FALSE], bws=bw, tydat=W,
-        weights=W, return.kernel.weights=TRUE, bandwidth.divide=divided,
-        .np.internal.bandwidth.divide.weights=divided)
-      K <- matrix(out$kw, nrow=n)
-      gram <- if (p) grams[,,i,drop=FALSE] else array(out$ksum,c(1L,1L,length(i)))
-      lc <- t(K) / NZD(as.numeric(gram[1,1,]))
-      if (!p) return(lc)
-      H <- matrix(0, length(i), n)
-      for (j in seq_along(i)) {
-        G <- gram[,,j]
+    # Cache the q coefficients of each local response row. Each complete
+    # stage requires m*q values even when its dense m*n weights would be large.
+    C <- matrix(0,nrow(e),ncol(W))
+    streaming <- !dense && !order && n * as.double(nrow(e)) > cache$remaining
+    if (p) {
+      ridge <- npRidgeSequenceAdditive(n.train=nrow(e),cap=1.0)
+      I <- diag(ncol(W))
+      for (j in seq_len(nrow(e))) {
+        G <- grams[,,j]
         factor <- .np_iv_glp_inverse(G,ridge,I)
         if (is.null(factor)) stop("no linear response map for an exhausted IV ridge sequence")
         lambda <- factor$ridge
-        inverse <- factor$inverse
-        amplification <- norm(G + lambda*I,"1") * norm(inverse,"1")
+        amplification <- norm(G+lambda*I,"1") * norm(factor$inverse,"1")
         if (!is.finite(amplification) || amplification*.Machine$double.eps >= 1)
-           .np_iv_unresolved("IV response weights are numerically unresolved at evaluation row ",
-               i[j], "; the selected local polynomial system is singular to working precision")
-        H[j,] <- drop(W %*% (inverse %*% E[i[j],])) * K[,j]
-        if (!order && lambda > 0)
-          H[j,] <- (1-min(1,lambda))*H[j,] + min(1,lambda)*lc[j,]
+          .np_iv_unresolved("IV response weights are numerically unresolved at evaluation row ",
+                            j, "; the selected local polynomial system is singular to working precision")
+        C[j,] <- drop(factor$inverse %*% E[j,])
+        if (!order && lambda > 0) {
+          share <- min(1,lambda)
+          C[j,] <- (1-share)*C[j,]
+          C[j,1L] <- C[j,1L] + share/NZD(G[1L,1L])
+        }
       }
-      H
+      rm(moments,grams,G,factor)
+    } else if (streaming) {
+      total <- do.call(npksum,c(list(txdat=x,exdat=e,bws=h,
+                    tydat=rep(1,n),weights=W),kernel))$ksum
+      C[,1L] <- 1/NZD(as.numeric(total))
+    }
+    rows <- function(i) {
+      if (!p && !streaming) {
+        out <- npksum.default(txdat=x, exdat=e[i,,drop=FALSE], bws=bw,
+          tydat=W,weights=W,return.kernel.weights=TRUE,bandwidth.divide=divided,
+          .np.internal.bandwidth.divide.weights=divided)
+        return(t(matrix(out$kw,nrow=n)) / NZD(as.numeric(out$ksum)))
+      }
+      K <- npksum.default(txdat=x, exdat=e[i,,drop=FALSE], bws=bw,
+        return.kernel.weights=TRUE, bandwidth.divide=divided,
+        .np.internal.bandwidth.divide.weights=divided)$kw
+      tcrossprod(C[i,,drop=FALSE],W) * t(matrix(K,nrow=n))
+    }
+    if (streaming) {
+      reverse <- .np_iv_row_stage(n,nrow(e),rows,cache)
+      return(function(rhs,transpose=FALSE) {
+        if (transpose) return(reverse(rhs,TRUE))
+        rhs <- .np_iv_rhs(rhs,n)
+        # The native weighted sum returns q x d moments at each site. A
+        # single collective handles all d responses, with the same fixed
+        # kernel normalization and training roles as the scalar fitter.
+        width <- max(1L,floor(262144 / max(n,length(C))))
+        result <- matrix(0,nrow(e),ncol(rhs))
+        for (first in seq.int(1L,ncol(rhs),by=width)) {
+          cols <- first:min(ncol(rhs),first+width-1L)
+          values <- do.call(npksum,c(list(txdat=x,exdat=e,bws=h,
+                       tydat=rhs[,cols,drop=FALSE],weights=W),kernel))$ksum
+          moments <- array(values,c(ncol(W),length(cols),nrow(e)))
+          out <- matrix(0,nrow(e),length(cols))
+          for (k in seq_len(ncol(W)))
+            out <- out + C[,k] * t(matrix(moments[k,,],nrow=length(cols)))
+          result[,cols] <- out
+        }
+        result
+      })
     }
   }
   if (dense) return(rows(seq_len(nrow(e))))
@@ -164,6 +199,18 @@
       .np.internal.bandwidth.divide.weights=TRUE, ukertype="liracine",
       okertype="liracine"),kernel))
     (Fz[i] - t(op$kw)) / (n * NZD(f[i]))
+  }
+  if (n * as.double(nrow(e)) > cache$remaining) {
+    reverse <- .np_iv_row_stage(n,nrow(e),rows,cache)
+    return(function(rhs,transpose=FALSE) {
+      if (transpose) return(reverse(rhs,TRUE))
+      rhs <- .np_iv_rhs(rhs,n)
+      sums <- do.call(npksum,c(list(txdat=z,exdat=e,tydat=rhs,bws=h,
+        operator="integral",bandwidth.divide=TRUE,ukertype="liracine",
+        okertype="liracine"),kernel))$ksum
+      average <- matrix(sums,nrow=nrow(e),ncol=ncol(rhs)) / n
+      (outer(as.numeric(Fz),colMeans(rhs)) - average) / NZD(f)
+    })
   }
   .np_iv_row_stage(n,nrow(e),rows,cache)
 }

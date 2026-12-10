@@ -92,7 +92,10 @@ Landweber--Fridman operators also expose \code{stages}, including the initial
 instrument smoother \code{initial.w} and lists \code{residual.w},
 \code{update.z} and \code{update.eval} indexed by update. Each accepts a
 block of response columns and an optional logical \code{transpose}.
-These stage actions allow observation multipliers inside an iteration.
+Larger forward level updates combine response columns in kernel sums.
+Transpose applications evaluate bounded blocks of response rows. Preparing
+a Tikhonov operator factors its dense system once. These stage actions allow
+observation multipliers inside a Landweber--Fridman iteration.
 Applying the final hat to a rescaled response implements a different statistic.
 }
 \seealso{\code{\link{npregiv}}, \code{\link{npregivderiv}},

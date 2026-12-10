@@ -50,3 +50,23 @@ test_that("a categorical-only instrument stage contributes a mean without contin
   expect_false(any(grepl("zero-extent",warnings)))
   expect_equal(drop(f$phi.weights %*% sin(z)),as.numeric(f$phi),tolerance=1e-9)
 })
+
+test_that("streamed IV levels and adjoint integral preserve response-column order", {
+  z <- seq(-1,1,length.out=28)
+  x <- data.frame(z, group=ordered(rep(1:2,14)))
+  grid <- x[c(8L,4L,8L),,drop=FALSE]
+  U <- cbind(cos(z), z^2, sin(3*z))
+  cache <- new.env(parent=emptyenv())
+  cache$remaining <- 0
+  stage <- .np_iv_glp_stage(x,grid,c(.45,.2),2L,0L,1L,list(),cache)
+  H <- .np_iv_glp_stage(x,grid,c(.45,.2),2L,0L,1L,list(),NULL,dense=TRUE)
+  expect_equal(stage(U),H %*% U,tolerance=1e-11)
+  expect_equal(stage(diag(3),TRUE),t(H),tolerance=1e-11)
+  at <- grid["z"]
+  stage <- .np_iv_deriv_adjoint(x["z"],at,.55,list(),cache)
+  D <- outer(at$z,z,"-")/.55
+  F <- rowMeans(pnorm(D))
+  density <- rowMeans(dnorm(D))/.55
+  J <- (F-pnorm(D))/(length(z)*density)
+  expect_equal(stage(U),J %*% U,tolerance=1e-8)
+})
