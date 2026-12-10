@@ -464,15 +464,18 @@ npregiv.default <- function(y,
 
       mhat <- tww[2,]/NZD(tww[1,])
 
-      grad <- gradients(.npreg_complete(tydat=tydat,
-                              txdat=txdat,
-                              exdat = exdat,
-                              bws = bws,
-                              ukertype=ukertype,
-                              okertype=okertype,
-                              gradients=TRUE,
-                              ...))
-      grad <- matrix(as.numeric(grad), nrow=n.eval, ncol=num.numeric)
+      grad <- matrix(numeric(), nrow=n.eval, ncol=0L)
+      if (num.numeric) {
+        grad <- gradients(.npreg_complete(tydat=tydat,
+                                txdat=txdat,
+                                exdat = exdat,
+                                bws = bws,
+                                ukertype=ukertype,
+                                okertype=okertype,
+                                gradients=TRUE,
+                                ...))
+        grad <- matrix(as.numeric(grad), nrow=n.eval, ncol=num.numeric)
+      }
       if(num.numeric > 1L) colnames(grad) <- names(txdat)[txdat.numeric]
 
       return(list(mean = mhat,
@@ -1262,6 +1265,14 @@ npregiv.default <- function(y,
     bw.E.phi.w <- NULL
     bw.E.E.phi.w.z <- NULL
 
+    if (return.weights.phi) {
+      response.map <- if (p == 0L && all(vapply(w,is.numeric,logical(1))) && !...length()) {
+        KYW
+      } else {
+        response.weights(mydata.train=data.frame(w), bws=bw.E.y.w,
+                         p=rep(p,num.w.numeric), ...)
+      }
+    }
     cycles <- vector("list", iterate.Tikhonov.num)
     for(i in 1:iterate.Tikhonov.num) {
       cycle <- bw[["cycles"]][[i]]
@@ -1373,8 +1384,6 @@ npregiv.default <- function(y,
 
       H <- NULL
       if(return.weights.phi) {
-          response.map <- response.weights(mydata.train=data.frame(w), bws=bw.E.y.w,
-                                             p=rep(p,num.w.numeric), ...)
           inverse.operator <- solve(alpha.iter*diag(nrow(KPHIWZ)) + KPHIW%*%KPHIWZ)
           H <- KPHIWZ%*%inverse.operator%*%response.map
       }
