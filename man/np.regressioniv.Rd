@@ -498,7 +498,7 @@ response columns. The original fit selects its tuning once.
   The inference record in the returned plot data includes the case-deletion or pairs
   covariance of the displayed structural levels. Ordered levels are unrestricted.
 
-  For stationary observations in chronological order, \code{bootstrap="fixed"}
+  For stationary, short-memory observations in chronological order, \code{bootstrap="fixed"}
   resamples circular blocks and \code{bootstrap="geom"} resamples blocks of
   geometric length. These options support \code{interval="sd"} and use the
   same Fuller estimator in the original sample and every refit. They
@@ -508,6 +508,10 @@ response columns. The original fit selects its tuning once.
   default fixed or mean geometric block length is the ceiling of the cube
   root of the sample size. Set \code{boot.control=np_boot_control(blocklen=...)}
   to supply a length. The sampling order is the order of the fitted cases.
+  When the IV case influences are persistent, check sensitivity to the block
+  length. Coverage can deteriorate if this length is short relative to the
+  dependence. A category concentrated in a few runs can be absent from an
+  entire resample even when its original count is large.
 
   Documentation guide: see \code{\link{np.kernels}} for kernels, \code{\link{np.options}} for global options, \code{\link{plot}} for plotting options, and \code{\link{npRmpi.init}} for interactive/cluster MPI startup. See \code{\link{npRmpi.init}} details for performance tradeoffs (message passing/startup mode) and the \code{inst/Rprofile} manual-broadcast template.
 
