@@ -1,3 +1,70 @@
+# Draw circular blocks in the same order as the plotting bootstrap. A rank
+# preparing seed states needs the random starts and lengths only.
+.np_iv_block_sampler <- function(n, law, block) {
+  if (block == 1L) {
+    return(function(first, last, expand = TRUE) {
+      starts <- sample.int(n, as.double(n) * (last - first + 1L), replace = TRUE)
+      if (expand) matrix(starts, nrow = n)
+    })
+  }
+  if (law == "fixed") {
+    nblocks <- ceiling(n / block)
+    positions <- seq_len(n) - 1L
+    segment <- positions %/% block + 1L
+    offset <- positions %% block
+    return(function(first, last, expand = TRUE) {
+      starts <- sample.int(n, nblocks * (last - first + 1L), replace = TRUE)
+      if (expand) {
+        starts <- matrix(starts, nrow = nblocks)[segment, , drop = FALSE]
+        starts[] <- as.integer(1 + (as.double(starts) - 1 + offset) %% n)
+        starts
+      }
+    })
+  }
+  draw.one <- function(expand) {
+    total <- 0
+    used <- 0L
+    if (expand) lengths <- integer(n)
+    while (total < n) {
+      block.size <- min(1 + stats::rgeom(1L, 1 / block), n - total)
+      used <- used + 1L
+      if (expand) lengths[used] <- block.size
+      total <- total + block.size
+    }
+    starts <- sample.int(n, used, replace = TRUE)
+    if (expand) {
+      lengths <- lengths[seq_len(used)]
+      as.integer(1 + (as.double(rep.int(starts, lengths)) - 1 + (sequence(lengths) - 1L)) %% n)
+    }
+  }
+  function(first, last, expand = TRUE) {
+    if (expand) {
+      indices <- matrix(0L, n, last - first + 1L)
+      for (j in seq_len(ncol(indices))) indices[, j] <- draw.one(TRUE)
+      indices
+    } else {
+      for (j in seq.int(first, last)) draw.one(FALSE)
+      invisible(NULL)
+    }
+  }
+}
+
+.np_iv_factor_block_draws <- function(n, B, law, block, context) {
+  label <- "Refitting categorical IV blocks"
+  draw <- .np_iv_block_sampler(n, law, block)
+  size <- min(16L, .np_wild_chunk_size(n, B))
+  out <- matrix(0, B, length(context$at) + 1L)
+  progress <- .np_plot_bootstrap_progress_begin(B, label)
+  on.exit(.np_plot_progress_end(progress))
+  for (first in seq.int(1L, B, by = size)) {
+    last <- min(B, first + size - 1L)
+    out[first:last, ] <- do.call(.np_iv_factor_block_chunk,
+                                 c(context, list(indices = draw(first, last), first = first)))
+    progress <- .np_plot_progress_tick(progress, done = last)
+  }
+  out
+}
+
 # Case derivatives of the complete Fuller estimating equation include both
 # category margins and the estimated first-stage probabilities.
 .np_iv_factor_fuller_rows <- function(data) {
@@ -54,9 +121,8 @@
   if (any(!is.finite(scale) | scale <= 0))
     stop("categorical IV block bands require positive long-run variation in every displayed level", call.=FALSE)
   local.center <- data$local.center[at]
-  refits <- .np_plot_structural_refit_draws(data$n, m + 1L, request$B, request$bootstrap, block,
-    .np_iv_factor_block_chunk, list(observations=data$observations, k=data$k, at=at, center=local.center,
-                                    rows=rows, block=block), "Refitting categorical IV blocks")
+  refits <- .np_iv_factor_block_draws(data$n, request$B, request$bootstrap, block,
+    list(observations=data$observations, k=data$k, at=at, center=local.center, rows=rows, block=block))
   groups <- rep.int(1L, m)
   limits <- .np_bias_limits(t(refits[, seq_len(m), drop=FALSE]), groups, request$alpha)$limits
   scopes <- if (request$band == "all") names(limits) else request$band
