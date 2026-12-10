@@ -70,3 +70,26 @@ test_that("streamed IV levels and adjoint integral preserve response-column orde
   J <- (F-pnorm(D))/(length(z)*density)
   expect_equal(stage(U),J %*% U,tolerance=1e-8)
 })
+
+test_that("IV structural slices and constraint displays identify their evaluation sites", {
+  z <- seq(-1, 1, length.out = 28L)
+  w <- z + .21 * sin(seq_along(z))
+  x <- cos(3*z)
+  y <- sin(z) + .1*cos(4*w)
+  bw <- function(d) list(bw.E.y.w = rep(.5, d), bw.E.y.z = rep(.45, d),
+    bw.resid.w = matrix(.4, 1, d), bw.resid.fitted.w.z = matrix(.6, 1, d),
+    norm.index = 1L)
+  f <- npregiv(y ~ z | w | x, data = data.frame(y,z,w,x), bw = bw(2L), regtype = "ll")
+  s <- plot(f, gradients = TRUE, plot.vars = "z", neval = 11L, output = "data")
+  p <- s$panels[[1L]]
+  expected <- npregiv(y = y, bws = npregivbw(f), zeval = p$grid[[1L]],
+                      xeval = rep(median(x), 11L))
+  expect_equal(p$values$estimate, as.numeric(expected$phi.deriv.eval.1[,1L]), tolerance = 1e-9)
+  expect_equal(as.numeric(s$request$conditioning$x), median(x))
+  f <- npregiv(y,z,w, bw = bw(1L), regtype = "ll")
+  shape <- npshape(f, at = "grid", grid = c(-.6, .1, .8), target = "derivative", upper = 20)
+  panel <- plot(shape, output = "data")$panels[[1L]]
+  expect_identical(panel$grid[[1L]], shape$nodes)
+  expect_equal(panel$values$estimate, shape$values)
+  expect_true(panel$display$iv_constraint$enforced)
+})

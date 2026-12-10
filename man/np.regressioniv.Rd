@@ -86,7 +86,7 @@ npregiv(y,
      data.overlay = TRUE,
      data.rug = FALSE,
      output = c("plot", "data", "plot-data"),
-     \dots)
+     \dots, plot.vars = NULL, neval = NULL)
 }
 \arguments{
 \subsection{Data, Bandwidth Inputs And Formula Interface}{
@@ -96,7 +96,7 @@ These arguments identify the response, endogenous variables, instruments, exogen
   \item{data}{
     This argument belongs to the formula interface (including supported
     formula-bearing bandwidth-object refits). Native calls must supply their
-    vectors, matrices or data frames directly, or use \code{with(data, ..., plot.vars = NULL, neval = NULL)}.
+    vectors, matrices or data frames directly, or use \code{with(data, ...)}.
     Supplying \code{data}, including explicit \code{data = NULL}, to a native
     route that does not consume it is an error; see
     \code{\link{np-data-interfaces}}.
@@ -189,9 +189,8 @@ Choose the displayed quantity, data overlays and plot output.
   }
 
   \item{gradients}{
-    logical; display the stored first partial derivative instead of the
-    structural function. The current plot method supports one endogenous
-    coordinate. The default is \code{FALSE}.
+    logical; display the first partial derivative with respect to the
+    continuous endogenous coordinate shown in this panel. The default is \code{FALSE}.
   }
 
   \item{output}{Plot return mode: \code{"plot"} draws; \code{"data"}
