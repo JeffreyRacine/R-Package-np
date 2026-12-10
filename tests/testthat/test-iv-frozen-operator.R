@@ -37,3 +37,16 @@ test_that("singular instrument support distinguishes a fit from reliable respons
   expect_warning(npregiv(cos(z),z,w,bw=b,regtype="lp",degree=2L,
                          return.weights.phi=TRUE),"historical IV weight fields")
 })
+
+test_that("a categorical-only instrument stage contributes a mean without continuous partials", {
+  z <- seq(-1,1,length.out=21L)
+  w <- ordered(rep(1:3,7))
+  b <- list(bw.E.y.w=.3,bw.E.E.y.w.z=.55,bw.E.phi.w=.35,
+            bw.E.E.phi.w.z=.45,alpha=.05,alpha.iter=.05)
+  warnings <- character()
+  f <- withCallingHandlers(
+    npregiv(sin(z),z,w,bw=b,method="Tikhonov",regtype="ll",return.weights.phi=TRUE),
+    warning=function(e) {warnings <<- c(warnings,conditionMessage(e)); invokeRestart("muffleWarning")})
+  expect_false(any(grepl("zero-extent",warnings)))
+  expect_equal(drop(f$phi.weights %*% sin(z)),as.numeric(f$phi),tolerance=1e-9)
+})
