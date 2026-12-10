@@ -506,10 +506,9 @@ response columns. The original fit selects its tuning once.
   For independent observations with one endogenous factor and one instrument
   factor, each having two or three categories, both regularization methods support
   approximate structural level intervals. Use \code{center="bias-corrected"} with
-  \code{errors="asymptotic"} or \code{errors="bootstrap"}. The corrected
-  levels solve the empirical instrument moment equations. Their values do
-  not depend on the regularization of the displayed IV fit. Separate markers
-  show the fitted and corrected values. Case deletion
+  \code{errors="asymptotic"} or \code{errors="bootstrap"}. For Gaussian and wild intervals, the corrected
+  levels solve the empirical instrument moment equations. Separate markers
+  show the regularized fit and the corrected levels. Case deletion
   propagates uncertainty in the outcome totals and estimated category
   probabilities. The bootstrap defaults to wild Mammen multipliers and
   \code{interval="sd"}. Selecting \code{interval="percentile"} uses bootstrap
@@ -517,10 +516,21 @@ response columns. The original fit selects its tuning once.
   \code{band="simultaneous"} and \code{band="bonferroni"} target all
   displayed structural levels jointly. Use \code{band="all"} to obtain all three.
   The Gaussian and wild approximations use the same delete-one influences.
+  With \code{bootstrap="inid"}, independent pairs resample the complete
+  observations. This request uses a Fuller(1) k-class estimator of the
+  category levels. Each draw refits the instrument projection and the
+  corrected levels, including the Fuller adjustment. The corrected marker
+  shows this estimator. SD limits standardize deviations from the original
+  Fuller estimate by the standard deviation across refits. When a resampled
+  cross-table is singular but all categories occur, the same regularized
+  k-class equation is used. The inference record counts these draws and
+  includes the sample covariance of the refitted levels. If any draw omits
+  an entire category, the requested band is unavailable. This can occur
+  more often with small category counts or a larger draw budget.
   Calibration requires independent observations and an informative first
   stage. Full sample rank alone does not establish instrument strength.
-  A singular original or case-deleted table cannot supply these intervals.
-  The inference record in the returned plot data includes the jackknife
+  The original table must identify all levels. Case deletion also requires identification after every deletion.
+  The inference record in the returned plot data includes the case-deletion or pairs
   covariance of the displayed structural levels. Ordered levels are unrestricted.
 
   Documentation guide: see \code{\link{np.kernels}} for kernels, \code{\link{np.options}} for global options, and \code{\link{plot}} for plotting options.

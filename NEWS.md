@@ -2,6 +2,8 @@
 
 * Structural level plots for IV models with two or three endogenous and instrument categories support bias-corrected Gaussian and wild bootstrap intervals.
 
+* For independent categorical IV levels, explicit `bootstrap="inid"` refits Fuller(1) levels on each complete-case bootstrap sample.
+
 * Added frozen tuning and hat helpers for structural IV levels and direct
   derivatives. They support batched response and transpose application and
   scalar shape constraints. Fixed-degree LC, LL and LP fits reuse the

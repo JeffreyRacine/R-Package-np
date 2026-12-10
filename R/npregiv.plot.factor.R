@@ -42,6 +42,63 @@
        rows = sqrt((n - 1)/n) * (influence - rowMeans(influence)))
 }
 
+# Refit the just-identified Fuller(1) k-class model on complete cases. The
+# columns summarize category counts and the instrument and regressor totals.
+.np_iv_factor_pairs_refit <- function(observations, k, indices, first, report.rank = FALSE) {
+  n <- nrow(observations)
+  m <- NCOL(indices)
+  offset <- rep((seq_len(m) - 1L) * as.double(n), each = n)
+  counts <- matrix(tabulate(as.numeric(indices) + offset, nbins = n * as.double(m)), nrow = n)
+  totals <- crossprod(observations, counts)
+  r <- 1 / (n - k)
+  values <- matrix(0, m, k + as.integer(report.rank))
+  for (j in seq_len(m)) {
+    a <- matrix(totals[seq_len(k*k), j], k, k)
+    nw <- rowSums(a)
+    nz <- colSums(a)
+    if (any(nw == 0L) || any(nz == 0L))
+      stop(sprintf("categorical IV pairs draw %d omits an instrument or structural category", first + j - 1L),
+           call. = FALSE)
+    wy <- totals[k*k + seq_len(k), j]
+    zy <- totals[k*k + k + seq_len(k), j]
+    if (report.rank)
+      values[j, k + 1L] <- rcond(a, norm = "1") < .Machine$double.eps
+    values[j, seq_len(k)] <- solve((1-r) * crossprod(a, a/nw) + diag(r*nz, k),
+                         (1-r) * crossprod(a, wy/nw) + r*zy)
+  }
+  values
+}
+
+.np_iv_factor_pairs <- function(z, w, y, grid, request, interval) {
+  n <- length(y)
+  k <- nlevels(z)
+  iz <- as.integer(z)
+  iw <- as.integer(w)
+  at <- match(as.character(grid), levels(z))
+  if (!is.numeric(y) || length(iz) != n || length(iw) != n ||
+      any(!is.finite(y)) || anyNA(at) || anyNA(iz) || anyNA(iw))
+    stop("categorical IV pairs require aligned finite outcomes and observed categories", call. = FALSE)
+  cell <- iw + k * (iz - 1L)
+  moment <- matrix(tabulate(cell, k*k), k, k)
+  if (n <= k)
+    stop("categorical IV pairs require more observations than categories", call. = FALSE)
+  # Apply the same original identification check as the ordinary moment solve.
+  tryCatch(solve(moment, rep.int(1, k)), error = function(e)
+    stop("the original instrument by structural category table does not identify all IV levels", call. = FALSE))
+  location <- unname(vapply(split(as.numeric(y), iz), mean, numeric(1L)))
+  response <- y - location[iz]
+  observations <- cbind(diag(k*k)[cell, , drop=FALSE], diag(k)[iw, , drop=FALSE] * response,
+                        diag(k)[iz, , drop=FALSE] * response)
+  center <- drop(.np_iv_factor_pairs_refit(observations, k, matrix(seq_len(n), n), 1L)) + location
+  refits <- .np_plot_structural_refit_draws(n, k + 1L, request$B, "inid", 1L, .np_iv_factor_pairs_refit,
+    list(observations = observations, k = k, report.rank = TRUE), "Refitting categorical IV pairs")
+  draws <- sweep(refits[, at, drop=FALSE], 2L, location[at], "+")
+  result <- .np_plot_structural_boot_bounds(draws, center[at], request$band, interval, request$alpha)
+  result$rank_deficient_draws <- as.integer(sum(refits[, k + 1L]))
+  result$covariance <- stats::cov(draws)
+  result
+}
+
 .np_iv_factor_bands <- function(x, spec, supplied, graphics, output) {
   s <- .np_iv_tuning(x, "npregiv")
   z <- as.data.frame(s$design$z)
@@ -77,18 +134,22 @@
   # their training-factor order together with the paired fitted values.
   spec$curve.args$x <- factor(labels[keep], levels = categories, ordered = is.ordered(z[[1L]]))
   spec$curve.args$y <- spec$curve.args$y[keep]
-  process <- .np_iv_factor_process(z[[1L]], w[[1L]], s$response, spec$curve.args$x)
+  pairs <- boot && identical(supplied[["bootstrap"]], "inid")
+  if (!pairs)
+    process <- .np_iv_factor_process(z[[1L]], w[[1L]], s$response, spec$curve.args$x)
   if (boot) {
     if ("gaussian.draws" %in% names(supplied))
       stop("gaussian.draws requires asymptotic errors", call. = FALSE)
-    if (!is.null(supplied[["bootstrap"]]) && !identical(supplied[["bootstrap"]], "wild"))
-      stop("categorical IV bootstrap bands currently support the wild bootstrap", call. = FALSE)
+    if (!is.null(supplied[["bootstrap"]]) && !supplied[["bootstrap"]] %in% c("inid","wild"))
+      stop("categorical IV bootstrap bands currently support the wild bootstrap or independent pairs (inid)", call. = FALSE)
     ctrl <- if (is.null(supplied[["boot.control"]])) np_boot_control() else supplied[["boot.control"]]
     if (!identical(.np_plot_boot_calibration(ctrl), "default") || !is.null(ctrl$blocklen))
-      stop("categorical IV wild inference accepts a wild multiplier without block or calibration controls", call. = FALSE)
+      stop("categorical IV independent inference does not use block or calibration controls", call. = FALSE)
+    if (pairs && !identical(ctrl$wild, "mammen"))
+      stop("a wild multiplier requires bootstrap = 'wild'", call. = FALSE)
     request$gaussian_draws <- NULL
-    request$bootstrap <- "wild"
-    request$wild <- match.arg(ctrl$wild, c("mammen", "rademacher"))
+    request$bootstrap <- if (pairs) "inid" else "wild"
+    request$wild <- if (!pairs) match.arg(ctrl$wild, c("mammen", "rademacher"))
     request$B <- .np_iv_validate_integer(request$B, "B", 2L)
     request$interval <- if (is.null(supplied[["interval"]])) "sd" else
       match.arg(supplied[["interval"]], c("sd", "percentile"))
@@ -96,13 +157,15 @@
     if (interval == "percentile" && request$band %in% c("simultaneous", "all") &&
         round((1 - request$alpha) * request$B) < 1L)
       stop("increase B to resolve the requested simultaneous confidence level", call. = FALSE)
-    result <- .np_with_seed(seed, .np_plot_structural_wild_limits(process,
+    result <- if (pairs)
+      .np_with_seed(seed, .np_iv_factor_pairs(z[[1L]], w[[1L]], s$response, spec$curve.args$x, request, interval))
+    else .np_with_seed(seed, .np_plot_structural_wild_limits(process,
       list(seq_along(process$center)), request, request$wild, interval)[[1L]])
     if (interval == "percentile") {
       # Mirror the percentile provider's reported marginal or conservative
       # joint tail floor. The simultaneous endpoints use a joint rank.
       scopes <- names(result$bands)
-      m <- length(process$center)
+      m <- length(result$center)
       minimum <- ceiling(2 * ifelse(scopes == "pointwise", 1L, m) / request$alpha - 1)
       result$resolution <- data.frame(band = scopes, B = request$B, m = m,
         alpha = request$alpha, minimum_recommended = minimum,
@@ -130,7 +193,7 @@
     request["random_seed"] <- list(seed)
     if (is.null(seed)) result$settings$seed_source <- "R initialization with random.seed = NULL"
   }
-  result$covariance <- tcrossprod(process$rows)
+  if (!pairs) result$covariance <- tcrossprod(process$rows)
   dimnames(result$covariance) <- rep(list(as.character(spec$curve.args$x)), 2L)
   .np_iv_factor_plot_data(spec, graphics, request, result, output)
 }
@@ -165,14 +228,15 @@
     caption = .np_plot_saved_band_caption(request$errors, request$band, construction, "sub" %in% names(graphics)),
     overlay = overlay,
     points_args = spec$overlay.args)
+  pairs <- boot && identical(request$bootstrap, "inid")
   owner <- list(errors = request$errors, center = request$center,
     covariance = result$covariance,
-    construction = "Saturated categorical IV moments",
-    correction_uncertainty = "Case deletion varies the instrument-category counts and the outcome totals used in the correction.",
+    construction = if (pairs) "Fuller(1) categorical IV" else "Saturated categorical IV moments",
+    correction_uncertainty = if (pairs) "Complete-case pairs jointly resample both sets of category totals and their cross-table." else "Case deletion varies the instrument-category counts and the outcome totals used in the correction.",
     conditioning = "Independent observations and an identified instrument by structural category table",
-    reference_law = if (boot) "Independent case multipliers" else "Gaussian case influence process",
+    reference_law = if (pairs) "Independent complete-case pairs" else if (boot) "Independent case multipliers" else "Gaussian case influence process",
     settings = result$settings, resolution = result$resolution,
-    resampling_law = if (boot) "wild", wild_multiplier = request$wild,
+    resampling_law = if (boot) request$bootstrap, wild_multiplier = request$wild,
     law_source = if (boot) if ("bootstrap" %in% request$supplied) "explicit" else "family default",
     draws = if (boot) request$B else result$settings$draws,
     components = lapply(setNames(names(result$bands), names(result$bands)), function(scope)
@@ -186,7 +250,10 @@
            resolution = if (boot) result$resolution[result$resolution$band == scope, , drop = FALSE],
            endpoint_construction = if (boot && identical(request$interval, "percentile")) "bootstrap quantiles"
              else "center plus or minus critical value times standard deviation",
-           studentization = "delete-one case influence")))
+           studentization = if (pairs) {
+             if (request$interval == "sd") "Deviations from the original Fuller(1) level, scaled by SD across complete-case refits" else "unstudentized"
+           } else "delete-one case influence")))
+  if (pairs) owner$rank_deficient_draws <- result$rank_deficient_draws
   out <- .np_plot_data("npregiv", request, list(panel_1 = panel), target, list(iv_levels = owner))
   if (output != "data") plot(out)
   if (output == "plot") invisible(NULL) else out
@@ -201,7 +268,8 @@
   colors <- if (n > 1L) unname(.np_plot_all_band_colors()[scopes]) else "black"
   col <- if (is.null(style[["col"]])) graphics::par("col") else style[["col"]][1L]
   pch <- if (is.null(style[["pch"]])) .np_plot_pch("factor_estimate") else style[["pch"]][1L]
-  args <- list(x = "topleft", legend = c("Regularized IV estimate", "Corrected structural level", unname(labels)),
+  corrected.label <- if (identical(request$bootstrap, "inid")) "Fuller(1) structural level" else "Corrected structural level"
+  args <- list(x = "topleft", legend = c("Regularized IV estimate", corrected.label, unname(labels)),
     pch = c(pch, .np_plot_pch("bias_center"), rep(NA_integer_, n)),
     lty = c(0L, 0L, rep(.np_plot_lty("interval"), n)), col = c(col, graphics::par("col"), colors),
     lwd = .np_plot_lwd("band_all_1d"), cex = .np_plot_cex("legend"), bty = "n")
