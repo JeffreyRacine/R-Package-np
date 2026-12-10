@@ -1,6 +1,6 @@
 # npRmpi 0.80-4
 
-* Structural level plots for local-constant IV models with two or three endogenous and instrument categories support bias-corrected Gaussian and wild bootstrap intervals.
+* Structural level plots for IV models with two or three endogenous and instrument categories support bias-corrected Gaussian and wild bootstrap intervals.
 
 * Added frozen tuning and hat helpers for structural IV levels and direct
   derivatives. They support batched response and transpose application and

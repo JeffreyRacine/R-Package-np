@@ -469,7 +469,7 @@ response columns. The original fit selects its tuning once.
   uncertainty correction to IV inference.
 
   For independent observations with one endogenous factor and one instrument
-  factor, each having two or three categories, a local-constant fit supports
+  factor, each having two or three categories, both regularization methods support
   approximate structural level intervals. Use \code{center="bias-corrected"} with
   \code{errors="asymptotic"} or \code{errors="bootstrap"}. The corrected
   levels solve the empirical instrument moment equations. Their values do

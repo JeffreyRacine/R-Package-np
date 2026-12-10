@@ -55,6 +55,9 @@ test_that("categorical IV intervals use the displayed family and report the requ
   expect_identical(plot(fit, errors="none", output="data"), ordinary)
   gaussian <- plot(fit, center="bias-corrected", errors="asymptotic",
                    output="data", band="all", gaussian.draws=9999L)
+  lp <- npregiv(y, z, w, bw=bw, regtype="lp", degree=3L, method="Tikhonov")
+  other <- plot(lp, center="bias-corrected", errors="asymptotic", band="all", output="data")
+  expect_equal(gaussian$panels[[1L]]$intervals, other$panels[[1L]]$intervals)
   bands <- summary(gaussian)$bands
   owner <- gaussian$inference$iv_levels
   expect_identical(dimnames(owner$covariance), list(levels(z),levels(z)))
