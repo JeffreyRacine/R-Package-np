@@ -46,9 +46,8 @@
   w <- as.data.frame(s$design$w)
   if (spec$gradients || !is.null(spec$shape) || !is.null(s$design$x) ||
       ncol(z) != 1L || ncol(w) != 1L || !is.factor(z[[1L]]) || !is.factor(w[[1L]]) ||
-      !nlevels(z[[1L]]) %in% 2:3 || nlevels(w[[1L]]) != nlevels(z[[1L]]) ||
-      !identical(s$smoothing$regtype, "lc"))
-    stop("IV confidence bands currently support local-constant structural levels for one endogenous factor and one instrument factor, each with two or three categories", call. = FALSE)
+      !nlevels(z[[1L]]) %in% 2:3 || nlevels(w[[1L]]) != nlevels(z[[1L]]))
+    stop("IV confidence bands currently support structural levels for one endogenous factor and one instrument factor, each with two or three categories", call. = FALSE)
   if (!identical(supplied$center, "bias-corrected"))
     stop('IV categorical confidence bands require center = "bias-corrected"', call. = FALSE)
   for (key in intersect(names(supplied), c("band", "errors", "interval", "bootstrap", "alpha",
