@@ -111,3 +111,28 @@ test_that("direct IV forward and reverse stages use the same fitted projection",
     expect_equal(unname(op(diag(4L), TRUE)), unname(t(matrix(H, 4L))), tolerance = 1e-10)
   }
 })
+
+test_that("frozen LC slope rows preserve kernel units without selecting bandwidths", {
+  z <- seq(-1, 1, length.out = 36L)
+  x <- data.frame(z, group = ordered(rep(1:3, 12L)))
+  at <- x[c(3L, 19L, 7L, 3L), , drop = FALSE]
+  h <- c(.4, .23)
+  for (scaled in c(FALSE, TRUE)) {
+    bw <- npregbw(xdat = x, ydat = sin(z), bws = h, bandwidth.compute = FALSE,
+                  regtype = "lc", bwscaling = scaled, ukertype = "liracine")
+    expected <- npreghat(bw, txdat = x, exdat = at, s = 1L)
+    H <- .np_iv_glp_stage(x, at, h, 0L, 1L, 1L, list(bwscaling = scaled),
+                          NULL, dense = TRUE)
+    expect_equal(as.numeric(H), as.numeric(expected), tolerance = 1e-11)
+  }
+})
+
+test_that("an isolated donor has the same IV weight on each evaluation grid", {
+  z <- c(seq(-1, .35, length.out = 59L), 1)
+  x <- data.frame(z)
+  rows <- function(grid) {
+    .np_iv_glp_stage(x, data.frame(z = grid), .1, 1L, 0L, 1L,
+                     list(ckertype = "epanechnikov"), NULL, dense = TRUE)[1L, ]
+  }
+  expect_equal(rows(.9), rows(c(.9, rep(0, 59L))), tolerance = 1e-10)
+})

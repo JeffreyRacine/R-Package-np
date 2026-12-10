@@ -54,8 +54,13 @@
   if (!p && order) {
     # The incumbent LC slope is the quotient-rule regression derivative.
     kernel$bandwidth.divide <- NULL
-    reg <- do.call(npregbw, c(list(xdat=x, ydat=rep(0,n), bws=h,
-                              bandwidth.compute=FALSE, regtype="lc"), kernel))
+    response <- numeric(n)
+    reg <- .npregbw_build_rbandwidth(x, response, h, FALSE,
+                                     c(list(regtype = "lc"), kernel), "response")
+    if (isTRUE(reg$scaling)) {
+      reg <- .np_semihat_make_regbw_state(reg, x, response, h,
+                                          kernel.choices = reg$ckertype)
+    }
     s <- .np_iv_partial_orders(length(degree), order)[, variable]
     rows <- function(i) unclass(npreghat(reg, txdat=x, exdat=e[i,,drop=FALSE], s=s))
   } else {
@@ -83,7 +88,7 @@
     C <- matrix(0,nrow(e),ncol(W))
     streaming <- !dense && !order && n * as.double(nrow(e)) > cache$remaining
     if (p) {
-      ridge <- npRidgeSequenceAdditive(n.train=nrow(e),cap=1.0)
+      ridge <- npRidgeSequenceAdditive(n.train=n,cap=1.0)
       I <- diag(ncol(W))
       for (j in seq_len(nrow(e))) {
         G <- grams[,,j]
@@ -205,10 +210,17 @@
 }
 
 .np_iv_deriv_adjoint <- function(z, e, h, dots, cache) {
-  f <- predict(npudens(tdat=z, bws=h), edat=e)
-  Fz <- predict(npudist(tdat=z, bws=h), edat=e)
-  kernel <- .np_iv_deriv_adjoint_dots(dots)
   n <- nrow(z)
+  # The direct fit uses a fixed Gaussian marginal in both terms, including
+  # when the instrument regression uses a different kernel.
+  marginal <- function(operator) {
+    sums <- npksum(txdat = z, exdat = e, bws = h, operator = operator,
+                   bandwidth.divide = TRUE)$ksum
+    as.numeric(sums) / n
+  }
+  f <- marginal("normal")
+  Fz <- marginal("integral")
+  kernel <- .np_iv_deriv_adjoint_dots(dots)
   rows <- function(i) {
     op <- do.call(npksum,c(list(txdat=z, exdat=e[i,,drop=FALSE], bws=h,
       operator="integral", return.kernel.weights=TRUE, bandwidth.divide=TRUE,

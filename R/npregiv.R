@@ -539,7 +539,7 @@ npregiv.default <- function(y,
       nc <- ncol(W)
       I.nc <- diag(nc)
       coef.mat <- matrix(0, nc, n.eval)
-      ridge.grid <- npRidgeSequenceAdditive(n.train=n.eval, cap=1.0)
+      ridge.grid <- npRidgeSequenceAdditive(n.train=NROW(txdat), cap=1.0)
       ridge <- numeric(n.eval)
       ridge.lc.mean <- tyw[1,] / NZD(as.numeric(tww[1,1,]))
       for (i in seq_len(n.eval)) {
