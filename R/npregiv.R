@@ -2020,6 +2020,20 @@ npregiv.default <- function(y,
 
           }
 
+          # The nested start smooths the instrument regression on Z.
+          # Compose its response map before the first IV update.
+          if (start.from == "EEywz") {
+              H <- H %*% T.mat.r
+              if (!is.null(zeval)) H.eval <- H.eval %*% T.mat.r
+              if (return.weights.phi.deriv.1) {
+                  H.deriv.1 <- H.deriv.1 %*% T.mat.r
+                  if (!is.null(zeval)) H.deriv.eval.1 <- H.deriv.eval.1 %*% T.mat.r
+              }
+              if (return.weights.phi.deriv.2) {
+                  H.deriv.2 <- H.deriv.2 %*% T.mat.r
+                  if (!is.null(zeval)) H.deriv.eval.2 <- H.deriv.eval.2 %*% T.mat.r
+              }
+          }
       }
 
     } else {

@@ -1,4 +1,7 @@
 # npRmpi 0.80-4
+
+* Landweber–Fridman IV weights now include both smoothing steps when using
+  the nested conditional-expectation start.
 * Conditional median plots with a single ordered predictor offer simultaneous
   order-statistic limits for independent observations with `errors="rank"`.
 * Continuous curve plots and saved plot replays shade bias-corrected simultaneous confidence bands and show the same fill behind the simultaneous legend line.
