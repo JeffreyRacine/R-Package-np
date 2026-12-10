@@ -16,6 +16,7 @@
       stop("bound order s must be a single nonnegative integer", call. = FALSE)
     max.order <- switch(state$family,
       npreg = max(1L, object$bws[["degree", exact = TRUE]]),
+      npregiv = if (object$p >= 2L) 2L else 1L, npregivderiv = 1L,
       npindex = 1L, npplreg = 1L, npscoef = 1L, npudens = 2L, npcdens = 2L, 0L)
     if (!is.null(state$ordinal)) max.order <- length(state$ordinal) - 1L
     if (order > max.order)
