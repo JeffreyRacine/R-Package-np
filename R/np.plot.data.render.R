@@ -450,8 +450,10 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     frame <- args
     if (shape.points) frame$type <- "n"
     if (categorical) frame$xaxt <- "n"
+    iv.levels <- identical(x$family, "npregiv") && isTRUE(display[["iv_factor_levels"]])
+    if (iv.levels && is.null(frame$pch)) args$pch <- frame$pch <- .np_plot_pch("factor_estimate")
     ordered.shade <- is.ordered(coord) && !is.null(x$family) &&
-      (x$family %in% c("npreg", "npplreg", "npscoef", "npcdens", "npcdist") ||
+      (iv.levels || x$family %in% c("npreg", "npplreg", "npscoef", "npcdens", "npcdist") ||
        (x$family %in% c("npudens", "npudist") && length(x$panels) == 1L) ||
        (x$family %in% c("npqreg", "nplsqreg") && length(unique(x$targets$tau)) == 1L &&
           (!identical(x$family, "npqreg") || length(x$panels) == 1L))) &&
@@ -487,7 +489,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       graphics::bxp(box, add = TRUE, outline = isTRUE(display$interval_style$boxplot_outliers))
       if (is.null(shape)) next
     }
-    if (any(is.finite(values$bias_corrected))) graphics::lines(xpos, values$bias_corrected, lty = 3)
+    if (!iv.levels && any(is.finite(values$bias_corrected))) graphics::lines(xpos, values$bias_corrected, lty = 3)
     colors <- .np_plot_all_band_colors()
     for (bn in unique(intervals$band)) {
       d <- intervals[intervals$band == bn, , drop = FALSE]
@@ -524,10 +526,15 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     if (categorical && is.null(shape) && !identical(args$type, "n") &&
         (nrow(intervals) || !is.null(display$overlay)) && args$type %in% c("p","b","o"))
       do.call(graphics::points, args[intersect(c("x","y","pch","cex","col","bg","lwd"), names(args))])
+    if (iv.levels)
+      .np_plot_draw_bias_center_1d(xpos, values$bias_corrected, xi.factor = TRUE,
+                                   plotOnEstimate = FALSE, draw.legend = FALSE)
     if (nrow(intervals)) {
       .np_plot_draw_variability_annotation(caption.spec(args, !categorical))
       if (is.null(shape) && !is.null(ordinary.legend)) {
-        if (length(unique(intervals$band)) > 1L)
+        if (iv.levels)
+          .np_iv_factor_legend(ordinary.legend, style, intervals, x$request, caption$construction, .np_plot_ribbon_fill(frame))
+        else if (length(unique(intervals$band)) > 1L)
           .np_plot_draw_all_band_legend(legend = ordinary.legend, x = "topleft",
             lty = .np_plot_lty("interval"), plot.errors.method = x$request$errors,
             construction = caption$construction, ribbon = .np_plot_ribbon_fill(frame),

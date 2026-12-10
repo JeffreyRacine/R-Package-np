@@ -2758,22 +2758,33 @@ plot.npregiv <- function(x,
                          output = c("plot", "data", "plot-data"),
                          ..., plot.vars = NULL, neval = NULL) {
   .np_plot_check_public_names(.np_plot_dot_names(substitute(list(...))[-1L]))
+  inference.args <- c("errors", "center", "bootstrap", "interval", "band", "alpha",
+                      "B", "gaussian.draws", "boot.control", "random.seed")
   matched.call <- match.call(expand.dots = FALSE)
   .np_plot_validate_npregiv_call(
     sys.call(),
-    method_args = c("gradients", "data.overlay", "data.rug", "output", "plot.vars", "neval"),
+    method_args = c("gradients", "data.overlay", "data.rug", "output", "plot.vars", "neval", inference.args),
     context = "plot.npregiv",
     dots_call = matched.call[["..."]]
   )
+  dots <- list(...)
+  supplied <- dots[names(dots) %in% inference.args]
+  graphics <- dots[!names(dots) %in% inference.args]
+  if (!length(graphics)) graphics <- list()
+  if (identical(supplied, list(errors = "none"))) supplied <- list()
+  if (length(supplied) && !identical(supplied$errors, "asymptotic") &&
+      !identical(supplied$errors, "bootstrap"))
+    stop("IV interval controls require asymptotic or bootstrap errors", call. = FALSE)
   spec <- .np_iv_plot_spec(
     object = x,
     family = "npregiv",
     gradients = gradients,
     data_overlay = data.overlay,
     data_rug = data.rug,
-    dots = list(...), plot.vars = plot.vars, neval = neval
+    dots = graphics, plot.vars = plot.vars, neval = neval
   )
   output <- match.arg(output)
+  if (length(supplied)) return(.np_iv_factor_bands(x, spec, supplied, graphics, output))
   result <- .np_plot_data_from_iv(spec, spec$variable)
   if (!identical(output, "data")) .np_iv_plot_render(spec)
   if (identical(output, "plot")) invisible(NULL) else result

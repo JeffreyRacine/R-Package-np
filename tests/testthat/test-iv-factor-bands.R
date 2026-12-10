@@ -1,0 +1,121 @@
+test_that("categorical IV case influences reproduce the joint deleted moment solves", {
+  counts <- matrix(c(8, 1, 2, 2, 10, 3, 2, 1, 9), 3L)
+  cells <- which(counts > 0L, arr.ind = TRUE)
+  w <- factor(rep(c("m", "a", "t")[cells[, 1L]], times = counts),
+              levels = c("m", "a", "t"))
+  z <- ordered(rep(c("low", "med", "high")[cells[, 2L]], times = counts),
+               levels = c("low", "med", "high"))
+  i <- rev(seq_along(z))
+  w <- w[i]
+  z <- z[i]
+  y <- as.integer(z) + cos(i + .3) + .1 * sin(3 * i)
+  moment <- function(i) {
+    instruments <- model.matrix(~ w - 1L)[i, , drop = FALSE]
+    predictors <- model.matrix(~ factor(z) - 1L)[i, , drop = FALSE]
+    unname(drop(solve(crossprod(instruments, predictors), crossprod(instruments, y[i]))))
+  }
+  keep <- seq_along(z)
+  theta <- moment(keep)
+  deleted <- vapply(keep, function(j) moment(keep[-j]), numeric(3L))
+  rows <- -sqrt((length(keep)-1L)/length(keep)) * (deleted - rowMeans(deleted))
+  result <- .np_iv_factor_process(z, w, y, levels(z)[c(3L, 1L)])
+  expect_equal(result$center, theta[c(3L, 1L)], tolerance = 1e-12)
+  expect_equal(result$rows, rows[c(3L, 1L), , drop = FALSE], tolerance = 1e-12)
+  degenerate <- .np_iv_factor_process(z, w, (1e8 + c(.1,.3,.5))[z], levels(z))
+  expect_identical(unname(degenerate$rows), matrix(0,3L,length(z)))
+  expect_error(.np_plot_structural_gaussian(degenerate,.05,"pointwise",199L),"positive residual variation")
+  relabel <- factor(w, levels = rev(levels(w)))
+  permuted <- .np_iv_factor_process(z, relabel, 2 - 3*y, levels(z)[c(3L, 1L)])
+  expect_equal(permuted$center, 2 - 3*result$center, tolerance=1e-12)
+  expect_equal(permuted$rows, -3*result$rows, tolerance=1e-12)
+  pure <- .np_iv_factor_process(z, z, y, levels(z))
+  group <- split(y,z)
+  diagonal <- vapply(group, function(a) (length(y)-1)/length(y)*sum((a-mean(a))^2)/(length(a)-1)^2, 0)
+  expect_equal(unname(tcrossprod(pure$rows)), unname(diag(diagonal)), tolerance=1e-12)
+  expect_error(.np_iv_factor_process(z, w, y, "unknown"), "observed categories")
+  # A 2 by 2 table of ones has no first stage. Doubling its first cell
+  # identifies the original but leaves a singular delete-one table.
+  w <- factor(c("w1", "w2", "w1", "w2"))
+  z <- factor(c("z1", "z1", "z2", "z2"))
+  expect_error(.np_iv_factor_process(z, w, 1:4, levels(z)), "does not identify")
+  i <- c(1:4, 1L)
+  expect_error(.np_iv_factor_process(z[i], w[i], 1:5, levels(z)),
+               "instrument category 'w1' and structural category 'z1'")
+})
+
+test_that("categorical IV intervals use the displayed family and report the requested law", {
+  groups <- c(rep(1L, 11L), rep(2L, 3L), rep(1L, 3L), rep(2L, 13L))
+  w <- factor(rep(c("alpha", "beta"), c(14L, 16L)))
+  z <- ordered(groups, levels = 1:2)
+  y <- 1.5 * groups + sin(seq_along(w)) + .1 * cos(seq_along(w))
+  bw <- list(bw.E.y.w=.25, bw.E.E.y.w.z=.3, bw.E.phi.w=.23,
+             bw.E.E.phi.w.z=.35, alpha=.07, alpha.iter=.07)
+  fit <- npregiv(y, z, w, bw=bw, regtype="lc", method="Tikhonov")
+  ordinary <- plot(fit, output="data")
+  expect_identical(plot(fit, errors="none", output="data"), ordinary)
+  gaussian <- plot(fit, center="bias-corrected", errors="asymptotic",
+                   output="data", band="all", gaussian.draws=9999L)
+  bands <- summary(gaussian)$bands
+  owner <- gaussian$inference$iv_levels
+  expect_identical(dimnames(owner$covariance), list(levels(z),levels(z)))
+  expect_equal(sqrt(unname(diag(owner$covariance))), gaussian$panels[[1L]]$values$std_error)
+  contrast <- diff(tapply(y,w,mean))/diff(tapply(as.integer(z)-1L,w,mean))
+  expect_equal(unname(diff(gaussian$panels[[1L]]$values$bias_corrected)), unname(contrast))
+  expect_identical(nrow(gaussian$panels[[1L]]$grid), 2L)
+  expect_equal(bands$gaussian_budget[bands$band=="simultaneous"], "9999")
+  expect_true(all(is.na(bands$gaussian_budget[bands$band!="simultaneous"])))
+  sample <- plot(fit, center="bias-corrected", errors="bootstrap", band="all",
+                 interval="percentile", B=199L, output="data",
+                 boot.control=np_boot_control(wild="rademacher"))
+  actual <- summary(sample)$bands
+  expect_true(all(actual$wild_multiplier=="rademacher" & actual$interval=="percentile"))
+  expect_identical(summary(unserialize(serialize(sample,NULL)))$bands, actual)
+  expect_error(plot(fit, center="bias-corrected", errors="bootstrap",
+                    bootstrap="inid", output="data"), "wild bootstrap")
+  expect_error(plot(fit, center="bias-corrected", errors="asymptotic",
+                    B=199L, output="data"), "bootstrap controls")
+  only <- npregiv(y, z, w, bw=bw, regtype="lc", method="Tikhonov", zeval=z[c(30L,30L)])
+  one <- plot(only, center="bias-corrected", errors="asymptotic", band="all", output="data")
+  a <- one$panels[[1L]]$intervals
+  expect_identical(NROW(one$panels[[1L]]$grid), 1L)
+  expect_equal(a$lower, rep(a$lower[1L],3L))
+  expect_equal(a$upper, rep(a$upper[1L],3L))
+  expect_true(all(is.na(summary(one)$bands$gaussian_budget)))
+})
+
+test_that("only ordered IV levels shade separately and identify the displayed center", {
+  w <- factor(rep(c("A","B"),each=24))
+  z <- ordered(rep(c(1L,2L,1L,2L),times=c(19L,5L,5L,19L)))
+  y <- as.numeric(z) + sin(seq_along(w))
+  bw <- list(bw.E.y.w=.2,bw.E.y.z=.2,bw.resid.w=matrix(.2),
+             bw.resid.fitted.w.z=matrix(.2),norm.index=1L)
+  fit <- npregiv(y,z,w,bw=bw,regtype="lc")
+  a <- plot(fit,errors="bootstrap",center="bias-corrected",band="all",B=199L,output="data")
+  capture <- new.env(parent=emptyenv())
+  capture$count <- 0L
+  ns <- environment(.np_iv_factor_process)
+  testthat::local_mocked_bindings(.np_plot_ordered_rectangles=function(x,lower,upper,fill,key) {
+    capture$count <- capture$count + 1L
+    capture$x <- x
+    key$fill <- fill
+  }, .np_plot_keyed_legend=function(args,key,ribbon) {
+    capture$args <- args
+    capture$key <- key
+    capture$fill <- ribbon
+  }, .package=getNamespaceName(ns))
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off(),add=TRUE)
+  plot(a)
+  expect_identical(capture$count, 1L)
+  expect_equal(capture$x, 1:2)
+  expect_equal(capture$args$legend[1:2], c("Regularized IV estimate","Corrected structural level"))
+  expect_equal(capture$key, 4L)
+  expect_true(nzchar(capture$fill))
+  expect_match(capture$args$legend[capture$key], "standardized maximum")
+  plot(a, band="pointwise")
+  expect_identical(capture$count,1L)
+  expect_null(capture$fill)
+  a$panels[[1L]]$grid[[1L]] <- factor(a$panels[[1L]]$grid[[1L]], ordered=FALSE)
+  plot(a)
+  expect_identical(capture$count,1L)
+})
