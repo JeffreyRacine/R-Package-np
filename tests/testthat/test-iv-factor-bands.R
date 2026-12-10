@@ -73,6 +73,13 @@ test_that("categorical IV intervals use the displayed family and report the requ
   actual <- summary(sample)$bands
   expect_true(all(actual$wild_multiplier=="rademacher" & actual$interval=="percentile"))
   expect_identical(summary(unserialize(serialize(sample,NULL)))$bands, actual)
+  resolution <- sample$inference$iv_levels$components$simultaneous$resolution
+  expect_identical(resolution$calibration, "joint bootstrap ranks")
+  expect_equal(resolution$minimum_recommended, 79)
+  expect_false(resolution$resolution_limited)
+  expect_warning(small <- plot(fit, center="bias-corrected", errors="bootstrap",
+                               band="bonferroni", B=19L, output="data"), class="np_band_resolution_warning")
+  expect_true(small$inference$iv_levels$resolution$resolution_limited)
   expect_error(plot(fit, center="bias-corrected", errors="bootstrap",
                     bootstrap="inid", output="data"), "wild bootstrap")
   expect_error(plot(fit, center="bias-corrected", errors="asymptotic",
@@ -89,6 +96,7 @@ test_that("categorical IV intervals use the displayed family and report the requ
   subset <- plot(only, center="bias-corrected", errors="asymptotic", band="all",
                  gaussian.draws=999L, data.rug=TRUE, data.overlay=TRUE, output="data")
   expect_null(subset$request$gaussian_draws)
+  expect_identical(is.ordered(subset$panels[[1L]]$grid[[1L]]), is.ordered(z))
   expect_null(subset$panels[[1L]]$display$rug)
   expect_identical(levels(subset$panels[[1L]]$display$overlay$grid[[1L]]), as.character(z[30L]))
   expect_true(all(is.na(summary(one)$bands$gaussian_budget)))
@@ -133,4 +141,21 @@ test_that("only ordered IV levels shade separately and identify the displayed ce
   a$panels[[1L]]$grid[[1L]] <- factor(a$panels[[1L]]$grid[[1L]], ordered=FALSE)
   plot(a)
   expect_identical(capture$count,3L)
+})
+
+test_that("externally evaluated IV bands retain the ordering of structural categories", {
+  labels <- c("third", "first", "second")
+  w <- factor(rep(1:3, each=30L))
+  z <- ordered(labels[c(rep(1:3,c(22,5,3)),rep(1:3,c(4,23,3)),rep(1:3,c(3,5,22)))],
+               levels=labels)
+  y <- c(-.5,1,.1)[as.integer(z)] + sin(seq_along(w))
+  bw <- list(bw.E.y.w=.12, bw.E.E.y.w.z=.14, bw.E.phi.w=.18, bw.E.E.phi.w.z=.16,
+             alpha=.08, alpha.iter=.08)
+  fit <- npregiv(y,z,w,regtype="lc",method="Tikhonov",bw=bw,zeval=z[c(90L,1L)])
+  b <- plot(fit,errors="asymptotic",center="bias-corrected",band="all",output="data")
+  p <- b$panels[[1L]]
+  expect_true(is.ordered(p$grid[[1L]]))
+  expect_identical(as.character(p$grid[[1L]]), labels[c(1L,3L)])
+  expect_equal(p$values$estimate, as.numeric(fit$phi.eval)[2:1])
+  expect_identical(row.names(b$inference[[1L]]$covariance),labels[c(1L,3L)])
 })

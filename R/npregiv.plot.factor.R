@@ -69,8 +69,13 @@
   seed <- if ("random.seed" %in% names(supplied)) supplied[["random.seed"]] else 42L
   # Ordinary fitted curves can contain one row per observation. The
   # coverage family consists of distinct displayed structural categories.
-  keep <- !duplicated(spec$curve.args$x)
-  spec$curve.args$x <- spec$curve.args$x[keep]
+  labels <- as.character(spec$curve.args$x)
+  categories <- levels(z[[1L]])
+  keep <- which(!duplicated(labels))
+  if (is.ordered(z[[1L]])) keep <- keep[order(match(labels[keep], categories))]
+  # Named external IV predictions can supply character coordinates. Recover
+  # their training-factor order together with the paired fitted values.
+  spec$curve.args$x <- factor(labels[keep], levels = categories, ordered = is.ordered(z[[1L]]))
   spec$curve.args$y <- spec$curve.args$y[keep]
   process <- .np_iv_factor_process(z[[1L]], w[[1L]], s$response, spec$curve.args$x)
   if (boot) {
@@ -88,8 +93,22 @@
     request$interval <- if (is.null(supplied[["interval"]])) "sd" else
       match.arg(supplied[["interval"]], c("sd", "percentile"))
     interval <- if (request$interval == "sd") "symmetric-sd" else "percentile"
+    if (interval == "percentile" && request$band %in% c("simultaneous", "all") &&
+        round((1 - request$alpha) * request$B) < 1L)
+      stop("increase B to resolve the requested simultaneous confidence level", call. = FALSE)
     result <- .np_with_seed(seed, .np_plot_structural_wild_limits(process,
       list(seq_along(process$center)), request, request$wild, interval)[[1L]])
+    if (interval == "percentile") {
+      # Mirror the percentile provider's reported marginal or conservative
+      # joint tail floor. The simultaneous endpoints use a joint rank.
+      scopes <- names(result$bands)
+      m <- length(process$center)
+      minimum <- ceiling(2 * ifelse(scopes == "pointwise", 1L, m) / request$alpha - 1)
+      result$resolution <- data.frame(band = scopes, B = request$B, m = m,
+        alpha = request$alpha, minimum_recommended = minimum,
+        resolution_limited = request$B < minimum, computed = TRUE,
+        calibration = ifelse(scopes == "simultaneous", "joint bootstrap ranks", "type 7 quantiles"))
+    } else .np_band_resolution_warn(result$resolution)
   } else {
     if (any(c("bootstrap", "interval", "B", "boot.control") %in% names(supplied)))
       stop("bootstrap controls require bootstrap errors", call. = FALSE)
@@ -164,6 +183,7 @@
            } else if (identical(request$interval, "percentile")) {
              if (scope == "simultaneous") "simultaneous bootstrap ranks" else "bootstrap quantiles"
            } else "empirical absolute standardized deviations",
+           resolution = if (boot) result$resolution[result$resolution$band == scope, , drop = FALSE],
            endpoint_construction = if (boot && identical(request$interval, "percentile")) "bootstrap quantiles"
              else "center plus or minus critical value times standard deviation",
            studentization = "delete-one case influence")))
