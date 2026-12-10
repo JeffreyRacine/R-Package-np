@@ -78,7 +78,7 @@
   weights <- rep(1,n)
   if (!solve.at(weights)) weights <- solve.at()$weights
   fun <- if (direct) npregivderiv else npregiv
-  tilted <- fun(y=weights*as.numeric(s$response),bws=s)
+  tilted <- if (all(weights == 1)) object else fun(y=weights*as.numeric(s$response),bws=s)
   proof <- if (training) tilted else fun(y=weights*as.numeric(s$response),bws=s,zeval=nodes)
   get.value <- function(k) {
     name <- if (direct && k==1L) {
@@ -111,8 +111,10 @@ print.npivshape <- function(x, ...) {
   cat("Shape-constrained IV",x$target,"on",length(x$nodes),"enforcement nodes\n")
   invisible(x)
 }
-plot.npivshape <- function(x, ...) {
+plot.npivshape <- function(x, gradients = identical(x$target, "derivative"), ...) {
   copy <- x$fit
   copy$y <- x$unrestricted$y
-  plot(copy,...)
+  copy$iv.shape.display <- list(target = x$target, at = x$at,
+                                nodes = x$nodes, values = x$values)
+  plot(copy, gradients = gradients, ...)
 }

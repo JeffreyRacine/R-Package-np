@@ -44,7 +44,7 @@ iv_plot_spec <- function(object, family, gradients, data.overlay, data.rug,
 test_that("IV plot methods expose the canonical interface and class defaults", {
   expect_identical(
     names(formals(getS3method("plot", "npregiv"))),
-    c("x", "gradients", "data.overlay", "data.rug", "output", "...")
+    c("x", "gradients", "data.overlay", "data.rug", "output", "...", "plot.vars", "neval")
   )
   expect_identical(formals(getS3method("plot", "npregiv"))$gradients, FALSE)
   expect_identical(formals(getS3method("plot", "npregiv"))$data.overlay, TRUE)

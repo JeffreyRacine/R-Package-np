@@ -784,6 +784,39 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
   list(x = x, y = y, evaluated = !is.null(evaluation))
 }
 
+# One structural coordinate varies. Other Z and exogenous X coordinates
+# retain the package's usual median profiles and their fitted factor levels.
+.np_iv_plot_slice <- function(object, plot.vars, neval, gradients) {
+  s <- .np_iv_tuning(object, "npregiv")
+  z <- as.data.frame(s$design$z)
+  x <- if (!is.null(s$design$x)) as.data.frame(s$design$x)
+  # Fitting resolves native vector and formula column names before combining Z and X.
+  labels <- names(object$z)
+  if (length(labels) == ncol(z) + NCOL(x)) {
+    names(z) <- labels[seq_along(z)]
+    if (!is.null(x)) names(x) <- labels[ncol(z) + seq_along(x)]
+  }
+  j <- if (is.null(plot.vars)) 1L else if (is.character(plot.vars) && length(plot.vars) == 1L)
+    match(plot.vars, names(z)) else .np_iv_validate_integer(plot.vars, "plot.vars", 1L)
+  if (is.na(j) || j > ncol(z)) stop("plot.vars must identify an endogenous Z coordinate", call. = FALSE)
+  if (gradients && !is.numeric(z[[j]]))
+    stop("an IV partial derivative requires a continuous Z coordinate", call. = FALSE)
+  neval <- .np_iv_validate_integer(neval, "neval", 1L)
+  axis <- .np_plot_conmode_grid_values(z[[j]], neval, c(0, 1))
+  slice <- function(d) {
+    row <- .np_plot_conmode_base_row(d, rep(.5, ncol(d)))
+    row[rep(1L, length(axis)), , drop = FALSE]
+  }
+  ze <- slice(z)
+  ze[[j]] <- axis
+  xe <- if (!is.null(x)) slice(x)
+  partial <- if (gradients) sum(vapply(z[seq_len(j)], is.numeric, logical(1))) else 1L
+  op <- .np_iv_prepare(s, "npregiv", ze, xe, as.integer(gradients), partial)
+  value <- drop(op$apply(s$response)) + op$offset()
+  fixed <- c(as.list(ze[1L, -j, drop = FALSE]), if (!is.null(xe)) as.list(xe[1L,,drop=FALSE]))
+  list(variable = names(z)[j], training = z[j], x = axis, y = value, fixed = fixed)
+}
+
 .np_iv_plot_auto_range <- function(values, axis, logged = FALSE) {
   values <- suppressWarnings(as.double(values))
   keep <- is.finite(values)
@@ -805,13 +838,21 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
                              gradients,
                              data_overlay,
                              data_rug,
-                             dots) {
+                             dots, plot.vars = NULL, neval = NULL) {
   family <- match.arg(family)
   gradients <- npValidateScalarLogical(gradients, "gradients")
   data_overlay <- npValidateScalarLogical(data_overlay, "data.overlay")
   data_rug <- npValidateScalarLogical(data_rug, "data.rug")
 
   z <- object[["z"]]
+  shaped <- object[["iv.shape.display"]]
+  slice <- NULL
+  if (family == "npregiv" && (!is.null(plot.vars) || !is.null(neval) ||
+      (NCOL(z) > 1L && !is.null(object[["iv.record"]])))) {
+    if (!is.null(shaped)) stop("IV shape displays use the fitted enforcement coordinates", call. = FALSE)
+    slice <- .np_iv_plot_slice(object, plot.vars, if (is.null(neval)) 50L else neval, gradients)
+    z <- slice$training
+  }
   if (is.null(z) || NCOL(z) != 1L)
     stop("only univariate z is supported", call. = FALSE)
   training.x <- .np_iv_plot_column(z, "z")
@@ -819,7 +860,12 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
   if (is.null(zname) || is.na(zname) || !nzchar(zname))
     zname <- "z"
 
-  if (identical(family, "npregiv")) {
+  enforced <- !is.null(shaped) && identical(gradients, shaped$target == "derivative")
+  if (enforced) {
+    curve <- list(x = shaped$nodes, y = shaped$values, evaluated = TRUE)
+  } else if (!is.null(slice)) {
+    curve <- list(x = slice$x, y = slice$y, evaluated = TRUE)
+  } else if (identical(family, "npregiv")) {
     curve <- if (isTRUE(gradients)) {
       .np_iv_plot_curve(object,
                         training.field = "phi.deriv.1",
@@ -838,6 +884,15 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
     } else {
       .np_iv_plot_curve(object, training.field = "phi")
     }
+  }
+
+  if (!"sub" %in% names(dots)) {
+    if (length(slice$fixed)) dots$sub <- paste(names(slice$fixed),
+      vapply(slice$fixed, function(v) format(v, digits=4L), character(1L)),
+      sep = " = ", collapse = ", ")
+    if (!is.null(shaped)) dots$sub <- if (enforced)
+      sprintf("Shape-constrained %s at %d enforcement sites", shaped$target, length(shaped$nodes))
+    else sprintf("Tilted fit with constraints on the %s", shaped$target)
   }
 
   dot.names <- names(dots)
@@ -933,6 +988,10 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
 
   list(
     family = family,
+    variable = zname,
+    conditioning = slice$fixed,
+    shape = if (!is.null(shaped)) list(target=shaped$target, at=shaped$at,
+                                        nodes=shaped$nodes, enforced=enforced),
     gradients = gradients,
     evaluated = curve$evaluated,
     continuous = continuous,

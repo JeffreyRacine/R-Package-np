@@ -799,6 +799,13 @@ Shape-constrained kernel PDF and PMF estimation.
 See \code{\link{plot.np}} for plot controls and \code{\link{npuniden.sc}}
 for the related univariate density procedure.
 }
+\section{Structural IV displays}{
+For a shape-constrained IV fit, \code{plot()} displays the enforced level or
+derivative on its enforcement coordinates. The segment between adjacent
+coordinates is a graphical connection. An explicit \code{gradients} argument
+can display the complementary quantity of the tilted fit. A response overlay
+uses the observed outcomes. These displays provide fitted curves only.
+}
 \examples{
 \dontrun{
 # Compare a conditional quantile and its increasing fit on the observed range.
