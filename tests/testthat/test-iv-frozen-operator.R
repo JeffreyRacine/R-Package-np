@@ -136,3 +136,53 @@ test_that("an isolated donor has the same IV weight on each evaluation grid", {
   }
   expect_equal(rows(.9), rows(c(.9, rep(0, 59L))), tolerance = 1e-10)
 })
+
+test_that("a selected scalar IV first stage preserves level, slope and adjoint near an isolated donor", {
+  # A skewed instrument realization and fixed CV bandwidth from a public fit.
+  set.seed(87600000L + 15L * 200L + 5L * 20L + 5L)
+  w <- (rgamma(200L, 3) - 3) / sqrt(3)
+  x <- data.frame(w)
+  j <- which.max(w)
+  q <- w[j]
+  h <- .5752139
+  y <- cbind(1, w, sin(w) + w / 8)
+  kernel <- dnorm((w - q) / h)
+  dx <- w - q
+  # This reference solves the square-root weighted least-squares problem by
+  # QR in locally scaled coordinates, without forming normal equations.
+  scale <- sqrt(sum(kernel * dx^2) / sum(kernel))
+  design <- cbind(1, dx / scale)
+  reference <- qr.coef(qr(sqrt(kernel) * design), sqrt(kernel) * y)
+  reference[2L, ] <- reference[2L, ] / scale
+  expect_gt(max(kernel) / sum(kernel), 1 - 1e-10)
+  zero <- new.env(parent = emptyenv())
+  zero$remaining <- 0
+  for (order in 0:1) {
+    mk <- function(grid, dense = FALSE) {
+      .np_iv_glp_stage(x, grid, h, 1L, order, 1L, list(), zero, dense)
+    }
+    row <- mk(x[j, , drop = FALSE], TRUE)
+    expect_equal(as.numeric(row %*% y), as.numeric(reference[order + 1L, ]), tolerance = 1e-9)
+    dense <- mk(x, TRUE)
+    apply <- mk(x)
+    probe <- cbind(sin(w), exp(-w^2))
+    expect_equal(unname(apply(y)), unname(dense %*% y), tolerance = 1e-9)
+    expect_equal(unname(apply(probe, TRUE)), unname(crossprod(dense, probe)), tolerance = 1e-9)
+  }
+})
+
+test_that("stable scalar IV weights respect units, ties, and support", {
+  x <- c(-1, 0, 0, 2)
+  kernel <- c(2^-42, 1, 1, 2^-44)
+  at <- .25
+  w <- .np_iv_ll_centered_row(x, at, kernel)
+  expect_equal(c(sum(w$level), sum(w$slope), sum(w$level*x), sum(w$slope*x)),
+               c(1, 0, at, 1), tolerance = 1e-13)
+  p <- c(3, 1, 4, 2)
+  v <- .np_iv_ll_centered_row(4096 + 4*x[p], 4096 + 4*at, kernel[p])
+  expect_equal(v$level, w$level[p], tolerance = 1e-13)
+  expect_equal(v$slope, w$slope[p]/4, tolerance = 1e-13)
+  expect_null(.np_iv_ll_centered_row(x, at, c(0, 1, 0, 0)))
+  expect_null(.np_iv_ll_centered_row(x, at, c(1, -1, 1, 0)))
+  expect_null(.np_iv_ll_centered_row(x, at, c(.Machine$double.xmin/4, 1, 0, 0)))
+})

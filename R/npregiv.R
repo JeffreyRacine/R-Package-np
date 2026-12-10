@@ -6,6 +6,85 @@
   NULL
 }
 
+# A raw intercept/slope Gram can lose precision when nearly all kernel mass
+# falls on one distant observation. Preserve the selected unregularized fit
+# and evaluate its linear response weights in centered coordinates.
+.np_iv_ll_sensitive <- function(grams) {
+  a <- grams[1L, 1L, ]
+  b <- grams[1L, 2L, ]
+  c <- grams[2L, 2L, ]
+  scale <- pmax(abs(a), abs(b), abs(c))
+  usable <- is.finite(scale) & scale > 0
+  scale[!usable] <- 1
+  a <- a / scale
+  b <- b / scale
+  c <- c / scale
+  which(usable & a > 0 & c > 0 &
+          a * c - b * b <= sqrt(.Machine$double.eps) * (a + c)^2)
+}
+
+.np_iv_ll_centered_row <- function(x, at, kernel) {
+  if (any(!is.finite(kernel)) || any(kernel < 0)) return(NULL)
+  mass <- max(kernel)
+  if (mass < .Machine$double.xmin) return(NULL)
+  kernel <- kernel / mass
+  w <- kernel / sum(kernel)
+  origin <- x[which.max(w)]
+  dx <- x - origin
+  # Unitless offsets avoid squaring a very small or very large unit.
+  span <- max(abs(dx[w > 0]))
+  if (!is.finite(span) || span == 0) return(NULL)
+  dx[w == 0] <- 0
+  dx <- dx / span
+  mu <- sum(w * dx)
+  centered <- dx - mu
+  variance <- sum(w * centered^2)
+  if (!is.finite(variance) || variance < .Machine$double.xmin) return(NULL)
+  slope <- w * centered / variance
+  level <- w + ((at - origin) / span - mu) * slope
+  slope <- slope / span
+  if (!all(is.finite(level)) || !all(is.finite(slope))) return(NULL)
+  list(level = level, slope = slope)
+}
+
+# Replace only successfully resolved zero-ridge rows. The same kernel-weight
+# units and scalar moment row define the fitted curve, CV and AIC leverage.
+.np_iv_ll_repair_fit <- function(fit, ridge, grams, x, ex, y, h, kernel,
+                                 slope = NULL, leverage = NULL, loo = FALSE) {
+  sites <- .np_iv_ll_sensitive(grams)
+  sites <- sites[ridge[sites] == 0]
+  changed <- FALSE
+  if (length(sites)) {
+    n <- nrow(x)
+    size <- max(1L, min(64L, floor(262144 / n)))
+    for (first in seq.int(1L, length(sites), by = size)) {
+      ix <- sites[first:min(length(sites), first + size - 1L)]
+      weights <- do.call(npksum, c(list(txdat = x, exdat = ex[ix, , drop = FALSE],
+        bws = h, return.kernel.weights = TRUE,
+        .np.internal.bandwidth.divide.weights = kernel$bandwidth.divide), kernel))$kw
+      weights <- matrix(weights, nrow = n)
+      if (loo) weights[cbind(ix, seq_along(ix))] <- 0
+      for (j in seq_along(ix)) {
+        i <- ix[j]
+        row <- .np_iv_ll_centered_row(x[[1L]], ex[[1L]][i], weights[, j])
+        if (is.null(row)) next
+        changed <- TRUE
+        fit[i] <- sum(row$level * y)
+        if (!is.null(slope)) slope[i] <- sum(row$slope * y)
+        if (!is.null(leverage)) leverage[i] <- row$level[i]
+      }
+    }
+  }
+  list(fit = fit, slope = slope, leverage = leverage, changed = changed)
+}
+
+.np_iv_ll_kernel <- function(dots) {
+  # Deleting a donor from fixed-bandwidth kernel rows is literal LOO.
+  # Adaptive weights and signed higher-order kernels keep their own owner.
+  (is.null(dots[["bwtype"]]) || identical(dots[["bwtype"]], "fixed")) &&
+    (is.null(dots[["ckerorder"]]) || isTRUE(dots[["ckerorder"]] == 2L))
+}
+
 .np_iv_kernel_activity <- function(total, expr) {
   if (total < 1L || !.np_progress_iv_active() ||
       !isTRUE(.np_progress_enabled(domain = "bandwidth")) ||
@@ -564,6 +643,15 @@ npregiv.default <- function(y,
       grad <- matrix(grad, nrow=n.eval, ncol=num.numeric)
       if(num.numeric > 1L) colnames(grad) <- names(txdat)[txdat.numeric]
 
+      if (p == 1L && deriv == 1L && num.numeric == 1L && ncol(txdat) == 1L &&
+          .np_iv_ll_kernel(list(...))) {
+        updated <- .np_iv_ll_repair_fit(mhat, ridge, tww, txdat, exdat, tydat, bws,
+          list(bandwidth.divide = bandwidth.divide, ukertype = ukertype,
+               okertype = okertype, ...), slope = grad, loo = leave.one.out)
+        mhat <- updated$fit
+        grad <- updated$slope
+      }
+
       return(list(mean = mhat,
                   grad = grad))
 
@@ -643,15 +731,26 @@ npregiv.default <- function(y,
         tyw <- matrix(tww[,1,,drop=FALSE], nrow=ncol(W), ncol=n)
         tww <- tww[,-1,,drop=FALSE]
 
+        scalar.ll <- length(degree) == 1L && degree == 1L && ncol(xdat) == 1L &&
+          is.numeric(xdat[[1L]]) && .np_iv_ll_kernel(list(...))
+        if (scalar.ll) ridge.used <- numeric(n)
         ridge.grid <- npRidgeSequenceAdditive(n.train=n, cap=1.0)
         I.nc <- diag(ncol(W))
         mean.loo <- numeric(n)
         for (i in seq_len(n)) {
           factor <- .np_iv_glp_inverse(tww[,,i], ridge.grid, I.nc)
           if (is.null(factor)) return(maxPenalty)
+          if (scalar.ll) ridge.used[i] <- factor$ridge
           mean.i <- W[i,,drop=FALSE] %*% (factor$inverse %*% tyw[,i])
           alpha.i <- min(1, factor$ridge)
           mean.loo[i] <- (1-alpha.i)*mean.i + alpha.i*tyw[1,i]/NZD(tww[1,1,i])
+        }
+
+        if (scalar.ll) {
+          updated <- .np_iv_ll_repair_fit(mean.loo, ridge.used, tww, xdat, xdat, ydat, bws,
+            list(bandwidth.divide = bandwidth.divide, ukertype = ukertype,
+                 okertype = okertype, ...), loo = TRUE)
+          mean.loo <- updated$fit
         }
 
         if (!any(is.nan(mean.loo)) && !any(mean.loo == maxPenalty)){
@@ -753,12 +852,16 @@ npregiv.default <- function(y,
         tyw <- matrix(tww[,1,,drop=FALSE], nrow=ncol(W), ncol=n)
         tww <- tww[,-1,,drop=FALSE]
 
+        scalar.ll <- length(degree) == 1L && degree == 1L && ncol(xdat) == 1L &&
+          is.numeric(xdat[[1L]]) && .np_iv_ll_kernel(list(...))
+        if (scalar.ll) ridge.used <- numeric(n)
         ridge.grid <- npRidgeSequenceAdditive(n.train=n, cap=1.0)
         I.nc <- diag(ncol(W))
         ghat <- trH.comp <- numeric(n)
         for (i in seq_len(n)) {
           factor <- .np_iv_glp_inverse(tww[,,i], ridge.grid, I.nc)
           if (is.null(factor)) return(maxPenalty)
+          if (scalar.ll) ridge.used[i] <- factor$ridge
           inverse <- factor$inverse
           alpha.i <- min(1, factor$ridge)
           ghat.i <- W[i,,drop=FALSE] %*% (inverse %*% tyw[,i])
@@ -767,12 +870,20 @@ npregiv.default <- function(y,
             t(W[i,,drop=FALSE]) + alpha.i/NZD(tww[1,1,i])
         }
 
+        if (scalar.ll) {
+          updated <- .np_iv_ll_repair_fit(ghat, ridge.used, tww, xdat, xdat, ydat, bws,
+            list(bandwidth.divide = bandwidth.divide, ukertype = ukertype,
+                 okertype = okertype, ...), leverage = kernel.i.eq.j * trH.comp)
+          ghat <- updated$fit
+        }
+
         if (any(ghat == maxPenalty))
           return(maxPenalty)
 
         if (any(trH.comp == maxPenalty))
           return(maxPenalty)
-        trH <- kernel.i.eq.j * sum(trH.comp)
+        trH <- if (scalar.ll && updated$changed)
+          sum(updated$leverage) else kernel.i.eq.j * sum(trH.comp)
 
         aic.penalty <- (1+trH/n)/(1-(trH+2)/n)
 

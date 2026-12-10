@@ -6,6 +6,9 @@
   selected regularization path. Historical level-estimator p calls remain valid.
 * Direct IV derivative fits now supply integrated level weights on new scalar
   grids. Their forward and transpose operators retain the training mean anchor.
+* Improved agreement between structural IV fits and their response weights
+  when a scalar local-linear first stage puts almost all kernel weight on
+  one observation. The existing ridge selection still applies.
 * Fixed a failed Cholesky retry in the IV-specific polynomial smoother and
   its leave-one-out and AIC scores. They now advance through the existing
   additive ridge sequence; the fit previously could return a penalty as a
