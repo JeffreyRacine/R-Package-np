@@ -186,3 +186,33 @@ test_that("stable scalar IV weights respect units, ties, and support", {
   expect_null(.np_iv_ll_centered_row(x, at, c(1, -1, 1, 0)))
   expect_null(.np_iv_ll_centered_row(x, at, c(.Machine$double.xmin/4, 1, 0, 0)))
 })
+
+test_that("categorical Tikhonov fits retain levels and their response operator", {
+  d <- data.frame(y = cos(seq_len(32L)) + rep(c(.2, .7), 16L),
+                  z = factor(rep(c("a", "b", "a", "b"), 8L)),
+                  w = factor(rep(c("v", "u", "u", "u", "v", "u", "v", "v"), 4L)))
+  h <- list(bw.E.y.w=.2,bw.E.E.y.w.z=.14,bw.E.phi.w=.18,
+            bw.E.E.phi.w.z=.12,alpha=.06,alpha.iter=.06)
+  for (ord in c(FALSE, TRUE)) {
+    d$z <- factor(d$z, ordered=ord)
+    q <- d[c(2L,1L,2L),"z",drop=FALSE]
+    f <- npregiv(y~z|w,data=d,method="Tikhonov",regtype="lc",bw=h)
+    b <- npregivbw(f)
+    g <- npregiv(b, zeval=q)
+    H <- npregivhat(b, zeval=q)
+    expect_equal(drop(H %*% d$y), as.numeric(g$phi.eval), tolerance=1e-8)
+    expect_equal(as.numeric(g$phi.eval), as.numeric(f$phi[c(2L,1L,2L)]), tolerance=1e-8)
+    expect_null(f$phi.deriv.1)
+    expect_null(g$phi.deriv.eval.1)
+    expect_error(gradients(f), "not available")
+    expect_error(npregivhat(f, s=1L), "derivative|order")
+    expect_error(npregiv(d$y,d$z,d$w,method="Tikhonov",regtype="lc",bw=h,
+                         return.weights.phi=TRUE,return.weights.phi.deriv.1=TRUE),
+                 "continuous structural")
+    op <- npregivhat(b, zeval=q, output="operator")
+    expect_equal(drop(op$transpose(c(-1,2,1))), drop(crossprod(H,c(-1,2,1))), tolerance=1e-8)
+    out <- plot(f,plot.vars="z",output="data")
+    expect_equal(sort(out$panels[[1L]]$values$estimate),
+                 sort(as.numeric(f$phi[match(levels(d$z),d$z)])), tolerance=1e-8)
+  }
+})

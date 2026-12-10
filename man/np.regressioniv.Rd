@@ -486,6 +486,9 @@ response columns. The original fit selects its tuning once.
   value is \eqn{N}{N} times the normalized squared conditional-residual norm
   evaluated at state \eqn{N}{N}.
 
+  A categorical-only Tikhonov fit supplies structural levels. Partial
+  derivatives and their weights require a continuous structural coordinate.
+
   Multivariate derivative components are pure coordinate partials in the
   order of the continuous columns in the augmented structural block
   \code{data.frame(z, x)}. Thus the first-derivative matrix has one named

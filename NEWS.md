@@ -4,6 +4,8 @@
   derivatives. They support batched response and transpose application and
   scalar shape constraints. Fixed-degree LC, LL and LP fits reuse the
   selected regularization path. Historical level-estimator p calls remain valid.
+* Tikhonov IV fits now return structural levels when the structural
+  predictors are all categorical.
 * Direct IV derivative fits now supply integrated level weights on new scalar
   grids. Their forward and transpose operators retain the training mean anchor.
 * Improved agreement between structural IV fits and their response weights
