@@ -67,6 +67,13 @@
 }
 
 npregivderiv <- function(y, ...) {
+  if ("bws" %in% ...names() && (missing(y) || !inherits(y, "formula"))) {
+    args <- list(...)
+    tuning <- args[["bws"]]
+    args[["bws"]] <- NULL
+    if (missing(y)) return(.np_iv_refit(tuning, "npregivderiv", args = args, call = match.call()))
+    return(.np_iv_refit(tuning, "npregivderiv", y, args, match.call()))
+  }
   .np_iv_native_data_preflight(substitute(y), substitute(list(...))[-1L], parent.frame())
   UseMethod("npregivderiv")
 }
@@ -101,7 +108,7 @@ npregivderiv.default <- function(y,
                          regtype=c("ll","lc","lp"),
                          degree=NULL,
                          nomad=FALSE,
-                         ...) {
+                         ..., .iv.path=NULL) {
   .np_reject_native_data(substitute(list(...))[-1L])
 
   .npRmpi_require_active_slave_pool(where = "npregivderiv()")
@@ -135,8 +142,10 @@ npregivderiv.default <- function(y,
   constant <- .np_iv_validate_number(constant, "constant", 0, 1, TRUE, TRUE)
   iterate.max <- .np_iv_validate_integer(iterate.max, "iterate.max", 2)
   random.seed <- .np_iv_validate_integer(random.seed, "random.seed", 0)
-  iv.npreg <- function(...) {
+  if (!is.null(.iv.path)) iterate.max <- .np_iv_validate_integer(.iv.path$num.iterations, "selected iteration", 1)
+  iv.npreg <- function(..., frozen.stage=NULL) {
     args <- list(...)
+    if (!is.null(frozen.stage)) args$bws <- frozen.stage
     if(is.null(args[["bws", exact = TRUE]])) args$random.seed <- random.seed
     do.call(.npreg_complete, c(args, .np_iv_deriv_stage_args(smoothing.spec, args$txdat)))
   }
@@ -159,6 +168,9 @@ npregivderiv.default <- function(y,
   ## output grid for the structural derivative only; instrument evaluation
   ## does not define a separate estimand.
 
+  record <- .np_iv_record(y, z, w, x, zeval, xeval,
+    list(constant = constant, smooth.residuals = smooth.residuals,
+         start.from = start.from, starting.values = starting.values), list(...))
   evaluation.requested <- !is.null(zeval)
   trainiseval <- !evaluation.requested
   if(is.null(x) && !is.null(xeval))
@@ -242,7 +254,7 @@ npregivderiv.default <- function(y,
   ## density for the moment. Use the normal-reference rule for speed
   ## considerations, same smoothing for PDF and CDF.
 
-  bw <- .np_progress_with_legacy_suppressed(npudensbw(dat=z, bwmethod="normal-reference"))
+  bw <- if (is.null(.iv.path)) .np_progress_with_legacy_suppressed(npudensbw(dat=z, bwmethod="normal-reference")) else list(bw=.iv.path$marginal)
   model.fz <- .np_progress_with_legacy_suppressed(npudens(tdat=z, bws=bw$bw))
   f.z <- predict(model.fz, edat=z)
   model.Sz <- .np_progress_with_legacy_suppressed(npudist(tdat=z, bws=bw$bw))
@@ -268,6 +280,7 @@ npregivderiv.default <- function(y,
   ## For stopping rule...
 
   model.E.y.w <- .np_progress_with_legacy_suppressed(iv.npreg(tydat=y,
+        frozen.stage=.iv.path[["E.y.w"]],
                                                            txdat=w,
                                                            exdat=w,
                                                            nmulti=nmulti,
@@ -286,6 +299,7 @@ npregivderiv.default <- function(y,
       force=TRUE)
 
     model.phi.prime <- .np_progress_with_legacy_suppressed(iv.npreg(tydat=if(start.from=="Eyz") y else E.y.w,
+        frozen.stage=.iv.path[["E.y.z"]],
                                                                  txdat=z,
                                                                  exdat=z,
                                                                  gradients=TRUE,
@@ -357,6 +371,7 @@ npregivderiv.default <- function(y,
     ## Next, we regress require \mu_{0,i} W using bws optimal for phi on w
 
     model.mu.w <- .np_progress_with_legacy_suppressed(iv.npreg(tydat=mu,
+        frozen.stage=.iv.path[["residual.w"]],
                                                             txdat=w,
                                                             exdat=w,
                                                             ...))
@@ -371,6 +386,7 @@ npregivderiv.default <- function(y,
       force=TRUE)
 
     model.phi.w <- .np_progress_with_legacy_suppressed(iv.npreg(tydat=phi,
+        frozen.stage=.iv.path[["residual.w"]],
                                                              txdat=w,
                                                              exdat=w,
                                                              ...))
@@ -534,7 +550,7 @@ npregivderiv.default <- function(y,
 
     }
 
-    if(should.break) break
+    if(should.break && is.null(.iv.path)) break
 
     convergence <- "ITERATE_MAX"
 
@@ -575,7 +591,9 @@ npregivderiv.default <- function(y,
   ## and take the min from where the initial inflection point occurs
   ## to the length of norm.stop.
 
-  stop.pick <- .npregivderiv_select_stop_index(norm.stop)
+  stop.pick <- if (is.null(.iv.path)) .npregivderiv_select_stop_index(norm.stop) else
+    list(index = iterate.max, monotone.failure = FALSE)
+  if (!is.null(.iv.path)) convergence <- "BANDWIDTH_REPLAY"
   N.selected <- stop.pick$index
 
   if(stop.pick$monotone.failure) {
@@ -594,7 +612,7 @@ npregivderiv.default <- function(y,
   progress <- .np_progress_end(progress, detail=progress$current_detail)
   progress.finished <- TRUE
 
-  if(N.evaluated == iterate.max) .np_warning(" iterate.max reached: increase iterate.max or inspect norm.stop vector")
+  if(is.null(.iv.path) && N.evaluated == iterate.max) .np_warning(" iterate.max reached: increase iterate.max or inspect norm.stop vector")
 
   ret <- list(phi=phi,
               phi.prime=phi.prime,
@@ -628,6 +646,9 @@ npregivderiv.default <- function(y,
               trainiseval=trainiseval,
               nmulti=nmulti,
               ptm=proc.time() - ptm.start)
+  ret$iv.record <- record
+  ret$iv.path <- list(E.y.w = bw.E.y.w, E.y.z = bw.E.y.z, residual.w = bw.mu.w,
+                      marginal = bw$bw, num.iterations = N.selected)
   class(ret) <- "npregivderiv"
   return(ret)
 

@@ -1,0 +1,113 @@
+# Tuning is conditional on the observed design and the selected stopping state.
+# Retain the input roles before the level estimator augments Z and W with X.
+.np_iv_record <- function(y, z, w, x, zeval, xeval, controls, dots) {
+  list(version = 1L, design = list(z = z, w = w, x = x), response = y,
+       grid = list(zeval = zeval, xeval = xeval), controls = controls,
+       dots = dots)
+}
+
+.np_iv_tuning <- function(fit, family) {
+  if (!inherits(fit, family))
+    stop("the fitted object must belong to ", family, call. = FALSE)
+  s <- fit[["iv.record"]]
+  if (!identical(s[["version"]], 1L))
+    stop("this fit lacks the frozen IV tuning record; refit from the original data",
+         call. = FALSE)
+  s$family <- family
+  s$smoothing <- fit[["smoothing.spec"]][["effective"]]
+  s$method <- if (family == "npregiv") fit[["method"]] else "Landweber-Fridman"
+  s$metadata <- fit[intersect(c("formula", "terms", "role.terms", "omit",
+                                "rows.omit", "nobs.omit", "eval.omit",
+                                "eval.rows.omit", "eval.nobs.omit"), names(fit))]
+  if (family == "npregivderiv") {
+    s$path <- fit[["iv.path"]]
+  } else if (s$method == "Tikhonov") {
+    s$path <- fit[c("bw.E.y.w", "bw.E.E.y.w.z", "bw.E.phi.w",
+                    "bw.E.E.phi.w.z", "alpha", "alpha.iter", "cycles")]
+  } else {
+    s$path <- fit[c("bw.E.y.w", "bw.E.y.z", "bw.resid.w",
+                    "bw.resid.fitted.w.z", "norm.index")]
+    for (key in c("bw.resid.w", "bw.resid.fitted.w.z"))
+      s$path[[key]] <- s$path[[key]][seq_len(s$path$norm.index), , drop = FALSE]
+  }
+  structure(s, class = c(paste0(family, "bandwidth"), "npivbandwidth"))
+}
+
+npregivbw <- function(y, ...) {
+  if (inherits(y, "npregiv")) {
+    if (...length()) stop("extraction from a fit takes no additional arguments")
+    return(.np_iv_tuning(y, "npregiv"))
+  }
+  cl <- match.call()
+  cl[[1L]] <- npregiv
+  .np_iv_tuning(eval(cl, parent.frame()), "npregiv")
+}
+
+npregivderivbw <- function(y, ...) {
+  if (inherits(y, "npregivderiv")) {
+    if (...length()) stop("extraction from a fit takes no additional arguments")
+    return(.np_iv_tuning(y, "npregivderiv"))
+  }
+  cl <- match.call()
+  cl[[1L]] <- npregivderiv
+  .np_iv_tuning(eval(cl, parent.frame()), "npregivderiv")
+}
+
+.np_iv_refit <- function(s, family, response, args, call) {
+  if (!inherits(s, paste0(family, "bandwidth")) || !identical(s$version, 1L))
+    stop("bws must be a tuning object for ", family, call. = FALSE)
+  if (length(args) && (is.null(names(args)) || any(!nzchar(names(args))) ||
+                       anyDuplicated(names(args))))
+    stop("supply distinct named arguments for a frozen IV fit", call. = FALSE)
+  if (!missing(response) && inherits(response, "npivbandwidth"))
+    stop("supply exactly one IV tuning object", call. = FALSE)
+  y <- if (missing(response)) s$response else response
+  if (!is.numeric(y) || NCOL(y) != 1L || NROW(y) != NROW(s$response) ||
+      any(!is.finite(y)))
+    stop("y must be finite and aligned to the retained IV training rows", call. = FALSE)
+  for (role in intersect(names(args), names(s$design))) {
+    if (!identical(args[[role]], s$design[[role]]))
+      stop("the frozen IV training design differs in ", role, call. = FALSE)
+  }
+  flags <- if (family == "npregiv") c("return.weights.phi",
+    "return.weights.phi.deriv.1", "return.weights.phi.deriv.2")
+  extra <- setdiff(names(args), c(names(s$design), "zeval", "xeval", flags))
+  if (length(extra))
+    stop("cannot override frozen IV controls: ", paste(extra, collapse = ", "),
+         call. = FALSE)
+  spec <- s$smoothing
+  grid <- s$grid
+  if (any(c("zeval", "xeval") %in% names(args))) {
+    grid <- args[intersect(names(args), c("zeval", "xeval"))]
+  }
+  settings <- list(regtype = spec$regtype)
+  if (identical(spec$regtype, "lp")) settings$degree <- spec$degree
+  replay <- if (family == "npregiv") list(bw = s$path) else list(.iv.path = s$path)
+  fit <- do.call(if (family == "npregiv") npregiv.default else npregivderiv.default,
+                 c(list(y = y), s$design, grid, s$controls, settings, replay,
+                   args[intersect(flags, names(args))], s$dots))
+  meta <- s$metadata
+  if (any(c("zeval", "xeval") %in% names(args)))
+    meta <- meta[setdiff(names(meta), c("eval.omit", "eval.rows.omit", "eval.nobs.omit"))]
+  fit[names(meta)] <- meta
+  fit$call <- call
+  fit
+}
+
+npregiv.npregivbandwidth <- function(y, ...)
+  .np_iv_refit(y, "npregiv", args = list(...), call = match.call())
+
+npregivderiv.npregivderivbandwidth <- function(y, ...)
+  .np_iv_refit(y, "npregivderiv", args = list(...), call = match.call())
+
+print.npivbandwidth <- function(x, ...) {
+  cat(x$family, "frozen tuning,", x$method, "\n",
+      NROW(x$response), "observations,", x$smoothing$regtype,
+      "degree", x$smoothing$degree, "\n")
+  invisible(x)
+}
+
+summary.npivbandwidth <- function(object, ...) {
+  list(family = object$family, method = object$method, observations = NROW(object$response),
+       smoothing = object$smoothing, controls = object$controls, path = object$path)
+}
