@@ -105,7 +105,11 @@ Larger forward level updates combine response columns in kernel sums.
 The direct derivative also reuses the fixed Gaussian local-polynomial
 regression apply method on larger forward stages.
 Transpose applications evaluate bounded blocks of response rows. Preparing
-a Tikhonov operator factors its dense system once. These stage actions allow
+a Tikhonov operator factors its system once. For a level fit with one categorical
+endogenous variable and one categorical instrument, each with two or three
+observed levels, larger well-conditioned systems can use one row per
+instrument level. The group calculation uses the original bandwidths,
+regularization and training frequencies. These stage actions allow
 observation multipliers inside a Landweber--Fridman iteration.
 Applying the final hat to a rescaled response implements a different statistic.
 }

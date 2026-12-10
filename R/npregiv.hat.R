@@ -423,7 +423,85 @@
   list(apply=forward, transpose=backward, stages=stages)
 }
 
+# For categorical level fits, the Tikhonov system is alpha I + U B,
+# where U indexes the observed instrument groups. The first-stage smoother
+# has the same row for every observation in an instrument group.
+.np_iv_tikh_factor_operator <- function(s, z, w, e, cache) {
+  if (!npUseCategoricalCompress(ncon=0L, ncat=1L)) return(NULL)
+  nz <- nlevels(z[[1L]])
+  nw <- nlevels(w[[1L]])
+  if (!(nz %in% 2:3) || !(nw %in% 2:3) ||
+      !identical(class(z[[1L]]), class(e[[1L]])) ||
+      !identical(levels(z[[1L]]), levels(e[[1L]])))
+    return(NULL)
+  # Unrecognized kernel controls keep their complete evaluation grid.
+  if (length(s$dots) && (is.null(names(s$dots)) ||
+      any(!names(s$dots) %in% c("ukertype", "okertype", "bandwidth.divide",
+                                 "bwmethod", "debug", "bw.init"))))
+    return(NULL)
+  zgroup <- as.integer(z[[1L]])
+  wgroup <- as.integer(w[[1L]])
+  zrow <- match(seq_len(nz), zgroup)
+  wrow <- match(seq_len(nw), wgroup)
+  if (anyNA(zrow) || anyNA(wrow) || anyNA(zgroup) || anyNA(wgroup))
+    return(NULL)
+  path <- s$path
+  alpha <- path$alpha.iter
+  if (length(alpha) != 1L || !is.finite(alpha) || alpha <= 0)
+    return(NULL)
+
+  representative.rows <- function(x, i, h)
+    do.call(.np_iv_tikh_rows, c(list(mydata.train=x, mydata.eval=x[i,,drop=FALSE],
+                                     bws=h, p=0L), s$dots))
+  group.columns <- function(x, group) unname(t(rowsum(t(x), group, reorder=TRUE)))
+  W <- representative.rows(w, wrow, path$bw.E.phi.w)
+  Z <- representative.rows(z, zrow, path$bw.E.E.phi.w.z)
+  B <- group.columns(W, zgroup) %*% Z
+  S <- group.columns(B, wgroup)
+  diag(S) <- diag(S) + alpha
+  # Allow fewer than four decimal digits of amplification before retaining
+  # the original full-space factorization for close numerical agreement.
+  tolerance <- .Machine$double.eps^0.25
+  if (any(!is.finite(S))) return(NULL)
+  small.reciprocal <- rcond(S)
+  if (!is.finite(small.reciprocal) || small.reciprocal < tolerance)
+    return(NULL)
+  # A^{-1} = (I - U S^{-1} B) / alpha. Certify the full observation
+  # system, including all directions outside the space spanned by U.
+  counts <- tabulate(wgroup, nw)
+  norm.bound <- alpha + max(crossprod(counts, abs(B)))
+  inverse.bound <- (1 + max(crossprod(counts, abs(solve(S, B))))) / alpha
+  reciprocal <- 1 / (norm.bound * inverse.bound)
+  if (!is.finite(reciprocal) || reciprocal < tolerance)
+    return(NULL)
+
+  transfer <- t(solve(t(S), t(group.columns(Z, wgroup))))
+  n <- nrow(z)
+  m <- nrow(e)
+  at <- as.integer(e[[1L]])
+  # The original training smoother exceeds the cache here. Its forward
+  # operation still streams the response columns through native kernel sums.
+  cache$remaining <- 0
+  initial <- .np_iv_glp_stage(w, w[wrow,,drop=FALSE], path$bw.E.y.w,
+                              s$smoothing$degree, 0L, 1L, s$dots, cache)
+  rm(W, Z, B, S)
+  forward <- function(rhs)
+    (transfer %*% initial(.np_iv_rhs(rhs, n)))[at,,drop=FALSE]
+  backward <- function(rhs) {
+    by.level <- rowsum(.np_iv_rhs(rhs, m), at, reorder=FALSE)
+    group <- as.integer(rownames(by.level))
+    initial(unname(crossprod(transfer[group,,drop=FALSE], by.level)), TRUE)
+  }
+  list(apply=forward, transpose=backward)
+}
+
 .np_iv_tikh_operator <- function(s, z, w, e, order, variable, cache) {
+  if (!order && ncol(z) == 1L && ncol(w) == 1L &&
+      is.factor(z[[1L]]) && is.factor(w[[1L]]) &&
+      as.double(nrow(w)) * nrow(w) > cache$remaining) {
+    grouped <- .np_iv_tikh_factor_operator(s, z, w, e, cache)
+    if (!is.null(grouped)) return(grouped)
+  }
   path <- s$path
   p <- s$smoothing$degree
   rows <- function(x, eval, bw, deriv=0L)
