@@ -216,3 +216,28 @@ test_that("categorical Tikhonov fits retain levels and their response operator",
                  sort(as.numeric(f$phi[match(levels(d$z),d$z)])), tolerance=1e-8)
   }
 })
+
+test_that("frozen categorical Tikhonov level hats preserve the observation-level map", {
+  old <- options(np.categorical.compress=TRUE)
+  on.exit(options(old), add=TRUE)
+  n <- 270L
+  i <- seq_len(n)
+  w <- ordered(rep(c(2, 2, 2, 7, 11), length.out=n))
+  z <- factor(rep(c("x", "y", "y", "z", "y", "x", "z"), length.out=n))
+  h <- list(bw.E.y.w=.12, bw.E.E.y.w.z=.14, bw.E.phi.w=.18,
+            bw.E.E.phi.w.z=.16, alpha=.08, alpha.iter=.08)
+  tuning <- npregivbw(cos(i), z=z, w=w, method="Tikhonov", regtype="lc", bw=h)
+  e <- data.frame(z=z[c(1, 2, 1, 2)])
+  rhs <- cbind(first=sin(i), second=cos(i))
+  direction <- cbind(first=c(-1, 2, 3, 1), second=c(1, 1, 0, -1))
+  op <- npregivhat(tuning, zeval=e, output="operator")
+  forward <- op$apply(rhs)
+  reverse <- op$transpose(direction)
+  expect_equal(crossprod(forward, direction), crossprod(rhs, reverse), tolerance=1e-10)
+  expect_equal(drop(op$apply(rep(1, n))), rep(1/(1 + h$alpha.iter), nrow(e)),
+               tolerance=1e-10)
+  options(np.categorical.compress=FALSE)
+  dense <- npregivhat(tuning, zeval=e, output="operator")
+  expect_equal(forward, dense$apply(rhs), tolerance=1e-10)
+  expect_equal(reverse, dense$transpose(direction), tolerance=1e-10)
+})
