@@ -255,3 +255,23 @@ test_that("categorical IV block SD preserves chronology and calibrates the displ
   expect_error(calculate("fixed","all",length(y)),"shorter than the sample")
   expect_error(calculate("geom","all",length(y)+1L),"blocklen")
 })
+
+test_that("IV blocks preserve chronological samples and their RNG continuation", {
+  n <- 17L
+  for (law in c("fixed", "geom")) for (block in c(1L, 4L, 17L)) {
+    reference <- .np_block_indices_drawer(n, 11L, block, law)
+    draw <- .np_iv_block_sampler(n, law, block)
+    withr::with_seed(971L, {
+      expected <- reference(1L, 11L)
+      after <- stats::runif(2L)
+    })
+    withr::with_seed(971L, {
+      expect_identical(cbind(draw(1L, 3L), draw(4L, 11L)), expected)
+      expect_identical(stats::runif(2L), after)
+    })
+    withr::with_seed(971L, {
+      draw(1L, 11L, expand = FALSE)
+      expect_identical(stats::runif(2L), after)
+    })
+  }
+})
