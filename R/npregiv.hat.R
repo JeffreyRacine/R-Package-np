@@ -1,0 +1,344 @@
+# A stage accepts columns of right-hand sides. Its numerical transpose
+# multiplies by the transpose of exactly the same discrete smoothing rows.
+.np_iv_rhs <- function(x, n) {
+  x <- as.matrix(x)
+  if (!is.numeric(x) || nrow(x) != n || !ncol(x) || any(!is.finite(x)))
+    stop("right-hand sides must be finite numeric columns with ", n, " rows",
+         call. = FALSE)
+  x
+}
+
+.np_iv_row_stage <- function(n, m, rows, cache) {
+  block <- max(1L, min(64L, floor(262144 / n)))
+  # A bounded cache across the entire selected path helps repeated small
+  # research calls. Larger stages stream rows and never store training hats.
+  saved <- NULL
+  if (n * as.double(m) <= cache$remaining) {
+    saved <- matrix(0,m,n)
+    for (first in seq.int(1L,m,by=block)) {
+      i <- first:min(m,first+block-1L)
+      saved[i,] <- rows(i)
+    }
+    cache$remaining <- cache$remaining - length(saved)
+  }
+  function(rhs, transpose = FALSE) {
+    rhs <- .np_iv_rhs(rhs, if (transpose) m else n)
+    if (!is.null(saved))
+      return(if (transpose) crossprod(saved, rhs) else saved %*% rhs)
+    ans <- matrix(0, if (transpose) n else m, ncol(rhs))
+    for (first in seq.int(1L, m, by = block)) {
+      i <- first:min(m, first + block - 1L)
+      H <- rows(i)
+      if (transpose) ans <- ans + crossprod(H, rhs[i, , drop = FALSE])
+      else ans[i, ] <- H %*% rhs
+    }
+    ans
+  }
+}
+
+.np_iv_glp_stage <- function(x, e, h, p, order, variable, dots, cache) {
+  force(h); force(p); force(order); force(variable); force(e)
+  n <- nrow(x)
+  numeric.cols <- vapply(x, is.numeric, logical(1))
+  degree <- rep.int(p, sum(numeric.cols))
+  if (!length(degree)) p <- 0L
+  kernel <- dots[setdiff(names(dots), c("bwmethod", "debug", "bw.init"))]
+  if (is.null(kernel$ukertype)) kernel$ukertype <- "liracine"
+  if (is.null(kernel$okertype)) kernel$okertype <- "liracine"
+  if (is.null(kernel$bandwidth.divide)) kernel$bandwidth.divide <- TRUE
+  if (!p && order) {
+    # The incumbent LC slope is the quotient-rule regression derivative.
+    kernel$bandwidth.divide <- NULL
+    reg <- do.call(npregbw, c(list(xdat=x, ydat=rep(0,n), bws=h,
+                              bandwidth.compute=FALSE, regtype="lc"), kernel))
+    s <- .np_iv_partial_orders(length(degree), order)[, variable]
+    rows <- function(i) unclass(npreghat(reg, txdat=x, exdat=e[i,,drop=FALSE], s=s))
+  } else {
+    W <- W.lp(xdat=x, degree=degree)
+    target <- if (order) .np_iv_partial_orders(length(degree), order)[, variable]
+    E <- W.lp(xdat=x, exdat=e, degree=degree, gradient.vec=target)
+    divided <- isTRUE(kernel$bandwidth.divide)
+    bw <- do.call(kbandwidth, c(list(bw=h, xdati=untangle(x),
+      xnames=names(x), ydati=untangle(as.data.frame(W))),
+      kernel[setdiff(names(kernel),"bandwidth.divide")]))
+    ridge <- npRidgeSequenceAdditive(n.train=nrow(e), cap=1.0)
+    I <- diag(ncol(W))
+    rows <- function(i) {
+      # Use the incumbent kernel-sum Gram and additive grid. The ridge
+      # step depends on the size of the complete evaluation grid.
+      out <- npksum.default(txdat=x, exdat=e[i,,drop=FALSE], bws=bw, tydat=W,
+        weights=W, return.kernel.weights=TRUE, bandwidth.divide=divided,
+        .np.internal.bandwidth.divide.weights=divided)
+      K <- matrix(out$kw, nrow=n)
+      gram <- array(out$ksum, c(ncol(W), ncol(W), length(i)))
+      lc <- t(K) / NZD(as.numeric(gram[1,1,]))
+      if (!p) return(lc)
+      H <- matrix(0, length(i), n)
+      for (j in seq_along(i)) {
+        G <- gram[,,j]
+        inverse <- NULL
+        for (lambda in ridge) {
+          inverse <- tryCatch(chol2inv(chol(G + lambda * I)), error=function(e) NULL)
+          if (!is.null(inverse)) break
+        }
+        if (is.null(inverse)) stop("no linear response map for an exhausted IV ridge sequence")
+        H[j,] <- drop(W %*% (inverse %*% E[i[j],])) * K[,j]
+        if (!order && lambda > 0)
+          H[j,] <- (1-min(1,lambda))*H[j,] + min(1,lambda)*lc[j,]
+      }
+      H
+    }
+  }
+  .np_iv_row_stage(n, nrow(e), rows, cache)
+}
+
+.np_iv_repeat_mean <- function(x) {
+  matrix(rep(colMeans(x), each=nrow(x)), nrow(x), ncol(x))
+}
+
+.np_iv_integrator <- function(z) {
+  g <- .np_quadrature_prepare(z)
+  function(rhs, transpose=FALSE) {
+    if (!transpose) {
+      v <- vapply(seq_len(ncol(rhs)), function(j)
+        .np_quadrature_cumulative(rhs[,j], g), numeric(g$n))
+      return(v - .np_iv_repeat_mean(v))
+    }
+    v <- rhs - .np_iv_repeat_mean(rhs)
+    out <- matrix(0, nrow(rhs), ncol(rhs))
+    first <- g$order[g$keep]
+    for (j in seq_len(ncol(rhs))) {
+      vals <- rowsum(v[g$order,j], g$map, reorder=FALSE)[,1L]
+      edge <- rev(cumsum(rev(vals[-1L]))) * g$dx/2
+      out[first,j] <- c(edge,0) + c(0,edge)
+    }
+    out
+  }
+}
+
+.np_iv_reg_stage <- function(bw, x, e, deriv, cache) {
+  force(bw); force(deriv); force(e)
+  rows <- function(i) unclass(npreghat(bw, txdat=x, exdat=e[i,,drop=FALSE], s=deriv))
+  .np_iv_row_stage(nrow(x), nrow(e), rows, cache)
+}
+
+.np_iv_deriv_adjoint <- function(z, e, h, dots, cache) {
+  f <- predict(npudens(tdat=z, bws=h), edat=e)
+  Fz <- predict(npudist(tdat=z, bws=h), edat=e)
+  kernel <- .np_iv_deriv_adjoint_dots(dots)
+  n <- nrow(z)
+  rows <- function(i) {
+    op <- do.call(npksum,c(list(txdat=z, exdat=e[i,,drop=FALSE], bws=h,
+      operator="integral", return.kernel.weights=TRUE, bandwidth.divide=TRUE,
+      .np.internal.bandwidth.divide.weights=TRUE, ukertype="liracine",
+      okertype="liracine"),kernel))
+    (Fz[i] - t(op$kw)) / (n * NZD(f[i]))
+  }
+  .np_iv_row_stage(n,nrow(e),rows,cache)
+}
+
+.np_iv_identity <- function(rhs, transpose=FALSE) rhs
+
+# Forward and reverse passes through the selected path. The direct derivative
+# state is a slope; its contribution to each residual is a centered integral.
+.np_iv_lf_operator <- function(stages, constant, smooth, nested, fixed, direct,
+                               integrate, target.level, same.target, n, m) {
+  initial <- stages$initial.w
+  start <- stages$start
+  start.eval <- stages$start.eval
+  W <- stages$residual.w
+  Z <- stages$update.z
+  G <- stages$update.eval
+  N <- length(W)
+  state.level <- if (direct) integrate else .np_iv_identity
+  forward <- function(rhs) {
+    rhs <- .np_iv_rhs(rhs,n)
+    meanpart <- if (direct) .np_iv_repeat_mean(rhs) else 0
+    initial.y <- if (nested || !smooth) initial(rhs) else NULL
+    source <- if (nested) initial.y else rhs
+    state <- if (fixed) matrix(0,n,ncol(rhs)) else start(source)
+    if (!same.target)
+      value <- if (fixed) matrix(0,m,ncol(rhs)) else start.eval(source)
+    for (j in seq_len(N)) {
+      level <- state.level(state) + meanpart
+      residual <- if (smooth) W[[j]](rhs-level) else initial.y-W[[j]](level)
+      state <- state + constant*Z[[j]](residual)
+      if (!same.target) value <- value + constant*G[[j]](residual)
+    }
+    if (target.level) return(integrate(state) + meanpart)
+    if (same.target) state else value
+  }
+  backward <- function(rhs) {
+    rhs <- .np_iv_rhs(rhs,m)
+    v <- if (target.level) integrate(rhs,TRUE) else if (same.target) rhs else matrix(0,n,ncol(rhs))
+    result <- if (target.level) .np_iv_repeat_mean(rhs) else matrix(0,n,ncol(rhs))
+    initial.adj <- matrix(0,n,ncol(rhs))
+    for (j in rev(seq_len(N))) {
+      a <- Z[[j]](v,TRUE)
+      if (!same.target) a <- a + G[[j]](rhs,TRUE)
+      a <- constant*a
+      t <- W[[j]](a,TRUE)
+      if (smooth) result <- result+t else initial.adj <- initial.adj+a
+      if (direct) result <- result-.np_iv_repeat_mean(t)
+      v <- v - state.level(t,TRUE)
+    }
+    if (!fixed) {
+      b <- start(v,TRUE)
+      if (!same.target) b <- b + start.eval(rhs,TRUE)
+      if (nested) initial.adj <- initial.adj+b else result <- result+b
+    }
+    if (nested || !smooth) result <- result+initial(initial.adj,TRUE)
+    result
+  }
+  list(apply=forward, transpose=backward, stages=stages)
+}
+
+.np_iv_tikh_operator <- function(s, z, w, e, order, variable, cache) {
+  path <- s$path
+  p <- s$smoothing$degree
+  rows <- function(x, eval, bw, deriv=0L)
+    do.call(.np_iv_tikh_rows,c(list(mydata.train=x,mydata.eval=eval,bws=bw,
+      p=if (any(vapply(x,is.numeric,logical(1)))) p else 0L,
+      deriv=deriv,deriv.index=variable),s$dots))
+  A <- rows(w,w,path$bw.E.phi.w) %*% rows(z,z,path$bw.E.E.phi.w.z)
+  diag(A) <- diag(A)+path$alpha.iter
+  # The incumbent uses solve.default's singularity and conditioning policy.
+  # Prepare its inverse once. Tikhonov already materializes the dense system.
+  inverse <- solve(A)
+  target <- rows(z,e,path$bw.E.E.phi.w.z,order)
+  initial <- .np_iv_glp_stage(w,w,path$bw.E.y.w,p,0L,1L,s$dots,cache)
+  list(apply=function(rhs) target %*% (inverse %*% initial(rhs)),
+       transpose=function(rhs) initial(crossprod(inverse,crossprod(target,rhs)),TRUE))
+}
+
+.np_iv_prepare <- function(s, family, zeval, xeval, order, variable) {
+  if (inherits(s,family)) s <- .np_iv_tuning(s,family)
+  if (!inherits(s,paste0(family,"bandwidth")) || !identical(s$version,1L))
+    stop("supply a fitted ",family," or its frozen tuning object",call.=FALSE)
+  z <- data.frame(s$design$z)
+  w <- data.frame(s$design$w)
+  x <- s$design$x
+  external <- !is.null(zeval) || !is.null(xeval)
+  e <- if (is.null(zeval)) z else as.data.frame(zeval)
+  if (ncol(e) != ncol(z) || !(z %~% e))
+    stop("zeval must match the structural predictor types",call.=FALSE)
+  if (!is.null(x)) {
+    ex <- if (is.null(xeval)) x else xeval
+    if (NROW(ex)!=nrow(e) || !(as.data.frame(x) %~% as.data.frame(ex)))
+      stop("xeval must supply matching exogenous columns for each evaluation row")
+    z <- data.frame(z,x); w <- data.frame(w,x); e <- data.frame(e,ex)
+  } else if (!is.null(xeval)) stop("xeval requires an exogenous training role")
+  if (!nrow(e) || anyNA(e)) stop("the IV evaluation grid must contain complete rows")
+  order <- .np_iv_validate_integer(order,"s",0)
+  variable <- .np_iv_validate_integer(variable,"variable",1)
+  ncon <- sum(vapply(z,is.numeric,logical(1)))
+  direct <- family == "npregivderiv"
+  if ((order && variable > ncon) || order > 2L ||
+      (order == 2L && (direct || s$smoothing$degree < 2L)))
+    stop("this fitted IV model does not supply the requested partial derivative")
+  if (direct && external && !order)
+    stop("off-training integrated levels are not defined for npregivderiv; use s=1")
+  fixed <- !is.null(s$controls$starting.values)
+  if (direct && fixed && external && !identical(as.numeric(e[[1L]]),as.numeric(z[[1L]])))
+    stop("starting.values with a separate zeval grid is not supported for npregivderiv")
+  n <- nrow(z); m <- nrow(e)
+  cache <- new.env(parent=emptyenv())
+  cache$remaining <- 65536
+  p <- s$smoothing$degree
+  same <- !external && (direct || order==0L)
+  path <- s$path
+  initial <- start <- start.eval <- integrate <- NULL
+  if (s$method=="Tikhonov") {
+    op <- .np_iv_tikh_operator(s,z,w,e,order,variable,cache)
+  } else {
+    if (direct) {
+      N <- path$num.iterations
+      initial <- .np_iv_reg_stage(path$E.y.w,w,w,NULL,cache)
+      if (!fixed) {
+        start <- .np_iv_reg_stage(path$E.y.z,z,z,1L,cache)
+        if (!same) start.eval <- .np_iv_reg_stage(path$E.y.z,z,e,1L,cache)
+      }
+      W <- rep(list(.np_iv_reg_stage(path$residual.w,w,w,NULL,cache)),N)
+      Z <- rep(list(.np_iv_deriv_adjoint(z,z,path$marginal,s$dots,cache)),N)
+      G <- if (same) Z else rep(list(.np_iv_deriv_adjoint(z,e,path$marginal,s$dots,cache)),N)
+      integrate <- .np_iv_integrator(z[[1L]])
+    } else {
+      N <- path$norm.index
+      stage <- function(x,e,h,order=0L,var=1L)
+        .np_iv_glp_stage(x,e,h,p,order,var,s$dots,cache)
+      initial <- stage(w,w,path$bw.E.y.w)
+      if (!fixed) {
+        start <- stage(z,z,path$bw.E.y.z)
+        if (!same) start.eval <- stage(z,e,path$bw.E.y.z,order,variable)
+      }
+      series <- function(x,e,bw,order=0L,var=1L) {
+        ops <- vector("list",nrow(bw))
+        for (i in seq_len(nrow(bw))) {
+          ops[[i]] <- if (i>1L && identical(bw[i,],bw[i-1L,])) ops[[i-1L]]
+                      else stage(x,e,bw[i,],order,var)
+        }
+        ops
+      }
+      W <- series(w,w,path$bw.resid.w)
+      Z <- series(z,z,path$bw.resid.fitted.w.z)
+      G <- if (same) Z else series(z,e,path$bw.resid.fitted.w.z,order,variable)
+    }
+    stages <- list(initial.w=initial,start=start,start.eval=if(same) start else start.eval,
+                   residual.w=W,update.z=Z,update.eval=G)
+    op <- .np_iv_lf_operator(stages,s$controls$constant,s$controls$smooth.residuals,
+      identical(s$controls$start.from,"EEywz"),fixed,direct,integrate,direct && !order,
+      same,n,m)
+  }
+  op$offset <- function() {
+    if (!fixed || s$method=="Tikhonov") return(numeric(m))
+    # Propagate the supplied initial curve on the same homogeneous updates.
+    if (direct) {
+      state <- as.matrix(s$controls$starting.values)
+      value <- state
+    } else {
+      state <- as.matrix(s$controls$starting.values)
+      value <- if (same) state else stage(z,e,path$bw.E.y.z,order,variable)(state)
+    }
+    for (j in seq_len(N)) {
+      residual <- -W[[j]](if (direct) integrate(state) else state)
+      state <- state+s$controls$constant*Z[[j]](residual)
+      if (!same) value <- value+s$controls$constant*G[[j]](residual)
+    }
+    drop(if (direct && !order) integrate(state) else if (same) state else value)
+  }
+  op$n <- n; op$m <- m; op$family <- family
+  class(op) <- "npivoperator"
+  op
+}
+
+.np_iv_hat_result <- function(op, output, y) {
+  if (output=="operator") return(op)
+  if (output=="offset") return(op$offset())
+  if (output %in% c("apply","transpose")) {
+    if (is.null(y)) stop("supply the right-hand side in y")
+    value <- op[[output]](.np_iv_rhs(y,if(output=="apply") op$n else op$m))
+    return(if (is.null(dim(y))) drop(value) else value)
+  }
+  H <- matrix(0,op$m,op$n)
+  for (first in seq.int(1L,op$m,by=32L)) {
+    i <- first:min(op$m,first+31L)
+    basis <- matrix(0,op$m,length(i)); basis[cbind(i,seq_along(i))] <- 1
+    H[i,] <- t(op$transpose(basis))
+  }
+  if (output=="matrix") return(H)
+  y <- .np_iv_rhs(y,op$n)
+  if (ncol(y)!=1L) stop("constraint output requires one training response")
+  t(H)*as.numeric(y)
+}
+
+npregivhat <- function(bws, zeval=NULL, xeval=NULL, y=NULL, s=0L, variable=1L,
+                       output=c("matrix","apply","constraint","transpose","operator","offset")) {
+  op <- .np_iv_prepare(bws,"npregiv",zeval,xeval,s,variable)
+  .np_iv_hat_result(op,match.arg(output),y)
+}
+
+npregivderivhat <- function(bws, zeval=NULL, y=NULL, s=1L,
+                            output=c("matrix","apply","constraint","transpose","operator","offset")) {
+  op <- .np_iv_prepare(bws,"npregivderiv",zeval,NULL,s,1L)
+  .np_iv_hat_result(op,match.arg(output),y)
+}
