@@ -1,5 +1,15 @@
 # npRmpi 0.80-4
 
+* Added frozen tuning and hat helpers for structural IV levels and direct
+  derivatives. They support batched response and transpose application and
+  scalar shape constraints. Fixed-degree LC, LL and LP fits reuse the
+  selected regularization path. Historical level-estimator p calls remain valid.
+* Fixed a failed Cholesky retry in the IV-specific polynomial smoother and
+  its leave-one-out and AIC scores. They now advance through the existing
+  additive ridge sequence; the fit previously could return a penalty as a
+  curve value. Frozen response weights diagnose a local system singular to
+  working precision.
+
 * Landweber–Fridman IV weights now include both smoothing steps when using
   the nested conditional-expectation start.
 * Conditional median plots with a single ordered predictor offer simultaneous

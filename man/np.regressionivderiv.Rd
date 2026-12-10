@@ -46,7 +46,7 @@ npregivderiv(y,
              regtype = c("ll","lc","lp"),
              degree = NULL,
              nomad = FALSE,
-             ...)
+             ..., .iv.path = NULL)
 
 \method{npregivderiv}{formula}(y,
              data = NULL,
@@ -66,6 +66,7 @@ npregivderiv(y,
      ...)
 }
 \arguments{
+  \item{.iv.path}{Internal realized tuning path supplied by the bandwidth-object method. For public replay use \code{bws = tune}.}
 \subsection{Data, Bandwidth Inputs And Formula Interface}{
 These arguments identify the response, endogenous variables, instruments, exogenous covariates, and evaluation data.
 }
@@ -296,6 +297,11 @@ Further arguments are passed to \code{\link{npreg}} and \code{\link{npksum}}.
 
 }
 \details{
+Use \code{\link{npregivderivbw}} to extract the selected tuning, then
+\code{npregivderiv(bws = tune)} to replay it. The matching
+\code{\link{npregivderivhat}} applies the frozen response operator to new
+response columns. The original fit selects its tuning once.
+
   Formula variables of class \code{ts}, including lagged variables, are
   aligned on their common time support before fitting. Other variables
   must already have the length of that intersection. Supply explicitly
@@ -462,6 +468,7 @@ Further arguments are passed to \code{\link{npreg}} and \code{\link{npksum}}.
 }
 
 \seealso{
+  \code{\link{npregivderivbw}}, \code{\link{npregivderivhat}},
   \code{\link{np.kernels}}, \code{\link{np.options}}, \code{\link{plot}}
 \code{\link{npregiv},\link{npreg}}
 }

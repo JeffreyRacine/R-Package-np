@@ -3,6 +3,13 @@
 \alias{npshape.condensity}
 \alias{predict.npcdensshape}
 \alias{plot.npcdensshape}
+\alias{npshape.npregiv}
+\alias{npshape.npregivderiv}
+\alias{npivshape}
+\alias{plot.npivshape}
+\alias{print.npivshape}
+\alias{gradients.npivshape}
+\alias{fitted.npivshape}
 \alias{npshape.default}
 \alias{npshape.npregression}
 \alias{npshape.singleindex}
@@ -18,8 +25,8 @@
 \description{
 Impose monotonicity, curvature, level bounds or supported derivative bounds on the scalar function
 estimated by a fitted model. \code{npshape()} adjusts observation
-weights at the fitted bandwidths and returns an object of the original
-class. Use \code{plot()} and \code{predict()} on the result.
+weights at the fitted bandwidths. Most families return an object of the original
+class. For IV fits, use \code{fitted()}, \code{gradients()} and \code{plot()} on the result. Other families also support \code{predict()}.
 For example, \code{npshape(fit, constraint = "concave")} fits a
 concave curve on the enforcement grid. \code{npshaperefine()} adds
 coordinates and returns a new constrained fit.
@@ -128,6 +135,22 @@ Identify the coefficient in a smooth-coefficient fit.
     coefficient name. Use \code{coefficient = "(Intercept)"} for the intercept.}
 }
 \details{
+For \code{npregiv} and \code{npregivderiv}, one continuous structural
+predictor is supported. The default target is the structural level for
+\code{npregiv} and the slope for \code{npregivderiv}. Set \code{target}
+to \code{"level"} or \code{"derivative"} for the desired curve.
+Bounds records index the order of the structural function, so
+\code{bounds=list(list(s=1, lower=0))} constrains its slope.
+A named monotonicity or convexity constraint applies to successive
+enforcement nodes on the selected target. For the integrated level of a
+direct derivative fit choose observed structural coordinates.
+The \code{npivshape} result contains the unrestricted fit, the frozen
+tilted fit in \code{fit}, the tilts in \code{weights}, and the certified
+\code{nodes}, \code{values} and \code{diagnostics}. Use \code{fitted},
+\code{gradients} and \code{plot} on this result. To change its constraints,
+apply \code{npshape} to its unrestricted fit. These restrictions certify
+point estimates at the stated nodes. See \code{\link{npregivhat}}.
+
 \subsection{Conditional density at a fixed predictor}{
 With one continuous response and one continuous or categorical predictor,
 \code{npshape(fit, x = x0, ...)} restricts the density as a function of
