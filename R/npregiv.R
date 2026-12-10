@@ -44,6 +44,13 @@
 ## convergence: a character string indicating whether/why iteration terminated
 
 npregiv <- function(y, ...) {
+  if ("bws" %in% ...names() && (missing(y) || !inherits(y, "formula"))) {
+    args <- list(...)
+    tuning <- args[["bws"]]
+    args[["bws"]] <- NULL
+    if (missing(y)) return(.np_iv_refit(tuning, "npregiv", args = args, call = match.call()))
+    return(.np_iv_refit(tuning, "npregiv", y, args, match.call()))
+  }
   .np_iv_native_data_preflight(substitute(y), substitute(list(...))[-1L], parent.frame())
   UseMethod("npregiv")
 }
@@ -1336,6 +1343,12 @@ npregiv.default <- function(y,
   if(!is.null(x) && NROW(y) != NROW(x)) stop("y and x have differing numbers of rows")
   if(is.null(x) && !is.null(xeval))
     stop("xeval requires exogenous training data x", call. = FALSE)
+  record <- .np_iv_record(y, z, w, x, zeval, xeval,
+    list(method = match.arg(method), constant = constant, smooth.residuals = smooth.residuals,
+         start.from = match.arg(start.from), starting.values = starting.values,
+         penalize.iteration = penalize.iteration, iterate.diff.tol = iterate.diff.tol,
+         iterate.Tikhonov = iterate.Tikhonov, iterate.Tikhonov.num = iterate.Tikhonov.num,
+         alpha.min = alpha.min, alpha.max = alpha.max), list(...))
   if(!is.null(x)) {
     if(is.null(zeval) && !is.null(xeval)) zeval <- z
     if(!is.null(zeval) && is.null(xeval)) {
@@ -1525,7 +1538,9 @@ npregiv.default <- function(y,
     bw.E.phi.w <- NULL
     bw.E.E.phi.w.z <- NULL
 
+    cycles <- vector("list", iterate.Tikhonov.num)
     for(i in 1:iterate.Tikhonov.num) {
+      cycle <- bw[["cycles"]][[i]]
       iter.label <- if (iterate.Tikhonov.num > 1) i else NULL
       iv_set_stage("E[phi(z)|w]", iteration = iter.label)
 
@@ -1545,7 +1560,7 @@ npregiv.default <- function(y,
 
           bw.E.phi.w <- hphiw$bw
       } else {
-          bw.E.phi.w <- bw$bw.E.phi.w
+          bw.E.phi.w <- if (is.null(cycle)) bw$bw.E.phi.w else cycle[["bw.E.phi.w"]]
       }
 
       E.phi.w <- .np_progress_with_legacy_suppressed(glpreg(tydat=phi,
@@ -1576,7 +1591,7 @@ npregiv.default <- function(y,
 
           bw.E.E.phi.w.z <- hphiwz$bw
       } else {
-          bw.E.E.phi.w.z <- bw$bw.E.E.phi.w.z
+          bw.E.E.phi.w.z <- if (is.null(cycle)) bw$bw.E.E.phi.w.z else cycle[["bw.E.E.phi.w.z"]]
       }
 
       ## The updated bandwidth is selected from E[phi(z)|w], but the
@@ -1602,7 +1617,7 @@ npregiv.default <- function(y,
       ## of alpha (here we use the iterated Tikhonov approach) to
       ## determine the optimal alpha for the non-iterated scheme.
 
-      if(!is.null(bw)) alpha.iter <- bw$alpha.iter
+      if(!is.null(bw)) alpha.iter <- if (is.null(cycle)) bw$alpha.iter else cycle$alpha.iter
 
       if(!iterate.Tikhonov) {
           alpha.iter <- alpha
@@ -1628,6 +1643,8 @@ npregiv.default <- function(y,
 
       iv_set_stage("phi(z)", iteration = iter.label)
       phi <- as.vector(tikh.eval(alpha.iter, CZ = KPHIW, CY = KPHIWZ, CY.eval = KPHIWZ, r = E.y.w))
+      cycles[[i]] <- list(bw.E.phi.w = bw.E.phi.w, bw.E.E.phi.w.z = bw.E.E.phi.w.z,
+                          alpha.iter = alpha.iter)
       phi.mat <- cbind(phi.mat,phi)
 
       H <- NULL
@@ -1775,6 +1792,7 @@ npregiv.default <- function(y,
                 phi.deriv.eval.2.weights=H.deriv.eval.2,
                 alpha=alpha,
                 alpha.iter=alpha.iter,
+                cycles=cycles,
                 bw.E.y.w=bw.E.y.w,
                 bw.E.E.y.w.z=bw.E.E.y.w.z,
                 bw.E.phi.w=bw.E.phi.w,
@@ -2830,6 +2848,7 @@ npregiv.default <- function(y,
 
   }
   })
+  result$iv.record <- record
   return(result)
 }
 
