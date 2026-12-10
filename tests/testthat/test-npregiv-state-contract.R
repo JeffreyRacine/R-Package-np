@@ -52,7 +52,7 @@ test_that("npregiv reuses the Tikhonov inverse for evaluation weights", {
 
   expect_match(
     txt,
-    "H\\.eval <- KPHIWZ\\.eval%\\*%inverse\\.operator%\\*%KYW",
+    "H\\.eval <- KPHIWZ\\.eval%\\*%inverse\\.operator%\\*%response.map",
     perl = TRUE
   )
 })
