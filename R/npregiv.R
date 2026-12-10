@@ -2649,12 +2649,12 @@ plot.npregiv <- function(x,
                          data.overlay = TRUE,
                          data.rug = FALSE,
                          output = c("plot", "data", "plot-data"),
-                         ...) {
+                         ..., plot.vars = NULL, neval = NULL) {
   .np_plot_check_public_names(.np_plot_dot_names(substitute(list(...))[-1L]))
   matched.call <- match.call(expand.dots = FALSE)
   .np_plot_validate_npregiv_call(
     sys.call(),
-    method_args = c("gradients", "data.overlay", "data.rug", "output"),
+    method_args = c("gradients", "data.overlay", "data.rug", "output", "plot.vars", "neval"),
     context = "plot.npregiv",
     dots_call = matched.call[["..."]]
   )
@@ -2664,12 +2664,10 @@ plot.npregiv <- function(x,
     gradients = gradients,
     data_overlay = data.overlay,
     data_rug = data.rug,
-    dots = list(...)
+    dots = list(...), plot.vars = plot.vars, neval = neval
   )
   output <- match.arg(output)
-  variable <- names(x[["z", exact = TRUE]])[1L]
-  if (is.null(variable) || is.na(variable) || !nzchar(variable)) variable <- "z"
-  result <- .np_plot_data_from_iv(spec, variable)
+  result <- .np_plot_data_from_iv(spec, spec$variable)
   if (!identical(output, "data")) .np_iv_plot_render(spec)
   if (identical(output, "plot")) invisible(NULL) else result
 }

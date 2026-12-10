@@ -96,7 +96,7 @@ These arguments identify the response, endogenous variables, instruments, exogen
   \item{data}{
     This argument belongs to the formula interface (including supported
     formula-bearing bandwidth-object refits). Native calls must supply their
-    vectors, matrices or data frames directly, or use \code{with(data, ...)}.
+    vectors, matrices or data frames directly, or use \code{with(data, ..., plot.vars = NULL, neval = NULL)}.
     Supplying \code{data}, including explicit \code{data = NULL}, to a native
     route that does not consume it is an error; see
     \code{\link{np-data-interfaces}}.
@@ -162,6 +162,17 @@ These arguments identify the response, endogenous variables, instruments, exogen
 \subsection{Plot Controls}{
 Choose the displayed quantity, data overlays and plot output.
 }
+
+  \item{plot.vars,neval}{
+    For a structural slice, supply the name or index of one endogenous
+    coordinate and optionally the number of evaluation sites (default 50).
+    A multivariate fit varies the first endogenous coordinate by default.
+    The other endogenous and exogenous coordinates are held at their
+    empirical median profiles. The subtitle and saved request record these
+    values. An enabled response overlay shows the original observations
+    across all profiles. A univariate fit uses its stored coordinates unless
+    a new slice is requested. Instruments do not enter the plotted axis.
+  }
 
   \item{data.overlay}{
     logical; overlay the training response on a structural-function display.

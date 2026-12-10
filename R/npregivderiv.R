@@ -689,9 +689,7 @@ plot.npregivderiv <- function(x,
     dots = list(...)
   )
   output <- match.arg(output)
-  variable <- names(x[["z", exact = TRUE]])[1L]
-  if (is.null(variable) || is.na(variable) || !nzchar(variable)) variable <- "z"
-  result <- .np_plot_data_from_iv(spec, variable)
+  result <- .np_plot_data_from_iv(spec, spec$variable)
   if (!identical(output, "data")) .np_iv_plot_render(spec)
   if (identical(output, "plot")) invisible(NULL) else result
 }

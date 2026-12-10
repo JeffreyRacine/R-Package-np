@@ -121,22 +121,26 @@
     }
     if (streaming) {
       reverse <- .np_iv_row_stage(n,nrow(e),rows,cache)
+      # On the same continuous training grid with the default symmetric
+      # kernel, H = sum_k diag(C_k) K diag(W_k). Its transpose swaps the
+      # two coefficient tables. Other kernel geometries retain exact rows.
+      symmetric <- all(numeric.cols) && identical(x,e) &&
+        !length(setdiff(names(kernel),c("ukertype","okertype","bandwidth.divide")))
       return(function(rhs,transpose=FALSE) {
-        if (transpose) return(reverse(rhs,TRUE))
+        if (transpose && !symmetric) return(reverse(rhs,TRUE))
+        weights <- if (transpose) C else W
+        terms <- if (transpose) W else C
         rhs <- .np_iv_rhs(rhs,n)
-        # The native weighted sum returns q x d moments at each site. A
-        # single collective handles all d responses, with the same fixed
-        # kernel normalization and training roles as the scalar fitter.
         width <- max(1L,floor(262144 / max(n,length(C))))
         result <- matrix(0,nrow(e),ncol(rhs))
         for (first in seq.int(1L,ncol(rhs),by=width)) {
           cols <- first:min(ncol(rhs),first+width-1L)
           values <- do.call(npksum,c(list(txdat=x,exdat=e,bws=h,
-                       tydat=rhs[,cols,drop=FALSE],weights=W),kernel))$ksum
+                       tydat=rhs[,cols,drop=FALSE],weights=weights),kernel))$ksum
           moments <- array(values,c(ncol(W),length(cols),nrow(e)))
           out <- matrix(0,nrow(e),length(cols))
           for (k in seq_len(ncol(W)))
-            out <- out + C[,k] * t(matrix(moments[k,,],nrow=length(cols)))
+            out <- out + terms[,k] * t(matrix(moments[k,,],nrow=length(cols)))
           result[,cols] <- out
         }
         result

@@ -863,8 +863,14 @@
     overlay_args = spec$overlay.args, rug = if (spec$rug) spec$rug.x else NULL)
   panel <- .np_plot_data_panel(grid, "Z", .np_plot_data_values(spec$curve.args$y, id),
     .np_plot_data_empty_intervals(), display)
-  .np_plot_data(spec$family, list(errors = "none", gradients = spec$gradients),
-    list(panel_1 = panel), target)
+  request <- list(errors = "none", gradients = spec$gradients)
+  if (length(spec$conditioning)) request$conditioning <- spec$conditioning
+  if (!is.null(spec$shape)) {
+    panel$display$iv_constraint <- spec$shape
+    target$label <- paste(if (spec$shape$enforced) "Shape-constrained" else "Tilted",
+                          if (spec$gradients) "structural derivative" else "structural function")
+  }
+  .np_plot_data(spec$family, request, list(panel_1 = panel), target)
 }
 
 .np_plot_data_direct <- function(interval.request, family, request, panels, targets,
