@@ -104,8 +104,18 @@
   ze <- if (is.null(slice)) at else slice$zeval
   xe <- if (!is.null(slice)) slice$xeval
   partial <- if (is.null(slice)) 1L else slice$partial
-  f <- .np_iv_plot_local_fit(s, ze, xe, gradient, partial)
-  estimate <- f$estimate
+  step <- pilot[["slope_step"]]
+  if (is.null(step)) {
+    f <- .np_iv_plot_local_fit(s, ze, xe, gradient, partial)
+    estimate <- f$estimate
+  } else {
+    points <- c(at - step, at + step)
+    if (any(at + step <= at - step))
+      stop("The IV slope step cannot distinguish the requested coordinates.", call.=FALSE)
+    f <- .np_iv_plot_local_fit(s, points, NULL, FALSE, 1L)
+    i <- seq_along(at)
+    estimate <- (f$estimate[i + length(i)] - f$estimate[i]) / (2 * step)
+  }
   if (length(estimate) != length(at) || any(!is.finite(estimate)))
     stop("the fitted IV specification did not produce a finite requested level or derivative at every evaluation site", call. = FALSE)
   estimate <- as.numeric(estimate)
@@ -126,6 +136,8 @@
   beta <- qr.coef(first, y - as.numeric(f$phi))
   center <- estimate + drop(.np_iv_plot_dictionary(E, pilot$z, derivative) %*% beta)
   if (!keep.estimate) return(center)
+  if (!is.null(step))
+    estimate <- as.numeric(.np_iv_plot_local_fit(s, ze, xe, TRUE, partial)$estimate)
   exogenous.columns <- if (is.null(s$design$x)) 0L else
     ncol(.np_iv_plot_dictionary(s$design$x, tail(pilot$z, NCOL(s$design$x)))) - 1L
   list(estimate=estimate, center=center, training=f$phi,
@@ -206,6 +218,9 @@
   }
   pilot <- list(z = .np_iv_plot_dictionary_spec(Z, c(-.4, .4)),
                 w = .np_iv_plot_dictionary_spec(W, seq(-.72, .72, length.out = 4L)))
+  if (identical(family, "npregiv") && gradient) {
+    pilot$slope_step <- 0.001 * pilot$z[[1L]]$scale
+  }
   original <- .np_iv_plot_curve_value(tuning, at, gradient, pilot, keep.estimate = TRUE)
   if (!isTRUE(all.equal(as.numeric(original$training), as.numeric(object$phi), tolerance = 1e-7)))
     stop("The frozen IV plot path did not reproduce the fitted structural curve.", call. = FALSE)
@@ -263,6 +278,11 @@
     reference_law = "independent complete-case pairs", draws = request$B,
     calibration = request$interval, resolution = result$resolution,
     components = setNames(lapply(scopes, component), scopes))
+  if (!is.null(pilot[["slope_step"]])) {
+    owner$construction <- paste(owner$construction,
+      "with a centered difference of the fitted level and the analytic derivative of its moment correction")
+    owner$derivative_step <- pilot$slope_step
+  }
   out <- .np_plot_data(family, request, list(panel_1 = panel), target, list(iv_pairs = owner),
                        diagnostics = list(iv = original$strength))
   if (output != "data") plot(out)
