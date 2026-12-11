@@ -2758,8 +2758,7 @@ plot.npregiv <- function(x,
                          output = c("plot", "data", "plot-data"),
                          ..., plot.vars = NULL, neval = NULL) {
   .np_plot_check_public_names(.np_plot_dot_names(substitute(list(...))[-1L]))
-  inference.args <- c("errors", "center", "bootstrap", "interval", "band", "alpha",
-                      "B", "gaussian.draws", "boot.control", "random.seed")
+  inference.args <- .np_iv_continuous_controls()
   matched.call <- match.call(expand.dots = FALSE)
   .np_plot_validate_npregiv_call(
     sys.call(),
@@ -2775,6 +2774,10 @@ plot.npregiv <- function(x,
   if (length(supplied) && !identical(supplied$errors, "asymptotic") &&
       !identical(supplied$errors, "bootstrap"))
     stop("IV interval controls require asymptotic or bootstrap errors", call. = FALSE)
+  if (length(supplied) && identical(supplied$bootstrap, "inid") &&
+      is.numeric(as.data.frame(x$z)[[1L]]))
+    return(.np_iv_continuous_bands(x, "npregiv", gradients, supplied, graphics,
+      match.arg(output), data.overlay, data.rug, neval, plot.vars))
   spec <- .np_iv_plot_spec(
     object = x,
     family = "npregiv",

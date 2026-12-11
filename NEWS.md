@@ -1,5 +1,7 @@
 # np 0.80-4
 
+* Continuous scalar IV plots now offer experimental fixed-path independent pairs bands for structural levels and first derivatives.
+
 * Frozen Tikhonov level hats use a smaller system for larger designs with two or three endogenous and instrument categories. Forward and transpose applications retain the original response weights.
 
 * Structural level plots for IV models support bias-corrected Gaussian and wild bootstrap intervals with two or three categories in each role. With two endogenous levels and three instrument categories, the corrected levels use two-stage least squares.

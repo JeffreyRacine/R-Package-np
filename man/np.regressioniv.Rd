@@ -503,6 +503,21 @@ response columns. The original fit selects its tuning once.
   inverse problem and does not apply the ordinary-regression residual
   uncertainty correction to IV inference.
 
+    For a single continuous endogenous predictor and one continuous instrument,
+    an experimental complete-case pairs band is available for the structural
+    function and its derivative. Request \code{errors="bootstrap"},
+    \code{center="bias-corrected"} and \code{bootstrap="inid"} together.
+    Each resample refits the structural function and its residual moment
+    correction with the original bandwidths, regularization path and pilot
+    coordinate scales. Use \code{interval="sd"} (default) or
+    \code{interval="percentile"}, and \code{band="pointwise"},
+    \code{"simultaneous"}, \code{"bonferroni"} or \code{"all"}.
+    Simultaneous coverage concerns the displayed evaluation sites. Structural
+    slopes on curved designs can undercover even with informative instruments.
+    This option assumes independent observations and an unrestricted fit
+    without exogenous predictors.
+
+
   For independent observations with one endogenous factor and one instrument
   factor, each having the same number of categories (two or three), both regularization methods support
   approximate structural level intervals. Use \code{center="bias-corrected"} with
