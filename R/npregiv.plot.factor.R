@@ -9,6 +9,11 @@
   at <- match(as.character(grid), levels(z))
   if (anyNA(at) || anyNA(iz) || anyNA(iw))
     stop("the IV grid and training factors must use observed categories", call. = FALSE)
+  if (nlevels(w) != k) {
+    if (k != 2L || nlevels(w) != 3L)
+      stop("overidentified IV bands require two structural and three instrument categories", call. = FALSE)
+    return(.np_iv_factor_overidentified(z, w, y, iz, iw, at))
+  }
   cell <- iw + k * (iz - 1L)
   counts <- matrix(tabulate(cell, nbins = k * k), k, k)
   if (any(rowSums(counts) == 0L) || any(colSums(counts) == 0L))
@@ -40,6 +45,48 @@
   n <- length(y)
   list(center = unname(theta[at]), residual = rep.int(1, n),
        rows = sqrt((n - 1)/n) * (influence - rowMeans(influence)))
+}
+
+# With three instrument categories and two structural levels the moment
+# table is rectangular. Whitening each row by sqrt(n_w) gives the same
+# normal equations as observation-level two-stage least squares.
+.np_iv_factor_overidentified <- function(z, w, y, iz, iw, at) {
+  cell <- iw + 3L * (iz - 1L)
+  counts <- matrix(tabulate(cell, 6L), 3L, 2L)
+  if (any(colSums(counts) == 0L) || any(rowSums(counts) == 0L))
+    stop("each structural and instrument category needs observations", call. = FALSE)
+  offsets <- unname(vapply(split(as.numeric(y), iz), mean, numeric(1L)))
+  centered <- as.numeric(y) - offsets[iz]
+  totals <- drop(rowsum(centered, iw))
+  project <- function(counts) {
+    nw <- rowSums(counts)
+    if (any(nw == 0L)) return(NULL)
+    factorization <- qr(counts / sqrt(nw))
+    if (factorization$rank < 2L) return(NULL)
+    qr.coef(factorization, diag(1 / sqrt(nw)))
+  }
+  weights <- project(counts)
+  if (is.null(weights))
+    stop("the observed instrument by structural category table does not identify both IV levels", call. = FALSE)
+  theta <- offsets + drop(weights %*% totals)
+  deleted <- matrix(0, length(at), length(y))
+  for (indices in split(seq_along(cell), cell)) {
+    i <- indices[1L]
+    subtable <- counts
+    subtable[cell[i]] <- subtable[cell[i]] - 1L
+    weights <- project(subtable)
+    if (is.null(weights))
+      stop(sprintf("deleting an observation in instrument category '%s' and structural category '%s' leaves the IV levels unidentified",
+                   levels(w)[iw[i]], levels(z)[iz[i]]), call. = FALSE)
+    # All deletions in this cell share a projection. Only the removed
+    # observation's contribution to the instrument outcome total changes.
+    weights <- weights[at, , drop = FALSE]
+    deleted[, indices] <- drop(weights %*% totals) -
+      tcrossprod(weights[, iw[i]], centered[indices])
+  }
+  n <- length(y)
+  list(center = unname(theta[at]), residual = rep.int(1, n),
+       rows = -sqrt((n - 1)/n) * (deleted - rowMeans(deleted)))
 }
 
 # Refit the just-identified Fuller(1) k-class model on complete cases. The
@@ -115,8 +162,9 @@
   w <- as.data.frame(s$design$w)
   if (spec$gradients || !is.null(spec$shape) || !is.null(s$design[["x"]]) ||
       ncol(z) != 1L || ncol(w) != 1L || !is.factor(z[[1L]]) || !is.factor(w[[1L]]) ||
-      !nlevels(z[[1L]]) %in% 2:3 || nlevels(w[[1L]]) != nlevels(z[[1L]]))
-    stop("IV confidence bands currently support structural levels for one endogenous factor and one instrument factor, each with two or three categories", call. = FALSE)
+      !nlevels(z[[1L]]) %in% 2:3 || !nlevels(w[[1L]]) %in% 2:3 ||
+      nlevels(w[[1L]]) < nlevels(z[[1L]]))
+    stop("IV confidence bands currently support structural levels for one endogenous factor and one instrument factor, each with two or three categories and at least as many instrument as structural categories", call. = FALSE)
   if (!identical(supplied[["center"]], "bias-corrected"))
     stop('IV categorical confidence bands require center = "bias-corrected"', call. = FALSE)
   for (key in intersect(names(supplied), c("band", "errors", "interval", "bootstrap", "alpha",
@@ -148,6 +196,9 @@
   if (is.null(law)) law <- "wild"
   block <- boot && law %in% c("fixed", "geom")
   cases <- boot && (identical(law, "inid") || block)
+  overidentified <- nlevels(w[[1L]]) > nlevels(z[[1L]])
+  if (overidentified && cases)
+    stop("three instrument categories and two structural levels currently support Gaussian and wild bootstrap intervals", call. = FALSE)
   if (!cases)
     process <- .np_iv_factor_process(z[[1L]], w[[1L]], s$response, spec$curve.args$x)
   if (boot) {
@@ -221,10 +272,10 @@
   }
   if (!cases) result$covariance <- tcrossprod(process$rows)
   dimnames(result$covariance) <- rep(list(as.character(spec$curve.args$x)), 2L)
-  .np_iv_factor_plot_data(spec, graphics, request, result, output)
+  .np_iv_factor_plot_data(spec, graphics, request, result, output, overidentified)
 }
 
-.np_iv_factor_plot_data <- function(spec, graphics, request, result, output) {
+.np_iv_factor_plot_data <- function(spec, graphics, request, result, output, overidentified = FALSE) {
   saved <- .np_plot_data_from_iv(spec, spec$variable)
   target <- saved$targets
   id <- target$target_id
@@ -258,10 +309,12 @@
   block <- boot && request$bootstrap %in% c("fixed", "geom")
   owner <- list(errors = request$errors, center = request$center,
     covariance = result$covariance,
-    construction = if (pairs || block) "Fuller(1) categorical IV" else "Saturated categorical IV moments",
+    construction = if (pairs || block) "Fuller(1) categorical IV"
+      else if (overidentified) "Overidentified categorical IV two-stage least squares" else "Saturated categorical IV moments",
     correction_uncertainty = if (block) "Chronological blocks jointly resample both sets of category totals and their cross-table."
       else if (pairs) "Complete-case pairs jointly resample both sets of category totals and their cross-table." else "Case deletion varies the instrument-category counts and the outcome totals used in the correction.",
     conditioning = if (block) "Stationary observations in chronological order and an identified instrument by structural category table"
+      else if (overidentified) "Independent observations, informative instruments and correctly specified conditional instrument moments"
       else "Independent observations and an identified instrument by structural category table",
     reference_law = if (block) switch(request$bootstrap, fixed="Circular fixed-length blocks", geom="Stationary geometric-length blocks")
       else if (pairs) "Independent complete-case pairs" else if (boot) "Independent case multipliers" else "Gaussian case influence process",

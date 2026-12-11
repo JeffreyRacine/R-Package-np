@@ -504,7 +504,7 @@ response columns. The original fit selects its tuning once.
   uncertainty correction to IV inference.
 
   For independent observations with one endogenous factor and one instrument
-  factor, each having two or three categories, both regularization methods support
+  factor, each having the same number of categories (two or three), both regularization methods support
   approximate structural level intervals. Use \code{center="bias-corrected"} with
   \code{errors="asymptotic"} or \code{errors="bootstrap"}. For Gaussian and wild intervals, the corrected
   levels solve the empirical instrument moment equations. Separate markers
@@ -516,7 +516,18 @@ response columns. The original fit selects its tuning once.
   \code{band="simultaneous"} and \code{band="bonferroni"} target all
   displayed structural levels jointly. Use \code{band="all"} to obtain all three.
   The Gaussian and wild approximations use the same delete-one influences.
-  With \code{bootstrap="inid"}, independent pairs resample the complete
+  Gaussian and wild intervals also support two endogenous categories and three
+  instrument categories. The corrected markers are the two-stage least-squares
+  levels. They estimate the structural levels when the conditional instrument
+  moments hold in all three categories and the instruments are informative.
+  The instrument-category outcome means must lie on a common line as a
+  function of the probability of the second endogenous level. Weak instruments
+  can give substantial undercoverage even when every deletion has full rank.
+  Wild percentile limits use quantiles of the joint multiplier perturbations
+  of the corrected levels.
+
+  With equal numbers of endogenous and instrument categories,
+  \code{bootstrap="inid"} resamples the complete
   observations. This request uses a Fuller(1) k-class estimator of the
   category levels. Each draw refits the instrument projection and the
   corrected levels, including the Fuller adjustment. The corrected marker
@@ -533,7 +544,8 @@ response columns. The original fit selects its tuning once.
   The inference record in the returned plot data includes the case-deletion or pairs
   covariance of the displayed structural levels. Ordered levels are unrestricted.
 
-  For stationary, short-memory observations in chronological order, \code{bootstrap="fixed"}
+  For equal category counts and stationary, short-memory observations in
+  chronological order, \code{bootstrap="fixed"}
   resamples circular blocks and \code{bootstrap="geom"} resamples blocks of
   geometric length. These options support \code{interval="sd"} and use the
   same Fuller estimator in the original sample and every refit. They

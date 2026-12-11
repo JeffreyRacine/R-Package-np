@@ -275,3 +275,29 @@ test_that("IV blocks preserve chronological samples and their RNG continuation",
     })
   }
 })
+
+test_that("overidentified IV levels and influences match observation-level two-stage least squares", {
+  w <- factor(rep(1:3, each = 8L))
+  z <- factor(c(1,1,1,1,1,1,2,2, 1,1,1,1,2,2,2,2, 1,1,2,2,2,2,2,2))
+  y <- as.numeric(z) + sin(seq_along(z))
+  instrument <- model.matrix(~ w - 1)
+  structural <- model.matrix(~ z - 1)
+  fit <- function(i) {
+    projected <- qr.fitted(qr(instrument[i, , drop = FALSE]), structural[i, , drop = FALSE])
+    unname(qr.coef(qr(projected), y[i]))
+  }
+  ids <- seq_along(y)
+  deleted <- vapply(ids, function(i) fit(ids[-i]), numeric(2L))
+  expected <- -sqrt((length(y) - 1) / length(y)) * (deleted - rowMeans(deleted))
+  at <- c(2L, 1L, 2L)
+  result <- .np_iv_factor_process(z, w, y, levels(z)[at])
+  expect_equal(result$center, fit(ids)[at], tolerance = 1e-11)
+  expect_equal(unname(result$rows), expected[at, , drop = FALSE], tolerance = 1e-11)
+  flat <- .np_iv_factor_process(z, w, c(1e8 + .1, 1e8 - .3)[z], levels(z))
+  expect_equal(unname(flat$rows), matrix(0, 2L, length(z)), tolerance = 1e-11)
+  # One deletion from the first cell leaves equal probabilities in every row.
+  ww <- factor(c(1,1,2,2,3,3,1))
+  zz <- factor(c(1,2,1,2,1,2,1))
+  expect_error(.np_iv_factor_process(zz, ww, seq_along(zz), levels(zz)), "deleting an observation")
+  expect_error(.np_iv_factor_process(zz[-7L], ww[-7L], 1:6, levels(zz)), "does not identify")
+})
