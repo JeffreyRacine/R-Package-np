@@ -360,7 +360,7 @@ These arguments control returned kernel weights, starting values, residual smoot
     For unordered Tikhonov predictors or instruments, specify the same unordered
     kernel explicitly for every stage. Sample-dependent support bounds are
     outside the fixed-support calculation.
-    A slope whose recorded iterate differs from the reported slope has
+    In historical fits, a slope whose recorded iterate differs from the reported slope has
     unavailable uncertainty.
   }
   \item{return.weights.phi}{

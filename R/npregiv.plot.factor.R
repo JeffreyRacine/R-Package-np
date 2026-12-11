@@ -247,7 +247,12 @@
       ncol(z) != 1L || ncol(w) != 1L || !is.factor(z[[1L]]) || !is.factor(w[[1L]]) ||
       !nlevels(z[[1L]]) %in% 2:3 || !nlevels(w[[1L]]) %in% 2:3 ||
       nlevels(w[[1L]]) < nlevels(z[[1L]]))
-    stop("IV confidence bands currently support structural levels for one endogenous factor and one instrument factor, each with two or three categories and at least as many instrument as structural categories", call. = FALSE)
+    stop(paste0("Categorical IV bands require unrestricted structural levels for one endogenous factor ",
+                "and one instrument factor, each with two or three categories and at least as many ",
+                "instrument as structural categories. For an unrestricted fit with one continuous ",
+                "endogenous predictor, one continuous instrument, no exogenous predictors and independent ",
+                'observations, use errors="bootstrap", center="bias-corrected" and bootstrap="inid".'),
+         call. = FALSE)
   if (!identical(supplied[["center"]], "bias-corrected"))
     stop('IV categorical confidence bands require center = "bias-corrected"', call. = FALSE)
   for (key in intersect(names(supplied), c("band", "errors", "interval", "bootstrap", "alpha",

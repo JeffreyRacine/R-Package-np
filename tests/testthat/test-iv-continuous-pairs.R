@@ -17,6 +17,8 @@ test_that("continuous IV pairs refit the level and its correction at fixed tunin
   expect_match(saved$inference$iv_pairs$correction_uncertainty, "re-estimated")
   expect_identical(summary(saved)$bands$interval, rep("sd", 3L))
   expect_identical(plot(fit, output = "data")$request$errors, "none")
+  expect_error(plot(fit, errors = "bootstrap", center = "bias-corrected", output = "data"),
+               'bootstrap="inid"', fixed = TRUE)
 })
 
 test_that("Landweber pairs use certified local rows for isolated donors", {

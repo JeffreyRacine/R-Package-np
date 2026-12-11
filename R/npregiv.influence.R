@@ -228,7 +228,8 @@
 # not establish equality of the two influence maps.
 .np_iv_if_last_slope <- function(s, fit) {
   identical(s$method, "Landweber-Fridman") && isTRUE(s$smoothing$degree == 0L) &&
-    isTRUE(fit[["norm.index"]] < length(fit[["norm.stop"]]))
+    isTRUE(fit[["norm.index"]] < length(fit[["norm.stop"]])) &&
+    !identical(fit[["iv.record"]][["reported.slope.index"]], fit[["norm.index"]])
 }
 
 .np_iv_if_match <- function(value, reference) {
