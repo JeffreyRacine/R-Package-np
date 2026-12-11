@@ -8,7 +8,7 @@
   and finite-grid analytic intervals for the fitted regularized curve at fixed
   tuning. Local-constant Landweber slopes now use the selected level update.
 
-* Continuous IV slope plots offer an experimental differentiated-level option for simultaneous SD bands from independent pairs. Landweber pairs refits reuse certified local-linear rows.
+* Continuous IV slope plots offer an experimental differentiated-level option for pointwise, simultaneous and Bonferroni SD limits from independent pairs. Landweber pairs refits reuse certified local-linear rows.
 
 * Continuous scalar IV plots now offer experimental fixed-path independent pairs bands for structural levels and first derivatives.
 

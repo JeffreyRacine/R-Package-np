@@ -173,9 +173,10 @@ Choose the displayed quantity, data overlays and plot output.
     For a continuous structural slope, \code{"reported"} uses the fitted
     local slope in the bias correction. With \code{gradients=TRUE},
     \code{errors="bootstrap"}, \code{center="bias-corrected"},
-    \code{bootstrap="inid"}, \code{band="simultaneous"} and \code{interval="sd"},
+    \code{bootstrap="inid"} and \code{interval="sd"},
     \code{"differentiated"} uses a centered numerical derivative of the fitted
     structural level plus the analytic derivative of the moment correction.
+    The same draws supply pointwise, simultaneous and Bonferroni limits.
     Each pairs draw recomputes both terms with the original bandwidths,
     regularization path and difference step. This experimental option applies
     to one continuous endogenous predictor and one continuous instrument with
