@@ -249,6 +249,12 @@
   }
   y <- as.numeric(s$response)
   n <- length(y)
+  step <- pilot[["slope_step"]]
+  if (!is.null(step)) {
+    slope.at <- at
+    at <- c(at - step, at + step)
+    gradient <- FALSE
+  }
   q <- c(z, at)
   ev <- n + seq_along(at)
   lanes <- seq_len(ncol(indices))
@@ -324,6 +330,12 @@
       }
     }
     value <- if (gradient) der else state[ev, , drop = FALSE]
+  }
+  if (!is.null(step)) {
+    at <- slope.at
+    i <- seq_along(at)
+    value <- (value[i + length(i), , drop=FALSE] - value[i, , drop=FALSE]) / (2 * step)
+    gradient <- TRUE
   }
   if (!is.null(pilot)) {
     P <- .np_iv_plot_dictionary(data.frame(z), pilot$z)
