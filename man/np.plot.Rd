@@ -951,6 +951,14 @@ Further plotting controls are passed through \code{\dots} to the relevant plot m
   bootstrap laws retain their documented corrected-process calibration;
   see \code{\link{np_bias_control}} for law-specific definitions and support.
 
+  For one ordered predictor, alone in a local-constant fit or together
+  with one continuous predictor, \code{interval="sd"} supports the
+  absolute-root construction for asymptotic errors and the Mammen wild
+  bootstrap. This option requires fixed bandwidths and, for a continuous
+  predictor, an unbounded second-order Gaussian kernel. Ordered effects
+  compare adjacent levels. With the band omitted, an explicit SD request
+  selects pointwise limits.
+
   Fixed-bandwidth second-order Epanechnikov kernels with none/fixed support
   and second-order beta kernels with declared finite fixed support admit explicit
   \code{"asymmetric-sd"} and
