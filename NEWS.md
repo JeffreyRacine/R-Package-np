@@ -4,7 +4,7 @@
 
 * Structural level plots for IV models support bias-corrected Gaussian and wild bootstrap intervals with two or three categories in each role. With two endogenous levels and three instrument categories, the corrected levels use two-stage least squares.
 
-* For independent categorical IV levels, explicit `bootstrap="inid"` refits Fuller(1) levels on each complete-case bootstrap sample.
+* For independent categorical IV levels, explicit `bootstrap="inid"` refits Fuller(1) levels on each complete-case bootstrap sample, including when three instrument categories identify two structural levels.
 
 * Categorical IV levels support SD bands for stationary time series using circular fixed-length or geometric-length blocks.
 
