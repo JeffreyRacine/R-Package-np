@@ -214,7 +214,8 @@ npregiv.default <- function(y,
                     regtype=NULL,
                     degree=NULL,
                     nomad=FALSE,
-                    ...) {
+                    ..., se=FALSE) {
+  if (!missing(se)) se <- npValidateScalarLogical(se, "se")
   .np_reject_native_data(substitute(list(...))[-1L])
 
   .npRmpi_require_active_slave_pool(where = "npregiv()")
@@ -2709,6 +2710,7 @@ npregiv.default <- function(y,
   }
   })
   result$iv.record <- record
+  if (se) result <- .np_iv_fit_se(result)
   return(result)
 
 }
@@ -2801,9 +2803,12 @@ plot.npregiv <- function(x,
     gradients = gradients,
     data_overlay = data.overlay,
     data_rug = data.rug,
-    dots = graphics, plot.vars = plot.vars, neval = neval
+    dots = graphics, plot.vars = plot.vars, neval = neval,
+    keep.sites = identical(supplied$errors, "asymptotic")
   )
   output <- match.arg(output)
+  if (identical(supplied$errors, "asymptotic") && is.numeric(as.data.frame(x$z)[[1L]]))
+    return(.np_iv_asymptotic_bands(x, spec, supplied, graphics, output))
   if (length(supplied)) return(.np_iv_factor_bands(x, spec, supplied, graphics, output))
   result <- .np_plot_data_from_iv(spec, spec$variable)
   if (!identical(output, "data")) .np_iv_plot_render(spec)

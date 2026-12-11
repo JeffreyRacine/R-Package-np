@@ -83,7 +83,7 @@ npregivderivbw <- function(y, ...) {
     if (!identical(args[[role]], s$design[[role]]))
       stop("the frozen IV training design differs in ", role, call. = FALSE)
   }
-  flags <- if (family == "npregiv") c("return.weights.phi",
+  flags <- if (family == "npregiv") c("se", "return.weights.phi",
     "return.weights.phi.deriv.1", "return.weights.phi.deriv.2")
   extra <- setdiff(names(args), c(names(s$design), "zeval", "xeval", flags))
   if (length(extra))

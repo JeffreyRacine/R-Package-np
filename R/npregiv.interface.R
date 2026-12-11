@@ -583,7 +583,7 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
       gradients = if (derivative) !is.null(object$phi.prime) else !is.null(object$phi.deriv.1),
       residuals = NROW(object$y) == length(object$phi),
       predict = FALSE,
-      se = FALSE
+      se = !is.null(object[["phi.se"]])
     )
   )
 }
@@ -786,7 +786,7 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
 
 # One structural coordinate varies. Other Z and exogenous X coordinates
 # retain the package's usual median profiles and their fitted factor levels.
-.np_iv_plot_slice <- function(object, plot.vars, neval, gradients) {
+.np_iv_plot_slice <- function(object, plot.vars, neval, gradients, keep.sites = FALSE) {
   s <- .np_iv_tuning(object, "npregiv")
   z <- as.data.frame(s$design$z)
   x <- if (!is.null(s$design$x)) as.data.frame(s$design$x)
@@ -815,7 +815,9 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
   op <- .np_iv_prepare(s, "npregiv", ze, xe, as.integer(gradients), partial)
   value <- drop(op$apply(s$response)) + op$offset()
   fixed <- c(as.list(ze[1L, -j, drop = FALSE]), if (!is.null(xe)) as.list(xe[1L,,drop=FALSE]))
-  list(variable = names(z)[j], training = z[j], x = axis, y = value, fixed = fixed)
+  ans <- list(variable = names(z)[j], training = z[j], x = axis, y = value, fixed = fixed)
+  if (keep.sites) ans$sites <- list(z = ze, x = xe, variable = j, partial = partial)
+  ans
 }
 
 .np_iv_plot_auto_range <- function(values, axis, logged = FALSE) {
@@ -839,7 +841,7 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
                              gradients,
                              data_overlay,
                              data_rug,
-                             dots, plot.vars = NULL, neval = NULL) {
+                             dots, plot.vars = NULL, neval = NULL, keep.sites = FALSE) {
   family <- match.arg(family)
   gradients <- npValidateScalarLogical(gradients, "gradients")
   data_overlay <- npValidateScalarLogical(data_overlay, "data.overlay")
@@ -851,7 +853,7 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
   if (family == "npregiv" && (!is.null(plot.vars) || !is.null(neval) ||
       (NCOL(z) > 1L && !is.null(object[["iv.record"]])))) {
     if (!is.null(shaped)) stop("IV shape displays use the fitted enforcement coordinates", call. = FALSE)
-    slice <- .np_iv_plot_slice(object, plot.vars, if (is.null(neval)) 50L else neval, gradients)
+    slice <- .np_iv_plot_slice(object, plot.vars, if (is.null(neval)) 50L else neval, gradients, keep.sites)
     z <- slice$training
   }
   if (is.null(z) || NCOL(z) != 1L)
@@ -991,6 +993,7 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
     family = family,
     variable = zname,
     conditioning = slice$fixed,
+    sites = if (keep.sites) slice$sites,
     shape = if (!is.null(shaped)) list(target=shaped$target, at=shaped$at,
                                         nodes=shaped$nodes, enforced=enforced),
     gradients = gradients,
@@ -1102,9 +1105,15 @@ fitted.npregiv <- function(object, ...) {
   .np_iv_restore_omit(object, object$phi)
 }
 
-gradients.npregiv <- function(x, ...) {
+gradients.npregiv <- function(x, ..., se = FALSE) {
   .np_reject_gradient_order_alias(substitute(list(...))[-1L],
                                   "gradients.npregiv")
+  if (!missing(se) && npValidateScalarLogical(se, "se")) {
+    value <- x[["phi.deriv.1.se"]]
+    if (is.null(value))
+      stop("Standard errors for the reported IV slopes are unavailable for this fit.", call. = FALSE)
+    return(.np_iv_restore_omit(x, value))
+  }
   if (is.null(x$phi.deriv.1))
     stop("structural derivatives are not available in this npregiv object",
          call. = FALSE)
