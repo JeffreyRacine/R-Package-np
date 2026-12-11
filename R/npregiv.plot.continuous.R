@@ -208,8 +208,8 @@
     request$slope_method <- slope.method
     request$supplied <- c(request$supplied, "slope.method")
     if (identical(slope.method, "differentiated") &&
-        (!gradient || request$interval != "sd" || request$band != "simultaneous"))
-      stop('The differentiated slope requires gradients=TRUE, interval="sd" and band="simultaneous".',
+        (!gradient || request$interval != "sd"))
+      stop('The differentiated slope requires gradients=TRUE and interval="sd".',
            call. = FALSE)
   }
   request$argument_origin <- list(version = 1L, supplied = request$supplied)

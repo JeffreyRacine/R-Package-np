@@ -44,7 +44,7 @@ test_that("Landweber pairs use certified local rows for isolated donors", {
   }
 })
 
-test_that("the differentiated structural slope is an explicit simultaneous SD choice", {
+test_that("the differentiated structural slope is an explicit SD choice", {
   set.seed(6831)
   w <- rnorm(64)
   v <- rnorm(64)
@@ -63,8 +63,16 @@ test_that("the differentiated structural slope is an explicit simultaneous SD ch
   expect_gt(differentiated$inference$iv_pairs$derivative_step, 0)
   expect_identical(differentiated$panels[[1]]$values$estimate, incumbent$panels[[1]]$values$estimate)
   expect_true("slope.method" %in% differentiated$request$supplied)
-  expect_error(draw(slope.method = "differentiated", interval = "percentile"), "simultaneous")
-  expect_error(draw(slope.method = "differentiated", band = "all"), "simultaneous")
+  expect_error(draw(slope.method = "differentiated", interval = "percentile"), "interval")
+  all.scopes <- draw(slope.method = "differentiated", band = "all")
+  limits <- all.scopes$panels[[1]]$intervals
+  for (scope in c("pointwise", "simultaneous", "bonferroni")) {
+    named <- draw(slope.method = "differentiated", band = scope)$panels[[1]]$intervals
+    subset <- limits[limits$band == scope, , drop = FALSE]
+    expect_equal(nrow(subset), nrow(named))
+    expect_identical(subset$lower, named$lower)
+    expect_identical(subset$upper, named$upper)
+  }
   expect_error(draw(slope.method = "differentiated", gradients = FALSE), "gradients")
   expect_error(plot(fit, slope.method = "differentiated", output = "data"), "continuous IV")
 })
