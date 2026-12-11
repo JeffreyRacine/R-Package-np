@@ -6,6 +6,7 @@
 \alias{print.summary.npregiv}
 \alias{fitted.npregiv}
 \alias{gradients.npregiv}
+\alias{se.npregiv}
 \alias{residuals.npregiv}
 \alias{plot.npregiv}
 
@@ -70,7 +71,7 @@ npregiv(y,
         regtype = NULL,
         degree = NULL,
         nomad = FALSE,
-        \dots)
+        \dots, se = FALSE)
 
 \method{npregiv}{formula}(y,
         data = NULL,
@@ -367,6 +368,22 @@ These arguments control returned kernel weights, starting values, residual smoot
   }
 
 
+  \item{se}{
+    Request experimental analytic standard errors for the fitted regularized
+    curve under independent sampling. The calculation treats bandwidths,
+    degree, regularization parameters and the returned iteration as fixed.
+    Retrieve training results with \code{se(fit)} and
+    \code{gradients(fit, se=TRUE)}. For a supplied evaluation grid, use
+    \code{fit$phi.eval.se} and \code{fit$phi.deriv.eval.1.se}.
+    For degree two or higher use \code{gradients(fit, se=TRUE, gradient.order=2L)}
+    for stored second partials and \code{fit$phi.deriv.eval.2.se} on an
+    evaluation grid. The computation requires identified local polynomial systems.
+    For unordered Tikhonov predictors or instruments, specify the same unordered
+    kernel explicitly for every stage. Sample-dependent support bounds are
+    outside the fixed-support calculation.
+    A slope whose recorded iterate differs from the reported slope has
+    unavailable uncertainty.
+  }
   \item{return.weights.phi}{
     a logical value (defaults to \code{FALSE}) indicating whether to
     return the weight matrix which when postmultiplied by the response
@@ -499,6 +516,18 @@ Further arguments are passed to lower-level kernel-sum and estimation routines.
 
 }
 \details{
+For continuous unrestricted IV curves, \code{plot(fit, errors="asymptotic")}
+computes the joint independent-case variation of the fitted IV operators and
+the structural estimate at the displayed coordinates. The default center is
+the fitted regularized curve. Structural coverage depends on smoothing and
+regularization bias. The available scopes are pointwise, Bonferroni and
+simultaneous on the finite grid. The Gaussian calculation requires positive
+variation at each distinct site. Duplicate sites share one comparison and draw.
+Coverage evidence is design-specific. Analytic bands for the continuous
+moment-corrected center are unavailable. With weaker instruments the full
+case derivative of that correction materially overestimated sampling variation
+in a retained finite-sample study.
+
 Use \code{\link{npregivbw}} to extract the selected tuning, then
 \code{npregiv(bws = tune)} to replay it. The matching
 \code{\link{npregivhat}} applies the frozen response operator to new

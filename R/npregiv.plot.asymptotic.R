@@ -1,4 +1,4 @@
-.np_iv_asymptotic_bands <- function(object, spec, supplied, graphics, output) {
+.np_iv_asymptotic_bands <- function(object, spec, supplied, graphics, output, slope.method = NULL) {
   if (!is.null(object[["iv.shape.display"]]))
     stop("IV asymptotic standard errors require an unrestricted fit", call. = FALSE)
   if (any(c("bootstrap", "interval", "B", "boot.control", "wild") %in% names(supplied)))
@@ -43,10 +43,27 @@
   corrected <- identical(req$center, "bias-corrected")
   pilot <- NULL
   center <- raw
+  differentiated <- identical(slope.method, "differentiated")
+  if (differentiated && (!corrected || !spec$gradients || req$band != "simultaneous" ||
+      NCOL(s$design$z) != 1L || !is.null(s$design$x)))
+    stop("Differentiated asymptotic IV slopes require a scalar bias-corrected simultaneous slope band", call.=FALSE)
+  if (!is.null(slope.method)) {
+    req$slope_method <- slope.method
+    req$supplied <- c(req$supplied, "slope.method")
+  }
   if (corrected) {
     pilot <- list(z = .np_iv_plot_dictionary_spec(.np_iv_plot_columns(s$design$z, s$design$x), c(-.4,.4)),
                   w = .np_iv_plot_dictionary_spec(.np_iv_plot_columns(s$design$w, s$design$x), seq(-.72,.72,length.out=4L)))
-    center <- .np_iv_if_correct(s, points, if (spec$gradients) coordinate else 0L, pilot, raw, calc, object$phi)
+    if (differentiated) {
+      step <- .001 * pilot$z[[1L]]$scale
+      if (any(at+step <= at-step)) stop("IV slope step cannot distinguish these sites", call.=FALSE)
+      value <- calc(c(at-step,at+step),FALSE)
+      i <- seq_along(at)
+      center <- list(value=(value$value[i+length(i)]-value$value[i])/(2*step),
+        scores=(value$scores[i+length(i),,drop=FALSE]-value$scores[i,,drop=FALSE])/(2*step))
+      pilot$slope_step <- step
+    }
+    center <- .np_iv_if_correct(s, points, if (spec$gradients) coordinate else 0L, pilot, center, calc, object$phi)
   }
   # A duplicate coordinate contributes only once to the finite comparison
   # family if it has the same center and influence row.
@@ -63,6 +80,8 @@
   saved <- .np_plot_data_from_iv(spec, spec$variable)
   target <- saved$targets
   target$inference_id <- "iv_asymptotic"
+  target$label <- if (spec$gradients) "Slope of the regularized IV fit" else "Regularized IV level"
+  if (corrected) target$label <- paste("Moment-corrected", tolower(target$label))
   panel <- saved$panels[[1L]]
   panel$values <- .np_plot_data_values(raw$value, target$target_id,
     if (corrected) center$value else rep(NA_real_, length(at)), limits$se[lookup])
@@ -77,14 +96,19 @@
     points_args = spec$overlay.args, rug = if (spec$rug) data.frame(z = spec$rug.x))
   req$bootstrap <- req$interval <- req$B <- NULL
   req$gradients <- spec$gradients
+  if (length(spec$conditioning)) req$conditioning <- spec$conditioning
   req$argument_origin <- list(version=1L, supplied=req$supplied)
   if (!joint) req$gaussian_draws <- NULL else req["random_seed"] <- list(seed)
+  critical <- vapply(names(limits$bands), function(scope)
+    switch(scope, pointwise = stats::qnorm(req$alpha/2, lower.tail=FALSE),
+      bonferroni = stats::qnorm(req$alpha/(2*sum(distinct)), lower.tail=FALSE),
+      simultaneous = limits$settings$critical), numeric(1))
   owner <- list(center = req$center, errors = "asymptotic", tuning = s$path,
     construction = "Complete-case covariance for the fitted regularized IV curve",
-    target = if (spec$gradients) "reported slope" else "level",
+    target = if (differentiated) "differentiated corrected level" else if (spec$gradients) "reported slope" else "level",
     sampling = "independent observations, fixed tuning and evaluation sites",
     pilot_coordinates = pilot, settings = limits$settings, sites = at,
-    critical = limits$settings$critical)
+    critical = critical)
   out <- .np_plot_data("npregiv", req, list(panel_1=panel), target, list(iv_asymptotic=owner))
   if (output != "data") plot(out)
   if (output == "plot") invisible(NULL) else out
