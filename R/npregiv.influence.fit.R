@@ -19,7 +19,9 @@
   e <- if(ext) .np_iv_plot_columns(if(is.null(s$grid$zeval)) s$design$z else s$grid$zeval,
                                     if(is.null(s$grid$xeval)) s$design$x else s$grid$xeval)
   fields <- c("phi",if(ext)"phi.eval")
+  last.slope <- .np_iv_if_last_slope(s, fit)
   target <- lapply(seq_along(fields),function(j) {
+    if (last.slope) return(0L)
     partial <- if(j==1L) fit[["phi.deriv.1"]] else fit[["phi.deriv.eval.1"]]
     second <- if(j==1L) fit[["phi.deriv.2"]] else fit[["phi.deriv.eval.2"]]
     c(0L, if (!is.null(partial)) seq_len(ncol(as.matrix(partial))),
