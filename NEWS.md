@@ -1,5 +1,7 @@
 # np 0.80-4
 
+* Continuous IV slope plots offer an experimental differentiated-level option for simultaneous SD bands from independent pairs. Landweber pairs refits reuse certified local-linear rows.
+
 * Continuous scalar IV plots now offer experimental fixed-path independent pairs bands for structural levels and first derivatives.
 
 * Frozen Tikhonov level hats use a smaller system for larger designs with two or three endogenous and instrument categories. Forward and transpose applications retain the original response weights.

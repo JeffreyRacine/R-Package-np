@@ -41,3 +41,28 @@ test_that("Landweber pairs use certified local rows for isolated donors", {
     }
   }
 })
+
+test_that("the differentiated structural slope is an explicit simultaneous SD choice", {
+  set.seed(6831)
+  w <- rnorm(64)
+  v <- rnorm(64)
+  z <- .9 * w + .4 * v
+  y <- sin(z) + .35 * v + rnorm(64, sd = .3)
+  fit <- npregiv(y, z, w, zeval = seq(-1, 1, length.out = 5),
+                 method = "Landweber-Fridman", nmulti = 1L)
+  args <- list(x = fit, gradients = TRUE, errors = "bootstrap", center = "bias-corrected",
+               bootstrap = "inid", band = "simultaneous", output = "data", B = 19L)
+  draw <- function(...) suppressWarnings(do.call(plot, utils::modifyList(args, list(...))))
+  incumbent <- draw()
+  reported <- draw(slope.method = "reported")
+  differentiated <- draw(slope.method = "differentiated")
+  expect_identical(incumbent$panels, reported$panels)
+  expect_null(incumbent$inference$iv_pairs$derivative_step)
+  expect_gt(differentiated$inference$iv_pairs$derivative_step, 0)
+  expect_identical(differentiated$panels[[1]]$values$estimate, incumbent$panels[[1]]$values$estimate)
+  expect_true("slope.method" %in% differentiated$request$supplied)
+  expect_error(draw(slope.method = "differentiated", interval = "percentile"), "simultaneous")
+  expect_error(draw(slope.method = "differentiated", band = "all"), "simultaneous")
+  expect_error(draw(slope.method = "differentiated", gradients = FALSE), "gradients")
+  expect_error(plot(fit, slope.method = "differentiated", output = "data"), "continuous IV")
+})

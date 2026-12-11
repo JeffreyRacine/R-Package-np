@@ -172,7 +172,8 @@
 # The sampling law is explicit. A scalar independent case supplies the
 # response, endogenous regressor and instrument to both estimating steps.
 .np_iv_continuous_bands <- function(object, family, gradient, supplied, graphics,
-                                    output, data.overlay, data.rug, neval, plot.vars = NULL) {
+                                    output, data.overlay, data.rug, neval, plot.vars = NULL,
+                                    slope.method = NULL) {
   if (!identical(supplied$errors, "bootstrap") ||
       !identical(supplied$center, "bias-corrected") ||
       !identical(supplied$bootstrap, "inid"))
@@ -203,6 +204,14 @@
   request$interval <- if (is.null(supplied$interval)) "sd" else match.arg(supplied$interval, c("sd", "percentile"))
   request$band <- if (is.null(supplied$band)) "pointwise" else
     match.arg(supplied$band, c("pointwise", "simultaneous", "bonferroni", "all"))
+  if (!is.null(slope.method)) {
+    request$slope_method <- slope.method
+    request$supplied <- c(request$supplied, "slope.method")
+    if (identical(slope.method, "differentiated") &&
+        (!gradient || request$interval != "sd" || request$band != "simultaneous"))
+      stop('The differentiated slope requires gradients=TRUE, interval="sd" and band="simultaneous".',
+           call. = FALSE)
+  }
   request$argument_origin <- list(version = 1L, supplied = request$supplied)
   request$B <- .np_iv_validate_integer(request$B, "B", 2L)
   if (!is.numeric(request$alpha) || !is.finite(request$alpha) || request$alpha <= 0 || request$alpha >= 1)
@@ -218,7 +227,7 @@
   }
   pilot <- list(z = .np_iv_plot_dictionary_spec(Z, c(-.4, .4)),
                 w = .np_iv_plot_dictionary_spec(W, seq(-.72, .72, length.out = 4L)))
-  if (identical(family, "npregiv") && gradient) {
+  if (identical(slope.method, "differentiated")) {
     pilot$slope_step <- 0.001 * pilot$z[[1L]]$scale
   }
   original <- .np_iv_plot_curve_value(tuning, at, gradient, pilot, keep.estimate = TRUE)

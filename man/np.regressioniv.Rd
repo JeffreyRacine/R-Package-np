@@ -86,7 +86,7 @@ npregiv(y,
      data.overlay = TRUE,
      data.rug = FALSE,
      output = c("plot", "data", "plot-data"),
-     \dots, plot.vars = NULL, neval = NULL)
+     \dots, plot.vars = NULL, neval = NULL, slope.method = "reported")
 }
 \arguments{
 \subsection{Data, Bandwidth Inputs And Formula Interface}{
@@ -168,6 +168,18 @@ These arguments identify the response, endogenous variables, instruments, exogen
 Choose the displayed quantity, data overlays and plot output.
 }
 
+  \item{slope.method}{
+    For a continuous structural slope, \code{"reported"} uses the fitted
+    local slope in the bias correction. With \code{gradients=TRUE},
+    \code{errors="bootstrap"}, \code{center="bias-corrected"},
+    \code{bootstrap="inid"}, \code{band="simultaneous"} and \code{interval="sd"},
+    \code{"differentiated"} uses a centered numerical derivative of the fitted
+    structural level plus the analytic derivative of the moment correction.
+    Each pairs draw recomputes both terms with the original bandwidths,
+    regularization path and difference step. This experimental option applies
+    to one continuous endogenous predictor and one continuous instrument with
+    no exogenous predictors. The displayed uncorrected slope is the fitted slope.
+  }
   \item{plot.vars,neval}{
     For a structural slice, supply the name or index of one endogenous
     coordinate and optionally the number of evaluation sites (default 50).

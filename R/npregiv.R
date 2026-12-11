@@ -2756,13 +2756,13 @@ plot.npregiv <- function(x,
                          data.overlay = TRUE,
                          data.rug = FALSE,
                          output = c("plot", "data", "plot-data"),
-                         ..., plot.vars = NULL, neval = NULL) {
+                         ..., plot.vars = NULL, neval = NULL, slope.method = "reported") {
   .np_plot_check_public_names(.np_plot_dot_names(substitute(list(...))[-1L]))
   inference.args <- .np_iv_continuous_controls()
   matched.call <- match.call(expand.dots = FALSE)
   .np_plot_validate_npregiv_call(
     sys.call(),
-    method_args = c("gradients", "data.overlay", "data.rug", "output", "plot.vars", "neval", inference.args),
+    method_args = c("gradients", "data.overlay", "data.rug", "output", "plot.vars", "neval", "slope.method", inference.args),
     context = "plot.npregiv",
     dots_call = matched.call[["..."]]
   )
@@ -2774,10 +2774,16 @@ plot.npregiv <- function(x,
   if (length(supplied) && !identical(supplied$errors, "asymptotic") &&
       !identical(supplied$errors, "bootstrap"))
     stop("IV interval controls require asymptotic or bootstrap errors", call. = FALSE)
-  if (length(supplied) && identical(supplied$bootstrap, "inid") &&
-      is.numeric(as.data.frame(x$z)[[1L]]))
+  if (!identical(slope.method, "reported") && !identical(slope.method, "differentiated"))
+    stop('slope.method must be "reported" or "differentiated".', call. = FALSE)
+  continuous.pairs <- identical(supplied$bootstrap, "inid") &&
+    is.numeric(as.data.frame(x$z)[[1L]])
+  if (slope.method == "differentiated" && !continuous.pairs)
+    stop("The differentiated slope requires continuous IV independent pairs bands.", call. = FALSE)
+  if (continuous.pairs)
     return(.np_iv_continuous_bands(x, "npregiv", gradients, supplied, graphics,
-      match.arg(output), data.overlay, data.rug, neval, plot.vars))
+      match.arg(output), data.overlay, data.rug, neval, plot.vars,
+      if (!missing(slope.method)) slope.method))
   spec <- .np_iv_plot_spec(
     object = x,
     family = "npregiv",
