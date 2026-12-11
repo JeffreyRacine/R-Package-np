@@ -1,5 +1,7 @@
 # npRmpi 0.80-4
 
+* IV bandwidth searches use the coordinator's starting values on all participating ranks. Parallel fits can use different ambient RNG kinds on the coordinator and workers.
+
 * Frozen Tikhonov level hats use a smaller system for larger designs with two or three endogenous and instrument categories. Forward and transpose applications retain the original response weights.
 
 * Structural level plots for IV models support bias-corrected Gaussian and wild bootstrap intervals with two or three categories in each role. With two endogenous levels and three instrument categories, the corrected levels use two-stage least squares.

@@ -994,6 +994,10 @@ npregiv.default <- function(y,
           start[i] <- start[i]*bandwidth.upper[i]
         }
       }
+      # Collective objectives must visit the same bandwidths even when
+      # different ranks entered the fit with different RNG kinds.
+      if (isTRUE(seed.state$collective))
+        start <- mpi.bcast(start, type = 2L, rank = 0L, comm = 1L)
       start
     }
 
