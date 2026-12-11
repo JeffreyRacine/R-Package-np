@@ -327,7 +327,13 @@
       default.controls = default.bias && missing(plot.errors.boot.wild)) else
       plot.errors.boot.calibration
     if (.require.sd && !(new.bias && is.null(.np.shape) &&
-        isTRUE(bws$ncon == 1L && bws$nuno == 0L && bws$nord == 0L) &&
+        isTRUE(bws$nuno == 0L &&
+        ((bws$ncon == 1L && bws$nord == 0L) ||
+         (bws$nord == 1L &&
+          (bws$ncon == 1L || (bws$ncon == 0L && identical(bws$regtype, "lc"))) &&
+          (error.request$method == "asymptotic" ||
+           (identical(as.character(plot.errors.boot.method)[1L], "wild") &&
+            identical(as.character(plot.errors.boot.wild)[1L], "mammen")))))) &&
         identical(bws$type,"fixed") && identical(bws$ckertype,"gaussian") &&
         identical(bws$ckerbound,"none") && isTRUE(bws$ckerorder == 2L) &&
         identical(effective.calibration,"absolute")))
