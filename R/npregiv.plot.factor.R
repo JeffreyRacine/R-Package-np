@@ -141,14 +141,97 @@
        local.center=local.center, location=location)
 }
 
+# For binary D, subtracting its two sample means from Y orthogonalizes the
+# centered columns [D,Y]. Scaling both gives identity total cross-product.
+# Hence the LIML root for between versus within is rho / (1-rho), where rho
+# is the smaller eigenvalue of the standardized between cross-product.
+.np_iv_binary_fuller_draws <- function(observations, indices, first) {
+  n <- nrow(observations)
+  m <- NCOL(indices)
+  offset <- rep((seq_len(m) - 1L) * as.double(n), each = n)
+  weights <- matrix(tabulate(as.double(indices) + offset, nbins = n * as.double(m)), n)
+  totals <- crossprod(observations, weights)
+  nw <- totals[1:3, , drop = FALSE]
+  treated <- totals[4:6, , drop = FALSE]
+  nt <- colSums(treated)
+  missing <- which(colSums(nw == 0) > 0L | nt == 0 | nt == n)
+  if (length(missing))
+    stop(sprintf("categorical IV pairs draw %d omits an instrument or structural category",
+                 first + missing[1L] - 1L), call. = FALSE)
+  means0 <- totals[7L, ] / (n - nt)
+  means1 <- totals[8L, ] / nt
+  z <- rowSums(observations[, 4:6, drop = FALSE])
+  y <- observations[, 7L] + observations[, 8L]
+  residual <- matrix(y, n, m) - tcrossprod(1 - z, means0) - tcrossprod(z, means1)
+  residual.ss <- colSums(weights * residual^2)
+  d.ss <- nt * ((n - nt) / n)
+  norm <- sqrt(residual.ss)
+  norm[norm == 0] <- 1
+  a <- sweep(sweep(treated/nw, 2L, nt/n) * sqrt(nw), 2L, sqrt(d.ss), "/")
+  b <- sweep(crossprod(observations[, 1:3, drop = FALSE], weights * residual) /
+             sqrt(nw), 2L, norm, "/")
+  aa <- colSums(a*a)
+  ab <- colSums(a*b)
+  gap <- aa - colSums(b*b)
+  wide <- sqrt(gap^2 + 4*ab^2)
+  # excess = aa - rho. Rationalization protects its small positive value.
+  excess <- (wide + gap) / 2
+  neg <- gap < 0
+  excess[neg] <- 2*ab[neg]^2 / (wide[neg] - gap[neg])
+  within <- colSums(treated * ((nw-treated)/nw)) / d.ss
+  complement <- within + excess
+  adjustment <- 1 / (n - 3L)
+  denominator <- excess + adjustment*complement*within
+  active <- within > 0 & residual.ss > 0
+  delta <- numeric(m)
+  delta[active] <- (ab[active] * sqrt(residual.ss[active]/d.ss[active]) *
+                    (1 - adjustment*complement[active])) / denominator[active]
+  if (any(!is.finite(delta)))
+    stop("categorical IV Fuller levels cannot be computed at working precision", call. = FALSE)
+  cbind(means0 - (nt/n)*delta, means1 + ((n-nt)/n)*delta,
+        as.numeric(colSums(treated * rep(nw[1L, ], each = 3L) !=
+                           nw * rep(treated[1L, ], each = 3L)) == 0L))
+}
+.np_iv_binary_fuller_setup <- function(z, w, y, grid) {
+  n <- length(y)
+  iz <- as.integer(z)
+  iw <- as.integer(w)
+  at <- match(as.character(grid), levels(z))
+  if (n <= 3L || !is.numeric(y) || length(iz) != n || length(iw) != n ||
+      any(!is.finite(y)) || anyNA(at) || anyNA(iz) || anyNA(iw))
+    stop("categorical IV pairs require aligned finite outcomes and observed categories", call. = FALSE)
+  count <- matrix(tabulate(iw + 3L*(iz-1L), 6L), 3L, 2L)
+  if (any(rowSums(count) == 0L) || any(colSums(count) == 0L))
+    stop("each structural and instrument category needs observations", call. = FALSE)
+  if (qr(count / sqrt(rowSums(count)))$rank < 2L)
+    stop("the original instrument by structural category table does not identify both IV levels", call. = FALSE)
+  location <- unname(vapply(split(as.numeric(y), iz), mean, numeric(1L)))
+  response <- y - location[iz]
+  wrows <- diag(3L)[iw, , drop = FALSE]
+  treated <- iz == 2L
+  obs <- cbind(wrows, wrows*treated, response*(!treated), response*treated)
+  value <- .np_iv_binary_fuller_draws(obs, matrix(seq_len(n), n), 1L)
+  list(n = n, k = 2L, at = at, location = location,
+       local.center = as.numeric(value[1L, 1:2]), observations = obs)
+}
+
 .np_iv_factor_pairs <- function(z, w, y, grid, request, interval) {
-  data <- .np_iv_factor_pairs_setup(z, w, y, grid)
+  rectangular <- nlevels(w) != nlevels(z)
+  if (rectangular) {
+    data <- .np_iv_binary_fuller_setup(z, w, y, grid)
+    refit <- .np_iv_binary_fuller_draws
+    context <- list(observations = data$observations)
+  } else {
+    data <- .np_iv_factor_pairs_setup(z, w, y, grid)
+    refit <- .np_iv_factor_pairs_refit
+    context <- list(observations = data$observations, k = data$k, report.rank = TRUE)
+  }
   n <- data$n
   k <- data$k
   at <- data$at
   center <- data$local.center + data$location
-  refits <- .np_plot_structural_refit_draws(n, k + 1L, request$B, "inid", 1L, .np_iv_factor_pairs_refit,
-    list(observations = data$observations, k = k, report.rank = TRUE), "Refitting categorical IV pairs")
+  refits <- .np_plot_structural_refit_draws(n, k + 1L, request$B, "inid", 1L, refit,
+    context, "Refitting categorical IV pairs")
   draws <- sweep(refits[, at, drop=FALSE], 2L, data$location[at], "+")
   result <- .np_plot_structural_boot_bounds(draws, center[at], request$band, interval, request$alpha)
   result$rank_deficient_draws <- as.integer(sum(refits[, k + 1L]))
@@ -197,8 +280,8 @@
   block <- boot && law %in% c("fixed", "geom")
   cases <- boot && (identical(law, "inid") || block)
   overidentified <- nlevels(w[[1L]]) > nlevels(z[[1L]])
-  if (overidentified && cases)
-    stop("three instrument categories and two structural levels currently support Gaussian and wild bootstrap intervals", call. = FALSE)
+  if (overidentified && block)
+    stop("three instrument categories and two structural levels currently require independent observations", call. = FALSE)
   if (!cases)
     process <- .np_iv_factor_process(z[[1L]], w[[1L]], s$response, spec$curve.args$x)
   if (boot) {
@@ -272,6 +355,18 @@
   }
   if (!cases) result$covariance <- tcrossprod(process$rows)
   dimnames(result$covariance) <- rep(list(as.character(spec$curve.args$x)), 2L)
+  if (overidentified) {
+    count <- table(w[[1L]], z[[1L]], dnn = c("instrument", "structural"))
+    nw <- as.numeric(rowSums(count))
+    p <- as.numeric(count[, 2L]) / nw
+    average <- sum(count[, 2L]) / sum(nw)
+    # Pearson's table statistic tests equality of the three take-up
+    # probabilities. It is descriptive and never selects a band.
+    statistic <- sum(nw * (p - average)^2) / (average * (1 - average))
+    result$first_stage <- list(structural_level = colnames(count)[2L],
+      probabilities = setNames(p, rownames(count)), counts = count,
+      chi_squared = unname(statistic), df = nrow(count) - 1L)
+  }
   .np_iv_factor_plot_data(spec, graphics, request, result, output, overidentified)
 }
 
@@ -309,7 +404,8 @@
   block <- boot && request$bootstrap %in% c("fixed", "geom")
   owner <- list(errors = request$errors, center = request$center,
     covariance = result$covariance,
-    construction = if (pairs || block) "Fuller(1) categorical IV"
+    construction = if (overidentified && pairs) "Overidentified categorical IV Fuller(1)"
+      else if (pairs || block) "Fuller(1) categorical IV"
       else if (overidentified) "Overidentified categorical IV two-stage least squares" else "Saturated categorical IV moments",
     correction_uncertainty = if (block) "Chronological blocks jointly resample both sets of category totals and their cross-table."
       else if (pairs) "Complete-case pairs jointly resample both sets of category totals and their cross-table." else "Case deletion varies the instrument-category counts and the outcome totals used in the correction.",
@@ -336,6 +432,14 @@
            studentization = if (block) result$settings$studentization else if (pairs) {
              if (request$interval == "sd") "Deviations from the original Fuller(1) level, scaled by SD across complete-case refits" else "unstudentized"
            } else "delete-one case influence")))
+  if (overidentified) {
+    owner$first_stage <- result$first_stage
+    owner$conditioning <- sprintf(
+      "%s. First-stage probabilities for '%s' range from %.3f to %.3f (equality test chi-squared %.2f on %d df).",
+      owner$conditioning, result$first_stage$structural_level,
+      min(result$first_stage$probabilities), max(result$first_stage$probabilities),
+      result$first_stage$chi_squared, result$first_stage$df)
+  }
   if (pairs || block) owner$rank_deficient_draws <- result$rank_deficient_draws
   if (block) owner$block_length <- request$block_length
   out <- .np_plot_data("npregiv", request, list(panel_1 = panel), target, list(iv_levels = owner))

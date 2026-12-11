@@ -301,3 +301,37 @@ test_that("overidentified IV levels and influences match observation-level two-s
   expect_error(.np_iv_factor_process(zz, ww, seq_along(zz), levels(zz)), "deleting an observation")
   expect_error(.np_iv_factor_process(zz[-7L], ww[-7L], 1:6, levels(zz)), "does not identify")
 })
+
+test_that("rectangular Fuller pairs refit the limited-information root on each draw", {
+  w <- factor(rep(1:3, each = 9L))
+  z <- factor(c(1,1,1,1,1,1,1,2,2, 1,1,1,1,2,2,2,2,2, 1,1,2,2,2,2,2,2,2))
+  j <- seq_along(z)
+  y <- as.numeric(z) + sin(j) + .1*cos(2*j)
+  s <- .np_iv_binary_fuller_setup(z, w, y, levels(z))
+  # Compute the classical k-class coefficients directly on literal sample rows.
+  refit <- function(i) {
+    W <- model.matrix(~ factor(w[i]) - 1)
+    X <- cbind(1, as.integer(z[i]) - 1)
+    Y <- cbind(X[, 2L], y[i])
+    Yc <- scale(Y, scale = FALSE)
+    F <- qr.fitted(qr(W), Yc)
+    H <- backsolve(chol(crossprod(Yc - F)), diag(2L))
+    rho <- min(eigen(crossprod(F %*% H), symmetric = TRUE, only.values = TRUE)$values)
+    k <- 1 + rho - 1/(length(i) - 3L)
+    a <- solve(crossprod(X, X - k*qr.resid(qr(W), X)),
+               crossprod(X, y[i] - k*qr.resid(qr(W), y[i])))
+    c(a[1L], sum(a))
+  }
+  indices <- cbind(j, c(j[-1L], 4L), c(j[-12L], 25L))
+  got <- .np_iv_binary_fuller_draws(s$observations, indices, 1L)
+  expect_equal(unname(sweep(got[, 1:2], 2L, s$location, "+")),
+               unname(t(apply(indices, 2L, refit))), tolerance = 1e-11)
+  expect_identical(unname(got[, 3L]), rep(0, 3L))
+  expect_error(.np_iv_binary_fuller_draws(s$observations, matrix(rep(j[1L], length(j)), ncol = 1L), 8L),
+               "draw 8 omits")
+  same <- .np_iv_binary_fuller_setup(z, w, c(.5, 1.5)[z], levels(z))
+  expect_equal(same$local.center, c(0, 0))
+  pure <- factor(1L + (w == "2"))
+  fixed <- .np_iv_binary_fuller_setup(pure, w, y, levels(pure))
+  expect_equal(fixed$local.center + fixed$location, as.numeric(tapply(y, pure, mean)), tolerance = 1e-12)
+})

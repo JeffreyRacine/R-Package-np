@@ -523,14 +523,20 @@ response columns. The original fit selects its tuning once.
   The instrument-category outcome means must lie on a common line as a
   function of the probability of the second endogenous level. Weak instruments
   can give substantial undercoverage even when every deletion has full rank.
+  For this design the inference record includes the observed counts and
+  endogenous-level probabilities by instrument category. The summary reports
+  their range and the Pearson statistic for equality of the probabilities.
+  Rejecting equality does not establish reliable coverage. Smaller samples
+  with strong endogeneity or rare outcomes can give appreciable undercoverage.
   Wild percentile limits use quantiles of the joint multiplier perturbations
   of the corrected levels.
 
-  With equal numbers of endogenous and instrument categories,
-  \code{bootstrap="inid"} resamples the complete
+  With \code{bootstrap="inid"}, independent pairs resample the complete
   observations. This request uses a Fuller(1) k-class estimator of the
   category levels. Each draw refits the instrument projection and the
-  corrected levels, including the Fuller adjustment. The corrected marker
+  corrected levels, including the Fuller adjustment. With two structural levels
+  and three instrument categories, each draw also re-estimates the
+  limited-information eigenvalue from its complete cases. The corrected marker
   shows this estimator. SD limits standardize deviations from the original
   Fuller estimate by the standard deviation across refits. When a resampled
   cross-table is singular but all categories occur, the same regularized
