@@ -57,3 +57,15 @@ test_that("IV uncertainty accessors identify the requested partial order", {
   expect_error(gradients(f,se=TRUE,gradient.order=3L),"at most second")
   expect_error(gradients(f,se=TRUE,newdata=z),"stored training rows")
 })
+
+test_that("equal slopes do not erase a recorded Landweber iterate mismatch", {
+  z <- seq(-1,1,length.out=24L)
+  w <- z+.09*cos(seq_along(z))
+  h <- list(bw.E.y.w=.5,bw.E.y.z=.5,bw.resid.w=matrix(.4),
+    bw.resid.fitted.w.z=matrix(.48),norm.index=1L)
+  fit <- suppressWarnings(npregiv(rep(0,length(z)),z,w,bw=h,p=0L))
+  fit$norm.stop <- c(0,0)
+  expect_null(.np_iv_fit_se(fit)[["phi.deriv.1.se"]])
+  expect_error(plot(fit,gradients=TRUE,errors="asymptotic",output="data"),
+               "different Landweber updates")
+})

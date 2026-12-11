@@ -223,6 +223,14 @@
   list(value = drop(raw$value + E %*% beta), scores = raw$scores + E %*% coef.scores)
 }
 
+# A degree-zero Landweber fit can retain a slope from its last update while
+# returning the level at an earlier update. Equal values on one response do
+# not establish equality of the two influence maps.
+.np_iv_if_last_slope <- function(s, fit) {
+  identical(s$method, "Landweber-Fridman") && isTRUE(s$smoothing$degree == 0L) &&
+    isTRUE(fit[["norm.index"]] < length(fit[["norm.stop"]]))
+}
+
 .np_iv_if_match <- function(value, reference) {
   length(value) == length(reference) && all(is.finite(value)) &&
     all(is.finite(reference)) && all(abs(value - as.numeric(reference)) <= 1e-7 * (1 + abs(reference)))

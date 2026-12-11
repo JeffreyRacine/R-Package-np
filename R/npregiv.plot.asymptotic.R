@@ -17,6 +17,8 @@
     stop("gaussian.draws requires simultaneous or all asymptotic bands", call. = FALSE)
   draws <- .np_iv_validate_integer(req$gaussian_draws, "gaussian.draws", 2L)
   s <- .np_iv_tuning(object, "npregiv")
+  if (spec$gradients && is.null(spec$sites) && .np_iv_if_last_slope(s, object))
+    stop("The stored IV slope and the selected level come from different Landweber updates", call.=FALSE)
   calc <- .np_iv_if_plot_prepare(s)
   at <- spec$curve.args$x
   site <- spec$sites
