@@ -2,7 +2,7 @@
 
 * Frozen Tikhonov level hats use a smaller system for larger designs with two or three endogenous and instrument categories. Forward and transpose applications retain the original response weights.
 
-* Structural level plots for IV models with two or three endogenous and instrument categories support bias-corrected Gaussian and wild bootstrap intervals.
+* Structural level plots for IV models support bias-corrected Gaussian and wild bootstrap intervals with two or three categories in each role. With two endogenous levels and three instrument categories, the corrected levels use two-stage least squares.
 
 * For independent categorical IV levels, explicit `bootstrap="inid"` refits Fuller(1) levels on each complete-case bootstrap sample.
 
