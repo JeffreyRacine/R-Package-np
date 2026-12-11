@@ -63,7 +63,7 @@ npregivderiv(y,
      data.overlay = TRUE,
      data.rug = FALSE,
      output = c("plot", "data", "plot-data"),
-     ...)
+     ..., neval = NULL)
 }
 \arguments{
   \item{.iv.path}{Internal realized tuning path supplied by the bandwidth-object method. For public replay use \code{bws = tune}.}
@@ -155,6 +155,7 @@ Choose the displayed quantity, data overlays and plot output.
     curve and response are both included in the displayed range.
   }
 
+  \item{neval}{Number of evaluation sites for continuous IV pairs bands. The default uses the supplied evaluation grid, or 50 equally spaced sites over the observed range.}
   \item{data.rug}{
     logical; add a rug showing the training \code{z} support. The default is
     \code{FALSE}, and it applies to both derivative and structural-function
