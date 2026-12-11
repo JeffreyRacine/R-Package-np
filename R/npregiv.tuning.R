@@ -45,6 +45,7 @@ npregivbw <- function(y, ...) {
     return(.np_iv_tuning(y, "npregiv"))
   }
   cl <- match.call()
+  if ("se" %in% names(cl)) cl$se <- NULL
   cl[[1L]] <- npregiv
   cl$y <- quote(.iv.input)
   caller <- list2env(list(.iv.input=y),parent=parent.frame())

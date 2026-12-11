@@ -989,11 +989,10 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
   if (!is.null(user.cex)) overlay.args[["cex"]] <- user.cex
   if (!is.null(user.bg)) overlay.args[["bg"]] <- user.bg
 
-  list(
+  result <- list(
     family = family,
     variable = zname,
     conditioning = slice$fixed,
-    sites = if (keep.sites) slice$sites,
     shape = if (!is.null(shaped)) list(target=shaped$target, at=shaped$at,
                                         nodes=shaped$nodes, enforced=enforced),
     gradients = gradients,
@@ -1008,6 +1007,8 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
     overlay.args = overlay.args,
     rug.x = training.x
   )
+  if (keep.sites && !is.null(slice)) result$sites <- slice$sites
+  result
 }
 
 # Mirror .np_iv_plot_spec graphical ownership and NULL policy; the fresh/replay
@@ -1105,19 +1106,30 @@ fitted.npregiv <- function(object, ...) {
   .np_iv_restore_omit(object, object$phi)
 }
 
-gradients.npregiv <- function(x, ..., se = FALSE) {
-  .np_reject_gradient_order_alias(substitute(list(...))[-1L],
-                                  "gradients.npregiv")
-  if (!missing(se) && npValidateScalarLogical(se, "se")) {
-    value <- x[["phi.deriv.1.se"]]
-    if (is.null(value))
-      stop("Standard errors for the reported IV slopes are unavailable for this fit.", call. = FALSE)
-    return(.np_iv_restore_omit(x, value))
+gradients.npregiv <- function(x, ..., se = FALSE, gradient.order = NULL) {
+  .np_reject_gradient_order_alias(substitute(list(...))[-1L], "gradients.npregiv", suggest=TRUE)
+  extract.se <- !missing(se) && npValidateScalarLogical(se, "se")
+  if (extract.se && ...length())
+    stop("IV slope SE extraction uses stored training rows. For other sites refit with frozen tuning and the evaluation grid.", call.=FALSE)
+  suffix <- if (extract.se) ".se" else ""
+  first <- x[[paste0("phi.deriv.1", suffix)]]
+  if (is.null(gradient.order) && is.null(first)) {
+    if (extract.se) stop("Standard errors for the reported IV slopes are unavailable for this fit.", call.=FALSE)
+    stop("structural derivatives are not available in this npregiv object", call.=FALSE)
   }
-  if (is.null(x$phi.deriv.1))
-    stop("structural derivatives are not available in this npregiv object",
-         call. = FALSE)
-  .np_iv_restore_omit(x, x$phi.deriv.1)
+  if (is.null(gradient.order)) return(.np_iv_restore_omit(x, first))
+  template <- x[["phi.deriv.1"]]
+  if (is.null(template)) stop("This IV fit has no stored continuous partial derivatives", call.=FALSE)
+  order <- npValidateGlpGradientOrder("lp",gradient.order,NCOL(template))
+  if (any(order > 2L)) stop("IV fits store at most second-order partials", call.=FALSE)
+  value <- as.matrix(template)
+  for (j in seq_along(order)) {
+    column <- x[[paste0("phi.deriv.",order[j],suffix)]]
+    if (is.null(column))
+      stop("The requested IV partial derivative or its standard error is unavailable for column ", j, call.=FALSE)
+    value[,j] <- as.matrix(column)[,j]
+  }
+  .np_iv_restore_omit(x,value)
 }
 
 residuals.npregiv <- function(object, ...) {

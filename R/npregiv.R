@@ -2791,7 +2791,8 @@ plot.npregiv <- function(x,
     stop('slope.method must be "reported" or "differentiated".', call. = FALSE)
   continuous.pairs <- identical(supplied$bootstrap, "inid") &&
     is.numeric(as.data.frame(x$z)[[1L]])
-  if (slope.method == "differentiated" && !continuous.pairs)
+  if (slope.method == "differentiated" && !continuous.pairs &&
+      !(identical(supplied$errors, "asymptotic") && is.numeric(as.data.frame(x$z)[[1L]])))
     stop("The differentiated slope requires continuous IV independent pairs bands.", call. = FALSE)
   if (continuous.pairs)
     return(.np_iv_continuous_bands(x, "npregiv", gradients, supplied, graphics,
@@ -2807,8 +2808,12 @@ plot.npregiv <- function(x,
     keep.sites = identical(supplied$errors, "asymptotic")
   )
   output <- match.arg(output)
-  if (identical(supplied$errors, "asymptotic") && is.numeric(as.data.frame(x$z)[[1L]]))
-    return(.np_iv_asymptotic_bands(x, spec, supplied, graphics, output))
+  if (identical(supplied$errors, "asymptotic") && isTRUE(spec$continuous)) {
+    if (identical(supplied$center, "bias-corrected"))
+      stop("Analytic bands for the moment-corrected continuous IV curve are unavailable: weaker-instrument validation failed. Use center = \"estimate\" for the regularized fit.", call. = FALSE)
+    return(.np_iv_asymptotic_bands(x, spec, supplied, graphics, output,
+      if (!missing(slope.method)) slope.method))
+  }
   if (length(supplied)) return(.np_iv_factor_bands(x, spec, supplied, graphics, output))
   result <- .np_plot_data_from_iv(spec, spec$variable)
   if (!identical(output, "data")) .np_iv_plot_render(spec)
