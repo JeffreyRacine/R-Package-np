@@ -282,14 +282,15 @@
   } else {
     path <- s$path
     ctl <- s$controls
-    initial <- .np_iv_plot_batch_stage(z, q, counts, path$bw.E.y.z)
+    # Use the fitted GLP rows for an isolated, certifiable local system.
+    initial <- .np_iv_plot_batch_stage(z, q, counts, path$bw.E.y.z, FALSE, indices, gradient)
     if (is.null(initial)) {
       return(NULL)
     }
     valid <- attr(initial, "valid")
     nested <- identical(ctl$start.from, "EEywz")
     if (nested || !ctl$smooth.residuals) {
-      first <- .np_iv_plot_batch_stage(w, w, counts, path$bw.E.y.w)
+      first <- .np_iv_plot_batch_stage(w, w, counts, path$bw.E.y.w, FALSE, indices)
       if (is.null(first)) {
         return(NULL)
       }
@@ -308,8 +309,10 @@
     for (k in seq_len(path$norm.index)) {
       h.w <- path$bw.resid.w[k, ]
       h.z <- path$bw.resid.fitted.w.z[k, ]
-      if (k == 1L || !identical(h.w, last.w)) smooth <- .np_iv_plot_batch_stage(w, w, counts, h.w)
-      if (k == 1L || !identical(h.z, last.z)) update <- .np_iv_plot_batch_stage(z, q, counts, h.z)
+      if (k == 1L || !identical(h.w, last.w))
+        smooth <- .np_iv_plot_batch_stage(w, w, counts, h.w, FALSE, indices)
+      if (k == 1L || !identical(h.z, last.z))
+        update <- .np_iv_plot_batch_stage(z, q, counts, h.z, FALSE, indices, gradient)
       if (is.null(smooth) || is.null(update)) {
         return(NULL)
       }
