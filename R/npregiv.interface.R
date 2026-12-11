@@ -1144,9 +1144,17 @@ fitted.npregivderiv <- function(object, ...) {
   .np_iv_restore_omit(object, object$phi)
 }
 
-gradients.npregivderiv <- function(x, ...) {
+gradients.npregivderiv <- function(x, ..., se=FALSE, gradient.order=NULL) {
   .np_reject_gradient_order_alias(substitute(list(...))[-1L],
                                   "gradients.npregivderiv")
+  if (!is.null(gradient.order) && npValidateGlpGradientOrder("lp",gradient.order,1L) != 1L)
+    stop("The direct IV fit supplies a first derivative.",call.=FALSE)
+  if (!missing(se) && npValidateScalarLogical(se,"se")) {
+    if (...length()) stop("Direct IV slope SE extraction uses stored training rows. Refit with the evaluation grid for other sites.",call.=FALSE)
+    value <- x[["phi.prime.se"]]
+    if (is.null(value)) stop("Direct IV slope standard errors require a fit with se = TRUE.",call.=FALSE)
+    return(.np_iv_restore_omit(x,value))
+  }
   if (is.null(x$phi.prime))
     stop("structural derivatives are not available in this npregivderiv object",
          call. = FALSE)

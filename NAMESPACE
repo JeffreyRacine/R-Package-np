@@ -146,6 +146,7 @@ S3method(fitted, singleindex)
 S3method(fitted, smoothcoefficient)
 S3method(fitted, npregiv)
 S3method(se, npregiv)
+S3method(se, npregivderiv)
 S3method(fitted, npregivderiv)
 S3method(as.data.frame,npcopula)
 

@@ -1,5 +1,9 @@
 # np 0.80-4
 
+* Direct IV derivative fits now return fixed-tuning standard errors for the
+  direct slope and its integrated level. Their plots support pointwise and
+  joint analytic intervals on the displayed grid under independent sampling.
+
 * Tikhonov and Landweber IV fits support independent-case standard errors
   and finite-grid analytic intervals for the fitted regularized curve at fixed
   tuning. Local-constant Landweber slopes now use the selected level update.
