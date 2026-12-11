@@ -58,6 +58,7 @@ npregivderivbw <- function(y, ...) {
     return(.np_iv_tuning(y, "npregivderiv"))
   }
   cl <- match.call()
+  if ("se" %in% names(cl)) cl$se <- NULL
   cl[[1L]] <- npregivderiv
   cl$y <- quote(.iv.input)
   caller <- list2env(list(.iv.input=y),parent=parent.frame())
@@ -85,7 +86,7 @@ npregivderivbw <- function(y, ...) {
       stop("the frozen IV training design differs in ", role, call. = FALSE)
   }
   flags <- if (family == "npregiv") c("se", "return.weights.phi",
-    "return.weights.phi.deriv.1", "return.weights.phi.deriv.2")
+    "return.weights.phi.deriv.1", "return.weights.phi.deriv.2") else "se"
   extra <- setdiff(names(args), c(names(s$design), "zeval", "xeval", flags))
   if (length(extra))
     stop("cannot override frozen IV controls: ", paste(extra, collapse = ", "),

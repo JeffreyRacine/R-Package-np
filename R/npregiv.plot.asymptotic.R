@@ -16,15 +16,18 @@
   if (!joint && "gaussian.draws" %in% names(supplied))
     stop("gaussian.draws requires simultaneous or all asymptotic bands", call. = FALSE)
   draws <- .np_iv_validate_integer(req$gaussian_draws, "gaussian.draws", 2L)
-  s <- .np_iv_tuning(object, "npregiv")
-  if (spec$gradients && is.null(spec$sites) && .np_iv_if_last_slope(s, object))
+  s <- .np_iv_tuning(object, spec$family)
+  direct <- identical(spec$family,"npregivderiv")
+  if (!direct && spec$gradients && is.null(spec$sites) && .np_iv_if_last_slope(s, object))
     stop("The stored IV slope and the selected level come from different Landweber updates", call.=FALSE)
-  calc <- .np_iv_if_plot_prepare(s)
+  if (!direct) calc <- .np_iv_if_plot_prepare(s)
   at <- spec$curve.args$x
   site <- spec$sites
   coordinate <- 1L
   partial <- as.integer(spec$gradients)
-  if (!is.null(site)) {
+  if (direct) {
+    raw <- .np_iv_direct_plot_scores(s,spec)
+  } else if (!is.null(site)) {
     ord <- order(site$z[[site$variable]])
     points <- .np_iv_plot_columns(site$z, site$x)[ord,,drop=FALSE]
     coordinate <- site$variable
@@ -83,6 +86,7 @@
   target <- saved$targets
   target$inference_id <- "iv_asymptotic"
   target$label <- if (spec$gradients) "Slope of the regularized IV fit" else "Regularized IV level"
+  if (direct) target$label <- if (spec$gradients) "Regularized direct IV slope" else "Integrated regularized IV level"
   if (corrected) target$label <- paste("Moment-corrected", tolower(target$label))
   panel <- saved$panels[[1L]]
   panel$values <- .np_plot_data_values(raw$value, target$target_id,
@@ -107,11 +111,11 @@
       simultaneous = limits$settings$critical), numeric(1))
   owner <- list(center = req$center, errors = "asymptotic", tuning = s$path,
     construction = "Complete-case covariance for the fitted regularized IV curve",
-    target = if (differentiated) "differentiated corrected level" else if (spec$gradients) "reported slope" else "level",
+    target = if (direct) target$label else if (differentiated) "differentiated corrected level" else if (spec$gradients) "reported slope" else "level",
     sampling = "independent observations, fixed tuning and evaluation sites",
     pilot_coordinates = pilot, settings = limits$settings, sites = at,
     critical = critical)
-  out <- .np_plot_data("npregiv", req, list(panel_1=panel), target, list(iv_asymptotic=owner))
+  out <- .np_plot_data(spec$family, req, list(panel_1=panel), target, list(iv_asymptotic=owner))
   if (output != "data") plot(out)
   if (output == "plot") invisible(NULL) else out
 }

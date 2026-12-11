@@ -109,7 +109,7 @@ npregivderiv.default <- function(y,
                          regtype=c("ll","lc","lp"),
                          degree=NULL,
                          nomad=FALSE,
-                         ..., .iv.path=NULL) {
+                         ..., se=FALSE, .iv.path=NULL) {
   .np_reject_native_data(substitute(list(...))[-1L])
 
   .npRmpi_require_active_slave_pool(where = "npregivderiv()")
@@ -121,6 +121,7 @@ npregivderiv.default <- function(y,
   }
 
   ptm.start <- proc.time()
+  se <- .np_iv_validate_flag(se, "se")
   regtype.missing <- missing(regtype)
   degree.missing <- missing(degree)
   nomad.missing <- missing(nomad)
@@ -651,6 +652,7 @@ npregivderiv.default <- function(y,
   ret$iv.path <- list(E.y.w = bw.E.y.w, E.y.z = bw.E.y.z, residual.w = bw.mu.w,
                       marginal = bw$bw, num.iterations = N.selected)
   class(ret) <- "npregivderiv"
+  if (se) ret <- .np_iv_direct_fit_se(ret)
   return(ret)
 
 }
@@ -684,6 +686,14 @@ plot.npregivderiv <- function(x,
   inference <- names(dots) %in% .np_iv_continuous_controls()
   supplied <- dots[inference]
   if (identical(supplied, list(errors = "none"))) supplied <- list()
+  if (identical(supplied$errors,"asymptotic")) {
+    if (identical(supplied$center,"bias-corrected"))
+      stop("Direct IV analytic uncertainty is available for the raw regularized fit. Use center = \"estimate\".",call.=FALSE)
+    graphics <- dots[!inference]
+    return(.np_iv_asymptotic_bands(x,
+      .np_iv_direct_band_spec(x, gradients, data.overlay, data.rug, graphics, neval),
+      supplied, graphics, match.arg(output)))
+  }
   if (length(supplied))
     return(.np_iv_continuous_bands(x, "npregivderiv", gradients, supplied, dots[!inference],
       match.arg(output), data.overlay, data.rug, neval))

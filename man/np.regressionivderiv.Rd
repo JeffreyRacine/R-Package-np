@@ -6,6 +6,7 @@
 \alias{print.summary.npregivderiv}
 \alias{fitted.npregivderiv}
 \alias{gradients.npregivderiv}
+\alias{se.npregivderiv}
 \alias{residuals.npregivderiv}
 \alias{plot.npregivderiv}
 
@@ -46,7 +47,7 @@ npregivderiv(y,
              regtype = c("ll","lc","lp"),
              degree = NULL,
              nomad = FALSE,
-             ..., .iv.path = NULL)
+             ..., se = FALSE, .iv.path = NULL)
 
 \method{npregivderiv}{formula}(y,
              data = NULL,
@@ -66,6 +67,9 @@ npregivderiv(y,
      ..., neval = NULL)
 }
 \arguments{
+  \item{se}{Logical. Request independent-case standard errors for the direct
+    slope and integrated level at the fitted bandwidths, degree and selected
+    Landweber path. The default is \code{FALSE}.}
   \item{.iv.path}{Internal realized tuning path supplied by the bandwidth-object method. For public replay use \code{bws = tune}.}
 \subsection{Data, Bandwidth Inputs And Formula Interface}{
 These arguments identify the response, endogenous variables, instruments, exogenous covariates, and evaluation data.
@@ -155,7 +159,7 @@ Choose the displayed quantity, data overlays and plot output.
     curve and response are both included in the displayed range.
   }
 
-  \item{neval}{Number of evaluation sites for continuous IV pairs bands. The default uses the supplied evaluation grid, or 50 equally spaced sites over the observed range.}
+  \item{neval}{Number of evaluation sites for continuous IV bands. Analytic bands use the displayed points by default. Pairs bands use the supplied evaluation grid or 50 equally spaced sites over the observed range.}
   \item{data.rug}{
     logical; add a rug showing the training \code{z} support. The default is
     \code{FALSE}, and it applies to both derivative and structural-function
@@ -400,6 +404,26 @@ response columns. The original fit selects its tuning once.
     policy using the same \code{Kernel Regression Estimator:} labels as
     \code{npreg}: \code{Local-Constant}, \code{Local-Linear}, or, for
     \code{regtype="lp"}, the local-polynomial degree and basis details.
+
+    With \code{se=TRUE}, \code{se(fit)} retrieves the reconstructed-level
+    training standard errors and \code{gradients(fit,se=TRUE)} retrieves
+    the direct-slope training standard errors. On a supplied evaluation
+    grid, \code{phi.prime.eval.se} accompanies the direct slope, and
+    \code{phi.eval} and \code{phi.eval.se} contain the integrated level
+    and its standard error. The level integrates the interpolated training
+    slopes and shares the fitted response-mean anchor.
+
+    For an unrestricted fit under independent sampling, use
+    \code{plot(fit,errors="asymptotic")} with \code{center="estimate"}.
+    The analytic covariance includes the estimated instrument projections,
+    marginal density, adjoint, initialization, integration and empirical
+    centering. It measures variation around the fitted regularized target
+    at fixed tuning. Smoothing and regularization bias can be large relative
+    to that variation. The \code{band} choices \code{"pointwise"},
+    \code{"bonferroni"}, \code{"simultaneous"} and \code{"all"} apply to
+    the displayed finite grid. The simultaneous calculation uses the joint
+    Gaussian case covariance and accepts \code{gaussian.draws}.
+    Frozen-tuning refits can request these errors without another search.
 
     The plot method displays the derivative by default, preserving the
     estimator family's primary target. Set \code{gradients=FALSE} to display
