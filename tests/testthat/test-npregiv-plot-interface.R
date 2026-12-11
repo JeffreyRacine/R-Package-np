@@ -52,7 +52,7 @@ test_that("IV plot methods expose the canonical interface and class defaults", {
 
   expect_identical(
     names(formals(getS3method("plot", "npregivderiv"))),
-    c("x", "gradients", "data.overlay", "data.rug", "output", "...")
+    c("x", "gradients", "data.overlay", "data.rug", "output", "...", "neval")
   )
   expect_identical(formals(getS3method("plot", "npregivderiv"))$gradients, TRUE)
   expect_identical(formals(getS3method("plot", "npregivderiv"))$data.overlay, TRUE)
