@@ -2615,14 +2615,14 @@ npregiv.default <- function(y,
       }
 
       phi <- phi.mat[,j]
-      if(p>0) phi.deriv.1 <- phi.deriv.1.list[[j]]
+      if(num.z.numeric > 0L) phi.deriv.1 <- phi.deriv.1.list[[j]]
       if(p>=2) phi.deriv.2 <- phi.deriv.2.list[[j]]
       if(return.weights.phi) phi.weights <- phi.weights.list[[j]]
       if(return.weights.phi.deriv.1) phi.deriv.1.weights <- phi.deriv.1.weights.list[[j]]
       if(p>=2 && return.weights.phi.deriv.2) phi.deriv.2.weights <- phi.deriv.2.weights.list[[j]]
       if(!is.null(zeval)) {
           phi.eval <- phi.eval.mat[,j]
-          if(p>0) phi.deriv.eval.1 <- phi.deriv.eval.1.list[[j]]
+          if(num.z.numeric > 0L) phi.deriv.eval.1 <- phi.deriv.eval.1.list[[j]]
           if(p>=2) phi.deriv.eval.2 <- phi.deriv.eval.2.list[[j]]
           if(return.weights.phi) phi.eval.weights <- phi.eval.weights.list[[j]]
           if(return.weights.phi.deriv.1) phi.deriv.eval.1.weights <- phi.deriv.eval.1.weights.list[[j]]
@@ -2633,14 +2633,14 @@ npregiv.default <- function(y,
         ## bw passed in, set j to norm.index, push out weights etc.
         j <- bw$norm.index
         phi <- phi.mat[,j]
-        if(p>0) phi.deriv.1 <- phi.deriv.1.list[[j]]
+        if(num.z.numeric > 0L) phi.deriv.1 <- phi.deriv.1.list[[j]]
         if(p>=2) phi.deriv.2 <- phi.deriv.2.list[[j]]
         if(return.weights.phi) phi.weights <- phi.weights.list[[j]]
         if(return.weights.phi.deriv.1) phi.deriv.1.weights <- phi.deriv.1.weights.list[[j]]
         if(p>=2 && return.weights.phi.deriv.2) phi.deriv.2.weights <- phi.deriv.2.weights.list[[j]]
         if(!is.null(zeval)) {
             phi.eval <- phi.eval.mat[,j]
-            if(p>0) phi.deriv.eval.1 <- phi.deriv.eval.1.list[[j]]
+            if(num.z.numeric > 0L) phi.deriv.eval.1 <- phi.deriv.eval.1.list[[j]]
             if(p>=2) phi.deriv.eval.2 <- phi.deriv.eval.2.list[[j]]
             if(return.weights.phi) phi.eval.weights <- phi.eval.weights.list[[j]]
             if(return.weights.phi.deriv.1) phi.deriv.eval.1.weights <- phi.deriv.eval.1.weights.list[[j]]
@@ -2699,6 +2699,9 @@ npregiv.default <- function(y,
 
   }
   })
+  if (identical(result$method, "Landweber-Fridman") && isTRUE(result$p == 0L) &&
+      result$norm.index < length(result$norm.stop))
+    record$reported.slope.index <- result$norm.index
   result$iv.record <- record
   if (se) result <- .np_iv_fit_se(result)
   return(result)
@@ -2778,12 +2781,21 @@ plot.npregiv <- function(x,
     stop("IV interval controls require asymptotic or bootstrap errors", call. = FALSE)
   if (!identical(slope.method, "reported") && !identical(slope.method, "differentiated"))
     stop('slope.method must be "reported" or "differentiated".', call. = FALSE)
-  continuous.pairs <- identical(supplied$bootstrap, "inid") &&
-    is.numeric(as.data.frame(x$z)[[1L]])
-  if (slope.method == "differentiated" && !continuous.pairs &&
-      !(identical(supplied$errors, "asymptotic") && is.numeric(as.data.frame(x$z)[[1L]])))
+  continuous <- FALSE
+  if (length(supplied)) {
+    axis <- if (is.null(plot.vars)) 1L else plot.vars
+    z <- as.data.frame(x[["z"]])
+    continuous <- length(axis) == 1L && !is.na(axis) &&
+      ((is.numeric(axis) && axis >= 1 && axis <= ncol(z) && axis == floor(axis)) ||
+       (is.character(axis) && axis %in% names(z))) && is.numeric(z[[axis]])
+  }
+  analytic <- continuous && identical(supplied$errors, "asymptotic")
+  if (slope.method == "differentiated" &&
+      !(continuous && identical(supplied$bootstrap, "inid")) && !analytic)
     stop("The differentiated slope requires continuous IV independent pairs bands.", call. = FALSE)
-  if (continuous.pairs)
+  if (analytic && identical(supplied$center, "bias-corrected"))
+    stop("Analytic bands for the moment-corrected continuous IV curve are unavailable: weaker-instrument validation failed. Use center = \"estimate\" for the regularized fit.", call. = FALSE)
+  if (continuous && !analytic)
     return(.np_iv_continuous_bands(x, "npregiv", gradients, supplied, graphics,
       match.arg(output), data.overlay, data.rug, neval, plot.vars,
       if (!missing(slope.method)) slope.method))
