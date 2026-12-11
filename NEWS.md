@@ -1,5 +1,7 @@
 # npRmpi 0.80-4
 
+* Continuous IV slope plots offer an experimental differentiated-level option for simultaneous SD bands from independent pairs. Landweber pairs refits reuse certified local-linear rows.
+
 * Continuous scalar IV plots now offer experimental fixed-path independent pairs bands for structural levels and first derivatives.
 
 * IV bandwidth searches use the coordinator's starting values on all participating ranks. Parallel fits can use different ambient RNG kinds on the coordinator and workers.
