@@ -233,7 +233,7 @@ test_that("frozen categorical Tikhonov level hats preserve the observation-level
   op <- npregivhat(tuning, zeval=e, output="operator")
   forward <- op$apply(rhs)
   reverse <- op$transpose(direction)
-  expect_equal(crossprod(forward, direction), crossprod(rhs, reverse), tolerance=1e-10)
+  expect_equal(unname(crossprod(forward, direction)), unname(crossprod(rhs, reverse)), tolerance=1e-10)
   expect_equal(drop(op$apply(rep(1, n))), rep(1/(1 + h$alpha.iter), nrow(e)),
                tolerance=1e-10)
   options(np.categorical.compress=FALSE)
