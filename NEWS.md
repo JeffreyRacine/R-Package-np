@@ -1,5 +1,7 @@
 # npRmpi 0.80-4
 
+* Continuous scalar IV plots now offer experimental fixed-path independent pairs bands for structural levels and first derivatives.
+
 * IV bandwidth searches use the coordinator's starting values on all participating ranks. Parallel fits can use different ambient RNG kinds on the coordinator and workers.
 
 * Frozen Tikhonov level hats use a smaller system for larger designs with two or three endogenous and instrument categories. Forward and transpose applications retain the original response weights.

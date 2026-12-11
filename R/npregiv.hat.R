@@ -41,7 +41,27 @@
                  class=c("npiv_unresolved_weights","error","condition")))
 }
 
-.np_iv_glp_stage <- function(x, e, h, p, order, variable, dots, cache, dense = FALSE) {
+# The weights are formed from a positive kernel times an affine function.
+# Test reproduction and sensitivity in unitless coordinates. The extra
+# factor allows for cancellation in both affine moment identities.
+.np_iv_ll_certified <- function(row, x, at) {
+  if (is.null(row)) return(FALSE)
+  dx <- x - at
+  span <- max(abs(dx))
+  if (!is.finite(span) || span <= 0) return(FALSE)
+  u <- dx / span
+  slope <- row$slope * span
+  size <- max(1, sum(abs(row$level)), sum(abs(slope)))
+  tol <- 64 * .Machine$double.eps * size
+  if (!is.finite(tol) || tol * (1 + 2 * size) > sqrt(.Machine$double.eps))
+    return(FALSE)
+  error <- max(abs(c(sum(row$level) - 1, sum(row$level * u),
+                     sum(slope), sum(slope * u) - 1)))
+  is.finite(error) && error <= tol
+}
+
+.np_iv_glp_stage <- function(x, e, h, p, order, variable, dots, cache, dense = FALSE,
+                             certify.response = FALSE) {
   force(h); force(p); force(order); force(variable); force(e)
   n <- nrow(x)
   numeric.cols <- vapply(x, is.numeric, logical(1))
@@ -87,6 +107,7 @@
     # stage requires m*q values even when its dense m*n weights would be large.
     C <- matrix(0,nrow(e),ncol(W))
     streaming <- !dense && !order && n * as.double(nrow(e)) > cache$remaining
+    certify <- if (certify.response && dense) logical(nrow(e))
     sensitive <- logical(nrow(e))
     if (p == 1L && ncol(x) == 1L && all(numeric.cols) && order <= 1L &&
         .np_iv_ll_kernel(kernel))
@@ -101,9 +122,16 @@
         lambda <- factor$ridge
         if (lambda > 0) sensitive[j] <- FALSE
         amplification <- norm(G+lambda*I,"1") * norm(factor$inverse,"1")
-        if (!is.finite(amplification) || amplification*.Machine$double.eps >= 1)
+        if (!is.finite(amplification) || amplification*.Machine$double.eps >= 1) {
+          if (certify.response && dense && sensitive[j]) {
+            # The raw Gram is unstable. Check the centered response weights
+            # before using this zero-ridge row in the plot.
+            certify[j] <- TRUE
+            next
+          }
           .np_iv_unresolved("IV response weights are numerically unresolved at evaluation row ",
                             j, "; the selected local polynomial system is singular to working precision")
+        }
         C[j,] <- drop(factor$inverse %*% E[j,])
         if (!order && lambda > 0) {
           share <- min(1,lambda)
@@ -134,6 +162,9 @@
       out <- tcrossprod(C[i,,drop=FALSE], W) * t(K)
       for (j in which(sensitive[i])) {
         row <- .np_iv_ll_centered_row(x[[1L]], e[[1L]][i[j]], K[, j])
+        if (length(certify) && certify[i[j]] &&
+            !.np_iv_ll_certified(row, x[[1L]], e[[1L]][i[j]]))
+          .np_iv_unresolved("IV plot cannot resolve a bounded local-linear response row at evaluation row ", i[j])
         if (!is.null(row)) out[j, ] <- if (order) row$slope else row$level
       }
       out
