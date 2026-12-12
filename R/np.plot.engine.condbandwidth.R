@@ -59,7 +59,7 @@
            proper.method = c("isotonic"),
            proper.control = list(),
            ...,
-           .ordinary.sd = FALSE, random.seed, .np.empty.report = NULL,
+           .ordinary.sd = FALSE, .np.group.cdf = FALSE, random.seed, .np.empty.report = NULL,
            tol = 1.490116e-04, small = 1.490116e-05, itmax = 10000, gaussian.draws = 9999L, .np.response.pilot = FALSE){
 
     # Preserve historical quantile slices unless the caller selects a surface.
@@ -520,7 +520,16 @@
 
     # Only the ordinary location-scale adapter delegates wild draws to
     # regression. Keep unrelated conditional providers' calls unchanged.
+    group.cdf <- .np.group.cdf && !quantreg && !new.conditional && !isTRUE(proper) &&
+      !isTRUE(plot.bxp) && identical(plot.errors.boot.method, "inid") &&
+      identical(plot.errors.boot.calibration, "default") && is.ordered(xdat[[1L]]) &&
+      !anyNA(xdat[[1L]]) && all(is.finite(ydat[[1L]]))
     bootstrap.errors <- compute.bootstrap.errors
+    if (group.cdf) {
+      bootstrap.errors <- .np_group_cdf_boot
+      draw.label <- "group-cdf-pairs"
+      if (plot.errors.type == "pmzsd") plot.errors.type <- "pointwise"
+    }
     lsq.wild <- NULL
     if (inherits(bws, "lsqregressionbandwidth") && !fitted.shift &&
         identical(plot.errors.method, "bootstrap") && identical(plot.errors.boot.method, "wild")) {
@@ -876,7 +885,7 @@
         }
         cd1 <- do.call(ret.fun, ret.args)
         if (!is.null(surface.boot.se)) cd1[[".plot_std_error"]] <- surface.boot.se
-        if (.ordinary.sd) cd1$inference <- terr.obj$inference
+        if (.ordinary.sd || group.cdf) cd1$inference <- terr.obj$inference
         if (joint.eligible || quantile.joint)
           cd1 <- .np_plot_density_band_fields(cd1, terr.obj)
         if (plot.errors && identical(plot.errors.type, "all"))
@@ -1518,7 +1527,7 @@
                 temp.boot <- temp.boot.raw[["bxp"]]
               } else {
                 component.boot.se <- temp.boot.raw[["bootstrap.se", exact = TRUE]]
-                if (.ordinary.sd) component.inference <- temp.boot.raw$inference
+                if (.ordinary.sd || group.cdf) component.inference <- temp.boot.raw$inference
                 temp.err[seq_len(xi.neval),] <- temp.boot.raw[["boot.err"]]
                 temp.all.err <- temp.boot.raw[["boot.all.err"]]
                 temp.boot <- temp.boot.raw[["bxp"]]
@@ -1959,7 +1968,7 @@
                           proper.control = proper.args$proper.control,
                           bws = bws), np_ordinary_spread = mark.ordinary)
                 component.boot.se <- temp.boot[["bootstrap.se", exact = TRUE]]
-                if (.ordinary.sd) component.inference <- temp.boot$inference
+                if (.ordinary.sd || group.cdf) component.inference <- temp.boot$inference
                 temp.err[seq_len(xi.neval),] <- temp.boot[["boot.err"]]
                 temp.all.err <- temp.boot[["boot.all.err"]]
                 temp.boot <- temp.boot[["bxp"]]

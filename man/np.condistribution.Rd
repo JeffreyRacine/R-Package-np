@@ -653,6 +653,48 @@ Reusing retained training does not re-run its missing-value callback.
 
 
 \section{Coverage of bias-corrected intervals}{
+For one ordered predictor and a continuous response in a fixed-bandwidth
+local-constant fit, use
+\code{plot(fit, errors="bootstrap", center="bias-corrected")}.
+With the default independent pairs law and no interval or specialist
+bias control, the correction is the fitted CDF minus the empirical CDF
+within each group. The original fitted value remains available as a
+reference. For \code{gradients=TRUE} the corrected target is the
+difference of the empirical CDFs at a common threshold, higher level
+minus its predecessor. At the first level the pair is the first two
+levels. Projection to a proper CDF, explicit factor boxplots and
+quantile fits have separate rules.
+
+Each resample uses common case counts at all sites in a panel.
+For a group with \eqn{m} observations and empirical proportion \eqn{p}
+at a threshold, the score is \eqn{(k^* - p m^*)/m}, where \eqn{k^*}
+and \eqn{m^*} are the resampled count at or below the threshold and
+the resampled group size. Subtract the two scores for a difference.
+The reported SD describes this linearized process. A vanished resampled
+group contributes zero score. The limits include the absolute empirical
+score quantile around the corrected value, using the maximum over rows
+for a simultaneous band. They also include the two-sided
+Dvoretzky--Kiefer--Wolfowitz limits for the empirical CDF, with
+radius \eqn{\sqrt{\log(2/a)/(2m)}} at group error probability \eqn{a}.
+These uniform limits protect even sample-derived thresholds,
+zero scores and coarse resampling tails. A group without observations
+has no corrected estimate and contributes the full unit interval.
+For differences the lower and upper endpoints use opposite endpoints
+of the two protected CDFs. Limits respect the parameter space.
+
+Assume independent observations with a common response distribution
+within each predictor group. Choose the groups without reference to
+responses. Conditional on the predictor labels the group samples are
+independent. At confidence \eqn{1-\alpha} use
+\eqn{a=1-(1-\alpha)^{1/G}} with \eqn{G} the number of groups in a
+pointwise target or in the entire panel for simultaneous coverage.
+Bonferroni limits split \eqn{\alpha} over displayed rows and then over
+the two groups for a difference. These are conservative coverage
+guarantees within a panel. They do not extend to dependent cases.
+Explicit interval choices and block resampling keep their own
+constructions. For a prespecified response threshold, the exact
+binomial option remains available.
+
 Automatic LP-response CDF bands have been conservative on the tested grids. Coverage on a different grid, in sparse tails, or with explicit direct-percentile limits can differ materially. See \code{\link{plot.np}} for the assessed constructions and their coverage limitations.
 }
 

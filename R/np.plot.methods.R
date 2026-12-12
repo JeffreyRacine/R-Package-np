@@ -238,7 +238,7 @@ np_render_control <- function(style = c("band", "bar"),
   if (is.null(method))
     return(character())
   internal <- c("bws", "...", ".np.empty.report", ".np.shape", ".np.response.pilot",
-                ".np.structural.training", ".ordinary.sd", ".require.sd")
+                ".np.structural.training", ".ordinary.sd", ".require.sd", ".np.group.cdf")
   args <- setdiff(names(formals(method)), internal)
   if (identical(method, .np_plot_sibandwidth_engine))
     args <- c(args, "gradient.order", "direction.refit")
@@ -757,6 +757,17 @@ np_render_control <- function(style = c("band", "bar"),
       stop("joint CV plots support the normal-sd selector or the default fixed-tuning interval", call. = FALSE)
     attr(bws, "np.plot.normal.sd") <- TRUE
   }
+  if (inherits(bws, "condbandwidth") && !is.null(family.request) &&
+      is.null(family.request[["interval"]]) && !isTRUE(dots[["quantreg"]]) &&
+      identical(dots[["plot.errors.center"]], "bias-corrected") &&
+      identical(dots[["plot.errors.method"]], "bootstrap") &&
+      isTRUE(bws[["xnord"]] == 1L && bws[["xndim"]] == 1L && bws[["yncon"]] == 1L &&
+             bws[["yndim"]] == 1L) && identical(bws[["regtype"]], "lc") &&
+      identical(bws[["type"]], "fixed") && is.null(dots[["bias.control"]]))
+    if (!isTRUE(dots[["plot.bxp"]]) && !isTRUE(dots[["proper"]]) &&
+        (is.null(dots[["plot.errors.boot.method"]]) ||
+         identical(dots[["plot.errors.boot.method"]], "inid")))
+      dots$.np.group.cdf <- TRUE
   dots$.np.interval.request <- NULL
   if (identical(family.request$interval, "score-envelope") && isTRUE(dots$quantreg) &&
       identical(dots$plot.errors.method, "asymptotic"))

@@ -2287,6 +2287,16 @@ where supported. \code{outer-calibrated-percentile} requests the qualified outer
 calibration. Density also accepts the literal \code{absolute}, \code{separate-tails}
 and \code{percentile-tails} choices where the provider supports them. The CDF
 asymptotic score envelope can be selected with \code{interval="score-envelope"}.
+
+For a continuous response and one ordered predictor, a fixed-bandwidth
+local-constant \code{npcdist} plot with \code{errors="bootstrap"} and
+\code{center="bias-corrected"} uses the empirical CDF within each
+group under independent pairs resampling. Leave \code{interval}
+unspecified. This also applies to adjacent differences. The joint
+scores include the estimated correction. Uniform empirical CDF limits
+protect every displayed threshold in the group. See
+\code{\link{npcdist}} for assumptions and coverage across groups.
+
 For \code{npconmode} with one ordered predictor and a fixed-bandwidth
 local-constant fit, the independent pairs bootstrap at
 \code{center="bias-corrected"} now uses the within-group proportion
