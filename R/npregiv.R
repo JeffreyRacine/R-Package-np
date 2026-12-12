@@ -2729,10 +2729,15 @@ summary.npregiv <- function(object, ...) {
   ans
 }
 
+.np_iv_interval_errors <- function(errors) {
+  identical(errors, "asymptotic") || identical(errors, "bootstrap")
+}
+
 .np_plot_validate_npregiv_call <- function(call,
                                            method_args,
                                            context,
-                                           dots_call = NULL) {
+                                           dots_call = NULL,
+                                           interval.errors = NULL) {
   call.args <- as.list(call)[-1L]
   arg.names <- names(call.args)
   if (is.null(arg.names))
@@ -2763,6 +2768,13 @@ summary.npregiv <- function(object, ...) {
 
   allowed <- unique(c("x", method_args, .np_plot_graphics_arg_names()))
   bad <- setdiff(arg.names[nzchar(arg.names)], allowed)
+  # Only npregiv opts in. Check raw and expanded names before forcing the
+  # errors promise. Already accepted calls (including wrappers) stay lazy.
+  if (identical(bad, "legend") && "errors" %in% dot.names &&
+      sum(dot.names == "legend") == 1L &&
+      all(dot.names %in% c(allowed, "legend")) &&
+      .np_iv_interval_errors(interval.errors))
+    return(invisible(NULL))
   .np_plot_stop_unused_args(bad, allowed)
   invisible(NULL)
 }
@@ -2780,15 +2792,15 @@ plot.npregiv <- function(x,
     sys.call(),
     method_args = c("gradients", "data.overlay", "data.rug", "output", "plot.vars", "neval", "slope.method", inference.args),
     context = "plot.npregiv",
-    dots_call = matched.call[["..."]]
+    dots_call = matched.call[["..."]],
+    interval.errors = ...elt(match("errors", names(matched.call[["..."]])))
   )
   dots <- list(...)
   supplied <- dots[names(dots) %in% inference.args]
   graphics <- dots[!names(dots) %in% inference.args]
   if (!length(graphics)) graphics <- list()
   if (identical(supplied, list(errors = "none"))) supplied <- list()
-  if (length(supplied) && !identical(supplied$errors, "asymptotic") &&
-      !identical(supplied$errors, "bootstrap"))
+  if (length(supplied) && !.np_iv_interval_errors(supplied$errors))
     stop("IV interval controls require asymptotic or bootstrap errors", call. = FALSE)
   if (!identical(slope.method, "reported") && !identical(slope.method, "differentiated"))
     stop('slope.method must be "reported" or "differentiated".', call. = FALSE)

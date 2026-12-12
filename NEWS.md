@@ -1,5 +1,7 @@
 # npRmpi 0.80-4
 
+* Direct `npregiv` plots with explicit asymptotic or bootstrap intervals accept the same `legend` controls as saved plots. A computed `errors` argument can now be evaluated when deciding whether to accept `legend`.
+
 * Automatic regular axes leave room for interval caps on complete two- and three-category curves, including saved plots. Explicit axis limits still take precedence.
 
 * Ordered `npcdens` training fits with one ordered predictor now offer `errors="exact-binomial"` and prespecified response `support`. The simultaneous family covers the full table of conditional probabilities. Defaults are unchanged.
