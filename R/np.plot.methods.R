@@ -1169,6 +1169,9 @@ np_render_control <- function(style = c("band", "bar"),
     allow_asymptotic_bias = inherits(dots[["bias.control", exact = TRUE]], "np_conditional_bias_control"))
 }
 .np_plot_condensity <- function(object, ..., .plot_dots_call = NULL) {
+  error.arg <- match("errors", names(.plot_dots_call), nomatch = 0L)
+  if (error.arg && identical(...elt(error.arg), "exact-binomial"))
+    return(.np_conditional_mass_plot(object, list(...)))
   dots <- .np_plot_conditional_fitted_dots(object, list(...), .plot_dots_call, "plot.condensity")
   do.call(.np_plot_from_slot, .np_plot_literal_labels(c(list(object = object, slot = "bws", .np.public.names = names(.plot_dots_call)), dots)))
 }

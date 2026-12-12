@@ -244,6 +244,26 @@ Further arguments are passed to \code{\link{npcdensbw}} when bandwidths are comp
 
 }
 \details{
+  \strong{Conditional masses for ordered data.}
+  For independent observations, one ordered response and one ordered
+  predictor, fit a local-constant model on the training rows. Define
+  \code{lev} as the complete character vector of response labels in
+  factor order before sampling, including labels with zero observations.
+  Use \code{plot(fit, errors = "exact-binomial", support = lev, band = "all")}.
+  Each declared predictor group must have observations. Each response
+  panel shows the kernel fit and the observed proportion in each group.
+  The latter is the bias-corrected center for this option.
+
+  Probability-ordered binomial inversion gives conservative intervals
+  conditional on group sizes. A pointwise interval covers one cell.
+  Simultaneous coverage concerns the entire table. The simultaneous method
+  uses independence across groups and a Bonferroni allocation across
+  response labels within each group. The Bonferroni method uses a union
+  bound across groups as well. Both use complementary limits for a binary
+  response. These intervals cover levels only. They require no resampling
+  and do not change other plot defaults.
+
+
   Conditional fitting and replay use the literal categorical kernels for
   both explanatory and response variables. Near-upper categorical bandwidths
   are not replaced by approximate constant factors. The same target is used

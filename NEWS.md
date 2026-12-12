@@ -1,5 +1,7 @@
 # npRmpi 0.80-4
 
+* Ordered `npcdens` training fits with one ordered predictor now offer `errors="exact-binomial"` and prespecified response `support`. The simultaneous family covers the full table of conditional probabilities. Defaults are unchanged.
+
 * Ordered `npudens` training fits now offer `errors="exact-binomial"` with an explicit `support` vector. The option covers probability masses for independent observations, including categories with zero counts. Existing defaults are unchanged.
 
 * Conditional CDF plots offer exact binomial intervals at prespecified response thresholds for a single ordered predictor and independent observations. Use `errors="exact-binomial"` and `thresholds` on a fitted local-constant model.

@@ -406,6 +406,11 @@ Named options passed via \code{\dots} include:
         This option assumes independent observations and displays fitted
         kernel masses and empirical proportions. Simultaneous and Bonferroni
         limits coincide. See \code{\link{npudens}}.
+        On a local-constant \code{\link{npcdens}} training fit with one
+        ordered predictor and one ordered response, supply the full ordered
+        response support in the same way. Each predictor group needs
+        observations. The simultaneous family includes every predictor
+        group and every response label across all panels.
       }
       \item{\code{thresholds}}{
         For a fitted \code{npcdist} object, \code{errors="exact-binomial"}
