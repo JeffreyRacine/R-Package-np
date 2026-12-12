@@ -2516,6 +2516,9 @@ np_render_control <- function(style = c("band", "bar"),
   .np_plot_stop_unused_args(setdiff(dot.names[nzchar(dot.names)], allowed),
                             allowed)
   dots <- .np_plot_unique_args(list(...))
+  if (identical(dots[["errors", exact = TRUE]], "score"))
+    return(.np_class_score_plot(object, level, gradients, dots, match.arg(output),
+                                layout, legend, dot.names))
   perspective.raw <- dots$perspective
   persp.raw <- dots$persp
   dots$perspective <- NULL

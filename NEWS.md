@@ -1,5 +1,7 @@
 # npRmpi 0.80-4
 
+* Conditional-mode plots offer analytic score bands for a named class probability or its adjacent differences with one ordered predictor and a local-constant fit. Select them with `errors="score"`.
+
 * Direct IV derivative fits now return fixed-tuning standard errors for the
   direct slope and its integrated level. Their plots support pointwise and
   joint analytic intervals on the displayed grid under independent sampling.

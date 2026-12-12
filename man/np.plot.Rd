@@ -405,7 +405,10 @@ Named options passed via \code{\dots} include:
         \code{npconmode} objects is the base/reference response level
         \code{levels(y)[1]}. These plots require probabilities stored by
         \code{npconmode(..., probabilities=TRUE)}. Supported probability/effect intervals and surface grids use the
-        selected response level; see \code{\link{npconmode}} for eligibility.
+        selected response level. The analytic \code{errors="score"} option
+        requires an explicitly named class and one ordered predictor. It uses
+        the fitted probabilities and the observed group counts for levels and
+        adjacent differences. See \code{\link{npconmode}} for details.
       }
       \item{\code{output}}{
         one of \code{"plot"}, \code{"data"}, or \code{"plot-data"}.
