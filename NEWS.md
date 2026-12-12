@@ -1,5 +1,7 @@
 # npRmpi 0.80-4
 
+* Training plots for ordered outcomes in `npudist` and `npcdist` now accept exact cumulative probability limits on a prespecified support.
+
 * Ordered `npcdens` training fits with one ordered predictor now offer `errors="exact-binomial"` and prespecified response `support`. The simultaneous family covers the full table of conditional probabilities. Defaults are unchanged.
 
 * Ordered `npudens` training fits now offer `errors="exact-binomial"` with an explicit `support` vector. The option covers probability masses for independent observations, including categories with zero counts. Existing defaults are unchanged.

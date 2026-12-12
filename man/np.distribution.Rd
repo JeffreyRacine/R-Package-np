@@ -118,6 +118,13 @@ Further arguments are passed to \code{\link{npudistbw}} when bandwidths are comp
   }
 }
 \details{
+  For one ordered outcome and independent observations,
+  \code{plot(fit, errors="exact-binomial", support=lev)} uses the training
+  counts for cumulative probabilities. Specify all outcome labels in
+  factor order in advance, including unused levels. The kernel estimate
+  remains visible. Joint limits cover all supplied thresholds.
+  The last cumulative probability equals one.
+
   With generalized nearest-neighbor bandwidths, query identity matters when
   selecting a radius: a training observation excludes its own occurrence,
   whereas explicit evaluation data remain external queries even if their

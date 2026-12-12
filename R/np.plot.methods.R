@@ -1178,14 +1178,19 @@ np_render_control <- function(style = c("band", "bar"),
 .np_plot_condistribution <- function(object, ..., .plot_dots_call = NULL) {
   error.arg <- match("errors", names(.plot_dots_call), nomatch = 0L)
   if (error.arg && identical(...elt(error.arg), "exact-binomial"))
-    return(.np_cdf_exact_plot(object, list(...)))
+    return(if ("support" %in% names(.plot_dots_call))
+      .np_ordered_cdf_plot(object, list(...), TRUE) else .np_cdf_exact_plot(object, list(...)))
   dots <- .np_plot_conditional_fitted_dots(object, list(...), .plot_dots_call, "plot.condistribution")
   do.call(.np_plot_from_slot, .np_plot_literal_labels(c(list(object = object, slot = "bws", .np.public.names = names(.plot_dots_call)), dots)))
 }
-.np_plot_npdistribution <- function(object, ..., .plot_dots_call = NULL)
+.np_plot_npdistribution <- function(object, ..., .plot_dots_call = NULL) {
+  error.arg <- match("errors", names(.plot_dots_call), nomatch = 0L)
+  if (error.arg && identical(...elt(error.arg), "exact-binomial"))
+    return(.np_ordered_cdf_plot(object, list(...), FALSE))
   .np_plot_from_slot(object, "bws", ...,
                      .plot_dots_call = .plot_dots_call,
                      .plot_context = "plot.npdistribution")
+}
 .np_plot_qregression <- function(object, ..., .plot_dots_call = NULL) {
   .np_plot_validate_public_dots(
     .plot_dots_call,
