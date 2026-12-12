@@ -467,6 +467,8 @@
         if (family %in% c("npreg", "npudens", "npudist") &&
             identical(options[["bias.control", exact = TRUE]][["construction", exact = TRUE]], "legacy"))
           meta$correction_uncertainty <- "Ordinary bootstrap spread. Correction uncertainty is omitted."
+        else if (identical(meta[["construction"]], "group-cdf-pairs"))
+          meta$correction_uncertainty <- "Pairs scores perturb the full corrected group CDF and both terms of each difference."
         else if (identical(meta[["correction"]],"lp-response"))
           meta$correction_uncertainty <- "Main and pilot response terms vary together at fixed tuning and predictors."
         else if (!length(inf) && family %in% c("npindex","nplsqreg","npcdens","npcdist") &&

@@ -795,6 +795,8 @@
       sprintf("%s %s score and pairs band; corrected center", level, band))
   if (identical(construction, "structural-sd"))
     candidates <- sprintf("%s %s band using corrected structural %s SD", level, band, method)
+  if (identical(construction, "group-cdf-pairs"))
+    candidates <- sprintf("%s %s pairs band with uniform empirical CDF protection", level, band)
   if (identical(construction, "ordinary-bootstrap-sd"))
     candidates <- sprintf("%s %s bootstrap variability intervals using coordinate standard deviations",level,band)
   if (identical(construction, "donor-smoothed-sd"))
@@ -13285,6 +13287,10 @@ plotFactor <- function(f, y, ..., .np.background = NULL){
     return(c(pointwise="Pointwise (signed limits)",
              simultaneous="Simultaneous (joint signed limits)",
              bonferroni="Bonferroni (signed limits)"))
+  if (identical(construction, "group-cdf-pairs") && method == "bootstrap")
+    return(c(pointwise = "Pointwise (DKW-protected pairs)",
+             simultaneous = "Simultaneous (DKW-protected pairs)",
+             bonferroni = "Bonferroni (DKW-protected pairs)"))
   if (identical(construction, "class-group-pairs") && method == "bootstrap")
     return(c(pointwise = "Pointwise (binomial-protected pairs)",
              simultaneous = "Simultaneous (binomial-protected pairs)",
