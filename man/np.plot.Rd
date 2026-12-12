@@ -411,6 +411,9 @@ Named options passed via \code{\dots} include:
         response support in the same way. Each predictor group needs
         observations. The simultaneous family includes every predictor
         group and every response label across all panels.
+        For an ordered outcome in \code{\link{npudist}} or
+        \code{\link{npcdist}}, the same argument requests cumulative
+        probabilities. The last value is known to be one.
       }
       \item{\code{thresholds}}{
         For a fitted \code{npcdist} object, \code{errors="exact-binomial"}

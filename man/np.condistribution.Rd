@@ -241,6 +241,16 @@ Further arguments are passed to \code{\link{npcdistbw}} when bandwidths are comp
 
 }
 \details{
+  With one ordered response, one ordered predictor, independent observations
+  and a local-constant fit,
+  \code{plot(fit, errors="exact-binomial", support=lev)} uses the training
+  counts for cumulative probabilities. Specify all outcome labels in
+  factor order in advance, including unused levels. The kernel estimate
+  remains visible. Joint limits cover all supplied thresholds in all
+  predictor groups conditional on their observed sizes. Every group
+  needs observations.
+  The last cumulative probability equals one.
+
   With independent observations, a numeric response and one ordered predictor,
   \code{plot(fit, errors="exact-binomial", thresholds=c(0, 1), band="all")}
   shows the fitted local-constant CDF and the empirical CDF within each observed
