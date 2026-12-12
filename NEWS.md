@@ -1,5 +1,7 @@
 # npRmpi 0.80-4
 
+* For a univariate Gaussian second-order CDF, bias-corrected simultaneous block bands can now expand when folded ranks indicate persistent changes in scale. The check uses the default interval and automatic block length at fixed bandwidth. It leaves pointwise intervals unchanged. Coverage can still fall short when volatility clusters.
+
 * With a supplied direction and bandwidth in a local-linear Ichimura fit and no tied index values, eligible bias-corrected wild plots now include uncertainty in the correction for both link levels and slopes. The bands condition on the supplied direction. Simultaneous coverage can still fall short. See `?plot.np` for the assumptions and limitations.
 
 * For a continuous response and one ordered predictor, corrected independent-pairs bands on fixed-bandwidth local-constant `npcdist` plots now account for uncertainty in the correction. They use within-group empirical CDFs, including for adjacent changes, with uniform protection at the plotted thresholds.

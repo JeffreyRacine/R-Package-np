@@ -122,6 +122,7 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
     return(.np_udist_finite_prepare(bws, x, center, method, bootstrap, calibration))
   if (identical(control, np_udist_bias_control("categorical-extrapolation")))
     return(.np_categorical_plot_prepare(bws, x, TRUE, method, bootstrap, center, calibration))
+  omitted <- is.null(control) && is.null(calibration)
   requested <- calibration
   control <- .np_plot_legacy_bias_control(calibration, control, "distribution", center, method)
   if (identical(calibration, "legacy")) calibration <- NULL
@@ -202,6 +203,13 @@ np_udist_bias_control <- function(construction = c("joint-process", "cdf", "lega
   }
   if (!is.null(calibration)) state$plot.calibration <- calibration
   if (!identical(requested, calibration)) state$plot.calibration.requested <- requested
+  if (omitted && identical(construction, "joint-process") &&
+      identical(method, "bootstrap") && bootstrap %in% c("fixed", "geom") &&
+      (is.null(blocklen) || isTRUE(block.automatic)) &&
+      band %in% c("all", "simultaneous", "bonferroni") &&
+      identical(state$type, "fixed") && state$q == 1L && state$s == 0L &&
+      identical(state$metadata$kernel, "gaussian2"))
+    state$folded.lag <- TRUE
   state$plot.construction <- construction
   state$plot.law <- if (identical(method, "asymptotic")) "gaussian" else bootstrap
   if (state$plot.law %in% c("fixed", "geom")) {

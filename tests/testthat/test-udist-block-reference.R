@@ -1,3 +1,31 @@
+test_that("the folded CDF direction uses the selected circular block covariance", {
+  project <- .np_udist_lag_projection
+  expect_null(project(1:5, 3, "fixed"))
+  expect_null(project(rep(1, 16), 3, "geom"))
+  expect_null(project(rep(1:2, 10), 3, "geom"))
+  x <- rep(seq_len(40L), each = 2L) * c(-1, 1)
+  n <- length(x)
+  u <- abs(rank(x) - (n + 1)/2)
+  u <- u - mean(u)
+  u <- u / sqrt(sum(u^2))
+  k <- abs(outer(seq_len(n), seq_len(n), "-"))
+  H <- ceiling(sqrt(n))
+  for (law in c("fixed", "geom")) {
+    weight <- function(j) {
+      b <- if (law == "fixed")
+        (26 * pmax(3 - j, 0) + pmax(2 - j, 0))/n else
+        (1 - j/n) * (2/3)^j
+      2 * pmax(1 - j/(2*H), 0) - pmax(1 - j/H, 0) - b
+    }
+    v <- drop((weight(k) + weight(n - k)) %*% u)
+    d <- sum(u*v)
+    p <- project(x, 3, law)
+    expect_gt(d, p$threshold)
+    expect_equal(p$contrast, d, tolerance = 1e-11)
+    expect_equal(p$direction, v/sqrt(d), tolerance = 1e-11)
+  }
+})
+
 test_that("dependent CDF reference keeps the selected law and uses time groups", {
   d <- data.frame(x=sin(seq(0,12,length.out=80))+.001*seq_len(80))
   b <- npudistbw(dat=d,bws=.32,bandwidth.compute=FALSE,ckertype="epanechnikov")
