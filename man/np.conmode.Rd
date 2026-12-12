@@ -464,6 +464,26 @@ prediction/evaluation route, or plot route as appropriate.
   }
 
 }
+\section{Score intervals for one ordered predictor}{
+  For independent observations, a local-constant fit with
+  \code{probabilities=TRUE} and one ordered predictor supports
+  \code{plot(fit, errors="score", level="Yes", band="simultaneous")}.
+  Supply the name of one prespecified outcome class. The corrected estimate
+  is its observed frequency in each predictor group. The plot also retains
+  the original smoothed fit. With \code{gradients=TRUE}, each row gives the
+  probability at an ordered level minus the probability at its predecessor.
+
+  Wilson score intervals use the observed group counts. Simultaneous levels
+  allocate the error probability by a product across independent groups.
+  Adjacent differences use Newcombe limits with Bonferroni allocation across
+  the differences, which share groups. Coverage is approximate conditional
+  on group sizes. Every declared predictor level needs observations.
+  The default scope for this option is pointwise. \code{band="bonferroni"}
+  and \code{band="all"} are also available. The full ordered grid, counts
+  and construction are retained with \code{output="data"}. The score method
+  uses analytic limits and takes no bootstrap, draw or interval controls.
+}
+
 \section{Missing-value policies with stored bandwidths}{
 An existing bandwidth object retains its training omission policy. Explicit
 \code{na.action} overrides are supported only by the formula replacement-data

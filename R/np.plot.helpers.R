@@ -8639,6 +8639,8 @@ plotFactor <- function(f, y, ..., .np.background = NULL){
 }
 
 .np_plot_all_band_legend_labels <- function(plot.errors.method, construction = NULL) {
+  if (identical(plot.errors.method, "score"))
+    return(c(pointwise = "Pointwise score", simultaneous = "Simultaneous score", bonferroni = "Bonferroni score"))
   method <- match.arg(as.character(plot.errors.method)[1L],
                       c("bootstrap", "asymptotic"))
   if (identical(construction, "cdf-score-protected"))

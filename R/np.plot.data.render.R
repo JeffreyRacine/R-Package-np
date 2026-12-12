@@ -235,6 +235,10 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
         x$request$center, !is.null(style$sub), args,
         context = annotation, continuous = continuous, construction = caption$construction, fixed = fixed,
         per.quantile = isTRUE(caption[["per_quantile"]]))
+      if (identical(x$request$errors, "score") && identical(x$family, "npconmode") && !is.null(spec)) {
+        scope <- if (identical(band.scope, "all")) "pointwise, simultaneous and Bonferroni" else band.scope
+        spec$labels <- paste(.np_plot_variability_level(x$request$alpha), scope, caption$construction, "intervals")
+      }
       if (constrained && !is.null(spec)) {
         if (!length(method)) return(NULL)
         spec$labels <- c(if (length(band.label)) paste(band.label, method, sep = " / "), method)
@@ -453,7 +457,8 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     iv.levels <- identical(x$family, "npregiv") && isTRUE(display[["iv_factor_levels"]])
     if (iv.levels && is.null(frame$pch)) args$pch <- frame$pch <- .np_plot_pch("factor_estimate")
     ordered.shade <- is.ordered(coord) && !is.null(x$family) &&
-      (iv.levels || x$family %in% c("npreg", "npplreg", "npscoef", "npcdens", "npcdist") ||
+      (iv.levels || (identical(x$family, "npconmode") && identical(x$request$errors, "score")) ||
+       x$family %in% c("npreg", "npplreg", "npscoef", "npcdens", "npcdist") ||
        (x$family %in% c("npudens", "npudist") && length(x$panels) == 1L) ||
        (x$family %in% c("npqreg", "nplsqreg") && length(unique(x$targets$tau)) == 1L &&
           (!identical(x$family, "npqreg") || length(x$panels) == 1L))) &&

@@ -120,6 +120,8 @@
 
 # Only published constructions with a verified ordered target may use the key.
 .np_plot_ordered_owner <- function(family, construction, note = NULL, meta = NULL) {
+  if (identical(family, "npconmode"))
+    return(identical(meta[["errors"]], "score") && isTRUE(construction %in% c("Wilson score", "Newcombe score difference")))
   if (family %in% c("npcdens", "npcdist"))
     return(identical(meta[["correction"]], "pairs-score") &&
            identical(note, "The pairs calculation includes the correction at fixed tuning."))
