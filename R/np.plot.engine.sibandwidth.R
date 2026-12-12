@@ -39,7 +39,8 @@
            plot.data.overlay = TRUE,
            plot.rug = FALSE,
            ...,
-           random.seed, .np.empty.report = NULL, gaussian.draws = 9999L, .np.structural.training = NULL, .ordinary.sd = FALSE){
+           random.seed, .np.empty.report = NULL, gaussian.draws = 9999L, .np.structural.training = NULL, .ordinary.sd = FALSE,
+           .np.index.pilot = FALSE){
 
     if (.np_data_formal_supplied(sys.call(), sys.function()))
       .np_plot_data_error()
@@ -309,6 +310,7 @@
       } else if (plot.errors.method == "bootstrap") {
         temp.boot.raw <- withCallingHandlers(compute.bootstrap.errors(
                   .ordinary.sd = .ordinary.sd,
+                  .np.index.pilot = .np.index.pilot,
                   xdat = xdat, ydat = ydat,
                   gradients = gradients,
                   plot.errors.boot.method = plot.errors.boot.method,
@@ -321,6 +323,9 @@
                   plot.errors.alpha = plot.errors.alpha,
                   idx.eval = eval.info$idx.eval,
                   bws = bws), np_ordinary_spread = mark.ordinary)
+        if (.np.index.pilot && identical(temp.boot.raw[["inference"]][["construction"]],
+                                        "index-polynomial-wild"))
+          index.label <- "index-polynomial-wild"
         temp.err[,] <- temp.boot.raw[["boot.err"]]
         temp.all.err <- temp.boot.raw[["boot.all.err"]]
       }
@@ -760,6 +765,11 @@
         for (name in c("grad", "glerr", "gherr", "gbias", "gradient.bias.corrected"))
           if (is.matrix(plot.out[[1L]][[name]]))
             colnames(plot.out[[1L]][[name]]) <- bws$xnames
+      }
+      if (identical(index.label, "index-polynomial-wild")) {
+        info <- temp.boot.raw[["inference"]]
+        if (gradients) info$se <- outer(info$se[i.sort], abs(bws$beta))
+        plot.out[[1L]]$inference <- info
       }
       if (.ordinary.sd) {
         info <- temp.boot.raw[["inference"]]

@@ -238,7 +238,7 @@ np_render_control <- function(style = c("band", "bar"),
   if (is.null(method))
     return(character())
   internal <- c("bws", "...", ".np.empty.report", ".np.shape", ".np.response.pilot",
-                ".np.structural.training", ".ordinary.sd", ".require.sd", ".np.group.cdf")
+                ".np.structural.training", ".ordinary.sd", ".require.sd", ".np.group.cdf", ".np.index.pilot")
   args <- setdiff(names(formals(method)), internal)
   if (identical(method, .np_plot_sibandwidth_engine))
     args <- c(args, "gradient.order", "direction.refit")
@@ -768,6 +768,17 @@ np_render_control <- function(style = c("band", "bar"),
         (is.null(dots[["plot.errors.boot.method"]]) ||
          identical(dots[["plot.errors.boot.method"]], "inid")))
       dots$.np.group.cdf <- TRUE
+  if (inherits(bws, "sibandwidth") && !index.refit && !is.null(family.request) &&
+      identical(bws[["pmethod"]], "Manual") && identical(bws[["regtype"]], "ll") &&
+      identical(bws[["type"]], "fixed") && identical(bws[["ckerbound"]], "none") &&
+      identical(.np_index_kernel(bws), "gaussian") && isTRUE(bws[["ckerorder"]] == 2L) &&
+      is.null(family.request[["interval"]]) && is.null(dots[["bias.control"]]) &&
+      !isTRUE(attr(bws, "np.plot.shape.affine", exact = TRUE)) &&
+      identical(dots[["plot.errors.center"]], "bias-corrected") &&
+      identical(dots[["plot.errors.method"]], "bootstrap") &&
+      (is.null(dots[["plot.errors.boot.method"]]) ||
+       identical(dots[["plot.errors.boot.method"]], "wild")))
+    dots$.np.index.pilot <- TRUE
   dots$.np.interval.request <- NULL
   if (identical(family.request$interval, "score-envelope") && isTRUE(dots$quantreg) &&
       identical(dots$plot.errors.method, "asymptotic"))
