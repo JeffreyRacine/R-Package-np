@@ -676,8 +676,13 @@ score quantile around the corrected value, using the maximum over rows
 for a simultaneous band. They also include the two-sided
 Dvoretzky--Kiefer--Wolfowitz limits for the empirical CDF, with
 radius \eqn{\sqrt{\log(2/a)/(2m)}} at group error probability \eqn{a}.
-These uniform limits protect even sample-derived thresholds,
-zero scores and coarse resampling tails. A group without observations
+The coverage guarantee comes from these uniform limits. It remains
+valid with zero scores or coarse resampling tails. Even for a single
+group or pair the limits protect all response thresholds. If the
+display uses a sample median, the target is the group CDF or difference
+at that observed median. The score SD holds the displayed threshold
+fixed. Inference at an unknown population median would also require
+accounting for its estimation. A group without observations
 has no corrected estimate and contributes the full unit interval.
 For differences the lower and upper endpoints use opposite endpoints
 of the two protected CDFs. Limits respect the parameter space.

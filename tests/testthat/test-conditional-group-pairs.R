@@ -14,6 +14,10 @@ test_that("corrected CDF bands share group scores and protect data-derived thres
   expect_false(".np.group.cdf" %in% z$request$supplied)
   info <- z$inference[[1L]]
   expect_identical(info$construction, "group-cdf-pairs")
+  expect_match(info$conditioning, "target uses the displayed threshold")
+  expect_match(info$conditioning, "score SD holds that threshold fixed")
+  expect_true(any(grepl("displayed threshold", capture.output(print(summary(z))),
+                        fixed = TRUE)))
   expect_identical(info$std_error_reference, "bias-corrected")
   expect_identical(info$components$pointwise$calibration, "DKW-protected pairs")
   expect_match(info$components$pointwise$endpoint_construction, "uniform empirical")
