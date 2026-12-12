@@ -369,3 +369,35 @@ test_that("binary IV interval caps fit the automatic frame on draw and replay", 
   plot(saved, xaxs = "i")
   expect_equal(graphics::par("usr")[1:2], c(1, 2))
 })
+
+test_that("IV interval legends use the saved renderer without widening plain calls", {
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  w <- factor(rep(c("A", "B"), each = 24))
+  z <- factor(rep(c(1, 2, 1, 2), c(19, 5, 5, 19)))
+  bw <- list(bw.E.y.w = .2, bw.E.y.z = .2, bw.resid.w = matrix(.2),
+             bw.resid.fitted.w.z = matrix(.2), norm.index = 1L)
+  y <- as.numeric(z) + sin(seq_along(w))
+  fit <- npregiv(y, z, w, bw = bw, regtype = "lc")
+  positions <- character()
+  original <- graphics::legend
+  testthat::local_mocked_bindings(legend = function(x, ...) {
+    positions <<- c(positions, x)
+    original(x, ...)
+  }, .package = "graphics")
+  n <- 0L
+  saved <- plot(fit, errors = { n <- n + 1L; "asymptotic" },
+                center = "bias-corrected", legend = "top", output = "plot-data")
+  expect_identical(n, 1L)
+  plot(saved)
+  plot(saved, legend = FALSE)
+  expect_identical(positions, c("top", "top"))
+  expect_error(plot(fit, legend = "top"), "unused plot argument: legend")
+  expect_error(plot(fit, legend = stop("forced"), errors = "none"), "unused plot argument: legend")
+  wrap <- function(...) plot(fit, ...)
+  expect_silent(wrap(legend = "top", errors = "none", output = "data"))
+  top <- function(...) plot(fit, legend = "top", ...)
+  expect_error(top(errors = stop("forced"), typo = 1), "unused plot argument")
+  expect_identical(top(errors = "asymptotic", center = "bias-corrected", output = "data"), saved)
+  expect_identical(positions, c("top", "top"))
+})
