@@ -1,5 +1,7 @@
 # npRmpi 0.80-4
 
+* Ordered `npudens` training fits now offer `errors="exact-binomial"` with an explicit `support` vector. The option covers probability masses for independent observations, including categories with zero counts. Existing defaults are unchanged.
+
 * Conditional CDF plots offer exact binomial intervals at prespecified response thresholds for a single ordered predictor and independent observations. Use `errors="exact-binomial"` and `thresholds` on a fitted local-constant model.
 
 * Conditional-mode plots offer analytic score bands for a named class probability or its adjacent differences with one ordered predictor and a local-constant fit. Select them with `errors="score"`.

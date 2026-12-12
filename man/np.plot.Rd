@@ -399,6 +399,14 @@ Named options passed via \code{\dots} include:
         \code{"current"} or \code{FALSE} preserves the user's current
         graphics layout.
       }
+      \item{\code{support}}{
+        For \code{errors="exact-binomial"} on a training \code{npudens}
+        fit to one ordered factor, supply the prespecified character vector
+        of all outcome labels in factor order, including unobserved labels.
+        This option assumes independent observations and displays fitted
+        kernel masses and empirical proportions. Simultaneous and Bonferroni
+        limits coincide. See \code{\link{npudens}}.
+      }
       \item{\code{thresholds}}{
         For a fitted \code{npcdist} object, \code{errors="exact-binomial"}
         gives count-based CDF intervals at distinct numeric response thresholds
