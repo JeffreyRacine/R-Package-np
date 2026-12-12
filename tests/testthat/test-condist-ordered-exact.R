@@ -7,6 +7,7 @@ test_that("ordered CDF intervals cover the declared fixed threshold family", {
   threshold <- c(1, -0.5)
   saved <- plot(fit, errors = "exact-binomial", thresholds = threshold, band = "all", output = "data")
   expect_identical(saved$request$thresholds, threshold)
+  expect_true(all(vapply(saved$inference, function(x) sum(x$calibration_details$size) == nrow(dat), logical(1L))))
   for (j in seq_along(threshold)) {
     panel <- saved$panels[[j]]
     expect_equal(panel$values$bias_corrected, as.numeric(tapply(dat$y <= threshold[j], dat$g, mean)))
