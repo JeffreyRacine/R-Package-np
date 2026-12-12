@@ -1,5 +1,7 @@
 # npRmpi 0.80-4
 
+* Automatic regular axes leave room for interval caps on complete two- and three-category curves, including saved plots. Explicit axis limits still take precedence.
+
 * Ordered `npcdens` training fits with one ordered predictor now offer `errors="exact-binomial"` and prespecified response `support`. The simultaneous family covers the full table of conditional probabilities. Defaults are unchanged.
 
 * Ordered `npudens` training fits now offer `errors="exact-binomial"` with an explicit `support` vector. The option covers probability masses for independent observations, including categories with zero counts. Existing defaults are unchanged.
