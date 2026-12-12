@@ -244,6 +244,11 @@ Further arguments are passed to \code{\link{npcdensbw}} when bandwidths are comp
 
 }
 \details{
+  With \code{errors="exact-binomial"}, add \code{contrast="adjacent"}
+  to compare successive predictor levels at the same response value.
+  The change is the next probability minus the previous probability.
+  Joint limits project the complete table and can be conservative.
+
   \strong{Conditional masses for ordered data.}
   For independent observations, one ordered response and one ordered
   predictor, fit a local-constant model on the training rows. Define

@@ -241,6 +241,11 @@ Further arguments are passed to \code{\link{npcdistbw}} when bandwidths are comp
 
 }
 \details{
+  With \code{errors="exact-binomial"}, add \code{contrast="adjacent"}
+  to compare successive predictor levels at the same response value.
+  The change is the next probability minus the previous probability.
+  Joint limits project the complete table and can be conservative.
+
   With one ordered response, one ordered predictor, independent observations
   and a local-constant fit,
   \code{plot(fit, errors="exact-binomial", support=lev)} uses the training

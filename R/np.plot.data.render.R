@@ -543,7 +543,9 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
           .np_iv_factor_legend(ordinary.legend, style, intervals, x$request, caption$construction, .np_plot_ribbon_fill(frame))
         else if (class.score || count.exact) {
           target <- if (count.exact) {
-            switch(x$family, npudens = "mass", npcdens = "conditional mass", "CDF")
+            if (identical(x$request[["contrast"]], "adjacent")) "adjacent difference" else
+              switch(x$family, npudens = "mass", npcdens = "conditional mass",
+                     npudist = "marginal CDF", "CDF")
           } else if (isTRUE(x$request$gradients)) "adjacent difference" else "class probability"
           .np_ordered_count_legend(ordinary.legend, style, intervals, .np_plot_ribbon_fill(frame), target, x$request$errors)
         }
