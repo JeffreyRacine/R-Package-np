@@ -235,7 +235,8 @@ still have poor simultaneous coverage.
 
 When you supply the direction and bandwidth manually, a corrected wild
 bootstrap can condition on that direction. With an Ichimura local line,
-a non-indicator response and a fixed, unbounded second-order Gaussian
+at least five distinct index values with no ties, a non-indicator
+response and a fixed, unbounded second-order Gaussian
 kernel, leave the interval and bias controls unspecified to use this
 calculation. It applies to unconstrained link and derivative plots.
 The correction uses a local quadratic for the link and a local cubic
@@ -247,8 +248,10 @@ link and variance. It treats both the direction and bandwidth as fixed,
 even if you obtained them by fitting another model. The limits cover
 displayed sites only. Simultaneous coverage can still fall short,
 particularly with substantial smoothing bias or sparse observations.
-When the pilot cannot be identified, check for the ordinary spread
-warning. Those limits omit uncertainty in the correction.
+With a repeated index, sorting observations by response can distort
+the local differences. If any index values coincide, the sample is
+too small or a pilot fails its numerical checks, watch for the ordinary
+bootstrap spread warning. Those limits omit uncertainty in the correction.
 
 Use \code{direction.refit=TRUE} to request the structural calculation
 explicitly, including with custom resampling controls. An explicit
