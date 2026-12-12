@@ -257,6 +257,9 @@ prediction/evaluation route, or plot route as appropriate.
   consecutive differences. All ordered groups must have observations.
   A sparse group can lead to infinite limits. These differences concern
   population medians and do not use a smoothing correction.
+  The random number guard can refuse a new rank calculation with
+  a pending Box--Muller normal deviate. Use a fresh session with the
+  default normal generator. Replaying saved limits requires no draws.
 
   Bias-corrected score-inversion bands can have unbounded limits where conditional information is sparse. Assess finite delivery as well as coverage, particularly for tail quantiles and gradients. See \code{\link{plot.np}} for the assessed constructions and their coverage limitations.
 
