@@ -401,6 +401,8 @@
       is.null(meta$correction))
     method <- if (identical(states, "undefined")) {
       NA_character_
+    } else if (family == "npconmode" && identical(construction, "class-group-pairs")) {
+      "binomial-protected pairs"
     } else if (identical(construction,"ordinary-bootstrap-sd")) {
       "sd"
     } else if (isTRUE(construction %in% c("conditional-median-refitted-roots","conditional-median-refitted-derivatives")) &&

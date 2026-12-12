@@ -757,6 +757,8 @@
       inference[[owner]]$correction_uncertainty <-
         if (identical(attr(d,"probability.inference",exact=TRUE)[["construction"]],"class-calibrated-pairs"))
           "Joint linearized pairs for the normalized smoother and affine pilot, calibrated to smoothed Bernoulli variance."
+        else if (identical(inference[[owner]]$construction, "class-group-pairs"))
+          "Case scores perturb the complete within-group proportion. Binomial inversion protects sparse and pure groups."
         else if (identical(inference[[owner]]$construction,"class-refitted-pairs"))
           "Case frequencies vary both the affine pilot and normalized class residual mean at fixed tuning."
         else "Joint indicator correction with smoothed Bernoulli variance."

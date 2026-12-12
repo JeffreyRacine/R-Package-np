@@ -464,6 +464,43 @@ prediction/evaluation route, or plot route as appropriate.
   }
 
 }
+\section{Bootstrap probabilities for one ordered predictor}{
+  For independent observations and a fixed-bandwidth local-constant fit
+  with one ordered predictor, use
+  \code{plot(fit, level="Yes", errors="bootstrap", center="bias-corrected")}
+  to estimate the probability of a prespecified response class within
+  each group. Fit with \code{probabilities=TRUE}. Leave \code{interval}
+  unspecified. This also applies to \code{bootstrap="inid"}.
+
+  The corrected estimate is now the observed group proportion. The
+  original smoothed probability remains visible as a reference. Its
+  bandwidth does not affect the corrected limits. Independent pairs
+  resampling varies the entire corrected estimate through its linearized
+  score. For a group with \eqn{k} successes among \eqn{m} observations,
+  each draw contributes \eqn{(k^* - (k/m)m^*)/m}. A draw containing no
+  group members contributes zero. The reported SD describes this score.
+  It can be zero even when the probability is uncertain.
+
+  The limits include both the absolute score quantile around the observed
+  proportion and the equal-tailed Clopper--Pearson interval. They lie
+  in the unit interval. The binomial interval provides at least nominal
+  coverage conditional on group membership when observations within each
+  group have a common class probability. This protection also applies
+  when few draws resolve a tail. A group with no observations has limits
+  \eqn{[0,1]} and no corrected estimate.
+
+  The simultaneous band allocates the error by a product over distinct
+  displayed groups. Bonferroni divides it equally. Repeated rows count
+  only once. Choose the groups and class before examining the responses.
+  These guarantees do not extend to dependent observations, mixed
+  predictors or a class chosen for its observed frequency.
+
+  Earlier plots translated the original bootstrap spread to a corrected
+  center, omitting uncertainty in estimating that correction. Saved
+  plots retain their stored values. Regenerate the plot from the fit to
+  obtain the new calculation. Explicit interval constructions retain
+  their previous requirements.
+}
 \section{Score intervals for one ordered predictor}{
   For independent observations, a local-constant fit with
   \code{probabilities=TRUE} and one ordered predictor supports

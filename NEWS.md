@@ -1,5 +1,7 @@
 # npRmpi 0.80-4
 
+* For one ordered predictor and a fixed-bandwidth local-constant `npconmode` fit, `errors="bootstrap", center="bias-corrected"` now uses group proportions with binomial-protected independent pairs limits. The former spread omitted uncertainty in the correction. Specify the class and groups in advance. Saved plots keep their original numbers.
+
 * Training plots for ordered outcomes in `npudist` and `npcdist` now accept exact cumulative probability limits on a prespecified support.
 
 * Ordered `npcdens` training fits with one ordered predictor now offer `errors="exact-binomial"` and prespecified response `support`. The simultaneous family covers the full table of conditional probabilities. Defaults are unchanged.

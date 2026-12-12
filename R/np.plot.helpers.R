@@ -13285,6 +13285,10 @@ plotFactor <- function(f, y, ..., .np.background = NULL){
     return(c(pointwise="Pointwise (signed limits)",
              simultaneous="Simultaneous (joint signed limits)",
              bonferroni="Bonferroni (signed limits)"))
+  if (identical(construction, "class-group-pairs") && method == "bootstrap")
+    return(c(pointwise = "Pointwise (binomial-protected pairs)",
+             simultaneous = "Simultaneous (binomial-protected pairs)",
+             bonferroni = "Bonferroni (binomial-protected pairs)"))
   if (identical(construction,"class-calibrated-pairs") && method=="bootstrap")
     return(c(pointwise="Pointwise (calibrated pairs)",
              simultaneous="Simultaneous (calibrated pairs maximum)",

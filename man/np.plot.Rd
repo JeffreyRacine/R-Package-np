@@ -2307,7 +2307,16 @@ where supported. \code{outer-calibrated-percentile} requests the qualified outer
 calibration. Density also accepts the literal \code{absolute}, \code{separate-tails}
 and \code{percentile-tails} choices where the provider supports them. The CDF
 asymptotic score envelope can be selected with \code{interval="score-envelope"}.
-For \code{npconmode}, experimental bias-corrected class probability
+For \code{npconmode} with one ordered predictor and a fixed-bandwidth
+local-constant fit, the independent pairs bootstrap at
+\code{center="bias-corrected"} now uses the within-group proportion
+when \code{interval} is omitted. The resampled score includes estimation
+of the correction. Equal-tailed binomial limits protect the group
+probability even when the empirical SD is zero. Specify the class and
+groups in advance and use independent observations. See
+\code{\link{npconmode}} for the simultaneous allocation and empty groups.
+
+For continuous predictors, experimental bias-corrected class probability
 intervals on one-dimensional plots use a local affine pilot with a
 smoothed indicator residual correction. This default requires a local
 constant fit with continuous predictors, fixed unbounded second-order
