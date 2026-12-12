@@ -9,11 +9,12 @@
 .np_class_group_draws <- function(plan, B) {
   n <- length(plan$group)
   # Each case count vector is used for all groups, including empty draws.
-  batch <- min(B, max(1L, floor(4194304 / n)))
+  slots <- .npRmpi_bootstrap_worker_count() + 1L
+  first <- 1L
   out <- matrix(0, B, length(plan$size))
-  for (first in seq.int(1L, B, by = batch)) {
-    ids <- seq.int(first, min(B, first + batch - 1L))
-    parts <- split(ids, ceiling(seq_along(ids) / 64L))
+  for (last in .np_plot_group_batches(n, B)) {
+    ids <- seq.int(first, last)
+    parts <- .np_plot_group_chunks(first, last, slots)
     tasks <- lapply(parts, function(i)
       list(start = i[1L] - first + 1L, bsz = length(i),
            value = .np_plot_conmode_boot_counts(n, length(i), "inid", NULL)))
@@ -24,6 +25,7 @@
       profile.where = "mpi.applyLB:class-group-pairs", plan = plan)
     .np_plot_progress_notify(stage = "Resampling group scores",
       done = max(ids), total = B, unit = "rep")
+    first <- last + 1
   }
   out
 }

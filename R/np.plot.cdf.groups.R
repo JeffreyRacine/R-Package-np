@@ -46,10 +46,11 @@
 
 .np_group_cdf_draws <- function(plan, n, B) {
   out <- matrix(0, B, plan$n)
-  batch <- min(B, max(1L, floor(4194304 / n)))
-  for (first in seq.int(1L, B, by = batch)) {
-    ids <- seq.int(first, min(B, first + batch - 1L))
-    chunks <- split(ids, ceiling(seq_along(ids) / 64L))
+  slots <- .npRmpi_bootstrap_worker_count() + 1L
+  first <- 1L
+  for (last in .np_plot_group_batches(n, B)) {
+    ids <- seq.int(first, last)
+    chunks <- .np_plot_group_chunks(first, last, slots)
     tasks <- lapply(chunks, function(i)
       list(start = i[1L] - first + 1L, bsz = length(i),
            value = .np_inid_counts_matrix(n = n, B = length(i))))
@@ -60,6 +61,7 @@
       profile.where = "mpi.applyLB:group-cdf-pairs", plan = plan)
     .np_plot_progress_notify(stage = "Resampling conditional CDF scores",
       done = max(ids), total = B, unit = "rep")
+    first <- last + 1
   }
   out
 }
