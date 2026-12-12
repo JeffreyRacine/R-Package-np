@@ -32,7 +32,7 @@
   c(knots[min(cells)], knots[max(cells) + 1L])
 }
 
-.np_cdf_exact_plot <- function(object, dots) {
+.np_cdf_exact_plot <- function(object, dots, project = FALSE) {
   dots <- .np_plot_unique_args(dots)
   graphics.names <- c("main", "sub", "xlab", "ylab", "xlim", "ylim", "col", "lty", "lwd", "pch", "cex", "type")
   allowed <- c("errors", "thresholds", "center", "alpha", "band", "gradients", "output", "layout", "legend", graphics.names)
@@ -84,8 +84,16 @@
   ex <- grid[rep(seq_len(K), J), , drop = FALSE]
   ey <- y[rep(1L, nrow(ex)), , drop = FALSE]
   ey[[1L]] <- rep(threshold, each = K)
-  fit.args <- .np_conditional_replay_proper(object, list(bws = bw, txdat = x, tydat = y, exdat = ex, eydat = ey))
-  fitted.cdf <- stats::fitted(do.call(npcdist, fit.args))
+  # A projected contrast only needs the two fitted marker values.
+  # Leave the existing level evaluation and its execution owner unchanged.
+  if (project) {
+    fit.args <- .np_conditional_replay_proper(object, list(bws = bw, xdat = x, ydat = y,
+      exdat = ex, eydat = ey, cdf = TRUE, se = FALSE))
+    fitted.cdf <- do.call(.np_plot_conditional_eval, fit.args)[["condist"]]
+  } else {
+    fit.args <- .np_conditional_replay_proper(object, list(bws = bw, txdat = x, tydat = y, exdat = ex, eydat = ey))
+    fitted.cdf <- stats::fitted(do.call(npcdist, fit.args))
+  }
   if (length(fitted.cdf) != nrow(ex) || any(!is.finite(fitted.cdf)))
     stop("the fitted CDF is unavailable on the ordered threshold grid", call. = FALSE)
 

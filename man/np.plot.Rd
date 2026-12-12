@@ -415,6 +415,13 @@ Named options passed via \code{\dots} include:
         \code{\link{npcdist}}, the same argument requests cumulative
         probabilities. The last value is known to be one.
       }
+      \item{\code{contrast}}{
+        Use \code{contrast="adjacent"} with the exact conditional mass
+        or CDF option for the next predictor level minus the preceding
+        one, in factor order. Each pointwise difference protects both
+        groups. Joint limits project the full table of probabilities
+        and can be conservative.
+      }
       \item{\code{thresholds}}{
         For a fitted \code{npcdist} object, \code{errors="exact-binomial"}
         gives count-based CDF intervals at distinct numeric response thresholds

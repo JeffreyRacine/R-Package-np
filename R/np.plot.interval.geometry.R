@@ -123,7 +123,9 @@
   if (identical(family, "npconmode"))
     return(identical(meta[["errors"]], "score") && isTRUE(construction %in% c("Wilson score", "Newcombe score difference")))
   if (family %in% c("npcdist", "npudens", "npcdens", "npudist") && identical(meta[["errors"]], "exact-binomial"))
-    return(identical(construction, "Probability-ordered binomial inversion"))
+    return(identical(construction, "Probability-ordered binomial inversion") ||
+           (family %in% c("npcdens", "npcdist") && identical(construction, "Projected exact binomial") &&
+            is.data.frame(meta[["transitions"]])))
   if (family %in% c("npcdens", "npcdist"))
     return(identical(meta[["correction"]], "pairs-score") &&
            identical(note, "The pairs calculation includes the correction at fixed tuning."))

@@ -125,7 +125,9 @@
   labels <- if (identical(law, "exact-binomial"))
     c(pointwise = "Pointwise exact", simultaneous = "Simultaneous exact", bonferroni = "Bonferroni exact")[scopes]
   else .np_plot_all_band_legend_labels("score")[scopes]
-  corrected <- if (identical(target, "mass")) "Empirical mass" else paste("Within-group", target)
+  corrected <- if (identical(target, "mass")) "Empirical mass" else
+    if (identical(law, "exact-binomial") && target %in% c("adjacent difference", "marginal CDF"))
+      paste("Empirical", target) else paste("Within-group", target)
   labels <- c(paste("Fitted", target), corrected, unname(labels))
   colors <- if (length(scopes) > 1L) unname(.np_plot_all_band_colors()[scopes]) else "black"
   col <- .np_plot_data_field(style, "col", graphics::par("col"))[1L]
