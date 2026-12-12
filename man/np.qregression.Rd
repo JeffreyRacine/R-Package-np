@@ -249,6 +249,15 @@ prediction/evaluation route, or plot route as appropriate.
   }
 }
 \details{
+  For independent continuous responses and one ordered predictor,
+  \code{plot(fit, errors="rank", contrast="adjacent")} on a fitted
+  scalar median displays successive differences of sample medians.
+  Simultaneous limits invert the joint distribution of sign counts
+  conditional on group sizes, accounting for the group shared by
+  consecutive differences. All ordered groups must have observations.
+  A sparse group can lead to infinite limits. These differences concern
+  population medians and do not use a smoothing correction.
+
   Bias-corrected score-inversion bands can have unbounded limits where conditional information is sparse. Assess finite delivery as well as coverage, particularly for tail quantiles and gradients. See \code{\link{plot.np}} for the assessed constructions and their coverage limitations.
 
   An experimental independent-pairs score band is available with

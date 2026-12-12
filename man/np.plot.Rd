@@ -420,7 +420,9 @@ Named options passed via \code{\dots} include:
         or CDF option for the next predictor level minus the preceding
         one, in factor order. Each pointwise difference protects both
         groups. Joint limits project the full table of probabilities
-        and can be conservative.
+        and can be conservative. On a fitted \code{\link{npqreg}}
+        median, \code{errors="rank"} with the same contrast gives
+        simultaneous sign limits for successive median differences.
       }
       \item{\code{thresholds}}{
         For a fitted \code{npcdist} object, \code{errors="exact-binomial"}
