@@ -39,4 +39,27 @@ test_that("a supplied direction propagates fitted polynomial correction", {
     expect_true(all(is.finite(panel$values$std_error)))
     expect_true(all(panel$intervals$lower <= panel$intervals$upper))
   }
+
+  # An exact tie can make adjacent differences depend on sorting by y.
+  # A zero coefficient leaves the tie intact despite a distinct second input.
+  dat$x[2L] <- dat$x[1L]
+  bw.tied <- npindexbw(y ~ x + z, data = dat, bws = c(1, 0, .4),
+                       method = "ichimura", regtype = "ll", bandwidth.compute = FALSE)
+  tied <- npindex(bw.tied)
+  for (grad in c(FALSE, TRUE)) {
+    alerts <- new.env(parent = emptyenv())
+    alerts$messages <- character()
+    before <- .Random.seed
+    value <- withCallingHandlers(
+      plot(tied, errors = "bootstrap", center = "bias-corrected",
+           gradients = grad, neval = 9, B = 199L, output = "data"),
+      warning = function(w) {
+        alerts$messages <- c(alerts$messages, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      })
+    expect_identical(.Random.seed, before)
+    expect_false(identical(value$inference[[1]]$construction, "index-polynomial-wild"))
+    expect_length(alerts$messages, 1L)
+    expect_match(alerts$messages, "ordinary bootstrap", ignore.case = TRUE)
+  }
 })

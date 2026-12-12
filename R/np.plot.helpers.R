@@ -19817,7 +19817,8 @@ compute.bootstrap.errors.sibandwidth =
         bwtype = bws$type
       )
       if (isTRUE(dots[[".np.index.pilot"]]) && length(ydat) >= 5L &&
-          identical(bws[["method"]], "ichimura") && any(ydat != 0 & ydat != 1)) {
+          identical(bws[["method"]], "ichimura") && any(ydat != 0 & ydat != 1) &&
+          anyDuplicated(as.double(idx.train[[1L]])) == 0L) {
         x <- as.double(idx.train[[1L]])
         at <- as.double(idx.eval[[1L]])
         y <- as.double(ydat)
