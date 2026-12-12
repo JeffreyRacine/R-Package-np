@@ -124,7 +124,12 @@ Further arguments are passed to \code{\link{npudistbw}} when bandwidths are comp
   counts for cumulative probabilities. Specify all outcome labels in
   factor order in advance, including unused levels. The kernel estimate
   remains visible. Joint limits cover all supplied thresholds.
-  The last cumulative probability equals one.
+  The last cumulative probability equals one. Joint limits split the
+  error probability over the other cumulative probabilities and respect
+  the ordering of the CDF. They can be conservative. Use a version that
+  supports ordered cumulative probabilities to draw these saved plots.
+  Earlier versions can fail to render them even when the stored limits
+  are readable.
 
   With generalized nearest-neighbor bandwidths, query identity matters when
   selecting a radius: a training observation excludes its own occurrence,
