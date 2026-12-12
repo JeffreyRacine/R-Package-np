@@ -467,6 +467,8 @@
         if (family %in% c("npreg", "npudens", "npudist") &&
             identical(options[["bias.control", exact = TRUE]][["construction", exact = TRUE]], "legacy"))
           meta$correction_uncertainty <- "Ordinary bootstrap spread. Correction uncertainty is omitted."
+        else if (identical(meta[["construction"]], "index-polynomial-wild"))
+          meta$correction_uncertainty <- "Common wild multipliers perturb both the link and its polynomial bias estimate."
         else if (identical(meta[["construction"]], "group-cdf-pairs"))
           meta$correction_uncertainty <- "Pairs scores perturb the full corrected group CDF and both terms of each difference."
         else if (identical(meta[["correction"]],"lp-response"))

@@ -233,6 +233,23 @@ moves. The residual correction retains the fitted estimator's derivative.
 The product of a small direction coefficient and an uncertain slope can
 still have poor simultaneous coverage.
 
+When you supply the direction and bandwidth manually, a corrected wild
+bootstrap can condition on that direction. With an Ichimura local line,
+a non-indicator response and a fixed, unbounded second-order Gaussian
+kernel, leave the interval and bias controls unspecified to use this
+calculation. It applies to unconstrained link and derivative plots.
+The correction uses a local quadratic for the link and a local cubic
+for its slope. The wild draws use the combined weights of the local
+line and its correction. Local differences estimate variation around
+the corrected curve. The degrees of freedom adjustment is approximate.
+The calculation assumes independent errors and a sufficiently smooth
+link and variance. It treats both the direction and bandwidth as fixed,
+even if you obtained them by fitting another model. The limits cover
+displayed sites only. Simultaneous coverage can still fall short,
+particularly with substantial smoothing bias or sparse observations.
+When the pilot cannot be identified, check for the ordinary spread
+warning. Those limits omit uncertainty in the correction.
+
 Use \code{direction.refit=TRUE} to request the structural calculation
 explicitly, including with custom resampling controls. An explicit
 \code{direction.refit=FALSE} retains the fixed-direction calculation. If an

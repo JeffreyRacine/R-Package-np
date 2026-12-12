@@ -795,6 +795,8 @@
       sprintf("%s %s score and pairs band; corrected center", level, band))
   if (identical(construction, "structural-sd"))
     candidates <- sprintf("%s %s band using corrected structural %s SD", level, band, method)
+  if (identical(construction, "index-polynomial-wild"))
+    candidates <- sprintf("%s %s corrected wild band with local variance", level, band)
   if (identical(construction, "group-cdf-pairs"))
     candidates <- sprintf("%s %s pairs band with uniform empirical CDF protection", level, band)
   if (identical(construction, "ordinary-bootstrap-sd"))
@@ -13287,6 +13289,10 @@ plotFactor <- function(f, y, ..., .np.background = NULL){
     return(c(pointwise="Pointwise (signed limits)",
              simultaneous="Simultaneous (joint signed limits)",
              bonferroni="Bonferroni (signed limits)"))
+  if (identical(construction, "index-polynomial-wild") && method == "bootstrap")
+    return(c(pointwise = "Pointwise (corrected wild)",
+             simultaneous = "Simultaneous (corrected wild)",
+             bonferroni = "Bonferroni (corrected wild)"))
   if (identical(construction, "group-cdf-pairs") && method == "bootstrap")
     return(c(pointwise = "Pointwise (DKW-protected pairs)",
              simultaneous = "Simultaneous (DKW-protected pairs)",
@@ -19810,6 +19816,56 @@ compute.bootstrap.errors.sibandwidth =
         neval = nrow(idx.eval),
         bwtype = bws$type
       )
+      if (isTRUE(dots[[".np.index.pilot"]]) && length(ydat) >= 5L &&
+          identical(bws[["method"]], "ichimura") && any(ydat != 0 & ydat != 1)) {
+        x <- as.double(idx.train[[1L]])
+        at <- as.double(idx.eval[[1L]])
+        y <- as.double(ydat)
+        h <- as.double(bws[["bandwidth"]][["index"]])
+        get.rows <- function(j) {
+          A <- .np_plot_singleindex_hat_matrix_index(bws = bws, idx.train = idx.train,
+            idx.eval = idx.eval[j, , drop = FALSE], s = s.index)
+          .np_index_wild_rows(A, x, at[j], h, s.index)
+        }
+        store <- new.env(parent = emptyenv())
+        res <- y - as.double(fit.train.mean)
+        store$wild <- store$center <- store$se <- store$df <- numeric(length(at))
+        block <- function(first, last) {
+          j <- seq.int(first, last)
+          H <- get.rows(j)
+          if (is.null(H)) return(NULL)
+          s <- .np_index_wild_difference(x, y, H)
+          store$wild[j] <- sqrt(drop((H^2) %*% (res^2)))
+          store$center[j] <- drop(H %*% y)
+          store$se[j] <- sqrt(s["variance", ])
+          store$df[j] <- s["df", ]
+          H
+        }
+        if (use.blocks) {
+          nr <- .np_plot_wild_hat_block_rows(length(x), length(at))
+          ix <- seq.int(1L, length(at), by = nr)
+          supported <- all(vapply(ix, function(k)
+            !is.null(block(k, min(length(at), k + nr - 1L))), TRUE))
+        } else {
+          H <- block(1L, length(at))
+          supported <- !is.null(H)
+        }
+        if (supported && all(is.finite(store$df)) && all(store$se > 0)) {
+          if (any(!is.finite(store$wild) | store$wild <= 0))
+            stop("The supplied-index wild variance is unresolved.")
+          zero <- numeric(length(x))
+          process <- if (use.blocks) {
+            .np_plot_boot_from_hat_blocks_wild(hat.block.fun = block,
+              neval = length(at), ntrain = length(x), ydat = res, fit.mean = zero,
+              B = plot.errors.boot.num, wild = plot.errors.boot.wild,
+              progress.label = progress.label)
+          } else .npRmpi_with_local_bootstrap(.np_plot_boot_from_hat_wild_residuals(H, y, zero,
+             res, plot.errors.boot.num, plot.errors.boot.wild, progress.label))
+          ans <- .np_index_wild_limits(process$t, store$center, store$se,
+            store$df, store$wild, plot.errors.alpha, plot.errors.type, plot.errors.boot.wild)
+          return(.npRmpi_profile_bootstrap_end(ans, prof.ctx))
+        }
+      }
       if (use.blocks) {
         hat.block.fun <- function(start, stopi) {
           .np_plot_singleindex_hat_matrix_index(

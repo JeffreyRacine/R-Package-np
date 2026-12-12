@@ -401,6 +401,8 @@
       is.null(meta$correction))
     method <- if (identical(states, "undefined")) {
       NA_character_
+    } else if (family == "npindex" && identical(construction, "index-polynomial-wild")) {
+      "Studentized corrected wild"
     } else if (family == "npcdist" && identical(construction, "group-cdf-pairs")) {
       "DKW-protected pairs"
     } else if (family == "npconmode" && identical(construction, "class-group-pairs")) {
@@ -541,7 +543,7 @@
         endpoint <- paste0(endpoint, " (limited finite-draw resolution)")
       if (key == "pointwise" && !identical(actual, "sd")) studentization <- NULL
     }
-    if (normal && !is.na(method) && !identical(construction, "group-cdf-pairs")) {
+    if (normal && !is.na(method) && !(construction %in% c("group-cdf-pairs", "index-polynomial-wild"))) {
       calibration <- "normal critical value"
       endpoint <- "center plus or minus a normal critical value times the marginal scale"
     } else if (is.null(endpoint) && !is.na(method)) {
