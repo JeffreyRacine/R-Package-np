@@ -399,6 +399,12 @@ Named options passed via \code{\dots} include:
         \code{"current"} or \code{FALSE} preserves the user's current
         graphics layout.
       }
+      \item{\code{thresholds}}{
+        For a fitted \code{npcdist} object, \code{errors="exact-binomial"}
+        gives count-based CDF intervals at distinct numeric response thresholds
+        fixed in advance. It requires independent observations, a local-constant
+        fit and a single ordered predictor. See \code{\link{npcdist}}.
+      }
       \item{\code{level}}{
         response level to plot for class-probability displays when supported,
         notably \code{plot.conmode}. If omitted, the default for

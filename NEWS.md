@@ -1,5 +1,7 @@
 # np 0.80-4
 
+* Conditional CDF plots offer exact binomial intervals at prespecified response thresholds for a single ordered predictor and independent observations. Use `errors="exact-binomial"` and `thresholds` on a fitted local-constant model.
+
 * Conditional-mode plots offer analytic score bands for a named class probability or its adjacent differences with one ordered predictor and a local-constant fit. Select them with `errors="score"`.
 
 * Direct IV derivative fits now return fixed-tuning standard errors for the
