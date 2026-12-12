@@ -120,11 +120,12 @@
   saved
 }
 
-.np_class_score_legend <- function(legend, style, intervals, ribbon, gradients) {
+.np_ordered_count_legend <- function(legend, style, intervals, ribbon, target, law) {
   scopes <- intersect(c("pointwise", "simultaneous", "bonferroni"), unique(intervals$band))
-  labels <- .np_plot_all_band_legend_labels("score")[scopes]
-  nm <- if (gradients) "adjacent difference" else "class probability"
-  labels <- c(paste("Fitted", nm), paste("Within-group", nm), unname(labels))
+  labels <- if (identical(law, "exact-binomial"))
+    c(pointwise = "Pointwise exact", simultaneous = "Simultaneous exact", bonferroni = "Bonferroni exact")[scopes]
+  else .np_plot_all_band_legend_labels("score")[scopes]
+  labels <- c(paste("Fitted", target), paste("Within-group", target), unname(labels))
   colors <- if (length(scopes) > 1L) unname(.np_plot_all_band_colors()[scopes]) else "black"
   col <- .np_plot_data_field(style, "col", graphics::par("col"))[1L]
   pch <- .np_plot_data_field(style, "pch", .np_plot_pch("factor_estimate"))[1L]

@@ -241,6 +241,20 @@ Further arguments are passed to \code{\link{npcdistbw}} when bandwidths are comp
 
 }
 \details{
+  With independent observations, a numeric response and one ordered predictor,
+  \code{plot(fit, errors="exact-binomial", thresholds=c(0, 1), band="all")}
+  shows the fitted local-constant CDF and the empirical CDF within each observed
+  group. Choose thresholds independently of these responses. Conditional on the
+  group sizes, each count below or equal to a threshold is binomial. The limits
+  invert probability-ordered binomial tests, enclosed outward on a probability
+  mesh of width \eqn{1/2048}. Discreteness and the enclosure can give conservative
+  coverage. Pointwise limits cover one group at one threshold. Simultaneous
+  limits use independence across groups and a Bonferroni allocation across
+  thresholds. Bonferroni limits allocate across all group--threshold pairs.
+  Every declared group must be observed. The family covers only the supplied
+  thresholds. Use \code{output="data"} to retain the counts, intervals and
+  family membership for inspection with \code{summary()} or replay with \code{plot()}.
+
   Conditional fitting and replay use the literal categorical kernels for
   both explanatory and response variables. Near-upper categorical bandwidths
   are not replaced by approximate constant factors. The same target is used

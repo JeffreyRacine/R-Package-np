@@ -1170,6 +1170,9 @@ np_render_control <- function(style = c("band", "bar"),
   do.call(.np_plot_from_slot, .np_plot_literal_labels(c(list(object = object, slot = "bws", .np.public.names = names(.plot_dots_call)), dots)))
 }
 .np_plot_condistribution <- function(object, ..., .plot_dots_call = NULL) {
+  error.arg <- match("errors", ...names(), nomatch = 0L)
+  if (error.arg && identical(...elt(error.arg), "exact-binomial"))
+    return(.np_cdf_exact_plot(object, list(...)))
   dots <- .np_plot_conditional_fitted_dots(object, list(...), .plot_dots_call, "plot.condistribution")
   do.call(.np_plot_from_slot, .np_plot_literal_labels(c(list(object = object, slot = "bws", .np.public.names = names(.plot_dots_call)), dots)))
 }
