@@ -2663,6 +2663,25 @@ np_render_control <- function(style = c("band", "bar"),
   if (!is.null(dots$type))
     line.user.args$type <- dots$type
 
+  grouped <- FALSE
+  if (!process && !gradients && !perspective && errors == "bootstrap" &&
+      center == "bias-corrected" && bootstrap == "inid" &&
+      is.null(family.request[["interval"]]) && is.null(boot.blocklen) &&
+      (is.null(dots[["plot.errors.boot.nonfixed"]]) ||
+       identical(dots[["plot.errors.boot.nonfixed"]], "exact")) &&
+      identical(object[["regtype"]], "lc") &&
+      identical(object$bws[["type"]], "fixed") && isTRUE(object$bws[["ixord"]])) {
+    .np_conditional_require_replay_policy(object, "plot.conmode")
+    training <- .np_plot_conmode_training_data(object)
+    g <- training$xtrain[[1L]]
+    grouped <- is.ordered(g) && is.factor(training$ytrain[[1L]]) &&
+      !anyNA(g) && !anyNA(training$ytrain) && length(g) > 0L
+    if (grouped) {
+      process <- TRUE
+      process.method <- "inid"
+      band <- unname(band)
+    }
+  }
   compute <- function(process) .np_with_seed(random.seed, {
     build.errors <- if (process) "none" else errors
     frames <- if (isTRUE(perspective)) {
@@ -2710,6 +2729,7 @@ np_render_control <- function(style = c("band", "bar"),
         gaussian.draws = gaussian.draws, .ordinary.sd = ordinary.sd
       )
     }
+    if (grouped) .np_class_group_pairs(frames, training, B, as.numeric(alpha), band) else
     if (process) .np_class_process(frames,object,view,errors,band,alpha,
       if (errors=="bootstrap") B else gaussian.draws,process.law,family.request$interval,boot.blocklen) else frames
   })
