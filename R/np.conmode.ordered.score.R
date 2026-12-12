@@ -119,3 +119,21 @@
   if (output == "plot") return(invisible(NULL))
   saved
 }
+
+.np_class_score_legend <- function(legend, style, intervals, ribbon, gradients) {
+  scopes <- intersect(c("pointwise", "simultaneous", "bonferroni"), unique(intervals$band))
+  labels <- .np_plot_all_band_legend_labels("score")[scopes]
+  nm <- if (gradients) "adjacent difference" else "class probability"
+  labels <- c(paste("Fitted", nm), paste("Within-group", nm), unname(labels))
+  colors <- if (length(scopes) > 1L) unname(.np_plot_all_band_colors()[scopes]) else "black"
+  col <- .np_plot_data_field(style, "col", graphics::par("col"))[1L]
+  pch <- .np_plot_data_field(style, "pch", .np_plot_pch("factor_estimate"))[1L]
+  key <- list(x = "topleft", legend = labels, col = c(col, graphics::par("col"), colors),
+    pch = c(pch, .np_plot_pch("bias_center"), rep(NA_integer_, length(scopes))),
+    lty = c(0, 0, rep(.np_plot_lty("interval"), length(scopes))),
+    lwd = .np_plot_lwd("band_all_1d"), cex = .np_plot_cex("legend"), bty = "n")
+  key <- .np_plot_legend_args(key, legend, "legend")
+  swatch <- if (!is.null(key) && !is.null(ribbon) && "simultaneous" %in% scopes &&
+      length(key$legend) == length(labels)) 2L + match("simultaneous", scopes)
+  .np_plot_keyed_legend(key, swatch, ribbon)
+}
