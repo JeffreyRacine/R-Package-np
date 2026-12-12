@@ -116,8 +116,11 @@
     .np_plot_boot_factor_boxplots(sweep(draws, 2L, center, "+"),
       bws$xdati, 1L, B, exdat[[1L]]) else list()
   note <- paste("Independent observations with a common response law within each group.",
-    "DKW protects the entire group CDF conditional on membership.",
-    "The score SD can vanish. Smoothing affects only the reference estimate.")
+    "Choose groups independently of the responses.",
+    "DKW protects each entire group CDF conditional on membership.",
+    "The target uses the displayed threshold, even when chosen from the sample.",
+    "The score SD holds that threshold fixed and can vanish.",
+    "Smoothing affects only the reference estimate.")
   if (anyNA(center))
     note <- paste(note, "Empty groups contribute [0,1] with no corrected estimate.")
   if (any(B * rates[scopes] < 1))
