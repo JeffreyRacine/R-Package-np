@@ -21,6 +21,8 @@
     stop('use contrast="adjacent" for successive ordered differences', call. = FALSE)
   output <- if (is.null(dots[["output"]])) "plot" else
     .np_plot_scalar_match(dots[["output"]], c("plot", "plot-data", "data"), "output")
+  if (!is.null(dim(dots[["alpha"]])))
+    stop("alpha must be a single number", call. = FALSE)
   if (is.numeric(dots[["alpha"]]) && length(dots[["alpha"]]) == 1L)
     dots[["alpha"]] <- unname(dots[["alpha"]])
   dots[["contrast"]] <- NULL
@@ -62,6 +64,14 @@
     p <- panels[[j]]
     rec <- inference[[j]]
     tab <- rec$calibration_details
+    id <- targets$target_id[j]
+    rows <- seq_len(nrow(p$grid))
+    if (!identical(p$grid, parent$panels[[1L]]$grid) ||
+        !identical(names(inference)[j], targets$inference_id[j]) ||
+        !identical(p$values$row_id, rows) || !all(p$values$target_id == id) ||
+        !identical(as.character(tab[[1L]]), as.character(p$grid[[1L]])) ||
+        !all(p$values$bias_corrected == tab$success / tab$size))
+      stop("inconsistent ordered group coordinates", call. = FALSE)
     limits <- list()
     for (s in names(rec$components)) {
       info <- rec$components[[s]]
@@ -75,6 +85,13 @@
         info$calibration <- "product over the two adjacent groups"
       } else {
         v <- p$intervals[p$intervals$band == s, , drop = FALSE]
+        # Every non-marginal component must come from one joint family
+        # covering all groups and response panels in the original request.
+        family <- unique(v$family_id)
+        if (!identical(v$row_id, rows) || !all(v$target_id == id) ||
+            length(family) != 1L || is.na(family) ||
+            nrow(parent$coverage_families[[family]]$members) != length(rows) * length(panels))
+          stop("inconsistent joint count limits", call. = FALSE)
         limits[[s]] <- .np_plot_adjacent_bounds(v$lower, v$upper)
       }
       info$endpoint_construction <- method
@@ -83,9 +100,11 @@
     rec$construction <- method
     rec$correction <- paste("Adjacent difference of", rec$correction)
     rec$correction_uncertainty <- "Joint count inversion includes both empirical proportions before differencing."
+    rec$conditioning <- if (is.null(request[["thresholds"]]))
+      "Prespecified support, group order and sizes. Projection can be conservative." else
+      "Thresholds chosen independently of responses. Group sizes fixed. Projection can be conservative."
     rec$transitions <- coord$edge
     inference[[j]] <- rec
-    id <- targets$target_id[j]
     targets$quantity[j] <- paste0(targets$quantity[j], "_difference")
     targets$label[j] <- paste("Change in", targets$label[j])
     display <- .np_plot_adjacent_display(p$display, targets$label[j], targets$variable[j], method)

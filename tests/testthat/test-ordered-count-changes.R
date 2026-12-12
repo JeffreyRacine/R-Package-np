@@ -16,6 +16,12 @@ test_that("exact adjacent differences use all joint cells and protect both point
     p2 <- do.call(plot, c(call,list(band="pointwise", alpha=-expm1(log1p(-.05)/2))))
     change <- do.call(plot, c(call,list(band="all", contrast="adjacent")))
     expect_true("contrast" %in% change$request$argument_origin$supplied)
+    expect_false(anyNA(summary(change)$bands$conditioning))
+    broken <- parent
+    broken$panels[[2L]]$intervals <- broken$panels[[2L]]$intervals[
+      rev(seq_len(nrow(broken$panels[[2L]]$intervals))), ]
+    expect_error(.np_plot_adjacent_counts(fits[[i]], list(contrast="adjacent"),
+      function(...) broken), "inconsistent joint count limits")
     expect_equal(nrow(summary(change)$bands), 3L * length(parent$panels))
     for (j in seq_along(parent$panels)) {
       p <- parent$panels[[j]]

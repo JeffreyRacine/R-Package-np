@@ -9,6 +9,11 @@ test_that("ordered CDF intervals retain declared thresholds in one simultaneous 
   for (fit in list(npudist(ub), npcdist(cb))) {
     conditional <- inherits(fit,"condistribution")
     out <- plot(fit, errors = "exact-binomial", support = lev, band = "all", output = "data")
+    named <- plot(fit, errors="exact-binomial", support=lev, band="all",
+                  alpha=c(size=.05), output="data")
+    expect_identical(named$panels, out$panels)
+    expect_true(all(nzchar(summary(named)$bands$conditioning)))
+    expect_error(plot(fit, errors="exact-binomial", support=lev, alpha=matrix(.05)), "alpha")
     ncell <- if (conditional) 12L else 4L
     expect_identical(out$request$support, lev)
     expect_equal(sort(unname(vapply(out$coverage_families, function(z) nrow(z$members), 0L))),
