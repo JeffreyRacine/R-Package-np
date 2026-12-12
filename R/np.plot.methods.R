@@ -1153,6 +1153,11 @@ np_render_control <- function(style = c("band", "bar"),
                      .plot_context = "plot.npdistribution")
 }
 .np_plot_qregression <- function(object, ..., .plot_dots_call = NULL) {
+  if ("contrast" %in% names(.plot_dots_call)) {
+    error.arg <- match("errors", names(.plot_dots_call), nomatch = 0L)
+    if (error.arg && identical(...elt(error.arg), "rank"))
+      return(.np_plot_adjacent_medians(object, list(...)))
+  }
   .np_plot_validate_public_dots(
     .plot_dots_call,
     method = .np_plot_compat_dispatch,
