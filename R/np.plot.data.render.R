@@ -227,7 +227,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       unname(shape$band_labels[job$scope]) else shape$band_label
     if (constrained && length(band.errors) && length(band.label))
       band.label <- paste(band.label, paste0("(", band.errors, ")"))
-    count.exact <- x$family %in% c("npcdist", "npudens") && identical(x$request$errors, "exact-binomial")
+    count.exact <- x$family %in% c("npcdist", "npudens", "npcdens") && identical(x$request$errors, "exact-binomial")
     caption.spec <- function(args, continuous, fixed = TRUE) {
       # A supplied subtitle can suppress the caption while the legend
       # still needs its construction, including on replay of explicit NULL.
@@ -543,7 +543,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
           .np_iv_factor_legend(ordinary.legend, style, intervals, x$request, caption$construction, .np_plot_ribbon_fill(frame))
         else if (class.score || count.exact) {
           target <- if (count.exact) {
-            if (identical(x$family, "npudens")) "mass" else "CDF"
+            switch(x$family, npudens = "mass", npcdens = "conditional mass", "CDF")
           } else if (isTRUE(x$request$gradients)) "adjacent difference" else "class probability"
           .np_ordered_count_legend(ordinary.legend, style, intervals, .np_plot_ribbon_fill(frame), target, x$request$errors)
         }
