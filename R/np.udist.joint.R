@@ -115,6 +115,13 @@
     probabilities <- c(tails, 1-tails)
     percentiles <- matrix(0, m, length(probabilities))
   }
+  projection <- NULL
+  if (isTRUE(state[["folded.lag"]]) && dependent && isTRUE(corrected) &&
+      isTRUE(selection[["automatic"]]) && is.null(calibration) &&
+      m > 1L && any(bands != "pointwise"))
+    projection <- .np_udist_lag_projection(state$x[[1L]], blocklen, law)
+  enlarge <- !is.null(projection[["direction"]])
+  if (enlarge) increment <- numeric(m)
   center <- original <- se <- numeric(m)
   limits <- .np_bias_limits_prepare(rep("cdf", m), alpha, law == "gaussian", B)
   gnn.bootstrap <- nearest && state$q > 0L && law != "gaussian"
@@ -134,6 +141,8 @@
     center[ii] <- rows$center; original[ii] <- rows$original.center
     se[ii] <- if (dependent)
       sqrt(.np_bias_score_variance(rows$factor, blocklen, law)) else rows$se
+    if (enlarge)
+      increment[ii] <- drop(rows$factor %*% projection$direction)^2
     if (stochastic) {
       stream <- .np_bias_stream(start,
         if (is.null(cached)) .np_bias_process_draws(rows$factor, B, law, blocklen)
@@ -169,6 +178,11 @@
     joint <- if (family.size == 0L) numeric(length(alpha)) else raw
   }
   joint <- matrix(rep(joint, each = m), m, length(alpha))
+  if (enlarge && any(se > 0)) {
+    variance <- se^2
+    ratio <- sqrt(1 + increment/pmax(variance, mean(variance)))
+    joint <- joint * ratio
+  }
   if (length(edges)) joint[edges, ] <- 0
   raw.bonf <- bonf; bonf <- pmax(bonf, joint)
   widths <- list(pointwise = point, simultaneous = joint, bonferroni = bonf)
@@ -190,6 +204,20 @@
       representation = "bounded observation factors", metadata = state$metadata,
       target.ids = rownames(grid), scope = "declared finite family"),
     rng = list(kind = kind, entry = entry, start = start, end = end))
+  if (!is.null(projection)) {
+    answer$settings$lag.adjustment <- list(folded.lag = TRUE,
+      active = enlarge, lag.window = projection$window,
+      contrast = projection$contrast, threshold = projection$threshold,
+      multiplier = if (enlarge) ratio else 1)
+    answer$settings$critical.components <- sprintf(
+      "Lag contrast %.3g, reference threshold %.3g, window %d. Maximum radius factor %.3g.",
+      projection$contrast, projection$threshold, projection$window, if (enlarge) max(ratio) else 1)
+    answer$settings$conditioning <- paste(
+      "Fixed tuning and grid. SD from the selected block law.",
+      if (enlarge) "Folded ranks indicate additional serial dependence. The joint radius includes a lag variance adjustment."
+      else "The folded rank check leaves the joint radius unchanged.",
+      "This check may miss other forms of dependence.")
+  }
   if (identical(state$metadata$kernel, "epanechnikov2"))
     answer$settings$correction <- "integrated fourth-order Epanechnikov kernel"
   if (beta) {

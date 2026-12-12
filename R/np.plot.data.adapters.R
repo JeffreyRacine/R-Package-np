@@ -142,6 +142,8 @@
   detail$constant_empirical_rows <- .np_plot_data_field(inf, "constant.empirical.rows")
   components <- .np_plot_data_field(settings, "critical.components")
   if (!is.null(components)) detail$critical_components <- components
+  if (!is.null(settings[["lag.adjustment"]]))
+    detail$lag_adjustment <- settings[["lag.adjustment"]]
   detail$selection <- select_values(.np_plot_data_field(calibrated, "selection", list()),
     c("q", "k", "status"))
   if (identical(get("calibration.requested"), "default") &&

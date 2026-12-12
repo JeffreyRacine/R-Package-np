@@ -564,6 +564,14 @@
       method <- final$method
       endpoint <- final$endpoint
     }
+    if (family == "npudist" && identical(construction, "cdf-absolute-process-v1") &&
+        isTRUE(meta[["calibration_details"]][["lag_adjustment"]][["folded.lag"]]) &&
+        key %in% c("simultaneous", "bonferroni")) {
+      method <- "block maximum with folded rank check"
+      endpoint <- if (key == "simultaneous")
+        "Absolute block maximum with a folded rank check for extra lag variance" else
+        "Bonferroni limits enclosing the joint band with the folded rank check"
+    }
     if (identical(method, "percentile"))
       endpoint <- .np_plot_percentile_endpoint(endpoint, family, meta, public)
     parts[[public]] <- list(interval = method, calibration = calibration, status = states,

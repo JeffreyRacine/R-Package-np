@@ -432,7 +432,7 @@ Reusing retained training does not re-run its missing-value callback.
 
 
 \section{Coverage of bias-corrected intervals}{
-For the bias-corrected kernel CDF, calibration depends on the distribution and sampling law. The automatic block length is selected from the observed series. When volatility clusters, indicators of falling below a threshold can be serially correlated even if the observations have little serial correlation. Simultaneous block bands can then substantially undercover. See \code{\link{plot.np}} for the assessed constructions and their coverage limitations.
+For the bias-corrected kernel CDF, calibration depends on the distribution and sampling law. The automatic block length is selected from the observed series. When volatility clusters, indicators of falling below a threshold can be serially correlated even if the observations have little serial correlation. Simultaneous block bands can then substantially undercover. With automatic block length and default calibration, the bias-corrected fixed-bandwidth scalar Gaussian second-order plot can enlarge simultaneous limits using dependence in folded ranks. This check can miss other sources of serial variation. See \code{\link{plot.np}} for the assessed constructions and their coverage limitations.
 }
 
 \seealso{

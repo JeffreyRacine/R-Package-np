@@ -2801,7 +2801,21 @@ in sparse designs. Conditional quantile score inversion can produce unbounded
 limits. For a dependent marginal CDF, automatic block lengths are selected
 from the observed series. When volatility clusters, threshold indicators can
 be serially dependent even with little serial correlation in the observations,
-and simultaneous bands can substantially undercover. For independent, untied
+and simultaneous bands can substantially undercover.
+
+For a scalar unbounded CDF with a fixed bandwidth and second-order Gaussian
+kernel, \code{center="bias-corrected"} uses the joint empirical contribution
+of the CDF and its correction. With \code{errors="bootstrap"}, automatic
+block length, \code{bootstrap="fixed"} or \code{"geom"} and the default
+bias control and interval, the simultaneous band also checks for dependence
+in the distance of the ranks from the middle rank. For more than one grid
+point, a large lag contrast in these folded ranks can increase the joint
+radius. Bonferroni limits enclose this band. The check leaves the block law,
+pointwise limits and fitted values unchanged. It conditions on the fitted
+bandwidth and grid and can miss dependence in other directions. Specifying
+a block length or interval explicitly bypasses the check.
+
+For independent, untied
 observations from a common continuous scalar distribution, \code{errors="rank"}
 uses order statistics to cover the population CDF simultaneously over the
 whole real line.
