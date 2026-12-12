@@ -5,6 +5,41 @@
   if (length(x)) range(x) else c(0, 1)
 }
 
+# Only complete categorical bands have a known cap width before plot.window.
+# The positions here are consecutive category codes. For four or more codes
+# the regular axis expansion already covers the caps drawn by draw.error.bars.
+.np_plot_factor_caps <- function(frame, ids, intervals) {
+  # A saved wrapper may have supplied a partial name to plot.default.
+  if (any(names(frame) %in% c("xlim", "xli", "xl", "asp", "as", "log", "lo",
+                             "xlog", "xpd", "new", "usr", "panel.first", "panel.last")))
+    return(NULL)
+  axis <- frame[["xaxs"]]
+  if (is.null(axis)) axis <- graphics::par("xaxs")
+  if (!identical(axis, "r") || !identical(graphics::par("xpd"), FALSE) ||
+      isTRUE(graphics::par("new")))
+    return(NULL)
+
+  x <- frame$x
+  limits <- range(x)
+  half <- 0.15 * diff(limits) / length(x)
+  ends <- c(1L, length(x))
+  extend <- c(FALSE, FALSE)
+  complete <- TRUE
+  rows <- list()
+  for (scope in unique(intervals$band)) {
+    group <- which(intervals$band == scope)
+    i <- group[match(ids, intervals$row_id[group])]
+    lower <- intervals$lower[i]
+    upper <- intervals$upper[i]
+    keep <- which(is.finite(lower) & is.finite(upper))
+    complete <- complete && length(keep) == length(x)
+    if (complete) extend <- extend | (lower[ends] != upper[ends])
+    rows[[scope]] <- list(ord = i, keep = keep)
+  }
+  list(rows = rows, xlim = if (complete && any(extend))
+    limits + c(-half, half) * extend)
+}
+
 .np_plot_coefficient_ylim <- function(ylim, estimates, lower, upper) {
   if (!is.null(ylim) || !length(lower)) return(ylim)
   .np_plot_data_limits(c(0, estimates, lower, upper))
@@ -458,6 +493,13 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     iv.levels <- identical(x$family, "npregiv") && isTRUE(display[["iv_factor_levels"]])
     class.score <- identical(x$family, "npconmode") && identical(x$request$errors, "score")
     if ((iv.levels || class.score || count.exact) && is.null(frame$pch)) args$pch <- frame$pch <- .np_plot_pch("factor_estimate")
+    caps <- NULL
+    if (categorical && nrow(intervals) && length(xpos) %in% 2:3 &&
+        !anyNA(coord) && !anyDuplicated(xpos) && is.null(shape) &&
+        is.null(x$diagnostics$shape) && !isTRUE(display$boxplot_enabled)) {
+      caps <- .np_plot_factor_caps(frame, values$row_id, intervals)
+      if (!is.null(caps$xlim)) frame$xlim <- caps$xlim
+    }
     ordered.shade <- is.ordered(coord) && !is.null(x$family) &&
       (iv.levels || class.score ||
        x$family %in% c("npreg", "npplreg", "npscoef", "npcdens", "npcdist") ||
@@ -499,11 +541,18 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     if (!iv.levels && !class.score && !count.exact && any(is.finite(values$bias_corrected))) graphics::lines(xpos, values$bias_corrected, lty = 3)
     colors <- .np_plot_all_band_colors()
     for (bn in unique(intervals$band)) {
-      d <- intervals[intervals$band == bn, , drop = FALSE]
-      ord <- match(values$row_id, d$row_id)
       col <- if (length(unique(intervals$band)) > 1L && bn %in% names(colors)) colors[[bn]] else "black"
+      if (is.null(caps)) {
+        d <- intervals[intervals$band == bn, , drop = FALSE]
+        ord <- match(values$row_id, d$row_id)
+      } else {
+        d <- intervals
+        ord <- caps$rows[[bn]]$ord
+      }
       if (categorical || identical(display$interval_style$style[1L], "bar")) {
-        keep <- which(is.finite(xpos) & is.finite(d$lower[ord]) & is.finite(d$upper[ord]))
+        keep <- if (is.null(caps))
+          which(is.finite(xpos) & is.finite(d$lower[ord]) & is.finite(d$upper[ord]))
+        else caps$rows[[bn]]$keep
         count <- display$interval_style$bar_num
         if (!categorical && length(count) && length(keep) > count)
           keep <- keep[unique(round(seq(1, length(keep), length.out = count)))]
