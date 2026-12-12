@@ -227,7 +227,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       unname(shape$band_labels[job$scope]) else shape$band_label
     if (constrained && length(band.errors) && length(band.label))
       band.label <- paste(band.label, paste0("(", band.errors, ")"))
-    cdf.exact <- identical(x$family, "npcdist") && identical(x$request$errors, "exact-binomial")
+    count.exact <- x$family %in% c("npcdist", "npudens") && identical(x$request$errors, "exact-binomial")
     caption.spec <- function(args, continuous, fixed = TRUE) {
       # A supplied subtitle can suppress the caption while the legend
       # still needs its construction, including on replay of explicit NULL.
@@ -236,7 +236,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
         x$request$center, !is.null(style$sub), args,
         context = annotation, continuous = continuous, construction = caption$construction, fixed = fixed,
         per.quantile = isTRUE(caption[["per_quantile"]]))
-      if ((cdf.exact || (identical(x$request$errors, "score") && identical(x$family, "npconmode"))) && !is.null(spec)) {
+      if ((count.exact || (identical(x$request$errors, "score") && identical(x$family, "npconmode"))) && !is.null(spec)) {
         scope <- if (identical(band.scope, "all")) "pointwise, simultaneous and Bonferroni" else band.scope
         spec$labels <- paste(.np_plot_variability_level(x$request$alpha), scope, caption$construction, "intervals")
       }
@@ -457,7 +457,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     if (categorical) frame$xaxt <- "n"
     iv.levels <- identical(x$family, "npregiv") && isTRUE(display[["iv_factor_levels"]])
     class.score <- identical(x$family, "npconmode") && identical(x$request$errors, "score")
-    if ((iv.levels || class.score || cdf.exact) && is.null(frame$pch)) args$pch <- frame$pch <- .np_plot_pch("factor_estimate")
+    if ((iv.levels || class.score || count.exact) && is.null(frame$pch)) args$pch <- frame$pch <- .np_plot_pch("factor_estimate")
     ordered.shade <- is.ordered(coord) && !is.null(x$family) &&
       (iv.levels || class.score ||
        x$family %in% c("npreg", "npplreg", "npscoef", "npcdens", "npcdist") ||
@@ -496,7 +496,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       graphics::bxp(box, add = TRUE, outline = isTRUE(display$interval_style$boxplot_outliers))
       if (is.null(shape)) next
     }
-    if (!iv.levels && !class.score && !cdf.exact && any(is.finite(values$bias_corrected))) graphics::lines(xpos, values$bias_corrected, lty = 3)
+    if (!iv.levels && !class.score && !count.exact && any(is.finite(values$bias_corrected))) graphics::lines(xpos, values$bias_corrected, lty = 3)
     colors <- .np_plot_all_band_colors()
     for (bn in unique(intervals$band)) {
       d <- intervals[intervals$band == bn, , drop = FALSE]
@@ -533,7 +533,7 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
     if (categorical && is.null(shape) && !identical(args$type, "n") &&
         (nrow(intervals) || !is.null(display$overlay)) && args$type %in% c("p","b","o"))
       do.call(graphics::points, args[intersect(c("x","y","pch","cex","col","bg","lwd"), names(args))])
-    if (iv.levels || class.score || cdf.exact)
+    if (iv.levels || class.score || count.exact)
       .np_plot_draw_bias_center_1d(xpos, values$bias_corrected, xi.factor = TRUE,
                                    plotOnEstimate = FALSE, draw.legend = FALSE)
     if (nrow(intervals)) {
@@ -541,8 +541,10 @@ plot.np_plot_data <- function(x, y = NULL, ..., panel = NULL, target = NULL,
       if (is.null(shape) && !is.null(ordinary.legend)) {
         if (iv.levels)
           .np_iv_factor_legend(ordinary.legend, style, intervals, x$request, caption$construction, .np_plot_ribbon_fill(frame))
-        else if (class.score || cdf.exact) {
-          target <- if (cdf.exact) "CDF" else if (isTRUE(x$request$gradients)) "adjacent difference" else "class probability"
+        else if (class.score || count.exact) {
+          target <- if (count.exact) {
+            if (identical(x$family, "npudens")) "mass" else "CDF"
+          } else if (isTRUE(x$request$gradients)) "adjacent difference" else "class probability"
           .np_ordered_count_legend(ordinary.legend, style, intervals, .np_plot_ribbon_fill(frame), target, x$request$errors)
         }
         else if (length(unique(intervals$band)) > 1L)

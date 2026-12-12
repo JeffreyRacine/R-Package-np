@@ -1097,6 +1097,9 @@ np_render_control <- function(style = c("band", "bar"),
   if (value$visible) value$value else invisible(value$value)
 }
 .np_plot_npdensity <- function(object, ..., .plot_dots_call = NULL) {
+  error.arg <- match("errors", names(.plot_dots_call), nomatch = 0L)
+  if (error.arg && identical(...elt(error.arg), "exact-binomial"))
+    return(.np_mass_exact_plot(object, list(...)))
   .np_plot_validate_public_dots(
     .plot_dots_call,
     method = .np_plot_compat_dispatch,

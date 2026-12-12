@@ -119,6 +119,27 @@ Further arguments are passed to \code{\link{npudensbw}} when bandwidths are comp
   }
 }
 \details{
+  \subsection{Probability masses on a fixed ordered support}{
+  For independent observations of one ordered factor, use a training fit
+  and specify the complete list of possible labels in advance. For example,
+  if \code{lev} is that character vector, create the factor with
+  \code{ordered(y, levels = lev)}. Keep levels even when their observed
+  count is zero. Then use
+  \code{plot(fit, errors = "exact-binomial", support = lev, band = "all")}.
+  The labels and order must match the fitted factor. Fits evaluated on
+  external data are ineligible.
+
+  The plot retains the fitted kernel masses and uses observed proportions as
+  the bias-corrected estimates. Probability-ordered binomial inversion
+  includes the uncertainty of each proportion, including for zero counts.
+  An outward enclosure uses a probability mesh of width 1/2048.
+  Pointwise intervals use the requested error probability for each category.
+  Both simultaneous and Bonferroni bands divide that probability among
+  all declared categories because the counts are dependent. Their limits
+  coincide. These guarantees require fixed support and independent draws.
+  Choosing the support or the method after examining counts can change coverage.
+  }
+
   With generalized nearest-neighbor bandwidths, query identity matters when
   selecting a radius: a training observation excludes its own occurrence,
   whereas explicit evaluation data remain external queries even if their
