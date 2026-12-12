@@ -100,8 +100,8 @@
     .np_plot_scalar_match(dots$band, c("pointwise", "simultaneous", "bonferroni", "all"), "band")
   output <- if (is.null(dots$output)) "plot" else
     .np_plot_scalar_match(dots$output, c("plot", "plot-data", "data"), "output")
-  alpha <- if (is.null(dots$alpha)) .05 else dots$alpha
-  if (!is.numeric(alpha) || length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 || alpha >= .5)
+  alpha <- if (is.null(dots[["alpha"]])) .05 else unname(dots[["alpha"]])
+  if (!is.numeric(alpha) || !is.null(dim(alpha)) || length(alpha) != 1L || !is.finite(alpha) || alpha <= 0 || alpha >= .5)
     stop("alpha must lie in (0, 0.5)", call. = FALSE)
   z <- .np_ordered_cdf_counts(object, dots[["support"]], conditional)
   support <- unname(dots[["support"]])
@@ -147,6 +147,8 @@
     panels[[j]] <- .np_plot_data_panel(z$grid, "X", values, .np_plot_data_intervals(bands, id, alpha, "family_1"), display)
     inference[[j]] <- list(errors = request$errors, center = request$center, construction = method,
       reference_law = if (conditional) "independent groups conditional on group sizes" else "independent observations",
+      conditioning = if (conditional) "Fixed support, group order and sizes. Limits can be conservative." else
+        "Fixed ordered support and sample size. Limits can be conservative.",
       correction = "empirical CDF on the prespecified ordered support",
       correction_uncertainty = "Count inversion includes sampling variation in the empirical CDF.",
       components = components, threshold = if (conditional) support[j] else support,

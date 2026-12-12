@@ -1,4 +1,4 @@
-# Enclose the inversion of Sterne binomial tests on the whole probability axis.
+# Invert the hull of probability-ordered acceptance regions at adjacent knots.
 # Across a cell use the hull of the two endpoint acceptance sets. The mass of
 # fixed contiguous counts has its minimum at an endpoint of the cell.
 .np_cdf_binomial_limits <- function(success, size, alpha) {

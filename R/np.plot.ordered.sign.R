@@ -44,7 +44,7 @@
   hi <- 1 + 4 * max(n) * log(2)
   # Allow for accumulation at a probability jump. Keep every state
   # when the requested tail is below numerical resolution.
-  guard <- 64 * .Machine$double.eps * length(n)
+  guard <- 64 * .Machine$double.eps * (length(y) + length(n))
   if (alpha > guard) {
     target <- 1 - alpha + guard
     for (i in seq_len(56L)) {
