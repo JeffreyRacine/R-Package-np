@@ -71,7 +71,10 @@ metadata on a tuning object describes the fitted roles; frozen replay uses
 the retained model data, including evaluated transformations. For Landweber--Fridman,
 the refit stops at the originally selected iterate even when the original
 search continued further. A Tikhonov refit uses the bandwidths and
-regularization for each recorded refinement. The direct derivative estimator
+regularization for each recorded refinement. A tuning object retains
+the local projection rule. Earlier records without that information
+use their historical rule. Supplying only a list of bandwidths to a
+new fit uses the current rule. The direct derivative estimator
 supports one continuous endogenous variable. For an integrated level, the
 constant makes its mean over the training observations equal the mean of
 the response. The direct slope estimate at a new site can differ from the
@@ -105,7 +108,14 @@ Larger forward level updates combine response columns in kernel sums.
 The direct derivative also reuses the fixed Gaussian local-polynomial
 regression apply method on larger forward stages.
 Transpose applications evaluate bounded blocks of response rows. Preparing
-a Tikhonov operator factors its system once. For a level fit with one categorical
+a Tikhonov operator factors a small system once, groups eligible
+repeated sites or uses a matrix-free solver for larger systems. The
+matrix-free solver reuses its projection when
+available. It tests convergence separately for each right-hand side.
+Forward and transpose operations can differ from explicit matrix
+multiplication by numerical solution error. A new right-hand side may
+fail the convergence test. Use \code{output="apply"} for a response
+when the full matrix is unnecessary. For a level fit with one categorical
 endogenous variable and one categorical instrument, each with two or three
 observed levels, larger well-conditioned systems can use one row per
 instrument level. The group calculation uses the original bandwidths,

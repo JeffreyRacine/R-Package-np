@@ -132,7 +132,23 @@ extern SEXP C_np_plot_udens_bb_guide_order(SEXP,SEXP,SEXP,SEXP,SEXP,SEXP,SEXP);
 
 extern SEXP C_np_plot_udens_bb_draw(SEXP, SEXP);
 
+extern SEXP C_np_iv_scores(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+
+extern SEXP C_np_iv_weight_product(SEXP, SEXP, SEXP, SEXP, SEXP);
+
+extern SEXP C_np_iv_integrate(SEXP, SEXP, SEXP, SEXP);
+
+extern SEXP C_np_iv_tikh_retry(SEXP, SEXP);
+extern SEXP C_np_iv_case_qr(SEXP, SEXP, SEXP, SEXP);
+extern SEXP C_np_iv_gram_inverses(SEXP, SEXP);
+
 static const R_CallMethodDef CallEntries[] = {
+    {"C_np_iv_tikh_retry", (DL_FUNC) &C_np_iv_tikh_retry, 2},
+    {"C_np_iv_case_qr", (DL_FUNC) &C_np_iv_case_qr, 4},
+    {"C_np_iv_gram_inverses", (DL_FUNC) &C_np_iv_gram_inverses, 2},
+    {"C_np_iv_integrate", (DL_FUNC) &C_np_iv_integrate, 4},
+    {"C_np_iv_weight_product", (DL_FUNC) &C_np_iv_weight_product, 5},
+    {"C_np_iv_scores", (DL_FUNC) &C_np_iv_scores, 12},
   {"C_np_pltest_prefix_scores", (DL_FUNC) &C_np_pltest_prefix_scores, 3},
   {"C_np_sigtest_residual_block", (DL_FUNC) &C_np_sigtest_residual_block, 3},
   {"C_np_sigtest_contrast_block", (DL_FUNC) &C_np_sigtest_contrast_block, 5},

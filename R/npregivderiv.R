@@ -432,10 +432,10 @@ npregivderiv.default <- function(y,
     NULL
   }
 
-  phi.mat <- matrix(NA, length(phi), iterate.max)
-  phi.prime.mat <- matrix(NA, length(phi.prime), iterate.max)
+  phi.mat <- matrix(NA_real_, length(phi), min(32L, iterate.max))
+  phi.prime.mat <- matrix(NA_real_, length(phi.prime), min(32L, iterate.max))
   phi.prime.eval.mat <- if(evaluation.requested) {
-    matrix(NA, length(phi.prime.eval), iterate.max)
+    matrix(NA_real_, length(phi.prime.eval), min(32L, iterate.max))
   } else {
     NULL
   }
@@ -514,6 +514,12 @@ npregivderiv.default <- function(y,
     }
 
     norm.stop[N] <- N*sum(predicted.E.mu.w^2)/NZD_pos(sum(E.y.w^2))
+    if (N > ncol(phi.mat)) {
+      phi.mat <- .np_iv_history_extend(phi.mat, iterate.max)
+      phi.prime.mat <- .np_iv_history_extend(phi.prime.mat, iterate.max)
+      if (evaluation.requested)
+        phi.prime.eval.mat <- .np_iv_history_extend(phi.prime.eval.mat, iterate.max)
+    }
     phi.mat[,N] <- phi
     phi.prime.mat[,N] <- phi.prime
     if(evaluation.requested) phi.prime.eval.mat[,N] <- phi.prime.eval
@@ -572,10 +578,12 @@ npregivderiv.default <- function(y,
   }
 
   ## Trim matrices and norm.stop to the actual number of iterations performed
-  phi.mat <- phi.mat[, seq_len(N.evaluated), drop=FALSE]
-  phi.prime.mat <- phi.prime.mat[, seq_len(N.evaluated), drop=FALSE]
-  if(evaluation.requested)
-    phi.prime.eval.mat <- phi.prime.eval.mat[, seq_len(N.evaluated), drop=FALSE]
+  if (N.evaluated < ncol(phi.mat)) {
+    phi.mat <- phi.mat[, seq_len(N.evaluated), drop=FALSE]
+    phi.prime.mat <- phi.prime.mat[, seq_len(N.evaluated), drop=FALSE]
+    if(evaluation.requested)
+      phi.prime.eval.mat <- phi.prime.eval.mat[, seq_len(N.evaluated), drop=FALSE]
+  }
   norm.stop <- norm.stop[seq_len(N.evaluated)]
 
   ## Extract minimum, and check for monotone increasing function and

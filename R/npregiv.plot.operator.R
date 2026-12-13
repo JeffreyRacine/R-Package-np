@@ -60,21 +60,28 @@
   gram <- gram*unit
   ridge <- npRidgeSequenceAdditive(n.train=nrow(x), cap=1)
   I <- diag(dim.basis)
-  G <- matrix(0, dim.basis, dim.basis)
+  # Reconstitute the packed Gram only for the current panel. Keep the
+  # original conditioning screen and exact repair for ambiguous cells.
+  packed <- matrix(0L,dim.basis,dim.basis)
+  packed[ij] <- packed[cbind(ij[,2L],ij[,1L])] <- seq_len(nrow(ij))
   weights <- target
   uncertain <- logical(nrow(at))
-  for (j in seq_len(nrow(at))) {
-    G[ij] <- gram[j,]
-    G[cbind(ij[,2L], ij[,1L])] <- gram[j,]
-    fac <- .np_iv_glp_inverse(G, ridge, I)
-    # A rounded Gram can cross a Cholesky boundary. Evaluate those rows
-    # with the historical accumulation order, including its ridge policy.
-    if (is.null(fac) || fac$ridge != 0 || norm(G,"1")*norm(fac$inverse,"1") *
-        .Machine$double.eps > 1e-7) {
-      uncertain[j] <- TRUE
-      next
+  width <- max(1L, min(512L, floor(65536 / dim.basis^2)))
+  for (rows in .np_iv_chunks(seq_len(nrow(at)),width)) {
+    cells <- array(t(gram[rows,as.vector(packed),drop=FALSE]),
+                   c(dim.basis,dim.basis,length(rows)))
+    factor.at <- .np_iv_factor_at(cells,ridge,I)
+    for (i in seq_along(rows)) {
+      j <- rows[i]
+      fac <- factor.at(i)
+      if (is.null(fac) || fac$ridge != 0 ||
+          norm(cells[,,i],"1") * norm(fac$inverse,"1") *
+          .Machine$double.eps > 1e-7) {
+        uncertain[j] <- TRUE
+        next
+      }
+      weights[j,] <- drop(fac$inverse %*% target[j,])
     }
-    weights[j,] <- drop(fac$inverse %*% target[j,])
   }
   idx <- which(uncertain)
   if (length(idx)) repair <- bounded(idx)
@@ -87,12 +94,13 @@
 
 # The regularized product of the two non-symmetric smoothing operators is
 # solved by restarted GMRES. Verify the residual on the original equation.
-.np_iv_plot_solve <- function(A, b) {
+.np_iv_plot_solve <- function(A, b, target=NULL, cycles=NULL, shift=NULL) {
   n <- length(b)
   x <- numeric(n)
-  target <- 32*.Machine$double.eps^.8 * max(1,sqrt(sum(b^2)))
+  if (is.null(target)) target <- 32*.Machine$double.eps^.8 * max(1,sqrt(sum(b^2)))
   width <- min(n,40L)
-  for (cycle in seq_len(max(12L,ceiling(n/width)))) {
+  if (is.null(cycles)) cycles <- max(12L,ceiling(n/width))
+  for (cycle in seq_len(cycles)) {
     r <- b - A(x)
     beta <- sqrt(sum(r*r))
     if (beta <= target) return(x)
@@ -111,7 +119,8 @@
       H[idx,j] <- coeff+extra
       H[j+1L,j] <- sqrt(sum(v*v))
       rows <- seq_len(j+1L)
-      small <- qr(H[rows,idx,drop=FALSE])
+      small <- if (is.null(shift)) qr(H[rows,idx,drop=FALSE]) else
+        qr(H[rows,idx,drop=FALSE],tol=64*.Machine$double.eps)
       if (small$rank < j) break
       coef <- qr.coef(small,rhs[rows])
       if (j==width || H[j+1L,j]<.Machine$double.eps ||
@@ -122,8 +131,14 @@
       V[,j+1L] <- v/H[j+1L,j]
     }
   }
-  if (sqrt(sum((b-A(x))^2)) > target)
+  residual <- sqrt(sum((b-A(x))^2))
+  if ((!is.null(shift) && !is.finite(residual)) || residual > target) {
+    if (!is.null(shift))
+      stop(sprintf(paste0("matrix-free Tikhonov did not converge at alpha=%.17g ",
+                          "(relative residual %.3g after %d cycles)"),
+                   shift, residual/sqrt(sum(b^2)), cycles), call.=FALSE)
     stop("the frozen Tikhonov equation could not be resolved to numerical precision",call.=FALSE)
+  }
   x
 }
 
@@ -138,6 +153,13 @@
   ctrl <- s$controls
   stage <- function(x,at,h,v=0L,tikh=FALSE)
     .np_iv_plot_stage(x,at,h,d,v,s$dots,tikh)
+  if (.np_iv_ranked(s)) {
+    owner <- .np_iv_rank_owner(d)
+    stage <- function(x,at,h,v=0L,tikh=FALSE) {
+      f <- owner$stage(x,at,h,as.integer(v!=0L),list(remaining=0L))
+      function(y) drop(f(y))
+    }
+  }
   v <- if (gradient) partial else 0L
   if (identical(s$method,"Tikhonov")) {
     W <- stage(w,w,path$bw.E.phi.w,tikh=TRUE)

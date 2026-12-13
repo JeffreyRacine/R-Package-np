@@ -20,68 +20,134 @@
   direct <- identical(spec$family,"npregivderiv")
   if (!direct && spec$gradients && is.null(spec$sites) && .np_iv_if_last_slope(s, object))
     stop("The stored IV slope and the selected level come from different Landweber updates", call.=FALSE)
-  if (!direct) calc <- .np_iv_if_prepare(s)
   at <- spec$curve.args$x
   site <- spec$sites
   coordinate <- 1L
   partial <- as.integer(spec$gradients)
-  if (direct) {
-    raw <- .np_iv_direct_plot_scores(s,spec)
-  } else if (!is.null(site)) {
-    ord <- order(site$z[[site$variable]])
-    points <- .np_iv_plot_columns(site$z, site$x)[ord,,drop=FALSE]
-    coordinate <- site$variable
-    if (spec$gradients) partial <- site$partial
-    raw <- calc(points, partial)
-  } else if (isTRUE(spec$evaluated)) {
-    points <- as.data.frame(at)
-    raw <- calc(points, partial)
-  } else {
-    z <- as.data.frame(s$design$z)
-    raw <- calc(z, partial, training = TRUE)
-    ord <- order(z[[1L]])
-    raw <- list(value = raw$value[ord], scores = raw$scores[ord,,drop = FALSE])
-    points <- z[ord,,drop=FALSE]
-  }
-  if (!.np_iv_if_match(raw$value, spec$curve.args$y))
-    stop("The influence calculation could not reproduce this displayed IV target", call. = FALSE)
-  corrected <- identical(req$center, "bias-corrected")
-  pilot <- NULL
-  center <- raw
-  differentiated <- identical(slope.method, "differentiated")
-  if (differentiated && (!corrected || !spec$gradients || req$band != "simultaneous" ||
-      NCOL(s$design$z) != 1L || !is.null(s$design$x)))
-    stop("Differentiated asymptotic IV slopes require a scalar bias-corrected simultaneous slope band", call.=FALSE)
-  if (!is.null(slope.method)) {
-    req$slope_method <- slope.method
-    req$supplied <- c(req$supplied, "slope.method")
-  }
-  if (corrected) {
-    pilot <- list(z = .np_iv_plot_dictionary_spec(.np_iv_plot_columns(s$design$z, s$design$x), c(-.4,.4)),
-                  w = .np_iv_plot_dictionary_spec(.np_iv_plot_columns(s$design$w, s$design$x), seq(-.72,.72,length.out=4L)))
-    if (differentiated) {
-      step <- .001 * pilot$z[[1L]]$scale
-      if (any(at+step <= at-step)) stop("IV slope step cannot distinguish these sites", call.=FALSE)
-      value <- calc(c(at-step,at+step),FALSE)
-      i <- seq_along(at)
-      center <- list(value=(value$value[i+length(i)]-value$value[i])/(2*step),
-        scores=(value$scores[i+length(i),,drop=FALSE]-value$scores[i,,drop=FALSE])/(2*step))
-      pilot$slope_step <- step
+  marginal <- length(at)>512L && !joint && is.null(site) && !isTRUE(spec$evaluated) &&
+    req$center=="estimate" && is.null(slope.method) && !anyDuplicated(at) &&
+    (direct || identical(s$method,"Landweber-Fridman")) &&
+    is.null(s$grid$zeval) && is.null(s$grid$xeval) &&
+    is.null(s$design$x) && NCOL(s$design$z)==1L
+  if (!direct && !marginal) calc <- .np_iv_if_prepare(s)
+  if (marginal) {
+    corrected <- differentiated <- FALSE
+    pilot <- NULL
+    field <- if (!spec$gradients) "phi" else if (direct) "phi.prime" else "phi.deriv.1"
+    target <- list(phi=object[["phi"]])
+    if (spec$gradients) target[[field]] <- object[[field]]
+    variance <- .np_iv_training_marginal(s,target,field,direct)
+    ord <- order(as.data.frame(s$design$z)[[1L]])
+    primal <- attr(variance,"primal")
+    if (is.null(primal)) primal <- as.numeric(target[[field]])
+    raw <- center <- list(value=primal[ord])
+    if (!.np_iv_if_match(raw$value,spec$curve.args$y))
+      stop("The influence calculation could not reproduce this displayed IV target",call.=FALSE)
+    distinct <- rep(TRUE,length(at))
+    lookup <- seq_along(at)
+    process <- list(center=raw$value,rows=matrix(sqrt(variance[ord]),ncol=1L),residual=1)
+    limits <- .np_plot_structural_gaussian(process,req$alpha,req$band,draws)
+  } else if (length(at)>512L && req$center=="estimate" &&
+             (is.null(slope.method) || .np_iv_mf_selected(s))) {
+    if (identical(slope.method,"differentiated"))
+      stop("Differentiated asymptotic IV slopes require a scalar bias-corrected simultaneous slope band",call.=FALSE)
+    if (!is.null(slope.method)) {
+      req$slope_method <- slope.method
+      req$supplied <- c(req$supplied,"slope.method")
     }
-    center <- .np_iv_if_correct(s, points, if (spec$gradients) coordinate else 0L, pilot, center, calc, object$phi)
+    corrected <- differentiated <- FALSE
+    pilot <- NULL
+    seed <- if ("random.seed" %in% names(supplied)) supplied[["random.seed"]] else 42L
+    training <- is.null(site) && !isTRUE(spec$evaluated)
+    if (!is.null(site)) {
+      ord <- order(site$z[[site$variable]])
+      points <- .np_iv_plot_columns(site$z,site$x)[ord,,drop=FALSE]
+      if (spec$gradients) partial <- site$partial
+    } else if (training) {
+      z <- as.data.frame(s$design$z)
+      ord <- order(z[[1L]])
+      points <- z[ord,,drop=FALSE]
+    } else points <- as.data.frame(at)
+    panel <- function(i) {
+      if (direct) {
+        local <- spec
+        local$evaluated <- TRUE
+        local$curve.args$x <- at[i]
+        local$curve.args$y <- spec$curve.args$y[i]
+        if (training) local$training.rows <- ord[i]
+        result <- .np_iv_direct_plot_scores(s,local)
+      } else {
+        result <- calc(points[i,,drop=FALSE],partial,training=training,
+                       training.rows=if (training) ord[i])
+      }
+      if (!.np_iv_if_match(result$value,spec$curve.args$y[i]))
+        stop("The influence calculation could not reproduce this displayed IV target",call.=FALSE)
+      result
+    }
+    grid <- .np_iv_grid_limits(at,length(s$response),panel,req$alpha,req$band,draws,seed)
+    raw <- center <- list(value=grid$value)
+    limits <- grid$limits
+    distinct <- grid$distinct
+    lookup <- grid$lookup
+  } else {
+    if (direct) {
+      raw <- .np_iv_direct_plot_scores(s,spec)
+    } else if (!is.null(site)) {
+      ord <- order(site$z[[site$variable]])
+      points <- .np_iv_plot_columns(site$z, site$x)[ord,,drop=FALSE]
+      coordinate <- site$variable
+      if (spec$gradients) partial <- site$partial
+      raw <- calc(points, partial)
+    } else if (isTRUE(spec$evaluated)) {
+      points <- as.data.frame(at)
+      raw <- calc(points, partial)
+    } else {
+      z <- as.data.frame(s$design$z)
+      raw <- calc(z, partial, training = TRUE)
+      ord <- order(z[[1L]])
+      raw <- list(value = raw$value[ord], scores = raw$scores[ord,,drop = FALSE])
+      points <- z[ord,,drop=FALSE]
+    }
+    if (!.np_iv_if_match(raw$value, spec$curve.args$y))
+      stop("The influence calculation could not reproduce this displayed IV target", call. = FALSE)
+    corrected <- identical(req$center, "bias-corrected")
+    pilot <- NULL
+    center <- raw
+    differentiated <- identical(slope.method, "differentiated")
+    if (differentiated && (!corrected || !spec$gradients || req$band != "simultaneous" ||
+        NCOL(s$design$z) != 1L || !is.null(s$design$x)))
+      stop("Differentiated asymptotic IV slopes require a scalar bias-corrected simultaneous slope band", call.=FALSE)
+    if (!is.null(slope.method)) {
+      req$slope_method <- slope.method
+      req$supplied <- c(req$supplied, "slope.method")
+    }
+    if (corrected) {
+      pilot <- list(z = .np_iv_plot_dictionary_spec(.np_iv_plot_columns(s$design$z, s$design$x), c(-.4,.4)),
+                    w = .np_iv_plot_dictionary_spec(.np_iv_plot_columns(s$design$w, s$design$x), seq(-.72,.72,length.out=4L)))
+      if (differentiated) {
+        step <- .001 * pilot$z[[1L]]$scale
+        if (any(at+step <= at-step)) stop("IV slope step cannot distinguish these sites", call.=FALSE)
+        value <- calc(c(at-step,at+step),FALSE)
+        i <- seq_along(at)
+        center <- list(value=(value$value[i+length(i)]-value$value[i])/(2*step),
+          scores=(value$scores[i+length(i),,drop=FALSE]-value$scores[i,,drop=FALSE])/(2*step))
+        pilot$slope_step <- step
+      }
+      center <- .np_iv_if_correct(s, points, if (spec$gradients) coordinate else 0L, pilot, center, calc, object$phi)
+    }
+    # A duplicate coordinate contributes only once to the finite comparison
+    # family if it has the same center and influence row.
+    distinct <- !duplicated(at)
+    lookup <- match(at, at[distinct])
+    if (any(!distinct) && !isTRUE(all.equal(unname(center$scores),
+        unname(center$scores[which(distinct)[lookup],,drop=FALSE]), tolerance=1e-10)))
+      stop("The same IV plot coordinate has distinct case contributions", call. = FALSE)
+    process <- list(center = center$value[distinct], rows = center$scores[distinct,,drop = FALSE],
+                    residual = rep(1, length(s$response)))
+    seed <- if ("random.seed" %in% names(supplied)) supplied[["random.seed"]] else 42L
+    run <- function() .np_plot_structural_gaussian(process, req$alpha, req$band, draws)
+    limits <- if (joint) .np_with_seed(seed, run()) else run()
   }
-  # A duplicate coordinate contributes only once to the finite comparison
-  # family if it has the same center and influence row.
-  distinct <- !duplicated(at)
-  lookup <- match(at, at[distinct])
-  if (any(!distinct) && !isTRUE(all.equal(unname(center$scores),
-      unname(center$scores[which(distinct)[lookup],,drop=FALSE]), tolerance=1e-10)))
-    stop("The same IV plot coordinate has distinct case contributions", call. = FALSE)
-  process <- list(center = center$value[distinct], rows = center$scores[distinct,,drop = FALSE],
-                  residual = rep(1, length(s$response)))
-  seed <- if ("random.seed" %in% names(supplied)) supplied[["random.seed"]] else 42L
-  run <- function() .np_plot_structural_gaussian(process, req$alpha, req$band, draws)
-  limits <- if (joint) .np_with_seed(seed, run()) else run()
   saved <- .np_plot_data_from_iv(spec, spec$variable)
   target <- saved$targets
   target$inference_id <- "iv_asymptotic"

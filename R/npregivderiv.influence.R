@@ -82,10 +82,7 @@
   }
   denominator <- NZD(f)
   controls <- .np_iv_deriv_adjoint_dots(dots)
-  defaults <- all(names(controls) %in% c("ckertype", "ckerorder", "ckerbound", "bwtype")) &&
-    (is.null(controls$ckertype) || controls$ckertype == "gaussian") &&
-    (is.null(controls$ckerorder) || controls$ckerorder == 2L) &&
-    (is.null(controls$ckerbound) || controls$ckerbound == "none")
+  defaults <- .np_iv_default_marginal(controls)
   K <- if (defaults) {
     cdf
   } else {
@@ -108,20 +105,50 @@
   rm(delta, pdf, cdf, K)
   score <- function(v, cases) {
     a <- drop(A %*% v)
-    rows <- A[, cases, drop = FALSE]
+    full <- identical(cases, seq_len(n))
+    rows <- if (full) A else A[, cases, drop = FALSE]
     direct <- if (defaults) {
       sweep(rows, 2L, v[cases] - mean(v), "*")
     } else {
       CF[, cases, drop = FALSE] * mean(v) + sweep(rows, 2L, v[cases], "*")
     }
-    direct - weight[, cases, drop = FALSE] * a
+    direct - (if (full) weight else weight[, cases, drop = FALSE]) * a
   }
   list(rows = A, score = score)
 }
 
 # Build each frozen smoothing stage and the primal states once. A case
 # block differentiates that same returned path without a bandwidth search.
-.np_iv_direct_path <- function(s, at, need.slope = TRUE) {
+.np_iv_default_marginal <- function(controls) {
+  all(names(controls) %in% c("ckertype", "ckerorder", "ckerbound", "bwtype")) &&
+    (is.null(controls$ckertype) || controls$ckertype == "gaussian") &&
+    (is.null(controls$ckerorder) || controls$ckerorder == 2L) &&
+    (is.null(controls$ckerbound) || controls$ckerbound == "none")
+}
+
+# Freeze stage arguments when creating the action. Full target rows remain
+# within the native tile or the original kernel owner's row block.
+.np_iv_direct_action <- function(x, at, bw, slope=FALSE) {
+  x <- as.data.frame(x)
+  at <- as.data.frame(at)
+  d <- switch(bw$regtype, lc=0L, ll=1L, lp=bw$degree)
+  scalar <- ncol(x)==1L && is.numeric(x[[1L]]) && length(d)==1L &&
+    d %in% 0:1 && identical(bw$type,"fixed") && bw$ckertype=="gaussian" &&
+    bw$ckerorder==2L && bw$ckerbound=="none"
+  build <- function(i) .np_iv_direct_stage(x,at[i,,drop=FALSE],bw,slope)
+  .np_iv_stream(nrow(x),nrow(at),build,x[[1L]],at[[1L]],bw$bandwidth$x,if (scalar) d)
+}
+
+.np_iv_direct_marginal <- function(z, at, h, dots) {
+  build <- function(i) {
+    a <- .np_iv_direct_adjoint(z,at[i],h,dots)
+    list(rows=function(g) a$rows,score=function(v,g,cases) a$score(v,cases))
+  }
+  .np_iv_stream(length(z),length(at),build,z,at,h,
+                if (.np_iv_default_marginal(.np_iv_deriv_adjoint_dots(dots))) 2L)
+}
+
+.np_iv_direct_path <- function(s, at, need.slope = TRUE, training.rows=NULL) {
   y <- as.numeric(s$response)
   z <- as.data.frame(s$design$z)[[1L]]
   w <- as.data.frame(s$design$w)
@@ -135,103 +162,126 @@
   sites <- if (same || fixed) z else c(z, at)
   tr <- seq_len(n)
   ev <- if (same) tr else if (fixed) match(at, z) else n + seq_along(at)
+  if (fixed && !is.null(training.rows)) ev <- training.rows
   h <- s$path
-  if (nested || separate) {
-    S <- .np_iv_direct_stage(w, w, h$E.y.w)
-    eyw <- drop(S$level %*% y)
-  }
+  if (nested || separate) S <- .np_iv_direct_action(w,w,h$E.y.w)
   if (!fixed) {
-    Z <- .np_iv_direct_stage(data.frame(z), data.frame(z = sites), h$E.y.z, TRUE)
-    source <- if (nested) eyw else y
-    G <- Z$rows(TRUE)
-    slope <- drop(G %*% source)
-  } else {
-    if (need.slope && anyNA(ev)) stop("A supplied direct IV slope requires the original training sites.", call. = FALSE)
-    slope <- as.numeric(ctl$starting.values)
+    Z <- .np_iv_direct_action(data.frame(z),data.frame(z=sites),h$E.y.z,TRUE)
+  } else if (need.slope && anyNA(ev)) {
+    stop("A supplied direct IV slope requires the original training sites.", call. = FALSE)
   }
-  A <- .np_iv_direct_adjoint(z, sites, h$marginal, s$dots)
-  W <- .np_iv_direct_stage(w, w, h$residual.w)
+  A <- .np_iv_direct_marginal(z,sites,h$marginal,s$dots)
+  W <- .np_iv_direct_action(w,w,h$residual.w)
   integrate <- .np_iv_integrator(z)
-  integrate.at <- if (same) integrate else .np_iv_grid_integrator(z, at)
-  level <- function() as.numeric(integrate(matrix(slope[tr], ncol = 1L))) + mean(y)
-  states <- vector("list", h$num.iterations)
-  for (j in seq_along(states)) {
-    phi <- level()
-    v <- if (separate) phi else y - phi
-    r <- drop(W$level %*% v)
-    if (separate) r <- eyw - r
-    states[[j]] <- list(v = v, r = r, anchor = (y - phi) / n)
-    slope <- slope + ctl$constant * drop(A$rows %*% r)
+  geometry <- .np_quadrature_prepare(z)
+  integrate.cases <- if (all(geometry$keep)) {
+    dx <- as.numeric(geometry$dx)
+    function(J,shift) .Call(C_np_iv_integrate,J,geometry$order,dx,shift)
+  } else function(J,shift) sweep(integrate(J[tr,,drop=FALSE]),2L,shift,"+")
+  integrate.at <- if (same) integrate else .np_iv_grid_integrator(z,at)
+  level <- function(slope) as.numeric(integrate(matrix(slope[tr],ncol=1L))) + mean(y)
+  # A zero-column primal pass is sufficient for reverse mode. Forward
+  # passes need only the current state and one block of case directions.
+  propagate <- function(cases, save=FALSE) {
+    if (nested || separate) initial <- S(y,cases=cases)
+    source <- if (nested) initial[[1L]] else y
+    if (fixed) {
+      slope <- as.numeric(ctl$starting.values)
+      J <- matrix(0,n,length(cases))
+    } else {
+      start <- Z(source,1L,cases,if (nested) initial[[2L]])
+      slope <- start[[1L]]
+      J <- start[[2L]]
+    }
+    if (save) states <- vector("list",h$num.iterations)
+    for (j in seq_len(h$num.iterations)) {
+      phi <- level(slope)
+      anchor <- (y-phi)/n
+      v <- if (separate) phi else y-phi
+      if (length(cases))
+        Jphi <- integrate.cases(J,anchor[cases])
+      part <- W(v,cases=cases,J=if (length(cases)) Jphi,sign=if (separate) 1 else -1)
+      r <- if (separate) initial[[1L]]-part[[1L]] else part[[1L]]
+      Jr <- if (separate) initial[[2L]]-part[[2L]] else part[[2L]]
+      if (save) states[[j]] <- list(v=v,r=r,anchor=anchor)
+      update <- A(r,cases=cases,J=Jr)
+      slope <- slope + ctl$constant*update[[1L]]
+      J <- J + ctl$constant*update[[2L]]
+    }
+    phi <- level(slope)
+    anchor <- (y-phi)/n
+    evaluated <- if (same) phi else as.numeric(integrate.at(matrix(slope[tr],ncol=1L)))+mean(y)
+    if (save)
+      return(list(states=states,anchor=anchor,evaluated=evaluated,slope=slope,source=source))
+    training <- J[tr,,drop=FALSE]
+    Jlevel <- if (length(cases)) integrate.cases(training,anchor[cases]) else training
+    Je <- if (same) Jlevel else if (!length(cases)) matrix(0,length(at),0L) else
+      sweep(integrate.at(training),2L,anchor[cases],"+")
+    list(level=list(value=evaluated,scores=Je),
+         slope=if (!anyNA(ev)) list(value=slope[ev],scores=J[ev,,drop=FALSE]),
+         training.level=list(value=phi,scores=Jlevel),
+         training.slope=list(value=slope[tr],scores=training))
   }
-  phi <- level()
-  anchor <- (y - phi) / n
-  evaluated <- if (same) phi else as.numeric(integrate.at(matrix(slope[tr], ncol = 1L))) + mean(y)
   forward <- function(cases) {
-    if (nested || separate) Jy <- S$score(y, FALSE, cases)
-    J <- if (fixed) matrix(0, n, length(cases)) else Z$score(source, TRUE, cases)
-    if (nested) J <- J + G %*% Jy
-    for (state in states) {
-      Jphi <- sweep(integrate(J[tr, , drop = FALSE]), 2L, state$anchor[cases], "+")
-      Jr <- W$score(state$v, FALSE, cases)
-      if (separate) Jr <- Jy - Jr
-      Jr <- Jr - W$level %*% Jphi
-      J <- J + ctl$constant * (A$score(state$r, cases) + A$rows %*% Jr)
+    if (length(cases) <= 512L) return(propagate(cases))
+    # Only explicit callers of the internal score API assemble every column.
+    out <- NULL
+    for (i in .np_iv_chunks(seq_along(cases))) {
+      a <- propagate(cases[i])
+      if (is.null(out)) out <- lapply(a,function(v)
+        if (!is.null(v)) list(value=v$value,scores=matrix(0,length(v$value),length(cases))))
+      for (name in names(a)) if (!is.null(a[[name]])) out[[name]]$scores[,i] <- a[[name]]$scores
     }
-    Jlevel <- sweep(integrate(J[tr, , drop = FALSE]), 2L, anchor[cases], "+")
-    Je <- if (same) Jlevel else sweep(integrate.at(J[tr, , drop = FALSE]), 2L, anchor[cases], "+")
-    list(
-      level = list(value = evaluated, scores = Je),
-      slope = if (!anyNA(ev)) list(value = slope[ev], scores = J[ev, , drop = FALSE]),
-      training.level = list(value = phi, scores = Jlevel),
-      training.slope = list(value = slope[tr], scores = J[tr, , drop = FALSE])
-    )
+    out
   }
-  # A small evaluation grid needs only a few adjoint rows. Carry its
-  # coefficients backwards through the training integral and residuals.
   reverse <- function(gradient) {
-    m <- length(at)
     if (gradient && anyNA(ev)) stop("A supplied direct IV slope requires the original training sites.", call. = FALSE)
-    load <- if (gradient) matrix(0, m, n) else t(integrate.at(diag(m), transpose = TRUE))
-    J <- if (gradient) matrix(0, m, n) else matrix(anchor, m, n, byrow = TRUE)
-    weight.y <- matrix(0, m, n)
-    for (i in rev(seq_along(states))) {
-      state <- states[[i]]
-      a <- A$score(state$r, tr)
-      r <- load %*% A$rows[tr, , drop = FALSE]
-      contribution <- load %*% a[tr, , drop = FALSE]
-      if (gradient) {
-        r <- r + A$rows[ev, , drop = FALSE]
-        contribution <- contribution + a[ev, , drop = FALSE]
+    state <- propagate(integer(),TRUE)
+    m <- length(at)
+    scores <- matrix(0,m,n)
+    for (i in .np_iv_chunks(seq_len(m),128L)) {
+      b <- length(i)
+      unit <- matrix(0,m,b)
+      unit[cbind(i,seq_along(i))] <- 1
+      load <- if (gradient) matrix(0,b,n) else t(integrate.at(unit,transpose=TRUE))
+      J <- if (gradient) matrix(0,b,n) else matrix(state$anchor,b,n,byrow=TRUE)
+      weight.y <- matrix(0,b,n)
+      target <- function(load) {
+        if (length(sites)>n) load <- cbind(load,matrix(0,b,length(sites)-n))
+        if (gradient) {
+          idx <- cbind(seq_len(b),ev[i])
+          load[idx] <- load[idx]+1
+        }
+        load
       }
-      r <- ctl$constant * r
-      residual <- r %*% W$score(state$v, FALSE, tr)
-      J <- J + ctl$constant * contribution + (if (separate) -residual else residual)
-      if (separate) weight.y <- weight.y + r
-      level.weight <- -r %*% W$level
-      J <- J + outer(rowSums(level.weight), state$anchor)
-      load <- load + t(integrate(t(level.weight), transpose = TRUE))
-    }
-    if (!fixed) {
-      js <- Z$score(source, TRUE, tr)
-      J <- J + load %*% js[tr, , drop = FALSE]
-      if (gradient) J <- J + js[ev, , drop = FALSE]
-      if (nested) {
-        weight.y <- weight.y + load %*% G[tr, , drop = FALSE]
-        if (gradient) weight.y <- weight.y + G[ev, , drop = FALSE]
+      for (step in rev(state$states)) {
+        a <- A(step$r,left=target(load))
+        r <- ctl$constant*a[[1L]]
+        part <- W(step$v,left=r)
+        J <- J + ctl$constant*a[[2L]] + (if (separate) -part[[2L]] else part[[2L]])
+        if (separate) weight.y <- weight.y+r
+        weight <- -part[[1L]]
+        J <- J+outer(rowSums(weight),step$anchor)
+        load <- load+t(integrate(t(weight),transpose=TRUE))
       }
+      if (!fixed) {
+        first <- Z(state$source,1L,left=target(load))
+        J <- J+first[[2L]]
+        if (nested) weight.y <- weight.y+first[[1L]]
+      }
+      if (nested || separate) J <- J + S(y,left=weight.y)[[2L]]
+      scores[i,] <- J
     }
-    if (nested || separate) J <- J + weight.y %*% S$score(y, FALSE, tr)
-    list(value = if (gradient) slope[ev] else evaluated, scores = J)
+    list(value=if (gradient) state$slope[ev] else state$evaluated, scores=scores)
   }
-  list(forward = forward, reverse = reverse)
+  list(forward=forward,reverse=reverse)
 }
 
 .np_iv_direct_variance <- function(s, fit, cases) {
   at <- if (is.null(s$grid$zeval)) as.data.frame(s$design$z)[[1L]] else as.data.frame(s$grid$zeval)[[1L]]
   path <- .np_iv_direct_path(s, at)
-  # Limit the temporary training-by-case score matrices, while reusing
-  # all primal states and smoother setup across the blocks.
-  width <- max(1L, as.integer(262144L / length(s$response)))
+  # Retain one bounded block of case directions per rank.
+  width <- 512L
   blocks <- if (length(cases)) split(cases, (seq_along(cases) - 1L) %/% width) else list(integer())
   total <- NULL
   for (block in blocks) {
@@ -286,13 +336,13 @@ se.npregivderiv <- function(x) {
   at <- spec$curve.args$x
   training <- !isTRUE(spec$evaluated)
   z <- as.data.frame(s$design$z)[[1L]]
-  p <- .np_iv_direct_path(s, if (training) z else at, need.slope = slope)
+  p <- .np_iv_direct_path(s, if (training) z else at, need.slope = slope, training.rows=spec[["training.rows"]])
   if (!training && length(at) <= length(z) / 4) {
     return(p$reverse(slope))
   }
   # The saved covariance process needs the grid-by-case matrix, but
   # training intermediates only need a bounded number of case columns.
-  width <- max(1L, as.integer(262144L / length(z)))
+  width <- 512L
   index <- seq_along(z)
   blocks <- split(index, (index - 1L) %/% width)
   J <- matrix(0, length(at), length(z))
