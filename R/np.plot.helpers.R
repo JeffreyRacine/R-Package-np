@@ -4377,26 +4377,6 @@
   )
 }
 
-.np_active_boot_sample_matrix <- function(xmat, counts.col, ymat = NULL) {
-  counts.col <- as.double(counts.col)
-  if (length(counts.col) != nrow(xmat))
-    stop("bootstrap counts must align with training rows")
-  if (!is.null(ymat) && nrow(ymat) != nrow(xmat))
-    stop("bootstrap x/y training rows must align")
-
-  active <- counts.col > 0
-  if (!any(active))
-    stop("bootstrap counts must activate at least one training row")
-
-  idx <- which(active)
-  list(
-    xmat = xmat[idx, , drop = FALSE],
-    ymat = if (is.null(ymat)) NULL else ymat[idx, , drop = FALSE],
-    weights = matrix(counts.col[idx], ncol = 1L),
-    n.total = sum(counts.col)
-  )
-}
-
 .np_inid_boot_from_regression_exact <- function(xdat,
                                                 exdat,
                                                 bws,
