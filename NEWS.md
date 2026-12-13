@@ -1,5 +1,9 @@
 # np 0.80-4
 
+* IV regression now uses `regtype` with local linear smoothing by default.
+  The `p` argument has been removed. Use `regtype = "lc"` for local
+  constant or `regtype = "lp"` with an explicit `degree` for a polynomial.
+
 * The IV derivative fit now reports marginal preparation on its
   progress line and clears the line when the fit returns.
 * Standalone IV weights and deferred operator calls report long work

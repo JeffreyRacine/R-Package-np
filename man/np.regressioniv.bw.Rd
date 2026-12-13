@@ -44,7 +44,7 @@ npregivbw(y,
   refitting from the original data. A list of stage bandwidths
   can still be supplied to the \code{bw} argument of \code{\link{npregiv}}.
 
-  Choose \code{regtype = "lc"}, \code{"ll"} or \code{"lp"}.
+  Choose \code{regtype = "ll"} (the default), \code{"lc"} or \code{"lp"}.
   For \code{"lp"}, supply a fixed \code{degree}. A Landweber--Fridman
   refit stops at the selected iteration even if the search continued
   further. A Tikhonov refit uses the bandwidths and penalties recorded

@@ -67,6 +67,7 @@
 }
 
 npregivderiv <- function(y, ...) {
+  .np_iv_reject_p(...names())
   if ("bws" %in% ...names() && (missing(y) || !inherits(y, "formula"))) {
     if (anyDuplicated(...names())) stop("duplicate IV tuning or replay argument")
     args <- list(...)
@@ -110,6 +111,7 @@ npregivderiv.default <- function(y,
                          degree=NULL,
                          nomad=FALSE,
                          ..., se=FALSE, .iv.path=NULL) {
+  .np_iv_reject_p(...names())
   .np_reject_native_data(substitute(list(...))[-1L])
 
 

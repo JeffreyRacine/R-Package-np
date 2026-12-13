@@ -57,7 +57,6 @@ npregiv(y,
         optim.maxit = 500,
         optim.method = c("Nelder-Mead", "BFGS", "CG"),
         optim.reltol = sqrt(.Machine$double.eps),
-        p = 1,
         penalize.iteration = TRUE,
         random.seed = 42,
         return.weights.phi = FALSE,
@@ -67,7 +66,7 @@ npregiv(y,
         start.from = c("Eyz", "EEywz"),
         starting.values = NULL,
         stop.on.increase = TRUE,
-        regtype = NULL,
+        regtype = c("ll", "lc", "lp"),
         degree = NULL,
         nomad = FALSE,
         \dots,
@@ -227,8 +226,7 @@ Choose the regression type and polynomial degree for the internal fits.
 
   \item{degree}{
     one nonnegative integer supplied with \code{regtype="lp"}. The scalar
-    controls the existing local-polynomial \code{p} engine; vectors are not
-    recycled across IV stages.
+    applies to the local polynomial regressions throughout the fit.
   }
 
   \item{nomad}{
@@ -237,17 +235,11 @@ Choose the regression type and polynomial degree for the internal fits.
     explicitly rather than being silently ignored.
   }
 
-  \item{p}{
-    the order of the local polynomial regression (defaults to
-    \code{p=1}, i.e. local linear). This legacy argument is retained. If it is
-    supplied together with modern smoothing controls, the specifications must
-    be equivalent.
-  }
-
   \item{regtype}{
-    an optional modern fixed-degree spelling: \code{"lc"}, \code{"ll"}, or
-    \code{"lp"}. Omitting both \code{regtype} and \code{degree} preserves the
-    historical \code{p=1} default exactly.
+    the regression type for the continuous smoothing stages, including
+    the initial regression. Use \code{"ll"} for local linear (the default),
+    \code{"lc"} for local constant or \code{"lp"} with an explicit
+    \code{degree} for local polynomial regression.
   }
 
 \subsection{Bandwidth Search And Optimization}{
@@ -792,8 +784,7 @@ in a retained finite-sample study.
     smoothing description reports the effective continuous-stage policy using
     the same \code{Kernel Regression Estimator:} labels as \code{npreg}:
     \code{Local-Constant}, \code{Local-Linear}, or, for
-    \code{regtype="lp"}, the local-polynomial degree and basis details. The
-    retained legacy \code{p} field is not printed separately.
+    \code{regtype="lp"}, the local-polynomial degree and basis details.
 
     The plot method displays the structural level by default, uses a separate
     fit-time evaluation grid when \code{phi.eval} is available, and overlays
@@ -815,7 +806,7 @@ in a retained finite-sample study.
   its partial derivatives. Note that these weights, post multiplied by
   the response vector \eqn{y}, will deliver the estimates returned in
   \code{phi}, \code{phi.deriv.1}, and \code{phi.deriv.2} (the latter
-  only being produced when \code{p} is 2 or greater). When invoked with
+  only being produced when the polynomial degree is 2 or greater). When invoked with
   evaluation data, similar matrices are returned but named
   \code{phi.eval.weights} and \code{phi.deriv.eval.*.weights}. These
   weights can be used for constrained estimation, among others.

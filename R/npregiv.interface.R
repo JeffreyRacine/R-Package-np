@@ -328,8 +328,15 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
   if (p == 0L) "lc" else if (p == 1L) "ll" else "lp"
 }
 
-.np_iv_resolve_npregiv_smoothing <- function(p, p.missing, regtype, degree,
-                                             nomad) {
+# Check the unexpanded dots before S3 dispatch. Otherwise R can
+# partially match p to penalize.iteration after removing the old formal.
+.np_iv_reject_p <- function(args) {
+  if ("p" %in% args)
+    stop("p is no longer supported. Use regtype='lc', regtype='ll', or regtype='lp' with degree.",
+         call. = FALSE)
+}
+
+.np_iv_resolve_npregiv_smoothing <- function(regtype, degree, nomad) {
   nomad.mode <- npValidateNomadControl(nomad, "nomad")
   if (!identical(nomad.mode, "false")) {
     stop(
@@ -338,59 +345,24 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
     )
   }
 
-  legacy.p <- .np_iv_validate_scalar_degree(p, "p")
-  regtype.supplied <- !is.null(regtype)
-  degree.supplied <- !is.null(degree)
-  if (!regtype.supplied && degree.supplied)
+  if (is.null(regtype) && !is.null(degree))
     stop("degree requires an explicit regtype='lp'", call. = FALSE)
-
-  modern.p <- NULL
-  requested.regtype <- NULL
-  if (regtype.supplied) {
-    requested.regtype <- match.arg(regtype, c("lc", "ll", "lp"))
-    if (identical(requested.regtype, "lc")) {
-      if (degree.supplied)
-        stop("regtype='lc' does not accept degree; use regtype='lp', degree=0",
-             call. = FALSE)
-      modern.p <- 0L
-    } else if (identical(requested.regtype, "ll")) {
-      if (degree.supplied)
-        stop("regtype='ll' does not accept degree; use regtype='lp', degree=1",
-             call. = FALSE)
-      modern.p <- 1L
-    } else {
-      if (!degree.supplied)
-        stop("degree must be supplied explicitly when regtype='lp'",
-             call. = FALSE)
-      modern.p <- .np_iv_validate_scalar_degree(degree)
-    }
+  requested <- if (!is.null(regtype)) match.arg(regtype, c("ll", "lc", "lp"))
+  type <- if (is.null(requested)) "ll" else requested
+  if (type == "lp") {
+    if (is.null(degree))
+      stop("degree must be supplied explicitly when regtype='lp'", call. = FALSE)
+    degree <- .np_iv_validate_scalar_degree(degree)
+    order <- degree
+  } else {
+    order <- if (type == "lc") 0L else 1L
+    if (!is.null(degree))
+      stop(sprintf("regtype='%s' does not accept degree; use regtype='lp', degree=%d",
+                   type, order), call. = FALSE)
   }
-
-  if (!p.missing && !is.null(modern.p) && legacy.p != modern.p) {
-    stop(sprintf(
-      "conflicting smoothing controls: p=%d but regtype='%s'%s implies degree %d",
-      legacy.p, requested.regtype,
-      if (degree.supplied) sprintf(", degree=%d", modern.p) else "",
-      modern.p
-    ), call. = FALSE)
-  }
-
-  effective.p <- if (is.null(modern.p)) legacy.p else modern.p
-  engine.p <- if (is.null(modern.p) || !p.missing) p else modern.p
   list(
-    p = engine.p,
-    requested = list(
-      p = if (p.missing) NULL else legacy.p,
-      regtype = requested.regtype,
-      degree = if (degree.supplied) .np_iv_validate_scalar_degree(degree) else NULL,
-      nomad = nomad.mode
-    ),
-    effective = list(
-      regtype = .np_iv_p_regtype(effective.p),
-      degree = effective.p,
-      p = effective.p,
-      engine = "legacy-p"
-    )
+    requested = list(regtype = requested, degree = degree, nomad = nomad.mode),
+    effective = list(regtype = .np_iv_p_regtype(order), degree = order)
   )
 }
 
