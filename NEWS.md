@@ -2,6 +2,8 @@
 
 * The IV derivative fit now reports marginal preparation on its
   progress line and clears the line when the fit returns.
+* Standalone IV weights and deferred operator calls report long work
+  on a temporary progress line.
 * Plot progress leads with the current activity and keeps the resampling
   method out of the display. A second bias bootstrap reports its own
   estimated time remaining.

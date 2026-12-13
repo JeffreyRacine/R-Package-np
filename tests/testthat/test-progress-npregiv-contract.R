@@ -388,3 +388,33 @@ test_that("IV source routes use the canonical single-line surface tag", {
   src_deriv <- installed_function_text("npregivderiv.default")
   expect_true(grepl('surface = "iv_solve"', src_deriv, fixed = TRUE))
 })
+
+test_that("IV weights count completed panels and release deferred actions", {
+  old <- options(np.messages = TRUE)
+  on.exit(options(old), add = TRUE)
+  op <- list(n = 2L, m = 129L, transpose = function(rhs) rhs[1:2,,drop = FALSE],
+             apply = function(rhs) { .np_iv_hat_pulse(); rhs }, offset = function() 0)
+  check <- function(expr) capture_progress_shadow_trace(
+    expr, force_renderer = "single_line", now = progress_time_counter())
+  panel <- check(.np_iv_hat_run("Preparing IV weights",
+    .np_iv_hat_result(op, "matrix", stop("unused response"))))
+  expect_identical(dim(panel$value), c(129L, 2L))
+  lines <- vapply(panel$trace, `[[`, character(1L), "line")
+  expect_true(any(grepl("IV weight rows 128/129", lines, fixed = TRUE)))
+  expect_error(check(.np_iv_hat_run("Preparing IV weights",
+    .np_iv_hat_result(op, "constraint", stop("late response")))), "late response")
+  expect_null(.np_progress_registry$active_id)
+  expect_null(.np_progress_runtime$iv_hat)
+  saved <- check(.np_iv_hat_run("Preparing IV weights",
+    .np_iv_hat_result(op, "operator", NULL)))$value
+  expect_null(.np_progress_registry$active_id)
+  expect_null(.np_progress_runtime$iv_hat)
+  expect_identical(formals(saved$apply), formals(op$apply))
+  expect_identical(formals(saved$offset), formals(op$offset))
+  applied <- check(saved$apply(7L))
+  expect_identical(applied$value, 7L)
+  lines <- vapply(applied$trace, `[[`, character(1L), "line")
+  expect_true(any(grepl("Applying IV weights", lines, fixed = TRUE)))
+  expect_null(.np_progress_registry$active_id)
+  expect_null(.np_progress_runtime$iv_hat)
+})

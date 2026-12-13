@@ -8,6 +8,61 @@
   x
 }
 
+# Public weights may run independently, or under a fit or plot owner.
+# Stage closures consult only the current call, never a saved progress state.
+.np_iv_hat_pulse <- function(...) {
+  pulse <- .np_progress_runtime$iv_hat
+  if (!is.null(pulse)) pulse(...)
+  invisible(NULL)
+}
+
+.np_iv_hat_run <- function(label, expr) {
+  previous <- .np_progress_runtime$iv_hat
+  if (!is.null(previous)) {
+    # A nested call can advance time, but cannot take over the row count.
+    on.exit(.np_progress_runtime$iv_hat <- previous, add = TRUE)
+    .np_progress_runtime$iv_hat <- function(...) previous()
+    return(force(expr))
+  }
+  if (!is.null(.np_progress_registry$active_id) ||
+      !is.null(.np_progress_runtime$fit_forward) || !.np_progress_enabled())
+    return(force(expr))
+
+  ok <- FALSE
+  state <- .np_progress_begin(label, surface = "fit")
+  on.exit({
+    .np_progress_runtime$iv_hat <- NULL
+    if (ok && isTRUE(state$rendered)) .np_progress_end(state)
+    else .np_progress_abort(state)
+  }, add = TRUE)
+  .np_progress_runtime$iv_hat <- function(stage = NULL, total = NULL, done = NULL) {
+    if (!is.null(stage)) state$label <<- stage
+    if (!is.null(total)) {
+      state$total <<- total
+      state$known_total <<- TRUE
+      state$last_done <<- 0L
+      state$throttle_sec <<- .np_progress_interval_sec(known_total = TRUE)
+    }
+    if (!is.null(done)) state$last_done <<- done
+    now <- .np_progress_now()
+    if (now - state$started < state$start_note_grace_sec) return(invisible(NULL))
+    state$start_note_pending <<- FALSE
+    state <<- .np_progress_step_at(state, now)
+    invisible(NULL)
+  }
+  value <- force(expr)
+  ok <- TRUE
+  value
+}
+
+# Keep the action and its label only. A later invocation gets its own scope.
+.np_iv_hat_action <- function(action, label) {
+  force(action)
+  force(label)
+  if (is.null(formals(action))) function() .np_iv_hat_run(label, action())
+  else function(rhs) .np_iv_hat_run(label, action(rhs))
+}
+
 .np_iv_row_stage <- function(n, m, rows, cache) {
   # Amortize the row owner's fixed preparation cost. The cell cap
   # remains independent of the number of evaluation sites.
@@ -20,6 +75,7 @@
     for (first in seq.int(1L,m,by=block)) {
       i <- first:min(m,first+block-1L)
       saved[i,] <- rows(i)
+      .np_iv_hat_pulse()
     }
     cache$remaining <- cache$remaining - length(saved)
   }
@@ -31,6 +87,7 @@
     for (first in seq.int(1L, m, by = block)) {
       i <- first:min(m, first + block - 1L)
       H <- rows(i)
+      .np_iv_hat_pulse()
       if (transpose) ans <- ans + crossprod(H, rhs[i, , drop = FALSE])
       else ans[i, ] <- H %*% rhs
     }
@@ -104,6 +161,7 @@
       moments <- do.call(npksum,c(list(txdat=x,exdat=e,bws=h,
         tydat=cbind(0,W),weights=W),kernel))$ksum
       grams <- array(moments,c(ncol(W),ncol(W)+1L,nrow(e)))[,-1L,,drop=FALSE]
+      .np_iv_hat_pulse()
     }
     # Cache the q coefficients of each local response row. Each complete
     # stage requires m*q values even when its dense m*n weights would be large.
@@ -164,6 +222,7 @@
       total <- do.call(npksum,c(list(txdat=x,exdat=e,bws=h,
                     tydat=rep(1,n),weights=W),kernel))$ksum
       C[,1L] <- 1/NZD(as.numeric(total))
+      .np_iv_hat_pulse()
     }
     kernel.rows <- function(i) {
       kw <- npksum.default(txdat=x, exdat=e[i,,drop=FALSE], bws=bw,
@@ -241,6 +300,7 @@
           for (k in seq_len(ncol(W)))
             out <- out + terms[,k] * t(matrix(moments[k,,],nrow=length(cols)))
           result[,cols] <- out
+          .np_iv_hat_pulse()
         }
         if (length(affected)) {
           for (first in seq.int(1L, length(affected), by = size)) {
@@ -386,6 +446,7 @@
     if (transpose) return(stage(rhs, TRUE))
     rhs <- .np_iv_rhs(rhs, nrow(x))
     value <- npreghat(bw, txdat=x, exdat=e, s=deriv, output="apply", y=rhs)
+    .np_iv_hat_pulse()
     matrix(value, nrow=nrow(e), ncol=ncol(rhs))
   }
 }
@@ -397,6 +458,7 @@
   marginal <- function(operator) {
     sums <- npksum(txdat = z, exdat = e, bws = h, operator = operator,
                    bandwidth.divide = TRUE)$ksum
+    .np_iv_hat_pulse()
     as.numeric(sums) / n
   }
   f <- marginal("normal")
@@ -418,6 +480,7 @@
         operator="integral",bandwidth.divide=TRUE,ukertype="liracine",
         okertype="liracine"),kernel))$ksum
       average <- matrix(sums,nrow=nrow(e),ncol=ncol(rhs)) / n
+      .np_iv_hat_pulse()
       (outer(as.numeric(Fz),colMeans(rhs)) - average) / NZD(f)
     })
   }
@@ -724,6 +787,8 @@
     basis[cbind(rows[i], seq_along(i))] <- 1
     panel <- op$transpose(basis)
     if (constraint) H[, i] <- panel else H[i, ] <- t(panel)
+    # Only the successful owner may report completion after response validation.
+    if (i[length(i)] < m) .np_iv_hat_pulse(done = i[length(i)])
   }
   if (constraint) {
     y <- .np_iv_rhs(y, op$n)
@@ -738,24 +803,39 @@
 }
 
 .np_iv_hat_result <- function(op, output, y) {
-  if (output=="operator") return(op)
-  if (output=="offset") return(op$offset())
+  if (output=="operator") {
+    op$apply <- .np_iv_hat_action(op$apply, "Applying IV weights")
+    op$transpose <- .np_iv_hat_action(op$transpose, "IV weight transpose")
+    op$offset <- .np_iv_hat_action(op$offset, "IV offset")
+    return(op)
+  }
+  if (output=="offset") {
+    .np_iv_hat_pulse("IV offset")
+    return(op$offset())
+  }
   if (output %in% c("apply","transpose")) {
     if (is.null(y)) stop("supply the right-hand side in y")
+    .np_iv_hat_pulse(if (output=="apply") "Applying IV weights" else "IV weight transpose")
     value <- op[[output]](.np_iv_rhs(y,if(output=="apply") op$n else op$m))
     return(if (is.null(dim(y))) drop(value) else value)
   }
+  if (op$m > 128L) .np_iv_hat_pulse("IV weight rows", total = op$m)
+  else .np_iv_hat_pulse("IV weights")
   .np_iv_response_rows(op, seq_len(op$m), constraint = output == "constraint", y = y)
 }
 
 npregivhat <- function(bws, zeval=NULL, xeval=NULL, y=NULL, s=0L, variable=1L,
                        output=c("matrix","apply","constraint","transpose","operator","offset")) {
-  op <- .np_iv_prepare(bws,"npregiv",zeval,xeval,s,variable)
-  .np_iv_hat_result(op,match.arg(output),y)
+  .np_iv_hat_run("Preparing IV weights", {
+    op <- .np_iv_prepare(bws,"npregiv",zeval,xeval,s,variable)
+    .np_iv_hat_result(op,match.arg(output),y)
+  })
 }
 
 npregivderivhat <- function(bws, zeval=NULL, y=NULL, s=1L,
                             output=c("matrix","apply","constraint","transpose","operator","offset")) {
-  op <- .np_iv_prepare(bws,"npregivderiv",zeval,NULL,s,1L)
-  .np_iv_hat_result(op,match.arg(output),y)
+  .np_iv_hat_run("Preparing IV weights", {
+    op <- .np_iv_prepare(bws,"npregivderiv",zeval,NULL,s,1L)
+    .np_iv_hat_result(op,match.arg(output),y)
+  })
 }
