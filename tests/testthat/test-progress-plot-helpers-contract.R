@@ -774,7 +774,8 @@ test_that("plot helper progress supports the explicit noninteractive override on
 
   messages <- normalize_messages(messages)
   expect_true(length(messages) >= 5L)
-  expect_true(any(grepl("^\\[npRmpi\\] Plot bootstrap wild 12/12 \\([0-9]+\\.[0-9]%.*, elapsed [0-9]+\\.[0-9]s, eta [0-9]+\\.[0-9]s\\)$", messages)))
+  expect_false(any(grepl("wild", messages, fixed = TRUE)))
+  expect_true(any(grepl("^\\[npRmpi\\] Bootstrap 12/12 \\([0-9]+\\.[0-9]%.*, elapsed [0-9]+\\.[0-9]s, eta [0-9]+\\.[0-9]s\\)$", messages)))
 })
 
 test_that("plot helper progress respects suppressMessages", {
