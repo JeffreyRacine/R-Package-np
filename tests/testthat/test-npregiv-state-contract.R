@@ -24,16 +24,15 @@ test_that("npregiv Tikhonov single-RHS solves do not form full inverses", {
   src_path <- npregiv_contract_source_path()
   txt <- paste(readLines(src_path, warn = FALSE), collapse = "\n")
 
-  expect_match(
-    txt,
-    "solve\\(diag\\(alpha, nrow\\(CY\\)\\) \\+ CY%\\*%CZ, Cr\\.r\\)",
-    perl = TRUE
-  )
-  expect_match(
-    txt,
-    "CY\\.eval%\\*%solve\\(diag\\(alpha, nrow\\(CY\\)\\) \\+ CZ%\\*%CY, r\\)",
-    perl = TRUE
-  )
+  # Check the two ordered systems and the consumers of the reused solve
+  # without pinning whitespace or relying on comments in the source.
+  code <- gsub("[[:space:]]", "", paste(deparse(parse(text = txt)), collapse = ""))
+  expect_true(grepl("solve(diag(alpha,nrow(CY))+CY%*%CZ,Cr.r)", code, fixed = TRUE))
+  expect_true(grepl("solve(diag(alpha,nrow(CY))+CZ%*%CY,r)", code, fixed = TRUE))
+  expect_true(grepl("solution<-tikh.solution(alpha.iter,KPHIW,KPHIWZ,E.y.w)", code, fixed = TRUE))
+  expect_true(grepl("KPHIWZ%*%solution", code, fixed = TRUE))
+  expect_true(grepl("KPHIWZ.eval%*%solution", code, fixed = TRUE))
+  expect_true(grepl("CY.eval%*%solution", code, fixed = TRUE))
 })
 
 test_that("npregiv Tikhonov refinement preserves the T-star-r right-hand side", {

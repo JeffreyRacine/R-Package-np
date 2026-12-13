@@ -8,7 +8,7 @@
                     warning.immediate=TRUE,
                     # Bandwidth search owns these controls. Keep them out of kernel sums.
                     bwmethod, debug, bw.init,
-                    ...) {
+                    ..., .iv.row.index=NULL, .iv.report=NULL) {
 
     ## 14/1/15, Toulouse - note that the weights herein ** DO NOT **
     ## shrink towards the lc estimator (neither for the function nor
@@ -122,16 +122,29 @@
                                     degree=rep(p,NCOL(X.train.numeric)))
         }
 
+        # All training and evaluation rows share the same basis.
+        Wt <- t(W.z)
         nc <- ncol(W.z)
 
         WzkWz.inv <- list()
-
+        # Only the first attempt is shared with GLP. Keep the original
+        # Tikhonov ridge sequence and observation numbers for failed cells.
+        batch <- nc>=2L && nc<=16L
         for(i in seq_len(ncol(K.x))) {
-
-            WzkWz.inv.try <- tryCatch(as.matrix(chol2inv(chol(t(W.z)%*%(K.x[,i]*W.z)))),
-                                      error = function(e){
-                                          return(matrix(FALSE,nc,nc))
-                                      })
+            if (batch) {
+                if ((i-1L) %% 128L == 0L) {
+                    idx <- i:min(ncol(K.x),i+127L)
+                    grams <- array(0,c(nc,nc,length(idx)))
+                    for (j in seq_along(idx))
+                        grams[,,j] <- Wt %*% (K.x[,idx[j]]*W.z)
+                    factors <- .Call(C_np_iv_gram_inverses, grams, 1L)
+                }
+                WzkWz.inv.try <- factors[[(i-1L) %% 128L+1L]]
+                if (is.null(WzkWz.inv.try)) WzkWz.inv.try <- matrix(FALSE,nc,nc)
+            } else {
+                WzkWz.inv.try <- tryCatch(as.matrix(chol2inv(chol(Wt%*%(K.x[,i]*W.z)))),
+                                          error = function(e) matrix(FALSE,nc,nc))
+            }
 
             if(WzkWz.inv.try[1,1]!=FALSE) {
                 WzkWz.inv[[i]] <- WzkWz.inv.try
@@ -150,20 +163,21 @@
                     ## Ridging
 
                     epsilon <- 1/n.train
-                    ridge <- 0
-
-                    while(tryCatch(as.matrix(chol2inv(chol((chol(t(W.z)%*%(K.x[,i]*W.z)+diag(rep(ridge,nc))))))),
-                                   error = function(e){
-                                       return(matrix(FALSE,nc,nc))
-                                   })[1,1]==FALSE) {
-                        ridge <- ridge + epsilon
+                    gram <- Wt %*% (K.x[,i]*W.z)
+                    ridge <- if (batch) .Call(C_np_iv_tikh_retry, gram, epsilon)
+                    if (is.null(ridge)) {
+                        ridge <- 0
+                        while (tryCatch(chol2inv(chol(chol(gram + diag(rep(ridge,nc))))),
+                                        error=function(e) matrix(FALSE,nc,nc))[1,1]==FALSE)
+                            ridge <- ridge + epsilon
                     }
 
-                    WzkWz.inv[[i]] <- as.matrix(chol2inv(chol(t(W.z)%*%(K.x[,i]*W.z)+diag(rep(ridge,nc)))))
+                    WzkWz.inv[[i]] <- as.matrix(chol2inv(chol(gram+diag(rep(ridge,nc)))))
 
-                    .np_warning(paste("Ridging obs. ", i, ", ridge = ", signif(ridge,6),sep=""),
-                            immediate.=warning.immediate,
-                            call.=!warning.immediate)
+                    row <- if (is.null(.iv.row.index)) i else .iv.row.index[i]
+                    if (is.null(.iv.report))
+                        .np_iv_tikh_warning(row, ridge, warning.immediate)
+                    else .iv.report(row, ridge, warning.immediate)
 
                 }
 
@@ -177,7 +191,7 @@
         if(deriv==0) {
             Kmat <- matrix(NA, n.eval, n.train)
             for(i in seq_len(n.eval)) {
-                Kmat[i,] <- W.z.eval[i,,drop=FALSE]%*%WzkWz.inv[[i]]%*%t(W.z)*K.x[,i]
+                Kmat[i,] <- W.z.eval[i,,drop=FALSE]%*%WzkWz.inv[[i]]%*%Wt*K.x[,i]
             }
         }
         if(deriv==1) {
@@ -188,7 +202,7 @@
 
             Kmat <- matrix(NA, n.eval, n.train)
             for(i in seq_len(n.eval)) {
-                Kmat[i,] <- W.z.deriv.1[i,,drop=FALSE]%*%WzkWz.inv[[i]]%*%t(W.z)*K.x[,i]
+                Kmat[i,] <- W.z.deriv.1[i,,drop=FALSE]%*%WzkWz.inv[[i]]%*%Wt*K.x[,i]
             }
         }
 
@@ -199,7 +213,7 @@
         Kmat <- matrix(NA, n.eval, n.train)
         if(deriv==0) {
             for(i in seq_len(n.eval)) {
-                Kmat[i,] <- W.z.eval[i,,drop=FALSE]%*%WzkWz.inv[[i]]%*%t(W.z)*K.x[,i]
+                Kmat[i,] <- W.z.eval[i,,drop=FALSE]%*%WzkWz.inv[[i]]%*%Wt*K.x[,i]
             }
         }
 
@@ -212,7 +226,7 @@
                                        gradient.vec=derivative.order)
 
             for(i in seq_len(n.eval)) {
-                Kmat[i,] <- W.z.deriv.1[i,,drop=FALSE]%*%WzkWz.inv[[i]]%*%t(W.z)*K.x[,i]
+                Kmat[i,] <- W.z.deriv.1[i,,drop=FALSE]%*%WzkWz.inv[[i]]%*%Wt*K.x[,i]
             }
 
         }
@@ -225,7 +239,7 @@
                                        gradient.vec=derivative.order)
 
             for(i in seq_len(n.eval)) {
-                Kmat[i,] <- W.z.deriv.2[i,,drop=FALSE]%*%WzkWz.inv[[i]]%*%t(W.z)*K.x[,i]
+                Kmat[i,] <- W.z.deriv.2[i,,drop=FALSE]%*%WzkWz.inv[[i]]%*%Wt*K.x[,i]
             }
 
         }
@@ -234,3 +248,7 @@
 
     return(Kmat)
 }
+
+.np_iv_tikh_warning <- function(row, ridge, immediate)
+    .np_warning(paste0("Ridging obs. ", row, ", ridge = ", signif(ridge,6)),
+                immediate.=immediate, call.=!immediate)

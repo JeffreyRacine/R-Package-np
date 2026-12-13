@@ -9,7 +9,9 @@
 }
 
 .np_iv_row_stage <- function(n, m, rows, cache) {
-  block <- max(1L, min(64L, floor(262144 / n)))
+  # Amortize the row owner's fixed preparation cost. The cell cap
+  # remains independent of the number of evaluation sites.
+  block <- max(1L, min(256L, floor(262144 / n)))
   # A bounded cache across the entire selected path helps repeated small
   # research calls. Larger stages stream rows and never store training hats.
   saved <- NULL
@@ -61,7 +63,7 @@
 }
 
 .np_iv_glp_stage <- function(x, e, h, p, order, variable, dots, cache, dense = FALSE,
-                             certify.response = FALSE) {
+                             certify.response = FALSE, rows.only = FALSE) {
   force(h); force(p); force(order); force(variable); force(e)
   n <- nrow(x)
   numeric.cols <- vapply(x, is.numeric, logical(1))
@@ -112,12 +114,25 @@
     if (p == 1L && ncol(x) == 1L && all(numeric.cols) && order <= 1L &&
         .np_iv_ll_kernel(kernel))
       sensitive[.np_iv_ll_sensitive(grams)] <- TRUE
-    if (p) {
+    reuse.inverse <- rows.only && p==1L && ncol(W)==2L && !is.null(cache)
+    if (reuse.inverse) {
+      key <- if (identical(x,e)) "training.inverse" else "external.inverse"
+      saved <- cache[[key]]
+      inputs <- list(x,e,h,kernel)
+      reuse <- order && !is.null(saved) && identical(saved$inputs,inputs)
+    }
+    if (reuse.inverse && reuse) {
+      sensitive <- saved$sensitive
+      for (j in seq_len(nrow(e))) C[j,] <- drop(saved$inv[,,j] %*% E[j,])
+      rm(moments,grams,saved)
+    } else if (p) {
+      if (reuse.inverse) inv <- array(0,dim(grams))
       ridge <- npRidgeSequenceAdditive(n.train=n,cap=1.0)
       I <- diag(ncol(W))
+      factor.at <- .np_iv_factor_at(grams,ridge,I)
       for (j in seq_len(nrow(e))) {
         G <- grams[,,j]
-        factor <- .np_iv_glp_inverse(G,ridge,I)
+        factor <- factor.at(j)
         if (is.null(factor)) stop("no linear response map for an exhausted IV ridge sequence")
         lambda <- factor$ridge
         if (lambda > 0) sensitive[j] <- FALSE
@@ -132,12 +147,17 @@
           .np_iv_unresolved("IV response weights are numerically unresolved at evaluation row ",
                             j, "; the selected local polynomial system is singular to working precision")
         }
+        if (reuse.inverse) inv[,,j] <- factor$inverse
         C[j,] <- drop(factor$inverse %*% E[j,])
         if (!order && lambda > 0) {
           share <- min(1,lambda)
           C[j,] <- (1-share)*C[j,]
           C[j,1L] <- C[j,1L] + share/NZD(G[1L,1L])
         }
+      }
+      if (reuse.inverse) {
+        cache[[key]] <- list(inputs=inputs,inv=inv,sensitive=sensitive)
+        rm(inv,saved)
       }
       rm(moments,grams,G,factor)
     } else if (streaming) {
@@ -237,6 +257,12 @@
         result
       })
     }
+  }
+  if (rows.only) {
+    if (p && !any(sensitive) && !identical(getOption("matprod"),"internal"))
+      attr(rows,"multiply") <- function(i,rhs,columns)
+        .Call(C_np_iv_weight_product,kernel.rows(i),W,C[i,,drop=FALSE],rhs,columns)
+    return(rows)
   }
   if (dense) return(rows(seq_len(nrow(e))))
   .np_iv_row_stage(n, nrow(e), rows, cache)
@@ -527,6 +553,11 @@
 }
 
 .np_iv_tikh_operator <- function(s, z, w, e, order, variable, cache) {
+  if (ncol(w)==1L && (is.factor(w[[1L]]) || s$smoothing$degree==0L) &&
+      ncol(z)==1L && is.numeric(z[[1L]])) {
+    compact <- .np_iv_profile_operator(s,z,w,e,order,cache)
+    if (!is.null(compact)) return(compact)
+  }
   if (!order && ncol(z) == 1L && ncol(w) == 1L &&
       is.factor(z[[1L]]) && is.factor(w[[1L]]) &&
       as.double(nrow(w)) * nrow(w) > cache$remaining &&
@@ -537,10 +568,27 @@
     grouped <- .np_iv_tikh_factor_operator(s, z, w, e, cache)
     if (!is.null(grouped)) return(grouped)
   }
+  if (!order && ncol(z)==1L && is.factor(z[[1L]]) &&
+      identical(class(z[[1L]]),class(e[[1L]])) &&
+      identical(levels(z[[1L]]),levels(e[[1L]]))) {
+    compact <- .np_iv_profile_operator(s,z,w,e,order,cache)
+    if (!is.null(compact)) return(compact)
+  }
+  if (!order && (ncol(z)>1L || ncol(w)>1L) &&
+      all(vapply(c(z,w),is.factor,logical(1))) &&
+      all(vapply(seq_len(ncol(z)),function(j)
+        identical(class(z[[j]]),class(e[[j]])) &&
+        identical(levels(z[[j]]),levels(e[[j]])),logical(1)))) {
+    compact <- .np_iv_profile_operator(s,z,w,e,order,cache)
+    if (!is.null(compact)) return(compact)
+  }
+  if (.np_iv_mf_selected(s)) return(.np_iv_mf_operator(s,z,w,e,order,variable))
   path <- s$path
   p <- s$smoothing$degree
+  owner <- if (.np_iv_ranked(s)) .np_iv_rank_owner(p)
+  project.rows <- if (is.null(owner)) .np_iv_tikh_rows else owner$rows
   rows <- function(x, eval, bw, deriv=0L)
-    do.call(.np_iv_tikh_rows,c(list(mydata.train=x,mydata.eval=eval,bws=bw,
+    do.call(project.rows,c(list(mydata.train=x,mydata.eval=eval,bws=bw,
       p=if (any(vapply(x,is.numeric,logical(1)))) p else 0L,
       deriv=deriv,deriv.index=variable),s$dots))
   A <- rows(w,w,path$bw.E.phi.w) %*% rows(z,z,path$bw.E.E.phi.w.z)
@@ -551,13 +599,15 @@
   if (!all(is.finite(A)) || rcond(A) < .Machine$double.eps)
     stop("the frozen Tikhonov system is computationally singular")
   factor <- qr(A,LAPACK=TRUE)
-  upper <- qr.R(factor)
+  # The triangular part of the packed QR already contains R.
+  rm(A)
   target <- rows(z,e,path$bw.E.E.phi.w.z,order)
-  initial <- .np_iv_glp_stage(w,w,path$bw.E.y.w,p,0L,1L,s$dots,cache)
+  initial <- if (!is.null(owner)) owner$stage(w,w,path$bw.E.y.w,0L,cache) else
+    .np_iv_glp_stage(w,w,path$bw.E.y.w,p,0L,1L,s$dots,cache)
   forward <- function(rhs) target %*% qr.coef(factor,initial(rhs))
   backward <- function(rhs) {
     rhs <- crossprod(target,.np_iv_rhs(rhs,nrow(target)))
-    q <- forwardsolve(t(upper),rhs[factor$pivot,,drop=FALSE])
+    q <- backsolve(factor$qr, rhs[factor$pivot,,drop=FALSE], transpose=TRUE)
     initial(qr.qy(factor,q),TRUE)
   }
   list(apply=forward, transpose=backward)
@@ -663,13 +713,26 @@
   op
 }
 
-.np_iv_response_rows <- function(op, rows) {
-  H <- matrix(0,length(rows),op$n)
-  for (first in seq.int(1L,length(rows),by=32L)) {
-    i <- first:min(length(rows),first+31L)
-    basis <- matrix(0,op$m,length(i))
-    basis[cbind(rows[i],seq_along(i))] <- 1
-    H[i,] <- t(op$transpose(basis))
+# Materialize only the requested orientation. Keep y lazy until all
+# operator evaluations have run, preserving error and warning order.
+.np_iv_response_rows <- function(op, rows, constraint = FALSE, y = NULL) {
+  m <- length(rows)
+  H <- if (constraint) matrix(0, op$n, m) else matrix(0, m, op$n)
+  for (first in seq.int(1L, m, by = 128L)) {
+    i <- first:min(m, first + 127L)
+    basis <- matrix(0, op$m, length(i))
+    basis[cbind(rows[i], seq_along(i))] <- 1
+    panel <- op$transpose(basis)
+    if (constraint) H[, i] <- panel else H[i, ] <- t(panel)
+  }
+  if (constraint) {
+    y <- .np_iv_rhs(y, op$n)
+    if (ncol(y) != 1L) stop("constraint output requires one training response")
+    y <- as.numeric(y)
+    for (first in seq.int(1L, m, by = 128L)) {
+      i <- first:min(m, first + 127L)
+      H[, i] <- H[, i, drop = FALSE] * y
+    }
   }
   H
 }
@@ -682,11 +745,7 @@
     value <- op[[output]](.np_iv_rhs(y,if(output=="apply") op$n else op$m))
     return(if (is.null(dim(y))) drop(value) else value)
   }
-  H <- .np_iv_response_rows(op,seq_len(op$m))
-  if (output=="matrix") return(H)
-  y <- .np_iv_rhs(y,op$n)
-  if (ncol(y)!=1L) stop("constraint output requires one training response")
-  t(H)*as.numeric(y)
+  .np_iv_response_rows(op, seq_len(op$m), constraint = output == "constraint", y = y)
 }
 
 npregivhat <- function(bws, zeval=NULL, xeval=NULL, y=NULL, s=0L, variable=1L,

@@ -99,6 +99,8 @@ npregivderivbw <- function(y, ...) {
   settings <- list(regtype = spec$regtype)
   if (identical(spec$regtype, "lp")) settings$degree <- spec$degree
   replay <- if (family == "npregiv") list(bw = s$path) else list(.iv.path = s$path)
+  if (family == "npregiv" && !.np_iv_ranked(s))
+    replay$bw[[".iv.legacy"]] <- TRUE
   fit <- do.call(if (family == "npregiv") npregiv.default else npregivderiv.default,
                  c(list(y = y), s$design, grid, s$controls, settings, replay,
                    args[intersect(flags, names(args))], s$dots))

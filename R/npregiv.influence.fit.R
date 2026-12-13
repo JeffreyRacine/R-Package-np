@@ -11,7 +11,15 @@
   list(factor=factor, a=drop(qr.coef(factor,rhs)))
 }
 
-.np_iv_if_forward <- function(s, train, evaluate, fit, cases, factorize) {
+.np_iv_if_forward <- function(s, train, evaluate, fit, cases, factorize, shared=NULL) {
+  if (s$method == "Landweber-Fridman" && length(cases) > 512L) {
+    total <- NULL
+    for (block in .np_iv_chunks(cases)) {
+      part <- .np_iv_if_forward(s,train,evaluate,fit,block,factorize)
+      total <- if (is.null(total)) part else Map(`+`,total,part)
+    }
+    return(total)
+  }
   y <- as.numeric(s$response)
   h <- s$path
   z <- .np_iv_plot_columns(s$design$z,s$design$x)
@@ -27,31 +35,59 @@
     c(0L, if (!is.null(partial)) seq_len(ncol(as.matrix(partial))),
       if (!is.null(second)) -seq_len(ncol(as.matrix(second))))
   })
+  matrix.free <- .np_iv_mf_selected(s)
   initial <- train("w",h$bw.E.y.w)
-  eyw <- drop(initial$level %*% y)
-  Jw <- initial$score(y,FALSE,cases)
-  rm(initial)
+  if (s$method == "Landweber-Fridman") {
+    first <- initial(y,cases=cases)
+    eyw <- first[[1L]]
+    Jw <- first[[2L]]
+    rm(initial)
+  } else if (!matrix.free) {
+    eyw <- drop(initial$level %*% y)
+  }
   # For training coordinates use the actual training operator. Right hand
   # sides for the level and all partials share this stage.
   stages <- function(Z, bw) if(ext) list(Z, evaluate(e,bw)) else list(Z)
-  project <- function(op, v, J, g) {
+  project <- function(op, v, J, g, owned=cases) {
+    if (s$method == "Landweber-Fridman") {
+      p <- op(v,g,cases,J)
+      return(list(value=p[[1L]],score=p[[2L]]))
+    }
     L <- op$rows(g)
-    list(value=drop(L %*% v), score=op$score(v,g,cases) + L %*% J)
+    list(value=drop(L %*% v), score=op$score(v,g,owned) + L %*% J)
   }
-  if(s$method=="Tikhonov") {
+  if (matrix.free) {
+    if (is.null(shared)) shared <- .np_iv_mf_primal(s,train)
+    W <- train("w",h$bw.E.phi.w)
+    Z <- train("z",h$bw.E.E.phi.w.z)
+    out <- .np_iv_mf_variance(shared,initial,W,Z,stages(Z,h$bw.E.E.phi.w.z),y,cases,target)
+  } else if(s$method=="Tikhonov") {
     W <- train("w",h$bw.E.phi.w)
     Z <- train("z",h$bw.E.E.phi.w.z)
     solve.state <- factorize(W$level,Z$level,eyw,h$alpha.iter)
     a <- solve.state$a
     phi <- drop(Z$level %*% a)
-    dZ <- Z$score(a,FALSE,cases)
-    da <- qr.coef(solve.state$factor,Jw - W$score(phi,FALSE,cases) - W$level %*% dZ)
     ops <- stages(Z,h$bw.E.E.phi.w.z)
-    out <- lapply(seq_along(ops),function(j)
-      lapply(target[[j]],function(g) {
-        if(j==1L && g==0L) return(list(value=phi, score=dZ + Z$level %*% da))
-        project(ops[[j]],a,da,g)
-      }))
+    total <- NULL
+    for (owned in .np_iv_chunks(cases)) {
+      Jw <- initial$score(y,FALSE,owned)
+      dZ <- Z$score(a,FALSE,owned)
+      da <- qr.coef(solve.state$factor,
+                    Jw - W$score(phi,FALSE,owned) - W$level %*% dZ)
+      # Sum squared complete derivatives per donor panel. No second
+      # factorization or cross-panel covariance term is required.
+      out <- lapply(seq_along(ops),function(j)
+        lapply(target[[j]],function(g) {
+          item <- if (j==1L && g==0L)
+            list(value=phi, score=dZ + Z$level %*% da) else
+            project(ops[[j]],a,da,g,owned)
+          list(value=item$value,variance=rowSums(item$score^2))
+        }))
+      if (!is.null(total))
+        for (j in seq_along(out)) for (t in seq_along(out[[j]]))
+          out[[j]][[t]]$variance <- total[[j]][[t]]$variance + out[[j]][[t]]$variance
+      total <- out
+    }
   } else {
     cstep <- s$controls$constant
     smooth <- s$controls$smooth.residuals
@@ -68,10 +104,9 @@
       state <- out[[1L]][[1L]]
       W <- train("w",h$bw.resid.w[i,])
       input <- if(smooth) y-state$value else state$value
-      part <- W$score(input,FALSE,cases)
-      r <- drop(W$level %*% input)
-      if(!smooth) r <- eyw-r
-      Jr <- (if(smooth) part else Jw-part) - W$level %*% state$score
+      part <- W(input, cases=cases, J=state$score, sign=if (smooth) -1 else 1)
+      r <- if (smooth) part[[1L]] else eyw-part[[1L]]
+      Jr <- if (smooth) part[[2L]] else Jw-part[[2L]]
       bw <- h$bw.resid.fitted.w.z[i,]
       ops <- stages(train("z",bw),bw)
       for(j in seq_along(ops)) for(t in seq_along(target[[j]])) {
@@ -90,10 +125,12 @@
       selected <- if(g) as.matrix(ref)[,abs(g)] else ref
       item <- out[[j]][[t]]
       if (!.np_iv_if_match(item$value,selected)) {
+        if (g && matrix.free)
+          stop("matrix-free Tikhonov could not reproduce the fitted partial for inference",call.=FALSE)
         if(g) next
         stop("IV influence calculation could not reproduce the fitted level",call.=FALSE)
       }
-      variance <- rowSums(item$score^2)
+      variance <- if (s$method=="Tikhonov") item$variance else rowSums(item$score^2)
       if(any(!is.finite(variance))) stop("IV case contributions are nonfinite",call.=FALSE)
       if(!g) { attributes(variance)<-attributes(ref); output[[field]]<-variance }
       else {
@@ -105,12 +142,12 @@
   output
 }
 
-.np_iv_if_fit_variance <- function(s, fit) {
+.np_iv_if_fit_variance <- function(s, fit, system=NULL, owner=NULL) {
   together <- .npRmpi_autodispatch_in_context() || .npRmpi_manual_bcast_in_context() ||
     .npRmpi_autodispatch_called_from_bcast()
   if (!together) {
     # Explicit local execution uses the same complete-case calculation.
-    return(.np_iv_if_prepare(s, fit, seq_along(s$response), .np_iv_if_factor))
+    return(.np_iv_if_prepare(s, fit, seq_along(s$response), .np_iv_if_factor, system=system, owner=owner))
   }
   comm <- 1L
   rank <- mpi.comm.rank(comm)
@@ -125,12 +162,17 @@
   if (identical(s$method, "Tikhonov")) {
     packet <- if (rank == 0L) tryCatch(.np_plot_with_local_compiled_eval({
       prepared <- prepare()
-      train <- prepared$train
-      h <- s$path
-      rhs <- train("w", h$bw.E.y.w)$level %*% as.numeric(s$response)
-      W <- train("w", h$bw.E.phi.w)$level
-      Z <- train("z", h$bw.E.E.phi.w.z)$level
-      list(value=.np_iv_if_factor(W, Z, rhs, h$alpha.iter))
+      group <- .np_iv_profile_primal(s)
+      if (is.null(group) && .np_iv_mf_selected(s))
+        group <- .np_iv_mf_primal(s,prepared$train,system)
+      if (!is.null(group)) list(value=group) else {
+        train <- prepared$train
+        h <- s$path
+        rhs <- train("w", h$bw.E.y.w)$level %*% as.numeric(s$response)
+        W <- train("w", h$bw.E.phi.w)$level
+        Z <- train("z", h$bw.E.E.phi.w.z)$level
+        list(value=.np_iv_if_factor(W, Z, rhs, h$alpha.iter))
+      }
     }), error=function(e) list(error=conditionMessage(e)))
     received <- mpi.bcast.Robj(packet, rank=0L, comm=comm)
     if (rank != 0L) packet <- received
@@ -140,8 +182,9 @@
   }
   local <- tryCatch(.np_plot_with_local_compiled_eval({
     if (is.null(prepared)) prepared <- prepare()
-    .np_iv_if_forward(s, prepared$train, prepared$evaluate, fit, cases,
-                      function(W, Z, rhs, penalty) solved)
+    if (!is.null(solved$profiles)) .np_iv_profile_influence(s,solved,cases,fit) else
+      .np_iv_if_forward(s, prepared$train, prepared$evaluate, fit, cases,
+                        function(W, Z, rhs, penalty) solved,shared=solved)
   }), error=function(e) e)
   failed <- mpi.allreduce(if (inherits(local,"error")) rank else size,
                           type=1L, op="min", comm=comm)

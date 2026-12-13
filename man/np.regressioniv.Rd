@@ -510,6 +510,46 @@ response columns. The original fit selects its tuning once.
   inverse problem and does not apply the ordinary-regression residual
   uncertainty correction to IV inference.
 
+  A new Tikhonov fit with one numeric endogenous predictor, one numeric
+  instrument and no other regressors uses the local rank test and
+  intercept correction of \code{\link{npreg}} for the standard fixed,
+  second-order Gaussian polynomial smoother of degree two or higher.
+  The local penalty is a multiple of the largest diagonal of the local
+  moment matrix divided by the training sample size. The corrected fit
+  reproduces a constant response locally. The rule can change a curve
+  even at fixed bandwidths when local support is sparse.
+  For reproducible rank decisions, the calculation orders donors by
+  predictor and restores the input row order for returned weights.
+  At sensitive sites a rescaled basis computes the same unpenalized
+  polynomial when the rank test selected zero ridge. Very broad
+  Gaussian bandwidths retain the small weight differences in both
+  the fit and its selection criterion.
+
+  When a predictor takes few distinct values, least-squares
+  cross-validation can solve one deletion at each distinct value.
+  Equal predictors have the same design after deleting any one of
+  their occurrences. The calculation subtracts the actual deleted
+  response for each observation. It can reuse the same coefficients
+  for a different response at the same bandwidth. The loss itself
+  remains specific to that response. These changes can affect selection
+  for sparse or poorly conditioned local designs.
+
+  Replaying a fit from an earlier version with \code{bw=model.iv} or
+  \code{bws=npregivbw(model.iv)} retains its original projection rule.
+  Passing only a list of bandwidths and penalties to \code{bw} requests
+  a new fit at those values, using the current rule.
+
+  For these fits the standard errors describe the regularized curve
+  conditional on the local rank decisions and number of ridge steps.
+  Case weights affect the local mean and the scale of a positive
+  penalty. The calculation includes both effects and propagates them
+  through the IV equation. It requires a resolved unpenalized polynomial
+  space and a differentiable penalty scale. A ridge cannot supply missing
+  support. The calculation omits changes in rank decisions and smoothing
+  choices. Interpret intervals cautiously near those transitions, at
+  sparsely supported points and with weak instruments. They do not
+  correct regularization bias.
+
     For a single continuous endogenous predictor and one continuous instrument,
     an experimental complete-case pairs band is available for the structural
     function and its derivative. Request \code{errors="bootstrap"},
@@ -625,14 +665,29 @@ response columns. The original fit selects its tuning once.
   implement a per-cycle alpha policy or the alternative Darolles extended-
   residual selector.
 
-  Tikhonov regularization requires computation of weight matrices of
-  dimension \eqn{n\times n}{n x n} which can be computationally costly
-  in terms of memory requirements and may be unsuitable for large
-  datasets. Landweber-Fridman will be preferred in such settings as it
-  does not require construction and storage of these weight matrices
-  while it also avoids the need for numerical optimization methods to
-  determine \eqn{\alpha}{alpha}.
-  
+  Tikhonov bandwidth selection, estimation and inference use direct
+  calculations within a fixed workspace budget. A search over penalties
+  can benefit from a projection at a smaller sample size than a fit with
+  fixed tuning. Higher-order pilot fits can be especially sensitive
+  to rounding during bandwidth selection. For these searches the direct
+  calculation is retained up to 32 MiB per square array. Eligible repeated
+  sites can be grouped exactly. Larger
+  systems use panels of smoothing rows and a deterministic projection
+  with at most 96 directions per smoother. The projection error is
+  checked on every row. When necessary the solver applies the original
+  operators for correction or uses restarted GMRES for up to eight
+  cycles of 40 directions. The relative residual target is
+  \eqn{10^{-11}} per nonzero right-hand side. Forward error can be
+  larger, particularly for small penalties. Numerical differences may
+  affect the selected tuning. Poor conditioning or failure to converge
+  can stop the calculation, including during a penalty search.
+
+  For fixed polynomial dimension and path length the solver's workspace
+  grows at most linearly with the sample size. Computing the smoothing
+  rows can still take quadratic time. Explicitly requested weight matrices
+  need storage for all returned entries. Separate inference and shape
+  procedures have their own memory requirements.
+
   \code{method="Landweber-Fridman"} uses an optimal stopping rule based
   upon \eqn{||E(y|w)-E(\varphi_k(z,x)|w)||^2
   }{||E(y|w)-E(phi(z,x)|w)||^2 }. However, if local rather than global

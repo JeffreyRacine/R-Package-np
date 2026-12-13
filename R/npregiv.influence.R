@@ -34,9 +34,13 @@
       difference <- outer(at, x[cases], function(a, b) b - a)
       residual <- residual - difference * drop(slope %*% v)
     }
-    if (!gradient) return(level[,cases,drop=FALSE] * residual)
-    ans <- slope[,cases,drop=FALSE] * residual
-    if (degree == 0L) ans <- ans - level[,cases,drop=FALSE] * drop(slope %*% v)
+    # Full donor order is common in serial fits and small-panel pullbacks.
+    # Subset only when the caller actually requested different columns.
+    full <- identical(cases, seq_along(v))
+    if (!gradient) return((if (full) level else level[, cases, drop=FALSE]) * residual)
+    ans <- (if (full) slope else slope[, cases, drop=FALSE]) * residual
+    if (degree == 0L)
+      ans <- ans - (if (full) level else level[, cases, drop=FALSE]) * drop(slope %*% v)
     ans
   }
   rows <- function(derivative) if (derivative) slope else level
@@ -55,10 +59,10 @@
     phi <- drop(Z$level %*% a)
     shared <- list(factor=solved$factor, a=a, phi=phi, W=W$level,
       instrument=S$score(y) - W$score(phi), structural=Z$score(a))
+    rm(S, W, Z, solved)
   }
   factor <- shared$factor
   a <- shared$a
-  upper <- qr.R(factor)
   evaluate <- function(at, gradient, training = FALSE, left = NULL, training.rows = NULL) {
     G <- eval(at, h$bw.E.E.phi.w.z)
     target <- G$rows(gradient)
@@ -67,7 +71,7 @@
       target <- left %*% target
       direct <- left %*% direct
     }
-    adjoint <- qr.qy(factor, forwardsolve(t(upper), t(target)[factor$pivot, , drop = FALSE]))
+    adjoint <- qr.qy(factor, backsolve(factor$qr, t(target)[factor$pivot, , drop = FALSE], transpose = TRUE))
     scores <- direct + crossprod(adjoint, shared$instrument) -
       (crossprod(adjoint, shared$W) %*% shared$structural)
     list(value = drop(target %*% a), scores = scores)
@@ -86,20 +90,20 @@
   given <- s$controls$starting.values
   fixed <- !is.null(given)
   initial <- train("w", h$bw.E.y.w)
-  eyw <- drop(initial$level %*% y)
+  eyw <- initial(y)[[1L]]
   source <- if (nested) eyw else y
   start <- if (!fixed) train("z", h$bw.E.y.z)
   N <- h$norm.index
   if (is.null(shared)) {
-    state <- if (fixed) as.numeric(given) else drop(start$level %*% source)
+    state <- if (fixed) as.numeric(given) else start(source)[[1L]]
     stages <- vector("list", N)
     for (j in seq_len(N)) {
       W <- train("w", h$bw.resid.w[j, ])
       Z <- train("z", h$bw.resid.fitted.w.z[j, ])
       input <- if (smooth) y - state else state
-      residual <- if (smooth) drop(W$level %*% input) else eyw - drop(W$level %*% input)
+      residual <- if (smooth) W(input)[[1L]] else eyw - W(input)[[1L]]
       stages[[j]] <- list(input=input, residual=residual)
-      state <- state + cstep * drop(Z$level %*% residual)
+      state <- state + cstep * Z(residual)[[1L]]
     }
     shared <- list(stages=stages, state=state)
   }
@@ -107,48 +111,63 @@
   # Pull each requested functional back through the training states. This
   # avoids pushing n right-hand sides through every update for a small grid.
   evaluate <- function(at, gradient, training = FALSE, left = NULL, training.rows = NULL) {
-    project <- function(x) if (is.null(left)) x else left %*% x
     m <- if (is.null(left)) NROW(at) else nrow(left)
-    target <- function(stage) project(stage$rows(gradient))
-    adj <- initial.adj <- matrix(0, m, length(y))
+    if (m > 128L) {
+      scores <- matrix(0,m,length(y))
+      value <- numeric(m)
+      for (i in .np_iv_chunks(seq_len(m),128L)) {
+        part <- if (is.null(left)) {
+          index <- if (is.null(training.rows)) i else training.rows[i]
+          evaluate(as.data.frame(at)[i,,drop=FALSE],gradient,training,training.rows=index)
+        } else evaluate(at,gradient,training,left[i,,drop=FALSE],training.rows)
+        scores[i,] <- part$scores
+        value[i] <- part$value
+      }
+      return(list(value=value,scores=scores))
+    }
+    target <- function(bw,v)
+      .np_iv_pull(eval(at,bw),v,gradient,NROW(at),left)
+    adj <- initial.adj <- matrix(0,m,length(y))
     if (fixed && training && !gradient) {
-      start.level <- if (is.null(training.rows)) as.numeric(given) else as.numeric(given)[training.rows]
-      value <- drop(project(start.level))
+      level <- if (is.null(training.rows)) as.numeric(given) else as.numeric(given)[training.rows]
+      value <- if (is.null(left)) level else drop(left %*% level)
       scores <- adj
     } else {
-      start.eval <- eval(at, h$bw.E.y.z)
       v <- if (fixed) as.numeric(given) else source
-      value <- drop(target(start.eval) %*% v)
-      scores <- project(start.eval$score(v, gradient))
-      if (!fixed && nested) initial.adj <- target(start.eval)
+      init <- target(h$bw.E.y.z,v)
+      value <- drop(init[[1L]] %*% v)
+      scores <- init[[2L]]
+      if (!fixed && nested) initial.adj <- init[[1L]]
     }
     for (j in rev(seq_len(N))) {
       stage <- stages[[j]]
-      Z <- train("z", h$bw.resid.fitted.w.z[j, ])
-      W <- train("w", h$bw.resid.w[j, ])
-      G <- eval(at, h$bw.resid.fitted.w.z[j, ])
-      value <- value + cstep * drop(target(G) %*% stage$residual)
-      scores <- scores + cstep * (project(G$score(stage$residual, gradient)) +
-          adj %*% Z$score(stage$residual))
-      a <- cstep * (adj %*% Z$level + target(G))
-      sign <- if (smooth) 1 else -1
-      scores <- scores + sign * (a %*% W$score(stage$input))
-      if (!smooth) initial.adj <- initial.adj + a
-      adj <- adj - a %*% W$level
+      bw <- h$bw.resid.fitted.w.z[j,]
+      Z <- train("z",bw)
+      W <- train("w",h$bw.resid.w[j,])
+      G <- target(bw,stage$residual)
+      value <- value + cstep*drop(G[[1L]] %*% stage$residual)
+      zpart <- Z(stage$residual,left=adj)
+      scores <- scores + cstep*(G[[2L]] + zpart[[2L]])
+      a <- cstep*(zpart[[1L]] + G[[1L]])
+      wpart <- W(stage$input,left=a)
+      scores <- scores + (if (smooth) 1 else -1)*wpart[[2L]]
+      if (!smooth) initial.adj <- initial.adj+a
+      adj <- adj-wpart[[1L]]
     }
     if (!fixed) {
-      scores <- scores + adj %*% start$score(source)
-      if (nested) initial.adj <- initial.adj + adj %*% start$level
+      init <- start(source,left=adj)
+      scores <- scores + init[[2L]]
+      if (nested) initial.adj <- initial.adj+init[[1L]]
     }
-    if (nested || !smooth) scores <- scores + initial.adj %*% initial$score(y)
-    list(value = value, scores = scores)
+    if (nested || !smooth) scores <- scores + initial(y,left=initial.adj)[[2L]]
+    list(value=value,scores=scores)
   }
   attr(evaluate, "shared") <- shared
   attr(evaluate, "training") <- shared$state
   evaluate
 }
 
-.np_iv_if_prepare <- function(s, fit=NULL, cases=NULL, factorize=NULL, shared=NULL, stages.only=FALSE) {
+.np_iv_if_prepare <- function(s, fit=NULL, cases=NULL, factorize=NULL, shared=NULL, system=NULL, owner=NULL, stages.only=FALSE) {
   z <- as.data.frame(s$design$z)
   w <- as.data.frame(s$design$w)
   if (!is.null(s$design$x)) {
@@ -169,15 +188,33 @@
   simple <- p %in% 0:1 && !length(setdiff(names(d), c("bwmethod","debug","bw.init","ckertype","ckerorder","bwtype"))) &&
     (is.null(d$ckertype) || identical(d$ckertype, "gaussian")) &&
     (is.null(d$ckerorder) || isTRUE(d$ckerorder == 2L))
+  matrix.free <- .np_iv_mf_selected(s)
+  if (is.null(owner) && .np_iv_ranked(s)) owner <- .np_iv_rank_owner(p)
   stage <- function(x, at, h) {
     at <- as.data.frame(at)
-    if (simple && ncol(x)==1L && is.numeric(x[[1L]]))
+    if (!is.null(owner)) {
+      ranked <- function(points) .np_iv_rank_score_stage(x,points,h,p,owner)
+      if (!matrix.free) return(ranked(at))
+      return(.np_iv_rank_stream(nrow(x),at,ranked))
+    }
+    scalar <- simple && ncol(x)==1L && is.numeric(x[[1L]])
+    if (matrix.free || s$method == "Landweber-Fridman") {
+      build <- function(i) {
+        if (scalar) return(.np_iv_if_stage(x[[1L]],at[[1L]][i],h,p))
+        .np_iv_if_poly_stage(x,at[i,,drop=FALSE],h,p,d)
+      }
+      return(.np_iv_stream(nrow(x), nrow(at), build, x[[1L]], at[[1L]], h,
+                           if (scalar) p))
+    }
+    if (scalar)
       return(.np_iv_if_stage(x[[1L]], at[[1L]], h, p))
     .np_iv_if_poly_stage(x, at, h, p, d)
   }
   x <- list(z = z, w = w)
   cache <- new.env(parent = emptyenv())
   train <- function(role, h) {
+    if (matrix.free || s$method == "Landweber-Fridman")
+      return(stage(x[[role]], x[[role]], h))
     key <- paste(c(role, sprintf("%a", h)), collapse = "/")
     if (!is.null(fit)) {
       old <- cache[[role]]
@@ -190,9 +227,28 @@
   }
   eval <- function(at, h) stage(z, at, h)
   if (stages.only) return(list(train=train, evaluate=eval))
+  if (identical(s$method,"Tikhonov")) {
+    group <- if (is.null(shared)) .np_iv_profile_primal(s) else
+      if (!is.null(shared$profiles)) shared
+    if (!is.null(group)) return(.np_iv_profile_influence(s,group,
+      if (is.null(cases)) seq_along(s$response) else cases,fit))
+  }
+  if (matrix.free) {
+    if (!is.null(fit)) {
+      if (is.null(shared)) shared <- .np_iv_mf_primal(s, train, system)
+      return(.np_iv_if_forward(s,train,eval,fit,cases,factorize,shared))
+    }
+    return(.np_iv_mf_evaluator(s,train,eval,shared))
+  }
   if (!is.null(fit)) return(.np_iv_if_forward(s, train, eval, fit, cases, factorize))
-  if (identical(s$method, "Tikhonov")) .np_iv_if_tikh(s, train, eval, shared)
-  else .np_iv_if_landweber(s, train, eval, shared)
+  if (identical(s$method, "Tikhonov")) {
+    # Its evaluator closes over the prepared system and never revisits
+    # the original training stages. Landweber revisits them in reverse.
+    evaluator <- .np_iv_if_tikh(s, train, eval, shared)
+    rm(list = ls(cache, all.names = TRUE), envir = cache)
+    return(evaluator)
+  }
+  .np_iv_if_landweber(s, train, eval, shared)
 }
 
 # Differentiate the 2SLS fit to the structural residuals at the observed
@@ -237,9 +293,9 @@
     all(is.finite(reference)) && all(abs(value - as.numeric(reference)) <= 1e-7 * (1 + abs(reference)))
 }
 
-.np_iv_fit_se <- function(fit) {
+.np_iv_fit_se <- function(fit, system=NULL, owner=NULL) {
   s <- .np_iv_tuning(fit, "npregiv")
-  variance <- .np_iv_if_fit_variance(s, fit)
+  variance <- .np_iv_if_fit_variance(s, fit, system, owner)
   for (name in names(variance)) {
     if (!anyNA(variance[[name]])) fit[[paste0(name, ".se")]] <- sqrt(variance[[name]])
   }

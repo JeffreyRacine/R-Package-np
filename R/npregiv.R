@@ -1,3 +1,24 @@
+# Keep the original grid and failure policy. Only the zero-ridge first
+# attempt uses the bounded batch. Exceptional cells re-enter the scalar
+# owner, including its retry order and exhausted-grid result.
+.np_iv_factor_at <- function(grams, grid, identity) {
+  d <- dim(grams)
+  batch <- is.double(grams) && length(d)==3L && d[1L]==d[2L] &&
+    d[1L]>=2L && d[1L]<=16L && isTRUE(grid[1L]==0)
+  first <- 0L
+  inverse <- NULL
+  function(i) {
+    if (batch) {
+      if (i<first || i-first>=length(inverse)) {
+        first <<- i
+        inverse <<- .Call(C_np_iv_gram_inverses, grams, i)
+      }
+      value <- inverse[[i-first+1L]]
+      if (!is.null(value)) return(list(inverse=value,ridge=0))
+    }
+    .np_iv_glp_inverse(grams[,,i],grid,identity)
+  }
+}
 .np_iv_glp_inverse <- function(gram, grid, identity) {
   for (ridge in grid) {
     inverse <- tryCatch(chol2inv(chol(gram + ridge*identity)), error=function(e) NULL)
@@ -141,6 +162,13 @@ npregiv <- function(y, ...) {
   }
   .np_iv_native_data_preflight(substitute(y), substitute(list(...))[-1L], parent.frame())
   UseMethod("npregiv")
+}
+
+# Retain only realized paths and bounded initial capacity. Subassignment
+# remains local to the fitter so unchanged histories are not copied.
+.np_iv_history_extend <- function(path, limit) {
+  extra <- min(ncol(path), limit - ncol(path))
+  cbind(path, matrix(NA_real_, nrow(path), extra))
 }
 
 .npregiv_select_stop_index <- function(norm.stop) {
@@ -334,18 +362,10 @@ npregiv.default <- function(y,
       }
   }
 
-  ## Samuele indicates alternate form for estimator (visit to SUNY
-  ## Stony Brook Feb 24 2015) that can be used with evaluation
-  ## data. There is no need to carry around two versions of the same
-  ## function, so with some thought we could jettison the above and
-  ## use this throughout.
-
-  tikh.eval <- function(alpha,CZ,CY,CY.eval,r,cholesky=FALSE){
-    if(cholesky) {
-        return(CY.eval%*%chol2inv(chol(diag(alpha, nrow(CY)) + CZ%*%CY)) %*% r)
-    } else {
-        return(CY.eval%*%solve(diag(alpha, nrow(CY)) + CZ%*%CY, r))
-    }
+  # One solution per ordered stage pair, penalty and response. Keep the
+  # initial reversed product and its separately fitted RHS in tikh().
+  tikh.solution <- function(alpha, CZ, CY, r) {
+    solve(diag(alpha, nrow(CY)) + CZ %*% CY, r)
   }
 
   ## This function applies the iterated Tikhonov approach which
@@ -376,15 +396,20 @@ npregiv.default <- function(y,
   ## SSalpha: (scalar) value of the sum of square residuals criterion
   ## which is a function of alpha (see (3.10) of Feve & Florens (2010)
 
-  ittik <- function(alpha,CZ,CY,Cr.r,r,cholesky=FALSE) {
-      if(cholesky) {
-          invmat <- chol2inv(chol(diag(alpha, nrow(CY)) + CY%*%CZ))
-      } else {
-          invmat <- solve(diag(alpha, nrow(CY)) + CY%*%CZ)
-      }
-      invmat.Cr.r <- invmat %*% Cr.r
-      phi <- invmat.Cr.r + alpha * invmat %*% invmat.Cr.r
-      return(sum((CZ%*%phi - r)^2)/NZD(alpha))
+  # Fix the ordered product for one scalar minimization. Only the shift
+  # changes. Preserve the order of the two inverse applications.
+  criterion <- function(forward, backward) {
+    product <- backward %*% forward
+    positions <- seq.int(1, length(product), by=nrow(product)+1)
+    diagonal <- product[positions]
+    function(alpha, CZ, CY, Cr.r, r) {
+      M <- product
+      M[positions] <- diagonal + alpha
+      inverse <- solve(M)
+      x <- inverse %*% Cr.r
+      phi <- x + alpha * inverse %*% x
+      sum((CZ %*% phi - r)^2) / NZD(alpha)
+    }
   }
 
   ## This function returns the weight matrix for a local polynomial,
@@ -446,18 +471,21 @@ npregiv.default <- function(y,
     partials
   }
 
-  tikh.partial.values <- function(partials, alpha, CZ, CY, r) {
+  tikh.partial.values <- function(partials, solution) {
     if (!length(partials)) return(NULL)
+    m <- if (matrix.free) partials[[1L]]$m else nrow(partials[[1L]])
     values <- vapply(partials, function(CY.eval) {
-      as.vector(tikh.eval(alpha, CZ=CZ, CY=CY, CY.eval=CY.eval, r=r))
-    }, numeric(nrow(partials[[1L]])))
-    values <- matrix(values, nrow=nrow(partials[[1L]]), ncol=length(partials))
+      if (matrix.free) return(as.vector(.np_iv_mf_apply(CY.eval,solution)))
+      as.vector(CY.eval %*% solution)
+    }, numeric(m))
+    values <- matrix(values, nrow=m, ncol=length(partials))
     if(length(partials) > 1L) colnames(values) <- names(partials)
     values
   }
 
   tikh.partial.weights <- function(partials, inverse.operator, response.map) {
     weights <- lapply(partials, function(partial) {
+      if (matrix.free) return(.np_iv_mf_weights(partial,inverse.operator,response.map))
       partial%*%inverse.operator%*%response.map
     })
     if(length(weights) == 1L) weights[[1L]] else weights
@@ -487,6 +515,8 @@ npregiv.default <- function(y,
       stop("deriv must lie between 0 and degree")
 
     miss.ex = missing(exdat)
+    if (ranked && miss.ex && !leave.one.out)
+      return(list(mean=projection$mean(txdat,tydat,bws)))
 
     if (miss.ex){
       exdat <- txdat
@@ -629,8 +659,9 @@ npregiv.default <- function(y,
       ridge.grid <- npRidgeSequenceAdditive(n.train=NROW(txdat), cap=1.0)
       ridge <- numeric(n.eval)
       ridge.lc.mean <- tyw[1,] / NZD(as.numeric(tww[1,1,]))
-      for (i in seq_len(n.eval)) {
-        factor <- .np_iv_glp_inverse(tww[,,i], ridge.grid, I.nc)
+      factor.at <- .np_iv_factor_at(tww,ridge.grid,I.nc)
+for (i in seq_len(n.eval)) {
+        factor <- factor.at(i)
         if (is.null(factor))
           stop("IV local polynomial exhausted its ridge sequence at evaluation row ", i)
         ridge[i] <- factor$ridge
@@ -643,11 +674,17 @@ npregiv.default <- function(y,
           ridge.alpha[i] * ridge.lc.mean[i]
       })
 
-      grad <- vapply(seq_len(num.numeric), function(variable) {
-        vapply(seq_len(n.eval), function(i) {
-          W.eval.deriv[[variable]][i,-1,drop=FALSE] %*% coef.mat[-1,i]
-        }, numeric(1))
-      }, numeric(n.eval))
+      # A single non-intercept term gives a one-product derivative.
+      # Use the fitted derivative basis, including its scaling.
+      grad <- if (num.numeric == 1L && nc == 2L) {
+        W.eval.deriv[[1L]][, 2L] * coef.mat[2L, ]
+      } else {
+        vapply(seq_len(num.numeric), function(variable) {
+          vapply(seq_len(n.eval), function(i) {
+            W.eval.deriv[[variable]][i,-1,drop=FALSE] %*% coef.mat[-1,i]
+          }, numeric(1))
+        }, numeric(n.eval))
+      }
       grad <- matrix(grad, nrow=n.eval, ncol=num.numeric)
       if(num.numeric > 1L) colnames(grad) <- names(txdat)[txdat.numeric]
 
@@ -676,6 +713,8 @@ npregiv.default <- function(y,
                              ukertype="liracine",
                              okertype="liracine",
                              ...) {
+
+    if (ranked) return(.np_iv_rank_cv(xdat,ydat,bws,p,"cv.ls",projection$cv))
 
     ## Don't think this error checking is robust
 
@@ -745,8 +784,9 @@ npregiv.default <- function(y,
         ridge.grid <- npRidgeSequenceAdditive(n.train=n, cap=1.0)
         I.nc <- diag(ncol(W))
         mean.loo <- numeric(n)
-        for (i in seq_len(n)) {
-          factor <- .np_iv_glp_inverse(tww[,,i], ridge.grid, I.nc)
+        factor.at <- .np_iv_factor_at(tww,ridge.grid,I.nc)
+for (i in seq_len(n)) {
+          factor <- factor.at(i)
           if (is.null(factor)) return(maxPenalty)
           if (scalar.ll) ridge.used[i] <- factor$ridge
           mean.i <- W[i,,drop=FALSE] %*% (factor$inverse %*% tyw[,i])
@@ -784,6 +824,8 @@ npregiv.default <- function(y,
                               ukertype="liracine",
                               okertype="liracine",
                               ...) {
+
+    if (ranked) return(.np_iv_rank_cv(xdat,ydat,bws,p,"cv.aic",projection$cv))
 
     ## Don't think this error checking is robust
 
@@ -866,8 +908,9 @@ npregiv.default <- function(y,
         ridge.grid <- npRidgeSequenceAdditive(n.train=n, cap=1.0)
         I.nc <- diag(ncol(W))
         ghat <- trH.comp <- numeric(n)
-        for (i in seq_len(n)) {
-          factor <- .np_iv_glp_inverse(tww[,,i], ridge.grid, I.nc)
+        factor.at <- .np_iv_factor_at(tww,ridge.grid,I.nc)
+for (i in seq_len(n)) {
+          factor <- factor.at(i)
           if (is.null(factor)) return(maxPenalty)
           if (scalar.ll) ridge.used[i] <- factor$ridge
           inverse <- factor$inverse
@@ -1015,6 +1058,11 @@ npregiv.default <- function(y,
     objective.cache.enabled <- npObjectiveCacheEnabled() && !isTRUE(debug)
     lscv.cache <- .np_objective_exact_cache_new(objective.cache.enabled)
     aicc.cache <- .np_objective_exact_cache_new(objective.cache.enabled)
+    profile.cv <- if (method=="Tikhonov" && !num.w.numeric && !num.z.numeric &&
+        !any(xdat.numeric) && all(degree==0) && !debug && bandwidth.divide &&
+        identical(ukertype,"liracine") && identical(okertype,"liracine") &&
+        !length(list(...)))
+      .np_iv_profile_cv(xdat,ydat,bwmethod,maxPenalty)
 
     sum.lscv <- function(bw.gamma,...) {
       .np_progress_iv_activity_step()
@@ -1028,7 +1076,8 @@ npregiv.default <- function(y,
 
       if(all(bw.gamma>=0)&&
          all(bw.gamma[!xdat.numeric]<=bandwidth.upper[!xdat.numeric])) {
-        lscv <- minimand.cv.ls(bws=bw.gamma,ydat=ydat,xdat=xdat,
+        lscv <- if (!is.null(profile.cv)) profile.cv(bw.gamma) else
+          minimand.cv.ls(bws=bw.gamma,ydat=ydat,xdat=xdat,
                                bandwidth.divide=bandwidth.divide,
                                ukertype=ukertype,okertype=okertype,...)
       } else {
@@ -1052,7 +1101,8 @@ npregiv.default <- function(y,
 
       if(all(bw.gamma>=0)&&
          all(bw.gamma[!xdat.numeric]<=bandwidth.upper[!xdat.numeric])) {
-        aicc <- minimand.cv.aic(bws=bw.gamma,ydat=ydat,xdat=xdat,
+        aicc <- if (!is.null(profile.cv)) profile.cv(bw.gamma) else
+          minimand.cv.aic(bws=bw.gamma,ydat=ydat,xdat=xdat,
                                 bandwidth.divide=bandwidth.divide,
                                 ukertype=ukertype,okertype=okertype,...)
       } else {
@@ -1216,6 +1266,7 @@ npregiv.default <- function(y,
 
   start.from <- match.arg(start.from)
   method <- match.arg(method)
+  matrix.free <- FALSE
 
   iv_set_stage <- function(label, iteration = NULL) {
     .np_progress_iv_set_object(label = label, iteration = iteration)
@@ -1263,6 +1314,17 @@ npregiv.default <- function(y,
   w.numeric <- vapply(seq_len(NCOL(w)), function(i) is.numeric(w[,i]), logical(1))
   num.w.numeric <- NCOL(as.data.frame(w[,w.numeric]))
 
+  # The documented bw=fit form carries the same projection history
+  # as bws=npregivbw(fit). A bare list supplies only the tuning values.
+  ranked <- method == "Tikhonov" && !isTRUE(bw[[".iv.legacy",exact=TRUE]]) &&
+    (!inherits(bw,"npregiv") || .np_iv_ranked(bw[["iv.record"]])) &&
+    .np_iv_rank_scope(z,w,p,record$dots)
+  if (ranked) {
+    record$projection <- "ranked"
+    projection <- .np_iv_rank_owner(p)
+    Kmat.lp <- projection$rows
+  }
+
   result <- .np_progress_select_iv(.np_progress_iv_title(), {
   if(method=="Tikhonov") {
     if (num.z.numeric == 0L && (return.weights.phi.deriv.1 || return.weights.phi.deriv.2))
@@ -1303,7 +1365,40 @@ npregiv.default <- function(y,
                                                         degree=rep(p, num.w.numeric),
                                                         ...))$mean
 
-    KYW <- Kmat.lp(mydata.train=data.frame(w),
+    compact <- if (!is.null(bw) && ((ncol(w)==1L &&
+        (is.factor(w[[1L]]) || p==0L)) || (!num.w.numeric && !num.z.numeric)))
+      tryCatch(.np_iv_profile_fit(w,z,p,list(...),bw,iterate.Tikhonov),
+               warning=function(w) NULL)
+    if (!is.null(compact)) {
+      reps <- compact$profiles$index
+      if (!identical(as.numeric(E.y.w),as.numeric(E.y.w[reps][compact$profiles$group])))
+        compact <- NULL
+    }
+    # Preserve exact reductions when the repeated-site system is eligible.
+    searching <- is.null(bw) && (is.null(alpha) ||
+      (iterate.Tikhonov && is.null(alpha.iter)))
+    matrix.free <- is.null(compact) && .np_iv_mf_needed(length(y), searching, p, !num.w.numeric)
+    if (matrix.free) {
+      Kmat.lp <- if (ranked) function(...)
+        .np_iv_mf_stage(...,.iv.owner=projection) else .np_iv_mf_stage
+      ittik <- .np_iv_mf_objective
+      solve.initial.mf <- function(alpha,CZ,CY,Cr.r)
+        .np_iv_mf_solve(.np_iv_mf_system(CY,CZ,alpha),Cr.r)
+      tikh <- solve.initial.mf
+      tikh.solution <- function(alpha,CZ,CY,r)
+        .np_iv_mf_solve(.np_iv_mf_system(CZ,CY,alpha),r)
+    }
+    if (!is.null(compact)) {
+      # In this branch KYW and KPHIW contain only representative rows.
+      # All structural targets, including partials, have contracted donors.
+      profile.rows <- function(mydata.train,mydata.eval=NULL,bws,p,deriv=0L,
+                          deriv.index=1L,...) {
+        if (is.null(mydata.eval)) mydata.eval <- mydata.train
+        .np_iv_profile_rows(mydata.train,mydata.eval,bws,p,list(...),compact$profiles,deriv)
+      }
+      Kmat.lp <- profile.rows
+    }
+    KYW <- if (!is.null(compact)) compact$first$V else Kmat.lp(mydata.train=data.frame(w),
                    bws=bw.E.y.w,
                    p=rep(p, num.w.numeric),
                    ...)
@@ -1335,7 +1430,7 @@ npregiv.default <- function(y,
                                                             degree=rep(p, num.z.numeric),
                                                             ...))$mean
 
-    KYWZ <- Kmat.lp(mydata.train=data.frame(z),
+    KYWZ <- if (!is.null(compact)) compact$first$R else Kmat.lp(mydata.train=data.frame(z),
                     bws=bw.E.E.y.w.z,
                     p=rep(p, num.z.numeric),
                     ...)
@@ -1362,14 +1457,19 @@ npregiv.default <- function(y,
           .np_objective_exact_cache_put(alpha.cache, cache.hit$token, value)
           value
       }
+      if (!matrix.free) ittik <- criterion(KYW, KYWZ)
       alpha <- optimize(alpha.objective, c(alpha.min, alpha.max), tol = alpha.tol, CZ = KYW, CY = KYWZ, Cr.r = E.E.y.w.z, r = E.y.w)$minimum
+      if (!matrix.free) ittik <- NULL
     }
 
     ## Finally, we conduct regularized Tikhonov regression using this
     ## optimal alpha.
 
     iv_set_stage("phi(z)")
-    phi <- as.vector(tikh(alpha, CZ = KYW, CY = KYWZ, Cr.r = E.E.y.w.z))
+    phi <- if (!is.null(compact)) {
+        correction <- solve(compact$first$D,KYW %*% E.E.y.w.z)
+        as.vector((E.E.y.w.z-KYWZ %*% correction)/alpha)
+    } else as.vector(tikh(alpha, CZ = KYW, CY = KYWZ, Cr.r = E.E.y.w.z))
     phi.mat <- phi
     
     phi.eval.mat <- NULL
@@ -1383,7 +1483,10 @@ npregiv.default <- function(y,
                                p=rep(p, num.z.numeric),
                                ...)
         
-        phi.eval <- as.vector(tikh.eval(alpha, CZ = KYW, CY = KYWZ, CY.eval = KPHIWZ.eval, r = E.y.w))
+        first.solution <- if (!is.null(compact)) solve(compact$first$D,E.y.w[reps]) else
+          tikh.solution(alpha, KYW, KYWZ, E.y.w)
+        phi.eval <- if (matrix.free) as.vector(.np_iv_mf_apply(KPHIWZ.eval,first.solution)) else
+          as.vector(KPHIWZ.eval %*% first.solution)
         phi.eval.mat <- cbind(phi.eval.mat,phi.eval)
     }    
 
@@ -1391,13 +1494,21 @@ npregiv.default <- function(y,
     bw.E.E.phi.w.z <- NULL
 
     if (return.weights.phi) {
-      response.map <- if (p == 0L && all(vapply(w,is.numeric,logical(1))) && !...length()) {
+      response.map <- if (ranked) {
+        if (matrix.free) projection$stage(w,w,bw.E.y.w,0L,list(remaining=0L)) else KYW
+      } else if (matrix.free) {
+        .np_iv_glp_stage(w,w,bw.E.y.w,p,0L,1L,list(...),list(remaining=0L))
+      } else if (!is.null(compact)) {
+        response.weights(mydata.train=w, mydata.eval=w[reps,,drop=FALSE],
+                         bws=bw.E.y.w, p=0L, ...)
+      } else if (p == 0L && all(vapply(w,is.numeric,logical(1))) && !...length()) {
         KYW
       } else {
         response.weights(mydata.train=data.frame(w), bws=bw.E.y.w,
                          p=rep(p,num.w.numeric), ...)
       }
     }
+    rm(KYW, KYWZ)
     cycles <- vector("list", iterate.Tikhonov.num)
     for(i in 1:iterate.Tikhonov.num) {
       cycle <- bw[["cycles"]][[i]]
@@ -1429,10 +1540,15 @@ npregiv.default <- function(y,
                                                             degree=rep(p, num.w.numeric),
                                                             ...))$mean
 
-      KPHIW <- Kmat.lp(mydata.train=data.frame(w),
-                       bws=bw.E.phi.w,
-                       p=rep(p, num.w.numeric),
-                       ...)
+      # Neither of the intervening z fits changes the instrument rows.
+      # If the first construction signalled a warning, repeat it at its
+      # original position to preserve ridge diagnostics and their order.
+      repeat.rows <- FALSE
+      instrument.rows <- function()
+        Kmat.lp(mydata.train=data.frame(w), bws=bw.E.phi.w,
+                p=rep(p,num.w.numeric), ...)
+      KPHIW <- if (!is.null(compact)) compact$last$V else
+        withCallingHandlers(instrument.rows(),warning=function(w) repeat.rows <<- TRUE)
 
       iv_set_stage("E[E[phi(z)|w]|z]", iteration = iter.label)
       if(is.null(bw)) {
@@ -1463,12 +1579,9 @@ npregiv.default <- function(y,
                                                              degree=rep(p, num.z.numeric),
                                                              ...))$mean
       
-      KPHIW <- Kmat.lp(mydata.train=data.frame(w),
-                       bws=bw.E.phi.w,
-                       p=rep(p, num.w.numeric),
-                       ...)
+      if (repeat.rows) KPHIW <- instrument.rows()
 
-      KPHIWZ <- Kmat.lp(mydata.train=data.frame(z),
+      KPHIWZ <- if (!is.null(compact)) compact$last$R else Kmat.lp(mydata.train=data.frame(z),
                         bws=bw.E.E.phi.w.z,
                         p=rep(p, num.z.numeric),
                         ...)
@@ -1494,7 +1607,9 @@ npregiv.default <- function(y,
                   .np_objective_exact_cache_put(alpha.iter.cache, cache.hit$token, value)
                   value
               }
+              if (!matrix.free) ittik <- criterion(KPHIW, KPHIWZ)
               alpha.iter <- optimize(alpha.iter.objective, c(alpha.min, alpha.max), tol = alpha.tol, CZ = KPHIW, CY = KPHIWZ, Cr.r = T.star.r, r = E.y.w)$minimum
+              if (!matrix.free) ittik <- NULL
           }
       }
 
@@ -1502,17 +1617,30 @@ npregiv.default <- function(y,
       ## optimal alpha and the updated bandwidths.
 
       iv_set_stage("phi(z)", iteration = iter.label)
-      phi <- as.vector(tikh.eval(alpha.iter, CZ = KPHIW, CY = KPHIWZ, CY.eval = KPHIWZ, r = E.y.w))
+      if (matrix.free) {
+          inverse.operator <- .np_iv_mf_system(KPHIW,KPHIWZ,alpha.iter)
+          solution <- .np_iv_mf_solve(inverse.operator,E.y.w)
+      } else if (!is.null(compact)) {
+          solution <- solve(compact$last$D,E.y.w[reps])
+      } else {
+          solution <- tikh.solution(alpha.iter, KPHIW, KPHIWZ, E.y.w)
+      }
+      phi <- if (matrix.free) as.vector(.np_iv_mf_apply(KPHIWZ,solution)) else
+        as.vector(KPHIWZ %*% solution)
       cycles[[i]] <- list(bw.E.phi.w = bw.E.phi.w, bw.E.E.phi.w.z = bw.E.E.phi.w.z,
                           alpha.iter = alpha.iter)
       phi.mat <- cbind(phi.mat,phi)
 
       H <- NULL
-      if(return.weights.phi) {
-          inverse.operator <- solve(alpha.iter*diag(nrow(KPHIWZ)) + KPHIW%*%KPHIWZ)
+      if (return.weights.phi && matrix.free) {
+          H <- .np_iv_mf_weights(KPHIWZ,inverse.operator,response.map)
+      } else if(return.weights.phi) {
+          inverse.operator <- if (!is.null(compact)) solve(compact$last$D) else
+            solve(alpha.iter*diag(nrow(KPHIWZ)) + KPHIW%*%KPHIWZ)
           H <- KPHIWZ%*%inverse.operator%*%response.map
       }
       
+      rm(KPHIW, KPHIWZ)
       ## First derivative
       
       KPHIWZ.deriv.1 <- Kmat.lp.partials(deriv=1,
@@ -1521,11 +1649,7 @@ npregiv.default <- function(y,
                                          p=rep(p, num.z.numeric),
                                          ...)
       
-      phi.deriv.1 <- tikh.partial.values(KPHIWZ.deriv.1,
-                                         alpha=alpha.iter,
-                                         CZ=KPHIW,
-                                         CY=KPHIWZ,
-                                         r=E.y.w)
+      phi.deriv.1 <- tikh.partial.values(KPHIWZ.deriv.1, solution)
       
       H.deriv.1 <- NULL
       if(return.weights.phi.deriv.1) {
@@ -1534,6 +1658,7 @@ npregiv.default <- function(y,
                                             response.map)
       }
       
+      rm(KPHIWZ.deriv.1)
       ## Second derivative
       
       phi.deriv.2 <- NULL
@@ -1547,11 +1672,7 @@ npregiv.default <- function(y,
                                              p=rep(p, num.z.numeric),
                                              ...)
           
-          phi.deriv.2 <- tikh.partial.values(KPHIWZ.deriv.2,
-                                             alpha=alpha.iter,
-                                             CZ=KPHIW,
-                                             CY=KPHIWZ,
-                                             r=E.y.w)
+          phi.deriv.2 <- tikh.partial.values(KPHIWZ.deriv.2, solution)
           
           
           if(return.weights.phi.deriv.2) {
@@ -1562,6 +1683,7 @@ npregiv.default <- function(y,
           
       }
       
+      if (p>=2L) rm(KPHIWZ.deriv.2)
       ## If evaluation data are provided...
       
       phi.eval <- NULL
@@ -1581,11 +1703,16 @@ npregiv.default <- function(y,
                                  p=rep(p, num.z.numeric),
                                  ...)
           
-          phi.eval <- as.vector(tikh.eval(alpha.iter, CZ = KPHIW, CY = KPHIWZ, CY.eval = KPHIWZ.eval, r = E.y.w))
+          phi.eval <- if (matrix.free) as.vector(.np_iv_mf_apply(KPHIWZ.eval,solution)) else
+            as.vector(KPHIWZ.eval %*% solution)
           phi.eval.mat <- cbind(phi.eval.mat,phi.eval)
           
           if(return.weights.phi) {
-              H.eval <- KPHIWZ.eval%*%inverse.operator%*%response.map
+              if (matrix.free) {
+                H.eval <- .np_iv_mf_weights(KPHIWZ.eval,inverse.operator,response.map)
+              } else {
+                H.eval <- KPHIWZ.eval%*%inverse.operator%*%response.map
+              }
           }
           
           KPHIWZ.eval.deriv.1 <- Kmat.lp.partials(deriv=1,
@@ -1595,11 +1722,7 @@ npregiv.default <- function(y,
                                                   p=rep(p, num.z.numeric),
                                                   ...)
           
-          phi.deriv.eval.1 <- tikh.partial.values(KPHIWZ.eval.deriv.1,
-                                                  alpha=alpha.iter,
-                                                  CZ=KPHIW,
-                                                  CY=KPHIWZ,
-                                                  r=E.y.w)
+          phi.deriv.eval.1 <- tikh.partial.values(KPHIWZ.eval.deriv.1, solution)
           
           if(return.weights.phi.deriv.1) {
               H.deriv.eval.1 <- tikh.partial.weights(KPHIWZ.eval.deriv.1,
@@ -1616,11 +1739,7 @@ npregiv.default <- function(y,
                                                       p=rep(p, num.z.numeric),
                                                       ...)
               
-              phi.deriv.eval.2 <- tikh.partial.values(KPHIWZ.eval.deriv.2,
-                                                      alpha=alpha.iter,
-                                                      CZ=KPHIW,
-                                                      CY=KPHIWZ,
-                                                      r=E.y.w)
+              phi.deriv.eval.2 <- tikh.partial.values(KPHIWZ.eval.deriv.2, solution)
               
               if(return.weights.phi.deriv.2) {
                   H.deriv.eval.2 <- tikh.partial.weights(KPHIWZ.eval.deriv.2,
@@ -1684,7 +1803,44 @@ npregiv.default <- function(y,
 
     ## Landweber-Fridman
 
-    if (return.weights.phi) Kmat.lp <- response.weights
+    if (return.weights.phi) {
+      cache <- new.env(parent=emptyenv())
+      cache$remaining <- 65536L
+      Kmat.lp <- function(...) {
+        # Repeated stages can share the same immutable, bounded row factory.
+        args <- list(...)
+        key <- if (is.null(args[["deriv"]])) "instrument" else
+          paste0("z", args[["deriv"]], if (!is.null(args[["mydata.eval"]])) ".eval")
+        previous <- cache[[key]]
+        if (!is.null(previous) && identical(previous$args,args)) return(previous$action)
+        action <- tryCatch(.np_iv_weight_stage(...,cache=cache),npiv_unresolved_weights=function(e) {
+          if (!legacy.weights.warned) {
+            warning(conditionMessage(e), "; the historical IV weight fields on this fit ",
+                    "are unreliable for response tilts", call.=FALSE)
+            legacy.weights.warned <<- TRUE
+          }
+          .np_iv_weight_stage(...,cache=cache,legacy=TRUE)
+        })
+        cache[[key]] <- list(args=args,action=action)
+        action
+      }
+      weight.targets <- function(bandwidth, ...) {
+        force(bandwidth)
+        prepare <- function(order, external, ...)
+          Kmat.lp(deriv=order,mydata.train=data.frame(z),
+                  mydata.eval=if (external) data.frame(z=zeval),
+                  bws=bandwidth,p=rep(p,num.z.numeric),...)
+        ext <- !is.null(zeval)
+        list(level=prepare(0L,FALSE,...),
+             eval=if (ext) prepare(0L,TRUE,...),
+             d1=if (return.weights.phi.deriv.1) prepare(1L,FALSE,...),
+             eval.d1=if (ext && return.weights.phi.deriv.1) prepare(1L,TRUE,...),
+             d2=if (return.weights.phi.deriv.2) prepare(2L,FALSE,...),
+             eval.d2=if (ext && return.weights.phi.deriv.2) prepare(2L,TRUE,...))
+      }
+      weight.start <- NULL
+      weight.steps <- list()
+    }
     norm.stop <- numeric()
 
     if(!is.null(bw)) {
@@ -1817,97 +1973,7 @@ npregiv.default <- function(y,
           phi.eval.0.deriv.2 <- NULL
       }
 
-      if(return.weights.phi) {
-
-          H <- Kmat.lp(mydata.train=data.frame(z),
-                       bws=bw.E.y.z,
-                       p=rep(p, num.z.numeric),
-                       ...)
-
-          if(!is.null(zeval)) H.eval <- Kmat.lp(mydata.train=data.frame(z),
-                                                mydata.eval=data.frame(z=zeval),
-                                                bws=bw.E.y.z,
-                                                p=rep(p, num.z.numeric),
-                                                ...)
-
-          if(p==0 || p==1) {
-
-              if(return.weights.phi.deriv.1) {
-
-                  H.deriv.1 <- Kmat.lp(deriv=1,
-                                       mydata.train=data.frame(z),
-                                       bws=bw.E.y.z,
-                                       p=rep(p, num.z.numeric),
-                                       ...)
-
-                  if(!is.null(zeval)) H.deriv.eval.1 <- Kmat.lp(deriv=1,
-                                                                mydata.train=data.frame(z),
-                                                                mydata.eval=data.frame(z=zeval),
-                                                                bws=bw.E.y.z,
-                                                                p=rep(p, num.z.numeric),
-                                                                ...)
-              }
-
-          } else {
-
-              if(return.weights.phi.deriv.1) {
-
-                  H.deriv.1 <- Kmat.lp(deriv=1,
-                                       mydata.train=data.frame(z),
-                                       bws=bw.E.y.z,
-                                       p=rep(p, num.z.numeric),
-                                       ...)
-                  if(!is.null(zeval)) {
-
-                      H.deriv.eval.1 <- Kmat.lp(deriv=1,
-                                                mydata.train=data.frame(z),
-                                                mydata.eval=data.frame(z=zeval),
-                                                bws=bw.E.y.z,
-                                                p=rep(p, num.z.numeric),
-                                                ...)
-
-                  }
-
-              }
-
-              if(return.weights.phi.deriv.2) {
-
-                  H.deriv.2 <- Kmat.lp(deriv=2,
-                                       mydata.train=data.frame(z),
-                                       bws=bw.E.y.z,
-                                       p=rep(p, num.z.numeric),
-                                       ...)
-
-                  if(!is.null(zeval)) {
-
-                      H.deriv.eval.2 <- Kmat.lp(deriv=2,
-                                                mydata.train=data.frame(z),
-                                                mydata.eval=data.frame(z=zeval),
-                                                bws=bw.E.y.z,
-                                                p=rep(p, num.z.numeric),
-                                                ...)
-
-                  }
-
-              }
-
-          }
-
-          # The nested start smooths the instrument regression on Z.
-          # Compose its response map before the first IV update.
-          if (start.from == "EEywz") {
-              H <- H %*% T.mat.r
-              if (!is.null(zeval)) H.eval <- H.eval %*% T.mat.r
-              if (return.weights.phi.deriv.1) {
-                  H.deriv.1 <- H.deriv.1 %*% T.mat.r
-                  if (!is.null(zeval)) H.deriv.eval.1 <- H.deriv.eval.1 %*% T.mat.r
-              }
-              if (return.weights.phi.deriv.2) {
-                  H.deriv.2 <- H.deriv.2 %*% T.mat.r
-                  if (!is.null(zeval)) H.deriv.eval.2 <- H.deriv.eval.2 %*% T.mat.r
-              }
-          }
-      }
+      if (return.weights.phi) weight.start <- weight.targets(bw.E.y.z,...)
 
     } else {
 
@@ -1984,21 +2050,6 @@ npregiv.default <- function(y,
         phi.eval.0 <- NULL
         phi.eval.0.deriv.1 <- NULL
         phi.eval.0.deriv.2 <- NULL
-      }
-
-      if(return.weights.phi) {
-        H <- matrix(0, nrow(z), length(y))
-        if(!is.null(zeval)) H.eval <- matrix(0, NROW(zeval), length(y))
-        if(return.weights.phi.deriv.1) {
-          H.deriv.1 <- matrix(0, nrow(z), length(y))
-          if(!is.null(zeval))
-            H.deriv.eval.1 <- matrix(0, NROW(zeval), length(y))
-        }
-        if(p > 1 && return.weights.phi.deriv.2) {
-          H.deriv.2 <- matrix(0, nrow(z), length(y))
-          if(!is.null(zeval))
-            H.deriv.eval.2 <- matrix(0, NROW(zeval), length(y))
-        }
       }
 
     }
@@ -2101,7 +2152,7 @@ npregiv.default <- function(y,
     phi <- phi.0 + constant*g$mean
     phi.deriv.1 <- phi.0.deriv.1 + constant*g$grad
 
-    phi.mat <- matrix(NA, length(phi), iterate.max)
+    phi.mat <- matrix(NA_real_, length(phi), min(32L, iterate.max))
     phi.mat[,1] <- phi
     phi.deriv.1.list[[1]] <- phi.deriv.1
 
@@ -2131,7 +2182,7 @@ npregiv.default <- function(y,
                                                         degree=rep(p, num.z.numeric),
                                                         ...))
         phi.eval <- phi.eval.0 + constant*g$mean
-        phi.eval.mat <- matrix(NA, length(phi.eval), iterate.max)
+        phi.eval.mat <- matrix(NA_real_, length(phi.eval), min(32L, iterate.max))
         phi.eval.mat[,1] <- phi.eval
 
         phi.deriv.eval.1 <- phi.eval.0.deriv.1 + constant*g$grad
@@ -2157,128 +2208,14 @@ npregiv.default <- function(y,
         phi.deriv.eval.1.list <- NULL
     }
 
-    ## Need these list even when no weights for return
-
-    phi.weights.list <- vector(mode="list", length=iterate.max)
-    phi.deriv.1.weights.list <- vector(mode="list", length=iterate.max)
-    phi.deriv.2.weights.list <- vector(mode="list", length=iterate.max)
-
-    phi.eval.weights.list <- vector(mode="list", length=iterate.max)
-    phi.deriv.eval.1.weights.list <- vector(mode="list", length=iterate.max)
-    phi.deriv.eval.2.weights.list <- vector(mode="list", length=iterate.max)
-
     ## Pre-allocate bandwidth matrices
     bw.resid.w.mat <- matrix(NA, iterate.max, length(bw.resid.w))
     bw.resid.w.mat[1,] <- bw.resid.w
     bw.resid.fitted.w.z.mat <- matrix(NA, iterate.max, length(bw.resid.fitted.w.z))
     bw.resid.fitted.w.z.mat[1,] <- bw.resid.fitted.w.z
 
-    if(return.weights.phi) {
-
-        T.mat.adjoint <- Kmat.lp(mydata.train=data.frame(z),
-                                 bws=bw.resid.fitted.w.z,
-                                 p=rep(p, num.z.numeric),
-                                 ...)
-
-        if(!is.null(zeval)) T.mat.adjoint.eval <- Kmat.lp(mydata.train=data.frame(z),
-                                                          mydata.eval=data.frame(z=zeval),
-                                                          bws=bw.resid.fitted.w.z,
-                                                          p=rep(p, num.z.numeric),
-                                                          ...)
-        if(p==0 || p==1) {
-
-            if(return.weights.phi.deriv.1) {
-
-                T.mat.adjoint.deriv.1 <- Kmat.lp(deriv=1,
-                                                 mydata.train=data.frame(z),
-                                                 bws=bw.resid.fitted.w.z,
-                                                 p=rep(p, num.z.numeric),
-                                                 ...)
-
-                if(!is.null(zeval)) T.mat.adjoint.deriv.eval.1 <- Kmat.lp(deriv=1,
-                                                                          mydata.train=data.frame(z),
-                                                                          mydata.eval=data.frame(z=zeval),
-                                                                          bws=bw.resid.fitted.w.z,
-                                                                          p=rep(p, num.z.numeric),
-                                                                          ...)
-            }
-
-        } else {
-
-            if(return.weights.phi.deriv.1) {
-
-                T.mat.adjoint.deriv.1 <- Kmat.lp(deriv=1,
-                                                 mydata.train=data.frame(z),
-                                                 bws=bw.resid.fitted.w.z,
-                                                 p=rep(p, num.z.numeric),
-                                                 ...)
-
-                if(!is.null(zeval)) {
-
-                    T.mat.adjoint.deriv.eval.1 <- Kmat.lp(deriv=1,
-                                                          mydata.train=data.frame(z),
-                                                          mydata.eval=data.frame(z=zeval),
-                                                          bws=bw.resid.fitted.w.z,
-                                                          p=rep(p, num.z.numeric),
-                                                          ...)
-
-                }
-
-            }
-
-            if(return.weights.phi.deriv.2) {
-
-                T.mat.adjoint.deriv.2 <- Kmat.lp(deriv=2,
-                                                 mydata.train=data.frame(z),
-                                                 bws=bw.resid.fitted.w.z,
-                                                 p=rep(p, num.z.numeric),
-                                                 ...)
-
-                if(!is.null(zeval)) {
-
-                    T.mat.adjoint.deriv.eval.2 <- Kmat.lp(deriv=2,
-                                                          mydata.train=data.frame(z),
-                                                          mydata.eval=data.frame(z=zeval),
-                                                          bws=bw.resid.fitted.w.z,
-                                                          p=rep(p, num.z.numeric),
-                                                          ...)
-
-                }
-
-            }
-
-        }
-
-        if(smooth.residuals) {
-            if(!is.null(zeval)) {
-                H.eval <- H.eval + constant*T.mat.adjoint.eval%*%(T.mat-T.mat%*%H)
-                if(return.weights.phi.deriv.1) H.deriv.eval.1 <- H.deriv.eval.1 + constant*T.mat.adjoint.deriv.eval.1%*%(T.mat-T.mat%*%H)
-                if(p>1 && return.weights.phi.deriv.2) H.deriv.eval.2 <- H.deriv.eval.2 + constant*T.mat.adjoint.deriv.eval.2%*%(T.mat-T.mat%*%H)
-            }
-            if(return.weights.phi.deriv.1) H.deriv.1 <- H.deriv.1 + constant*T.mat.adjoint.deriv.1%*%(T.mat-T.mat%*%H)
-            if(p>1  && return.weights.phi.deriv.2) H.deriv.2 <- H.deriv.2 + constant*T.mat.adjoint.deriv.2%*%(T.mat-T.mat%*%H)
-            H <- H + constant*T.mat.adjoint%*%(T.mat-T.mat%*%H)
-        } else {
-            if(!is.null(zeval)) {
-                H.eval <- H.eval + constant*T.mat.adjoint.eval%*%(T.mat.r-T.mat%*%H)
-                if(return.weights.phi.deriv.1) H.deriv.eval.1 <- H.deriv.eval.1 + constant*T.mat.adjoint.deriv.eval.1%*%(T.mat.r-T.mat%*%H)
-                if(p>1 && return.weights.phi.deriv.2) H.deriv.eval.2 <- H.deriv.eval.2 + constant*T.mat.adjoint.deriv.eval.2%*%(T.mat.r-T.mat%*%H)
-            }
-            if(return.weights.phi.deriv.1) H.deriv.1 <- H.deriv.1 + constant*T.mat.adjoint.deriv.1%*%(T.mat.r-T.mat%*%H)
-            if(p>1 && return.weights.phi.deriv.2) H.deriv.2 <- H.deriv.2 + constant*T.mat.adjoint.deriv.2%*%(T.mat.r-T.mat%*%H)
-            H <- H + constant*T.mat.adjoint%*%(T.mat.r-T.mat%*%H)
-        }
-
-        phi.weights.list[[1]] <- H
-        if(return.weights.phi.deriv.1) phi.deriv.1.weights.list[[1]] <- H.deriv.1
-        if(p>1 && return.weights.phi.deriv.2) phi.deriv.2.weights.list[[1]] <- H.deriv.2
-        if(!is.null(zeval)) {
-            phi.eval.weights.list[[1]] <- H.eval
-            if(return.weights.phi.deriv.1) phi.deriv.eval.1.weights.list[[1]] <- H.deriv.eval.1
-            if(p>1 && return.weights.phi.deriv.2) phi.deriv.eval.2.weights.list[[1]] <- H.deriv.eval.2
-        }
-
-    }
+    if (return.weights.phi)
+      weight.steps[[1L]] <- list(W=T.mat,Z=weight.targets(bw.resid.fitted.w.z,...))
 
     iterations.evaluated <- 1L
 
@@ -2383,6 +2320,11 @@ npregiv.default <- function(y,
                                                       ...))
 
       phi <- phi + constant*g$mean
+      if (j > ncol(phi.mat)) {
+        phi.mat <- .np_iv_history_extend(phi.mat, iterate.max)
+        if (!is.null(phi.eval.mat))
+          phi.eval.mat <- .np_iv_history_extend(phi.eval.mat, iterate.max)
+      }
       phi.mat[,j] <- phi
       phi.deriv.1 <- phi.deriv.1 + constant*g$grad
       phi.deriv.1.list[[j]] <- phi.deriv.1
@@ -2431,112 +2373,8 @@ npregiv.default <- function(y,
 
       bw.resid.fitted.w.z.mat[j,] <- h$bw
 
-      if(return.weights.phi) {
-
-          T.mat.adjoint <- Kmat.lp(mydata.train=data.frame(z),
-                                   bws=h$bw,
-                                   p=rep(p, num.z.numeric),
-                                   ...)
-
-          if(!is.null(zeval)) T.mat.adjoint.eval <- Kmat.lp(mydata.train=data.frame(z),
-                                                            mydata.eval=data.frame(z=zeval),
-                                                            bws=h$bw,
-                                                            p=rep(p, num.z.numeric),
-                                                            ...)
-          if(p==0 || p==1) {
-
-              if(return.weights.phi.deriv.1) {
-
-                  T.mat.adjoint.deriv.1 <- Kmat.lp(deriv=1,
-                                                   mydata.train=data.frame(z),
-                                                   bws=h$bw,
-                                                   p=rep(p, num.z.numeric),
-                                                   ...)
-
-                  if(!is.null(zeval)) T.mat.adjoint.deriv.eval.1 <- Kmat.lp(deriv=1,
-                                                                            mydata.train=data.frame(z),
-                                                                            mydata.eval=data.frame(z=zeval),
-                                                                            bws=h$bw,
-                                                                            p=rep(p, num.z.numeric),
-                                                                            ...)
-              }
-
-          } else {
-
-              if(return.weights.phi.deriv.1) {
-
-                  T.mat.adjoint.deriv.1 <- Kmat.lp(deriv=1,
-                                                   mydata.train=data.frame(z),
-                                                   bws=h$bw,
-                                                   p=rep(p, num.z.numeric),
-                                                   ...)
-
-                  if(!is.null(zeval)) {
-
-                      T.mat.adjoint.deriv.eval.1 <- Kmat.lp(deriv=1,
-                                                            mydata.train=data.frame(z),
-                                                            mydata.eval=data.frame(z=zeval),
-                                                            bws=h$bw,
-                                                            p=rep(p, num.z.numeric),
-                                                            ...)
-
-                  }
-
-              }
-
-              if(return.weights.phi.deriv.2) {
-
-                  T.mat.adjoint.deriv.2 <- Kmat.lp(deriv=2,
-                                                   mydata.train=data.frame(z),
-                                                   bws=h$bw,
-                                                   p=rep(p, num.z.numeric),
-                                                   ...)
-
-                  if(!is.null(zeval)) {
-
-                      T.mat.adjoint.deriv.eval.2 <- Kmat.lp(deriv=2,
-                                                            mydata.train=data.frame(z),
-                                                            mydata.eval=data.frame(z=zeval),
-                                                            bws=h$bw,
-                                                            p=rep(p, num.z.numeric),
-                                                            ...)
-
-                  }
-
-              }
-
-          }
-
-          if(smooth.residuals) {
-              if(!is.null(zeval)) {
-                  H.eval <- H.eval + constant*T.mat.adjoint.eval%*%(T.mat-T.mat%*%H)
-                  if(return.weights.phi.deriv.1) H.deriv.eval.1 <- H.deriv.eval.1 + constant*T.mat.adjoint.deriv.eval.1%*%(T.mat-T.mat%*%H)
-                  if(p>1 && return.weights.phi.deriv.2) H.deriv.eval.2 <- H.deriv.eval.2 + constant*T.mat.adjoint.deriv.eval.2%*%(T.mat-T.mat%*%H)
-              }
-              if(return.weights.phi.deriv.1) H.deriv.1 <- H.deriv.1 + constant*T.mat.adjoint.deriv.1%*%(T.mat-T.mat%*%H)
-              if(p>1  && return.weights.phi.deriv.2) H.deriv.2 <- H.deriv.2 + constant*T.mat.adjoint.deriv.2%*%(T.mat-T.mat%*%H)
-              H <- H + constant*T.mat.adjoint%*%(T.mat-T.mat%*%H)
-          } else {
-              if(!is.null(zeval)) {
-                  H.eval <- H.eval + constant*T.mat.adjoint.eval%*%(T.mat.r-T.mat%*%H)
-                  if(return.weights.phi.deriv.1) H.deriv.eval.1 <- H.deriv.eval.1 + constant*T.mat.adjoint.deriv.eval.1%*%(T.mat.r-T.mat%*%H)
-                  if(p>1 && return.weights.phi.deriv.2) H.deriv.eval.2 <- H.deriv.eval.2 + constant*T.mat.adjoint.deriv.eval.2%*%(T.mat.r-T.mat%*%H)
-              }
-              if(return.weights.phi.deriv.1) H.deriv.1 <- H.deriv.1 + constant*T.mat.adjoint.deriv.1%*%(T.mat.r-T.mat%*%H)
-              if(p>1 && return.weights.phi.deriv.2) H.deriv.2 <- H.deriv.2 + constant*T.mat.adjoint.deriv.2%*%(T.mat.r-T.mat%*%H)
-              H <- H + constant*T.mat.adjoint%*%(T.mat.r-T.mat%*%H)
-          }
-
-          phi.weights.list[[j]] <- H
-          if(return.weights.phi.deriv.1) phi.deriv.1.weights.list[[j]] <- H.deriv.1
-          if(p>1 && return.weights.phi.deriv.2) phi.deriv.2.weights.list[[j]] <- H.deriv.2
-          if(!is.null(zeval)) {
-              phi.eval.weights.list[[j]] <- H.eval
-              if(return.weights.phi.deriv.1) phi.deriv.eval.1.weights.list[[j]] <- H.deriv.eval.1
-              if(p>1 && return.weights.phi.deriv.2) phi.deriv.eval.2.weights.list[[j]] <- H.deriv.eval.2
-          }
-
-      }
+      if (return.weights.phi)
+        weight.steps[[j]] <- list(W=T.mat,Z=weight.targets(h$bw,...))
 
       iterations.evaluated <- j
 
@@ -2586,12 +2424,6 @@ npregiv.default <- function(y,
         phi.deriv.2.list <- phi.deriv.2.list[1:j]
         if(!is.null(phi.deriv.eval.1.list)) phi.deriv.eval.1.list <- phi.deriv.eval.1.list[1:j]
         if(!is.null(phi.deriv.eval.2.list)) phi.deriv.eval.2.list <- phi.deriv.eval.2.list[1:j]
-        phi.weights.list <- phi.weights.list[1:j]
-        phi.deriv.1.weights.list <- phi.deriv.1.weights.list[1:j]
-        phi.deriv.2.weights.list <- phi.deriv.2.weights.list[1:j]
-        phi.eval.weights.list <- phi.eval.weights.list[1:j]
-        phi.deriv.eval.1.weights.list <- phi.deriv.eval.1.weights.list[1:j]
-        phi.deriv.eval.2.weights.list <- phi.deriv.eval.2.weights.list[1:j]
         bw.resid.w.mat <- bw.resid.w.mat[1:j, , drop=FALSE]
         bw.resid.fitted.w.z.mat <- bw.resid.fitted.w.z.mat[1:j, , drop=FALSE]
     }
@@ -2627,16 +2459,10 @@ npregiv.default <- function(y,
       phi <- phi.mat[,j]
       if(num.z.numeric > 0L) phi.deriv.1 <- phi.deriv.1.list[[j]]
       if(p>=2) phi.deriv.2 <- phi.deriv.2.list[[j]]
-      if(return.weights.phi) phi.weights <- phi.weights.list[[j]]
-      if(return.weights.phi.deriv.1) phi.deriv.1.weights <- phi.deriv.1.weights.list[[j]]
-      if(p>=2 && return.weights.phi.deriv.2) phi.deriv.2.weights <- phi.deriv.2.weights.list[[j]]
       if(!is.null(zeval)) {
           phi.eval <- phi.eval.mat[,j]
           if(num.z.numeric > 0L) phi.deriv.eval.1 <- phi.deriv.eval.1.list[[j]]
           if(p>=2) phi.deriv.eval.2 <- phi.deriv.eval.2.list[[j]]
-          if(return.weights.phi) phi.eval.weights <- phi.eval.weights.list[[j]]
-          if(return.weights.phi.deriv.1) phi.deriv.eval.1.weights <- phi.deriv.eval.1.weights.list[[j]]
-          if(p>=2 && return.weights.phi.deriv.2) phi.deriv.eval.2.weights <- phi.deriv.eval.2.weights.list[[j]]
       }
       if(j == iterate.max) .np_warning("iterate.max reached: increase iterate.max or inspect norm.stop vector")      
     } else {
@@ -2645,21 +2471,27 @@ npregiv.default <- function(y,
         phi <- phi.mat[,j]
         if(num.z.numeric > 0L) phi.deriv.1 <- phi.deriv.1.list[[j]]
         if(p>=2) phi.deriv.2 <- phi.deriv.2.list[[j]]
-        if(return.weights.phi) phi.weights <- phi.weights.list[[j]]
-        if(return.weights.phi.deriv.1) phi.deriv.1.weights <- phi.deriv.1.weights.list[[j]]
-        if(p>=2 && return.weights.phi.deriv.2) phi.deriv.2.weights <- phi.deriv.2.weights.list[[j]]
         if(!is.null(zeval)) {
             phi.eval <- phi.eval.mat[,j]
             if(num.z.numeric > 0L) phi.deriv.eval.1 <- phi.deriv.eval.1.list[[j]]
             if(p>=2) phi.deriv.eval.2 <- phi.deriv.eval.2.list[[j]]
-            if(return.weights.phi) phi.eval.weights <- phi.eval.weights.list[[j]]
-            if(return.weights.phi.deriv.1) phi.deriv.eval.1.weights <- phi.deriv.eval.1.weights.list[[j]]
-            if(p>=2 && return.weights.phi.deriv.2) phi.deriv.eval.2.weights <- phi.deriv.eval.2.weights.list[[j]]    
         }
         norm.value <- norm.stop/seq_along(norm.stop)
         convergence <- "BANDWIDTH_REPLAY"
     }
     
+    if (return.weights.phi) {
+      maps <- .np_iv_weight_replay(length(y),NROW(zeval),T.mat.r,weight.start,
+        weight.steps,j,start.from=="EEywz",smooth.residuals,constant,
+        return.weights.phi.deriv.1,return.weights.phi.deriv.2)
+      phi.weights <- maps[[1L]]
+      phi.deriv.1.weights <- maps[[2L]]
+      phi.deriv.2.weights <- maps[[3L]]
+      phi.eval.weights <- maps[[4L]]
+      phi.deriv.eval.1.weights <- maps[[5L]]
+      phi.deriv.eval.2.weights <- maps[[6L]]
+    }
+
     ret <- list(phi=phi,
                 phi.mat=phi.mat,
                 phi.deriv.1=as.matrix(phi.deriv.1),
@@ -2713,7 +2545,12 @@ npregiv.default <- function(y,
       result$norm.index < length(result$norm.stop))
     record$reported.slope.index <- result$norm.index
   result$iv.record <- record
-  if (se) result <- .np_iv_fit_se(result)
+  if (se) {
+    # Only the final equation belongs to the fixed-tuning influence map.
+    # Its projection is local to this fit, never part of the saved object.
+    system <- if (matrix.free && .np_iv_mf_needed(length(y))) inverse.operator
+    result <- .np_iv_fit_se(result, system, if (ranked) projection)
+  }
   return(result)
 
 }

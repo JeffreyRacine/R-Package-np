@@ -1,5 +1,27 @@
 # npRmpi 0.80-4
 
+* Categorical Tikhonov fits can reuse identical instrument and
+  structural profiles, including categorical exogenous covariates.
+  Where applicable, bandwidth searches use the regression profile
+  criterion. Setting `np.categorical.compress = FALSE` disables these
+  reductions. Standard errors retain individual case contributions.
+
+* IV bandwidth selection, fitting, hat operators and standard errors
+  use bounded panels for large calculations. Tikhonov estimation uses
+  matrix-free solves above a fixed workspace budget. Small numerical
+  differences may affect tuning, and poorly conditioned systems can
+  fail a numerical check. Requested weight matrices still require
+  space for the returned result.
+
+* New scalar Tikhonov fits with the standard fixed Gaussian kernel
+  and polynomial degree two or higher use the regression rank test
+  and local intercept correction. Fits on sparse support may change
+  even at fixed bandwidths. Analytic standard errors account for
+  the local penalty scale conditional on the selected rank decisions.
+  Existing IV tuning objects retain their original projection rule.
+  Least-squares selection can reuse deletion weights at tied predictors
+  while keeping the response and objective at each stage separate.
+
 * For a univariate Gaussian second-order CDF, bias-corrected simultaneous block bands can now expand when folded ranks indicate persistent changes in scale. The check uses the default interval and automatic block length at fixed bandwidth. It leaves pointwise intervals unchanged. Coverage can still fall short when volatility clusters.
 
 * With a supplied direction and bandwidth in a local-linear Ichimura fit and no tied index values, eligible bias-corrected wild plots now include uncertainty in the correction for both link levels and slopes. The bands condition on the supplied direction. Simultaneous coverage can still fall short. See `?plot.np` for the assumptions and limitations.
