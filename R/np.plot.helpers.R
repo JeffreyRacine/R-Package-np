@@ -326,6 +326,14 @@
   if (is.null(context))
     return(invisible(NULL))
   if (!is.null(stage)) context$stage <- stage
+  # The conditional CDF reducer limits memory by splitting one target
+  # into batches. A collector reports completion within the current batch.
+  batch <- context$draw.batch
+  if (!is.null(batch) && identical(unit, "rep") && !is.null(done) &&
+      identical(as.integer(total), batch$count)) {
+    done <- batch$offset + done
+    total <- batch$total
+  }
   if (!is.null(context$phase)) {
     # Inner draws/fit activity cannot replace completed outer work. Repeated
     # collector notifications credit no additional samples.

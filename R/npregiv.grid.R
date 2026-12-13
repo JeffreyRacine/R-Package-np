@@ -16,7 +16,7 @@
       .np_plot_joint_unavailable("finite-grid Gaussian influence factor exceeds the plot memory budget",
                                  call.=FALSE)
     maxima <- numeric(draws)
-    progress <- .np_plot_bootstrap_progress_begin(draws,"Gaussian plot calibration",unit="draw")
+    progress <- .np_plot_bootstrap_progress_begin(g,"Gaussian band sites",unit="sites")
     on.exit(.np_plot_progress_end(progress),add=TRUE)
   }
   value <- numeric(length(at))
@@ -54,7 +54,7 @@
           maxima[start:last] <- pmax(maxima[start:last],apply(abs(simulated),2L,max))
         }
       })
-      progress <- .np_plot_progress_tick(progress,as.integer(floor(draws*max(j)/g)))
+      progress <- .np_plot_progress_tick(progress,max(j))
     }
   }
   # One column per site suffices for the marginal Gaussian bands.

@@ -126,3 +126,51 @@ test_that("plot stages remain visible without exposing the resampling law", {
     }
   }
 })
+
+test_that("one quantile target can finish several batches including a short last batch", {
+  old <- options(np.messages = TRUE, np.plot.progress = TRUE)
+  on.exit(options(old), add = TRUE)
+  now <- 0
+  calls <- integer()
+  draws <- function(B, job) {
+    calls <<- c(calls, B)
+    now <<- now + 3
+    np:::.np_plot_progress_notify(done = B, total = B, force = TRUE)
+    matrix(seq_len(2L*B), nrow = 2L)
+  }
+  for (batch in c(4L, 9L)) {
+    calls <- integer()
+    z <- with_np_progress_bindings(list(.np_plot_quantile_polynomial_draws = draws),
+      capture_progress_shadow_trace(np:::.np_plot_progress_run({
+        np:::.np_plot_progress_plan(1L)
+        result <- np:::.np_plot_quantile_polynomial_reduce(9L, list(), c(0,0), 2L, batch)
+        expect_identical(np:::.np_plot_progress_runtime$context$target, 1L)
+        expect_null(np:::.np_plot_progress_runtime$context$draw.batch)
+        expect_identical(dim(result$maximum), c(9L, 1L))
+      }, enabled = TRUE), force_renderer = "single_line", now = function() now))
+    lines <- vapply(z$trace, `[[`, "", "line")
+    expect_identical(calls, if (batch == 4L) c(4L,4L,1L) else 9L)
+    expect_true(any(grepl("rep 9/9", lines)))
+    expect_false(any(grepl("target [23]/1|rep [14]/[14]", lines)))
+    if (batch == 4L) expect_true(any(grepl("rep 8/9", lines)))
+  }
+})
+
+test_that("IV Gaussian panels count distinct sites, including a panel of duplicates", {
+  old <- options(np.messages = TRUE, np.plot.progress = TRUE)
+  on.exit(options(old), add = TRUE)
+  now <- 0
+  at <- c(1:512, rep(512L, 512L), 513:514)
+  panel <- function(i) {
+    now <<- now + 3
+    list(value = at[i], scores = cbind(1, at[i], 2))
+  }
+  z <- capture_progress_shadow_trace(np:::.np_plot_corrected_activity_run(
+    "Constructing bands", suppressWarnings(np:::.np_iv_grid_limits(
+      at, 3L, panel, .05, "simultaneous", 999L, 929L))),
+    force_renderer = "single_line", now = function() now)
+  lines <- vapply(z$trace, `[[`, "", "line")
+  expect_true(any(grepl("sites 512/514", lines)))
+  expect_true(any(grepl("sites 514/514", lines)))
+  expect_false(any(grepl("draw [0-9]", lines)))
+})
