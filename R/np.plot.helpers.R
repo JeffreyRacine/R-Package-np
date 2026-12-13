@@ -200,6 +200,10 @@
 # together, including scoped ETAs. This runs only at an actual render.
 .np_plot_progress_line <- function(context, width) {
   activity <- .np_plot_activity_label(context$stage)
+  # A nested refit belongs to the pass whose replications are counted.
+  if (isTRUE(context$phase$bias) && !is.null(context$rep) &&
+      activity %in% c("Plot fit", "Bootstrap"))
+    activity <- "Bias bootstrap"
   prefix <- paste(context$state$pkg_prefix, activity)
   fields <- context$fields
   if (is.null(context$total) || context$total <= 1L || context$target == 0L)
@@ -214,6 +218,19 @@
   # An exceptionally long description yields to the target, work and time.
   short <- if (nchar(activity, type = "width") > 20L)
     paste(context$state$pkg_prefix, context$state$label) else prefix
+  # The general formatter protects scoped ETAs. On a small pane keep
+  # activity and whole counts first, dropping the scoped time if necessary.
+  if (width < 76L && !is.null(context$phase)) {
+    timed <- fields[!startsWith(fields, "elapsed ")]
+    if (nchar(paste0(prefix, " (", paste(timed, collapse = ", "), ")"),
+              type = "width") > width) {
+      fields <- timed[!grepl(" eta ", timed, fixed = TRUE)]
+      short <- paste(context$state$pkg_prefix,
+                     switch(activity, "Bias bootstrap" = "Bias", "Calibration" = "Calib.",
+                            "Rotating plot" = "Rotate", activity))
+      if (width < 30L) fields <- fields[!startsWith(fields, "target ")]
+    }
+  }
   line <- .np_progress_fit_fields(prefix, fields, width, short_prefix = short)
   if (nchar(line, type = "width") <= width) return(line)
   # Very narrow panes can hold only the activity.
