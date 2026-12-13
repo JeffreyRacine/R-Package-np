@@ -89,13 +89,27 @@
 # predictor at a time. Every draw still evaluates the entire response grid.
 # No second fit, RNG rewind or change to the 32-draw stream boundaries.
 .np_plot_quantile_polynomial_reduce <- function(B, job, center, ny, batch) {
-  groups <- lapply(seq.int(1L,B,by=batch), function(first) {
-    count <- as.integer(min(batch,B-first+1L))
-    if (count == B) return(.np_plot_quantile_polynomial_draws(count,job))
-    label <- sprintf("Resampling conditional CDFs (draws %d to %d of %d)",
-                     first,first+count-1L,B)
-    .np_plot_corrected_activity_run(label, .np_plot_quantile_polynomial_draws(count,job))
-  })
+  .np_plot_corrected_activity_run("Resampling conditional CDFs",
+    .np_plot_quantile_polynomial_blocks(B, job, center, ny, batch))
+}
+
+.np_plot_quantile_polynomial_blocks <- function(B, job, center, ny, batch) {
+  # One public target, even for a short last batch. Restore the previous
+  # display context on error as well as on ordinary completion.
+  collect <- function() {
+    context <- .np_plot_progress_runtime$context
+    if (!is.null(context)) {
+      previous <- context$draw.batch
+      on.exit(context$draw.batch <- previous, add = TRUE)
+    }
+    lapply(seq.int(1L,B,by=batch), function(first) {
+      count <- as.integer(min(batch,B-first+1L))
+      if (!is.null(context))
+        context$draw.batch <- list(offset = first-1L, count = count, total = B)
+      .np_plot_quantile_polynomial_draws(count,job)
+    })
+  }
+  groups <- collect()
   m <- length(center) %/% ny
   se <- numeric(length(center))
   mx <- matrix(0,B,m)

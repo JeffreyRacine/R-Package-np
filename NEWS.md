@@ -5,6 +5,8 @@
 * Plot progress leads with the current activity and keeps the resampling
   method out of the display. A second bias bootstrap reports its own
   estimated time remaining.
+* Large IV grids report distinct sites completed. Batched conditional
+  quantile plots count replications across batches within one target.
 
 * Categorical Tikhonov fits can reuse identical instrument and
   structural profiles, including categorical exogenous covariates.
