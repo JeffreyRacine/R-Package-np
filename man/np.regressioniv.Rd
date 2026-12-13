@@ -10,17 +10,14 @@
 \alias{residuals.npregiv}
 \alias{plot.npregiv}
 
-\title{
-Nonparametric Instrumental Regression
-}
+\title{Nonparametric Instrumental Regression}
 \description{
-\code{npregiv} computes nonparametric estimation of an instrumental
-regression function \eqn{\varphi}{phi} defined by conditional moment
-restrictions stemming from a structural econometric model: \eqn{E [Y -
-\varphi (Z,X) | W ] = 0}{E [Y - phi (Z,X) | W ] = 0}, and involving
-endogenous variables \eqn{Y} and \eqn{Z} and exogenous variables
-\eqn{X} and instruments \eqn{W}. The function \eqn{\varphi}{phi} is the
-solution of an ill-posed inverse problem.
+\code{npregiv} estimates the instrumental regression function
+\eqn{\varphi}{phi} defined by the conditional moment restriction
+\eqn{E[Y - \varphi(Z,X) \mid W] = 0}{E[Y - phi(Z,X) | W] = 0}.
+Here \eqn{Z} denotes the endogenous regressors, \eqn{X} the optional
+exogenous regressors and \eqn{W} the instruments. Estimating
+\eqn{\varphi}{phi} requires solving an ill-posed inverse problem.
 
 When \code{method="Tikhonov"}, \code{npregiv} uses the approach of
 Darolles, Fan, Florens and Renault (2011) modified for local
@@ -51,7 +48,7 @@ npregiv(y,
         iterate.max = 1000,
         iterate.Tikhonov = TRUE,
         iterate.Tikhonov.num = 1,
-        method = c("Landweber-Fridman","Tikhonov"),
+        method = c("Landweber-Fridman", "Tikhonov"),
         nmulti = NULL,
         optim.abstol = .Machine$double.eps,
         optim.maxattempts = 10,
@@ -65,13 +62,14 @@ npregiv(y,
         return.weights.phi.deriv.1 = FALSE,
         return.weights.phi.deriv.2 = FALSE,
         smooth.residuals = TRUE,
-        start.from = c("Eyz","EEywz"),
-        starting.values  = NULL,
+        start.from = c("Eyz", "EEywz"),
+        starting.values = NULL,
         stop.on.increase = TRUE,
         regtype = NULL,
         degree = NULL,
         nomad = FALSE,
-        \dots, se = FALSE)
+        \dots,
+        se = FALSE)
 
 \method{npregiv}{formula}(y,
         data = NULL,
@@ -87,38 +85,40 @@ npregiv(y,
      data.overlay = TRUE,
      data.rug = FALSE,
      output = c("plot", "data", "plot-data"),
-     \dots, plot.vars = NULL, neval = NULL, slope.method = "reported")
+     \dots,
+     plot.vars = NULL,
+     neval = NULL,
+     slope.method = "reported")
 }
+
 \arguments{
 \subsection{Data, Bandwidth Inputs And Formula Interface}{
-These arguments identify the response, endogenous variables, instruments, exogenous covariates, and evaluation data.
+Supply a formula, the individual training variables or a bandwidth object.
 }
 
-  \item{data}{
-    This argument belongs to the formula interface (including supported
-    formula-bearing bandwidth-object refits). Native calls must supply their
-    vectors, matrices or data frames directly, or use \code{with(data, ...)}.
-    Supplying \code{data}, including explicit \code{data = NULL}, to a native
-    route that does not consume it is an error; see
-    \code{\link{np-data-interfaces}}.
-
-    an optional data frame used with the formula interface. Formula roles are
-    written explicitly as \code{y ~ z | w} or \code{y ~ z | w | x}.
+  \item{bw}{
+    The original \code{npregiv.default} interface accepts a previous fit
+    or a list of stage bandwidths and regularization settings. A
+    Landweber-Fridman refit recomputes the stopping diagnostics and
+    returns \code{convergence = "BANDWIDTH_REPLAY"}, including when
+    \code{norm.index = 1}. Pass the bandwidth object returned by
+    \code{\link{npregivbw}} as the first argument of \code{npregiv(bw)}.
   }
 
-  \item{subset}{
-    an optional expression selecting training rows in the formula interface.
+  \item{data}{
+    An optional data frame for a formula of the form
+    \code{y ~ z | w} or \code{y ~ z | w | x}. For a call with separate
+    vectors, matrices or data frames, supply them directly or use
+    \code{with(data, ...)}. Passing \code{data}, even \code{data = NULL},
+    to a native call is an error. See \code{\link{np-data-interfaces}}.
   }
 
   \item{na.action}{
     a function specifying missing-value handling for the formula model frame.
   }
 
-  \item{newdata}{
-    an optional data frame supplying fit-time evaluation values for the
-    formula \code{z} and, when present, \code{x} partitions. Explicit
-    \code{zeval} and \code{xeval} take precedence. This is fit-time evaluation,
-    not a post-fit \code{predict()} method.
+  \item{subset}{
+    an optional expression selecting training rows in the formula interface.
   }
 
   \item{w}{
@@ -127,7 +127,6 @@ These arguments identify the response, endogenous variables, instruments, exogen
     combination thereof.
   }
 
-
   \item{x}{
     for \code{npregiv.default}, an \eqn{r}-variate data frame of exogenous regressors. The data
     types may be continuous, discrete (unordered and ordered factors),
@@ -135,22 +134,13 @@ These arguments identify the response, endogenous variables, instruments, exogen
     \code{npregiv} object.
   }
 
-
-  \item{xeval}{
-    an \eqn{r}-variate data frame of exogenous regressors on which the
-    regression will be estimated (evaluation data). By default,
-    evaluation takes place on the data provided by \code{x}.
-  }
-
-
-
   \item{y}{
-    a one (1) dimensional numeric or integer vector of dependent data, or a
-    formula using the explicit IV grammar described under \code{data}. Each
-    response element \eqn{i} corresponds to row \eqn{i} of \code{z}.
+    A numeric response vector with one entry per row of \code{z}, a
+    formula as described under \code{data}, or a bandwidth object from
+    \code{\link{npregivbw}}. To replace the response while retaining the
+    selected bandwidths and regularization, use
+    \code{npregiv(y = y.star, bws = bw)}.
   }
-
-
 
   \item{z}{
     a \eqn{p}-variate data frame of endogenous regressors. The data
@@ -158,6 +148,67 @@ These arguments identify the response, endogenous variables, instruments, exogen
     or some combination thereof.
   }
 
+\subsection{Evaluation Data And Returned Quantities}{
+Choose where to evaluate the fit and whether to return standard errors
+or response weights.
+}
+
+  \item{newdata}{
+    an optional data frame supplying fit-time evaluation values for the
+    formula \code{z} and, when present, \code{x} partitions. Explicit
+    \code{zeval} and \code{xeval} take precedence. This is fit-time evaluation,
+    not a post-fit \code{predict()} method.
+  }
+
+  \item{return.weights.phi}{
+    a logical value (defaults to \code{FALSE}) indicating whether to
+    return the weight matrix which when postmultiplied by the response
+    \eqn{y} delivers the instrumental regression with tuning fixed. With
+    \code{start.from="EEywz"}, the weights include the initial regression
+    on the instruments. With supplied starting values, the weights map changes
+    in the response to changes in the fit.
+  }
+
+  \item{return.weights.phi.deriv.1}{
+    a logical value (defaults to \code{FALSE}) indicating whether to
+    return the weight matrix which when postmultiplied by the response
+    \eqn{y} delivers the first partial derivative of the instrumental
+    regression with respect to \eqn{z}. For more than one continuous
+    coordinate, the returned component is a named list containing one weight
+    matrix per pure coordinate partial.
+  }
+
+  \item{return.weights.phi.deriv.2}{
+    a logical value (defaults to \code{FALSE}) indicating whether to
+    return the weight matrix which when postmultiplied by the response
+    \eqn{y} delivers the second partial derivative of the instrumental
+    regression with respect to \eqn{z}. For more than one continuous
+    coordinate, the returned component is a named list containing one weight
+    matrix per pure coordinate partial.
+  }
+
+  \item{se}{
+    Request experimental analytic standard errors for the fitted regularized
+    curve under independent sampling. The calculation treats bandwidths,
+    degree, regularization parameters and the returned iteration as fixed.
+    Retrieve training results with \code{se(fit)} and
+    \code{gradients(fit, se=TRUE)}. For a supplied evaluation grid, use
+    \code{fit$phi.eval.se} and \code{fit$phi.deriv.eval.1.se}.
+    For degree two or higher use \code{gradients(fit, se=TRUE, gradient.order=2L)}
+    for stored second partials and \code{fit$phi.deriv.eval.2.se} on an
+    evaluation grid. The computation requires identified local polynomial systems.
+    For unordered Tikhonov predictors or instruments, specify the same unordered
+    kernel explicitly for every stage. Sample-dependent support bounds are
+    outside the fixed-support calculation.
+    In historical fits, a slope whose recorded iterate differs from the reported slope has
+    unavailable uncertainty.
+  }
+
+  \item{xeval}{
+    an \eqn{r}-variate data frame of exogenous regressors on which the
+    regression will be estimated (evaluation data). By default,
+    evaluation takes place on the data provided by \code{x}.
+  }
 
   \item{zeval}{
     a \eqn{p}-variate data frame of endogenous regressors on which the
@@ -165,112 +216,8 @@ These arguments identify the response, endogenous variables, instruments, exogen
     takes place on the data provided by \code{z}.
   }
 
-\subsection{Plot Controls}{
-Choose the displayed quantity, data overlays and plot output.
-}
-
-  \item{slope.method}{
-    For a continuous structural slope, \code{"reported"} uses the fitted
-    local slope in the bias correction. With \code{gradients=TRUE},
-    \code{errors="bootstrap"}, \code{center="bias-corrected"},
-    \code{bootstrap="inid"} and \code{interval="sd"},
-    \code{"differentiated"} uses a centered numerical derivative of the fitted
-    structural level plus the analytic derivative of the moment correction.
-    The same draws supply pointwise, simultaneous and Bonferroni limits.
-    Each pairs draw recomputes both terms with the original bandwidths,
-    regularization path and difference step. This experimental option applies
-    to one continuous endogenous predictor and one continuous instrument with
-    no exogenous predictors. The displayed uncorrected slope is the fitted slope.
-  }
-  \item{plot.vars,neval}{
-    For a structural slice, supply the name or index of one endogenous
-    coordinate and optionally the number of evaluation sites (default 50).
-    A multivariate fit varies the first endogenous coordinate by default.
-    The other endogenous and exogenous coordinates are held at their
-    empirical median profiles. The subtitle and saved request record these
-    values. An enabled response overlay shows the original observations
-    across all profiles. A curve at marginal median coordinates can extend into
-    regions of sparse joint support. A univariate fit uses its stored coordinates unless
-    a new slice is requested. Instruments do not enter the plotted axis.
-  }
-
-  \item{data.overlay}{
-    logical; overlay the training response on a structural-function display.
-    The default is \code{TRUE}, as for \code{plot.npregression}. It is ignored
-    for derivative displays because response values and derivatives do not
-    share a common vertical scale. When limits are not supplied, the structural
-    curve and response are both included in the displayed range.
-  }
-
-  \item{data.rug}{
-    logical; add a rug showing the training \code{z} support. The default is
-    \code{FALSE}. A rug may accompany either structural-function or derivative
-    displays; categorical endogenous coordinates omit the numerical rug.
-  }
-
-  \item{gradients}{
-    logical; display the first partial derivative with respect to the
-    continuous endogenous coordinate shown in this panel. The default is \code{FALSE}.
-  }
-
-  \item{output}{Plot return mode: \code{"plot"} draws; \code{"data"}
-    returns \code{\link{np_plot_data}}; \code{"plot-data"} does both.}
-
-
-\subsection{Landweber-Fridman Iteration Controls}{
-These arguments control the Landweber-Fridman iteration path.
-}
-
-  \item{constant}{
-    the constant to use when using  \code{method="Landweber-Fridman"}.
-  }
-
-
-  \item{iterate.diff.tol}{
-    the search tolerance for the difference in the stopping rule from
-    iteration to iteration when using \code{method="Landweber-Fridman"}
-    (disable by setting to zero).
-  }
-
-
-  \item{iterate.max}{
-    an integer indicating the maximum number of iterations permitted
-    before termination occurs when using \code{method="Landweber-Fridman"}.
-  }
-
-
-  \item{iterate.Tikhonov}{
-    a logical value controlling whether \code{alpha} is reselected after the
-    first response-adaptive bandwidth/operator refinement. It does not change
-    the order of the fixed order-two criterion used to select \code{alpha}.
-  }
-
-
-  \item{iterate.Tikhonov.num}{
-    a positive integer giving the number of outer response-adaptive
-    bandwidth/operator refinement cycles. It is not the order of iterated
-    Tikhonov regularization.
-  }
-
-
-  \item{method}{
-    the regularization method employed (defaults to
-    \code{"Landweber-Fridman"}, see Horowitz (2011); see Darolles,
-    Fan, Florens and Renault (2011) for details for
-    \code{"Tikhonov"}).
-  }
-
-
-  \item{nmulti}{
-    integer number of times to restart the process of finding extrema of
-    the cross-validation function from different (random) initial
-    points.
-  }
-
-
-
-\subsection{Optimization Controls}{
-These arguments control numerical optimization for the inverse problem.
+\subsection{Regression Smoothing Controls}{
+Choose the regression type and polynomial degree for the internal fits.
 }
 
   \item{degree}{
@@ -279,13 +226,34 @@ These arguments control numerical optimization for the inverse problem.
     recycled across IV stages.
   }
 
-
   \item{nomad}{
     logical or \code{"auto"}. Only \code{FALSE} is currently supported by the
     bespoke \code{npregiv} objective. \code{TRUE} and \code{"auto"} fail
     explicitly rather than being silently ignored.
   }
 
+  \item{p}{
+    the order of the local polynomial regression (defaults to
+    \code{p=1}, i.e. local linear). This legacy argument is retained. If it is
+    supplied together with modern smoothing controls, the specifications must
+    be equivalent.
+  }
+
+  \item{regtype}{
+    an optional modern fixed-degree spelling: \code{"lc"}, \code{"ll"}, or
+    \code{"lp"}. Omitting both \code{regtype} and \code{degree} preserves the
+    historical \code{p=1} default exactly.
+  }
+
+\subsection{Bandwidth Search And Optimization}{
+Control the starting points, random seed and numerical optimizer.
+}
+
+  \item{nmulti}{
+    integer number of times to restart the process of finding extrema of
+    the cross-validation function from different (random) initial
+    points.
+  }
 
   \item{optim.abstol}{
     the absolute convergence tolerance used by \code{\link{optim}}. Only useful
@@ -293,20 +261,18 @@ These arguments control numerical optimization for the inverse problem.
     zero. Defaults to \code{.Machine$double.eps}.
   }
 
-
   \item{optim.maxattempts}{
     maximum number of attempts taken trying to achieve successful
     convergence in \code{\link{optim}}. Defaults to \code{10}.
   }
 
-
   \item{optim.maxit}{
     maximum number of iterations used by \code{\link{optim}}. Defaults
-     to \code{500}.
-   }
+    to \code{500}.
+  }
 
-
-  \item{optim.method}{ method used by \code{\link{optim}} for minimization of
+  \item{optim.method}{
+    method used by \code{\link{optim}} for minimization of
     the objective function. See \code{?optim} for references. Defaults
     to \code{"Nelder-Mead"}.
 
@@ -336,106 +302,44 @@ These arguments control numerical optimization for the inverse problem.
     \code{sqrt(.Machine$double.eps)}, typically about \code{1e-8}.
   }
 
-  \item{p}{
-    the order of the local polynomial regression (defaults to
-    \code{p=1}, i.e. local linear). This legacy argument is retained. If it is
-    supplied together with modern smoothing controls, the specifications must
-    be equivalent.
+  \item{random.seed}{
+    Integer seed for the numerical search. The default is \code{42}.
+    Restoring the caller's random number state requires a verifiable
+    initialized state. See \link{np_rng_scope}.
   }
 
-  \item{regtype}{
-    an optional modern fixed-degree spelling: \code{"lc"}, \code{"ll"}, or
-    \code{"lp"}. Omitting both \code{regtype} and \code{degree} preserves the
-    historical \code{p=1} default exactly.
-  }
-
-
-
-\subsection{Returned Weights And Smooth Residuals}{
-These arguments control returned kernel weights, starting values, residual smoothing, and iteration stopping behavior.
+\subsection{Regularization Method And Landweber-Fridman Iteration}{
+Choose a regularization method and, for Landweber-Fridman, set the
+step size and stopping rule.
 }
 
-  \item{penalize.iteration}{ a logical value indicating whether to
+  \item{constant}{
+    the constant to use when using  \code{method="Landweber-Fridman"}.
+  }
+
+  \item{iterate.diff.tol}{
+    the search tolerance for the difference in the stopping rule from
+    iteration to iteration when using \code{method="Landweber-Fridman"}
+    (disable by setting to zero).
+  }
+
+  \item{iterate.max}{
+    an integer indicating the maximum number of iterations permitted
+    before termination occurs when using \code{method="Landweber-Fridman"}.
+  }
+
+  \item{method}{
+    the regularization method employed (defaults to
+    \code{"Landweber-Fridman"}, see Horowitz (2011); see Darolles,
+    Fan, Florens and Renault (2011) for details for
+    \code{"Tikhonov"}).
+  }
+
+  \item{penalize.iteration}{
+    a logical value indicating whether to
     penalize the norm by the number of iterations or not (default
     \code{TRUE})
-  }    
-
-
-  \item{random.seed}{
-    Temporary caller-state restoration requires a certifiable initialized
-    state; see \link{np_rng_scope}.
-    an integer used to seed R's random number generator. This ensures
-    replicability of the numerical search. Defaults to 42.
   }
-
-
-  \item{se}{
-    Request experimental analytic standard errors for the fitted regularized
-    curve under independent sampling. The calculation treats bandwidths,
-    degree, regularization parameters and the returned iteration as fixed.
-    Retrieve training results with \code{se(fit)} and
-    \code{gradients(fit, se=TRUE)}. For a supplied evaluation grid, use
-    \code{fit$phi.eval.se} and \code{fit$phi.deriv.eval.1.se}.
-    For degree two or higher use \code{gradients(fit, se=TRUE, gradient.order=2L)}
-    for stored second partials and \code{fit$phi.deriv.eval.2.se} on an
-    evaluation grid. The computation requires identified local polynomial systems.
-    For unordered Tikhonov predictors or instruments, specify the same unordered
-    kernel explicitly for every stage. Sample-dependent support bounds are
-    outside the fixed-support calculation.
-    In historical fits, a slope whose recorded iterate differs from the reported slope has
-    unavailable uncertainty.
-  }
-  \item{return.weights.phi}{
-    a logical value (defaults to \code{FALSE}) indicating whether to
-    return the weight matrix which when postmultiplied by the response
-    \eqn{y} delivers the instrumental regression with tuning fixed. With
-    \code{start.from="EEywz"}, the weights include the initial regression
-    on the instruments. With supplied starting values, the weights map changes
-    in the response to changes in the fit.
-  }
-
-
-  \item{return.weights.phi.deriv.1}{
-    a logical value (defaults to \code{FALSE}) indicating whether to
-    return the weight matrix which when postmultiplied by the response
-    \eqn{y} delivers the first partial derivative of the instrumental
-    regression with respect to \eqn{z}. For more than one continuous
-    coordinate, the returned component is a named list containing one weight
-    matrix per pure coordinate partial.
-  }
-
-
-  \item{return.weights.phi.deriv.2}{
-    a logical value (defaults to \code{FALSE}) indicating whether to
-    return the weight matrix which when postmultiplied by the response
-    \eqn{y} delivers the second partial derivative of the instrumental
-    regression with respect to \eqn{z}. For more than one continuous
-    coordinate, the returned component is a named list containing one weight
-    matrix per pure coordinate partial.
-  }
-
-
-  \item{smooth.residuals}{ a logical value indicating whether to
-    optimize bandwidths for the regression of
-    \eqn{(y-\varphi(z))}{(y-phi(z))} on \eqn{w} (defaults to
-    \code{TRUE}) or for the regression of \eqn{\varphi(z)}{phi(z)} on
-    \eqn{w} during iteration
-  }
-
-
-  \item{start.from}{ a character string indicating whether to start from
-    \eqn{E(Y|z)} (default, \code{"Eyz"}) or from \eqn{E(E(Y|w)|z)} (this can
-    be overridden by providing \code{starting.values} below)
-  }  
-
-
-  \item{starting.values}{ an optional finite numeric vector supplying the
-    training-row structural initialization. Its derivative state is estimated
-    from the corresponding local-polynomial interpolant using the selected
-    smoothing contract; it is not set to zero. When weights are requested,
-    this supplied initialization is treated as fixed with respect to \eqn{y}.
-  }
-
 
   \item{stop.on.increase}{
     a logical value (defaults to \code{TRUE}) indicating whether to halt
@@ -444,17 +348,14 @@ These arguments control returned kernel weights, starting values, residual smoot
     but increased)
   }
 
-
-
 \subsection{Tikhonov Regularization Controls}{
-These arguments control Tikhonov regularization and its bandwidth.
+Specify the penalties or control their selection and refinement.
 }
 
   \item{alpha}{
     a numeric scalar that, if supplied, is used rather than numerically
     solving for \code{alpha}, when using \code{method="Tikhonov"}.
-    }
-
+  }
 
   \item{alpha.iter}{
     a positive numeric scalar that, if supplied, is used for the ordinary
@@ -462,18 +363,15 @@ These arguments control Tikhonov regularization and its bandwidth.
     selecting a refined regularization parameter numerically.
   }
 
-
   \item{alpha.max}{
     maximum of search range for \eqn{\alpha}{alpha}, the Tikhonov
     regularization parameter, when using  \code{method="Tikhonov"}.
   }
 
-
   \item{alpha.min}{
     minimum of search range for \eqn{\alpha}{alpha}, the Tikhonov
     regularization parameter, when using \code{method="Tikhonov"}.
   }
-
 
   \item{alpha.tol}{
     the search tolerance for \code{optimize} when solving for
@@ -481,22 +379,104 @@ These arguments control Tikhonov regularization and its bandwidth.
     when using \code{method="Tikhonov"}.
   }
 
-
-  \item{bw}{
-    an object which, if provided, contains bandwidths and parameters
-    (obtained from a previous invocation of \code{npregiv}) required to
-    re-compute the estimator without having to re-run cross-validation
-    and/or numerical optimization which is particularly costly in this
-    setting (see details below for an illustration of its use). A
-    Landweber-Fridman replay returns the recomputed stopping diagnostics and
-    uses \code{convergence="BANDWIDTH_REPLAY"}, including when
-    \code{norm.index=1}.
+  \item{iterate.Tikhonov}{
+    a logical value controlling whether \code{alpha} is reselected after the
+    first response-adaptive bandwidth/operator refinement. It does not change
+    the order of the fixed order-two criterion used to select \code{alpha}.
   }
 
+  \item{iterate.Tikhonov.num}{
+    a positive integer giving the number of outer response-adaptive
+    bandwidth/operator refinement cycles. It is not the order of iterated
+    Tikhonov regularization.
+  }
 
+\subsection{Residual Smoothing And Starting Values}{
+Choose how to smooth residuals and initialize the iteration.
+}
+
+  \item{smooth.residuals}{
+    a logical value indicating whether to
+    optimize bandwidths for the regression of
+    \eqn{(y-\varphi(z))}{(y-phi(z))} on \eqn{w} (defaults to
+    \code{TRUE}) or for the regression of \eqn{\varphi(z)}{phi(z)} on
+    \eqn{w} during iteration
+  }
+
+  \item{start.from}{
+    a character string indicating whether to start from
+    \eqn{E(Y|z)} (default, \code{"Eyz"}) or from \eqn{E(E(Y|w)|z)} (this can
+    be overridden by providing \code{starting.values} below)
+  }
+
+  \item{starting.values}{
+    an optional finite numeric vector supplying the
+    training-row structural initialization. Its derivative state is estimated
+    from the corresponding local-polynomial interpolant using the selected
+    smoothing contract; it is not set to zero. When weights are requested,
+    this supplied initialization is treated as fixed with respect to \eqn{y}.
+  }
+
+\subsection{Plot Controls}{
+Choose the displayed quantity, evaluation sites, data overlays and plot output.
+}
+
+  \item{data.overlay}{
+    logical; overlay the training response on a structural-function display.
+    The default is \code{TRUE}, as for \code{plot.npregression}. It is ignored
+    for derivative displays because response values and derivatives do not
+    share a common vertical scale. When limits are not supplied, the structural
+    curve and response are both included in the displayed range.
+  }
+
+  \item{data.rug}{
+    logical; add a rug showing the training \code{z} support. The default is
+    \code{FALSE}. A rug may accompany either structural-function or derivative
+    displays; categorical endogenous coordinates omit the numerical rug.
+  }
+
+  \item{gradients}{
+    logical; display the first partial derivative with respect to the
+    continuous endogenous coordinate shown in this panel. The default is \code{FALSE}.
+  }
+
+  \item{neval}{
+    Number of evaluation sites for a continuous structural slice.
+    The default for a new slice is 50. A univariate fit uses its stored
+    coordinates unless a new slice is requested.
+  }
+
+  \item{output}{
+    Use \code{"plot"} to draw the plot, \code{"data"} to return a
+    \code{\link{np_plot_data}} object, or \code{"plot-data"} for both.
+  }
+
+  \item{plot.vars}{
+    Name or index of the endogenous coordinate to display. A multivariate
+    fit varies the first endogenous coordinate by default. The remaining
+    endogenous and exogenous coordinates are held at their empirical
+    median profiles. The subtitle and saved request record these values.
+    A response overlay shows the observations across all profiles.
+    A slice at marginal medians can extend into regions of sparse joint
+    support. Instruments do not enter the plotted axis.
+  }
+
+  \item{slope.method}{
+    For a continuous structural slope, \code{"reported"} uses the fitted
+    local slope in the bias correction. With \code{gradients=TRUE},
+    \code{errors="bootstrap"}, \code{center="bias-corrected"},
+    \code{bootstrap="inid"} and \code{interval="sd"},
+    \code{"differentiated"} uses a centered numerical derivative of the fitted
+    structural level plus the analytic derivative of the moment correction.
+    The same draws supply pointwise, simultaneous and Bonferroni limits.
+    Each pairs draw recomputes both terms with the original bandwidths,
+    regularization path and difference step. This experimental option applies
+    to one continuous endogenous predictor and one continuous instrument with
+    no exogenous predictors. The displayed uncorrected slope is the fitted slope.
+  }
 
 \subsection{Additional Arguments}{
-Further arguments are passed to lower-level kernel-sum and estimation routines.
+Supply further options for estimation or plotting.
 }
 
   \item{\dots}{
@@ -513,10 +493,25 @@ Further arguments are passed to lower-level kernel-sum and estimation routines.
     frame as applicable. Explicit \code{xlim} and \code{ylim} are honored;
     automatic limits include every active curve, overlay, and rug layer.
   }
-
-
 }
+
 \details{
+  To select bandwidths and regularization first, use \code{\link{npregivbw}}.
+  Pass the bandwidth object to \code{npregiv} to fit the model
+  or to \code{\link{npregivhat}} to obtain the response weights.
+
+  \preformatted{
+    bw <- npregivbw(y ~ z | w, data = ivdata)
+    fit <- npregiv(bw)
+  }
+
+  The single call \code{npregiv(y ~ z | w, data = ivdata)} selects
+  the tuning as part of the fit. Use \code{bw <- npregivbw(fit)}
+  to extract it without repeating the search. The smoothing and search
+  arguments control selection. Once selected, the bandwidths and
+  regularization stay fixed when you change the evaluation grid or request
+  standard errors with \code{npregiv(bw, se = TRUE)}.
+
 For continuous unrestricted IV curves, \code{plot(fit, errors="asymptotic")}
 computes the joint independent-case variation of the fitted IV operators and
 the structural estimate at the displayed coordinates. The default center is
@@ -528,11 +523,6 @@ Coverage evidence is design-specific. Analytic bands for the continuous
 moment-corrected center are unavailable. With weaker instruments the full
 case derivative of that correction materially overestimated sampling variation
 in a retained finite-sample study.
-
-Use \code{\link{npregivbw}} to extract the selected tuning, then
-\code{npregiv(bws = tune)} to replay it. The matching
-\code{\link{npregivhat}} applies the frozen response operator to new
-response columns. The original fit selects its tuning once.
 
   Formula variables of class \code{ts}, including lagged variables, are
   aligned on their common time support before fitting. Other variables
@@ -569,8 +559,8 @@ response columns. The original fit selects its tuning once.
   remains specific to that response. These changes can affect selection
   for sparse or poorly conditioned local designs.
 
-  Replaying a fit from an earlier version with \code{bw=model.iv} or
-  \code{bws=npregivbw(model.iv)} retains its original projection rule.
+  Replaying a fit from an earlier version with \code{bw = fit} or
+  \code{bws = npregivbw(fit)} retains its original projection rule.
   Passing only a list of bandwidths and penalties to \code{bw} requests
   a new fit at those values, using the current rule.
 
@@ -755,60 +745,18 @@ response columns. The original fit selects its tuning once.
   }{||(E(y|w)-E(phi(z,x)|w))/E(y|w)||^2 } stops falling in value and
   starts rising.
 
-  The option \code{bw=} would be useful, say, when bootstrapping is
-  necessary. Note that when passing \code{bw}, it must be obtained from
-  a previous invocation of \code{npregiv}. For instance, if
-  \code{model.iv} was obtained from an invocation of \code{npregiv} with
-  \code{method="Landweber-Fridman"}, then the following needs to be fed
-  to the subsequent invocation of \code{npregiv}:
+  To refit a new response on the same training rows, use
+  \code{npregiv(y = y.star, bws = bw)} with the bandwidth object from
+  \code{\link{npregivbw}}. This retains the selected iteration or the
+  penalties and bandwidths for each Tikhonov refinement.
 
-  \preformatted{
+  The original \code{bw} argument also accepts a previous fit or a list
+  of stage settings. For Landweber-Fridman these include
+  \code{bw.E.y.w}, \code{bw.E.y.z}, \code{bw.resid.w},
+  \code{bw.resid.fitted.w.z} and \code{norm.index}. For Tikhonov they
+  include \code{alpha}, \code{alpha.iter}, \code{bw.E.y.w},
+  \code{bw.E.E.y.w.z}, \code{bw.E.phi.w} and \code{bw.E.E.phi.w.z}.
 
-    model.iv <- npregiv(\dots)
-
-    bw <- NULL
-    bw$bw.E.y.w <- model.iv$bw.E.y.w
-    bw$bw.E.y.z <- model.iv$bw.E.y.z
-    bw$bw.resid.w <- model.iv$bw.resid.w
-    bw$bw.resid.fitted.w.z <- model.iv$bw.resid.fitted.w.z
-    bw$norm.index <- model.iv$norm.index
-
-    foo <- npregiv(\dots,bw=bw)
-  }
-
-  If, on the other hand \code{model.iv} was obtained from an invocation
-  of \code{npregiv} with \code{method="Tikhonov"}, then the following
-  needs to be fed to the subsequent invocation of \code{npregiv}:
-
-  \preformatted{
-
-    model.iv <- npregiv(\dots)
-
-    bw <- NULL
-    bw$alpha <- model.iv$alpha
-    bw$alpha.iter <- model.iv$alpha.iter
-    bw$bw.E.y.w <- model.iv$bw.E.y.w
-    bw$bw.E.E.y.w.z <- model.iv$bw.E.E.y.w.z
-    bw$bw.E.phi.w <- model.iv$bw.E.phi.w
-    bw$bw.E.E.phi.w.z <- model.iv$bw.E.E.phi.w.z
-
-    foo <- npregiv(\dots,bw=bw)    
-
-  }
-
-  Or, if \code{model.iv} was obtained from an invocation of
-  \code{npregiv} with either \code{method="Landweber-Fridman"} or
-  \code{method="Tikhonov"}, then the following would also work:
-
-  \preformatted{
-
-    model.iv <- npregiv(\dots)
-
-    foo <- npregiv(\dots,bw=model.iv)    
-
-  }
-
-  
   When exogenous predictors \code{x} (\code{xeval}) are passed, they are
   appended to both the endogenous predictors \code{z} and the
   instruments \code{w} as additional columns. If this is not desired,
@@ -914,14 +862,10 @@ response columns. The original fit selects its tuning once.
   Jeffrey S. Racine \email{racinej@mcmaster.ca}, Samuele Centorrino
  \email{samuele.centorrino@univ-tlse1.fr}
 }
-\note{
-This function should be considered to be in \sQuote{beta test} status until further notice.
-}
-
 \seealso{
   \code{\link{npregivbw}}, \code{\link{npregivhat}},
+  \code{\link{npregivderiv}}, \code{\link{npreg}},
   \code{\link{np.kernels}}, \code{\link{np.options}}, \code{\link{plot}}
-\code{\link{npregivderiv},\link{npreg}}
 }
 \examples{
 \dontrun{
@@ -952,8 +896,9 @@ y <- phi(z) + u
 ivdata <- data.frame(y, z, w)
 ivdata <- ivdata[order(ivdata$z), ]
 
-model.iv <- npregiv(y ~ z | w, data = ivdata, regtype = "ll")
-phi.iv <- fitted(model.iv)
+bw <- npregivbw(y ~ z | w, data = ivdata, regtype = "ll")
+fit <- npregiv(bw)
+phi.iv <- fitted(fit)
 
 ## Compare with the non-IV local-linear estimator of E(y | z).
 

@@ -10,19 +10,15 @@
 \alias{residuals.npregivderiv}
 \alias{plot.npregivderiv}
 
-\title{
-Nonparametric Instrumental Derivatives
-}
+\title{Nonparametric Instrumental Regression Derivative}
 \description{
-\code{npregivderiv} uses the approach of Florens, Racine and Centorrino
-(2018) to compute the partial derivative of a nonparametric
-estimation of an instrumental regression function \eqn{\varphi}{phi}
-defined by conditional moment restrictions stemming from a structural
-econometric model: \eqn{E [Y - \varphi (Z,X) | W ] = 0}{E [Y - phi (Z,X)
-| W ] = 0}, and involving endogenous variables \eqn{Y} and \eqn{Z} and
-exogenous variables \eqn{X} and instruments \eqn{W}. The derivative
-function \eqn{\varphi'}{phi'} is the solution of an ill-posed inverse
-problem, and is computed using Landweber-Fridman regularization.
+\code{npregivderiv} estimates the derivative \eqn{\varphi'}{phi'} of
+the instrumental regression function defined by the conditional moment
+restriction \eqn{E[Y - \varphi(Z) \mid W] = 0}{E[Y - phi(Z) | W] = 0}.
+Here \eqn{Z} is a single continuous endogenous regressor and \eqn{W}
+denotes the instruments. The estimator of Florens, Racine and Centorrino
+(2018) uses Landweber-Fridman regularization to solve the ill-posed
+inverse problem for the derivative.
   \npGuideLinks}
 \usage{
 npregivderiv(y,
@@ -41,13 +37,15 @@ npregivderiv(y,
              nmulti = NULL,
              random.seed = 42,
              smooth.residuals = TRUE,
-             start.from = c("Eyz","EEywz"),
+             start.from = c("Eyz", "EEywz"),
              starting.values = NULL,
              stop.on.increase = TRUE,
-             regtype = c("ll","lc","lp"),
+             regtype = c("ll", "lc", "lp"),
              degree = NULL,
              nomad = FALSE,
-             ..., se = FALSE, .iv.path = NULL)
+             \dots,
+             se = FALSE,
+             .iv.path = NULL)
 
 \method{npregivderiv}{formula}(y,
              data = NULL,
@@ -57,62 +55,42 @@ npregivderiv(y,
              zeval = NULL,
              weval = NULL,
              xeval = NULL,
-             ...)
+             \dots)
 
 \method{plot}{npregivderiv}(x,
      gradients = TRUE,
      data.overlay = TRUE,
      data.rug = FALSE,
      output = c("plot", "data", "plot-data"),
-     ..., neval = NULL)
+     \dots,
+     neval = NULL)
 }
+
 \arguments{
-  \item{se}{Logical. Request independent-case standard errors for the direct
-    slope and integrated level at the fitted bandwidths, degree and selected
-    Landweber path. The default is \code{FALSE}.}
-  \item{.iv.path}{Internal realized tuning path supplied by the bandwidth-object method. For public replay use \code{bws = tune}.}
 \subsection{Data, Bandwidth Inputs And Formula Interface}{
-These arguments identify the response, endogenous variables, instruments, exogenous covariates, and evaluation data.
+Supply a formula, the individual training variables or a bandwidth object.
 }
 
   \item{data}{
-    This argument belongs to the formula interface (including supported
-    formula-bearing bandwidth-object refits). Native calls must supply their
-    vectors, matrices or data frames directly, or use \code{with(data, ...)}.
-    Supplying \code{data}, including explicit \code{data = NULL}, to a native
-    route that does not consume it is an error; see
-    \code{\link{np-data-interfaces}}.
-
-    an optional data frame used with the formula interface. This estimator
-    accepts \code{y ~ z | w}. The shared parser recognizes the optional
-    \code{| x} partition but this univariate derivative operator rejects it
-    explicitly; see Details.
-  }
-
-  \item{subset}{
-    an optional expression selecting training rows in the formula interface.
+    An optional data frame for a formula of the form
+    \code{y ~ z | w}. For a call with separate
+    vectors, matrices or data frames, supply them directly or use
+    \code{with(data, ...)}. Passing \code{data}, even \code{data = NULL},
+    to a native call is an error. See \code{\link{np-data-interfaces}}.
   }
 
   \item{na.action}{
     a function specifying missing-value handling for the formula model frame.
   }
 
-  \item{newdata}{
-    an optional data frame supplying fit-time values of formula variable
-    \code{z} at which to evaluate the structural derivative. It may contain
-    any positive number of rows. Explicit \code{zeval} takes precedence.
+  \item{subset}{
+    an optional expression selecting training rows in the formula interface.
   }
 
   \item{w}{
     a \eqn{q}-variate data frame of instruments. The data types may be
     continuous, discrete (unordered and ordered factors), or some
     combination thereof.
-  }
-
-  \item{weval}{
-    retained for compatibility. The inverse problem is defined on the
-    training instruments, so a supplied value must equal \code{w}; use
-    \code{zeval} to request derivative evaluation.
   }
 
   \item{x}{
@@ -122,22 +100,44 @@ These arguments identify the response, endogenous variables, instruments, exogen
     \code{plot.npregivderiv}, an \code{npregivderiv} object.
   }
 
-  \item{xeval}{
-    reserved with \code{x}; it is not available until the derivative operator
-    supports separate exogenous regressors.
-  }
-
-
   \item{y}{
-    a one (1) dimensional numeric or integer vector of dependent data, or a
-    formula using the explicit IV grammar described under \code{data}. Each
-    response element \eqn{i} corresponds to row \eqn{i} of \code{z}.
+    A numeric response vector with one entry per row of \code{z}, a
+    formula as described under \code{data}, or a bandwidth object from
+    \code{\link{npregivderivbw}}. To replace the response while retaining the
+    selected bandwidths and regularization, use
+    \code{npregivderiv(y = y.star, bws = bw)}.
   }
-
 
   \item{z}{
     one finite continuous numeric endogenous regressor with at least two
     distinct support points.
+  }
+
+\subsection{Evaluation Data And Returned Quantities}{
+Choose where to evaluate the fit and whether to return standard errors.
+}
+
+  \item{newdata}{
+    an optional data frame supplying fit-time values of formula variable
+    \code{z} at which to evaluate the structural derivative. It may contain
+    any positive number of rows. Explicit \code{zeval} takes precedence.
+  }
+
+  \item{se}{
+    Logical. Request independent-case standard errors for the direct
+    slope and integrated level at the fitted bandwidths, degree and selected
+    Landweber path. The default is \code{FALSE}.
+  }
+
+  \item{weval}{
+    retained for compatibility. The inverse problem is defined on the
+    training instruments, so a supplied value must equal \code{w}; use
+    \code{zeval} to request derivative evaluation.
+  }
+
+  \item{xeval}{
+    reserved with \code{x}; it is not available until the derivative operator
+    supports separate exogenous regressors.
   }
 
   \item{zeval}{
@@ -147,111 +147,8 @@ These arguments identify the response, endogenous variables, instruments, exogen
     By default no separate evaluation surface is stored.
   }
 
-\subsection{Plot Controls}{
-Choose the displayed quantity, data overlays and plot output.
-}
-
-  \item{data.overlay}{
-    logical; overlay the training response on a structural-function display.
-    The default is \code{TRUE}, as for \code{plot.npregression}. It is ignored
-    when \code{gradients=TRUE} because response values and derivatives do not
-    share a common vertical scale. When limits are not supplied, the structural
-    curve and response are both included in the displayed range.
-  }
-
-  \item{neval}{Number of evaluation sites for continuous IV bands. Analytic bands use the displayed points by default. Pairs bands use the supplied evaluation grid or 50 equally spaced sites over the observed range.}
-  \item{data.rug}{
-    logical; add a rug showing the training \code{z} support. The default is
-    \code{FALSE}, and it applies to both derivative and structural-function
-    displays.
-  }
-
-  \item{gradients}{
-    logical; display the structural derivative when \code{TRUE}, the default,
-    or the reconstructed training structural function when \code{FALSE}.
-    Derivative displays use \code{zeval} and \code{phi.prime.eval} when a
-    separate evaluation grid was supplied.
-  }
-
-  \item{output}{Plot return mode: \code{"plot"} draws; \code{"data"}
-    returns \code{\link{np_plot_data}}; \code{"plot-data"} does both.}
-
-\subsection{Iteration Controls}{
-These arguments control derivative iteration and reproducibility settings.
-}
-
-\item{constant}{
-  the constant to use for Landweber-Fridman iteration.
-}
-
-
-  \item{iterate.break}{
-    a logical value indicating whether to compute all objects up to
-    \code{iterate.max} or to break when a potential optimum arises
-    (useful for inspecting full stopping rule profile up to
-    \code{iterate.max})
-  }
-
-
-  \item{iterate.max}{
-    an integer indicating the maximum number of complete positive
-    Landweber-Fridman states to evaluate. The initialization state is
-    numbered zero and does not consume this budget.
-  }
-
-
-  \item{nmulti}{
-    integer number of times to restart the process of finding extrema of
-    the cross-validation function from different (random) initial
-    points.
-  }
-
-
-  \item{random.seed}{
-    Temporary caller-state restoration requires a certifiable initialized
-    state; see \link{np_rng_scope}.
-    an integer used to seed R's random number generator. This ensures
-    replicability of the numerical search. Defaults to 42.
-  }
-
-
-\subsection{Residual Smoothing And Starting Values}{
-These arguments control residual smoothing and the initial derivative path.
-}
-
-\item{smooth.residuals}{
-  a logical value (defaults to \code{TRUE}) indicating whether to
-  optimize bandwidths for the regression of \eqn{y-\varphi(z)}{y-phi(z)}
-  on \eqn{w} or for the regression of \eqn{\varphi(z)}{phi(z)} on
-  \eqn{w} during Landweber-Fridman iteration.
- }
-
-
-\item{start.from}{ a character string indicating whether to start from
-  \eqn{E(Y|z)} (default, \code{"Eyz"}) or from \eqn{E(E(Y|w)|z)} (this can
-  be overridden by providing \code{starting.values} below)
-}  
-
-\item{starting.values}{ an optional vector supplying the derivative
-  immediately before the first reported Landweber-Fridman update. When
-  omitted, the initialization derivative is obtained from \code{start.from}
-  (see details below). A separate \code{zeval} grid is not accepted with a
-  supplied initialization because no interpolation rule for the externally
-  supplied derivative has been declared. Repeated training values of
-  \code{z} must have identical supplied derivative values; conflicting
-  values do not define a single-valued function and are rejected before
-  bandwidth preparation.
-}
-
-  \item{stop.on.increase}{
-    a logical value (defaults to \code{TRUE}) indicating whether to halt
-    iteration if the stopping criterion (see below) increases over the
-    course of one iteration (i.e. it may be above the iteration tolerance
-    but increased).
-  }
-
 \subsection{Regression Smoothing Controls}{
-These arguments control all internal \code{npreg} stages consistently.
+Choose the regression type and polynomial degree for the internal fits.
 }
 
   \item{degree}{
@@ -277,12 +174,125 @@ These arguments control all internal \code{npreg} stages consistently.
     computation.
   }
 
-
-\subsection{Additional Arguments}{
-Further arguments are passed to \code{\link{npreg}} and \code{\link{npksum}}.
+\subsection{Bandwidth Search}{
+Set the number of starts and the random seed.
 }
 
-  \item{...}{
+  \item{nmulti}{
+    integer number of times to restart the process of finding extrema of
+    the cross-validation function from different (random) initial
+    points.
+  }
+
+  \item{random.seed}{
+    Integer seed for the numerical search. The default is \code{42}.
+    Restoring the caller's random number state requires a verifiable
+    initialized state. See \link{np_rng_scope}.
+  }
+
+\subsection{Landweber-Fridman Iteration Controls}{
+Set the step size and stopping rule for the derivative iteration.
+}
+
+  \item{.iv.path}{
+    Internal iteration path supplied by the bandwidth-object method.
+    To reuse a selected path, call \code{npregivderiv(bw)}.
+  }
+
+  \item{constant}{
+    the constant to use for Landweber-Fridman iteration.
+  }
+
+  \item{iterate.break}{
+    a logical value indicating whether to compute all objects up to
+    \code{iterate.max} or to break when a potential optimum arises
+    (useful for inspecting full stopping rule profile up to
+    \code{iterate.max})
+  }
+
+  \item{iterate.max}{
+    an integer indicating the maximum number of complete positive
+    Landweber-Fridman states to evaluate. The initialization state is
+    numbered zero and does not consume this budget.
+  }
+
+  \item{stop.on.increase}{
+    a logical value (defaults to \code{TRUE}) indicating whether to halt
+    iteration if the stopping criterion (see below) increases over the
+    course of one iteration (i.e. it may be above the iteration tolerance
+    but increased).
+  }
+
+\subsection{Residual Smoothing And Starting Values}{
+Choose how to smooth residuals and initialize the iteration.
+}
+
+  \item{smooth.residuals}{
+    a logical value (defaults to \code{TRUE}) indicating whether to
+    optimize bandwidths for the regression of \eqn{y-\varphi(z)}{y-phi(z)}
+    on \eqn{w} or for the regression of \eqn{\varphi(z)}{phi(z)} on
+    \eqn{w} during Landweber-Fridman iteration.
+  }
+
+  \item{start.from}{
+    a character string indicating whether to start from
+    \eqn{E(Y|z)} (default, \code{"Eyz"}) or from \eqn{E(E(Y|w)|z)} (this can
+    be overridden by providing \code{starting.values} below)
+  }
+
+  \item{starting.values}{
+    an optional vector supplying the derivative
+    immediately before the first reported Landweber-Fridman update. When
+    omitted, the initialization derivative is obtained from \code{start.from}
+    (see details below). A separate \code{zeval} grid is not accepted with a
+    supplied initialization because no interpolation rule for the externally
+    supplied derivative has been declared. Repeated training values of
+    \code{z} must have identical supplied derivative values; conflicting
+    values do not define a single-valued function and are rejected before
+    bandwidth preparation.
+  }
+
+\subsection{Plot Controls}{
+Choose the displayed quantity, evaluation sites, data overlays and plot output.
+}
+
+  \item{data.overlay}{
+    logical; overlay the training response on a structural-function display.
+    The default is \code{TRUE}, as for \code{plot.npregression}. It is ignored
+    when \code{gradients=TRUE} because response values and derivatives do not
+    share a common vertical scale. When limits are not supplied, the structural
+    curve and response are both included in the displayed range.
+  }
+
+  \item{data.rug}{
+    logical; add a rug showing the training \code{z} support. The default is
+    \code{FALSE}, and it applies to both derivative and structural-function
+    displays.
+  }
+
+  \item{gradients}{
+    logical; display the structural derivative when \code{TRUE}, the default,
+    or the reconstructed training structural function when \code{FALSE}.
+    Derivative displays use \code{zeval} and \code{phi.prime.eval} when a
+    separate evaluation grid was supplied.
+  }
+
+  \item{neval}{
+    Number of evaluation sites for continuous IV bands. Analytic bands
+    use the displayed points by default. Pairs bands use the supplied
+    evaluation grid or 50 equally spaced sites over the observed range.
+  }
+
+  \item{output}{
+    Use \code{"plot"} to draw the plot, \code{"data"} to return a
+    \code{\link{np_plot_data}} object, or \code{"plot-data"} for both.
+  }
+
+\subsection{Additional Arguments}{
+Supply further options for estimation or plotting.
+}
+
+  \item{\dots}{
     Only fixed bandwidths are currently supported. Supplying
     \code{bwtype="generalized_nn"} or \code{bwtype="adaptive_nn"} raises an
     informative error; use \code{bwtype="fixed"} (the default).
@@ -299,13 +309,24 @@ Further arguments are passed to \code{\link{npreg}} and \code{\link{npksum}}.
     frame as applicable. Explicit \code{xlim} and \code{ylim} are honored;
     automatic limits include every active curve, overlay, and rug layer.
   }
-
 }
+
 \details{
-Use \code{\link{npregivderivbw}} to extract the selected tuning, then
-\code{npregivderiv(bws = tune)} to replay it. The matching
-\code{\link{npregivderivhat}} applies the frozen response operator to new
-response columns. The original fit selects its tuning once.
+  To select bandwidths and regularization first, use \code{\link{npregivderivbw}}.
+  Pass the bandwidth object to \code{npregivderiv} to fit the model
+  or to \code{\link{npregivderivhat}} to obtain the response weights.
+
+  \preformatted{
+    bw <- npregivderivbw(y ~ z | w, data = ivdata)
+    fit <- npregivderiv(bw)
+  }
+
+  The single call \code{npregivderiv(y ~ z | w, data = ivdata)} selects
+  the tuning as part of the fit. Use \code{bw <- npregivderivbw(fit)}
+  to extract it without repeating the search. The smoothing and search
+  arguments control selection. Once selected, the bandwidths and
+  regularization stay fixed when you change the evaluation grid or request
+  standard errors with \code{npregivderiv(bw, se = TRUE)}.
 
   Formula variables of class \code{ts}, including lagged variables, are
   aligned on their common time support before fitting. Other variables
@@ -320,19 +341,14 @@ response columns. The original fit selects its tuning once.
 
   Documentation guide: see \code{\link{np.kernels}} for kernels, \code{\link{np.options}} for global options, and \code{\link{plot}} for plotting options.
 
-  The formula interface uses explicit role order:
-  \code{y ~ z | w} and \code{y ~ z | w | x}. Additive transformations and
-  factors are retained through \code{model.frame}. Dot expansion and formula
-  interaction operators are rejected because they do not identify a unique
-  mixed-data kernel role; create an explicit transformed variable (for example
-  with \code{I(a * b)}) instead. Native vector/data-frame calls remain
-  supported unchanged.
-
-  The current derivative operator is univariate in \code{z}. Consequently,
-  although the shared parser recognizes the package-wide optional \code{| x}
-  partition, \code{npregivderiv} rejects it explicitly rather than silently
-  changing the derivative target. Post-fit \code{predict()} is not available;
-  use fit-time \code{newdata} or the native evaluation arguments.
+  Use \code{y ~ z | w} with a single continuous endogenous variable
+  \code{z}. The derivative estimator rejects the optional \code{| x}
+  partition. The formula interface preserves additive transformations
+  and factors through \code{model.frame}. Dot expansion and interaction
+  operators do not identify unique kernel roles. Create an explicit
+  transformation with \code{I(a * b)} when needed. For evaluation,
+  supply \code{newdata} or \code{zeval} at fit time. There is no
+  post-fit \code{predict()} method.
 
   Fit-time evaluation is output-only. Conditional regressions, the empirical
   adjoint, fitted-residual centering, structural integration, stopping values,
@@ -340,11 +356,11 @@ response columns. The original fit selects its tuning once.
   \code{zeval} accumulates the derivative corrections from those same training
   states into \code{phi.prime.eval} and \code{phi.prime.eval.mat}; it cannot
   change \code{phi}, \code{phi.prime}, their training paths, or
-  \code{norm.stop}. Structural levels at arbitrary new points are not returned
-  by the fitted object. Use \code{npregivderivhat(object, zeval=grid, s=0)}
-  to obtain the weights for the integrated training-slope curve on a new grid;
-  see \code{\link{npregivderivhat}} for its centering and endpoint convention.
-
+  \code{norm.stop}. With \code{se = TRUE}, the fitted object also
+  returns the integrated level and its standard error on the grid
+  in \code{phi.eval} and \code{phi.eval.se}. For integration weights,
+  use \code{npregivderivhat(bw, zeval = grid, s = 0)}. See
+  \code{\link{npregivderivhat}} for centering and endpoint conventions.
 
   Let \eqn{\varphi'_0}{phi'[0]} denote the initialization derivative,
   obtained from \code{start.from} or supplied directly through
@@ -503,15 +519,14 @@ response columns. The original fit selects its tuning once.
   Jeffrey S. Racine \email{racinej@mcmaster.ca}
 }
 \note{
-  This function currently supports univariate \code{z} only.  This
-  function should be considered to be in \sQuote{beta test} status until
-  further notice.
+  The direct derivative estimator supports one continuous endogenous
+  variable \code{z} and no separate exogenous regressors \code{x}.
 }
 
 \seealso{
   \code{\link{npregivderivbw}}, \code{\link{npregivderivhat}},
+  \code{\link{npregiv}}, \code{\link{npreg}},
   \code{\link{np.kernels}}, \code{\link{np.options}}, \code{\link{plot}}
-\code{\link{npregiv},\link{npreg}}
 }
 \examples{
 \dontrun{
@@ -543,8 +558,9 @@ y <- phi(z) + u
 ivdata <- data.frame(y, z, w)
 ivdata <- ivdata[order(ivdata$z), ]
 
-model.ivderiv <- npregivderiv(y ~ z | w, data = ivdata)
-deriv.iv <- gradients(model.ivderiv)
+bw <- npregivderivbw(y ~ z | w, data = ivdata)
+fit <- npregivderiv(bw)
+deriv.iv <- gradients(fit)
 
 ## Restrict the display to the central 99 percent of the z observations.
 

@@ -3,15 +3,17 @@
 \alias{np-guide}
 \title{np Function Guide}
 \description{
-Entries are alphabetical within each statistical group. Where available,
+Functions are grouped by statistical task. Where available,
 the estimator comes first, followed by the bandwidth selector (suffix
 \code{bw}) and the smoothing or regression operator (suffix \code{hat}).
 
 }
 
-\section{Conditional mean estimation (regression)}{
+\section{Regression}{
   \itemize{
     \item Nonparametric kernel regression \enc{–}{-} \code{\link{npreg}}, \code{\link{npregbw}}, \code{\link{npreghat}}
+    \item Nonparametric instrumental regression \enc{–}{-} \code{\link{npregiv}}, \code{\link{npregivbw}}, \code{\link{npregivhat}}
+    \item Nonparametric instrumental regression derivative \enc{–}{-} \code{\link{npregivderiv}}, \code{\link{npregivderivbw}}, \code{\link{npregivderivhat}}
     \item Semiparametric regression
     \itemize{
       \item Partially linear models \enc{–}{-} \code{\link{npplreg}}, \code{\link{npplregbw}}, \code{\link{npplreghat}}
@@ -27,12 +29,6 @@ the estimator comes first, followed by the bandwidth selector (suffix
     \item Location-scale quantile regression \enc{–}{-} \code{\link{nplsqreg}}, \code{\link{nplsqregbw}},
       \code{\link{nplsqreghat}}
     \item Quantile regression \enc{–}{-} \code{\link{npqreg}}
-  }
-}
-
-\section{Instrumental variable estimation}{
-  \itemize{
-    \item Nonparametric instrumental regression and its derivatives \enc{–}{-} \code{\link{npregiv}}, \code{\link{npregivderiv}}
   }
 }
 

@@ -7,71 +7,149 @@
 \alias{npregivderiv.npregivderivbandwidth}
 \alias{print.npivbandwidth}
 \alias{summary.npivbandwidth}
-\title{Frozen Tuning and Response Weights for Kernel IV Regression}
+\title{Bandwidth Selection and Response Weights for Kernel IV Regression}
 \description{
-Select the tuning for a structural regression or direct derivative, extract
-it from an existing fit, or apply the fitted response weights to new response
-columns. Tuning and regularization are held fixed in these calculations.
-\npGuideLinks}
-\usage{
-npregivbw(y, ...)
-npregivderivbw(y, ...)
-\method{npregiv}{npregivbandwidth}(y, ...)
-\method{npregivderiv}{npregivderivbandwidth}(y, ...)
-npregivhat(bws, zeval = NULL, xeval = NULL, y = NULL, s = 0L,
-           variable = 1L, output = c("matrix", "apply", "constraint",
-                                    "transpose", "operator", "offset"))
-npregivderivhat(bws, zeval = NULL, y = NULL, s = 1L,
-                output = c("matrix", "apply", "constraint", "transpose",
-                           "operator", "offset"))
-}
-\arguments{
-\item{y}{For a selector, the response, a formula, or a fit of the matching
-family. For a bandwidth-object fitting method, the tuning object. For a hat,
-a vector or matrix with one row per retained training observation for forward
-application, or one row per evaluation site for transpose application.
-Constraint output takes one training response.}
-\item{...}{The estimator's ordinary arguments, including \code{z}, \code{w}
-and optional \code{x} for native input. A formula uses
-\code{y ~ z | w} or, for the structural level estimator,
-\code{y ~ z | w | x}. Use \code{regtype="lc"}, \code{"ll"}, or
-\code{"lp"} with one fixed \code{degree}. Extraction takes only the fit.}
-\item{bws}{A fit or a tuning object from the matching IV family.}
-\item{zeval, xeval}{Structural and exogenous evaluation coordinates.
-Omission evaluates at the training observations. When exogenous covariates
-are present, supply matching exogenous rows for a new structural grid.}
-\item{s}{Order of the structural target. For \code{npregivhat}, zero gives
-the level, one a first partial, and two a pure second partial for degree
-two or higher. For \code{npregivderivhat}, one gives the estimated
-structural slope and zero gives its integrated, centered level. At separate
-evaluation sites the level integrates the linearly interpolated training
-slopes. Beyond the training range it extends the nearest endpoint slope.}
-\item{variable}{One-based index among continuous structural predictors,
-including continuous exogenous covariates, for a pure partial.}
-\item{output}{Return the response matrix, apply it, build response-tilt
-constraint columns, apply its transpose, prepare a reusable operator, or
-return its affine offset.}
-}
-\details{
-Selection can require exploring an entire regularization path. Extracting
-from a new fit reuses the recorded stage bandwidths, selected iteration
-or penalties, starting rule, and training data. A fit made before these
-records were introduced can still be used with the historical
-\code{npregiv(..., bw=)} interface where applicable.
+\code{npregivbw} and \code{npregivderivbw} select bandwidths and
+regularization for \code{\link{npregiv}} and \code{\link{npregivderiv}},
+respectively, or extract them from an existing fit. The corresponding
+\code{npregivhat} and \code{npregivderivhat} functions compute or apply
+response weights with these choices held fixed.
+  \npGuideLinks}
 
-Use \code{npregiv(bws=tune)} or \code{npregivderiv(bws=tune)} to replay the
-original selection. Supply \code{y=y.star} for a new response in retained
+\usage{
+npregivbw(y,
+          \dots)
+
+npregivderivbw(y,
+               \dots)
+
+\method{npregiv}{npregivbandwidth}(y,
+        \dots)
+
+\method{npregivderiv}{npregivderivbandwidth}(y,
+             \dots)
+
+npregivhat(bws,
+           zeval = NULL,
+           xeval = NULL,
+           y = NULL,
+           s = 0L,
+           variable = 1L,
+           output = c("matrix", "apply", "constraint",
+                      "transpose", "operator", "offset"))
+
+npregivderivhat(bws,
+                zeval = NULL,
+                y = NULL,
+                s = 1L,
+                output = c("matrix", "apply", "constraint",
+                           "transpose", "operator", "offset"))
+}
+
+\arguments{
+\subsection{Data And Bandwidth Objects}{
+Select bandwidths, reuse an existing fit or supply a response to a hat function.
+}
+
+  \item{bws}{
+    For either hat function, a bandwidth object or a fit from the
+    corresponding IV estimator.
+  }
+
+  \item{y}{
+    For a bandwidth selector, a response vector, a formula or a fit
+    from the corresponding IV estimator. For the bandwidth-object
+    methods of \code{npregiv} and \code{npregivderiv}, the bandwidth
+    object itself.
+
+    For a hat function, a vector or matrix with one row per retained
+    training observation for forward application, or one row per
+    evaluation site for transpose application. Constraint output
+    takes one training response.
+  }
+
+\subsection{Evaluation Data And Returned Quantities}{
+Choose the evaluation sites, derivative order and form of the response weights.
+}
+
+  \item{output}{
+    Return the response matrix, apply it, build response-tilt
+    constraint columns, apply its transpose, prepare a reusable operator, or
+    return its affine offset.
+  }
+
+  \item{s}{
+    Order of the structural target. For \code{npregivhat}, zero gives
+    the level, one a first partial, and two a pure second partial for degree
+    two or higher. For \code{npregivderivhat}, one gives the estimated
+    structural slope and zero gives its integrated, centered level. At separate
+    evaluation sites the level integrates the linearly interpolated training
+    slopes. Beyond the training range it extends the nearest endpoint slope.
+  }
+
+  \item{variable}{
+    One-based index among continuous structural predictors,
+    including continuous exogenous covariates, for a pure partial.
+  }
+
+  \item{xeval}{
+    Exogenous evaluation coordinates for \code{npregivhat}. If the fit
+    includes exogenous covariates, supply a matching row for each new
+    structural evaluation site.
+  }
+
+  \item{zeval}{
+    Endogenous evaluation coordinates. By default the hat functions
+    evaluate at the training observations.
+  }
+
+\subsection{Additional Arguments}{
+Pass selection or evaluation options to the corresponding IV estimator.
+}
+
+  \item{\dots}{
+    For selection, arguments to \code{\link{npregiv}} or
+    \code{\link{npregivderiv}}, including \code{z}, \code{w} and,
+    for \code{npregiv}, optional \code{x}. The formula is
+    \code{y ~ z | w} or, for \code{npregiv} with exogenous covariates,
+    \code{y ~ z | w | x}. Choose \code{regtype = "lc"}, \code{"ll"}
+    or \code{"lp"}. For \code{"lp"}, supply a fixed \code{degree}.
+    Request standard errors when fitting from the bandwidth object.
+    Extraction from a fit takes no additional arguments.
+
+    For a fit from a bandwidth object, supply named arguments for
+    evaluation or returned quantities, such as \code{zeval} or
+    \code{se = TRUE}. The selected tuning stays fixed.
+  }
+}
+
+\details{
+Pass the bandwidth object as the first argument of the corresponding
+estimator. For example, use \code{fit <- npregiv(bw)} after
+\code{bw <- npregivbw(y ~ z | w, data = d)}, or
+\code{fit <- npregivderiv(bw)} after
+\code{bw <- npregivderivbw(y ~ z | w, data = d)}.
+
+Selection can require exploring an entire regularization path.
+If the fit is already available, \code{npregivbw(fit)} or
+\code{npregivderivbw(fit)} extracts the recorded stage bandwidths,
+selected iteration or penalties, starting rule and training data.
+For older fits without this record, the original \code{bw} argument
+of \code{npregiv} remains available where applicable.
+
+To replace the response, use \code{npregiv(y = y.star, bws = bw)} or
+\code{npregivderiv(y = y.star, bws = bw)}. Supply \code{y.star} in retained
 training-row order, after the original formula's subset and omissions.
 Optional training roles must match the originals exactly. The refit uses
 the stored grid unless a new native grid is supplied. For a model with
 exogenous controls, a new \code{zeval} of training length uses the
 training \code{x} in its original row order when \code{xeval} is omitted.
 Supply both evaluation roles to set another conditioning profile. Formula
-metadata on a tuning object describes the fitted roles; frozen replay uses
+metadata on a bandwidth object describes the fitted roles. A refit uses
 the retained model data, including evaluated transformations. For Landweber--Fridman,
 the refit stops at the originally selected iterate even when the original
 search continued further. A Tikhonov refit uses the bandwidths and
-regularization for each recorded refinement. A tuning object retains
+regularization for each recorded refinement. A bandwidth object retains
 the local projection rule. Earlier records without that information
 use their historical rule. Supplying only a list of bandwidths to a
 new fit uses the current rule. The direct derivative estimator
@@ -95,8 +173,14 @@ to the original curve. Constraint output has observations in rows and
 restrictions in columns and equals \code{t(H) * y}.
 }
 \value{
-The selectors return a versioned tuning object. Its summary reports method,
-sample size, effective smoothing and realized path. Hat matrix output has
+\code{npregivbw} returns an object of class \code{npregivbandwidth}
+and \code{npregivderivbw} returns an object of class
+\code{npregivderivbandwidth}. Both inherit from \code{npivbandwidth}.
+Their summaries report the method, sample size, smoothing and selected
+path. Fitting with either object returns the corresponding
+\code{npregiv} or \code{npregivderiv} fit.
+
+Hat matrix output has
 one evaluation site per row and one retained training observation per
 column. Apply and transpose preserve response columns. Operator output
 provides \code{apply(rhs)}, \code{transpose(rhs)} and \code{offset()}.
@@ -131,23 +215,28 @@ data(Engel95)
 d <- head(na.omit(Engel95[c("food", "logexp", "logwages")]), 40)
 d$z <- as.numeric(scale(d$logexp))
 d$w <- as.numeric(scale(d$logwages))
-# Fixed local linear smoothing is the legacy p = 1 specification.
-s <- npregivbw(food ~ z | w, data = d, regtype = "ll",
-               nmulti = 1, iterate.max = 3)
-fit <- npregiv(s)
+# Select bandwidths, fit the structural function and apply its weights.
+bw <- npregivbw(food ~ z | w, data = d, regtype = "ll",
+                nmulti = 1, iterate.max = 3)
+fit <- npregiv(bw)
 grid <- as.numeric(quantile(d$z, c(.25, .5, .75)))
-op <- npregivhat(fit, zeval = grid, output = "operator")
-Y <- cbind(observed = s$response, perturbed = s$response + .1 * d$w)
+op <- npregivhat(bw, zeval = grid, output = "operator")
+Y <- cbind(observed = bw$response, perturbed = bw$response + .1 * d$w)
 curves <- sweep(op$apply(Y), 1, op$offset(), "+")
-refit <- npregiv(y = Y[, 2], bws = s, zeval = grid)
+refit <- npregiv(y = Y[, 2], bws = bw, zeval = grid)
 stopifnot(isTRUE(all.equal(as.numeric(curves[, 2]),
                            as.numeric(refit$phi.eval), tolerance = 1e-8)))
 # Response-tilt columns for slope constraints at these three sites.
-D <- npregivhat(s, grid, y = s$response, s = 1, output = "constraint")
+D <- npregivhat(bw, zeval = grid, y = bw$response, s = 1,
+                output = "constraint")
 sc <- npshape(fit, at = "grid", grid = grid, upper = max(curves[, 1]) + .1)
 sc$diagnostics
-ds <- npregivderivbw(food ~ z | w, data = d, nmulti = 1, iterate.max = 3)
-slopes <- npregivderivhat(ds, y = ds$response, output = "apply")
+
+# Select bandwidths and fit the derivative directly.
+bw.deriv <- npregivderivbw(food ~ z | w, data = d,
+                           nmulti = 1, iterate.max = 3)
+fit.deriv <- npregivderiv(bw.deriv)
+slopes <- npregivderivhat(fit.deriv, y = bw.deriv$response, output = "apply")
 }
 }
 \keyword{nonparametric}
