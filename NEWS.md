@@ -1,5 +1,8 @@
 # np 0.80-4
 
+* The IV derivative fit now reports marginal preparation on its
+  progress line and clears the line when the fit returns.
+
 * Categorical Tikhonov fits can reuse identical instrument and
   structural profiles, including categorical exogenous covariates.
   Where applicable, bandwidth searches use the regression profile

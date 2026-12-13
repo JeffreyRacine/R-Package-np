@@ -244,7 +244,14 @@ npregivderiv.default <- function(y,
   ## For all results we need the density function for Z and the
   ## survivor function for Z (1-CDF of Z)
 
-  .np_progress_note("Preparing f_Z(z), S_Z(z)")
+  progress <- .np_progress_begin("IV derivative", surface = "iv_solve")
+  progress.finished <- FALSE
+  on.exit({
+    if(!isTRUE(progress.finished)) .np_progress_abort(progress)
+  }, add = TRUE)
+
+  progress <- .npregivderiv_progress_stage(
+    progress, label = "f_Z(z), S_Z(z)", show.now = TRUE)
 
   ## Let's compute the bandwidth object for the unconditional
   ## density for the moment. Use the normal-reference rule for speed
@@ -262,16 +269,10 @@ npregivderiv.default <- function(y,
     NULL
   }
 
-  progress <- .np_progress_begin("IV derivative", surface = "iv_solve")
-  progress.finished <- FALSE
-  on.exit({
-    if(!isTRUE(progress.finished)) .np_progress_abort(progress)
-  }, add = TRUE)
-
   progress <- .npregivderiv_progress_stage(
     progress,
-    label="E[y|w]",
-    show.now=TRUE)
+    label = "E[y|w]",
+    force = TRUE)
 
   ## For stopping rule...
 

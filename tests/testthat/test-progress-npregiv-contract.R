@@ -241,7 +241,12 @@ test_that("npregivderiv single-line progress matches legacy semantics", {
 
   expect_s3_class(single_line$value, "npregivderiv")
   expect_equal(shadow_signature(single_line, pattern), shadow_signature(legacy, pattern))
-  expect_true(any(grepl("^\\[np\\] Preparing f_Z\\(z\\), S_Z\\(z\\)$", single_line$messages)))
+  prep <- "f_Z(z), S_Z(z)"
+  expect_false(any(grepl(prep, single_line$messages, fixed = TRUE)))
+  expect_false(any(grepl(prep, legacy$messages, fixed = TRUE)))
+  expect_true(endsWith(lines[[1L]], prep))
+  expect_true(endsWith(lines[[2L]], "E[y|w]"))
+  expect_false(grepl("elapsed 0.0s", lines[[2L]], fixed = TRUE))
   expect_true(any(grepl("^\\[np\\] IV derivative\\.\\.\\. elapsed [0-9]+\\.[0-9]s: E\\[y\\|w\\]$", lines)))
   expect_true(any(grepl("^\\[np\\] IV derivative\\.\\.\\. elapsed [0-9]+\\.[0-9]s: d/dz E\\[y\\|z\\]$", lines)))
   expect_true(any(grepl("E\\[y-phi_0\\(z\\)\\|w\\]$", lines)))
