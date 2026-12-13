@@ -143,8 +143,7 @@
 ## alpha.max: maximum value when conducting 1-dimensional search for
 ##            optimal Tikhonov regularization parameter alpha
 
-## p: order of the local polynomial kernel estimator (p=0 is local
-##    constant, p=1 local linear etc.)
+## regtype: local linear by default. Use degree with local polynomial fits.
 
 ## This function returns a list with at least the following elements:
 
@@ -152,6 +151,7 @@
 ## convergence: a character string indicating whether/why iteration terminated
 
 npregiv <- function(y, ...) {
+  .np_iv_reject_p(...names())
   if ("bws" %in% ...names() && (missing(y) || !inherits(y, "formula"))) {
     if (anyDuplicated(...names())) stop("duplicate IV tuning or replay argument")
     args <- list(...)
@@ -229,7 +229,6 @@ npregiv.default <- function(y,
                     optim.maxit=500,
                     optim.method=c("Nelder-Mead", "BFGS", "CG"),
                     optim.reltol=sqrt(.Machine$double.eps),
-                    p=1,
                     penalize.iteration=TRUE,
                     random.seed=42,
                     return.weights.phi=FALSE,
@@ -239,10 +238,11 @@ npregiv.default <- function(y,
                     start.from=c("Eyz","EEywz"),
                     starting.values=NULL,
                     stop.on.increase=TRUE,
-                    regtype=NULL,
+                    regtype=c("ll","lc","lp"),
                     degree=NULL,
                     nomad=FALSE,
                     ..., se=FALSE) {
+  .np_iv_reject_p(c(names(sys.call()), ...names()))
   if (!missing(se)) se <- npValidateScalarLogical(se, "se")
   .np_reject_native_data(substitute(list(...))[-1L])
 
@@ -255,20 +255,17 @@ npregiv.default <- function(y,
   }
 
   ptm.start <- proc.time()
-  p.missing <- missing(p)
   cl <- match.call()
   cl[[1L]] <- quote(npregiv)
   if(any(c("data", "newdata", "subset", "na.action") %in% names(cl)))
     stop("data, newdata, subset, and na.action require the formula interface",
          call. = FALSE)
   smoothing.spec <- .np_iv_resolve_npregiv_smoothing(
-    p = p,
-    p.missing = p.missing,
-    regtype = regtype,
+    regtype = if (missing(regtype)) NULL else regtype,
     degree = degree,
     nomad = nomad
   )
-  p <- smoothing.spec$p
+  p <- smoothing.spec$effective$degree
   iterate.Tikhonov <- .np_iv_validate_flag(iterate.Tikhonov, "iterate.Tikhonov")
   penalize.iteration <- .np_iv_validate_flag(penalize.iteration, "penalize.iteration")
   return.weights.phi <- .np_iv_validate_flag(return.weights.phi, "return.weights.phi")
