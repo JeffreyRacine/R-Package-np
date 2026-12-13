@@ -427,7 +427,7 @@ test_that("IV derivative cleanup can use the last width without probing the term
     n <<- n + 1L
     if (n == 1L) 80L else 32L
   }
-  res <- with_np_progress_bindings(list(.np_progress_output_width = width),
+  res <- with_nprmpi_progress_bindings(list(.np_progress_output_width = width),
     capture_progress_shadow_trace({
       state <- .np_progress_begin("IV derivative", surface = "iv_solve")
       state <- .np_progress_show_now(state, detail = "f_Z(z), S_Z(z)")
