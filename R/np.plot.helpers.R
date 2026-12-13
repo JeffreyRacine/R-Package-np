@@ -2767,8 +2767,8 @@
       draws <- matrix(1, nrow = n, ncol = bsz)
       draws[u <= 0.5] <- -1
     }
-    ystar <- matrix(fit.mean, nrow = n, ncol = bsz) +
-      matrix(residuals, nrow = n, ncol = bsz) * draws
+    # Each length-n vector repeats down the columns of the draw matrix.
+    ystar <- fit.mean + residuals * draws
     t(H %*% ystar)
   }
 
