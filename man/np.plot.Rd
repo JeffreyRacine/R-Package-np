@@ -565,9 +565,18 @@ Named options passed via \code{\dots} include:
 
         With \code{"bias-corrected"}, confidence intervals or bands target
         the underlying function after allowing for estimated bias.
-        Coverage depends on the remaining bias and on how the calculation
-        accounts for uncertainty in the correction. Check the saved plot
-        summary for the method used. For ordinary regression see
+        To add a correction to a bootstrap plot, use
+        \code{saved <- plot(fit, errors="bootstrap", center="bias-corrected", output="data")}.
+        Leave \code{interval} unspecified for the method chosen for your
+        target. Inspect \code{summary(saved)$bands}, especially
+        \code{correction_uncertainty} and \code{conditioning}. A warning
+        about ordinary bootstrap spread means that the limits omit
+        uncertainty in the estimated correction. Their coverage can fall
+        well below the requested level. Some methods and older saved plots
+        leave these fields blank. If so, check the specific method before
+        using the limits for inference. Even when the calculation includes
+        this uncertainty, remaining smoothing bias can reduce coverage.
+        The center alone does not request intervals. For ordinary regression see
         \code{\link{np_bias_control}}.
         For one-dimensional regression curves, the
         ordinary estimate remains visible and the selected bias-corrected
