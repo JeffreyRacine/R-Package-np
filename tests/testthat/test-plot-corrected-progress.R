@@ -95,5 +95,34 @@ test_that("second bootstrap uses the same target and its own rate", {
   }, enabled = TRUE), force_renderer = "single_line", now = function() now)
   lines <- vapply(z$trace, `[[`, "", "line")
   expect_true(any(grepl("rep 50/100, elapsed 18.0s, pass eta 6.0s", lines, fixed = TRUE)))
+  visible <- vapply(z$trace, `[[`, "", "render_line")
+  expect_true(any(grepl("Bias bootstrap.*rep 50/100", visible)))
   expect_length(unique(vapply(z$trace, `[[`, "", "id")), 1L)
+})
+
+test_that("plot stages remain visible without exposing the resampling law", {
+  activity <- npRmpi:::.np_plot_activity_label
+  expect_identical(activity("Preparing plot bootstrap geom (grad wild 1/2)"),
+                   "Preparing bootstrap (grad wild 1/2)")
+  expect_identical(activity("Refitting fixed-path IV pairs"), "Bootstrap")
+  expect_identical(activity("Unrecognized stage"), "Unrecognized stage")
+  old <- options(np.messages = TRUE, np.plot.progress = TRUE)
+  on.exit(options(old), add = TRUE)
+  now <- 0
+  for (width in c(76L, 80L, 120L, 40L, 20L)) {
+    z <- with_nprmpi_progress_bindings(list(.np_progress_output_width = function() width),
+      capture_progress_shadow_trace(npRmpi:::.np_plot_corrected_activity_run(
+        "Constructing Q6 density marginal intervals", {
+          now <- now + 5
+          npRmpi:::.np_plot_progress_notify(stage = "Calibrating density inid process",
+            done = 51L, total = 199L, unit = "draws", force = TRUE)
+        }), force_renderer = "single_line", now = function() now))
+    lines <- vapply(z$trace, `[[`, "", "render_line")
+    expect_true(all(nchar(lines, type = "width") <= width))
+    expect_false(any(grepl("inid|Q6|detail ", lines)))
+    if (width >= 76L) {
+      expect_true(any(grepl("Preparing plot .*elapsed 0.0s", lines)))
+      expect_true(any(grepl("Calibration .*draws 51/199, elapsed 5.0s", lines)))
+    }
+  }
 })

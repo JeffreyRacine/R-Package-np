@@ -2,6 +2,9 @@
 
 * The IV derivative fit now reports marginal preparation on its
   progress line and clears the line when the fit returns.
+* Plot progress leads with the current activity and keeps the resampling
+  method out of the display. A second bias bootstrap reports its own
+  estimated time remaining.
 
 * Categorical Tikhonov fits can reuse identical instrument and
   structural profiles, including categorical exogenous covariates.

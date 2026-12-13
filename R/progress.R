@@ -380,7 +380,7 @@
 
 .np_progress_render_legacy <- function(snapshot, event = c("render", "finish", "abort")) {
   event <- match.arg(event)
-  .np_progress_emit(snapshot$line)
+  .np_progress_emit(snapshot$render_line)
   invisible(snapshot)
 }
 
@@ -835,6 +835,10 @@
       if (identical(state$renderer, "single_line")) .np_progress_output_width() else Inf)
     state$bandwidth_notice <- NULL
     render_line <- line
+  } else if (is.function(state[["plot_display"]]) && !identical(event, "abort")) {
+    # Keep the original line for deduplication and diagnostic snapshots.
+    render_line <- state$plot_display(state, line, done, detail, now,
+      if (identical(state$renderer, "single_line")) .np_progress_output_width() else Inf)
   } else {
     render_line <- if (identical(state$renderer, "single_line")) {
       .np_progress_fit_single_line(line)
