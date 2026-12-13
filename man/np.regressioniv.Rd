@@ -2,6 +2,8 @@
 \alias{npregiv}
 \alias{npregiv.default}
 \alias{npregiv.formula}
+\alias{npregiv.npregivbandwidth}
+\alias{print.npregiv}
 \alias{summary.npregiv}
 \alias{print.summary.npregiv}
 \alias{fitted.npregiv}
@@ -78,6 +80,9 @@ npregiv(y,
         newdata = NULL,
         zeval = NULL,
         xeval = NULL,
+        \dots)
+
+\method{npregiv}{npregivbandwidth}(y,
         \dots)
 
 \method{plot}{npregiv}(x,
@@ -480,6 +485,11 @@ Supply further options for estimation or plotting.
 }
 
   \item{\dots}{
+    With a bandwidth object, supply named evaluation or output arguments
+    such as \code{zeval} or \code{se = TRUE}. The stored training data,
+    bandwidths and regularization stay fixed. See \code{\link{npregivbw}}
+    for the refitting rules.
+
     Only fixed bandwidths are currently supported. Supplying
     \code{bwtype="generalized_nn"} or \code{bwtype="adaptive_nn"} raises an
     informative error; use \code{bwtype="fixed"} (the default).
