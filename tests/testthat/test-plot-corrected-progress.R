@@ -120,6 +120,19 @@ test_that("plot stages remain visible without exposing the resampling law", {
     lines <- vapply(z$trace, `[[`, "", "render_line")
     expect_true(all(nchar(lines, type = "width") <= width))
     expect_false(any(grepl("inid|Q6|detail ", lines)))
+    if (width >= 40L) {
+      z <- with_np_progress_bindings(list(.np_progress_output_width = function() width),
+        capture_progress_shadow_trace(np:::.np_plot_corrected_activity_run("Plot fit", {
+          pass <- np:::.np_plot_bias_pass_begin(100L)
+          now <- now + 6
+          np:::.np_plot_progress_notify(stage = "Conditional plot fit",
+            done = 50L, total = 100L, force = TRUE)
+          np:::.np_plot_bias_pass_end(pass)
+        }), force_renderer = "single_line", now = function() now))
+      visible <- vapply(z$trace, `[[`, "", "render_line")
+      expect_true(any(grepl("Bias bootstrap.*rep 50/100", visible)))
+      expect_true(all(nchar(visible, type = "width") <= width))
+    }
     if (width >= 76L) {
       expect_true(any(grepl("Preparing plot .*elapsed 0.0s", lines)))
       expect_true(any(grepl("Calibration .*draws 51/199, elapsed 5.0s", lines)))
