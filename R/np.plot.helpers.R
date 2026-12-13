@@ -117,6 +117,107 @@
 .np_plot_progress_runtime <- new.env(parent = emptyenv())
 .np_plot_progress_runtime$context <- NULL
 
+# Summarize the stage supplied by the producer. Method selection, messages
+# and saved plot data retain their original labels. Keep the target suffix.
+.np_plot_activity_label <- function(stage) {
+  if (is.null(stage) || !nzchar(stage)) return("Plot")
+  at <- regexpr(" (", stage, fixed = TRUE)[1L]
+  action <- if (at > 0L) substr(stage, 1L, at - 1L) else stage
+  suffix <- if (at > 0L) substring(stage, at) else ""
+  action <- sub("^(Beta-binomial density|Compact density( normal)?|Density): ", "", action)
+  if (startsWith(action, "Preparing plot bootstrap")) {
+    action <- "Preparing bootstrap"
+  } else if (startsWith(action, "Plot bootstrap") ||
+             startsWith(action, "Resampling ") ||
+             startsWith(action, "Refitting ") ||
+             action %in% c("resampling", "Nearest-neighbour pairs",
+                           "Conmode probability bootstrap", "Beta bootstrap guide refits")) {
+    action <- "Bootstrap"
+  } else if (startsWith(action, "Calibrating ") ||
+             startsWith(action, "calibrating ") ||
+             endsWith(action, " maxima") || action == "Gaussian plot calibration") {
+    action <- "Calibration"
+  } else if (endsWith(action, "covariance") || endsWith(action, "covariance matrix")) {
+    action <- "Covariance"
+  } else if (endsWith(action, "influence") || endsWith(action, "influence rows")) {
+    action <- "Influence"
+  } else if (startsWith(action, "Constructing ") || startsWith(action, "constructing ") ||
+             action == "Computing bootstrap pmzsd errors") {
+    action <- if (endsWith(action, "reference")) "Reference fit" else "Intervals"
+  } else if (endsWith(action, "plot fit") || endsWith(action, "plot asymptotic fit")) {
+    action <- "Plot fit"
+  } else if (endsWith(action, " draws") && startsWith(action, "Preparing ")) {
+    action <- "Preparing draws"
+  } else if (startsWith(action, "evaluating ")) {
+    action <- "Evaluating"
+  } else {
+    action <- switch(action,
+      "Gaussian maximum" = "Calibration",
+      "Gaussian maximum calibration" = "Calibration",
+      "complete marginal moments" = "Marginal moments",
+      "complete original variance" = "Variance",
+      "preparing" = "Preparing plot",
+      "complete" = "Plot complete",
+      "Preparing regression bias correction" = "Bias correction",
+      "Selecting local-constant response pilot" = "Bias pilot",
+      "Computing pilot moments" = "Pilot moments",
+      "Oversmoothed bias bootstrap" = "Bias bootstrap",
+      "Preparing conditional inference" = "Preparing intervals",
+      "Rendering plot surface" = "Rendering plot",
+      "Projecting proper bootstrap surfaces" = "Projecting surface",
+      "Accumulating corrected response rows" = "Bias correction",
+      action)
+  }
+  paste0(action, suffix)
+}
+
+# Keep the producer's label and start note intact for the raw trace.
+# A display label is needed only on an unparented plot activity.
+.np_plot_standalone_line <- function(state, line, done, detail, now, width) {
+  state$label <- state$plot_label
+  if (identical(line, state$start_note)) {
+    line <- paste0(state$pkg_prefix, " ", state$label, "...")
+  } else {
+    line <- .np_progress_format_line(state, done, detail, now)
+  }
+  if (!is.null(done) && !is.null(state$total) && done < state$total)
+    line <- sub("eta 0.0s", "eta <0.1s", line, fixed = TRUE)
+  if (is.finite(width)) .np_progress_fit_single_line(line, width) else line
+}
+
+.np_plot_standalone_label <- function(state) {
+  label <- .np_plot_activity_label(state$label)
+  if (!identical(label, state$label)) {
+    state$plot_label <- label
+    state$plot_display <- .np_plot_standalone_line
+  }
+  state
+}
+
+# The activity must survive width fitting. Keep each number and its unit
+# together, including scoped ETAs. This runs only at an actual render.
+.np_plot_progress_line <- function(context, width) {
+  activity <- .np_plot_activity_label(context$stage)
+  prefix <- paste(context$state$pkg_prefix, activity)
+  fields <- context$fields
+  if (is.null(context$total) || context$total <= 1L || context$target == 0L)
+    fields <- fields[-1L]
+  if (context$finished) fields <- fields[startsWith(fields, "elapsed ")]
+  # No remaining-time estimate after a local endpoint. Do not carry
+  # the preceding bootstrap's count into interval construction.
+  fields <- fields[!endsWith(fields, "eta finishing") & !endsWith(fields, "eta estimating")]
+  fields <- sub("eta 0[.]0s$", "eta <0.1s", fields)
+  if (startsWith(activity, "Intervals"))
+    fields <- fields[!startsWith(fields, "rep ")]
+  # An exceptionally long description yields to the target, work and time.
+  short <- if (nchar(activity, type = "width") > 20L)
+    paste(context$state$pkg_prefix, context$state$label) else prefix
+  line <- .np_progress_fit_fields(prefix, fields, width, short_prefix = short)
+  if (nchar(line, type = "width") <= width) return(line)
+  # Very narrow panes can hold only the activity.
+  .np_progress_ellipsize_middle(prefix, width)
+}
+
 .np_plot_progress_run <- function(expr, enabled = FALSE,
                                   label = "Plot bootstrap") {
   if (!isTRUE(enabled) || !.np_plot_progress_enabled())
@@ -163,9 +264,12 @@
       context$rep, paste0("elapsed ", .np_progress_fmt_num(elapsed), "s"),
       paste(eta.label, eta))
     # Width fitting belongs to the shared renderer, not the work coordinator.
+    context$fields <- fields
     stage <- sub("^Plot bootstrap[ :]*", "", context$stage)
     c(fields, paste("detail", stage))
   }
+  context$state$plot_display <- function(state, line, done, detail, now, width)
+    .np_plot_progress_line(context, width)
   old.forward <- .np_progress_runtime$fit_forward
   complete <- FALSE
   on.exit({
@@ -318,6 +422,7 @@
   state$checkpoints <- .np_plot_progress_checkpoints(total = total)
   state$next_checkpoint_idx <- 1L
   state$plot_context <- .np_plot_progress_runtime$context
+  if (is.null(state$plot_context)) state <- .np_plot_standalone_label(state)
   state
 }
 
@@ -430,6 +535,7 @@
     return(list(plot_context = context))
   }
   state <- .np_progress_begin(label = label, domain = "plot", surface = "plot_activity")
+  state <- .np_plot_standalone_label(state)
   state$enabled <- isTRUE(.np_plot_progress_enabled())
   state$throttle_sec <- Inf
   state$last_emit <- state$started - state$throttle_sec

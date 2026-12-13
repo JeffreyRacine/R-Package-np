@@ -859,8 +859,9 @@ test_that("plot progress can repaint on elapsed time before the first checkpoint
     }
   )
 
-  expect_true(grepl("\\[np\\] Preparing plot bootstrap inid\\.\\.\\.", output))
-  expect_true(grepl("\\[np\\] Preparing plot bootstrap inid 2/50", output))
+  expect_true(grepl("\\[np\\] Preparing bootstrap\\.\\.\\.", output))
+  expect_true(grepl("\\[np\\] Preparing bootstrap 2/50", output))
+  expect_false(grepl("inid", output, fixed = TRUE))
 })
 
 test_that("plot progress default cadence matches bandwidth heartbeat", {
