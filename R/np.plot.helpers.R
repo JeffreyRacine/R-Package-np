@@ -247,6 +247,28 @@
   invisible(NULL)
 }
 
+# The second bootstrap reuses the same target. Its rate has a new
+# origin, but the owner and elapsed call clock continue across both passes.
+.np_plot_bias_pass_begin <- function(total) {
+  context <- .np_plot_progress_runtime$context
+  if (is.null(context) || !is.null(context$phase)) return(NULL)
+  context$phase <- list(started = .np_progress_now(), done = 0L,
+                        total = as.integer(total), unit = "rep",
+                        eta.label = "pass eta", bias = TRUE)
+  context$rep <- NULL
+  context$stage <- "Bias bootstrap"
+  context
+}
+
+.np_plot_bias_pass_end <- function(context) {
+  if (!is.null(context)) {
+    context$phase <- NULL
+    context$rep <- NULL
+    context$stage <- "constructing intervals"
+  }
+  invisible(NULL)
+}
+
 # One nested work phase in the existing display owner, with its own rate
 # origin but the unchanged whole-call elapsed clock. No statistical state.
 .np_plot_progress_outer_run <- function(expr, total = 39L) {
@@ -317,8 +339,10 @@
     state$start_note_pending <- FALSE
     state$last_emit <- state$started
     state$last_emitted_done <- 0L
-    .np_plot_progress_notify(stage = if (unit == "rep") "resampling" else
-      paste("evaluating", unit), done = 0L, total = total, unit = unit)
+    stage <- if (isTRUE(state$plot_context$phase$bias)) "Bias bootstrap" else
+      if (unit == "rep") "resampling" else
+        paste("evaluating", unit)
+    .np_plot_progress_notify(stage = stage, done = 0L, total = total, unit = unit)
     return(state)
   }
   .np_progress_show_now(state = state, done = 0L)
@@ -16978,6 +17002,8 @@ compute.default.error.range <- function(center, err) {
                                                      plot.errors.boot.blocklen,
                                                      plot.errors.boot.num,
                                                      progress.label) {
+  bias.pass <- .np_plot_bias_pass_begin(plot.errors.boot.num)
+  on.exit(.np_plot_bias_pass_end(bias.pass), add = TRUE)
   xdat <- toFrame(xdat)
   exdat <- toFrame(exdat)
   B <- as.integer(plot.errors.boot.num)
@@ -17085,6 +17111,8 @@ compute.default.error.range <- function(center, err) {
                                                   progress.label,
                                                   prep.label,
                                                   profile.setup = NULL) {
+  bias.pass <- .np_plot_bias_pass_begin(plot.errors.boot.num)
+  on.exit(.np_plot_bias_pass_end(bias.pass), add = TRUE)
   bws.pilot <- .np_plot_oversmooth_regression_bws(bws)
   if (.np_plot_is_wild_method(plot.errors.boot.method)) {
     fit.h.train <- as.vector(suppressWarnings(.npreghat_complete(
@@ -17292,6 +17320,8 @@ compute.default.error.range <- function(center, err) {
                                                    plot.errors.boot.blocklen,
                                                    plot.errors.boot.num,
                                                    progress.label) {
+  bias.pass <- .np_plot_bias_pass_begin(plot.errors.boot.num)
+  on.exit(.np_plot_bias_pass_end(bias.pass), add = TRUE)
   .np_plot_conditional_smooth_boot(
     xdat = xdat,
     ydat = ydat,
@@ -17314,6 +17344,8 @@ compute.default.error.range <- function(center, err) {
                                                       plot.errors.boot.blocklen,
                                                       plot.errors.boot.num,
                                                       progress.label) {
+  bias.pass <- .np_plot_bias_pass_begin(plot.errors.boot.num)
+  on.exit(.np_plot_bias_pass_end(bias.pass), add = TRUE)
   bws.pilot <- .np_plot_oversmooth_conditional_bws(bws, cdf = TRUE)
   is.block <- is.element(plot.errors.boot.method, c("fixed", "geom"))
   counts.drawer <- if (is.block) {
@@ -17348,6 +17380,8 @@ compute.default.error.range <- function(center, err) {
                                                             plot.errors.boot.blocklen,
                                                             plot.errors.boot.num,
                                                             progress.label) {
+  bias.pass <- .np_plot_bias_pass_begin(plot.errors.boot.num)
+  on.exit(.np_plot_bias_pass_end(bias.pass), add = TRUE)
   .np_plot_conditional_gradient_smooth_boot(
     xdat = xdat,
     ydat = ydat,
@@ -17463,6 +17497,8 @@ compute.default.error.range <- function(center, err) {
                                              helper.mode,
                                              target = c("mean", "grad"),
                                              gradient.index = 1L) {
+  bias.pass <- .np_plot_bias_pass_begin(plot.errors.boot.num)
+  on.exit(.np_plot_bias_pass_end(bias.pass), add = TRUE)
   target <- match.arg(target)
   bws.pilot <- .np_plot_oversmooth_scbandwidth_bws(bws)
   is.block <- is.element(plot.errors.boot.method, c("fixed", "geom"))
@@ -17501,6 +17537,8 @@ compute.default.error.range <- function(center, err) {
                                              plot.errors.boot.num,
                                              progress.label,
                                              helper.mode) {
+  bias.pass <- .np_plot_bias_pass_begin(plot.errors.boot.num)
+  on.exit(.np_plot_bias_pass_end(bias.pass), add = TRUE)
   bws.pilot <- .np_plot_oversmooth_plbandwidth_bws(bws)
   is.block <- is.element(plot.errors.boot.method, c("fixed", "geom"))
   counts.drawer <- if (is.block) {
@@ -17579,6 +17617,8 @@ compute.default.error.range <- function(center, err) {
                                                    plot.errors.boot.blocklen,
                                                    plot.errors.boot.num,
                                                    progress.label) {
+  bias.pass <- .np_plot_bias_pass_begin(plot.errors.boot.num)
+  on.exit(.np_plot_bias_pass_end(bias.pass), add = TRUE)
   bws.pilot <- .np_plot_oversmooth_sibandwidth_bws(bws)
   is.block <- is.element(plot.errors.boot.method, c("fixed", "geom"))
   counts.drawer <- if (is.block) {
