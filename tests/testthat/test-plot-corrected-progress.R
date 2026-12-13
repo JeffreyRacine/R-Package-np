@@ -72,3 +72,28 @@ test_that("outer ETA uses completed samples and ignores inner counter resets", {
   expect_true(any(grepl("detail constructing intervals",lines)))
   expect_null(np:::.np_plot_progress_runtime$context)
 })
+
+test_that("second bootstrap uses the same target and its own rate", {
+  old <- options(np.messages = TRUE, np.plot.progress = TRUE)
+  on.exit(options(old), add = TRUE)
+  now <- 0
+  z <- capture_progress_shadow_trace(np:::.np_plot_progress_run({
+    np:::.np_plot_progress_plan(1L)
+    target <- np:::.np_plot_progress_target_begin()
+    now <- 10
+    np:::.np_plot_progress_notify(done = 100L, total = 100L, force = TRUE)
+    now <- 12
+    pass <- np:::.np_plot_bias_pass_begin(100L)
+    local <- np:::.np_plot_bootstrap_progress_begin(100L, "Plot bootstrap")
+    now <- 18
+    local <- np:::.np_plot_progress_tick(local, 50L, force = TRUE)
+    np:::.np_plot_progress_end(local)
+    np:::.np_plot_bias_pass_end(pass)
+    expect_null(target$phase)
+    expect_identical(target$target, 1L)
+    np:::.np_plot_progress_target_end(target)
+  }, enabled = TRUE), force_renderer = "single_line", now = function() now)
+  lines <- vapply(z$trace, `[[`, "", "line")
+  expect_true(any(grepl("rep 50/100, elapsed 18.0s, pass eta 6.0s", lines, fixed = TRUE)))
+  expect_length(unique(vapply(z$trace, `[[`, "", "id")), 1L)
+})
