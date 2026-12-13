@@ -227,10 +227,3 @@ np_udens_bias_control <- function(construction = c("joint-scale", "positive-cova
        boot.all.err = if (band == "all") all else NULL,
        inference = inference, bxp = list())
 }
-
-# Density-specific payload: the Gaussian provider has already calibrated its
-# complete corrected process. Do not pass it through legacy SE calibration.
-.np_udens_plot_payload <- function(raw) {
-  list(err = raw$boot.err, all.err = raw$boot.all.err,
-       center = raw$inference$center, bxp = raw$bxp)
-}
