@@ -483,3 +483,26 @@ test_that("IV weights count completed panels and release deferred actions", {
   expect_null(.np_progress_registry$active_id)
   expect_null(.np_progress_runtime$iv_hat)
 })
+
+test_that("IV derivative cleanup can use the last width without probing the terminal", {
+  old <- options(np.messages = TRUE)
+  on.exit(options(old), add = TRUE)
+  n <- 0L
+  width <- function() {
+    n <<- n + 1L
+    if (n == 1L) 80L else 32L
+  }
+  res <- with_np_progress_bindings(list(.np_progress_output_width = width),
+    capture_progress_shadow_trace({
+      state <- .np_progress_begin("IV derivative", surface = "iv_solve")
+      state <- .np_progress_show_now(state, detail = "f_Z(z), S_Z(z)")
+      state <- .np_progress_step_at(state, .np_progress_now(), detail = "E[y|w]", force = TRUE)
+      state$finish_width <- state$last_render_width
+      .np_progress_end(state, detail = "E[y|w]")
+    }, force_renderer = "single_line", now = progress_time_counter()))
+  expect_identical(n, 2L)
+  expect_identical(vapply(res$trace, `[[`, "", "event"), c("render", "render", "finish"))
+  expect_lte(nchar(res$trace[[2L]]$render_line, type = "width"), 32L)
+  expect_identical(res$trace[[3L]]$last_width, nchar(res$trace[[2L]]$render_line, type = "width"))
+  expect_null(.np_progress_registry$active_id)
+})
