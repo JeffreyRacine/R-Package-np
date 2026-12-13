@@ -9758,62 +9758,6 @@
   num / .np_normalization_denominator(den, "exact conditional bootstrap")
 }
 
-.np_ksum_conditional_eval_exact_oracle <- function(xdat,
-                                                   ydat,
-                                                   exdat,
-                                                   eydat,
-                                                   kbx,
-                                                   kbxy,
-                                                   cdf,
-                                                   weights = NULL,
-                                                   n.total = NULL) {
-  xdat <- toFrame(xdat)
-  ydat <- toFrame(ydat)
-  exdat <- toFrame(exdat)
-  eydat <- toFrame(eydat)
-  xop <- rep.int("normal", ncol(xdat))
-  yop <- rep.int(if (cdf) "integral" else "normal", ncol(ydat))
-  xyop <- c(xop, yop)
-  if (is.null(weights)) {
-    weights <- matrix(1.0, nrow = nrow(xdat), ncol = 1L)
-    n.total <- nrow(xdat)
-  } else {
-    weights <- matrix(as.double(weights), ncol = 1L)
-    if (nrow(weights) != nrow(xdat))
-      stop("exact conditional kernel helper requires one weight per training row")
-    if (is.null(n.total))
-      n.total <- sum(weights)
-  }
-  ones <- matrix(1.0, nrow = nrow(xdat), ncol = 1L)
-  xydat <- .np_bind_data_frames_fast(xdat, ydat)
-  exydat <- .np_bind_data_frames_fast(exdat, eydat)
-
-  den <- as.numeric(.np_plot_with_local_compiled_eval(
-    npksum(
-      txdat = xdat,
-      tydat = ones,
-      exdat = exdat,
-      bws = kbx,
-      weights = weights,
-      operator = xop,
-      bandwidth.divide = !identical(kbx$ckertype, "beta")
-    )$ksum
-  )) / n.total
-  num <- as.numeric(.np_plot_with_local_compiled_eval(
-    npksum(
-      txdat = xydat,
-      tydat = ones,
-      exdat = exydat,
-      bws = kbxy,
-      weights = weights,
-      operator = xyop,
-      bandwidth.divide = !identical(kbxy$ckertype, "beta")
-    )$ksum
-  )) / n.total
-
-  num / .np_normalization_denominator(den, "exact conditional bootstrap oracle")
-}
-
 .np_conditional_exact_fit_or_stop <- function(fit.expr,
                                               bws,
                                               x.train,
