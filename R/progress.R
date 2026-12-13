@@ -841,7 +841,10 @@
       if (identical(state$renderer, "single_line")) .np_progress_output_width() else Inf)
   } else {
     render_line <- if (identical(state$renderer, "single_line")) {
-      .np_progress_fit_single_line(line)
+      if (identical(event, "finish") && !is.null(state[["finish_width"]]))
+        .np_progress_fit_single_line(line, max_width = state$finish_width)
+      else
+        .np_progress_fit_single_line(line)
     } else {
       line
     }

@@ -620,6 +620,9 @@ npregivderiv.default <- function(y,
     NULL
   }
 
+  # Single-line completion only clears the last visible text. Reuse its
+  # width so reporting marginal preparation adds no terminal query.
+  progress$finish_width <- progress$last_render_width
   progress <- .np_progress_end(progress, detail=progress$current_detail)
   progress.finished <- TRUE
 
