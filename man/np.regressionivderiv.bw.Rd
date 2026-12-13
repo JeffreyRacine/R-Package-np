@@ -1,0 +1,101 @@
+\name{npregivderivbw}
+\alias{npregivderivbw}
+\title{Nonparametric Instrumental Regression Derivative Bandwidth Selection}
+\description{
+  \code{npregivderivbw} selects the bandwidths and stopping iteration
+  for the direct derivative estimator \code{\link{npregivderiv}}. It can
+  also extract these choices from a fitted model without repeating
+  the search.
+  \npGuideLinks}
+
+\usage{
+npregivderivbw(y,
+               \dots)
+}
+
+\arguments{
+  \item{y}{
+    A numeric response vector, a formula of the form
+    \code{y ~ z | w}, or a fitted
+    \code{npregivderiv} object. Here \code{z} is a single
+    continuous endogenous regressor and \code{w} supplies the instruments.
+  }
+
+  \item{\dots}{
+    Arguments to \code{\link{npregivderiv}}. For a formula, supply
+    \code{data} and, optionally, \code{subset} and \code{na.action}.
+    For a response vector, supply \code{z} and \code{w}.
+    Selection controls include \code{regtype},
+    \code{degree}, \code{nmulti} and \code{iterate.max}.
+    To extract bandwidths from a fit, supply only the fit.
+  }
+}
+
+\details{
+  Selection can require fitting an entire regularization path.
+  Use \code{bw <- npregivderivbw(fit)} if the fit already contains
+  the selected path. Older fits without a tuning record require
+  refitting from the original data.
+
+  Choose \code{regtype = "lc"}, \code{"ll"} or \code{"lp"}.
+  For \code{"lp"}, supply a fixed \code{degree}. A refit uses
+  the selected Landweber--Fridman iteration. A supplied starting
+  slope applies on its training coordinates.
+
+  Pass the result to \code{npregivderiv(bw)} to fit the model or to
+  \code{\link{npregivderivhat}} to compute response weights. Request
+  standard errors at the fitting step with \code{npregivderiv(bw, se = TRUE)}.
+
+  Use \code{npregivderiv(y = y.star, bws = bw)} to replace the response.
+  Supply \code{y.star} in retained training-row order after subsetting
+  and omissions. The bandwidth object stores the evaluated variables,
+  including formula transformations. Any training variables supplied
+  again must match the originals. A refit uses the stored evaluation
+  grid unless a new grid is supplied with \code{zeval}.
+}
+
+\value{
+  An object of class \code{npregivderivbandwidth}, inheriting from
+  \code{npivbandwidth}. Its components include the following.
+
+  \item{controls}{The estimation controls, including the starting rule.}
+  \item{design}{The retained training variables.}
+  \item{grid}{The evaluation coordinates.}
+  \item{method}{The regularization method.}
+  \item{path}{The stage bandwidths and selected iteration.}
+  \item{response}{The retained response vector.}
+  \item{smoothing}{The effective regression type and polynomial degree.}
+
+  \code{summary(bw)} reports the method, sample size, smoothing
+  specification, controls and selected path.
+}
+
+\seealso{
+  \code{\link{npregivderiv}}, \code{\link{npregivderivhat}},
+  \code{\link{npregivbw}}, \code{\link{npregbw}}.
+}
+\examples{
+\dontrun{
+npRmpi.init(nslaves = 1, quiet = TRUE)
+set.seed(42)
+n <- 500
+v <- rnorm(n, sd = 0.27)
+u <- -0.5 * v + rnorm(n, sd = 0.05)
+w <- rnorm(n)
+z <- 0.2 * w + v
+d <- data.frame(y = z^2 + u, z, w)
+d <- d[order(d$z), ]
+
+bw <- npregivderivbw(y ~ z | w, data = d, regtype = "ll")
+summary(bw)
+fit <- npregivderiv(bw)
+
+# Extract the selected bandwidths and evaluate on a new grid.
+bw <- npregivderivbw(fit)
+grid <- as.numeric(quantile(d$z, c(.25, .5, .75)))
+fit.grid <- npregivderiv(bw, zeval = grid)
+npRmpi.quit(force = TRUE)
+}
+}
+\keyword{nonparametric}
+\keyword{regression}

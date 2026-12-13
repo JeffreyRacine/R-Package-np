@@ -26,8 +26,7 @@ the estimator comes first, followed by the bandwidth selector (suffix
 \section{Conditional quantile and mode estimation}{
   \itemize{
     \item Conditional modes \enc{–}{-} \code{\link{npconmode}}
-    \item Location-scale quantile regression \enc{–}{-} \code{\link{nplsqreg}}, \code{\link{nplsqregbw}},
-      \code{\link{nplsqreghat}}
+    \item Location-scale quantile regression \enc{–}{-} \code{\link{nplsqreg}}, \code{\link{nplsqregbw}}, \code{\link{nplsqreghat}}
     \item Quantile regression \enc{–}{-} \code{\link{npqreg}}
   }
 }

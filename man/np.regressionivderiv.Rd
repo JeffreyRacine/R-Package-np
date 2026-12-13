@@ -2,6 +2,8 @@
 \alias{npregivderiv}
 \alias{npregivderiv.default}
 \alias{npregivderiv.formula}
+\alias{npregivderiv.npregivderivbandwidth}
+\alias{print.npregivderiv}
 \alias{summary.npregivderiv}
 \alias{print.summary.npregivderiv}
 \alias{fitted.npregivderiv}
@@ -55,6 +57,9 @@ npregivderiv(y,
              zeval = NULL,
              weval = NULL,
              xeval = NULL,
+             \dots)
+
+\method{npregivderiv}{npregivderivbandwidth}(y,
              \dots)
 
 \method{plot}{npregivderiv}(x,
@@ -293,6 +298,11 @@ Supply further options for estimation or plotting.
 }
 
   \item{\dots}{
+    With a bandwidth object, supply named evaluation or output arguments
+    such as \code{zeval} or \code{se = TRUE}. The stored training data,
+    bandwidths and regularization stay fixed. See \code{\link{npregivderivbw}}
+    for the refitting rules.
+
     Only fixed bandwidths are currently supported. Supplying
     \code{bwtype="generalized_nn"} or \code{bwtype="adaptive_nn"} raises an
     informative error; use \code{bwtype="fixed"} (the default).
