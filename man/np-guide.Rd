@@ -11,7 +11,7 @@ the estimator comes first, followed by the bandwidth selector (suffix
 
 \section{Regression}{
   \itemize{
-    \item Nonparametric kernel regression \enc{–}{-} \code{\link{npreg}}, \code{\link{npregbw}}, \code{\link{npreghat}}
+    \item Nonparametric regression \enc{–}{-} \code{\link{npreg}}, \code{\link{npregbw}}, \code{\link{npreghat}}
     \item Nonparametric instrumental regression \enc{–}{-} \code{\link{npregiv}}, \code{\link{npregivbw}}, \code{\link{npregivhat}}
     \item Nonparametric instrumental regression derivative \enc{–}{-} \code{\link{npregivderiv}}, \code{\link{npregivderivbw}}, \code{\link{npregivderivhat}}
     \item Semiparametric regression
