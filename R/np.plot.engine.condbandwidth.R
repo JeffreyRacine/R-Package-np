@@ -544,8 +544,9 @@
     }
     if (fitted.shift) lsq.interval <- function(grid, component=1L) {
       if (mixed.profile)
-        return(.np_mixed_median_band(mixed.job, grid, component, gradients,
-          plot.errors.boot.num, plot.errors.alpha, plot.errors.type))
+        return(.np_plot_corrected_activity_run("Calibrating median scores",
+          .np_mixed_median_band(mixed.job, grid, component, gradients,
+            plot.errors.boot.num, plot.errors.alpha, plot.errors.type)))
       wild <- dots[["plot.errors.boot.wild",exact=TRUE]]
       if (is.null(wild)) wild <- "mammen"
       compute <- function()
