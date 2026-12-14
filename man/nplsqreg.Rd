@@ -339,9 +339,13 @@ selection, prediction, or plotting route.
   Each draw refits the check-loss shift on its resampled observations.
   The bootstrap and Gaussian versions use different reference distributions.
 
-  For an eligible scalar median with a fitted shift, the default
-  bias-corrected bootstrap accounts jointly for variation in the shift
-  and the corrected regression at fixed tuning. See \code{\link{plot.np}}
+  For an eligible scalar median with a fitted shift and one continuous
+  predictor, the default bias-corrected bootstrap accounts jointly for
+  variation in the shift and the corrected regression at fixed tuning.
+  With an additional ordered predictor, eligible plots instead use a
+  within-group median fit. The estimated shift cancels in the correction.
+  The case scores include the estimated residual scale. Slope bands can
+  be very wide near isolated observations. See \code{\link{plot.np}}
   for eligibility and inspect \code{summary()} on saved plot data for
   the calculation used. Explicit bootstrap controls can select a
   different calculation.

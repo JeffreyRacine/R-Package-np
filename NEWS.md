@@ -1,5 +1,14 @@
 # npRmpi 0.80-4
 
+* Bias-corrected bootstrap plots for an ordered predictor now include
+  uncertainty in the response correction for eligible conditional
+  density levels and adjacent differences.
+* For binary class probabilities with an ordered and a continuous
+  predictor, eligible corrected bootstrap plots use within-group
+  probability scores and protect rare outcomes.
+* For eligible location-scale medians with a fitted shift and an
+  ordered and a continuous predictor, corrected bootstrap plots now
+  use joint median scores. Slope bands can be very wide at sparse sites.
 * The IV derivative fit now reports marginal preparation on its
   progress line and clears the line when the fit returns.
 * Standalone IV weights and deferred operator calls report long work
