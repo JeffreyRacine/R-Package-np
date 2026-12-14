@@ -659,6 +659,8 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
   if (!is.null(x[["selection"]])) {
     a <- x$selection
     cat("\nRegularization method: ",a$method," (",a$rule,")",sep="")
+    if (isTRUE(a[["response.replaced"]]))
+      cat("\nRegularization retained from the original response")
     cat(if (x$tikhonov) "\nPenalty: " else "\nIterations: ",format(a$value,digits=8),sep="")
     cat("\nStates evaluated: ",length(a$grid),sep="")
     if (a$compared) cat("\nSelected position: ",a$index," of ",length(a$grid),sep="")
