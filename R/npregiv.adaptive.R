@@ -1129,7 +1129,7 @@
        .npRmpi_autodispatch_called_from_bcast())) 1L
 }
 
-.np_iv_ad_checked <- function(comm,expr) {
+.np_iv_ad_checked <- function(comm,expr,return.failure=FALSE) {
   if (is.null(comm)) return(.np_iv_ad_local(expr))
   rank <- mpi.comm.rank(comm)
   size <- mpi.comm.size(comm)
@@ -1139,7 +1139,11 @@
   if (first<size) {
     msg <- if (first==rank) conditionMessage(ans$condition)
     got <- mpi.bcast.Robj(msg,rank=first,comm=comm)
-    stop(sprintf("IV computation on rank %d failed (%s)",first,if (first==rank) msg else got),call.=FALSE)
+    cause <- simpleError(sprintf("IV computation on rank %d failed (%s)",
+                                 first,if (first==rank) msg else got),call=NULL)
+    if (return.failure)
+      return(structure(list(condition=cause),class="npRmpi_local_failure"))
+    stop(cause)
   }
   ans
 }
@@ -1164,10 +1168,18 @@
       replay <- get(".np_iv_ad_replay",asNamespace("npRmpi"),inherits=FALSE)
       replay(SPEC,quote(CALL),FLAGS,collective=TRUE)
     }),list(SPEC=s,CALL=cl,FLAGS=flags))
-    return(.npRmpi_bcast_cmd_expr(cmd,comm=1L,caller.execute=TRUE))
+    # The manual command loop treats an unhandled error as a worker exit.
+    # Signal the agreed failure only on the initiating controller, after
+    # all ranks have completed the diagnostic exchange.
+    result <- .npRmpi_bcast_cmd_expr(cmd,comm=1L,caller.execute=TRUE)
+    if (inherits(result,"npRmpi_local_failure"))
+      .npRmpi_raise_completed_failure(result)
+    return(result)
   }
   cases <- .np_iv_ad_own(length(s$response),comm)
-  ans <- .np_iv_ad_checked(comm,.np_iv_ad_fit(s,cl,flags,start,o,cases))
+  ans <- .np_iv_ad_checked(comm,.np_iv_ad_fit(s,cl,flags,start,o,cases),
+                           return.failure=collective)
+  if (inherits(ans,"npRmpi_local_failure")) return(ans)
   if (!is.null(comm) && isTRUE(flags$se)) {
     for (name in grep("[.]se$",names(ans),value=TRUE)) {
       value <- ans[[name]]
