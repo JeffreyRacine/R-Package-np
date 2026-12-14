@@ -408,7 +408,7 @@
     } else if (family == "npcdist" && identical(construction, "group-cdf-pairs")) {
       "DKW-protected pairs"
     } else if (family == "nplsqreg" && identical(construction, "mixed-median-score")) {
-      "re-studentized pairs score"
+      actual
     } else if (family == "npconmode" && identical(construction, "class-mixed-score")) {
       "pairs score inversion"
     } else if (family == "npconmode" && identical(construction, "class-group-pairs")) {
@@ -549,7 +549,10 @@
         endpoint <- paste0(endpoint, " (limited finite-draw resolution)")
       if (key == "pointwise" && !identical(actual, "sd")) studentization <- NULL
     }
-    if (normal && !is.na(method) && !(construction %in% c("group-cdf-pairs", "index-polynomial-wild"))) {
+    # These providers calibrate a pointwise score even when band was omitted.
+    if (normal && !is.na(method) &&
+        !(construction %in% c("group-cdf-pairs", "index-polynomial-wild",
+                             "conditional-transport-score", "mixed-median-score"))) {
       calibration <- "normal critical value"
       endpoint <- "center plus or minus a normal critical value times the marginal scale"
     } else if (is.null(endpoint) && !is.na(method)) {
