@@ -14239,7 +14239,7 @@ plotFactor <- function(f, y, ..., .np.background = NULL){
   )
 }
 
-.np_plot_singleindex_training_mean_index <- function(bws, idx.train, y) {
+.np_plot_singleindex_training_mean_index <- function(bws, idx.train, y, reuse = FALSE) {
   if (!identical(bws$type, "fixed")) {
     return(as.vector(.np_plot_singleindex_hat_apply_index(
       bws = bws,
@@ -14249,21 +14249,28 @@ plotFactor <- function(f, y, ..., .np.background = NULL){
     )))
   }
 
+  # Only evaluation sites coincide. Keep all training cases in their
+  # original order for the fit, residuals and wild weights.
+  sites <- idx.train
+  if (reuse) {
+    index <- idx.train[[1L]]
+    sites <- idx.train[!duplicated(index), , drop = FALSE]
+  }
   rbw <- .np_indexhat_rbw(bws = bws, idx.train = idx.train)
   fit <- .np_plot_with_local_compiled_eval(.np_regression_direct(
     bws = rbw,
     txdat = idx.train,
     tydat = y,
-    exdat = idx.train,
+    exdat = sites,
     gradients = FALSE,
     local.mode = identical(rbw$type, "generalized_nn")
   ))
 
   mean <- as.vector(fit$mean)
-  if (length(mean) != nrow(idx.train))
+  if (length(mean) != nrow(sites))
     stop("internal single-index training fit length mismatch",
          call. = FALSE)
-  mean
+  if (reuse) mean[match(index, sites[[1L]])] else mean
 }
 
 .np_plot_singleindex_hat_matrix_index <- function(bws, idx.train, idx.eval, s = 0L) {
@@ -19833,10 +19840,13 @@ compute.bootstrap.errors.sibandwidth =
         plot.errors.boot.wild <- plot.errors.boot.wild[1L]
       plot.errors.boot.wild <- match.arg(plot.errors.boot.wild, c("mammen", "rademacher"))
 
+      correct.index <- isTRUE(dots[[".np.index.pilot"]]) && length(ydat) >= 5L &&
+          identical(bws[["method"]], "ichimura") && any(ydat != 0 & ydat != 1)
       fit.train.mean <- .np_plot_singleindex_training_mean_index(
         bws = bws,
         idx.train = idx.train,
-        y = ydat
+        y = ydat,
+        reuse = correct.index && anyDuplicated(idx.train[[1L]]) > 0L
       )
       s.index <- if (gradients) 1L else 0L
       use.blocks <- .np_plot_wild_apply_operator_enabled(
@@ -19844,8 +19854,7 @@ compute.bootstrap.errors.sibandwidth =
         neval = nrow(idx.eval),
         bwtype = bws$type
       )
-      if (isTRUE(dots[[".np.index.pilot"]]) && length(ydat) >= 5L &&
-          identical(bws[["method"]], "ichimura") && any(ydat != 0 & ydat != 1)) {
+      if (correct.index) {
         x <- as.double(idx.train[[1L]])
         tied <- anyDuplicated(x) > 0L
         at <- as.double(idx.eval[[1L]])
