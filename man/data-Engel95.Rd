@@ -77,7 +77,7 @@ mpi.bcast.Robj2slave(Engel95)
 mpi.bcast.cmd(model.iv <- npregiv(y=Engel95$food,
                                   z=Engel95$logexp,
                                   w=Engel95$logwages,
-                                  method="Landweber-Fridman"),
+                                  method="landweber-fridman"),
               caller.execute=TRUE)
 phi <- model.iv$phi
 

@@ -29,14 +29,14 @@ test_that("multivariate npregiv derivatives are coordinate-specific", {
     expect_identical(orders(2L, 1L), diag(1L, 2L, 2L))
     expect_identical(orders(2L, 2L), diag(2L, 2L, 2L))
     ll <- suppressWarnings(suppressMessages(npregiv(y = y, z = z, w = w, zeval = data.frame(z1 = 0, z2 = 0), regtype = "ll", 
-        nmulti = 1L, iterate.max = 2L, stop.on.increase = FALSE)))
+        nmulti = 1L, iterate.max = 2L)))
     expect_identical(dim(ll$phi.deriv.1), c(n, 2L))
     expect_identical(colnames(ll$phi.deriv.1), names(z))
     expect_identical(dim(ll$phi.deriv.eval.1), c(1L, 2L))
     expect_identical(colnames(ll$phi.deriv.eval.1), names(z))
     expect_true(all(is.finite(ll$phi.deriv.1)))
-    tikh <- suppressWarnings(suppressMessages(npregiv(y = y, z = z, w = w, method = "Tikhonov", regtype = "lc", alpha = 0.02, 
-        alpha.iter = 0.02, nmulti = 1L, return.weights.phi = TRUE, return.weights.phi.deriv.1 = TRUE)))
+    tikh <- suppressWarnings(suppressMessages(npregiv(y = y, z = z, w = w, method = "tikhonov", regtype = "lc", alpha = 0.02,
+        nmulti = 1L, return.weights.phi = TRUE, return.weights.phi.deriv.1 = TRUE)))
     expect_identical(dim(tikh$phi.deriv.1), c(n, 2L))
     expect_identical(colnames(tikh$phi.deriv.1), names(z))
     expect_named(tikh$phi.deriv.1.weights, names(z))

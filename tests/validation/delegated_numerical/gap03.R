@@ -17,11 +17,14 @@ test_that("npregiv starting values and first-state replay are coherent", {
     dat <- iv_forensic_fixture()
     start <- seq(-0.15, 0.15, length.out = nrow(dat))
     started <- suppressWarnings(suppressMessages(npregiv(y = dat$y, z = dat$z, w = dat$w, starting.values = start, regtype = "lc", 
-        nmulti = 1L, iterate.max = 2L, stop.on.increase = FALSE)))
+        nmulti = 1L, iterate.max = 2L)))
     expect_identical(started$starting.values.phi, start)
     expect_true(all(is.finite(started$phi.deriv.1)))
-    fitted.path <- suppressWarnings(suppressMessages(npregiv(y = dat$y, z = dat$z, w = dat$w, regtype = "lc", nmulti = 1L, 
-        iterate.max = 3L, stop.on.increase = FALSE, iterate.diff.tol = 0)))
+    fitted.path <- collective(substitute(suppressWarnings(suppressMessages(
+        getFromNamespace(".np_iv_original_level", "npRmpi")(
+            y = Y, z = Z, w = W, regtype = "lc", nmulti = 1L,
+            iterate.max = 3L, stop.on.increase = FALSE, iterate.diff.tol = 0))),
+        list(Y = dat$y, Z = dat$z, W = dat$w)))
     replay.bw <- fitted.path
     replay.bw$norm.index <- 1L
     grid <- data.frame(z = seq(min(dat$z), max(dat$z), length.out = 7L))
