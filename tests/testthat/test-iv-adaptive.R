@@ -6,6 +6,23 @@ test_that("IV estimators select once and retain the selected response operator",
   z <- .7*w+.23*sin(seq_along(w))
   y <- cos(1.4*z)+.2*sin(seq_along(w))
   at <- c(.3,-.5,.3)
+  profile <- factor(z>0)
+  control <- ordered(w>0)
+  initial <- as.numeric(profile)+as.numeric(control)
+  row <- which(duplicated(data.frame(profile,control)))[1L]
+  conflict <- initial
+  conflict[row] <- conflict[row]+1
+  for (solver in c("landweber-fridman","tikhonov")) {
+    expect_error(npregiv(y,profile,w,x=control,method=solver,starting.values=conflict),
+                 "starting.values must agree")
+    expect_error(npregivbw(y~profile|w|control,
+                 data=data.frame(y,profile,control,w),method=solver,starting.values=conflict),
+                 "starting.values must agree")
+  }
+  # A different value of the exogenous control permits a different start.
+  level <- npregiv(y,profile,w,x=control,starting.values=initial,
+                   nmulti=1L,iterate.max=1L)
+  expect_equal(as.numeric(level$starting.values.phi),initial)
   for (d in c(FALSE,TRUE)) {
     est <- if (d) npregivderiv else npregiv
     tune <- if (d) npregivderivbw else npregivbw

@@ -341,7 +341,10 @@ The two methods use the same pilot and first residual bandwidths.
 
   \item{starting.values}{
     an optional finite numeric vector supplying the
-    training-row structural initialization. Its derivative state is estimated
+    training-row structural initialization. On new fits, supply the same
+    level for all rows with identical values of \code{z} and any \code{x}.
+    The instruments \code{w} do not distinguish structural profiles.
+    Its derivative state is estimated
     from the corresponding local-polynomial interpolant using the selected
     smoothing contract; it is not set to zero. When weights are requested,
     this supplied initialization is treated as fixed with respect to \eqn{y}.
