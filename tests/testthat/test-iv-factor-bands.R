@@ -50,12 +50,12 @@ test_that("categorical IV intervals use the displayed family and report the requ
   y <- 1.5 * groups + sin(seq_along(w)) + .1 * cos(seq_along(w))
   bw <- list(bw.E.y.w=.25, bw.E.E.y.w.z=.3, bw.E.phi.w=.23,
              bw.E.E.phi.w.z=.35, alpha=.07, alpha.iter=.07)
-  fit <- npregiv(y, z, w, bw=bw, regtype="lc", method="Tikhonov")
+  fit <- npregiv(y, z, w, bw=bw, regtype="lc", method="tikhonov")
   ordinary <- plot(fit, output="data")
   expect_identical(plot(fit, errors="none", output="data"), ordinary)
   gaussian <- plot(fit, center="bias-corrected", errors="asymptotic",
                    output="data", band="all", gaussian.draws=9999L)
-  lp <- npregiv(y, z, w, bw=bw, regtype="lp", degree=3L, method="Tikhonov")
+  lp <- npregiv(y, z, w, bw=bw, regtype="lp", degree=3L, method="tikhonov")
   other <- plot(lp, center="bias-corrected", errors="asymptotic", band="all", output="data")
   expect_equal(gaussian$panels[[1L]]$intervals, other$panels[[1L]]$intervals)
   bands <- summary(gaussian)$bands
@@ -84,7 +84,7 @@ test_that("categorical IV intervals use the displayed family and report the requ
                     bootstrap="fixed", interval="percentile", output="data"), "interval = 'sd'")
   expect_error(plot(fit, center="bias-corrected", errors="asymptotic",
                     B=199L, output="data"), "bootstrap controls")
-  only <- npregiv(y, z, w, bw=bw, regtype="lc", method="Tikhonov", zeval=z[c(30L,30L)])
+  only <- npregiv(y, z, w, bw=bw, regtype="lc", method="tikhonov", zeval=z[c(30L,30L)])
   one <- plot(only, center="bias-corrected", errors="asymptotic", band="all", output="data")
   a <- one$panels[[1L]]$intervals
   expect_identical(NROW(one$panels[[1L]]$grid), 1L)
@@ -156,7 +156,7 @@ test_that("externally evaluated IV bands retain the ordering of structural categ
   y <- c(-.5,1,.1)[as.integer(z)] + sin(seq_along(w))
   bw <- list(bw.E.y.w=.12, bw.E.E.y.w.z=.14, bw.E.phi.w=.18, bw.E.E.phi.w.z=.16,
              alpha=.08, alpha.iter=.08)
-  fit <- npregiv(y,z,w,regtype="lc",method="Tikhonov",bw=bw,zeval=z[c(90L,1L)])
+  fit <- npregiv(y,z,w,regtype="lc",method="tikhonov",bw=bw,zeval=z[c(90L,1L)])
   b <- plot(fit,errors="asymptotic",center="bias-corrected",band="all",output="data")
   p <- b$panels[[1L]]
   expect_true(is.ordered(p$grid[[1L]]))
@@ -171,7 +171,7 @@ test_that("IV independent pairs refit both stages on the original cases", {
   y <- c(1,-.5,.2)[as.integer(z)] + sin(seq_along(z))
   bw <- list(bw.E.y.w=.12,bw.E.E.y.w.z=.14,bw.E.phi.w=.18,bw.E.E.phi.w.z=.16,
              alpha=.08,alpha.iter=.08)
-  fit <- npregiv(y,z,w,bw=bw,regtype="lc",method="Tikhonov",zeval=z[c(75L,1L)])
+  fit <- npregiv(y,z,w,bw=bw,regtype="lc",method="tikhonov",zeval=z[c(75L,1L)])
   B <- 199L; n <- length(y)
   W <- model.matrix(~w-1); Z <- model.matrix(~factor(z)-1)
   reference <- function(i) {
@@ -223,7 +223,7 @@ test_that("categorical IV block SD preserves chronology and calibrates the displ
   y <- 2 * as.integer(z) + cos(i/2) + sin(i/7)
   bw <- list(bw.E.y.w=.12,bw.E.E.y.w.z=.14,bw.E.phi.w=.18,bw.E.E.phi.w.z=.16,
              alpha=.08,alpha.iter=.08)
-  fit <- npregiv(y,z,w,bw=bw,regtype="lc",method="Tikhonov",zeval=z[c(25L,1L)])
+  fit <- npregiv(y,z,w,bw=bw,regtype="lc",method="tikhonov",zeval=z[c(25L,1L)])
   calculate <- function(law,scope,block=4L) {
     plot(fit,errors="bootstrap",bootstrap=law,center="bias-corrected",band=scope,
          B=99L,random.seed=117L,boot.control=np_boot_control(blocklen=block),output="data")

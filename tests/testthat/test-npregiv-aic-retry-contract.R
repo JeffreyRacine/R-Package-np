@@ -11,7 +11,7 @@ test_that("IV AIC optimization retries retain the polynomial degree", {
   y <- z + rnorm(n)
   # This bounded search reaches the retry that formerly dropped degree.
   fit <- withCallingHandlers(
-    npregiv(y = y, z = z, w = w, p = 2L, bwmethod = "cv.aic",
+    npregiv(y = y, z = z, w = w, regtype = "lp", degree = 2L, bwmethod = "cv.aic",
             nmulti = 1L, iterate.max = 2L, optim.maxit = 2L,
             optim.maxattempts = 1L),
     warning = function(w) {

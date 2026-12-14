@@ -9,11 +9,11 @@ test_that("npregiv basic functionality works", {
   w <- z + rnorm(n, sd=0.1) # endogenous regressor
   y <- w^2 + rnorm(n, sd=0.1) # outcome
   
-  mydat <- data.frame(y, w, z)
+  on.exit(close_mpi_slaves(force=TRUE),add=TRUE)
   # Let's try a very small example
   model <- npRmpi_expect_warning_messages(
-    npregiv(y=y, w=w, z=z, method="Landweber-Fridman", iterate.max=10),
-    "iterate.max reached: increase iterate.max or inspect norm.stop vector"
+    npregiv(y=y, w=w, z=z, method="landweber-fridman", iterate.max=10),
+    character()
   )
   
   expect_s3_class(model, "npregiv")
@@ -31,14 +31,11 @@ test_that("npregivderiv basic functionality works", {
   w <- z + rnorm(n, sd=0.1)
   y <- z^2 + rnorm(n, sd=0.1)
   
-  mydat <- data.frame(y, z, w)
+  on.exit(close_mpi_slaves(force=TRUE),add=TRUE)
   # Just check if it runs
   model <- npRmpi_expect_warning_messages(
     npregivderiv(y=y, z=z, w=w, iterate.max=2),
-    c(
-      "Stopping rule increases monotonically (consult model$norm.stop)",
-      "iterate.max reached: increase iterate.max or inspect norm.stop vector"
-    )
+    character()
   )
   expect_s3_class(model, "npregivderiv")
   expect_true("phi.prime" %in% names(model))

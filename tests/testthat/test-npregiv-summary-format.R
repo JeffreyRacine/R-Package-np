@@ -127,13 +127,13 @@ test_that("public IV summaries replace only the smoothing block", {
   z <- 0.55 * w + v
   y <- sin(z) - 0.3 * v + rnorm(n, sd = 0.04)
   args <- list(y = y, z = z, w = w, nmulti = 1L, iterate.max = 2L,
-               stop.on.increase = FALSE, random.seed = 2718L)
+               random.seed = 2718L)
   ordinary <- suppressWarnings(suppressMessages(do.call(
     npregiv, c(args, list(regtype = "ll"))
   )))
   derivative <- suppressWarnings(suppressMessages(do.call(
     npregivderiv,
-    c(args, list(iterate.break = FALSE, regtype = "ll"))
+    c(args, list(regtype = "ll"))
   )))
 
   for (fit in list(ordinary, derivative)) {

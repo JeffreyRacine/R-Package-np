@@ -143,6 +143,7 @@
 }
 
 .np_iv_plot_local_fit <- function(s, ze, xe, gradient, partial) {
+  if (!is.null(s[["selection"]])) return(.np_iv_ad_local(.np_iv_ad_plot(s,ze,xe,gradient,partial)))
   z <- .np_iv_plot_columns(s$design$z,s$design$x)
   w <- .np_iv_plot_columns(s$design$w,s$design$x)
   e <- .np_iv_plot_columns(ze,xe)

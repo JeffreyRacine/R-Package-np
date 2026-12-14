@@ -11,7 +11,7 @@ test_that("IV restarts reproduce the coordinator's fit with different worker RNG
   z <- ordered(1L + as.integer(runif(75) < c(.14, .48, .88)[w]))
   d <- data.frame(y = as.integer(z) + .35 * rnorm(75), z = z, w = w)
   fit <- function() suppressWarnings(npregiv(y ~ z | w, data = d,
-    method = "Tikhonov", regtype = "lc", nmulti = 2L, random.seed = 91L))
+    method = "tikhonov", regtype = "lc", nmulti = 2L, random.seed = 91L))
 
   .npRmpi_bcast_cmd_expr(quote(set.seed(71L, kind = "L'Ecuyer-CMRG")),
                          caller.execute = TRUE)

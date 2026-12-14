@@ -18,9 +18,9 @@
 the instrumental regression function defined by the conditional moment
 restriction \eqn{E[Y - \varphi(Z) \mid W] = 0}{E[Y - phi(Z) | W] = 0}.
 Here \eqn{Z} is a single continuous endogenous regressor and \eqn{W}
-denotes the instruments. The estimator of Florens, Racine and Centorrino
-(2018) uses Landweber-Fridman regularization to solve the ill-posed
-inverse problem for the derivative.
+denotes the instruments. The estimator uses the derivative formulation
+of Florens, Racine and Centorrino (2018). Both Landweber--Fridman
+and Tikhonov regularization are available.
   \npGuideLinks}
 \usage{
 npregivderiv(y,
@@ -33,21 +33,21 @@ npregivderiv(y,
              zeval = NULL,
              weval = NULL,
              xeval = NULL,
-             constant = 0.5,
-             iterate.break = TRUE,
-             iterate.max = 1000,
+             constant = NULL,
+             iterate.max = NULL,
              nmulti = NULL,
              random.seed = 42,
              smooth.residuals = TRUE,
              start.from = c("Eyz", "EEywz"),
              starting.values = NULL,
-             stop.on.increase = TRUE,
              regtype = c("ll", "lc", "lp"),
              degree = NULL,
              nomad = FALSE,
              \dots,
              se = FALSE,
-             .iv.path = NULL)
+             method = c("landweber-fridman", "tikhonov"),
+             alpha = NULL,
+             regularization = c("adaptive", "rule-of-thumb"))
 
 \method{npregivderiv}{formula}(y,
              data = NULL,
@@ -131,7 +131,7 @@ Choose where to evaluate the fit and whether to return standard errors.
   \item{se}{
     Logical. Request independent-case standard errors for the direct
     slope and integrated level at the fitted bandwidths, degree and selected
-    Landweber path. The default is \code{FALSE}.
+    regularization. The default is \code{FALSE}.
   }
 
   \item{weval}{
@@ -195,61 +195,58 @@ Set the number of starts and the random seed.
     initialized state. See \link{np_rng_scope}.
   }
 
-\subsection{Landweber-Fridman Iteration Controls}{
-Set the step size and stopping rule for the derivative iteration.
+\subsection{Regularization}{
+Choose the solver and the strength of regularization.
 }
 
-  \item{.iv.path}{
-    Internal iteration path supplied by the bandwidth-object method.
-    To reuse a selected path, call \code{npregivderiv(bw)}.
+  \item{alpha}{
+    A positive Tikhonov penalty. With \code{method = "tikhonov"}, omit
+    \code{regularization} when supplying \code{alpha}. With the default
+    \code{NULL} the selection rule chooses the penalty.
   }
 
   \item{constant}{
-    the constant to use for Landweber-Fridman iteration.
-  }
-
-  \item{iterate.break}{
-    a logical value indicating whether to compute all objects up to
-    \code{iterate.max} or to break when a potential optimum arises
-    (useful for inspecting full stopping rule profile up to
-    \code{iterate.max})
+    A positive step size for Landweber--Fridman updates. The default
+    is \eqn{0.5/d}, where \eqn{d} is the sample variance of \code{z}. An explicit value is used in the original units.
   }
 
   \item{iterate.max}{
-    an integer indicating the maximum number of complete positive
-    Landweber-Fridman states to evaluate. The initialization state is
-    numbered zero and does not consume this budget.
+    A positive integer limiting the number of Landweber--Fridman
+    updates. The default \code{NULL} leaves the candidate grid intact.
+    Capping the grid may leave only one distinct choice.
   }
 
-  \item{stop.on.increase}{
-    a logical value (defaults to \code{TRUE}) indicating whether to halt
-    iteration if the stopping criterion (see below) increases over the
-    course of one iteration (i.e. it may be above the iteration tolerance
-    but increased).
+  \item{method}{
+    Use \code{"landweber-fridman"} (the default) for iterative residual
+    corrections or \code{"tikhonov"} for a penalized correction around the
+    same starting estimate. Use lower-case names.
+  }
+
+  \item{regularization}{
+    Use \code{"adaptive"} (the default) to compare estimates across
+    the grid, or \code{"rule-of-thumb"} for one sample-size choice.
   }
 
 \subsection{Residual Smoothing And Starting Values}{
-Choose how to smooth residuals and initialize the iteration.
+The two methods use the same pilot and first residual bandwidths.
 }
 
   \item{smooth.residuals}{
-    a logical value (defaults to \code{TRUE}) indicating whether to
-    optimize bandwidths for the regression of \eqn{y-\varphi(z)}{y-phi(z)}
-    on \eqn{w} or for the regression of \eqn{\varphi(z)}{phi(z)} on
-    \eqn{w} during Landweber-Fridman iteration.
+    If \code{TRUE}, smooth the response minus the current structural
+    level on the instruments. If \code{FALSE}, smooth the response
+    and fitted level separately and take the difference.
   }
 
   \item{start.from}{
-    a character string indicating whether to start from
-    \eqn{E(Y|z)} (default, \code{"Eyz"}) or from \eqn{E(E(Y|w)|z)} (this can
-    be overridden by providing \code{starting.values} below)
+    Use \code{"Eyz"} for the regression of the response on the
+    structural predictors, or \code{"EEywz"} to regress the fitted
+    instrument regression on those predictors. Use the derivative of the resulting regression.
+    Omit this argument when supplying \code{starting.values}.
   }
-
   \item{starting.values}{
-    an optional vector supplying the derivative
-    immediately before the first reported Landweber-Fridman update. When
-    omitted, the initialization derivative is obtained from \code{start.from}
-    (see details below). A separate \code{zeval} grid is not accepted with a
+    A finite vector of starting derivatives in training-row order.
+    Both methods integrate these slopes and center the resulting curve
+    at the response mean. A separate \code{zeval} grid is not accepted with a
     supplied initialization because no interpolation rule for the externally
     supplied derivative has been declared. Repeated training values of
     \code{z} must have identical supplied derivative values; conflicting
@@ -360,59 +357,53 @@ Supply further options for estimation or plotting.
   supply \code{newdata} or \code{zeval} at fit time. There is no
   post-fit \code{predict()} method.
 
-  Fit-time evaluation is output-only. Conditional regressions, the empirical
-  adjoint, fitted-residual centering, structural integration, stopping values,
-  and state selection are always computed on aligned training rows. A separate
-  \code{zeval} accumulates the derivative corrections from those same training
-  states into \code{phi.prime.eval} and \code{phi.prime.eval.mat}; it cannot
-  change \code{phi}, \code{phi.prime}, their training paths, or
-  \code{norm.stop}. With \code{se = TRUE}, the fitted object also
-  returns the integrated level and its standard error on the grid
-  in \code{phi.eval} and \code{phi.eval.se}. For integration weights,
-  use \code{npregivderivhat(bw, zeval = grid, s = 0)}. See
-  \code{\link{npregivderivhat}} for centering and endpoint conventions.
+  A separate \code{zeval} gives the direct slopes in \code{phi.prime.eval}
+  and the integrated level in \code{phi.eval}. The latter integrates the
+  interpolated training slopes. See \code{\link{npregivderivhat}} for the
+  centering and endpoint conventions. Selection uses only the training data.
 
-  Let \eqn{\varphi'_0}{phi'[0]} denote the initialization derivative,
-  obtained from \code{start.from} or supplied directly through
-  \code{starting.values}. Its integrated and centered curve is
-  \eqn{\varphi_0}{phi[0]}. This state is retained in
-  \code{starting.values.phi.prime} and \code{starting.values.phi}; it is
-  not a column of the positive-iteration matrices. For \eqn{N=1,2,\ldots},
-  iteration \eqn{N} means exactly \eqn{N} completed residual-correction
-  updates after this initialization. Column \eqn{N} of
-  \code{phi.prime.mat} and \code{phi.mat} therefore contains the coherent
-  pair \eqn{(\varphi'_N,\varphi_N)}{(phi'[N],phi[N])}, and
-  \code{norm.stop[N]} is evaluated at that same state using the multiplier
-  \eqn{N}. Check the stopping vector for anomalies such as an immediate
-  increase.
-  
-  Landweber-Fridman iteration uses an optimal stopping rule based upon
-  \eqn{||E(y|w)-E(\varphi_k(z,x)|w)||^2 }{||E(y|w)-E(phi(z,x)|w)||^2
-  }. However, if local rather than global optima are encountered the
-  resulting estimates can be overly noisy. To best guard against this
-  eventuality set \code{nmulti} to a larger number than the default
-  \code{nmulti=min(2,p)} for the first iteration, where \code{p} is
-  the dimension of the current smoothing problem.
+  \subsection{Selection of regularization}{
+    Choose the regularization strength for the direct derivative on the training
+    rows. All other outputs use that choice. The pilot and the first
+    residual smoothing operators stay fixed across candidates.
+    With \code{ckerbound = "range"}, comparisons hold the observed
+    endpoints fixed. Analytic standard errors and asymptotic bands
+    require fixed support bounds supplied independently of the sample.
+    Write \eqn{d} for the sample variance of \code{z} and \eqn{n} for the number of training rows.
+    The grid uses \eqn{a_r = d n^{-r/12}}{a[r] = d n^(-r/12)}.
+    For Tikhonov use penalties with \eqn{r} from 4 through 12.
+    For Landweber--Fridman use \eqn{r} from 4 through 8 and round
+    \eqn{1/(c a_r)}{1/(c a[r])} to the nearest positive update count,
+    where \eqn{c} is the step size. Apply any iteration cap and remove
+    duplicates. The rule of thumb uses only \eqn{r = 6}.
 
-  Note that for subsequent Landweber-Fridman iterations, a \dQuote{warm
-  start} strategy is employed. The optimal bandwidths from the previous
-  iteration are used as starting values for the current iteration. The
-  user-supplied \code{nmulti} is respected for all iterations. For
-  iterations after the first successful one, these optimal bandwidths
-  serve as the first of the multiple initial points (a warm start),
-  while any remaining restarts are cold starts. If \code{nmulti} is not
-  explicitly supplied by the user, it defaults to \code{min(2,p)} for the first
-  iteration and to 1 for all subsequent iterations. This strategy
-  provides a balance between computational efficiency and robustness,
-  allowing the numerical optimizer to refine the structural bandwidths
-  as the residuals evolve incrementally while still guarding against
-  local optima.
+    For each pair compute the root mean square difference between
+    estimates and the root mean square standard error of that difference.
+    Use the same observation in both case-weight derivatives, including
+    the estimated smoothing operators. For Tikhonov, also compute the
+    square root of the sum of squared errors of adjacent differences
+    from the strongest penalty through the weaker member of the pair.
+    Use the larger of this quantity and the pairwise standard error.
+    Choose the strongest regularization whose differences from all weaker
+    candidates are at most twice their respective error measures.
+    If none passes, use the last candidate. A single candidate supplies
+    no comparison. This is a selection criterion, not a confidence test.
 
-  With \code{iterate.break=TRUE}, iteration can stop after the stopping rule
-  turns upward once the initial guard interval has passed; otherwise all
-  states through \code{iterate.max} are evaluated. The selected state is then
-  obtained from the computed stopping profile.  }
+    Standard errors condition on the selected regularization, bandwidths,
+    degree and numerical rank decisions. They describe the regularized
+    estimate under independent sampling. They omit selection uncertainty
+    and do not correct regularization bias. Use care with weak instruments
+    and sparse support.
+  }
 
+  \subsection{Earlier calls}{
+    Use \code{constant} and \code{iterate.max} for the step and cap, or
+    \code{alpha} for a given penalty. The earlier norm-stopping controls
+    and Tikhonov outer-refinement controls are incompatible with selection
+    on fixed smoothing operators. Replay an earlier fitted path by passing
+    its saved bandwidth object to \code{npregivderiv(bw)}.
+  }
+}
 \value{
 
   \code{npregivderiv} returns a \code{npregivderiv} object.  The
@@ -472,21 +463,18 @@ Supply further options for estimation or plotting.
     This option assumes independent observations and an unrestricted fit
     without exogenous predictors.
 
-  \code{npregivderiv} returns a list with components \code{phi.prime},
-  \code{phi}, \code{phi.prime.mat}, \code{phi.mat}, and, when a separate
-  evaluation grid was supplied, \code{phi.prime.eval} and
-  \code{phi.prime.eval.mat},
-  \code{num.iterations}, \code{norm.stop}, \code{convergence}, and the
-  initialization components \code{starting.values.phi.prime} and
-  \code{starting.values.phi}. \code{num.iterations} is the selected state
-  returned in \code{phi.prime} and \code{phi}; the number of states evaluated,
-  including any stopping-rule overshoot, is \code{length(norm.stop)}. The
-  compact \code{bws}, \code{smoothing.spec}, and \code{stage.specs}
-  components record stage bandwidth payloads and requested/effective
-  fixed-degree smoothing state without replacing the legacy bandwidth fields.
-  
+  The fit stores \code{phi.prime}, \code{phi}, their starting values
+  \code{starting.values.phi.prime} and \code{starting.values.phi}, and
+  the selected \code{num.iterations} or \code{alpha}.
+  The \code{selection} component records the method, rule, ordered grid,
+  selected index and value, and whether there was a comparison.
+  With several candidates it also records the pairwise differences
+  (\code{gap}), standard errors (\code{noise}) and error measures
+  (\code{bound}). The flag \code{truncated} indicates that an iteration
+  cap shortened the grid. The flag \code{exhausted} indicates selection
+  of the final adaptive candidate. A supplied penalty is recorded as
+  \code{"supplied"}. No complete iteration history is stored.
 }
-
 \references{
   
   Carrasco, M. and J.P. Florens and E. Renault (2007), \dQuote{Linear

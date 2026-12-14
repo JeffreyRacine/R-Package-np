@@ -9,7 +9,7 @@ test_that("Higher-order Tikhonov uses the recorded projection throughout", {
   at <- c(.31,-.51,.31)
   h <- list(bw.E.y.w=.45, bw.E.E.y.w.z=.51, bw.E.phi.w=.41,
             bw.E.E.phi.w.z=.53, alpha=.07, alpha.iter=.05)
-  f <- npregiv(y,z,w,bw=h,method="Tikhonov",regtype="lp",
+  f <- npregiv(y,z,w,bw=h,method="tikhonov",regtype="lp",
                degree=2L,zeval=at,se=TRUE)
   s <- unserialize(serialize(npregivbw(f), NULL))
   expect_identical(s[["projection"]], "ranked")
@@ -28,7 +28,7 @@ test_that("Higher-order Tikhonov uses the recorded projection throughout", {
   expect_equal(as.numeric(ci$upper-ci$lower),
                2*qnorm(.975)*as.numeric(f$phi.eval.se)[order(at)],tolerance=1e-9)
   refit <- function(bw)
-    npregiv(y,z,w,bw=bw,method="Tikhonov",regtype="lp",degree=2L,zeval=at)
+    npregiv(y,z,w,bw=bw,method="tikhonov",regtype="lp",degree=2L,zeval=at)
   s$projection <- NULL
   previous <- npregiv(s)
   expect_null(npregivbw(previous)[["projection"]])

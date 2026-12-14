@@ -28,7 +28,7 @@
 
   n <- read_numeric_or_default("Input the number of observations desired: ", 30)
   method <- read_numeric_or_default("Input the method (0=Landweber-Fridman, 1=Tikhonov): ", 1)
-  method <- ifelse(method == 0, "Landweber-Fridman", "Tikhonov")
+  method <- ifelse(method == 0, "landweber-fridman", "tikhonov")
   nmulti <- read_numeric_or_default("Input the number of multistarts desired (e.g. 2): ", 1)
 
   v  <- rnorm(n,mean=0,sd=.27)
@@ -66,7 +66,7 @@
 
   trim <- 0.0025
 
-  if(method=="Tikhonov")  {
+  if(method=="tikhonov")  {
 
     subtext <- paste("Tikhonov alpha = ",
                      formatC(model.iv$alpha,digits=3,format="fg"),
@@ -75,7 +75,7 @@
   } else {
 
     subtext <- paste("Landweber-Fridman iterations = ",
-                     model.iv$num.iterations,
+                     model.iv$selection$value,
                      ", n = ", n,sep="")
 
   }

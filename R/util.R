@@ -4838,7 +4838,7 @@ npFormat <- function(x){
   format(sapply(x,format))
 }
 
-.np_match_arg_named <- function(arg, choices, arg.name) {
+.np_match_arg_named <- function(arg, choices, arg.name, suggest = FALSE) {
   tryCatch(
     match.arg(arg, choices),
     error = function(condition) {
@@ -4846,6 +4846,12 @@ npFormat <- function(x){
         "'arg'", sprintf("'%s'", arg.name),
         conditionMessage(condition), fixed = TRUE
       )
+      if (suggest && is.character(arg) && length(arg) == 1L && !is.na(arg)) {
+        hint <- if (tolower(arg) %in% choices) tolower(arg) else
+          .np_public_dots_suggestion(arg, choices)
+        if (!is.null(hint))
+          condition$message <- sprintf("%s; did you mean '%s'?", condition$message, hint)
+      }
       condition$call <- call("match.arg", as.name(arg.name))
       stop(condition)
     }
