@@ -118,4 +118,49 @@ test_that("IV estimators select once and retain the selected response operator",
     expect_error(cert(.001,0L,cache)(1:2),"cannot resolve a bounded local-linear")
     expect_error(cert(.001,1L,cache)(1:2),"cannot resolve a bounded local-linear")
   })
+
+  .np_iv_ad_local({
+    # Force an admissible positive step to test differentiation away from
+    # a rank boundary. The reference solves the perturbed problem anew.
+    x <- data.frame(z=c(-1,-.7,-.2,.1,.5,.8,1))
+    y <- sin(2*x$z)
+    n <- nrow(x)
+    at <- x[c(3L,5L),,drop=FALSE]
+    h <- .41
+    lambda <- 1/n
+    local.stage <- .np_iv_ad_regression
+    env <- new.env(parent=environment(local.stage))
+    env$.np_iv_factor_at <- function(grams,grid,identity) {
+      force(grams)
+      force(identity)
+      function(i) list(inverse=solve(grams[,,i]+lambda*identity),ridge=lambda)
+    }
+    env$.np_iv_glp_stage <- .np_iv_glp_stage
+    environment(env$.np_iv_glp_stage) <- env
+    environment(local.stage) <- env
+    fit <- local.stage(list(family="npregiv",smoothing=list(degree=1L)))
+    X <- W.lp(xdat=x,degree=1L)
+    K <- dnorm(outer(x$z,at$z,"-")/h)/h
+    for (g in 0:1) {
+      H <- fit(x,at,h,g)
+      E <- W.lp(xdat=x,exdat=at,degree=1L,gradient.vec=if (g) 1L)
+      trial <- function(i,d) {
+        w <- rep(1,n)
+        w[i] <- 1+d
+        vapply(1:2,function(j) {
+          k <- K[,j]*w/mean(w)
+          b <- solve(crossprod(X,X*k)+diag(lambda,2L),crossprod(X,k*y))
+          a <- sum(E[j,]*b)
+          if (g) a else (1-lambda)*a+lambda*sum(k*y)/sum(k)
+        },numeric(1))
+      }
+      expect_equal(drop(H$rows(1:2)%*%y),trial(1L,0),tolerance=1e-11)
+      fd <- vapply(seq_len(n),function(i)
+        (trial(i,1e-5)-trial(i,-1e-5))/2e-5,numeric(2))
+      S <- H$panel(seq_len(n))(y)
+      expect_lt(max(abs(S-fd)),1e-8)
+      expect_lt(max(abs(rowSums(S))),1e-12)
+      expect_equal(H$panel(c(3,1,3))(y),S[,c(3,1,3)],tolerance=1e-12)
+    }
+  })
 })

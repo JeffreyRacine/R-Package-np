@@ -117,6 +117,42 @@
   H
 }
 
+# Level GLP uses an additive ridge and blends the fitted level with a
+# local constant. The slope is unblended. Differentiate at the selected
+# ridge with empirical weights normalized to sum to n.
+.np_iv_ad_level_ridge <- function(info) {
+  force(info)
+  X <- info$X
+  n <- nrow(X)
+  piece <- function(j) {
+    k <- drop(info$kernel(info$i[j]))
+    B <- info$inverse[,,j] %*% t(X*k)
+    list(B=B,mu=k/NZD(info$mass[j]))
+  }
+  # Keep a bounded set of exceptional rows or regenerate one at a time.
+  idx <- seq_along(info$i)
+  saved <- if (length(idx)*as.double(n)<=32768) lapply(idx,piece)
+  score <- function(v,g,cases) {
+    out <- matrix(0,length(idx),length(cases))
+    for (j in idx) {
+      a <- if (is.null(saved)) piece(j) else saved[[j]]
+      e <- if (g) info$gradient[j,] else info$level[j,]
+      beta <- a$B %*% v
+      d <- drop(e %*% a$B)*(v-drop(X%*%beta))
+      if (!g) {
+        share <- min(1,info$lambda[j])
+        # Below the NZD floor the local constant denominator is fixed.
+        mu <- if (abs(info$mass[j])<.Machine$double.eps) 0 else sum(a$mu*v)
+        d <- (1-share)*d+share*a$mu*(v-mu)
+      }
+      # The denominator of the empirical measure affects every donor.
+      out[j,] <- d[cases]-mean(d)
+    }
+    out
+  }
+  list(i=info$i,score=score)
+}
+
 # The native direct LL projection uses raw coordinates for the ridge.
 # Its intercept receives a local-constant correction. Differentiate the
 # scale of lambda at fixed step count, just as in the ranked LP owner.
@@ -215,7 +251,11 @@
     # rows, irrespective of kernel shape, support or a pooled large h.
     simple <- nc==1L && ncol(x)==1L && (p<=1L || direct)
     if (simple) {
-      positive <- function() if (direct && p && any(r>0)) {
+      positive <- function() if (!direct && !is.null(cache$level.ridge)) {
+        if (is.null(cache$level.score))
+          cache$level.score <- .np_iv_ad_level_ridge(cache$level.ridge)
+        cache$level.score
+      } else if (direct && p && any(r>0)) {
         if (h$ckertype!="gaussian" || h$ckerorder!=2L || h$ckerbound!="none")
           stop("Cannot verify a positive IV ridge for this kernel and support",call.=FALSE)
         if (p>1L) {
