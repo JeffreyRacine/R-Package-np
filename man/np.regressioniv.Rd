@@ -676,6 +676,9 @@ in a retained finite-sample study.
   cap shortened the grid. The flag \code{exhausted} indicates selection
   of the final adaptive candidate. A supplied penalty is recorded as
   \code{"supplied"}. No complete iteration history is stored.
+  When the response is replaced, \code{selection$response.replaced} is
+  \code{TRUE}. The comparison diagnostics still describe the original
+  selection. This flag persists on subsequent frozen fits.
 }
 \references{
   
