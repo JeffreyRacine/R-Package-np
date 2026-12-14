@@ -15,7 +15,7 @@ iv_forensic_skip_mpi_numerics <- function() {
 test_that("npregivderiv evaluation is output-only and S3 accessors stay training-aligned", {
     invisible(NULL)
     dat <- iv_forensic_fixture()
-    args <- list(nmulti = 1L, iterate.max = 3L, iterate.break = FALSE, stop.on.increase = FALSE, random.seed = 20260721L)
+    args <- list(nmulti = 1L, iterate.max = 3L, random.seed = 20260721L)
     set.seed(73)
     caller.seed <- .Random.seed
     training <- suppressWarnings(suppressMessages(do.call(npregivderiv, c(list(y = dat$y, z = dat$z, w = dat$w), args))))
@@ -27,7 +27,7 @@ test_that("npregivderiv evaluation is output-only and S3 accessors stay training
         args))))
     formula.evaluated <- suppressWarnings(suppressMessages(do.call(npregivderiv, c(list(y ~ z | w, data = dat, newdata = grid), 
         args))))
-    for (field in c("phi", "phi.prime", "phi.mat", "phi.prime.mat", "norm.stop", "num.iterations")) {
+    for (field in c("phi", "phi.prime", "selection", "num.iterations")) {
         expect_identical(reversed[[field]], training[[field]])
         expect_identical(evaluated[[field]], training[[field]])
     }

@@ -46,7 +46,7 @@ test_that("npregivderiv formula and regression-consistent accessors preserve sta
     expect_identical(gradients(formula), formula$phi.prime)
     expect_equal(residuals(formula), dat$y - formula$phi, tolerance = 0)
     expect_s3_class(summary(formula), "summary.npregivderiv")
-    expect_identical(summary(formula)$evaluated, length(formula$norm.stop))
+    expect_identical(summary(formula)$evaluated, length(formula$selection$grid))
     expect_output(print(summary(formula)), "Instrumental Kernel Derivative Estimation", fixed = TRUE)
     expect_output(print(summary(formula)), "States evaluated", fixed = TRUE)
     method <- getFromNamespace("npregivderiv.default", iv_interface_package())

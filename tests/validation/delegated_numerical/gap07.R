@@ -28,9 +28,9 @@ test_that("npregiv formula, modern degree spelling, and accessors preserve state
     expect_identical(gradients(formula), formula$phi.deriv.1)
     expect_equal(residuals(formula), dat$y - formula$phi, tolerance = 0)
     expect_s3_class(summary(formula), "summary.npregiv")
-    expect_identical(summary(formula)$evaluated, length(formula$norm.stop))
+    expect_identical(summary(formula)$evaluated, length(formula$selection$grid))
     expect_identical(formula$smoothing.spec$effective$degree, 1L)
-    expect_error(npregiv(y = dat$y, z = dat$z, w = dat$w, p = 1L, regtype = "lc", nmulti = 1L, iterate.max = 2L), "conflicting smoothing controls", 
+    expect_error(npregiv(y = dat$y, z = dat$z, w = dat$w, p = 1L, regtype = "lc", nmulti = 1L, iterate.max = 2L), "p is no longer supported",
         fixed = TRUE)
     expect_error(npregiv(y = dat$y, z = dat$z, w = dat$w, nomad = TRUE, nmulti = 1L, iterate.max = 2L), "automatic-degree NOMAD search is not available", 
         fixed = TRUE)

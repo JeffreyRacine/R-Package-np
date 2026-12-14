@@ -22,7 +22,7 @@ test_that("MPI examples from man pages work in an isolated session", {
       "  y = food,",
       "  z = logexp,",
       "  w = logwages,",
-      "  method = 'Landweber-Fridman',",
+      "  method = 'landweber-fridman',",
       "  iterate.max = 2L",
       "))",
       "stopifnot(inherits(model.iv, 'npregiv'))",
