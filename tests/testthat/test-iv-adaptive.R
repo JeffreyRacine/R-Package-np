@@ -26,10 +26,26 @@ test_that("IV estimators select once and retain the selected response operator",
       k <- b$selection
       expect_identical(k$rule,"adaptive")
       expect_true(k$compared)
+      expected <- k$noise
+      if (method=="tikhonov") {
+        energy <- 0
+        for (j in seq.int(2L,length(k$grid))) {
+          energy <- energy+k$noise[j-1L,j]^2
+          expected[,j] <- pmax(k$noise[,j],sqrt(energy))
+        }
+      }
+      expect_equal(k$bound,expected,tolerance=1e-14)
       ok <- k$gap<=2*k$bound | lower.tri(k$gap,diag=TRUE)
       expect_identical(which(apply(ok,1L,all))[1L],k$index)
       fit <- est(b,zeval=at,se=TRUE)
       expect_identical(tune(fit)$selection,k)
+      replacement <- est(y=2*y,bws=b)
+      expect_true(replacement$selection[["response.replaced"]])
+      expect_identical(replacement$selection[names(k)],k)
+      expect_identical(tune(replacement)$selection,replacement$selection)
+      expect_identical(b$selection,k)
+      expect_output(print(summary(replacement)),"original response",fixed=TRUE)
+      expect_equal(replacement$phi,2*fit$phi,tolerance=1e-8)
       expect_true(all(is.finite(se(fit))))
       h <- hat(b,zeval=at,output="operator")
       response <- drop(h$apply(y))+h$offset()
@@ -42,4 +58,24 @@ test_that("IV estimators select once and retain the selected response operator",
                bw.resid.fitted.w.z=matrix(.3),norm.index=2L)
   expect_error(npregiv(y,z,w,bw=path,alpha=.1),"alpha conflicts")
   expect_error(npregiv(y,z,w,bw=path,iterate.max=1L),"below the selected iteration")
+
+  # A second instrument can be nearly irrelevant. Verify the empirical
+  # derivative against global least squares on a pooled Gaussian window.
+  saved.options <- options(np.largeh=TRUE,np.largeh.rel.tol=1e-3)
+  on.exit(options(saved.options),add=TRUE)
+  x <- data.frame(w=w,second=cos(seq_along(w)))
+  h <- npregbw(xdat=x,ydat=y,bws=c(80,1e7),regtype="ll",bandwidth.compute=FALSE)
+  observed <- c(4L,11L,4L)
+  X <- cbind(1,as.matrix(x))
+  H <- X[observed,]%*%solve(crossprod(X),t(X))
+  residual <- y-drop(qr.fitted(qr(X),y))
+  stage <- .np_iv_ad_regression(list(family="npregivderiv",smoothing=list(degree=1L)))
+  .np_iv_ad_local({
+    M <- stage(x,x[observed,,drop=FALSE],h,0L)
+    expect_equal(as.numeric(M$panel(seq_along(y))(y)),
+                 as.numeric(sweep(H,2L,residual,"*")),tolerance=1e-10)
+    options(np.largeh=FALSE)
+    N <- stage(x,x[observed,,drop=FALSE],h,0L)
+    expect_gt(max(abs(N$rows(seq_along(observed))-H)),1e-7)
+  })
 })

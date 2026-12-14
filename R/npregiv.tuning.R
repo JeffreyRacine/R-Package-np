@@ -101,6 +101,9 @@ npregivderivbw <- function(y, ...) {
     grid <- args[intersect(names(args), c("zeval", "xeval"))]
   }
   if (!is.null(s[["selection"]])) {
+    # Retain the original comparisons through repeated frozen replays.
+    if (!missing(response) && !identical(as.numeric(y),as.numeric(s[["response"]])))
+      s$selection[["response.replaced"]] <- TRUE
     s$response <- y
     s$grid <- grid
     if (any(c("zeval","xeval") %in% names(args)))
@@ -134,6 +137,8 @@ print.npivbandwidth <- function(x, ...) {
   if (!is.null(x[["selection"]])) {
     a <- x[["selection"]]
     cat("Regularization",a$rule,if (a$method=="tikhonov") "penalty" else "iterations",a$value,"\n")
+    if (isTRUE(a[["response.replaced"]]))
+      cat("Regularization retained from the original response\n")
   }
   cat(x$family, "frozen tuning,", x$method, "\n",
       NROW(x$response), "observations,", x$smoothing$regtype,

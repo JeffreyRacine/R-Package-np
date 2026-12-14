@@ -74,7 +74,8 @@ npregivbw(y,
   \item{method}{The regularization method.}
   \item{path}{Stage bandwidths for replay.}
   \item{selection}{The regularization grid, choice and comparison diagnostics
-    for a new fit.}
+    from the original selection. After a change of response,
+    \code{response.replaced} is \code{TRUE} within this list.}
   \item{response}{The retained response vector.}
   \item{smoothing}{The effective regression type and polynomial degree.}
 

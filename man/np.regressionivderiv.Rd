@@ -161,6 +161,8 @@ Choose the regression type and polynomial degree for the internal fits.
     only across the continuous coordinates of each internal regression stage;
     vectors are not recycled across heterogeneous stages, and a
     categorical-only stage uses local constant.
+    For degrees greater than one, the default is
+    \code{bernstein.basis = TRUE}. An explicit basis choice is retained.
   }
 
   \item{nomad}{
@@ -474,6 +476,9 @@ Supply further options for estimation or plotting.
   cap shortened the grid. The flag \code{exhausted} indicates selection
   of the final adaptive candidate. A supplied penalty is recorded as
   \code{"supplied"}. No complete iteration history is stored.
+  When the response is replaced, \code{selection$response.replaced} is
+  \code{TRUE}. The comparison diagnostics still describe the original
+  selection. This flag persists on subsequent frozen fits.
 }
 \references{
   
