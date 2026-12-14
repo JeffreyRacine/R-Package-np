@@ -25,7 +25,11 @@ test_that("corrected quantile defaults preserve the explicit score endpoints", {
       expect_true(all(summary(a)$bands$interval == "score-envelope"))
       expect_true(all(grepl("inverted score", summary(a)$bands$correction_uncertainty)))
       expect_true(any(grepl("inverted score", capture.output(print(summary(a))))))
-      if (method == "asymptotic") expect_true(all(summary(a)$bands$reported_draws == "199"))
+      if (method == "asymptotic") {
+        expect_true(all(summary(a)$bands$reported_draws == "199"))
+        expect_true(all(is.finite(a$panels[[1L]]$values$std_error)))
+        expect_identical(a$inference[[1L]]$std_error_reference, "estimate")
+      }
     }
   }
 })

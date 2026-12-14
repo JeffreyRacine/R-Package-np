@@ -579,16 +579,21 @@
       if (is.null(ref.raw) && quantile && !is.null(o$bias) && request$center == "bias-corrected")
         ref.raw <- estimate[, j] - if (is.matrix(o$bias)) o$bias[, j] else o$bias
       corrected <- .np_plot_data_vector(ref.raw, n, unavailable = TRUE)
-      se.raw <- .np_plot_data_field(inf, "se", if (!is.null(publication)) publication$std_error else
-        o[[".plot_std_error", exact = TRUE]])
+      # Only an exact provider SE belongs to its center. A score inversion
+      # can publish settings and retain the ordinary fit SE separately.
+      se.raw <- .np_plot_data_field(inf, "se")
+      provider.se <- !is.null(se.raw)
+      if (!provider.se)
+        se.raw <- if (!is.null(publication)) publication$std_error else
+          o[[".plot_std_error", exact = TRUE]]
       if (is.null(se.raw) && gradient && family %in% c("npcdens", "npcdist") &&
           is.matrix(o$congerr)) se.raw <- o$congerr[, variable.index]
       # The incumbent smooth-coefficient provider exposes mean SEs, not beta
       # SEs. Never label a mean SE as uncertainty for a coefficient curve.
-      if (family == "npscoef" && request$coef && is.null(inf$se)) se.raw <- NULL
+      if (family == "npscoef" && request$coef && !provider.se) se.raw <- NULL
       if (is.matrix(se.raw)) se.raw <- se.raw[, j]
       se <- .np_plot_data_vector(se.raw, n, unavailable = TRUE)
-      meta$std_error_reference <- if (!is.null(inf$se)) request$center else "estimate"
+      meta$std_error_reference <- if (provider.se) request$center else "estimate"
       value <- .np_plot_data_values(estimate[, j], id, corrected, se)
       reference <- if (request$center == "bias-corrected") corrected else estimate[, j]
       bands <- list()
