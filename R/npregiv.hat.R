@@ -167,7 +167,7 @@
     # stage requires m*q values even when its dense m*n weights would be large.
     C <- matrix(0,nrow(e),ncol(W))
     streaming <- !dense && !order && n * as.double(nrow(e)) > cache$remaining
-    certify <- if (certify.response && dense) logical(nrow(e))
+    certify <- if (certify.response && (dense || rows.only)) logical(nrow(e))
     sensitive <- logical(nrow(e))
     if (p == 1L && ncol(x) == 1L && all(numeric.cols) && order <= 1L &&
         .np_iv_ll_kernel(kernel))
@@ -181,6 +181,7 @@
     }
     if (reuse.inverse && reuse) {
       sensitive <- saved$sensitive
+      if (length(certify)) certify <- saved$certify
       for (j in seq_len(nrow(e))) C[j,] <- drop(saved$inv[,,j] %*% E[j,])
       rm(moments,grams,saved)
     } else if (p) {
@@ -196,9 +197,9 @@
         if (lambda > 0) sensitive[j] <- FALSE
         amplification <- norm(G+lambda*I,"1") * norm(factor$inverse,"1")
         if (!is.finite(amplification) || amplification*.Machine$double.eps >= 1) {
-          if (certify.response && dense && sensitive[j]) {
+          if (length(certify) && sensitive[j]) {
             # The raw Gram is unstable. Check the centered response weights
-            # before using this zero-ridge row in the plot.
+            # before using this zero-ridge row for levels or slopes.
             certify[j] <- TRUE
             next
           }
@@ -214,7 +215,7 @@
         }
       }
       if (reuse.inverse) {
-        cache[[key]] <- list(inputs=inputs,inv=inv,sensitive=sensitive)
+        cache[[key]] <- list(inputs=inputs,inv=inv,sensitive=sensitive,certify=certify)
         rm(inv,saved)
       }
       rm(moments,grams,G,factor)
@@ -243,7 +244,8 @@
         row <- .np_iv_ll_centered_row(x[[1L]], e[[1L]][i[j]], K[, j])
         if (length(certify) && certify[i[j]] &&
             !.np_iv_ll_certified(row, x[[1L]], e[[1L]][i[j]]))
-          .np_iv_unresolved("IV plot cannot resolve a bounded local-linear response row at evaluation row ", i[j])
+          .np_iv_unresolved(if (dense) "IV plot" else "IV",
+                            " cannot resolve a bounded local-linear response row at evaluation row ", i[j])
         if (!is.null(row)) out[j, ] <- if (order) row$slope else row$level
       }
       out

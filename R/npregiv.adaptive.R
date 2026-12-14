@@ -208,7 +208,8 @@
         H
       })
       if (ranked) return(function(i)owner$get(x,at[i,,drop=FALSE],h,ord)$H)
-      .np_iv_glp_stage(x,at,h,p,ord,var,s$dots,cache,rows.only=TRUE)
+      .np_iv_glp_stage(x,at,h,p,ord,var,s$dots,cache,rows.only=TRUE,
+                       certify.response=p==1L && ncol(x)==1L && nc==1L)
     }
     # A scalar polynomial's Taylor identity depends on the actual hat
     # rows, irrespective of kernel shape, support or a pooled large h.
