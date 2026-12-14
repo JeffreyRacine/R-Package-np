@@ -434,7 +434,6 @@
           plot.errors.type, plot.errors.alpha))
         move <- !is.null(surface)
         if (move) {
-          bootstrap.errors <- function(...) surface
           draw.label <- "conditional-transport-score"
           if (plot.errors.type == "pmzsd") plot.errors.type <- "pointwise"
         }
@@ -469,7 +468,7 @@
         }
       } else if (plot.errors.method == "bootstrap"){
 
-        terr.obj <- withCallingHandlers(bootstrap.errors(xdat = xdat, .ordinary.sd = .ordinary.sd, ydat = ydat,
+        terr.obj <- if (move) surface else withCallingHandlers(bootstrap.errors(xdat = xdat, .ordinary.sd = .ordinary.sd, ydat = ydat,
           exdat = tex, eydat = tey,
           cdf = cdf,
           quantreg = quantreg,
