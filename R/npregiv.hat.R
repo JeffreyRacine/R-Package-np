@@ -173,6 +173,7 @@
         .np_iv_ll_kernel(kernel))
       sensitive[.np_iv_ll_sensitive(grams)] <- TRUE
     reuse.inverse <- rows.only && p==1L && ncol(W)==2L && !is.null(cache)
+    positive <- NULL
     if (reuse.inverse) {
       key <- if (identical(x,e)) "training.inverse" else "external.inverse"
       saved <- cache[[key]]
@@ -182,6 +183,8 @@
     if (reuse.inverse && reuse) {
       sensitive <- saved$sensitive
       if (length(certify)) certify <- saved$certify
+      if (!is.null(cache$level.ridge))
+        cache$level.ridge$gradient <- E[cache$level.ridge$i,,drop=FALSE]
       for (j in seq_len(nrow(e))) C[j,] <- drop(saved$inv[,,j] %*% E[j,])
       rm(moments,grams,saved)
     } else if (p) {
@@ -209,6 +212,10 @@
         if (reuse.inverse) inv[,,j] <- factor$inverse
         C[j,] <- drop(factor$inverse %*% E[j,])
         if (!order && lambda > 0) {
+          if (reuse.inverse && certify.response) {
+            if (is.null(positive)) positive <- numeric(nrow(e))
+            positive[j] <- lambda
+          }
           share <- min(1,lambda)
           C[j,] <- (1-share)*C[j,]
           C[j,1L] <- C[j,1L] + share/NZD(G[1L,1L])
@@ -216,6 +223,13 @@
       }
       if (reuse.inverse) {
         cache[[key]] <- list(inputs=inputs,inv=inv,sensitive=sensitive,certify=certify)
+        if (!is.null(positive)) {
+          # Only adaptive scalar LL asks for the conditional derivative.
+          # Keep the exact factor, basis and mass behind the blended fit.
+          idx <- which(positive>0)
+          cache$level.ridge <- list(i=idx,lambda=positive[idx],mass=grams[1L,1L,idx],
+            inverse=inv[,,idx,drop=FALSE],X=W,level=E[idx,,drop=FALSE])
+        }
         rm(inv,saved)
       }
       rm(moments,grams,G,factor)
@@ -231,6 +245,7 @@
         .np.internal.bandwidth.divide.weights=divided)$kw
       matrix(kw, nrow=n)
     }
+    if (!is.null(positive)) cache$level.ridge$kernel <- kernel.rows
     rows <- function(i) {
       if (!p && !streaming) {
         out <- npksum.default(txdat=x, exdat=e[i,,drop=FALSE], bws=bw,
