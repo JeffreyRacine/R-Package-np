@@ -75,19 +75,11 @@ Choose the evaluation sites, derivative order and form of the response weights.
   the offset to the result of \code{output = "apply"}. Use
   \code{"apply"} when the full matrix is unnecessary.
 
-  Larger forward updates combine response columns in kernel sums.
-  Transpose applications use bounded blocks of response rows. A
-  Tikhonov operator factors a small system once, groups eligible
-  repeated sites or uses a matrix-free solver for larger systems.
-  The solver reuses its projection when available and tests convergence
-  separately for each right-hand side. Forward and transpose applications
-  can differ from explicit matrix multiplication by numerical solution
-  error. A new right-hand side may fail the convergence test.
-
-  For a single categorical endogenous variable and a single categorical
-  instrument with two or three observed levels each, larger well-conditioned
-  systems can use one row per instrument level. This calculation retains
-  the original bandwidths, regularization and training frequencies.
+  For both methods, application and transposition use fixed bandwidths,
+  regularization and pilot specification. The Tikhonov correction uses
+  a matrix-free solve with a residual check. A new right-hand side may
+  fail this check. The operator gives response weights. Case-weight
+  standard errors also account for variation in the smoothing operators.
 
   A local polynomial system that is singular to working precision can
   yield unreliable response weights even when the scalar fit returns

@@ -27,7 +27,7 @@ test_that("off-grid direct IV level weights integrate training slopes and preser
   V <- matrix(rnorm(length(at)*3L),length(at))
   run <- function() for (fixed in c(FALSE,TRUE)) {
     start <- if(fixed) sin(z) else NULL
-    fit <- ns$npregivderiv.default(y,z,w,regtype="ll",starting.values=start,.iv.path=path)
+    fit <- ns$.np_iv_original_direct(y,z,w,regtype="ll",starting.values=start,.iv.path=path)
     H <- npregivderivhat(fit, zeval=at, s=0L, output="operator")
     M <- npregivderivhat(fit, zeval=at, s=0L, output="matrix")
     expect_equal(H$apply(Y), M %*% Y, tolerance=1e-9)

@@ -67,12 +67,16 @@ test_that("npregiv formula, modern degree spelling, and accessors preserve state
   expect_identical(gradients(formula), formula$phi.deriv.1)
   expect_equal(residuals(formula), dat$y - formula$phi, tolerance = 0)
   expect_s3_class(summary(formula), "summary.npregiv")
-  expect_identical(summary(formula)$evaluated, length(formula$norm.stop))
+  expect_identical(summary(formula)$evaluated, length(formula$selection$grid))
+  expect_identical(formula$method, "landweber-fridman")
+  expect_identical(formula$regularization, "adaptive")
+  expect_true(formula$selection$truncated)
+  expect_false(formula$selection$compared)
   expect_identical(formula$smoothing.spec$effective$degree, 1L)
   expect_error(
     npregiv(y = dat$y, z = dat$z, w = dat$w,
             p = 1L, regtype = "lc", nmulti = 1L, iterate.max = 2L),
-    "conflicting smoothing controls", fixed = TRUE
+    "p is no longer supported", fixed = TRUE
   )
   expect_error(
     npregiv(y = dat$y, z = dat$z, w = dat$w,
@@ -143,7 +147,11 @@ test_that("npregivderiv formula and regression-consistent accessors preserve sta
   expect_identical(gradients(formula), formula$phi.prime)
   expect_equal(residuals(formula), dat$y - formula$phi, tolerance = 0)
   expect_s3_class(summary(formula), "summary.npregivderiv")
-  expect_identical(summary(formula)$evaluated, length(formula$norm.stop))
+  expect_identical(summary(formula)$evaluated, length(formula$selection$grid))
+  expect_identical(formula$method, "landweber-fridman")
+  expect_identical(formula$regularization, "adaptive")
+  expect_true(formula$selection$truncated)
+  expect_false(formula$selection$compared)
   expect_output(print(summary(formula)),
                 "Instrumental Kernel Derivative Estimation", fixed = TRUE)
   expect_output(print(summary(formula)), "States evaluated", fixed = TRUE)
@@ -189,4 +197,27 @@ test_that("npregivderiv uses LC only for categorical-only internal stages", {
   expect_identical(fit$stage.specs$residual.w$regtype, "lc")
   expect_identical(fit$stage.specs$E.y.w$degree, integer())
   expect_identical(fit$stage.specs$residual.w$degree, integer())
+})
+
+test_that("IV smoothing is selected by regtype and degree only", {
+  pkg <- iv_interface_package()
+  for (method in c("npregiv.default", "npregivderiv.default")) {
+    f <- getFromNamespace(method, pkg)
+    expect_false("p" %in% names(formals(f)))
+    expect_identical(eval(formals(f)$regtype), c("ll", "lc", "lp"))
+    expect_error(f(1:5, 1:5, 1:5, p = TRUE), "p is no longer supported", fixed = TRUE)
+  }
+  for (f in list(npregiv, npregivbw, npregivderiv, npregivderivbw)) {
+    expect_error(f(1:5, z = 1:5, w = 1:5, p = 1L), "p is no longer supported", fixed = TRUE)
+    expect_error(f(y ~ z | w, data = iv_interface_fixture(), regtype = "ll", p = 1),
+                 "p is no longer supported", fixed = TRUE)
+  }
+  # A logical p must not partially match penalize.iteration.
+  expect_error(npregiv(1:5, 1:5, 1:5, p = FALSE), "p is no longer supported", fixed = TRUE)
+  resolve <- getFromNamespace(".np_iv_resolve_npregiv_smoothing", pkg)
+  expect_identical(resolve(NULL, NULL, FALSE)$effective, resolve("ll", NULL, FALSE)$effective)
+  expect_identical(resolve("lc", NULL, FALSE)$effective$degree, 0L)
+  expect_identical(resolve("lp", 2L, FALSE)$effective$degree, 2L)
+  expect_error(resolve(NULL, 2L, FALSE), "requires an explicit regtype")
+  expect_error(resolve("lp", NULL, FALSE), "degree must be supplied")
 })

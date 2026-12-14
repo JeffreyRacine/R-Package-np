@@ -180,8 +180,11 @@
   train <- seq_len(n)
   eval <- n + seq_along(at)
   locations <- if (gradient) c(z, at) else z
-  Z <- .np_iv_plot_batch_stage(z, locations, counts, path$E.y.z$bw)
-  residual <- .np_iv_plot_batch_stage(w, w, counts, path$residual.w$bw)
+  adaptive <- !is.null(s[["selection"]])
+  reg <- function(x,e,bw) if (adaptive) .np_iv_ad_batch_reg(x,e,counts,bw,indices) else
+    .np_iv_plot_batch_stage(x,e,counts,bw$bw)
+  Z <- reg(z,locations,path$E.y.z)
+  residual <- reg(w,w,path$residual.w)
   if (is.null(Z) || is.null(residual)) {
     return(NULL)
   }
@@ -189,7 +192,7 @@
   nested <- identical(s$controls$start.from, "EEywz")
   y <- as.numeric(s$response)
   if (nested || !s$controls$smooth.residuals) {
-    W <- .np_iv_plot_batch_stage(w, w, counts, path$E.y.w$bw)
+    W <- reg(w,w,path$E.y.w)
     if (is.null(W)) {
       return(NULL)
     }
@@ -215,15 +218,25 @@
   cases <- lapply(seq_len(ncol(counts)), function(j) {
     if (omit) train[indices[1L, j]] else indices[, j]
   })
-  integrate <- function(at) {
+  integrate <- function(at,state=slope) {
     mat <- matrix(0, length(at), ncol(counts))
     for (j in which(valid)) {
       i <- cases[[j]]
-      mat[, j] <- .np_iv_plot_integrated(z[i], slope[i, j], y[i], at)
+      mat[, j] <- .np_iv_plot_integrated(z[i], state[i, j], y[i], at)
     }
     mat
   }
-  for (iter in seq_len(path$num.iterations)) {
+  if (adaptive && s$method=="tikhonov") {
+    adjoint <- function(v) {
+      weight <- counts*v
+      integral <- sweep(sum.rows(weight,"integral"),2L,n.rows,"/")
+      (sweep(cdf,2L,colSums(weight)/n.rows,"*")-integral)/NZD(density)
+    }
+    return(.np_iv_ad_batch_direct(s,counts,integrate,adjoint,residual,initial,slope,valid,
+                                   z,y,at,gradient,eval))
+  }
+  steps <- if (adaptive) s$selection$value else path$num.iterations
+  for (iter in seq_len(steps)) {
     level <- integrate(z)
     r <- if (s$controls$smooth.residuals) residual(y - level) else initial - residual(level)
     weight <- counts * r
@@ -235,8 +248,9 @@
 }
 .np_iv_plot_batch <- function(s, at, gradient, pilot, indices) {
   direct <- identical(s$family, "npregivderiv")
-  tikh <- identical(s$method, "Tikhonov")
-  if ((!direct && !tikh && !identical(s$method, "Landweber-Fridman")) ||
+  adaptive <- !is.null(s[["selection"]])
+  tikh <- identical(s$method, "Tikhonov") || (adaptive && s$method=="tikhonov")
+  if ((!adaptive && !direct && !tikh && !identical(s$method, "Landweber-Fridman")) ||
     !is.null(s$design$x) || NCOL(s$design$z) != 1L ||
     length(s$smoothing$degree) != 1L || s$smoothing$degree != 1L ||
     NCOL(s$design$w) != 1L || length(s$dots) || !is.null(s$controls$starting.values)) {
@@ -271,7 +285,8 @@
     batch <- if (direct) {
       .np_iv_plot_batch_derivative(s, z, w, at, counts, indices, gradient)
     } else {
-      .np_iv_plot_batch_tikh(s, z, w, q, counts, gradient, indices)
+      if (adaptive) .np_iv_ad_batch_level(s,z,w,q,counts,gradient,indices) else
+        .np_iv_plot_batch_tikh(s, z, w, q, counts, gradient, indices)
     }
     if (is.null(batch)) {
       return(NULL)
@@ -306,12 +321,14 @@
       state <- initial(input)
     }
     train <- seq_len(n)
-    for (k in seq_len(path$norm.index)) {
+    steps <- if (adaptive) s$selection$value else path$norm.index
+    for (iteration in seq_len(steps)) {
+      k <- if (adaptive) 1L else iteration
       h.w <- path$bw.resid.w[k, ]
       h.z <- path$bw.resid.fitted.w.z[k, ]
-      if (k == 1L || !identical(h.w, last.w))
+      if (iteration == 1L || !identical(h.w, last.w))
         smooth <- .np_iv_plot_batch_stage(w, w, counts, h.w, FALSE, indices)
-      if (k == 1L || !identical(h.z, last.z))
+      if (iteration == 1L || !identical(h.z, last.z))
         update <- .np_iv_plot_batch_stage(z, q, counts, h.z, FALSE, indices, gradient)
       if (is.null(smooth) || is.null(update)) {
         return(NULL)

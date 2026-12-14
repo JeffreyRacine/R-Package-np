@@ -25,6 +25,10 @@
     s$metadata$terms <- detach.frame(s$metadata$terms)
     s$metadata$role.terms <- lapply(s$metadata$role.terms,detach.frame)
   }
+  if (!is.null(s[["selection"]])) {
+    s$method <- fit[["method"]]
+    return(structure(s,class=c(paste0(family,"bandwidth"),"npivbandwidth")))
+  }
   if (family == "npregivderiv") {
     s$path <- fit[["iv.path"]]
   } else if (s$method == "Tikhonov") {
@@ -96,12 +100,20 @@ npregivderivbw <- function(y, ...) {
   if (any(c("zeval", "xeval") %in% names(args))) {
     grid <- args[intersect(names(args), c("zeval", "xeval"))]
   }
+  if (!is.null(s[["selection"]])) {
+    s$response <- y
+    s$grid <- grid
+    if (any(c("zeval","xeval") %in% names(args)))
+      s$metadata <- s$metadata[setdiff(names(s$metadata),c("eval.omit","eval.rows.omit","eval.nobs.omit"))]
+    return(.np_iv_hat_run("Evaluating IV fit",
+      .np_iv_ad_replay(s,call,args[intersect(flags,names(args))])))
+  }
   settings <- list(regtype = spec$regtype)
   if (identical(spec$regtype, "lp")) settings$degree <- spec$degree
   replay <- if (family == "npregiv") list(bw = s$path) else list(.iv.path = s$path)
   if (family == "npregiv" && !.np_iv_ranked(s))
     replay$bw[[".iv.legacy"]] <- TRUE
-  fit <- do.call(if (family == "npregiv") npregiv.default else npregivderiv.default,
+  fit <- do.call(if (family == "npregiv") .np_iv_original_level else .np_iv_original_direct,
                  c(list(y = y), s$design, grid, s$controls, settings, replay,
                    args[intersect(flags, names(args))], s$dots))
   meta <- s$metadata
@@ -119,6 +131,10 @@ npregivderiv.npregivderivbandwidth <- function(y, ...)
   .np_iv_refit(y, "npregivderiv", args = list(...), call = match.call())
 
 print.npivbandwidth <- function(x, ...) {
+  if (!is.null(x[["selection"]])) {
+    a <- x[["selection"]]
+    cat("Regularization",a$rule,if (a$method=="tikhonov") "penalty" else "iterations",a$value,"\n")
+  }
   cat(x$family, "frozen tuning,", x$method, "\n",
       NROW(x$response), "observations,", x$smoothing$regtype,
       "degree", x$smoothing$degree, "\n")
@@ -126,6 +142,8 @@ print.npivbandwidth <- function(x, ...) {
 }
 
 summary.npivbandwidth <- function(object, ...) {
-  list(family = object$family, method = object$method, observations = NROW(object$response),
+  out <- list(family = object$family, method = object$method, observations = NROW(object$response),
        smoothing = object$smoothing, controls = object$controls, path = object$path)
+  if (!is.null(object[["selection"]])) out$selection <- object[["selection"]]
+  out
 }

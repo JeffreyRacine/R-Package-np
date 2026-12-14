@@ -76,7 +76,7 @@ test_that("npregiv stopping rows describe their same-index states", {
   z <- 0.45 * w + v
   y <- z^2 - 0.4 * v + rnorm(n, sd = 0.055)
 
-  fit <- suppressWarnings(suppressMessages(npregiv(
+  fit <- suppressWarnings(suppressMessages(getFromNamespace(".np_iv_original_level", "np")(
     y = y,
     z = z,
     w = w,

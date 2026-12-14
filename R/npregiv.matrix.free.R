@@ -126,7 +126,7 @@
 # Projected product U Q'. The discarded operator has 2-norm bounded by
 # ||E_left||F ||right||F + ||L_left Q_left'||F ||E_right||F.
 # Woodbury gives a reusable initial inverse (I - K Q')/alpha.
-.np_iv_mf_system <- function(left, right, alpha) {
+.np_iv_mf_system <- function(left, right, alpha, product=NULL) {
   if (length(alpha)!=1L || !is.finite(alpha) || alpha<=0)
     stop("matrix-free Tikhonov requires a positive finite alpha",call.=FALSE)
   scale <- alpha + left$size*right$size
@@ -137,9 +137,10 @@
   if (!is.finite(scale) || alpha <= sqrt(.Machine$double.eps)*scale)
     unresolved()
   error <- left$error*right$size + (left$size+left$error)*right$error
+  if (!is.null(product)) error <- product$error
   sys <- list(left=left,right=right,alpha=alpha,error=error)
-  U <- left$L %*% crossprod(left$Q,right$L)
-  Q <- right$Q
+  U <- if (is.null(product)) left$L %*% crossprod(left$Q,right$L) else product$U
+  Q <- if (is.null(product)) right$Q else product$Q
   D <- crossprod(Q,U)
   diag(D) <- diag(D)+alpha
   if (is.finite(error) && error < alpha/10 && rcond(D) > .Machine$double.eps) {

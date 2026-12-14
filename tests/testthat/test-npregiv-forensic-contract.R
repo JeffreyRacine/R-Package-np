@@ -27,7 +27,7 @@ test_that("IV scalar controls fail early and deterministically", {
   expect_error(
     npregivderiv(y = dat$y, z = dat$z, w = dat$w,
                  stop.on.increase = c(TRUE, FALSE)),
-    "stop.on.increase must be TRUE or FALSE", fixed = TRUE
+    "Obsolete IV controls for new fits: stop.on.increase", fixed = TRUE
   )
   expect_error(
     npregivderiv(y = dat$y, z = rep(1, nrow(dat)), w = dat$w),
@@ -43,12 +43,12 @@ test_that("npregiv starting values and first-state replay are coherent", {
   started <- suppressWarnings(suppressMessages(npregiv(
     y = dat$y, z = dat$z, w = dat$w,
     starting.values = start, regtype = "lc",
-    nmulti = 1L, iterate.max = 2L, stop.on.increase = FALSE
+    nmulti = 1L, iterate.max = 2L
   )))
   expect_identical(started$starting.values.phi, start)
   expect_true(all(is.finite(started$phi.deriv.1)))
 
-  fitted.path <- suppressWarnings(suppressMessages(npregiv(
+  fitted.path <- suppressWarnings(suppressMessages(getFromNamespace(".np_iv_original_level", "np")(
     y = dat$y, z = dat$z, w = dat$w, regtype = "lc",
     nmulti = 1L, iterate.max = 3L, stop.on.increase = FALSE,
     iterate.diff.tol = 0
@@ -56,7 +56,7 @@ test_that("npregiv starting values and first-state replay are coherent", {
   replay.bw <- fitted.path
   replay.bw$norm.index <- 1L
   grid <- data.frame(z = seq(min(dat$z), max(dat$z), length.out = 7L))
-  replay <- suppressWarnings(suppressMessages(npregiv(
+  replay <- suppressWarnings(suppressMessages(getFromNamespace(".np_iv_original_level", "np")(
     y = dat$y, z = dat$z, w = dat$w, zeval = grid,
     bw = replay.bw, regtype = "lc"
   )))
@@ -98,8 +98,7 @@ test_that("multivariate npregiv derivatives are coordinate-specific", {
   ll <- suppressWarnings(suppressMessages(npregiv(
     y = y, z = z, w = w,
     zeval = data.frame(z1 = 0, z2 = 0),
-    regtype = "ll", nmulti = 1L, iterate.max = 2L,
-    stop.on.increase = FALSE
+    regtype = "ll", nmulti = 1L, iterate.max = 2L
   )))
   expect_identical(dim(ll$phi.deriv.1), c(n, 2L))
   expect_identical(colnames(ll$phi.deriv.1), names(z))
@@ -109,8 +108,8 @@ test_that("multivariate npregiv derivatives are coordinate-specific", {
 
   tikh <- suppressWarnings(suppressMessages(npregiv(
     y = y, z = z, w = w,
-    method = "Tikhonov", regtype = "lc",
-    alpha = 0.02, alpha.iter = 0.02, nmulti = 1L,
+    method = "tikhonov", regtype = "lc",
+    alpha = 0.02, nmulti = 1L,
     return.weights.phi = TRUE,
     return.weights.phi.deriv.1 = TRUE
   )))
@@ -142,7 +141,6 @@ test_that("npregivderiv evaluation is output-only and S3 accessors stay training
   iv_forensic_skip_mpi_numerics()
   dat <- iv_forensic_fixture()
   args <- list(nmulti = 1L, iterate.max = 3L,
-               iterate.break = FALSE, stop.on.increase = FALSE,
                random.seed = 20260721L)
   set.seed(73)
   caller.seed <- .Random.seed
@@ -164,8 +162,7 @@ test_that("npregivderiv evaluation is output-only and S3 accessors stay training
     c(list(y ~ z | w, data = dat, newdata = grid), args)
   )))
 
-  for (field in c("phi", "phi.prime", "phi.mat", "phi.prime.mat",
-                  "norm.stop", "num.iterations")) {
+  for (field in c("phi", "phi.prime", "selection", "num.iterations")) {
     expect_identical(reversed[[field]], training[[field]])
     expect_identical(evaluated[[field]], training[[field]])
   }

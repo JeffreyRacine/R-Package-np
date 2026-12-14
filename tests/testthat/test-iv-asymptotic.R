@@ -7,8 +7,8 @@ test_that("frozen IV regularizers expose separate case-based level and slope err
                bw.E.E.phi.w.z=.53,alpha=.07,alpha.iter=.07)
   land <- list(bw.E.y.w=.45,bw.E.y.z=.51,bw.resid.w=matrix(.41),
                bw.resid.fitted.w.z=matrix(.53),norm.index=1L)
-  for (method in c("Tikhonov","Landweber-Fridman")) {
-    h <- if(method=="Tikhonov") tikh else land
+  for (method in c("tikhonov","landweber-fridman")) {
+    h <- if(method=="tikhonov") tikh else land
     old <- npregiv(y,z,w,bw=h,method=method,regtype="ll",zeval=at)
     fit <- npregiv(npregivbw(old),se=TRUE)
     expect_equal(fitted(fit),fitted(old),tolerance=1e-11)
@@ -37,7 +37,7 @@ test_that("IV asymptotic plot records its conditioning and comparison family", {
   bw <- list(bw.E.y.w=c(.5,.4), bw.E.y.z=c(.5,.4),
     bw.resid.w=matrix(c(.43,.4),1L), bw.resid.fitted.w.z=matrix(c(.52,.41),1L),
     norm.index=1L)
-  f <- npregiv(y~z|w|x,data=data.frame(y,z,w,x),bw=bw,p=1L)
+  f <- npregiv(y~z|w|x,data=data.frame(y,z,w,x),bw=bw,regtype="ll")
   plotdata <- plot(f,errors="asymptotic",plot.vars="z",neval=7L,
     band="bonferroni",output="data")
   expect_equal(as.numeric(plotdata$request$conditioning$x), median(x))
@@ -50,7 +50,7 @@ test_that("IV uncertainty accessors identify the requested partial order", {
   y <- z^2 + .12*cos(4*w)
   h <- list(bw.E.y.w=.5,bw.E.E.y.w.z=.48,bw.E.phi.w=.44,
     bw.E.E.phi.w.z=.53,alpha=.08,alpha.iter=.08)
-  f <- npregiv(y,z,w,method="Tikhonov",bw=h,p=2L,se=TRUE)
+  f <- npregiv(y,z,w,method="tikhonov",bw=h,regtype="lp",degree=2L,se=TRUE)
   expect_equal(as.numeric(gradients(f,se=TRUE,gradient.order=2L)),as.numeric(f$phi.deriv.2.se))
   expect_error(gradients(f,se=TRUE,gradient.order=3L),"at most second")
   expect_error(gradients(f,se=TRUE,newdata=z),"stored training rows")
@@ -61,7 +61,7 @@ test_that("equal slopes do not erase a recorded Landweber iterate mismatch", {
   w <- z+.09*cos(seq_along(z))
   h <- list(bw.E.y.w=.5,bw.E.y.z=.5,bw.resid.w=matrix(.4),
     bw.resid.fitted.w.z=matrix(.48),norm.index=1L)
-  fit <- suppressWarnings(npregiv(rep(0,length(z)),z,w,bw=h,p=0L))
+  fit <- suppressWarnings(npregiv(rep(0,length(z)),z,w,bw=h,regtype="lc"))
   fit$norm.stop <- c(0,0)
   expect_null(.np_iv_fit_se(fit)[["phi.deriv.1.se"]])
   expect_error(plot(fit,gradients=TRUE,errors="asymptotic",output="data"),

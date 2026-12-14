@@ -2,7 +2,7 @@
 \alias{npregivderivbw}
 \title{Nonparametric Instrumental Regression Derivative Bandwidth Selection}
 \description{
-  \code{npregivderivbw} selects the bandwidths and stopping iteration
+  \code{npregivderivbw} selects the bandwidths and regularization
   for the direct derivative estimator \code{\link{npregivderiv}}. It can
   also extract these choices from a fitted model without repeating
   the search.
@@ -25,8 +25,8 @@ npregivderivbw(y,
     Arguments to \code{\link{npregivderiv}}. For a formula, supply
     \code{data} and, optionally, \code{subset} and \code{na.action}.
     For a response vector, supply \code{z} and \code{w}.
-    Selection controls include \code{regtype},
-    \code{degree}, \code{nmulti} and \code{iterate.max}.
+    Pass \code{method}, \code{regularization}, \code{start.from},
+    \code{starting.values} and smoothing controls as in \code{\link{npregivderiv}}.
     To extract bandwidths from a fit, supply only the fit.
   }
 }
@@ -37,10 +37,12 @@ npregivderivbw(y,
   the selected path. Older fits without a tuning record require
   refitting from the original data.
 
-  Choose \code{regtype = "lc"}, \code{"ll"} or \code{"lp"}.
-  For \code{"lp"}, supply a fixed \code{degree}. A refit uses
-  the selected Landweber--Fridman iteration. A supplied starting
-  slope applies on its training coordinates.
+  The default uses local linear regression and adaptive Landweber--Fridman
+  selection. Use \code{method = "tikhonov"} for the penalized correction.
+  The bandwidth object fixes the pilot specification, smoothing operators
+  and selected iteration count or penalty. Estimated pilots are recomputed
+  for a replacement response. Supplied starting values stay fixed.
+  Earlier records replay their original procedure.
 
   Pass the result to \code{npregivderiv(bw)} to fit the model or to
   \code{\link{npregivderivhat}} to compute response weights. Request
@@ -62,7 +64,9 @@ npregivderivbw(y,
   \item{design}{The retained training variables.}
   \item{grid}{The evaluation coordinates.}
   \item{method}{The regularization method.}
-  \item{path}{The stage bandwidths and selected iteration.}
+  \item{path}{Stage bandwidths for replay.}
+  \item{selection}{The regularization grid, choice and comparison diagnostics
+    for a new fit.}
   \item{response}{The retained response vector.}
   \item{smoothing}{The effective regression type and polynomial degree.}
 

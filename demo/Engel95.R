@@ -19,7 +19,7 @@ Engel95 <- Engel95[order(Engel95$logexp),]
 
 attach(Engel95)
 
-model.iv <- npregiv(y=food,z=logexp,w=logwages,method="Landweber-Fridman")
+model.iv <- npregiv(y=food,z=logexp,w=logwages,method="landweber-fridman")
 phi <- model.iv$phi
 
 ## Compute the non-IV regression (i.e. regress y on z)

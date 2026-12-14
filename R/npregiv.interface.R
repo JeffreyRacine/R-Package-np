@@ -328,8 +328,15 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
   if (p == 0L) "lc" else if (p == 1L) "ll" else "lp"
 }
 
-.np_iv_resolve_npregiv_smoothing <- function(p, p.missing, regtype, degree,
-                                             nomad) {
+# Check the unexpanded dots before S3 dispatch. Otherwise R can
+# partially match p to penalize.iteration after removing the old formal.
+.np_iv_reject_p <- function(args) {
+  if ("p" %in% args)
+    stop("p is no longer supported. Use regtype='lc', regtype='ll', or regtype='lp' with degree.",
+         call. = FALSE)
+}
+
+.np_iv_resolve_npregiv_smoothing <- function(regtype, degree, nomad) {
   nomad.mode <- npValidateNomadControl(nomad, "nomad")
   if (!identical(nomad.mode, "false")) {
     stop(
@@ -338,59 +345,24 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
     )
   }
 
-  legacy.p <- .np_iv_validate_scalar_degree(p, "p")
-  regtype.supplied <- !is.null(regtype)
-  degree.supplied <- !is.null(degree)
-  if (!regtype.supplied && degree.supplied)
+  if (is.null(regtype) && !is.null(degree))
     stop("degree requires an explicit regtype='lp'", call. = FALSE)
-
-  modern.p <- NULL
-  requested.regtype <- NULL
-  if (regtype.supplied) {
-    requested.regtype <- match.arg(regtype, c("lc", "ll", "lp"))
-    if (identical(requested.regtype, "lc")) {
-      if (degree.supplied)
-        stop("regtype='lc' does not accept degree; use regtype='lp', degree=0",
-             call. = FALSE)
-      modern.p <- 0L
-    } else if (identical(requested.regtype, "ll")) {
-      if (degree.supplied)
-        stop("regtype='ll' does not accept degree; use regtype='lp', degree=1",
-             call. = FALSE)
-      modern.p <- 1L
-    } else {
-      if (!degree.supplied)
-        stop("degree must be supplied explicitly when regtype='lp'",
-             call. = FALSE)
-      modern.p <- .np_iv_validate_scalar_degree(degree)
-    }
+  requested <- if (!is.null(regtype)) match.arg(regtype, c("ll", "lc", "lp"))
+  type <- if (is.null(requested)) "ll" else requested
+  if (type == "lp") {
+    if (is.null(degree))
+      stop("degree must be supplied explicitly when regtype='lp'", call. = FALSE)
+    degree <- .np_iv_validate_scalar_degree(degree)
+    order <- degree
+  } else {
+    order <- if (type == "lc") 0L else 1L
+    if (!is.null(degree))
+      stop(sprintf("regtype='%s' does not accept degree; use regtype='lp', degree=%d",
+                   type, order), call. = FALSE)
   }
-
-  if (!p.missing && !is.null(modern.p) && legacy.p != modern.p) {
-    stop(sprintf(
-      "conflicting smoothing controls: p=%d but regtype='%s'%s implies degree %d",
-      legacy.p, requested.regtype,
-      if (degree.supplied) sprintf(", degree=%d", modern.p) else "",
-      modern.p
-    ), call. = FALSE)
-  }
-
-  effective.p <- if (is.null(modern.p)) legacy.p else modern.p
-  engine.p <- if (is.null(modern.p) || !p.missing) p else modern.p
   list(
-    p = engine.p,
-    requested = list(
-      p = if (p.missing) NULL else legacy.p,
-      regtype = requested.regtype,
-      degree = if (degree.supplied) .np_iv_validate_scalar_degree(degree) else NULL,
-      nomad = nomad.mode
-    ),
-    effective = list(
-      regtype = .np_iv_p_regtype(effective.p),
-      degree = effective.p,
-      p = effective.p,
-      engine = "legacy-p"
-    )
+    requested = list(regtype = requested, degree = degree, nomad = nomad.mode),
+    effective = list(regtype = .np_iv_p_regtype(order), degree = order)
   )
 }
 
@@ -507,7 +479,7 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
 }
 
 .np_iv_summary_payload <- function(object, derivative = FALSE) {
-  is.tikhonov <- !derivative && !is.null(object$alpha)
+  is.tikhonov <- (!derivative || !is.null(object[["selection"]])) && !is.null(object$alpha)
   nx <- if (is.null(object$x)) 0L else NCOL(object$x)
   z.endogenous <- if(NCOL(object$z) > nx) {
     object$z[, seq_len(NCOL(object$z) - nx), drop=FALSE]
@@ -558,7 +530,7 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
       "Nonparametric Instrumental Kernel Regression"
     },
     derivative = derivative,
-    tikhonov = is.tikhonov,
+    tikhonov = is.tikhonov, selection = object[["selection"]],
     nz = nz,
     nw = nw,
     nx = nx.continuous,
@@ -571,7 +543,8 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
     alpha = object$alpha,
     alpha.iter = object$alpha.iter,
     selected = selected,
-    evaluated = length(object$norm.stop),
+    evaluated = if (is.null(object[["selection"]])) length(object$norm.stop) else
+      length(object$selection$grid),
     stopping = stopping,
     convergence = object$convergence,
     bws = bws,
@@ -683,7 +656,15 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
   ))
   cat("\nTraining observations: ", format(x$ntrain), sep = "")
 
-  if (isTRUE(x$tikhonov)) {
+  if (!is.null(x[["selection"]])) {
+    a <- x$selection
+    cat("\nRegularization method: ",a$method," (",a$rule,")",sep="")
+    cat(if (x$tikhonov) "\nPenalty: " else "\nIterations: ",format(a$value,digits=8),sep="")
+    cat("\nStates evaluated: ",length(a$grid),sep="")
+    if (a$compared) cat("\nSelected position: ",a$index," of ",length(a$grid),sep="")
+    if (a$truncated) cat("\nIteration grid limited by iterate.max")
+    if (a$exhausted) cat("\nNo weaker admissible comparison remained")
+  } else if (isTRUE(x$tikhonov)) {
     cat("\n\nRegularization method: Tikhonov")
     cat("\nTikhonov parameter (alpha): ", format(x$alpha, digits = 8), sep = "")
     if (!is.null(x$alpha.iter))
@@ -698,7 +679,7 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
       cat("\nConvergence status: ", x$convergence, sep = "")
   }
 
-  if (isTRUE(x$tikhonov)) {
+  if (isTRUE(x$tikhonov) && is.null(x[["selection"]])) {
     .np_iv_print_bandwidth(x$bws$E.y.w, "Bandwidth for E(y|w):", x$bw.names$w)
     .np_iv_print_bandwidth(x$bws$E.E.y.w.z, "Bandwidth for E(E(y|w)|z):", x$bw.names$z)
     .np_iv_print_bandwidth(x$bws$E.phi.w, "Bandwidth for E(phi(z)|w):", x$bw.names$w)

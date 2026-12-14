@@ -180,7 +180,7 @@ test_that("Categorical IV compression retains individual donors and the deleted 
   expect_null(.np_iv_profile_cv(design,y+1e8,"cv.aic",1e100))
   path <- list(bw.E.y.w=h,bw.E.E.y.w.z=h,bw.E.phi.w=h,
                bw.E.E.phi.w.z=h,alpha=.08,alpha.iter=.08)
-  fit <- function() npregiv(y,z,w,x=x,bw=path,method="Tikhonov",
+  fit <- function() npregiv(y,z,w,x=x,bw=path,method="tikhonov",
     regtype="lp",degree=0L,ukertype="liracine",okertype="liracine",se=TRUE)
   f <- fit()
   b <- npregivbw(f)

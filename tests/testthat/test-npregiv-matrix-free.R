@@ -6,7 +6,7 @@ test_that("Bounded Tikhonov solves preserve ordered stages and frozen reuse", {
   at <- c(.31,-.51,.31)
   h <- list(bw.E.y.w=.45,bw.E.E.y.w.z=.51,bw.E.phi.w=.41,
             bw.E.E.phi.w.z=.53,alpha=.07,alpha.iter=.05)
-  dense <- npregiv(y,z,w,bw=h,method="Tikhonov",zeval=at,se=TRUE)
+  dense <- npregiv(y,z,w,bw=h,method="tikhonov",zeval=at,se=TRUE)
   frozen <- npregivbw(dense)
   expect_false("tikhonov.solver" %in% names(frozen$controls))
   expect_false(.np_iv_mf_selected(frozen))

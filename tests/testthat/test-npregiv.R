@@ -16,7 +16,7 @@ test_that("npregiv basic functionality works", {
   # but npregiv uses Tikhonov or Landweber-Fridman.
   
   # Let's try a very small example
-  model <- npregiv(y=y, w=w, z=z, method="Landweber-Fridman", iterate.max=10)
+  model <- npregiv(y=y, w=w, z=z, method="landweber-fridman", iterate.max=10)
   
   expect_s3_class(model, "npregiv")
   expect_true("phi" %in% names(model))
