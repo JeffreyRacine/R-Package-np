@@ -88,7 +88,14 @@ Optional local-polynomial derivative order controls.
 Further method-specific arguments.
 }
 
-  \item{\dots}{other arguments.}
+  \item{\dots}{Other method-specific arguments. For \code{npregression},
+    \code{condensity}, \code{condistribution}, \code{singleindex}, and
+    \code{conmode}, the extractor rejects \code{newdata}, \code{exdat},
+    and \code{eydat}. To obtain gradients at
+    other points, evaluate the estimator there with \code{gradients=TRUE}
+    (and \code{se=TRUE} for standard errors where supported), then extract
+    the stored rows. For \code{conmode}, specify the class with \code{level}
+    at evaluation. Gradient standard errors are unavailable for this class.}
 }
 \value{
   Gradients extracted from the model object \code{x}.

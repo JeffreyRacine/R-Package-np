@@ -164,8 +164,9 @@ se.singleindex <- function(x){
 }
 gradients.singleindex <- function(x, se = FALSE, ...) {
   .np_shape_guard(x)
-  .np_reject_gradient_order_alias(substitute(list(...))[-1L],
-                                  "gradients.singleindex", suggest = TRUE)
+  if (...length())
+    .np_check_stored_gradient_dots(substitute(list(...))[-1L],
+                                   "gradients.singleindex")
   dots <- list(...)
   npRejectLegacyBooleanErrors(dots, "gradients.singleindex")
   se <- npValidateScalarLogical(se, "se")

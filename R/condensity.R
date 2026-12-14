@@ -125,8 +125,9 @@ se.condensity <- function(x){
                         expr = substitute(x))
 }
 gradients.condensity <- function(x, se = FALSE, gradient.order = NULL, ...) {
-  .np_reject_gradient_order_alias(substitute(list(...))[-1L],
-                                  "gradients.condensity", suggest = TRUE)
+  if (...length())
+    .np_check_stored_gradient_dots(substitute(list(...))[-1L],
+                                   "gradients.condensity")
   npRejectLegacyBooleanErrors(list(...), "gradients.condensity")
   se <- npValidateScalarLogical(se, "se")
   gout <- if (!se) x$congrad else .np_require_stored_se(
