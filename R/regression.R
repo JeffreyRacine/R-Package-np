@@ -117,8 +117,9 @@ se.npregression <- function(x) {
 }
 gradients.npregression <- function(x, se = FALSE, gradient.order = NULL, ...) {
   .np_shape_guard(x)
-  .np_reject_gradient_order_alias(substitute(list(...))[-1L],
-                                  "gradients.npregression", suggest = TRUE)
+  if (...length())
+    .np_check_stored_gradient_dots(substitute(list(...))[-1L],
+                                   "gradients.npregression")
   npRejectLegacyBooleanErrors(list(...), "gradients.npregression")
   se <- npValidateScalarLogical(se, "se")
   gout <- if (!se) x$grad else x$gerr

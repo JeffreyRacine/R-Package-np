@@ -183,6 +183,18 @@
   stop(message, call. = FALSE)
 }
 
+# Stored gradient extractors cannot change the rows selected at fit time.
+.np_check_stored_gradient_dots <- function(dots.call, where, suggest = TRUE) {
+  .np_reject_gradient_order_alias(dots.call, where, suggest = suggest)
+  supplied <- names(dots.call)
+  grid <- supplied[supplied %in% c("newdata", "exdat", "eydat")]
+  if (length(grid))
+    stop(sprintf(paste0("%s() extracts stored rows and cannot use '%s'. ",
+                        "Evaluate the model at the desired points with gradients = TRUE first."),
+                 where, grid[[1L]]), call. = FALSE)
+  invisible(NULL)
+}
+
 # Inspect names only: retired arguments must not force their values.
 .np_reject_gradient_order_alias <- function(dots.call, where, suggest = FALSE) {
   if (!"gradient_order" %in% names(dots.call))
