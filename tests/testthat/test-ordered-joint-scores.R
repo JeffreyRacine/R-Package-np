@@ -26,6 +26,22 @@ test_that("corrected case scores retain their panel, independent pairs and seed"
     named <- do.call(plot, c(a, list(bootstrap = "inid")))
     expect_identical(obj$panels, named$panels)
     expect_identical(.Random.seed, before)
+    a$band <- NULL
+    implicit <- do.call(plot, a)
+    a$band <- "pointwise"
+    explicit <- do.call(plot, a)
+    expect_identical(.Random.seed, before)
+    expect_identical(implicit$panels, explicit$panels)
+    for (j in seq_along(implicit$inference)) {
+      s <- implicit$inference[[j]]
+      part <- s$components$pointwise
+      expect_identical(s$construction, owner)
+      expect_identical(part, explicit$inference[[j]]$components$pointwise)
+      expect_identical(part$calibration, s$calibration)
+      expect_identical(part$endpoint_construction, s$endpoint_construction)
+      if (owner == "mixed-median-score")
+        expect_identical(part$interval, s$calibration)
+    }
     saved <- unserialize(serialize(obj, NULL))
     expect_identical(summary(saved), summary(obj))
     expect_identical(.Random.seed, before)
