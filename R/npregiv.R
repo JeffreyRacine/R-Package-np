@@ -1335,6 +1335,25 @@ for (i in seq_len(n)) {
       if(!is.null(zeval)&&!is.null(xeval)) zeval <- data.frame(zeval,xeval)
   }
 
+  if (!is.null(starting.values) && method == "Landweber-Fridman") {
+    if(!is.numeric(starting.values) || length(starting.values) != nrow(z) ||
+       anyNA(starting.values) || any(!is.finite(starting.values))) {
+      stop("starting.values must be a finite numeric vector with one value per training row",
+           call.=FALSE)
+    }
+    if (.iv.calibrate) {
+      # Adding a single-valued pilot cannot split a repeated (Z, X) row.
+      repeated <- duplicated(z)
+      if (any(repeated)) {
+        profiles <- z
+        profiles[[ncol(z)+1L]] <- as.numeric(starting.values)
+        if (any(repeated & !duplicated(profiles)))
+          stop("starting.values must agree for identical structural predictors (z and any x). ",
+               "Supply one common level for all rows in each profile.", call.=FALSE)
+      }
+    }
+  }
+
   nmulti.loop <- if(!is.null(nmulti)) nmulti else 1
   nmulti <- if(!is.null(nmulti)) nmulti else npDefaultNmulti(max(NCOL(z), NCOL(w)))
 
@@ -2009,11 +2028,6 @@ for (i in seq_len(n)) {
 
       ## Starting values input by user
 
-      if(!is.numeric(starting.values) || length(starting.values) != nrow(z) ||
-         anyNA(starting.values) || any(!is.finite(starting.values))) {
-        stop("starting.values must be a finite numeric vector with one value per training row",
-             call.=FALSE)
-      }
       phi.0 <- as.numeric(starting.values)
 
       ## A supplied curve still needs derivative states for LL/LP iteration.
