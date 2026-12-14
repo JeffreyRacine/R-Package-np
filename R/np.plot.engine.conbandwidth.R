@@ -431,7 +431,7 @@
 
       if (move) {
         surface <- .np_plot_move_attempt(.np_plot_move_boot(
-          xdat, ydat, tex, tey, FALSE, 0L, cdf, bws, plot.errors.boot.num,
+          xdat, ydat, tex, tey, FALSE, 0L, bws, plot.errors.boot.num,
           plot.errors.type, plot.errors.alpha))
         move <- !is.null(surface)
         if (move) {
@@ -855,7 +855,7 @@
 
       if (move) {
         moved <- .np_plot_move_attempt(.np_plot_move_slices(
-          bws, xdat, ydat, exdat, eydat, xtrim, ytrim, neval, cdf,
+          bws, xdat, ydat, exdat, eydat, xtrim, ytrim, neval,
           gradients, plot.gradient.available, plot.errors.boot.num,
           plot.errors.type, plot.errors.alpha))
         move <- !is.null(moved)
