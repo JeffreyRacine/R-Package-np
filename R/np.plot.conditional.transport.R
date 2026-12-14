@@ -6,7 +6,9 @@
   P <- rep(1 / n, n)
   C <- numeric(m)
   F <- matrix(0, m, n)
+  visible <- !is.null(.np_plot_progress_runtime$context)
   for (start in seq.int(1, n, by = tile)) {
+    if (visible) .np_plot_progress_notify(stage = "Computing conditional scores")
     i <- start:min(n, start + tile - 1L)
     D <- outer(Y[i], Y, "-")
     U <- t(P * t(exp(-.5 * (D / b)^2)))
@@ -88,6 +90,8 @@
 
 .np_plot_move_boot <- function(xdat, ydat, exdat, eydat, gradients, gradient.index, bws,
                                plot.errors.boot.num, plot.errors.type, plot.errors.alpha, ...) {
+  target <- .np_plot_progress_target_begin()
+  on.exit(.np_plot_progress_target_end(target), add = TRUE)
   exdat <- toFrame(exdat)
   eydat <- toFrame(eydat)
   ig <- which(bws[["ixord"]])
@@ -211,9 +215,19 @@
 # changed rank family or advanced seed can reach the original procedure.
 .np_plot_move_attempt <- function(code) {
   seed <- get(".Random.seed", .GlobalEnv, inherits = FALSE)
+  context <- .np_plot_progress_runtime$context
+  if (!is.null(context)) {
+    fields <- c("target", "completed", "fraction", "rep", "stage")
+    previous <- mget(fields, envir = context, inherits = FALSE)
+  }
   result <- tryCatch(.np_bias_stream(seed, code),
                      np_move_unavailable = function(e) NULL)
-  if (is.null(result)) return(NULL)
+  if (is.null(result)) {
+    # A discarded attempt cannot advance the ordinary target schedule.
+    if (!is.null(context))
+      for (field in fields) context[[field]] <- previous[[field]]
+    return(NULL)
+  }
   assign(".Random.seed", result$end, .GlobalEnv)
   result$value
 }

@@ -2767,7 +2767,8 @@ np_render_control <- function(style = c("band", "bar"),
         gaussian.draws = gaussian.draws, .ordinary.sd = ordinary.sd
       )
     }
-    if (!is.null(mixed)) .np_class_mixed_pairs(frames, mixed, B, as.numeric(alpha), band, view) else
+    if (!is.null(mixed)) .np_plot_corrected_activity_run("Calibrating class scores",
+      .np_class_mixed_pairs(frames, mixed, B, as.numeric(alpha), band, view)) else
     if (grouped) .np_class_group_pairs(frames, training, B, as.numeric(alpha), band) else
     if (process) .np_class_process(frames,object,view,errors,band,alpha,
       if (errors=="bootstrap") B else gaussian.draws,process.law,family.request$interval,boot.blocklen) else frames
