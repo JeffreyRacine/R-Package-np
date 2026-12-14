@@ -2353,8 +2353,57 @@ normalized class mean together. Inspect the construction in the summary
 when ordinary bootstrap spread is used. If the extra pilot cannot be identified, the automatic bootstrap
 warns before trying the earlier calculation. See the saved plot summary.
 
-For a scalar \code{nplsqreg} median with a fitted shift, the default
-bias-corrected bootstrap perturbs the estimated shift and the corrected
+\strong{Bias correction with ordered predictors.}
+For the following experimental procedures use \code{errors="bootstrap"} and
+\code{center="bias-corrected"}. Leave the interval and other controls
+at their defaults. These calculations also accept \code{bootstrap="inid"}.
+The case scores approximate the joint change in the corrected curve under
+independent case sampling, holding smoothing choices and the displayed
+grid fixed. Leave shape constraints off. A simultaneous band concerns one target in one panel.
+Inspect \code{summary()} on the saved plot to check which calculation
+ran. Explicit percentile or SD requests retain their own requirements.
+If there is too little local information, the earlier procedure can
+still apply. A warning about ordinary spread means that the limits
+omit uncertainty in the correction.
+
+For a local-constant \code{npcdens} fit with one ordered predictor
+and a continuous response, use fixed, unbounded second-order Gaussian
+smoothing of the response. Within each group the calculation moves
+each response halfway toward its local weighted mean and estimates
+the density at the resulting locations. The case scores include the
+change in those means. The limits include a second calculation at half
+the response bandwidth. Density levels use score inversion and signed
+adjacent differences use re-studentized scores. The reported standard
+error refers to the original response bandwidth. Sparse tails and
+skewness can affect coverage, especially for differences.
+
+For \code{npconmode} probability slices with one continuous and one
+ordered predictor, use a local-constant fit to a binary unordered
+response, the Aitchison--Aitken response kernel and fixed, unbounded
+second-order Gaussian smoothing for the continuous predictor. The
+correction fits a local line to the class indicator within each group,
+widening the pilot for sparse neighborhoods and using a local constant
+when the slope is unidentified. Score inversion uses a Bernoulli
+variance approximation and a Bennett bound for rare events. Limits
+can be conservative. A pure group can have zero estimated standard
+error and still have a nonzero interval.
+
+For the scalar \code{nplsqreg} median with one continuous and one
+ordered predictor, use a local line, a fitted shift and the fitted
+local-linear scale pilot with a fixed, unbounded second-order Gaussian
+kernel. The correction replaces the transformed fit with a smooth
+within-group median fit, so the estimated transformation cancels.
+A quadratic estimates levels and a cubic estimates continuous slopes.
+The case scores include the estimated residual scale. The limits use
+the larger of the score standard error and a conditional sign benchmark,
+with a re-studentized score and approximate t calibration. A single
+high-leverage observation can make an entire slope band very wide.
+Coverage may still fall short near the edges of a group.
+The calculation assumes a regular median and smooth variation within
+each group. A supplied transformation retains its earlier calculation.
+
+For a scalar \code{nplsqreg} median with just one continuous predictor
+and a fitted shift, the default bias-corrected bootstrap perturbs the estimated shift and the corrected
 regression together. It uses independent pairs frequencies on their joint
 linear approximation. Estimated scale enters that approximation. Supplied
 scale, selected bandwidths and polynomial degree stay fixed. This experimental
