@@ -97,4 +97,27 @@ test_that("IV estimators select once and retain the selected response operator",
     N <- stage(x,x[observed,,drop=FALSE],h,0L)
     expect_gt(max(abs(N$rows(seq_along(observed))-H)),1e-7)
   })
+
+  .np_iv_ad_local({
+    # Pin the raw zero-ridge failure independently of platform rounding.
+    # Both the level and the slope reusing its inverse need certification.
+    stage <- .np_iv_glp_stage
+    environment(stage) <- list2env(list(.np_iv_factor_at=function(...) {
+      function(i) list(ridge=0,inverse=diag(1e26,2L))
+    }),parent=environment(stage))
+    x <- data.frame(x=1:8+0.0)
+    at <- x[c(4L,5L),,drop=FALSE]
+    cert <- function(h,g,cache,check=TRUE)
+      stage(x,at,h,1L,g,1L,list(),cache,rows.only=TRUE,certify.response=check)
+    cache <- new.env(parent=emptyenv())
+    cache$remaining <- Inf
+    expect_error(cert(.11,0L,cache,FALSE),"singular to working precision")
+    for (g in 0:1) {
+      H <- cert(.11,g,cache)(1:2)
+      expect_equal(as.numeric(H%*%x$x),if (g) c(1,1) else at$x,tolerance=1e-12)
+      expect_equal(rowSums(H),rep(1-g,2),tolerance=1e-12)
+    }
+    expect_error(cert(.001,0L,cache)(1:2),"cannot resolve a bounded local-linear")
+    expect_error(cert(.001,1L,cache)(1:2),"cannot resolve a bounded local-linear")
+  })
 })
