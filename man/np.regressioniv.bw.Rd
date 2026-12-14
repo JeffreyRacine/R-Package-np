@@ -29,10 +29,8 @@ npregivbw(y,
     \code{data} and, optionally, \code{subset} and \code{na.action}.
     For a response vector, supply \code{z} and \code{w} and, if
     needed, \code{x}.
-    Selection controls include \code{regtype},
-    \code{degree}, \code{nmulti} and \code{iterate.max}. Use
-    \code{method} to choose Landweber--Fridman or Tikhonov
-    regularization.
+    Pass \code{method}, \code{regularization}, \code{start.from},
+    \code{starting.values} and smoothing controls as in \code{\link{npregiv}}.
     To extract bandwidths from a fit, supply only the fit.
   }
 }
@@ -44,13 +42,12 @@ npregivbw(y,
   refitting from the original data. A list of stage bandwidths
   can still be supplied to the \code{bw} argument of \code{\link{npregiv}}.
 
-  Choose \code{regtype = "ll"} (the default), \code{"lc"} or \code{"lp"}.
-  For \code{"lp"}, supply a fixed \code{degree}. A Landweber--Fridman
-  refit stops at the selected iteration even if the search continued
-  further. A Tikhonov refit uses the bandwidths and penalties recorded
-  for each refinement. Earlier records without a local projection rule
-  retain their historical rule. A new fit supplied with only a list of
-  bandwidths uses the current rule.
+  The default uses local linear regression and adaptive Landweber--Fridman
+  selection. Use \code{method = "tikhonov"} for the penalized correction.
+  The bandwidth object fixes the pilot specification, smoothing operators
+  and selected iteration count or penalty. Estimated pilots are recomputed
+  for a replacement response. Supplied starting values stay fixed.
+  Earlier records replay their original procedure.
 
   Pass the result to \code{npregiv(bw)} to fit the model or to
   \code{\link{npregivhat}} to compute response weights. Request
@@ -75,7 +72,9 @@ npregivbw(y,
   \item{design}{The retained training variables.}
   \item{grid}{The evaluation coordinates.}
   \item{method}{The regularization method.}
-  \item{path}{The stage bandwidths and selected iteration or penalties.}
+  \item{path}{Stage bandwidths for replay.}
+  \item{selection}{The regularization grid, choice and comparison diagnostics
+    for a new fit.}
   \item{response}{The retained response vector.}
   \item{smoothing}{The effective regression type and polynomial degree.}
 

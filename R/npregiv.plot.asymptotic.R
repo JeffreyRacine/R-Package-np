@@ -17,6 +17,7 @@
     stop("gaussian.draws requires simultaneous or all asymptotic bands", call. = FALSE)
   draws <- .np_iv_validate_integer(req$gaussian_draws, "gaussian.draws", 2L)
   s <- .np_iv_tuning(object, spec$family)
+  if (!is.null(s[["selection"]])) .np_iv_ad_check_support(s$dots)
   direct <- identical(spec$family,"npregivderiv")
   if (!direct && spec$gradients && is.null(spec$sites) && .np_iv_if_last_slope(s, object))
     stop("The stored IV slope and the selected level come from different Landweber updates", call.=FALSE)
@@ -26,10 +27,11 @@
   partial <- as.integer(spec$gradients)
   marginal <- length(at)>512L && !joint && is.null(site) && !isTRUE(spec$evaluated) &&
     req$center=="estimate" && is.null(slope.method) && !anyDuplicated(at) &&
-    (direct || identical(s$method,"Landweber-Fridman")) &&
+    (!is.null(s[["selection"]]) || direct || identical(s$method,"Landweber-Fridman")) &&
     is.null(s$grid$zeval) && is.null(s$grid$xeval) &&
     is.null(s$design$x) && NCOL(s$design$z)==1L
-  if (!direct && !marginal) calc <- .np_iv_if_prepare(s)
+  if (!direct && !marginal) calc <- if (is.null(s[["selection"]])) .np_iv_if_prepare(s) else
+    .np_iv_ad_influence(s)
   if (marginal) {
     corrected <- differentiated <- FALSE
     pilot <- NULL

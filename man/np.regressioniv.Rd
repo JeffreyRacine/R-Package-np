@@ -21,13 +21,10 @@ Here \eqn{Z} denotes the endogenous regressors, \eqn{X} the optional
 exogenous regressors and \eqn{W} the instruments. Estimating
 \eqn{\varphi}{phi} requires solving an ill-posed inverse problem.
 
-When \code{method="Tikhonov"}, \code{npregiv} uses the approach of
-Darolles, Fan, Florens and Renault (2011) modified for local
-polynomial kernel regression of any order (Darolles et al use local
-constant kernel weighting, selected by \code{regtype="lc"}; see
-below for details). When \code{method="Landweber-Fridman"},
-\code{npregiv} uses the approach of Horowitz (2011) again using local
-polynomial kernel regression (Horowitz uses B-spline weighting).
+Landweber--Fridman iteration and Tikhonov regularization use the
+same starting estimate and residual equation. See Horowitz (2011)
+and Darolles, Fan, Florens and Renault (2011) for related approaches.
+The selection rule below refers to this implementation.
   \npGuideLinks}
 \usage{
 npregiv(y,
@@ -40,24 +37,16 @@ npregiv(y,
         zeval = NULL,
         xeval = NULL,
         alpha = NULL,
-        alpha.iter = NULL,
-        alpha.max = 1e-01,
-        alpha.min = 1e-10,
-        alpha.tol = .Machine$double.eps^0.25,
         bw = NULL,
-        constant = 0.5,
-        iterate.diff.tol = 1.0e-08,
-        iterate.max = 1000,
-        iterate.Tikhonov = TRUE,
-        iterate.Tikhonov.num = 1,
-        method = c("Landweber-Fridman", "Tikhonov"),
+        constant = NULL,
+        iterate.max = NULL,
+        method = c("landweber-fridman", "tikhonov"),
         nmulti = NULL,
         optim.abstol = .Machine$double.eps,
         optim.maxattempts = 10,
         optim.maxit = 500,
         optim.method = c("Nelder-Mead", "BFGS", "CG"),
         optim.reltol = sqrt(.Machine$double.eps),
-        penalize.iteration = TRUE,
         random.seed = 42,
         return.weights.phi = FALSE,
         return.weights.phi.deriv.1 = FALSE,
@@ -65,12 +54,12 @@ npregiv(y,
         smooth.residuals = TRUE,
         start.from = c("Eyz", "EEywz"),
         starting.values = NULL,
-        stop.on.increase = TRUE,
         regtype = c("ll", "lc", "lp"),
         degree = NULL,
         nomad = FALSE,
         \dots,
-        se = FALSE)
+        se = FALSE,
+        regularization = c("adaptive", "rule-of-thumb"))
 
 \method{npregiv}{formula}(y,
         data = NULL,
@@ -101,12 +90,10 @@ Supply a formula, the individual training variables or a bandwidth object.
 }
 
   \item{bw}{
-    The original \code{npregiv.default} interface accepts a previous fit
-    or a list of stage bandwidths and regularization settings. A
-    Landweber-Fridman refit recomputes the stopping diagnostics and
-    returns \code{convergence = "BANDWIDTH_REPLAY"}, including when
-    \code{norm.index = 1}. Pass the bandwidth object returned by
-    \code{\link{npregivbw}} as the first argument of \code{npregiv(bw)}.
+    A previous fit or historical list of stage settings.
+    Prefer \code{bw <- npregivbw(fit)} followed by \code{npregiv(bw)}.
+    A historical list supplies its own iteration count or penalty.
+    A conflicting cap or penalty is an error.
   }
 
   \item{data}{
@@ -201,9 +188,7 @@ or response weights.
     For degree two or higher use \code{gradients(fit, se=TRUE, gradient.order=2L)}
     for stored second partials and \code{fit$phi.deriv.eval.2.se} on an
     evaluation grid. The computation requires identified local polynomial systems.
-    For unordered Tikhonov predictors or instruments, specify the same unordered
-    kernel explicitly for every stage. Sample-dependent support bounds are
-    outside the fixed-support calculation.
+    The case-weight calculation requires fixed kernel support bounds.
     In historical fits, a slope whose recorded iterate differs from the reported slope has
     unavailable uncertainty.
   }
@@ -305,105 +290,53 @@ Control the starting points, random seed and numerical optimizer.
     initialized state. See \link{np_rng_scope}.
   }
 
-\subsection{Regularization Method And Landweber-Fridman Iteration}{
-Choose a regularization method and, for Landweber-Fridman, set the
-step size and stopping rule.
-}
-
-  \item{constant}{
-    the constant to use when using  \code{method="Landweber-Fridman"}.
-  }
-
-  \item{iterate.diff.tol}{
-    the search tolerance for the difference in the stopping rule from
-    iteration to iteration when using \code{method="Landweber-Fridman"}
-    (disable by setting to zero).
-  }
-
-  \item{iterate.max}{
-    an integer indicating the maximum number of iterations permitted
-    before termination occurs when using \code{method="Landweber-Fridman"}.
-  }
-
-  \item{method}{
-    the regularization method employed (defaults to
-    \code{"Landweber-Fridman"}, see Horowitz (2011); see Darolles,
-    Fan, Florens and Renault (2011) for details for
-    \code{"Tikhonov"}).
-  }
-
-  \item{penalize.iteration}{
-    a logical value indicating whether to
-    penalize the norm by the number of iterations or not (default
-    \code{TRUE})
-  }
-
-  \item{stop.on.increase}{
-    a logical value (defaults to \code{TRUE}) indicating whether to halt
-    iteration if the stopping criterion (see below) increases over the
-    course of one iteration (i.e. it may be above the iteration tolerance
-    but increased)
-  }
-
-\subsection{Tikhonov Regularization Controls}{
-Specify the penalties or control their selection and refinement.
+\subsection{Regularization}{
+Choose the solver and the strength of regularization.
 }
 
   \item{alpha}{
-    a numeric scalar that, if supplied, is used rather than numerically
-    solving for \code{alpha}, when using \code{method="Tikhonov"}.
+    A positive Tikhonov penalty. With \code{method = "tikhonov"}, omit
+    \code{regularization} when supplying \code{alpha}. With the default
+    \code{NULL} the selection rule chooses the penalty.
   }
 
-  \item{alpha.iter}{
-    a positive numeric scalar that, if supplied, is used for the ordinary
-    Tikhonov solve after the outer bandwidth/operator refinement rather than
-    selecting a refined regularization parameter numerically.
+  \item{constant}{
+    A positive step size for Landweber--Fridman updates. The default
+    is \eqn{0.5}. An explicit value is used in the original units.
   }
 
-  \item{alpha.max}{
-    maximum of search range for \eqn{\alpha}{alpha}, the Tikhonov
-    regularization parameter, when using  \code{method="Tikhonov"}.
+  \item{iterate.max}{
+    A positive integer limiting the number of Landweber--Fridman
+    updates. The default \code{NULL} leaves the candidate grid intact.
+    Capping the grid may leave only one distinct choice.
   }
 
-  \item{alpha.min}{
-    minimum of search range for \eqn{\alpha}{alpha}, the Tikhonov
-    regularization parameter, when using \code{method="Tikhonov"}.
+  \item{method}{
+    Use \code{"landweber-fridman"} (the default) for iterative residual
+    corrections or \code{"tikhonov"} for a penalized correction around the
+    same starting estimate. Use lower-case names.
   }
 
-  \item{alpha.tol}{
-    the search tolerance for \code{optimize} when solving for
-    \eqn{\alpha}{alpha}, the Tikhonov regularization parameter,
-    when using \code{method="Tikhonov"}.
-  }
-
-  \item{iterate.Tikhonov}{
-    a logical value controlling whether \code{alpha} is reselected after the
-    first response-adaptive bandwidth/operator refinement. It does not change
-    the order of the fixed order-two criterion used to select \code{alpha}.
-  }
-
-  \item{iterate.Tikhonov.num}{
-    a positive integer giving the number of outer response-adaptive
-    bandwidth/operator refinement cycles. It is not the order of iterated
-    Tikhonov regularization.
+  \item{regularization}{
+    Use \code{"adaptive"} (the default) to compare estimates across
+    the grid, or \code{"rule-of-thumb"} for one sample-size choice.
   }
 
 \subsection{Residual Smoothing And Starting Values}{
-Choose how to smooth residuals and initialize the iteration.
+The two methods use the same pilot and first residual bandwidths.
 }
 
   \item{smooth.residuals}{
-    a logical value indicating whether to
-    optimize bandwidths for the regression of
-    \eqn{(y-\varphi(z))}{(y-phi(z))} on \eqn{w} (defaults to
-    \code{TRUE}) or for the regression of \eqn{\varphi(z)}{phi(z)} on
-    \eqn{w} during iteration
+    If \code{TRUE}, smooth the response minus the current structural
+    level on the instruments. If \code{FALSE}, smooth the response
+    and fitted level separately and take the difference.
   }
 
   \item{start.from}{
-    a character string indicating whether to start from
-    \eqn{E(Y|z)} (default, \code{"Eyz"}) or from \eqn{E(E(Y|w)|z)} (this can
-    be overridden by providing \code{starting.values} below)
+    Use \code{"Eyz"} for the regression of the response on the
+    structural predictors, or \code{"EEywz"} to regress the fitted
+    instrument regression on those predictors. Use the fitted level.
+    Omit this argument when supplying \code{starting.values}.
   }
 
   \item{starting.values}{
@@ -537,35 +470,47 @@ in a retained finite-sample study.
   inverse problem and does not apply the ordinary-regression residual
   uncertainty correction to IV inference.
 
-  A new Tikhonov fit with one numeric endogenous predictor, one numeric
-  instrument and no other regressors uses the local rank test and
-  intercept correction of \code{\link{npreg}} for the standard fixed,
-  second-order Gaussian polynomial smoother of degree two or higher.
-  The local penalty is a multiple of the largest diagonal of the local
-  moment matrix divided by the training sample size. The corrected fit
-  reproduces a constant response locally. The rule can change a curve
-  even at fixed bandwidths when local support is sparse.
-  For reproducible rank decisions, the calculation orders donors by
-  predictor and restores the input row order for returned weights.
-  At sensitive sites a rescaled basis computes the same unpenalized
-  polynomial when the rank test selected zero ridge. Very broad
-  Gaussian bandwidths retain the small weight differences in both
-  the fit and its selection criterion.
+  \subsection{Selection of regularization}{
+    Choose the regularization strength for the structural level on the training
+    rows. All other outputs use that choice. The pilot and the first
+    residual smoothing operators stay fixed across candidates.
+    With \code{ckerbound = "range"}, comparisons hold the observed
+    endpoints fixed. Analytic standard errors and asymptotic bands
+    require fixed support bounds supplied independently of the sample.
+    Write \eqn{d} for one and \eqn{n} for the number of training rows.
+    The grid uses \eqn{a_r = d n^{-r/12}}{a[r] = d n^(-r/12)}.
+    For Tikhonov use penalties with \eqn{r} from 4 through 12.
+    For Landweber--Fridman use \eqn{r} from 4 through 8 and round
+    \eqn{1/(c a_r)}{1/(c a[r])} to the nearest positive update count,
+    where \eqn{c} is the step size. Apply any iteration cap and remove
+    duplicates. The rule of thumb uses only \eqn{r = 6}.
 
-  When a predictor takes few distinct values, least-squares
-  cross-validation can solve one deletion at each distinct value.
-  Equal predictors have the same design after deleting any one of
-  their occurrences. The calculation subtracts the actual deleted
-  response for each observation. It can reuse the same coefficients
-  for a different response at the same bandwidth. The loss itself
-  remains specific to that response. These changes can affect selection
-  for sparse or poorly conditioned local designs.
+    For each pair compute the root mean square difference between
+    estimates and the root mean square standard error of that difference.
+    Use the same observation in both case-weight derivatives, including
+    the estimated smoothing operators. For Tikhonov, also compute the
+    square root of the sum of squared errors of adjacent differences
+    from the strongest penalty through the weaker member of the pair.
+    Use the larger of this quantity and the pairwise standard error.
+    Choose the strongest regularization whose differences from all weaker
+    candidates are at most twice their respective error measures.
+    If none passes, use the last candidate. A single candidate supplies
+    no comparison. This is a selection criterion, not a confidence test.
 
-  Replaying a fit from an earlier version with \code{bw = fit} or
-  \code{bws = npregivbw(fit)} retains its original projection rule.
-  Passing only a list of bandwidths and penalties to \code{bw} requests
-  a new fit at those values, using the current rule.
+    Standard errors condition on the selected regularization, bandwidths,
+    degree and numerical rank decisions. They describe the regularized
+    estimate under independent sampling. They omit selection uncertainty
+    and do not correct regularization bias. Use care with weak instruments
+    and sparse support.
+  }
 
+  \subsection{Earlier calls}{
+    Use \code{constant} and \code{iterate.max} for the step and cap, or
+    \code{alpha} for a given penalty. The earlier norm-stopping controls
+    and Tikhonov outer-refinement controls are incompatible with selection
+    on fixed smoothing operators. Replay an earlier fitted path by passing
+    its saved bandwidth object to \code{npregiv(bw)}.
+  }
   For these fits the standard errors describe the regularized curve
   conditional on the local rank decisions and number of ridge steps.
   Case weights affect the local mean and the scale of a positive
@@ -665,14 +610,6 @@ in a retained finite-sample study.
   with \code{I(a * b)}) instead. Native vector/data-frame calls remain
   supported unchanged.
 
-  For Landweber-Fridman regularization, state \eqn{N}{N} means the complete
-  state after exactly \eqn{N}{N} residual-correction updates. Column
-  \eqn{N}{N} of \code{phi.mat}, \code{norm.stop[N]}, \code{norm.index}, the
-  returned structural curve, derivatives, and optional weights therefore all
-  refer to that same state. With \code{penalize.iteration=TRUE}, the stopping
-  value is \eqn{N}{N} times the normalized squared conditional-residual norm
-  evaluated at state \eqn{N}{N}.
-
   A categorical-only Tikhonov fit supplies structural levels. Partial
   derivatives and their weights require a continuous structural coordinate.
 
@@ -682,75 +619,10 @@ in a retained finite-sample study.
   column per continuous endogenous or appended exogenous coordinate; it does
   not contain a mixed derivative.
 
-  The Tikhonov route solves the Darolles et al. operator equation with
-  \eqn{r=E[Y|W]}{r=E[Y|W]} and right-hand side \eqn{T^*r}{T* r}. Its default
-  data-driven \eqn{\alpha}{alpha} selector is the fixed order-two criterion of
-  Feve and Florens (2010), Equation (3.10); the returned curve is the ordinary
-  Tikhonov solution. \code{iterate.Tikhonov.num} counts outer bandwidth and
-  operator refinements. The current implementation selects \code{alpha.iter}
-  during the first outer cycle and reuses it in later cycles; it does not
-  implement a per-cycle alpha policy or the alternative Darolles extended-
-  residual selector.
-
-  Tikhonov bandwidth selection, estimation and inference use direct
-  calculations within a fixed workspace budget. A search over penalties
-  can benefit from a projection at a smaller sample size than a fit with
-  fixed tuning. Higher-order pilot fits can be especially sensitive
-  to rounding during bandwidth selection. For these searches the direct
-  calculation is retained up to 32 MiB per square array. Eligible repeated
-  sites can be grouped exactly. Larger
-  systems use panels of smoothing rows and a deterministic projection
-  with at most 96 directions per smoother. The projection error is
-  checked on every row. When necessary the solver applies the original
-  operators for correction or uses restarted GMRES for up to eight
-  cycles of 40 directions. The relative residual target is
-  \eqn{10^{-11}} per nonzero right-hand side. Forward error can be
-  larger, particularly for small penalties. Numerical differences may
-  affect the selected tuning. Poor conditioning or failure to converge
-  can stop the calculation, including during a penalty search.
-
-  For fixed polynomial dimension and path length the solver's workspace
-  grows at most linearly with the sample size. Computing the smoothing
-  rows can still take quadratic time. Explicitly requested weight matrices
-  need storage for all returned entries. Separate inference and shape
-  procedures have their own memory requirements.
-
-  \code{method="Landweber-Fridman"} uses an optimal stopping rule based
-  upon \eqn{||E(y|w)-E(\varphi_k(z,x)|w)||^2
-  }{||E(y|w)-E(phi(z,x)|w)||^2 }. However, if local rather than global
-  optima are encountered the resulting estimates can be overly noisy. To
-  best guard against this eventuality set \code{nmulti} to a larger
-  number than the default \code{nmulti=min(2,p)} for the first
-  iteration, where \code{p} is the dimension of the current smoothing
-  problem.
-
-  Note that for subsequent Landweber-Fridman iterations, a \dQuote{warm
-  start} strategy is employed. The optimal bandwidths from the previous
-  iteration are used as starting values for the current iteration. The
-  user-supplied \code{nmulti} is respected for all iterations. For
-  iterations after the first successful one, these optimal bandwidths
-  serve as the first of the multiple initial points (a warm start),
-  while any remaining restarts are cold starts. If \code{nmulti} is not
-  explicitly supplied by the user, it defaults to \code{min(2,p)} for the first
-  iteration and to 1 for all subsequent iterations. This strategy
-  provides a balance between computational efficiency and robustness,
-  allowing the numerical optimizer to refine the structural bandwidths
-  as the residuals evolve incrementally while still guarding against
-  local optima.
-
-  When using \code{method="Landweber-Fridman"}, iteration will terminate
-  when either the change in the value of
-  \eqn{||(E(y|w)-E(\varphi_k(z,x)|w))/E(y|w)||^2
-  }{||(E(y|w)-E(phi(z,x)|w))/E(y|w)||^2 } from iteration to iteration is
-  less than \code{iterate.diff.tol} or we hit \code{iterate.max} or
-  \eqn{||(E(y|w)-E(\varphi_k(z,x)|w))/E(y|w)||^2
-  }{||(E(y|w)-E(phi(z,x)|w))/E(y|w)||^2 } stops falling in value and
-  starts rising.
-
   To refit a new response on the same training rows, use
   \code{npregiv(y = y.star, bws = bw)} with the bandwidth object from
-  \code{\link{npregivbw}}. This retains the selected iteration or the
-  penalties and bandwidths for each Tikhonov refinement.
+  \code{\link{npregivbw}}. This holds the selected bandwidths and
+  regularization fixed.
 
   The original \code{bw} argument also accepts a previous fit or a list
   of stage settings. For Landweber-Fridman these include
@@ -792,35 +664,19 @@ in a retained finite-sample study.
     Set \code{gradients=TRUE} for the first derivative and
     \code{data.rug=TRUE} for the training-support rug.
 
-  \code{npregiv} returns a list with components \code{phi},
-  \code{phi.mat} and either \code{alpha} when \code{method="Tikhonov"}
-  or \code{norm.index}, \code{norm.stop} and \code{convergence} when
-  \code{method="Landweber-Fridman"}, among others. The compact
-  \code{bws}, \code{smoothing.spec}, and \code{stage.specs} components record
-  stage bandwidth payloads and requested/effective fixed-degree smoothing
-  state without replacing the legacy bandwidth fields.
-
-  In addition, if any of \code{return.weights.*} are invoked
-  (\code{*=1,2}), then \code{phi.weights} and \code{phi.deriv.*.weights}
-  return weight matrices for computing the instrumental regression and
-  its partial derivatives. Note that these weights, post multiplied by
-  the response vector \eqn{y}, will deliver the estimates returned in
-  \code{phi}, \code{phi.deriv.1}, and \code{phi.deriv.2} (the latter
-  only being produced when the polynomial degree is 2 or greater). When invoked with
-  evaluation data, similar matrices are returned but named
-  \code{phi.eval.weights} and \code{phi.deriv.eval.*.weights}. These
-  weights can be used for constrained estimation, among others.
-
-  When \code{method="Landweber-Fridman"} is invoked, bandwidth objects
-  are returned in \code{bw.E.y.w} (scalar/vector), \code{bw.E.y.z}
-  (scalar/vector), and \code{bw.resid.w} (matrix) and
-  \code{bw.resid.fitted.w.z}, the latter matrices containing bandwidths
-  for each iteration stored as rows. When \code{method="Tikhonov"} is
-  invoked, bandwidth objects are returned in \code{bw.E.y.w},
-  \code{bw.E.E.y.w.z}, and \code{bw.E.phi.w} and \code{bw.E.E.phi.w.z}.
-  
+  The fit stores \code{phi}, \code{starting.values.phi} and the selected
+  \code{norm.index} or \code{alpha}. Requested weight matrices give
+  the linear part of the fit. With a supplied pilot, add the offset from
+  \code{\link{npregivhat}} to recover the full fitted curve.
+  The \code{selection} component records the method, rule, ordered grid,
+  selected index and value, and whether there was a comparison.
+  With several candidates it also records the pairwise differences
+  (\code{gap}), standard errors (\code{noise}) and error measures
+  (\code{bound}). The flag \code{truncated} indicates that an iteration
+  cap shortened the grid. The flag \code{exhausted} indicates selection
+  of the final adaptive candidate. A supplied penalty is recorded as
+  \code{"supplied"}. No complete iteration history is stored.
 }
-
 \references{
   
   Carrasco, M. and J.P. Florens and E. Renault (2007), \dQuote{Linear

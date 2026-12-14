@@ -151,6 +151,7 @@
 ## convergence: a character string indicating whether/why iteration terminated
 
 npregiv <- function(y, ...) {
+  .np_iv_reject_retired(...names())
   .np_iv_reject_p(...names())
   if ("bws" %in% ...names() && (missing(y) || !inherits(y, "formula"))) {
     if (anyDuplicated(...names())) stop("duplicate IV tuning or replay argument")
@@ -212,6 +213,48 @@ npregiv.default <- function(y,
                     zeval=NULL,
                     xeval=NULL,
                     alpha=NULL,
+                    bw=NULL,
+                    constant=NULL,
+                    iterate.max=NULL,
+                    method=c("landweber-fridman","tikhonov"),
+                    nmulti=NULL,
+                    optim.abstol=.Machine$double.eps,
+                    optim.maxattempts = 10,
+                    optim.maxit=500,
+                    optim.method=c("Nelder-Mead", "BFGS", "CG"),
+                    optim.reltol=sqrt(.Machine$double.eps),
+                    random.seed=42,
+                    return.weights.phi=FALSE,
+                    return.weights.phi.deriv.1=FALSE,
+                    return.weights.phi.deriv.2=FALSE,
+                    smooth.residuals=TRUE,
+                    start.from=c("Eyz","EEywz"),
+                    starting.values=NULL,
+                    regtype=c("ll","lc","lp"),
+                    degree=NULL,
+                    nomad=FALSE,
+                    ..., se=FALSE,
+                    regularization=c("adaptive","rule-of-thumb")) {
+  .np_iv_reject_p(c(names(sys.call()), ...names()))
+  if (!missing(se)) se <- npValidateScalarLogical(se, "se")
+  .np_reject_native_data(substitute(list(...))[-1L])
+
+
+  .np_iv_require_fixed_bandwidth(...)
+  .np_iv_reject_retired(...names())
+  cl <- match.call()
+  cl[[1L]] <- quote(npregiv)
+  supplied <- setdiff(names(match.call(expand.dots=FALSE))[-1L],"...")
+  .np_iv_ad_call("npregiv",cl,mget(supplied,envir=environment(),inherits=FALSE),list(...))
+}
+
+.np_iv_original_level <- function(y,
+                    z,
+                    w,
+                    x=NULL,
+                    zeval=NULL,
+                    xeval=NULL,
+                    alpha=NULL,
                     alpha.iter=NULL,
                     alpha.max=1.0e-01,
                     alpha.min=1.0e-10,
@@ -241,7 +284,7 @@ npregiv.default <- function(y,
                     regtype=c("ll","lc","lp"),
                     degree=NULL,
                     nomad=FALSE,
-                    ..., se=FALSE) {
+                    ..., se=FALSE, .iv.calibrate=FALSE) {
   .np_iv_reject_p(c(names(sys.call()), ...names()))
   if (!missing(se)) se <- npValidateScalarLogical(se, "se")
   .np_reject_native_data(substitute(list(...))[-1L])
@@ -1303,7 +1346,7 @@ for (i in seq_len(n)) {
 
   # The documented bw=fit form carries the same projection history
   # as bws=npregivbw(fit). A bare list supplies only the tuning values.
-  ranked <- method == "Tikhonov" && !isTRUE(bw[[".iv.legacy",exact=TRUE]]) &&
+  ranked <- (.iv.calibrate || method == "Tikhonov") && !isTRUE(bw[[".iv.legacy",exact=TRUE]]) &&
     (!inherits(bw,"npregiv") || .np_iv_ranked(bw[["iv.record"]])) &&
     .np_iv_rank_scope(z,w,p,record$dots)
   if (ranked) {
@@ -2126,6 +2169,12 @@ for (i in seq_len(n)) {
     } else {
         bw.resid.fitted.w.z <- bw$bw.resid.fitted.w.z[1,]
     }
+
+    if (.iv.calibrate)
+      return(.np_iv_ad_calibration(record,"npregiv",smoothing.spec,nmulti,z,w,
+        list(bw.E.y.w=bw.E.y.w,bw.E.y.z=bw.E.y.z,
+          bw.resid.w=matrix(bw.resid.w,nrow=1L),
+          bw.resid.fitted.w.z=matrix(bw.resid.fitted.w.z,nrow=1L))))
 
     g <- .np_progress_with_legacy_suppressed(glpreg(tydat=resid.fitted,
                                                     txdat=z,

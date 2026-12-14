@@ -332,6 +332,7 @@ se.npregivderiv <- function(x) {
 }
 
 .np_iv_direct_plot_scores <- function(s, spec) {
+  if (!is.null(s[["selection"]])) return(.np_iv_ad_direct_scores(s,spec))
   slope <- spec$gradients
   at <- spec$curve.args$x
   training <- !isTRUE(spec$evaluated)

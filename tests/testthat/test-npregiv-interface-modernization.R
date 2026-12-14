@@ -67,7 +67,11 @@ test_that("npregiv formula, modern degree spelling, and accessors preserve state
   expect_identical(gradients(formula), formula$phi.deriv.1)
   expect_equal(residuals(formula), dat$y - formula$phi, tolerance = 0)
   expect_s3_class(summary(formula), "summary.npregiv")
-  expect_identical(summary(formula)$evaluated, length(formula$norm.stop))
+  expect_identical(summary(formula)$evaluated, length(formula$selection$grid))
+  expect_identical(formula$method, "landweber-fridman")
+  expect_identical(formula$regularization, "adaptive")
+  expect_true(formula$selection$truncated)
+  expect_false(formula$selection$compared)
   expect_identical(formula$smoothing.spec$effective$degree, 1L)
   expect_error(
     npregiv(y = dat$y, z = dat$z, w = dat$w,
@@ -143,7 +147,11 @@ test_that("npregivderiv formula and regression-consistent accessors preserve sta
   expect_identical(gradients(formula), formula$phi.prime)
   expect_equal(residuals(formula), dat$y - formula$phi, tolerance = 0)
   expect_s3_class(summary(formula), "summary.npregivderiv")
-  expect_identical(summary(formula)$evaluated, length(formula$norm.stop))
+  expect_identical(summary(formula)$evaluated, length(formula$selection$grid))
+  expect_identical(formula$method, "landweber-fridman")
+  expect_identical(formula$regularization, "adaptive")
+  expect_true(formula$selection$truncated)
+  expect_false(formula$selection$compared)
   expect_output(print(summary(formula)),
                 "Instrumental Kernel Derivative Estimation", fixed = TRUE)
   expect_output(print(summary(formula)), "States evaluated", fixed = TRUE)

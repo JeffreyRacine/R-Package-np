@@ -5,7 +5,7 @@ test_that("continuous IV pairs refit the level and its correction at fixed tunin
   z <- .85 * w + sqrt(1 - .85^2) * v
   y <- sin(z) + .35 * v + rnorm(64, sd = .3)
   at <- seq(-1.1, 1.1, length.out = 5L)
-  fit <- npregiv(y, z, w, zeval = at, method = "Landweber-Fridman", nmulti = 1L)
+  fit <- npregiv(y, z, w, zeval = at, method = "landweber-fridman", nmulti = 1L)
   rng <- .Random.seed
   saved <- suppressWarnings(plot(fit, errors = "bootstrap", center = "bias-corrected",
     bootstrap = "inid", interval = "sd", band = "all", output = "data", B = 39L))
@@ -27,7 +27,7 @@ test_that("Landweber pairs use certified local rows for isolated donors", {
   v <- rnorm(100L)
   z <- .85 * w + sqrt(1 - .85^2) * v
   y <- sin(z) + .4 * v
-  tuning <- npregivbw(y, z = z, w = w, regtype = "ll", method = "Landweber-Fridman",
+  tuning <- npregivbw(y, z = z, w = w, regtype = "ll", method = "landweber-fridman",
     bw = list(bw.E.y.w = .8, bw.E.y.z = .41, bw.resid.w = matrix(1.2),
               bw.resid.fitted.w.z = matrix(.19), norm.index = 1L))
   grid <- seq(min(z), max(z), length.out = 50L)
@@ -51,7 +51,7 @@ test_that("the differentiated structural slope is an explicit SD choice", {
   z <- .9 * w + .4 * v
   y <- sin(z) + .35 * v + rnorm(64, sd = .3)
   fit <- npregiv(y, z, w, zeval = seq(-1, 1, length.out = 5),
-                 method = "Landweber-Fridman", nmulti = 1L)
+                 method = "landweber-fridman", nmulti = 1L)
   args <- list(x = fit, gradients = TRUE, errors = "bootstrap", center = "bias-corrected",
                bootstrap = "inid", band = "simultaneous", output = "data", B = 19L)
   draw <- function(...) suppressWarnings(do.call(plot, utils::modifyList(args, list(...))))

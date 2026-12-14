@@ -92,7 +92,7 @@ cached_landweber_single_line <- local({
       old_opts <- options(np.messages = TRUE)
       on.exit(options(old_opts), add = TRUE)
       cache <<- capture_progress_shadow_with_conditions(
-        npregiv(y = dat$y, z = dat$z, w = dat$w, method = "Landweber-Fridman", iterate.max = 2),
+        getFromNamespace(".np_iv_original_level", "np")(y = dat$y, z = dat$z, w = dat$w, method = "Landweber-Fridman", iterate.max = 2),
         force_renderer = "single_line",
         now = progress_time_counter()
       )
@@ -109,7 +109,7 @@ cached_tikhonov_single_line <- local({
       old_opts <- options(np.messages = TRUE)
       on.exit(options(old_opts), add = TRUE)
       cache <<- capture_progress_shadow_with_conditions(
-        npregiv(
+        getFromNamespace(".np_iv_original_level", "np")(
           y = dat$y,
           z = dat$z,
           w = dat$w,
@@ -133,7 +133,7 @@ cached_landweber_no_residual_smoothing <- local({
       old_opts <- options(np.messages = TRUE)
       on.exit(options(old_opts), add = TRUE)
       cache <<- capture_progress_shadow_with_conditions(
-        npregiv(
+        getFromNamespace(".np_iv_original_level", "np")(
           y = dat$y,
           z = dat$z,
           w = dat$w,
@@ -158,13 +158,13 @@ cached_npregivderiv_parity <- local({
 
       dat <- make_iv_data()
       legacy <- capture_progress_shadow_with_conditions(
-        npregivderiv(y = dat$y, z = dat$z, w = dat$w, iterate.max = 2),
+        getFromNamespace(".np_iv_original_direct", "np")(y = dat$y, z = dat$z, w = dat$w, iterate.max = 2),
         force_renderer = "legacy",
         now = progress_time_counter()
       )
 
       single_line <- capture_progress_shadow_with_conditions(
-        npregivderiv(y = dat$y, z = dat$z, w = dat$w, iterate.max = 2),
+        getFromNamespace(".np_iv_original_direct", "np")(y = dat$y, z = dat$z, w = dat$w, iterate.max = 2),
         force_renderer = "single_line",
         now = progress_time_counter()
       )
@@ -265,7 +265,7 @@ test_that("npregivderiv progress labels initialization and component routes trut
 
   capture_route <- function(...) {
     capture_progress_shadow_with_conditions(
-      npregivderiv(y = dat$y, z = dat$z, w = dat$w,
+      getFromNamespace(".np_iv_original_direct", "np")(y = dat$y, z = dat$z, w = dat$w,
                    nmulti = 1L, iterate.max = 2L, ...),
       force_renderer = "single_line",
       now = progress_time_counter()
@@ -393,8 +393,8 @@ test_that("npregivderiv releases its owner after failures at each slow stage", {
     expect_null(registry$active_id)
   }
 
-  ## E[y|w], automatic derivative start, initial residual, and loop residual.
-  for(target in 1:4) fail_iv_call(target)
+  ## E[y|w], automatic derivative start, initial residual, and the fixed residual bandwidth.
+  for(target in 1:3) fail_iv_call(target)
 
   original_npksum <- getFromNamespace("npksum", "np")
   injected_adjoint <- function(...) {
@@ -432,7 +432,7 @@ test_that("npregiv proof-slice progress respects np.messages FALSE", {
   on.exit(options(old_opts), add = TRUE)
 
   res <- capture_progress_shadow_with_conditions(
-    npregiv(y = dat$y, z = dat$z, w = dat$w, method = "Landweber-Fridman", iterate.max = 2),
+    npregiv(y = dat$y, z = dat$z, w = dat$w, method = "landweber-fridman", iterate.max = 2),
     now = progress_time_counter()
   )
 
@@ -505,4 +505,21 @@ test_that("IV derivative cleanup can use the last width without probing the term
   expect_lte(nchar(res$trace[[2L]]$render_line, type = "width"), 32L)
   expect_identical(res$trace[[3L]]$last_width, nchar(res$trace[[2L]]$render_line, type = "width"))
   expect_null(.np_progress_registry$active_id)
+})
+
+test_that("adaptive IV progress counts candidates or cases and releases its line", {
+  skip_on_cran()
+  dat <- make_iv_data()
+  opts <- options(np.messages=TRUE)
+  on.exit(options(opts),add=TRUE)
+  registry <- getFromNamespace(".np_progress_registry","np")
+  for (f in list(npregiv,npregivderiv)) for (method in c("landweber-fridman","tikhonov")) {
+    shadow <- capture_progress_shadow_with_conditions(
+      f(dat$y,dat$z,dat$w,method=method,nmulti=1L),
+      force_renderer="single_line",now=progress_time_counter())
+    lines <- vapply(shadow$trace, "[[", character(1L), "line")
+    expect_true(any(grepl(if (method=="tikhonov") "IV penalties" else "IV iterations",lines)))
+    expect_true(any(grepl("IV case contributions",lines)))
+    expect_null(registry$active_id)
+  }
 })

@@ -45,7 +45,7 @@ test_that("a categorical-only instrument stage contributes a mean without contin
             bw.E.E.phi.w.z=.45,alpha=.05,alpha.iter=.05)
   warnings <- character()
   f <- withCallingHandlers(
-    npregiv(sin(z),z,w,bw=b,method="Tikhonov",regtype="ll",return.weights.phi=TRUE),
+    npregiv(sin(z),z,w,bw=b,method="tikhonov",regtype="ll",return.weights.phi=TRUE),
     warning=function(e) {warnings <<- c(warnings,conditionMessage(e)); invokeRestart("muffleWarning")})
   expect_false(any(grepl("zero-extent",warnings)))
   expect_equal(drop(f$phi.weights %*% sin(z)),as.numeric(f$phi),tolerance=1e-9)
@@ -196,7 +196,7 @@ test_that("categorical Tikhonov fits retain levels and their response operator",
   for (ord in c(FALSE, TRUE)) {
     d$z <- factor(d$z, ordered=ord)
     q <- d[c(2L,1L,2L),"z",drop=FALSE]
-    f <- npregiv(y~z|w,data=d,method="Tikhonov",regtype="lc",bw=h)
+    f <- npregiv(y~z|w,data=d,method="tikhonov",regtype="lc",bw=h)
     b <- npregivbw(f)
     g <- npregiv(b, zeval=q)
     H <- npregivhat(b, zeval=q)
@@ -206,7 +206,7 @@ test_that("categorical Tikhonov fits retain levels and their response operator",
     expect_null(g$phi.deriv.eval.1)
     expect_error(gradients(f), "not available")
     expect_error(npregivhat(f, s=1L), "derivative|order")
-    expect_error(npregiv(d$y,d$z,d$w,method="Tikhonov",regtype="lc",bw=h,
+    expect_error(npregiv(d$y,d$z,d$w,method="tikhonov",regtype="lc",bw=h,
                          return.weights.phi=TRUE,return.weights.phi.deriv.1=TRUE),
                  "continuous structural")
     op <- npregivhat(b, zeval=q, output="operator")
@@ -226,7 +226,7 @@ test_that("frozen categorical Tikhonov level hats preserve the observation-level
   z <- factor(rep(c("x", "y", "y", "z", "y", "x", "z"), length.out=n))
   h <- list(bw.E.y.w=.12, bw.E.E.y.w.z=.14, bw.E.phi.w=.18,
             bw.E.E.phi.w.z=.16, alpha=.08, alpha.iter=.08)
-  tuning <- npregivbw(cos(i), z=z, w=w, method="Tikhonov", regtype="lc", bw=h)
+  tuning <- npregivbw(cos(i), z=z, w=w, method="tikhonov", regtype="lc", bw=h)
   e <- data.frame(z=z[c(1, 2, 1, 2)])
   rhs <- cbind(first=sin(i), second=cos(i))
   direction <- cbind(first=c(-1, 2, 3, 1), second=c(1, 1, 0, -1))
