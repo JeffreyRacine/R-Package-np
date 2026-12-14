@@ -1,5 +1,14 @@
 # npRmpi 0.80-4
 
+* Both IV estimators now default to adaptive Landweber--Fridman
+  regularization. Choose `method = "tikhonov"` for a penalized correction,
+  or `regularization = "rule-of-thumb"` for a single sample-size choice.
+  Use lower-case method names. Both methods accept a fitted pilot or
+  supplied starting values, in levels for `npregiv` and slopes for
+  `npregivderiv`. Earlier norm-stopping and outer-refinement controls
+  produce guidance on new calls. Saved bandwidth records retain the
+  original procedure.
+
 * IV regression now uses `regtype` with local linear smoothing by default.
   The `p` argument has been removed. Use `regtype = "lc"` for local
   constant or `regtype = "lp"` with an explicit `degree` for a polynomial.

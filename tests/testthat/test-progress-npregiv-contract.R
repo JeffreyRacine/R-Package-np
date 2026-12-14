@@ -117,7 +117,7 @@ test_that("Landweber npregiv single-line progress reports object labels with out
   on.exit(options(old_opts), add = TRUE)
 
   single_line <- capture_progress_shadow_with_conditions(
-    npregiv(y = dat$y, z = dat$z, w = dat$w, method = "Landweber-Fridman", iterate.max = 4),
+    getFromNamespace(".np_iv_original_level", "npRmpi")(y = dat$y, z = dat$z, w = dat$w, method = "Landweber-Fridman", iterate.max = 4),
     force_renderer = "single_line",
     now = progress_time_counter()
   )
@@ -143,7 +143,7 @@ test_that("Tikhonov npregiv single-line progress restores historical object labe
   on.exit(options(old_opts), add = TRUE)
 
   single_line <- capture_progress_shadow_with_conditions(
-    npregiv(
+    getFromNamespace(".np_iv_original_level", "npRmpi")(
       y = dat$y,
       z = dat$z,
       w = dat$w,
@@ -178,7 +178,7 @@ test_that("Landweber npregiv without residual smoothing reports the alternate hi
   on.exit(options(old_opts), add = TRUE)
 
   single_line <- capture_progress_shadow_with_conditions(
-    npregiv(
+    getFromNamespace(".np_iv_original_level", "npRmpi")(
       y = dat$y,
       z = dat$z,
       w = dat$w,
@@ -206,14 +206,14 @@ test_that("npregivderiv single-line progress matches legacy semantics", {
   on.exit(options(old_opts), add = TRUE)
 
   legacy <- capture_progress_shadow_with_conditions(
-    npregivderiv(y = dat$y, z = dat$z, w = dat$w, iterate.max = 3),
+    getFromNamespace(".np_iv_original_direct", "npRmpi")(y = dat$y, z = dat$z, w = dat$w, iterate.max = 3),
     force_renderer = "legacy",
     now = progress_time_counter()
   )
 
   dat <- make_iv_data()
   single_line <- capture_progress_shadow_with_conditions(
-    npregivderiv(y = dat$y, z = dat$z, w = dat$w, iterate.max = 3),
+    getFromNamespace(".np_iv_original_direct", "npRmpi")(y = dat$y, z = dat$z, w = dat$w, iterate.max = 3),
     force_renderer = "single_line",
     now = progress_time_counter()
   )
@@ -251,7 +251,7 @@ test_that("npregivderiv MPI progress labels alternate initialization routes trut
 
   capture_route <- function(...) {
     capture_progress_shadow_with_conditions(
-      npregivderiv(y=dat$y, z=dat$z, w=dat$w,
+      getFromNamespace(".np_iv_original_direct", "npRmpi")(y=dat$y, z=dat$z, w=dat$w,
                    nmulti=1L, iterate.max=2L, ...),
       force_renderer="single_line",
       now=progress_time_counter()
@@ -355,7 +355,7 @@ test_that("npregiv proof-slice progress respects np.messages FALSE", {
   on.exit(options(old_opts), add = TRUE)
 
   res <- capture_progress_shadow_with_conditions(
-    npregiv(y = dat$y, z = dat$z, w = dat$w, method = "Landweber-Fridman", iterate.max = 4),
+    npregiv(y = dat$y, z = dat$z, w = dat$w, method = "landweber-fridman", iterate.max = 4),
     now = progress_time_counter()
   )
 

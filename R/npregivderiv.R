@@ -67,6 +67,7 @@
 }
 
 npregivderiv <- function(y, ...) {
+  .np_iv_reject_retired(...names())
   .np_iv_reject_p(...names())
   if ("bws" %in% ...names() && (missing(y) || !inherits(y, "formula"))) {
     if (anyDuplicated(...names())) stop("duplicate IV tuning or replay argument")
@@ -98,6 +99,44 @@ npregivderiv.default <- function(y,
                          zeval=NULL,
                          weval=NULL,
                          xeval=NULL,
+                         constant=NULL,
+                         iterate.max=NULL,
+                         nmulti=NULL,
+                         random.seed=42,
+                         smooth.residuals=TRUE,
+                         start.from=c("Eyz","EEywz"),
+                         starting.values=NULL,
+                         regtype=c("ll","lc","lp"),
+                         degree=NULL,
+                         nomad=FALSE,
+                         ..., se=FALSE,
+                    method=c("landweber-fridman","tikhonov"), alpha=NULL,
+                    regularization=c("adaptive","rule-of-thumb")) {
+  .np_iv_reject_p(...names())
+  .np_reject_native_data(substitute(list(...))[-1L])
+
+  .npRmpi_require_active_slave_pool(where = "npregivderiv()")
+  .np_iv_require_fixed_bandwidth(...)
+  if (.npRmpi_autodispatch_active()) {
+    dispatch.call <- match.call()
+    dispatch.call[[1L]] <- quote(npregivderiv)
+    return(.npRmpi_autodispatch_call(dispatch.call, parent.frame(), owner.name = "npregivderiv.default"))
+  }
+
+  .np_iv_reject_retired(...names())
+  cl <- match.call()
+  cl[[1L]] <- quote(npregivderiv)
+  supplied <- setdiff(names(match.call(expand.dots=FALSE))[-1L],"...")
+  .np_iv_ad_call("npregivderiv",cl,mget(supplied,envir=environment(),inherits=FALSE),list(...))
+}
+
+.np_iv_original_direct <- function(y,
+                         z,
+                         w,
+                         x=NULL,
+                         zeval=NULL,
+                         weval=NULL,
+                         xeval=NULL,
                          constant=0.5,
                          iterate.break=TRUE,
                          iterate.max=1000,
@@ -110,17 +149,12 @@ npregivderiv.default <- function(y,
                          regtype=c("ll","lc","lp"),
                          degree=NULL,
                          nomad=FALSE,
-                         ..., se=FALSE, .iv.path=NULL) {
+                         ..., se=FALSE, .iv.path=NULL, .iv.calibrate=FALSE) {
   .np_iv_reject_p(...names())
   .np_reject_native_data(substitute(list(...))[-1L])
 
   .npRmpi_require_active_slave_pool(where = "npregivderiv()")
   .np_iv_require_fixed_bandwidth(...)
-  if (.npRmpi_autodispatch_active()) {
-    dispatch.call <- match.call()
-    dispatch.call[[1L]] <- quote(npregivderiv)
-    return(.npRmpi_autodispatch_call(dispatch.call, parent.frame(), owner.name = "npregivderiv.default"))
-  }
 
   ptm.start <- proc.time()
   se <- .np_iv_validate_flag(se, "se")
@@ -400,6 +434,14 @@ npregivderiv.default <- function(y,
 
     predicted.E.mu.w <- E.y.w - E.phi.w
 
+  }
+
+  if (.iv.calibrate) {
+    progress$finish_width <- progress$last_render_width
+    progress <- .np_progress_end(progress, detail=progress$current_detail)
+    progress.finished <- TRUE
+    return(.np_iv_ad_calibration(record,"npregivderiv",smoothing.spec,nmulti,z,w,
+      list(E.y.w=bw.E.y.w,E.y.z=bw.E.y.z,residual.w=bw.mu.w,marginal=bw$bw)))
   }
 
   ## Equation (14) requires an ordinary CDF-weighted average. Keep

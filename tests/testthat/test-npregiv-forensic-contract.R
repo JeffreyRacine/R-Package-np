@@ -26,7 +26,7 @@ test_that("IV scalar controls fail early and deterministically", {
   )
   expect_error(
     flag(c(TRUE, FALSE), "stop.on.increase"),
-    "stop.on.increase must be TRUE or FALSE", fixed = TRUE
+    "Obsolete IV controls for new fits: stop.on.increase", fixed = TRUE
   )
 })
 

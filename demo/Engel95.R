@@ -34,7 +34,7 @@
   ## Sort on logexp (the endogenous regressor) for plotting purposes
 
   Engel95 <- Engel95[order(Engel95$logexp),]
-  model.iv <- npregiv(y=Engel95$food,z=Engel95$logexp,w=Engel95$logwages,method="Landweber-Fridman")
+  model.iv <- npregiv(y=Engel95$food,z=Engel95$logexp,w=Engel95$logwages,method="landweber-fridman")
   phi <- model.iv$phi
 
   ## Compute the non-IV regression (i.e. regress y on z)

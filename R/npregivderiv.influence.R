@@ -358,7 +358,18 @@ se.npregivderiv <- function(x) {
   on.exit(options(previous), add = TRUE)
   .np_plot_with_local_compiled_eval({
     index <- seq.int(task$start, length.out = task$bsz)
-    if (by.site) {
+    if (!is.null(s[["selection"]])) {
+      z <- as.data.frame(s$design$z)[[1L]]
+      target <- if (by.site) at[index] else if (training) z else at
+      cases <- if (by.site) seq_along(z) else index
+      rows <- if (by.site) training.rows[index] else training.rows
+      b <- .np_iv_ad_plot_cases(s,target,slope,training,rows,cases)
+      ord <- if (training) order(z) else seq_along(target)
+      goal <- if (by.site) expected[index] else expected
+      if (!.np_iv_if_match(b$value[ord],goal))
+        stop("Direct IV case weights could not reproduce the plotted values")
+      if (by.site) b$scores else t(b$scores[ord,,drop=FALSE])
+    } else if (by.site) {
       path <- .np_iv_direct_path(s, at[index], need.slope = slope, training.rows=training.rows[index])
       result <- path$reverse(slope)
       if (!.np_iv_if_match(result$value, expected[index])) {

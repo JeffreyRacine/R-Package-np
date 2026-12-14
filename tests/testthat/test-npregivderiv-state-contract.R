@@ -43,7 +43,7 @@ test_that("npregivderiv columns and returned curves identify one state", {
   y <- z^2 - 0.3 * v + rnorm(n, sd = 0.05)
 
   fit <- suppressWarnings(
-    npregivderiv(
+    getFromNamespace(".np_iv_original_direct", "npRmpi")(
       y = y,
       z = z,
       w = w,

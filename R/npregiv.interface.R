@@ -479,7 +479,7 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
 }
 
 .np_iv_summary_payload <- function(object, derivative = FALSE) {
-  is.tikhonov <- !derivative && !is.null(object$alpha)
+  is.tikhonov <- (!derivative || !is.null(object[["selection"]])) && !is.null(object$alpha)
   nx <- if (is.null(object$x)) 0L else NCOL(object$x)
   z.endogenous <- if(NCOL(object$z) > nx) {
     object$z[, seq_len(NCOL(object$z) - nx), drop=FALSE]
@@ -530,7 +530,7 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
       "Nonparametric Instrumental Kernel Regression"
     },
     derivative = derivative,
-    tikhonov = is.tikhonov,
+    tikhonov = is.tikhonov, selection = object[["selection"]],
     nz = nz,
     nw = nw,
     nx = nx.continuous,
@@ -543,7 +543,8 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
     alpha = object$alpha,
     alpha.iter = object$alpha.iter,
     selected = selected,
-    evaluated = length(object$norm.stop),
+    evaluated = if (is.null(object[["selection"]])) length(object$norm.stop) else
+      length(object$selection$grid),
     stopping = stopping,
     convergence = object$convergence,
     bws = bws,
@@ -655,7 +656,15 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
   ))
   cat("\nTraining observations: ", format(x$ntrain), sep = "")
 
-  if (isTRUE(x$tikhonov)) {
+  if (!is.null(x[["selection"]])) {
+    a <- x$selection
+    cat("\nRegularization method: ",a$method," (",a$rule,")",sep="")
+    cat(if (x$tikhonov) "\nPenalty: " else "\nIterations: ",format(a$value,digits=8),sep="")
+    cat("\nStates evaluated: ",length(a$grid),sep="")
+    if (a$compared) cat("\nSelected position: ",a$index," of ",length(a$grid),sep="")
+    if (a$truncated) cat("\nIteration grid limited by iterate.max")
+    if (a$exhausted) cat("\nNo weaker admissible comparison remained")
+  } else if (isTRUE(x$tikhonov)) {
     cat("\n\nRegularization method: Tikhonov")
     cat("\nTikhonov parameter (alpha): ", format(x$alpha, digits = 8), sep = "")
     if (!is.null(x$alpha.iter))
@@ -670,7 +679,7 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
       cat("\nConvergence status: ", x$convergence, sep = "")
   }
 
-  if (isTRUE(x$tikhonov)) {
+  if (isTRUE(x$tikhonov) && is.null(x[["selection"]])) {
     .np_iv_print_bandwidth(x$bws$E.y.w, "Bandwidth for E(y|w):", x$bw.names$w)
     .np_iv_print_bandwidth(x$bws$E.E.y.w.z, "Bandwidth for E(E(y|w)|z):", x$bw.names$z)
     .np_iv_print_bandwidth(x$bws$E.phi.w, "Bandwidth for E(phi(z)|w):", x$bw.names$w)

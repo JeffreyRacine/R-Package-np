@@ -701,6 +701,8 @@
   if ((order && variable > ncon) || order > 2L ||
       (order == 2L && (direct || s$smoothing$degree < 2L)))
     stop("this fitted IV model does not supply the requested partial derivative")
+  if (!is.null(s[["selection"]]))
+    return(.np_iv_ad_local(.np_iv_ad_hat(s,e,if (order==2L) -variable else order*variable,!external)))
   if (direct && external && !order)
     return(.np_iv_integrated_operator(s, z[[1L]], e[[1L]]))
   fixed <- !is.null(s$controls$starting.values)

@@ -78,6 +78,16 @@
 # A marginal band on distinct training coordinates needs no score matrix.
 # Accumulate unstandardized sums of squares over disjoint donor columns.
 .np_iv_training_squares <- function(s, target, field, direct, cases) {
+  if (!is.null(s[["selection"]])) {
+    o <- .np_iv_ad_build(s)
+    path <- .np_iv_ad_selected(s,o)
+    e <- .np_iv_ad_target(o,o$z,as.integer(field!="phi"),TRUE)
+    value <- drop(.np_iv_ad_evaluate(o,path$inputs,path$states[[1L]]$u,e))
+    if (!.np_iv_if_match(value,target[[field]]))
+      stop("The influence calculation could not reproduce this displayed IV target",call.=FALSE)
+    variance <- .np_iv_ad_variance(o,path,list(e),cases)
+    return(structure(variance[[1L]],primal=value))
+  }
   if (!direct) {
     part <- .np_iv_if_prepare(s,target,cases,.np_iv_if_factor)
     if (is.null(part[[field]]) || anyNA(part[[field]]))

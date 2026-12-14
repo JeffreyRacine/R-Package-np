@@ -69,9 +69,11 @@ Choose the evaluation sites, derivative order and form of the response weights.
   estimated directly at a new site can differ from the interpolated
   slope used in this integral.
 
-  Larger forward stages reuse the fixed Gaussian local polynomial
-  regression operator. Transpose applications use bounded blocks of
-  response rows.
+  For both methods, application and transposition use fixed bandwidths,
+  regularization and pilot specification. The Tikhonov correction uses
+  a matrix-free solve with a residual check. A new right-hand side may
+  fail this check. The operator gives response weights. Case-weight
+  standard errors also account for variation in the smoothing operators.
 
   A local polynomial system that is singular to working precision can
   yield unreliable response weights even when the scalar fit returns

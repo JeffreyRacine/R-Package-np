@@ -17,6 +17,7 @@
     stop("gaussian.draws requires simultaneous or all asymptotic bands", call. = FALSE)
   draws <- .np_iv_validate_integer(req$gaussian_draws, "gaussian.draws", 2L)
   s <- .np_iv_tuning(object, spec$family)
+  if (!is.null(s[["selection"]])) .np_iv_ad_check_support(s$dots)
   direct <- identical(spec$family,"npregivderiv")
   if (!direct && spec$gradients && is.null(spec$sites) && .np_iv_if_last_slope(s, object))
     stop("The stored IV slope and the selected level come from different Landweber updates", call.=FALSE)
@@ -26,7 +27,7 @@
   partial <- as.integer(spec$gradients)
   marginal <- length(at)>512L && !joint && is.null(site) && !isTRUE(spec$evaluated) &&
     req$center=="estimate" && is.null(slope.method) && !anyDuplicated(at) &&
-    (direct || identical(s$method,"Landweber-Fridman")) &&
+    (!is.null(s[["selection"]]) || direct || identical(s$method,"Landweber-Fridman")) &&
     is.null(s$grid$zeval) && is.null(s$grid$xeval) &&
     is.null(s$design$x) && NCOL(s$design$z)==1L
   if (!direct && !marginal) calc <- .np_iv_if_plot_prepare(s)
@@ -190,7 +191,7 @@
   previous <- options(npRmpi.autodispatch.context=TRUE)
   on.exit(options(previous),add=TRUE)
   .np_plot_with_local_compiled_eval({
-    calculate <- .np_iv_if_prepare(s, shared=shared)
+    calculate <- if (is.null(s[["selection"]])) .np_iv_if_prepare(s, shared=shared) else .np_iv_ad_influence(s)
     rows <- seq.int(task$start, length.out=task$bsz)
     if (is.null(left)) {
       at <- as.data.frame(sites)[rows,,drop=FALSE]
@@ -201,7 +202,7 @@
 }
 
 .np_iv_if_plot_prepare <- function(s) {
-  prepared <- .np_iv_if_prepare(s)
+  prepared <- if (is.null(s[["selection"]])) .np_iv_if_prepare(s)
   shared <- attr(prepared,"shared")
   function(at, gradient, training=FALSE, left=NULL, training.rows=NULL) {
     m <- if (is.null(left)) NROW(at) else nrow(left)
