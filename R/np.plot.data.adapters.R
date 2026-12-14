@@ -439,6 +439,10 @@
               isTRUE(correction %in% c("pairs-score", "density-spacing")))
             meta$correction_uncertainty <- "The pairs calculation includes the correction at fixed tuning."
         }
+        if (family == "nplsqreg" && identical(construction, "mixed-median-score"))
+          meta$correction_uncertainty <- if (identical(correction, "Within-group response polynomial"))
+            "Pairs scores perturb the corrected polynomial with supplied shift and scale fixed." else
+            "Pairs scores perturb the local median and residual scale. The fitted transformation cancels."
         if (family == "nplsqreg" && isTRUE(construction %in%
             c("location-scale-linearized-pairs", "location-scale-Gaussian-profile")))
           meta$correction_uncertainty <- if (identical(construction, "location-scale-linearized-pairs"))
@@ -471,6 +475,9 @@
           meta$correction_uncertainty <- "Ordinary bootstrap spread. Correction uncertainty is omitted."
         else if (identical(meta[["construction"]], "index-polynomial-wild"))
           meta$correction_uncertainty <- "Common wild multipliers perturb both the link and its polynomial bias estimate."
+        else if (identical(meta[["construction"]], "conditional-transport-score"))
+          meta$correction_uncertainty <- paste("The pairs score includes the location and donor estimates",
+            "and both sides of each displayed difference at fixed tuning.")
         else if (identical(meta[["construction"]], "group-cdf-pairs"))
           meta$correction_uncertainty <- "Pairs scores perturb the full corrected group CDF and both terms of each difference."
         else if (identical(meta[["correction"]],"lp-response"))
@@ -763,6 +770,8 @@
       inference[[owner]]$correction_uncertainty <-
         if (identical(attr(d,"probability.inference",exact=TRUE)[["construction"]],"class-calibrated-pairs"))
           "Joint linearized pairs for the normalized smoother and affine pilot, calibrated to smoothed Bernoulli variance."
+        else if (identical(inference[[owner]]$construction, "class-mixed-score"))
+          "Pairs scores perturb the within-group local probability and its fitted design. Limits invert an approximate Bernoulli score with Bennett protection at rare probabilities."
         else if (identical(inference[[owner]]$construction, "class-group-pairs"))
           "Case scores perturb the complete within-group proportion. Binomial inversion protects sparse and pure groups."
         else if (identical(inference[[owner]]$construction,"class-refitted-pairs"))

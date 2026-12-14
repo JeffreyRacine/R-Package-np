@@ -60,7 +60,8 @@
            plot.rug = FALSE,
            ...,
            .ordinary.sd = FALSE, .np.group.cdf = FALSE, random.seed, .np.empty.report = NULL,
-           tol = 1.490116e-04, small = 1.490116e-05, itmax = 10000, gaussian.draws = 9999L, .np.response.pilot = FALSE){
+           tol = 1.490116e-04, small = 1.490116e-05, itmax = 10000, gaussian.draws = 9999L, .np.response.pilot = FALSE,
+           .np.move = FALSE){
 
     # Preserve historical quantile slices unless the caller selects a surface.
     # Capture presence before argument forwarding or local assignments.
@@ -366,9 +367,10 @@
       .np_plot_gaussian_integer(if (gaussian.score) gaussian.draws else plot.errors.boot.num,
         "quantile score draws", maximum = .Machine$integer.max)
     }
+    mixed.profile <- identical(plot.errors.boot.calibration, "mixed-profile")
     profile.pairs <- isTRUE(plot.errors.boot.calibration %in% c("profile-pairs","profile-percentile"))
     fitted.shift <- quantreg && inherits(bws, "lsqregressionbandwidth") &&
-      isTRUE(plot.errors.boot.calibration %in% c("profile-pairs","profile-percentile","symmetric-sd","asymmetric-sd","smoothing-envelope","rank-envelope",
+      isTRUE(plot.errors.boot.calibration %in% c("mixed-profile","profile-pairs","profile-percentile","symmetric-sd","asymmetric-sd","smoothing-envelope","rank-envelope",
         "tail-envelope","basic-envelope","basic-local-envelope","smoothed-percentile"))
     gaussian.shift <- fitted.shift && error.request$method=="asymptotic" &&
       plot.errors.boot.calibration %in% c("smoothing-envelope","symmetric-sd")
@@ -384,6 +386,7 @@
       law <- as.character(plot.errors.boot.method)[1L]
       eligible <- vapply(members, function(one) {
         reg <- one[["reg.bws", exact = TRUE]]
+        if (mixed.profile) return(law == "inid" && length(members) == 1L)
         if (.np_plot_lsq_fixed_target(one))
           return(child.envelope || plot.errors.boot.calibration %in% c("asymmetric-sd", "symmetric-sd"))
         if (profile.pairs)
@@ -428,7 +431,7 @@
           isTRUE(plot.bxp) ||
           !identical(as.character(plot.errors.boot.nonfixed)[1L], "exact") ||
           !error.request$type %in% c("pointwise", "simultaneous", "bonferroni", "all",
-              if (profile.pairs || ((fixed.response || gaussian.shift) && error.request$method=="asymptotic")) "pmzsd"))
+              if (mixed.profile || profile.pairs || ((fixed.response || gaussian.shift) && error.request$method=="asymptotic")) "pmzsd"))
         stop("the requested location-scale band requires a qualified fitted shift, pilot, resampling law and derivative order; see the nplsqreg plot details", call. = FALSE)
       if (error.request$method=="bootstrap")
         .np_plot_gaussian_integer(plot.errors.boot.num, "fitted-shift draws", maximum = .Machine$integer.max)
@@ -439,6 +442,7 @@
     if (fitted.shift && profile.pairs)
       conditional.label <- if (plot.errors.boot.calibration=="profile-percentile")
         "joint median percentiles" else "joint median standardized limits"
+    if (mixed.profile) conditional.label <- "mixed median joint score"
     if (quantile.parent) conditional.label <- "inverted simultaneous conditional CDF"
     if (quantile.rank) conditional.label <- "experimental refitted quantile rank band"
     if (!is.null(root.interval)) conditional.label <- paste0(if(isTRUE(gradients)) "median-derivative-" else "median-root-", root.interval)
@@ -522,6 +526,10 @@
       identical(plot.errors.boot.calibration, "default") && is.ordered(xdat[[1L]]) &&
       !anyNA(xdat[[1L]]) && all(is.finite(ydat[[1L]]))
     bootstrap.errors <- compute.bootstrap.errors
+    move <- .np.move && !new.conditional && !quantreg && !proper && !plot.bxp &&
+      identical(plot.errors.boot.method, "inid") &&
+      identical(plot.errors.boot.calibration, "default") &&
+      (!gradients || all(gradient.order == 1L))
     if (group.cdf) {
       bootstrap.errors <- .np_group_cdf_boot
       draw.label <- "group-cdf-pairs"
@@ -535,7 +543,14 @@
         compute.bootstrap.errors(..., plot.errors.boot.wild = lsq.wild)
     }
 
+    if (mixed.profile) {
+      if (identical(plot.errors.type, "pmzsd")) plot.errors.type <- "pointwise"
+      mixed.job <- .np_mixed_median_prepare(bws)
+    }
     if (fitted.shift) lsq.interval <- function(grid, component=1L) {
+      if (mixed.profile)
+        return(.np_mixed_median_band(mixed.job, grid, component, gradients,
+          plot.errors.boot.num, plot.errors.alpha, plot.errors.type))
       wild <- dots[["plot.errors.boot.wild",exact=TRUE]]
       if (is.null(wild)) wild <- "mammen"
       compute <- function()
@@ -884,7 +899,7 @@
         }
         cd1 <- do.call(ret.fun, ret.args)
         if (!is.null(surface.boot.se)) cd1[[".plot_std_error"]] <- surface.boot.se
-        if (.ordinary.sd || group.cdf) cd1$inference <- terr.obj$inference
+        if (.ordinary.sd || group.cdf || move) cd1$inference <- terr.obj$inference
         if (joint.eligible || quantile.joint)
           cd1 <- .np_plot_density_band_fields(cd1, terr.obj)
         if (plot.errors && identical(plot.errors.type, "all"))
@@ -1273,6 +1288,37 @@
         )
       }
 
+      # Compute all mixed median intervals before activating the first
+      # panel. A late eligibility failure can then replay the original
+      # request once without leaving a partially rendered figure.
+      if (mixed.profile) {
+        mixed.intervals <- lapply(seq_len(bws$xndim), function(i) {
+          ei <- if (all.isFactor[i]) {
+            lev <- levels(xdat[,i])
+            .np_factor_with_levels(lev, levels = lev)
+          } else {
+            qi <- trim.quantiles(xdat[,i], xtrim[i])
+            seq(qi[1L], qi[2L], length.out = neval)
+          }
+          count <- length(ei)
+          if (count < maxneval) ei[(count + 1L):maxneval] <- NA
+          slice <- subcol(exdat, ei, i)[seq_len(count), , drop = FALSE]
+          lsq.interval(slice, gradient_component_index(i, 1L))
+        })
+      }
+      if (move) {
+        moved <- .np_plot_move_attempt(.np_plot_move_slices(
+          bws, xdat, ydat, exdat, eydat, xtrim, ytrim, neval, cdf,
+          gradients, plot.gradient.available, plot.errors.boot.num,
+          plot.errors.type, plot.errors.alpha))
+        move <- !is.null(moved)
+        if (move) {
+          bootstrap.errors <- function(slice.index, gradient.index, ...)
+            moved[[slice.index]][[gradient.index]]
+          draw.label <- "conditional-transport-score"
+          if (plot.errors.type == "pmzsd") plot.errors.type <- "pointwise"
+        }
+      }
       plot.index = 0
       xOrY = "x"
 
@@ -1396,7 +1442,8 @@
             if (fitted.shift || quantile.score || quantile.parent || quantile.slope || quantile.rank) {
               slice <- subcol(exdat, ei, i)[seq_len(xi.neval), , drop = FALSE]
               result <- if (quantile.slope || quantile.rank) refit.interval(slice, grad.j) else
-                if (quantile.parent) parent.interval(slice) else if (fitted.shift)
+                if (quantile.parent) parent.interval(slice) else if (mixed.profile)
+                mixed.intervals[[i]] else if (fitted.shift)
                 lsq.interval(slice, grad.j) else
                 score.interval(slice)
               if (multi.eval) temp.err.arr <- result$err
@@ -1526,7 +1573,7 @@
                 temp.boot <- temp.boot.raw[["bxp"]]
               } else {
                 component.boot.se <- temp.boot.raw[["bootstrap.se", exact = TRUE]]
-                if (.ordinary.sd || group.cdf) component.inference <- temp.boot.raw$inference
+                if (.ordinary.sd || group.cdf || move) component.inference <- temp.boot.raw$inference
                 temp.err[seq_len(xi.neval),] <- temp.boot.raw[["boot.err"]]
                 temp.all.err <- temp.boot.raw[["boot.all.err"]]
                 temp.boot <- temp.boot.raw[["bxp"]]
@@ -1967,7 +2014,7 @@
                           proper.control = proper.args$proper.control,
                           bws = bws), np_ordinary_spread = mark.ordinary)
                 component.boot.se <- temp.boot[["bootstrap.se", exact = TRUE]]
-                if (.ordinary.sd || group.cdf) component.inference <- temp.boot$inference
+                if (.ordinary.sd || group.cdf || move) component.inference <- temp.boot$inference
                 temp.err[seq_len(xi.neval),] <- temp.boot[["boot.err"]]
                 temp.all.err <- temp.boot[["boot.all.err"]]
                 temp.boot <- temp.boot[["bxp"]]

@@ -1025,7 +1025,8 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
     return(draw(args))
   }
   strict.sd <- identical(family.request[["interval"]], "sd")
-  if (!.np_plot_lsq_profile_default(x$bws, args, family.request, gradients)) {
+  mixed <- .np_mixed_median_request(x$bws, args, family.request)
+  if (!mixed && !.np_plot_lsq_profile_default(x$bws, args, family.request, gradients)) {
     if (strict.sd) {
       if (!identical(args[["plot.errors.method"]], "asymptotic") ||
           !.np_plot_lsq_profile_target(x$bws, tau, gradients))
@@ -1036,9 +1037,9 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
   }
 
   candidate <- args
-  candidate$plot.errors.boot.calibration <- if (identical(family.request$interval,"percentile"))
+  candidate$plot.errors.boot.calibration <- if (mixed) "mixed-profile" else if (identical(family.request$interval,"percentile"))
     "profile-percentile" else "profile-pairs"
-  # This scalar route constructs its only interval before painting a panel.
+  # Complete all proposed median intervals before painting a panel.
   # Preserve the original request and start its own scoped random stream
   # if the additional, mandatory pilot cannot be identified.
   decline <- function(e) {

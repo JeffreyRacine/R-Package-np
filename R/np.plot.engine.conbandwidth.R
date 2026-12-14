@@ -62,7 +62,8 @@
            proper.control = list(),
            plot.rug = FALSE,
            ...,
-           .ordinary.sd = FALSE, random.seed, .np.empty.report = NULL, gaussian.draws = 9999L, .np.response.pilot = FALSE){
+           .ordinary.sd = FALSE, random.seed, .np.empty.report = NULL, gaussian.draws = 9999L, .np.response.pilot = FALSE,
+           .np.move = FALSE){
 
     if (.np_data_formal_supplied(sys.call(), sys.function()))
       .np_plot_data_error()
@@ -290,6 +291,11 @@
     plot.errors.bar <- normalized.opts$plot.errors.bar
     common.scale <- normalized.opts$common.scale
 
+    bootstrap.errors <- compute.bootstrap.errors
+    move <- .np.move && !new.conditional && !quantreg && !proper && !plot.bxp &&
+      identical(plot.errors.boot.method, "inid") &&
+      identical(plot.errors.boot.calibration, "default") &&
+      (!gradients || all(gradient.order == 1L))
     plot.errors = (plot.errors.method != "none")
     proper.args <- .np_condens_validate_proper_args(
       proper = proper,
@@ -422,6 +428,18 @@
       tex <- if (quantreg) x.eval else x.eval[,1]
       tey <- if (quantreg) NA else x.eval[,2]
 
+      if (move) {
+        surface <- .np_plot_move_attempt(.np_plot_move_boot(
+          xdat, ydat, tex, tey, FALSE, 0L, cdf, bws, plot.errors.boot.num,
+          plot.errors.type, plot.errors.alpha))
+        move <- !is.null(surface)
+        if (move) {
+          bootstrap.errors <- function(...) surface
+          draw.label <- "conditional-transport-score"
+          if (plot.errors.type == "pmzsd") plot.errors.type <- "pointwise"
+        }
+      }
+
       tdens = matrix(data = tcomp,
         nrow = x1.neval, ncol = x2.neval, byrow = FALSE)
 
@@ -451,7 +469,7 @@
         }
       } else if (plot.errors.method == "bootstrap"){
 
-        terr.obj <- withCallingHandlers(compute.bootstrap.errors(xdat = xdat, .ordinary.sd = .ordinary.sd, ydat = ydat,
+        terr.obj <- withCallingHandlers(bootstrap.errors(xdat = xdat, .ordinary.sd = .ordinary.sd, ydat = ydat,
           exdat = tex, eydat = tey,
           cdf = cdf,
           quantreg = quantreg,
@@ -572,7 +590,7 @@
         }
         cd1 <- do.call(ret.fun, ret.args)
         if (!is.null(surface.boot.se)) cd1[[".plot_std_error"]] <- surface.boot.se
-        if (.ordinary.sd) cd1$inference <- terr.obj$inference
+        if (.ordinary.sd || move) cd1$inference <- terr.obj$inference
         if (joint.eligible || quantile.joint)
           cd1 <- .np_plot_density_band_fields(cd1, terr.obj)
         if (plot.errors && identical(plot.errors.type, "all"))
@@ -834,6 +852,19 @@
         )
       }
 
+      if (move) {
+        moved <- .np_plot_move_attempt(.np_plot_move_slices(
+          bws, xdat, ydat, exdat, eydat, xtrim, ytrim, neval, cdf,
+          gradients, plot.gradient.available, plot.errors.boot.num,
+          plot.errors.type, plot.errors.alpha))
+        move <- !is.null(moved)
+        if (move) {
+          bootstrap.errors <- function(slice.index, gradient.index, ...)
+            moved[[slice.index]][[gradient.index]]
+          draw.label <- "conditional-transport-score"
+          if (plot.errors.type == "pmzsd") plot.errors.type <- "pointwise"
+        }
+      }
       plot.index = 0
       xOrY = "x"
 
@@ -994,7 +1025,7 @@
                 temp.all.err <- asym.obj$all.err
             }
             else if (plot.errors.method == "bootstrap"){
-              temp.boot <- withCallingHandlers(compute.bootstrap.errors(
+              temp.boot <- withCallingHandlers(bootstrap.errors(
                         xdat = xdat, .ordinary.sd = .ordinary.sd,
                         ydat = ydat,
                         exdat = subcol(exdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
@@ -1026,7 +1057,7 @@
                 empty.uncertainty, plot.errors.type)
               temp.err <- disclosed$err; temp.all.err <- disclosed$all.err
               component.boot.se <- .np_plot_conditional_bootstrap_se(temp.boot, empty.uncertainty)
-              if (.ordinary.sd) component.inference <- temp.boot$inference
+              if (.ordinary.sd || move) component.inference <- temp.boot$inference
               temp.boot <- temp.boot[["bxp"]]
               if (!plot.bxp.out){
                 temp.boot$out <- numeric()
@@ -1344,7 +1375,7 @@
                 temp.all.err <- asym.obj$all.err
               }
               else if (plot.errors.method == "bootstrap"){
-                temp.boot <- withCallingHandlers(compute.bootstrap.errors(
+                temp.boot <- withCallingHandlers(bootstrap.errors(
                           xdat = xdat, .ordinary.sd = .ordinary.sd,
                           ydat = ydat,
                           exdat = exdat[seq_len(xi.neval),, drop = FALSE],
@@ -1379,7 +1410,7 @@
                 empty.uncertainty, plot.errors.type)
               temp.err <- disclosed$err; temp.all.err <- disclosed$all.err
                 component.boot.se <- .np_plot_conditional_bootstrap_se(temp.boot, empty.uncertainty)
-                if (.ordinary.sd) component.inference <- temp.boot$inference
+                if (.ordinary.sd || move) component.inference <- temp.boot$inference
                 temp.boot <- temp.boot[["bxp"]]
                 if (!plot.bxp.out){
                   temp.boot$out <- numeric()
