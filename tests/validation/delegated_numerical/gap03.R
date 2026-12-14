@@ -35,7 +35,7 @@ test_that("npregiv starting values and first-state replay are coherent", {
     expect_identical(length(replay$norm.stop), 1L)
     expect_identical(as.numeric(replay$phi), as.numeric(fitted.path$phi.mat[, 1L]))
     expect_length(replay$phi.eval, nrow(grid))
-    grDevices::pdf()
+    grDevices::pdf(NULL)
     on.exit(grDevices::dev.off(), add = TRUE)
     expect_silent(plot(replay))
     expect_silent(plot(replay, data.overlay = TRUE, main = "IV fit", xlim = range(dat$z), lty = 2))

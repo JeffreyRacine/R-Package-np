@@ -1,6 +1,6 @@
 # A local regression contributes its fitted row times its within-window
 # residual. Normalized-kernel slopes additionally differentiate that row.
-.np_iv_direct_stage <- function(x, at, bw, need.slope = FALSE) {
+.np_iv_direct_stage <- function(x, at, bw, need.slope = FALSE, K = NULL) {
   x <- as.data.frame(x)
   at <- as.data.frame(at)
   numeric <- vapply(x, is.numeric, logical(1))
@@ -33,10 +33,12 @@
       G[, cases, drop = FALSE] * residual - L[, cases, drop = FALSE] * drop(G %*% v)
     }
   } else {
-    controls <- unclass(bw)[c("ckertype", "ckerorder", "ukertype", "okertype", "ckerbound")]
-    if (identical(bw$ckerbound, "fixed")) controls <- c(controls, unclass(bw)[c("ckerlb", "ckerub")])
-    weights <- do.call(npksum, c(list(bws = h, txdat = x, exdat = at, return.kernel.weights = TRUE), controls))
-    K <- t(matrix(weights$kw, nrow(x), nrow(at)))
+    if (is.null(K)) {
+      controls <- unclass(bw)[c("ckertype", "ckerorder", "ukertype", "okertype", "ckerbound")]
+      if (identical(bw$ckerbound, "fixed")) controls <- c(controls, unclass(bw)[c("ckerlb", "ckerub")])
+      weights <- do.call(npksum, c(list(bws = h, txdat = x, exdat = at, return.kernel.weights = TRUE), controls))
+      K <- t(matrix(weights$kw, nrow(x), nrow(at)))
+    }
     X <- W.lp(
       xdat = x, degree = rep_len(degree, nc), basis = if (bw$regtype == "ll") "glp" else bw$basis,
       bernstein.basis = isTRUE(bw$bernstein.basis)

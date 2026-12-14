@@ -38,7 +38,7 @@ test_that("npregivderiv evaluation is output-only and S3 accessors stay training
     expect_equal(residuals(evaluated), dat$y - evaluated$phi, tolerance = 0)
     expect_error(do.call(npregivderiv, c(list(y = dat$y, z = dat$z, w = dat$w, weval = rev(dat$w)), args)), "weval cannot differ", 
         fixed = TRUE)
-    grDevices::pdf()
+    grDevices::pdf(NULL)
     on.exit(grDevices::dev.off(), add = TRUE)
     expect_silent(plot(evaluated))
     expect_silent(plot(evaluated, gradients = FALSE))

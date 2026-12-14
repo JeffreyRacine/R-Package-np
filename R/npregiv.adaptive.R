@@ -164,6 +164,22 @@
   list(i=idx,score=score)
 }
 
+# Match npreghat's fitted Gaussian projection. A fixed bandwidth can
+# pool all coordinates, or just a subset. Recover that decision from the
+# same fitted tile instead of guessing it from the nominal bandwidth.
+.np_iv_ad_direct_kernel <- function(x,at,bw) {
+  if (ncol(x)<2L || !.np_regression_precision_scope(bw)) return(NULL)
+  cap <- .np_plot_lsq_gradient_projection(bw,x,numeric(nrow(x)),at,
+    gradient.order=rep.int(1L,bw$ncon),capture.gradient=TRUE,
+    capture.mean.only=TRUE,training=FALSE)
+  if (isTRUE(cap$fit.projection[[3L]]))
+    return(matrix(1,nrow(at),nrow(x)))
+  geometry <- .np_plot_lsq_gate_geometry(bw,x,at,max.bytes=.Machine$double.xmax)
+  attr(geometry,".np.fit.gate") <- cap$gate
+  t(.np_plot_lsq_gate_weights(bw,geometry,seq_len(nrow(at)),training=FALSE,
+                              max.bytes=.Machine$double.xmax))
+}
+
 .np_iv_ad_regression <- function(s) {
   direct <- s$family=="npregivderiv"
   deg <- s$smoothing$degree
@@ -243,7 +259,7 @@
       # stage only. The fitted bandwidth object retains its range policy.
       bh <- h
       if (direct && identical(h$ckerbound,"range")) bh$ckerbound <- "fixed"
-      b <- if (direct) .np_iv_direct_stage(x,e,bh,g!=0L) else
+      b <- if (direct) .np_iv_direct_stage(x,e,bh,g!=0L,K=.np_iv_ad_direct_kernel(x,e,bh)) else
         if (ranked) .np_iv_rank_score_stage(x,e,h,p,owner) else
           .np_iv_if_poly_stage(x,e,h,p,s$dots)
       if (!.np_iv_if_match(b$rows(g),H$rows(i)))
