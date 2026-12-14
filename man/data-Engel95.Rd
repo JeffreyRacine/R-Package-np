@@ -63,9 +63,8 @@ with(Engel95, {
 model.iv <- npregiv(y=food,
                     z=logexp,
                     w=logwages,
-                    method="Landweber-Fridman",
-                    iterate.max=3,
-                    iterate.diff.tol=1.0e-04)
+                    method="landweber-fridman",
+                    iterate.max=3L)
 phi <- model.iv$phi
 
 ## Compute the non-IV regression (i.e. regress y on z)
