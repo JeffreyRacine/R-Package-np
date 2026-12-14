@@ -568,6 +568,17 @@
        scale=scale,grid=unique(par),truncated=truncated,limit=limit)
 }
 
+# A level score has response units, a direct score response per Z unit.
+# Certify the zero sum in these units without changing the actual scores
+# or either side of a pairwise comparison.
+.np_iv_ad_case_check <- function(result,unit) {
+  error <- max(abs(result$sums))
+  if (any(result$visited!=1L) || !is.finite(unit) || !is.finite(error) ||
+      error>1e-8*unit || any(!is.finite(result$gram)))
+    stop("unresolved IV case-weight derivatives",call.=FALSE)
+  error
+}
+
 .np_iv_ad_select <- function(s,o,grid) {
   tk <- grid$method=="tikhonov"
   x <- grid$grid
@@ -576,8 +587,10 @@
   choice <- 1L
   if (k>1L) {
     result <- .np_iv_ad_reduce(s,o,path)
-    if (any(result$visited!=1L) || !isTRUE(max(abs(result$sums))<=1e-8) ||
-        any(!is.finite(result$gram))) stop("unresolved IV case-weight derivatives",call.=FALSE)
+    unit <- max(abs(s$response))/sqrt(grid$scale)
+    if (!is.null(o$fixed)) unit <- max(unit,abs(o$fixed))
+    grid$case.sum <- .np_iv_ad_case_check(result,unit)
+    grid$case.unit <- unit
     gap <- as.matrix(stats::dist(t(path$estimates)))/sqrt(o$n)
     noise <- sqrt(result$gram/o$n)
     bound <- noise
@@ -591,7 +604,6 @@
     grid$gap <- gap
     grid$noise <- noise
     grid$bound <- bound
-    grid$case.sum <- max(abs(result$sums))
   }
   grid$index <- choice
   grid$value <- x[choice]
@@ -1083,8 +1095,6 @@
 
 .np_iv_ad_batch_direct <- function(s,counts,integrate,adjoint,residual,initial,slope,valid,
                                    z,y,at,gradient,ev) {
-  n <- length(z)
-  train <- seq_len(n)
   level <- integrate(z,slope)
   r <- if (s$controls$smooth.residuals) residual(y-level) else initial-residual(level)
   mu <- colSums(counts*y)/colSums(counts)
