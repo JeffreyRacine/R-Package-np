@@ -31,7 +31,6 @@
   x <- as.data.frame(b[["xdat"]])
   r <- which(vapply(x, is.numeric, TRUE))
   j <- which(vapply(x, is.ordered, TRUE))
-  fixed <- .np_plot_lsq_fixed_target(b)
   y <- as.numeric(b[["ydat"]])
   if (length(r) != 1L || length(j) != 1L || anyNA(x) || any(!is.finite(x[[r]])) ||
       length(y) != nrow(x) || any(!is.finite(y)))
@@ -41,7 +40,7 @@
   if (!isTRUE(is.finite(h) && h > 0) || any(lengths(groups) < 5L))
     .np_mixed_median_unavailable("insufficient within-group support")
   list(y = y, z = x[[r]], r = r, j = j, n = nrow(x), h = h,
-       groups = groups, fixed.shift = fixed)
+       groups = groups)
 }
 
 # Solve the smooth check score and differentiate both its fitted polynomial
