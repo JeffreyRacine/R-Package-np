@@ -403,8 +403,14 @@
       NA_character_
     } else if (family == "npindex" && identical(construction, "index-polynomial-wild")) {
       "Studentized corrected wild"
+    } else if (identical(construction, "conditional-transport-score")) {
+      "conditional pairs score"
     } else if (family == "npcdist" && identical(construction, "group-cdf-pairs")) {
       "DKW-protected pairs"
+    } else if (family == "nplsqreg" && identical(construction, "mixed-median-score")) {
+      "re-studentized pairs score"
+    } else if (family == "npconmode" && identical(construction, "class-mixed-score")) {
+      "pairs score inversion"
     } else if (family == "npconmode" && identical(construction, "class-group-pairs")) {
       "binomial-protected pairs"
     } else if (identical(construction,"ordinary-bootstrap-sd")) {

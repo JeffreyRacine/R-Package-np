@@ -941,6 +941,8 @@
     candidates <- sprintf("%s %s band using corrected structural %s SD", level, band, method)
   if (identical(construction, "index-polynomial-wild"))
     candidates <- sprintf("%s %s corrected wild band with local variance", level, band)
+  if (identical(construction, "conditional-transport-score"))
+    candidates <- sprintf("%s %s pairs score band with conditional response transport", level, band)
   if (identical(construction, "group-cdf-pairs"))
     candidates <- sprintf("%s %s pairs band with uniform empirical CDF protection", level, band)
   if (identical(construction, "ordinary-bootstrap-sd"))
@@ -8807,10 +8809,22 @@ plotFactor <- function(f, y, ..., .np.background = NULL){
     return(c(pointwise = "Pointwise (corrected wild)",
              simultaneous = "Simultaneous (corrected wild)",
              bonferroni = "Bonferroni (corrected wild)"))
+  if (identical(construction, "conditional-transport-score") && method == "bootstrap")
+    return(c(pointwise = "Pointwise (conditional score)",
+             simultaneous = "Simultaneous (conditional scores)",
+             bonferroni = "Bonferroni (conditional scores)"))
   if (identical(construction, "group-cdf-pairs") && method == "bootstrap")
     return(c(pointwise = "Pointwise (DKW-protected pairs)",
              simultaneous = "Simultaneous (DKW-protected pairs)",
              bonferroni = "Bonferroni (DKW-protected pairs)"))
+  if (identical(construction, "mixed-median-score") && method == "bootstrap")
+    return(c(pointwise = "Pointwise (median score)",
+             simultaneous = "Simultaneous (median score maximum)",
+             bonferroni = "Bonferroni (median score)"))
+  if (identical(construction, "class-mixed-score") && method == "bootstrap")
+    return(c(pointwise = "Pointwise (pairs score)",
+             simultaneous = "Simultaneous (pairs score maximum)",
+             bonferroni = "Bonferroni (pairs score)"))
   if (identical(construction, "class-group-pairs") && method == "bootstrap")
     return(c(pointwise = "Pointwise (binomial-protected pairs)",
              simultaneous = "Simultaneous (binomial-protected pairs)",
@@ -14545,9 +14559,9 @@ compute.bootstrap.errors.sibandwidth =
         bwtype = bws$type
       )
       if (isTRUE(dots[[".np.index.pilot"]]) && length(ydat) >= 5L &&
-          identical(bws[["method"]], "ichimura") && any(ydat != 0 & ydat != 1) &&
-          anyDuplicated(as.double(idx.train[[1L]])) == 0L) {
+          identical(bws[["method"]], "ichimura") && any(ydat != 0 & ydat != 1)) {
         x <- as.double(idx.train[[1L]])
+        tied <- anyDuplicated(x) > 0L
         at <- as.double(idx.eval[[1L]])
         y <- as.double(ydat)
         h <- as.double(bws[["bandwidth"]][["index"]])
@@ -14563,7 +14577,8 @@ compute.bootstrap.errors.sibandwidth =
           j <- seq.int(first, last)
           H <- get.rows(j)
           if (is.null(H)) return(NULL)
-          s <- .np_index_wild_difference(x, y, H)
+          s <- if (tied) .np_index_tied_difference(x, y, H) else .np_index_wild_difference(x, y, H)
+          if (is.null(s)) return(NULL)
           store$wild[j] <- sqrt(drop((H^2) %*% (res^2)))
           store$center[j] <- drop(H %*% y)
           store$se[j] <- sqrt(s["variance", ])
@@ -14579,7 +14594,8 @@ compute.bootstrap.errors.sibandwidth =
           H <- block(1L, length(at))
           supported <- !is.null(H)
         }
-        if (supported && all(is.finite(store$df)) && all(store$se > 0)) {
+        if (supported && all(is.finite(store$df)) && all(store$se > 0) &&
+            (!tied || all(is.finite(store$wild) & store$wild > 0))) {
           if (any(!is.finite(store$wild) | store$wild <= 0))
             stop("The supplied-index wild variance is unresolved.")
           zero <- numeric(length(x))
@@ -14592,6 +14608,11 @@ compute.bootstrap.errors.sibandwidth =
              res, plot.errors.boot.num, plot.errors.boot.wild, progress.label, zero.shift = TRUE)
           ans <- .np_index_wild_limits(process$t, store$center, store$se,
             store$df, store$wild, plot.errors.alpha, plot.errors.type, plot.errors.boot.wild)
+          if (tied) {
+            ans$inference$studentization <- "Orthogonal local differences averaged over within-tie order"
+            ans$inference$settings$conditioning <- paste(ans$inference$settings$conditioning,
+              "Repeated index values use an order-averaged variance. Slopes require smooth variation between distinct values.")
+          }
           return(ans)
         }
       }

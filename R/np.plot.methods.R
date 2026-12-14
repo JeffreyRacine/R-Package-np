@@ -238,7 +238,7 @@ np_render_control <- function(style = c("band", "bar"),
   if (is.null(method))
     return(character())
   internal <- c("bws", "...", ".np.empty.report", ".np.shape", ".np.response.pilot",
-                ".np.structural.training", ".ordinary.sd", ".require.sd", ".np.group.cdf", ".np.index.pilot")
+                ".np.structural.training", ".ordinary.sd", ".require.sd", ".np.group.cdf", ".np.index.pilot", ".np.move")
   args <- setdiff(names(formals(method)), internal)
   if (identical(method, .np_plot_sibandwidth_engine))
     args <- c(args, "gradient.order", "direction.refit")
@@ -768,6 +768,9 @@ np_render_control <- function(style = c("band", "bar"),
         (is.null(dots[["plot.errors.boot.method"]]) ||
          identical(dots[["plot.errors.boot.method"]], "inid")))
       dots$.np.group.cdf <- TRUE
+  if (inherits(bws, c("conbandwidth", "condbandwidth")) &&
+      .np_plot_move_request(bws, dots, family.request))
+    dots$.np.move <- TRUE
   if (inherits(bws, "sibandwidth") && !index.refit && !is.null(family.request) &&
       identical(bws[["pmethod"]], "Manual") && identical(bws[["regtype"]], "ll") &&
       identical(bws[["type"]], "fixed") && identical(bws[["ckerbound"]], "none") &&
@@ -2685,6 +2688,19 @@ np_render_control <- function(style = c("band", "bar"),
   if (!is.null(dots$type))
     line.user.args$type <- dots$type
 
+  mixed <- NULL
+  if (!process && !gradients && !perspective && errors == "bootstrap" &&
+      center == "bias-corrected" && bootstrap == "inid" &&
+      is.null(family.request[["interval"]]) && is.null(boot.blocklen) &&
+      (is.null(dots[["plot.errors.boot.nonfixed"]]) ||
+       identical(dots[["plot.errors.boot.nonfixed"]], "exact"))) {
+    mixed <- .np_class_mixed_plan(object)
+    if (!is.null(mixed)) {
+      process <- TRUE
+      process.method <- "inid"
+      band <- unname(band)
+    }
+  }
   grouped <- FALSE
   if (!process && !gradients && !perspective && errors == "bootstrap" &&
       center == "bias-corrected" && bootstrap == "inid" &&
@@ -2751,6 +2767,7 @@ np_render_control <- function(style = c("band", "bar"),
         gaussian.draws = gaussian.draws, .ordinary.sd = ordinary.sd
       )
     }
+    if (!is.null(mixed)) .np_class_mixed_pairs(frames, mixed, B, as.numeric(alpha), band, view) else
     if (grouped) .np_class_group_pairs(frames, training, B, as.numeric(alpha), band) else
     if (process) .np_class_process(frames,object,view,errors,band,alpha,
       if (errors=="bootstrap") B else gaussian.draws,process.law,family.request$interval,boot.blocklen) else frames
