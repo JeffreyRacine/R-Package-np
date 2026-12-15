@@ -192,7 +192,8 @@ npregivderiv.default <- function(y,
   if(NCOL(y) > 1) stop("y must be univariate")
   if(NROW(y) != NROW(z) || NROW(y) != NROW(w)) stop("y, z, and w have differing numbers of rows")
   if(!is.null(x) && NROW(y) != NROW(x)) stop("y and x have differing numbers of rows")
-  if(!is.null(x))
+  finite <- .iv.calibrate && NCOL(z)==1L && is.factor(as.data.frame(z)[[1L]])
+  if(!is.null(x) && !finite)
     stop("npregivderiv currently supports one univariate endogenous z and does not support a separate exogenous x",
          call. = FALSE)
 
@@ -233,11 +234,14 @@ npregivderiv.default <- function(y,
   w <- data.frame(w)
   zeval <- data.frame(zeval)
   if(!is.null(x)) z <- data.frame(z,x)
-  if(!is.null(xeval)) zeval <- data.frame(zeval,xeval)
+  if(!is.null(xeval) && !finite) zeval <- data.frame(zeval,xeval)
 
   if(!is.null(nmulti)) nmulti <- npValidateNmulti(nmulti)
   nmulti.loop <- if(!is.null(nmulti)) nmulti else 1
   nmulti <- if(!is.null(nmulti)) nmulti else npDefaultNmulti(max(NCOL(z), NCOL(w)))
+  if (finite)
+    return(.np_progress_select_iv(.np_progress_iv_title(),
+      .np_iv_fd_calibrate(record,smoothing.spec,nmulti,random.seed)))
 
   z.numeric <- sapply(seq_len(NCOL(z)),function(i){is.numeric(z[,i])})
   num.z.numeric <- NCOL(as.data.frame(z[,z.numeric]))
@@ -717,6 +721,10 @@ print.npregivderiv <- function(x, ...) {
 
 summary.npregivderiv <- function(object, ...) {
   ans <- .np_iv_summary_payload(object, derivative = TRUE)
+  if (!is.null(object[["iv.record"]][["finite"]])) {
+    ans$title <- "Nonparametric Instrumental Regression First Differences"
+    ans$effect.support <- object$iv.record$finite$support
+  }
   class(ans) <- "summary.npregivderiv"
   ans
 }
@@ -733,12 +741,17 @@ plot.npregivderiv <- function(x,
     sys.call(),
     method_args = c("gradients", "data.overlay", "data.rug", "output", "neval", .np_iv_continuous_controls()),
     context = "plot.npregivderiv",
-    dots_call = matched.call[["..."]]
+    dots_call = matched.call[["..."]],
+    interval.errors = if (!is.null(x[["iv.record"]][["finite"]]))
+      ...elt(match("errors", names(matched.call[["..."]])))
   )
   dots <- list(...)
   inference <- names(dots) %in% .np_iv_continuous_controls()
   supplied <- dots[inference]
   if (identical(supplied, list(errors = "none"))) supplied <- list()
+  if (!is.null(x[["iv.record"]][["finite"]]))
+    return(.np_iv_fd_plot(x,gradients,data.overlay,data.rug,dots[!inference],
+      supplied,match.arg(output),neval))
   if (identical(supplied$errors,"asymptotic")) {
     if (identical(supplied$center,"bias-corrected"))
       stop("Direct IV analytic uncertainty is available for the raw regularized fit. Use center = \"estimate\".",call.=FALSE)

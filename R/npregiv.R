@@ -2669,7 +2669,7 @@ summary.npregiv <- function(object, ...) {
 
   allowed <- unique(c("x", method_args, .np_plot_graphics_arg_names()))
   bad <- setdiff(arg.names[nzchar(arg.names)], allowed)
-  # Only npregiv opts in. Check raw and expanded names before forcing the
+  # Only interval-capable callers opt in. Check raw and expanded names before forcing the
   # errors promise. Already accepted calls (including wrappers) stay lazy.
   if (identical(bad, "legend") && "errors" %in% dot.names &&
       sum(dot.names == "legend") == 1L &&

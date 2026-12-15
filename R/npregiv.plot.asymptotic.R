@@ -18,7 +18,8 @@
   draws <- .np_iv_validate_integer(req$gaussian_draws, "gaussian.draws", 2L)
   s <- .np_iv_tuning(object, spec$family)
   if (!is.null(s[["selection"]])) .np_iv_ad_check_support(s$dots)
-  direct <- identical(spec$family,"npregivderiv")
+  finite <- !is.null(s[["finite"]])
+  direct <- identical(spec$family,"npregivderiv") && !finite
   if (!direct && spec$gradients && is.null(spec$sites) && .np_iv_if_last_slope(s, object))
     stop("The stored IV slope and the selected level come from different Landweber updates", call.=FALSE)
   at <- spec$curve.args$x
@@ -30,8 +31,8 @@
     (!is.null(s[["selection"]]) || direct || identical(s$method,"Landweber-Fridman")) &&
     is.null(s$grid$zeval) && is.null(s$grid$xeval) &&
     is.null(s$design$x) && NCOL(s$design$z)==1L
-  if (!direct && !marginal) calc <- if (is.null(s[["selection"]])) .np_iv_if_prepare(s) else
-    .np_iv_ad_influence(s)
+  if (finite) calc <- .np_iv_fd_scores(s) else if (!direct && !marginal)
+    calc <- if (is.null(s[["selection"]])) .np_iv_if_prepare(s) else .np_iv_ad_influence(s)
   contrast <- !is.null(spec[["contrast"]])
   if (contrast) {
     corrected <- differentiated <- FALSE
@@ -169,6 +170,7 @@
   target$label <- if (spec$gradients) "Slope of the regularized IV fit" else "Regularized IV level"
   if (direct) target$label <- if (spec$gradients) "Regularized direct IV slope" else "Integrated regularized IV level"
   if (contrast) target$label <- saved$targets$label
+  if (finite) target$label <- if (spec$gradients) "Direct IV first difference" else "Reconstructed IV level"
   if (corrected) target$label <- paste("Moment-corrected", tolower(target$label))
   panel <- saved$panels[[1L]]
   panel$values <- .np_plot_data_values(raw$value, target$target_id,
@@ -184,6 +186,8 @@
     points_args = spec$overlay.args, rug = if (spec$rug) data.frame(z = spec$rug.x))
   if (contrast) {
     req$contrast <- saved$request$contrast
+  }
+  if (contrast || finite) {
     display <- .np_iv_effect_display(spec, graphics)
     display$caption <- panel$display$caption
     panel$display <- display
