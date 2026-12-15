@@ -1,3 +1,19 @@
+test_that("fixed IV reverse weights center the requested integrated kernel", {
+  z <- seq(-1,1,length.out=24L)
+  at <- z[c(2L,10L,2L)]
+  opts <- list(ckertype="epanechnikov",ckerorder=2L)
+  .np_iv_ad_local({
+    prior <- .np_iv_ad_marginal(z,at,.31,opts)
+    now <- .np_iv_ad_marginal(z,at,.31,opts,center.kernel=TRUE)
+    A <- prior$rows(1:3)
+    B <- now$rows(1:3)
+    expect_gt(max(abs(rowSums(A))),1e-4)
+    expect_lt(max(abs(rowSums(B))),1e-12)
+    expect_equal(B,A-rowMeans(A),tolerance=1e-10)
+    expect_lt(max(abs(now$panel(1:4)(rep(1,length(z))))),1e-12)
+  })
+})
+
 test_that("a concentrated IV polynomial row keeps the original support and ties", {
   z <- c(0,1,-1,0,0,2)
   x <- c(0,0,0,1,1,2)
