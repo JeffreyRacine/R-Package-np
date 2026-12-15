@@ -708,6 +708,19 @@
   } else if (!is.null(xeval)) stop("xeval requires an exogenous training role")
   if (!nrow(e) || anyNA(e)) stop("the IV evaluation grid must contain complete rows")
   order <- .np_iv_validate_integer(order,"s",0)
+  if (is.character(variable) && family == "npregiv" && !is.null(s[["effects"]])) {
+    schema <- s[["effects"]]
+    if (!identical(schema[["version"]], 1L) || length(variable) != 1L ||
+        is.na(variable) || !nzchar(variable) || !variable %in% schema$labels)
+      stop("variable must identify one fitted IV structural coordinate", call.=FALSE)
+    j <- match(variable, schema$labels)
+    if (j %in% schema$categorical) {
+      if (order != 1L) stop("Use s=1 for an IV categorical first difference", call.=FALSE)
+      names(e) <- schema$labels
+      return(.np_iv_ad_local(.np_iv_effect_operator(s, e, j)))
+    }
+    variable <- match(j, setdiff(seq_along(schema$labels), schema$categorical))
+  }
   variable <- .np_iv_validate_integer(variable,"variable",1)
   ncon <- sum(vapply(z,is.numeric,logical(1)))
   direct <- family == "npregivderiv"

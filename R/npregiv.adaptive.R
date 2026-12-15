@@ -862,6 +862,8 @@
   if (isTRUE(flags$se)) .np_iv_ad_check_support(s$dots)
   if (is.null(o)) o <- .np_iv_ad_build(s)
   if (length(flags)) for (name in names(flags)) flags[[name]] <- .np_iv_validate_flag(flags[[name]],name)
+  if (isTRUE(flags[[".effects"]]))
+    return(.np_iv_effect_columns(s, o, isTRUE(flags$se), cases))
   d <- o$d
   p <- s$smoothing$degree
   x <- s$design$x
@@ -968,6 +970,7 @@
 .np_iv_ad_calibration <- function(record,family,spec,nmulti,z,w,path) {
   d <- family=="npregivderiv"
   record$family <- family
+  if (!d) record$effects <- .np_iv_effect_schema(record$design)
   record$path <- path
   record$smoothing.spec <- spec
   record$smoothing <- spec$effective
