@@ -86,6 +86,7 @@
   ridge <- if (lean) cap[["ridge"]][index] else numeric(m)
   if (length(ridge)!=m || any(!is.finite(ridge)) || any(ridge<0))
     stop("IV local regression lacks its ridge transcript",call.=FALSE)
+  pivoted <- logical(m)
   ridge.score <- function(j,a) {
     e <- if (!lean) E[j,] else if (training && !g) X[index[j],] else {
       derivative <- integer(bw$ncon)
@@ -106,6 +107,15 @@
           stop("IV local regression needs a resolved polynomial row",call.=FALSE)
         if (fit$ridge>0) ridge[i[j]] <<- fit$ridge
         K[,j] <- a*drop(X%*%fit$v)
+        if (!fit$ridge && all(a>=0)) {
+          e <- E[i[j],]
+          # These weights also multiply case residuals. Require the
+          # working precision used by the IV inverse before reusing them.
+          if (!.np_iv_local_reproduces(X,K[,j],e,32*.Machine$double.eps^.8)) {
+            K[,j] <- .np_iv_local_weighted_qr(X,a)$target(e)
+            pivoted[i[j]] <<- TRUE
+          }
+        }
       }
       return(t(K))
     }
@@ -130,7 +140,7 @@
         if (ridge[i[j]]>0) {
           R[j,] <- ridge.score(i[j],a)$row(case)
         } else {
-          v <- tryCatch(solve(crossprod(X,a*X),X[case,]),error=function(e) NULL)
+          v <- if (!pivoted[i[j]]) .np_iv_local_score_solve(X,a,X[case,])
           if (is.null(v)) {
             qr.row <- .np_iv_local_weighted_qr(X,a)
             if (a[case]!=0) R[j,] <- -h[j]*qr.row$row(case)
@@ -153,7 +163,7 @@
             ans[i[k],] <- ridge.score(i[k],a)$panel(v,cases)
             next
           }
-          fit <- tryCatch(solve(crossprod(X,a*X),crossprod(X,a*v)),error=function(e) NULL)
+          fit <- if (!pivoted[i[k]]) .np_iv_local_score_solve(X,a,crossprod(X,a*v))
           if (is.null(fit)) {
             residual <- .np_iv_local_weighted_qr(X,a)$residual(v,cases)
           } else residual <- v[cases]-drop(X[cases,,drop=FALSE]%*%fit)
@@ -267,24 +277,57 @@
   list(panel=panel,row=row)
 }
 
-# For a full-rank weighted design, a cross-product can be singular at
-# machine precision. Project with the rectangular design in this case.
-# No ridge, inversion of the Gram, fitted-row substitution or rank cut.
+.np_iv_local_reproduces <- function(X,h,e,tol=1e-9) {
+  r <- drop(crossprod(h,X))
+  all(is.finite(r)) && all(abs(r-e)<=tol*(1+abs(e)))
+}
+
+# The normal equations square conditioning. Keep at least half the
+# working precision in the score solve. Signed rows have no positive
+# weighted square root and retain the existing linear-system contract.
+.np_iv_local_score_solve <- function(X,a,rhs) {
+  G <- crossprod(X,a*X)
+  if (any(a<0)) return(solve(G,rhs))
+  tryCatch(solve(G,rhs,tol=sqrt(.Machine$double.eps)),error=function(e) NULL)
+}
+
+# A weighted Gram can lose a full-rank direction before the design does.
+# Use a row-pivoted interpolation basis for this branch only. At the
+# pivot sites the basis is exactly the identity. Scaling the equations
+# by their own weight avoids dividing a tiny slope by a huge intercept.
 .np_iv_local_weighted_qr <- function(X,a) {
-  if (any(!is.finite(a)) || any(a<0) || ncol(X)>nrow(X))
+  p <- ncol(X)
+  if (any(!is.finite(a)) || any(a<0) || p>sum(a>0))
     stop("Unresolved signed or deficient local IV moment system",call.=FALSE)
-  root <- sqrt(a)
-  f <- qr(root*X,LAPACK=TRUE)
-  if (rcond(qr.R(f))<=.Machine$double.eps*max(dim(X)))
+  fail <- function()
     stop("IV case scores require a resolved weighted polynomial design",call.=FALSE)
-  Q <- qr.Q(f)
-  list(row=function(i) root*drop(Q%*%Q[i,])/root[i],
+  scale <- apply(abs(X),2L,max)
+  if (any(!is.finite(scale)) || any(scale<=0)) fail()
+  V <- sweep(X,2L,scale,"/")
+  piv <- qr(t(sqrt(a)*V),LAPACK=TRUE)$pivot[seq_len(p)]
+  R <- V[piv,,drop=FALSE]
+  tol <- .Machine$double.eps*max(dim(X))
+  if (any(a[piv]<=0) || !isTRUE(rcond(R)>tol)) fail()
+  B <- t(solve(t(R),t(V)))
+  for (j in seq_len(p)) {
+    tied <- rowSums(sweep(X,2L,X[piv[j],],"!="))==0L
+    B[tied,] <- 0
+    B[tied,j] <- 1
+  }
+  L <- t(a*B)/a[piv]
+  G <- L%*%B
+  if (any(!is.finite(G)) || !isTRUE(rcond(G)>tol)) fail()
+  P <- solve(G,L)
+  if (!all(is.finite(P)) || max(abs(P%*%B-diag(p)))>1e-9) fail()
+  target <- function(e) {
+    h <- drop(crossprod(solve(t(R),e/scale),P))
+    if (!.np_iv_local_reproduces(X,h,e)) fail()
+    h
+  }
+  list(row=function(i)drop(B[i,,drop=FALSE]%*%P),target=target,
        residual=function(v,i) {
-         r <- root[i]
-         z <- v[i]
-         active <- r>0
-         z[active] <- z[active]-drop(Q[i[active],,drop=FALSE]%*%crossprod(Q,root*v))/r[active]
-         z[!active] <- 0
+         z <- v[i]-drop(B[i,,drop=FALSE]%*%(P%*%v))
+         z[a[i]==0] <- 0
          z
        })
 }
