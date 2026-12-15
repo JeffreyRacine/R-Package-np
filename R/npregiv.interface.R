@@ -1094,6 +1094,8 @@ gradients.npregiv <- function(x, ..., se = FALSE, gradient.order = NULL) {
   extract.se <- !missing(se) && npValidateScalarLogical(se, "se")
   if (extract.se && ...length())
     stop("IV slope SE extraction uses stored training rows. For other sites refit with frozen tuning and the evaluation grid.", call.=FALSE)
+  if (!is.null(x[["iv.record"]][["effects"]]))
+    return(.np_iv_effect_gradients(x, extract.se, gradient.order))
   suffix <- if (extract.se) ".se" else ""
   first <- x[[paste0("phi.deriv.1", suffix)]]
   if (is.null(gradient.order) && is.null(first)) {
