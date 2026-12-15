@@ -81,6 +81,10 @@ npregivbw(y,
     from the original selection. After a change of response,
     \code{response.replaced} is \code{TRUE} within this list.}
   \item{response}{The retained response vector.}
+  \item{search.recovery}{Present only when an automatic IV search had
+    to be restarted. For each affected stage this records the initial,
+    first feasible and retained bandwidths, the number of doublings,
+    optimizer status and retained criterion.}
   \item{smoothing}{The effective regression type and polynomial degree.
     A named degree vector retains the continuous predictor names.
     Explicit \code{basis} and \code{bernstein.basis} choices are retained in

@@ -85,3 +85,29 @@
   }
   invisible(NULL)
 }
+
+# Called only if every original multistart returned the invalid penalty.
+# Hold categorical smoothing and the objective fixed. No new random starts.
+.np_iv_recover_bw <- function(start,continuous,explicit,evaluate,attempts,
+                              penalty,method,control,stage) {
+  fail <- function(why)
+    stop("No feasible IV bandwidth for ",stage,". ",why,
+         " Check the local support or use a feasible bandwidth start.",call.=FALSE)
+  if (explicit) fail("The supplied start was left unchanged.")
+  if (!any(continuous) || !attempts) fail("No wider automatic search is available.")
+  trial <- start
+  for (j in seq_len(min(8L,attempts))) {
+    trial[continuous] <- 2*trial[continuous]
+    if (any(!is.finite(trial)) || any(trial[continuous]<=0)) break
+    score <- evaluate(trial)
+    if (!is.finite(score) || score>=penalty) next
+    # Keep the first valid point if refinement cannot improve it.
+    fit <- suppressWarnings(optim(trial,evaluate,method=method,control=control))
+    if (fit$convergence!=0L) .np_warning(" optim failed to converge")
+    improved <- is.finite(fit$value) && fit$value<score
+    return(list(stage=stage,doublings=j,initial=start,feasible=trial,
+                search.status=fit$convergence,criterion=if(improved)fit$value else score,
+                bw=if(improved)fit$par else trial))
+  }
+  fail("The bounded automatic search found no valid objective.")
+}

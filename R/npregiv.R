@@ -1256,6 +1256,18 @@ for (i in seq_len(n)) {
 
     }
 
+    if (.iv.calibrate && !numimp) {
+      fn <- if (bwmethod=="cv.ls") sum.lscv else sum.aicc
+      evaluate <- function(par) fn(par,degree=degree,W=W,...)
+      repaired <- .np_iv_recover_bw(bw.opt,xdat.numeric,!is.null(bw.init),evaluate,
+        optim.maxattempts,maxPenalty,optim.method,optim.control,iv.search$stage)
+      iv.search$recovery <- c(iv.search$recovery,list(repaired))
+      bw.opt <- repaired$bw
+      fv <- repaired$criterion
+      best <- length(fv.vec)+1L
+      fv.vec <- c(fv.vec,fv)
+      numimp <- 1L
+    }
     return(list(bw=bw.opt,
                 fv=fv,
                 numimp=numimp,
@@ -1308,7 +1320,9 @@ for (i in seq_len(n)) {
   method <- match.arg(method)
   matrix.free <- FALSE
 
+  if (.iv.calibrate) iv.search <- new.env(parent=emptyenv())
   iv_set_stage <- function(label, iteration = NULL) {
+    if (.iv.calibrate) iv.search$stage <- label
     .np_progress_iv_set_object(label = label, iteration = iteration)
   }
 
@@ -2209,6 +2223,8 @@ for (i in seq_len(n)) {
         bw.resid.fitted.w.z <- bw$bw.resid.fitted.w.z[1,]
     }
 
+    if (.iv.calibrate && length(iv.search$recovery))
+      record$search.recovery <- iv.search$recovery
     if (.iv.calibrate)
       return(.np_iv_ad_calibration(record,"npregiv",smoothing.spec,nmulti,z,w,
         list(bw.E.y.w=bw.E.y.w,bw.E.y.z=bw.E.y.z,
