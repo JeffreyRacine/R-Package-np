@@ -81,14 +81,30 @@
         ex=if (!training) at,index=index[i],max.bytes=.Machine$double.xmax))
     .np_plot_lsq_gate_weights(bw,geometry,index[i],training=training,max.bytes=.Machine$double.xmax)
   }
+  # The fitted capture and the prepared adjoint each report the ridge
+  # actually used. Keep only those scalar decisions, never a donor square.
+  ridge <- if (lean) cap[["ridge"]][index] else numeric(m)
+  if (length(ridge)!=m || any(!is.finite(ridge)) || any(ridge<0))
+    stop("IV local regression lacks its ridge transcript",call.=FALSE)
+  ridge.score <- function(j,a) {
+    e <- if (!lean) E[j,] else if (training && !g) X[index[j],] else {
+      derivative <- integer(bw$ncon)
+      if (g) derivative[abs(g)] <- orders[abs(g)]
+      drop(W.lp(xdat=x,exdat=at[j,,drop=FALSE],degree=spec$degree.engine,
+        basis=spec$basis.engine,bernstein.basis=spec$bernstein.basis.engine,
+        gradient.vec=if (g) derivative))
+    }
+    .np_iv_local_ridge_score(X,e,a,ridge[j],H$rows(j))
+  }
   rows <- function(i) {
     if (!lean) {
       K <- weights(i)
       for (j in seq_along(i)) {
         a <- K[,j]
         fit <- .npreghat_solve_eval(W=X,w.eval=E[i[j],],k=a,ridge.base=0,canonical.lp=TRUE)
-        if (is.null(fit) || fit$ridge>0)
+        if (is.null(fit) || !is.finite(fit$ridge) || fit$ridge<0)
           stop("IV local regression needs a resolved polynomial row",call.=FALSE)
+        if (fit$ridge>0) ridge[i[j]] <<- fit$ridge
         K[,j] <- a*drop(X%*%fit$v)
       }
       return(t(K))
@@ -105,24 +121,24 @@
   # the instrument smoother. Assemble only the requested case and rows.
   if (!g) H$case.rows <- function(case) {
     force(case)
-    if (lean && any(cap$ridge[index]>0))
-      stop("Positive regression ridges require a separate case derivative",call.=FALSE)
     .np_iv_ad_rows(n,m,function(i) {
       K <- weights(i)
       h <- H$rows(i)[,case]
       R <- matrix(0,length(i),n)
       for (j in seq_along(i)) {
         a <- if (pooled) rep.int(1,n) else K[,j]
-        v <- solve(crossprod(X,a*X),X[case,])
-        R[j,] <- -a*drop(X%*%v)
+        if (ridge[i[j]]>0) {
+          R[j,] <- ridge.score(i[j],a)$row(case)
+        } else {
+          v <- solve(crossprod(X,a*X),X[case,])
+          R[j,] <- -h[j]*a*drop(X%*%v)
+          R[j,case] <- R[j,case]+h[j]
+        }
       }
-      R[,case] <- R[,case]+1
-      h*R
+      R
     })
   }
   H$panel <- function(cases) {
-    if (lean && any(cap$ridge[index]>0))
-      stop("IV NN case scores require the accepted positive ridge correction",call.=FALSE)
     target <- .np_iv_ad_columns(H,cases)
     function(v) {
       ans <- matrix(0,m,length(cases))
@@ -130,6 +146,10 @@
         K <- weights(i)
         for (k in seq_along(i)) {
           a <- if (pooled) rep.int(1,n) else K[,k]
+          if (ridge[i[k]]>0) {
+            ans[i[k],] <- ridge.score(i[k],a)$panel(v,cases)
+            next
+          }
           fit <- solve(crossprod(X,a*X),crossprod(X,a*v))
           ans[i[k],] <- target[i[k],]*(v[cases]-drop(X[cases,,drop=FALSE]%*%fit))
         }
@@ -206,4 +226,37 @@
                bw.resid.w=matrix(.np_physical_bandwidth(residual),nrow=1L),
                bw.resid.fitted.w.z=matrix(.np_physical_bandwidth(reverse),nrow=1L))
   .np_iv_ad_calibration(record,"npregiv",spec,nmulti,z,w,path)
+}
+
+# Differentiate the accepted LP normal equations, including the additive
+# intercept correction and the scale of the accepted ridge increment.
+# The active diagonal and step count are held fixed, as in .np_iv_ad_ridge.
+.np_iv_local_ridge_score <- function(X,e,a,r,accepted) {
+  G <- crossprod(X,a*X)
+  j <- which.max(abs(diag(G)))
+  if (G[1L,1L]==0 || !is.finite(r) || r<=0)
+    stop("IV cannot differentiate an unanchored local row",call.=FALSE)
+  A <- G+diag(r,ncol(G))
+  dual <- drop(solve(A,e))
+  mu <- a/G[1L,1L]
+  raw <- a*drop(X%*%dual)
+  blend <- r*dual[1L]
+  if (!.np_iv_if_match(drop(accepted),raw+blend*mu))
+    stop("IV could not reproduce the accepted local ridge",call.=FALSE)
+  dl <- r*a*X[,j]^2/G[j,j]
+  panel <- function(v,cases) {
+    rhs <- drop(crossprod(X,a*v))
+    avg <- sum(mu*v)
+    rhs[1L] <- rhs[1L]+r*avg
+    beta <- drop(solve(A,rhs))
+    raw[cases]*(v[cases]-drop(X[cases,,drop=FALSE]%*%beta))+
+      blend*mu[cases]*(v[cases]-avg)+dl[cases]*(dual[1L]*avg-sum(dual*beta))
+  }
+  row <- function(i) {
+    v <- drop(solve(A,raw[i]*X[i,]+dl[i]*dual))
+    h <- -a*drop(X%*%v)+(dl[i]*dual[1L]-r*v[1L]-blend*mu[i])*mu
+    h[i] <- h[i]+raw[i]+blend*mu[i]
+    h
+  }
+  list(panel=panel,row=row)
 }
