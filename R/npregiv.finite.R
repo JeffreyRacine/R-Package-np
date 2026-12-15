@@ -308,11 +308,17 @@
     dots <- record$dots
     if (identical(opt$regtype,"lp") && any(opt$degree>1L) &&
         !"bernstein.basis" %in% names(dots)) opt$bernstein.basis <- TRUE
-    if (!any(vapply(x,is.numeric,logical(1L))))
+    # Only the W stage may have continuous coordinates in this inverse.
+    # Preserve bandwidth type and all categorical controls at every stage.
+    if (role=="z" && any(vapply(w,is.numeric,logical(1L))))
       dots <- dots[setdiff(names(dots),c("ckertype","ckerorder","ckerbound","ckerlb","ckerub",
-                                         "basis","bernstein.basis","bwtype"))]
+                                         "basis","bernstein.basis"))]
     args <- c(list(xdat=x,ydat=drop(r),nmulti=nmulti),opt,dots)
-    .np_progress_with_legacy_suppressed(do.call(npregbw,args))
+    b <- .np_progress_with_legacy_suppressed(do.call(npregbw,args))
+    if (!is.null(dots[["bwtype"]]) && !identical(b$type,
+        match.arg(dots$bwtype,c("fixed","generalized_nn","adaptive_nn"))))
+      stop("Direct IV bandwidth selection changed the requested bandwidth type",call.=FALSE)
+    b
   }
   initial <- stage(w,y,"E[y|w,x]")
   predict.stage <- function(b,x,r) .np_iv_ad_checked(.np_iv_ad_comm(),{
