@@ -425,6 +425,14 @@ Supply further options for estimation or plotting.
     bandwidths and regularization stay fixed. See \code{\link{npregivbw}}
     for the refitting rules.
 
+    With \code{regtype="lp"}, choose \code{basis="glp"} (the default),
+    \code{"additive"} or \code{"tensor"}. Supply \code{bernstein.basis}
+    to select the polynomial representation. The same choice applies to
+    the continuous regression stages and their response weights.
+    Each stage needs enough independent observations to resolve its
+    polynomial terms. A tensor basis includes products up to the specified
+    degree in each coordinate and can grow quickly.
+
     Regression bandwidths may be fixed (\code{bwtype = "fixed"}, the
     default), generalized nearest neighbour (\code{"generalized_nn"})
     or adaptive nearest neighbour (\code{"adaptive_nn"}).

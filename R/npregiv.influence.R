@@ -314,7 +314,7 @@ se.npregiv <- function(x) {
   numeric <- vapply(x, is.numeric, logical(1))
   ncon <- sum(numeric)
   p <- if (ncon) max(degree) else 0L
-  options <- controls[setdiff(names(controls), c("bwmethod", "debug", "bw.init"))]
+  options <- .np_iv_kernel_dots(controls)
   if (is.null(options$ukertype)) options$ukertype <- "liracine"
   if (is.null(options$okertype)) options$okertype <- "liracine"
   kernel <- function(operator) {
@@ -346,7 +346,7 @@ se.npregiv <- function(x) {
   }
   degree.vec <- if (length(degree)==1L) rep.int(p,ncon) else degree
   if (length(degree.vec)!=ncon) stop("Invalid IV case-score degree count")
-  X <- W.lp(xdat=x, degree=degree.vec)
+  X <- .np_iv_level_design(controls,xdat=x,degree=degree.vec)
   inv <- lapply(seq_len(nrow(at)), function(j) {
     gram <- crossprod(X,K[j,] * X)
     if (any(!is.finite(gram)) || rcond(gram) < .Machine$double.eps)
@@ -355,7 +355,7 @@ se.npregiv <- function(x) {
   })
   rows <- function(g) {
     derivative <- if(g) .np_iv_partial_orders(ncon, if(g < 0L) 2L else 1L)[,abs(g)]
-    E <- W.lp(xdat=x,exdat=at,degree=degree.vec,gradient.vec=derivative)
+    E <- .np_iv_level_design(controls,xdat=x,exdat=at,degree=degree.vec,gradient.vec=derivative)
     ans <- K
     for(j in seq_len(nrow(at))) ans[j,] <- K[j,] * drop(X %*% (inv[[j]] %*% E[j,]))
     ans

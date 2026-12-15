@@ -1,3 +1,27 @@
+test_that("IV polynomial effects reproduce the requested space", {
+  i <- seq_len(36L)
+  x <- data.frame(z=sin(i*.7),r=cos(i*1.9))
+  e <- x[c(5L,12L,4L),]
+  expect_identical(.np_iv_degree_map(c(z=2,w=1),x$z,x$r,NULL)$w,1L)
+  expect_error(.np_iv_check_terms(c(2L,2L),"tensor",8L),"rank")
+  expect_equal(.np_iv_check_terms(c(2L,2L),"additive",8L),5)
+  for (b in c("glp","tensor","additive")) for (bern in c(TRUE,FALSE)) {
+    opts <- list(basis=b,bernstein.basis=bern)
+    monomial <- function(x) with(x,cbind(1,z,z^2,r,z*r,z^2*r))
+    X <- monomial(x)
+    D <- with(e,cbind(0,1,2*z,0,r,2*z*r))
+    active <- seq_len(switch(b,glp=5L,tensor=6L,additive=4L))
+    for (j in 0:1) {
+      H <- .np_iv_ad_local(.np_iv_glp_stage(x,e,c(.8,.6),c(2L,1L),j,1L,opts,
+                                            NULL,dense=TRUE))
+      E <- if (j) D else monomial(e)
+      expect_equal(unname(H%*%X[,active]),unname(E[,active]),tolerance=1e-9)
+      if (!j && length(active)<6L)
+        expect_gt(max(abs(H%*%X[,6L]-E[,6L])),1e-4)
+    }
+  }
+})
+
 test_that("direct IV differences share an anchored conditional surface", {
   skip_on_cran()
   i <- seq_len(60L)

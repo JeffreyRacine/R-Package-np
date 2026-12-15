@@ -240,9 +240,9 @@
   list(d=dd,f=df,e=a$report(df))
 }
 
-.np_iv_fd_frame <- function(z,x) {
-  z <- as.data.frame(z)
-  if (is.null(x)) z else data.frame(z,x)
+.np_iv_fd_frame <- function(z,x,key="z") {
+  z <- .np_iv_role_frame(z,key)
+  if (is.null(x)) z else data.frame(z,.np_iv_role_frame(x,"x"))
 }
 
 .np_iv_fd_query <- function(z,at) {
@@ -273,7 +273,7 @@
 .np_iv_fd_build <- function(s) {
   d <- s$design
   z <- .np_iv_fd_frame(d$z,d$x)
-  w <- .np_iv_fd_frame(d$w,d$x)
+  w <- .np_iv_fd_frame(d$w,d$x,"w")
   a <- .np_iv_fd_geometry(z[[1L]],d$x)
   stage <- function(b,x) if (!is.null(b)) .np_iv_local_rows(x,x,b,0L,seq_len(a$n))
   p <- s$path
@@ -293,7 +293,7 @@
 .np_iv_fd_calibrate <- function(record,spec,nmulti,seed) {
   d <- record$design
   z <- .np_iv_fd_frame(d$z,d$x)
-  w <- .np_iv_fd_frame(d$w,d$x)
+  w <- .np_iv_fd_frame(d$w,d$x,"w")
   y <- as.numeric(record$response)
   if (anyNA(w) || anyNA(z) || any(!is.finite(y)))
     stop("Direct finite IV requires complete observations",call.=FALSE)
@@ -421,7 +421,7 @@
 .np_iv_fd_fit <- function(s,call,flags,ptm,o,cases) {
   if (is.null(o)) o <- .np_iv_fd_build(s)
   z <- .np_iv_fd_frame(s$design$z,s$design$x)
-  w <- .np_iv_fd_frame(s$design$w,s$design$x)
+  w <- .np_iv_fd_frame(s$design$w,s$design$x,"w")
   zz <- if (is.null(s$grid$zeval)) s$design$z else s$grid$zeval
   xx <- if (is.null(s$grid$xeval)) s$design$x else s$grid$xeval
   if (!is.null(xx) && (NROW(zz)!=NROW(xx) || is.null(s$design$x)))

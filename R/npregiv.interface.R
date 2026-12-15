@@ -596,8 +596,13 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
     return("")
   regtype <- if (has.effective) effective[["regtype"]] else NULL
   degree <- if (has.effective) effective[["degree"]] else NULL
-  if (is.list(smoothing.spec) && !is.null(smoothing.spec[["degrees"]]) && length(degree)>1L)
-    return(paste("Local-Polynomial Regression",paste(names(degree),degree,sep="=",collapse=", ")))
+  controls <- if (is.list(smoothing.spec)) smoothing.spec[["polynomial"]]
+  if (is.list(smoothing.spec) && !is.null(smoothing.spec[["degrees"]]) && length(degree)>1L) {
+    details <- paste(names(degree),degree,sep="=",collapse=", ")
+    if (length(controls))
+      details <- paste(c(details,paste(names(controls),unlist(controls),sep="=")),collapse=", ")
+    return(paste("Local-Polynomial Regression",details))
+  }
   valid.degree <- is.numeric(degree) && length(degree) == 1L &&
     !is.na(degree) && is.finite(degree) && degree >= 0 &&
     degree == floor(degree) && degree <= .Machine$integer.max
@@ -633,6 +638,7 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
     basis = "glp",
     bernstein.basis = identical(family, "npregiv")
   )
+  if (length(controls)) formatter.input[names(controls)] <- controls
   genRegEstStr(formatter.input)
 }
 
