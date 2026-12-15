@@ -127,7 +127,7 @@
   degree <- if (length(p)==1L) rep.int(p, sum(numeric.cols)) else p
   if (length(degree)!=sum(numeric.cols)) stop("Invalid IV projection degree count")
   p <- max(0L,degree)
-  kernel <- dots[setdiff(names(dots), c("bwmethod", "debug", "bw.init"))]
+  kernel <- .np_iv_kernel_dots(dots)
   if (is.null(kernel$ukertype)) kernel$ukertype <- "liracine"
   if (is.null(kernel$okertype)) kernel$okertype <- "liracine"
   if (is.null(kernel$bandwidth.divide)) kernel$bandwidth.divide <- TRUE
@@ -144,12 +144,12 @@
     s <- .np_iv_partial_orders(length(degree), order)[, variable]
     rows <- function(i) unclass(npreghat(reg, txdat=x, exdat=e[i,,drop=FALSE], s=s))
   } else {
-    W <- W.lp(xdat=x, degree=degree)
+    W <- .np_iv_level_design(dots,xdat=x,degree=degree)
     if (p && qr(W, tol=.Machine$double.eps * max(dim(W)))$rank < ncol(W))
        .np_iv_unresolved("IV response weights are numerically unresolved: the training support ",
            "does not identify the requested polynomial basis")
     target <- if (order) .np_iv_partial_orders(length(degree), order)[, variable]
-    E <- W.lp(xdat=x, exdat=e, degree=degree, gradient.vec=target)
+    E <- .np_iv_level_design(dots,xdat=x,exdat=e,degree=degree,gradient.vec=target)
     divided <- isTRUE(kernel$bandwidth.divide)
     bw <- do.call(kbandwidth, c(list(bw=h, xdati=untangle(x),
       xnames=names(x), ydati=untangle(as.data.frame(W))),

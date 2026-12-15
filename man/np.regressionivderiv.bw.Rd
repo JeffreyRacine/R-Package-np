@@ -87,6 +87,8 @@ npregivderivbw(y,
   \item{response}{The retained response vector.}
   \item{smoothing}{The effective regression type and polynomial degree.
     A named degree vector retains the continuous predictor names.
+    Explicit \code{basis} and \code{bernstein.basis} choices are retained in
+    \code{smoothing.spec$polynomial} for subsequent fits and weights.
     The \code{stage.specs} component records each regression's
     continuous coordinates in stage order.}
 

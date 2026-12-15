@@ -1,13 +1,8 @@
 # One pair of external requests defines a categorical effect. In particular
 # both endpoints use the same interpolant for a supplied starting function.
 .np_iv_effect_schema <- function(design) {
-  role <- function(data, key) {
-    if (is.null(data)) return(NULL)
-    ans <- as.data.frame(data)
-    if (is.null(dim(data))) names(ans) <- key
-    ans
-  }
-  data <- c(as.list(role(design$z, "z")), as.list(role(design$x, "x")))
+  data <- c(as.list(.np_iv_role_frame(design$z, "z")),
+            as.list(.np_iv_role_frame(design$x, "x")))
   factor <- vapply(data, is.factor, logical(1))
   if (!any(factor)) return(NULL)
   labels <- names(data)

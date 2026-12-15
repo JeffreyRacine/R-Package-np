@@ -158,7 +158,10 @@ npregivderiv.default <- function(y,
   if(any(c("data", "newdata", "subset", "na.action") %in% names(cl)))
     stop("data, newdata, subset, and na.action require the formula interface",
          call. = FALSE)
-  mapped <- if (.iv.calibrate) .np_iv_degree_map(degree,z,w,x)
+  lp.controls <- list()
+  for (key in intersect(c("basis","bernstein.basis"),...names()))
+    lp.controls[[key]] <- ...elt(match(key,...names()))
+  mapped <- if (.iv.calibrate) .np_iv_degree_map(degree,z,w,x,lp.controls[["basis"]])
   smoothing.spec <- .np_iv_resolve_deriv_smoothing(
     regtype = regtype,
     degree = if (is.null(mapped)) degree else max(0L,mapped$z),
@@ -167,7 +170,7 @@ npregivderiv.default <- function(y,
     degree.missing = degree.missing,
     nomad.missing = nomad.missing
   )
-  smoothing.spec <- .np_iv_degree_spec(smoothing.spec,mapped)
+  smoothing.spec <- .np_iv_degree_spec(smoothing.spec,mapped,lp.controls)
   iterate.break <- .np_iv_validate_flag(iterate.break, "iterate.break")
   smooth.residuals <- .np_iv_validate_flag(smooth.residuals, "smooth.residuals")
   stop.on.increase <- .np_iv_validate_flag(stop.on.increase, "stop.on.increase")

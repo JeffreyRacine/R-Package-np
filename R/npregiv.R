@@ -284,7 +284,8 @@ npregiv.default <- function(y,
                     regtype=c("ll","lc","lp"),
                     degree=NULL,
                     nomad=FALSE,
-                    ..., se=FALSE, .iv.calibrate=FALSE) {
+                    ..., se=FALSE, .iv.calibrate=FALSE,
+                    basis=NULL, bernstein.basis=NULL) {
   .np_iv_reject_p(c(names(sys.call()), ...names()))
   if (!missing(se)) se <- npValidateScalarLogical(se, "se")
   .np_reject_native_data(substitute(list(...))[-1L])
@@ -297,14 +298,18 @@ npregiv.default <- function(y,
   if(any(c("data", "newdata", "subset", "na.action") %in% names(cl)))
     stop("data, newdata, subset, and na.action require the formula interface",
          call. = FALSE)
-  mapped <- if (.iv.calibrate) .np_iv_degree_map(degree,z,w,x)
+  lp.controls <- list()
+  if (!is.null(basis)) lp.controls$basis <- npValidateLpBasis("lp",basis)
+  if (!is.null(bernstein.basis))
+    lp.controls$bernstein.basis <- npValidateScalarLogical(bernstein.basis,"bernstein.basis")
+  mapped <- if (.iv.calibrate) .np_iv_degree_map(degree,z,w,x,basis)
   smoothing.spec <- .np_iv_resolve_npregiv_smoothing(
     regtype = if (missing(regtype)) NULL else regtype,
     degree = if (is.null(mapped)) degree else max(0L,mapped$z),
     nomad = nomad
   )
   p <- smoothing.spec$effective$degree
-  smoothing.spec <- .np_iv_degree_spec(smoothing.spec,mapped)
+  smoothing.spec <- .np_iv_degree_spec(smoothing.spec,mapped,lp.controls)
   iterate.Tikhonov <- .np_iv_validate_flag(iterate.Tikhonov, "iterate.Tikhonov")
   penalize.iteration <- .np_iv_validate_flag(penalize.iteration, "penalize.iteration")
   return.weights.phi <- .np_iv_validate_flag(return.weights.phi, "return.weights.phi")
@@ -636,10 +641,10 @@ npregiv.default <- function(y,
 
     } else {
 
-      W <- W.lp(xdat=txdat,
+      W <- .np_iv_level_design(lp.controls,xdat=txdat,
                        degree=degree)
 
-      W.eval <- W.lp(xdat=txdat,
+      W.eval <- .np_iv_level_design(lp.controls,xdat=txdat,
                             exdat=exdat,
                             degree=degree)
 
@@ -647,7 +652,7 @@ npregiv.default <- function(y,
       W.eval.deriv <- lapply(seq_len(num.numeric), function(variable) {
         if (!is.null(mapped) && deriv > degree[variable])
           return(matrix(0,n.eval,ncol(W)))
-        W.lp(xdat=txdat,
+        .np_iv_level_design(lp.controls,xdat=txdat,
              exdat=exdat,
              degree=degree,
              gradient.vec=partial.orders[,variable])
@@ -1087,7 +1092,7 @@ for (i in seq_len(n)) {
     ## Pass in the local polynomial weight matrix rather than
     ## recomputing with each iteration.
 
-    W <- W.lp(xdat=xdat,
+    W <- .np_iv_level_design(lp.controls,xdat=xdat,
                      degree=degree)
     objective.cache.enabled <- npObjectiveCacheEnabled() && !isTRUE(debug)
     lscv.cache <- .np_objective_exact_cache_new(objective.cache.enabled)
@@ -1283,6 +1288,7 @@ for (i in seq_len(n)) {
          penalize.iteration = penalize.iteration, iterate.diff.tol = iterate.diff.tol,
          iterate.Tikhonov = iterate.Tikhonov, iterate.Tikhonov.num = iterate.Tikhonov.num,
          alpha.min = alpha.min, alpha.max = alpha.max), list(...))
+  if (length(lp.controls)) record$dots <- c(record$dots,lp.controls)
   if(!is.null(x)) {
     if(is.null(zeval) && !is.null(xeval)) zeval <- z
     if(!is.null(zeval) && is.null(xeval)) {
@@ -1368,6 +1374,10 @@ for (i in seq_len(n)) {
   num.w.numeric <- NCOL(as.data.frame(w[,w.numeric]))
   deg.z <- .np_iv_stage_degree(smoothing.spec,"z",num.z.numeric)
   deg.w <- .np_iv_stage_degree(smoothing.spec,"w",num.w.numeric)
+  if (.iv.calibrate && is.null(mapped) && !is.null(basis)) {
+    .np_iv_check_terms(deg.z,basis,NROW(z))
+    .np_iv_check_terms(deg.w,basis,NROW(w))
+  }
   if (.iv.calibrate && .np_iv_neighbour(record$dots)) {
     other <- grep("^optim[.]",names(match.call(expand.dots=FALSE)),value=TRUE)
     if (length(other))
@@ -1380,7 +1390,9 @@ for (i in seq_len(n)) {
   # as bws=npregivbw(fit). A bare list supplies only the tuning values.
   ranked <- (.iv.calibrate || method == "Tikhonov") && !isTRUE(bw[[".iv.legacy",exact=TRUE]]) &&
     (!inherits(bw,"npregiv") || .np_iv_ranked(bw[["iv.record"]])) &&
-    (is.null(mapped) || identical(deg.z,deg.w)) && .np_iv_rank_scope(z,w,p,record$dots)
+    (is.null(mapped) || identical(deg.z,deg.w)) &&
+    (is.null(basis) || identical(lp.controls$basis,"glp")) &&
+    !identical(lp.controls$bernstein.basis,FALSE) && .np_iv_rank_scope(z,w,p,list(...))
   if (ranked) {
     record$projection <- "ranked"
     projection <- .np_iv_rank_owner(p)

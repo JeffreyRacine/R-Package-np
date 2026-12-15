@@ -1,8 +1,8 @@
 # Conditional scalar direct IV for observed categorical X strata.
 # Each scalar path retains its own grid, anchor, operators and tuning.
 .np_iv_strata_layout <- function(d,grid) {
-  x <- as.data.frame(d$x)
-  z <- as.data.frame(d$z)
+  x <- .np_iv_role_frame(d$x,"x")
+  z <- .np_iv_role_frame(d$z,"z")
   n <- nrow(z)
   external <- !is.null(grid$zeval) || !is.null(grid$xeval)
   ex <- if (is.null(grid$xeval)) x else as.data.frame(grid$xeval)
@@ -25,11 +25,11 @@
   grid <- args[intersect(c("zeval","xeval"),names(args))]
   layout <- .np_iv_strata_layout(d,grid)
   y <- args$y
-  w <- as.data.frame(d$w)
+  w <- .np_iv_role_frame(d$w,"w")
   n <- nrow(layout$z)
   if (!is.numeric(y) || NCOL(y)!=1L || NROW(y)!=n || any(!is.finite(y)))
     stop("Supply one finite IV response per row",call.=FALSE)
-  if (!is.null(args$weval) && !identical(as.data.frame(args$weval),w))
+  if (!is.null(args$weval) && !identical(.np_iv_role_frame(args$weval,"w"),w))
     stop("weval cannot differ from the training instruments",call.=FALSE)
   fixed <- args$starting.values
   if (!is.null(fixed) && (!is.numeric(fixed) || !is.null(dim(fixed)) ||
