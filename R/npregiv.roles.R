@@ -1,4 +1,4 @@
-.np_iv_role_frame <- function(data,key) {
+.np_iv_predictor_frame <- function(data,key) {
   if (is.null(data)) return(NULL)
   ans <- as.data.frame(data)
   if (is.null(dim(data))) names(ans) <- key
@@ -14,7 +14,7 @@
     stop("Supply one scalar degree or name each continuous IV predictor exactly once",call.=FALSE)
   coords <- function(data,key) {
     if (is.null(data)) return(character())
-    d <- .np_iv_role_frame(data,key)
+    d <- .np_iv_predictor_frame(data,key)
     names(d)[vapply(d,is.numeric,logical(1L))]
   }
   other <- coords(x,"x")
