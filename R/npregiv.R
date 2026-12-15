@@ -304,12 +304,14 @@ npregiv.default <- function(y,
   if(any(c("data", "newdata", "subset", "na.action") %in% names(cl)))
     stop("data, newdata, subset, and na.action require the formula interface",
          call. = FALSE)
+  mapped <- if (.iv.calibrate) .np_iv_degree_map(degree,z,w,x)
   smoothing.spec <- .np_iv_resolve_npregiv_smoothing(
     regtype = if (missing(regtype)) NULL else regtype,
-    degree = degree,
+    degree = if (is.null(mapped)) degree else max(0L,mapped$z),
     nomad = nomad
   )
   p <- smoothing.spec$effective$degree
+  smoothing.spec <- .np_iv_degree_spec(smoothing.spec,mapped)
   iterate.Tikhonov <- .np_iv_validate_flag(iterate.Tikhonov, "iterate.Tikhonov")
   penalize.iteration <- .np_iv_validate_flag(penalize.iteration, "penalize.iteration")
   return.weights.phi <- .np_iv_validate_flag(return.weights.phi, "return.weights.phi")
@@ -552,7 +554,7 @@ npregiv.default <- function(y,
     if(is.null(txdat)) stop("Error: You must provide X data")
     if(is.null(bws)) stop("Error: You must provide a bandwidth object")
     if(is.null(degree) || any(degree < 0)) stop(paste("Error: degree vector must contain non-negative integers\ndegree is (", degree, ")\n",sep=""))
-    if(p>0 && (any(deriv < 0) || any(deriv > degree)))
+    if(is.null(mapped) && p>0 && (any(deriv < 0) || any(deriv > degree)))
       stop("deriv must lie between 0 and degree")
 
     miss.ex = missing(exdat)
@@ -623,7 +625,7 @@ npregiv.default <- function(y,
       mhat <- tww[2,]/NZD(tww[1,])
 
       grad <- matrix(numeric(), nrow=n.eval, ncol=0L)
-      if (num.numeric) {
+      if (num.numeric && is.null(mapped)) {
         grad <- gradients(.npreg_complete(tydat=tydat,
                                 txdat=txdat,
                                 exdat = exdat,
@@ -634,7 +636,7 @@ npregiv.default <- function(y,
                                 ...))
         grad <- matrix(as.numeric(grad), nrow=n.eval, ncol=num.numeric)
       }
-      if(num.numeric > 1L) colnames(grad) <- names(txdat)[txdat.numeric]
+      if(num.numeric > 1L && is.null(mapped)) colnames(grad) <- names(txdat)[txdat.numeric]
 
       return(list(mean = mhat,
                   grad = grad))
@@ -650,6 +652,8 @@ npregiv.default <- function(y,
 
       partial.orders <- .np_iv_partial_orders(num.numeric, deriv)
       W.eval.deriv <- lapply(seq_len(num.numeric), function(variable) {
+        if (!is.null(mapped) && deriv > degree[variable])
+          return(matrix(0,n.eval,ncol(W)))
         W.lp(xdat=txdat,
              exdat=exdat,
              degree=degree,
@@ -729,7 +733,7 @@ for (i in seq_len(n.eval)) {
       grad <- matrix(grad, nrow=n.eval, ncol=num.numeric)
       if(num.numeric > 1L) colnames(grad) <- names(txdat)[txdat.numeric]
 
-      if (p == 1L && deriv == 1L && num.numeric == 1L && ncol(txdat) == 1L &&
+      if (identical(as.integer(degree),1L) && deriv == 1L && num.numeric == 1L && ncol(txdat) == 1L &&
           .np_iv_ll_kernel(list(...))) {
         updated <- .np_iv_ll_repair_fit(mhat, ridge, tww, txdat, exdat, tydat, bws,
           list(bandwidth.divide = bandwidth.divide, ukertype = ukertype,
@@ -1373,12 +1377,14 @@ for (i in seq_len(n)) {
 
   w.numeric <- vapply(seq_len(NCOL(w)), function(i) is.numeric(w[,i]), logical(1))
   num.w.numeric <- NCOL(as.data.frame(w[,w.numeric]))
+  deg.z <- .np_iv_stage_degree(smoothing.spec,"z",num.z.numeric)
+  deg.w <- .np_iv_stage_degree(smoothing.spec,"w",num.w.numeric)
 
   # The documented bw=fit form carries the same projection history
   # as bws=npregivbw(fit). A bare list supplies only the tuning values.
   ranked <- (.iv.calibrate || method == "Tikhonov") && !isTRUE(bw[[".iv.legacy",exact=TRUE]]) &&
     (!inherits(bw,"npregiv") || .np_iv_ranked(bw[["iv.record"]])) &&
-    .np_iv_rank_scope(z,w,p,record$dots)
+    (is.null(mapped) || identical(deg.z,deg.w)) && .np_iv_rank_scope(z,w,p,record$dots)
   if (ranked) {
     record$projection <- "ranked"
     projection <- .np_iv_rank_owner(p)
@@ -1913,7 +1919,7 @@ for (i in seq_len(n)) {
     if(is.null(bw)) {
         h <- .np_progress_with_legacy_suppressed(glpcv(ydat=y,
                                                       xdat=w,
-                                                      degree=rep(p, num.w.numeric),
+                                                      degree=deg.w,
                                                       nmulti=nmulti,
                                                       random.seed=random.seed,
                                                       optim.maxattempts=optim.maxattempts,
@@ -1930,7 +1936,7 @@ for (i in seq_len(n)) {
     E.y.w <- .np_progress_with_legacy_suppressed(glpreg(tydat=y,
                                                         txdat=w,
                                                         bws=bw.E.y.w,
-                                                        degree=rep(p, num.w.numeric),
+                                                        degree=deg.w,
                                                         ...))$mean
 
     ## State N is the complete state after exactly N Landweber-Fridman
@@ -1944,7 +1950,7 @@ for (i in seq_len(n)) {
           tydat=y-phi.state,
           txdat=w,
           bws=bws,
-          degree=rep(p, num.w.numeric),
+          degree=deg.w,
           ...))$mean)
       }
 
@@ -1952,7 +1958,7 @@ for (i in seq_len(n)) {
         tydat=phi.state,
         txdat=w,
         bws=bws,
-        degree=rep(p, num.w.numeric),
+        degree=deg.w,
         ...))$mean
     }
 
@@ -1977,7 +1983,7 @@ for (i in seq_len(n)) {
       if(is.null(bw)) {
           h <- .np_progress_with_legacy_suppressed(glpcv(ydat=if(start.from=="Eyz") y else E.y.w,
                                                         xdat=z,
-                                                        degree=rep(p, num.z.numeric),
+                                                        degree=deg.z,
                                                         nmulti=nmulti,
                                                         random.seed=random.seed,
                                                         optim.maxattempts=optim.maxattempts,
@@ -1994,16 +2000,16 @@ for (i in seq_len(n)) {
       g <- .np_progress_with_legacy_suppressed(glpreg(tydat=if(start.from=="Eyz") y else E.y.w,
                                                       txdat=z,
                                                       bws=bw.E.y.z,
-                                                      degree=rep(p, num.z.numeric),
+                                                      degree=deg.z,
                                                       ...))
 
       phi.0 <- g$mean
       phi.0.deriv.1 <- g$grad
-      if(p >= 2) {
+      if(p >= 2 && is.null(mapped)) {
           phi.0.deriv.2 <- .np_progress_with_legacy_suppressed(glpreg(tydat=if(start.from=="Eyz") y else E.y.w,
                                                                       txdat=z,
                                                                       bws=bw.E.y.z,
-                                                                      degree=rep(p, num.z.numeric),
+                                                                      degree=deg.z,
                                                                       deriv=2,
                                                                       ...))$grad
       }
@@ -2013,17 +2019,17 @@ for (i in seq_len(n)) {
                                                           txdat=z,
                                                           exdat=zeval,
                                                           bws=bw.E.y.z,
-                                                          degree=rep(p, num.z.numeric),
+                                                          degree=deg.z,
                                                           ...))
 
           phi.eval.0 <- g$mean
           phi.eval.0.deriv.1 <- g$grad
-          if(p >= 2) {
+          if(p >= 2 && is.null(mapped)) {
               phi.eval.0.deriv.2 <- .np_progress_with_legacy_suppressed(glpreg(tydat=if(start.from=="Eyz") y else E.y.w,
                                                                                txdat=z,
                                                                                exdat=zeval,
                                                                                bws=bw.E.y.z,
-                                                                               degree=rep(p, num.z.numeric),
+                                                                               degree=deg.z,
                                                                                deriv=2,
                                                                                ...))$grad
           }
@@ -2050,7 +2056,7 @@ for (i in seq_len(n)) {
         h <- .np_progress_with_legacy_suppressed(glpcv(
           ydat=phi.0,
           xdat=z,
-          degree=rep(p, num.z.numeric),
+          degree=deg.z,
           nmulti=nmulti,
           random.seed=random.seed,
           optim.maxattempts=optim.maxattempts,
@@ -2068,15 +2074,15 @@ for (i in seq_len(n)) {
         tydat=phi.0,
         txdat=z,
         bws=bw.E.y.z,
-        degree=rep(p, num.z.numeric),
+        degree=deg.z,
         ...))
       phi.0.deriv.1 <- g$grad
-      if(p >= 2) {
+      if(p >= 2 && is.null(mapped)) {
         phi.0.deriv.2 <- .np_progress_with_legacy_suppressed(glpreg(
           tydat=phi.0,
           txdat=z,
           bws=bw.E.y.z,
-          degree=rep(p, num.z.numeric),
+          degree=deg.z,
           deriv=2,
           ...))$grad
       }
@@ -2087,17 +2093,17 @@ for (i in seq_len(n)) {
           txdat=z,
           exdat=zeval,
           bws=bw.E.y.z,
-          degree=rep(p, num.z.numeric),
+          degree=deg.z,
           ...))
         phi.eval.0 <- g.eval$mean
         phi.eval.0.deriv.1 <- g.eval$grad
-        if(p >= 2) {
+        if(p >= 2 && is.null(mapped)) {
           phi.eval.0.deriv.2 <- .np_progress_with_legacy_suppressed(glpreg(
             tydat=phi.0,
             txdat=z,
             exdat=zeval,
             bws=bw.E.y.z,
-            degree=rep(p, num.z.numeric),
+            degree=deg.z,
             deriv=2,
             ...))$grad
         }
@@ -2120,7 +2126,7 @@ for (i in seq_len(n)) {
       if(is.null(bw)) {
           h <- .np_progress_with_legacy_suppressed(glpcv(ydat=resid,
                                                         xdat=w,
-                                                        degree=rep(p, num.w.numeric),
+                                                        degree=deg.w,
                                                         nmulti=nmulti,
                                                         random.seed=random.seed,
                                                         optim.maxattempts=optim.maxattempts,
@@ -2137,7 +2143,7 @@ for (i in seq_len(n)) {
       resid.fitted <- .np_progress_with_legacy_suppressed(glpreg(tydat=resid,
                                                                  txdat=w,
                                                                  bws=bw.resid.w,
-                                                                 degree=rep(p, num.w.numeric),
+                                                                 degree=deg.w,
                                                                  ...))$mean
 
     } else {
@@ -2145,7 +2151,7 @@ for (i in seq_len(n)) {
       if(is.null(bw)) {
           h <- .np_progress_with_legacy_suppressed(glpcv(ydat=phi.0,
                                                         xdat=w,
-                                                        degree=rep(p, num.w.numeric),
+                                                        degree=deg.w,
                                                         nmulti=nmulti,
                                                         random.seed=random.seed,
                                                         optim.maxattempts=optim.maxattempts,
@@ -2162,7 +2168,7 @@ for (i in seq_len(n)) {
       resid.fitted <- E.y.w - .np_progress_with_legacy_suppressed(glpreg(tydat=phi.0,
                                                                          txdat=w,
                                                                          bws=bw.resid.w,
-                                                                         degree=rep(p, num.w.numeric),
+                                                                         degree=deg.w,
                                                                          ...))$mean
 
     }
@@ -2181,7 +2187,7 @@ for (i in seq_len(n)) {
     if(is.null(bw)) {
         h <- .np_progress_with_legacy_suppressed(glpcv(ydat=resid.fitted,
                                                       xdat=z,
-                                                      degree=rep(p, num.z.numeric),
+                                                      degree=deg.z,
                                                       nmulti=nmulti,
                                                       random.seed=random.seed,
                                                       optim.maxattempts=optim.maxattempts,

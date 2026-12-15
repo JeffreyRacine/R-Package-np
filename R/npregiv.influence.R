@@ -313,7 +313,7 @@ se.npregiv <- function(x) {
 .np_iv_if_poly_stage <- function(x, at, h, degree, controls) {
   numeric <- vapply(x, is.numeric, logical(1))
   ncon <- sum(numeric)
-  p <- if (ncon) degree else 0L
+  p <- if (ncon) max(degree) else 0L
   options <- controls[setdiff(names(controls), c("bwmethod", "debug", "bw.init"))]
   if (is.null(options$ukertype)) options$ukertype <- "liracine"
   if (is.null(options$okertype)) options$okertype <- "liracine"
@@ -344,7 +344,8 @@ se.npregiv <- function(x) {
     }
     return(list(level=L, rows=rows, score=score))
   }
-  degree.vec <- rep.int(p, ncon)
+  degree.vec <- if (length(degree)==1L) rep.int(p,ncon) else degree
+  if (length(degree.vec)!=ncon) stop("Invalid IV case-score degree count")
   X <- W.lp(xdat=x, degree=degree.vec)
   inv <- lapply(seq_len(nrow(at)), function(j) {
     gram <- crossprod(X,K[j,] * X)

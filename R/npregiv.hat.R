@@ -124,8 +124,9 @@
   force(h); force(p); force(order); force(variable); force(e)
   n <- nrow(x)
   numeric.cols <- vapply(x, is.numeric, logical(1))
-  degree <- rep.int(p, sum(numeric.cols))
-  if (!length(degree)) p <- 0L
+  degree <- if (length(p)==1L) rep.int(p, sum(numeric.cols)) else p
+  if (length(degree)!=sum(numeric.cols)) stop("Invalid IV projection degree count")
+  p <- max(0L,degree)
   kernel <- dots[setdiff(names(dots), c("bwmethod", "debug", "bw.init"))]
   if (is.null(kernel$ukertype)) kernel$ukertype <- "liracine"
   if (is.null(kernel$okertype)) kernel$okertype <- "liracine"
@@ -728,8 +729,9 @@
   variable <- .np_iv_validate_integer(variable,"variable",1)
   ncon <- sum(vapply(z,is.numeric,logical(1)))
   direct <- family == "npregivderiv"
+  .np_iv_degree_check(s,order,variable)
   if ((order && variable > ncon) || order > 2L ||
-      (order == 2L && (direct || s$smoothing$degree < 2L)))
+      (order == 2L && (direct || max(s$smoothing$degree) < 2L)))
     stop("this fitted IV model does not supply the requested partial derivative")
   if (!is.null(s[["selection"]]))
     return(.np_iv_ad_local(.np_iv_ad_hat(s,e,if (order==2L) -variable else order*variable,!external)))

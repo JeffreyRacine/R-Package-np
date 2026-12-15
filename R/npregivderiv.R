@@ -166,14 +166,16 @@ npregivderiv.default <- function(y,
   if(any(c("data", "newdata", "subset", "na.action") %in% names(cl)))
     stop("data, newdata, subset, and na.action require the formula interface",
          call. = FALSE)
+  mapped <- if (.iv.calibrate) .np_iv_degree_map(degree,z,w,x)
   smoothing.spec <- .np_iv_resolve_deriv_smoothing(
     regtype = regtype,
-    degree = degree,
+    degree = if (is.null(mapped)) degree else max(0L,mapped$z),
     nomad = nomad,
     regtype.missing = regtype.missing,
     degree.missing = degree.missing,
     nomad.missing = nomad.missing
   )
+  smoothing.spec <- .np_iv_degree_spec(smoothing.spec,mapped)
   iterate.break <- .np_iv_validate_flag(iterate.break, "iterate.break")
   smooth.residuals <- .np_iv_validate_flag(smooth.residuals, "smooth.residuals")
   stop.on.increase <- .np_iv_validate_flag(stop.on.increase, "stop.on.increase")
@@ -181,11 +183,11 @@ npregivderiv.default <- function(y,
   iterate.max <- .np_iv_validate_integer(iterate.max, "iterate.max", 2)
   random.seed <- .np_iv_validate_integer(random.seed, "random.seed", 0)
   if (!is.null(.iv.path)) iterate.max <- .np_iv_validate_integer(.iv.path$num.iterations, "selected iteration", 1)
-  iv.npreg <- function(..., frozen.stage=NULL) {
+  iv.npreg <- function(..., frozen.stage=NULL, role="w") {
     args <- list(...)
     if (!is.null(frozen.stage)) args$bws <- frozen.stage
     if(is.null(args[["bws", exact = TRUE]])) args$random.seed <- random.seed
-    do.call(.npreg_complete, c(args, .np_iv_deriv_stage_args(smoothing.spec, args$txdat)))
+    do.call(.npreg_complete, c(args, .np_iv_deriv_stage_args(smoothing.spec, args$txdat, role)))
   }
 
   ## Basic error checking
@@ -337,7 +339,7 @@ npregivderiv.default <- function(y,
       label=if(start.from=="Eyz") "d/dz E[y|z]" else "d/dz E[E[y|w]|z]",
       force=TRUE)
 
-    model.phi.prime <- .np_progress_with_legacy_suppressed(iv.npreg(tydat=if(start.from=="Eyz") y else E.y.w,
+    model.phi.prime <- .np_progress_with_legacy_suppressed(iv.npreg(role="z",tydat=if(start.from=="Eyz") y else E.y.w,
         frozen.stage=.iv.path[["E.y.z"]],
                                                                  txdat=z,
                                                                  exdat=z,
@@ -349,6 +351,7 @@ npregivderiv.default <- function(y,
 
     phi.prime.eval <- if(evaluation.requested) {
       .np_progress_with_legacy_suppressed(iv.npreg(
+        role="z",
         tydat=if(start.from=="Eyz") y else E.y.w,
         txdat=z,
         exdat=zeval,

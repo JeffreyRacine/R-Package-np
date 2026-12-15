@@ -220,14 +220,16 @@
   direct <- s$family=="npregivderiv"
   deg <- s$smoothing$degree
   ranked <- .np_iv_ranked(s)
-  if (ranked) owner <- .np_iv_rank_owner(deg)
-  function(x,at,h,g) {
+  if (ranked) owner <- .np_iv_rank_owner(max(deg))
+  function(x,at,h,g,role) {
     force(x); force(at); force(h); force(g)
     names(at) <- names(x)
     n <- nrow(x)
     m <- nrow(at)
     nc <- sum(vapply(x,is.numeric,logical(1)))
-    p <- if (nc) deg else 0L
+    local.degree <- if (is.null(s$smoothing.spec[["degrees"]])) deg else
+      .np_iv_stage_degree(s$smoothing.spec,role,nc)
+    p <- if (nc) max(local.degree) else 0L
     r <- numeric(m)
     cache <- new.env(parent=emptyenv())
     # rows.only must pass the streamed-action branch. This call returns
@@ -244,7 +246,7 @@
         H
       })
       if (ranked) return(function(i)owner$get(x,at[i,,drop=FALSE],h,ord)$H)
-      .np_iv_glp_stage(x,at,h,p,ord,var,s$dots,cache,rows.only=TRUE,
+      .np_iv_glp_stage(x,at,h,local.degree,ord,var,s$dots,cache,rows.only=TRUE,
                        certify.response=p==1L && ncol(x)==1L && nc==1L)
     }
     # A scalar polynomial's Taylor identity depends on the actual hat
@@ -302,7 +304,7 @@
       if (direct && identical(h$ckerbound,"range")) bh$ckerbound <- "fixed"
       b <- if (direct) .np_iv_direct_stage(x,e,bh,g!=0L,K=.np_iv_ad_direct_kernel(x,e,bh)) else
         if (ranked) .np_iv_rank_score_stage(x,e,h,p,owner) else
-          .np_iv_if_poly_stage(x,e,h,p,s$dots)
+          .np_iv_if_poly_stage(x,e,h,local.degree,s$dots)
       if (!.np_iv_if_match(b$rows(g),H$rows(i)))
         stop("IV uncertainty could not reproduce the fitted polynomial response weights",call.=FALSE)
       b
@@ -396,11 +398,11 @@
   op <- .np_iv_ad_regression(s)
   fixed <- k$starting.values
   nested <- is.null(fixed) && k$start.from=="EEywz"
-  P <- function(at,g) op(z,at,pilot,g)
+  P <- function(at,g) op(z,at,pilot,g,"z")
   C <- if (d) function(at,g) .np_iv_ad_marginal(z[[1L]],at[[1L]],reverse,s$dots) else
-    function(at,g) op(z,at,reverse,g)
-  A <- .np_iv_ad_project(op(w,w,residual,0L))
-  initial.stage <- function() op(w,w,initial,0L)
+    function(at,g) op(z,at,reverse,g,"z")
+  A <- .np_iv_ad_project(op(w,w,residual,0L,"w"))
+  initial.stage <- function() op(w,w,initial,0L,"w")
   S <- if (nested || !k$smooth.residuals) initial.stage()
   U <- if (is.null(fixed)) P(z,as.integer(d))
   V <- .np_iv_ad_project(C(z,as.integer(d)))
@@ -813,7 +815,7 @@
   raw
 }
 
-.np_iv_ad_outputs <- function(o,at,training,p) {
+.np_iv_ad_outputs <- function(o,at,training,p,axes=NULL) {
   target <- function(g) .np_iv_ad_target(o,at,g,training)
   tag <- if (training) "" else ".eval"
   a <- list(target(0L))
@@ -824,18 +826,26 @@
   }
   vars <- which(vapply(at,is.numeric,logical(1)))
   for (j in seq_along(vars)) {
+    if (!is.null(axes) && !axes[j]) next
     a[[paste0("phi.deriv",tag,".1.",j)]] <- target(j)
-    if (p>=2L) a[[paste0("phi.deriv",tag,".2.",j)]] <- target(-j)
+    if (p>=2L && (is.null(axes) || axes[j]>=2L))
+      a[[paste0("phi.deriv",tag,".2.",j)]] <- target(-j)
   }
   a
 }
 
-.np_iv_ad_collapse <- function(values) {
+.np_iv_ad_collapse <- function(values,axes=NULL) {
   for (tag in c("phi.deriv.","phi.deriv.eval.")) for (g in 1:2) {
     key <- paste0(tag,g)
     fields <- names(values)[startsWith(names(values),paste0(key,"."))]
     if (length(fields)) {
-      values[[key]] <- do.call(cbind,unname(values[fields]))
+      mat <- do.call(cbind,unname(values[fields]))
+      if (!is.null(axes) && any(axes<g)) {
+        padded <- matrix(NA_real_,nrow(mat),length(axes))
+        padded[,axes>=g] <- mat
+        mat <- padded
+      }
+      values[[key]] <- mat
       values[fields] <- NULL
     }
   }
@@ -869,7 +879,9 @@
   if (isTRUE(flags[[".effects"]]))
     return(.np_iv_effect_columns(s, o, isTRUE(flags$se), cases))
   d <- o$d
-  p <- s$smoothing$degree
+  axes <- .np_iv_axis_orders(s)
+  p <- if (is.null(s$smoothing.spec[["degrees"]])) s$smoothing$degree else
+    max(0L,s$smoothing.spec$degrees$z)
   x <- s$design$x
   z <- o$z
   w <- if (is.null(x)) as.data.frame(s$design$w) else data.frame(s$design$w,x)
@@ -887,15 +899,15 @@
   if (d && !is.null(o$fixed) && external &&
       !identical(as.numeric(at[[1L]]),as.numeric(z[[1L]])))
     stop("starting.values with a separate zeval grid is not supported for npregivderiv")
-  targets <- .np_iv_ad_outputs(o,z,TRUE,p)
-  if (external) targets <- c(targets,.np_iv_ad_outputs(o,at,FALSE,p))
+  targets <- .np_iv_ad_outputs(o,z,TRUE,p,axes)
+  if (external) targets <- c(targets,.np_iv_ad_outputs(o,at,FALSE,p,axes))
   path <- .np_iv_ad_selected(s,o)
   inputs <- path$inputs
   values <- lapply(targets,function(e)
     drop(.np_iv_ad_evaluate(o,inputs,path$states[[1L]]$u,e)))
   coordinates <- names(z)[vapply(z,is.numeric,logical(1))]
   collapse <- function(values) {
-    res <- .np_iv_ad_collapse(values)
+    res <- .np_iv_ad_collapse(values,axes)
     for (key in grep("^phi[.]deriv[.]",names(res),value=TRUE))
       colnames(res[[key]]) <- coordinates
     res
@@ -915,6 +927,8 @@
       stop("IV derivative weights require a continuous structural coordinate")
     if (request[3L] && p<2L)
       stop("second derivative weights require regtype='lp' with degree at least two")
+    if (any(request[-1L]) && !is.null(axes) && any(axes < max(which(request))-1L))
+      stop("Some IV columns lack the requested order. Use npregivhat for an available coordinate.",call.=FALSE)
     for (tag in if (external) c("",".eval") else "") {
       for (j in which(request)) {
         key <- if (j==1L) paste0("phi",tag) else paste0("phi.deriv",tag,".",j-1L)
@@ -1038,6 +1052,9 @@
                    degree=frozen$smoothing$degree)
       for (key in intersect(names(same),supplied)) {
         value <- if (key=="method") solver else args[[key]]
+        if (key=="degree" && length(same$degree)>1L && length(value)==length(same$degree) &&
+            setequal(names(value),names(same$degree)))
+          value <- value[names(same$degree)]
         if (!isTRUE(all.equal(same[[key]],value,tolerance=0)))
           stop(key," conflicts with the saved IV bandwidth path",call.=FALSE)
       }
@@ -1073,7 +1090,8 @@
   if (isTRUE(args$se)) .np_iv_ad_check_support(dots)
   flags <- intersect(supplied,c("se","return.weights.phi","return.weights.phi.deriv.1","return.weights.phi.deriv.2"))
   pilot <- args[setdiff(supplied,c(flags,"constant","iterate.max","alpha","method","regularization"))]
-  if (d && identical(args[["regtype"]],"lp") && isTRUE(args[["degree"]]>1L) &&
+  if (d && identical(args[["regtype"]],"lp") && is.numeric(args[["degree"]]) &&
+      any(args[["degree"]]>1L,na.rm=TRUE) &&
       !"bernstein.basis" %in% names(dots)) dots$bernstein.basis <- TRUE
   pilot$.iv.calibrate <- TRUE
   pilot$iterate.max <- 2L
