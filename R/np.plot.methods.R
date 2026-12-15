@@ -1147,7 +1147,9 @@ np_render_control <- function(style = c("band", "bar"),
   dots <- .np_conditional_replay_proper(object, dots)
   dots <- .np_conditional_default(object$bws, dots)
   .np_plot_normalize_public_dots(dots, context = context,
-    quantile.bws = if (isTRUE(dots[["interval"]] %in% c("sd","percentile"))) object$bws,
+    quantile.bws = if (isTRUE(dots[["interval"]] %in% c("sd","percentile")) ||
+                       (identical(context, "plot.condistribution") &&
+                        isTRUE(dots[["quantreg"]]) && is.null(dots[["interval"]]))) object$bws,
     allow_asymptotic_bias = inherits(dots[["bias.control", exact = TRUE]], "np_conditional_bias_control"))
 }
 .np_plot_condensity <- function(object, ..., .plot_dots_call = NULL) {
