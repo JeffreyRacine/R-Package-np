@@ -372,10 +372,10 @@ test_that("npregivderiv releases its owner after failures at each slow stage", {
 
   fail_iv_call <- function(target) {
     calls <- 0L
-    injected <- function(smoothing.spec, txdat) {
+    injected <- function(smoothing.spec, txdat, role="w") {
       calls <<- calls + 1L
       if(calls == target) stop("injected derivative-stage failure")
-      original_stage_args(smoothing.spec, txdat)
+      original_stage_args(smoothing.spec, txdat, role)
     }
 
     expect_error(
