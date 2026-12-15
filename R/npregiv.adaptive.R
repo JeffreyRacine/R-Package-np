@@ -395,17 +395,29 @@
   residual <- if (d) h$residual.w else h$bw.resid.w[1L,]
   reverse <- if (d) h$marginal else h$bw.resid.fitted.w.z[1L,]
   pilot <- if (d) h$E.y.z else h$bw.E.y.z
-  op <- .np_iv_ad_regression(s)
+  local <- s[["regression.stages",exact=TRUE]]
+  if (is.null(local)) {
+    owner <- .np_iv_ad_regression(s)
+    op <- function(x,at,h,g,role,index=NULL) owner(x,at,h,g,role)
+  } else {
+    initial <- local$initial
+    pilot <- local$pilot
+    residual <- local$residual
+    reverse <- local$reverse
+    op <- function(x,at,h,g,role,index=NULL) .np_iv_local_rows(x,at,h,g,index)
+  }
   fixed <- k$starting.values
   nested <- is.null(fixed) && k$start.from=="EEywz"
-  P <- function(at,g) op(z,at,pilot,g,"z")
-  C <- if (d) function(at,g) .np_iv_ad_marginal(z[[1L]],at[[1L]],reverse,s$dots) else
-    function(at,g) op(z,at,reverse,g,"z")
-  A <- .np_iv_ad_project(op(w,w,residual,0L,"w"))
-  initial.stage <- function() op(w,w,initial,0L,"w")
+  training <- seq_len(n)
+  P <- function(at,g,index=NULL) op(z,at,pilot,g,"z",index)
+  marginal <- if (d && !is.null(local)) list() else s$dots
+  C <- if (d) function(at,g,index=NULL) .np_iv_ad_marginal(z[[1L]],at[[1L]],reverse,marginal) else
+    function(at,g,index=NULL) op(z,at,reverse,g,"z",index)
+  A <- .np_iv_ad_project(op(w,w,residual,0L,"w",training))
+  initial.stage <- function() op(w,w,initial,0L,"w",training)
   S <- if (nested || !k$smooth.residuals) initial.stage()
-  U <- if (is.null(fixed)) P(z,as.integer(d))
-  V <- .np_iv_ad_project(C(z,as.integer(d)))
+  U <- if (is.null(fixed)) P(z,as.integer(d),training)
+  V <- .np_iv_ad_project(C(z,as.integer(d),training))
   if (d && !is.null(fixed)) .np_quadrature_values(fixed,.np_quadrature_prepare(z[[1L]]))
   J <- if (d) .np_iv_ad_integral(z[[1L]]) else function(v,transpose=FALSE) v
   AJ <- if (d) .np_iv_ad_project(list(n=n,m=n,rows=function(i)t(J(t(A$rows(i)),TRUE)))) else A
@@ -681,16 +693,17 @@
   if (same) return(list(integral=FALSE,training=TRUE,C=o$C,P=o$P,b=o$fixed))
   b <- NULL
   P <- NULL
-  if (is.null(o$fixed)) P <- o$pilot(at,g) else if (o$d || (training && !g)) {
+  occurrence <- if (training) { if (is.null(indices)) seq_len(o$n) else indices }
+  if (is.null(o$fixed)) P <- o$pilot(at,g,occurrence) else if (o$d || (training && !g)) {
     if (is.null(indices)) indices <- match(at[[1L]],o$z[[1L]])
     if (anyNA(indices)) stop("A supplied direct IV slope requires the original training sites.",call.=FALSE)
     b <- o$fixed[indices]
   } else {
-    interpolant <- o$pilot(at,g)
+    interpolant <- o$pilot(at,g,occurrence)
     b <- drop(.np_iv_ad_action(interpolant,o$fixed))
-    return(list(integral=FALSE,training=FALSE,C=o$reverse(at,g),P=P,b=b,interpolant=interpolant))
+    return(list(integral=FALSE,training=FALSE,C=o$reverse(at,g,occurrence),P=P,b=b,interpolant=interpolant))
   }
-  list(integral=FALSE,training=FALSE,C=o$reverse(at,g),P=P,b=b)
+  list(integral=FALSE,training=FALSE,C=o$reverse(at,g,occurrence),P=P,b=b)
 }
 
 .np_iv_ad_evaluate <- function(o,inputs,u,target,offset=TRUE) {

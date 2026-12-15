@@ -1,20 +1,28 @@
-test_that("proof-of-concept IV estimators reject NN before computation", {
-  message <- paste0("npregiv() and npregivderiv() do not currently support ",
-                    "nearest-neighbour bandwidths; use bwtype = \"fixed\" (the default).")
-  dat <- data.frame(y = seq_len(8L), z = seq_len(8L) / 9,
-                    w = sin(seq_len(8L)))
-  for (fun in list(npregiv, npregivderiv)) {
-    for (bt in c("generalized_nn", "adaptive_nn", "g", "a")) {
-      set.seed(923L)
-      before <- .Random.seed
-      expect_error(fun(y = dat$y, z = dat$z, w = dat$w,
-                       bwtype = bt, ckertype = stop("kernel argument forced")),
-                   message, fixed = TRUE)
-      expect_identical(.Random.seed, before)
-      expect_error(fun(y ~ z | w, data = dat, bwtype = bt), message, fixed = TRUE)
-      expect_identical(.Random.seed, before)
-    }
+test_that("regression stages retain training occurrences and external queries", {
+  u <- seq_len(36L)
+  z <- data.frame(z=sin(.7*u)+u/20)
+  y <- sin(u/6)
+  at <- c(8L,2L,8L)
+  for (type in c("generalized_nn","adaptive_nn")) {
+    bw <- npregbw(xdat=z,ydat=y,bws=9,bwtype=type,bandwidth.compute=FALSE,regtype="ll")
+    H <- .np_iv_ad_local(.np_iv_local_rows(z,z[at,,drop=FALSE],bw,0L,at))
+    G <- .np_iv_ad_local(.np_iv_local_rows(z,z[at,,drop=FALSE],bw,0L))
+    expect_equal(drop(H$rows(1:3)%*%y),as.numeric(fitted(npreg(bw,txdat=z,tydat=y)))[at],tolerance=1e-8)
+    ex <- npreghat(bw,txdat=z,exdat=z[at,,drop=FALSE])
+    expect_equal(as.numeric(G$rows(1:3)),as.numeric(ex),tolerance=1e-8)
+    if (type=="generalized_nn") expect_gt(max(abs(H$rows(1:3)-G$rows(1:3))),1e-5)
   }
+})
+
+test_that("IV degree roles select only the continuous coordinates", {
+  q <- seq_len(36L)
+  z <- data.frame(z=q,o=ordered(q%%3))
+  x <- data.frame(x=sin(q))
+  w <- data.frame(w=cos(q))
+  d <- .np_iv_degree_map(c(w=1L,x=0L,z=2L),z,w,x)
+  expect_identical(d$z,c(2L,0L))
+  expect_identical(d$w,c(1L,0L))
+  expect_error(.np_iv_degree_map(c(z=2L,o=1L,x=0L),z,w,x),"continuous")
 })
 
 test_that("the IV bandwidth guard preserves lazy unrelated arguments", {

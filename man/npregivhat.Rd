@@ -54,6 +54,13 @@ Choose the evaluation sites, derivative order and form of the response weights.
   \item{variable}{
     One-based index among continuous structural predictors, including
     continuous exogenous covariates, for a pure partial derivative.
+    For new fits with structural factors you may also use an exact
+    coordinate name. With a factor name, use \code{s=1} to obtain
+    the upper minus lower prediction weights for the first difference
+    defined by \code{\link{npregiv}}. The corresponding offset is
+    the difference of the two offsets. Numeric indices keep counting
+    continuous predictors only. A polynomial partial requires sufficient
+    degree in that coordinate.
   }
 
   \item{xeval}{
@@ -75,7 +82,12 @@ Choose the evaluation sites, derivative order and form of the response weights.
   the offset to the result of \code{output = "apply"}. Use
   \code{"apply"} when the full matrix is unnecessary.
 
-  For both methods, application and transposition use fixed bandwidths,
+  Generalized nearest-neighbour regression omits the query occurrence
+  when determining its training radius. An explicit evaluation grid
+  uses external radii even at matching coordinates. Adaptive nearest
+  neighbour regression uses donor radii.
+
+  For both methods, application and transposition hold fixed the bandwidths,
   regularization and pilot specification. The Tikhonov correction uses
   a matrix-free solve with a residual check. A new right-hand side may
   fail this check. The operator gives response weights. Case-weight

@@ -116,7 +116,6 @@ npregivderiv.default <- function(y,
   .np_reject_native_data(substitute(list(...))[-1L])
 
 
-  .np_iv_require_fixed_bandwidth(...)
   .np_iv_reject_retired(...names())
   cl <- match.call()
   cl[[1L]] <- quote(npregivderiv)
@@ -149,7 +148,7 @@ npregivderiv.default <- function(y,
 
 
   ptm.start <- proc.time()
-  .np_iv_require_fixed_bandwidth(...)
+  if (!.iv.calibrate) .np_iv_require_fixed_bandwidth(...)
   se <- .np_iv_validate_flag(se, "se")
   regtype.missing <- missing(regtype)
   degree.missing <- missing(degree)
@@ -277,6 +276,10 @@ npregivderiv.default <- function(y,
 
   if(!is.null(starting.values))
     .np_quadrature_values(starting.values, .np_quadrature_prepare(z[[1L]]))
+
+  if (.iv.calibrate && .np_iv_neighbour(record$dots))
+    return(.np_progress_select_iv(.np_progress_iv_title(),
+      .np_iv_local_calibrate(record,smoothing.spec,nmulti,z,w,random.seed,direct=TRUE)))
 
   ## For all results we need the density function for Z and the
   ## survivor function for Z (1-CDF of Z)

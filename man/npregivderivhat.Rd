@@ -56,7 +56,10 @@ Choose the evaluation sites, derivative order and form of the response weights.
 }
 
 \details{
-  With fixed tuning the estimate has the form \eqn{a + H y}, where
+  A named polynomial degree vector is resolved by the original fit.
+  The operator reuses the degree of each regression stage, including
+  those on the instruments. With fixed tuning the estimate has the form
+  \eqn{a + H y}, where
   \eqn{H} is the response matrix. A supplied starting slope can give
   a nonzero offset \eqn{a}. To recover the full fitted curve, add
   the offset to the result of \code{output = "apply"}. Use
@@ -69,7 +72,12 @@ Choose the evaluation sites, derivative order and form of the response weights.
   estimated directly at a new site can differ from the interpolated
   slope used in this integral.
 
-  For both methods, application and transposition use fixed bandwidths,
+  Generalized nearest-neighbour regression omits the query occurrence
+  when determining its training radius. An explicit evaluation grid
+  uses external radii even at matching coordinates. Adaptive nearest
+  neighbour regression uses donor radii.
+
+  For both methods, application and transposition hold fixed the bandwidths,
   regularization and pilot specification. The Tikhonov correction uses
   a matrix-free solve with a residual check. A new right-hand side may
   fail this check. The operator gives response weights. Case-weight
