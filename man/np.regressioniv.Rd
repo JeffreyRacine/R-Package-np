@@ -676,6 +676,15 @@ in a retained finite-sample study.
 }
 
 \value{
+  When structural predictors include factors, the
+  \code{effect.support} component of \code{summary(fit)} describes observed
+  categorical profiles. The contrast entries give the counts at both
+  endpoints. For small, wholly categorical designs \code{estimable}
+  records whether the contrast belongs to the row space of the empirical
+  conditional probability table. A missing value means an endpoint
+  was unobserved or rank was not assessed. This diagnostic describes
+  the sample and does not establish population identification.
+
 
   \code{npregiv} returns a \code{npregiv} object.  The generic
     functions \code{\link{print}}, \code{\link{summary}},
