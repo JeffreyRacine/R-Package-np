@@ -50,7 +50,7 @@ Choose the evaluation sites, derivative order and form of the response weights.
   }
 
   \item{xeval}{
-    Exogenous factor rows for a finite-support fit with conditioning
+    Exogenous factor rows for a fit with conditioning
     variables. Keep the training levels and supply one row per
     \code{zeval} row.
   }
@@ -63,6 +63,11 @@ Choose the evaluation sites, derivative order and form of the response weights.
 }
 
 \details{
+  For continuous \code{z} with categorical controls, every evaluation
+  uses its own fitted profile. Observations in other profiles receive
+  zero weight. The operator applies each local map to its rows and
+  returns the results in evaluation order.
+
   For a categorical endogenous variable, select observed profiles
   at the original factor levels. The transpose sums the contributions
   of repeated evaluation profiles. The operator includes the estimated

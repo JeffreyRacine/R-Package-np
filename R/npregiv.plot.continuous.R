@@ -292,6 +292,7 @@
       "with a centered difference of the fitted level and the analytic derivative of its moment correction")
     owner$derivative_step <- pilot$slope_step
   }
+  if (length(spec$conditioning)) request$conditioning <- spec$conditioning
   out <- .np_plot_data(family, request, list(panel_1 = panel), target, list(iv_pairs = owner),
                        diagnostics = list(iv = original$strength))
   if (output != "data") plot(out)

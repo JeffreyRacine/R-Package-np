@@ -499,7 +499,7 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
     sum(vapply(object$x, is.numeric, logical(1)))
   nx.categorical <- nx - nx.continuous
   selected <- if (derivative) object$num.iterations else object$norm.index
-  stopping <- if (!is.null(selected) && length(object$norm.stop) >= selected) {
+  stopping <- if (length(selected)==1L && length(object$norm.stop) >= selected) {
     object$norm.stop[[selected]]
   } else {
     NULL
@@ -543,7 +543,9 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
     alpha = object$alpha,
     alpha.iter = object$alpha.iter,
     selected = selected,
-    evaluated = if (is.null(object[["selection"]])) length(object$norm.stop) else
+    evaluated = if (!is.null(object[["selection"]][["strata"]]))
+      vapply(object$selection$strata,function(a)length(a$grid),integer(1L)) else
+      if (is.null(object[["selection"]])) length(object$norm.stop) else
       length(object$selection$grid),
     stopping = stopping,
     convergence = object$convergence,
@@ -663,6 +665,13 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
     cat("\nRegularization method: ",a$method," (",a$rule,")",sep="")
     if (isTRUE(a[["response.replaced"]]))
       cat("\nRegularization retained from the original response")
+    if (!is.null(a[["strata"]])) {
+      cat("\nConditional IV strata: ",length(a$strata),sep="")
+      cat(if (x$tikhonov) "\nPenalty range: " else "\nIteration range: ",
+          paste(format(range(a$value),digits=8),collapse=" to "),sep="")
+      cat("\nStates evaluated: ",sum(x$evaluated),"\n",sep="")
+      return(invisible(x))
+    }
     cat(if (x$tikhonov) "\nPenalty: " else "\nIterations: ",format(a$value,digits=8),sep="")
     cat("\nStates evaluated: ",length(a$grid),sep="")
     if (a$compared) cat("\nSelected position: ",a$index," of ",length(a$grid),sep="")
@@ -888,9 +897,10 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
     }
   }
 
+  fixed <- if (!is.null(slice)) slice$fixed else object[["iv.conditioning"]]
   if (!"sub" %in% names(dots)) {
-    if (length(slice$fixed)) dots$sub <- paste(names(slice$fixed),
-      vapply(slice$fixed, function(v) format(v, digits=4L), character(1L)),
+    if (length(fixed)) dots$sub <- paste(names(fixed),
+      vapply(fixed, function(v) format(v, digits=4L), character(1L)),
       sep = " = ", collapse = ", ")
     if (!is.null(shaped)) dots$sub <- if (enforced)
       sprintf("Shape-constrained %s at %d enforcement sites", shaped$target, length(shaped$nodes))
@@ -991,7 +1001,7 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
   result <- list(
     family = family,
     variable = zname,
-    conditioning = slice$fixed,
+    conditioning = fixed,
     shape = if (!is.null(shaped)) list(target=shaped$target, at=shaped$at,
                                         nodes=shaped$nodes, enforced=enforced),
     gradients = gradients,

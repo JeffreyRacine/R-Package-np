@@ -19,8 +19,8 @@ npregivderivbw(y,
     \code{y ~ z | w} or \code{y ~ z | w | x}, or a fitted
     \code{npregivderiv} object. Here \code{z} is a single
     continuous or categorical endogenous regressor and \code{w} supplies
-    the instruments. A categorical \code{z} admits categorical controls
-    \code{x} in the finite-support formulation.
+    the instruments. Optional categorical controls \code{x} define
+    the conditioning profiles.
   }
 
   \item{\dots}{
@@ -34,6 +34,10 @@ npregivderivbw(y,
 }
 
 \details{
+  With continuous \code{z} and categorical controls, each observed
+  profile retains a separate scalar bandwidth and regularization path.
+  The order of the profiles follows their first appearance.
+
   The finite-support path stores the chosen effect metric, operator
   scale and smoothing stages. Its first differences and reconstructed
   levels share one regularization choice.
@@ -74,7 +78,9 @@ npregivderivbw(y,
   \item{design}{The retained training variables.}
   \item{grid}{The evaluation coordinates.}
   \item{method}{The regularization method.}
-  \item{path}{Stage bandwidths for replay.}
+  \item{path}{Stage bandwidths for a single inverse problem.}
+  \item{strata}{For continuous \code{z} with categorical controls,
+    \code{strata$records} holds the separate paths for replay.}
   \item{selection}{The regularization grid, choice and comparison diagnostics
     from the original selection. After a change of response,
     \code{response.replaced} is \code{TRUE} within this list.}

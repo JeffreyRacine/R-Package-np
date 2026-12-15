@@ -100,9 +100,9 @@ Supply a formula, the individual training variables or a bandwidth object.
   }
 
   \item{x}{
-    For a categorical endogenous variable, optional categorical exogenous
-    predictors. The direct continuous formulation uses no separate
-    exogenous regressors. For
+    Optional categorical exogenous predictors. With a continuous
+    endogenous variable the estimator conditions exactly on each
+    observed joint profile. For
     \code{plot.npregivderiv}, an \code{npregivderiv} object.
   }
 
@@ -127,8 +127,9 @@ Choose where to evaluate the fit and whether to return standard errors.
 
   \item{newdata}{
     an optional data frame supplying fit-time values of formula variable
-    \code{z} at which to evaluate the structural derivative. It may contain
-    any positive number of rows. Explicit \code{zeval} takes precedence.
+    \code{z} and any conditioning variables \code{x} at which to evaluate
+    the structural derivative. Explicit \code{zeval} and \code{xeval}
+    take precedence for their respective roles.
   }
 
   \item{se}{
@@ -366,7 +367,7 @@ Supply further options for estimation or plotting.
   Documentation guide: see \code{\link{np.kernels}} for kernels, \code{\link{np.options}} for global options, and \code{\link{plot}} for plotting options.
 
   Use \code{y ~ z | w} with a single endogenous variable
-  \code{z}. The finite-support estimator also accepts \code{y ~ z | w | x}.
+  \code{z}. Use \code{y ~ z | w | x} for categorical controls.
   The formula interface preserves additive transformations
   and factors through \code{model.frame}. Dot expansion and interaction
   operators do not identify unique kernel roles. Create an explicit
@@ -537,8 +538,16 @@ Supply further options for estimation or plotting.
   Jeffrey S. Racine \email{racinej@mcmaster.ca}
 }
 \note{
-  For a factor \code{z}, use categorical instruments and, optionally,
-  categorical controls. The inverse uses a separate empirical response mean
+  For continuous \code{z} with categorical controls, the estimator
+  selects a separate scalar path within each observed profile of
+  \code{x}. Each profile needs variation in \code{z} and adequate
+  support for the selected regression stages. Bandwidths, the location
+  anchor, regularization and standard errors use the observations of
+  that profile. The plot displays the most frequent observed profile.
+  In a tie it uses the first profile in the training data.
+
+  For a factor \code{z}, instruments may be continuous, categorical or
+  mixed. The inverse uses a separate empirical response mean
   within each observed exogenous profile. Ordered effects are adjacent
   differences, each counted once in selection. Nominal effects are
   differences from the first level with a probability-weighted penalty
