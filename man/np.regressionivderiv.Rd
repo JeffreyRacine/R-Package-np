@@ -322,9 +322,14 @@ Supply further options for estimation or plotting.
     Regression bandwidths may be fixed (\code{bwtype = "fixed"}, the
     default), generalized nearest neighbour (\code{"generalized_nn"})
     or adaptive nearest neighbour (\code{"adaptive_nn"}).
-    The neighbour rule applies to the conditional regressions. The
-    direct inverse uses a separate Gaussian marginal density and its
-    integrated distribution at one common normal-reference bandwidth.
+    For continuous \code{z}, the neighbour rule applies to the
+    conditional regressions. The direct inverse uses a separate positive
+    Gaussian density at a normal-reference bandwidth. With neighbour
+    regression the integral uses its Gaussian distribution. With fixed
+    regression the integral uses the specified continuous kernel at the
+    same marginal bandwidth. New fits center its integrated weights by
+    their own mean, so a constant input gives zero slope update.
+    Earlier saved objects retain their original centering.
     This choice is separate from \code{regularization}. Analytic
     comparisons and standard errors hold realized neighbour radii fixed.
     Zero radii and unresolved local systems can prevent estimation.

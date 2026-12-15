@@ -36,7 +36,7 @@
   out
 }
 
-.np_iv_ad_marginal <- function(z,at,h,dots) {
+.np_iv_ad_marginal <- function(z,at,h,dots,center.kernel=FALSE) {
   n <- length(z)
   m <- length(at)
   x <- data.frame(z=z)
@@ -45,9 +45,11 @@
     as.numeric(npksum(txdat=x,exdat=e,bws=h,operator=op,bandwidth.divide=TRUE,
                       ukertype="liracine",okertype="liracine")$ksum)/n
   f <- marginal("normal")
-  Fz <- marginal("integral")
   opts <- .np_iv_deriv_adjoint_dots(dots)
-  same <- .np_iv_default_marginal(opts)
+  # Historical records used the Gaussian CDF with all integrated kernels.
+  # A new nondefault kernel supplies its own centering term on each tile.
+  same <- center.kernel || .np_iv_default_marginal(opts)
+  if (!center.kernel) Fz <- marginal("integral")
   kernel <- function(i,options) {
     u <- do.call(npksum,c(list(txdat=x,exdat=e[i,,drop=FALSE],bws=h,
       operator="integral",return.kernel.weights=TRUE,bandwidth.divide=TRUE,
@@ -55,7 +57,11 @@
     t(matrix(u$kw,n,length(i)))
   }
   den <- n*NZD(f)
-  H <- .np_iv_ad_rows(n,m,function(i)(Fz[i]-kernel(i,opts))/den[i])
+  H <- .np_iv_ad_rows(n,m,function(i) {
+    K <- kernel(i,opts)
+    center <- if (center.kernel) rowMeans(K) else Fz[i]
+    (center-K)/den[i]
+  })
   if (identical(z,at)) H <- .np_iv_ad_project(H,x,h)
   H$panel <- function(cases) {
     if (any(f==.Machine$double.eps)) stop("IV density is on its numerical floor")
@@ -411,7 +417,9 @@
   training <- seq_len(n)
   P <- function(at,g,index=NULL) op(z,at,pilot,g,"z",index)
   marginal <- if (d && !is.null(local)) list() else s$dots
-  C <- if (d) function(at,g,index=NULL) .np_iv_ad_marginal(z[[1L]],at[[1L]],reverse,marginal) else
+  centered <- identical(s[["marginal.spec"]][["centering"]],"integrated-row")
+  C <- if (d) function(at,g,index=NULL)
+    .np_iv_ad_marginal(z[[1L]],at[[1L]],reverse,marginal,centered) else
     function(at,g,index=NULL) op(z,at,reverse,g,"z",index)
   A <- .np_iv_ad_project(op(w,w,residual,0L,"w",training))
   initial.stage <- function() op(w,w,initial,0L,"w",training)
@@ -1010,6 +1018,10 @@
   if (!is.null(record[["effects"]]))
     record$effects$support <- .np_iv_effect_support(record)
   record$path <- path
+  if (d && is.null(record[["finite"]]) && is.null(record[["regression.stages"]]) &&
+      !.np_iv_default_marginal(.np_iv_deriv_adjoint_dots(record$dots)))
+    record$marginal.spec <- list(bwtype="fixed",ckertype="gaussian",ckerorder=2L,
+                                 centering="integrated-row")
   record$smoothing.spec <- spec
   record$smoothing <- spec$effective
   record$nmulti <- nmulti
