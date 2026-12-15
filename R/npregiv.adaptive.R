@@ -1002,6 +1002,8 @@
   d <- family=="npregivderiv"
   record$family <- family
   if (!d) record$effects <- .np_iv_effect_schema(record$design)
+  if (!is.null(record[["effects"]]))
+    record$effects$support <- .np_iv_effect_support(record)
   record$path <- path
   record$smoothing.spec <- spec
   record$smoothing <- spec$effective

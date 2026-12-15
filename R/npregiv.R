@@ -2624,6 +2624,8 @@ print.npregiv <- function(x, ...) {
 
 summary.npregiv <- function(object, ...) {
   ans <- .np_iv_summary_payload(object, derivative = FALSE)
+  support <- object[["iv.record"]][["effects"]][["support"]]
+  if (!is.null(support)) ans$effect.support <- support
   class(ans) <- "summary.npregiv"
   ans
 }

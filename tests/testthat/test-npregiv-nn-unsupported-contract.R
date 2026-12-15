@@ -25,6 +25,18 @@ test_that("IV degree roles select only the continuous coordinates", {
   expect_error(.np_iv_degree_map(c(z=2L,o=1L,x=0L),z,w,x),"continuous")
 })
 
+test_that("raw IV table rank and contrast estimability are distinct", {
+  z <- factor(c(rep(1:3,c(5,3,2)),rep(1:3,c(2,3,5))))
+  w <- factor(rep(1:2,each=10))
+  test <- function(a) {
+    d <- list(z=a,w=w)
+    .np_iv_effect_support(list(design=d,effects=.np_iv_effect_schema(d)))
+  }
+  expect_identical(test(z)$rank,2L)
+  expect_identical(test(z)$contrasts$z$estimable,c(TRUE,FALSE,TRUE))
+  expect_false(any(test(ordered(z))$contrasts$z$estimable))
+})
+
 test_that("the IV bandwidth guard preserves lazy unrelated arguments", {
   guard <- get(".np_iv_require_fixed_bandwidth", envir = environment(npregiv))
   expect_null(guard())
