@@ -1,4 +1,7 @@
 test_that("a supplied scalar median uses corrected pairs when interval is omitted", {
+  skip_on_cran()
+  skip_if_not(spawn_mpi_slaves(1L), "MPI pool unavailable")
+  on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   old <- options(np.messages = FALSE, np.plot.progress = FALSE)
   on.exit(options(old), add = TRUE)
   j <- seq_len(110L)
@@ -21,6 +24,12 @@ test_that("a supplied scalar median uses corrected pairs when interval is omitte
     set.seed(419)
     before <- .Random.seed
     z <- do.call(plot, c(list(x = supplied), args))
+    expect_identical(.Random.seed, before)
+    expect_equal(nrow(z$panels[[1L]]$grid), 9L)
+    limits <- z$panels[[1L]]$intervals
+    expect_true(nrow(limits) == 9L && all(is.finite(limits$lower),
+                                        is.finite(limits$upper),
+                                        limits$lower <= limits$upper))
     selected <- summary(z)$bands
     expect_true(nrow(selected) > 0L)
     expect_true(all(selected$interval_argument == "omitted"))
