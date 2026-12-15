@@ -278,7 +278,17 @@
   target <- if (!gradients) "mean" else if (reg$icon[component])
     paste0("d",match(component,which(reg$icon))) else paste0("c",component)
   capture <- !is.null(state$adaptation) || !is.null(state$local.inference) || !is.null(state$main.capture)
-  fit <- .np_plot_regression_eval(reg, x, bws[["qdat", exact=TRUE]], grid,
+  # The mixed bias operator needs a single capture containing every contrast
+  # endpoint. The original grid still determines display order and multiplicity.
+  at <- grid
+  if (!is.null(state[["mixed"]])) {
+    if (startsWith(target, "c"))
+      at <- do.call(rbind, c(list(grid), .np_bias_frames(state, grid, target)$e))
+    at <- unique(at)
+    rownames(at) <- NULL
+    capture <- TRUE
+  }
+  fit <- .np_plot_regression_eval(reg, x, bws[["qdat", exact=TRUE]], at,
     gradients=gradients || outer, need.bias.capture=capture)
   result <- .np_bias_plot_errors(state, grid, target, method,
     law, wild, alpha, B, gaussian.draws, blocklen, band, fit=fit, calibration=interval, effective.calibration=effective)
