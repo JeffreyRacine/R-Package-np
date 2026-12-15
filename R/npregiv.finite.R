@@ -241,8 +241,8 @@
 }
 
 .np_iv_fd_frame <- function(z,x,key="z") {
-  z <- .np_iv_role_frame(z,key)
-  if (is.null(x)) z else data.frame(z,.np_iv_role_frame(x,"x"))
+  z <- .np_iv_predictor_frame(z,key)
+  if (is.null(x)) z else data.frame(z,.np_iv_predictor_frame(x,"x"))
 }
 
 .np_iv_fd_query <- function(z,at) {
