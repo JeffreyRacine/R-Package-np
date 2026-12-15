@@ -4470,6 +4470,14 @@
   )
   status <- native[["status"]]
   if (!identical(status, 0L)) {
+    # The support bound counts represented designs with nonzero kernel weight.
+    # The index is local to this batch, not a global bootstrap draw number.
+    failed <- native[["failed_system"]]
+    if (identical(status, 1L) && !is.null(rank.bounds) &&
+        isTRUE(rank.bounds[failed] == 0L) && isTRUE(all(Mvals[failed, ] == 0)))
+      stop(sprintf(paste0("fixed-LP solve failed at system %d in this batch: ",
+                          "no local support (no observation with nonzero kernel weight)"),
+                   failed), call. = FALSE)
     status.label <- c(
       "invalid input",
       "non-finite system",
