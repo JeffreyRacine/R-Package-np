@@ -36,7 +36,10 @@
     corrected <- differentiated <- FALSE
     pilot <- NULL
     seed <- if ("random.seed" %in% names(supplied)) supplied[["random.seed"]] else 42L
-    grid <- .np_iv_effect_grid(spec, calc, length(s$response), req, draws, seed)
+    # The deterministic case fan-out can advance the coordinator stream,
+    # including a single-task panel without Gaussian simulation.
+    grid <- .np_plot_structural_same_draws(
+      .np_iv_effect_grid(spec, calc, length(s$response), req, draws, seed))
     raw <- center <- list(value=grid$value)
     distinct <- grid$distinct
     lookup <- grid$lookup
