@@ -111,3 +111,53 @@
   }
   fail("The bounded automatic search found no valid objective.")
 }
+
+# A single vector may describe both regressions when the variables on
+# the two sides have different supports. Keep the ordinary positional
+# rules for any vector that already has a valid length in both stages.
+.np_iv_bound_map <- function(dots,z,w) {
+  if (!identical(dots[["ckerbound"]],"fixed")) return(NULL)
+  keys <- c("ckerlb","ckerub")
+  candidates <- keys[vapply(keys,function(k) {
+    value <- dots[[k]]
+    length(value)>1L && !is.null(names(value))
+  },logical(1L))]
+  if (!length(candidates)) return(NULL)
+  axes <- lapply(list(z=z,w=w),function(d) names(d)[vapply(d,is.numeric,logical(1L))])
+  names.all <- union(axes$z,axes$w)
+  valid <- function(n,cols,d) !length(cols) || n %in% c(length(cols),ncol(d))
+  map <- NULL
+  for (key in candidates) {
+    a <- dots[[key]]
+    if (valid(length(a),axes$z,z) && valid(length(a),axes$w,w)) next
+    if (!is.numeric(a) || !is.null(dim(a)) || anyNA(names(a)) ||
+        anyDuplicated(names(a)) || any(!nzchar(names(a))) ||
+        !setequal(names(a),names.all))
+      stop("Name each continuous IV coordinate once in ",key,". Expected ",
+           paste(names.all,collapse=", "),call.=FALSE)
+    if (is.null(map)) map <- list(z=list(),w=list())
+    for (role in names(axes)) map[[role]][[key]] <- unname(a[axes[[role]]])
+  }
+  map
+}
+
+.np_iv_bound_args <- function(args,bounds) {
+  for (key in names(bounds)) args[[key]] <- bounds[[key]]
+  args
+}
+
+.np_iv_bound_calibration <- function(fun,predictors,map,structural,instruments) {
+  force(fun)
+  force(predictors)
+  force(map)
+  force(structural)
+  force(instruments)
+  function(...) {
+    a <- list(...)
+    cols <- names(a[[predictors]])
+    bounds <- if (identical(cols,structural)) map$z else
+      if (identical(cols,instruments)) map$w else
+        stop("Unrecognized IV regression coordinates for fixed bounds",call.=FALSE)
+    do.call(fun,.np_iv_bound_args(a,bounds))
+  }
+}

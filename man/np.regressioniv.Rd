@@ -448,6 +448,14 @@ Supply further options for estimation or plotting.
     comparisons and standard errors hold realized neighbour radii fixed.
     Zero radii and unresolved local systems can prevent estimation.
 
+    With fixed bandwidths and \code{ckerbound = "fixed"}, a scalar
+    limit is shared. Each of \code{ckerlb} and \code{ckerub} keeps its
+    positional meaning if its length is valid for both regressions.
+    Otherwise name the limit for each continuous variable across both
+    regressions, listing shared variables once. For example, for
+    continuous \code{z} and \code{w} on different intervals use
+    \code{ckerlb = c(z = 0, w = 2)} and \code{ckerub = c(z = 1, w = 4)}.
+
     Additional kernel and bandwidth-scaling arguments supplied to the private
     IV regression and kernel-sum stages. In particular,
     \code{bandwidth.divide}, \code{ukertype}, and \code{okertype} retain their
