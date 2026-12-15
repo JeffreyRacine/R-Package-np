@@ -17,9 +17,10 @@
 \code{npregivderiv} estimates the derivative \eqn{\varphi'}{phi'} of
 the instrumental regression function defined by the conditional moment
 restriction \eqn{E[Y - \varphi(Z) \mid W] = 0}{E[Y - phi(Z) | W] = 0}.
-Here \eqn{Z} is a single continuous endogenous regressor and \eqn{W}
-denotes the instruments. The estimator uses the derivative formulation
-of Florens, Racine and Centorrino (2018). Both Landweber--Fridman
+For a single continuous endogenous regressor \eqn{Z} and instruments
+\eqn{W}, the estimator uses the derivative formulation of Florens,
+Racine and Centorrino (2018). The finite-support extension estimates
+first differences directly. Both Landweber--Fridman
 and Tikhonov regularization are available.
   \npGuideLinks}
 \usage{
@@ -99,9 +100,9 @@ Supply a formula, the individual training variables or a bandwidth object.
   }
 
   \item{x}{
-    for \code{npregivderiv.default}, reserved for interface compatibility. The present derivative estimator
-    supports one univariate endogenous \code{z} and does not yet support a
-    separate exogenous \code{x}; a non-\code{NULL} value fails explicitly. For
+    For a categorical endogenous variable, optional categorical exogenous
+    predictors. The direct continuous formulation uses no separate
+    exogenous regressors. For
     \code{plot.npregivderiv}, an \code{npregivderiv} object.
   }
 
@@ -114,8 +115,10 @@ Supply a formula, the individual training variables or a bandwidth object.
   }
 
   \item{z}{
-    one finite continuous numeric endogenous regressor with at least two
-    distinct support points.
+    One numeric endogenous regressor with at least two distinct finite
+    values, or an ordered or unordered factor with at least two levels.
+    In the finite-support formulation each conditioning stratum must
+    contain observations at every structural level.
   }
 
 \subsection{Evaluation Data And Returned Quantities}{
@@ -141,8 +144,7 @@ Choose where to evaluate the fit and whether to return standard errors.
   }
 
   \item{xeval}{
-    reserved with \code{x}; it is not available until the derivative operator
-    supports separate exogenous regressors.
+    Matching exogenous evaluation rows when \code{x} is supplied.
   }
 
   \item{zeval}{
@@ -248,7 +250,11 @@ The two methods use the same pilot and first residual bandwidths.
     Omit this argument when supplying \code{starting.values}.
   }
   \item{starting.values}{
-    A finite vector of starting derivatives in training-row order.
+    For categorical data, supply the first differences in observation
+    order with a single value per structural profile. Repeat the first
+    ordered difference for the first two levels. Use zero at the first
+    nominal level. For the continuous estimator, supply
+    a finite vector of starting derivatives in training-row order.
     Both methods integrate these slopes and center the resulting curve
     at the response mean. A separate \code{zeval} grid is not accepted with a
     supplied initialization because no interpolation rule for the externally
@@ -359,9 +365,9 @@ Supply further options for estimation or plotting.
 
   Documentation guide: see \code{\link{np.kernels}} for kernels, \code{\link{np.options}} for global options, \code{\link{plot}} for plotting options, and \code{\link{npRmpi.init}} for interactive/cluster MPI startup. See \code{\link{npRmpi.init}} details for performance tradeoffs (message passing/startup mode) and the \code{inst/Rprofile} manual-broadcast template.
 
-  Use \code{y ~ z | w} with a single continuous endogenous variable
-  \code{z}. The derivative estimator rejects the optional \code{| x}
-  partition. The formula interface preserves additive transformations
+  Use \code{y ~ z | w} with a single endogenous variable
+  \code{z}. The finite-support estimator also accepts \code{y ~ z | w | x}.
+  The formula interface preserves additive transformations
   and factors through \code{model.frame}. Dot expansion and interaction
   operators do not identify unique kernel roles. Create an explicit
   transformation with \code{I(a * b)} when needed. For evaluation,
@@ -531,8 +537,17 @@ Supply further options for estimation or plotting.
   Jeffrey S. Racine \email{racinej@mcmaster.ca}
 }
 \note{
-  The direct derivative estimator supports one continuous endogenous
-  variable \code{z} and no separate exogenous regressors \code{x}.
+  For a factor \code{z}, use categorical instruments and, optionally,
+  categorical controls. The inverse uses a separate empirical response mean
+  within each observed exogenous profile. Ordered effects are adjacent
+  differences, each counted once in selection. Nominal effects are
+  differences from the first level with a probability-weighted penalty
+  on centered category levels. Both formulations use the weighted
+  transpose of the fitted conditional moment operator. The default step
+  and penalty grid use a bound on its squared norm.
+  A finite regularized estimate need not be identified. Inspect
+  \code{summary(fit)$effect.support} for empirical contrast information.
+  The default plot conditions on the most frequent observed control profile.
 }
 
 \seealso{

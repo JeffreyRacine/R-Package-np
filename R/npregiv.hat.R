@@ -713,6 +713,8 @@
   } else if (!is.null(xeval)) stop("xeval requires an exogenous training role")
   if (!nrow(e) || anyNA(e)) stop("the IV evaluation grid must contain complete rows")
   order <- .np_iv_validate_integer(order,"s",0)
+  if (!is.null(s[["finite"]]))
+    return(.np_iv_ad_local(.np_iv_fd_hat(s,z,e,order)))
   if (is.character(variable) && family == "npregiv" && !is.null(s[["effects"]])) {
     schema <- s[["effects"]]
     if (!identical(schema[["version"]], 1L) || length(variable) != 1L ||
@@ -867,9 +869,10 @@ npregivhat <- function(bws, zeval=NULL, xeval=NULL, y=NULL, s=0L, variable=1L,
 }
 
 npregivderivhat <- function(bws, zeval=NULL, y=NULL, s=1L,
-                            output=c("matrix","apply","constraint","transpose","operator","offset")) {
+                            output=c("matrix","apply","constraint","transpose","operator","offset"),
+                            xeval=NULL) {
   .np_iv_hat_run("Preparing IV weights", {
-    op <- .np_iv_prepare(bws,"npregivderiv",zeval,NULL,s,1L)
+    op <- .np_iv_prepare(bws,"npregivderiv",zeval,xeval,s,1L)
     .np_iv_hat_result(op,match.arg(output),y)
   })
 }

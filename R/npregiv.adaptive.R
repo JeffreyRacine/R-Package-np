@@ -613,7 +613,8 @@
 .np_iv_ad_grid <- function(s,method,rule,constant=NULL,limit=NULL,alpha=NULL) {
   d <- s$family=="npregivderiv"
   n <- NROW(s$response)
-  scale <- if (d) stats::var(as.data.frame(s$design$z)[[1L]]) else 1
+  scale <- if (!is.null(s[["finite"]])) s$finite$scale else if (d)
+    stats::var(as.data.frame(s$design$z)[[1L]]) else 1
   if (!is.finite(scale) || scale<=0) stop("IV regularization requires positive design scale")
   tk <- method=="tikhonov"
   step <- if (is.null(constant)) 0.5/scale else constant
@@ -886,6 +887,8 @@
 
 .np_iv_ad_fit <- function(s,call,flags,ptm=proc.time(),o=NULL,cases=seq_along(s$response)) {
   force(ptm)
+  if (!is.null(s[["finite"]]))
+    return(.np_iv_fd_fit(s,call,flags,ptm,o,cases))
   if (isTRUE(flags$se)) .np_iv_ad_check_support(s$dots)
   if (is.null(o)) o <- .np_iv_ad_build(s)
   if (length(flags)) for (name in names(flags)) flags[[name]] <- .np_iv_validate_flag(flags[[name]],name)
@@ -1112,11 +1115,19 @@
   pilot$iterate.max <- 2L
   s <- do.call(base,c(pilot,dots))
   s$method <- solver
+  if (!is.null(s[["finite"]])) {
+    o <- .np_iv_ad_checked(.np_iv_ad_comm(),.np_iv_fd_build(s))
+    s$finite$scale <- o$L
+  }
   grid <- .np_iv_ad_grid(s,solver,rule,args[["constant"]],args[["iterate.max"]],args[["alpha"]])
   s$controls$constant <- grid$step
   .np_iv_hat_run("IV regularization",{
-    o <- .np_iv_ad_checked(.np_iv_ad_comm(),.np_iv_ad_build(s))
-    s$selection <- .np_iv_ad_select(s,o,grid)
+    if (!is.null(s[["finite"]])) {
+      s$selection <- .np_iv_fd_select(s,o,grid)
+    } else {
+      o <- .np_iv_ad_checked(.np_iv_ad_comm(),.np_iv_ad_build(s))
+      s$selection <- .np_iv_ad_select(s,o,grid)
+    }
     s$regularization <- s$selection$rule
     .np_iv_ad_replay(s,cl,args[flags],start,o)
   })

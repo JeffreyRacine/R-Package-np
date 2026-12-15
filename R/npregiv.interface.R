@@ -844,6 +844,10 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
   z <- object[["z"]]
   shaped <- object[["iv.shape.display"]]
   slice <- NULL
+  if (family=="npregivderiv" && !is.null(object[["iv.record"]][["finite"]])) {
+    slice <- .np_iv_fd_slice(object,gradients)
+    z <- slice$training
+  }
   if (family == "npregiv" && (!is.null(plot.vars) || !is.null(neval) ||
       (gradients && !is.null(object[["iv.record"]][["effects"]])) ||
       (NCOL(z) > 1L && !is.null(object[["iv.record"]])))) {

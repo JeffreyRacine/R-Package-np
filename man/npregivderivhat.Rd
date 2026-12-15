@@ -13,7 +13,8 @@ npregivderivhat(bws,
                 y = NULL,
                 s = 1L,
                 output = c("matrix", "apply", "constraint",
-                           "transpose", "operator", "offset"))
+                           "transpose", "operator", "offset"),
+                xeval = NULL)
 }
 
 \arguments{
@@ -44,8 +45,14 @@ Choose the evaluation sites, derivative order and form of the response weights.
   }
 
   \item{s}{
-    Use \code{1} for the directly estimated slope or \code{0}
-    for the integrated, centered level.
+    Use \code{1} for the directly estimated slope or first difference
+    and \code{0} for the reconstructed level.
+  }
+
+  \item{xeval}{
+    Exogenous factor rows for a finite-support fit with conditioning
+    variables. Keep the training levels and supply one row per
+    \code{zeval} row.
   }
 
   \item{zeval}{
@@ -56,6 +63,11 @@ Choose the evaluation sites, derivative order and form of the response weights.
 }
 
 \details{
+  For a categorical endogenous variable, select observed profiles
+  at the original factor levels. The transpose sums the contributions
+  of repeated evaluation profiles. The operator includes the estimated
+  conditional mean used as the anchor for each stratum.
+
   A named polynomial degree vector is resolved by the original fit.
   The operator reuses the degree of each regression stage, including
   those on the instruments. With fixed tuning the estimate has the form

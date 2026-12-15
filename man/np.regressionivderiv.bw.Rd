@@ -16,9 +16,11 @@ npregivderivbw(y,
 \arguments{
   \item{y}{
     A numeric response vector, a formula of the form
-    \code{y ~ z | w}, or a fitted
+    \code{y ~ z | w} or \code{y ~ z | w | x}, or a fitted
     \code{npregivderiv} object. Here \code{z} is a single
-    continuous endogenous regressor and \code{w} supplies the instruments.
+    continuous or categorical endogenous regressor and \code{w} supplies
+    the instruments. A categorical \code{z} admits categorical controls
+    \code{x} in the finite-support formulation.
   }
 
   \item{\dots}{
@@ -32,6 +34,10 @@ npregivderivbw(y,
 }
 
 \details{
+  The finite-support path stores the chosen effect metric, operator
+  scale and smoothing stages. Its first differences and reconstructed
+  levels share one regularization choice.
+
   For nearest-neighbour regression the saved stages include the selected
   counts and kernel choices. Reuse this object to preserve the distinction
   between training sites and new evaluation coordinates.

@@ -76,7 +76,7 @@
 .np_iv_effect_wild <- function(s, family, center, request) {
   .np_iv_ad_check_support(s$dots)
   n <- length(s$response)
-  calc <- .np_iv_effect_score_owner(s)
+  calc <- if (!is.null(s[["finite"]])) .np_iv_fd_scores(s) else .np_iv_effect_score_owner(s)
   draws <- matrix(0,request$B,length(center))
   initial <- .np_rng_scope_capture()
   for (i in .np_iv_chunks(seq_along(center),512L)) {
@@ -96,7 +96,7 @@
   for (key in intersect(c("interval","bootstrap","band","alpha","B"),names(supplied)))
     if (length(supplied[[key]])!=1L || anyNA(supplied[[key]]))
       stop(key," must specify one value",call.=FALSE)
-  s <- .np_iv_tuning(object,"npregiv")
+  s <- .np_iv_tuning(object,spec$family)
   family <- .np_iv_effect_family(spec)
   at <- spec$curve.args$x[family$index]
   center <- spec$curve.args$y[family$index]
