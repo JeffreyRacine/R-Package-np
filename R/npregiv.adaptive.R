@@ -770,7 +770,9 @@
 .np_iv_ad_plot <- function(s,ze,xe,gradient,partial) {
   o <- .np_iv_ad_build(s)
   at <- .np_iv_plot_columns(ze,xe)
-  e <- .np_iv_ad_target(o,at,if (gradient) partial else 0L)
+  e <- if (gradient && is.character(partial))
+    .np_iv_effect_target(o, at, match(partial, s$effects$labels)) else
+    .np_iv_ad_target(o,at,if (gradient) partial else 0L)
   path <- .np_iv_ad_selected(s,o)
   state <- path$states[[1L]]
   phi <- if (o$d) drop(o$J(state$q))+mean(s$response) else drop(state$q)
@@ -782,7 +784,9 @@
   path <- .np_iv_ad_selected(s,o)
   function(at,gradient=FALSE,training=FALSE,left=NULL,training.rows=NULL) {
     at <- as.data.frame(at)
-    e <- .np_iv_ad_target(o,at,as.integer(gradient),training,training.rows)
+    e <- if (is.character(gradient))
+      .np_iv_effect_target(o, at, match(gradient, s$effects$labels)) else
+      .np_iv_ad_target(o,at,as.integer(gradient),training,training.rows)
     compress <- if (is.null(left)) identity else function(x) left%*%x
     value <- compress(.np_iv_ad_evaluate(o,path$inputs,path$states[[1L]]$u,e))
     D <- matrix(0,length(value),o$n)
