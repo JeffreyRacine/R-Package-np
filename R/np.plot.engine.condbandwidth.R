@@ -60,7 +60,8 @@
            plot.rug = FALSE,
            ...,
            .ordinary.sd = FALSE, .np.group.cdf = FALSE, random.seed, .np.empty.report = NULL,
-           tol = 1.490116e-04, small = 1.490116e-05, itmax = 10000, gaussian.draws = 9999L, .np.response.pilot = FALSE){
+           tol = 1.490116e-04, small = 1.490116e-05, itmax = 10000, gaussian.draws = 9999L, .np.response.pilot = FALSE,
+           .np.move = FALSE){
 
     # Preserve historical quantile slices unless the caller selects a surface.
     # Capture presence before argument forwarding or local assignments.
@@ -525,6 +526,10 @@
       identical(plot.errors.boot.calibration, "default") && is.ordered(xdat[[1L]]) &&
       !anyNA(xdat[[1L]]) && all(is.finite(ydat[[1L]]))
     bootstrap.errors <- compute.bootstrap.errors
+    move <- .np.move && !new.conditional && !quantreg && !proper && !plot.bxp &&
+      identical(plot.errors.boot.method, "inid") &&
+      identical(plot.errors.boot.calibration, "default") &&
+      (!gradients || all(gradient.order == 1L))
     if (group.cdf) {
       bootstrap.errors <- .np_group_cdf_boot
       draw.label <- "group-cdf-pairs"
@@ -1302,6 +1307,20 @@
           lsq.interval(slice, gradient_component_index(i, 1L))
         })
       }
+      slice.errors <- bootstrap.errors
+      if (move) {
+        moved <- .np_plot_move_attempt(.np_plot_move_slices(
+          bws, xdat, ydat, exdat, eydat, xtrim, ytrim, neval,
+          gradients, plot.gradient.available, plot.errors.boot.num,
+          plot.errors.type, plot.errors.alpha))
+        move <- !is.null(moved)
+        if (move) {
+          slice.errors <- function(slice.index, gradient.index, ...)
+            moved[[slice.index]][[gradient.index]]
+          draw.label <- "conditional-transport-score"
+          if (plot.errors.type == "pmzsd") plot.errors.type <- "pointwise"
+        }
+      }
       plot.index = 0
       xOrY = "x"
 
@@ -1519,7 +1538,7 @@
               }
             }
             else if (plot.errors.method == "bootstrap"){
-              temp.boot.raw <- withCallingHandlers(bootstrap.errors(.ordinary.sd = .ordinary.sd, tol = tol, small = small, itmax = itmax,
+              temp.boot.raw <- withCallingHandlers(slice.errors(.ordinary.sd = .ordinary.sd, tol = tol, small = small, itmax = itmax,
                         xdat = xdat,
                         ydat = ydat,
                         exdat = subcol(exdat,ei,i)[seq_len(xi.neval),, drop = FALSE],
@@ -1556,7 +1575,7 @@
                 temp.boot <- temp.boot.raw[["bxp"]]
               } else {
                 component.boot.se <- temp.boot.raw[["bootstrap.se", exact = TRUE]]
-                if (.ordinary.sd || group.cdf) component.inference <- temp.boot.raw$inference
+                if (.ordinary.sd || group.cdf || move) component.inference <- temp.boot.raw$inference
                 temp.err[seq_len(xi.neval),] <- temp.boot.raw[["boot.err"]]
                 temp.all.err <- temp.boot.raw[["boot.all.err"]]
                 temp.boot <- temp.boot.raw[["bxp"]]
@@ -1967,7 +1986,7 @@
                 temp.all.err <- asym.obj$all.err
               }
               else if (plot.errors.method == "bootstrap"){
-                temp.boot <- withCallingHandlers(bootstrap.errors(.ordinary.sd = .ordinary.sd, tol = tol, small = small, itmax = itmax,
+                temp.boot <- withCallingHandlers(slice.errors(.ordinary.sd = .ordinary.sd, tol = tol, small = small, itmax = itmax,
                           xdat = xdat,
                           ydat = ydat,
                           exdat = exdat[seq_len(xi.neval),, drop = FALSE],
@@ -1997,7 +2016,7 @@
                           proper.control = proper.args$proper.control,
                           bws = bws), np_ordinary_spread = mark.ordinary)
                 component.boot.se <- temp.boot[["bootstrap.se", exact = TRUE]]
-                if (.ordinary.sd || group.cdf) component.inference <- temp.boot$inference
+                if (.ordinary.sd || group.cdf || move) component.inference <- temp.boot$inference
                 temp.err[seq_len(xi.neval),] <- temp.boot[["boot.err"]]
                 temp.all.err <- temp.boot[["boot.all.err"]]
                 temp.boot <- temp.boot[["bxp"]]

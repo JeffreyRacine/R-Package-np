@@ -802,7 +802,7 @@ np_render_control <- function(style = c("band", "bar"),
         (is.null(dots[["plot.errors.boot.method"]]) ||
          identical(dots[["plot.errors.boot.method"]], "inid")))
       dots$.np.group.cdf <- TRUE
-  if (inherits(bws, "conbandwidth") &&
+  if (inherits(bws, c("conbandwidth", "condbandwidth")) &&
       .np_plot_move_request(bws, dots, family.request))
     dots$.np.move <- TRUE
   if (inherits(bws, "sibandwidth") && !index.refit && !is.null(family.request) &&

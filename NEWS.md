@@ -1,5 +1,18 @@
 # npRmpi 0.80-4
 
+* With one continuous predictor and supplied shift and scale, eligible
+  bias-corrected local linear median plots now use symmetric SD limits
+  from the corrected regression on the transformed response. The
+  calculation holds the supplied inputs fixed. Slope bands can be wide.
+* Conditional density slices with one continuous and one ordered
+  predictor now account for uncertainty in the response correction on
+  eligible bias-corrected bootstrap plots.
+* Conditional distribution slices with one continuous and one
+  ordered predictor now use joint response scores on eligible
+  bias-corrected bootstrap plots. Slope limits include threshold bounds.
+* Eligible median plots for a supplied transformation with one
+  continuous and one ordered predictor now use leverage-adjusted case
+  scores for the bias correction. Slope bands can be very wide.
 * Both IV estimators now default to adaptive Landweber--Fridman
   regularization. Choose `method = "tikhonov"` for a penalized correction,
   or `regularization = "rule-of-thumb"` for a single sample-size choice.
