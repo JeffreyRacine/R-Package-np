@@ -15,7 +15,10 @@
   if (!eligible) return(FALSE)
   call <- b[["call"]]
   if (!is.call(call)) return(FALSE)
-  if (.np_plot_lsq_fixed_target(b)) return(FALSE)
+  if (.np_plot_lsq_fixed_target(b))
+    return(identical(b[["scale.type"]], "supplied") &&
+           all(c("scale", "delta") %in% names(call)) &&
+           identical(call[["bandwidth.compute"]], FALSE))
   identical(b[["scale.type"]], "pilot-ll") &&
     is.null(b[["optim"]][["fixed.delta"]]) && isTRUE(b[["optim"]][["num.feval"]] > 1L)
 }
@@ -28,6 +31,7 @@
 }
 
 .np_mixed_median_prepare <- function(b) {
+  fixed <- .np_plot_lsq_fixed_target(b)
   x <- as.data.frame(b[["xdat"]])
   r <- which(vapply(x, is.numeric, TRUE))
   j <- which(vapply(x, is.ordered, TRUE))
@@ -37,10 +41,20 @@
     .np_mixed_median_unavailable("incomplete median training data")
   groups <- split(seq_len(nrow(x)), x[[j]], drop = FALSE)
   h <- .np_plot_lsq_row_recipe(b[["reg.bws"]])$bws[r]
-  if (!isTRUE(is.finite(h) && h > 0) || any(lengths(groups) < 5L))
+  minimum <- if (fixed) 3L else 5L
+  if (!isTRUE(is.finite(h) && h > 0) || any(lengths(groups) < minimum))
     .np_mixed_median_unavailable("insufficient within-group support")
-  list(y = y, z = x[[r]], r = r, j = j, n = nrow(x), h = h,
-       groups = groups)
+  if (fixed) {
+    transformed <- y + stats::qnorm(b[["delta"]]) * b[["scale"]]
+    if (any(!is.finite(transformed)) ||
+        !isTRUE(all.equal(as.numeric(transformed), as.numeric(b[["qdat"]]), tolerance = 1e-12)))
+      .np_mixed_median_unavailable("inconsistent supplied transformation")
+    y <- as.numeric(transformed)
+  }
+  job <- list(y = y, z = x[[r]], r = r, j = j, n = nrow(x), h = h,
+              groups = groups)
+  if (fixed) job[["fixed.shift"]] <- TRUE
+  job
 }
 
 # Solve the smooth check score and differentiate both its fitted polynomial
@@ -133,6 +147,8 @@
 }
 
 .np_mixed_median_band <- function(job, grid, component, gradients, B, alpha, band) {
+  if (isTRUE(job[["fixed.shift"]]))
+    return(.np_supplied_median_band(job, grid, component, gradients, B, alpha, band))
   m <- nrow(grid)
   size <- max(1L, min(256L, floor(2^19 / max(job$n, B))))
   seed <- get(".Random.seed", .GlobalEnv, inherits = FALSE)
@@ -196,6 +212,156 @@
         unresolved.draws = sum(unresolved), empirical = marginal,
         joint.empirical = sort.int(maximum, partial = rank)[rank], leverage = leverage,
         sign.benchmark = benchmark)),
+      scope = "one median target across the displayed grid", draws = B,
+      coverage.status = "approximate", grid.size = m))
+}
+
+.np_supplied_median_sites <- function(job, grid, component, gradients) {
+  slope <- gradients && component == job$r
+  difference <- gradients && component == job$j
+  d <- if (slope) 3L else 2L
+  h <- job$h * job$n^(.2 - 1/(3 + 2*d))
+  if (slope) {
+    width <- stats::sd(job$z)
+    middle <- stats::IQR(job$z) / sqrt(3)
+    if (middle > 0) width <- min(width, middle)
+    h <- min(h, width * job$n^(-1/5))
+  }
+  u <- grid[[job$r]]
+  g <- match(as.character(grid[[job$j]]), names(job$groups))
+  m <- length(u)
+  y <- job$y
+  leverage <- residual <- numeric(m)
+  row <- influence <- matrix(0, m, job$n)
+  spacing <- rep(h, m)
+  # Keep a residual degree of freedom for the leverage correction.
+  degree <- pmin(d, lengths(job$groups) - 2L)
+  radius <- pmax(degree + 2L, ceiling(sqrt(lengths(job$groups))))
+  for (i in seq_len(m)) {
+    a <- if (difference) max(2L, g[i]) else g[i]
+    groups <- if (difference) c(a, a - 1L) else a
+    # The variance calculation lives in the residual space. A difference
+    # can use information from both distinct contributing groups.
+    residual[i] <- sum(lengths(job$groups[groups]) - degree[groups] - 1L)
+    for (k in groups) {
+      ii <- job$groups[[k]]
+      j <- radius[k]
+      distance <- abs(job$z[ii] - u[i])
+      spacing[i] <- max(spacing[i], sort.int(distance, partial = j)[j])
+    }
+    for (k in groups) {
+      ii <- job$groups[[k]]
+      delta <- job$z[ii] - u[i]
+      t <- delta / spacing[i]
+      W <- exp(-.5*t*t)
+      # A selected near-global bandwidth can make every polynomial
+      # column numerically tiny. Change coordinates, never the weights.
+      unit <- min(spacing[i], max(abs(delta)))
+      if (unit == 0) .np_mixed_median_unavailable("no local variation")
+      if (unit < spacing[i]) t <- delta / unit
+      V <- switch(degree[k], cbind(1, t), cbind(1, t, t*t), cbind(1, t, t*t, t*t*t))
+      K <- crossprod(V, W*V)
+      if (!isTRUE(rcond(K) >= 1e-10))
+        .np_mixed_median_unavailable("insufficient local polynomial rank")
+      A <- solve(K, t(W*V))
+      L <- A[1L + slope, ] * (if (k == a) 1 else -1) / (if (slope) unit else 1)
+      estimate <- drop(V %*% (A %*% y[ii]))
+      e <- y[ii] - estimate
+      if (max(abs(e)) <= 64 * .Machine$double.eps * max(abs(y[ii]), abs(estimate)))
+        .np_mixed_median_unavailable("unresolved within-group residual variation")
+      v <- 1 - colSums(t(V)*A)
+      if (any(v <= 1e-10)) .np_mixed_median_unavailable("unit local polynomial leverage")
+      leverage[i] <- max(leverage[i], 1 - min(v))
+      row[i, ii] <- L
+      influence[i, ii] <- L * e/v
+    }
+  }
+  center <- drop(row %*% y)
+  list(center = center, F = influence - rowMeans(influence),
+       leverage = leverage, residual = residual,
+       h = spacing, d = if (all(degree == d)) d else degree, slope = slope, difference = difference)
+}
+
+.np_supplied_median_band <- function(job, grid, component, gradients, B, alpha, band) {
+  m <- nrow(grid)
+  size <- max(1L, min(256L, floor(2^19 / max(job$n, B))))
+  seed <- get(".Random.seed", .GlobalEnv, inherits = FALSE)
+  .np_bias_replay_check("inid", NULL, m > size, seed = seed)
+  center <- se <- df <- marginal <- radius <- leverage <- numeric(m)
+  effective <- residual <- numeric(m)
+  maximum <- numeric(B)
+  unresolved <- logical(B)
+  alternate <- NULL
+  concentrated <- FALSE
+  rank <- min(B, ceiling((1 - alpha) * (B + 1)))
+  for (first in seq.int(1L, m, by = size)) {
+    ii <- first:min(first + size - 1L, m)
+    model <- .np_supplied_median_sites(job, grid[ii, , drop = FALSE], component, gradients)
+    radius[ii] <- model$h
+    leverage[ii] <- model$leverage
+    center[ii] <- model$center
+    se[ii] <- sqrt(rowSums(model$F^2))
+    if (any(!is.finite(se[ii]) | se[ii] <= 0))
+      .np_mixed_median_unavailable("zero joint case variation")
+    A <- model$F / se[ii]
+    effective[ii] <- 1 / rowSums(A^4)
+    residual[ii] <- model$residual
+    df[ii] <- pmin(effective[ii], residual[ii])
+    concentrated <- concentrated || .np_plot_pair_concentrated(effective[ii], ncol(A), alpha)
+    draw <- .np_plot_pair_pivot(A, B, rank, seed, adaptive = TRUE)
+    alternate <- .np_plot_pair_alternate(alternate, draw, ii, rank, m > size || concentrated)
+    if (first == 1L) end <- draw$end
+    else if (!identical(end, draw$end))
+      stop("Median score streams disagree across grid tiles.", call. = FALSE)
+    unresolved <- unresolved | draw$unresolved
+    marginal[ii] <- draw$marginal
+    maximum <- pmax(maximum, draw$maximum)
+    .np_plot_progress_notify(stage = "Calibrating median scores", done = max(ii),
+                             total = m, unit = "grid")
+  }
+  original <- concentrated || sum(unresolved) > B - rank
+  if (original) {
+    marginal <- alternate$point
+    maximum <- alternate$maximum
+  }
+  point <- pmax(marginal, stats::qt(alpha/2, df, lower.tail = FALSE))
+  joint <- max(point, sort.int(maximum, partial = rank)[rank])
+  if (!is.finite(joint)) .np_mixed_median_unavailable("unresolved joint cutoff")
+  assign(".Random.seed", end, .GlobalEnv)
+  multiple <- pmax(joint, stats::qt(alpha/(2*m), df, lower.tail = FALSE))
+  width <- function(k) cbind(lower = se*k, upper = se*k)
+  widths <- list(pointwise = width(point), simultaneous = width(joint),
+                 bonferroni = width(multiple))
+  err <- cbind(widths[[if (band == "all") "simultaneous" else band]], center = center)
+  conditions <- "Supplied scale and shift fixed. The transformed conditional mean must equal the median"
+  if (original)
+    conditions <- paste0(conditions,
+      if (concentrated) ". Concentrated case scores" else ". Unresolved maximum rank",
+      ". ", sum(unresolved),
+      " unresolved draws in the initial calibration. Every draw and site uses the original corrected score SD")
+  else if (any(unresolved))
+    conditions <- paste0(conditions, ". ", sum(unresolved),
+                         " draws with uncertain roots bounded by infinity")
+  list(err = err, all.err = widths, se = se,
+    inference = list(se = se, construction = "mixed-median-score",
+      calibration.method = if (original) "original-scale pairs score" else
+        "re-studentized pairs score",
+      resolution.limited = ((B + 1) * alpha < 1),
+      endpoint.construction = paste(if (original) "Original-scale" else "Re-studentized",
+        "case scores and a concentration-based t benchmark",
+        "for the corrected within-group polynomial. Joint limits use a common maximum."),
+      correction = "Within-group response polynomial",
+      law = "inid", target = if (model$difference) "adjacent median difference" else
+        if (model$slope) "median slope" else "conditional median",
+      conditioning = paste0(conditions, ". Fixed tuning and independent cases. ",
+        "Requires smooth local structure and a regular median. The approximate t benchmark uses at most the residual degrees of freedom."),
+      settings = list(critical.components = list(degree = model$d, pilot.width = radius,
+        rank = rank, simultaneous = joint, df = df,
+        effective = effective, residual = residual,
+        unresolved.draws = sum(unresolved), original.scale = original,
+        concentrated = concentrated, empirical = marginal,
+        joint.empirical = sort.int(maximum, partial = rank)[rank], leverage = leverage,
+        sign.benchmark = NULL)),
       scope = "one median target across the displayed grid", draws = B,
       coverage.status = "approximate", grid.size = m))
 }

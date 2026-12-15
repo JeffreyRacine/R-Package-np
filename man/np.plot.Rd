@@ -2388,6 +2388,50 @@ variance approximation and a Bennett bound for rare events. Limits
 can be conservative. A pure group can have zero estimated standard
 error and still have a nonzero interval.
 
+For slices with one continuous and one ordered predictor, the following
+calculations use fixed, unbounded second-order Gaussian smoothing of
+the continuous variables. Leave shape constraints off.
+
+For \code{npcdens} slices with a continuous response, use local constant
+or local linear regression without shape constraints. Within each ordered
+group, the calculation adjusts responses for the estimated local slope
+and moves each adjusted response halfway toward its local weighted mean.
+The case scores include variation in that slope and those means.
+Density levels use score inversion. The limits for levels, continuous slopes
+and adjacent differences span the results at the original and half the
+response bandwidth. The reported standard errors use the original bandwidth.
+
+For \code{npcdist} slices with a continuous response, use local constant
+or local linear regression without shape constraints. The calculation
+adjusts responses for the local slope within each ordered group and moves
+each adjusted response halfway toward its local weighted mean. The scores
+include variation in both steps. Probability levels and adjacent differences
+use score inversion at the original and half the response bandwidth.
+The limits span both sets of endpoints. For continuous slopes they instead
+span the score limits and bounds for local slopes of the threshold indicator.
+These include a shorter predictor bandwidth where identified. Those bounds
+assume a fixed design and local linearity. Curvature and bandwidth selection
+can still impair coverage of the derivative.
+
+For a scalar \code{nplsqreg} median use local linear regression with
+\code{scale} and \code{delta} supplied and \code{bandwidth.compute=FALSE}.
+Both inputs stay fixed. A polynomial within each ordered group estimates the
+conditional mean of the transformed response. This targets the median only
+when that mean equals the conditional median of the original response.
+Levels and adjacent differences use up to a quadratic and continuous slopes
+up to a cubic, subject to local support. The slope pilot uses the smaller
+of the standard deviation and a positive interquartile range divided by
+the square root of three to cap smoothing before allowing for sparse sites.
+The scores adjust residuals for leverage. Slope bands can be very wide.
+
+For density differences, continuous slopes and the supplied median,
+concentrated scores or an unresolved maximum rank can make
+re-studentization unreliable. The affected target
+then uses the original corrected score scale on the same case draws at
+every site. Approximate t critical values also enter the limits.
+Density slopes can have poor simultaneous coverage, especially near
+the boundaries. Probability limits can be conservative.
+
 For the scalar \code{nplsqreg} median with one continuous and one
 ordered predictor, use a local line, a fitted shift and the fitted
 local-linear scale pilot with a fixed, unbounded second-order Gaussian
@@ -2400,7 +2444,20 @@ with a re-studentized score and approximate t calibration. A single
 high-leverage observation can make an entire slope band very wide.
 Coverage may still fall short near the edges of a group.
 The calculation assumes a regular median and smooth variation within
-each group. A supplied transformation retains its earlier calculation.
+each group.
+
+For a scalar \code{nplsqreg} median with one continuous predictor,
+a supplied scale and an explicit \code{delta}, a fixed local linear
+fit with unbounded second-order Gaussian smoothing can use the
+corrected regression interval. With independent pairs and the
+bias-corrected centre, omitting the interval selects
+\code{interval="symmetric-sd"} for eligible levels and first slopes.
+The recorded call must specify \code{bandwidth.compute=FALSE}.
+The calculation holds the scale, shift and bandwidth fixed.
+It targets the conditional mean of the transformed response and
+its derivative. Interpretation as the original median and its
+derivative requires that the model equate these functions.
+Slope bands can be very wide, particularly near the boundaries.
 
 For a scalar \code{nplsqreg} median with just one continuous predictor
 and a fitted shift, the default bias-corrected bootstrap perturbs the estimated shift and the corrected

@@ -1016,6 +1016,38 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
     args$.ordinary.sd <- TRUE
     return(draw(args))
   }
+  # A known shift and scale fix the transformed response. Keep the
+  # empirical case law and include both regression and correction rows.
+  if (identical(args[["plot.errors.method"]], "bootstrap") &&
+      identical(args[["plot.errors.center"]], "bias-corrected") &&
+      is.null(family.request[["interval"]]) && is.null(args[["bias.control"]]) &&
+      is.null(args[["plot.errors.boot.calibration"]]) &&
+      (is.null(args[["plot.errors.boot.method"]]) ||
+       identical(args[["plot.errors.boot.method"]], "inid")) &&
+      (is.null(args[["plot.errors.boot.nonfixed"]]) ||
+       identical(args[["plot.errors.boot.nonfixed"]], "exact")) &&
+      is.null(args[["plot.errors.boot.blocklen"]]) &&
+      !isTRUE(args[["plot.bxp"]]) &&
+      !identical(args[["plot.errors.type"]], "pmzsd") &&
+      (is.null(args[["gradient.order"]]) || isTRUE(args[["gradient.order"]] == 1L))) {
+    b <- x[["bws"]]
+    r <- b[["reg.bws"]]
+    cl <- b[["call"]]
+    if (isTRUE(length(tau) == 1L && tau == .5 && length(b[["tau"]]) == 1L &&
+               b[["tau"]] == .5 && r[["ncon"]] == 1L && r[["nord"]] == 0L &&
+               r[["nuno"]] == 0L && r[["type"]] == "fixed" &&
+               r[["regtype"]] == "ll" && r[["ckertype"]] == "gaussian" &&
+               r[["ckerorder"]] == 2L && r[["ckerbound"]] == "none") &&
+        is.call(cl) && all(c("delta", "scale") %in% names(cl)) &&
+        identical(cl[["bandwidth.compute"]], FALSE) &&
+        identical(b[["scale.type"]], "supplied") &&
+        .np_plot_lsq_fixed_target(b)) {
+      candidate <- args
+      candidate$plot.errors.boot.calibration <- "symmetric-sd"
+      if (is.null(candidate[["plot.errors.type"]])) candidate$plot.errors.type <- "pointwise"
+      return(draw(candidate))
+    }
+  }
   strict.sd <- identical(family.request[["interval"]], "sd")
   mixed <- .np_mixed_median_request(x$bws, args, family.request)
   if (!mixed && !.np_plot_lsq_profile_default(x$bws, args, family.request, gradients)) {
@@ -1036,7 +1068,8 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
   # if the additional, mandatory pilot cannot be identified.
   decline <- function(e) {
     reason <- paste0("[",e$role,"] ",conditionMessage(e))
-    warning("The joint fitted-shift interval is unavailable. ", reason,
+    warning(if (mixed && .np_plot_lsq_fixed_target(x$bws)) "The joint supplied-shift interval is unavailable. " else
+              "The joint fitted-shift interval is unavailable. ", reason,
             "\nUsing the ordinary bootstrap, which omits correction uncertainty.",
             call. = FALSE)
     result <- withVisible(draw(args))

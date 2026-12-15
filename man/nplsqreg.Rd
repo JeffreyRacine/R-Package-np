@@ -262,6 +262,14 @@ selection, prediction, or plotting route.
   symmetric SD intervals admit the Gaussian approximation and the supported
   bootstrap laws of that regression, including residual multipliers. These
   intervals condition on the supplied scale and shift.
+  For the scalar median with one continuous predictor, supplied scale,
+  explicit \code{delta}, a recorded \code{bandwidth.compute=FALSE} and
+  fixed unbounded second-order Gaussian local linear smoothing,
+  eligible bias-corrected independent pairs plots select this symmetric
+  SD interval when the interval is omitted. It includes uncertainty in
+  the regression correction. Treat shift and scale as known. If these
+  inputs were estimated separately, their estimation uncertainty is
+  excluded. First derivative bands can be very wide near boundaries.
   A fixed transformed response also admits the regression child's
   \code{interval="basic-envelope"}, \code{"basic-local-envelope"} and
   \code{"asymmetric-sd-envelope"} with its supported bootstrap laws,
@@ -338,6 +346,13 @@ selection, prediction, or plotting route.
   for levels and first derivatives between the lower and upper quartiles.
   Each draw refits the check-loss shift on its resampled observations.
   The bootstrap and Gaussian versions use different reference distributions.
+
+  For a scalar median with one continuous and one ordered predictor,
+  a supplied scale and shift and a fixed local linear fit, the automatic
+  corrected plot can use within-group polynomials and leverage-adjusted
+  case scores. The target is the conditional mean of the supplied
+  transformation. This is a median only under the corresponding model.
+  See \code{\link{plot.np}} for the conditions.
 
   For an eligible scalar median with a fitted shift and one continuous
   predictor, the default bias-corrected bootstrap accounts jointly for
