@@ -13,6 +13,17 @@
   The `p` argument has been removed. Use `regtype = "lc"` for local
   constant or `regtype = "lp"` with an explicit `degree` for a polynomial.
 
+* IV fits, bandwidth objects and response weights support mixed instrument
+  regressions, named polynomial degrees and nearest-neighbour smoothing.
+  Level fits report categorical contrasts. Direct fits support one
+  continuous, ordered or unordered endogenous predictor and can condition
+  on observed categorical control profiles.
+
+* Direct IV fits with nondefault fixed kernels center the integrated
+  weights using their own mean. This can change slopes and standard
+  errors. Earlier saved paths retain their original centering. Local
+  constant IV derivatives now use the selected beta kernel bandwidth.
+
 * Bias-corrected bootstrap plots for an ordered predictor now include
   uncertainty in the response correction for eligible conditional
   density levels and adjacent differences.
