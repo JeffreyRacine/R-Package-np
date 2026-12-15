@@ -2731,8 +2731,11 @@ plot.npregiv <- function(x,
   )
   output <- match.arg(output)
   contrast <- !is.null(spec[["contrast"]])
-  if (contrast && (!missing(slope.method) || identical(supplied$center, "bias-corrected")))
+  if (contrast && (!missing(slope.method) ||
+      ("center" %in% names(supplied) && !identical(supplied$center, "estimate"))))
     stop("IV factor contrasts refer to the regularized fit. Use center = 'estimate' without slope.method.", call.=FALSE)
+  if (contrast && identical(supplied$errors,"bootstrap"))
+    return(.np_iv_effect_boot(x, spec, supplied, graphics, output))
   if (identical(supplied$errors, "asymptotic") && (isTRUE(spec$continuous) || contrast)) {
     if (identical(supplied$center, "bias-corrected"))
       stop("Analytic bands for the moment-corrected continuous IV curve are unavailable: weaker-instrument validation failed. Use center = \"estimate\" for the regularized fit.", call. = FALSE)
