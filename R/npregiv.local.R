@@ -101,6 +101,25 @@
   H <- .np_iv_ad_rows(n,m,rows)
   # Only smooth case weights change here. Neighbour radii are fixed.
   groups <- .np_iv_chunks(seq_len(m),.np_iv_mf_width(n))
+  # A direct finite inverse needs the transpose of the derivative of
+  # the instrument smoother. Assemble only the requested case and rows.
+  if (!g) H$case.rows <- function(case) {
+    force(case)
+    if (lean && any(cap$ridge[index]>0))
+      stop("Positive regression ridges require a separate case derivative",call.=FALSE)
+    .np_iv_ad_rows(n,m,function(i) {
+      K <- weights(i)
+      h <- H$rows(i)[,case]
+      R <- matrix(0,length(i),n)
+      for (j in seq_along(i)) {
+        a <- if (pooled) rep.int(1,n) else K[,j]
+        v <- solve(crossprod(X,a*X),X[case,])
+        R[j,] <- -a*drop(X%*%v)
+      }
+      R[,case] <- R[,case]+1
+      h*R
+    })
+  }
   H$panel <- function(cases) {
     if (lean && any(cap$ridge[index]>0))
       stop("IV NN case scores require the accepted positive ridge correction",call.=FALSE)

@@ -87,6 +87,12 @@
   act <- .np_iv_ad_action
   weighted <- function(K) {
     force(K)
+    if (!is.null(K[["case.rows"]])) {
+      if (any(q!=1)) stop("Rebuild the local polynomial stage at the requested case weights")
+      fun <- function(v,t=FALSE) act(K,v,t)
+      attr(fun,"case.rows") <- K$case.rows
+      return(fun)
+    }
     normal <- drop(act(K,q))
     if (any(!is.finite(normal)) || any(normal<=0))
       stop("Unresolved direct IV probability row",call.=FALSE)
@@ -118,9 +124,20 @@
     }
   }
   rhs <- function(v,t=FALSE) if (t) M(U(v,TRUE),TRUE) else U(M(v))
-  # Weighted Schur bound for nonnegative row-stochastic U. Conditional
-  # centering is an orthogonal projection in the empirical metric.
-  L <- max(drop(U(matrix(q,ncol=1L),TRUE))/q)
+  # Bound the absolute mass in each direction, including signed LP
+  # rows. Centering on X is an orthogonal projection in this metric.
+  col.mass <- numeric(n)
+  row.mass <- 0
+  for (i in .np_iv_chunks(seq_len(n),.np_iv_mf_width(n))) {
+    H <- S$rows(i)
+    if (is.null(S[["case.rows"]])) {
+      H <- sweep(H,2L,q,"*")
+      H <- H/rowSums(H)
+    }
+    row.mass <- max(row.mass,rowSums(abs(H)))
+    col.mass <- col.mass+drop(crossprod(abs(H),q[i]))
+  }
+  L <- row.mass*max(col.mass/q)
   if (a$ordered) {
     previous <- cumsum(drop(a$by.level(q)))
     sums <- previous-rep(c(0,cumsum(mass)[-a$kx]),each=a$k)
@@ -177,6 +194,11 @@
   unit <- matrix(as.double(seq_len(o$n)==i),ncol=1L)
   differential <- function(K) {
     force(K)
+    factory <- attr(K,"case.rows",exact=TRUE)
+    if (!is.null(factory)) {
+      D <- factory(i)
+      return(function(v,t=FALSE) .np_iv_ad_action(D,v,t))
+    }
     h <- K(unit)
     function(v,t=FALSE) {
       if (t) return(unit*sum(h*v)-K(h*v,TRUE))
@@ -261,6 +283,7 @@
   if (!s$controls$smooth.residuals) {
     A <- stage(p$E.y.w,w)
     initial <- function(v,t=FALSE) .np_iv_ad_action(A,v,t)
+    attr(initial,"case.rows") <- A[["case.rows"]]
     o$initial <- initial
     o$rhs <- function(v,t=FALSE) if (t) o$M(initial(v,TRUE),TRUE) else initial(o$M(v))
   }
@@ -272,8 +295,6 @@
   z <- .np_iv_fd_frame(d$z,d$x)
   w <- .np_iv_fd_frame(d$w,d$x)
   y <- as.numeric(record$response)
-  if (!all(vapply(w,is.factor,logical(1L))))
-    stop("Direct finite IV currently requires categorical conditioning variables",call.=FALSE)
   if (anyNA(w) || anyNA(z) || any(!is.finite(y)))
     stop("Direct finite IV requires complete observations",call.=FALSE)
   a <- .np_iv_fd_geometry(z[[1L]],d$x)
@@ -281,9 +302,16 @@
   previous <- .np_rng_scope_capture()
   on.exit(.np_rng_scope_restore(previous),add=TRUE)
   .np_rng_scope_seed(previous,seed)
-  stage <- function(x,r,label) {
+  stage <- function(x,r,label,role="w") {
     .np_progress_iv_set_object(label=label)
-    args <- c(list(xdat=x,ydat=drop(r),nmulti=nmulti,regtype="lc"),record$dots)
+    opt <- .np_iv_deriv_stage_args(spec,x,role)
+    dots <- record$dots
+    if (identical(opt$regtype,"lp") && any(opt$degree>1L) &&
+        !"bernstein.basis" %in% names(dots)) opt$bernstein.basis <- TRUE
+    if (!any(vapply(x,is.numeric,logical(1L))))
+      dots <- dots[setdiff(names(dots),c("ckertype","ckerorder","ckerbound","ckerlb","ckerub",
+                                         "basis","bernstein.basis","bwtype"))]
+    args <- c(list(xdat=x,ydat=drop(r),nmulti=nmulti),opt,dots)
     .np_progress_with_legacy_suppressed(do.call(npregbw,args))
   }
   initial <- stage(w,y,"E[y|w,x]")
@@ -294,7 +322,7 @@
   pilot <- NULL
   if (is.null(v)) {
     q <- if (record$controls$start.from=="EEywz") predict.stage(initial,w,y) else y
-    pilot <- stage(z,q,"Initial IV effects")
+    pilot <- stage(z,q,"Initial IV effects","z")
     f <- predict.stage(pilot,z,q)
   } else f <- drop(a$J(matrix(v,ncol=1L)))
   y0 <- stats::ave(y,a$group,FUN=mean)
@@ -315,11 +343,13 @@
     comm <- .np_iv_ad_comm()
     systems <- lapply(grid$grid,function(a) .np_iv_fd_system(o,tk,a,grid$step))
     states <- .np_iv_ad_checked(comm,lapply(systems,function(sys) sys$state(s$response)))
+    # Local regression work sees a single rank. Partition before entering it.
+    donors <- .np_iv_ad_own(o$n,comm)
     part <- .np_iv_ad_checked(comm,{
       visits <- integer(o$n)
       sums <- matrix(0,o$m,k)
       gram <- matrix(0,k,k)
-      for (i in .np_iv_ad_own(o$n,comm)) {
+      for (i in donors) {
         visits[i] <- 1L
         scores <- do.call(cbind,lapply(seq_len(k),function(j)
           .np_iv_fd_score(o,systems[[j]],states[[j]],i)$d))
@@ -450,12 +480,13 @@
   o <- .np_iv_ad_checked(comm,.np_iv_fd_build(s))
   sys <- .np_iv_fd_selected(o,s)
   state <- .np_iv_ad_checked(comm,sys$state(s$response))
+  donors <- .np_iv_ad_own(o$n,comm)
   function(at,gradient=FALSE,training=FALSE,training.rows=NULL) {
     i <- .np_iv_fd_query(z,at)
     key <- if (gradient) "e" else "f"
     block <- .np_iv_ad_checked(comm,{
       A <- matrix(0,length(i),o$n)
-      for (j in .np_iv_ad_own(o$n,comm)) {
+      for (j in donors) {
         A[,j] <- .np_iv_fd_score(o,sys,state,j)[[key]][i]
         .np_iv_hat_pulse()
       }
