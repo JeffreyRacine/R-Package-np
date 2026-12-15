@@ -14,6 +14,7 @@ test_that("direct IV differences share an anchored conditional surface", {
     j <- c(1L,6L,6L,12L)
     op <- npregivderivhat(bw,zeval=d[j,"z",drop=FALSE],xeval=d[j,"x",drop=FALSE],
                           output="operator")
+    expect_null(dim(op$offset()))
     expect_equal(drop(op$apply(d$y))+op$offset(),fit$phi.prime[j],tolerance=1e-9)
     expect_equal(sum(op$apply(d$y)*j),sum(d$y*op$transpose(j)),tolerance=1e-9)
   }

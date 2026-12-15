@@ -393,8 +393,11 @@
   o <- .np_iv_fd_build(s)
   model <- .np_iv_fd_selected(o,s)
   target <- if (order) "e" else "f"
-  act <- function(y,offset=FALSE)
-    model$state(y,offset)[[target]][i,,drop=FALSE]
+  act <- function(y,offset=FALSE) {
+    out <- model$state(y,offset)[[target]][i,,drop=FALSE]
+    dimnames(out) <- list(NULL,colnames(y))
+    out
+  }
   back <- function(v) {
     # Combine repeated targets before applying the training transpose.
     v <- .np_iv_rhs(v,length(i))
@@ -404,7 +407,8 @@
   }
   structure(list(apply=function(y) .np_iv_ad_local(act(y)),
     transpose=function(v) .np_iv_ad_local(back(v)),
-    offset=function() .np_iv_ad_local(act(numeric(o$n),TRUE)),
+    offset=function() if (is.null(s$controls$starting.values))
+      numeric(length(i)) else .np_iv_ad_local(as.numeric(act(numeric(o$n),TRUE))),
     n=o$n,m=length(i),family=s$family),class="npivoperator")
 }
 
@@ -422,8 +426,8 @@
   state <- model$state(s$response)
   f0 <- o$T(state$y)+o$N(state$p)
   a <- s$selection
-  res <- list(phi=drop(state$f),phi.prime=drop(state$e),
-    starting.values.phi=drop(f0),starting.values.phi.prime=drop(o$a$report(f0)),
+  res <- list(phi=as.numeric(state$f),phi.prime=as.numeric(state$e),
+    starting.values.phi=as.numeric(f0),starting.values.phi.prime=as.numeric(o$a$report(f0)),
     method=a$method,selection=a,regularization=a$rule,call=call,
     y=s$response,z=z,w=w,x=if (!is.null(s$design$x)) as.data.frame(s$design$x),
     zeval=at,xeval=xx,weval=w,trainiseval=is.null(s$grid$zeval)&&is.null(s$grid$xeval),
@@ -438,8 +442,8 @@
       variance <- variance+cbind(score$f,score$e)^2
       .np_iv_hat_pulse()
     }
-    res$phi.se <- sqrt(variance[,1L])
-    res$phi.prime.se <- sqrt(variance[,2L])
+    res$phi.se <- sqrt(unname(variance[,1L]))
+    res$phi.prime.se <- sqrt(unname(variance[,2L]))
     res$se <- TRUE
   }
   if (!res$trainiseval) for (key in c("phi","phi.prime")) {
