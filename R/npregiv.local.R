@@ -130,8 +130,11 @@
         if (ridge[i[j]]>0) {
           R[j,] <- ridge.score(i[j],a)$row(case)
         } else {
-          v <- solve(crossprod(X,a*X),X[case,])
-          R[j,] <- -h[j]*a*drop(X%*%v)
+          v <- tryCatch(solve(crossprod(X,a*X),X[case,]),error=function(e) NULL)
+          if (is.null(v)) {
+            qr.row <- .np_iv_local_weighted_qr(X,a)
+            if (a[case]!=0) R[j,] <- -h[j]*qr.row$row(case)
+          } else R[j,] <- -h[j]*a*drop(X%*%v)
           R[j,case] <- R[j,case]+h[j]
         }
       }
@@ -150,8 +153,11 @@
             ans[i[k],] <- ridge.score(i[k],a)$panel(v,cases)
             next
           }
-          fit <- solve(crossprod(X,a*X),crossprod(X,a*v))
-          ans[i[k],] <- target[i[k],]*(v[cases]-drop(X[cases,,drop=FALSE]%*%fit))
+          fit <- tryCatch(solve(crossprod(X,a*X),crossprod(X,a*v)),error=function(e) NULL)
+          if (is.null(fit)) {
+            residual <- .np_iv_local_weighted_qr(X,a)$residual(v,cases)
+          } else residual <- v[cases]-drop(X[cases,,drop=FALSE]%*%fit)
+          ans[i[k],] <- target[i[k],]*residual
         }
       }
       ans
@@ -259,4 +265,26 @@
     h
   }
   list(panel=panel,row=row)
+}
+
+# For a full-rank weighted design, a cross-product can be singular at
+# machine precision. Project with the rectangular design in this case.
+# No ridge, inversion of the Gram, fitted-row substitution or rank cut.
+.np_iv_local_weighted_qr <- function(X,a) {
+  if (any(!is.finite(a)) || any(a<0) || ncol(X)>nrow(X))
+    stop("Unresolved signed or deficient local IV moment system",call.=FALSE)
+  root <- sqrt(a)
+  f <- qr(root*X,LAPACK=TRUE)
+  if (rcond(qr.R(f))<=.Machine$double.eps*max(dim(X)))
+    stop("IV case scores require a resolved weighted polynomial design",call.=FALSE)
+  Q <- qr.Q(f)
+  list(row=function(i) root*drop(Q%*%Q[i,])/root[i],
+       residual=function(v,i) {
+         r <- root[i]
+         z <- v[i]
+         active <- r>0
+         z[active] <- z[active]-drop(Q[i[active],,drop=FALSE]%*%crossprod(Q,root*v))/r[active]
+         z[!active] <- 0
+         z
+       })
 }
