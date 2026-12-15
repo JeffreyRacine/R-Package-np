@@ -1,3 +1,17 @@
+test_that("the local constant IV beta derivative uses the selected bandwidth", {
+  x <- data.frame(z=seq(.03,.97,length.out=30L))
+  e <- x[c(7L,17L,7L),,drop=FALSE]
+  opts <- list(ckertype="beta",ckerbound="fixed",ckerlb=0,ckerub=1)
+  .np_iv_ad_local({
+    row <- function(at,s) .np_iv_glp_stage(x,at,.11,0L,s,1L,opts,NULL,dense=TRUE)
+    D <- row(e,1L)
+    eps <- 1e-6
+    fd <- (row(e+eps,0L)-row(e-eps,0L))/(2*eps)
+    expect_lt(max(abs(D-fd)),1e-8)
+    expect_lt(max(abs(rowSums(D))),1e-12)
+  })
+})
+
 test_that("fixed IV kernel bounds preserve shared vectors and map different supports", {
   z <- data.frame(z=0, x=-1)
   w <- data.frame(w=2, x=-1)
