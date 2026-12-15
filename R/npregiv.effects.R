@@ -14,16 +14,24 @@
   list(version=1L, labels=make.unique(labels), categorical=unname(which(factor)))
 }
 
-.np_iv_effect_stage <- function(upper, lower) {
+.np_iv_effect_stage <- function(upper, lower, same) {
   if (is.null(upper)) return(NULL)
   force(upper)
   force(lower)
+  force(same)
+  # Two separately compressed stages may round differently. The difference
+  # of a frame with itself is the zero functional, including its case score.
+  difference <- function(a, b, tied) {
+    out <- a - b
+    if (any(tied)) out[tied,] <- 0
+    out
+  }
   list(n=upper$n, m=upper$m,
-       rows=function(i) upper$rows(i) - lower$rows(i),
+       rows=function(i) difference(upper$rows(i), lower$rows(i), same[i]),
        panel=function(cases) {
          plus <- upper$panel(cases)
          minus <- lower$panel(cases)
-         function(v) plus(v) - minus(v)
+         function(v) difference(plus(v), minus(v), same)
        })
 }
 
@@ -34,11 +42,15 @@
   frames <- npCategoricalFirstDifferenceFrames(at, j, "IV categorical effect")
   upper <- .np_iv_ad_target(o, frames$upper, 0L, FALSE)
   lower <- .np_iv_ad_target(o, frames$lower, 0L, FALSE)
+  same <- frames$upper[[j]] == frames$lower[[j]]
+  stage <- function(name) .np_iv_effect_stage(upper[[name]], lower[[name]], same)
+  b <- if (!is.null(upper$b)) {
+    delta <- upper$b - lower$b
+    delta[same] <- 0
+    delta
+  }
   list(integral=FALSE, training=FALSE,
-       C=.np_iv_effect_stage(upper$C, lower$C),
-       P=.np_iv_effect_stage(upper$P, lower$P),
-       b=if (!is.null(upper$b)) upper$b - lower$b,
-       interpolant=.np_iv_effect_stage(upper[["interpolant"]], lower[["interpolant"]]))
+       C=stage("C"), P=stage("P"), b=b, interpolant=stage("interpolant"))
 }
 
 .np_iv_effect_operator <- function(s, at, j) {
