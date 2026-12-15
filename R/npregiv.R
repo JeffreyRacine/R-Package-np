@@ -2727,17 +2727,26 @@ plot.npregiv <- function(x,
     data_overlay = data.overlay,
     data_rug = data.rug,
     dots = graphics, plot.vars = plot.vars, neval = neval,
-    keep.sites = identical(supplied$errors, "asymptotic")
+    keep.sites = length(supplied) > 0L
   )
   output <- match.arg(output)
-  if (identical(supplied$errors, "asymptotic") && isTRUE(spec$continuous)) {
+  contrast <- !is.null(spec[["contrast"]])
+  if (contrast && (!missing(slope.method) || identical(supplied$center, "bias-corrected")))
+    stop("IV factor contrasts refer to the regularized fit. Use center = 'estimate' without slope.method.", call.=FALSE)
+  if (identical(supplied$errors, "asymptotic") && (isTRUE(spec$continuous) || contrast)) {
     if (identical(supplied$center, "bias-corrected"))
       stop("Analytic bands for the moment-corrected continuous IV curve are unavailable: weaker-instrument validation failed. Use center = \"estimate\" for the regularized fit.", call. = FALSE)
     return(.np_iv_asymptotic_bands(x, spec, supplied, graphics, output,
       if (!missing(slope.method)) slope.method))
   }
   if (length(supplied)) return(.np_iv_factor_bands(x, spec, supplied, graphics, output))
-  result <- .np_plot_data_from_iv(spec, spec$variable)
+  result <- .np_iv_saved_slice(spec)
+  if (contrast) {
+    result$panels[[1L]]$display <- .np_iv_effect_display(spec, graphics)
+    if (!identical(output, "data")) plot(result)
+    if (identical(output, "plot")) return(invisible(NULL))
+    return(result)
+  }
   if (!identical(output, "data")) .np_iv_plot_render(spec)
   if (identical(output, "plot")) invisible(NULL) else result
 }

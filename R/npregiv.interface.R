@@ -780,25 +780,34 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
     names(z) <- labels[seq_along(z)]
     if (!is.null(x)) names(x) <- labels[ncol(z) + seq_along(x)]
   }
+  schema <- s[["effects"]]
+  data <- if (is.null(schema)) z else .np_iv_plot_columns(z, x)
+  if (!is.null(schema)) names(data) <- schema$labels
   j <- if (is.null(plot.vars)) 1L else if (is.character(plot.vars) && length(plot.vars) == 1L)
-    match(plot.vars, names(z)) else .np_iv_validate_integer(plot.vars, "plot.vars", 1L)
-  if (is.na(j) || j > ncol(z)) stop("plot.vars must identify an endogenous Z coordinate", call. = FALSE)
-  if (gradients && !is.numeric(z[[j]]))
+    match(plot.vars, names(data)) else .np_iv_validate_integer(plot.vars, "plot.vars", 1L)
+  if (is.na(j) || j > ncol(data))
+    stop(if (is.null(schema)) "plot.vars must identify an endogenous Z coordinate" else
+      "plot.vars must identify a structural Z or X coordinate", call. = FALSE)
+  effect <- gradients && j %in% schema$categorical
+  if (gradients && !effect && !is.numeric(data[[j]]))
     stop("an IV partial derivative requires a continuous Z coordinate", call. = FALSE)
   neval <- .np_iv_validate_integer(neval, "neval", 1L)
-  axis <- .np_plot_conmode_grid_values(z[[j]], neval, c(0, 1))
+  axis <- .np_plot_conmode_grid_values(data[[j]], neval, c(0, 1))
   slice <- function(d) {
     row <- .np_plot_conmode_base_row(d, rep(.5, ncol(d)))
     row[rep(1L, length(axis)), , drop = FALSE]
   }
   ze <- slice(z)
-  ze[[j]] <- axis
   xe <- if (!is.null(x)) slice(x)
-  partial <- if (gradients) sum(vapply(z[seq_len(j)], is.numeric, logical(1))) else 1L
+  if (j <= ncol(z)) ze[[j]] <- axis else xe[[j-ncol(z)]] <- axis
+  partial <- if (effect) schema$labels[j] else if (gradients)
+    sum(vapply(data[seq_len(j)], is.numeric, logical(1))) else 1L
   op <- .np_iv_prepare(s, "npregiv", ze, xe, as.integer(gradients), partial)
   value <- drop(op$apply(s$response)) + op$offset()
-  fixed <- c(as.list(ze[1L, -j, drop = FALSE]), if (!is.null(xe)) as.list(xe[1L,,drop=FALSE]))
-  ans <- list(variable = names(z)[j], training = z[j], x = axis, y = value, fixed = fixed)
+  fixed <- c(as.list(ze[1L,,drop=FALSE]), if (!is.null(xe)) as.list(xe[1L,,drop=FALSE]))
+  if (!is.null(schema)) names(fixed) <- schema$labels
+  ans <- list(variable = names(data)[j], training = data[j], x = axis, y = value,
+              fixed = fixed[-j], effect = effect, exogenous = j > ncol(z))
   if (keep.sites) ans$sites <- list(z = ze, x = xe, variable = j, partial = partial)
   ans
 }
@@ -834,6 +843,7 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
   shaped <- object[["iv.shape.display"]]
   slice <- NULL
   if (family == "npregiv" && (!is.null(plot.vars) || !is.null(neval) ||
+      (gradients && !is.null(object[["iv.record"]][["effects"]])) ||
       (NCOL(z) > 1L && !is.null(object[["iv.record"]])))) {
     if (!is.null(shaped)) stop("IV shape displays use the fitted enforcement coordinates", call. = FALSE)
     slice <- .np_iv_plot_slice(object, plot.vars, if (is.null(neval)) 50L else neval, gradients, keep.sites)
@@ -897,7 +907,7 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
   plot.ylab <- take(
     "ylab",
     if (isTRUE(gradients)) {
-      .np_plot_gradient_axis_label(target = "y", predictor = zname)
+      .np_plot_gradient_axis_label(target = "y", predictor = zname, categorical = isTRUE(slice$effect))
     } else {
       "y"
     }
@@ -991,6 +1001,8 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
     rug.x = training.x
   )
   if (keep.sites && !is.null(slice)) result$sites <- slice$sites
+  if (isTRUE(slice$exogenous)) result$exogenous <- TRUE
+  if (isTRUE(slice$effect)) result$contrast <- .np_plot_data_contrast(data.frame(axis=curve.args$x), 1L)
   result
 }
 

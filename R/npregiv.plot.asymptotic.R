@@ -31,7 +31,18 @@
     is.null(s$grid$zeval) && is.null(s$grid$xeval) &&
     is.null(s$design$x) && NCOL(s$design$z)==1L
   if (!direct && !marginal) calc <- .np_iv_if_plot_prepare(s)
-  if (marginal) {
+  contrast <- !is.null(spec[["contrast"]])
+  if (contrast) {
+    corrected <- differentiated <- FALSE
+    pilot <- NULL
+    seed <- if ("random.seed" %in% names(supplied)) supplied[["random.seed"]] else 42L
+    grid <- .np_iv_effect_grid(spec, calc, length(s$response), req, draws, seed)
+    raw <- center <- list(value=grid$value)
+    distinct <- grid$distinct
+    lookup <- grid$lookup
+    limits <- grid$limits
+    if (is.null(limits$settings$draws)) joint <- FALSE
+  } else if (marginal) {
     corrected <- differentiated <- FALSE
     pilot <- NULL
     field <- if (!spec$gradients) "phi" else if (direct) "phi.prime" else "phi.deriv.1"
@@ -61,8 +72,9 @@
     seed <- if ("random.seed" %in% names(supplied)) supplied[["random.seed"]] else 42L
     training <- is.null(site) && !isTRUE(spec$evaluated)
     if (!is.null(site)) {
-      ord <- order(site$z[[site$variable]])
-      points <- .np_iv_plot_columns(site$z,site$x)[ord,,drop=FALSE]
+      points <- .np_iv_plot_columns(site$z,site$x)
+      ord <- order(points[[site$variable]])
+      points <- points[ord,,drop=FALSE]
       if (spec$gradients) partial <- site$partial
     } else if (training) {
       z <- as.data.frame(s$design$z)
@@ -94,8 +106,9 @@
     if (direct) {
       raw <- .np_iv_direct_plot_scores(s,spec)
     } else if (!is.null(site)) {
-      ord <- order(site$z[[site$variable]])
-      points <- .np_iv_plot_columns(site$z, site$x)[ord,,drop=FALSE]
+      points <- .np_iv_plot_columns(site$z,site$x)
+      ord <- order(points[[site$variable]])
+      points <- points[ord,,drop=FALSE]
       coordinate <- site$variable
       if (spec$gradients) partial <- site$partial
       raw <- calc(points, partial)
@@ -149,11 +162,12 @@
     run <- function() .np_plot_structural_gaussian(process, req$alpha, req$band, draws)
     limits <- if (joint) .np_with_seed(seed, run()) else run()
   }
-  saved <- .np_plot_data_from_iv(spec, spec$variable)
+  saved <- .np_iv_saved_slice(spec)
   target <- saved$targets
   target$inference_id <- "iv_asymptotic"
   target$label <- if (spec$gradients) "Slope of the regularized IV fit" else "Regularized IV level"
   if (direct) target$label <- if (spec$gradients) "Regularized direct IV slope" else "Integrated regularized IV level"
+  if (contrast) target$label <- saved$targets$label
   if (corrected) target$label <- paste("Moment-corrected", tolower(target$label))
   panel <- saved$panels[[1L]]
   panel$values <- .np_plot_data_values(raw$value, target$target_id,
@@ -167,6 +181,12 @@
     caption = .np_plot_saved_band_caption("asymptotic", req$band, NULL, "sub" %in% names(graphics)),
     overlay = if (spec$overlay) list(grid = data.frame(z = spec$overlay.x), value = spec$overlay.y),
     points_args = spec$overlay.args, rug = if (spec$rug) data.frame(z = spec$rug.x))
+  if (contrast) {
+    req$contrast <- saved$request$contrast
+    display <- .np_iv_effect_display(spec, graphics)
+    display$caption <- panel$display$caption
+    panel$display <- display
+  }
   req$bootstrap <- req$interval <- req$B <- NULL
   req$gradients <- spec$gradients
   if (length(spec$conditioning)) req$conditioning <- spec$conditioning
@@ -182,6 +202,10 @@
     sampling = "independent observations, fixed tuning and evaluation sites",
     pilot_coordinates = pilot, settings = limits$settings, sites = at,
     critical = critical)
+  if (contrast) {
+    owner$target <- target$label
+    owner$contrast <- spec$contrast
+  }
   out <- .np_plot_data(spec$family, req, list(panel_1=panel), target, list(iv_asymptotic=owner))
   if (output != "data") plot(out)
   if (output == "plot") invisible(NULL) else out
