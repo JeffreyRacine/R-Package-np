@@ -1,3 +1,25 @@
+test_that("exhausted IV searches widen only automatic continuous starts", {
+  calls <- list()
+  penalty <- sqrt(.Machine$double.xmax)
+  objective <- function(par) {
+    calls[[length(calls)+1L]] <<- par
+    if (par[1L] < 1) penalty else sum((par-c(1.1,.2))^2)
+  }
+  recover <- function(user=FALSE, attempts=8L)
+    .np_iv_recover_bw(c(.25,.2),c(TRUE,FALSE),user,objective,attempts,
+                      penalty,"Nelder-Mead",list(),"test")
+  expect_error(recover(TRUE),"supplied start")
+  expect_error(recover(attempts=0L),"No wider")
+  expect_length(calls,0L)
+  fit <- recover()
+  expect_identical(calls[1:2],list(c(.5,.2),c(1,.2)))
+  expect_equal(fit$feasible,c(1,.2))
+  expect_lte(fit$criterion,objective(fit$feasible))
+  calls <- list()
+  expect_error(recover(attempts=1L),"no valid objective")
+  expect_length(calls,1L)
+})
+
 test_that("fixed IV reverse weights center the requested integrated kernel", {
   z <- seq(-1,1,length.out=24L)
   at <- z[c(2L,10L,2L)]

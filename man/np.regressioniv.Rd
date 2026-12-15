@@ -251,6 +251,12 @@ Control the starting points, random seed and numerical optimizer.
   \item{optim.maxattempts}{
     maximum number of attempts taken trying to achieve successful
     convergence in \code{\link{optim}}. Defaults to \code{10}.
+    If every fixed-bandwidth IV search for a stage returns the
+    invalid-objective penalty, the automatic initializer also tries
+    up to \code{min(8, optim.maxattempts)} successive doublings of its
+    continuous bandwidths. It restarts the same optimizer at the first
+    feasible point. This recovery never widens an explicit start.
+    The fit stops if no valid objective is found.
   }
 
   \item{optim.maxit}{
