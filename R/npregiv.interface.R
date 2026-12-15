@@ -417,14 +417,14 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
   )
 }
 
-.np_iv_deriv_stage_args <- function(spec, txdat) {
+.np_iv_deriv_stage_args <- function(spec, txdat, role="w") {
   txdat <- toFrame(txdat)
   ncon <- sum(vapply(txdat, is.numeric, logical(1L)))
   if (ncon == 0L)
     return(list(regtype = "lc"))
   ans <- list(regtype = spec$effective$regtype)
   if (identical(spec$effective$regtype, "lp")) {
-    ans$degree <- rep.int(spec$effective$degree, ncon)
+    ans$degree <- .np_iv_stage_degree(spec,role,ncon)
   }
   ans
 }
@@ -434,7 +434,7 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
   ncon <- sum(vapply(txdat, is.numeric, logical(1L)))
   stage.regtype <- if (ncon == 0L) "lc" else spec$effective$regtype
   degree <- if (identical(stage.regtype, "lp")) {
-    rep.int(spec$effective$degree, ncon)
+    .np_iv_stage_degree(spec,if (name %in% c("z","E.y.z")) "z" else "w",ncon)
   } else if (identical(stage.regtype, "ll")) {
     rep.int(1L, ncon)
   } else {
@@ -594,6 +594,8 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
     return("")
   regtype <- if (has.effective) effective[["regtype"]] else NULL
   degree <- if (has.effective) effective[["degree"]] else NULL
+  if (is.list(smoothing.spec) && !is.null(smoothing.spec[["degrees"]]) && length(degree)>1L)
+    return(paste("Local-Polynomial Regression",paste(names(degree),degree,sep="=",collapse=", ")))
   valid.degree <- is.numeric(degree) && length(degree) == 1L &&
     !is.na(degree) && is.finite(degree) && degree >= 0 &&
     degree == floor(degree) && degree <= .Machine$integer.max

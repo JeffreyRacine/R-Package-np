@@ -140,9 +140,11 @@ print.npivbandwidth <- function(x, ...) {
     if (isTRUE(a[["response.replaced"]]))
       cat("Regularization retained from the original response\n")
   }
+  degree <- x$smoothing$degree
+  if (length(degree)>1L) degree <- paste(names(degree),degree,sep="=")
   cat(x$family, "frozen tuning,", x$method, "\n",
       NROW(x$response), "observations,", x$smoothing$regtype,
-      "degree", x$smoothing$degree, "\n")
+      "degree", degree, "\n")
   invisible(x)
 }
 
