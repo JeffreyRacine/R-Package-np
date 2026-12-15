@@ -97,12 +97,19 @@
     if (length(supplied[[key]])!=1L || anyNA(supplied[[key]]))
       stop(key," must specify one value",call.=FALSE)
   s <- .np_iv_tuning(object,spec$family)
-  family <- .np_iv_effect_family(spec)
+  difference <- isTRUE(spec$gradients)
+  if (difference) family <- .np_iv_effect_family(spec)
+  else {
+    sites <- spec$sites
+    points <- .np_iv_plot_columns(sites$z,sites$x)
+    family <- list(points=points[order(points[[sites$variable]]),,drop=FALSE],
+                   partial=0L,index=seq_len(nrow(points)))
+  }
   at <- spec$curve.args$x[family$index]
   center <- spec$curve.args$y[family$index]
   n <- length(s$response)
   req <- .np_plot_data_request(supplied)
-  req$gradients <- TRUE
+  req$gradients <- difference
   req$argument_origin <- list(version=1L,supplied=req$supplied)
   req$gaussian_draws <- NULL
   req$alpha <- .np_iv_validate_number(req$alpha,"alpha",0,1,TRUE,TRUE)
@@ -145,16 +152,17 @@
   result <- .np_with_seed(seed,{
     draws <- if (law=="wild") .np_iv_effect_wild(s,family,center,req) else
       .np_plot_structural_refit_draws(n,length(center),req$B,law,blocklen,
-        .np_iv_plot_resample_chunk,list(tuning=s,at=at,gradient=TRUE,pilot=NULL,slice=slice),
-        "Refitting IV differences")
+        .np_iv_plot_resample_chunk,list(tuning=s,at=at,gradient=difference,pilot=NULL,slice=slice),
+        if (difference) "Refitting IV differences" else "Refitting IV levels")
     .np_plot_structural_boot_bounds(draws,center,req$band,if (sd) "symmetric-sd" else "percentile",req$alpha)
   })
   if (sd) .np_band_resolution_warn(result$resolution)
-  result <- .np_iv_effect_expand(result,family)
+  if (difference) result <- .np_iv_effect_expand(result,family)
   saved <- .np_iv_saved_slice(spec)
   req$contrast <- saved$request$contrast
   target <- saved$targets
-  target$inference_id <- "iv_difference"
+  target$inference_id <- if (difference) "iv_difference" else "iv_level"
+  if (!difference) target$label <- "Reconstructed IV level"
   panel <- saved$panels[[1L]]
   panel$values$std_error <- result$se
   panel$intervals <- .np_plot_data_intervals(result$bands,target$target_id,req$alpha)
@@ -166,7 +174,11 @@
     conditioning="Bandwidths, regularization path and evaluation sites held fixed",
     construction=if (law=="wild") "Common multipliers on paired IV case contributions" else
       "Joint refits of paired IV predictions on resampled observations")
-  out <- .np_plot_data(spec$family,req,list(panel_1=panel),target,list(iv_difference=owner))
+  if (!difference) owner$construction <- if (law=="wild")
+    "Common multipliers on IV level case contributions" else
+    "Joint refits of IV levels on resampled observations"
+  out <- .np_plot_data(spec$family,req,list(panel_1=panel),target,
+    if (difference) list(iv_difference=owner) else list(iv_level=owner))
   if (output!="data") plot(out)
   if (output=="plot") invisible(NULL) else out
 }

@@ -517,6 +517,5 @@
     stop("Direct categorical IV intervals require center = 'estimate'",call.=FALSE)
   if (identical(supplied$errors,"asymptotic"))
     return(.np_iv_asymptotic_bands(x,spec,supplied,graphics,output))
-  if (gradient) return(.np_iv_effect_boot(x,spec,supplied,graphics,output))
-  stop("Use asymptotic intervals for a reconstructed categorical IV level",call.=FALSE)
+  .np_iv_effect_boot(x,spec,supplied,graphics,output)
 }
