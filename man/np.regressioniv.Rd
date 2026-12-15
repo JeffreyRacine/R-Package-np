@@ -255,7 +255,9 @@ Control the starting points, random seed and numerical optimizer.
     invalid-objective penalty, the automatic initializer also tries
     up to \code{min(8, optim.maxattempts)} successive doublings of its
     continuous bandwidths. It restarts the same optimizer at the first
-    feasible point. This recovery never widens an explicit start.
+    feasible point and keeps the better valid objective of that point
+    and the optimizer result. Inspect \code{npregivbw(fit)$search.recovery}
+    for the affected stages. This recovery never widens an explicit start.
     The fit stops if no valid objective is found.
   }
 

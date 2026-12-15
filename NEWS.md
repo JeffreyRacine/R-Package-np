@@ -24,6 +24,11 @@
   errors. Earlier saved paths retain their original centering. Local
   constant IV derivatives now use the selected beta kernel bandwidth.
 
+* If all original starts give an invalid objective in fixed-bandwidth
+  level IV selection, the search can now widen automatic continuous
+  starts to find a feasible point. Explicit starts are preserved.
+  A stage with no valid result reports an error.
+
 * Bias-corrected bootstrap plots for an ordered predictor now include
   uncertainty in the response correction for eligible conditional
   density levels and adjacent differences.
