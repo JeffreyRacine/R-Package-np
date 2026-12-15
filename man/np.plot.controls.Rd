@@ -38,8 +38,13 @@ Supply these arguments to \code{np_boot_control()}.
     nearest-neighbour bandwidths; \code{"frozen"} reuses the bandwidths from
     the fitted object.}
 
-  \item{wild}{Wild-bootstrap multiplier distribution. Mammen is the default;
-    Rademacher remains available explicitly.}
+  \item{wild}{Wild-bootstrap multiplier distribution. The constructor
+    \code{np_boot_control()} defaults to Mammen, including when only
+    \code{nonfixed} is set. For bias-corrected \code{npconmode}
+    probability bands using the wild bootstrap and affine indicator pilot,
+    omitting \code{boot.control} selects Rademacher multipliers. To reproduce
+    that choice with a control object, use
+    \code{np_boot_control(wild = "rademacher")}.}
 
   \item{...}{Reserved. Select the interval construction with \code{interval}
     in the plot call. Older controls containing \code{calibration} must be
