@@ -713,6 +713,8 @@
   } else if (!is.null(xeval)) stop("xeval requires an exogenous training role")
   if (!nrow(e) || anyNA(e)) stop("the IV evaluation grid must contain complete rows")
   order <- .np_iv_validate_integer(order,"s",0)
+  if (!is.null(s[["strata"]]))
+    return(.np_iv_ad_local(.np_iv_strata_hat(s,zeval,xeval,order)))
   if (!is.null(s[["finite"]]))
     return(.np_iv_ad_local(.np_iv_fd_hat(s,z,e,order)))
   if (is.character(variable) && family == "npregiv" && !is.null(s[["effects"]])) {

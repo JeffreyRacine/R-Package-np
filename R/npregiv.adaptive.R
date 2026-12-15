@@ -887,6 +887,8 @@
 
 .np_iv_ad_fit <- function(s,call,flags,ptm=proc.time(),o=NULL,cases=seq_along(s$response)) {
   force(ptm)
+  if (!is.null(s[["strata"]]))
+    return(.np_iv_strata_fit(s,call,flags,ptm,cases))
   if (!is.null(s[["finite"]]))
     return(.np_iv_fd_fit(s,call,flags,ptm,o,cases))
   if (isTRUE(flags$se)) .np_iv_ad_check_support(s$dots)
@@ -1106,6 +1108,10 @@
     stop("constant and iterate.max apply only to method='landweber-fridman'",call.=FALSE)
   # The public generics and default methods reject obsolete controls before calibration.
   if (isTRUE(args$se)) .np_iv_ad_check_support(dots)
+  if (d && !is.null(args[["x"]]) && !is.null(args[["w"]]) &&
+      NCOL(args[["z"]])==1L && is.numeric(as.data.frame(args[["z"]])[[1L]]) &&
+      all(vapply(as.data.frame(args[["x"]]),is.factor,logical(1L))))
+    return(.np_iv_strata_new(args,dots,cl,start))
   flags <- intersect(supplied,c("se","return.weights.phi","return.weights.phi.deriv.1","return.weights.phi.deriv.2"))
   pilot <- args[setdiff(supplied,c(flags,"constant","iterate.max","alpha","method","regularization"))]
   if (d && identical(args[["regtype"]],"lp") && is.numeric(args[["degree"]]) &&

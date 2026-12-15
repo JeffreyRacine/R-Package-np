@@ -758,6 +758,8 @@ plot.npregivderiv <- function(x,
   inference <- names(dots) %in% .np_iv_continuous_controls()
   supplied <- dots[inference]
   if (identical(supplied, list(errors = "none"))) supplied <- list()
+  if (!is.null(x[["iv.record"]][["strata"]]))
+    x <- .np_iv_strata_curve(x,supplied)
   if (!is.null(x[["iv.record"]][["finite"]]))
     return(.np_iv_fd_plot(x,gradients,data.overlay,data.rug,dots[!inference],
       supplied,match.arg(output),neval))
