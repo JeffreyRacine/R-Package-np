@@ -1400,6 +1400,15 @@ for (i in seq_len(n)) {
       .np_iv_local_calibrate(record,smoothing.spec,nmulti,z,w,random.seed)))
   }
 
+  if (.iv.calibrate) {
+    bounds <- .np_iv_bound_map(record$dots,z,w)
+    if (!is.null(bounds)) {
+      record$stage.bounds <- bounds
+      glpcv <- .np_iv_bound_calibration(glpcv,"xdat",bounds,names(z),names(w))
+      glpreg <- .np_iv_bound_calibration(glpreg,"txdat",bounds,names(z),names(w))
+    }
+  }
+
   # The documented bw=fit form carries the same projection history
   # as bws=npregivbw(fit). A bare list supplies only the tuning values.
   ranked <- (.iv.calibrate || method == "Tikhonov") && !isTRUE(bw[[".iv.legacy",exact=TRUE]]) &&

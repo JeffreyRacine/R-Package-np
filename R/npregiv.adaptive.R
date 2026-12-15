@@ -235,6 +235,9 @@
     nc <- sum(vapply(x,is.numeric,logical(1)))
     local.degree <- if (is.null(s$smoothing.spec[["degrees"]])) deg else
       .np_iv_stage_degree(s$smoothing.spec,role,nc)
+    dots <- s$dots
+    if (!is.null(s[["stage.bounds"]]))
+      dots <- .np_iv_bound_args(dots,s$stage.bounds[[role]])
     p <- if (nc) max(local.degree) else 0L
     r <- numeric(m)
     cache <- new.env(parent=emptyenv())
@@ -252,7 +255,7 @@
         H
       })
       if (ranked) return(function(i)owner$get(x,at[i,,drop=FALSE],h,ord)$H)
-      .np_iv_glp_stage(x,at,h,local.degree,ord,var,s$dots,cache,rows.only=TRUE,
+      .np_iv_glp_stage(x,at,h,local.degree,ord,var,dots,cache,rows.only=TRUE,
                        certify.response=p==1L && ncol(x)==1L && nc==1L)
     }
     # A scalar polynomial's Taylor identity depends on the actual hat
@@ -310,7 +313,7 @@
       if (direct && identical(h$ckerbound,"range")) bh$ckerbound <- "fixed"
       b <- if (direct) .np_iv_direct_stage(x,e,bh,g!=0L,K=.np_iv_ad_direct_kernel(x,e,bh)) else
         if (ranked) .np_iv_rank_score_stage(x,e,h,p,owner) else
-          .np_iv_if_poly_stage(x,e,h,local.degree,s$dots)
+          .np_iv_if_poly_stage(x,e,h,local.degree,dots)
       if (!.np_iv_if_match(b$rows(g),H$rows(i)))
         stop("IV uncertainty could not reproduce the fitted polynomial response weights",call.=FALSE)
       b
@@ -417,6 +420,8 @@
   training <- seq_len(n)
   P <- function(at,g,index=NULL) op(z,at,pilot,g,"z",index)
   marginal <- if (d && !is.null(local)) list() else s$dots
+  if (d && !is.null(s[["stage.bounds"]]))
+    marginal <- .np_iv_bound_args(marginal,s$stage.bounds$z)
   centered <- identical(s[["marginal.spec"]][["centering"]],"integrated-row")
   C <- if (d) function(at,g,index=NULL)
     .np_iv_ad_marginal(z[[1L]],at[[1L]],reverse,marginal,centered) else

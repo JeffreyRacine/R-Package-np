@@ -180,6 +180,8 @@ npregivderiv.default <- function(y,
   if (!is.null(.iv.path)) iterate.max <- .np_iv_validate_integer(.iv.path$num.iterations, "selected iteration", 1)
   iv.npreg <- function(..., frozen.stage=NULL, role="w") {
     args <- list(...)
+    if (!is.null(record[["stage.bounds"]]))
+      args <- .np_iv_bound_args(args,record$stage.bounds[[role]])
     if (!is.null(frozen.stage)) args$bws <- frozen.stage
     if(is.null(args[["bws", exact = TRUE]])) args$random.seed <- random.seed
     do.call(.npreg_complete, c(args, .np_iv_deriv_stage_args(smoothing.spec, args$txdat, role)))
@@ -287,6 +289,9 @@ npregivderiv.default <- function(y,
   if (.iv.calibrate && .np_iv_neighbour(record$dots))
     return(.np_progress_select_iv(.np_progress_iv_title(),
       .np_iv_local_calibrate(record,smoothing.spec,nmulti,z,w,random.seed,direct=TRUE)))
+
+  if (.iv.calibrate)
+    record$stage.bounds <- .np_iv_bound_map(record$dots,z,w)
 
   ## For all results we need the density function for Z and the
   ## survivor function for Z (1-CDF of Z)

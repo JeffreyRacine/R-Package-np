@@ -1,3 +1,21 @@
+test_that("fixed IV kernel bounds preserve shared vectors and map different supports", {
+  z <- data.frame(z=0, x=-1)
+  w <- data.frame(w=2, x=-1)
+  select <- function(lo,hi) .np_iv_bound_map(
+    list(ckerbound="fixed",ckerlb=lo,ckerub=hi),z,w)
+  expect_null(select(0,1))
+  expect_null(select(c(a=1,b=0),c(a=2,b=1)))
+  map <- select(c(w=2,x=-2,z=0),c(z=1,w=4,x=-1))
+  expect_identical(map$z,list(ckerlb=c(0,-2),ckerub=c(1,-1)))
+  expect_identical(map$w,list(ckerlb=c(2,-2),ckerub=c(4,-1)))
+  expect_error(select(c(z=0,z=2,x=-2),1),"Name each continuous")
+  expect_error(select(c(z=0,y=2,x=-2),1),"Name each continuous")
+  stage <- .np_iv_bound_calibration(list,"xdat",map,names(z),names(w))
+  expect_identical(stage(xdat=z)$ckerlb,c(0,-2))
+  expect_identical(stage(xdat=w)$ckerlb,c(2,-2))
+  expect_error(stage(xdat=data.frame(v=2)),"Unrecognized IV")
+})
+
 test_that("exhausted IV searches widen only automatic continuous starts", {
   calls <- list()
   penalty <- sqrt(.Machine$double.xmax)
