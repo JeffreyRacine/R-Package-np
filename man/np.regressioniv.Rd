@@ -210,8 +210,13 @@ Choose the regression type and polynomial degree for the internal fits.
 }
 
   \item{degree}{
-    one nonnegative integer supplied with \code{regtype="lp"}. The scalar
-    applies to the local polynomial regressions throughout the fit.
+    With \code{regtype="lp"}, supply a nonnegative integer for all
+    continuous coordinates or name each continuous coordinate of
+    \code{z}, \code{w} and \code{x} once. For example,
+    \code{degree=c(z=2, w=1, x=1)} uses the same degree for \code{x} in
+    both projections. Omit factors from the vector. A stage with no
+    positive degrees uses local constant smoothing. In a mixed polynomial
+    a coordinate of degree zero has no polynomial partial derivative.
   }
 
   \item{nomad}{
@@ -369,8 +374,8 @@ Choose the displayed quantity, evaluation sites, data overlays and plot output.
   }
 
   \item{gradients}{
-    logical; display the first partial derivative with respect to the
-    continuous endogenous coordinate shown in this panel. The default is \code{FALSE}.
+    Display the first partial derivative or factor difference for the
+    coordinate shown in this panel. The default is \code{FALSE}.
   }
 
   \item{neval}{
@@ -385,7 +390,9 @@ Choose the displayed quantity, evaluation sites, data overlays and plot output.
   }
 
   \item{plot.vars}{
-    Name or index of the endogenous coordinate to display. A multivariate
+    Name or index of the endogenous coordinate to display. For new fits
+    with structural factors, included exogenous coordinates follow
+    the endogenous coordinates and can also be selected. A multivariate
     fit varies the first endogenous coordinate by default. The remaining
     endogenous and exogenous coordinates are held at their empirical
     median profiles. The subtitle and saved request record these values.
@@ -418,9 +425,15 @@ Supply further options for estimation or plotting.
     bandwidths and regularization stay fixed. See \code{\link{npregivbw}}
     for the refitting rules.
 
-    Only fixed bandwidths are currently supported. Supplying
-    \code{bwtype="generalized_nn"} or \code{bwtype="adaptive_nn"} raises an
-    informative error; use \code{bwtype="fixed"} (the default).
+    Regression bandwidths may be fixed (\code{bwtype = "fixed"}, the
+    default), generalized nearest neighbour (\code{"generalized_nn"})
+    or adaptive nearest neighbour (\code{"adaptive_nn"}).
+    The nearest-neighbour choices use regression bandwidth selection at
+    each stage. The \code{optim.*} controls apply only to fixed bandwidths.
+    This choice is separate from \code{regularization}. Analytic
+    comparisons and standard errors hold realized neighbour radii fixed.
+    Zero radii and unresolved local systems can prevent estimation.
+
     Additional kernel and bandwidth-scaling arguments supplied to the private
     IV regression and kernel-sum stages. In particular,
     \code{bandwidth.divide}, \code{ukertype}, and \code{okertype} retain their
@@ -613,14 +626,33 @@ in a retained finite-sample study.
   with \code{I(a * b)}) instead. Native vector/data-frame calls remain
   supported unchanged.
 
-  A categorical-only Tikhonov fit supplies structural levels. Partial
-  derivatives and their weights require a continuous structural coordinate.
+  For a new fit with factors, \code{gradients(fit)} reports effects in
+  the column order of \code{data.frame(z, x)}. For an unordered factor
+  the effect compares its value to the first level. For an ordered
+  factor the effect is the increase from the preceding level. The
+  lowest level uses the first forward difference. Differences are
+  unscaled even for numeric labels. Both endpoints use the same external
+  prediction rule, including interpolation of supplied starting values.
+  The method preserves the gradient format of earlier stored fits.
+
+  With \code{se=TRUE} at fitting, \code{gradients(fit, se=TRUE)}
+  includes covariance between both predictions. For factor differences
+  use \code{center="estimate"} and \code{errors="asymptotic"} or
+  \code{errors="bootstrap"}. Bootstrap draws pair the endpoints using
+  common wild multipliers by default or the same resampled observations
+  with \code{bootstrap="inid"}, \code{"fixed"} or \code{"geom"}.
+  A repeated ordered comparison counts once. An unordered reference has
+  zero effect and uncertainty by definition. These intervals describe
+  the regularized fit. They do not establish instrument relevance or
+  identification of a population contrast.
 
   Multivariate derivative components are pure coordinate partials in the
   order of the continuous columns in the augmented structural block
-  \code{data.frame(z, x)}. Thus the first-derivative matrix has one named
-  column per continuous endogenous or appended exogenous coordinate; it does
-  not contain a mixed derivative.
+  \code{data.frame(z, x)}. Stored \code{phi.deriv.1} and
+  \code{phi.deriv.2} matrices use continuous columns only. For different
+  degrees, unavailable orders in these matrices are \code{NA}. Supply
+  \code{gradient.order} in continuous column order. Factor differences
+  stay first order.
 
   To refit a new response on the same training rows, use
   \code{npregiv(y = y.star, bws = bw)} with the bandwidth object from
@@ -650,7 +682,7 @@ in a retained finite-sample study.
     \code{\link{plot}}, \code{\link{fitted}}, \code{\link{residuals}}, and
     \code{\link{gradients}} support objects of this type. \code{fitted}
     returns the selected structural function and \code{gradients} returns its
-    stored first derivatives. Both are training-row accessors even when
+    continuous partials and factor differences. Both are training-row accessors even when
     fit-time evaluation data were supplied; evaluation results remain in the
     \code{phi.eval} and \code{phi.deriv.eval.*} fields. Residuals use the
     aligned training structural curve. For formula fits using an exclusion-style \code{na.action},

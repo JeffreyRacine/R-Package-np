@@ -157,10 +157,12 @@ Choose the regression type and polynomial degree for the internal fits.
 }
 
   \item{degree}{
-    one nonnegative integer required with \code{regtype="lp"}. It is expanded
-    only across the continuous coordinates of each internal regression stage;
-    vectors are not recycled across heterogeneous stages, and a
-    categorical-only stage uses local constant.
+    With \code{regtype="lp"}, specify one nonnegative integer for every
+    stage or a named vector covering all continuous endogenous and
+    instrument coordinates. For example, \code{degree=c(z=2, w=1)}
+    specifies quadratic smoothing for the initial structural regression
+    and linear smoothing for the instrument regressions. Omit factors.
+    A categorical-only stage uses local constant smoothing.
     For degrees greater than one, the default is
     \code{bernstein.basis = TRUE}. An explicit basis choice is retained.
   }
@@ -302,9 +304,16 @@ Supply further options for estimation or plotting.
     bandwidths and regularization stay fixed. See \code{\link{npregivderivbw}}
     for the refitting rules.
 
-    Only fixed bandwidths are currently supported. Supplying
-    \code{bwtype="generalized_nn"} or \code{bwtype="adaptive_nn"} raises an
-    informative error; use \code{bwtype="fixed"} (the default).
+    Regression bandwidths may be fixed (\code{bwtype = "fixed"}, the
+    default), generalized nearest neighbour (\code{"generalized_nn"})
+    or adaptive nearest neighbour (\code{"adaptive_nn"}).
+    The neighbour rule applies to the conditional regressions. The
+    direct inverse uses a separate Gaussian marginal density and its
+    integrated distribution at one common normal-reference bandwidth.
+    This choice is separate from \code{regularization}. Analytic
+    comparisons and standard errors hold realized neighbour radii fixed.
+    Zero radii and unresolved local systems can prevent estimation.
+
     Additional arguments supplied to \code{\link{npreg}} and
     \code{\link{npksum}}. The private integral kernel sum in the empirical
     adjoint always uses \code{bandwidth.divide = TRUE}, as required for the

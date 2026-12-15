@@ -32,6 +32,10 @@ npregivderivbw(y,
 }
 
 \details{
+  For nearest-neighbour regression the saved stages include the selected
+  counts and kernel choices. Reuse this object to preserve the distinction
+  between training sites and new evaluation coordinates.
+
   Selection can require fitting an entire regularization path.
   Use \code{bw <- npregivderivbw(fit)} if the fit already contains
   the selected path. Older fits without a tuning record require
@@ -69,7 +73,10 @@ npregivderivbw(y,
     from the original selection. After a change of response,
     \code{response.replaced} is \code{TRUE} within this list.}
   \item{response}{The retained response vector.}
-  \item{smoothing}{The effective regression type and polynomial degree.}
+  \item{smoothing}{The effective regression type and polynomial degree.
+    A named degree vector retains the continuous predictor names.
+    The \code{stage.specs} component records each regression's
+    continuous coordinates in stage order.}
 
   \code{summary(bw)} reports the method, sample size, smoothing
   specification, controls and selected path.

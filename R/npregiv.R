@@ -240,7 +240,7 @@ npregiv.default <- function(y,
   .np_reject_native_data(substitute(list(...))[-1L])
 
   .npRmpi_require_active_slave_pool(where = "npregiv()")
-  .np_iv_require_fixed_bandwidth(...)
+  if (!is.null(bw)) .np_iv_require_fixed_bandwidth(...)
   if (.npRmpi_autodispatch_active()) {
     dispatch.call <- match.call()
     dispatch.call[[1L]] <- quote(npregiv)
@@ -296,7 +296,7 @@ npregiv.default <- function(y,
   .np_reject_native_data(substitute(list(...))[-1L])
 
   .npRmpi_require_active_slave_pool(where = "npregiv()")
-  .np_iv_require_fixed_bandwidth(...)
+  if (!.iv.calibrate) .np_iv_require_fixed_bandwidth(...)
 
   ptm.start <- proc.time()
   cl <- match.call()
@@ -1379,6 +1379,13 @@ for (i in seq_len(n)) {
   num.w.numeric <- NCOL(as.data.frame(w[,w.numeric]))
   deg.z <- .np_iv_stage_degree(smoothing.spec,"z",num.z.numeric)
   deg.w <- .np_iv_stage_degree(smoothing.spec,"w",num.w.numeric)
+  if (.iv.calibrate && .np_iv_neighbour(record$dots)) {
+    other <- grep("^optim[.]",names(match.call(expand.dots=FALSE)),value=TRUE)
+    if (length(other))
+      stop("The optim.* controls apply only to fixed IV bandwidth selection",call.=FALSE)
+    return(.np_progress_select_iv(.np_progress_iv_title(),
+      .np_iv_local_calibrate(record,smoothing.spec,nmulti,z,w,random.seed)))
+  }
 
   # The documented bw=fit form carries the same projection history
   # as bws=npregivbw(fit). A bare list supplies only the tuning values.
