@@ -140,6 +140,11 @@
     if (isTRUE(reg$scaling)) {
       reg <- .np_semihat_make_regbw_state(reg, x, response, h,
                                           kernel.choices = reg$ckertype)
+    } else if (identical(reg[["ckertype"]], "beta")) {
+      # The beta derivative consumes the physical bandwidth. The template
+      # has only the requested value. Finalize it without another search.
+      reg <- npregbw.rbandwidth(xdat=x, ydat=response, bws=reg,
+                                bandwidth.compute=FALSE)
     }
     s <- .np_iv_partial_orders(length(degree), order)[, variable]
     rows <- function(i) unclass(npreghat(reg, txdat=x, exdat=e[i,,drop=FALSE], s=s))
