@@ -330,6 +330,9 @@ Supply further options for estimation or plotting.
     same marginal bandwidth. New fits center its integrated weights by
     their own mean, so a constant input gives zero slope update.
     Earlier saved objects retain their original centering.
+    The Gaussian density has no boundary correction. At a hard endpoint
+    with positive interior density its limiting value can be half the
+    one-sided density. Interpret endpoint slopes with care.
     This choice is separate from \code{regularization}. Analytic
     comparisons and standard errors hold realized neighbour radii fixed.
     Zero radii and unresolved local systems can prevent estimation.
@@ -408,7 +411,13 @@ Supply further options for estimation or plotting.
     With \code{ckerbound = "range"}, comparisons hold the observed
     endpoints fixed. Analytic standard errors and asymptotic bands
     require fixed support bounds supplied independently of the sample.
-    Write \eqn{d} for the sample variance of \code{z} and \eqn{n} for the number of training rows.
+    For a continuous endogenous variable write \eqn{d} for its sample
+    variance. For a factor use the squared norm bound described below.
+    These quantities and the number of training rows \eqn{n} refer to
+    the current inverse problem. For separate continuous fits they refer
+    to the current profile. The default continuous step
+    \eqn{0.5/d} adjusts for units. It does not guarantee a contraction
+    of every fitted operator.
     The grid uses \eqn{a_r = d n^{-r/12}}{a[r] = d n^(-r/12)}.
     For Tikhonov use penalties with \eqn{r} from 4 through 12.
     For Landweber--Fridman use \eqn{r} from 4 through 8 and round
@@ -561,10 +570,15 @@ Supply further options for estimation or plotting.
 \note{
   For continuous \code{z} with categorical controls, the estimator
   selects a separate scalar path within each observed profile of
-  \code{x}. Each profile needs variation in \code{z} and adequate
+  \code{x}. Each profile needs at least two distinct \code{z} values and adequate
   support for the selected regression stages. Bandwidths, the location
   anchor, regularization and standard errors use the observations of
-  that profile. The plot displays the most frequent observed profile.
+  that profile. Inspect \code{fit$selection$strata} in the order
+  profiles first occurred. Each entry records its selected \code{index},
+  \code{grid} and \code{value}. Profiles can have different amounts of
+  shrinkage even for identical structural curves. A comparison of two
+  fits across profiles does not by itself isolate an effect of \code{x}.
+  The plot displays the most frequent observed profile.
   In a tie it uses the first profile in the training data.
 
   For a factor \code{z}, instruments may be continuous, categorical or
@@ -577,6 +591,8 @@ Supply further options for estimation or plotting.
   and penalty grid use a bound on its squared norm.
   A finite regularized estimate need not be identified. Inspect
   \code{summary(fit)$effect.support} for empirical contrast information.
+  With little instrument variation a contrast can remain close to its
+  starting value even when the reported standard error is small.
   The default plot conditions on the most frequent observed control profile.
 }
 

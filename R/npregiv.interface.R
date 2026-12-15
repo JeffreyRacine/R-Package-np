@@ -675,6 +675,12 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
       cat("\nConditional IV strata: ",length(a$strata),sep="")
       cat(if (x$tikhonov) "\nPenalty range: " else "\nIteration range: ",
           paste(format(range(a$value),digits=8),collapse=" to "),sep="")
+      first <- seq_len(min(6L,length(a$strata)))
+      positions <- vapply(a$strata[first],function(b)
+        paste0(b$index,"/",length(b$grid)),character(1L))
+      cat("\nGrid positions by stratum (first observed order): ",
+          paste(positions,collapse=", "),
+          if (length(a$strata)>length(first)) ", ..." else "",sep="")
       cat("\nStates evaluated: ",sum(x$evaluated),"\n",sep="")
       return(invisible(x))
     }

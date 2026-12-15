@@ -65,6 +65,13 @@ test_that("fixed IV reverse weights center the requested integrated kernel", {
     expect_lt(max(abs(rowSums(B))),1e-12)
     expect_equal(B,A-rowMeans(A),tolerance=1e-10)
     expect_lt(max(abs(now$panel(1:4)(rep(1,length(z))))),1e-12)
+    for (k in list(list(ckertype="gaussian",ckerorder=4L),
+                   list(ckertype="uniform"),
+                   list(ckertype="beta",ckerbound="fixed",ckerlb=-1.1,ckerub=1.1))) {
+      h <- .np_iv_ad_marginal(z,at,.31,k,center.kernel=TRUE)
+      expect_lt(max(abs(rowSums(h$rows(1:3)))),1e-12)
+      expect_lt(max(abs(h$panel(1:4)(rep(1,length(z))))),1e-12)
+    }
   })
 })
 
