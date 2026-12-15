@@ -5,10 +5,11 @@ test_that("IV derivative initialization validates ties before preparation", {
   w <- seq_along(z)/length(z)
   y <- z^2+w/10
   sentinel <- function(...) stop("preparation reached")
-  # Probe the unchanged local body without broadcasting a master-only mock.
+  # The public wrapper dispatches locally. Calibration looks up npudensbw
+  # in the package namespace, outside the wrapper's evaluation environment.
+  testthat::local_mocked_bindings(npudensbw=sentinel, .package="npRmpi")
   owner <- getFromNamespace("npregivderiv.default","npRmpi")
   env <- new.env(parent=environment(owner))
-  env$npudensbw <- sentinel
   env$.npRmpi_autodispatch_active <- function() FALSE
   environment(owner) <- env
   set.seed(4051)
