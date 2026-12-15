@@ -1,3 +1,18 @@
+test_that("a concentrated IV polynomial row keeps the original support and ties", {
+  z <- c(0,1,-1,0,0,2)
+  x <- c(0,0,0,1,1,2)
+  X <- cbind(1,z,z^2,x)
+  a <- c(1,1e-4,1e-18,1e-26,2e-26,0)
+  h <- .np_iv_local_weighted_qr(X,a)
+  expect_equal(h$target(c(0,0,0,1)),c(-1,0,0,1/3,2/3,0),tolerance=1e-10)
+  expect_equal(h$target(c(0,0,2,0)),c(-2,1,1,0,0,0),tolerance=1e-10)
+  expect_equal(h$row(4L),h$row(5L),tolerance=1e-10)
+  v <- seq_along(x)
+  expect_equal(h$residual(v,v),c(0,0,0,-2/3,1/3,0),tolerance=1e-10)
+  expect_error(.np_iv_local_weighted_qr(cbind(X,z),a),"resolved|deficient")
+  expect_error(.np_iv_local_weighted_qr(X,-a),"signed")
+})
+
 test_that("IV polynomial effects reproduce the requested space", {
   i <- seq_len(36L)
   x <- data.frame(z=sin(i*.7),r=cos(i*1.9))
