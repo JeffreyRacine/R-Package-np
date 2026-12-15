@@ -461,6 +461,12 @@
   colors <- if (n > 1L) unname(.np_plot_all_band_colors()[scopes]) else "black"
   col <- if (is.null(style[["col"]])) graphics::par("col") else style[["col"]][1L]
   pch <- if (is.null(style[["pch"]])) .np_plot_pch("factor_estimate") else style[["pch"]][1L]
+  if (identical(request[["center"]], "estimate") && !is.null(request[["contrast"]])) {
+    args <- list(x = "topleft", legend = c("Regularized IV difference", unname(labels)),
+      pch = c(pch, rep(NA_integer_, n)), lty = c(0L, rep(.np_plot_lty("interval"), n)),
+      col = c(col, colors), lwd = .np_plot_lwd("band_all_1d"), cex = .np_plot_cex("legend"), bty = "n")
+    return(.np_plot_keyed_legend(.np_plot_legend_args(args, legend, "legend"), NULL, NULL))
+  }
   corrected.label <- if (identical(request$bootstrap, "inid")) "Fuller(1) structural level" else "Corrected structural level"
   args <- list(x = "topleft", legend = c("Regularized IV estimate", corrected.label, unname(labels)),
     pch = c(pch, .np_plot_pch("bias_center"), rep(NA_integer_, n)),
