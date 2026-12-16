@@ -1,3 +1,19 @@
+test_that("smooth-coefficient bandwidth reuse validates NOMAD options", {
+  owns.pool <- !.mpi_pool_active()
+  skip_if_not(spawn_mpi_slaves(1L), "MPI pool unavailable")
+  if (owns.pool) on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
+  x <- data.frame(x = (1:100)/100)
+  y <- sin(1:100)
+  z <- data.frame(z = x$x^2)
+  fit <- function(b, opts)
+    npscoefbw(xdat = x, ydat = y, zdat = z, bws = b,
+              bandwidth.compute = FALSE, nomad.opts = opts)
+  bw <- fit(.14, list())
+  expect_identical(fit(bw, NULL)$bw, bw$bw)
+  expect_error(fit(bw, 7), "nomad.opts.*must be a list")
+  expect_error(fit(.14, 7), "nomad.opts.*must be a list")
+})
+
 test_that("NOMAD smooth-coefficient metadata matches the manual constructor", {
   skip_if_not(spawn_mpi_slaves(1L), "MPI pool unavailable")
   on.exit(close_mpi_slaves(force = TRUE), add = TRUE)

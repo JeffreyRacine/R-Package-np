@@ -77,10 +77,9 @@ Optional local-polynomial derivative order controls.
     the derivative was not estimated. For \code{lsqregression}, a
     supplied order must exactly identify the stored order; unavailable stored
     components remain \code{NA}, while any different requested order is
-    rejected. If another derivative order is desired, compute the fit,
-    prediction, or evaluation with \code{gradients=TRUE} and that
-    \code{gradient.order}; \code{gradients()} does not recompute derivatives
-    after fitting. Gradient standard errors additionally require the object
+    rejected. To compute another supported order, evaluate the estimator
+    with \code{gradients=TRUE} and the desired \code{gradient.order}.
+    \code{gradients()} only extracts stored results. Gradient standard errors additionally require the object
     to have been created with \code{se=TRUE}.
   }
 
@@ -88,7 +87,10 @@ Optional local-polynomial derivative order controls.
 Further method-specific arguments.
 }
 
-  \item{\dots}{Other method-specific arguments. For \code{npregression},
+  \item{\dots}{Other method-specific arguments. For ordinary regression,
+    use \code{gradient.order} to identify the stored derivative order and
+    \code{se} to request its standard errors. The extractor rejects
+    \code{order} and \code{se.fit}. For \code{npregression},
     \code{condensity}, \code{condistribution}, \code{singleindex}, and
     \code{conmode}, the extractor rejects \code{newdata}, \code{exdat},
     and \code{eydat}. To obtain gradients at
@@ -105,8 +107,17 @@ Further method-specific arguments.
   from objects.
   \npGuideLinks}
 \details{
-  This function provides a generic interface for extraction of gradients
-  from objects. For \code{npregression}, \code{condensity},
+  For ordinary regression, \code{predict()} returns conditional mean
+  predictions. To obtain derivatives at an external grid, repeat the
+  \code{\link{npreg}} evaluation with the original \code{newdata} or
+  \code{exdat}, training inputs and \code{na.action}. Reusing \code{x$bws}
+  avoids another bandwidth search. Omitting the grid selects training rows.
+  For example, if \code{x} is a quadratic formula fit and \code{ages} is
+  its evaluation data frame, use
+  \code{g <- npreg(bws=x$bws, newdata=ages, gradients=TRUE, gradient.order=2L, se=TRUE)}
+  and \code{gradients(g, se=TRUE)} for second derivative standard errors.
+
+  For \code{npregression}, \code{condensity},
   \code{condistribution}, and \code{lsqregression} objects fitted with
   \code{regtype="lp"},
   \code{gradient.order} identifies the stored continuous-predictor

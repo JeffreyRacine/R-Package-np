@@ -61,13 +61,17 @@ These arguments control the target quantile level, evaluation size, and distribu
   }
 
 \subsection{Additional Arguments}{
-Further arguments are passed to bandwidth or distribution routines as needed.
+Selection arguments apply only when \code{bws} is omitted or \code{NULL}.
 }
 
   \item{\dots}{
     additional arguments supplied to specify the bandwidth type, kernel
     types, bandwidth selection methods, and so on. See
-    \code{?\link{npudistbw}} for details.
+    \code{?\link{npudistbw}} for details. A supplied bandwidth object
+    already specifies the kernel and smoothing parameters. Additional
+    arguments in \code{\dots} then cause an error, even if redundant.
+    To change the specification, construct a new bandwidth object or
+    omit \code{bws}.
   }
 
 
@@ -111,9 +115,12 @@ Further arguments are passed to bandwidth or distribution routines as needed.
   For construction of the quasi-inverse we create a grid of evaluation
   points based on the function \code{\link{extendrange}} along with the
   sample quantiles themselves computed from invocation of
-  \code{\link{quantile}}. The coarseness of the grid defined by
-  \code{\link{extendrange}} (which has been passed the option
-  \code{f=1}) is controlled by \code{num.eval}.
+  \code{\link{quantile}}. Before constructing the \code{num.eval}
+  equally spaced points, the extended range (default \code{f=1}) is
+  restricted to the support recorded in the bandwidth object. Sample
+  observations and their empirical quantiles are unchanged. Training
+  observations outside the stored support cause an error, even when
+  only interior probabilities are requested.
 
   Note that for any value of \eqn{\tau} less/greater than the
   smallest/largest value of \eqn{F(x)} computed for the evaluation data

@@ -106,6 +106,15 @@ and distribution function estimates over the range \eqn{[a,b]}
   Reported standard errors use the number of training observations in
   \code{X}, not the number of requested evaluation points.
 
+  The density standard error uses the integral of the squared kernel
+  over the donor support. On infinite support this integral is evaluated
+  analytically and does not depend on other requested sites. For the
+  reciprocal inverse Gaussian kernel the limiting squared kernel has
+  divergent integral at the lower endpoint. Its density standard error
+  there is \code{NA}. With the defaults \code{a=min(X)} and
+  \code{Y=X}, account for that missing standard error when computing
+  plotting ranges.
+
   Beta kernels require finite support bounds. Their bandwidths and automatic
   search starts refer to \eqn{(X-a)/(b-a)}; changing data units does not rescale
   \code{h}. The \code{"beta2"} bound prevents its left and right boundary
@@ -223,8 +232,8 @@ and distribution function estimates over the range \eqn{[a,b]}
   
   \item{f}{ estimated density at \code{Y}, or \code{X} if \code{Y} is omitted }
   \item{F}{ integral of the fitted density from \code{a} to each evaluation point }
-  \item{sd.f}{ asymptotic standard error of the estimated density at the points X }
-  \item{sd.F}{ asymptotic standard error of the estimated distribution at the points X }
+  \item{sd.f}{ asymptotic standard error of the estimated density at \code{Y}, or \code{X} if \code{Y} is omitted }
+  \item{sd.F}{ asymptotic standard error of the estimated distribution at \code{Y}, or \code{X} if \code{Y} is omitted }
   \item{h}{ bandwidth used }
   \item{nmulti}{ number of multi-starts used }
 }

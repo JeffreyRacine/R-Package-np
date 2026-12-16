@@ -596,6 +596,13 @@ Reusing retained training does not re-run its missing-value callback.
   and \code{\link{plot}} support objects of this type. The returned object
   has the following components:
 
+  For ordinary regression, \code{predict()} returns conditional mean
+  predictions even when passed \code{gradients=TRUE}. To obtain derivatives,
+  repeat \code{npreg()} with the fitted bandwidth object, the same evaluation
+  inputs and \code{gradients=TRUE}. Preserve the desired \code{gradient.order}
+  for local polynomials. For derivative standard errors, also set
+  \code{se=TRUE} in both \code{npreg()} and \code{\link{gradients}()}.
+
   With \code{se.fit=TRUE}, \code{predict()} returns \code{fit},
   \code{se.fit}, \code{df}, and \code{residual.scale}. The last field
   uses training MSE in its historical units, not its square root or an

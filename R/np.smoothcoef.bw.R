@@ -2446,12 +2446,16 @@ npscoefbw.scbandwidth <-
            hbd.init = 1.5,
            dfac.init = 1.0,
            scale.factor.search.lower = NULL,
-           ...){
+           ...,
+           nomad.opts = list()){
   .np_reject_native_data(substitute(list(...))[-1L])
   .np_reject_native_frame_args(substitute(list(...))[-1L])
 
 
+    nomad.opts <- .np_nomad_normalize_user_opts(nomad.opts, "npscoefbw")
     dots <- .np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE)
+    if (length(nomad.opts))
+      dots$nomad.opts <- nomad.opts
     npRejectUnsupportedBwsolver(dots, "npscoefbw")
 
     ## Save seed prior to setting

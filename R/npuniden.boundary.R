@@ -225,14 +225,36 @@ npuniden.boundary <- function(X=NULL,
         }
     }
     int.kernel.squared <- function(X,h,a=a,b=b) {
-        ## Use numeric integration to compute Kappa, the integral of
-        ## the square of the kernel function needed for the asymptotic
-        ## standard error of the density estimate seq(a,b) will barf
-        ## on -Inf or Inf, trap these cases and use extendrange
-        if(is.finite(a) && is.finite(b)) X.seq <- seq(a,b,length=1000)
-        if(is.finite(a) && !is.finite(b)) X.seq <- seq(a,extendrange(X,f=10)[2],length=1000)
-        if(!is.finite(a) && is.finite(b)) X.seq <- seq(extendrange(X,f=10)[1],b,length=1000)
-        if(!is.finite(a) && !is.finite(b)) X.seq <- seq(extendrange(X,f=10)[1],extendrange(X,f=10)[2],length=1000)
+        ## h times the squared-kernel integral over donor coordinates.
+        ## Infinite limits must not depend on the other evaluation sites.
+        if (!is.finite(a) || !is.finite(b)) {
+            if (kertype == "gaussian1") {
+                lo <- (a-X)/h
+                hi <- (b-X)/h
+                mass <- pnorm(hi)-pnorm(lo)
+                return((pnorm(sqrt(2)*hi)-pnorm(sqrt(2)*lo)) /
+                       (2*sqrt(pi)*mass^2))
+            }
+            if (kertype == "gamma") {
+                ## Duplication formula for Gamma(2*shape - 1).
+                return(exp(lbeta((X-a)/h + 0.5, 0.5))/(2*pi))
+            }
+            if (kertype == "rigaussian") {
+                ## Integral of exp(-z - m^2/z)/z is 2*K0(2*m).
+                ## The squared limiting kernel is nonintegrable at m = 0.
+                u <- (X-a)/h
+                out <- rep(NA_real_, length(u))
+                ok <- u > 0
+                out[ok] <- besselK(2*sqrt(u[ok]*(u[ok]+1)), 0,
+                                   expon.scaled=TRUE)/pi
+                return(out)
+            }
+            ## Floating biweight. Integrate the squared polynomial on
+            ## [0,2] after translation or reflection. At d=1 this is 5/7.
+            d <- pmin(1, (X-a)/h, (b-X)/h)
+            return((91 + d*(106*d - 172))/35)
+        }
+        X.seq <- seq(a,b,length=1000)
         geometry <- .np_quadrature_prepare(X.seq)
         sapply(seq_along(X), function(i){.np_quadrature_total(X.seq,
             h*kernel(X[i],X.seq,h,a,b)**2, geometry)})

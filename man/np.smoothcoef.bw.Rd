@@ -105,7 +105,8 @@ npscoefbw(\dots)
           hbd.init = 1.5,
           dfac.init = 1.0,
           scale.factor.search.lower = NULL,
-          \dots)
+          \dots,
+          nomad.opts = list())
 }
 
 \arguments{

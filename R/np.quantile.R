@@ -16,7 +16,11 @@ npquantile <- function(x=NULL,
   if(any(tau<0 | tau>1, na.rm = TRUE)) stop("tau must lie in the closed interval [0,1]")
   if(num.eval < 100) stop("num.eval must be >= 100")
 
-  if(is.null(bws)) bws <- npudistbw(~x,...)
+  if (is.null(bws)) {
+    bws <- npudistbw(~x, ...)
+  } else if (...length()) {
+    .np_reject_unused_dots(substitute(list(...))[-1L], "npquantile with supplied 'bws'")
+  }
 #  if(class(bws)!="dbandwidth") stop("bw object must be a npudistbw() object")
   if(!isa(bws,"dbandwidth")) stop("bw object must be a npudistbw() object")
   if(length(bws$xnames)>1) stop("bw object must be univariate")
@@ -26,6 +30,19 @@ npquantile <- function(x=NULL,
   ## grid.
 
   x.er <- extendrange(x,f=f)
+  ## Restrict the generated grid only. Keep the original data and quantiles.
+  lower <- bws[["ckerlb", exact = TRUE]]
+  upper <- bws[["ckerub", exact = TRUE]]
+  if (length(lower) && is.finite(lower)) {
+    if (any(x < lower, na.rm = TRUE))
+      stop("training data 'x' fall below the stored lower kernel bound", call. = FALSE)
+    x.er <- pmax(x.er, lower)
+  }
+  if (length(upper) && is.finite(upper)) {
+    if (any(x > upper, na.rm = TRUE))
+      stop("training data 'x' exceed the stored upper kernel bound", call. = FALSE)
+    x.er <- pmin(x.er, upper)
+  }
   x.eval <- na.omit(sort(c(seq(x.er[1],x.er[2],length=num.eval),
                            quantile(x,tau,na.rm=TRUE))))
 

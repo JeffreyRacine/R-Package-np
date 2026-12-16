@@ -1,3 +1,30 @@
+test_that("one-sided boundary SEs use the actual squared donor kernels", {
+  x <- (seq_len(200) - .5)/200
+  h <- .08
+  y <- .03
+  edge <- npuniden.boundary(x, 0, h, a = 0, b = Inf, kertype = "gaussian1")
+  expect_equal(edge$sd.f, sqrt(edge$f/(sqrt(pi)*h*length(x))), tolerance = 1e-10)
+  m <- sqrt(y*(y+h))
+  reference <- list(
+    gamma = function(u) dgamma(u, y/h + 1, rate = 1/h),
+    rigaussian = function(u) exp(-(u-m)^2/(2*h*u))/sqrt(2*pi*h*u),
+    fbl = function(u) {
+      z <- u/h
+      .75*(1-y/h - 1.25*(1-2*y/h)*z^2)*(z-2)^2/h
+    })
+  for (k in names(reference)) {
+    donor <- reference[[k]]
+    bound <- if (k == "fbl") 2*h else Inf
+    r <- integrate(function(u) donor(u)^2, 0, bound, rel.tol = 1e-10)$value
+    fit <- npuniden.boundary(x, y, h, a = 0, b = Inf, kertype = k)
+    expect_equal(fit$sd.f, sqrt(abs(fit$f)*r/length(x)), tolerance = 1e-9)
+  }
+  endpoint <- npuniden.boundary(x, 0, h, a = 0, b = Inf, kertype = "rigaussian")
+  expect_true(is.na(endpoint$sd.f))
+  upper <- npuniden.boundary(1-x, 1-y, h, a = -Inf, b = 1, kertype = "fbu")
+  expect_equal(upper$sd.f, fit$sd.f, tolerance = 1e-10)
+})
+
 test_that("univariate uncertainty uses training sample size", {
   skip_on_cran()
   owns.pool <- !.mpi_pool_active()
@@ -6,6 +33,12 @@ test_that("univariate uncertainty uses training sample size", {
   old <- options(np.messages = FALSE); on.exit(options(old))
   X <- seq(.02,.98,length.out = 31)
   Y <- c(.15,.43,.8)
+  single <- npuniden.boundary(X, .5, h=.18, a=-Inf, b=Inf)
+  pair <- npuniden.boundary(X, c(.5,.7), h=.18, a=-Inf, b=Inf)
+  expect_equal(single$sd.f, sqrt(single$f/(2*sqrt(pi)*.18*length(X))),
+               tolerance=1e-12)
+  expect_identical(single$sd.f, pair$sd.f[1])
+
   for (fun in list(npuniden.boundary, npuniden.reflect)) {
     a <- fun(X, Y, h = .18, a = 0, b = 1)
     b <- fun(X, rep(Y,2), h = .18, a = 0, b = 1)
