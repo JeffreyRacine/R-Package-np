@@ -1,5 +1,10 @@
 # npRmpi 0.80-4
 
+* With a supplied direction and fixed bandwidth, eligible bias-corrected
+  Ichimura link and slope plots now include correction uncertainty when
+  index values repeat. The wild bootstrap averages the variance over
+  orderings within each tie. This adds computation and keeps all observations.
+
 * With one continuous predictor and supplied shift and scale, eligible
   bias-corrected local linear median plots now use symmetric SD limits
   from the corrected regression on the transformed response. The

@@ -58,8 +58,25 @@ test_that("a supplied direction propagates fitted polynomial correction", {
         invokeRestart("muffleWarning")
       })
     expect_identical(.Random.seed, before)
-    expect_false(identical(value$inference[[1]]$construction, "index-polynomial-wild"))
-    expect_length(alerts$messages, 1L)
-    expect_match(alerts$messages, "ordinary bootstrap", ignore.case = TRUE)
+    expect_identical(value$inference[[1]]$construction, "index-polynomial-wild")
+    expect_match(value$inference[[1]]$studentization, "within-tie")
+    expect_true(all(is.finite(value$panels[[1]]$values$std_error)))
+    expect_length(alerts$messages, 0L)
   }
+})
+
+test_that("repeated-index variance averages all within-tie orders", {
+  x <- c(-3, -2, -2, -1, 0, 1, 1, 2, 3)
+  y <- sin(seq_along(x)) + x/3
+  L <- rbind(exp(-x^2/4), x - 1)
+  direct <- getFromNamespace(".np_index_wild_difference", "npRmpi")
+  averaged <- getFromNamespace(".np_index_tied_difference", "npRmpi")
+  permutations <- list(y, y[c(1, 3, 2, 4:9)], y[c(1:5, 7, 6, 8, 9)],
+                       y[c(1, 3, 2, 4, 5, 7, 6, 8, 9)])
+  expected <- Reduce("+", lapply(permutations, function(v) direct(x, v, L))) / 4
+  got <- averaged(x, y, L)
+  expect_equal(got, expected[c("df", "variance"), , drop = FALSE], tolerance = 1e-11)
+  expect_equal(averaged(rev(x), rev(y), L[, 9:1]), got, tolerance = 1e-11)
+  L[1, 2] <- L[1, 2] + .01
+  expect_null(averaged(x, y, L))
 })
