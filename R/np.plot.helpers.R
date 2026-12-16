@@ -9638,7 +9638,7 @@ plotFactor <- function(f, y, ..., .np.background = NULL){
   )
 }
 
-.np_plot_singleindex_training_mean_index <- function(bws, idx.train, y) {
+.np_plot_singleindex_training_mean_index <- function(bws, idx.train, y, reuse = FALSE) {
   if (!identical(bws$type, "fixed")) {
     return(as.vector(.np_plot_singleindex_hat_apply_index(
       bws = bws,
@@ -9648,21 +9648,28 @@ plotFactor <- function(f, y, ..., .np.background = NULL){
     )))
   }
 
+  # Only evaluation sites coincide. Keep all training cases in their
+  # original order for the fit, residuals and wild weights.
+  sites <- idx.train
+  if (reuse) {
+    index <- idx.train[[1L]]
+    sites <- idx.train[!duplicated(index), , drop = FALSE]
+  }
   rbw <- .np_indexhat_rbw(bws = bws, idx.train = idx.train)
   fit <- .np_regression_direct(
     bws = rbw,
     txdat = idx.train,
     tydat = y,
-    exdat = idx.train,
+    exdat = sites,
     gradients = FALSE,
     local.mode = identical(rbw$type, "generalized_nn")
   )
 
   mean <- as.vector(fit$mean)
-  if (length(mean) != nrow(idx.train))
+  if (length(mean) != nrow(sites))
     stop("internal single-index training fit length mismatch",
          call. = FALSE)
-  mean
+  if (reuse) mean[match(index, sites[[1L]])] else mean
 }
 
 .np_plot_singleindex_hat_matrix_index <- function(bws, idx.train, idx.eval, s = 0L) {
@@ -14555,10 +14562,13 @@ compute.bootstrap.errors.sibandwidth =
     if (is.wild.hat) {
       plot.errors.boot.wild <- .np_plot_normalize_wild(plot.errors.boot.wild)
 
+      correct.index <- isTRUE(dots[[".np.index.pilot"]]) && length(ydat) >= 5L &&
+          identical(bws[["method"]], "ichimura") && any(ydat != 0 & ydat != 1)
       fit.mean <- .np_plot_singleindex_training_mean_index(
         bws = bws,
         idx.train = idx.train,
-        y = ydat
+        y = ydat,
+        reuse = correct.index && anyDuplicated(idx.train[[1L]]) > 0L
       )
       s.index <- if (gradients) 1L else 0L
       use.blocks <- .np_plot_wild_apply_operator_enabled(
@@ -14566,10 +14576,9 @@ compute.bootstrap.errors.sibandwidth =
         neval = nrow(idx.eval),
         bwtype = bws$type
       )
-      if (isTRUE(dots[[".np.index.pilot"]]) && length(ydat) >= 5L &&
-          identical(bws[["method"]], "ichimura") && any(ydat != 0 & ydat != 1) &&
-          anyDuplicated(as.double(idx.train[[1L]])) == 0L) {
+      if (correct.index) {
         x <- as.double(idx.train[[1L]])
+        tied <- anyDuplicated(x) > 0L
         at <- as.double(idx.eval[[1L]])
         y <- as.double(ydat)
         h <- as.double(bws[["bandwidth"]][["index"]])
@@ -14585,7 +14594,8 @@ compute.bootstrap.errors.sibandwidth =
           j <- seq.int(first, last)
           H <- get.rows(j)
           if (is.null(H)) return(NULL)
-          s <- .np_index_wild_difference(x, y, H)
+          s <- if (tied) .np_index_tied_difference(x, y, H) else .np_index_wild_difference(x, y, H)
+          if (is.null(s)) return(NULL)
           store$wild[j] <- sqrt(drop((H^2) %*% (res^2)))
           store$center[j] <- drop(H %*% y)
           store$se[j] <- sqrt(s["variance", ])
@@ -14601,7 +14611,8 @@ compute.bootstrap.errors.sibandwidth =
           H <- block(1L, length(at))
           supported <- !is.null(H)
         }
-        if (supported && all(is.finite(store$df)) && all(store$se > 0)) {
+        if (supported && all(is.finite(store$df)) && all(store$se > 0) &&
+            (!tied || all(is.finite(store$wild) & store$wild > 0))) {
           if (any(!is.finite(store$wild) | store$wild <= 0))
             stop("The supplied-index wild variance is unresolved.")
           zero <- numeric(length(x))
@@ -14614,6 +14625,11 @@ compute.bootstrap.errors.sibandwidth =
              res, plot.errors.boot.num, plot.errors.boot.wild, progress.label, zero.shift = TRUE)
           ans <- .np_index_wild_limits(process$t, store$center, store$se,
             store$df, store$wild, plot.errors.alpha, plot.errors.type, plot.errors.boot.wild)
+          if (tied) {
+            ans$inference$studentization <- "Orthogonal local differences averaged over within-tie order"
+            ans$inference$settings$conditioning <- paste(ans$inference$settings$conditioning,
+              "Repeated index values use an order-averaged variance. Slopes require smooth variation between distinct values.")
+          }
           return(ans)
         }
       }
