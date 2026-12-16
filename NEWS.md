@@ -18,6 +18,11 @@
   squared integral for density standard errors even when only one
   evaluation point is requested. The reciprocal inverse Gaussian
   density standard error is unavailable at the lower endpoint.
+* `npuniden.reflect()` accounts for shared observations in the leading
+  density standard error at and near a boundary for fixed and generalized
+  nearest-neighbour bandwidths. For an adaptive nearest-neighbour fit, it warns and
+  returns `NA` for every density standard error (`sd.f`). The estimates and
+  distribution standard errors are unchanged.
 
 * With a supplied direction and fixed bandwidth, eligible bias-corrected
   Ichimura link and slope plots now include correction uncertainty when
