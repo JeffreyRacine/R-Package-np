@@ -84,7 +84,7 @@
 # Differentiate the actual regression rows. A sufficiently wide Gaussian
 # window can select the global fit. The nominal finite-h kernel then gives
 # different weights even when the primal residual is small.
-.np_iv_ad_scalar <- function(x,at,p,g,make,positive) {
+.np_iv_ad_scalar <- function(x,at,p,g,make,positive,actions.only=FALSE) {
   n <- length(x)
   m <- length(at)
   stage <- function(order) {
@@ -92,6 +92,9 @@
     if (identical(x,at)) .np_iv_ad_project(h,data.frame(x)) else h
   }
   L <- stage(0L)
+  # Frozen level actions need no case-weight derivative. Keep the same
+  # level producer, ridge choices and projection as the score path.
+  if (actions.only) return(L)
   if (p || g) G <- stage(1L)
   # In one dimension the fitted p-th order polynomial at a donor is
   # exactly its finite Taylor expansion around the evaluation coordinate.
@@ -222,7 +225,7 @@
                               max.bytes=.Machine$double.xmax))
 }
 
-.np_iv_ad_regression <- function(s) {
+.np_iv_ad_regression <- function(s,actions.only=FALSE) {
   direct <- s$family=="npregivderiv"
   deg <- s$smoothing$degree
   ranked <- .np_iv_ranked(s)
@@ -288,7 +291,9 @@
         }
         .np_iv_ad_ridge(x[[1L]],at[[1L]],h$bandwidth$x,r,make)
       }
-      return(.np_iv_ad_scalar(x[[1L]],at[[1L]],p,g,make,positive))
+      level.only <- actions.only && !direct && !g && p==1L &&
+        !length(setdiff(names(dots),c("bernstein.basis","basis")))
+      return(.np_iv_ad_scalar(x[[1L]],at[[1L]],p,g,make,positive,level.only))
     }
     H <- if (!nc && !g) .np_iv_ad_profiles(n,at,make(g))
     if (is.null(H)) H <- .np_iv_ad_rows(n,m,make(g))
@@ -391,7 +396,7 @@
   }
 }
 
-.np_iv_ad_build <- function(s) {
+.np_iv_ad_build <- function(s,actions.only=FALSE) {
   d <- s$family == "npregivderiv"
   roles <- s$design
   augment <- function(x) if (is.null(roles$x)) as.data.frame(x) else data.frame(x,roles$x)
@@ -406,7 +411,7 @@
   pilot <- if (d) h$E.y.z else h$bw.E.y.z
   local <- s[["regression.stages",exact=TRUE]]
   if (is.null(local)) {
-    owner <- .np_iv_ad_regression(s)
+    owner <- .np_iv_ad_regression(s,actions.only && !d)
     op <- function(x,at,h,g,role,index=NULL) owner(x,at,h,g,role)
   } else {
     initial <- local$initial
@@ -788,7 +793,7 @@
 }
 
 .np_iv_ad_hat <- function(s,at,g,training) {
-  o <- .np_iv_ad_build(s)
+  o <- .np_iv_ad_build(s,actions.only=TRUE)
   if (o$d && g && !is.null(o$fixed) && !training &&
       !identical(as.numeric(at[[1L]]),as.numeric(o$z[[1L]])))
     stop("starting.values with a separate zeval grid is not supported for npregivderiv")
@@ -905,7 +910,8 @@
   if (!is.null(s[["finite"]]))
     return(.np_iv_fd_fit(s,call,flags,ptm,o,cases))
   if (isTRUE(flags$se)) .np_iv_ad_check_support(s$dots)
-  if (is.null(o)) o <- .np_iv_ad_build(s)
+  if (is.null(o))
+    o <- .np_iv_ad_build(s,actions.only=is.null(flags$se) || identical(flags$se,FALSE))
   if (length(flags)) for (name in names(flags)) flags[[name]] <- .np_iv_validate_flag(flags[[name]],name)
   if (isTRUE(flags[[".effects"]]))
     return(.np_iv_effect_columns(s, o, isTRUE(flags$se), cases))
