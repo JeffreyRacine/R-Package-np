@@ -105,20 +105,55 @@ se.npregression <- function(x) {
     .np_stop_missing_output(substitute(x), "npreg")
   x$merr
 }
+# The bandwidth object alone cannot recover an external evaluation grid.
+.np_regression_gradient_hint <- function(x, expr, se, order, explicit = FALSE) {
+  switches <- "gradients = TRUE"
+  if (length(order)) {
+    value <- paste0(as.integer(order), "L", collapse = ", ")
+    if (length(order) > 1L)
+      value <- paste0("c(", value, ")")
+    switches <- paste0(switches, ", gradient.order = ", value)
+  }
+  if (se)
+    switches <- paste0(switches, ", se = TRUE")
+
+  external <- identical(x[["trainiseval", exact = TRUE]], FALSE)
+  if (!external && !explicit)
+    return(.np_se_refit_hint(expr, "npreg", switches))
+
+  paste0("Repeat npreg() with the fitted bandwidth object as bws",
+         if (external) ", the original newdata or exdat",
+         " and the same training inputs and na.action. ",
+         if (explicit)
+           "Specify the desired gradient.order in npreg(). For the original order, use "
+         else "Use ",
+         switches, ".")
+}
+
 gradients.npregression <- function(x, se = FALSE, gradient.order = NULL, ...) {
   .np_shape_guard(x)
-  if (...length())
-    .np_check_stored_gradient_dots(substitute(list(...))[-1L],
-                                   "gradients.npregression")
+  if (...length()) {
+    dots.call <- substitute(list(...))[-1L]
+    .np_check_stored_gradient_dots(dots.call, "gradients.npregression")
+    # Inspect names before the legacy check evaluates the arguments.
+    supplied <- names(dots.call)
+    if ("order" %in% supplied)
+      stop("gradients.npregression() does not accept 'order'. Use 'gradient.order' to identify the stored derivative order.",
+           call. = FALSE)
+    if ("se.fit" %in% supplied)
+      stop("gradients.npregression() does not accept 'se.fit'. Use 'se' for gradient standard errors.",
+           call. = FALSE)
+  }
   npRejectLegacyBooleanErrors(list(...), "gradients.npregression")
   se <- npValidateScalarLogical(se, "se")
   gout <- if (!se) x$grad else x$gerr
   if (is.null(gout) || (length(gout) == 1L && is.logical(gout) && is.na(gout)))
-    .np_stop_missing_output(
-      substitute(x), "npreg",
-      message = if (!se) "gradients are not available." else
-        "gradient standard errors were not computed.",
-      switches = if (!se) "gradients = TRUE" else "gradients = TRUE, se = TRUE")
+    stop(if (se) "gradient standard errors were not computed. " else
+           "gradients are not available. ",
+         .np_regression_gradient_hint(x, substitute(x), se,
+                                      x[["gradient.order", exact = TRUE]],
+                                      explicit = !missing(gradient.order)),
+         call. = FALSE)
 
   if (x$bws$regtype %in% c("lc", "ll") && !is.null(gradient.order)) {
     npValidateFirstDerivativeOrder(
@@ -181,7 +216,8 @@ gradients.npregression <- function(x, se = FALSE, gradient.order = NULL, ...) {
   if (length(gorder)) {
     defined.request <- available
     if (any(defined.request & (gorder != stored.order))) {
-      stop("requested gradient.order differs from the derivative order stored in this npregression object; refit or predict/evaluate with gradients=TRUE and the desired gradient.order",
+      stop("requested gradient.order differs from the derivative order stored in this npregression object. ",
+           .np_regression_gradient_hint(x, substitute(x), se, gorder),
            call. = FALSE)
     }
   }

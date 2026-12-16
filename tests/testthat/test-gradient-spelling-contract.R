@@ -83,3 +83,26 @@ test_that("unsupported quantile orders and single-index limits are unchanged", {
   expect_invisible(check(list(gradient.order = 1L)))
   expect_error(check(list(gradient.order = 2L)), "only first-order", fixed = TRUE)
 })
+
+test_that("only ordinary regression rejects order and se.fit before forcing dots", {
+  x <- structure(list(grad = matrix(1), gerr = matrix(0.1),
+                      bws = list(regtype = "ll", ncon = 1L)),
+                 class = "npregression")
+  forward <- function(...) gradients(x, ...)
+  expect_error(forward(order = stop("forced")), "'order'.*'gradient.order'")
+  expect_error(forward(se.fit = stop("forced")), "'se.fit'.*'se'")
+  expect_error(forward(order = NULL, gradient.order = 1L), "'order'")
+  expect_error(forward(se.fit = FALSE, se = TRUE), "'se.fit'")
+  expect_error(forward(ignored = stop("forced"), order = 1L), "'order'")
+  expect_error(forward(order = stop("forced"), exdat = NULL), "cannot use 'exdat'")
+  expect_error(forward(gradient_order = NULL, se.fit = TRUE), "unused argument 'gradient_order'")
+  expect_identical(gradients(x, TRUE, 1L), x$gerr)
+  expect_identical(forward(ordering = 2L, se.fit.extra = TRUE), x$grad)
+  other <- structure(list(grad = x$grad), class = "singleindex")
+  expect_identical(gradients(other, order = 1L, se.fit = TRUE), other$grad)
+
+  x$gerr <- NULL
+  expect_error(forward(se.fit = NULL), "'se.fit'")
+  attr(x, "np.shape.required") <- TRUE
+  expect_error(forward(order = stop("forced")), "constrained bandwidth")
+})

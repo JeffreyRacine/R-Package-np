@@ -1,5 +1,22 @@
 # np 0.80-4
 
+* For ordinary regression, `gradients()` now explains how to repeat the
+  evaluation at the original points and derivative order when gradients
+  or their standard errors are missing.
+
+* On ordinary regression fits, `gradients()` now rejects `order` and
+  `se.fit`, which were silently ignored. Use `gradient.order` and `se`,
+  respectively.
+
+* `npquantile()` respects finite kernel support when generating its grid.
+* `npquantile()` now rejects unused arguments in `...` with a supplied
+  bandwidth object. Pass kernel and selection controls to `npudistbw()`
+  when creating that object.
+* On infinite support, `npuniden.boundary()` now uses the kernel's
+  squared integral for density standard errors even when only one
+  evaluation point is requested. The reciprocal inverse Gaussian
+  density standard error is unavailable at the lower endpoint.
+
 * With a supplied direction and fixed bandwidth, eligible bias-corrected
   Ichimura link and slope plots now include correction uncertainty when
   index values repeat. The wild bootstrap averages the variance over

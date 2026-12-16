@@ -62,3 +62,34 @@ test_that("missing optional outputs give safe family-specific no-search refits",
   expect_identical(.np_index_refit_hint(quote(model), gradients = TRUE, se = TRUE),
     "Refit without repeating bandwidth search: npindex(bws = model$bws, gradients = TRUE, se = TRUE).")
 })
+
+test_that("regression recovery keeps evaluation rows and polynomial orders", {
+  model <- structure(list(trainiseval = FALSE, gradient.order = 2L,
+                          grad = matrix(1), gerr = NULL,
+                          bws = list(regtype = "lp", ncon = 1L, nuno = 0L,
+                                     nord = 0L, icon = TRUE, degree = 2L)),
+                     class = "npregression")
+  advice <- function(...) {
+    conditionMessage(expect_error(gradients(model, ...), class = "error"))
+  }
+  msg <- advice(se = TRUE)
+  expect_match(msg, "original newdata or exdat")
+  expect_match(msg, "na.action", fixed = TRUE)
+  expect_match(msg, "gradients = TRUE, gradient.order = 2L, se = TRUE", fixed = TRUE)
+  expect_false(grepl("npreg(bws", msg, fixed = TRUE))
+  msg <- advice(gradient.order = 1L)
+  expect_match(msg, "original newdata or exdat")
+  expect_match(msg, "gradient.order = 1L", fixed = TRUE)
+  expect_false(grepl("predict", msg, fixed = TRUE))
+
+  model$trainiseval <- TRUE
+  expect_match(advice(se = TRUE),
+               "npreg(bws = model$bws, gradients = TRUE, gradient.order = 2L, se = TRUE)",
+               fixed = TRUE)
+  msg <- advice(se = TRUE, gradient.order = stop("forced"))
+  expect_match(msg, "desired gradient.order", fixed = TRUE)
+  expect_match(msg, "original order, use gradients = TRUE, gradient.order = 2L", fixed = TRUE)
+  expect_identical(advice(se = TRUE, gradient.order = 1L), msg)
+  model$gradient.order <- c(2L, 1L)
+  expect_match(advice(se = TRUE), "gradient.order = c(2L, 1L)", fixed = TRUE)
+})
