@@ -1,5 +1,10 @@
 # np 0.80-4
 
+* With saved adaptive bandwidths, local-linear level IV fits and hats
+  skip unused slope rows when only level actions are needed.
+* Direct IV selection for categorical regressors reuses earlier
+  Landweber-Fridman iterations when computing sensitivities.
+
 * For ordinary regression, `gradients()` now explains how to repeat the
   evaluation at the original points and derivative order when gradients
   or their standard errors are missing.

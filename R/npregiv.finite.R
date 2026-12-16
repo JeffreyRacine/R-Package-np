@@ -188,7 +188,7 @@
 # Differentiate at unit case masses, with selected physical regularization,
 # kernel values, support, and pilot prescription fixed. Include the adjoint
 # metric and the estimated anchor in both conditional and unconditional fits.
-.np_iv_fd_score <- function(o,sys,s,i) {
+.np_iv_fd_score <- function(o,sys,s,i,checkpoints=NULL) {
   stopifnot(ncol(s$y)==1L,all(o$q==1))
   a <- o$a
   unit <- matrix(as.double(seq_len(o$n)==i),ncol=1L)
@@ -230,11 +230,21 @@
   } else {
     d <- s$p
     dd <- dp
-    for (k in seq_len(sys$value)) {
-      r <- s$b-o$B(d)
-      dd <- dd+sys$step*(C(r)+o$C(db-B(d)-o$B(dd)))
-      d <- d+sys$step*o$C(r)
+    # Only the iteration count differs across the LF selection grid.
+    # Carry the derivative's own residual recurrence through each prefix.
+    steps <- if (is.null(checkpoints)) sys$value else checkpoints
+    last <- 0L
+    if (!is.null(checkpoints)) scores <- vector("list",length(steps))
+    for (j in seq_along(steps)) {
+      for (k in seq_len(steps[j]-last)) {
+        r <- s$b-o$B(d)
+        dd <- dd+sys$step*(C(r)+o$C(db-B(d)-o$B(dd)))
+        d <- d+sys$step*o$C(r)
+      }
+      last <- steps[j]
+      if (!is.null(checkpoints)) scores[[j]] <- dd
     }
+    if (!is.null(checkpoints)) return(do.call(cbind,scores))
   }
   df <- T(y)+N(s$d)+o$N(dd)
   list(d=dd,f=df,e=a$report(df))
@@ -357,8 +367,10 @@
       gram <- matrix(0,k,k)
       for (i in donors) {
         visits[i] <- 1L
-        scores <- do.call(cbind,lapply(seq_len(k),function(j)
-          .np_iv_fd_score(o,systems[[j]],states[[j]],i)$d))
+        scores <- if (!tk)
+          .np_iv_fd_score(o,systems[[k]],states[[k]],i,grid$grid) else
+          do.call(cbind,lapply(seq_len(k),function(j)
+            .np_iv_fd_score(o,systems[[j]],states[[j]],i)$d))
         sums <- sums+scores
         gram <- gram+as.matrix(stats::dist(t(scores*sqrt(o$g))))^2
         .np_iv_hat_pulse()
