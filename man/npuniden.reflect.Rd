@@ -49,17 +49,48 @@ an optional numeric vector of evaluation data lying in \eqn{[a,b]}
 }
 
 \subsection{Additional Arguments}{
-Further arguments are passed to \code{\link{npudensbw}} and \code{\link{npudens}}.
+These arguments control bandwidth selection and the density and distribution fits.
 }
 
  \item{...}{
-optional arguments passed to \code{npudensbw} and \code{npudens}
+optional arguments passed to \code{\link{npudensbw}} when selecting a
+bandwidth and to \code{\link{npudens}} and \code{\link{npudist}} when fitting
 }
 
 }
 \details{
   Reported standard errors use the number of training observations in
   \code{X}, not the number of requested evaluation points.
+
+  For a symmetric kernel with fixed bandwidth, the leading density variance
+  includes the covariance between an observation and its reflection. Each
+  boundary at distance \eqn{th} contributes the kernel convolution at
+  \eqn{2t} divided by its value at zero, relative to the usual interior
+  variance. At an isolated endpoint the leading variance doubles. This
+  approximation assumes that the bandwidth is small relative to the
+  separation of two finite bounds. Generalized nearest-neighbour calculations
+  condition on the realized radius. The density fit and its standard
+  error use the same rounded neighbour count on the augmented sample
+  and the same distance multiplier for an extended count. Additional kernel bounds must be
+  separated from the reflecting boundary on the bandwidth scale. For
+  the beta kernel, the overlap uses its interior Gaussian limit on the
+  augmented support, at scale \eqn{h\sqrt{p(1-p)}} where \eqn{p} is
+  the relative evaluation position on that support. Higher orders retain
+  their signed components.
+
+  If normal-reference selection resolves a request to a fixed Gaussian
+  fit, the fixed-bandwidth calculation applies and the usual warning
+  is retained. For an adaptive nearest-neighbour fit, each observation has its own
+  nearest-neighbour radius. The adaptive density standard error does
+  not account for dependence between observations and their reflections.
+  The function issues one warning and returns \code{NA} in \code{sd.f}
+  at every evaluation point, including interior points. It retains the
+  density and distribution estimates, the bandwidth and \code{sd.F}.
+
+  The distribution standard error uses the usual fixed-interior
+  approximation \eqn{\sqrt{|\hat F(1-\hat F)|/n}}. It can overstate
+  uncertainty within a few bandwidths of a boundary. Neither standard error
+  accounts for bandwidth selection.
 
   Documentation guide: see \code{\link{np.kernels}} for kernels, \code{\link{np.options}} for global options, and \code{\link{plot}} for plotting options.
 
@@ -80,10 +111,12 @@ optional arguments passed to \code{npudensbw} and \code{npudens}
 \value{
   \code{npuniden.reflect} returns the following components:
   
-  \item{f}{ estimated density at the points X }
-  \item{F}{ estimated distribution at the points X (numeric integral of f) }
-  \item{sd.f}{ asymptotic standard error of the estimated density at the points X }
-  \item{sd.F}{ asymptotic standard error of the estimated distribution at the points X }
+  \item{f}{ estimated density at \code{Y}, or \code{X} if omitted }
+  \item{F}{ estimated distribution at \code{Y}, or \code{X} if omitted }
+  \item{sd.f}{ asymptotic standard error of the estimated density at
+    \code{Y}, or \code{X} if omitted. For an adaptive nearest-neighbour fit,
+    a numeric vector of \code{NA} values of the same length as \code{f}. }
+  \item{sd.F}{ asymptotic standard error of the estimated distribution at \code{Y}, or \code{X} if omitted }
   \item{h}{ bandwidth used }
   \item{nmulti}{ number of multi-starts used }
 }
