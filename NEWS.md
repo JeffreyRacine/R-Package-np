@@ -1,5 +1,13 @@
 # np 0.80-4
 
+* With bias-corrected bootstrap plots and the interval omitted, eligible
+  single-predictor slopes in `npscoef` and scalar medians in `nplsqreg`
+  propagate the uncertainty of the wild bias estimate. Scalar local
+  linear medians with explicit `delta = 0.5` can also use the iterated
+  pairs correction when the scale is estimated. These calculations
+  condition on fixed tuning. They can cost more, and median slope
+  intervals can be much wider. See `?plot.np` for assumptions and limits.
+
 * New experimental `npexogtest()` checks a conditional moment implied by
   mean exogeneity. Both `"song-yuan"` and `"blundell-horowitz"` support
   numeric and categorical variables, instrument blocks and included
