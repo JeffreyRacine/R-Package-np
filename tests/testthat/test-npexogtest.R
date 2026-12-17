@@ -1,0 +1,116 @@
+test_that("finite exogeneity tests reproduce literal deleted markers and density spectrum", {
+
+  i <- seq_len(96)
+  z <- factor(ifelse(i %% 2L == 0L, "a", ifelse(i %% 3L, "b", "c")))
+  w <- factor((i %% 8L) < 3L)
+  y <- sin(i) + i %% 2L
+  d <- data.frame(y, z, w)
+  # Independent, explicitly deleted regression and indicator matrices.
+  A <- outer(as.integer(z), as.integer(z), "==") * 1
+  diag(A) <- 0
+  Q <- diag(length(i)) - A / rowSums(A)
+  J <- unname(model.matrix(~ w - 1))
+  H <- unname(model.matrix(~ z - 1))
+  e <- drop(Q %*% y)
+  S <- drop(crossprod(J, e)) / sqrt(length(i))
+  Z <- Q %*% J
+  scope <- .np_rng_scope_capture()
+  on.exit(.np_rng_scope_restore(scope), add = TRUE)
+  set.seed(881L)
+  xi <- matrix(rnorm(length(i) * 199L), nrow = length(i))
+  reference <- t(Z) %*% (xi * e) / sqrt(length(i))
+  tail <- (1 + sum(apply(abs(reference), 2L, max) >= max(abs(S)))) / 200
+  before <- .Random.seed
+  a <- npexogtest(y ~ z | w, data = d, method = "song-yuan", random.seed = 881L)
+  b <- npexogtest(y, z, w, method = "song-yuan", statistic = "ks", random.seed = 881L)
+  expect_identical(before, .Random.seed)
+  expect_s3_class(a, "htest")
+  # Zero process, positive variance. Each joint cell has balanced responses.
+  z0 <- factor(rep(1:2, each = 60))
+  w0 <- factor(rep(c(1, 2, 1, 2), c(40, 20, 20, 40)))
+  y0 <- rep(c(-1, 1), 60)
+  zero <- npexogtest(y0, z0, w0, method = "blundell-horowitz")
+  expect_gt(zero$calibration$eigenvalue, 0)
+  expect_equal(unname(zero$statistic), 0)
+  expect_identical(zero$p.value, 1)
+  expect_identical(npexogtest(y0, z0, w0, method = "song-yuan")$p.value, 1)
+  expect_error(npexogtest(y0 * 1e-250, z0, w0, method = "blundell-horowitz"),
+               "variance")
+  expect_equal(unname(a$statistic), sum(colMeans(J) * S^2), tolerance = 1e-11)
+  expect_equal(unname(b$statistic), max(abs(S)), tolerance = 1e-11)
+  expect_identical(a$p.value, tail)
+  expect_identical(b$p.value, tail)
+  expect_equal(sum(a$rows.by.rank), length(y))
+  expect_equal(sum(a$calibration$multipliers.by.rank), 199L)
+  expect_equal(a$sample.rank, 2L)
+
+  P <- crossprod(H, J) / length(i)
+  U <- J - H %*% solve(crossprod(H), crossprod(H, J))
+  gram <- crossprod((U %*% t(P)) * e) / length(i)
+  spectrum <- eigen(gram, symmetric = TRUE, only.values = TRUE)$values
+  bh <- npexogtest(y, z, w, method = "blundell-horowitz")
+  expect_equal(unname(bh$statistic), sum((P %*% S)^2), tolerance = 1e-11)
+  expect_equal(bh$calibration$eigenvalue, spectrum[1L], tolerance = 1e-11)
+  expect_lt(max(abs(spectrum[-1L])), 1e-12)
+  expect_identical(before, .Random.seed)
+  invisible.shift <- y + c(.2, -.5, 1)[z]
+  for (method in c("song-yuan", "blundell-horowitz")) {
+    direct <- npexogtest(y, z, w, method = method)
+    shifted <- npexogtest(invisible.shift, z, relevel(w, levels(w)[2L]), method = method)
+    expect_equal(direct$statistic, shifted$statistic, tolerance = 1e-11)
+    expect_equal(direct$p.value, shifted$p.value, tolerance = 1e-11)
+  }
+  d$y[4L] <- NA_real_
+  expect_error(npexogtest(y ~ z | w, data = d, method = "song-yuan"), "missing")
+  trimmed <- npexogtest(y ~ z | w, data = d, subset = i > 1,
+                        na.action = na.omit, method = "song-yuan")
+  expect_equal(trimmed$n, 94L)
+  expect_equal(trimmed$retained, as.character(i[-c(1L, 4L)]))
+  expect_identical(before, .Random.seed)
+})
+
+test_that("incompatible and unidentified routes fail before resampling", {
+
+  i <- seq_len(40)
+  y <- sin(i)
+  z <- factor(i %% 2L)
+  w <- factor(i %% 3L == 0L)
+  sy <- "song-yuan"
+  expect_error(npexogtest(y, z, w), "choose method")
+  expect_error(npexogtest(y, z, w, method = "song"), "in full")
+  expect_error(npexogtest(y, z, w, method = sy, stat = stop("forced")), "unused")
+  expect_error(npexogtest(y, z, w, method = sy, B = 1.2), "integer")
+  expect_error(npexogtest(y, z, w, method = "blundell-horowitz", B = 3), "only")
+  expect_error(npexogtest(y, z, ordered(w), method = sy), "unordered")
+  expect_error(npexogtest(y, i, w, method = sy), "unordered")
+  expect_error(npexogtest(y, factor(i == 1), w, method = sy), "at least two")
+  expect_error(npexogtest(y, z, z, method = sy), "variance")
+  expect_error(npexogtest(1 * (i %% 2L), z, w, method = sy), "variance")
+  expect_error(npexogtest(y ~ z | w, data = data.frame(y, z), method = sy), "w")
+  expect_error(npexogtest(y ~ z | z, method = sy), "distinct")
+  expect_error(npexogtest(y ~ z | w | i, method = sy), "distinct")
+  expect_error(npexogtest(y, z, factor(i %% 4L < 2), method = "blundell-horowitz"),
+               "projection")
+})
+
+test_that("overlap and exact support are distinct from numerical rank", {
+  z <- factor(rep(1:2, each = 60))
+  w <- factor(rep(c(1, 2, 1, 2), c(59, 1, 1, 59)))
+  y <- sin(seq_along(z))
+  a <- npexogtest(y, z, w, method = "song-yuan", B = 7L)
+  expect_identical(a$support$count.rank, 2L)
+  expect_equal(as.numeric(a$support$minority.counts), c(1, 1))
+  expect_lt(a$support$score.effective.n, 3)
+  expect_gt(a$support$max.score.share, 0.4)
+  expect_equal(a$support$overlapping.rows, 120)
+  expect_equal(a$support$gaussian.tail.floor, 0.15730, tolerance = 1e-4)
+  b <- npexogtest(y, z, w, method = "blundell-horowitz")
+  expect_equal(b$support$gaussian.tail.floor, 0.15038, tolerance = 1e-4)
+  expect_gte(b$p.value, b$support$gaussian.tail.floor)
+  d <- data.frame(y, z, w)
+  names(d)[2L] <- "y"
+  expect_error(npexogtest(y ~ z | w, data = d, method = "song-yuan"), "unique")
+  expect_error(npexogtest(matrix(y), z, w, method = "song-yuan"), "vector")
+  expect_error(npexogtest(as.Date(y, origin = "1970-01-01"), z, w,
+                          method = "song-yuan"), "vector")
+})

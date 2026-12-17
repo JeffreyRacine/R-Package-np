@@ -43,6 +43,7 @@ export(b.star
        ,npqreg
        ,npquantile
        ,npcmstest
+       ,npexogtest
        ,npindextest
        ,nppltest
        ,npconmode
