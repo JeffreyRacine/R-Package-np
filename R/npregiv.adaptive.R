@@ -104,6 +104,11 @@
   # Retain derivative rows from the very same native regression owner.
   if (p>=2L) higher <- lapply(2:p,stage)
   H <- if (g) G else L
+  if (!g && p==1L)
+    H$contract <- function(left,inputs) {
+      if (!is.null(positive())) return(NULL)
+      .np_iv_ad_contract(L,G,x,left,inputs)
+    }
   H$panel <- function(cases) {
     a <- .np_iv_ad_columns(L,cases)
     if (g) b <- .np_iv_ad_columns(G,cases)
@@ -551,6 +556,7 @@
     dm
   }
   dm <- if (is.null(o$fixed)) pilot(o$P) else zero
+  if (is.null(output) && !is.null(path$thin)) return(path$thin(da,dc,dm,cases))
   correction <- function(q,dq) {
     level <- drop(o$J(q))
     dlevel <- o$J(dq)
@@ -611,6 +617,8 @@
 }
 
 .np_iv_ad_partial <- function(o,path,donors) {
+  # Run preparation within the same coordinated failure boundary as scores.
+  if (!is.null(path$plan)) path$thin <- .np_iv_ad_thin(path$plan,o,path)
   n <- o$n
   k <- length(path$param)
   visits <- integer(n)
@@ -675,6 +683,111 @@
   error
 }
 
+# Contract a scalar response derivative with the left test before
+# selecting donors. T, L and Q have the original certified ranks.
+.np_iv_ad_contract <- function(H, G, x, test, V) {
+  r <- ncol(test)
+  u <- ncol(V)
+  z <- x-x[1L]
+  R <- crossprod(test,H$L)
+  center <- slope <- matrix(0,r*u,ncol(H$L))
+  for (j in seq_len(u)) {
+    slot <- (j-1L)*r+seq_len(r)
+    w <- V[,j]
+    value <- drop(.np_iv_ad_action(H,w))
+    if (!is.null(G)) {
+      g <- drop(.np_iv_ad_action(G,w))
+      value <- value-z*g
+      slope[slot,] <- crossprod(test,H$L*g)
+    }
+    center[slot,] <- crossprod(test,H$L*value)
+  }
+  function(cases) {
+    B <- H$Q[cases,,drop=FALSE]
+    m <- tcrossprod(R,B)
+    coeff <- tcrossprod(center,B)
+    if (!is.null(G))
+      coeff <- coeff+tcrossprod(slope,B*z[cases])
+    out <- matrix(0,r*length(cases),u)
+    for (j in seq_len(u)) {
+      slot <- (j-1L)*r+seq_len(r)
+      out[,j] <- as.vector(m*rep(V[cases,j],each=r)-coeff[slot,,drop=FALSE])
+    }
+    out
+  }
+}
+
+# Fixed-operator, finite-iteration LF. Store the coordinate of a case
+# derivative in Q_C, the only coordinate ever consumed by the next step
+# and by the selected estimates. Derivatives of A and C stay distinct.
+.np_iv_ad_thin <- function(s,o,path) {
+  if (path$tk || o$d || !is.null(o$joint) || !o$matched ||
+      !is.null(s[["regression.stages"]]) || !is.null(s[["stage.bounds"]]) ||
+      !is.null(s$design$x) || NCOL(s$design$z)!=1L || NCOL(s$design$w)!=1L ||
+      !is.numeric(as.data.frame(s$design$z)[[1L]]) ||
+      !is.numeric(as.data.frame(s$design$w)[[1L]]) ||
+      length(setdiff(names(s$dots),c("bernstein.basis","basis"))) ||
+      .np_iv_ranked(s) || !identical(s$smoothing$regtype,"ll") ||
+      !isTRUE(s$smoothing$degree==1L) ||
+      !is.null(s$smoothing.spec$requested$degree)) return(NULL)
+  A <- o$A
+  C <- o$C
+  if (is.null(A$L) || is.null(C$L) ||
+      !isTRUE(A$error<=1e-14*A$size && C$error<=1e-14*C$size)) return(NULL)
+  ra <- ncol(A$L)
+  rc <- ncol(C$L)
+  last <- max(path$param)
+  # A projected basis score costs one panel and a thin contraction.
+  # Decline a plan with no amortization or a large time-by-rank table.
+  if (!ra || !rc || 2*(ra+rc+1L)>=last ||
+      32*as.double(max(ra,rc))*(as.double(last)+ra+rc)>2097152 ||
+      2*o$n*as.double(ra+rc)>4194304) return(NULL)
+  step <- path$step
+  Tca <- crossprod(C$Q,A$L)
+  Tac <- crossprod(A$Q,C$L)
+  K <- Tca%*%Tac
+  v <- drop(path$inputs$y-path$inputs$m)
+  start <- crossprod(A$Q,v)
+  # u_t=L_A a_t, C u_t=L_C b_t; the estimate itself stays untouched.
+  alpha <- matrix(0,ra,last)
+  beta <- matrix(0,rc,last)
+  a <- start*0
+  for (i in seq_len(last)) {
+    b <- Tca%*%a
+    alpha[,i] <- a
+    beta[,i] <- b
+    a <- a+step*(start-Tac%*%b)
+  }
+  if (is.null(A$contract) || is.null(C$contract) ||
+      2*as.double(ra)*rc*(ra+rc+1L)>2097152) return(NULL)
+  leftAction <- A$contract(C$Q,cbind(v,C$L))
+  rightAction <- C$contract(A$Q,A$L)
+  if (is.null(leftAction) || is.null(rightAction)) return(NULL)
+  function(da,dc,dm,cases) {
+    columns <- ncol(dm)
+    dz <- leftAction(cases)
+    initial <- matrix(dz[,1L],rc,columns)-Tca%*%crossprod(A$Q,dm)
+    left <- dz[,-1L,drop=FALSE]
+    tmp <- rightAction(cases)
+    dim(tmp) <- c(ra,columns*ra)
+    right <- Tca%*%tmp
+    dim(right) <- c(rc*columns,ra)
+    terms <- left%*%beta+right%*%alpha
+    state <- initial*0
+    out <- vector("list",length(path$param))
+    begin <- 0L
+    for (j in seq_along(path$param)) {
+      for (i in seq_len(path$param[j]-begin)) {
+        state <- state+step*(initial-terms[,begin+i]-K%*%state)
+        if (i%%16L==0L) .np_iv_hat_pulse()
+      }
+      begin <- path$param[j]
+      out[[j]] <- dm+dc(drop(path$states[[j]]$u))+C$L%*%state
+    }
+    out
+  }
+}
+
 .np_iv_ad_select <- function(s,o,grid) {
   tk <- grid$method=="tikhonov"
   x <- grid$grid
@@ -682,6 +795,7 @@
   path <- .np_iv_ad_checked(.np_iv_ad_comm(),.np_iv_ad_path(o,s$response,tk,x,grid$step))
   choice <- 1L
   if (k>1L) {
+    if (!tk && !o$d && identical(s$smoothing$regtype,"ll")) path$plan <- s
     result <- .np_iv_ad_reduce(s,o,path)
     unit <- max(abs(s$response))/sqrt(grid$scale)
     if (!is.null(o$fixed)) unit <- max(unit,abs(o$fixed))
