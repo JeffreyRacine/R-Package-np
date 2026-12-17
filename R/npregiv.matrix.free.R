@@ -272,6 +272,18 @@
     check <- which(!accepted)
   }
   # For unresolved directions iterate on the original, unprojected rows.
+  if (length(check)>1L && isTRUE(sys[["stream.columns"]])) {
+    # Bound the additional Krylov workspaces to 2^20 basis elements.
+    batch <- min(16L,floor(1048576/(41*as.double(nrow(b)))))
+    if (batch>=2L) {
+      positive <- check[limit[check]>0]
+      if (length(positive)>=2L) {
+        for (i in .np_iv_chunks(positive,batch))
+          x[,i] <- .np_iv_ad_krylov(sys,b[,i,drop=FALSE],limit[i]/4,transpose)
+        check <- integer()
+      }
+    }
+  }
   for (j in check) {
     if (!limit[j]) next
     x[,j] <- .np_iv_plot_solve(function(v) drop(full(v)), b[,j],

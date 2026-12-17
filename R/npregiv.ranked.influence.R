@@ -102,7 +102,15 @@
     }
     ans[group,,drop=FALSE]
   }
-  list(level=L[group,,drop=FALSE],rows=function(g)rows(g)[group,,drop=FALSE],score=score)
+  # Expose the actual local basis and exceptional equations only when
+  # the adaptive owner asks. The closures live for one bounded block.
+  parts <- function() {
+    list(X=X,K=K,group=group,r=r,stage=stage,prepared=prepared,refine=cap$refine,
+         local=function(j) .np_iv_rank_local(x[[1L]],target[[1L]][j],K[,j],p),
+         eval=function() W.lp(xdat=x,exdat=target,degree=p,gradient.vec=NULL))
+  }
+  list(level=L[group,,drop=FALSE],rows=function(g)rows(g)[group,,drop=FALSE],score=score,
+       parts=parts)
 }
 
 # Each equal evaluation point has the same whole case derivative.
