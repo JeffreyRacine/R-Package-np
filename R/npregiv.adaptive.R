@@ -323,8 +323,15 @@
       return(.np_iv_ad_scalar(x[[1L]],at[[1L]],p,g,make,positive,action))
     }
     H <- if (!nc && !g) .np_iv_ad_profiles(n,at,make(g))
+    # The small-stage owner already caches both the complete response
+    # map and all score blocks. Only replace streamed row construction.
+    sites <- if (nc && !direct && !ranked && n*as.double(m)>32768)
+      .np_iv_site_map(at,n)
+    if (!is.null(sites)) H <- .np_iv_site_rows(n,sites,make(g))
     if (is.null(H)) H <- .np_iv_ad_rows(n,m,make(g))
     if (!p) {
+      if (!g && !is.null(sites))
+        H$geometry <- function() list(level=H$rows(sites$first))
       L <- if (g) .np_iv_ad_rows(n,m,make(0L)) else H
       H$panel <- function(cases) {
         a <- .np_iv_ad_columns(L,cases)
@@ -352,6 +359,18 @@
     }
     groups <- .np_iv_chunks(seq_len(m),.np_iv_mf_width(n))
     saved <- NULL
+    if (!is.null(sites)) {
+      geometry <- function() {
+        if (is.null(saved)) saved <<- build(sites$first)
+        saved
+      }
+      if (!g) H$geometry <- geometry
+      H$panel <- function(cases) {
+        force(cases)
+        function(v) geometry()$score(v,g,cases)[sites$index,,drop=FALSE]
+      }
+      return(H)
+    }
     if (ranked && !g && identical(x,at)) {
       H$terms <- p+1L
       H$bank <- function(V) {
@@ -378,8 +397,14 @@
 
 # A stage represents a row action, its transpose and a fixed-input
 # derivative with respect to a panel of empirical case weights.
-.np_iv_ad_action <- function(H, v, transpose=FALSE)
+.np_iv_ad_action <- function(H, v, transpose=FALSE) {
+  if (!transpose && !is.null(H$sites) && (is.null(H$L) || H$error>1e-14*H$size)) {
+    b <- .np_iv_rhs(as.matrix(v),H$n)
+    y <- H$rows(H$sites$first)%*%b
+    return(y[H$sites$index,,drop=FALSE])
+  }
   .np_iv_mf_apply(H, as.matrix(v), transpose)
+}
 
 .np_iv_ad_project <- function(H,x=NULL,h=NULL) {
   if (!is.null(H$Q)) return(H)
@@ -750,6 +775,8 @@
 
 .np_iv_ad_partial <- function(o,path,donors) {
   if (!is.null(path$plan)) path$fast <- .np_iv_ad_plan(path$plan,o,path,donors)
+  if (length(donors) && is.null(path$fast) && !is.null(o$C$sites))
+    path$fast <- .np_iv_site_plan(o,path)
   n <- o$n
   k <- length(path$param)
   visits <- integer(n)
