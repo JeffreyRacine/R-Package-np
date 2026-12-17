@@ -903,7 +903,26 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
   base*((hi-lo+1)+m$left[lo]+m$right[hi])/(m$norm[i]*m$norm[j])
 }
 
+# Exact joint profiles. Preserve the ordered and nominal level sets.
+.np_bh_profiles <- function(cols, n) {
+  if (!length(cols) || !any(vapply(cols,is.numeric,TRUE))) return(NULL)
+  for (v in cols) if (!is.null(names(v)) || !anyDuplicated(v)) return(NULL)
+  key <- if (length(cols)==1L) match(cols[[1L]],unique(cols[[1L]])) else
+    .np_exog_codes(cols)
+  at <- which(!duplicated(key))
+  if (length(at)<=n/2) list(at=at,key=key)
+}
+
 .np_bh_rows <- function(cols,i,n,h,order=2L,mass=NULL) {
+  # Compute once per identical tuple. Restore the original matrix before
+  # deleting the observation, normalizing weights or multiplying responses.
+  map <- .np_bh_profiles(cols,n)
+  if (!is.null(map)) {
+    cols <- lapply(cols,function(v) v[map$at])
+    n <- length(map$at)
+    take <- map$key[i]
+    i <- unique(take)
+  }
   out <- matrix(1,length(i),n)
   if (is.null(mass)) {
     for (v in cols) out <- out*.np_bh_kernel(v[i],v,h,order=order)
@@ -921,6 +940,7 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
       out <- out*sweep(K,2L,m$norm[as.integer(v)],"/")
     }
   }
+  if (!is.null(map)) out <- out[match(take,i),map$key,drop=FALSE]
   out
 }
 
@@ -1102,7 +1122,47 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
        D=D,J=J)
 }
 
+# Use a single exchange for several small returns on a repeated design.
+# Preserve the original rank assignment, numerical blocks and byte budget.
+.np_bh_windows <- function(blocks, cols, n, width, budget) {
+  span <- floor(budget/(length(blocks[[1L]])*as.double(width)))
+  if (length(blocks)<2L || span<2L || is.null(.np_bh_profiles(cols,n)))
+    return(lapply(blocks,list))
+  split(blocks,(seq_along(blocks)-1L)%/%span)
+}
+
+.np_bh_submit <- function(session,blocks,size,payload) {
+  tasks <- lapply(seq_len(size),function(k) {
+    at <- lapply(blocks,function(i) i[(i-1L)%%size==k-1L])
+    c(list(owner=k-1L,ids=if (length(at)==1L) at[[1L]] else at),payload)
+  })
+  parts <- session$exchange(tasks)
+  if (length(blocks)==1L) return(list(parts))
+  # Check in original block-major, then rank-major order.
+  lapply(seq_along(blocks),function(j) lapply(seq_len(size),function(k) {
+    ans <- parts[[k]]$panels[[j]]
+    if (!is.null(ans[["error"]]))
+      stop(sprintf("exogeneity on rank %d failed (%s)",k-1L,ans$error),call.=FALSE)
+    if (ans$rank!=k-1L || !identical(ans$ids,tasks[[k]]$ids[[j]]))
+      stop("inconsistent exogeneity assignment")
+    ans
+  }))
+}
+
+.np_bh_panels <- function(a,rank,state,compute) {
+  parts <- a$ids
+  panels <- vector("list",length(parts))
+  for (j in seq_along(parts)) {
+    a$ids <- parts[[j]]
+    panels[[j]] <- tryCatch(compute(a,rank,state),
+      error=function(e) list(error=substr(conditionMessage(e),1L,512L)))
+    if (!is.null(panels[[j]][["error"]])) break
+  }
+  list(rank=rank,ids=parts,panels=panels)
+}
+
 .np_exog_bh_compute <- function(a,rank,state) {
+  if (is.list(a$ids)) return(.np_bh_panels(a,rank,state,.np_exog_bh_compute))
   if (a$owner!=rank) stop("incorrect BH owner")
   out <- list(rank=rank,ids=a$ids)
   if (a$type=="bh.init") {
@@ -1179,10 +1239,9 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
   e <- numeric(n)
   work <- integer(size)
   den <- matrix(0,n,5L)
-  for (ids in .np_bh_blocks(n,max(n,p+r+6L))) {
-    part <- lapply(seq_len(size),function(k)
-      list(type="bh.rows",owner=k-1L,ids=ids[(ids-1L)%%size==k-1L]))
-    ans <- session$exchange(part)
+  blocks <- .np_bh_blocks(n,max(n,p+r+6L))
+  windows <- .np_bh_windows(blocks,c(s$z,s$x),n,p+r+6L,2^18)
+  for (batch in windows) for (ans in .np_bh_submit(session,batch,size,list(type="bh.rows"))) {
     for (k in seq_len(size)) {
       a <- ans[[k]]
       i <- a$ids
@@ -1457,6 +1516,7 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
 }
 
 .np_exog_k2_task <- function(a,rank,state) {
+  if (is.list(a$ids)) return(.np_bh_panels(a,rank,state,.np_exog_k2_task))
   if (rank != a$owner) stop("incorrect refined score owner")
   out <- list(ids=a$ids,rank=rank)
   if (a$type=="k2.store") {
@@ -1572,10 +1632,10 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
   }
   O <- matrix(0,n,p)
   work <- integer(size)
-  for (first in seq.int(1L,n,by=step)) {
-    idx <- first:min(n,first+step-1L)
-    parts <- session$exchange(lapply(seq_len(size),function(k)
-      list(type="k2.bh",owner=k-1L,ids=idx[(idx-1L)%%size==k-1L],cols=c(w,x),n=n,b=b,mass=mwx)))
+  blocks <- lapply(seq.int(1L,n,by=step),function(i) i:min(n,i+step-1L))
+  windows <- .np_bh_windows(blocks,c(w,x),n,p,cap)
+  for (batch in windows) for (parts in .np_bh_submit(session,batch,size,
+      list(type="k2.bh",cols=c(w,x),n=n,b=b,mass=mwx))) {
     for (k in seq_len(size)) {
       i <- parts[[k]]$ids
       if (length(i)) O[i,] <- parts[[k]]$value
