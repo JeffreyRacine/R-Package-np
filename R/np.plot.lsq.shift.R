@@ -249,6 +249,23 @@
      (isTRUE(bws[["tau",exact=TRUE]] == 0.5) && isTRUE(bws[["delta",exact=TRUE]] == 0.5)))
 }
 
+# Wild replays condition on a fixed response offset. At the median and
+# delta = 1/2 the offset vanishes even when the scale was estimated.
+.np_plot_lsq_wild_response <- function(b) {
+  cl <- b[["call"]]
+  delta <- b[["delta"]]
+  scale <- b[["scale"]]
+  y <- as.numeric(b[["ydat"]])
+  if (!"delta" %in% names(cl) || !isTRUE(length(delta) == 1L && delta > 0 && delta < 1) ||
+      !length(scale) || !all(is.finite(scale))) return(FALSE)
+  if (!identical(delta, .5)) {
+    if (!"scale" %in% names(cl) || !identical(b[["scale.type"]], "supplied") ||
+        !length(scale) %in% c(1L, length(y)) || any(scale <= 0)) return(FALSE)
+    y <- y + as.numeric(scale) * stats::qnorm(delta)
+  }
+  identical(as.numeric(b[["qdat"]]), as.numeric(y))
+}
+
 .np_plot_lsq_fixed_interval <- function(bws, x, grid, gradients, law, B, alpha, band, blocklen, interval,
                                         component, method, gaussian.draws, wild) {
   reg <- bws[["reg.bws",exact=TRUE]]

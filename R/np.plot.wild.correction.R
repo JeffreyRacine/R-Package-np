@@ -180,7 +180,8 @@
     calibration.method = if (normal) "normal bound" else "split ranks",
     target = delta$target, resolution.limited = resolution,
     conditioning = paste("Fixed design, bandwidth and wild bank.",
-      if (delta$slope) "Local linear derivative." else "Conditional mean equals median.",
+      if (delta$slope) "Local linear derivative." else
+        "The transformed conditional mean equals the original median. The offset is fixed.",
       "Residual smoothing bias may remain, especially near boundaries."),
     structural.pilot = list(model = "Finite wild local line", bandwidth = delta$bandwidth,
                             allocation = allocation, concentrated = delta$concentrated))

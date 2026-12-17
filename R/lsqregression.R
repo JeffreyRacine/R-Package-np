@@ -1041,9 +1041,7 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
         .np_plot_lsq_fixed_target(b)) {
       if (identical(args[["plot.errors.boot.method"]], "wild")) {
         if (!is.null(family.request) && !"interval" %in% family.request[["supplied"]] &&
-            "delta" %in% names(cl) && identical(b[["delta"]], .5) &&
-            !isTRUE(r[["scaling"]]) && all(is.finite(b[["scale"]])) &&
-            identical(as.numeric(b[["qdat"]]), as.numeric(b[["ydat"]])))
+            !isTRUE(r[["scaling"]]) && .np_plot_lsq_wild_response(b))
           attr(args[["bws"]][["reg.bws"]], "np.plot.wild.correction") <- TRUE
         return(draw(args))
       }
