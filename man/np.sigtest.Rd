@@ -346,6 +346,11 @@ Further arguments are passed to the bandwidth-selection routines used by the tes
   regressors. Bootstrap choices trade computational cost against
   finite-sample behavior.
 
+  In simulation experiments involving continuous covariates, the joint
+  significance test exhibited competitive size-adjusted power relative
+  to alternative nonparametric significance tests. Simulation details
+  and results are available upon request.
+
   For book-length background, see Li and Racine (2007), Chapter 12
   \emph{Model Specification Tests}, especially Sections 12.3 and 12.3.5,
   and Chapter 13 \emph{Nonsmoothing Tests}, especially Section 13.3 where
@@ -357,6 +362,10 @@ Further arguments are passed to the bandwidth-selection routines used by the tes
   Aitchison, J. and C.G.G. Aitken (1976), \dQuote{Multivariate binary
     discrimination by the kernel method,} Biometrika, 63, 413-420.
 
+  Lavergne, P., S. Maistre, and V. Patilea (2015), \dQuote{A significance
+    test for covariates in nonparametric regression,} Electronic Journal
+    of Statistics, 9, 643--678. \doi{10.1214/15-EJS1005}
+
   Li, Q. and J.S. Racine (2007), \emph{Nonparametric Econometrics:
     Theory and Practice,} Princeton University Press.
 
@@ -367,6 +376,10 @@ Further arguments are passed to the bandwidth-selection routines used by the tes
   Racine, J.S. (1997), \dQuote{Consistent significance testing for
     nonparametric regression,} Journal of Business and Economic
   Statistics 15, 369-379.
+
+  Song, X. and J. Yuan (2026), \dQuote{A projection approach to
+    nonparametric significance and conditional independence testing,}
+    arXiv preprint. \url{https://arxiv.org/abs/2602.15289}
 
   Wang, M.C. and J. van Ryzin (1981), \dQuote{A class of smooth estimators
     for discrete distributions,}  Biometrika, 68, 301-309.
