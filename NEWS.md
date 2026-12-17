@@ -7,6 +7,10 @@
   tests offer `calibration = "refined"` and a schooling reconstruction
   via `calibration = "paper"`. Inspect support and calibration limitations
   before interpreting the results. Nonrejection cannot establish exogeneity.
+  The IV formula now accepts additive transformations. With the refined
+  calibration, fixed categorical bandwidths can smooth the conditional
+  mean in both tests and the Blundell-Horowitz projection separately.
+  Omitted bandwidths retain exact matching.
 
 * The plot help now identifies explicit legacy bootstrap results with
   ordinary spread in `npreg`, `npudens` and `npudist` as historical

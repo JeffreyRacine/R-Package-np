@@ -39,7 +39,11 @@ npexogtest(y,
   \item{w}{Excluded instrument or block of instruments.}
   \item{x}{Optional included control or block of controls.}
   \item{y}{Finite numeric vector or a formula such as \code{y ~ z | w} or
-  \code{y ~ z1 + z2 | w1 + w2 | x1 + x2}. Use distinct column names.
+  \code{y ~ z1 + z2 | w1 + w2 | x1 + x2}. As in \code{npregiv},
+  additive terms may include transformations such as \code{log(y)},
+  \code{I(z^2)} or \code{ordered(x)}. Use distinct input columns
+  across roles. Dot expansion, interaction operators and matrix-valued
+  terms are unsupported. All roles use the same retained rows.
   The native interface requires aligned observations in the same order.}
   \item{z}{Potentially endogenous regressor or block of regressors. For
   \code{z}, \code{w} and \code{x} use a numeric vector, factor,
@@ -71,11 +75,12 @@ Omission retains the original finite or general calculation described
 below. Specify \code{calibration = "refined"} for an experimental
 alternative to the general calculation. It retains the empirical markers
 or integrated density projection, changes the regression fit and uses the
-resulting score coefficients for inference. It has no smoothing controls.
+resulting score coefficients for inference. Categorical matches are
+exact unless smoothing is requested below.
 For the integrated projection, \code{draws} and \code{seed} remain
 available in \code{control}. The finite table uses only the original rule.
 
-The refined calculation fits a unit-penalty Gaussian kernel with a free
+By default the refined calculation fits a unit-penalty Gaussian kernel with a free
 affine trend within each exact categorical profile. On numeric sample
 ranges, its length is \eqn{0.5 m^{-1/(6+d)}} for profile size \eqn{m}
 and numeric conditioning dimension \eqn{d}. Let \eqn{R} be the residual
@@ -90,6 +95,41 @@ shares. There is no general size guarantee. In simulations with included
 controls, the refined tests sometimes rejected too rarely at 120
 observations. The original general rules can also have substantial size
 distortions. Choose a calibration before examining the results.
+
+\strong{Mixed kernels for the refined calculation.}
+In \code{control}, set \code{mean.lambda} for the conditional mean in
+either test. It applies to factor columns of Z followed by those of X.
+For Blundell--Horowitz, \code{projection.lambda} separately smooths the
+density projection, in factor order Z, W, X. Each takes an unnamed
+scalar for all its factor axes or one unnamed bandwidth per factor
+axis. Skip numeric columns. Choose values in \eqn{[0,1)} before
+examining the outcome. Each control requires a factor axis in its roles.
+Zero retains exact matching. Neither bandwidth is selected from the data.
+
+Positive mean bandwidths pool observations within strata defined by the
+remaining exact axes. The Gaussian kernel is multiplied by a similarity
+of one for nominal matches and \eqn{\lambda} for mismatches. For ordered
+levels use \eqn{\lambda^{|u-v|}} with increasing numeric level values
+(including gaps), or ranks for nonnumeric levels. Each pooled stratum
+has a common free affine trend and uses its full size for the numeric
+bandwidth. A small positive value can therefore differ from zero even
+when between-level similarities are small. The fit and its uncertainty
+use the same residual operator. Song--Yuan markers are unchanged.
+
+For a smoothed projection, normalize each discrete kernel over the
+retained levels for each donor. For Z, integrated products sum over
+those levels. For W and X, evaluate the density kernel at the observed
+values. The separate test function of X continues to distinguish its
+categorical levels exactly. When either bandwidth is positive,
+simulated chi-squared draws
+use a fixed width given by the smaller of the sample size and the product
+of distinct Z and X profile counts (one for absent X). This keeps the
+draws for large eigenvalues aligned across numerical rank changes.
+These mixed extensions are experimental. Borrowing can bias the
+conditional mean and distort test size, particularly with sparse support.
+Smoothing can reduce power when departures from the null have
+opposite signs across groups.
+Obtaining a p-value does not establish adequate support.
 
 For the schooling application, \code{calibration = "paper"} requests
 the Song--Yuan common sensitivity grid at its baseline scale with
@@ -200,7 +240,10 @@ is unsupported.
 An \code{htest} object with statistic, p-value, method, call, retained
 row identifiers, missing-value action, calibration details and work counts
 by rank. Examine \code{support} and \code{calibration} for diagnostics,
-bandwidths and the reference law. For the original exact table the object
+bandwidths and the reference law. For positive mean smoothing,
+\code{support} includes \code{min.exact.count} and
+\code{singleton.profiles} before pooling. Inspect the supplied
+positive-bandwidth vectors in \code{calibration}. For the original exact table the object
 also includes counts and numerical sample rank. Sample rank does not certify
 population identification. The \code{support} component reports exact
 count rank from reduced fractions, the smaller instrument count within
@@ -243,6 +286,18 @@ ans <- npexogtest(food ~ logexp | logwages, data = Engel95,
 ans$support
 npexogtest(food ~ logexp | logwages, data = Engel95,
            method = "song-yuan", calibration = "refined")
+
+# One ordered predictor and one nominal control
+d$age <- 20 + i \%\% 13
+d$grade <- ordered(c(1, 2, 5)[1 + i \%\% 3])
+d$income <- exp(1 + sin(i))
+npexogtest(log(income) ~ age + grade | w | z, data = d,
+           method = "song-yuan", calibration = "refined",
+           control = list(mean.lambda = c(0.2, 0)))
+npexogtest(log(income) ~ age + grade | w | z, data = d,
+           method = "blundell-horowitz", calibration = "refined",
+           control = list(mean.lambda = c(0.2, 0),
+                          projection.lambda = c(0.2, 0.1, 0)))
 npRmpi.quit()
-}
+} % enddontrun
 }

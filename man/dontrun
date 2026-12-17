@@ -39,6 +39,7 @@ sed -i bak -f sed_dontrun.scr np.regressioniv.Rd
 sed -i bak -f sed_dontrun.scr np.regressionivderiv.Rd
 sed -i bak -f sed_dontrun.scr np.regression.bw.Rd
 sed -i bak -f sed_dontrun.scr np.sigtest.Rd
+sed -i bak -f sed_dontrun.scr npexogtest.Rd
 sed -i bak -f sed_dontrun.scr np.singleindex.Rd
 sed -i bak -f sed_dontrun.scr np.singleindex.bw.Rd
 sed -i bak -f sed_dontrun.scr np.smoothcoef.Rd
