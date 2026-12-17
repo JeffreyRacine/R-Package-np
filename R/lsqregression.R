@@ -1056,8 +1056,7 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
         return(draw(args))
       }
       if (identical(args[["plot.errors.type"]], "pmzsd") ||
-          !all(c("delta", "scale") %in% names(cl)) ||
-          !identical(b[["scale.type"]], "supplied")) return(draw(args))
+          !.np_plot_lsq_auto_fixed(b, args, family.request)) return(draw(args))
       candidate <- args
       candidate$plot.errors.boot.calibration <- "symmetric-sd"
       if (is.null(candidate[["plot.errors.type"]])) candidate$plot.errors.type <- "pointwise"
