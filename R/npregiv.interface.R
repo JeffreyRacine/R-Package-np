@@ -666,6 +666,17 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
   ))
   cat("\nTraining observations: ", format(x$ntrain), sep = "")
 
+  if (!is.null(x[["conditional.support"]])) {
+    u <- x$conditional.support
+    reports <- if (is.null(u[["strata"]])) list(u) else u$strata
+    for (item in reports)
+      cat("\nSlope space order ",item$order,", operator rank ",item$rank,"/",item$dimension,
+          ", instrument profiles ",item$w.sites,", pilot ",item$pilot,
+          ", scale ",format(item$scale,digits=5),
+          ", mean slope null norm ",format(item$average.null.norm,digits=4),sep="")
+    cat("\nRegularized smooth extension. Sample rank does not establish identification.")
+    if (is.null(u[["strata"]])) .np_iv_print_bandwidth(x$bws$anchor,"Bandwidth for E(y|x):")
+  }
   if (!is.null(x[["selection"]])) {
     a <- x$selection
     cat("\nRegularization method: ",a$method," (",a$rule,")",sep="")
@@ -865,6 +876,10 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
   z <- object[["z"]]
   shaped <- object[["iv.shape.display"]]
   slice <- NULL
+  if (family=="npregivderiv" && !is.null(object[["conditional.support"]])) {
+    slice <- .np_iv_x_slice(object,gradients,neval)
+    z <- slice$training
+  }
   if (family=="npregivderiv" && !is.null(object[["iv.record"]][["finite"]])) {
     slice <- .np_iv_fd_slice(object,gradients)
     z <- slice$training

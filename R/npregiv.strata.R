@@ -7,17 +7,21 @@
   external <- !is.null(grid$zeval) || !is.null(grid$xeval)
   ex <- if (is.null(grid$xeval)) x else as.data.frame(grid$xeval)
   ez <- if (is.null(grid$zeval)) z else as.data.frame(grid$zeval)
+  continuous <- vapply(x,is.numeric,logical(1L))
+  cell <- x[!continuous]
   if (!n || nrow(x)!=n || NROW(d$w)!=n || anyNA(x) || anyNA(z) ||
-      !all(vapply(x,is.factor,logical(1L))))
+      !ncol(cell) || !all(vapply(cell,is.factor,logical(1L))))
     stop("Direct conditional IV requires complete, aligned categorical x",call.=FALSE)
   if (!nrow(ez) || !(z %~% ez) || anyNA(ez) || nrow(ex)!=nrow(ez))
     stop("Supply corresponding complete zeval and xeval rows",call.=FALSE)
-  profile <- .np_iv_profile_keys(x)
+  if (any(continuous) && (!(x %~% ex) || anyNA(ex)))
+    stop("Supply matching complete conditional IV controls",call.=FALSE)
+  profile <- .np_iv_profile_keys(cell)
   group <- match(profile,unique(profile))
   train <- unname(split(seq_len(n),group))
-  g <- if (external) group[.np_iv_fd_query(x,ex)] else group
+  g <- if (external) group[.np_iv_fd_query(cell,ex[!continuous])] else group
   query <- unname(split(seq_along(g),factor(g,levels=seq_along(train)),drop=FALSE))
-  list(train=train,query=query,external=external,ez=ez,ex=ex,x=x,z=z)
+  list(train=train,query=query,external=external,ez=ez,ex=ex,x=x,z=z,continuous=continuous)
 }
 
 .np_iv_strata_new <- function(args,dots,call,start) {
@@ -47,6 +51,10 @@
     a$w <- w[i,,drop=FALSE]
     if (!is.null(fixed)) a$starting.values <- fixed[i]
     if (layout$external && length(j)) a$zeval <- layout$ez[j,,drop=FALSE]
+    if (any(layout$continuous)) {
+      a$x <- layout$x[i,layout$continuous,drop=FALSE]
+      if (layout$external && length(j)) a$xeval <- layout$ex[j,layout$continuous,drop=FALSE]
+    }
     .np_iv_ad_call("npregivderiv",call,a,dots)
   })
   children <- lapply(fits,function(f) {
@@ -75,6 +83,8 @@
   u$response <- s$response[layout$train[[h]]]
   if (isTRUE(s$selection[["response.replaced"]])) u$selection$response.replaced <- TRUE
   if (layout$external && length(j)) u$grid <- list(zeval=layout$ez[j,,drop=FALSE])
+  if (layout$external && length(j) && any(layout$continuous))
+    u$grid$xeval <- layout$ex[j,layout$continuous,drop=FALSE]
   structure(u,class=c("npregivderivbandwidth","npivbandwidth"))
 }
 
@@ -107,6 +117,8 @@
     trainiseval=!layout$external,method=s$method,selection=s$selection,
     smoothing.spec=s$smoothing.spec,nmulti=s$nmulti,regularization=s$regularization,
     bws=list(strata=lapply(fits,"[[","bws")),iv.record=unclass(s))
+  if (any(layout$continuous)) ans$conditional.support <- list(
+    strata=lapply(fits,"[[","conditional.support"))
   ans$weval <- ans$w
   ans$stage.specs <- list(strata=lapply(fits,"[[","stage.specs"))
   if (s$method=="tikhonov") ans$alpha <- s$selection$value
@@ -136,7 +148,7 @@
   active <- which(lengths(layout$query)>0L)
   pieces <- lapply(active,function(h) {
     u <- .np_iv_strata_child(s,layout,h)
-    .np_iv_prepare(u,s$family,u$grid$zeval,NULL,order,1L)
+    .np_iv_prepare(u,s$family,u$grid$zeval,u$grid$xeval,order,1L)
   })
   action <- function(v,t=FALSE,offset=FALSE) {
     v <- .np_iv_rhs(v,if (t) m else n)
