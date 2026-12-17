@@ -2,7 +2,7 @@
 \alias{npexogtest}
 \title{A Conditional Moment Check for Mean Exogeneity}
 \description{
-Experimental finite-table extensions of the Song--Yuan marker and
+Experimental implementations of the Song--Yuan marker and
 Blundell--Horowitz density tests. Both use the ordinary conditional mean.
 Neither fits a structural regression.
 }
@@ -17,12 +17,15 @@ npexogtest(y,
            method,
            statistic = "cvm",
            B = 199L,
-           random.seed = 42L)
+           random.seed = 42L,
+           x = NULL,
+           control = list(),
+           calibration = "original")
 }
 \arguments{
   \item{B}{Positive integer number of Gaussian draws for Song--Yuan.
   The smallest possible Monte Carlo p-value is \eqn{1/(B+1)}.}
-  \item{data}{Optional data frame for the formula. All three variables
+  \item{data}{Optional data frame for the formula. All named variables
   must be present when supplied.}
   \item{method}{Required. Specify \code{"song-yuan"} or
   \code{"blundell-horowitz"} in full.}
@@ -33,28 +36,140 @@ npexogtest(y,
   \item{statistic}{Song--Yuan only. Use \code{"cvm"} for the average
   squared process or \code{"ks"} for the maximum absolute value.}
   \item{subset}{Optional row selection for the formula. Levels are retained.}
-  \item{w}{Binary unordered factor giving the excluded instrument.}
-  \item{y}{Finite numeric response vector or \code{y ~ z | w}
-  with three distinct, untransformed column names.}
-  \item{z}{Unordered factor with two or three levels. Supply \code{y},
-  \code{z} and \code{w} in the same row order for the vector interface.}
+  \item{w}{Excluded instrument or block of instruments.}
+  \item{x}{Optional included control or block of controls.}
+  \item{y}{Finite numeric vector or a formula such as \code{y ~ z | w} or
+  \code{y ~ z1 + z2 | w1 + w2 | x1 + x2}. Use distinct column names.
+  The native interface requires aligned observations in the same order.}
+  \item{z}{Potentially endogenous regressor or block of regressors. For
+  \code{z}, \code{w} and \code{x} use a numeric vector, factor,
+  numeric matrix or data frame of varying numeric or factor columns.}
+  \item{calibration}{Use \code{"original"}, \code{"refined"} or
+  \code{"paper"} in full. See Details.}
+  \item{control}{Named list specific to the chosen method. See Details.}
   \item{...}{Reserved. Additional arguments are rejected.
   Controls following the dots must be named.}
 }
 \details{
-Under \eqn{Y=\varphi(Z)+U} with \eqn{E[U\mid W]=0}, mean exogeneity
-implies \eqn{E[Y-E(Y\mid Z)\mid W]=0}. The converse requires injectivity
-on the relevant differences. With three Z levels and binary W there is
-always a direction the instruments cannot distinguish. Instrument
-invalidity can also cause rejection. Nonrejection cannot establish
-exogeneity or select an estimator.
+With valid instruments, mean exogeneity implies
+\eqn{E[Y-E(Y\mid Z,X)\mid W,X]=0}. Omit X when there are no included
+controls. The converse requires injectivity on relevant differences. A
+binary instrument alone cannot identify an unrestricted continuous curve.
+Instrument invalidity can also cause rejection. Nonrejection cannot
+establish exogeneity or select an estimator.
 
-Use independent observations, fixed finite supports with well-populated
-levels, finite second moments and positive limiting score variance.
-Each declared level needs at least two observations for this implementation.
-This check cannot ensure adequate overlap or validate sparse tables.
-No pooling, continuous variables, ordered factors or extra controls
-are supported. Calibration evidence is limited to balanced designs.
+Use independent observations and well-populated support. Results for
+sparse cells, coarse numeric variables, higher dimensions and bandwidth
+selection require care. The continuous theory needs smoothness, density,
+moment, bandwidth and identification conditions. Exact, mixed and ordered
+calculations extend those constructions. Calibration evidence is strongest
+for balanced finite tables. A returned p-value does not establish nominal
+size. Inspect warnings, the fitted support and sensitivity to smoothing.
+
+\strong{Choosing a calibration.}
+Omission retains the original finite or general calculation described
+below. Specify \code{calibration = "refined"} for an experimental
+alternative to the general calculation. It retains the empirical markers
+or integrated density projection, changes the regression fit and uses the
+resulting score coefficients for inference. It has no smoothing controls.
+For the integrated projection, \code{draws} and \code{seed} remain
+available in \code{control}. The finite table uses only the original rule.
+
+The refined calculation fits a unit-penalty Gaussian kernel with a free
+affine trend within each exact categorical profile. On numeric sample
+ranges, its length is \eqn{0.5 m^{-1/(6+d)}} for profile size \eqn{m}
+and numeric conditioning dimension \eqn{d}. Let \eqn{R} be the residual
+operator. Applying it twice gives \eqn{Q=R^2}. With score features
+\eqn{P}, use \eqn{Q^\top P} as the coefficient matrix. Estimate each
+innovation variance by the squared corrected residual divided by the
+squared norm of its row of \eqn{Q}. This adjusts for leverage under
+constant variance and a reproduced mean. It is approximate under
+heteroskedasticity. The fit uses the full design. Rank, residual support
+and workspace checks can refuse a request. Inspect the reference trace
+shares. There is no general size guarantee. In simulations with included
+controls, the refined tests sometimes rejected too rarely at 120
+observations. The original general rules can also have substantial size
+distortions. Choose a calibration before examining the results.
+
+For the schooling application, \code{calibration = "paper"} requests
+the Song--Yuan common sensitivity grid at its baseline scale with
+1000 Gaussian draws if \code{B} is omitted, or the separate polynomial
+projection reconstruction with 1000 draws. Use one numeric Z, W and X.
+Leave \code{control} empty. Explicit Song--Yuan draw counts and seeds
+are honored. This preset describes reproducible conventions and does
+not promise agreement with published numbers. Use the original route
+for adjustments to the sensitivity scale or the general procedure.
+
+\strong{General Song--Yuan calculation.}
+Use deleted conditional means given Z and X and evaluate the process
+at observed instrument and control thresholds. Use cumulative indicators
+for numeric and ordered columns, equality for unordered factors, and
+observed frequencies for the CvM average. The observed process uses raw
+markers. For Gaussian multipliers, subtract the deleted conditional
+expectation of the excluded marker, keeping the included marker outside
+this subtraction. Hold the fits fixed in all draws. Both statistics use
+the same multipliers. The upper tail includes ties and uses the plus-one
+correction.
+
+Within exact factor profiles use a product Epanechnikov kernel with
+signed boundary correction on numeric conditioning coordinates.
+\code{control$bounds} gives two columns of limits, one row per numeric
+coordinate in Z then X order. The default uses retained sample ranges.
+A positive scalar \code{h} in the control list fixes the common bandwidth
+on the unit scale. Otherwise select a feasible constant by deleted
+squared error with \eqn{h=c n^{-\gamma}}. The optional \code{grid} gives
+positive constants. The defaults are 0.5, 0.8, 1, 1.2, 1.5 for one numeric
+dimension and 0.6, 0.8, 1, 1.2, 1.4 for multiple numeric dimensions.
+The default \code{gamma} is 0.30 through two dimensions. Above two
+dimensions the implementation uses a higher even kernel order and
+an exponent inside the rate interval in Assumption A4. These choices
+are experimental. With no numeric conditioning axis use exact matches
+and omit smoothing controls.
+
+\code{cv = "baseline"} checks the requested baseline only. For the
+schooling comparison use \code{control = list(cv = "sensitivity", scale = 1)}
+and \code{B = 1000L}. This requires feasible deleted fits at every
+multiplier 0.5, 0.8, 1, 1.2 and 1.5 before minimizing baseline loss.
+Set \code{scale} to one of these values. A signed ratio may be outside
+the unit interval. No clipping is applied. Examine \code{max.cvm.share}
+and \code{cvm.effective.n} in \code{support} for concentration of
+the integrated multiplier variance. \code{max.cvm.row} refers to
+position in the retained sample. The conditional KS tail bound
+uses the largest marginal variance. It applies to the ideal Gaussian
+reference law. A simulation estimate can be lower.
+
+\strong{General Blundell--Horowitz calculation.}
+The default \code{approximation = "integrated"} uses the squared
+integral of the deleted density projection and an estimated covariance
+that accounts for fitting the conditional mean. Use sample-range scaling
+for numeric axes and counting measure for factors, including ordered
+factors. Numeric controls use a Gaussian integration kernel. The
+optional positive \code{h} and \code{b} set separate regression and joint
+density bandwidths on unit support where applicable. With d numeric
+conditioning axes the regression default through three dimensions is
+\eqn{1.25 n^{-0.30}}. For q numeric axes in all blocks, the density
+default is \eqn{n^{-1/(4+q)}}. These experimental bandwidth rules do
+not guarantee calibration. Numerical workspace or spectral failures
+are reported. Inspect \code{max.trace.share}, \code{trace.row} and
+\code{trace.effective.n} in \code{support} for dominance of individual
+rows in the fitted covariance. The reference uses a scaled chi-squared tail for equal
+positive eigenvalues, otherwise simulated weighted chi-squared draws
+with plus-one correction. Set \code{draws} and \code{seed} in this
+method's control list to change the latter defaults of 1000 and 42.
+
+For the distinct Song--Yuan schooling comparator use
+\code{control = list(approximation = "schooling", scale = 1)}.
+It requires one numeric variable per block, including X. Use the
+common feasible CV menu above, the density bandwidth \eqn{c n^{-1/7}},
+the exponential control kernel, ten polynomial terms through total
+degree three, twelve quadrature nodes per axis and 1000 reference draws.
+The public description of the paper leaves some implementation choices
+unspecified. This calculation does not guarantee published p-values.
+
+\strong{Original finite-table reductions.}
+With no X, unordered Z with two or three levels and binary unordered
+W, use the following existing reductions. Each declared level needs
+at least two observations. Leave the control list empty.
 
 For each Z level with count \eqn{m}, let \eqn{e} be the residual from
 its leave-one-out mean, \eqn{J} the first W indicator and \eqn{p}
@@ -73,13 +188,15 @@ degree of freedom scaled by the estimated eigenvalue
 population contrast. A zero observed process with a resolved positive
 eigenvalue gives a p-value of one. The function refuses unresolved projections,
 variances or tails, including a density p-value within \eqn{10^{-6}}
-of 0.05. Do not supply simulation controls for this method.
+of 0.05. No smoothing or simulation controls apply to this exact density calculation.
 
 }
 \value{
 An \code{htest} object with statistic, p-value, method, call, retained
-row identifiers, missing-value action, table counts, numerical sample rank,
-calibration details and work counts by rank. Sample rank does not certify
+row identifiers, missing-value action, calibration details and work counts
+by rank. Examine \code{support} and \code{calibration} for diagnostics,
+bandwidths and the reference law. For the original exact table the object
+also includes counts and numerical sample rank. Sample rank does not certify
 population identification. The \code{support} component reports exact
 count rank from reduced fractions, the smaller instrument count within
 each Z level, observations in overlapping levels, effective score count
@@ -103,7 +220,7 @@ Blundell, R. and Horowitz, J. L. (2007).
 A nonparametric test of exogeneity.
 \url{https://ifs.org.uk/journals/nonparametric-test-exogeneity}.
 
-The exact-cell reductions here extend the continuous constructions.
+The exact-cell and mixed reductions extend the continuous constructions.
 }
 \seealso{\code{\link{npregiv}}, \code{\link{npreg}}}
 \examples{
@@ -114,5 +231,11 @@ d <- data.frame(y = sin(i) + i \%\% 2,
                 w = factor((i \%\% 8) < 3))
 npexogtest(y ~ z | w, data = d, method = "song-yuan")
 npexogtest(d$y, d$z, d$w, method = "blundell-horowitz")
+data(Engel95)
+ans <- npexogtest(food ~ logexp | logwages, data = Engel95,
+                  method = "song-yuan")
+ans$support
+npexogtest(food ~ logexp | logwages, data = Engel95,
+           method = "song-yuan", calibration = "refined")
 
 }
