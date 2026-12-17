@@ -583,6 +583,14 @@
     }
     if (identical(method, "percentile"))
       endpoint <- .np_plot_percentile_endpoint(endpoint, family, meta, public)
+    if (identical(construction, "joint-wild-pilot")) {
+      normal.bound <- identical(meta$calibration, "normal bound")
+      method <- if (normal.bound) "normal bound" else "split ranks"
+      calibration <- meta$calibration
+      endpoint <- if (normal.bound) "Normal quantile times the sum of fit and correction SDs" else
+        "Fit limits plus the larger absolute correction limit at separate tail allocations"
+      studentization <- NULL
+    }
     parts[[public]] <- list(interval = method, calibration = calibration, status = states,
       endpoint_construction = endpoint, studentization = studentization, resolution = resolution,
       critical_value = if (identical(construction,"ordinary-bootstrap-sd"))

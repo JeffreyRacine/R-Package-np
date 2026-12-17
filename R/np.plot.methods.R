@@ -763,6 +763,19 @@ np_render_control <- function(style = c("band", "bar"),
 
   family.request <- dots[[".np.interval.request", exact = TRUE]]
   if (isTRUE(family.request[["ordinary.bootstrap.sd"]])) dots$.ordinary.sd <- TRUE
+  if (inherits(bws, "scbandwidth") && !structural.bands && isTRUE(dots[["gradients"]]) &&
+      identical(dots[["plot.errors.method"]], "bootstrap") &&
+      identical(dots[["plot.errors.center"]], "bias-corrected") &&
+      !is.null(family.request) && is.null(family.request[["interval"]]) &&
+      !"interval" %in% family.request[["supplied"]] && is.null(dots[["bias.control"]]) &&
+      !isTRUE(dots[["plot.bxp"]]) && !isTRUE(dots[["coef"]]) &&
+      is.null(bws[["zdati"]]) && is.null(bws[["bw.fitted"]]) &&
+      identical(bws[["pmethod"]], "Manual") && identical(bws[["scaling"]], FALSE) &&
+      identical(bws[["type"]], "fixed") && identical(bws[["regtype"]], "lc") &&
+      identical(bws[["ckertype"]], "gaussian") && isTRUE(bws[["ckerorder"]] == 2) &&
+      identical(bws[["ckerbound"]], "none") && isTRUE(bws[["ncon"]] == 1) &&
+      !isTRUE(attr(bws, "np.plot.shape.affine", exact = TRUE)))
+    attr(bws, "np.plot.wild.correction") <- TRUE
   if (isTRUE(family.request[["median.roots"]]))
     dots$plot.errors.boot.calibration <- paste0("median-root-", family.request$interval)
   if (isTRUE(family.request[["marginal.draws"]]))

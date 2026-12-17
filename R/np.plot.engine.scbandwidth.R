@@ -91,7 +91,8 @@
       if (ordinary) {
         interval.construction <<- "ordinary-spread"
         result$inference <- list(construction = "ordinary-spread")
-      }
+      } else if (identical(result[["inference"]][["construction"]], "joint-wild-pilot"))
+        interval.construction <<- "joint-wild-pilot"
       result
     }
     sub.supplied <- !missing(sub)
