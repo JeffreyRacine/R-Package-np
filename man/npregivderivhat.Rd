@@ -50,19 +50,27 @@ Choose the evaluation sites, derivative order and form of the response weights.
   }
 
   \item{xeval}{
-    Exogenous factor rows for a fit with conditioning
-    variables. Keep the training levels and supply one row per
+    Exogenous rows for a fit with conditioning variables. Match the
+    training types and factor levels and supply one row per
     \code{zeval} row.
   }
 
   \item{zeval}{
     Endogenous evaluation coordinates. The default uses the training
-    observations. With a supplied starting slope, use its training
+    observations. Without numeric controls and with a supplied starting
+    slope, use its training
     coordinates for slope evaluation.
   }
 }
 
 \details{
+  With numeric controls and continuous \code{z}, \code{s = 1}
+  evaluates the fitted derivative space at the supplied rows.
+  For \code{s = 0}, integrate at fixed controls and use the fitted
+  anchor regression there. Both maps reuse the selected slope space
+  and tuning from \code{\link{npregivderivbw}}. The regularized
+  derivative can depend on the pilot even at the training sites.
+
   For continuous \code{z} with categorical controls, every evaluation
   uses its own fitted profile. Observations in other profiles receive
   zero weight. The operator applies each local map to its rows and
@@ -82,7 +90,7 @@ Choose the evaluation sites, derivative order and form of the response weights.
   the offset to the result of \code{output = "apply"}. Use
   \code{"apply"} when the full matrix is unnecessary.
 
-  For \code{s = 0}, the integration constant makes the training
+  Without controls, for \code{s = 0} the integration constant makes the training
   mean of the level equal the mean response. At new sites the level
   integrates the linearly interpolated training slopes and extends
   the nearest endpoint slope outside the training range. The slope

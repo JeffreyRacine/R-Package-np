@@ -803,7 +803,8 @@
 .np_iv_ad_grid <- function(s,method,rule,constant=NULL,limit=NULL,alpha=NULL) {
   d <- s$family=="npregivderiv"
   n <- NROW(s$response)
-  scale <- if (!is.null(s[["finite"]])) s$finite$scale else if (d)
+  scale <- if (!is.null(s[["conditional"]])) s$conditional$support$scale else
+    if (!is.null(s[["finite"]])) s$finite$scale else if (d)
     stats::var(as.data.frame(s$design$z)[[1L]]) else 1
   if (!is.finite(scale) || scale<=0) stop("IV regularization requires positive design scale")
   tk <- method=="tikhonov"
@@ -1504,6 +1505,8 @@
 
 .np_iv_ad_fit <- function(s,call,flags,ptm=proc.time(),o=NULL,cases=seq_along(s$response)) {
   force(ptm)
+  if (!is.null(s[["conditional"]]))
+    return(.np_iv_x_fit(s,call,flags,ptm,o,cases))
   if (!is.null(s[["strata"]]))
     return(.np_iv_strata_fit(s,call,flags,ptm,cases))
   if (!is.null(s[["finite"]]))
@@ -1628,7 +1631,8 @@
   if (!is.null(record[["effects"]]))
     record$effects$support <- .np_iv_effect_support(record)
   record$path <- path
-  if (d && is.null(record[["finite"]]) && is.null(record[["regression.stages"]]) &&
+  if (d && is.null(record[["conditional"]]) && is.null(record[["finite"]]) &&
+      is.null(record[["regression.stages"]]) &&
       !.np_iv_default_marginal(.np_iv_deriv_adjoint_dots(record$dots)))
     record$marginal.spec <- list(bwtype="fixed",ckertype="gaussian",ckerorder=2L,
                                  centering="integrated-row")
@@ -1738,7 +1742,7 @@
   if (isTRUE(args$se)) .np_iv_ad_check_support(dots)
   if (d && !is.null(args[["x"]]) && !is.null(args[["w"]]) &&
       NCOL(args[["z"]])==1L && is.numeric(as.data.frame(args[["z"]])[[1L]]) &&
-      all(vapply(as.data.frame(args[["x"]]),is.factor,logical(1L))))
+      any(vapply(as.data.frame(args[["x"]]),is.factor,logical(1L))))
     return(.np_iv_strata_new(args,dots,cl,start))
   flags <- intersect(supplied,c("se","return.weights.phi","return.weights.phi.deriv.1","return.weights.phi.deriv.2"))
   pilot <- args[setdiff(supplied,c(flags,"constant","iterate.max","alpha","method","regularization"))]
@@ -1749,6 +1753,10 @@
   pilot$iterate.max <- 2L
   s <- do.call(base,c(pilot,dots))
   s$method <- solver
+  if (!is.null(s[["conditional"]])) {
+    o <- .np_iv_ad_checked(.np_iv_ad_comm(),.np_iv_x_build(s))
+    s$conditional$support <- .np_iv_x_support(s,o)
+  }
   if (!is.null(s[["finite"]])) {
     o <- .np_iv_ad_checked(.np_iv_ad_comm(),.np_iv_fd_build(s))
     s$finite$scale <- o$L
@@ -1756,7 +1764,9 @@
   grid <- .np_iv_ad_grid(s,solver,rule,args[["constant"]],args[["iterate.max"]],args[["alpha"]])
   s$controls$constant <- grid$step
   .np_iv_hat_run("IV regularization",{
-    if (!is.null(s[["finite"]])) {
+    if (!is.null(s[["conditional"]])) {
+      s$selection <- .np_iv_x_select(s,o,grid)
+    } else if (!is.null(s[["finite"]])) {
       s$selection <- .np_iv_fd_select(s,o,grid)
     } else {
       o <- .np_iv_ad_checked(.np_iv_ad_comm(),.np_iv_ad_build(s))

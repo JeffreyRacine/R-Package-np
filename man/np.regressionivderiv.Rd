@@ -100,9 +100,10 @@ Supply a formula, the individual training variables or a bandwidth object.
   }
 
   \item{x}{
-    Optional categorical exogenous predictors. With a continuous
-    endogenous variable the estimator conditions exactly on each
-    observed joint profile. For
+    Optional exogenous predictors. With continuous \code{z}, factors
+    define exact conditioning profiles. Varying numeric controls
+    use the experimental conditional derivative within each profile.
+    With factor \code{z}, supply categorical controls. For
     \code{plot.npregivderiv}, an \code{npregivderiv} object.
   }
 
@@ -161,8 +162,8 @@ Choose the regression type and polynomial degree for the internal fits.
 
   \item{degree}{
     With \code{regtype="lp"}, specify one nonnegative integer for every
-    stage or a named vector covering all continuous endogenous and
-    instrument coordinates. For example, \code{degree=c(z=2, w=1)}
+    stage or a named vector covering all continuous coordinates of
+    \code{z}, \code{w} and \code{x}. List each control once. For example, \code{degree=c(z=2, w=1)}
     specifies quadratic smoothing for the initial structural regression
     and linear smoothing for the instrument regressions. Omit factors.
     A categorical-only stage uses local constant smoothing.
@@ -214,7 +215,8 @@ Choose the solver and the strength of regularization.
 
   \item{constant}{
     A positive step size for Landweber--Fridman updates. The default
-    is \eqn{0.5/d}, where \eqn{d} is the sample variance of \code{z}. An explicit value is used in the original units.
+    is \eqn{0.5/d} for the scale described under selection of
+    regularization. An explicit value is used in the original units.
   }
 
   \item{iterate.max}{
@@ -256,13 +258,12 @@ The two methods use the same pilot and first residual bandwidths.
     ordered difference for the first two levels. Use zero at the first
     nominal level. For the continuous estimator, supply
     a finite vector of starting derivatives in training-row order.
-    Both methods integrate these slopes and center the resulting curve
-    at the response mean. A separate \code{zeval} grid is not accepted with a
-    supplied initialization because no interpolation rule for the externally
-    supplied derivative has been declared. Repeated training values of
-    \code{z} must have identical supplied derivative values; conflicting
-    values do not define a single-valued function and are rejected before
-    bandwidth preparation.
+    Supply one entry per training row. Equal \code{(z,x)} profiles
+    require equal slopes. With numeric controls, the slopes must lie
+    in the fitted slope space, which permits new evaluation coordinates.
+    Without numeric controls the integrated level uses the response mean
+    in the current profile as its anchor. A supplied start on that path
+    requires the training coordinates for slope evaluation.
   }
 
 \subsection{Plot Controls}{
@@ -323,7 +324,9 @@ Supply further options for estimation or plotting.
     default), generalized nearest neighbour (\code{"generalized_nn"})
     or adaptive nearest neighbour (\code{"adaptive_nn"}).
     For continuous \code{z}, the neighbour rule applies to the
-    conditional regressions. The direct inverse uses a separate positive
+    conditional regressions. With numeric controls the derivative
+    uses analytic integration of the slope space. Without numeric
+    controls, the continuous direct inverse uses a separate positive
     Gaussian density at a normal-reference bandwidth. With neighbour
     regression the integral uses its Gaussian distribution. With fixed
     regression the integral uses the specified continuous kernel at the
@@ -346,7 +349,9 @@ Supply further options for estimation or plotting.
     \code{ckerlb = c(z = 0, w = 2)} and \code{ckerub = c(z = 1, w = 4)}.
 
     Additional arguments supplied to \code{\link{npreg}} and
-    \code{\link{npksum}}. The private integral kernel sum in the empirical
+    \code{\link{npksum}}. The following integral kernel conventions
+    apply only to the continuous inverse without numeric controls.
+    The private integral kernel sum in the empirical
     adjoint always uses \code{bandwidth.divide = TRUE}, as required for the
     ordinary CDF normalization; a \code{bandwidth.divide} value in
     \code{...} continues to be supplied to \code{npreg} but does not override
@@ -391,7 +396,7 @@ Supply further options for estimation or plotting.
   Documentation guide: see \code{\link{np.kernels}} for kernels, \code{\link{np.options}} for global options, and \code{\link{plot}} for plotting options.
 
   Use \code{y ~ z | w} with a single endogenous variable
-  \code{z}. Use \code{y ~ z | w | x} for categorical controls.
+  \code{z}. Use \code{y ~ z | w | x} for included controls.
   The formula interface preserves additive transformations
   and factors through \code{model.frame}. Dot expansion and interaction
   operators do not identify unique kernel roles. Create an explicit
@@ -400,9 +405,52 @@ Supply further options for estimation or plotting.
   post-fit \code{predict()} method.
 
   A separate \code{zeval} gives the direct slopes in \code{phi.prime.eval}
-  and the integrated level in \code{phi.eval}. The latter integrates the
-  interpolated training slopes. See \code{\link{npregivderivhat}} for the
+  and the integrated level in \code{phi.eval}. Without numeric controls
+  the latter integrates the interpolated training slopes. See \code{\link{npregivderivhat}} for the
   centering and endpoint conventions. Selection uses only the training data.
+
+  \subsection{Experimental conditional derivative}{
+    With one continuous \code{z} and varying numeric \code{x}, fit a
+    polynomial approximation to the derivative with respect to \code{z}.
+    The integral between two values of \code{z} holds \code{x} fixed.
+    Center the primitive using the fitted regression on \code{x}, then
+    add the fitted conditional response mean at the same \code{x}.
+    Each observed combination of factor controls has its own fit.
+
+    On each training sample of size \eqn{n}, the slope space uses products
+    of Legendre polynomials in the scaled coordinates. For \eqn{r}
+    numeric coordinates including \code{z}, the total order is
+    \eqn{\lfloor n^{1/(4+r)}\rfloor}. Each marginal degree is at most
+    the number of distinct values minus one. This approximation rule
+    differs from \code{degree}, which controls the local regressions.
+    The empirical derivative metric must have full numerical rank.
+    Evaluate large grids in groups when the work limit is reached.
+
+    Project the starting derivatives into this space and regularize
+    their correction in the empirical slope norm. The forward map
+    smooths the centered primitive on the instruments and controls.
+    The grid scale is the larger of the variance of \code{z} and the
+    squared operator norm in that metric. Both the adaptive comparisons
+    and \code{se = TRUE} propagate empirical case weights through the
+    fitted smoothers and the metric at fixed tuning, bounds and space.
+    With \code{smooth.residuals = FALSE}, smooth the response and the
+    entire fitted level, including its anchor, separately. Different
+    bandwidths can produce different fitted values at the true curve
+    even when the structural equation has no disturbance.
+    These standard errors describe variability of a regularized estimate.
+    Plotting holds numeric controls at their medians within the most
+    frequent factor profile. Interval plots are unavailable for this path.
+
+    Inspect \code{conditional.support} or its \code{strata} entries
+    for the pilot, scale, singular values, numerical rank and the norm
+    of the average derivative functional in unresolved directions
+    (\code{average.null.norm}). In an exact null direction the starting
+    value survives either solver. A binary instrument supplies at most
+    one centered restriction at fixed controls. Integer support admits
+    different smooth curves with identical observed levels and different
+    derivatives. The slope then describes a smooth extension. Full sample
+    rank cannot establish population identification.
+  }
 
   \subsection{Selection of regularization}{
     Choose the regularization strength for the direct derivative on the training
@@ -412,7 +460,9 @@ Supply further options for estimation or plotting.
     endpoints fixed. Analytic standard errors and asymptotic bands
     require fixed support bounds supplied independently of the sample.
     For a continuous endogenous variable write \eqn{d} for its sample
-    variance. For a factor use the squared norm bound described below.
+    variance when there are no numeric controls. With numeric controls
+    use the larger of that variance and the squared norm described above.
+    For a factor use the squared norm bound described below.
     These quantities and the number of training rows \eqn{n} refer to
     the current inverse problem. For separate continuous fits they refer
     to the current profile. The default continuous step
@@ -475,9 +525,11 @@ Supply further options for estimation or plotting.
     the direct-slope training standard errors. On a supplied evaluation
     grid, \code{phi.prime.eval.se} accompanies the direct slope, and
     \code{phi.eval} and \code{phi.eval.se} contain the integrated level
-    and its standard error. The level integrates the interpolated training
-    slopes and shares the fitted response-mean anchor.
+    and its standard error. With numeric controls the level uses
+    the fitted conditional response mean as its anchor. Otherwise
+    it integrates interpolated slopes within the training profile.
 
+    The following interval options apply only without numeric controls.
     For an unrestricted fit under independent sampling, use
     \code{plot(fit,errors="asymptotic")} with \code{center="estimate"}.
     The analytic covariance includes the estimated instrument projections,

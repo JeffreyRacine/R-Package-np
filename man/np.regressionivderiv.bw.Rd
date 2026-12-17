@@ -19,8 +19,9 @@ npregivderivbw(y,
     \code{y ~ z | w} or \code{y ~ z | w | x}, or a fitted
     \code{npregivderiv} object. Here \code{z} is a single
     continuous or categorical endogenous regressor and \code{w} supplies
-    the instruments. Optional categorical controls \code{x} define
-    the conditioning profiles.
+    the instruments. Optional factor controls define conditioning
+    profiles. With continuous \code{z}, \code{x} can also include
+    numeric controls.
   }
 
   \item{\dots}{
@@ -34,6 +35,12 @@ npregivderivbw(y,
 }
 
 \details{
+  Varying numeric controls with continuous \code{z} select the
+  experimental conditional derivative described in
+  \code{\link{npregivderiv}}. The record retains the slope space,
+  coordinate ranges, anchor bandwidth and operator diagnostics.
+  Replay holds these and the regularization choice fixed.
+
   With continuous \code{z} and categorical controls, each observed
   profile retains a separate scalar bandwidth and regularization path.
   The order of the profiles follows their first appearance.

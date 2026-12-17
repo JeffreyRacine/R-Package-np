@@ -198,7 +198,9 @@ npregivderiv.default <- function(y,
   if(NROW(y) != NROW(z) || NROW(y) != NROW(w)) stop("y, z, and w have differing numbers of rows")
   if(!is.null(x) && NROW(y) != NROW(x)) stop("y and x have differing numbers of rows")
   finite <- .iv.calibrate && NCOL(z)==1L && is.factor(as.data.frame(z)[[1L]])
-  if(!is.null(x) && !finite)
+  conditional <- .iv.calibrate && !is.null(x) && NCOL(z)==1L &&
+    is.numeric(as.data.frame(z)[[1L]]) && all(vapply(as.data.frame(x),is.numeric,logical(1L)))
+  if(!is.null(x) && !finite && !conditional)
     stop("npregivderiv currently supports one univariate endogenous z and does not support a separate exogenous x",
          call. = FALSE)
 
@@ -244,6 +246,9 @@ npregivderiv.default <- function(y,
   if(!is.null(nmulti)) nmulti <- npValidateNmulti(nmulti)
   nmulti.loop <- if(!is.null(nmulti)) nmulti else 1
   nmulti <- if(!is.null(nmulti)) nmulti else npDefaultNmulti(max(NCOL(z), NCOL(w)))
+  if (conditional)
+    return(.np_progress_select_iv(.np_progress_iv_title(),
+      .np_iv_x_calibrate(record,smoothing.spec,nmulti,random.seed)))
   if (finite)
     return(.np_progress_select_iv(.np_progress_iv_title(),
       .np_iv_fd_calibrate(record,smoothing.spec,nmulti,random.seed)))
@@ -733,6 +738,10 @@ summary.npregivderiv <- function(object, ...) {
     ans$title <- "Nonparametric Instrumental Regression First Differences"
     ans$effect.support <- object$iv.record$finite$support
   }
+  if (!is.null(object[["conditional.support"]])) {
+    ans$title <- "Experimental Conditional IV Derivative"
+    ans$conditional.support <- object$conditional.support
+  }
   class(ans) <- "summary.npregivderiv"
   ans
 }
@@ -757,6 +766,17 @@ plot.npregivderiv <- function(x,
   inference <- names(dots) %in% .np_iv_continuous_controls()
   supplied <- dots[inference]
   if (identical(supplied, list(errors = "none"))) supplied <- list()
+  if (!is.null(x[["conditional.support"]])) {
+    if (length(supplied))
+      stop("Conditional IV plot intervals are not available. Use se=TRUE on a fit for regularized variability.",call.=FALSE)
+    spec <- .np_iv_plot_spec(x,"npregivderiv",gradients,data.overlay,data.rug,
+                            dots[!inference],neval=neval,keep.sites=TRUE)
+    result <- .np_iv_saved_slice(spec)
+    output <- match.arg(output)
+    if (output!="data") .np_iv_plot_render(spec)
+    if (output=="plot") return(invisible(NULL))
+    return(result)
+  }
   if (!is.null(x[["iv.record"]][["strata"]]))
     x <- .np_iv_strata_curve(x,supplied)
   if (!is.null(x[["iv.record"]][["finite"]]))
