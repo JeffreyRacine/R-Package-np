@@ -369,5 +369,5 @@ se.npregiv <- function(x) {
     }
     target
   }
-  list(level=level, rows=rows, score=score)
+  list(level=level, rows=rows, score=score, X=X, weights=K, inverse=inv)
 }
