@@ -1,5 +1,11 @@
 # npRmpi 0.80-4
 
+* New experimental `npexogtest()` checks a conditional moment implied by
+  mean exogeneity. It supports an unordered factor with two or three
+  levels and a binary unordered instrument. Choose `"song-yuan"` or
+  `"blundell-horowitz"` explicitly. Calibration evidence is limited to
+  balanced tables. Nonrejection does not establish exogeneity.
+
 * The plot help now identifies explicit legacy bootstrap results with
   ordinary spread in `npreg`, `npudens` and `npudist` as historical
   variability bands. They omit uncertainty in estimating the bias
