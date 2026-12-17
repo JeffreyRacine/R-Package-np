@@ -216,6 +216,23 @@ this structural interpretation. For \code{npplreg}, use \code{coef=TRUE}
 for the common slopes. Joint CV requires independently fixed tuning as
 described above. Use asymptotic inference for supplied observation variances.
 
+With a sole continuous predictor and no separate modifier, the
+\code{npscoef} local constant coefficient fit is a local line in that
+predictor. The slope targets the derivative of the conditional mean
+along the observed curve. At a finite bandwidth the slope can differ
+from the derivative of the fitted smoother. The data cannot identify a
+partial derivative holding the same predictor fixed as a modifier.
+
+For this slope use \code{gradients=TRUE}, \code{errors="bootstrap"}
+and \code{center="bias-corrected"}. Leave \code{interval} unspecified.
+The experimental wild calculation uses the same multipliers for the
+fit and its estimated bias. It requires a supplied fixed bandwidth
+in data units, unbounded second-order Gaussian smoothing and adequate
+local support on the whole grid. It holds the design and bandwidth
+fixed. Check the construction in \code{summary()} and heed warnings
+about ordinary spread, sparse support or rank resolution. Residual
+bias can be severe near boundaries or where the function bends sharply.
+
 \strong{Single index.} For bias-corrected Gaussian inference and the
 default bootstrap, eligible plots use the structural calculation automatically.
 This applies to fixed, unbounded, second-order Gaussian smoothing with
@@ -2482,6 +2499,23 @@ It targets the conditional mean of the transformed response and
 its derivative. Interpretation as the original median and its
 derivative requires that the model equate these functions.
 Slope bands can be very wide, particularly near the boundaries.
+
+For the same scalar local linear median with \code{delta=0.5},
+the shift is exactly zero even when the package estimates the scale.
+With the ordinary grid, independent pairs and \code{interval} omitted,
+eligible levels and first derivatives also use the iterated correction.
+A supplied bandwidth in data units, adequate local support and
+well-conditioned auxiliary fits are required. The conditional mean
+must equal the conditional median for this interpretation. Wider
+slope bands and a higher computation cost are possible.
+
+If you select \code{bootstrap="wild"} and omit \code{interval},
+the scalar local linear median can use the joint wild calculation
+described for the single-predictor slope. This also allows a nonzero
+shift when you supply both \code{delta} and the scale. The procedure
+treats that offset as fixed, including when you estimated it elsewhere.
+The transformed conditional mean must equal the original median.
+The calculation does not account for estimation of a supplied offset.
 
 For a scalar \code{nplsqreg} median with just one continuous predictor
 and a fitted shift, the default bias-corrected bootstrap perturbs the estimated shift and the corrected

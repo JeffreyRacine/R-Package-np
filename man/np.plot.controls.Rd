@@ -591,6 +591,21 @@ is pointwise. Joint calibration alone does not correct smoothing bias.
 See \code{\link{plot.np}} for \code{center} and \code{band}. Confidence
 wording does not establish nominal coverage for experimental methods.
 
+For eligible single-predictor slopes and scalar local linear medians
+described in \code{\link{plot.np}}, the experimental
+\code{"joint-wild-pilot"} construction keeps the wild correction
+computed from the requested draws. It projects both the fit variation
+and the variation in that correction using the same multipliers.
+The normal bound uses the sum of their standard deviations.
+Empirical limits divide the tail probability between the two
+components in proportion to their largest standard deviations on
+the grid. The fit limits expand on each side by the larger absolute
+correction limit. This can give conservative bands. A small tail
+allocation may require more draws for reliable ranks. The calculation
+keeps the requested draw count. It can take longer and does not
+guarantee nominal coverage. Check the saved plot summary for the
+method, conditioning assumptions and warnings.
+
 See \code{\link{plot.np}} for the assessed constructions and their coverage limitations.
 }
 
