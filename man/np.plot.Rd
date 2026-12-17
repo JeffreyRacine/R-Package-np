@@ -2006,11 +2006,12 @@ slope bands covered 50 and 46 of their respective 50 coordinates.
   In the legacy bootstrap construction, \code{center="bias-corrected"}
   recenters the plotted bootstrap bounds on a method-specific
   Efron-Tibshirani bootstrap bias-corrected estimate, where available.
-  This produces bounds that are closer in spirit to confidence intervals
-  than variability bounds centered on the original biased estimate. Bias
-  correction for nonparametric estimators is difficult, however, and no
-  universal correction is optimal across estimators, bandwidths,
-  supports, and data types.
+  For \code{npreg}, \code{npudens} and \code{npudist}, explicit
+  \code{construction="legacy"} results that report ordinary bootstrap
+  spread are historical variability bands. Recentering leaves the original
+  bootstrap spread unchanged and omits uncertainty in estimating the
+  correction. Do not interpret these bands as confidence intervals for
+  bias-corrected inference. See \code{\link{np_boot_control}}.
 
   For wild-bootstrap regression routes, \code{center="bias-corrected"}
   uses the standard wild-bootstrap correction, without a second

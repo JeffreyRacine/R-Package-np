@@ -356,7 +356,12 @@ defaults are unchanged. This option remains experimental and has limited coverag
 For legacy corrected bootstrap plots, set \code{construction="legacy"} in
 the corresponding \code{np_bias_control()}, \code{np_udens_bias_control()} or
 \code{np_udist_bias_control()} passed to \code{bias.control}. The legacy provider
-determines its supported laws and scopes.
+determines its supported laws and scopes. When the plot reports ordinary
+bootstrap spread, interpret these results as historical variability bands.
+They show ordinary sampling variation around a bias-corrected center.
+The limits omit uncertainty in estimating the correction and should not be
+used for confidence statements about the corrected target. The original
+numbers remain available for reproducibility.
 
 For known-fixed-bound beta density plots with omitted \code{bias.control},
 \code{"symmetric-sd"} and \code{"asymmetric-sd"} select the separate refitted

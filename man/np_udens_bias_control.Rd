@@ -469,7 +469,10 @@ The default \code{center="estimate"} is unchanged.
 Use \code{errors="asymptotic"} for Gaussian calibration or
 \code{errors="bootstrap"}, \code{bootstrap="inid"} for literal independent
 resampling. Explicit \code{construction="legacy"} retains the previous
-bootstrap correction. Explicit \code{construction="positive-covariance"}
+bootstrap correction. When the plot reports ordinary bootstrap spread,
+these historical variability bands omit uncertainty in estimating the
+correction. See \code{\link{np_boot_control}}.
+Explicit \code{construction="positive-covariance"}
 creates a version-1 control retaining the earlier F4 bootstrap construction
 and its mixed-data scope and limitations. Saved positive-covariance controls
 with versions 1, 2 and 3 retain their original constructions; version 2 is the
