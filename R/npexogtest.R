@@ -29,18 +29,25 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
       stop("supply all predictor roles only in the formula", call. = FALSE)
     parsed <- .np_iv_parse_formula(y, "npexogtest")
     roles <- parsed$roles
-    labels <- c(all.vars(y[[2L]]), unlist(lapply(roles, function(r) r$labels), use.names = FALSE))
-    if (!is.symbol(y[[2L]]) || anyDuplicated(labels) ||
-        !identical(unname(labels), all.vars(y)))
+    # Transformations may reuse an input within one role. They must not
+    # disguise a response or predictor shared between different roles.
+    inputs <- lapply(roles, function(r) all.vars(r$expr))
+    labels <- c(parsed$response, unlist(inputs, use.names = FALSE))
+    if (anyDuplicated(labels) || any(!lengths(inputs)))
       stop("use distinct named columns in each formula role", call. = FALSE)
     if (!is.null(data) && anyDuplicated(names(data)))
       stop("formula data must have unique column names", call. = FALSE)
     mc <- cl
     if (missing(na.action)) mc$na.action <- quote(stats::na.fail)
+    else mc <- .np_formula_frame_promises(mc, environment(), map = c(na.action = "na.action"))
     frame <- .np_iv_training_frame(parsed, mc, data, "npexogtest", parent.frame())
+    if (anyDuplicated(names(frame)) ||
+        ncol(frame) != 1L + sum(vapply(roles, function(r) length(r$labels), 0L)))
+      stop("ambiguous formula term names across roles", call. = FALSE)
     if (!is.null(dim(frame[[1L]])))
       stop("y must be a numeric vector", call. = FALSE)
     y <- stats::model.response(frame)
+    if (identical(class(y), "AsIs")) class(y) <- NULL
     z <- .np_iv_role_frame(frame, roles$z, "npexogtest")
     w <- .np_iv_role_frame(frame, roles$w, "npexogtest")
     if (ncol(z) == 1L) z <- z[[1L]]
@@ -787,9 +794,58 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
   base*value
 }
 
-.np_bh_rows <- function(cols,i,n,h,order=2L) {
+# Counting-measure density kernels, normalized around each donor. Store
+# only O(levels) entries for the MPI row packets and the integrated Gram.
+.np_exog_mass <- function(v, a) {
+  if (a == 0) return(NULL)
+  k <- nlevels(v)
+  if (!is.ordered(v)) return(list(a=a, count=k, norm=1+(k-1)*a))
+  s <- dlev(v)
+  step <- a^diff(s)
+  # Tail sums exclude the level itself. Squared tails are used only
+  # outside the interval between the two centres in the inner product.
+  tails <- function(r) {
+    left <- right <- numeric(k)
+    for (j in seq_len(k-1L)) {
+      left[j+1L] <- r[j]*(1+left[j])
+      right[k-j] <- r[k-j]*(1+right[k-j+1L])
+    }
+    list(left=left,right=right)
+  }
+  t1 <- tails(step)
+  t2 <- tails(step^2)
+  list(a=a, scores=s, norm=1+t1$left+t1$right, left=t2$left, right=t2$right)
+}
+
+.np_exog_mass_pair <- function(m, i, j) {
+  if (is.null(m[["scores"]])) {
+    cross <- 2*m$a+(m$count-2)*m$a^2
+    return((cross+(i==j)*(1-m$a)^2)/m$norm^2)
+  }
+  lo <- pmin(i,j)
+  hi <- pmax(i,j)
+  base <- m$a^(m$scores[hi]-m$scores[lo])
+  base*((hi-lo+1)+m$left[lo]+m$right[hi])/(m$norm[i]*m$norm[j])
+}
+
+.np_bh_rows <- function(cols,i,n,h,order=2L,mass=NULL) {
   out <- matrix(1,length(i),n)
-  for (v in cols) out <- out*.np_bh_kernel(v[i],v,h,order=order)
+  if (is.null(mass)) {
+    for (v in cols) out <- out*.np_bh_kernel(v[i],v,h,order=order)
+  } else for (j in seq_along(cols)) {
+    v <- cols[[j]]
+    m <- mass[[j]]
+    if (is.null(m)) {
+      out <- out*.np_bh_kernel(v[i],v,h,order=order)
+    } else if (is.null(m[["scores"]])) {
+      u <- as.integer(v)
+      out <- out*((m$a+(1-m$a)*outer(u[i],u,"=="))/m$norm)
+    } else {
+      u <- m$scores[as.integer(v)]
+      K <- m$a^abs(outer(u[i],u,"-"))
+      out <- out*sweep(K,2L,m$norm[as.integer(v)],"/")
+    }
+  }
   out
 }
 
@@ -828,7 +884,7 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
 
 # Exact profile reuse. Factor a column at a time when all pairs would
 # exceed the Gram budget. The stop is on residual mass, never on degree.
-.np_bh_factor <- function(cols,n,h,ell=FALSE,budget=2^22) {
+.np_bh_factor <- function(cols,n,h,ell=FALSE,budget=2^22,mass=NULL) {
   if (!length(cols)) return(list(L=matrix(1,n,1L),error=0,quadrature=0,profiles=1L))
   id <- .np_exog_codes(cols)
   at <- match(seq_len(max(id)),id)
@@ -839,7 +895,14 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
   coarse <- .np_bh_gl(16L)
   pair <- function(i,j,gl) {
     a <- rep(1,length(i))
-    for (f in v) a <- a*.np_bh_pair(f[i],f[j],h,gl,ell)
+    if (is.null(mass)) {
+      for (f in v) a <- a*.np_bh_pair(f[i],f[j],h,gl,ell)
+    } else for (axis in seq_along(v)) {
+      f <- v[[axis]]
+      m <- mass[[axis]]
+      if (is.null(m)) a <- a*.np_bh_pair(f[i],f[j],h,gl,ell)
+      else a <- a*.np_exog_mass_pair(m,as.integer(f[i]),as.integer(f[j]))
+    }
     a
   }
   idx <- seq_len(m)
@@ -1089,7 +1152,7 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
        rank=sum(retained),dimension=length(lam))
 }
 
-.np_bh_tail <- function(value,weights,B,seed) {
+.np_bh_tail <- function(value,weights,B,seed,draw.width=length(weights)) {
   if (!length(weights) || any(!is.finite(weights) | weights<=0) ||
       !is.finite(value) || value<0) stop("invalid BH reference law")
   if (all(weights==weights[1L]))
@@ -1099,12 +1162,14 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
   on.exit(.np_rng_scope_restore(scope),add=TRUE)
   .np_rng_scope_seed(scope,seed)
   exceed <- 0L
-  block <- min(64L,floor(2^18/length(weights)))
+  if (draw.width < length(weights)) stop("invalid BH draw dimension")
+  block <- min(64L,floor(2^18/draw.width))
   remaining <- B
   if (block<1L) stop("BH single reference draw exceeds workspace")
   while (remaining>0L) {
     count <- min(remaining,block)
-    draw <- matrix(stats::rchisq(count*length(weights),1L),nrow=length(weights))
+    draw <- matrix(stats::rchisq(count*draw.width,1L),nrow=draw.width)
+    if (draw.width > length(weights)) draw <- draw[seq_along(weights),,drop=FALSE]
     reference <- drop(crossprod(weights,draw))
     if (any(!is.finite(reference))) stop("nonfinite reference statistic")
     exceed <- exceed+sum(reference>=value)
@@ -1217,10 +1282,41 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
 # R = residual under unit kernel penalty and an unpenalized affine trend.
 # Q = R^2. Compress ties in orthonormal coordinates, keeping the residual
 # contrasts within each group exactly (R and Q act as identity there).
-.np_exog_k2_fit <- function(d, n) {
+# Only categorical axes consume a bandwidth, in the supplied role order.
+# An omitted or all-zero vector uses precisely the previous exact calculation.
+.np_exog_lambda <- function(control, key, cols) {
+  if (!key %in% names(control)) return(NULL)
+  a <- control[[key]]
+  selected <- vapply(cols, is.factor, TRUE)
+  k <- sum(selected)
+  if (!k) stop(sprintf("%s requires a categorical axis", key), call. = FALSE)
+  if (!is.numeric(a) || is.object(a) || !is.null(dim(a)) || !is.null(names(a)) ||
+      !length(a) %in% c(1L, k) || any(!is.finite(a)) || any(a < 0 | a >= 1))
+    stop(sprintf("%s needs an unnamed scalar or %d categorical bandwidths in [0, 1)", key, k),
+         call. = FALSE)
+  if (!any(a > 0)) return(NULL)
+  values <- numeric(length(cols))
+  values[selected] <- a
+  values
+}
+
+# Li-Racine similarity on the declared levels. dlev preserves numeric gaps.
+.np_exog_similarity <- function(v, a, index = seq_len(nlevels(v))) {
+  if (as.double(length(index))^2 > 2^24) stop("discrete kernel workspace exceeded")
+  if (is.ordered(v)) {
+    u <- dlev(v)[index]
+    return(a^abs(outer(u, u, "-")))
+  }
+  a + (1-a) * outer(index, index, "==")
+}
+
+.np_exog_k2_fit <- function(d, n, lambda = NULL) {
   numeric.axis <- !vapply(d, is.factor, TRUE)
   dims <- sum(numeric.axis)
-  strata <- if (all(numeric.axis)) rep.int(1L,n) else .np_exog_codes(d[!numeric.axis])
+  exact <- !numeric.axis
+  smooth <- which(lambda > 0)
+  exact[smooth] <- FALSE
+  strata <- if (!any(exact)) rep.int(1L,n) else .np_exog_codes(d[exact])
   blocks <- split(seq_len(n), strata)
   qvar <- numeric(n)
   tied <- bandwidth <- numeric(length(blocks))
@@ -1229,7 +1325,9 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
     m <- length(ids)
     if (m <= dims+1) stop("insufficient observations within an exact profile")
     coords <- lapply(d[numeric.axis], function(x) x[ids])
-    id <- if (dims) .np_exog_codes(coords) else rep.int(1L,m)
+    # Positive axes remain part of the tie key even in a pooled stratum.
+    key <- if (length(smooth)) c(coords, lapply(d[smooth], function(x) x[ids])) else coords
+    id <- if (length(key)) .np_exog_codes(key) else rep.int(1L,m)
     at <- which(!duplicated(id))
     f <- as.double(tabulate(id))
     r <- sqrt(f)
@@ -1244,7 +1342,17 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
     }
     if (min(eigen(crossprod(T),symmetric=TRUE,only.values=TRUE)$values) <= m*1e-10)
       stop("insufficient affine rank within a conditioning profile")
-    C <- chol2inv(chol(diag(k)+tcrossprod(r)*exp(-.5*distance/h^2)))
+    if (!length(smooth)) {
+      C <- chol2inv(chol(diag(k)+tcrossprod(r)*exp(-.5*distance/h^2)))
+    } else {
+      gram <- tcrossprod(r)*exp(-.5*distance/h^2)
+      for (j.axis in smooth) {
+        v <- d[[j.axis]]
+        gram <- gram * .np_exog_similarity(v, lambda[j.axis], as.integer(v[ids[at]]))
+      }
+      C <- chol2inv(chol(diag(k)+gram))
+      gram <- NULL
+    }
     CT <- C %*% T
     U <- crossprod(T,CT)
     ev <- eigen(U,symmetric=TRUE,only.values=TRUE)$values
@@ -1283,7 +1391,7 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
   } else if (a$type=="k2.bh") {
     i <- a$ids
     if (length(i)) {
-      A <- .np_bh_rows(a$cols,i,a$n,a$b)/a$n
+      A <- .np_bh_rows(a$cols,i,a$n,a$b,mass=a[["mass"]])/a$n
       A[cbind(seq_along(i),i)] <- 0
       out$value <- A %*% state$Z
     }
@@ -1347,9 +1455,13 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
        calibration=list(B=B,seed=seed,observed=obs,both.exceed=exceed,exceed=exceed[[statistic]]))
 }
 
-.np_exog_k2_bh <- function(y,z,w,x,fit,v,control,size,session) {
+.np_exog_k2_bh <- function(y,z,w,x,fit,v,control,size,session,borrow=FALSE) {
   n <- length(y)
-  if (length(setdiff(names(control),c("draws","seed")))) stop("refined BH only takes draws and seed")
+  axes <- c(z,w,x)
+  lambda <- .np_exog_lambda(control, "projection.lambda", axes)
+  control[["projection.lambda"]] <- NULL
+  if (length(setdiff(names(control),c("draws","seed"))))
+    stop("refined BH only takes draws, seed, mean.lambda and projection.lambda")
   if (any(vapply(control,function(u) !is.numeric(u) || is.object(u) || !is.null(dim(u)),TRUE)))
     stop("invalid refined BH integer control")
   B <- if ("draws" %in% names(control))
@@ -1357,8 +1469,18 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
   seed <- if ("seed" %in% names(control))
     .np_iv_validate_integer(control[["seed"]],"seed",0L) else 42L
   b <- n^(-1/(4+sum(vapply(c(z,w,x),is.numeric,TRUE))))
-  Z <- .np_bh_factor(z,n,b)$L
-  X <- .np_bh_factor(x,n,b,TRUE)$L
+  mz <- mwx <- NULL
+  if (length(lambda)) {
+    mass <- unname(Map(.np_exog_mass, axes, lambda))
+    mz <- mass[seq_along(z)]
+    mwx <- mass[length(z)+seq_along(c(w,x))]
+  }
+  zf <- .np_bh_factor(z,n,b,mass=mz)
+  # X enters the estimated joint density and the test function separately.
+  # Keep the latter fixed, just as for the Song-Yuan control markers.
+  xf <- .np_bh_factor(x,n,b,TRUE)
+  Z <- zf$L
+  X <- xf$L
   p <- ncol(Z)
   q <- ncol(X)
   cap <- .np_exog_chunk()
@@ -1378,7 +1500,7 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
   for (first in seq.int(1L,n,by=step)) {
     idx <- first:min(n,first+step-1L)
     parts <- session$exchange(lapply(seq_len(size),function(k)
-      list(type="k2.bh",owner=k-1L,ids=idx[(idx-1L)%%size==k-1L],cols=c(w,x),n=n,b=b)))
+      list(type="k2.bh",owner=k-1L,ids=idx[(idx-1L)%%size==k-1L],cols=c(w,x),n=n,b=b,mass=mwx)))
     for (k in seq_len(size)) {
       i <- parts[[k]]$ids
       if (length(i)) O[i,] <- parts[[k]]$value
@@ -1410,14 +1532,26 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
   lam <- eigenvalues[eigenvalues>cutoff]
   if (!length(lam) || min(eigenvalues)< -cutoff || abs(sum(lam)/trace-1)>1e-9)
     stop("unresolved refined BH spectrum")
-  tail <- .np_bh_tail(T,lam,B,seed)
+  # For new mixed fits anchor the random panel to the unreduced support.
+  # A tiny eigenvalue crossing the numerical cutoff must not reshuffle
+  # the high-weight chi-squares in all subsequent simulations.
+  if (borrow || length(lambda)) {
+    width <- min(n, as.double(zf$profiles)*xf$profiles)
+    tail <- .np_bh_tail(T,lam,B,seed,width)
+    if (tail$B > 0L) tail$draw.width <- width
+  } else tail <- .np_bh_tail(T,lam,B,seed)
+  calibration <- list(b=b,spectrum=list(values=lam,rank=length(lam),trace=trace),tail=tail)
+  if (length(lambda)) calibration$projection.lambda <- lambda[vapply(axes,is.factor,TRUE)]
   list(statistic=c(BH=T),p.value=tail$p,method="Blundell-Horowitz integrated projection with corrected kernel fit (experimental)",
        rows.by.rank=work,energy=energy,support=list(),
-       calibration=list(b=b,spectrum=list(values=lam,rank=length(lam),trace=trace),tail=tail))
+       calibration=calibration)
 }
 
 .np_exog_k2 <- function(y,z,w,x,method,statistic,B,seed,control,size,session) {
-  if (method=="song-yuan" && length(control)) stop("no smoothing controls for refined SY")
+  mean.lambda <- .np_exog_lambda(control, "mean.lambda", c(z, x))
+  control[["mean.lambda"]] <- NULL
+  if (method=="song-yuan" && length(control))
+    stop("refined SY accepts no smoothing controls other than mean.lambda")
   scale <- function(a) {
     if (is.factor(a)) return(a)
     t <- (as.double(a)-min(as.double(a)))/diff(range(as.double(a)))
@@ -1428,19 +1562,26 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
   w <- lapply(w,scale)
   x <- lapply(x,scale)
   n <- length(y)
-  fit <- .np_exog_k2_fit(c(z,x),n)
+  fit <- .np_exog_k2_fit(c(z,x),n,mean.lambda)
   y <- as.double(y)-as.double(y[1L])
   if (any(!is.finite(y))) stop("nonfinite refined response range")
   v <- drop(.np_exog_k2_apply(fit,y))^2/fit$qvar
   if (any(!is.finite(v))) stop("nonfinite conditional variance")
   ans <- if (method=="song-yuan")
     .np_exog_k2_sy(y,w,x,fit,v,statistic,B,seed,size,session) else
-    .np_exog_k2_bh(y,z,w,x,fit,v,control,size,session)
+    .np_exog_k2_bh(y,z,w,x,fit,v,control,size,session,borrow=length(mean.lambda)>0L)
   share <- ans$energy/sum(ans$energy)
   ans$energy <- NULL
   ans$support <- c(ans$support,list(profiles=fit$profiles,min.row.variance=min(fit$qvar),
       max.trace.share=max(share),trace.row=which.max(share),trace.effective.n=1/sum(share^2)))
   ans$calibration <- c(ans$calibration,list(rule="refined",penalty=1,passes=2L,bandwidth=fit$bandwidth))
+  if (length(mean.lambda)) {
+    categorical <- vapply(c(z,x), is.factor, TRUE)
+    freq <- tabulate(.np_exog_codes(c(z,x)[categorical]))
+    ans$calibration$mean.lambda <- mean.lambda[categorical]
+    ans$support$min.exact.count <- min(freq)
+    ans$support$singleton.profiles <- sum(freq == 1L)
+  }
   if (max(share)>.5) warning("A single row contributes over half the refined reference variance",call.=FALSE)
   ans
 }
