@@ -509,3 +509,69 @@
   list(err = err, se = se, inference = inf,
        all.err = setNames(lapply(out, "[[", "all.err"), labels))
 }
+
+# Near a boundary, bounding every weight by the smallest weight inside one
+# bandwidth can be too pessimistic. Verify the same .30 cap using the exact
+# scalar LL Gram matrix at each training site, without retaining a hat matrix.
+.np_plot_lsq_leverage <- function(x, h) {
+  if (.np_plot_slope_support(x, h)) return(TRUE)
+  for (t in x) {
+    u <- (x - t) / h
+    w <- exp(-.5 * u^2)
+    second <- sum(w * u^2)
+    if (!isTRUE(second > 0 && sum(w) - sum(w * u)^2 / second >= 1 / .30))
+      return(FALSE)
+  }
+  TRUE
+}
+
+# Conservative, outcome-independent feasibility check for the existing
+# iterated regression child. This predicate must never guard an explicit request.
+.np_plot_lsq_scalar_support <- function(X, h) {
+  x <- X[[1L]]
+  n <- length(x)
+  if (!is.numeric(x) || !all(is.finite(x)) || length(unique(x)) <= 6L ||
+      !isTRUE(length(h) == 1L && is.finite(h) && h > 0) ||
+      !.np_plot_lsq_leverage(x, h)) return(FALSE)
+  if (!isTRUE(EssDee(X) > 0)) return(FALSE)
+  spec <- .np_bias_resolve(np_bias_control(), X, n, 1L)
+  q <- spec[["auxiliary_degree"]]
+  widths <- spec[["bandwidth"]]
+  if (!isTRUE(q == 5L && h <= widths[["p0"]])) return(FALSE)
+  width <- min(widths[["p0"]], widths[["p1"]])
+  # For any target between successive knots, each Gaussian weight
+  # is at least the smaller of its two endpoint weights.
+  knots <- seq(min(x), max(x), length.out = 17L)
+  z <- (x - min(x)) / diff(range(x))
+  M <- vapply(0:q, function(i) stats::dbinom(i, q, z), numeric(n))
+  tolerance <- sqrt(.Machine$double.eps) * max(svd(M, nu = 0L, nv = 0L)$d)
+  for (j in seq_len(length(knots) - 1L)) {
+    d <- pmax(abs(x - knots[j]), abs(x - knots[j + 1L])) / width
+    if (min(svd(M * exp(-.25 * d^2), nu = 0L, nv = 0L)$d) <= tolerance)
+      return(FALSE)
+  }
+  # After removing six polynomial directions the remaining kernel
+  # trace is at least the seventh eigenvalue. Interlace on seven sites
+  # and lower-bound their Gaussian weights over the full displayed span.
+  pts <- seq(min(x), max(x), length.out = q + 2L)
+  sites <- vapply(pts, function(t) x[which.min(abs(x - t))], numeric(1L))
+  if (anyDuplicated(sites)) return(FALSE)
+  weight <- exp(-.5 * (diff(range(x)) / widths[["p0"]])^2)
+  kernel <- exp(-.5 * (outer(sites, sites, "-") / widths[["operator"]])^2)
+  smallest <- min(eigen(kernel, symmetric = TRUE, only.values = TRUE)$values)
+  isTRUE(smallest * weight > 2e-8 * n)
+}
+
+.np_plot_lsq_auto_fixed <- function(b, args, request) {
+  cl <- b[["call"]]
+  if (!"delta" %in% names(cl)) return(FALSE)
+  supplied <- identical(b[["scale.type"]], "supplied")
+  if (supplied && "scale" %in% names(cl)) return(TRUE)
+  if (supplied || is.null(request) || !identical(b[["reg.bws"]][["scaling"]], FALSE) ||
+      (!is.null(args[["plot.errors.boot.num"]]) && !isTRUE(args[["plot.errors.boot.num"]] >= 2L)) || "interval" %in% request[["supplied"]] ||
+      !identical(b[["delta"]], .5) || !all(is.finite(b[["scale"]])) ||
+      !identical(as.numeric(b[["qdat"]]), as.numeric(b[["ydat"]])) ||
+      !is.null(args[["grid.control"]]) || identical(RNGkind()[1L], "user-supplied"))
+    return(FALSE)
+  .np_plot_lsq_scalar_support(b[["xdat"]], b[["reg.bws"]][["bandwidth"]][["x"]])
+}
