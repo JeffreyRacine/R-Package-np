@@ -1,5 +1,10 @@
 # npRmpi 0.80-4
 
+* The plot help now identifies explicit legacy bootstrap results with
+  ordinary spread in `npreg`, `npudens` and `npudist` as historical
+  variability bands. They omit uncertainty in estimating the bias
+  correction. The numerical results are unchanged.
+
 * With saved adaptive bandwidths, direct IV hats and fits without
   standard errors skip unused polynomial orders for fixed Gaussian
   local-linear and quadratic Bernstein regressions.

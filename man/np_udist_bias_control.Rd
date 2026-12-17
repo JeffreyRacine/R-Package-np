@@ -374,7 +374,10 @@ With \code{center="bias-corrected"}, omitting \code{bias.control} selects
 \code{errors="asymptotic"} for Gaussian calibration or \code{errors="bootstrap"}
 with \code{bootstrap="inid"}, \code{"fixed"} or \code{"geom"} for literal
 independent, circular fixed-length or stationary geometric-block resampling. Explicit
-\code{construction="legacy"} retains previous bootstrap correction.
+\code{construction="legacy"} retains the previous bootstrap correction.
+When the plot reports ordinary bootstrap spread, these historical
+variability bands omit uncertainty in estimating the correction.
+See \code{\link{np_boot_control}}.
 
 For one numeric coordinate with a fixed, whole-line second-order Epanechnikov
 bandwidth, the asymptotic joint-process construction integrates a fourth-order

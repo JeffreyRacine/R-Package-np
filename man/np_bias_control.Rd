@@ -43,8 +43,10 @@ Choose the correction, adaptation rule and iteration count.
 
   \item{construction}{\code{"iterated"} selects the corrected observation
     operator and its full covariance. \code{"legacy"} explicitly requests
-    the previous bootstrap centering construction; it requires bootstrap
-    errors and cannot be combined with auxiliary overrides.}
+    the previous bootstrap centering construction. It requires bootstrap
+    errors and cannot be combined with auxiliary overrides. With ordinary
+    bootstrap spread it gives historical variability bands that omit
+    uncertainty in estimating the correction. See \code{\link{np_boot_control}}.}
 
   \item{iterations}{Positive integer number of residual correction iterations.
     The default is 16. Larger values increase computation and need not improve
