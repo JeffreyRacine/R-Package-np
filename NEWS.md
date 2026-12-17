@@ -1,5 +1,9 @@
 # np 0.80-4
 
+* With saved adaptive bandwidths, direct IV hats and fits without
+  standard errors skip unused polynomial orders for fixed Gaussian
+  local-linear and quadratic Bernstein regressions.
+
 * With saved adaptive bandwidths, local-linear level IV fits and hats
   skip unused slope rows when only level actions are needed.
 * Direct IV selection for categorical regressors reuses earlier

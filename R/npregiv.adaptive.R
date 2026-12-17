@@ -91,6 +91,9 @@
     h <- .np_iv_ad_rows(n,m,make(order))
     if (identical(x,at)) .np_iv_ad_project(h,data.frame(x)) else h
   }
+  # A direct pilot is a first derivative. Its affine actions use
+  # only the requested row. Selection and SE work still use all rows.
+  if (actions.only && g) return(stage(1L))
   L <- stage(0L)
   # Frozen level actions need no case-weight derivative. Keep the same
   # level producer, ridge choices and projection as the score path.
@@ -291,9 +294,12 @@
         }
         .np_iv_ad_ridge(x[[1L]],at[[1L]],h$bandwidth$x,r,make)
       }
-      level.only <- actions.only && !direct && !g && p==1L &&
-        !length(setdiff(names(dots),c("bernstein.basis","basis")))
-      return(.np_iv_ad_scalar(x[[1L]],at[[1L]],p,g,make,positive,level.only))
+      action <- actions.only && !length(setdiff(names(dots),c("bernstein.basis","basis"))) &&
+        (if (!direct) !g && p==1L else
+           (p==1L || (p==2L && isTRUE(h$bernstein.basis))) &&
+           identical(h$type,"fixed") && identical(h$ckertype,"gaussian") &&
+           isTRUE(h$ckerorder==2L) && identical(h$ckerbound,"none"))
+      return(.np_iv_ad_scalar(x[[1L]],at[[1L]],p,g,make,positive,action))
     }
     H <- if (!nc && !g) .np_iv_ad_profiles(n,at,make(g))
     if (is.null(H)) H <- .np_iv_ad_rows(n,m,make(g))
@@ -411,7 +417,7 @@
   pilot <- if (d) h$E.y.z else h$bw.E.y.z
   local <- s[["regression.stages",exact=TRUE]]
   if (is.null(local)) {
-    owner <- .np_iv_ad_regression(s,actions.only && !d)
+    owner <- .np_iv_ad_regression(s,actions.only)
     op <- function(x,at,h,g,role,index=NULL) owner(x,at,h,g,role)
   } else {
     initial <- local$initial
