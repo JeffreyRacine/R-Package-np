@@ -13122,8 +13122,14 @@ compute.bootstrap.errors.rbandwidth =
       )
     }
 
+    delta <- NULL
     if (is.null(boot.out) && is.wild.hat) {
       plot.errors.boot.wild <- .np_plot_normalize_wild(plot.errors.boot.wild)
+      if (isTRUE(attr(bws, "np.plot.wild.correction", exact = TRUE)) &&
+          !.ordinary.sd && .np_plot_center_is_bias_corrected(plot.errors.center))
+        delta <- .np_plot_wild_correction(
+          bws, xdat, exdat, ydat, gradients, plot.errors.boot.num,
+          plot.errors.boot.wild, plot.errors.alpha, progress.label)
 
       if (!is.null(profile.setup)) {
         boot.out <- .np_wild_boot_from_regression_cat_profile(
@@ -13285,6 +13291,9 @@ compute.bootstrap.errors.rbandwidth =
       eval.values = exdat[[slice.index]]
     )
     
+    if (!is.null(delta))
+      return(.np_plot_wild_joint_payload(boot.out, delta, all.bp, plot.errors.type,
+                                         plot.errors.alpha, interval.label))
     if (.ordinary.sd)
       return(.np_plot_ordinary_boot_payload(boot.out, all.bp, plot.errors.alpha, plot.errors.type, plot.errors.center))
     if (plot.errors.type == "pmzsd") {
@@ -13445,8 +13454,15 @@ compute.bootstrap.errors.scbandwidth =
       )
     }
 
+    delta <- NULL
     if (is.null(boot.out) && is.wild.hat) {
       plot.errors.boot.wild <- .np_plot_normalize_wild(plot.errors.boot.wild)
+      if (miss.z && identical(target, "grad") && gradient.index == 1L &&
+          isTRUE(attr(bws, "np.plot.wild.correction", exact = TRUE)) &&
+          !.ordinary.sd && .np_plot_center_is_bias_corrected(plot.errors.center))
+        delta <- .np_plot_wild_correction(
+          bws, xdat, exdat, ydat, gradients, plot.errors.boot.num,
+          plot.errors.boot.wild, plot.errors.alpha, progress.label)
 
       if (identical(target, "grad")) {
         boot.out <- .np_wild_boot_from_scoef_exact(
@@ -13550,6 +13566,9 @@ compute.bootstrap.errors.scbandwidth =
       eval.values = if (slice.index <= ncol(xdat)) exdat[[slice.index]] else ezdat[[slice.index - ncol(xdat)]]
     )
     
+    if (!is.null(delta))
+      return(.np_plot_wild_joint_payload(boot.out, delta, all.bp, plot.errors.type,
+                                         plot.errors.alpha, interval.label))
     if (.ordinary.sd)
       return(.np_plot_ordinary_boot_payload(boot.out, all.bp, plot.errors.alpha, plot.errors.type, plot.errors.center))
     if (plot.errors.type == "pmzsd") {

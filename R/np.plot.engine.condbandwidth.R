@@ -542,8 +542,12 @@
     if (inherits(bws, "lsqregressionbandwidth") && !fitted.shift &&
         identical(plot.errors.method, "bootstrap") && identical(plot.errors.boot.method, "wild")) {
       lsq.wild <- .np_plot_data_field(dots, "plot.errors.boot.wild", "mammen")
-      bootstrap.errors <- function(...)
-        compute.bootstrap.errors(..., plot.errors.boot.wild = lsq.wild)
+      bootstrap.errors <- function(...) {
+        out <- compute.bootstrap.errors(..., plot.errors.boot.wild = lsq.wild)
+        if (identical(out[["inference"]][["construction"]], "joint-wild-pilot"))
+          draw.label <<- "joint-wild-pilot"
+        out
+      }
     }
 
     if (mixed.profile) {
@@ -1576,7 +1580,8 @@
                 temp.boot <- temp.boot.raw[["bxp"]]
               } else {
                 component.boot.se <- temp.boot.raw[["bootstrap.se", exact = TRUE]]
-                if (.ordinary.sd || group.cdf || move) component.inference <- temp.boot.raw$inference
+                if (.ordinary.sd || group.cdf || move || identical(draw.label, "joint-wild-pilot"))
+                  component.inference <- temp.boot.raw$inference
                 temp.err[seq_len(xi.neval),] <- temp.boot.raw[["boot.err"]]
                 temp.all.err <- temp.boot.raw[["boot.all.err"]]
                 temp.boot <- temp.boot.raw[["bxp"]]
@@ -2017,7 +2022,8 @@
                           proper.control = proper.args$proper.control,
                           bws = bws), np_ordinary_spread = mark.ordinary)
                 component.boot.se <- temp.boot[["bootstrap.se", exact = TRUE]]
-                if (.ordinary.sd || group.cdf || move) component.inference <- temp.boot$inference
+                if (.ordinary.sd || group.cdf || move || identical(draw.label, "joint-wild-pilot"))
+                  component.inference <- temp.boot$inference
                 temp.err[seq_len(xi.neval),] <- temp.boot[["boot.err"]]
                 temp.all.err <- temp.boot[["boot.all.err"]]
                 temp.boot <- temp.boot[["bxp"]]

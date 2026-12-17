@@ -421,6 +421,12 @@
       if (identical(request$center, "bias-corrected")) {
         construction <- meta[["construction"]]
         correction <- meta[["correction"]]
+        if (identical(construction, "joint-wild-pilot")) {
+          meta$correction_uncertainty <- paste("The fit and the finite bias estimate use",
+            "the same wild multipliers. Their separate limits are combined conservatively.")
+          meta$calibration_details$allocation <- inf[["structural.pilot"]][["allocation"]]
+          meta$calibration_details$concentrated <- inf[["structural.pilot"]][["concentrated"]]
+        }
         if (family == "npscoef" && identical(construction, "ordinary-spread"))
           meta$correction_uncertainty <- .np_plot_ordinary_note(family)
         if (identical(meta[["correction"]], "corrected-donor"))

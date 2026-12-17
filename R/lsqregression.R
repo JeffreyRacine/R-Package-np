@@ -1023,12 +1023,11 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
       is.null(family.request[["interval"]]) && is.null(args[["bias.control"]]) &&
       is.null(args[["plot.errors.boot.calibration"]]) &&
       (is.null(args[["plot.errors.boot.method"]]) ||
-       identical(args[["plot.errors.boot.method"]], "inid")) &&
+       isTRUE(args[["plot.errors.boot.method"]] %in% c("inid", "wild"))) &&
       (is.null(args[["plot.errors.boot.nonfixed"]]) ||
        identical(args[["plot.errors.boot.nonfixed"]], "exact")) &&
       is.null(args[["plot.errors.boot.blocklen"]]) &&
       !isTRUE(args[["plot.bxp"]]) &&
-      !identical(args[["plot.errors.type"]], "pmzsd") &&
       (is.null(args[["gradient.order"]]) || isTRUE(args[["gradient.order"]] == 1L))) {
     b <- x[["bws"]]
     r <- b[["reg.bws"]]
@@ -1038,10 +1037,19 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
                r[["nuno"]] == 0L && r[["type"]] == "fixed" &&
                r[["regtype"]] == "ll" && r[["ckertype"]] == "gaussian" &&
                r[["ckerorder"]] == 2L && r[["ckerbound"]] == "none") &&
-        is.call(cl) && all(c("delta", "scale") %in% names(cl)) &&
-        identical(cl[["bandwidth.compute"]], FALSE) &&
-        identical(b[["scale.type"]], "supplied") &&
+        is.call(cl) && identical(cl[["bandwidth.compute"]], FALSE) &&
         .np_plot_lsq_fixed_target(b)) {
+      if (identical(args[["plot.errors.boot.method"]], "wild")) {
+        if (!is.null(family.request) && !"interval" %in% family.request[["supplied"]] &&
+            "delta" %in% names(cl) && identical(b[["delta"]], .5) &&
+            !isTRUE(r[["scaling"]]) && all(is.finite(b[["scale"]])) &&
+            identical(as.numeric(b[["qdat"]]), as.numeric(b[["ydat"]])))
+          attr(args[["bws"]][["reg.bws"]], "np.plot.wild.correction") <- TRUE
+        return(draw(args))
+      }
+      if (identical(args[["plot.errors.type"]], "pmzsd") ||
+          !all(c("delta", "scale") %in% names(cl)) ||
+          !identical(b[["scale.type"]], "supplied")) return(draw(args))
       candidate <- args
       candidate$plot.errors.boot.calibration <- "symmetric-sd"
       if (is.null(candidate[["plot.errors.type"]])) candidate$plot.errors.type <- "pointwise"
