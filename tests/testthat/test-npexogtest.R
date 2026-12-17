@@ -89,16 +89,34 @@ test_that("incompatible and unidentified routes fail before resampling", {
   expect_error(npexogtest(y, z, w, method = sy, stat = stop("forced")), "unused")
   expect_error(npexogtest(y, z, w, method = sy, B = 1.2), "integer")
   expect_error(npexogtest(y, z, w, method = "blundell-horowitz", B = 3), "only")
-  expect_error(npexogtest(y, z, ordered(w), method = sy), "unordered")
-  expect_error(npexogtest(y, i, w, method = sy), "unordered")
+  expect_s3_class(npexogtest(y, z, ordered(w), method = sy), "htest")
+  expect_s3_class(npexogtest(y, i, w, method = sy), "htest")
   expect_error(npexogtest(y, factor(i == 1), w, method = sy), "at least two")
   expect_error(npexogtest(y, z, z, method = sy), "variance")
   expect_error(npexogtest(1 * (i %% 2L), z, w, method = sy), "variance")
   expect_error(npexogtest(y ~ z | w, data = data.frame(y, z), method = sy), "w")
   expect_error(npexogtest(y ~ z | z, method = sy), "distinct")
-  expect_error(npexogtest(y ~ z | w | i, method = sy), "distinct")
+  expect_s3_class(npexogtest(y ~ z | w | i, method = sy), "htest")
   expect_error(npexogtest(y, z, factor(i %% 4L < 2), method = "blundell-horowitz"),
                "projection")
+
+  # Reference from a separate matrix implementation on a fixed design.
+  i <- 0:71
+  zn <- ((i * 17) %% 73) / 72
+  wn <- ((i * 13) %% 79) / 78
+  yn <- cos(i * .31) + zn
+  a <- npexogtest(yn, zn, wn, method = sy, calibration = "refined")
+  b <- npexogtest(yn, zn, wn, method = "blundell-horowitz",
+                  calibration = "refined")
+  expect_equal(unname(a$calibration$observed), c(.229491257846259, .0152374360864554),
+               tolerance = 1e-8)
+  expect_equal(as.numeric(b$statistic), .002567816819759, tolerance = 1e-8)
+  expect_identical(a$calibration$rule, "refined")
+  expect_identical(b$calibration$rule, "refined")
+  expect_error(npexogtest(yn, zn, wn, method = sy, calibration = "refined",
+                          control = list(h = .4)), "no smoothing")
+  expect_error(npexogtest(yn, zn, wn, method = sy, calibration = "paper"),
+               "scalar numeric")
 })
 
 test_that("overlap and exact support are distinct from numerical rank", {
