@@ -828,7 +828,26 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
   base*((hi-lo+1)+m$left[lo]+m$right[hi])/(m$norm[i]*m$norm[j])
 }
 
+# Exact joint profiles. Preserve the ordered and nominal level sets.
+.np_bh_profiles <- function(cols, n) {
+  if (!length(cols) || !any(vapply(cols,is.numeric,TRUE))) return(NULL)
+  for (v in cols) if (!is.null(names(v)) || !anyDuplicated(v)) return(NULL)
+  key <- if (length(cols)==1L) match(cols[[1L]],unique(cols[[1L]])) else
+    .np_exog_codes(cols)
+  at <- which(!duplicated(key))
+  if (length(at)<=n/2) list(at=at,key=key)
+}
+
 .np_bh_rows <- function(cols,i,n,h,order=2L,mass=NULL) {
+  # Compute once per identical tuple. Restore the original matrix before
+  # deleting the observation, normalizing weights or multiplying responses.
+  map <- .np_bh_profiles(cols,n)
+  if (!is.null(map)) {
+    cols <- lapply(cols,function(v) v[map$at])
+    n <- length(map$at)
+    take <- map$key[i]
+    i <- unique(take)
+  }
   out <- matrix(1,length(i),n)
   if (is.null(mass)) {
     for (v in cols) out <- out*.np_bh_kernel(v[i],v,h,order=order)
@@ -846,6 +865,7 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
       out <- out*sweep(K,2L,m$norm[as.integer(v)],"/")
     }
   }
+  if (!is.null(map)) out <- out[match(take,i),map$key,drop=FALSE]
   out
 }
 
