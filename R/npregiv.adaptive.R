@@ -312,6 +312,14 @@
            (p<=1L || (p>1L && isTRUE(h$bernstein.basis))) &&
            identical(h$type,"fixed") && identical(h$ckertype,"gaussian") &&
            isTRUE(h$ckerorder==2L) && identical(h$ckerbound,"none"))
+      # A frozen structural LL level already owns the training inverse.
+      # Defer the slope until requested. Selection and SE need full scores.
+      if (action && !direct && !ranked && !missing(role) && identical(role,"z") &&
+          is.null(s$controls[["starting.values"]]) && identical(x,at)) {
+        L <- .np_iv_ad_scalar(x[[1L]],at[[1L]],p,g,make,positive,TRUE)
+        L$first <- function() .np_iv_ad_scalar(x[[1L]],at[[1L]],p,1L,make,positive,TRUE)
+        return(L)
+      }
       return(.np_iv_ad_scalar(x[[1L]],at[[1L]],p,g,make,positive,action))
     }
     H <- if (!nc && !g) .np_iv_ad_profiles(n,at,make(g))
@@ -1264,6 +1272,16 @@
       .np_iv_ad_integral(o$z[[1L]],at[[1L]])))
   same <- training && (o$d || !g) && is.null(indices)
   if (same) return(list(integral=FALSE,training=TRUE,C=o$C,P=o$P,b=o$fixed))
+  # Only the two frozen training stages supply this action. The hat
+  # interface may change a scalar column name. Preserve condition order.
+  if (training && is.null(indices) && !o$d && g==1L && is.null(o$fixed) &&
+      !is.null(o$P[["first"]]) && !is.null(o$C[["first"]]) &&
+      (identical(at,o$z) || (ncol(at)==1L &&
+        identical(stats::setNames(at,names(o$z)),o$z)))) {
+    P <- o$P$first()
+    C <- o$C$first()
+    return(list(integral=FALSE,training=FALSE,C=C,P=P,b=NULL))
+  }
   b <- NULL
   P <- NULL
   occurrence <- if (training) { if (is.null(indices)) seq_len(o$n) else indices }
