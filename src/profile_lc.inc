@@ -225,9 +225,13 @@ static int np_profile_deleted_qr(NPProfileLC *a, int i, int p,
   for (int h=0; h<g; ++h) if (a->compact[0][h] != 1.0) return 0;
   qr->center_affine = 0;
   if (!np_regression_precision_factor(qr,a->compact,weights,g,p,0.0,1.0)) return -1;
-  if (!np_profile_precision_certified(qr,0)) return 0;
-  qr->center_affine = 1;
-  if (!np_regression_precision_factor(qr,a->compact,weights,g,p,0.0,1.0)) return 0;
+  /* Center bounded Bernstein columns in their native coordinates.
+   * Raw powers retain their original triangular and Gram screen. */
+  if (int_glp_bernstein_extern) {
+    if (!np_profile_precision_certified(qr,0)) return 0;
+    qr->center_affine = 1;
+    if (!np_regression_precision_factor(qr,a->compact,weights,g,p,0.0,1.0)) return 0;
+  }
   if (!np_profile_precision_certified(qr,1)) return 0;
   if (!np_regression_precision_row(qr,target)) return -1;
 
@@ -311,7 +315,10 @@ static double np_profile_regression_score(NPProfileLC *a, int *kc, int *ku, int 
   int excluded=0;
   if(basis){
     int unavailable = !np_lp_solve_workspace_reserve(&a->solve,p,2);
-    if(allow_qr && (size_t)(p+2)*g > 1048576u) allow_qr = 0;
+    /* Deleting a singleton can change the observed support and the
+     * endpoints that define a polynomial basis. Retain the original
+     * solver in that case. Previously admitted ordinary rows stay put. */
+    if(allow_qr && (a->single || (size_t)(p+2)*g > 1048576u)) allow_qr = 0;
     if(allow_qr) {
       if(a->compact_p != p) {
         free(a->compact);
