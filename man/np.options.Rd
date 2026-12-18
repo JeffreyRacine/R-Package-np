@@ -69,6 +69,38 @@
       nearly singular local-polynomial designs; enabling trees does not change
       the basis, ridge or rank policies.
 
+      \item \code{np.profile.compress} (logical, experimental, default
+      \code{FALSE}): set \code{options(np.profile.compress = TRUE)} to
+      allow exact matching of repeated numeric or mixed predictor rows.
+      Eligible Gaussian fixed-bandwidth regression searches can
+      reuse kernel weights and local-constant, local-linear or
+      local-polynomial systems at repeated sites. Least squares and
+      corrected AIC use centered moments. Absolute loss retains
+      individual residuals. AIC uses the full sample and smoother trace.
+      Leave-one-out criteria remove one observation, even at a tied site.
+
+      Eligible fixed-bandwidth Gaussian density and distribution searches
+      on continuous data can use the distinct sites and their counts.
+      Conditional density compression applies only to likelihood.
+      Conditional searches require local-constant smoothing and use joint
+      predictor and response sites. Distribution searches can reuse
+      repeated thresholds on dense, tree-disabled routes, preserving
+      their original order and weights. Collective unconditional
+      distribution searches and conditional searches needing multiple
+      training blocks retain their original calculation.
+      These reductions apply to ordinary direct searches.
+      Floating-point summation order can affect bandwidth selection.
+      A profile count alone does not establish use of a grouped score.
+
+      Some fixed-bandwidth fits and kernel sums can reuse identical
+      evaluation locations. Results are returned in the requested order.
+      Summaries distinguish a count of distinct design rows from actual
+      evaluation reuse and grouped search evaluations. The training
+      sample size is unchanged. Availability depends on the method,
+      support, computation and workspace limits. Existing all-categorical,
+      instrumental-variable and exogeneity test optimizations remain
+      available independently of this option.
+
       \item \code{np.categorical.compress} (logical): enables exact
       unique-profile compression for eligible all-categorical routes. This is
       distinct from \code{np.tree}: no continuous kd-tree is requested merely

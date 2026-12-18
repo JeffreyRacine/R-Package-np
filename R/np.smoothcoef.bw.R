@@ -3288,6 +3288,7 @@ npscoefbw.default <-
     tbw$call <- .np_public_replay_call(mc, "npscoefbw")
     tbw <- .np_attach_nomad_shortcut(tbw, nomad.shortcut$metadata)
 
+    tbw <- .np_profile_bw_inputs(tbw, "Training Z", if (miss.z) xdat else zdat)
     return(.np_bw_finish_names(.np_bws_retain_native_training(tbw, xdat = xdat, ydat = ydat,
       zdat = if (miss.z) NULL else zdat), bw.labels))
     

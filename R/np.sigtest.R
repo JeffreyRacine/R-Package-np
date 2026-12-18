@@ -833,6 +833,7 @@ npsigtest.rbandwidth <- function(bws,
         joint = joint, boot.type = boot.type, boot.num = B,
         bootstrap.executed = 0L,
         bootstrap.reason = "all observed contrasts identically zero")
+      result <- .np_profile_describe(result, "Test predictor", xdat)
       return(.np_test_timed_result(result, started))
     }
 
@@ -1402,6 +1403,7 @@ npsigtest.rbandwidth <- function(bws,
           boot.num = B,
           bootstrap.executed = bootstrap.executed,
           bootstrap.reason = bootstrap.reason)
+  result <- .np_profile_describe(result, "Test predictor", xdat)
   .np_test_timed_result(result, started)
   }, continuous.names = names(xdat)[bws[["icon", exact = TRUE]]], context = {
     if (identical(nn.stage, "bootstrap")) {

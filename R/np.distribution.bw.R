@@ -290,7 +290,7 @@ npudistbw.NULL <-
     myopti,
     categorical.compress = npStrictLogicalOption(
       "np.categorical.compress", TRUE
-    )
+    ), profile.compress = .np_profile_enabled()
   )
 
   myoptd <- list(
@@ -1054,7 +1054,7 @@ npudistbw.dbandwidth <-
         myopti,
         categorical.compress = npStrictLogicalOption(
           "np.categorical.compress", TRUE
-        )
+        ), profile.compress = .np_profile_enabled()
       )
       
       myoptd = list(ftol=ftol, tol=tol, small=small,
@@ -1331,5 +1331,6 @@ npudistbw.default <-
     environment(mc) <- parent.frame()
     tbw$call <- .np_public_replay_call(mc, "npudistbw")
 
+    tbw <- .np_profile_bw_inputs(tbw, "Training", dat)
     return(.np_bws_retain_native_training(tbw, dat = dat))
   }

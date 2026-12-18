@@ -787,6 +787,8 @@ npplreg.plbandwidth <-
     if (residuals)
       ev.args$resid <- tmp.ty - train.ply
     ev <- do.call(plregression, ev.args)
+    ev <- .np_profile_describe(ev, if (no.exz) "Training Z" else "Evaluation Z",
+                               if (no.exz) tzdat else ezdat)
     if (!no.exz) {
       ev$eval.keep <- keep.eval
       ev$eval.rows.omit <- which(!keep.eval)

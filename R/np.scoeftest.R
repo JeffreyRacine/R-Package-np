@@ -131,7 +131,7 @@ npscoeftest <- function(object, method = c("wide", "jlwy"), B = 399L,
       reported <- physical
     else log.multiplier <- log.factor
   }
-  structure(list(call = call, statistic = reported[1L], bootstrap = reported[-1L],
+  result <- structure(list(call = call, statistic = reported[1L], bootstrap = reported[-1L],
     log.multiplier = log.multiplier, rng.kind = RNGkind(),
     P = K/B, exceedances = K, boot.num = as.integer(B), random.seed = random.seed,
     critical.values = stats::quantile(reported[-1L], c(.90,.95,.99), type = 1),
@@ -140,6 +140,7 @@ npscoeftest <- function(object, method = c("wide", "jlwy"), B = 399L,
     input.bandwidth = s$input.a, null.bandwidth = s$a,
     effective.df = scored$effective.df, h = setNames(as.numeric(s$h), names(s$w)),
     rank.counts = scored$counts, total.time = proc.time()[["elapsed"]] - started), class = "scoeftest")
+  .np_profile_describe(result, "Training Z", s$z)
 }
 
 print.scoeftest <- function(x, ...) {

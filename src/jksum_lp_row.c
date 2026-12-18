@@ -14,6 +14,10 @@
 #if defined(__APPLE__) && defined(__aarch64__) && defined(__clang__) && \
     defined(__apple_build_version__) && __apple_build_version__ == 21000401
 # define NP_LP_TILE_WIDE_DONOR 1
+#elif defined(__APPLE__) && defined(__aarch64__) && defined(__clang__) && \
+    defined(__apple_build_version__) && __apple_build_version__ == 21000503
+# define NP_LP_TILE_WIDE_DONOR 1
+# define NP_LP_PREFIX_TRIANGLE 1
 #else
 # define NP_LP_TILE_WIDE_DONOR 0
 #endif
@@ -424,12 +428,26 @@ np_lp_mirror_dense_moments_row3(double *moments, const int nrows)
   }
 }
 
+#ifdef NP_LP_PREFIX_TRIANGLE
+/* Only the prefix consists of scaled symmetric outer products. The
+ * remaining directed terms must retain their original association. */
+static inline void np_lp_finish_prefix(double *s, const int p)
+{
+  for(int a = 1; a < p; ++a)
+    for(int b = 0; b < a; ++b)
+      s[(size_t)a*p+b] = s[(size_t)b*p+a];
+}
+#endif
+
 static void np_lp_accumulate_dense_row_generic(
     const NPLPDenseRowContext *ctx)
 {
   int i, a, b;
   const int nterms = ctx->nterms;
 
+#ifdef NP_LP_PREFIX_TRIANGLE
+  np_lp_finish_prefix(ctx->moments + (size_t)ctx->row_j*nterms*nterms, nterms);
+#endif
   for(i = 0; i < ctx->nsub; i++){
     const int orig_ii = ctx->row_j + 1 + i;
     const int ii = ctx->use_tree ? ctx->tree_lookup[orig_ii] : orig_ii;
@@ -480,7 +498,11 @@ static void np_lp_accumulate_dense_row_generic(
       }
       for(a = 0; a < nterms; ++a){
         const size_t offset = (size_t)a*nterms;
+#ifdef NP_LP_PREFIX_TRIANGLE
+        for(b = a; b < nterms; ++b)
+#else
         for(b = 0; b < nterms; ++b)
+#endif
           moving_moments[offset+b] += reverse_weight*ctx->eval_outer[offset+b];
       }
 #else
@@ -499,6 +521,11 @@ static void np_lp_accumulate_dense_row_generic(
 #endif
     }
   }
+#ifdef NP_LP_PREFIX_TRIANGLE
+  /* The last row has no subsequent donors and is never visited. */
+  if(ctx->nsub == 1)
+    np_lp_finish_prefix(ctx->moments + (size_t)(ctx->row_j+1)*nterms*nterms, nterms);
+#endif
 }
 
 void np_lp_accumulate_dense_resident_row(const NPLPDenseRowContext *ctx)

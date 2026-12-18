@@ -40,6 +40,7 @@ print.npkernelsum <- function(x, digits=NULL, ...){
       eval.points,
       " in ",x$ndim," variable(s)\n",sep="")
 
+  if (length(x[["profile.counts"]])) cat(.np_profile_lines(x), "\n", sep = "")
   print(matrix(x$bw,ncol=x$ndim,dimnames=list(paste(x$pscaling,":",sep=""),x$data.names)))
   
   cat("\nKernel Estimator:",x$pregtype,

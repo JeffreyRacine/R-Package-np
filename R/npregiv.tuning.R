@@ -1,9 +1,11 @@
 # Tuning is conditional on the observed design and the selected stopping state.
 # Retain the input roles before the level estimator augments Z and W with X.
 .np_iv_record <- function(y, z, w, x, zeval, xeval, controls, dots) {
-  list(version = 1L, design = list(z = z, w = w, x = x), response = y,
-       grid = list(zeval = zeval, xeval = xeval), controls = controls,
-       dots = dots)
+  record <- list(version = 1L, design = list(z = z, w = w, x = x), response = y,
+                 grid = list(zeval = zeval, xeval = xeval), controls = controls,
+                 dots = dots)
+  if (.np_profile_enabled()) record[["profile.enabled"]] <- TRUE
+  record
 }
 
 .np_iv_tuning <- function(fit, family) {
@@ -44,6 +46,7 @@
 }
 
 npregivbw <- function(y, ...) {
+  .np_profile_enabled()
   if (inherits(y, "npregiv")) {
     if (...length()) stop("extraction from a fit takes no additional arguments")
     return(.np_iv_tuning(y, "npregiv"))
@@ -57,6 +60,7 @@ npregivbw <- function(y, ...) {
 }
 
 npregivderivbw <- function(y, ...) {
+  .np_profile_enabled()
   if (inherits(y, "npregivderiv")) {
     if (...length()) stop("extraction from a fit takes no additional arguments")
     return(.np_iv_tuning(y, "npregivderiv"))
@@ -104,6 +108,7 @@ npregivderivbw <- function(y, ...) {
     # Retain the original comparisons through repeated frozen replays.
     if (!missing(response) && !identical(as.numeric(y),as.numeric(s[["response"]])))
       s$selection[["response.replaced"]] <- TRUE
+    s[["profile.enabled"]] <- if (.np_profile_enabled()) TRUE
     s$response <- y
     s$grid <- grid
     if (any(c("zeval","xeval") %in% names(args)))
@@ -134,6 +139,8 @@ npregivderiv.npregivderivbandwidth <- function(y, ...)
   .np_iv_refit(y, "npregivderiv", args = list(...), call = match.call())
 
 print.npivbandwidth <- function(x, ...) {
+  profiles <- .np_profile_lines(.np_profile_iv(list(), x))
+  if (length(profiles)) cat(paste0(profiles, "\n"), sep = "")
   if (!is.null(x[["selection"]])) {
     a <- x[["selection"]]
     cat("Regularization",a$rule,if (a$method=="tikhonov") "penalty" else "iterations",a$value,"\n")
@@ -152,5 +159,6 @@ summary.npivbandwidth <- function(object, ...) {
   out <- list(family = object$family, method = object$method, observations = NROW(object$response),
        smoothing = object$smoothing, controls = object$controls, path = object$path)
   if (!is.null(object[["selection"]])) out$selection <- object[["selection"]]
+  out <- .np_profile_iv(out, object)
   out
 }

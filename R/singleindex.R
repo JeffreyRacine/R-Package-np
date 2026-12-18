@@ -191,6 +191,7 @@ summary.singleindex <- function(object, ...){
       " in ",object$ndim,if (is.null(object$bws[["index.design", exact = TRUE]])) " variable(s)\n\n" else " index coordinate(s)\n\n",sep="")
 
   cat(genOmitStr(object))
+  .np_profile_print(object)
   print(matrix(object$beta,ncol=object$ndim,dimnames=list(paste("Beta",":",sep=""),object$xnames)))
   
   cat("Bandwidth:", object$bw)

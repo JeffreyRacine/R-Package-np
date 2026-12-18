@@ -512,7 +512,7 @@ nppltest <- function(object, bw.method = c("sun", "cv", "object"),
     dimnames(selected) <- list(c("Y", names(X)), names(Z))
     selected
   }
-  structure(list(call = call, model.call = object[["call"]], statistic = observed, P = exceed / B,
+  result <- structure(list(call = call, model.call = object[["call"]], statistic = observed, P = exceed / B,
                  exceedances = exceed, critical.values = quantile(boot, c(.90,.95,.99), type = 1),
                  boot.correction = boot.correction, pilot = pilot,
                  bootstrap = boot, rank.counts = draws$rank.counts, boot.method = boot.method, boot.num = B, random.seed = random.seed,
@@ -522,6 +522,7 @@ nppltest <- function(object, bw.method = c("sun", "cv", "object"),
                  continuous.z = sum(continuous), cell.counts = table(cells),
                  factor.levels = lapply(categories, levels),
                  total.time = proc.time()[["elapsed"]] - started), class = "pltest")
+  .np_profile_describe(result, "Training Z", Z)
 }
 
 print.pltest <- function(x, ...) {

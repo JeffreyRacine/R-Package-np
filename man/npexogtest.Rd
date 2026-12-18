@@ -1,5 +1,6 @@
 \name{npexogtest}
 \alias{npexogtest}
+\alias{summary.npexogtest}
 \title{A Conditional Moment Check for Mean Exogeneity}
 \description{
 Experimental implementations of the Song--Yuan marker and
@@ -232,7 +233,13 @@ of 0.05. No smoothing or simulation controls apply to this exact density calcula
 
 }
 \value{
-An \code{htest} object with statistic, p-value, method, call, retained
+When \code{np.profile.compress} is enabled and repeated profiles are
+reported, the result also inherits from \code{npexogtest}. Its
+\code{summary()} prints the test and the distinct counts stored in
+\code{profile.counts} for the retained design. The counts do not change
+the test calibration. See \code{\link{np.options}}.
+
+The result is an \code{htest} object with statistic, p-value, method, call, retained
 row identifiers, missing-value action, calibration details and work counts
 by rank. Examine \code{support} and \code{calibration} for diagnostics,
 bandwidths and the reference law. For positive mean smoothing,

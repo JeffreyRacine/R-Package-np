@@ -105,6 +105,8 @@ extern SEXP C_np_reset_native_estimator_state(void);
 extern SEXP C_np_set_seed(SEXP);
 extern SEXP C_np_release_static_buffers(void);
 
+extern SEXP C_np_profile_likelihood(SEXP);
+extern SEXP C_np_exact_profiles(SEXP, SEXP);
 extern SEXP C_np_regression_global_groups(SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_np_regression_batch_statistics(SEXP, SEXP);
 extern SEXP C_np_plot_alllarge_derivative(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
@@ -185,6 +187,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"C_np_plot_ann_kernel_terms", (DL_FUNC) &C_np_plot_ann_kernel_terms, 6},
     {"C_np_plot_ann_cdf_terms", (DL_FUNC) &C_np_plot_ann_cdf_terms, 6},
     {"C_np_plot_nn_response_jet", (DL_FUNC) &C_np_plot_nn_response_jet, 7},
+    {"C_np_profile_likelihood", (DL_FUNC) &C_np_profile_likelihood, 1},
+    {"C_np_exact_profiles", (DL_FUNC) &C_np_exact_profiles, 2},
     {"C_np_regression_global_groups", (DL_FUNC) &C_np_regression_global_groups, 4},
     {"C_np_regression_batch_statistics", (DL_FUNC) &C_np_regression_batch_statistics, 2},
     {"C_np_plot_alllarge_derivative", (DL_FUNC) &C_np_plot_alllarge_derivative, 10},

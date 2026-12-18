@@ -2420,6 +2420,16 @@ npreghat.rbandwidth <-
         bws$ncon == 1L && bws$nuno == 0L && bws$nord == 0L &&
         identical(reg.spec$basis.engine, "glp") && isTRUE(reg.spec$bernstein.basis.engine) &&
         reg.spec$degree.engine %in% 2:3
+      # All grouping, solver and ridge choices have already been made.
+      # A leave-one-out row always keeps its training identity.
+      query.map <- if (!no.ex && !leave.one.out && is.null(groups) &&
+                       !beta.kernel && identical(bws$type, "fixed"))
+        .np_profile_query(nrow(exdat), ncon, exdat,
+          eligible = nrow(exdat) >= 16L && as.double(nrow(txdat))*nrow(exdat) <= 4194304)
+      if (!is.null(query.map)) {
+        full.query <- exdat
+        exdat <- .np_data_rows(exdat, query.map$first)
+      }
       H <- if (!is.null(groups)) {
         .np_regression_hat_groups(bws, txdat, if (no.ex) NULL else exdat, groups, s,
                                   constant.basis, allow.empty.rows = allow.empty.rows)
@@ -2482,6 +2492,10 @@ npreghat.rbandwidth <-
         )
       }
 
+      if (!is.null(query.map)) {
+        exdat <- full.query
+        H <- .np_profile_hat(H, query.map)
+      }
       empty.rows <- attr(H, ".np.empty.rows", exact = TRUE)
       if (!is.null(empty.rows))
         attr(H, ".np.empty.rows") <- NULL

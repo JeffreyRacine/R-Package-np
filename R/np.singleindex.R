@@ -1295,6 +1295,8 @@ npindex.sibandwidth <-
       ev.args$fit.mcfadden <- fit.mcfadden
     }
     ev <- do.call(singleindex, ev.args)
+    ev <- .np_profile_describe(ev, if (no.ex) "Training index" else "Evaluation index",
+                               index.eval)
     # Retain the training quantity when already computed, without another fit.
     ev$training.MSE <- if (identical(bws$method, "ichimura") &&
                           exists("index.tmean", inherits = FALSE))

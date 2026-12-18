@@ -284,6 +284,7 @@ summary.plregression <- function(object, ...){
       object$zndim, " nonparametric regressor(s)\n", sep="")
 
   cat(genOmitStr(object))
+  .np_profile_print(object)
   cat("\n")
 
   bwmat = matrix(data = 0, nrow = object$xndim+1, ncol = obj.bws$bw$yzbw$ndim)

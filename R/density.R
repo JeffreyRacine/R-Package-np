@@ -127,6 +127,7 @@ summary.npdensity <- function(object, ...) {
                                       " evaluation points,", sep=""),
       " in ",object$ndim," variable(s)\n",sep="")
 
+  .np_profile_print(object)
   cat(genOmitStr(object))
 
   printSearchParameterSummary(object$bw, object$xnames, object$bws, vari = "x",

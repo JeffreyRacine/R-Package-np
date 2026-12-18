@@ -229,5 +229,6 @@ npsymtest <- function(data = NULL,
           boot.num = B,
           data.rotate = data.rotate,
           bw = bw)
+  result <- .np_profile_describe(result, "Sample", data)
   .np_test_timed_result(result, started)
 }

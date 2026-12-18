@@ -178,5 +178,6 @@ npdeptest <- function(data.x = NULL,
             bw.joint = bw.joint)
 
   }
+  result <- .np_profile_describe(result, "Paired", data.x, data.y)
   .np_test_timed_result(result, started)
 }

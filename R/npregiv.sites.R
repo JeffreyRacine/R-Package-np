@@ -5,6 +5,12 @@
   if (m<2L || anyNA(at)) return(NULL)
   limit <- min(m-1L, floor(1048576/n))
   if (limit<1L) return(NULL)
+  if (.np_profile_enabled()) {
+    part <- .np_exact_profiles(at, limit)
+    if (is.list(part)) return(list(first=part$first, index=part$id))
+    if (identical(part, "limit")) return(NULL)
+    # Keep the incumbent representation for other supported input classes.
+  }
   index <- rep.int(1L,m)
   for (x in at) {
     if (is.factor(x)) x <- as.integer(x)

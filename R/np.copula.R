@@ -863,6 +863,7 @@ print.npcopula <- function(x, ...) {
 
 summary.npcopula <- function(object, ...) {
   print(object, ...)
+  .np_profile_print(object)
   cat("\nBandwidth summary:\n")
   summary(object$bws)
   cat("\nCopula value summary:\n")
@@ -1732,6 +1733,8 @@ npcopula.default <- function(bws,
     n.quasi.inv = n.quasi.inv,
     er.quasi.inv = er.quasi.inv
   )
+  result <- .np_profile_describe(result, if (u.provided) "Evaluation grid" else "Training",
+                                if (u.provided) x.u else data)
   result[["se"]] <- se
   if (se) {
     progress <- .npcopula_progress_step(

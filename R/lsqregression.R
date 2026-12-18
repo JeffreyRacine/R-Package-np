@@ -374,6 +374,7 @@ lsqregression <-
   bws <- if (inherits(x, "lsqregression")) x$bws else x
   rbw <- .nplsqreg_summary_kernel_source(x)
   .nplsqreg_summary_header(x, bandwidth = bandwidth)
+  .np_profile_print(x)
   cat(genOmitStr(bws))
   if (length(bws$tau) > 1L)
     cat("Tau values:", paste(format(bws$tau, trim = TRUE), collapse = ", "),

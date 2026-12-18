@@ -520,7 +520,7 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
            resid.fitted.w.z = object$bw.resid.fitted.w.z)
     }
   }
-  list(
+  out <- list(
     call = object$call,
     title = if (derivative) {
       "Nonparametric Instrumental Kernel Derivative Estimation"
@@ -561,6 +561,7 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
       se = !is.null(object[["phi.se"]])
     )
   )
+  .np_profile_iv(out, object[["iv.record"]])
 }
 
 .np_iv_print_bandwidth <- function(bw, label, names = NULL) {
@@ -659,6 +660,7 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
   if (x$nx.categorical > 0L)
     cat("\nNumber of categorical exogenous predictors: ",
         format(x$nx.categorical), sep = "")
+  cat(.np_profile_text(x))
   cat(.np_iv_regression_summary_text(
     smoothing.spec = x[["smoothing.spec"]],
     p = x[["p"]],
