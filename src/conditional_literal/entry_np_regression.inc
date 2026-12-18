@@ -18,7 +18,8 @@ void np_regression(double * tuno, double * tord, double * tcon, double * ty,
                    NPRegressionLPEmptyRows *empty_rows,
                    const NPRegressionGradientRequest *gradient_request,
                    int *variance_unavailable, int **gradient_zero_out,
-                   NPRegressionFitProjection *fit_projection){
+                   NPRegressionFitProjection *fit_projection,
+                   const int *training_profile){
   NPRegressionFittedCall call = {0};
   call.tuno = tuno;
   call.tord = tord;
@@ -54,6 +55,7 @@ void np_regression(double * tuno, double * tord, double * tcon, double * ty,
   call.variance_unavailable = variance_unavailable;
   call.gradient_zero_out = gradient_zero_out;
   call.fit_projection = fit_projection;
+  call.training_profile = training_profile;
   call.owner.x_columns[0] = myopti[REG_NUNOI];
   call.owner.x_columns[1] = myopti[REG_NORDI];
   call.owner.x_columns[2] = myopti[REG_NCONI];

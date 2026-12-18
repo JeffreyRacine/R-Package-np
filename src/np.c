@@ -9205,7 +9205,8 @@ void np_regression(double * tuno, double * tord, double * tcon, double * ty,
                    NPRegressionLPEmptyRows *empty_rows,
                    const NPRegressionGradientRequest *gradient_request,
                    int *variance_unavailable, int **gradient_zero_out,
-                   NPRegressionFitProjection *fit_projection);
+                   NPRegressionFitProjection *fit_projection,
+                   const int *training_profile);
 
 void np_density(double * tuno, double * tord, double * tcon,
                 double * euno, double * eord, double * econ,
@@ -22643,6 +22644,7 @@ typedef struct {
   int categorical_compress;
   NPRegressionLPEmptyRows *empty_rows;
   const NPRegressionGradientRequest *gradient_request;
+  const int *training_profile;
   int *variance_unavailable;
   int **gradient_zero_out;
   NPRegressionFitProjection *fit_projection;
@@ -23095,7 +23097,8 @@ void np_regression(double * tuno, double * tord, double * tcon, double * ty,
                    NPRegressionLPEmptyRows *empty_rows,
                    const NPRegressionGradientRequest *gradient_request,
                    int *variance_unavailable, int **gradient_zero_out,
-                   NPRegressionFitProjection *fit_projection);
+                   NPRegressionFitProjection *fit_projection,
+                   const int *training_profile);
 static SEXP np_regression_fitted_execute(void *data);
 SEXP C_np_kernelsum(SEXP tuno,
                     SEXP tord,

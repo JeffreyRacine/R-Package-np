@@ -27877,6 +27877,7 @@ static NP_ALWAYS_INLINE int np_regression_general_lp_categorical_points_conditio
   const int row,
   const int compute_hc0);
 
+#include "profile_training.h"
 #include "conditional_literal/jksum_np_regression_general_lp_fit_body.inc"
 
 static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body_conditional_literal(
