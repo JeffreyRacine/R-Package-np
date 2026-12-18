@@ -87,7 +87,7 @@ test_that("scalar medians distinguish the fixed response, law and interval origi
   expect_identical(before, .Random.seed)
 })
 
-test_that("scalar wild support uses the full Gaussian design at unresolved sites", {
+test_that("scalar wild support checks Gaussian weights at unresolved sites", {
   x <- seq(-1, 1, length.out = 110L)
   h <- .24
   leverage <- function(i) {
@@ -100,7 +100,7 @@ test_that("scalar wild support uses the full Gaussian design at unresolved sites
   expect_true(.np_plot_slope_support(2 + 3 * rev(x), 3 * h, verify = TRUE))
   expect_false(.np_plot_slope_support(x, .11, verify = TRUE))
   expect_false(.np_plot_slope_support(rep(1:6, each = 10), .2, verify = TRUE))
-  expect_false(.np_plot_ll_leverage(rep(1, 10), h, 1))
+  expect_false(.np_plot_ll_leverage(rep(0, 10)))
 
   d <- data.frame(x, y = sin(3 * x) + cos(17 * seq_along(x)))
   fit <- npscoef(y ~ x, data = d, bws = h)
@@ -115,8 +115,8 @@ test_that("scalar wild support uses the full Gaussian design at unresolved sites
   expect_true(all(b$intervals$lower <= a$intervals$lower))
   expect_true(all(b$intervals$upper >= a$intervals$upper))
 
-  # Passing the leverage test alone cannot justify concentrated donors.
-  expect_true(.np_plot_slope_support(x, .18, verify = TRUE))
+  # Distant donors alone cannot establish local support.
+  expect_false(.np_plot_slope_support(x, .18, verify = TRUE))
   thin <- npscoef(y ~ x, data = d, bws = .18)
   expect_warning(run(thin), "ordinary bootstrap spread")
 })

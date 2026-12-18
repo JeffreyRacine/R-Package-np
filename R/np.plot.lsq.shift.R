@@ -528,7 +528,11 @@
 }
 
 .np_plot_lsq_leverage <- function(x, h) {
-  .np_plot_slope_support(x, h) || .np_plot_ll_leverage(x, h, x)
+  if (.np_plot_slope_support(x, h)) return(TRUE)
+  for (t in x) {
+    if (!.np_plot_ll_leverage((x - t) / h)) return(FALSE)
+  }
+  TRUE
 }
 
 # Conservative, outcome-independent feasibility check for the existing
