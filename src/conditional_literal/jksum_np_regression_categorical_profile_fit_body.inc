@@ -43,7 +43,10 @@ static int np_regression_categorical_profile_fit_body(
   int *profile_eval_to_train = NULL;
   int ok = 0;
 
+  /* A single query cannot satisfy the profile-count test below.
+   * In particular, avoid building a training index per conditional row. */
   if((int_TREE_PROFILE_X != NP_TREE_TRUE) ||
+     (num_obs_eval < 2) ||
      (BANDWIDTH_reg != BW_FIXED) ||
      (num_reg_continuous != 0) ||
      ((num_reg_unordered + num_reg_ordered) <= 0) ||
@@ -61,14 +64,16 @@ static int np_regression_categorical_profile_fit_body(
       return 0;
 
   for(i = 0; i < num_reg_unordered; i++)
-    if((lambda[i] > 0.5) ||
-       np_disc_near_upper(kernel_u[i], lambda[i], num_categories[i]))
+    if(np_disc_near_upper(kernel_u[i], lambda[i], num_categories[i]))
       return 0;
 
-  for(i = 0; i < num_reg_ordered; i++)
-    if((lambda[num_reg_unordered + i] > 0.5) ||
-       np_disc_ordered_near_upper(kernel_o[i], lambda[num_reg_unordered + i]))
+  for(i = 0; i < num_reg_ordered; i++){
+    const double lam = lambda[num_reg_unordered + i];
+    /* Wang-van Ryzin has zero raw mass at one. Keep its existing path. */
+    if(((kernel_o[i] == 0) && (lam == 1.0)) ||
+       np_disc_ordered_near_upper(kernel_o[i], lam))
       return 0;
+  }
 
   if(!np_build_discrete_profile_index(num_obs_train,
                                       num_reg_unordered,
