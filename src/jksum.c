@@ -15421,7 +15421,9 @@ static NPRegCvLpResult np_regression_cv_lp_objective(const int bwm, const int ab
       double diagonal=0.0;
       double score=np_profile_regression_score(grouped,kernel_c,kernel_u,kernel_o,
         operator,vector_scale_factor,matrix_bandwidth,lambda,num_categories,
-        &diagonal,glp_nterms,basis,&admitted);
+        &diagonal,glp_nterms,basis,&admitted,
+        use_canonical_lp_kernel && !ks_tree_use_active && bwm==RBWM_CVLS &&
+        num_reg_continuous==1 && !num_reg_unordered && !num_reg_ordered);
       if(admitted){
         result.cv=score; result.traceH=diagonal; result.ok=1;
         goto cleanup_lp_cv;
@@ -17165,7 +17167,7 @@ int * kernel_c = NULL, * kernel_u = NULL, * kernel_o = NULL;
                          operator,matrix_bandwidth,lambda,num_categories)){
     cv=np_profile_regression_score(np_profile_lc_current,kernel_c,kernel_u,kernel_o,
                            operator,vector_scale_factor,matrix_bandwidth,
-                           lambda,num_categories,&traceH,1,NULL,NULL);
+                           lambda,num_categories,&traceH,1,NULL,NULL,0);
     goto finish_cv_path;
   }
 

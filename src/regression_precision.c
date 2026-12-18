@@ -404,7 +404,7 @@ static int np_precision_weight_order(const void *a, const void *b)
 
 /* Certify invertibility for the auxiliary identity only. An inconclusive
  * bound retains the accepted full-design row. */
-static int np_precision_certify_triangular(NPRegressionPrecision *q)
+static int np_precision_triangular_bound(NPRegressionPrecision *q, double limit, int profile)
 {
   double norm = 0.0, inverse = 0.0;
   for(int i = q->p - 1; i >= 0; --i) {
@@ -420,7 +420,42 @@ static int np_precision_certify_triangular(NPRegressionPrecision *q)
     inverse = fmax(inverse,q->u[i]);
     norm = fmax(norm,row + diagonal);
   }
-  return ((double)q->m*q->p*DBL_EPSILON)*norm*inverse < 1.0;
+  if (profile) {
+    /* For the extra reduced-design screen only. The descending pass
+     * bounds the row sums of |R^-1|. Ascend on R' for its column sums.
+     * Use the product of 1- and infinity-norm bounds for R'R. */
+    double norm1 = 0.0, inverse1 = 0.0;
+    for (int i = 0; i < q->p; ++i) {
+      const double *column = q->a + (size_t)q->m*i;
+      const double diagonal = fabs(column[i]);
+      if (!R_FINITE(diagonal)) return 0;
+      double sum = diagonal, bound = 1.0;
+      for (int j = 0; j < i; ++j) {
+        const double v = fabs(column[j]);
+        sum += v;
+        bound += v*q->u[j];
+      }
+      q->u[i] = bound/diagonal;
+      if (!R_FINITE(q->u[i]) || !R_FINITE(sum)) return 0;
+      inverse1 = fmax(inverse1,q->u[i]);
+      norm1 = fmax(norm1,sum);
+    }
+    const double eps = (double)q->p*DBL_EPSILON;
+    const double bound = (eps/(1.0-eps))*(norm*inverse)*(norm1*inverse1);
+    if (!R_FINITE(bound) || bound > 1e-10) return 0;
+  }
+  return ((double)q->m*q->p*DBL_EPSILON)*norm*inverse < limit;
+}
+
+static int np_precision_certify_triangular(NPRegressionPrecision *q)
+{
+  return np_precision_triangular_bound(q,1.0,0);
+}
+
+/* Stronger proof for changing the representation of an entire design. */
+int np_profile_precision_certified(NPRegressionPrecision *q, int gram_check)
+{
+  return np_precision_triangular_bound(q,sqrt(DBL_EPSILON),gram_check);
 }
 static int np_precision_matches(double *const *basis, int p, const double *v, int row)
 {
