@@ -1,5 +1,7 @@
 .np_plot_data_correction_note <- function(m) {
   note <- m[["correction_uncertainty"]]
+  if (isTRUE(m[["descriptive"]]) && !is.null(note))
+    return(paste("Descriptive variability only.", note))
   if (!is.null(note)) return(note)
   if (identical(m[["construction"]], "conditional-quantile-score-inversion") &&
       identical(m[["endpoint_construction"]],

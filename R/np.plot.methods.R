@@ -935,7 +935,9 @@ np_render_control <- function(style = c("band", "bar"),
     .np_plot_data_finish(value, bws, dots, method, random.seed)
   }, require.correction = strict.percentile &&
        inherits(bws, c("conbandwidth", "condbandwidth", "sibandwidth")) &&
-       !isTRUE(dots[["quantreg"]]))
+       !isTRUE(dots[["quantreg"]]),
+     descriptive = isTRUE(attr(bws, "np.plot.shape.default", exact = TRUE)) ||
+       .np_plot_descriptive_request(.np.public.names))
 }
 
 .np_plot_compat_dispatch <- function(bws, ...) {
@@ -2807,7 +2809,8 @@ np_render_control <- function(style = c("band", "bar"),
   ordinary.spread <- !process && identical(errors, "bootstrap") && identical(center, "bias-corrected")
   if (ordinary.spread) {
     if (strict.percentile) .np_plot_percentile_correction_error()
-    .np_plot_ordinary_warning()
+    descriptive <- .np_plot_descriptive_request(dot.names)
+    .np_plot_ordinary_warning(descriptive)
   }
   plot.result <- if (!identical(output, "plot"))
     .np_plot_data_from_conmode(plot.data,
@@ -2820,6 +2823,8 @@ np_render_control <- function(style = c("band", "bar"),
       style = c(dots[intersect(names(dots), c("xlim", "ylim", "zlim", "xlab", "ylab", "zlab",
         "main", "sub", "col", "lty", "lwd", "pch", "cex",
         if (isTRUE(perspective)) c("theta", "phi", "border")))], list(legend = legend))) else NULL
+  if (ordinary.spread && descriptive)
+    plot.result <- .np_plot_descriptive(plot.result)
   if (!process && identical(errors, "bootstrap") &&
       bootstrap %in% c("fixed", "geom") && inherits(plot.result, "np_plot_data")) {
     # The ordinary probability drawer validates this integer before returning.
