@@ -823,12 +823,16 @@ np_render_control <- function(style = c("band", "bar"),
       identical(bws[["type"]], "fixed") && identical(bws[["ckerbound"]], "none") &&
       identical(.np_index_kernel(bws), "gaussian") && isTRUE(bws[["ckerorder"]] == 2L) &&
       is.null(family.request[["interval"]]) && is.null(dots[["bias.control"]]) &&
-      !isTRUE(attr(bws, "np.plot.shape.affine", exact = TRUE)) &&
       identical(dots[["plot.errors.center"]], "bias-corrected") &&
       identical(dots[["plot.errors.method"]], "bootstrap") &&
       (is.null(dots[["plot.errors.boot.method"]]) ||
-       identical(dots[["plot.errors.boot.method"]], "wild")))
-    dots$.np.index.pilot <- TRUE
+       identical(dots[["plot.errors.boot.method"]], "wild"))) {
+    if (!isTRUE(attr(bws, "np.plot.shape.affine", exact = TRUE)))
+      dots$.np.index.pilot <- TRUE
+    else if (isTRUE(attr(bws, "np.plot.shape.scalar", exact = TRUE)) &&
+             !"interval" %in% family.request[["supplied"]])
+      attr(bws, "np.plot.wild.correction") <- TRUE
+  }
   dots$.np.interval.request <- NULL
   if (identical(family.request$interval, "score-envelope") && isTRUE(dots$quantreg) &&
       identical(dots$plot.errors.method, "asymptotic"))

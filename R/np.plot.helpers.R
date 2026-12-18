@@ -19862,6 +19862,7 @@ compute.bootstrap.errors.sibandwidth =
         stop("center=\"bias-corrected\" with pair/block/geometric bootstrap currently requires fixed single-index bandwidths", call. = FALSE)
     }
 
+    delta <- NULL
     if (is.wild.hat) {
       if (length(plot.errors.boot.wild) > 1L)
         plot.errors.boot.wild <- plot.errors.boot.wild[1L]
@@ -19881,6 +19882,12 @@ compute.bootstrap.errors.sibandwidth =
         neval = nrow(idx.eval),
         bwtype = bws$type
       )
+      if (isTRUE(attr(bws, "np.plot.wild.correction", exact = TRUE)) &&
+          !.ordinary.sd && .np_plot_center_is_bias_corrected(plot.errors.center) &&
+          identical(bws[["method"]], "ichimura") && any(ydat != 0 & ydat != 1))
+        delta <- .npRmpi_with_local_bootstrap(.np_plot_wild_correction(
+          bws, idx.train, idx.eval, ydat, gradients, plot.errors.boot.num,
+          plot.errors.boot.wild, plot.errors.alpha, progress.label))
       if (correct.index) {
         x <- as.double(idx.train[[1L]])
         tied <- anyDuplicated(x) > 0L
@@ -20090,6 +20097,9 @@ compute.bootstrap.errors.sibandwidth =
       })
     }
     
+    if (!is.null(delta))
+      return(.np_plot_wild_joint_payload(boot.out, delta, list(), plot.errors.type,
+                                         plot.errors.alpha, interval.label))
     if (.ordinary.sd)
       return(.np_plot_ordinary_boot_payload(boot.out, list(), plot.errors.alpha, plot.errors.type, plot.errors.center))
     if (plot.errors.type == "pmzsd") {

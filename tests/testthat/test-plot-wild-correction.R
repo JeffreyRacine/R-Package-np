@@ -123,3 +123,39 @@ test_that("scalar wild support checks Gaussian weights at unresolved sites", {
   thin <- npscoef(y ~ x, data = d, bws = .18)
   expect_warning(run(thin), "ordinary bootstrap spread")
 })
+
+test_that("a restricted link and its signed slopes share the finite wild correction", {
+  skip_if_not_installed("lpSolveAPI")
+  skip_if_not(spawn_mpi_slaves(), "MPI pool unavailable")
+  i <- seq_len(400L)
+  d <- data.frame(x = seq(-1, 1, length.out = length(i)), z = cos(1.25 * i))
+  d$y <- sin(d$x) + cos(i)
+  model <- npindex(npindexbw(y ~ x + z, data = d, bws = c(1, -.2, .32),
+                             regtype = "ll", bandwidth.compute = FALSE))
+  object <- npshape(model, at = "grid", grid = c(-.55, 0, .55), lower = -1e5)
+  run <- function(gradient, ...)
+    plot(object, errors = "bootstrap", band.target = "constrained",
+         center = "bias-corrected", gradients = gradient, neval = 5L,
+         B = 799L, output = "data", ...)
+  set.seed(127L)
+  seed <- .Random.seed
+  level <- run(FALSE)
+  expect_true(all(summary(level)$bands$construction == "joint-wild-pilot"))
+  fit <- run(TRUE, band = "all")
+  expect_true(all(summary(fit)$bands$construction == "joint-wild-pilot"))
+  p <- fit$panels[[1L]]
+  ids <- unique(p$values$target_id)
+  expect_length(ids, 2L)
+  a <- p$intervals[p$intervals$target_id == ids[1L], ]
+  b <- p$intervals[p$intervals$target_id == ids[2L], ]
+  expect_equal(b$lower, -.2 * a$upper, tolerance = 1e-10)
+  expect_equal(b$upper, -.2 * a$lower, tolerance = 1e-10)
+  expect_warning(original <- run(TRUE, band = "all", interval = NULL),
+                 "ordinary bootstrap spread")
+  old <- original$panels[[1L]]
+  expect_identical(p$values, old$values)
+  expect_true(all(p$intervals$lower <= old$intervals$lower))
+  expect_true(all(p$intervals$upper >= old$intervals$upper))
+  expect_null(attr(object$bws, "np.plot.shape.scalar", exact = TRUE))
+  expect_identical(seed, .Random.seed)
+})

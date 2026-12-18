@@ -576,6 +576,13 @@
     stop("direction.refit = TRUE is unavailable for affine shape bands.", call. = FALSE)
   if (restricted.band && s$family %in% c("npplreg", "npscoef", "npindex"))
     attr(parent$bws, "np.plot.shape.affine") <- TRUE
+  # Bounds and monotone boxes can be inverted on the original index
+  # coordinates. Do not select the procedure using the fitted active set.
+  if (restricted.band && identical(s$family, "npindex") &&
+      !"interval" %in% supplied && !length(s$derivatives) &&
+      all(s$constraint %in% c("nondecreasing", "nonincreasing")) &&
+      is.null(.np_shape_cross_request(s, gradient)))
+    attr(parent$bws, "np.plot.shape.scalar") <- TRUE
   value <- do.call(plot, .np_plot_literal_labels(c(list(x = parent), dots)))
   unit <- all(s$weights == 1)
   weighted <- NULL
