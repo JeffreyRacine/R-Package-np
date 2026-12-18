@@ -32,6 +32,7 @@ typedef struct {
 } NPRegressionPrecision;
 void np_regression_precision_init(NPRegressionPrecision *q);
 void np_regression_precision_clear(NPRegressionPrecision *q);
+int np_profile_precision_certified(NPRegressionPrecision *q, int gram_check);
 int np_regression_precision_needed(NPLPSolveWorkspace *s, int p);
 int np_regression_precision_factor(NPRegressionPrecision *q,
   double *const *basis, const double *weights, int n, int p,

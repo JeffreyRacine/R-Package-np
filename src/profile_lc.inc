@@ -5,6 +5,9 @@
 
 struct NPProfileLC {
   NPLPSolveWorkspace solve;
+  NPRegressionPrecision precision;
+  double **compact;
+  int compact_p;
   int *representative;
   const double *response;
   double **xu, **xo, **xc, *usage;
@@ -24,7 +27,11 @@ void np_profile_lc_bind(NPProfileLC *plan)
 void np_profile_lc_release(NPProfileLC *plan)
 {
   if(plan == np_profile_lc_current) np_profile_lc_bind(NULL);
-  if(plan) np_lp_solve_workspace_clear(&plan->solve);
+  if(plan) {
+    np_lp_solve_workspace_clear(&plan->solve);
+    np_regression_precision_clear(&plan->precision);
+    free(plan->compact);
+  }
   free(plan);
 }
 
@@ -192,12 +199,55 @@ static int np_profile_lc_admit(const NPProfileLC *a, const int *kc,
 }
 
 
+/* A weighted QR on the repeated design has the same least squares
+ * criterion up to a constant independent of the coefficients. Retain
+ * the resident Gaussian precision owner and certify the reduced system
+ * separately. The original ranked solve must already have zero ridge. */
+static int np_profile_deleted_qr(NPProfileLC *a, int i, int p,
+                                 double *intercept, double *slope)
+{
+  NPRegressionPrecision *qr = &a->precision;
+  const int g = a->g;
+  double *weights = a->compact[p], *residual = a->compact[p+1];
+  double *target = a->solve.rhs_source + p;
+  for (int h=0; h<g; ++h) {
+    const int m = a->count[h] - (i==h);
+    weights[h] = m*a->row[h];
+    residual[h] = m ? (a->center[i]-a->center[h])-a->sum[h]/m : 0.0;
+    if (!R_FINITE(weights[h]) || !R_FINITE(residual[h])) return 0;
+  }
+  if (!np_cv_has_polynomial_support(a->compact[1], weights, g, p,
+                                    a->solve.rank_values)) return 0;
+  /* Keep the raw precision decision. For zero ridge, a column
+   * translation by the intercept leaves the fitted functional unchanged.
+   * The precision row transforms the target by the same translation. */
+  if (target[0] != 1.0) return 0;
+  for (int h=0; h<g; ++h) if (a->compact[0][h] != 1.0) return 0;
+  qr->center_affine = 0;
+  if (!np_regression_precision_factor(qr,a->compact,weights,g,p,0.0,1.0)) return -1;
+  if (!np_profile_precision_certified(qr,0)) return 0;
+  qr->center_affine = 1;
+  if (!np_regression_precision_factor(qr,a->compact,weights,g,p,0.0,1.0)) return 0;
+  if (!np_profile_precision_certified(qr,1)) return 0;
+  if (!np_regression_precision_row(qr,target)) return -1;
+
+  /* Holding out y changes the mean at site i by -(y-center)/(m-1),
+   * relative to the common response already used for residual[i]. */
+  const int m = a->count[i];
+  const double leverage = qr->row[i];
+  if (!(leverage >= 0.0 && leverage <= 1.0 + 8.0*DBL_EPSILON)) return 0;
+  *intercept = np_regression_precision_apply(qr,residual);
+  *slope = m > 1 ? 1.0+leverage/(m-1) : 0.0;
+  return R_FINITE(*intercept) ? 1 : -1;
+}
+
+
 /* Use the resident GLP basis and ranked response solver. Grouping changes
  * the measure, never the approximation space or the tuning parameter n.
  * A failed rank/precision certificate leaves the whole point to the
  * incumbent before accepting any grouped contribution. */
 static int np_profile_polynomial_row(NPProfileLC *a, int i, int full,
-                                     int p, double **basis,
+                                     int p, double **basis, int allow_qr,
                                      double *intercept, double *slope)
 {
   NPLPSolveWorkspace *ws = &a->solve;
@@ -226,7 +276,9 @@ static int np_profile_polynomial_row(NPProfileLC *a, int i, int full,
   NPLPSolvePolicyDiagnostics diagnostics;
   if(np_lp_solve_workspace_solve_response_ranked(ws,p,2,1.0/a->n,support,
         &diagnostics) != NP_LP_SOLVE_POLICY_OK) return -1;
-  if(diagnostics.ridge_steps || np_regression_precision_needed(ws,p)) return 0;
+  if(diagnostics.ridge_steps) return 0;
+  if(np_regression_precision_needed(ws,p))
+    return allow_qr ? np_profile_deleted_qr(a,i,p,intercept,slope) : 0;
   double b = 0.0, self = 0.0;
   for(int u = 0; u < p; u++){
     b += basis[u][k]*ws->rhs_work[u];
@@ -243,7 +295,7 @@ static int np_profile_polynomial_row(NPProfileLC *a, int i, int full,
 
 static double np_profile_regression_score(NPProfileLC *a, int *kc, int *ku, int *ko,
   int *op, double *scale, double **bw, double *lambda, int *categories,
-  double *trace, int p, double **basis, int *admitted)
+  double *trace, int p, double **basis, int *admitted, int allow_qr)
 {
   const int g=a->g, nu=a->nu, no=a->no, nc=a->nc;
   const int full=a->criterion==RBWM_CVAIC;
@@ -259,6 +311,24 @@ static double np_profile_regression_score(NPProfileLC *a, int *kc, int *ku, int 
   int excluded=0;
   if(basis){
     int unavailable = !np_lp_solve_workspace_reserve(&a->solve,p,2);
+    if(allow_qr && (size_t)(p+2)*g > 1048576u) allow_qr = 0;
+    if(allow_qr) {
+      if(a->compact_p != p) {
+        free(a->compact);
+        a->compact_p = 0;
+        a->compact = malloc((p+2)*(sizeof(double *)+(size_t)g*sizeof(double)));
+        if(!a->compact) unavailable = 1;
+        else {
+          a->compact_p = p;
+          for(int j=0;j<p+2;j++)
+            a->compact[j]=(double *)(a->compact+p+2)+(size_t)g*j;
+        }
+      }
+      if(!unavailable)
+        for(int j=0;j<p;j++)
+          for(int h=0;h<g;h++)
+            a->compact[j][h]=basis[j][a->representative[h]];
+    }
 #ifdef MPI2
     unavailable = np_objective_outer_preflight_failed(parallel,unavailable);
 #endif
@@ -280,7 +350,7 @@ static double np_profile_regression_score(NPProfileLC *a, int *kc, int *ku, int 
     if(rc){ failed=1; break; }
     double b, s;
     if(basis){
-      int status = np_profile_polynomial_row(a,i,full,p,basis,&b,&s);
+      int status = np_profile_polynomial_row(a,i,full,p,basis,allow_qr,&b,&s);
       if(status < 0){ failed=1; break; }
       if(!status){ excluded=1; break; }
     } else {
