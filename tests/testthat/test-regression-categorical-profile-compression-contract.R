@@ -603,3 +603,33 @@ test_that("categorical compression option is isolated from continuous tree optio
   expect_equal(fitted(fit_mixed_compress), fitted(fit_mixed_dense),
                tolerance = 1e-8)
 })
+
+test_that("categorical point fits preserve interior smoothing on either side of one half", {
+  old <- options(np.messages = FALSE, np.tree = FALSE)
+  on.exit(options(old), add = TRUE)
+  i <- seq_len(232L)
+  j <- i %% 29L + 1L
+  y <- cos(0.4 * i) + i %% 7L
+  idx <- rep(c(29L, 3L, 7L, 2L, 4L), 8L)
+  for (ordered in c(TRUE, FALSE)) {
+    x <- data.frame(x = factor(j, ordered = ordered))
+    distance <- abs(outer(j, j, "-"))
+    for (lambda in c(0.5, 0.500001, 0.7127477)) {
+      K <- if (ordered) lambda^distance else
+        ifelse(distance == 0, 1 - lambda, lambda / 28)
+      target <- drop(K %*% y) / rowSums(K)
+      bw <- npregbw(xdat = x, ydat = y, bws = lambda, bandwidth.compute = FALSE,
+                    ukertype = "aitchisonaitken", okertype = "liracine")
+      for (use in c(FALSE, TRUE)) {
+        options(np.categorical.compress = use)
+        fit <- npreg(bws = bw, txdat = x, tydat = y, se = TRUE)
+        pred <- predict(fit, txdat = x, tydat = y,
+                        exdat = x[idx, , drop = FALSE], se.fit = TRUE)
+        expect_equal(as.numeric(fitted(fit)), target, tolerance = 1e-10)
+        expect_equal(as.numeric(pred$fit), target[idx], tolerance = 1e-10)
+        if (!use) ref <- c(se(fit), pred$se.fit)
+        expect_equal(c(se(fit), pred$se.fit), ref, tolerance = 1e-10)
+      }
+    }
+  }
+})
