@@ -87,6 +87,7 @@
     }
 
     interval.construction <- if (.ordinary.sd) "ordinary-bootstrap-sd"
+    panel.inference <- .ordinary.sd || !is.null(attr(bws, "np.plot.shape.component", exact = TRUE))
     sub.supplied <- !missing(sub)
 
     engine.ctx <- .np_plot_engine_begin(plot.par.mfrow = plot.par.mfrow)
@@ -686,7 +687,7 @@
           r1[[".plot_std_error"]] <- tobj$merr
         if (plot.errors && identical(plot.errors.type, "all"))
           r1[[".plot_band_widths"]] <- terr.all
-        if (.ordinary.sd) r1$inference <- terr.obj[["inference"]]
+        if (panel.inference) r1$inference <- terr.obj[["inference"]]
         r1[[".plot_rows"]] <- list(estimate = tobj$mean,
           corrected = terr[, 3L], widths = terr[, 1:2, drop = FALSE])
         r1$bias = NA
@@ -1015,7 +1016,7 @@
             temp.err[seq_len(xi.neval),] <- temp.boot[["boot.err"]]
             temp.all.err <- temp.boot[["boot.all.err"]]
             if (joint.cv && joint.boot) tobj$wild.resolution <- temp.boot$resolution
-            if (.ordinary.sd) component.inference <- temp.boot[["inference"]]
+            if (panel.inference) component.inference <- temp.boot[["inference"]]
             temp.boot <- temp.boot[["bxp"]]
             if (!plot.bxp.out){
               temp.boot$out <- numeric()
@@ -1241,7 +1242,7 @@
                 temp.err[eval.rows, 3]
               )
             plot.out[[plot.index]]$bxp = temp.boot
-            if (.ordinary.sd) plot.out[[plot.index]]$inference <- component.inference
+            if (panel.inference) plot.out[[plot.index]]$inference <- component.inference
             plot.out[[plot.index]][[".plot_rows"]] <- list(estimate = temp.mean[seq_len(xi.neval)],
               corrected = temp.err[seq_len(xi.neval), 3L],
               widths = temp.err[seq_len(xi.neval), 1:2, drop = FALSE])
@@ -1319,7 +1320,7 @@
             temp.err[seq_len(xi.neval),] <- temp.boot[["boot.err"]]
             temp.all.err <- temp.boot[["boot.all.err"]]
             if (joint.cv && joint.boot) tobj$wild.resolution <- temp.boot$resolution
-            if (.ordinary.sd) component.inference <- temp.boot[["inference"]]
+            if (panel.inference) component.inference <- temp.boot[["inference"]]
             temp.boot <- temp.boot[["bxp"]]
             if (!plot.bxp.out){
               temp.boot$out <- numeric()
@@ -1490,7 +1491,7 @@
                 temp.err[eval.rows, 3]
               )
             plot.out[[plot.index]]$bxp = temp.boot
-            if (.ordinary.sd) plot.out[[plot.index]]$inference <- component.inference
+            if (panel.inference) plot.out[[plot.index]]$inference <- component.inference
             plot.out[[plot.index]][[".plot_rows"]] <- list(estimate = temp.mean[seq_len(xi.neval)],
               corrected = temp.err[seq_len(xi.neval), 3L],
               widths = temp.err[seq_len(xi.neval), 1:2, drop = FALSE])

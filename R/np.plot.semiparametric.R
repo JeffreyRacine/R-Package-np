@@ -14,7 +14,8 @@
 # Retain one fitted moment/ridge state when composing training blocks.
 # LC generalized NN uses the original donor identity at training coordinates.
 # Positive-degree moments use explicit evaluation geometry, including at training.
-.np_plot_scoef_row_owner <- function(bws, x, z, y, ex = NULL, ez = NULL, component = NULL) {
+.np_plot_scoef_row_owner <- function(bws, x, z, y, ex = NULL, ez = NULL, component = NULL,
+                                     validate = NULL) {
   training <- is.null(ex)
   args <- list(bws = bws, txdat = x, tzdat = z, tydat = y, se = FALSE,
                iterate = FALSE, .np_coefficient_projection = if (is.null(component)) 0L else component)
@@ -23,6 +24,7 @@
     args$ezdat <- ez
   }
   state <- do.call(.np_scoef_fit_internal, args)
+  if (!is.null(validate) && !validate(state)) return(NULL)
   W <- cbind(1, toMatrix(adjustLevels(if (training) x else ex, bws$xdati)))
   if (!is.null(component)) {
     W[,] <- 0

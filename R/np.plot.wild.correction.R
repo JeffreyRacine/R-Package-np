@@ -81,14 +81,18 @@
   if (any(rowSums(D^2) <= .Machine$double.eps * rowSums(H^2)) ||
       !all(map$leverage > 0 & map$leverage <= .30) ||
       !spread(H) || !spread(D) || !spread(H + D)) return(NULL)
-  u <- x - mean(x)
-  unit <- if (gradient) stats::sd(x) else 1
-  moment <- if (gradient) 1 else g[first:last] - mean(x)
-  scale <- if (gradient) 1 else stats::sd(x)
-  if (!isTRUE(all(abs(rowSums(H) - as.numeric(!gradient)) * unit <= 1e-8,
-                  abs(H %*% u - moment) <= 1e-8 * scale,
-                  abs(rowSums(D)) * unit <= 1e-8,
-                  abs(D %*% u) <= 1e-8 * scale))) return(NULL)
+  if (!is.null(design$moments)) {
+    if (!design$moments(H, D, first:last)) return(NULL)
+  } else {
+    u <- x - mean(x)
+    unit <- if (gradient) stats::sd(x) else 1
+    moment <- if (gradient) 1 else g[first:last] - mean(x)
+    scale <- if (gradient) 1 else stats::sd(x)
+    if (!isTRUE(all(abs(rowSums(H) - as.numeric(!gradient)) * unit <= 1e-8,
+                    abs(H %*% u - moment) <= 1e-8 * scale,
+                    abs(rowSums(D)) * unit <= 1e-8,
+                    abs(D %*% u) <= 1e-8 * scale))) return(NULL)
+  }
   K <- map$rows[nrow(H) + j, , drop = FALSE]
   list(K = K, residual = y - map$fitted, concentrated = !spread(K) || !spread(H + K))
 }
@@ -119,6 +123,113 @@
   } else if (slope) "Derivative along the sole predictor" else if (gradient)
     "Derivative of the conditional median" else "Conditional median"
   c(process, list(bandwidth = h, target = target, slope = slope, index = index))
+}
+
+# A scalar support check cannot certify a slope varying with a second
+# coordinate. Require variation in both variables near each fitted site.
+.np_plot_component_support <- function(x, z, sites, h, partial) {
+  if (!.np_plot_slope_support(z, h, verify = TRUE)) return(FALSE)
+  for (at in unique(c(z, sites))) {
+    u <- (z - at) / h
+    ii <- which(abs(u) <= 1)
+    if (length(ii) < 6L) return(FALSE)
+    L <- cbind(1, x[ii], u[ii])
+    if (!partial) L <- cbind(L, x[ii] * u[ii])
+    if (!isTRUE(rcond(crossprod(L * exp(-.25 * u[ii]^2))) >= 1e-7)) return(FALSE)
+  }
+  TRUE
+}
+
+.np_plot_component_width <- function(bws) {
+  partial <- inherits(bws, "plbandwidth")
+  local.line <- function(b) {
+    isTRUE(b[["pmethod"]] == "Manual" && b[["type"]] == "fixed" &&
+      identical(b[["scaling"]], FALSE) && b[["ckertype"]] == "gaussian" &&
+      b[["ckerorder"]] == 2L && b[["ckerbound"]] == "none" &&
+      b[["basis"]] == "glp" &&
+      (if (partial) identical(as.numeric(b[["degree.engine"]]), 1) else
+         is.null(b[["bw.fitted"]]) && !isTRUE(b[["bernstein.basis"]])))
+  }
+  if (!identical(bws[["regtype"]], "ll") || !local.line(bws)) return(NULL)
+  if (partial) {
+    widths <- bws[["bw"]]
+    if (length(widths) != 2L || !all(vapply(widths, local.line, logical(1)))) return(NULL)
+    h <- widths[[1L]][["bw"]]
+    if (!identical(as.double(h), as.double(widths[[2L]][["bw"]]))) return(NULL)
+  } else h <- bws[["bw"]]
+  if (!isTRUE(length(h) == 1L && is.finite(h) && h > 0)) return(NULL)
+  h
+}
+
+.np_plot_component_design <- function(bws, X, Z, G, E, y, gradient, request) {
+  partial <- inherits(bws, "plbandwidth")
+  h <- request$bandwidth
+  nodes <- request$nodes
+  x <- X[[1L]]
+  z <- Z[[1L]]
+  g <- G[[1L]]
+  e <- E[[1L]]
+  if (!all(vapply(list(x, z, g, e), is.numeric, logical(1))) ||
+      any(!is.finite(c(x, z, g, e, nodes))) ||
+      min(g) < min(x) || max(g) > max(x) || min(e, nodes) < min(z) ||
+      max(e, nodes) > max(z)) return(NULL)
+
+  sx <- stats::sd(x)
+  sz <- stats::sd(z)
+  if (!isTRUE(sx > 0 && sz > 0 && is.finite(sx + sz))) return(NULL)
+  u <- (x - mean(x)) / sx
+  v <- (z - mean(z)) / sz
+  if (!.np_plot_component_support(u, z, c(e, nodes), h, partial)) return(NULL)
+  a <- (g - mean(x)) / sx
+  b <- (e - mean(z)) / sz
+  basis <- cbind(1, u, v)
+  target <- cbind(1, a, b)
+  if (partial) {
+    rows <- .np_plot_plreg_influence(bws, X, y, Z, G, E, response.rows = TRUE)
+    evaluation <- rows$evaluation
+    training <- rows$training
+  } else {
+    clean <- function(s) {
+      if (length(s$invalid) || s$global || !all(s$ridge == 0)) return(FALSE)
+      all(vapply(seq_len(dim(s$tww)[3L]), function(i)
+        isTRUE(rcond(s$tww[, , i]) > 1e-10), logical(1)))
+    }
+    training <- .np_plot_scoef_row_owner(bws, X, Z, y, validate = clean)
+    if (is.null(training)) return(NULL)
+    evaluation <- .np_plot_scoef_row_owner(bws, X, Z, y, G, E,
+      component = if (gradient) 1L, validate = clean)
+    if (is.null(evaluation)) return(NULL)
+    basis <- cbind(basis, u * v)
+    target <- if (gradient) cbind(0, 1, 0, b) else cbind(target, a * b)
+  }
+  # Check the full fitted operator, including the parametric part.
+  list(training = training, evaluation = function(first, last) evaluation(first:last),
+       bandwidth = h, moments = function(H, D, ii) {
+         unit <- if (gradient) sx else 1
+         isTRUE(all(abs(unit * (H %*% basis) - target[ii, , drop = FALSE]) <= 1e-8,
+                    abs(unit * (D %*% basis)) <= 1e-8))
+       })
+}
+
+.np_plot_component_correction <- function(bws, xdat, zdat, exdat, ezdat, ydat,
+                                          gradient, B, wild, alpha, label) {
+  if (!exists(".Random.seed", .GlobalEnv, inherits = FALSE) ||
+      B < 2L || alpha >= .5 || identical(RNGkind()[1L], "user-supplied") ||
+      NCOL(xdat) != 1L || NCOL(zdat) != 1L || NCOL(exdat) != 1L || NCOL(ezdat) != 1L)
+    return(NULL)
+  X <- toFrame(xdat)
+  Z <- toFrame(zdat)
+  G <- toFrame(exdat)
+  E <- toFrame(ezdat)
+  y <- as.double(ydat)
+  request <- attr(bws, "np.plot.shape.component", exact = TRUE)
+  design <- .np_plot_with_local_compiled_eval(
+    .np_plot_component_design(bws, X, Z, G, E, y, gradient, request))
+  if (is.null(design)) return(NULL)
+  process <- .np_plot_wild_process(design, Z[[1L]], E[[1L]], y, gradient, B, wild, label)
+  if (is.null(process)) return(NULL)
+  c(process, list(bandwidth = design$bandwidth, component = TRUE,
+                  target = if (gradient) "Slope coefficient" else "Conditional mean"))
 }
 
 .np_plot_wild_process <- function(design, x, g, y, gradient, B, wild, label) {
@@ -215,6 +326,7 @@
     target = delta$target, resolution.limited = resolution,
     conditioning = paste("Fixed design, bandwidth and wild bank.",
       if (isTRUE(delta[["index"]])) "Supplied direction held fixed." else
+      if (isTRUE(delta[["component"]])) "Separate panels with joint nuisance estimation." else
       if (delta$slope) "Local linear derivative." else
         "The transformed conditional mean equals the original median. The offset is fixed.",
       "Residual smoothing bias may remain, especially near boundaries."),
