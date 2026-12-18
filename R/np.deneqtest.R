@@ -638,5 +638,6 @@ npdeneqtest <- function(x = NULL,
             Tn.P=Tn.P,
             In.P=In.P,
             boot.num=B)
+  result <- .np_profile_samples(result, x, y)
   .np_test_timed_result(result, started)
 }

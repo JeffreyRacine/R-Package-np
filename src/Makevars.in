@@ -8,6 +8,11 @@ PKG_LIBS     = @PKG_LIBS@ $(ARCHLIB) $(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS)
 # explicitly so an incremental install cannot retain a stale entry object.
 all: $(SHLIB)
 np.o jksum.o sigtest_batch.o: sigtest_lp_batch.h regression_contract.h regression_contrast.h regression_residual.h
+
+# Keep both consumers of the exact scan current on incremental installs.
+exact_profiles.o jksum.o: exact_scan.h
+jksum.o: profile_lc.inc
+jksum.o np.o: profile_lc.h
 np.o: np_plot_regression_gradient_projection.h np_plot_beta_moment_entry.h
 jksum.o: np_plot_alllarge_derivative.h np_plot_gate_dispatch.h np_plot_beta_concentration_score.h np_plot_nn_response_jet.h np_plot_beta_moment_weights.h np_plot_lp_precision_certificate.h np_plot_beta_original_certificate.h np_plot_lsq_precision_propagation.h np_plot_ann_kernel_terms.h np_plot_beta_pdf_agreement.h np_plot_ann_cdf_terms.h np_plot_ann_rank_decode.h
 

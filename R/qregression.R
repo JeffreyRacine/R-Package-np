@@ -197,6 +197,7 @@ gradients.qregression <- function(x, se = FALSE, ...) {
 }
 
 summary.qregression <- function(object, ...) {
+  .np_profile_print(object)
   if (...length()) .np_reject_unused_dots(substitute(list(...))[-1L], "summary.qregression")
   cat("\nQuantile Regression Data: ", object$ntrain, " training points,",
       if (object$trainiseval) "" else paste(" and ", object$nobs, " evaluation points,\n", sep=""),

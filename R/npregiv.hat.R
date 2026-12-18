@@ -871,6 +871,7 @@
 
 npregivhat <- function(bws, zeval=NULL, xeval=NULL, y=NULL, s=0L, variable=1L,
                        output=c("matrix","apply","constraint","transpose","operator","offset")) {
+  .np_profile_enabled()
   .np_iv_hat_run("Preparing IV weights", {
     op <- .np_iv_prepare(bws,"npregiv",zeval,xeval,s,variable)
     .np_iv_hat_result(op,match.arg(output),y)
@@ -880,6 +881,7 @@ npregivhat <- function(bws, zeval=NULL, xeval=NULL, y=NULL, s=0L, variable=1L,
 npregivderivhat <- function(bws, zeval=NULL, y=NULL, s=1L,
                             output=c("matrix","apply","constraint","transpose","operator","offset"),
                             xeval=NULL) {
+  .np_profile_enabled()
   .np_iv_hat_run("Preparing IV weights", {
     op <- .np_iv_prepare(bws,"npregivderiv",zeval,xeval,s,1L)
     .np_iv_hat_result(op,match.arg(output),y)

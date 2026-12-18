@@ -653,11 +653,13 @@ npconmode.conbandwidth <-
       gradients = gradients
     )
     xeval <- if (no.ex) txdat else exdat
+    query.map <- .np_profile_query(enrow, bws$xncon, xeval,
+      eligible = !no.ex && identical(bws$type, "fixed"))
     level.fit <- .npConmodeEvaluateLevels(
       bws = bws,
       txdat = txdat,
       tydat = tydat,
-      xeval = xeval,
+      xeval = if (is.null(query.map)) xeval else xeval[query.map$first,,drop=FALSE],
       efac = efac,
       gradients = gradients,
       gradient.level.index = gradient.level.index,
@@ -669,6 +671,12 @@ npconmode.conbandwidth <-
     pmat <- level.fit$probabilities
     perr <- level.fit$errors
     pgrad <- level.fit$gradients
+    if (!is.null(query.map)) {
+      empty.rows <- .np_profile_gather(empty.rows, query.map)
+      pmat <- .np_profile_gather(pmat, query.map)
+      perr <- .np_profile_gather(perr, query.map)
+      pgrad <- .np_profile_gather(pgrad, query.map)
+    }
 
     proper.effective <- .npConmodeEffectiveProper(bws, proper)
     proper.out <- .npConmodeProperProbabilities(
@@ -760,6 +768,8 @@ npconmode.conbandwidth <-
       cm.args$yeval <- if (no.ey) tydat else eydat
     con.mode <- do.call(conmode, cm.args)
     con.mode <- .np_conditional_policy_stamp(con.mode)
+    con.mode <- .np_profile_report(con.mode, query.map, enrow)
+    if (no.ex) con.mode <- .np_profile_describe(con.mode, "Training", xeval)
     
     score.y <- if (no.ex) tydat[,1] else if (!no.ey) eydat[,1] else NULL
     score.keep <- if (is.null(score.y)) rep_len(FALSE, enrow) else

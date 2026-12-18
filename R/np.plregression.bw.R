@@ -1201,6 +1201,7 @@ npplregbw.default =
         environment(mc) <- parent.frame()
         tbw$call <- .np_public_replay_call(mc, "npplregbw")
         tbw <- .np_attach_nomad_shortcut(tbw, nomad.shortcut$metadata)
+        tbw <- .np_profile_bw_inputs(tbw, "Training Z", zdat)
         return(.np_bw_finish_names(.np_bws_retain_native_training(tbw, xdat = xdat, ydat = ydat, zdat = zdat), bw.labels))
       }
     }
@@ -1246,5 +1247,6 @@ npplregbw.default =
       ydat <- stored.data$ydat
       zdat <- stored.data$zdat
     }
+    tbw <- .np_profile_bw_inputs(tbw, "Training Z", zdat)
     return(.np_bw_finish_names(.np_bws_retain_native_training(tbw, xdat = xdat, ydat = ydat, zdat = zdat), bw.labels))
   }

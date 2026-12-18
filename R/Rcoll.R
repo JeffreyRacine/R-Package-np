@@ -308,7 +308,8 @@ mpi.bcast.cmd <- function (cmd=NULL, ..., rank=0, comm=1, nonblock=FALSE, sleep=
 		arg <-list(...)
 		commsize <- mpi.comm.size(comm=comm)
 
-		scmd.arg <-serialize(list(scmd=scmd, arg=arg), NULL)
+		profile <- .np_profile_message()
+		scmd.arg <- serialize(list(scmd=scmd, arg=arg, profile=profile), NULL)
 		#mpi.bcast(x=length(cmd), type=1, rank=rank, comm=comm)
 		#invisible(mpi.bcast(x=cmd, type=4, rank=rank, comm=comm))
 		
@@ -331,7 +332,7 @@ mpi.bcast.cmd <- function (cmd=NULL, ..., rank=0, comm=1, nonblock=FALSE, sleep=
 	              do.call(.npRmpi_bcast_cmd_funref(scmd), arg, envir = caller.env)
 	            else
 	              .npRmpi_eval_scmd(tcmd, envir = caller.env)
-	          })
+	          }, profile = profile)
 	        }
 	        .npRmpi_with_command_interrupt_scope(execute())
 	      } else {
@@ -378,13 +379,13 @@ mpi.bcast.cmd <- function (cmd=NULL, ..., rank=0, comm=1, nonblock=FALSE, sleep=
 				    quote = FALSE,
 				    envir = .GlobalEnv
 				  )),
-          rng.refusal.as.value = TRUE
+          rng.refusal.as.value = TRUE, profile = scmd.arg[["profile"]]
 				))
 			} else
         as.call(list(
           .npRmpi_bcast_cmd_funref(".npRmpi_with_manual_bcast_context"),
           scmd.arg$scmd,
-          rng.refusal.as.value = TRUE
+          rng.refusal.as.value = TRUE, profile = scmd.arg[["profile"]]
         ))
 		}
 }

@@ -264,6 +264,7 @@ summary.condensity <- function(object, ...){
       "\n(", object$yndim, " dependent variable(s), and ", object$xndim, " explanatory variable(s))\n\n",
       sep="")
 
+  .np_profile_print(object)
   cat(genOmitStr(object))
   printSearchParameterSummary(object$ybw, object$ynames, object$bws, vari = "y",
                               role = "Dependent",

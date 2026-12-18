@@ -298,6 +298,7 @@ gradients.conmode <- function(x, level = NULL, se = FALSE, ...) {
 }
 
 summary.conmode <- function(object, ...){
+  .np_profile_print(object)
   cat("\nConditional Mode data: ", object$ntrain, " training points,",
       if (object$trainiseval) "" else paste(" and ", object$nobs, " evaluation points,\n", sep=""),
       " in ", object$xndim + object$yndim, " variable(s)",

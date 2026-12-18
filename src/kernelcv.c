@@ -592,7 +592,9 @@ double cv_func_lsqregression_categorical_check(double *vector_scale_factor){
   return(cv);
 }
 
-double np_cv_func_density_categorical_ml(double *vector_scale_factor)
+#include "profile_score.h"
+
+static double np_cv_func_density_categorical_ml_impl(double *vector_scale_factor, int grouped)
 {
 
 /* Numerical recipes wrapper function for likelihood density
@@ -650,6 +652,10 @@ double np_cv_func_density_categorical_ml(double *vector_scale_factor)
 
 /* Compute the cross-validation function */
     start = clock();
+    if(grouped && np_profile_score_try(&vector_scale_factor[1],0,NP_SITE_ML,&cv)){
+      timing_extern = ((double)(clock()-start))/CLOCKS_PER_SEC;
+      return cv;
+    }
     
     if(np_kernel_estimate_density_categorical_leave_one_out_cv(KERNEL_den_extern,
         KERNEL_den_unordered_extern,
@@ -679,7 +685,7 @@ double np_cv_func_density_categorical_ml(double *vector_scale_factor)
 
 }
 
-static double cv_func_con_distribution_categorical_ls_owned(double *vector_scale_factor)
+static double cv_func_con_distribution_categorical_ls_owned(double *vector_scale_factor, int grouped)
 {
 
 /* Numerical recipes wrapper function for likelihood density
@@ -726,6 +732,10 @@ static double cv_func_con_distribution_categorical_ls_owned(double *vector_scale
 
 /* Compute the cross-validation function */
     start = clock();
+    if(grouped && np_profile_score_try(&vector_scale_factor[1],1,NP_SITE_CDF,&cv)){
+      timing_extern = ((double)(clock()-start))/CLOCKS_PER_SEC;
+      return cv;
+    }
 
     if(np_kernel_estimate_con_distribution_categorical_leave_one_out_ls_cv(KERNEL_den_extern,
                                                                            KERNEL_den_unordered_extern,
@@ -780,10 +790,10 @@ static double cv_func_con_distribution_categorical_ls_owned(double *vector_scale
     return(cv);
 
 }
-double cv_func_con_distribution_categorical_ls(double *vector_scale_factor) {
+static double cv_func_con_distribution_categorical_ls_impl(double *vector_scale_factor, int grouped) {
   /* Numerical rejection belongs to this trial, after owned MPI completion. */
   np_conditional_failure_reset();
-  const double value=cv_func_con_distribution_categorical_ls_owned(vector_scale_factor);
+  const double value=cv_func_con_distribution_categorical_ls_owned(vector_scale_factor, grouped);
   if(np_conditional_failure_pending()) {
     np_conditional_failure_reset();
     return DBL_MAX;
@@ -792,7 +802,7 @@ double cv_func_con_distribution_categorical_ls(double *vector_scale_factor) {
 }
 
 
-static double np_cv_func_con_density_categorical_ml_owned(double *vector_scale_factor){
+static double np_cv_func_con_density_categorical_ml_owned(double *vector_scale_factor, int grouped){
 
 /* Numerical recipes wrapper function for likelihood density
                     cross-validation */
@@ -839,6 +849,10 @@ static double np_cv_func_con_density_categorical_ml_owned(double *vector_scale_f
     }
 /* Compute the cross-validation function */
     start = clock();
+    if(grouped && np_profile_score_try(&vector_scale_factor[1],1,NP_SITE_ML,&cv)){
+      timing_extern = ((double)(clock()-start))/CLOCKS_PER_SEC;
+      return cv;
+    }
 
     const int status = np_kernel_estimate_con_density_categorical_leave_one_out_cv(KERNEL_den_extern,
         KERNEL_den_unordered_extern,
@@ -883,10 +897,10 @@ static double np_cv_func_con_density_categorical_ml_owned(double *vector_scale_f
     return(cv);
 
 }
-double np_cv_func_con_density_categorical_ml(double *vector_scale_factor) {
+static double np_cv_func_con_density_categorical_ml_impl(double *vector_scale_factor, int grouped) {
   /* Numerical rejection belongs to this trial, after owned MPI completion. */
   np_conditional_failure_reset();
-  const double value=np_cv_func_con_density_categorical_ml_owned(vector_scale_factor);
+  const double value=np_cv_func_con_density_categorical_ml_owned(vector_scale_factor, grouped);
   if(np_conditional_failure_pending()) {
     np_conditional_failure_reset();
     return DBL_MAX;
@@ -998,7 +1012,7 @@ double np_cv_func_con_density_categorical_ls_npksum(double *vector_scale_factor)
 }
 
 
-double np_cv_func_density_categorical_ls(double *vector_scale_factor){
+static double np_cv_func_density_categorical_ls_impl(double *vector_scale_factor, int grouped){
 
 /* Numerical recipes wrapper function for likelihood density
                     cross-validation */
@@ -1052,6 +1066,10 @@ double np_cv_func_density_categorical_ls(double *vector_scale_factor){
 
 /* Compute the cross-validation function */
     start = clock();
+    if(grouped && np_profile_score_try(&vector_scale_factor[1],0,NP_SITE_LS,&cv)){
+      timing_extern = ((double)(clock()-start))/CLOCKS_PER_SEC;
+      return cv;
+    }
 
     if(np_fixed_gaussian_density_cvls_pair_dispatch_try(
         KERNEL_den_extern,
@@ -1098,7 +1116,7 @@ double np_cv_func_density_categorical_ls(double *vector_scale_factor){
 
 }
 
-double cv_func_distribution_categorical_ls(double *vector_scale_factor)
+static double cv_func_distribution_categorical_ls_impl(double *vector_scale_factor, int grouped)
 {
 
 /* Numerical recipes wrapper function for likelihood density
@@ -1153,6 +1171,10 @@ double cv_func_distribution_categorical_ls(double *vector_scale_factor)
 
 /* Compute the cross-validation function */
     start = clock();
+    if(grouped && np_profile_score_try(&vector_scale_factor[1],0,NP_SITE_CDF,&cv)){
+      timing_extern = ((double)(clock()-start))/CLOCKS_PER_SEC;
+      return cv;
+    }
     if(np_kernel_estimate_distribution_ls_cv(KERNEL_den_extern,
                                              KERNEL_den_unordered_extern,
                                              KERNEL_den_ordered_extern,
@@ -1327,4 +1349,54 @@ double cv_func_regression_categorical_aic_c(double *vector_scale_factor)
     timing_extern = ((double)diff)/((double)CLOCKS_PER_SEC);
 
     return(cv);
+}
+
+double np_cv_func_density_categorical_ml(double *v)
+{
+  return np_cv_func_density_categorical_ml_impl(v,0);
+}
+
+attribute_hidden double np_sites_density_ml(double *v)
+{
+  return np_cv_func_density_categorical_ml_impl(v,1);
+}
+
+double np_cv_func_density_categorical_ls(double *v)
+{
+  return np_cv_func_density_categorical_ls_impl(v,0);
+}
+
+attribute_hidden double np_sites_density_ls(double *v)
+{
+  return np_cv_func_density_categorical_ls_impl(v,1);
+}
+
+double np_cv_func_con_density_categorical_ml(double *v)
+{
+  return np_cv_func_con_density_categorical_ml_impl(v,0);
+}
+
+attribute_hidden double np_sites_condensity_ml(double *v)
+{
+  return np_cv_func_con_density_categorical_ml_impl(v,1);
+}
+
+double cv_func_distribution_categorical_ls(double *v)
+{
+  return cv_func_distribution_categorical_ls_impl(v,0);
+}
+
+attribute_hidden double np_sites_distribution_cdf(double *v)
+{
+  return cv_func_distribution_categorical_ls_impl(v,1);
+}
+
+double cv_func_con_distribution_categorical_ls(double *v)
+{
+  return cv_func_con_distribution_categorical_ls_impl(v,0);
+}
+
+attribute_hidden double np_sites_condistribution_cdf(double *v)
+{
+  return cv_func_con_distribution_categorical_ls_impl(v,1);
 }

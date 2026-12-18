@@ -118,6 +118,7 @@
 
 npreg <-
   function(bws, ...){
+  .np_profile_enabled()
   if (!missing(bws)) .np_shape_guard(bws)
     mc <- match.call(expand.dots = FALSE)
     .np_validate_public_dots(mc[["..."]], "npreg")
@@ -1082,6 +1083,33 @@ npreg.rbandwidth <-
 
     groups <- if (!no.ex && enrow > 1L && !capture.inference)
       .np_regression_global_groups(bws, tcon, econ, physical.bw)
+    # Only evaluation sites can be shared. Donors and losses keep every row.
+    candidate <- NULL
+    # On the selected dense path, the training response is used twice.
+    # Keep it in full for every smoother, then score all original outcomes.
+    # Error estimates and active trees retain the training identity owner.
+    train.query <- no.ex && no.ey && !se && isTRUE(.np.context$public) &&
+      identical(bws[["type"]], "fixed") && enrow >= 32L &&
+      isTRUE(myopti$int_do_tree == DO_TREE_NO)
+    if (.np_profile_enabled() && (!no.ex || train.query) && no.ey &&
+        (bws[["ncon"]] == ncol || npStrictLogicalOption("np.categorical.compress", TRUE)) &&
+        !capture.inference && bws[["type"]] %in% c("fixed","generalized_nn") && !beta.kernel &&
+        bws[["ncon"]] > 0L && enrow > 1L &&
+        !isTRUE(attr(groups, "split", exact=TRUE)) &&
+        as.double(enrow)*ncol <= 1048576) {
+      part <- .np_exact_profiles(teval, enrow %/% 2L)
+      if (is.list(part)) {
+        candidate <- part
+        if (train.query) {
+          euno <- tuno
+          eord <- tord
+          econ <- tcon
+          myopti$no.ex <- FALSE
+        }
+        euno <- euno[part$first,,drop=FALSE]
+        eord <- eord[part$first,,drop=FALSE]
+      }
+    }
     fit.rows <- function(econ, eydat, myopti, enrow) {
       .Call("C_np_regression",
             asDouble(tuno), asDouble(tord), asDouble(tcon), asDouble(tydat),
@@ -1105,7 +1133,17 @@ npreg.rbandwidth <-
     local.regression.context <- .npRmpi_rank_local_regression_context(comm = 1L)
 
     call_regression <- function()
-      .np_regression_fit_groups(groups, fit.rows, econ, eydat, myopti, enrow)
+      if (is.null(candidate)) {
+        .np_regression_fit_groups(groups, fit.rows, econ, eydat, myopti, enrow)
+      } else {
+        myopti$num_obs_eval <- candidate$G
+        result <- fit.rows(econ[candidate$first,,drop=FALSE], eydat, myopti, candidate$G)
+        result <- .np_expand_profile_result(result, candidate, ncol)
+        if (train.query)
+          result$xtra <- .Call("C_np_regression_batch_statistics", as.double(tydat),
+                               result$mean, PACKAGE = "npRmpi")
+        result
+      }
 
     use.local.regression <- (
       identical(bws$type, "generalized_nn") &&
@@ -1132,7 +1170,7 @@ npreg.rbandwidth <-
       total = .np_reg_fit_total(
         bws = bws,
         tnrow = tnrow,
-        enrow = enrow,
+        enrow = if (is.null(candidate)) enrow else candidate$G,
         se = se,
         reg.code = reg.c$code
       ),
@@ -1242,6 +1280,11 @@ npreg.rbandwidth <-
     if (identical(bws$regtype, "lp"))
       ev.args$gradient.order <- glp.gradient.order
     ev <- do.call(npregression, ev.args)
+    if (!is.null(candidate))
+      ev <- .np_profile_store(ev, .np_profile_stat(if (train.query) "Training" else "Evaluation",
+                                                 enrow, candidate$G, TRUE))
+    else if (no.ex && isTRUE(.np.context$public) && .np_profile_enabled())
+      ev <- .np_profile_store(ev, .np_profile_design("Training", teval, n = tnrow))
     if (capture.inference) {
       ev$fit.projection <- attr(myout, ".np.fit.projection", exact = TRUE)
       ev$fit.inference <- attr(myout, ".np.fit.inference", exact = TRUE)

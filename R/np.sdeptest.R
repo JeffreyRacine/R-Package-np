@@ -384,5 +384,6 @@ npsdeptest <- function(data = NULL,
              bw.joint = cbind(bw.joint.y,bw.joint.y.lag))
     
   }
+  result <- .np_profile_describe(result, "Series", data)
   .np_test_timed_result(result, started)
 }

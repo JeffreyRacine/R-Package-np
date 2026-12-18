@@ -4712,6 +4712,7 @@ genBwSelStr <- function(x, nn.reference = "n-1"){
         extendednn.str,
         fval.str,
         nfe.str,
+        .np_profile_text(x),
         sep = "")
 }
 
@@ -4828,6 +4829,7 @@ genBwScaleStrs <- function(x){
 }
 
 .np_test_print_time <- function(object) {
+  .np_profile_print(object)
   elapsed <- object[["total.time", exact = TRUE]]
   if (!is.null(elapsed))
     cat("Computation Time: ", format(elapsed), " seconds\n", sep = "")

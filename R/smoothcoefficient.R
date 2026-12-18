@@ -147,6 +147,7 @@ summary.smoothcoefficient <- function(object, ...){
       " in ",object$ndim," variable(s)\n",sep="")
 
   cat(genOmitStr(object))
+  .np_profile_print(object)
   cat("\n")
 
   print(matrix(object$bw,ncol=object$ndim,dimnames=list(paste(object$pscaling,":",sep=""),

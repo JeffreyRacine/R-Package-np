@@ -572,9 +572,32 @@ npcdens.conbandwidth <- function(bws,
   cxker.bounds.c <- npKernelBoundsMarshal(bws$cxkerlb[bws$ixcon], bws$cxkerub[bws$ixcon])
   cyker.bounds.c <- npKernelBoundsMarshal(bws$cykerlb[bws$iycon], bws$cykerub[bws$iycon])
 
+  query.map <- .np_profile_query(enrow, bws$xncon + bws$yncon, txeval, tyeval,
+    eligible = (!no.exy || (enrow >= 32L && isTRUE(myopti$int_do_tree == DO_TREE_NO))) && is.null(higher.se.request) &&
+      identical(bws$type, "fixed") && !beta.kernel)
+  query.n <- enrow
+  if (!is.null(query.map)) {
+    query.n <- query.map$G
+    myopti$num_obs_eval <- query.n
+    if (no.exy) {
+      myopti$no.exy <- FALSE
+      exuno <- txuno
+      exord <- txord
+      excon <- txcon
+      eyuno <- tyuno
+      eyord <- tyord
+      eycon <- tycon
+    }
+    eyuno <- eyuno[query.map$first,,drop=FALSE]
+    eyord <- eyord[query.map$first,,drop=FALSE]
+    eycon <- eycon[query.map$first,,drop=FALSE]
+    exuno <- exuno[query.map$first,,drop=FALSE]
+    exord <- exord[query.map$first,,drop=FALSE]
+    excon <- excon[query.map$first,,drop=FALSE]
+  }
   myout <- .np_with_nn_radius_context(.np_with_compiled_fit_progress(
     label = "Fitting conditional density",
-    total = .np_condensdist_fit_total(bws = bws, tnrow = tnrow, enrow = enrow),
+    total = .np_condensdist_fit_total(bws = bws, tnrow = tnrow, enrow = query.n),
     handoff = fit.progress.handoff,
     handoff.detail = if (fit.progress.handoff) "starting" else NULL,
     .np_conditional_native_call(higher.se.request,
@@ -589,7 +612,7 @@ npcdens.conbandwidth <- function(bws,
           as.double(bws$xmcv), as.double(attr(bws$xmcv, "pad.num")),
           as.double(bws$nconfac), as.double(bws$ncatfac), as.double(bws$sdev),
           as.integer(myopti),
-          as.integer(enrow),
+          as.integer(query.n),
           as.integer(bws$xndim),
           as.double(cxker.bounds.c$lb),
           as.double(cxker.bounds.c$ub),
@@ -603,6 +626,7 @@ npcdens.conbandwidth <- function(bws,
           cat.se.request,
           se, allow.external)
   ), continuous.names = c(bws[["xnames", exact = TRUE]][bws[["ixcon", exact = TRUE]]], bws[["ynames", exact = TRUE]][bws[["iycon", exact = TRUE]]]))
+  myout <- .np_profile_density(myout, query.map, TRUE, TRUE)
 
   empty.rows <- attr(myout, ".np.empty.rows", exact = TRUE)
 
@@ -712,6 +736,8 @@ npcdens.conbandwidth <- function(bws,
                     eval.rows.omit = if (no.exy) integer(0) else eval.rows.omit,
                     timing = bws$timing, total.time = total.time,
                     optim.time = optim.time, fit.time = fit.elapsed, se = se)
+  out <- .np_profile_report(out, query.map, enrow, if (no.exy) "Training" else "Evaluation")
+  if (no.exy && is.null(query.map)) out <- .np_profile_describe(out, "Training", txeval, tyeval)
   out <- .np_conditional_policy_stamp(out)
   out$nomad.time <- if (!is.null(bws$nomad.time) && is.finite(bws$nomad.time)) as.double(bws$nomad.time) else NA_real_
   out$powell.time <- if (!is.null(bws$powell.time) && is.finite(bws$powell.time)) as.double(bws$powell.time) else NA_real_

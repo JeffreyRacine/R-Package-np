@@ -1594,6 +1594,15 @@ npqreg.condbandwidth <-
     tydat.df <- tydat
     empty.flags <- NULL
     empty.row.labels <- rownames(txeval)
+    query.map <- .np_profile_query(enrow, bws$xncon, txeval,
+      eligible = !no.ex && identical(bws$type, "fixed"))
+    if (!is.null(query.map) && isTRUE(parallel.cond) &&
+        query.map$G < .npRmpi_npqreg_parallel_min_eval(comm = 1L)) query.map <- NULL
+    if (!is.null(query.map)) {
+      full.eval <- txeval
+      txeval <- txeval[query.map$first,,drop=FALSE]
+      enrow <- query.map$G
+    }
     if (!no.ex)
       exdat.df <- exdat
 
@@ -1624,7 +1633,10 @@ npqreg.condbandwidth <-
       )
     } else {
       cdf.cache <- .npqreg_selected_cdf_cache_new(
-        .npqreg_selected_cdf_cache_should_enable(tau = tau, exdat = txeval)
+        # Shifted categorical contrasts can revisit the original grid.
+        # Decide cache eligibility before removing repeated query rows.
+        .npqreg_selected_cdf_cache_should_enable(
+          tau = tau, exdat = if (is.null(query.map)) txeval else full.eval)
       )
       cdf.row.keys <- if (isTRUE(cdf.cache$enabled))
         .npqreg_selected_cdf_cache_row_keys(txeval)
@@ -1710,6 +1722,12 @@ npqreg.condbandwidth <-
       }
     }
 
+    if (!is.null(query.map)) {
+      myout <- .np_profile_quantiles(myout, query.map, gradients)
+      empty.flags <- .np_profile_gather(empty.flags, query.map)
+      txeval <- full.eval
+      enrow <- nrow(txeval)
+    }
     if (!no.ex && length(eval.omit) > 0L) {
       myout$yq <- .npqreg_napredict_eval(eval.omit, myout$yq)
       myout$yqerr <- .npqreg_napredict_eval(eval.omit, myout$yqerr)
@@ -1742,6 +1760,8 @@ npqreg.condbandwidth <-
                 train.rows.omit = rows.omit,
                 eval.rows.omit = if (no.ex) integer(0) else eval.omit)
     fit <- .np_conditional_policy_stamp(fit)
+    fit <- .np_profile_report(fit, query.map, enrow)
+    if (no.ex) fit <- .np_profile_describe(fit, "Training", txeval)
     result <- .npreg_finish_empty_rows(fit, empty.flags, omitted = eval.omit,
                              row.labels = empty.row.labels, owner = "npqreg")
     .np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors)

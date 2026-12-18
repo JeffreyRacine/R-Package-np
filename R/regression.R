@@ -324,6 +324,7 @@ gradients.npregression <- function(x, se = FALSE, gradient.order = NULL, ...) {
 }
 
 predict.npregression <- function(object, se.fit = FALSE, ...) {
+  .np_profile_enabled()
   if (!is.null(object[["shape", exact = TRUE]])) return(.np_shape_predict(object, se.fit, ...))
   se.fit <- npValidateScalarLogical(se.fit, "se.fit")
   dots <- list(...)
@@ -399,6 +400,7 @@ summary.npregression <- function(object, ...) {
                               fallback.label = paste(object$pscaling, ":", sep = ""))
 
   cat(genRegEstStr(object))
+  cat(.np_profile_text(object))
   cat(genGofStr(object))
 
   cat(genBwKerStrs(object$bws))

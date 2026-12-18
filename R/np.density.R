@@ -296,9 +296,26 @@ npudens.bandwidth <-
     )
   cker.bounds.c <- npKernelBoundsMarshal(bws$ckerlb[bws$icon], bws$ckerub[bws$icon])
 
+  query.map <- .np_profile_query(enrow, bws$ncon, teval,
+    eligible = (!no.e || (enrow >= 32L && isTRUE(myopti$int_do_tree == DO_TREE_NO))) &&
+      identical(bws$type, "fixed") && !beta.kernel)
+  query.n <- enrow
+  if (!is.null(query.map)) {
+    query.n <- query.map$G
+    myopti$num_obs_eval <- query.n
+    if (no.e) {
+      myopti$no.e <- FALSE
+      euno <- tuno
+      eord <- tord
+      econ <- tcon
+    }
+    euno <- euno[query.map$first,,drop=FALSE]
+    eord <- eord[query.map$first,,drop=FALSE]
+    econ <- econ[query.map$first,,drop=FALSE]
+  }
   myout <- .np_with_nn_radius_context(.np_with_compiled_fit_progress(
     label = "Fitting density",
-    total = .np_densdist_fit_total(bws = bws, tnrow = tnrow, enrow = enrow),
+    total = .np_densdist_fit_total(bws = bws, tnrow = tnrow, enrow = query.n),
     handoff = fit.progress.handoff,
     handoff.detail = if (fit.progress.handoff) "starting" else NULL,
     .Call("C_np_density",
@@ -308,12 +325,13 @@ npudens.bandwidth <-
           as.double(bws$xmcv), as.double(attr(bws$xmcv, "pad.num")),
           as.double(bws$nconfac), as.double(bws$ncatfac), as.double(bws$sdev),
           as.integer(myopti),
-          as.integer(enrow),
+          as.integer(query.n),
           as.double(cker.bounds.c$lb),
           as.double(cker.bounds.c$ub),
           se && !ann.se,
           PACKAGE = "npRmpi")
   ), continuous.names = bws[["xnames", exact = TRUE]][bws[["icon", exact = TRUE]]])
+  myout <- .np_profile_density(myout, query.map, FALSE, TRUE)
 
   ## For purely categorical density with zero bandwidths, the variance of
   ## the sample proportion is p(1-p)/n. The C routine returns p/n; fix here.
@@ -343,6 +361,8 @@ npudens.bandwidth <-
                   eval.rows.omit = if (no.e) integer(0) else eval.rows.omit,
                   timing = bws$timing, total.time = total.time,
                   optim.time = optim.time, fit.time = fit.elapsed, se = se)
+  ev <- .np_profile_report(ev, query.map, enrow, if (no.e) "Training" else "Evaluation")
+  if (no.e && is.null(query.map)) ev <- .np_profile_describe(ev, "Training", teval)
   return(.np_restore_grid_names(ev, match.call(expand.dots = FALSE), parent.frame(), grid.vectors))
 }
 

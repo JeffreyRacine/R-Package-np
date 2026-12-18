@@ -3194,6 +3194,7 @@ npindexbw.default <-
     tbw <- .np_attach_nomad_shortcut(tbw, nomad.shortcut$metadata)
 
     if (!is.null(prepared)) tbw[["index.design"]] <- prepared$schema
+    tbw <- .np_profile_bw_inputs(tbw, "Training predictor", xdat)
     return(.np_bw_finish_names(.np_bws_retain_native_training(tbw, xdat = raw.xdat, ydat = ydat), bw.labels))
   }
 

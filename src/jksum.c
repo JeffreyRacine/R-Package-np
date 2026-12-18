@@ -15238,6 +15238,23 @@ static NPRegCvLpResult np_regression_cv_lp_basis_fixed(
             if(track_lowsupport)
               np_lp_cvls_support_add(j, nterms, support_count_acc);
 
+#if defined(__APPLE__) && defined(__aarch64__) && defined(__clang__) && \
+    defined(__apple_build_version__) && __apple_build_version__ == 21000503
+            /* This rank owns the complete row. Keep both triangles and the
+             * original directed products. Larger bases stay unbuffered. */
+            if(nterms > 16 && nterms <= 32){
+              double donor[32];
+              for(b = 0; b < nterms; ++b)
+                donor[b] = basis[b][ii];
+              for(a = 0; a < nterms; ++a){
+                const double wa = w*donor[a];
+                tj[a] += wa*yi;
+                for(b = 0; b < nterms; ++b)
+                  sj[a*nterms+b] += wa*donor[b];
+              }
+              continue;
+            }
+#endif
             for(a = 0; a < nterms; a++){
               const double bia = basis[a][ii];
               tj[a] += w*bia*yi;
@@ -16735,6 +16752,8 @@ static int np_regression_cv_ann_tree_moments(
 // Public lc maps to degree zero and public ll maps to raw GLP degree one;
 // positive-degree rows share the general LP solve and bounded ridge policy.
 
+#include "profile_lc.inc"
+
 double np_kernel_estimate_regression_categorical_ls_aic(
 int lp_engine,
 int criterion,
@@ -17073,7 +17092,33 @@ int * kernel_c = NULL, * kernel_u = NULL, * kernel_o = NULL;
                                                           &ov_cont_hmin,
                                                           &ov_cont_k0,
                                                           &ov_cont_from_cache);
-      if(use_canonical_lp_kernel && !all_large_gate){
+      NPProfileLC *const grouped = np_profile_lc_current;
+    if(grouped && !all_large_gate && BANDWIDTH_reg==BW_FIXED &&
+       (!ks_tree_use || np_fixed_tree_capability_from_common_root(
+        BANDWIDTH_reg,num_reg_continuous,kdt_extern_X,kernel_c,NULL,NULL,
+        matrix_bandwidth)==NP_TREE_CANNOT_PRUNE) &&
+       grouped->criterion==(absolute_loss ? RBWM_CVMAE : bwm) &&
+       grouped->response==vector_Y && grouped->n==num_obs &&
+       grouped->nc==num_reg_continuous && grouped->nu==num_reg_unordered &&
+       grouped->no==num_reg_ordered && grouped->xc==matrix_X_continuous &&
+       (!num_reg_unordered || grouped->xu==matrix_X_unordered) &&
+       (!num_reg_ordered || grouped->xo==matrix_X_ordered) &&
+       glp_nterms > 1 && glp_nterms < grouped->g &&
+       (size_t)glp_nterms*glp_nterms <= 1048576u &&
+       np_profile_lc_admit(grouped,kernel_c,kernel_u,kernel_o,operator,
+                           matrix_bandwidth,lambda,num_categories)){
+      int admitted=0;
+      double diagonal=0.0;
+      double score=np_profile_regression_score(grouped,kernel_c,kernel_u,kernel_o,
+        operator,vector_scale_factor,matrix_bandwidth,lambda,num_categories,
+        &diagonal,glp_nterms,basis,&admitted);
+      if(admitted){
+        cv=score; traceH=diagonal;
+        goto finish_cv_path;
+      }
+    }
+
+    if(use_canonical_lp_kernel && !all_large_gate){
         NPRegCvLpResult lp_result =
           np_regression_cv_lp_basis_fixed(bwm, absolute_loss,
                                               num_obs,
@@ -18180,6 +18225,28 @@ int * kernel_c = NULL, * kernel_u = NULL, * kernel_o = NULL;
         goto finish_cv_path;
       }
     }
+  }
+
+  if(np_profile_lc_current && lp_engine==NP_LP_ENGINE_SCALAR &&
+     (criterion==RBWM_CVLS || criterion==RBWM_CVMAE || criterion==RBWM_CVAIC) && BANDWIDTH_reg==BW_FIXED &&
+     np_profile_lc_current->criterion==criterion &&
+     (!ks_tree_use || np_fixed_tree_capability_from_common_root(
+        BANDWIDTH_reg,num_reg_continuous,kdt_extern_X,kernel_c,NULL,NULL,
+        matrix_bandwidth)==NP_TREE_CANNOT_PRUNE) &&
+     np_profile_lc_current->response==vector_Y &&
+     np_profile_lc_current->n==num_obs &&
+     np_profile_lc_current->nc==num_reg_continuous &&
+     np_profile_lc_current->nu==num_reg_unordered &&
+     np_profile_lc_current->no==num_reg_ordered &&
+     np_profile_lc_current->xc==matrix_X_continuous &&
+     (!num_reg_unordered || np_profile_lc_current->xu==matrix_X_unordered) &&
+     (!num_reg_ordered || np_profile_lc_current->xo==matrix_X_ordered) &&
+     np_profile_lc_admit(np_profile_lc_current,kernel_c,kernel_u,kernel_o,
+                         operator,matrix_bandwidth,lambda,num_categories)){
+    cv=np_profile_regression_score(np_profile_lc_current,kernel_c,kernel_u,kernel_o,
+                           operator,vector_scale_factor,matrix_bandwidth,
+                           lambda,num_categories,&traceH,1,NULL,NULL);
+    goto finish_cv_path;
   }
 
   if(bwm == RBWM_CVAIC){
@@ -55127,3 +55194,5 @@ cleanup_provider_supertile_parallel:
 #undef NP_CF316_DISC_ORDERED_UPPER
 #undef NP_CF316_DISC_CONSTANT
 #undef NP_CF316_SKIP_UPPER
+
+#include "profile_score.inc"

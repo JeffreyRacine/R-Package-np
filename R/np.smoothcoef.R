@@ -1419,6 +1419,8 @@ npscoef.default <- function(bws, txdat, tydat, tzdat, nomad = FALSE,
     if (!(miss.ey && !miss.ex))
       sc.obj.args$xtra <- c(RSQ, MSE, MAE, MAPE, CORR, SIGN)
     ev <- do.call(smoothcoefficient, sc.obj.args)
+    ev <- .np_profile_describe(ev, if (miss.ex) "Training Z" else "Evaluation Z",
+                               if (miss.ex) tzdat else ezdat)
     # An outcome-only override changes reported scores, not the fitted sample.
     # Reuse the existing training score on the ordinary path; never refit.
     ev$training.MSE <- if (miss.ex) {

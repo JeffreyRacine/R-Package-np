@@ -543,7 +543,7 @@ npcdistbw.condbandwidth <-
         ),
         categorical.compress = npStrictLogicalOption(
           "np.categorical.compress", TRUE
-        ))
+        ), profile.compress = .np_profile_enabled())
 
       myoptd = list(ftol=ftol, tol=tol, small=small, memfac = memfac,
         lbc.dir = lbc.dir, cfac.dir = cfac.dir, initc.dir = initc.dir,
@@ -975,7 +975,7 @@ npcdistbw.condbandwidth <-
     ),
     categorical.compress = npStrictLogicalOption(
       "np.categorical.compress", TRUE
-    )
+    ), profile.compress = .np_profile_enabled()
   )
 
   myoptd <- list(
@@ -1280,7 +1280,7 @@ npcdistbw.condbandwidth <-
     ),
     categorical.compress = npStrictLogicalOption(
       "np.categorical.compress", TRUE
-    )
+    ), profile.compress = .np_profile_enabled()
   )
 
   myoptd <- list(
@@ -3628,5 +3628,6 @@ npcdistbw.default <-
       tbw$bernstein.basis.engine <- public.spec$bernstein.basis.engine
     }
 
+    tbw <- .np_profile_bw_inputs(tbw, "Training (X, Y)", xdat, ydat)
     return(.np_bw_finish_names(.np_bws_retain_native_training(tbw, xdat = xdat, ydat = ydat), bw.labels))
   }

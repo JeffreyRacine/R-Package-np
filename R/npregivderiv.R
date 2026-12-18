@@ -67,6 +67,7 @@
 }
 
 npregivderiv <- function(y, ...) {
+  .np_profile_enabled()
   .np_iv_reject_retired(...names())
   .np_iv_reject_p(...names())
   if ("bws" %in% ...names() && (missing(y) || !inherits(y, "formula"))) {

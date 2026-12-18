@@ -245,6 +245,8 @@ npksum.default <-
 
     .np_ksum_validate_dots(substitute(list(...))[-1L], frame = environment())
     dots <- .np_formula_dispatch_args(NULL, substitute(list(...))[-1L], environment(), omit.subset = FALSE)
+    internal.request <- length(names(dots)) > 0L &&
+      any(startsWith(names(dots), ".np.internal."))
     internal.power12 <- isTRUE(dots$.np.internal.power12)
     dots$.np.internal.power12 <- NULL
     internal.power12.weighted <-
@@ -683,6 +685,23 @@ npksum.default <-
       ))
 
     cker.bounds.c <- npKernelBoundsMarshal(bws$ckerlb[bws$icon], bws$ckerub[bws$icon])
+    # Only explicit, independently evaluated locations. Preserve occurrence
+    # maps and bound aggregate carrier expansion before any subsetting.
+    query.map <- .np_profile_query(enrow, bws$ncon, teval,
+      eligible = !miss.ex && !leave.one.out && !fold.geometry &&
+        is.null(internal.eval.train.index) && !beta.kernel &&
+        identical(bws$type, "fixed") && enrow >= 16L &&
+        isTRUE(length.out*(1 + internal.power12) + p.length.out +
+          as.double(nkw)*(if (need.pkw) 1 + npvar else 1) <= 4194304))
+    if (!is.null(query.map)) {
+      euno <- euno[query.map$first,,drop=FALSE]
+      eord <- eord[query.map$first,,drop=FALSE]
+      econ <- econ[query.map$first,,drop=FALSE]
+      myopti$num_obs_eval <- query.map$G
+      length.out <- length.out / enrow * query.map$G
+      p.length.out <- p.length.out / enrow * query.map$G
+      nkw <- nkw / enrow * query.map$G
+    }
     if (fold.geometry) myopti$leave.one.out <- FALSE
     myopti <- as.integer(myopti)
     if (lc.nn.derivative) attr(myopti, "np.lc.nn.derivative") <- TRUE
@@ -749,6 +768,10 @@ npksum.default <-
               as.double(cker.bounds.c$ub),
               PACKAGE="npRmpi"), continuous.names = bws[["xnames", exact = TRUE]][bws[["icon", exact = TRUE]]])[return.names]
     }
+
+    if (!is.null(query.map))
+      myout <- .np_profile_sums(myout, query.map, tnrow, prod(dim.out[1:2]),
+                                if (has.pksum) npvar else 0L)
 
     if (!beta.kernel && twncol > 1L && tyncol > 1L) {
       # Ordinary native sums pack response before weight; the public W'Y
@@ -845,6 +868,7 @@ npksum.default <-
                           ntrain = tnrow, trainiseval = miss.ex)
     if (internal.power12)
       result$ksum.power2 <- myout[["ksum.power2"]]
+    if (!internal.request) result <- .np_profile_report(result, query.map, enrow)
     .np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors)
 
   }

@@ -9,6 +9,11 @@ PKG_CPPFLAGS = -I"$(MPI_HOME)/Inc" -DMPI2 -DWin32
 all: $(SHLIB)
 np.o jksum.o sigtest_batch.o: sigtest_lp_batch.h regression_contract.h regression_contrast.h regression_residual.h
 
+# Keep both consumers of the exact scan current on incremental installs.
+exact_profiles.o jksum.o: exact_scan.h
+jksum.o: profile_lc.inc
+jksum.o np.o: profile_lc.h
+
 ifeq "$(WIN)" "64" 
 PKG_LIBS     = -L. -lmsmpi64 $(LAPACK_LIBS) $(BLAS_LIBS) $(FLIBS)
 $(SHLIB): libmsmpi64.a

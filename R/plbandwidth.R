@@ -221,6 +221,7 @@ plbandwidth <-
 .np_pljoint_bw_report <- function(x, detail = FALSE) {
   s <- x$smoother
   s$formula <- x$formula
+  s[["profile.counts"]] <- x[["profile.counts", exact = TRUE]]
   s$total.time <- x$total.time
   if (!is.null(x$search)) {
     s$pmethod <- bwmToPrint("cv.ls")

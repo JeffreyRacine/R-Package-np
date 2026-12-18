@@ -132,7 +132,7 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
     label <- "Blundell-Horowitz finite-table extension"
     calibration <- list(eigenvalue = lambda, tail.check = check)
   }
-  structure(list(statistic = value, p.value = p, method = label, call = cl,
+  test <- structure(list(statistic = value, p.value = p, method = label, call = cl,
                  data.name = paste(n, "observations, exact nominal cells"),
                  implication = "E[Y - E(Y | Z) | W] = 0",
                  caveat = "Requires valid instruments. Nonrejection cannot establish exogeneity.",
@@ -141,6 +141,7 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
                  support = .np_exog_support(freq, score, v, sy),
                  rows.by.rank = computed$work,
                  calibration = calibration), class = "htest")
+  .np_profile_exog(test, z, w, NULL)
 }
 
 .np_exog_choice <- function(x, choices, name) {
@@ -451,7 +452,25 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
     vapply(block, function(v) if (is.ordered(v)) "ordered" else if (is.factor(v)) "nominal" else "numeric", ""))
   test$retained <- ids
   test["na.action"] <- list(omitted)
-  structure(test, class = "htest")
+  .np_profile_exog(structure(test, class = "htest"), z, w, x)
+}
+
+# The counts describe the retained sample. Statistical cells and the
+# number of multiplier contributions are independent of this display.
+.np_profile_exog <- function(test, z, w, x) {
+  if (!.np_profile_enabled()) return(test)
+  n <- test[["n"]]
+  test <- .np_profile_store(test,
+    .np_profile_design(if (is.null(x)) "Z" else "(Z, X)", z, x, n = n),
+    .np_profile_design("W", w, n = n))
+  if (length(test[["profile.counts"]])) class(test) <- c("npexogtest", "htest")
+  test
+}
+
+summary.npexogtest <- function(object, ...) {
+  print(object, ...)
+  .np_profile_print(object)
+  invisible(object)
 }
 
 # Index observed profiles using exact column matches, without rounding numeric
@@ -907,6 +926,11 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
 .np_bh_profiles <- function(cols, n) {
   if (!length(cols) || !any(vapply(cols,is.numeric,TRUE))) return(NULL)
   for (v in cols) if (!is.null(names(v)) || !anyDuplicated(v)) return(NULL)
+  if (length(cols)>1L && .np_profile_enabled()) {
+    part <- .np_exact_profiles(cols, floor(n/2))
+    if (is.list(part)) return(list(at=part$first, key=part$id))
+    if (identical(part, "limit")) return(NULL)
+  }
   key <- if (length(cols)==1L) match(cols[[1L]],unique(cols[[1L]])) else
     .np_exog_codes(cols)
   at <- which(!duplicated(key))

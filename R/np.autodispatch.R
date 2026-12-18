@@ -918,7 +918,11 @@
   isTRUE(getOption("npRmpi.manual.bcast.context", FALSE))
 }
 
-.npRmpi_with_manual_bcast_context <- function(expr, rng.refusal.as.value = FALSE) {
+.npRmpi_with_manual_bcast_context <- function(expr, rng.refusal.as.value = FALSE,
+                                               profile = NULL) {
+  prior.profile <- .np_profile_command$current
+  on.exit({ assign("current", prior.profile, .np_profile_command) }, add = TRUE)
+  if (!is.null(profile)) assign("current", profile, .np_profile_command)
   old <- getOption("npRmpi.manual.bcast.context", FALSE)
   old.disable <- getOption("npRmpi.autodispatch.disable", FALSE)
   options(npRmpi.manual.bcast.context = TRUE)

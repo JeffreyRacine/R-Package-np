@@ -732,7 +732,7 @@ npcdensbw.conbandwidth <-
         degree.search = FALSE,
         categorical.compress = npStrictLogicalOption(
           "np.categorical.compress", TRUE
-        ))
+        ), profile.compress = .np_profile_enabled())
 
       myoptd = list(ftol=ftol, tol=tol, small=small, memfac = memfac,
         lbc.dir = lbc.dir, cfac.dir = cfac.dir, initc.dir = initc.dir,
@@ -1329,7 +1329,7 @@ npcdensbw.conbandwidth <-
     degree.search = FALSE,
     categorical.compress = npStrictLogicalOption(
       "np.categorical.compress", TRUE
-    )
+    ), profile.compress = .np_profile_enabled()
   )
 
   myoptd <- list(
@@ -1855,7 +1855,7 @@ npRmpiPreparedObjectiveDestroyConditionalDensity <- function() {
     degree.search = isTRUE(degree.search),
     categorical.compress = npStrictLogicalOption(
       "np.categorical.compress", TRUE
-    )
+    ), profile.compress = .np_profile_enabled()
   )
 
   myoptd <- list(
@@ -4429,5 +4429,6 @@ npcdensbw.default <-
     tbw$call <- .np_public_replay_call(mc, "npcdensbw")
     tbw <- .np_attach_nomad_shortcut(tbw, nomad.shortcut$metadata)
 
+    tbw <- .np_profile_bw_inputs(tbw, "Training (X, Y)", xdat, ydat)
     return(.np_bw_finish_names(.np_bws_retain_native_training(tbw, xdat = xdat, ydat = ydat), bw.labels))
   }

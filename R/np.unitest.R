@@ -389,5 +389,6 @@ npunitest <- function(data.x = NULL,
                bw.x = bw.x,
                bw.y = bw.y)
   }
+  result <- .np_profile_samples(result, data.x, data.y)
   .np_test_timed_result(result, started)
 }

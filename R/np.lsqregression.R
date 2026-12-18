@@ -1589,6 +1589,7 @@ nplsqregbw.default <-
         warm.start.degree = warm.start.degree,
         tau.search.controls = tau.search.controls,
         call = match.call(expand.dots = FALSE))
+      out[["profile.counts"]] <- bw.list[[1L]][["profile.counts", exact = TRUE]]
       out$call <- .nplsqreg_describe_call(out$call, parent.frame(), "nplsqregbw")
       return(out)
     }
@@ -1956,6 +1957,7 @@ nplsqregbw.default <-
       scale.fit = scale.fit,
       formula = NULL,
       call = match.call(expand.dots = FALSE))
+    out <- .np_profile_describe(out, "Training", xdat)
     out <- .nplsqreg_record_omit(out, rows.omit)
     out <- .nplsqreg_attach_native_diagnostics(
       out,
@@ -2131,6 +2133,9 @@ nplsqreg.lsqregressionbandwidth <-
         tau.search = if (is.null(bws$tau.search)) "full" else bws$tau.search,
         call = match.call(expand.dots = FALSE))
       out$call <- .nplsqreg_describe_call(out$call, parent.frame(), "nplsqreg")
+      records <- lapply(fit.list, `[[`, "profile.counts", exact = TRUE)
+      if (length(records) && all(vapply(records, identical, logical(1L), records[[1L]])))
+        out[["profile.counts"]] <- records[[1L]]
       out <- .npreg_finish_empty_rows(out, empty.state$rows, defer = defer.empty,
         owner = "nplsqreg", row.labels = row.names(out$xeval))
       return(restore(out))
@@ -2315,6 +2320,7 @@ nplsqreg.default <-
       attr(bws, "native.nomad.diagnostics", exact = TRUE)
     )
     out <- .nplsqreg_record_omit(out, train.omit)
+    out[["profile.counts"]] <- fit[["profile.counts", exact = TRUE]]
     if (!eval.present)
       out <- .nplsqreg_pad_fit_outputs(out, train.omit)
     out$bws <- .nplsqreg_record_omit(out$bws, train.omit)

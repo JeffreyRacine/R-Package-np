@@ -2045,6 +2045,7 @@ static int np_distribution_prepared_context_eval(
 static void np_distribution_prepared_context_destroy(
   NPDistributionPreparedCtx *context);
 
+#include "profile_lc.h"
 typedef struct {
   int active;
   int num_var;
@@ -2077,6 +2078,7 @@ typedef struct {
   int *tree_permutation;
   int *tree_lookup;
   KDT *tree;
+  NPProfileLC *profile;
 } NPRegressionPreparedCtx;
 
 static void np_regression_prepared_context_destroy(
@@ -2086,7 +2088,38 @@ static int np_regression_prepared_context_refresh_degree(
 static int np_regression_prepared_context_eval(
   NPRegressionPreparedCtx *context, const double *bw,
   const int *degree, const int raw_only, double out[3]);
+/* Older internal option vectors omit the appended eligibility flag. */
+#include "profile_score.h"
+
+/* Keep the existing raw-call length contract. Supply a zero opt-in slot
+ * when a caller still sends the original vector. No process-wide flag. */
+static int *np_profile_options(SEXP x, const int last)
+{
+  const R_xlen_t size = XLENGTH(x);
+  if(size > last+1){
+    int flag = INTEGER(x)[last+1];
+    if(flag != 0 && flag != 1) error("invalid density profile option");
+    return INTEGER(x);
+  }
+  int *v = (int *)R_alloc((size_t)last+2,sizeof(int));
+  memset(v,0,((size_t)last+2)*sizeof(int));
+  memcpy(v,INTEGER(x),(size_t)size*sizeof(int));
+  return v;
+}
+
+static int np_regression_profile_option(SEXP options)
+{
+  if (XLENGTH(options) <= RBW_OPTIONS_COUNT) return 0;
+  const int *op = INTEGER(options);
+  const int use = op[RBW_OPTIONS_COUNT];
+  if (use != 0 && use != 1) error("invalid regression profile option");
+  return use && op[RBW_REGI] == BW_FIXED && op[RBW_NCONI] > 0 &&
+         op[RBW_CKRNEVI] != NP_CKERNEL_COORDINATE_CODE &&
+         ((!op[RBW_NORDI] && !op[RBW_NUNOI]) || op[RBW_CATCOMPI] == 1);
+}
+
 static void np_regression_bw_mode(
+    double *profile_usage,
   double *runo, double *rord, double *rcon, double *y,
   double *mysd, int *myopti, double *myoptd, double *rbw, double *fval,
   double *objective_function_values, double *objective_function_evals,
@@ -5602,7 +5635,7 @@ static int np_regression_prepared_prepare_internal(
 
   np_regression_prepared_clear_internal();
   np_regression_bw_mode(
-    runo, rord, rcon, y, mysd, myopti, myoptd, rbw, fval,
+    NULL, runo, rord, rcon, y, mysd, myopti, myoptd, rbw, fval,
     history, eval_history, invalid_history, timing, fast,
     penalty_mode, penalty_mult, glp_degree, glp_bernstein, glp_basis,
     ckerlb, ckerub,
@@ -5675,7 +5708,8 @@ SEXP C_np_regression_prepared_prepare(SEXP runo,
   NPCategoricalSupport support = np_categorical_support_parse(
     declared_support, INTEGER(myopti_i)[RBW_NOBSI],
     support_dimensions, support_data);
-    ok = np_regression_prepared_prepare_internal(REAL(runo_r),
+    ok = np_regression_prepared_prepare_internal(
+                                                 REAL(runo_r),
                                                  REAL(rord_r),
                                                  REAL(rcon_r),
                                                  REAL(y_r),
@@ -8858,6 +8892,9 @@ static void np_regression_prepared_context_destroy(
   if (context == NULL || !context->active)
     return;
 
+  np_profile_lc_release(context->profile);
+  context->profile = NULL;
+
   bwm_clear_floor_context();
   bwm_nn_cache_free();
   bwm_objective_cache_free();
@@ -9126,7 +9163,7 @@ static int np_regression_prepared_context_eval(
   return 0;
 }
 
-static void np_regression_bw_mode(double * runo, double * rord, double * rcon, double * y,
+static void np_regression_bw_mode(double *profile_usage, double * runo, double * rord, double * rcon, double * y,
                                   double * mysd, int * myopti, double * myoptd, double * rbw, double * fval,
                                   double * objective_function_values, double * objective_function_evals,
                                   double * objective_function_invalid, double * timing,
@@ -9307,6 +9344,38 @@ static int np_bw_history_length(SEXP hist_len, const int eval_only)
   return eval_only ? 1 : asInteger(hist_len);
 }
 
+/* A single call owns its prepared state, including nonlocal exits.
+ * Longer-lived mixed-degree searches retain their existing evaluator. */
+typedef struct {
+  SEXP runo_r, rord_r, rcon_r, y_r, mysd_r, myopti_i, myoptd_r;
+  SEXP out_bw, out_fval, out_fval_hist, out_eval_hist, out_invalid_hist, out_timing, out_fast, degree_i;
+  int pmode, bern, basis, eval_only, enabled;
+  double pmult, *ckerlb_p, *ckerub_p, usage[3];
+  const NPCategoricalSupport *support;
+  NPRegressionPreparedCtx context;
+} NPRegressionCall;
+
+static SEXP np_regression_call_run(void *data)
+{
+  NPRegressionCall *c = data;
+  np_regression_bw_mode(c->enabled ? c->usage : NULL,
+                        REAL(c->runo_r), REAL(c->rord_r), REAL(c->rcon_r), REAL(c->y_r),
+                        REAL(c->mysd_r), INTEGER(c->myopti_i), REAL(c->myoptd_r), REAL(c->out_bw), REAL(c->out_fval),
+                        REAL(c->out_fval_hist), REAL(c->out_eval_hist), REAL(c->out_invalid_hist), REAL(c->out_timing),
+                        REAL(c->out_fast),
+                        &c->pmode, &c->pmult, INTEGER(c->degree_i), &c->bern, &c->basis, c->ckerlb_p, c->ckerub_p,
+                        c->eval_only, 0, NULL, 0.5, 0.5, DBL_EPSILON,
+                        1.0 - DBL_EPSILON, NULL, &c->context, 0, 0, c->support);
+  return R_NilValue;
+}
+
+static void np_regression_call_cleanup(void *data)
+{
+  NPRegressionCall *c = data;
+  if(c->context.profile)
+    np_regression_prepared_context_destroy(&c->context);
+}
+
 static SEXP C_np_regression_bw_common(SEXP runo,
                                       SEXP rord,
                                       SEXP rcon,
@@ -9393,13 +9462,21 @@ static SEXP C_np_regression_bw_common(SEXP runo,
 
   memcpy(REAL(out_bw), REAL(rbw_r), (size_t)XLENGTH(rbw_r) * sizeof(double));
 
-  np_regression_bw_mode(REAL(runo_r), REAL(rord_r), REAL(rcon_r), REAL(y_r),
-                        REAL(mysd_r), INTEGER(myopti_i), REAL(myoptd_r), REAL(out_bw), REAL(out_fval),
-                        REAL(out_fval_hist), REAL(out_eval_hist), REAL(out_invalid_hist), REAL(out_timing),
-                        REAL(out_fast),
-                        &pmode, &pmult, INTEGER(degree_i), &bern, &basis, ckerlb_p, ckerub_p,
-                        eval_only, 0, NULL, 0.5, 0.5, DBL_EPSILON,
-                        1.0 - DBL_EPSILON, NULL, NULL, 0, 0, &support);
+  NPRegressionCall call = {
+    .runo_r=runo_r, .rord_r=rord_r, .rcon_r=rcon_r,
+    .y_r=y_r, .mysd_r=mysd_r, .myopti_i=myopti_i,
+    .myoptd_r=myoptd_r, .out_bw=out_bw, .out_fval=out_fval,
+    .out_fval_hist=out_fval_hist, .out_eval_hist=out_eval_hist, .out_invalid_hist=out_invalid_hist,
+    .out_timing=out_timing, .out_fast=out_fast, .degree_i=degree_i,
+    .pmode=pmode, .pmult=pmult, .bern=bern,
+    .basis=basis, .ckerlb_p=ckerlb_p, .ckerub_p=ckerub_p,
+    .eval_only=eval_only,
+    .support=&support, .enabled=np_regression_profile_option(myopti_i)
+  };
+  if(call.enabled)
+    R_ExecWithCleanup(np_regression_call_run,&call,np_regression_call_cleanup,&call);
+  else
+    np_regression_call_run(&call);
   bwm_nn_cache_write_stats(REAL(out_nn_cache));
 
   PROTECT(out = allocVector(VECSXP, 8));
@@ -9423,6 +9500,12 @@ static SEXP C_np_regression_bw_common(SEXP runo,
   SET_STRING_ELT(out_names, 7, mkChar("nn.cache"));
   setAttrib(out, R_NamesSymbol, out_names);
 
+  if(call.usage[1]>0){
+    SEXP usage = PROTECT(allocVector(REALSXP,3));
+    memcpy(REAL(usage),call.usage,sizeof(call.usage));
+    setAttrib(out,install("profile.cv"),usage);
+    UNPROTECT(1);
+  }
   UNPROTECT(21);
   return out;
 }
@@ -9568,7 +9651,7 @@ static SEXP C_np_lsqregression_bw_common(SEXP runo,
 
   memcpy(REAL(out_bw), REAL(rbw_r), (size_t)XLENGTH(rbw_r) * sizeof(double));
 
-  np_regression_bw_mode(REAL(runo_r), REAL(rord_r), REAL(rcon_r), REAL(y_r),
+  np_regression_bw_mode(0, REAL(runo_r), REAL(rord_r), REAL(rcon_r), REAL(y_r),
                         REAL(mysd_r), INTEGER(myopti_i), REAL(myoptd_r), REAL(out_bw), REAL(out_fval),
                         REAL(out_fval_hist), REAL(out_eval_hist), REAL(out_invalid_hist), REAL(out_timing),
                         REAL(out_fast),
@@ -9688,6 +9771,17 @@ static void np_regression_attach_precision(const NPRegressionFitProjection *fit,
     if(gradient != R_NilValue) setAttrib(gradient, install(".np.fit.precision"), policy);
     break;
   }
+}
+
+SEXP C_np_profile_likelihood(SEXP fitted)
+{
+  if (TYPEOF(fitted) != REALSXP)
+    error("expected numeric fitted density values");
+  const R_xlen_t n = XLENGTH(fitted);
+  double ll = 0.0;
+  for (R_xlen_t j = 0; j < n; ++j)
+    ll += np_fitted_log_likelihood_contribution(REAL(fitted)[j]);
+  return ScalarReal(ll);
 }
 
 #include "conditional_literal/entry_C_np_regression.inc"
@@ -11295,7 +11389,7 @@ static SEXP C_np_density_bw_common(SEXP myuno,
 
   memcpy(REAL(out_bw), REAL(bw_r), (size_t)XLENGTH(bw_r) * sizeof(double));
   np_density_bw(REAL(myuno_r), REAL(myord_r), REAL(mycon_r),
-                REAL(mysd_r), INTEGER(myopti_i), REAL(myoptd_r), REAL(out_bw), REAL(out_fval),
+                REAL(mysd_r), np_profile_options(myopti_i,BW_CATCOMPI), REAL(myoptd_r), REAL(out_bw), REAL(out_fval),
                 REAL(out_fval_hist), REAL(out_eval_hist), REAL(out_invalid_hist), REAL(out_timing),
                 REAL(out_fast), REAL(out_guarded),
                 &pmode, &pmult, ckerlb_p, ckerub_p, eval_only, &support);
@@ -11875,7 +11969,7 @@ static SEXP C_np_distribution_bw_common(SEXP myuno,
   memcpy(REAL(out_bw), REAL(bw_r), (size_t)XLENGTH(bw_r) * sizeof(double));
   np_distribution_bw(REAL(myuno_r), REAL(myord_r), REAL(mycon_r),
                      REAL(myeuno_r), REAL(myeord_r), REAL(myecon_r), REAL(mysd_r),
-                     INTEGER(myopti_i), REAL(myoptd_r), REAL(out_bw), REAL(out_fval),
+                     np_profile_options(myopti_i,DBW_CATCOMPI), REAL(myoptd_r), REAL(out_bw), REAL(out_fval),
                      REAL(out_fval_hist), REAL(out_eval_hist), REAL(out_invalid_hist), REAL(out_timing),
                      REAL(out_fast),
                      &pmode, &pmult, ckerlb_p, ckerub_p, eval_only, &support);
@@ -12503,7 +12597,7 @@ static SEXP C_np_density_conditional_bw_common(SEXP c_uno,
   memcpy(REAL(out_bw), REAL(bw_r), (size_t)XLENGTH(bw_r) * sizeof(double));
   np_density_conditional_bw(REAL(c_uno_r), REAL(c_ord_r), REAL(c_con_r),
                             REAL(u_uno_r), REAL(u_ord_r), REAL(u_con_r), REAL(mysd_r),
-                            INTEGER(myopti_i), REAL(myoptd_r), REAL(out_bw), REAL(out_fval),
+                            np_profile_options(myopti_i,CBW_CATCOMPI), REAL(myoptd_r), REAL(out_bw), REAL(out_fval),
                             REAL(out_fval_hist), REAL(out_eval_hist), REAL(out_invalid_hist), REAL(out_timing),
                             REAL(out_fast), REAL(out_guarded), &pmode, &pmult,
                             INTEGER(degree_i), &bern, &basis, &ll_mode,
@@ -12636,7 +12730,7 @@ static SEXP C_np_distribution_conditional_bw_common(SEXP c_uno,
   np_distribution_conditional_bw(REAL(c_uno_r), REAL(c_ord_r), REAL(c_con_r),
                                  REAL(u_uno_r), REAL(u_ord_r), REAL(u_con_r),
                                  REAL(cg_uno_r), REAL(cg_ord_r), REAL(cg_con_r), REAL(mysd_r),
-                                 INTEGER(myopti_i), REAL(myoptd_r), REAL(out_bw), REAL(out_fval),
+                                 np_profile_options(myopti_i,CDBW_CATCOMPI), REAL(myoptd_r), REAL(out_bw), REAL(out_fval),
                                  REAL(out_fval_hist), REAL(out_eval_hist), REAL(out_invalid_hist), REAL(out_timing),
                                  REAL(out_fast), &pmode, &pmult,
                                  INTEGER(degree_i), &bern, &basis, &ll_mode,
@@ -14741,8 +14835,10 @@ static void np_density_bw_internal(double * myuno, double * myord, double * myco
 
   /* assign the function to be optimized */
   switch(myopti[BW_MI]){
-  case BWM_CVML : bwmfunc = np_cv_func_density_categorical_ml; break;
-  case BWM_CVLS : bwmfunc = np_cv_func_density_categorical_ls; break;
+  case BWM_CVML : bwmfunc = (!prepare_only && myopti[BW_CATCOMPI+1]) ?
+    np_sites_density_ml : np_cv_func_density_categorical_ml; break;
+  case BWM_CVLS : bwmfunc = (!prepare_only && myopti[BW_CATCOMPI+1]) ?
+    np_sites_density_ls : np_cv_func_density_categorical_ls; break;
   default : REprintf("np.c: invalid bandwidth selection method.");
     bw_error_msg = "np.c: invalid bandwidth selection method.";
     goto cleanup_np_density_bw;
@@ -15778,7 +15874,8 @@ static void np_distribution_bw_internal(
 
   /* assign the function to be optimized */
   switch(myopti[DBW_MI]){
-  case DBWM_CVLS : bwmfunc = cv_func_distribution_categorical_ls; break;
+  case DBWM_CVLS : bwmfunc = (!prepare_only && myopti[DBW_CATCOMPI+1]) ?
+    np_sites_distribution_cdf : cv_func_distribution_categorical_ls; break;
   default : REprintf("np.c: invalid bandwidth selection method.");
     bw_error_msg = "np.c: invalid bandwidth selection method.";
     goto cleanup_np_distribution_bw;
@@ -16495,7 +16592,8 @@ static void np_density_conditional_bw_owned(double * c_uno, double * c_ord, doub
   /* assign the function to be optimized */
 
   switch(ibwmfunc){
-  case CBWM_CVML : bwmfunc = np_cv_func_con_density_categorical_ml; break;
+  case CBWM_CVML : bwmfunc = (myopti[CBW_CATCOMPI+1]) ?
+    np_sites_condensity_ml : np_cv_func_con_density_categorical_ml; break;
   case CBWM_CVLS : bwmfunc = np_cv_func_con_density_categorical_ls_npksum; break;
   default : REprintf("np.c: invalid bandwidth selection method.");
     bw_error_msg = "np.c: invalid bandwidth selection method.";
@@ -18411,7 +18509,8 @@ static void np_distribution_conditional_bw_mode_owned(double * c_uno, double * c
   ibwmfunc = myopti[CDBW_MI];
 
   switch(ibwmfunc){
-  case CDBWM_CVLS : bwmfunc = cv_func_con_distribution_categorical_ls; break;
+  case CDBWM_CVLS : bwmfunc = (!prepare_only && myopti[CDBW_CATCOMPI+1]) ?
+    np_sites_condistribution_cdf : cv_func_con_distribution_categorical_ls; break;
   default : REprintf("np.c: invalid bandwidth selection method.");
     bw_error_msg = "np.c: invalid bandwidth selection method.";
     goto cleanup_np_distribution_conditional_bw;
@@ -21128,7 +21227,7 @@ static double np_lsq_beta_fixed_objective(double *point)
   return np_lsq_beta_fixed_profile(point[1], NULL);
 }
 
-static void np_regression_bw_mode(double * runo, double * rord, double * rcon, double * y,
+static void np_regression_bw_mode(double *profile_usage, double * runo, double * rord, double * rcon, double * y,
                                   double * mysd, int * myopti, double * myoptd, double * rbw, double * fval,
                                   double * objective_function_values, double * objective_function_evals,
                                   double * objective_function_invalid, double * timing,
@@ -21211,6 +21310,7 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
   bwm_objective_cache_free();
 
   num_var = num_reg_ordered_extern + num_reg_continuous_extern + num_reg_unordered_extern;
+  np_profile_lc_bind(NULL);
   const int profile_width = lsq_check_mode && !eval_only &&
     myopti[RBW_CKRNEVI] == NP_CKERNEL_COORDINATE_CODE && myopti[RBW_REGI] == BW_FIXED;
   const int search_shift = lsq_check_mode && !profile_width;
@@ -21757,6 +21857,18 @@ static void np_regression_bw_mode(double * runo, double * rord, double * rcon, d
   /* When multistarting, set counter */
 
   iMs_counter = 0;
+
+  if(profile_usage && !lsq_check_mode &&
+     (myopti[RBW_MI]==RBWM_CVLS || myopti[RBW_MI]==RBWM_CVMAE || myopti[RBW_MI]==RBWM_CVAIC) &&
+     !int_cker_bound_extern && KERNEL_reg_extern==CK_GAUSS2 &&
+     !degree_search && (np_lp_engine_extern==NP_LP_ENGINE_SCALAR ||
+                        np_lp_engine_extern==NP_LP_ENGINE_GENERAL)){
+    prepared_context->profile = np_profile_lc_prepare(num_obs_train_extern,
+      num_reg_unordered_extern,num_reg_ordered_extern,num_reg_continuous_extern,
+      matrix_X_unordered_train_extern,matrix_X_ordered_train_extern,
+      matrix_X_continuous_train_extern,vector_Y_extern,profile_usage,myopti[RBW_MI]);
+    np_profile_lc_bind(prepared_context->profile);
+  }
 
   /* assign the function to be optimized */
   switch(lsq_check_mode ? RBWM_CVCHECK : myopti[RBW_MI]){

@@ -14,6 +14,7 @@
 
 npregbw <-
   function(...){
+  .np_profile_enabled()
     mc <- match.call(expand.dots = FALSE)
     npRejectRenamedScaleFactorSearchArgs(names(mc$...), where = "npregbw")
     .np_validate_public_dots(mc[["..."]], "npregbw")
@@ -372,6 +373,7 @@ npregbw.rbandwidth <-
       integer(1)
     }
 
+    profile.cv <- NULL
     if (bandwidth.compute){
       if (npBwsolverUsesMads(bwsolver)) {
         opt.args <- list(
@@ -478,7 +480,8 @@ npregbw.rbandwidth <-
       myopti <- c(
         myopti,
         categorical.compress = npStrictLogicalOption("np.categorical.compress", TRUE),
-        nn.minimum = npRegressionNnLowerBound(bws)
+        nn.minimum = npRegressionNnLowerBound(bws),
+        profile.compress = .np_profile_enabled()
       )
 
       myoptd = list(ftol=ftol, tol=tol, small=small,
@@ -523,6 +526,7 @@ npregbw.rbandwidth <-
       tbw$initial.fval <- if (length(myout$fval) >= 3L) myout$fval[3L] else NA_real_
       tbw$num.feval <- sum(myout$eval.history[is.finite(myout$eval.history)])
       tbw$num.feval.fast <- myout$fast.history[1]
+      profile.cv <- attr(myout, "profile.cv", exact = TRUE)
       tbw$nn.cache <- .np_nn_cache_stats(myout$nn.cache)
       tbw$fval.history <- myout$fval.history
       tbw$eval.history <- myout$eval.history
@@ -602,6 +606,8 @@ npregbw.rbandwidth <-
                       timing = tbw$timing,
                       total.time = tbw$total.time)
     tbw <- npSetScaleFactorSearchLower(tbw, scale.factor.search.lower)
+    if (!is.null(profile.cv) || isTRUE(.np.context$public))
+      tbw <- .np_profile_bw(tbw, xdat, profile.cv)
     tbw$initial.fval <- if (!is.null(initial.fval)) initial.fval else NA_real_
     tbw
   }
@@ -854,7 +860,8 @@ npregbw.rbandwidth <-
   myopti <- c(
     myopti,
     categorical.compress = npStrictLogicalOption("np.categorical.compress", TRUE),
-    nn.minimum = npRegressionNnLowerBound(bws)
+    nn.minimum = npRegressionNnLowerBound(bws),
+    profile.compress = .np_profile_enabled()
   )
   myoptd <- list(
     ftol = ftol,
@@ -1504,7 +1511,8 @@ npRmpiNomadEvalOnlyRegression <- function(runo,
   myopti <- c(
     myopti,
     categorical.compress = npStrictLogicalOption("np.categorical.compress", TRUE),
-    nn.minimum = npRegressionNnLowerBound(bws)
+    nn.minimum = npRegressionNnLowerBound(bws),
+    profile.compress = .np_profile_enabled()
   )
   regtype.index <- match("regtype", names(myopti))
   if (is.na(regtype.index))
@@ -3839,6 +3847,7 @@ npregbw.default <-
       .np_public_replay_call(mc, "npregbw") else mc
     tbw <- .np_attach_nomad_shortcut(tbw, nomad.shortcut$metadata)
 
+    if (isTRUE(.np.context$public)) tbw <- .np_profile_bw(tbw, xdat)
     return(.np_bw_finish_names(.np_bws_retain_native_training(tbw, xdat = xdat, ydat = ydat), bw.labels))
 
   }

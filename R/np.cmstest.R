@@ -801,5 +801,6 @@ npcmstest <- function(formula,
           boot.method = boot.method,
           boot.num = B,
           na.index = na.index)
+  result <- .np_profile_describe(result, "Test predictor", xdat)
   .np_test_timed_result(result, started)
 }
