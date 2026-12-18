@@ -576,10 +576,25 @@
   # Bounds and monotone boxes can be inverted on the original index
   # coordinates. Do not select the procedure using the fitted active set.
   if (restricted.band && identical(s$family, "npindex") &&
+      min(s$nodes$x) >= min(s$sample) && max(s$nodes$x) <= max(s$sample) &&
       !"interval" %in% supplied && !length(s$derivatives) &&
       all(s$constraint %in% c("nondecreasing", "nonincreasing")) &&
       is.null(.np_shape_cross_request(s, gradient)))
     attr(parent$bws, "np.plot.shape.scalar") <- TRUE
+  # Pointwise means have a free nuisance or reduce to a scalar box.
+  # A selected slope is scalar even for a simultaneous family.
+  if (restricted.band && s$family %in% c("npplreg", "npscoef") &&
+      !is.null(s$z) && ncol(s$x) == 1L && identical(dots[["bootstrap"]], "wild") &&
+      !any(c("interval", "bias.control") %in% supplied) &&
+      !isTRUE(dots[["boxplots"]]) && !length(s$derivatives) &&
+      all(s$constraint %in% c("nondecreasing", "nonincreasing")) &&
+      is.null(.np_shape_cross_request(s, FALSE)) &&
+      (!gradient || identical(s$index, 2L)) &&
+      (s$family == "npplreg" || identical(object[["fit.controls"]][["iterate"]], FALSE))) {
+    width <- .np_plot_component_width(parent$bws)
+    if (!is.null(width))
+      attr(parent$bws, "np.plot.shape.component") <- list(nodes = s$nodes$x, bandwidth = width)
+  }
   value <- do.call(plot, .np_plot_literal_labels(c(list(x = parent), dots)))
   unit <- all(s$weights == 1)
   weighted <- NULL

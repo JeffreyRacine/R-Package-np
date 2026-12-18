@@ -13457,6 +13457,12 @@ compute.bootstrap.errors.scbandwidth =
     delta <- NULL
     if (is.null(boot.out) && is.wild.hat) {
       plot.errors.boot.wild <- .np_plot_normalize_wild(plot.errors.boot.wild)
+      if (!miss.z && !is.null(attr(bws, "np.plot.shape.component", exact = TRUE)) &&
+          !.ordinary.sd && .np_plot_center_is_bias_corrected(plot.errors.center) &&
+          (if (gradients) gradient.index == 1L else plot.errors.type %in% c("pmzsd", "pointwise")))
+        delta <- .np_plot_component_correction(
+          bws, xdat, zdat, exdat, ezdat, ydat, gradients, plot.errors.boot.num,
+          plot.errors.boot.wild, plot.errors.alpha, progress.label)
       if (miss.z && identical(target, "grad") && gradient.index == 1L &&
           isTRUE(attr(bws, "np.plot.wild.correction", exact = TRUE)) &&
           !.ordinary.sd && .np_plot_center_is_bias_corrected(plot.errors.center))
@@ -13666,9 +13672,16 @@ compute.bootstrap.errors.plbandwidth =
       if (!identical(bws$type, "fixed"))
         stop("center=\"bias-corrected\" with pair/block/geometric bootstrap currently requires fixed partially linear bandwidths", call. = FALSE)
     }
+    delta <- NULL
     if (is.wild.hat) {
       plot.errors.boot.wild <- .np_plot_normalize_wild(plot.errors.boot.wild)
 
+      if (!is.null(attr(bws, "np.plot.shape.component", exact = TRUE)) &&
+          !.ordinary.sd && .np_plot_center_is_bias_corrected(plot.errors.center) &&
+          plot.errors.type %in% c("pmzsd", "pointwise"))
+        delta <- .np_plot_component_correction(
+          bws, xdat, zdat, exdat, ezdat, ydat, FALSE, plot.errors.boot.num,
+          plot.errors.boot.wild, plot.errors.alpha, progress.label)
       use.apply <- .np_plot_plreg_wild_apply_operator_enabled(
         ntrain = nrow(xdat),
         neval = nrow(exdat)
@@ -13815,6 +13828,9 @@ compute.bootstrap.errors.plbandwidth =
       eval.values = if (slice.index <= bws$xndim) exdat[[slice.index]] else ezdat[[slice.index - bws$xndim]]
     )
 
+    if (!is.null(delta))
+      return(.np_plot_wild_joint_payload(boot.out, delta, all.bp, plot.errors.type,
+                                         plot.errors.alpha, interval.label))
     if (.ordinary.sd)
       return(.np_plot_ordinary_boot_payload(boot.out, all.bp, plot.errors.alpha, plot.errors.type, plot.errors.center))
     if (plot.errors.type == "pmzsd") {
