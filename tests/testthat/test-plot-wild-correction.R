@@ -88,3 +88,38 @@ test_that("scalar medians distinguish the fixed response, law and interval origi
   expect_warning(run(fit, bootstrap = "wild", interval = NULL), "ordinary bootstrap spread")
   expect_identical(before, .Random.seed)
 })
+
+test_that("scalar wild support uses the full Gaussian design at unresolved sites", {
+  skip_if_not(spawn_mpi_slaves(), "MPI pool unavailable")
+  x <- seq(-1, 1, length.out = 110L)
+  h <- .24
+  leverage <- function(i) {
+    u <- (x - x[i]) / h
+    sum(qr.Q(qr(cbind(1, u) * sqrt(dnorm(u))))[i, ]^2)
+  }
+  expect_lt(max(vapply(seq_along(x), leverage, numeric(1L))), .30)
+  expect_false(.np_plot_slope_support(x, h))
+  expect_true(.np_plot_slope_support(x, h, verify = TRUE))
+  expect_true(.np_plot_slope_support(2 + 3 * rev(x), 3 * h, verify = TRUE))
+  expect_false(.np_plot_slope_support(x, .11, verify = TRUE))
+  expect_false(.np_plot_slope_support(rep(1:6, each = 10), .2, verify = TRUE))
+  expect_false(.np_plot_ll_leverage(rep(1, 10), h, 1))
+
+  d <- data.frame(x, y = sin(3 * x) + cos(17 * seq_along(x)))
+  fit <- npscoef(y ~ x, data = d, bws = h)
+  run <- function(fit, ...) plot(fit, gradients = TRUE, errors = "bootstrap",
+    center = "bias-corrected", B = 399L, neval = 9L, output = "data", ...)
+  expect_warning(old <- run(fit, interval = NULL), "ordinary bootstrap spread")
+  value <- run(fit)
+  expect_identical(value$inference[[1L]]$construction, "joint-wild-pilot")
+  a <- old$panels[[1L]]
+  b <- value$panels[[1L]]
+  expect_identical(a$values, b$values)
+  expect_true(all(b$intervals$lower <= a$intervals$lower))
+  expect_true(all(b$intervals$upper >= a$intervals$upper))
+
+  # Passing the leverage test alone cannot justify concentrated donors.
+  expect_true(.np_plot_slope_support(x, .18, verify = TRUE))
+  thin <- npscoef(y ~ x, data = d, bws = .18)
+  expect_warning(run(thin), "ordinary bootstrap spread")
+})
