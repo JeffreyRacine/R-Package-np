@@ -107,7 +107,8 @@ test_that("scalar wild support checks Gaussian weights at unresolved sites", {
   run <- function(fit, ...) plot(fit, gradients = TRUE, errors = "bootstrap",
     center = "bias-corrected", B = 399L, neval = 9L, output = "data", ...)
   expect_warning(old <- run(fit, interval = NULL), "ordinary bootstrap spread")
-  value <- run(fit)
+  expect_warning(value <- run(fit), "concentrates weight on few observations")
+  expect_true(value$inference[[1L]]$calibration_details$concentrated)
   expect_identical(value$inference[[1L]]$construction, "joint-wild-pilot")
   a <- old$panels[[1L]]
   b <- value$panels[[1L]]
@@ -190,7 +191,7 @@ test_that("restricted components distinguish the full response from separate mar
   varying <- npshape(npscoef(bw, txdat = d["z"], tydat = d$y, tzdat = d["x"],
     iterate = FALSE, betas = TRUE), coefficient = "z", at = "grid", grid = at, lower = -1e5)
   run <- function(fit, ...) plot(fit, errors = "bootstrap", center = "bias-corrected",
-    band.target = "constrained", neval = 5L, B = 399L, perspective = FALSE, output = "data", ...)
+    band.target = "constrained", neval = 5L, B = 1599L, perspective = FALSE, output = "data", ...)
   common <- partial(.32)
   for (obj in list(common, varying)) {
     a <- run(obj)
