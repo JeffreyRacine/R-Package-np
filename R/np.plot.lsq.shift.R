@@ -527,19 +527,8 @@
        all.err = setNames(lapply(out, "[[", "all.err"), labels))
 }
 
-# Near a boundary, bounding every weight by the smallest weight inside one
-# bandwidth can be too pessimistic. Verify the same .30 cap using the exact
-# scalar LL Gram matrix at each training site, without retaining a hat matrix.
 .np_plot_lsq_leverage <- function(x, h) {
-  if (.np_plot_slope_support(x, h)) return(TRUE)
-  for (t in x) {
-    u <- (x - t) / h
-    w <- exp(-.5 * u^2)
-    second <- sum(w * u^2)
-    if (!isTRUE(second > 0 && sum(w) - sum(w * u)^2 / second >= 1 / .30))
-      return(FALSE)
-  }
-  TRUE
+  .np_plot_slope_support(x, h) || .np_plot_ll_leverage(x, h, x)
 }
 
 # Conservative, outcome-independent feasibility check for the existing
