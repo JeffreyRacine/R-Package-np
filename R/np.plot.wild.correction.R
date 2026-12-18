@@ -102,8 +102,6 @@
   x <- X[[1L]]
   g <- G[[1L]]
   y <- as.double(ydat)
-  n <- length(x)
-  m <- length(g)
   slope <- inherits(bws, "scbandwidth")
   index <- inherits(bws, "sibandwidth")
   h <- if (slope) bws[["bw"]][1L] else if (index)
@@ -112,14 +110,26 @@
       min(g) < min(x) || max(g) > max(x) || !isTRUE(length(h) == 1L && h > 0) ||
       !.np_plot_slope_support(x, h, verify = TRUE)) return(NULL)
 
+  design <- .np_plot_wild_design(bws, X, G, y, gradient, slope)
+  if (is.null(design)) return(NULL)
+  process <- .np_plot_wild_process(design, x, g, y, gradient, B, wild, label)
+  if (is.null(process)) return(NULL)
+  target <- if (index) {
+    if (gradient) "Index gradient" else "Index link"
+  } else if (slope) "Derivative along the sole predictor" else if (gradient)
+    "Derivative of the conditional median" else "Conditional median"
+  c(process, list(bandwidth = h, target = target, slope = slope, index = index))
+}
+
+.np_plot_wild_process <- function(design, x, g, y, gradient, B, wild, label) {
+  n <- length(x)
+  m <- length(g)
   # Only uniform multipliers are replayed. The original fit owns the stream.
   replay <- function(expr) {
     scope <- .np_rng_scope_capture(uniform.only = TRUE)
     on.exit(.np_rng_scope_restore(scope))
     force(expr)
   }
-  design <- .np_plot_wild_design(bws, X, G, y, gradient, slope)
-  if (is.null(design)) return(NULL)
   average <- replay(.np_shape_wild_average(n, B, wild))
   tile <- function(first, last)
     .np_plot_wild_tile(design, first, last, average, x, g, y, gradient)
@@ -146,12 +156,7 @@
   delta <- replay(.np_plot_boot_from_hat_blocks_wild(
     hat.block.fun = block, neval = m, ntrain = n, ydat = first.tile$residual,
     fit.mean = numeric(n), B = B, wild = wild, progress.label = label))
-  target <- if (index) {
-    if (gradient) "Index gradient" else "Index link"
-  } else if (slope) "Derivative along the sole predictor" else if (gradient)
-    "Derivative of the conditional median" else "Conditional median"
-  list(draws = delta$t, bandwidth = h, target = target, slope = slope, index = index,
-       concentrated = concentrated)
+  list(draws = delta$t, concentrated = concentrated)
 }
 
 .np_plot_wild_limits <- function(T, D, center, band, alpha, label) {
