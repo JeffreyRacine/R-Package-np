@@ -669,6 +669,23 @@ panel under the same Gaussian and per-draw rank conditions. The index direction
 and bandwidths are held fixed. At the realized wild
 multipliers, or the realized pilot counts, the ordinary corrected operator is applied before projecting
 the weights. Each panel uses its ordinary calibration and corrected center.
+
+For a supplied Ichimura direction with a non-indicator response and
+a manually fixed, unbounded second-order Gaussian local line, omit the
+interval and bias controls to use the joint wild calculation when local
+support permits. This applies to level bounds or monotonicity, without
+curvature, derivative bounds or coupled level and slope restrictions.
+The fitted direction, tuning and realized wild weights are held fixed.
+The same multipliers perturb the link estimate and its finite correction.
+The normal bound adds their standard deviations. Empirical bands divide
+the tail probability between the two contributions. The derivative of
+the link gives the gradient by multiplication by the signed direction.
+The resulting region is intersected with the population restrictions.
+An intersection that was empty with ordinary spread may become nonempty.
+The calculation assumes independent errors, a smooth link and adequate
+support. Residual smoothing bias can affect coverage. If the ordinary
+spread warning appears, those limits omit correction uncertainty.
+
 A partially linear mean retains its unknown slopes. A varying-coefficient
 mean retains its other coefficient functions. Joint full-mean limits use
 \pkg{lpSolveAPI} to find extrema over these nuisance coordinates. Marginal

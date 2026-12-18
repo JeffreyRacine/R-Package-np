@@ -41,7 +41,13 @@
 }
 
 .np_plot_wild_design <- function(bws, X, G, y, gradient, slope) {
-  if (slope) {
+  if (inherits(bws, "sibandwidth")) {
+    training <- function(ii)
+      .np_plot_singleindex_hat_matrix_index(bws, X, X[ii, , drop = FALSE])
+    evaluation <- function(first, last)
+      .np_plot_singleindex_hat_matrix_index(bws, X, G[first:last, , drop = FALSE],
+                                            s = as.integer(gradient))
+  } else if (slope) {
     state <- .np_scoef_fit_internal(bws = bws, txdat = X, tydat = y, exdat = G,
       se = FALSE, iterate = FALSE, .np_coefficient_projection = 1L)
     tr <- .np_scoef_fit_internal(bws = bws, txdat = X, tydat = y,
@@ -99,7 +105,9 @@
   n <- length(x)
   m <- length(g)
   slope <- inherits(bws, "scbandwidth")
-  h <- if (slope) bws[["bw"]][1L] else bws[["bandwidth"]][["x"]]
+  index <- inherits(bws, "sibandwidth")
+  h <- if (slope) bws[["bw"]][1L] else if (index)
+    bws[["bandwidth"]][["index"]] else bws[["bandwidth"]][["x"]]
   if (!is.numeric(x) || !is.numeric(g) || any(!is.finite(c(x, g))) ||
       min(g) < min(x) || max(g) > max(x) || !isTRUE(length(h) == 1L && h > 0) ||
       !.np_plot_slope_support(x, h, verify = TRUE)) return(NULL)
@@ -138,9 +146,11 @@
   delta <- replay(.np_plot_boot_from_hat_blocks_wild(
     hat.block.fun = block, neval = m, ntrain = n, ydat = first.tile$residual,
     fit.mean = numeric(n), B = B, wild = wild, progress.label = label))
-  target <- if (slope) "Derivative along the sole predictor" else if (gradient)
+  target <- if (index) {
+    if (gradient) "Index gradient" else "Index link"
+  } else if (slope) "Derivative along the sole predictor" else if (gradient)
     "Derivative of the conditional median" else "Conditional median"
-  list(draws = delta$t, bandwidth = h, target = target, slope = slope,
+  list(draws = delta$t, bandwidth = h, target = target, slope = slope, index = index,
        concentrated = concentrated)
 }
 
@@ -199,6 +209,7 @@
     calibration.method = if (normal) "normal bound" else "split ranks",
     target = delta$target, resolution.limited = resolution,
     conditioning = paste("Fixed design, bandwidth and wild bank.",
+      if (isTRUE(delta[["index"]])) "Supplied direction held fixed." else
       if (delta$slope) "Local linear derivative." else
         "The transformed conditional mean equals the original median. The offset is fixed.",
       "Residual smoothing bias may remain, especially near boundaries."),

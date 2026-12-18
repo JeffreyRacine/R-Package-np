@@ -276,6 +276,11 @@ between distinct values. If the sample is too small or a pilot fails
 its numerical checks, watch for the ordinary bootstrap spread warning.
 Those limits omit uncertainty in the correction.
 
+For a constrained index band the center uses the original finite
+bootstrap correction. On an eligible local line the fit and the
+correction now vary together before inversion. See \code{\link{npshape}}
+for the supported restrictions and the fixed-direction assumptions.
+
 Use \code{direction.refit=TRUE} to request the structural calculation
 explicitly, including with custom resampling controls. An explicit
 \code{direction.refit=FALSE} retains the fixed-direction calculation. If an

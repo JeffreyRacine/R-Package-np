@@ -326,6 +326,8 @@
         if (.np.index.pilot && identical(temp.boot.raw[["inference"]][["construction"]],
                                         "index-polynomial-wild"))
           index.label <- "index-polynomial-wild"
+        if (identical(temp.boot.raw[["inference"]][["construction"]], "joint-wild-pilot"))
+          index.label <- "joint-wild-pilot"
         temp.err[,] <- temp.boot.raw[["boot.err"]]
         temp.all.err <- temp.boot.raw[["boot.all.err"]]
       }
@@ -766,6 +768,8 @@
           if (is.matrix(plot.out[[1L]][[name]]))
             colnames(plot.out[[1L]][[name]]) <- bws$xnames
       }
+      if (identical(index.label, "joint-wild-pilot"))
+        plot.out[[1L]]$inference <- temp.boot.raw[["inference"]]
       if (identical(index.label, "index-polynomial-wild")) {
         info <- temp.boot.raw[["inference"]]
         if (gradients) info$se <- outer(info$se[i.sort], abs(bws$beta))

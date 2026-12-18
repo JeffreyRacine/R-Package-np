@@ -1,5 +1,9 @@
 # np 0.80-4
 
+* Eligible constrained index plots now use the same wild multipliers
+  for the fit and its estimated bias before applying the restrictions.
+  This covers the link and its signed gradients at a supplied direction.
+
 * More single-predictor slopes and scalar median plots can account for
   uncertainty in the wild bootstrap bias correction. The support check
   now uses the individual Gaussian weights when a common lower bound
