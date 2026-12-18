@@ -1,5 +1,14 @@
 # npRmpi 0.80-4
 
+* Constrained wild bootstrap plots can now account for uncertainty in
+  the correction for a partially linear mean, a varying-coefficient mean
+  or a selected slope. The mean calculation is pointwise. Check each
+  panel in the plot summary for the method and conditioning assumptions.
+
+* When both the bootstrap law and interval are omitted, a warning and
+  plot summary identify ordinary spread that excludes correction
+  uncertainty as descriptive. Saved numerical results are unchanged.
+
 * Eligible constrained index plots now use the same wild multipliers
   for the fit and its estimated bias before applying the restrictions.
   This covers the link and its signed gradients at a supplied direction.
