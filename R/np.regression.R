@@ -853,21 +853,23 @@ npreg.rbandwidth <-
 
     groups <- if (!no.ex && enrow > 1L)
       .np_regression_global_groups(bws, tcon, econ, physical.bw)
-    # Only evaluation sites can be shared. Donors and losses keep every row.
+    native.output.request <- c(output.request, as.integer(!no.ex && !isTRUE(dots[[".np.require.complete", exact = TRUE]]) &&
+                           reg.spec$regtype.engine %in% c("ll", "lp")))
     candidate <- NULL
-    # On the selected dense path, the training response is used twice.
-    # Keep it in full for every smoother, then score all original outcomes.
     # Keep every training identity in the residual preparation. The second
     # pass for a fixed Gaussian LP fit depends on the evaluation site, so
     # share its output, including SEs, and expand before scoring the fit.
     profile.enabled <- .np_profile_enabled()
+    fixed.gaussian <- profile.enabled && se &&
+      reg.spec$regtype.engine %in% c("ll", "lp") &&
+      identical(bws[["type"]], "fixed") &&
+      identical(bws[["ckertype"]], "gaussian") &&
+      identical(as.integer(bws[["ckerorder"]]), 2L) &&
+      identical(bws[["ckerbound"]], "none")
     train.query <- profile.enabled && no.ex && no.ey && isTRUE(.np.context$public) &&
       identical(bws[["type"]], "fixed") && enrow >= 32L &&
       isTRUE(myopti$int_do_tree == DO_TREE_NO) &&
-      (!se || (reg.spec$regtype.engine %in% c("ll", "lp") &&
-               identical(bws[["ckertype"]], "gaussian") &&
-               identical(as.integer(bws[["ckerorder"]]), 2L) &&
-               identical(bws[["ckerbound"]], "none")))
+      (!se || fixed.gaussian)
     if (profile.enabled && (!no.ex || train.query) && no.ey &&
         (bws[["ncon"]] == ncol || npStrictLogicalOption("np.categorical.compress", TRUE)) &&
         bws[["type"]] %in% c("fixed","generalized_nn") && !beta.kernel &&
@@ -887,6 +889,17 @@ npreg.rbandwidth <-
         eord <- eord[part$first,,drop=FALSE]
       }
     }
+    # Keep individual donors in HC0. Pass the exact training partition,
+    # never the external query partition, to the native preparation.
+    if (fixed.gaussian && no.ey && isTRUE(.np.context$public) &&
+        bws[["ncon"]] == ncol && tnrow >= 32L &&
+        isTRUE(myopti$int_do_tree == DO_TREE_NO) &&
+        !isTRUE(attr(groups, "split", exact = TRUE)) &&
+        as.double(tnrow)*ncol <= 1048576) {
+      training <- if (no.ex) candidate else .np_exact_profiles(txdat, tnrow %/% 2L)
+      if (is.list(training) && !is.null(training))
+        attr(native.output.request, ".np.training.profile") <- training$id
+    }
     fit.rows <- function(econ, eydat, myopti, enrow)
       .Call("C_np_regression",
             asDouble(tuno), asDouble(tord), asDouble(tcon), asDouble(tydat),
@@ -901,8 +914,7 @@ npreg.rbandwidth <-
             as.integer(npLpBasisCode(reg.spec$basis.engine)),
             as.integer(enrow),
             as.integer(ncol),
-            c(output.request, as.integer(!no.ex && !isTRUE(dots[[".np.require.complete", exact = TRUE]]) &&
-                           reg.spec$regtype.engine %in% c("ll", "lp"))),
+            native.output.request,
             as.double(cker.bounds.c$lb),
             as.double(cker.bounds.c$ub),
             PACKAGE = "np")

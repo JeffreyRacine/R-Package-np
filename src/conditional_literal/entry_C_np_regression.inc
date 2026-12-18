@@ -315,6 +315,35 @@ SEXP C_np_regression(SEXP tuno,
     empty_rows_ptr = &empty_rows;
   }
 
+  const int *training_profile = NULL;
+  if(do_merr && ncon > 0 && !nordered && !nunordered && !train_is_eval &&
+     !gradient_request_ptr && !fit_projection_ptr &&
+     INTEGER(myopti_i)[REG_DOTREEI] == NP_TREE_FALSE &&
+     INTEGER(myopti_i)[REG_BWI] == BW_FIXED) {
+    SEXP ids = PROTECT(getAttrib(output_request,install(".np.training.profile")));
+    ++extra_protect;
+    if(ids != R_NilValue) {
+      if(TYPEOF(ids) != INTSXP || XLENGTH(ids) != num_train || num_train < 32 ||
+         (double)ncon*num_train > 1048576 || XLENGTH(tcon_r) < (R_xlen_t)ncon*num_train)
+        error("C_np_regression: invalid training partition dimensions");
+      training_profile = INTEGER(ids);
+      int *first = (int *)R_alloc(num_train/2,sizeof(int));
+      int groups = 0;
+      const double *x = REAL(tcon_r);
+      for(int i=0; i<num_train; ++i) {
+        const int id = training_profile[i];
+        if(id < 1 || id > num_train/2 || id > groups+1)
+          error("C_np_regression: invalid training partition index");
+        if(id > groups) first[groups++] = i;
+        for(int k=0; k<ncon; ++k) {
+          const double *v = x + (size_t)k*num_train;
+          if(!R_FINITE(v[i]) || v[i] != v[first[id-1]])
+            error("C_np_regression: training partition joins different targets");
+        }
+      }
+    }
+  }
+
   np_regression(REAL(tuno_r), REAL(tord_r), REAL(tcon_r), REAL(ty_r),
                 REAL(euno_r), REAL(eord_r), REAL(econ_r), REAL(ey_r),
                 REAL(rbw_r), REAL(mcv_r), REAL(padnum_r),
@@ -326,7 +355,8 @@ SEXP C_np_regression(SEXP tuno,
                 do_gerr ? REAL(out_gerr) : NULL,
                 REAL(out_xtra), ckerlb_p, ckerub_p,
                 active_route, active_diagnostics, categorical_compress, empty_rows_ptr,
-                gradient_request_ptr, &variance_unavailable, &gradient_zero_out, fit_projection_ptr);
+                gradient_request_ptr, &variance_unavailable, &gradient_zero_out, fit_projection_ptr,
+                training_profile);
 
   if(gradient_request_ptr != NULL) {
     for(int column = 0; column < nc; ++column)

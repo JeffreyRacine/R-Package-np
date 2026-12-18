@@ -359,6 +359,14 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
     execution->status = NP_REGRESSION_GENERAL_LP_FIT_ERR_ROUTE;
     return R_NilValue;
   }
+  NPTrainingLink *links = NULL;
+  if(hc0_residual_preparing && precision_eligible && BANDWIDTH_reg == BW_FIXED &&
+     !fit_tree_active && !int_cker_bound_extern && !call->do_grad &&
+     !call->fit_projection && !call->empty_rows && !preparation->bootstrap &&
+     preparation->training_profile != NULL && num_obs_eval == num_obs_train) {
+      links = np_training_links(preparation->training_profile,num_obs_train,
+                                num_obs_eval,0,1);
+  }
   for(j = 0; j < num_obs_eval; ++j) {
     const int beta_edge_row = has_beta_edge && np_linear_beta_ann_edge(linear_range, call->matrix_X_continuous_eval[0][j]);
     NPLPSupportRankContext support_rank = {0, owner->nterms, owner->active_design};
@@ -862,6 +870,13 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	      }
 #endif
 
+    if(links && links[j].follower) {
+#ifdef MPI2
+      if(call->fit_progress_active)
+#endif
+        np_progress_fit_loop_step(j + 1, call->fit_progress_total);
+      continue;
+    }
     for(l = 0; l < num_reg_continuous; ++l) {
       owner->eval_continuous[l][0] = call->matrix_X_continuous_eval[l][j];
       if(BANDWIDTH_reg == BW_GEN_NN)
@@ -1111,7 +1126,9 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
              solve_diagnostics.ridge_total==0.0) : np_regression_hc0_lp_prepare_row(
            owner->basis, owner->nterms, owner->solve_workspace.rhs_work,
            hc0_kernel_row, preparation, j,
-           solve_diagnostics.ridge_total == 0.0))) {
+           solve_diagnostics.ridge_total == 0.0)) ||
+         (links && !np_training_apply_links(links,j,owner,preparation,hc0_kernel_row,
+             precise,solve_diagnostics.ridge_total == 0.0,call->mean,NULL,0,1))) {
         execution->status = NP_REGRESSION_GENERAL_LP_FIT_ERR_HC0;
         return R_NilValue;
       }

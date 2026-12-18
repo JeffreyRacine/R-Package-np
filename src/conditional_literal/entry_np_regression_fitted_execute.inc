@@ -366,6 +366,7 @@ static SEXP np_regression_fitted_execute(void *data)
     }
     residual_preparation.bootstrap = call->gradient_request == NULL ? NULL :
       call->gradient_request->bootstrap;
+    residual_preparation.training_profile = call->training_profile;
     residual_preparation.response = vector_Y_extern;
     residual_preparation.evaluation_to_donor = training_identity;
     residual_preparation.num_obs_train = num_obs_train_extern;

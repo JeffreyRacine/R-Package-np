@@ -201,7 +201,7 @@ SEXP C_np_plot_regression_gradient_projection(SEXP args)
     INTEGER(v[15]),INTEGER(v[16]),&bern,&basis,REAL(mean),NULL,op[REG_GRAD]?REAL(grad):NULL,NULL,
     extra,REAL(v[22]),REAL(v[23]),route,diag,op[REG_CATCOMPI],
     allow_empty?&empty_rows:NULL,NULL,
-    &variance_unavailable,&gradient_zero,&projection);
+    &variance_unavailable,&gradient_zero,&projection,NULL);
   int skipped=0;
   if(allow_empty)for(int i=0;i<m;++i)skipped+=INTEGER(empty)[i]!=0;
   if(projection.emitted+skipped!=m)
