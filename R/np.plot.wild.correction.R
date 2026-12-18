@@ -2,7 +2,7 @@
 # a level or first derivative. S evaluates the training means. For the same
 # bank U as the fit draws, the corrected center is (H + K)y, where
 # K = H diag(1 - rowMeans(U)) (I - S). Never form the full training matrix.
-.np_plot_slope_support <- function(x, h) {
+.np_plot_slope_support <- function(x, h, verify = FALSE) {
   z <- sort((x - mean(x)) / h)
   if (any(!is.finite(z)) || length(unique(z)) < 5L) return(FALSE)
   left <- findInterval(z - 1, z)
@@ -18,7 +18,13 @@
   first <- sums(z) - z * m
   second <- sums(z * z) - z * (2 * first + m * z)
   # Bound each training leverage from the Gram matrix within one bandwidth.
-  isTRUE(all(second > 0 & m - first^2 / second >= exp(.5) / .30))
+  certified <- second > 0 & m - first^2 / second >= exp(.5) / .30
+  if (isTRUE(all(certified))) return(TRUE)
+  if (!verify || anyNA(certified)) return(FALSE)
+
+  # The lower bound ignores distant observations. Check only unresolved
+  # sites, keeping the original coordinates for the weighted calculation.
+  .np_plot_ll_leverage(x, h, unique(sort(x)[!certified]))
 }
 
 # Near a boundary, bounding every weight by the smallest weight inside one
@@ -97,7 +103,7 @@
   h <- if (slope) bws[["bw"]][1L] else bws[["bandwidth"]][["x"]]
   if (!is.numeric(x) || !is.numeric(g) || any(!is.finite(c(x, g))) ||
       min(g) < min(x) || max(g) > max(x) || !isTRUE(length(h) == 1L && h > 0) ||
-      !.np_plot_slope_support(x, h)) return(NULL)
+      !.np_plot_slope_support(x, h, verify = TRUE)) return(NULL)
 
   # Only uniform multipliers are replayed. The original fit owns the stream.
   replay <- function(expr) {

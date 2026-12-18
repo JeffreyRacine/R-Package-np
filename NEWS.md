@@ -1,5 +1,11 @@
 # np 0.80-4
 
+* More single-predictor slopes and scalar median plots can account for
+  uncertainty in the wild bootstrap bias correction. The support check
+  now uses the full Gaussian weights when the nearby observations alone
+  cannot establish the leverage bound. The bandwidth and the limits on
+  leverage and individual influence are unchanged.
+
 * With bias-corrected bootstrap plots and the interval omitted, eligible
   single-predictor slopes in `npscoef` and scalar medians in `nplsqreg`
   propagate the uncertainty of the wild bias estimate. Scalar local

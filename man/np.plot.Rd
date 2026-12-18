@@ -228,8 +228,11 @@ and \code{center="bias-corrected"}. Leave \code{interval} unspecified.
 The experimental wild calculation uses the same multipliers for the
 fit and its estimated bias. It requires a supplied fixed bandwidth
 in data units, unbounded second-order Gaussian smoothing and adequate
-local support on the whole grid. It holds the design and bandwidth
-fixed. Check the construction in \code{summary()} and heed warnings
+local support on the whole grid. When observations within one bandwidth
+do not establish the leverage bound, the calculation checks the
+Gaussian weights at the supplied bandwidth. Sparse neighborhoods and
+excessive influence by individual observations can still prevent its
+use. The calculation holds the design and bandwidth fixed. Check the construction in \code{summary()} and heed warnings
 about ordinary spread, sparse support or rank resolution. Residual
 bias can be severe near boundaries or where the function bends sharply.
 
