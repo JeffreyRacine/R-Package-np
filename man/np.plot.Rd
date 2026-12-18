@@ -232,7 +232,8 @@ local support on the whole grid. When a common lower bound is inconclusive,
 the calculation checks individual Gaussian weights within one bandwidth
 to establish local support. Sparse neighborhoods and
 excessive influence by individual observations can still prevent its
-use. The calculation holds the design and bandwidth fixed. Check the construction in \code{summary()} and heed warnings
+use. The calculation holds the design and bandwidth fixed. Check the
+construction in \code{summary()} and heed warnings
 about ordinary spread, sparse support or rank resolution. Residual
 bias can be severe near boundaries or where the function bends sharply.
 
@@ -2027,6 +2028,19 @@ adaptive NN means and first derivatives on those bounds, with the observed
 training range, full-rank and zero-ridge requirements. On the two saved ANN
 fits the simultaneous slope widths averaged 39.98 and 17.59. The pointwise
 slope bands covered 50 and 46 of their respective 50 coordinates.
+
+  Check the warning and the \code{correction_uncertainty} column of
+  \code{summary(p)$bands} for a plot saved with \code{output="data"}.
+  A corrected center can still have ordinary bootstrap spread. If a
+  warning says that uncertainty in the estimated correction is omitted,
+  use those limits only to describe variability. They can undercover.
+  With the law, interval and bias controls omitted, new results mark
+  these targets as descriptive. Check each panel separately. Neither
+  replaying a saved plot nor specifying a law adds a missing contribution.
+
+  For eligible constrained wild plots, the fit and correction vary
+  together before the population restrictions are imposed. See
+  \code{\link{npshape}} for the restrictions and conditioning assumptions.
 
   In the legacy bootstrap construction, \code{center="bias-corrected"}
   recenters the plotted bootstrap bounds on a method-specific

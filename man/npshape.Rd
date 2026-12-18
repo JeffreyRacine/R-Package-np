@@ -686,6 +686,29 @@ The calculation assumes independent errors, a smooth link and adequate
 support. Residual smoothing bias can affect coverage. If the ordinary
 spread warning appears, those limits omit correction uncertainty.
 
+This approach also applies to pointwise means in \code{npplreg} and
+\code{npscoef} and to the selected slope in \code{npscoef}, including
+simultaneous slope bands. Use a single numeric regressor and a separate
+numeric smoothing variable. Supply fixed bandwidths in data units and
+use unbounded second-order Gaussian local lines. The partially linear
+calculation requires a common bandwidth for the response and regressor
+fits. The varying-coefficient calculation requires a noniterated fit
+and restrictions on the slope for a slope plot. The residuals and
+correction use the full fitted response, including nuisance estimation.
+Local support, rank, leverage and influence checks apply throughout.
+These checks may decline the calculation even for a large sample.
+
+Use the wild bootstrap and omit the interval and bias controls. The
+calculation conditions on the observed design and supplied tuning.
+It can add appreciable time and make bands wider. A joint band covers
+the requested grid within one panel. Separate panels have no joint
+coverage guarantee. Extra restriction nodes must be in the training
+range. They impose population constraints and carry no additional
+confidence statements. The band concerns the population target.
+The projected curve is shown separately. For joint full-mean bands or
+other cases where the ordinary spread warning appears, the limits omit
+uncertainty in the estimated correction. Treat them as descriptive.
+
 A partially linear mean retains its unknown slopes. A varying-coefficient
 mean retains its other coefficient functions. Joint full-mean limits use
 \pkg{lpSolveAPI} to find extrema over these nuisance coordinates. Marginal

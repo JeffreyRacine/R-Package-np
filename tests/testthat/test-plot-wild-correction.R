@@ -155,3 +155,59 @@ test_that("a restricted link and its signed slopes share the finite wild correct
   expect_null(attr(object$bws, "np.plot.shape.scalar", exact = TRUE))
   expect_identical(seed, .Random.seed)
 })
+
+test_that("a corrected center with ordinary spread reports its scope on new default calls", {
+  x <- seq(-1, 1, length.out = 110L)
+  d <- data.frame(x, y = sin(3 * x) + cos(17 * seq_along(x)))
+  fit <- npscoef(y ~ x, data = d, bws = .11)
+  run <- function(...) plot(fit, errors = "bootstrap", gradients = TRUE,
+    center = "bias-corrected", B = 199L, neval = 5L, output = "data", ...)
+  expect_warning(value <- run(), "descriptive variability only")
+  expect_warning(named <- run(bootstrap = "wild"), "ordinary bootstrap spread")
+  expect_warning(literal <- run(interval = NULL), "ordinary bootstrap spread")
+  expect_identical(value$panels, named$panels)
+  expect_identical(value$panels, literal$panels)
+  expect_true(isTRUE(value$inference[[1L]][["descriptive"]]))
+  expect_null(named$inference[[1L]][["descriptive"]])
+  expect_null(literal$inference[[1L]][["descriptive"]])
+  saved <- unserialize(serialize(value, NULL))
+  expect_true(all(grepl("Descriptive variability only", summary(saved)$bands$correction_uncertainty)))
+  saved$inference[[1L]]$descriptive <- NULL
+  expect_false(any(grepl("Descriptive variability only", summary(saved)$bands$correction_uncertainty)))
+})
+
+test_that("restricted components distinguish the full response from separate marginal fits", {
+  skip_if_not_installed("lpSolveAPI")
+  i <- seq_len(200L)
+  d <- data.frame(x = seq(-1, 1, length.out = length(i)), z = cos(1.25 * i))
+  d$y <- sin(d$x) + cos(i)
+  at <- c(-.55, 0, .55)
+  partial <- function(h) npshape(npplreg(npplregbw(y ~ z | x, data = d,
+    bws = matrix(c(.32, h), 2L), regtype = "ll", bandwidth.compute = FALSE)),
+    at = "grid", grid = at, lower = -1e5)
+  bw <- npscoefbw(xdat = d["z"], ydat = d$y, zdat = d["x"], bws = .34,
+                  regtype = "ll", bandwidth.compute = FALSE)
+  varying <- npshape(npscoef(bw, txdat = d["z"], tydat = d$y, tzdat = d["x"],
+    iterate = FALSE, betas = TRUE), coefficient = "z", at = "grid", grid = at, lower = -1e5)
+  run <- function(fit, ...) plot(fit, errors = "bootstrap", center = "bias-corrected",
+    band.target = "constrained", neval = 5L, B = 399L, perspective = FALSE, output = "data", ...)
+  common <- partial(.32)
+  for (obj in list(common, varying)) {
+    a <- run(obj)
+    expect_true(all(summary(a)$bands$construction == "joint-wild-pilot"))
+    expect_warning(b <- run(obj, interval = NULL), "ordinary bootstrap spread")
+    for (j in seq_along(a$panels)) {
+      before <- b$panels[[j]]
+      after <- a$panels[[j]]
+      expect_identical(before$values, after$values)
+      expect_true(all(after$intervals$lower <= before$intervals$lower))
+      expect_true(all(after$intervals$upper >= before$intervals$upper))
+    }
+    expect_null(attr(obj$bws, "np.plot.shape.component", exact = TRUE))
+  }
+  expect_warning(u <- run(partial(.45)), "descriptive variability only")
+  expect_true(all(vapply(u$panels, function(p)
+    grepl("Descriptive", p$display$shape$band_label), logical(1))))
+  s <- run(varying, gradients = TRUE, band = "all")
+  expect_true(all(summary(s)$bands$construction == "joint-wild-pilot"))
+})
