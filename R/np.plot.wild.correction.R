@@ -22,23 +22,22 @@
   if (isTRUE(all(certified))) return(TRUE)
   if (!verify || anyNA(certified)) return(FALSE)
 
-  # The lower bound ignores distant observations. Check only unresolved
-  # sites, keeping the original coordinates for the weighted calculation.
-  .np_plot_ll_leverage(x, h, unique(sort(x)[!certified]))
-}
-
-# Near a boundary, bounding every weight by the smallest weight inside one
-# bandwidth can be too pessimistic. Verify the same .30 cap using the exact
-# scalar LL Gram matrix at each training site, without retaining a hat matrix.
-.np_plot_ll_leverage <- function(x, h, sites) {
-  for (t in sites) {
-    u <- (x - t) / h
-    w <- exp(-.5 * u^2)
-    second <- sum(w * u^2)
-    if (!isTRUE(second > 0 && sum(w) - sum(w * u)^2 / second >= 1 / .30))
-      return(FALSE)
+  # Recheck just the unresolved neighborhoods with their actual Gaussian
+  # weights. Distant observations cannot reduce the Schur complement.
+  ordered <- sort(x)
+  for (i in which(!certified)) {
+    near <- ordered[seq.int(left[i] + 1L, right[i])]
+    if (!.np_plot_ll_leverage((near - ordered[i]) / h)) return(FALSE)
   }
   TRUE
+}
+
+# Intercept leverage at a training site is the reciprocal of the weighted
+# Schur complement for u = (x - site) / bandwidth. Keep each tied donor.
+.np_plot_ll_leverage <- function(u) {
+  w <- exp(-.5 * u^2)
+  second <- sum(w * u^2)
+  isTRUE(second > 0 && sum(w) - sum(w * u)^2 / second >= 1 / .30)
 }
 
 .np_plot_wild_design <- function(bws, X, G, y, gradient, slope) {
