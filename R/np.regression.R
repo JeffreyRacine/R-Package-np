@@ -1087,11 +1087,18 @@ npreg.rbandwidth <-
     candidate <- NULL
     # On the selected dense path, the training response is used twice.
     # Keep it in full for every smoother, then score all original outcomes.
-    # Error estimates and active trees retain the training identity owner.
-    train.query <- no.ex && no.ey && !se && isTRUE(.np.context$public) &&
+    # Keep every training identity in the residual preparation. The second
+    # pass for a fixed Gaussian LP fit depends on the evaluation site, so
+    # share its output, including SEs, and expand before scoring the fit.
+    profile.enabled <- .np_profile_enabled()
+    train.query <- profile.enabled && no.ex && no.ey && isTRUE(.np.context$public) &&
       identical(bws[["type"]], "fixed") && enrow >= 32L &&
-      isTRUE(myopti$int_do_tree == DO_TREE_NO)
-    if (.np_profile_enabled() && (!no.ex || train.query) && no.ey &&
+      isTRUE(myopti$int_do_tree == DO_TREE_NO) &&
+      (!se || (reg.spec$regtype.engine %in% c("ll", "lp") &&
+               identical(bws[["ckertype"]], "gaussian") &&
+               identical(as.integer(bws[["ckerorder"]]), 2L) &&
+               identical(bws[["ckerbound"]], "none")))
+    if (profile.enabled && (!no.ex || train.query) && no.ey &&
         (bws[["ncon"]] == ncol || npStrictLogicalOption("np.categorical.compress", TRUE)) &&
         !capture.inference && bws[["type"]] %in% c("fixed","generalized_nn") && !beta.kernel &&
         bws[["ncon"]] > 0L && enrow > 1L &&
