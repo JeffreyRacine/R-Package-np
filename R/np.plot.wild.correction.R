@@ -21,6 +21,20 @@
   isTRUE(all(second > 0 & m - first^2 / second >= exp(.5) / .30))
 }
 
+# Near a boundary, bounding every weight by the smallest weight inside one
+# bandwidth can be too pessimistic. Verify the same .30 cap using the exact
+# scalar LL Gram matrix at each training site, without retaining a hat matrix.
+.np_plot_ll_leverage <- function(x, h, sites) {
+  for (t in sites) {
+    u <- (x - t) / h
+    w <- exp(-.5 * u^2)
+    second <- sum(w * u^2)
+    if (!isTRUE(second > 0 && sum(w) - sum(w * u)^2 / second >= 1 / .30))
+      return(FALSE)
+  }
+  TRUE
+}
+
 .np_plot_wild_design <- function(bws, X, G, y, gradient, slope) {
   if (slope) {
     state <- .np_scoef_fit_internal(bws = bws, txdat = X, tydat = y, exdat = G,
