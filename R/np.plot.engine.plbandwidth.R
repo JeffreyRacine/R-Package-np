@@ -87,7 +87,8 @@
     }
 
     interval.construction <- if (.ordinary.sd) "ordinary-bootstrap-sd"
-    panel.inference <- .ordinary.sd || !is.null(attr(bws, "np.plot.shape.component", exact = TRUE))
+    panel.inference <- .ordinary.sd || !is.null(attr(bws, "np.plot.shape.component", exact = TRUE)) ||
+      isTRUE(attr(bws, "np.plot.shape.default", exact = TRUE))
     sub.supplied <- !missing(sub)
 
     engine.ctx <- .np_plot_engine_begin(plot.par.mfrow = plot.par.mfrow)

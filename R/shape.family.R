@@ -576,6 +576,8 @@
     stop("direction.refit = TRUE is unavailable for affine shape bands.", call. = FALSE)
   if (restricted.band && s$family %in% c("npplreg", "npscoef", "npindex"))
     attr(parent$bws, "np.plot.shape.affine") <- TRUE
+  if (restricted.band && !density.band && .np_plot_descriptive_request(supplied))
+    attr(parent$bws, "np.plot.shape.default") <- TRUE
   # Bounds and monotone boxes can be inverted on the original index
   # coordinates. Do not select the procedure using the fitted active set.
   if (restricted.band && identical(s$family, "npindex") &&
@@ -589,7 +591,7 @@
   if (restricted.band && s$family %in% c("npplreg", "npscoef") &&
       !is.null(s$z) && ncol(s$x) == 1L && identical(dots[["bootstrap"]], "wild") &&
       !any(c("interval", "bias.control") %in% supplied) &&
-      !isTRUE(dots[["boxplots"]]) && !length(s$derivatives) &&
+      !isTRUE(dots[["factor.boxplot"]]) && !length(s$derivatives) &&
       all(s$constraint %in% c("nondecreasing", "nonincreasing")) &&
       is.null(.np_shape_cross_request(s, FALSE)) &&
       (!gradient || identical(s$index, 2L)) &&
@@ -646,6 +648,8 @@
     wild <- if (is.null(dots$boot.control$wild)) "mammen" else dots$boot.control$wild
     value <- if (s$family == "npindex") .np_shape_index_band(value, object, s, wild, dots$boot.control$blocklen) else
       .np_shape_semiparametric_band(value, object, s, wild, dots$boot.control$blocklen)
+    if (isTRUE(attr(parent$bws, "np.plot.shape.default", exact = TRUE)))
+      value <- .np_shape_descriptive_labels(value)
   }
   if (restricted.band) {
     implicit <- setdiff(c("center", "bootstrap", "output"), supplied)
@@ -721,4 +725,21 @@
                  s$sample[i], a[i], b[i]), call. = FALSE)
   }
   invisible(NULL)
+}
+
+# Avoid nominal confidence wording on newly marked constrained displays.
+.np_shape_descriptive_labels <- function(value) {
+  for (i in seq_along(value$panels)) {
+    p <- value$panels[[i]]
+    ids <- unique(p$values$target_id)
+    owners <- unique(value$targets$inference_id[match(ids, value$targets$target_id)])
+    if (!length(owners) || anyNA(owners) ||
+        !all(vapply(owners, function(k) isTRUE(value$inference[[k]][["descriptive"]]), logical(1))))
+      next
+    shape <- p$display$shape
+    shape$band_label <- "Descriptive bootstrap spread (correction uncertainty omitted)"
+    shape$band_labels[] <- paste(names(shape$band_labels), shape$band_label)
+    value$panels[[i]]$display$shape <- shape
+  }
+  value
 }

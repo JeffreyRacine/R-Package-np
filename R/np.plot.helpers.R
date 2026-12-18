@@ -17837,16 +17837,43 @@ compute.default.error.range <- function(center, err) {
   description <- switch(family,
     npindex = "Ordinary bootstrap spread with the fitted direction held fixed.",
     nplsqreg = "Ordinary transformed-response bootstrap spread.",
+    npplreg = "Ordinary partially linear bootstrap spread.",
     npscoef = "Ordinary smooth-coefficient bootstrap spread.",
     npconmode = "Ordinary probability bootstrap spread.",
     npcdens = , npcdist = "Ordinary bootstrap spread.")
   if (!is.null(description)) paste(description, "Correction uncertainty is omitted.")
 }
 
-.np_plot_ordinary_warning <- function() {
+# Require the original public names. A named NULL remains a choice.
+.np_plot_descriptive_request <- function(supplied) {
+  is.character(supplied) &&
+    !any(c("bootstrap", "interval", "bias.control") %in% .np_plot_data_supplied_names(supplied))
+}
+
+# Only label owners that actually used ordinary spread. A second panel
+# can have a joint calculation even when the first panel raised a notice.
+.np_plot_descriptive <- function(x) {
+  if (!inherits(x, "np_plot_data")) return(x)
+  family <- x[["family"]]
+  note <- .np_plot_ordinary_note(family)
+  if (is.null(note)) return(x)
+  for (i in seq_along(x[["inference"]])) {
+    m <- x[["inference"]][[i]]
+    if (identical(family, "npplreg") && identical(m[["construction"]], "ordinary-spread"))
+      m$correction_uncertainty <- note
+    if (identical(m[["correction_uncertainty"]], note)) {
+      m$descriptive <- TRUE
+      x$inference[[i]] <- m
+    }
+  }
+  x
+}
+
+.np_plot_ordinary_warning <- function(descriptive = FALSE) {
   .np_warning(paste("The bias-corrected center uses ordinary bootstrap spread.",
                     "The intervals omit uncertainty in the estimated correction.",
-                    "See ?plot.np and check coverage for your design."), call. = FALSE)
+                    if (descriptive) "Treat these limits as descriptive variability only. See ?plot.np."
+                    else "See ?plot.np and check coverage for your design."), call. = FALSE)
 }
 
 .np_plot_percentile_correction_error <- function() {
@@ -17856,14 +17883,17 @@ compute.default.error.range <- function(center, err) {
        call. = FALSE)
 }
 
-.np_plot_spread_notice <- function(expr, require.correction = FALSE) {
+.np_plot_spread_notice <- function(expr, require.correction = FALSE, descriptive = FALSE) {
   ordinary <- FALSE
   result <- withVisible(withCallingHandlers(expr,
     np_ordinary_spread = function(cnd) {
       if (require.correction) .np_plot_percentile_correction_error()
       ordinary <<- TRUE
     }))
-  if (ordinary) .np_plot_ordinary_warning()
+  if (ordinary) {
+    .np_plot_ordinary_warning(descriptive)
+    if (descriptive) result$value <- .np_plot_descriptive(result$value)
+  }
   if (result$visible) result$value else invisible(result$value)
 }
 
@@ -18951,12 +18981,16 @@ compute.bootstrap.errors.plbandwidth =
         boot.t = boot.out$t,
         oversmooth.boot = oversmooth.boot
       )
-    .npRmpi_profile_finalize_bootstrap(
+    result <- .npRmpi_profile_finalize_bootstrap(
       boot.err = boot.err,
       bxp = all.bp,
       boot.all.err = boot.all.err,
       ctx = prof.ctx
     )
+    if (isTRUE(attr(bws, "np.plot.shape.default", exact = TRUE)) &&
+        .np_plot_center_is_bias_corrected(plot.errors.center))
+      result$inference <- list(construction = "ordinary-spread")
+    result
   }
 
 compute.bootstrap.errors.bandwidth =

@@ -1018,7 +1018,8 @@ plot.lsqregression <- function(x, tau = NULL, gradients = FALSE,
       value <- .npreg_finish_plot_call(
         .np_with_seed(random.seed, do.call(.np_plot_condbandwidth_engine, .np_plot_literal_labels(args))), publisher)
       .np_plot_data_finish(value, x$bws, args, .np_plot_condbandwidth_engine, random.seed)
-    }, require.correction = strict.percentile)
+    }, require.correction = strict.percentile,
+       descriptive = .np_plot_descriptive_request(names(dots.call)))
   }
   if (isTRUE(family.request[["ordinary.bootstrap.sd"]])) {
     args$.ordinary.sd <- TRUE
