@@ -42,7 +42,7 @@
 
 # Keep every donor and its original index. Only external repeated targets
 # are exchangeable for NN radii. A conditional key includes the response.
-.np_profile_density_sites <- function(type, training) {
+.np_profile_query_type <- function(type, training) {
   identical(type, "fixed") ||
     (!training && type %in% c("generalized_nn", "adaptive_nn"))
 }

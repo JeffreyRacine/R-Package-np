@@ -2425,7 +2425,7 @@ npreghat.rbandwidth <-
       eval.points <- if (no.ex) NULL else exdat
       query.map <- NULL
       if (!leave.one.out && is.null(groups) && !beta.kernel &&
-          identical(bws$type, "fixed") &&
+          .np_profile_query_type(bws[["type", exact = TRUE]], no.ex) &&
           (!no.ex || (nrow(txdat) >= 32L && !npUseContinuousTree(ncon, bws)))) {
         request <- if (no.ex) txdat else exdat
         query.map <- .np_profile_query(nrow(request), ncon, request,

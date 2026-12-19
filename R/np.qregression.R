@@ -1010,7 +1010,7 @@ npqreg.condbandwidth <-
     empty.flags <- NULL
     empty.row.labels <- rownames(txeval)
     query.map <- .np_profile_query(enrow, bws$xncon, txeval,
-      eligible = identical(bws$type, "fixed") &&
+      eligible = .np_profile_query_type(bws[["type", exact = TRUE]], no.ex) &&
         (!no.ex || (enrow >= 32L && !npUseContinuousTree(bws$xncon, bws))))
     if (!is.null(query.map)) {
       full.eval <- txeval
