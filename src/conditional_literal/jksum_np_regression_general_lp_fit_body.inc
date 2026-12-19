@@ -593,7 +593,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	               !np_regression_hc0_lp_prepare_row(
 	                 owner->basis, owner->nterms, owner->solve_workspace.rhs_work,
 	                 owner->mpi_kernel_row, preparation, jj,
-	                 solve_diagnostics_owner.ridge_total == 0.0)) {
+	                 solve_diagnostics_owner.ridge_total == 0.0,NULL)) {
 	              owner_solve_failed = 1;
 	              break;
 	            }
@@ -1117,18 +1117,24 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
                             precise && !cubic_qr ? owner->eval_basis : owner->solve_workspace.rhs_work, j);
     }
     if(hc0_residual_preparing) {
+      NPProfileResidual shared_row;
+      NPProfileResidual *memo = NULL;
+      if(links && links[j].next >= 0 && np_profile_range(0.0L,call->mean[j])) {
+        shared_row = (NPProfileResidual){.centre = call->mean[j]};
+        memo = &shared_row;
+      }
       for(i = 0; i < owner->nterms; ++i)
         owner->solve_workspace.rhs_source[i] = owner->eval_basis[i];
       if(np_lp_solve_workspace_solve_adjoint_factored(
            &owner->solve_workspace, owner->nterms, 1,
            pristine_anchor, &solve_diagnostics) != NP_LP_SOLVE_POLICY_OK ||
          !(precise ? np_regression_precision_residual(&owner->precision,preparation,j,
-             solve_diagnostics.ridge_total==0.0) : np_regression_hc0_lp_prepare_row(
+             solve_diagnostics.ridge_total==0.0,memo) : np_regression_hc0_lp_prepare_row(
            owner->basis, owner->nterms, owner->solve_workspace.rhs_work,
            hc0_kernel_row, preparation, j,
-           solve_diagnostics.ridge_total == 0.0)) ||
+           solve_diagnostics.ridge_total == 0.0,memo)) ||
          (links && !np_training_apply_links(links,j,owner,preparation,hc0_kernel_row,
-             precise,solve_diagnostics.ridge_total == 0.0,call->mean,NULL,0,1))) {
+             precise,solve_diagnostics.ridge_total == 0.0,call->mean,NULL,0,1,memo))) {
         execution->status = NP_REGRESSION_GENERAL_LP_FIT_ERR_HC0;
         return R_NilValue;
       }
