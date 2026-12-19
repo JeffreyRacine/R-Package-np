@@ -1,5 +1,18 @@
 # np 0.80-4
 
+* Set `options(np.profile.compress = TRUE)` to reuse exact repeated
+  profiles on eligible regression, density and distribution searches,
+  fits and kernel sums. The option is off by default. The sample size
+  is unchanged, and cross-validation still deletes one observation at
+  a time. Regression uncertainty uses individual responses. See
+  `?np.options` for restrictions and the separate categorical switch.
+
+* With profile reporting enabled, summaries can show distinct row
+  counts, grouped search evaluations and reuse of evaluation points.
+  A count alone does not imply a faster calculation. Exogeneity tests
+  that report profile counts also have a dedicated summary method.
+
+
 * Constrained wild bootstrap plots can now account for uncertainty in
   the correction for a partially linear mean, a varying-coefficient mean
   or a selected slope. The mean calculation is pointwise. Check each
