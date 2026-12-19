@@ -83,7 +83,8 @@
   out
 }
 
-.np_ann_unconditional_se <- function(bws, data, evaluation, density) {
+.np_ann_unconditional_se <- function(bws, data, evaluation, density,
+                                       query.map = NULL) {
   reason <- .np_ann_se_domain(bws, nrow(data), density)
   if (!is.null(reason)) {
     .np_warning(paste0("Adaptive-NN standard errors are unavailable: ", reason,
@@ -91,11 +92,16 @@
                 call. = FALSE)
     return(rep.int(NA_real_, nrow(evaluation)))
   }
+  # Same donor spacings for every copy of a target. Keep the whole
+  # training sample and count missing uncertainty after restoring rows.
+  if (!is.null(query.map))
+    evaluation <- evaluation[query.map$first, , drop = FALSE]
   progress.context <- new.env(parent = emptyenv())
   progress.context$state <- .np_progress_begin(
     "Adaptive-NN standard errors", total = nrow(evaluation), surface = "fit")
   on.exit(.np_progress_end(progress.context$state), add = TRUE)
   out <- .npRmpi_ann_unconditional_se(bws, data, evaluation, density, progress.context)
+  if (!is.null(query.map)) out <- .np_profile_gather(out, query.map)
   if (anyNA(out))
     .np_warning(paste0("Adaptive-NN standard errors are unavailable for ",
       sum(is.na(out)), " evaluation row(s): a NN or boundary spacing pilot is ",
