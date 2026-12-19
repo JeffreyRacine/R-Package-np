@@ -26488,13 +26488,16 @@ static int np_regression_projected_next(
 #endif
 /* End projected-pair implementation. */
 
+#include "profile_residual.h"
+
 /* The preparation owner supplies its accepted mean adjoint and actual kernel
  * row.  Only off-diagonal donors enter the stable residual identity; donor
  * identity is explicit even when training coordinates are duplicated. */
 static int np_regression_hc0_lp_prepare_row(
   double **basis, const int nterms, const double *projection,
   const double *kernel_row, NPRegressionResidualPreparation *preparation,
-  const int evaluation, const int unregularized)
+  const int evaluation, const int unregularized,
+  NPProfileResidual *memo)
 {
   NPResidualOffDiagonal state = {0};
   long double normalized = 0.0L;
@@ -26534,6 +26537,7 @@ static int np_regression_hc0_lp_prepare_row(
       return 0;
     if(preparation->bootstrap != NULL)
       preparation->bootstrap->weight[donor] = influence;
+    if(memo) np_profile_residual_add(memo,influence,preparation->response[donor]);
     np_residual_offdiag_add(&state, influence,
       (long double)preparation->response[self] -
         (long double)preparation->response[donor]);
@@ -27730,12 +27734,14 @@ static int np_regression_precision_prepare(
     owner->precision_kernel,n,owner->nterms,ridge,anchor);
 }
 static int np_regression_precision_residual(NPRegressionPrecision *q,
-  NPRegressionResidualPreparation *preparation, int evaluation, int unregularized)
+  NPRegressionResidualPreparation *preparation, int evaluation, int unregularized,
+  NPProfileResidual *memo)
 {
   const int self=preparation->evaluation_to_donor[evaluation];
   int support=0;NPResidualOffDiagonal state={0};long double normalized=0;
   for(int i=0;i<q->n;++i){
     support+=q->weights[i]!=0;
+    if(memo && i!=self) np_profile_residual_add(memo,q->row[i],preparation->response[i]);
     if(i!=self)np_residual_offdiag_add(&state,q->row[i],
       (long double)preparation->response[self]-preparation->response[i]);
   }
