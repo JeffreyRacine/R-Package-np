@@ -11,7 +11,7 @@ struct NPProfileLC {
   int *representative;
   const double *response;
   double **xu, **xo, **xc, *usage;
-  int n, g, nu, no, nc, single;
+  int n, g, nu, no, nc, single, check_deleted;
   int *count, *head, *next, criterion;
   double **site, **query;
   double *center, *sum, *spread, *row, *loss, *range, *diagonal;
@@ -44,7 +44,8 @@ static void np_profile_lc_add(double x, double *sum, double *c)
 
 /* Use first occurrence order in the physical training frame, including
  * permutations made by the incumbent. One bounded allocation, no G by G
- * cache. MAE alone repurposes the setup indices for individual losses. */
+ * cache. The same indices also serve individual absolute losses and
+ * exceptional products at deleted scalar sites. */
 NPProfileLC *np_profile_lc_prepare(int n, int nu, int no, int nc,
   double **xu, double **xo, double **xc, const double *y, double *usage, int criterion)
 {
@@ -126,7 +127,7 @@ NPProfileLC *np_profile_lc_prepare(int n, int nu, int no, int nc,
    * lower bound on the RMS, independently of the between-site range. */
   double within=0.0;
   for(int k=0;k<g;k++){
-    if(a->count[k]==1) a->single=1;
+    if(a->count[k]==1) a->single++;
     within+=a->spread[k];
   }
   if(!(within>0) || !R_FINITE(within) ||
@@ -134,7 +135,9 @@ NPProfileLC *np_profile_lc_prepare(int n, int nu, int no, int nc,
        sqrt(DBL_EPSILON)*sqrt(within/n)) goto decline;
   if(criterion==RBWM_CVAIC && (a->single || within/n < DBL_MIN)) goto decline;
   a->criterion=criterion;
-  if(criterion==RBWM_CVMAE){
+  a->check_deleted = a->single && criterion==RBWM_CVLS &&
+                     np_lp_engine_extern==NP_LP_ENGINE_SCALAR;
+  if(criterion==RBWM_CVMAE || a->check_deleted){
     a->head=first;
     a->next=ids;
     for(int k=0;k<g;k++) first[k]=-1;
@@ -153,14 +156,13 @@ decline:
   return NULL;
 }
 
-/* Certify a positive ordinary deleted denominator before choosing the
- * arithmetic. A repeated site has its own donor. For singleton sites
- * certify every off-site weight using the coordinate ranges. */
+/* Repeated sites retain an own-site donor. Scalar CVLS checks actual
+ * singleton support after deletion. Other paths retain the range bound. */
 static int np_profile_lc_admit(const NPProfileLC *a, const int *kc,
     const int *ku, const int *ko, const int *op, double **bw,
     const double *lambda, const int *categories)
 {
-  const int single=a->single;
+  const int single=a->single && !a->check_deleted;
   for(int j=0;j<a->nu+a->no+a->nc;j++) if(op[j]!=OP_NORMAL) return 0;
   double mass=0.0;
   for(int j=0;j<a->nc;j++){
@@ -187,6 +189,7 @@ static int np_profile_lc_admit(const NPProfileLC *a, const int *kc,
     double l=lambda[a->nu+j];
     if((ko[j]!=wvr && ko[j]!=liracine) || !(l>=0 && l<=1)) return 0;
     if(ko[j]==wvr){
+      if(l==1 && a->check_deleted) continue; /* zero row, invalid trial */
       if(l==1) return 0;
       mass+=log(0.5*(1-l));
     }
@@ -297,6 +300,32 @@ static int np_profile_polynomial_row(NPProfileLC *a, int i, int full,
   return 1;
 }
 
+/* If a singleton loses almost all support, rounding w*y can matter
+ * before division. Reuse the kernel row and multiply individual responses
+ * in the physical owner's units. With S singleton sites the extra work
+ * is bounded by S*G+n per proposal, independently of rank placement. */
+static double np_profile_tiny_loss(const NPProfileLC *a, int i, double norm)
+{
+  double raw=0.0, den=0.0;
+  int left=a->g+a->n/a->single;
+  for(int h=0;h<a->g;h++) if(h!=i && a->row[h]>0.0){
+    const double w=a->row[h]/norm;
+    if(w==0.0) continue;
+    if(a->count[h]>left) return -2.0;
+    left-=a->count[h];
+    for(int j=a->head[h];j>=0;j=a->next[j]){
+      raw+=w*a->response[j];
+      den+=w;
+    }
+  }
+  if(den==0.0) return -1.0;
+#ifdef MPI2
+  den+=DBL_MIN;
+#endif
+  const double residual=a->center[i]-raw/den;
+  return residual*residual;
+}
+
 static double np_profile_regression_score(NPProfileLC *a, int *kc, int *ku, int *ko,
   int *op, double *scale, double **bw, double *lambda, int *categories,
   double *trace, int p, double **basis, int *admitted, int allow_qr)
@@ -311,6 +340,16 @@ static double np_profile_regression_score(NPProfileLC *a, int *kc, int *ku, int 
 #ifdef MPI2
   const int parallel=np_objective_outer_rows_enabled(1);
   np_objective_outer_owned_rows(0,g,parallel,&start,&rows);
+#endif
+  /* Serial fixed Gaussian CVLS stores K_h. MPI scalar CVLS accumulates
+   * the undivided kernel. A common factor cancels only in ordinary range. */
+  double norm=1.0;
+#ifndef MPI2
+  if(a->check_deleted){
+    for(int j=0;j<nc;j++) norm*=bw[j][0];
+    if(!(norm>0.0) || !R_FINITE(norm))
+      error("np.profile.compress=TRUE: CVLS bandwidth product out of range for %d variables. Check bandwidths or request uncompressed scoring with np.profile.compress=FALSE.",nc);
+  }
 #endif
   int excluded=0;
   if(basis){
@@ -368,7 +407,13 @@ static double np_profile_regression_score(NPProfileLC *a, int *kc, int *ku, int 
         np_profile_lc_add(w*q,&den,&cd);
         np_profile_lc_add(w*(q*(a->center[i]-a->center[h])-a->sum[h]),&num,&cn);
       }
+      if(a->check_deleted && den==0.0){ a->loss[i]=-1.0; break; }
       if(!(den>0) || !R_FINITE(num) || !R_FINITE(den)){ failed=1; break; }
+      if(a->check_deleted && den < (DBL_MIN/DBL_EPSILON)*fmax(1.0,norm)){
+        a->loss[i] = a->count[i]==1 ? np_profile_tiny_loss(a,i,norm) : -2.0;
+        if(!R_FINITE(a->loss[i])){ failed=1; break; }
+        continue;
+      }
       b=num/den;
       s=full ? 1.0 : (a->count[i]==1 ? 0 : 1+a->row[i]/den);
       if(full) a->diagonal[i]=a->count[i]*a->row[i]/den;
@@ -404,7 +449,17 @@ static double np_profile_regression_score(NPProfileLC *a, int *kc, int *ku, int 
       error("invalid regression profile trace");
   }
   double total=0, c=0;
-  for(int i=0;i<g;i++) np_profile_lc_add(a->loss[i],&total,&c);
+  /* One owner per slot. Propagate exceptional status in the existing
+   * reduction and take the same branch after all ranks have returned. */
+  int unresolved=-1;
+  for(int i=0;i<g;i++){
+    if(a->loss[i]==-1.0) return DBL_MAX;
+    if(a->loss[i]==-2.0) unresolved=i;
+    np_profile_lc_add(a->loss[i],&total,&c);
+  }
+  if(unresolved>=0)
+    error("np.profile.compress=TRUE: CVLS cannot safely resolve tiny weights at profile %d of %d (%d observations) within the grouped work bound. Use np.profile.compress=FALSE for uncompressed scoring.",
+          unresolved+1,g,a->count[unresolved]);
   if(!R_FINITE(total)) error("nonfinite regression profile loss");
   a->usage[0]=g;
   a->usage[1]+=1.0;
