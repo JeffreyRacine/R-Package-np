@@ -21,7 +21,7 @@ typedef struct {
   int center_affine, saturated_group, uncertain_tail;
   double *const *ordinary_basis;
   struct NPAffineMoments *affine_moments;
-  int fast_affine;
+  int fast_affine, balance_anchor;
   const double *affine_origin;
   int local_cubic;
   double cubic_center, cubic_scale, *local_columns;

@@ -14,4 +14,14 @@ test_that("narrow local linear derivatives reproduce constants and slopes", {
   expect_lt(abs(sum(H)), 1e-10)
   expect_lt(abs(sum(H*x$x) - 1), 1e-10)
   expect_lt(abs(as.numeric(gradients(f)) - sum(v*y)), 1e-10)
+  dyadic <- round(4096*y)/4096
+  near <- 0.020675640674776296
+  wn <- dnorm(x$x/near)
+  un <- x$x - sum(wn*x$x)/sum(wn)
+  slope <- sum(wn*un*(dyadic - dyadic[7L]))/sum(wn*un^2)
+  bn <- npregbw(xdat = x, ydat = dyadic, regtype = "ll", bws = near,
+                bandwidth.compute = FALSE)
+  shifted <- npreg(bws = bn, txdat = x, tydat = dyadic + 2^23, exdat = e,
+                   gradients = TRUE, se = FALSE)
+  expect_lt(abs(as.numeric(gradients(shifted)) - slope), 1e-8)
 })
