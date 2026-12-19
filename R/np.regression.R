@@ -858,11 +858,11 @@ npreg.rbandwidth <-
                            reg.spec$regtype.engine %in% c("ll", "lp")))
     candidate <- NULL
     # Keep every training identity in the residual preparation. The second
-    # pass for a fixed Gaussian LP fit depends on the evaluation site, so
+    # pass for a fixed Gaussian fit depends on the evaluation site, so
     # share its output, including SEs, and expand before scoring the fit.
     profile.enabled <- .np_profile_enabled()
     fixed.gaussian <- profile.enabled && se &&
-      reg.spec$regtype.engine %in% c("ll", "lp") &&
+      reg.spec$regtype.engine %in% c("lc", "ll", "lp") &&
       identical(bws[["type"]], "fixed") &&
       identical(bws[["ckertype"]], "gaussian") &&
       identical(as.integer(bws[["ckerorder"]]), 2L) &&
@@ -893,7 +893,8 @@ npreg.rbandwidth <-
     # Keep individual donors in HC0. Pass the exact training partition,
     # never the external query partition, to the native preparation.
     if (fixed.gaussian && no.ey && isTRUE(.np.context$public) &&
-        bws[["ncon"]] == ncol && tnrow >= 32L &&
+        bws[["ncon"]] > 0L && tnrow >= 32L &&
+        (bws[["ncon"]] == ncol || npStrictLogicalOption("np.categorical.compress", TRUE)) &&
         isTRUE(myopti$int_do_tree == DO_TREE_NO) &&
         !isTRUE(attr(groups, "split", exact = TRUE)) &&
         as.double(tnrow)*ncol <= 1048576) {

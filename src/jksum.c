@@ -1555,6 +1555,8 @@ static void np_categorical_profile_owner_take_vector(
   owner->vectors[owner->vector_count++] = vector;
 }
 
+#include "profile_scalar.h"
+
 /* Uncertainty-only consumer of an incumbent scalar kernel row. The optional
  * profile metadata retains compressed accumulation; ordinary rows retain
  * their existing fixed/GNN evaluation or ANN donor ownership. */
@@ -1568,6 +1570,7 @@ typedef struct {
   const long double *profile_anchor;
   const long double *profile_centered_sum;
   long double *profile_self_weight;
+  NPScalarSites *sites;
 } NPRegressionResidualKernelContext;
 
 static NPResidualOffDiagonal *np_regression_residual_states(const int n)
@@ -8047,6 +8050,12 @@ static void np_regression_residual_kernel_row(
   const int adaptive = bandwidth_mode == BW_ADAP_NN;
   NPRegressionResidualPreparation * const output = context->output;
   ++context->visited_rows;
+  if(context->sites != NULL) {
+    NPScalarSites *s = context->sites;
+    if(!adaptive && support == NULL && num_weights == s->n && row >= 0 && row < s->g)
+      np_scalar_residuals(s,context->state,output->response,row,weights,bandwidth_divisor);
+    return; /* A missed row fails the collective fill check. */
+  }
   if(context->profile_eval_to_train != NULL) {
     for(int index = 0; index < num_weights; ++index) {
       const int evaluation = adaptive ? index : row;
@@ -8092,9 +8101,9 @@ static int np_regression_residual_kernel_reduce(
 {
 #ifdef MPI2
   if(!suppress_parallel) {
-    const int n = context->num_rows;
+    const int n = context->sites ? context->sites->n : context->num_rows;
     const int adaptive = bandwidth_mode == BW_ADAP_NN;
-    const int width = adaptive ? 4 : 5;
+    const int width = context->sites ? 6 : (adaptive ? 4 : 5);
     if(n <= 0 || n > (INT_MAX - 1) / width)
       return 0;
     const int count = width*n + 1;
@@ -8121,6 +8130,7 @@ static int np_regression_residual_kernel_reduce(
         packed[offset + 2] = state->sumsq;
         packed[offset + 3] = state->numerator;
         packed[offset + 4] = state->invalid ? 1.0L : 0.0L;
+        if(context->sites) packed[offset+5] = context->sites->fills[i];
       }
     }
     packed[count - 1] = (long double)context->visited_rows;
@@ -8134,6 +8144,7 @@ static int np_regression_residual_kernel_reduce(
       state->sumsq = packed[offset + (size_t)shift + 1U];
       state->numerator = packed[offset + (size_t)shift + 2U];
       state->invalid = packed[offset + (size_t)shift + 3U] != 0.0L;
+      if(context->sites) context->sites->fills[i] = packed[offset+5] == 1.0L;
     }
     if(!isfinite(packed[count - 1]) || packed[count - 1] > INT_MAX ||
        packed[count - 1] < 0.0L)
@@ -8144,6 +8155,9 @@ static int np_regression_residual_kernel_reduce(
   (void)bandwidth_mode;
   (void)suppress_parallel;
 #endif
+  if(context->sites)
+    for(int i=0; i<context->sites->n; ++i)
+      if(context->sites->fills[i] != 1) return 0;
   return context->visited_rows == context->num_rows;
 }
 

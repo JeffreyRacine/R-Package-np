@@ -65,4 +65,6 @@ void np_regression(double * tuno, double * tord, double * tcon, double * ty,
                   np_regression_fitted_unwind, &call.owner, NULL);
   np_regression_fitted_clear(&call.owner);
   if(empty_rows != NULL) empty_rows->row_map = NULL;
+  if(call.profile_extra > 0.0)
+    warning("np.profile.compress=TRUE: regression HC0 used %.0f additional donor scan(s) for residual precision or support, at most one per affected profile in each work block. Compression remained active.",call.profile_extra);
 }

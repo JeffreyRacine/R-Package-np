@@ -43,6 +43,9 @@ static SEXP np_regression_scalar_fit_execute(void *data)
   NPRegressionScalarContrastContext scalar_contrast_context = {0};
   NPRegressionScalarANNContrast scalar_ann_contrast = {0};
   NPRegressionResidualKernelContext residual_kernel_context = {0};
+  NPScalarSites sites = {0};
+  const NPRegressionScalarFitCall *eval = call;
+  NPRegressionScalarFitCall compact;
   NPRegressionHC0DerivativeMomentCtx hc0_derivative_ctx = {0};
   int permutation_operator = OP_NOOP;
   size_t allocation_count;
@@ -207,6 +210,27 @@ static SEXP np_regression_scalar_fit_execute(void *data)
       np_regression_residual_states(call->num_obs_eval);
     residual_kernel_context.num_rows = call->num_obs_eval;
     residual_dual_power_ctx.residual_preparation = &residual_kernel_context;
+    if(preparation->training_profile && call->ordinary_response &&
+       call->bandwidth_mode == BW_FIXED && call->tree_enabled == NP_TREE_FALSE &&
+       !call->do_grad && !call->fit_projection && !call->empty_rows &&
+       !int_cker_bound_extern && call->num_reg_continuous > 0) {
+      int gaussian = 1;
+      for(int k=0; k<call->num_reg_continuous; ++k)
+        if(call->kernel_c[k] != CK_GAUSS2) gaussian = 0;
+      if(gaussian && np_scalar_sites(&sites,preparation,owner->mean_columns)) {
+        compact = *call;
+        compact.num_obs_eval = sites.g;
+        compact.matrix_X_unordered_eval = np_scalar_points(&sites,
+          call->matrix_X_unordered_eval,call->num_reg_unordered);
+        compact.matrix_X_ordered_eval = np_scalar_points(&sites,
+          call->matrix_X_ordered_eval,call->num_reg_ordered);
+        compact.matrix_X_continuous_eval = np_scalar_points(&sites,
+          call->matrix_X_continuous_eval,call->num_reg_continuous);
+        residual_kernel_context.sites = &sites;
+        residual_kernel_context.num_rows = sites.g;
+        eval = &compact;
+      }
+    }
   }
 
   if(stable_scalar_contrast) {
@@ -273,7 +297,7 @@ static SEXP np_regression_scalar_fit_execute(void *data)
     const int weighted_sum_status = kernel_weighted_sum_np_ctx_ex(
       call->kernel_c, call->kernel_u, call->kernel_o,
       call->bandwidth_mode,
-      call->num_obs_train, call->num_obs_eval,
+      call->num_obs_train, eval->num_obs_eval,
       call->num_reg_unordered, call->num_reg_ordered,
       call->num_reg_continuous,
       0, 0, 1, 1, conditional_se, 0, 0, 0, 0,
@@ -282,12 +306,12 @@ static SEXP np_regression_scalar_fit_execute(void *data)
       response_column_count, 0,
       call->tree_enabled, 0, kdt_extern_X,
       NULL, NULL, NULL,
-      call->matrix_X_unordered_train,
-      call->matrix_X_ordered_train,
-      call->matrix_X_continuous_train,
-      call->matrix_X_unordered_eval,
-      call->matrix_X_ordered_eval,
-      call->matrix_X_continuous_eval,
+      eval->matrix_X_unordered_train,
+      eval->matrix_X_ordered_train,
+      eval->matrix_X_continuous_train,
+      eval->matrix_X_unordered_eval,
+      eval->matrix_X_ordered_eval,
+      eval->matrix_X_continuous_eval,
       response_columns, NULL, NULL,
       call->vector_scale_factor, 1,
       call->matrix_bandwidth, call->matrix_bandwidth,
@@ -313,6 +337,15 @@ static SEXP np_regression_scalar_fit_execute(void *data)
   if(hc0_residual_preparing) {
     NPRegressionResidualPreparation * const preparation =
       call->hc0_context->preparation;
+    /* First-occurrence ids ensure id[i]-1 <= i. Expand from the end
+     * so that compact A and B are both intact until their final use. */
+    if(residual_kernel_context.sites) {
+      for(i=sites.n-1; i>=0; --i) {
+        const int g = sites.id[i]-1;
+        owner->mean_columns[2*i] = owner->mean_columns[2*g];
+        owner->mean_columns[2*i+1] = owner->mean_columns[2*g+1];
+      }
+    }
     for(i = 0; i < call->num_obs_eval; ++i) {
       const int donor = preparation->evaluation_to_donor[i];
       long double residual = 0.0L;
