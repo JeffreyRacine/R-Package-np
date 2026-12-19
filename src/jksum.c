@@ -1977,7 +1977,7 @@ static int np_regression_categorical_profile_cv_body(
   np_categorical_profile_owner_take_index(owner, prof_id);
   np_categorical_profile_owner_take_index(owner, prof_rep);
 
-  if((nprof <= 0) || (4*nprof > 3*num_obs))
+  if((nprof <= 0) || ((int64_t)4*nprof > (int64_t)3*num_obs))
     goto cleanup;
 
   profile_unordered = alloc_tmatd(nprof, num_reg_unordered);
@@ -2427,8 +2427,8 @@ static int np_density_categorical_profile_fit_body(
   np_categorical_profile_owner_take_index(owner, eval_prof_rep);
 
   if((nprof_train <= 0) || (nprof_eval <= 0) ||
-     (4*nprof_train > 3*num_obs_train) ||
-     (4*nprof_eval > 3*num_obs_eval))
+     ((int64_t)4*nprof_train > (int64_t)3*num_obs_train) ||
+     ((int64_t)4*nprof_eval > (int64_t)3*num_obs_eval))
     goto cleanup;
 
   profile_unordered_train = alloc_tmatd(nprof_train, num_reg_unordered);
@@ -2710,7 +2710,7 @@ static int np_density_categorical_profile_cv_body(
   np_categorical_profile_owner_take_index(owner, prof_id);
   np_categorical_profile_owner_take_index(owner, prof_rep);
 
-  if((nprof <= 0) || (4*nprof > 3*num_obs))
+  if((nprof <= 0) || ((int64_t)4*nprof > (int64_t)3*num_obs))
     goto cleanup;
 
   operator = (int *)malloc(sizeof(int)*(num_reg_unordered + num_reg_ordered));
@@ -49244,8 +49244,8 @@ int np_kernel_estimate_con_density_categorical_leave_one_out_cv(int KERNEL_den,
                                        &nprof_x) &&
        (nprof_xy > 0) &&
        (nprof_x > 0) &&
-       (4*nprof_xy <= 3*num_obs) &&
-       (4*nprof_x <= 3*num_obs)){
+       ((int64_t)4*nprof_xy <= (int64_t)3*num_obs) &&
+       ((int64_t)4*nprof_x <= (int64_t)3*num_obs)){
 
       profile_xy_uno = alloc_tmatd(nprof_xy, num_uvar);
       profile_xy_ord = alloc_tmatd(nprof_xy, num_ovar);
@@ -50026,10 +50026,10 @@ static int np_conditional_categorical_profile_fit_body(
 
   if((nprof_train_xy <= 0) || (nprof_eval_xy <= 0) ||
      (nprof_train_x <= 0) || (nprof_eval_x <= 0) ||
-     (4*nprof_train_xy > 3*num_obs_train) ||
-     (4*nprof_eval_xy > 3*num_obs_eval) ||
-     (4*nprof_train_x > 3*num_obs_train) ||
-     (4*nprof_eval_x > 3*num_obs_eval))
+     ((int64_t)4*nprof_train_xy > (int64_t)3*num_obs_train) ||
+     ((int64_t)4*nprof_eval_xy > (int64_t)3*num_obs_eval) ||
+     ((int64_t)4*nprof_train_x > (int64_t)3*num_obs_train) ||
+     ((int64_t)4*nprof_eval_x > (int64_t)3*num_obs_eval))
     goto cleanup;
 
   profile_xy_uno_train = alloc_tmatd(nprof_train_xy, num_uXY);
