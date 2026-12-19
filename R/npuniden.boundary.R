@@ -224,6 +224,18 @@ npuniden.boundary <- function(X=NULL,
             }
         }
     }
+    # Visit in occurrence order, including every warning-producing row.
+    target.values <- function(value) {
+        out <- numeric(length(first.y))
+        warned <- FALSE
+        withCallingHandlers({
+            for (i in seq_along(first.y)) {
+                j <- first.y[i]
+                out[i] <- if (j < i && !warned) out[j] else value(Y[i])
+            }
+        }, warning = function(w) warned <<- TRUE)
+        out
+    }
     int.kernel.squared <- function(X,h,a=a,b=b) {
         ## h times the squared-kernel integral over donor coordinates.
         ## Infinite limits must not depend on the other evaluation sites.
@@ -256,6 +268,9 @@ npuniden.boundary <- function(X=NULL,
         }
         X.seq <- seq(a,b,length=1000)
         geometry <- .np_quadrature_prepare(X.seq)
+        if (!is.null(first.y))
+            return(target.values(function(y) .np_quadrature_total(X.seq,
+                h*kernel(y,X.seq,h,a,b)**2, geometry)))
         sapply(seq_along(X), function(i){.np_quadrature_total(X.seq,
             h*kernel(X[i],X.seq,h,a,b)**2, geometry)})
     }
@@ -264,10 +279,12 @@ npuniden.boundary <- function(X=NULL,
     }
     final.fit <- function(h) {
         density <- function(y) fhat(X,y,h,a,b)
-        f <- density(Y)
+        f <- if (is.null(first.y)) density(Y) else
+            target.values(function(y) mean(kernel(y,X,h,a,b)))
         # Only the ordinary, unbounded Gaussian kernel has this analytic CDF.
         if(kertype=="gaussian1" && !is.finite(a) && !is.finite(b)) {
-            F <- vapply(Y,function(y) mean(pnorm((y-X)/h)),0.0)
+            prob <- function(y) mean(pnorm((y-X)/h))
+            F <- if (is.null(first.y)) vapply(Y,prob,0.0) else target.values(prob)
             return(list(f=f,F=F))
         }
         branch.points <- switch(kertype,
@@ -429,6 +446,18 @@ npuniden.boundary <- function(X=NULL,
             h.opt <- foo$par
             cv.opt <- foo$value
         }
+    }
+    # Only the final pointwise operations use these evaluation indices.
+    # Keep every donor, CV row, normalization and integration site.
+    first.y <- NULL
+    if (length(Y) >= 4L && length(Y) <= 1048576L && length(X) &&
+        !is.object(a) && !is.object(b) && !is.object(h) &&
+        is.null(attributes(Y)) &&
+        (is.integer(Y) || is.double(Y)) && is.null(attributes(X)) &&
+        (is.integer(X) || is.double(X)) && .np_profile_enabled() &&
+        all(is.finite(Y)) && !any(1 / Y[Y == 0] < 0)) {
+        sites <- .np_profile_query(length(Y), 1L, list(Y), eligible = TRUE)
+        if (!is.null(sites)) first.y <- sites$first[sites$id]
     }
     if(is.null(h.opt)) {
         ## Manual inputted bandwidth
