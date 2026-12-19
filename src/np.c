@@ -22646,6 +22646,7 @@ typedef struct {
   NPRegressionLPEmptyRows *empty_rows;
   const NPRegressionGradientRequest *gradient_request;
   const int *training_profile;
+  double profile_extra;
   int *variance_unavailable;
   int **gradient_zero_out;
   NPRegressionFitProjection *fit_projection;

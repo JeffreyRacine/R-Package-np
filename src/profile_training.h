@@ -5,6 +5,19 @@ typedef struct {
   int follower;
 } NPTrainingLink;
 
+/* A mixed target can share an ordinary row without qualifying for a
+ * different numerical solver. The caller already requires fixed,
+ * unbounded, dense training and a verified complete partition. */
+static int np_training_mixed_eligible(const NPRegressionGeneralLPFitCall *call)
+{
+  if(!call->ordinary_response || call->all_large_kernel_rows ||
+     call->kernel_route || call->num_reg_continuous < 1 ||
+     !(call->num_reg_unordered || call->num_reg_ordered)) return 0;
+  for(int k=0; k<call->num_reg_continuous; ++k)
+    if(call->kernel_c[k] != CK_GAUSS2) return 0;
+  return 1;
+}
+
 static NPTrainingLink *np_training_links(const int *group, int n, int chunk,
                                         int rank, int stride)
 {
@@ -26,7 +39,7 @@ static NPTrainingLink *np_training_links(const int *group, int n, int chunk,
 }
 
 /* The leader used the original precision policy and adjoint solve.
- * Only reuse the identical row. Never copy a normalized residual. */
+ * Reuse only verified geometry. Preserve each individual self deletion. */
 static int np_training_apply_links(const NPTrainingLink *links, int leader,
     NPRegressionGeneralLPFitOwner *owner, NPRegressionResidualPreparation *prep,
     const double *weights, int precise, int unregularized, double *means,
@@ -37,30 +50,67 @@ static int np_training_apply_links(const NPTrainingLink *links, int leader,
   const int first = prep->evaluation_to_donor[leader];
   const double *support = precise ? owner->precision.weights : weights;
   long double wr = 0.0L;
-  int ready = memo && unregularized && support[first] != 0.0 &&
+  int ready = memo && support[first] != 0.0 &&
               prep->information[first] == NP_RESIDUAL_IDENTIFIED;
   if(ready) {
     if(precise) wr = owner->precision.row[first];
     else ready = np_regression_lp_projected_weight(owner->basis,owner->nterms,
                    owner->solve_workspace.rhs_work,weights[first],first,&wr);
   }
+  int pivot = first;
+  NPProfileResidual extra;
   for(int j=links[leader].next; j>=0; j=links[j].next) {
     const int self = prep->evaluation_to_donor[j];
     int route = NP_PROFILE_POLICY;
-    if(ready && support[self] == support[first]) {
-      long double wi;
+    long double wi = 0;
+    const int same = ready && support[self] == support[pivot];
+    if(same) {
       if(precise) wi = owner->precision.row[self];
       else if(!np_regression_lp_projected_weight(owner->basis,owner->nterms,
                 owner->solve_workspace.rhs_work,weights[self],self,&wi)) return 0;
-      route = np_profile_residual_value(memo,wr,wi,prep->response[first],
+      /* The projection already includes any ridge. The observed donor
+       * influences, support and status determine shareability. */
+      route = np_profile_residual_value(memo,wr,wi,prep->response[pivot],
                                        prep->response[self],prep->normalized_residual+self);
+      if(route != NP_PROFILE_SHARED) {
+        long double value;
+        if(np_profile_residual_shift(memo,route,wr,wr,wi,prep->response[pivot],
+                                    prep->response[self],prep->normalized_residual[pivot],&value)) {
+          prep->normalized_residual[self] = (double)value;
+          route = NP_PROFILE_SHARED;
+        }
+      }
     }
     if(route == NP_PROFILE_SHARED) {
       prep->information[self] = NP_RESIDUAL_IDENTIFIED;
-    } else if(!(precise ?
-         np_regression_precision_residual(&owner->precision,prep,j,unregularized,NULL) :
-         np_regression_hc0_lp_prepare_row(owner->basis,owner->nterms,
-            owner->solve_workspace.rhs_work,weights,prep,j,unregularized,NULL))) return 0;
+    } else if(pivot != first) {
+      ++prep->profile_refused;
+      if(packet != NULL) {
+        double *out = packet + (size_t)((j-leader)/stride)*width;
+        out[0] = packet[0];
+        out[1] = NA_REAL;
+        out[2] = NP_RESIDUAL_INVALID;
+        out[3] = -2.0; /* Refused follower, never first in its packet. */
+      } else {
+        means[j] = means[leader];
+        prep->information[self] = NP_RESIDUAL_INVALID;
+      }
+      continue;
+    } else {
+      /* Use the original owner once, recentering the memo at this row.
+       * The moment exclusions and normalization now have the same self. */
+      ++prep->profile_extra;
+      pivot = self;
+      wr = wi;
+      extra = (NPProfileResidual){.centre = prep->response[self],
+                                  .unsafe = !np_profile_range(0.0L,prep->response[self])};
+      if(!(precise ?
+           np_regression_precision_residual(&owner->precision,prep,j,unregularized,&extra) :
+           np_regression_hc0_lp_prepare_row(owner->basis,owner->nterms,
+              owner->solve_workspace.rhs_work,weights,prep,j,unregularized,&extra))) return 0;
+      memo = &extra;
+      ready = same && prep->information[pivot] == NP_RESIDUAL_IDENTIFIED;
+    }
     if(packet != NULL) {
       double *out = packet + (size_t)((j-leader)/stride)*width;
       out[0] = packet[0];

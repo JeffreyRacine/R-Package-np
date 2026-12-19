@@ -376,10 +376,11 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
     return R_NilValue;
   }
   NPTrainingLink *links = NULL;
-  if(hc0_residual_preparing && precision_eligible && BANDWIDTH_reg == BW_FIXED &&
+  if(hc0_residual_preparing && BANDWIDTH_reg == BW_FIXED &&
      !fit_tree_active && !int_cker_bound_extern && !call->do_grad &&
      !call->fit_projection && !call->empty_rows && !preparation->bootstrap &&
-     preparation->training_profile != NULL && num_obs_eval == num_obs_train) {
+     preparation->training_profile != NULL && num_obs_eval == num_obs_train &&
+     (precision_eligible || np_training_mixed_eligible(call))) {
 #ifdef MPI2
     if(use_mpi_owner_reduce_lp)
       links = np_training_links(preparation->training_profile,num_obs_train,
@@ -1057,6 +1058,12 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	              }
 	              if(hc0_residual_preparing) {
 	                const int donor = preparation->evaluation_to_donor[jj];
+	                if(links && in[owner_row_width_lp-1] == -2.0 &&
+	                   in[ipos+1] == NP_RESIDUAL_INVALID) {
+	                  preparation->information[donor] = NP_RESIDUAL_INVALID;
+	                  ++pos_i;
+	                  continue; /* All ranks still vote before using the fit. */
+	                }
 	                if(!R_FINITE(in[ipos]) ||
 	                   (in[ipos + 1] != NP_RESIDUAL_IDENTIFIED &&
 	                    in[ipos + 1] != NP_RESIDUAL_UNIDENTIFIED)) {

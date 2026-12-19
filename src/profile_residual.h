@@ -50,8 +50,8 @@ static inline void np_profile_residual_add(NPProfileResidual *m,
 enum { NP_PROFILE_SHARED, NP_PROFILE_POLICY, NP_PROFILE_RANGE,
        NP_PROFILE_INFLUENCE, NP_PROFILE_NORM, NP_PROFILE_CANCELLATION };
 
-static int np_profile_residual_value(const NPProfileResidual *m,
-    long double wr, long double wi, double yr, double yi, double *out)
+static int np_profile_residual_state(const NPProfileResidual *m,
+    long double wr, long double wi, double yr, double yi, NPResidualOffDiagonal *out)
 {
   if(m->unsafe || !np_profile_range(wr,yr) || !np_profile_range(wi,yi))
     return NP_PROFILE_RANGE;
@@ -84,10 +84,58 @@ static int np_profile_residual_value(const NPProfileResidual *m,
   row.sum = a + d;
   row.sumsq = b + db;
   row.numerator = numerator;
+  *out = row;
+  return NP_PROFILE_SHARED;
+}
+
+static int np_profile_residual_value(const NPProfileResidual *m,
+    long double wr, long double wi, double yr, double yi, double *out)
+{
+  NPResidualOffDiagonal row;
+  const int route = np_profile_residual_state(m,wr,wi,yr,yi,&row);
+  if(route != NP_PROFILE_SHARED) return route;
   long double value;
   if(np_residual_offdiag_finish(&row,1.0L,&value) != NP_RESIDUAL_IDENTIFIED ||
      fabsl(value) > DBL_MAX) return NP_PROFILE_RANGE;
   *out = (double)value;
   return NP_PROFILE_SHARED;
 }
+/* A solved geometry and two different self deletions. For off-self
+ * norm D and the physical anchor residual R, the translated numerator
+ * is R_p D_p + (y_i-y_p) sum_j w_j. This also holds for regularized
+ * projections and unequal signed influences. It changes no solve. */
+static int np_profile_residual_shift(const NPProfileResidual *m, int reason,
+    long double wr, long double wp, long double wi, double yp, double yi,
+    long double reference, long double *value)
+{
+  if(!isfinite(wp) || !isfinite(reference)) return 0;
+  if(yi == yp && wi == wp && isfinite(yp)) {
+    *value = reference;
+    return 1;
+  }
+  if(!m || m->unsafe || reason == NP_PROFILE_RANGE ||
+     !np_profile_range(wp,yp) || !np_profile_range(wi,yi) ||
+     !np_profile_range(wr,0)) return 0;
+  const long double a = m->weight.sum + m->weight.correction;
+  const long double b = m->square.sum + m->square.correction;
+  const long double dp = wr-wp, di = wr-wi;
+  const long double cp = dp*(wr+wp), ci = di*(wr+wi);
+  if(b < DBL_MIN || fabsl(cp)>b/4 || fabsl(ci)>b/4) return 0;
+  const long double normp = hypotl(a+dp,sqrtl(b+cp));
+  const long double normi = wi==wp ? normp : hypotl(a+di,sqrtl(b+ci));
+  /* The denominator here is the full residual norm, not an assumed
+   * sum of unit mass. Bound both transport and normalization error. */
+  const long double mass = m->mass + fabsl(wr);
+  const long double error = 64.0L*DBL_EPSILON*mass;
+  if(!isfinite(normp) || !isfinite(normi) || normi<=0.0L || normp<=0.0L ||
+     error>1e-9L*normi || error>1e-9L*normp) return 0;
+  const long double ref = normp*reference, diff = (long double)yi-yp;
+  const long double numerator = fmal(diff,a+wr,ref);
+  const long double scale = fabsl(ref)+fabsl(diff)*mass;
+  if(!isfinite(scale) || (scale>0.0L && scale<DBL_MIN/DBL_EPSILON) ||
+     64.0L*DBL_EPSILON*scale>1e-9L*fabsl(numerator)) return 0;
+  *value = numerator/normi;
+  return isfinite(*value) && fabsl(*value)<=DBL_MAX;
+}
+
 #endif

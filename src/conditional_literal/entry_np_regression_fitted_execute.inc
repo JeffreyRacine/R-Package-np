@@ -370,6 +370,7 @@ static SEXP np_regression_fitted_execute(void *data)
     residual_preparation.bootstrap = call->gradient_request == NULL ? NULL :
       call->gradient_request->bootstrap;
     residual_preparation.training_profile = call->training_profile;
+    residual_preparation.profile_extra = residual_preparation.profile_refused = 0;
     residual_preparation.response = vector_Y_extern;
     residual_preparation.evaluation_to_donor = training_identity;
     residual_preparation.num_obs_train = num_obs_train_extern;
@@ -460,14 +461,27 @@ static SEXP np_regression_fitted_execute(void *data)
         residual_scale = magnitude;
     }
 
+    double work[3] = {invalid_preparation, residual_preparation.profile_extra,
+                      residual_preparation.profile_refused};
     /* A failed/incomplete producer must not strand a peer in the subsequent
      * covariance traversal. Local fanout work does not enter collectives. */
 #ifdef MPI2
     if(!np_mpi_local_regression_active() && comm != NULL &&
-       comm[1] != MPI_COMM_NULL && iNum_Processors > 1)
-      MPI_Allreduce(MPI_IN_PLACE, &invalid_preparation, 1, MPI_INT,
-                    MPI_MAX, comm[1]);
+       comm[1] != MPI_COMM_NULL && iNum_Processors > 1) {
+      if(call->training_profile) {
+        /* Each rank counts only physical passes on the targets it owns.
+         * One collective, as for the ordinary producer. */
+        MPI_Allreduce(MPI_IN_PLACE,work,3,MPI_DOUBLE,MPI_SUM,comm[1]);
+        invalid_preparation = work[0] != 0.0;
+      } else {
+        MPI_Allreduce(MPI_IN_PLACE, &invalid_preparation, 1, MPI_INT,
+                      MPI_MAX, comm[1]);
+      }
+    }
 #endif
+    if(work[2] > 0.0)
+      error("np.profile.compress=TRUE: regression HC0 could not certify %.0f residual calculations after one extra donor scan per affected profile and work block. No full-sample retry. Use options(np.profile.compress=FALSE) to request uncompressed fitting.",work[2]);
+    call->profile_extra = work[1];
     if(invalid_preparation)
       error("ordinary-regression normalized residual preparation is invalid or incomplete");
 

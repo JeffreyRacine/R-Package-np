@@ -440,7 +440,12 @@ NPPermutationWeightOutput * const pkw_output,
        ncol_Y != 2 || weighted_sum == NULL || do_dual_power ||
        (!profile &&
         (residual_preparation->output->num_obs_train != num_obs_train ||
-         residual_preparation->output->num_obs_eval != num_obs_eval)) ||
+         residual_preparation->output->num_obs_eval !=
+           (residual_preparation->sites ? num_obs_train : num_obs_eval))) ||
+       (residual_preparation->sites &&
+        (profile || BANDWIDTH_reg != BW_FIXED || num_reg_continuous < 1 ||
+         residual_preparation->sites->n != num_obs_train ||
+         residual_preparation->sites->g != num_obs_eval)) ||
        (profile && (num_reg_continuous != 0 ||
                     residual_preparation->profile_count == NULL ||
                     residual_preparation->profile_anchor == NULL ||
