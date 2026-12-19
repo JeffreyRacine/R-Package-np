@@ -890,6 +890,7 @@ npreg.rbandwidth <-
         eord <- eord[part$first,,drop=FALSE]
       }
     }
+    training <- NULL
     # Keep individual donors in HC0. Pass the exact training partition,
     # never the external query partition, to the native preparation.
     if (fixed.gaussian && no.ey && isTRUE(.np.context$public) &&
@@ -921,10 +922,15 @@ npreg.rbandwidth <-
             as.double(cker.bounds.c$ub),
             PACKAGE = "np")
     myout <- .np_with_nn_radius_context(.np_with_compiled_fit_progress(
-      label = "Fitting regression",
+      label = if (is.list(training) && !is.null(training))
+        sprintf("Fitting regression (%d training profiles)", training$G)
+      else "Fitting regression",
       total = .np_reg_fit_total(
         bws = bws,
-        tnrow = tnrow,
+        # Scalar HC0 visits one kernel row per site. Polynomial packets
+        # retain the original row traversal even for linked followers.
+        tnrow = if (!is.null(training) && is.list(training) &&
+                    reg.c$code == REGTYPE_LP0) training$G else tnrow,
         enrow = if (is.null(candidate)) enrow else candidate$G,
         se = se,
         reg.code = reg.c$code
