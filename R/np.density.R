@@ -331,7 +331,7 @@ npudens.bandwidth <-
   }
 
   if (ann.se)
-    myout$derr <- .np_ann_unconditional_se(bws, ann.training, teval, density = TRUE)
+    myout$derr <- .np_ann_unconditional_se(bws, ann.training, teval, density = TRUE, query.map = query.map)
   fit.elapsed <- proc.time()[3] - fit.start
   optim.time <- if (!is.null(bws$total.time) && is.finite(bws$total.time)) as.double(bws$total.time) else NA_real_
   total.time <- fit.elapsed + (if (is.na(optim.time)) 0.0 else optim.time)
