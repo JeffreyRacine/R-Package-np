@@ -273,7 +273,7 @@ npudist.dbandwidth <-
 
     query.map <- .np_profile_query(enrow, bws$ncon, teval,
       eligible = (!no.e || (enrow >= 32L && isTRUE(myopti$int_do_tree == DO_TREE_NO))) &&
-        identical(bws$type, "fixed") && !beta.kernel)
+        .np_profile_density_sites(bws[["type", exact = TRUE]], no.e) && !beta.kernel)
     query.n <- enrow
     if (!is.null(query.map)) {
       query.n <- query.map$G

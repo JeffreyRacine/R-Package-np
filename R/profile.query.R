@@ -40,6 +40,13 @@
   .np_profile_store(x, .np_profile_stat(role, n, map$G, TRUE))
 }
 
+# Keep every donor and its original index. Only external repeated targets
+# are exchangeable for NN radii. A conditional key includes the response.
+.np_profile_density_sites <- function(type, training) {
+  identical(type, "fixed") ||
+    (!training && type %in% c("generalized_nn", "adaptive_nn"))
+}
+
 .np_profile_density <- function(result, map, conditional, density) {
   if (is.null(map)) return(result)
   fields <- if (conditional) c("condens","conderr","congrad","congerr") else c("dens","derr")
