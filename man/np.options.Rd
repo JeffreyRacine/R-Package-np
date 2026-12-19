@@ -99,8 +99,15 @@
       Floating-point summation order can affect bandwidth selection.
       A profile count alone does not establish use of a grouped score.
 
-      Some fixed-bandwidth fits and kernel sums can reuse identical
-      evaluation locations. Results are returned in the requested order.
+      Eligible fits, hat matrices and kernel sums can reuse identical
+      evaluation locations. For generalized or adaptive nearest-neighbour
+      bandwidths this applies only to explicit external requests. All
+      training observations and their original indices remain available
+      for radii and exclusions. Conditional densities and distributions
+      require matching predictors and responses. Results return in the
+      requested order. Counts of unavailable standard errors include
+      repeated evaluation rows. Mixed designs require categorical
+      compression as well for this evaluation shortcut.
       Summaries distinguish a count of distinct design rows from actual
       evaluation reuse and grouped search evaluations. The training
       sample size is unchanged. Availability depends on the method,
