@@ -564,7 +564,7 @@ npcdist.condbandwidth <-
 
     query.map <- .np_profile_query(enrow, bws$xncon + bws$yncon, txeval, tyeval,
       eligible = (!no.exy || (enrow >= 32L && isTRUE(myopti$int_do_tree == DO_TREE_NO))) && is.null(higher.se.request) &&
-        identical(bws$type, "fixed") && !beta.kernel)
+        .np_profile_density_sites(bws[["type", exact = TRUE]], no.exy) && !beta.kernel)
     query.n <- enrow
     if (!is.null(query.map)) {
       query.n <- query.map$G
