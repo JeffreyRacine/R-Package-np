@@ -24584,6 +24584,16 @@ static int np_beta_affine_contrast_endpoint(NPRegressionGeneralLPFitOwner *owner
   return 1;
 }
 
+static int np_regression_balance_scope(const NPRegressionGeneralLPFitCall *call)
+{
+  if(call->bandwidth_mode!=BW_FIXED || int_cker_bound_extern ||
+     call->kernel_route || call->conditional_cubic_qr ||
+     !np_regression_precision_eligible(call))return 0;
+  for(int j=0;j<call->num_reg_continuous;++j)
+    if(call->kernel_c[j]!=CK_GAUSS2)return 0;
+  return 1;
+}
+
 static int np_regression_precision_prepare(
   const NPRegressionGeneralLPFitCall *call, NPRegressionGeneralLPFitOwner *owner,
   const double *retained, double divisor, double ridge, double anchor)
@@ -24639,8 +24649,12 @@ static int np_regression_precision_prepare(
 #endif
       NULL,NULL)!=0)return 0;
   }
-  return np_regression_precision_factor(&owner->precision,owner->basis,
-    owner->precision_kernel,n,owner->nterms,ridge,anchor);
+  if(!np_regression_precision_factor(&owner->precision,owner->basis,
+      owner->precision_kernel,n,owner->nterms,ridge,anchor))return 0;
+  /* Apply the identical post-rank transform on the local and distributed
+   * paths, including rows retained for the usual error calculation. */
+  if(ridge!=0.0 || !np_regression_balance_scope(call))return 1;
+  return np_regression_balance(&owner->precision,owner->basis);
 }
 static int np_regression_precision_residual(NPRegressionPrecision *q,
   NPRegressionResidualPreparation *preparation, int evaluation, int unregularized,

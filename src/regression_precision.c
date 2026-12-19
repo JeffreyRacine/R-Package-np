@@ -844,3 +844,23 @@ double np_regression_precision_dot(const double *row, const double *response, in
     sum=np_contrast_add(sum,np_contrast_two_product(row[i],response[i]));
   return np_contrast_value(sum);
 }
+
+/* A well-conditioned unit-column design can still lose all derivative
+ * digits in Q times a large dual vector. Reuse the existing affine
+ * factor for the original, full-rank, unpenalised projection only. */
+int np_regression_balance(NPRegressionPrecision *q,double *const *basis)
+{
+  if(q->p<2 || q->n<=0 || q->root_ridge || q->center_affine ||
+     q->active_count || q->cubic_alias || q->local_cubic || !q->weights)return 1;
+  double hi=q->scale[0],lo=hi;
+  for(int j=1;j<q->p;++j){
+    hi=fmax(hi,q->scale[j]);
+    lo=fmin(lo,q->scale[j]);
+  }
+  if(lo>sqrt(DBL_EPSILON)*hi)return 1;
+  for(int i=0;i<q->n;++i)if(basis[0][i]!=1.0)return 1;
+  q->center_affine=NP_PRECISION_ORDINARY_AFFINE;
+  int ok=np_regression_precision_factor(q,basis,q->weights,q->n,q->p,0.0,q->anchor);
+  q->center_affine=0;
+  return ok;
+}
