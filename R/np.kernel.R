@@ -691,7 +691,7 @@ npksum.default <-
       eligible = (!miss.ex || (!internal.request && enrow >= 32L &&
         isTRUE(myopti$int_do_tree == DO_TREE_NO))) && !leave.one.out && !fold.geometry &&
         is.null(internal.eval.train.index) && !beta.kernel &&
-        identical(bws$type, "fixed") && enrow >= 16L &&
+        .np_profile_query_type(bws[["type", exact = TRUE]], miss.ex || internal.request) && enrow >= 16L &&
         isTRUE(length.out*(1 + internal.power12) + p.length.out +
           as.double(nkw)*(if (need.pkw) 1 + npvar else 1) <= 4194304))
     if (!is.null(query.map)) {

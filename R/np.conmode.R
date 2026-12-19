@@ -654,7 +654,7 @@ npconmode.conbandwidth <-
     )
     xeval <- if (no.ex) txdat else exdat
     query.map <- .np_profile_query(enrow, bws$xncon, xeval,
-      eligible = identical(bws$type, "fixed") &&
+      eligible = .np_profile_query_type(bws[["type", exact = TRUE]], no.ex) &&
         (!no.ex || (enrow >= 32L && !npUseContinuousTree(bws$xncon, bws))))
     level.fit <- .npConmodeEvaluateLevels(
       bws = bws,

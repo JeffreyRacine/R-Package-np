@@ -1101,7 +1101,7 @@ npreg.rbandwidth <-
       (!se || fixed.gaussian)
     if (profile.enabled && (!no.ex || train.query) && no.ey &&
         (bws[["ncon"]] == ncol || npStrictLogicalOption("np.categorical.compress", TRUE)) &&
-        !capture.inference && bws[["type"]] %in% c("fixed","generalized_nn") && !beta.kernel &&
+        !capture.inference && .np_profile_query_type(bws[["type", exact = TRUE]], no.ex) && !beta.kernel &&
         bws[["ncon"]] > 0L && enrow > 1L &&
         !isTRUE(attr(groups, "split", exact=TRUE)) &&
         as.double(enrow)*ncol <= 1048576) {
