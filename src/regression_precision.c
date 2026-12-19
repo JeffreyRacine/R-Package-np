@@ -263,6 +263,7 @@ int np_regression_precision_factor(NPRegressionPrecision *q,
   double ridge, double anchor)
 {
   q->weights=NULL;
+  q->balance_anchor = 0;
   q->fast_affine = 0;
   q->ordinary_basis = q->center_affine == NP_PRECISION_ORDINARY_AFFINE && ridge == 0.0
     ? basis : NULL;
@@ -824,6 +825,17 @@ int np_regression_precision_row(NPRegressionPrecision *q, const double *directio
     if(!R_FINITE(q->row[i]))return 0;
   }
 check_training_tail:
+  if(q->balance_anchor) {
+    /* At the origin of the translated basis only the constant is nonzero.
+     * Solve that last moment directly to avoid amplifying the row-sum
+     * residual when the response includes a large constant. */
+    const int peak=q->balance_anchor-1;
+    NPContrastNumber sum=np_contrast_number(direction[0]);
+    for(int i=0;i<q->n;++i)
+      if(i!=peak) sum=np_contrast_add(sum,np_contrast_number(-q->row[i]));
+    q->row[peak]=np_contrast_value(sum);
+    if(!R_FINITE(q->row[peak])) return 0;
+  }
   if(q->ordinary_basis != NULL && direction[0] == 1.0) {
     double leverage=0.0;
     for(int i=0;i<q->n;++i)
@@ -862,5 +874,11 @@ int np_regression_balance(NPRegressionPrecision *q,double *const *basis)
   q->center_affine=NP_PRECISION_ORDINARY_AFFINE;
   int ok=np_regression_precision_factor(q,basis,q->weights,q->n,q->p,0.0,q->anchor);
   q->center_affine=0;
+  if(ok) {
+    int peak=0;
+    while(peak<q->n && q->weights[peak]!=q->max_weight) ++peak;
+    if(peak==q->n) return 0;
+    q->balance_anchor=peak+1;
+  }
   return ok;
 }
