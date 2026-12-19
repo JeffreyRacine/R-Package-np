@@ -312,24 +312,25 @@ SEXP C_np_regression(SEXP tuno,
     SEXP ids = PROTECT(getAttrib(output_request,install(".np.training.profile")));
     ++extra_protect;
     if(ids != R_NilValue) {
-      if(TYPEOF(ids) != INTSXP || XLENGTH(ids) != num_train || num_train < 32 ||
+      if(TYPEOF(ids) != INTSXP || XLENGTH(ids) != num_train || num_train < 2 ||
          (R_xlen_t)ncon + nordered + nunordered != nc ||
-         (double)nc*num_train > 1048576 ||
          !np_real_buffer_has_matrix(tcon_r, num_train, ncon) ||
          !np_real_buffer_has_matrix(tuno_r, num_train, nunordered) ||
          !np_real_buffer_has_matrix(tord_r, num_train, nordered))
         error("C_np_regression: invalid training partition dimensions");
       training_profile = INTEGER(ids);
-      int *first = (int *)R_alloc(num_train/2,sizeof(int));
       int groups = 0;
       const double *block[] = {REAL(tcon_r), REAL(tuno_r), REAL(tord_r)};
       const int width[] = {ncon, nunordered, nordered};
       for(int i=0; i<num_train; ++i) {
         const int id = training_profile[i];
-        if(id < 1 || id > num_train/2 || id > groups+1)
+        if(id < 1 || id >= num_train || id > groups+1)
           error("C_np_regression: invalid training partition index");
-        if(id > groups) first[groups++] = i;
+        if(id > groups) ++groups;
       }
+      int *first = (int *)R_alloc(groups,sizeof(int));
+      for(int i=0, seen=0; i<num_train; ++i)
+        if(training_profile[i] > seen) first[seen++] = i;
       /* Check the actual columns after factor mapping, in storage order. */
       for(int b=0; b<3; ++b) {
         for(int k=0; k<width[b]; ++k) {

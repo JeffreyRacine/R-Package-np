@@ -2,6 +2,7 @@
  * prepared regression. All state is rebuilt when training data change. */
 #include "profile_lc.h"
 #include "exact_scan.h"
+#include <stddef.h>
 
 struct NPProfileLC {
   NPLPSolveWorkspace solve;
@@ -15,6 +16,9 @@ struct NPProfileLC {
   int *count, *head, *next, criterion;
   double **site, **query;
   double *center, *sum, *spread, *row, *loss, *range, *diagonal;
+  NPExactIndex index;
+  const char *unsafe;
+  int measured;
 };
 
 static NPProfileLC *np_profile_lc_current;
@@ -31,6 +35,8 @@ void np_profile_lc_release(NPProfileLC *plan)
     np_lp_solve_workspace_clear(&plan->solve);
     np_regression_precision_clear(&plan->precision);
     free(plan->compact);
+    free(plan->center);
+    np_index_clear(&plan->index);
   }
   free(plan);
 }
@@ -42,51 +48,94 @@ static void np_profile_lc_add(double x, double *sum, double *c)
   *sum = v;
 }
 
-/* Use first occurrence order in the physical training frame, including
- * permutations made by the incumbent. One bounded allocation, no G by G
- * cache. The same indices also serve individual absolute losses and
- * exceptional products at deleted scalar sites. */
-NPProfileLC *np_profile_lc_prepare(int n, int nu, int no, int nc,
-  double **xu, double **xo, double **xc, const double *y, double *usage, int criterion)
+/* Only an exhausted scan of all distinct keys can prove no reuse.
+ * The observation links live with the plan. Size statistics after counting.
+ * No rank may start its objective if another could not build the map. */
+static int np_profile_failed(int failed)
 {
-  const int cap = n/4, p = nu+no+nc;
-  if(n < 128 || n > 8000000 || p < 1 || p > 1024 || nc < 1) return NULL;
-  size_t slots = 1;
-  while(slots < 2*(size_t)cap) slots *= 2;
-  const size_t nd = (size_t)cap*(5+p+(criterion==RBWM_CVAIC))+p;
-  const size_t ni = (size_t)n+2*cap+slots;
-  const size_t bytes = sizeof(NPProfileLC)+p*sizeof(np_profile_column)+
-    2*p*sizeof(double *)+nd*sizeof(double)+ni*sizeof(int);
-  if(bytes > 32u*1024*1024) return NULL;
-  NPProfileLC *a = calloc(1, bytes);
 #ifdef MPI2
-  if(np_objective_outer_preflight_failed(np_objective_outer_rows_enabled(1), !a)){
-    free(a);
-    error("cannot allocate regression profile workspace");
-  }
+  return np_objective_outer_preflight_failed(np_objective_outer_rows_enabled(1),failed);
+#else
+  return failed;
 #endif
-  if(!a) error("cannot allocate regression profile workspace");
-  np_profile_column *cols = (np_profile_column *)(a+1);
-  a->site = (double **)(cols+p);
-  a->query = a->site+p;
-  a->center = (double *)(a->query+p);
-  a->sum = a->center+cap;
-  a->spread = a->sum+cap;
-  a->row = a->spread+cap;
-  a->loss = a->row+cap;
-  a->diagonal = a->loss+cap;
-  a->range = a->diagonal+(criterion==RBWM_CVAIC ? cap : 0);
-  double *data = a->range+p;
-  int *first = (int *)(a->center+nd), *ids = first+cap;
-  a->count = ids+n;
-  int *table = a->count+cap;
+}
+
+NPProfileLC *np_profile_lc_prepare(int n, int nu, int no, int nc,
+  double **xu, double **xo, double **xc, const double *y, double *usage, int criterion,
+  NPProfileSetupError *failure)
+{
+  if(n < 2 || nc < 1) return NULL;
+  const size_t width = (size_t)nu+no+nc;
+  const size_t per = sizeof(np_profile_column)+2*sizeof(double *);
+  if(width > INT_MAX || (size_t)n > (SIZE_MAX-sizeof(NPProfileLC))/sizeof(int) ||
+     width > (SIZE_MAX-sizeof(NPProfileLC)-(size_t)n*sizeof(int))/per){
+    snprintf(failure->message,sizeof(failure->message),
+             "npregbw: cannot represent profile dimensions (%d observations).",n);
+    return NULL;
+  }
+  const int p=(int)width;
+  const int measured = criterion==RBWM_CVLS &&
+    np_lp_engine_extern==NP_LP_ENGINE_SCALAR && BANDWIDTH_reg_extern==BW_FIXED;
+  int limit = n-1;
+  if(!measured) {
+    /* Preserve the former admission decisions for other criteria and
+     * polynomial solvers. Their statistical certificates are separate. */
+    if(n < 128 || n > 8000000 || p > 1024) return NULL;
+    limit = n/4;
+    size_t slots = 1;
+    while(slots < 2*(size_t)limit) slots *= 2;
+    const size_t nd = (size_t)limit*(5+p+(criterion==RBWM_CVAIC))+p;
+    const size_t ni = (size_t)n+2*limit+slots;
+    if(offsetof(NPProfileLC,index)+width*per+nd*sizeof(double)+ni*sizeof(int)
+       > 32u*1024*1024) return NULL;
+  }
+  const size_t bytes=sizeof(NPProfileLC)+width*per+(size_t)n*sizeof(int);
+  NPProfileLC *a=calloc(1,bytes);
+  if(np_profile_failed(!a)){
+    free(a);
+    snprintf(failure->message,sizeof(failure->message),
+             "npregbw: cannot allocate %.0f bytes per rank for profile IDs and columns (%d rows). Free memory or use fewer workers. Full scoring was not started.",(double)bytes,n);
+    return NULL;
+  }
+  np_profile_column *cols=(np_profile_column *)(a+1);
+  a->site=(double **)(cols+p);
+  a->query=a->site+p;
+  int *ids=(int *)(a->query+p);
   a->xu=xu; a->xo=xo; a->xc=xc; a->usage=usage;
   a->response=y; a->n=n; a->nu=nu; a->no=no; a->nc=nc;
   for(int j=0;j<p;j++)
     cols[j].real = j < nu ? xu[j] : j < nu+no ? xo[j-nu] : xc[j-nu-no];
-  int g = np_exact_scan(cols,n,p,cap,slots,table,first,a->count,ids,0);
-  if(g < 2) goto decline;
-  a->g = g;
+  int g=np_index_build(&a->index,cols,n,p,limit,ids,0,0);
+  if(np_profile_failed(g<0)){
+    np_profile_lc_release(a);
+    snprintf(failure->message,sizeof(failure->message),
+             "npregbw: exact profile indexing failed for %d rows on at least one rank. Check finite inputs and memory per worker. Full scoring was not started.",n);
+    return NULL;
+  }
+  if(!g || (!measured && g<2)) { np_profile_lc_release(a); return NULL; }
+  a->measured=measured;
+  const size_t fields=width+5+(criterion==RBWM_CVAIC);
+  if((size_t)g <= (SIZE_MAX/sizeof(double)-width)/fields)
+    a->center=calloc(fields*g+width,sizeof(double));
+  if(np_profile_failed(!a->center)){
+    np_profile_lc_release(a);
+    snprintf(failure->message,sizeof(failure->message),
+             "npregbw: cannot allocate %.0f bytes per rank for %d profiles of %d rows. Free memory or use fewer workers. Full scoring was not started.",
+          ((double)fields*g+width)*sizeof(double),g,n);
+    return NULL;
+  }
+  int *first=a->index.first;
+  a->count=a->index.count;
+  a->g=g;
+  a->criterion=criterion;
+  a->sum=a->center+g;
+  a->spread=a->sum+g;
+  a->row=a->spread+g;
+  a->loss=a->row+g;
+  a->diagonal=a->loss+g;
+  a->range=a->diagonal+(criterion==RBWM_CVAIC ? g : 0);
+  double *data=a->range+p;
+  const char *reason="nonfinite predictor range";
   for(int j=0;j<p;j++){
     a->site[j]=data+(size_t)j*g;
     double lo=DBL_MAX, hi=-DBL_MAX;
@@ -101,6 +150,7 @@ NPProfileLC *np_profile_lc_prepare(int n, int nu, int no, int nc,
   }
   /* Finite, moderate responses only. Accumulate relative to local anchors.
    * Squared loss must remain representable even for n repeated residuals. */
+  reason="response magnitude exceeds safe loss arithmetic";
   double ymin=DBL_MAX, ymax=-DBL_MAX;
   for(int i=0;i<n;i++){
     int k=ids[i]-1;
@@ -109,6 +159,7 @@ NPProfileLC *np_profile_lc_prepare(int n, int nu, int no, int nc,
     if(y[i]>ymax) ymax=y[i];
     np_profile_lc_add(y[i]-y[first[k]-1],a->center+k,a->row+k);
   }
+  reason="constant response or zero within-profile variation";
   if(ymax==ymin) goto decline;
   for(int k=0;k<g;k++)
     a->center[k]=y[first[k]-1]+a->center[k]/a->count[k];
@@ -130,11 +181,12 @@ NPProfileLC *np_profile_lc_prepare(int n, int nu, int no, int nc,
     if(a->count[k]==1) a->single++;
     within+=a->spread[k];
   }
-  if(!(within>0) || !R_FINITE(within) ||
-     n*DBL_EPSILON*fmax(fabs(ymin),fabs(ymax)) >
+  if(!(within>0) || !R_FINITE(within)) goto decline;
+  reason="response offset is too large relative to within-profile variation";
+  if(n*DBL_EPSILON*fmax(fabs(ymin),fabs(ymax)) >
        sqrt(DBL_EPSILON)*sqrt(within/n)) goto decline;
+  reason="AICc requires certified repeated support and representable within-profile variance";
   if(criterion==RBWM_CVAIC && (a->single || within/n < DBL_MIN)) goto decline;
-  a->criterion=criterion;
   a->check_deleted = a->single && criterion==RBWM_CVLS &&
                      np_lp_engine_extern==NP_LP_ENGINE_SCALAR;
   if(criterion==RBWM_CVMAE || a->check_deleted){
@@ -152,13 +204,14 @@ NPProfileLC *np_profile_lc_prepare(int n, int nu, int no, int nc,
   np_lp_solve_workspace_init(&a->solve);
   return a;
 decline:
-  free(a);
-  return NULL;
+  /* Let certified independent owners complete before we check this point. */
+  if(!measured) { np_profile_lc_release(a); return NULL; }
+  a->unsafe=reason;
+  return a;
 }
-
 /* Repeated sites retain an own-site donor. Scalar CVLS checks actual
  * singleton support after deletion. Other paths retain the range bound. */
-static int np_profile_lc_admit(const NPProfileLC *a, const int *kc,
+static int np_profile_lc_certified(const NPProfileLC *a, const int *kc,
     const int *ku, const int *ko, const int *op, double **bw,
     const double *lambda, const int *categories)
 {
@@ -201,6 +254,19 @@ static int np_profile_lc_admit(const NPProfileLC *a, const int *kc,
   return mass > 0.5*log(DBL_MIN);
 }
 
+
+/* Allow independently qualified fast paths before testing this proposal.
+ * A failed certificate must never start an observation-level CVLS search. */
+static int np_profile_lc_admit(const NPProfileLC *a, const int *kc,
+    const int *ku, const int *ko, const int *op, double **bw,
+    const double *lambda, const int *categories)
+{
+  if(!a->unsafe && np_profile_lc_certified(a,kc,ku,ko,op,bw,lambda,categories)) return 1;
+  if(a->measured)
+    error("npregbw: np.profile.compress=TRUE cannot certify grouped CVLS for %d profiles of %d rows (%s). Check response scale and kernel support. Full scoring was not started. Set np.profile.compress=FALSE only to request it.",
+          a->g,a->n,a->unsafe ? a->unsafe : "kernel or deleted support");
+  return 0;
+}
 
 /* A weighted QR on the repeated design has the same least squares
  * criterion up to a constant independent of the coefficients. Retain
@@ -307,11 +373,11 @@ static int np_profile_polynomial_row(NPProfileLC *a, int i, int full,
 static double np_profile_tiny_loss(const NPProfileLC *a, int i, double norm)
 {
   double raw=0.0, den=0.0;
-  int left=a->g+a->n/a->single;
+  size_t left=(size_t)a->g+a->n/a->single;
   for(int h=0;h<a->g;h++) if(h!=i && a->row[h]>0.0){
     const double w=a->row[h]/norm;
     if(w==0.0) continue;
-    if(a->count[h]>left) return -2.0;
+    if((size_t)a->count[h]>left) return -2.0;
     left-=a->count[h];
     for(int j=a->head[h];j>=0;j=a->next[j]){
       raw+=w*a->response[j];
@@ -332,8 +398,7 @@ static double np_profile_regression_score(NPProfileLC *a, int *kc, int *ku, int 
 {
   const int g=a->g, nu=a->nu, no=a->no, nc=a->nc;
   const int full=a->criterion==RBWM_CVAIC;
-  /* After preparation the setup table has at least g spare integer slots,
-   * but never alias it as doubles. Reuse a separate aligned trace vector. */
+  /* Each rank writes disjoint rows of the aligned score and trace vectors. */
   int start=0, rows=g, failed=0;
   memset(a->loss,0,(size_t)g*sizeof(double));
   if(full) memset(a->diagonal,0,(size_t)g*sizeof(double));
