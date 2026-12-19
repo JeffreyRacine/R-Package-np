@@ -591,15 +591,22 @@ npksum.default <-
       ))
 
     cker.bounds.c <- npKernelBoundsMarshal(bws$ckerlb[bws$icon], bws$ckerub[bws$icon])
-    # Only explicit, independently evaluated locations. Preserve occurrence
-    # maps and bound aggregate carrier expansion before any subsetting.
+    # Only independently evaluated locations. Keep occurrence maps and
+    # leave all internal training, deletion and tree paths with their owners.
     query.map <- .np_profile_query(enrow, bws$ncon, teval,
-      eligible = !miss.ex && !leave.one.out && !fold.geometry &&
+      eligible = (!miss.ex || (!internal.request && enrow >= 32L &&
+        isTRUE(myopti$int_do_tree == DO_TREE_NO))) && !leave.one.out && !fold.geometry &&
         is.null(internal.eval.train.index) && !beta.kernel &&
         identical(bws$type, "fixed") && enrow >= 16L &&
         isTRUE(length.out*(1 + internal.power12) + p.length.out +
           as.double(nkw)*(if (need.pkw) 1 + npvar else 1) <= 4194304))
     if (!is.null(query.map)) {
+      if (miss.ex) {
+        euno <- tuno
+        eord <- tord
+        econ <- tcon
+        myopti$miss.ex <- FALSE
+      }
       euno <- euno[query.map$first,,drop=FALSE]
       eord <- eord[query.map$first,,drop=FALSE]
       econ <- econ[query.map$first,,drop=FALSE]
@@ -764,7 +771,8 @@ npksum.default <-
                           ntrain = tnrow, trainiseval = miss.ex)
     if (internal.power12)
       result$ksum.power2 <- myout[["ksum.power2"]]
-    if (!internal.request) result <- .np_profile_report(result, query.map, enrow)
+    if (!internal.request) result <- .np_profile_report(result, query.map, enrow,
+      if (miss.ex) "Training" else "Evaluation")
     .np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors)
 
   }
