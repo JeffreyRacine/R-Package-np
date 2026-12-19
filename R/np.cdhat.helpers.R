@@ -259,6 +259,18 @@
   )
 }
 
+# External hat rows only. Keep the validation, normalization, and
+# identities of all training rows with the original operator.
+.np_hat_query <- function(bws, training, evaluation, train.is.eval) {
+  if (train.is.eval || !is.data.frame(evaluation) ||
+      !identical(bws[["ckerbound"]], "none") ||
+      identical(bws[["ckertype"]], "beta") ||
+      !.np_profile_query_type(bws[["type"]], FALSE)) return(NULL)
+  n <- nrow(evaluation)
+  .np_profile_query(n, bws[["ncon"]], evaluation,
+                    eligible = n >= 16L && as.double(nrow(training))*n <= 4194304)
+}
+
 .np_direct_operator_matrix <- function(kbw,
                                        txdat,
                                        exdat,
@@ -276,6 +288,8 @@
     nvars = ncol(txdat),
     where = where
   )
+  query <- .np_hat_query(op.info$bws, txdat, exdat, train.is.eval)
+  if (!is.null(query)) exdat <- .np_data_rows(exdat, query$first)
   kw <- .np_kernel_weights_direct(
     bws = op.info$bws,
     txdat = txdat,
@@ -289,7 +303,8 @@
   if (nrow(kw) != nrow(txdat) || ncol(kw) != nrow(exdat))
     stop(sprintf("%s returned unexpected operator shape", where))
 
-  t(kw) / op.info$scale
+  out <- t(kw) / op.info$scale
+  if (is.null(query)) out else .np_profile_gather(out, query)
 }
 
 .np_direct_operator_apply <- function(kbw,
@@ -317,6 +332,8 @@
     nvars = ncol(txdat),
     where = where
   )
+  query <- .np_hat_query(op.info$bws, txdat, exdat, train.is.eval)
+  if (!is.null(query)) exdat <- .np_data_rows(exdat, query$first)
   kw <- .np_kernel_weights_direct(
     bws = op.info$bws,
     txdat = txdat,
@@ -332,10 +349,12 @@
 
   if (separate.columns && ncol(rhs) > 1L) {
     # Reuse the kernel weights while preserving the single-column BLAS reductions.
-    return(do.call(cbind, lapply(seq_len(ncol(rhs)), function(j)
-      crossprod(kw, rhs[, j, drop = FALSE]) / op.info$scale)))
+    out <- do.call(cbind, lapply(seq_len(ncol(rhs)), function(j)
+      crossprod(kw, rhs[, j, drop = FALSE]) / op.info$scale))
+  } else {
+    out <- crossprod(kw, rhs) / op.info$scale
   }
-  crossprod(kw, rhs) / op.info$scale
+  if (is.null(query)) out else .np_profile_gather(out, query)
 }
 
 .np_native_output_extent <- function(..., where) {
@@ -519,6 +538,8 @@
   rhs <- as.matrix(rhs)
   storage.mode(rhs) <- "double"
 
+  query <- .np_hat_query(kbw, txdat, exdat, train.is.eval)
+  if (!is.null(query)) exdat <- .np_data_rows(exdat, query$first)
   out <- .np_local_operator_ksum(
     kbw = kbw,
     txdat = txdat,
@@ -533,10 +554,8 @@
   if (!is.matrix(out))
     out <- matrix(out, nrow = nrow(exdat), ncol = ncol(rhs))
 
-  if (ncol(out) == 1L)
-    out[, 1L, drop = FALSE]
-  else
-    out
+  if (ncol(out) == 1L) out <- out[, 1L, drop = FALSE]
+  if (is.null(query)) out else .np_profile_gather(out, query)
 }
 
 .np_exact_operator_matrix <- function(kbw,
@@ -548,6 +567,8 @@
   txdat <- toFrame(txdat)
   exdat <- toFrame(exdat)
 
+  query <- .np_hat_query(kbw, txdat, exdat, train.is.eval)
+  if (!is.null(query)) exdat <- .np_data_rows(exdat, query$first)
   probe <- .np_local_operator_ksum(
     kbw = kbw,
     txdat = txdat,
@@ -570,7 +591,8 @@
   row.sum[abs(row.sum) < .Machine$double.xmin] <- .Machine$double.xmin
   row.scale <- as.vector(probe$ksum[, 1L]) / row.sum
 
-  sweep(H.raw, 1L, row.scale, "*")
+  out <- sweep(H.raw, 1L, row.scale, "*")
+  if (is.null(query)) out else .np_profile_gather(out, query)
 }
 
 .npcdhat_make_kernel_matrix <- function(kbw,
