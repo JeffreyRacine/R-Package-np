@@ -2776,23 +2776,25 @@ npreghat.rbandwidth <-
         reg.spec$degree.engine %in% 2:3
       # All grouping, solver and ridge choices have already been made.
       # A leave-one-out row always keeps its training identity.
-      query.map <- if (!no.ex && !leave.one.out && is.null(groups) &&
-                       !beta.kernel && identical(bws$type, "fixed"))
-        .np_profile_query(nrow(exdat), ncon, exdat,
-          eligible = nrow(exdat) >= 16L && as.double(nrow(txdat))*nrow(exdat) <= 4194304)
-      if (!is.null(query.map)) {
-        full.query <- exdat
-        exdat <- .np_data_rows(exdat, query.map$first)
+      eval.points <- if (no.ex) NULL else exdat
+      query.map <- NULL
+      if (!leave.one.out && is.null(groups) && !beta.kernel &&
+          identical(bws$type, "fixed") &&
+          (!no.ex || (nrow(txdat) >= 32L && !npUseContinuousTree(ncon, bws)))) {
+        request <- if (no.ex) txdat else exdat
+        query.map <- .np_profile_query(nrow(request), ncon, request,
+          eligible = nrow(request) >= 16L && as.double(nrow(txdat))*nrow(request) <= 4194304)
+        if (!is.null(query.map)) eval.points <- .np_data_rows(request, query.map$first)
       }
       H <- if (!is.null(groups)) {
-        .np_regression_hat_groups(bws, txdat, if (no.ex) NULL else exdat, groups, s,
+        .np_regression_hat_groups(bws, txdat, eval.points, groups, s,
                                   constant.basis, allow.empty.rows = allow.empty.rows)
       } else if(fitted.capture.route) {
         .npRmpi_with_local_regression(.npreghat_fitted_capture(bws,txdat,
-          if(no.ex)NULL else exdat,s,allow.empty.rows=allow.empty.rows))
+          eval.points,s,allow.empty.rows=allow.empty.rows))
       } else if (pooled.slope && identical(bws$ckerbound, "none") && exact.lp.kernel.route) {
         .npRmpi_with_local_regression(.npreghat_exact_matrix_from_core(
-          bws, txdat, if (no.ex) NULL else exdat, s,
+          bws, txdat, eval.points, s,
           allow.empty.rows = allow.empty.rows, capture.ridge = TRUE))
       } else if (exact.beta.native.route || native.lp.mean.matrix.route ||
                    native.loo.route ||
@@ -2800,7 +2802,7 @@ npreghat.rbandwidth <-
         .npRmpi_with_local_regression(.npreghat_exact_lp_matrix_from_regression_core(
           bws = bws,
           txdat = txdat,
-          exdat = if (no.ex) NULL else exdat,
+          exdat = eval.points,
           s = s,
           basis = reg.spec$basis.engine,
           degree = reg.spec$degree.engine,
@@ -2814,20 +2816,20 @@ npreghat.rbandwidth <-
         .npRmpi_with_local_regression(.npreghat_exact_lc_derivative_matrix_from_npksum_chunked(
           bws = bws,
           txdat = txdat,
-          exdat = if (no.ex) NULL else exdat,
+          exdat = eval.points,
           s = s
         ))
       } else if (exact.lc.kernel.route) {
         .npRmpi_with_local_regression(.npreghat_exact_lc_matrix_from_kernel_weights(
           bws = bws,
           txdat = txdat,
-          exdat = if (no.ex) NULL else exdat
+          exdat = eval.points
         ))
       } else if (exact.lp.kernel.route) {
         .npRmpi_with_local_regression(.npreghat_exact_lp_matrix_from_kernel_weights(
           bws = bws,
           txdat = txdat,
-          exdat = if (no.ex) NULL else exdat,
+          exdat = eval.points,
           s = s,
           basis = reg.spec$basis.engine,
           degree = reg.spec$degree.engine,
@@ -2839,7 +2841,7 @@ npreghat.rbandwidth <-
         .npreghat_exact_matrix_from_core(
           bws = bws,
           txdat = txdat,
-          exdat = if (no.ex) NULL else exdat,
+          exdat = eval.points,
           s = s,
           allow.empty.rows = allow.empty.rows &&
             identical(reg.spec$regtype.engine, "lp")
@@ -2847,7 +2849,6 @@ npreghat.rbandwidth <-
       }
 
       if (!is.null(query.map)) {
-        exdat <- full.query
         H <- .np_profile_hat(H, query.map)
       }
       empty.rows <- attr(H, ".np.empty.rows", exact = TRUE)
