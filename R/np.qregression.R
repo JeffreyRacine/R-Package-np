@@ -1010,7 +1010,8 @@ npqreg.condbandwidth <-
     empty.flags <- NULL
     empty.row.labels <- rownames(txeval)
     query.map <- .np_profile_query(enrow, bws$xncon, txeval,
-      eligible = !no.ex && identical(bws$type, "fixed"))
+      eligible = identical(bws$type, "fixed") &&
+        (!no.ex || (enrow >= 32L && !npUseContinuousTree(bws$xncon, bws))))
     if (!is.null(query.map)) {
       full.eval <- txeval
       txeval <- txeval[query.map$first,,drop=FALSE]
@@ -1144,8 +1145,8 @@ npqreg.condbandwidth <-
                 train.rows.omit = rows.omit,
                 eval.rows.omit = if (no.ex) integer(0) else eval.omit)
     fit <- .np_conditional_policy_stamp(fit)
-    fit <- .np_profile_report(fit, query.map, enrow)
-    if (no.ex) fit <- .np_profile_describe(fit, "Training", txeval)
+    fit <- .np_profile_report(fit, query.map, enrow, if (no.ex) "Training" else "Evaluation")
+    if (no.ex && is.null(query.map)) fit <- .np_profile_describe(fit, "Training", txeval)
     result <- .npreg_finish_empty_rows(fit, empty.flags, omitted = eval.omit,
                              row.labels = empty.row.labels, owner = "npqreg")
     .np_restore_grid_names(result, match.call(expand.dots = FALSE), parent.frame(), grid.vectors)
