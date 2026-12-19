@@ -6,6 +6,12 @@ The role of \code{data} depends on the selected interface. It is never a
 request to silently ignore a supplied training sample.
 }
 \details{
+To round selected numeric predictors before fitting, use
+\code{b <- \link{npbin}(formula, data, g = 10)} with a suitable
+resolution and supply \code{data = b$data} to the model. For new
+observations, \code{predict(b, newdata)} applies the stored grid.
+Rounding retains all responses and can change the fitted model.
+
 Formula calls use \code{data} for model-frame construction. Supported refits
 through a bandwidth object retaining a formula also accept replacement
 \code{data}; their established omitted-data and \code{data = NULL} behavior

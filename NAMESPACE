@@ -389,6 +389,13 @@ S3method(npscoef, call)
 S3method(npscoef, formula)
 S3method(npscoef, scbandwidth)
 
+export(npbin)
+S3method(as.data.frame, npbin)
+S3method(predict, npbin)
+S3method(print, npbin)
+S3method(summary, npbin)
+S3method(print, summary.npbin)
+
 export(np_conditional_bias_control)
 export(np_plot_bounds)
 

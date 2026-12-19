@@ -1,5 +1,11 @@
 # np 0.80-4
 
+* New `npbin()` rounds selected numeric predictors while retaining every
+  observation and response. Set marginal targets with `g`, limit distinct
+  predictor rows with `G`, or specify spacings with `precision`. Inspect
+  changes with `summary()` and reuse the grid with `predict()`. Rounding
+  is optional and can change bandwidths and fits.
+
 * Eligible local-constant least-squares bandwidth searches with profile
   compression enabled now check the actual donors after leaving out a
   singleton. A distant pair with negligible weight no longer prevents
