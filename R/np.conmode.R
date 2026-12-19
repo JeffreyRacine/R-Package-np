@@ -654,7 +654,8 @@ npconmode.conbandwidth <-
     )
     xeval <- if (no.ex) txdat else exdat
     query.map <- .np_profile_query(enrow, bws$xncon, xeval,
-      eligible = !no.ex && identical(bws$type, "fixed"))
+      eligible = identical(bws$type, "fixed") &&
+        (!no.ex || (enrow >= 32L && !npUseContinuousTree(bws$xncon, bws))))
     level.fit <- .npConmodeEvaluateLevels(
       bws = bws,
       txdat = txdat,
@@ -768,8 +769,8 @@ npconmode.conbandwidth <-
       cm.args$yeval <- if (no.ey) tydat else eydat
     con.mode <- do.call(conmode, cm.args)
     con.mode <- .np_conditional_policy_stamp(con.mode)
-    con.mode <- .np_profile_report(con.mode, query.map, enrow)
-    if (no.ex) con.mode <- .np_profile_describe(con.mode, "Training", xeval)
+    con.mode <- .np_profile_report(con.mode, query.map, enrow, if (no.ex) "Training" else "Evaluation")
+    if (no.ex && is.null(query.map)) con.mode <- .np_profile_describe(con.mode, "Training", xeval)
     
     score.y <- if (no.ex) tydat[,1] else if (!no.ey) eydat[,1] else NULL
     score.keep <- if (is.null(score.y)) rep_len(FALSE, enrow) else
