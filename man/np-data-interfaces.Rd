@@ -6,8 +6,14 @@ The role of \code{data} depends on the selected interface. It is never a
 request to silently ignore a supplied training sample.
 }
 \details{
+For large samples, first use \code{\link{npbin}(formula, data)} to
+count distinct predictor rows without rounding. When predictor rows
+repeat naturally, eligible methods can use exact profile compression
+on the original data. See \code{np.profile.compress} in
+\code{\link{np.options}}.
+
 To round selected numeric predictors before fitting, use
-\code{b <- \link{npbin}(formula, data, g = 10)} with a suitable
+\code{b <- npbin(formula, data, g = 10)} with a suitable
 resolution and supply \code{data = b$data} to the model. For new
 observations, \code{predict(b, newdata)} applies the stored grid.
 Rounding retains all responses and can change the fitted model.

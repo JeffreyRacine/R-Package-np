@@ -117,6 +117,31 @@ npbin(formula,
   is impossible even when categorical combinations repeat.
 }
 
+\subsection{Predictor quantization and exact profile compression}{
+  For large samples, kernel estimation can combine \emph{deliberately
+  lossy predictor quantization} with \emph{lossless computational
+  compression}. Simple binning rounds selected numeric predictors to
+  a coarser grid. This can create repeated profiles while retaining
+  every observation and response. Exact profile compression reuses
+  calculations for identical predictor rows, even when their responses
+  differ. It introduces no further approximation, although the order of
+  floating-point summation can affect results.
+
+  \bold{Exact profile compression also works independently of binning.}
+  First use \code{npbin(formula, data)} to count profiles without
+  rounding. When profiles repeat naturally, eligible methods can
+  exploit those repetitions at the original predictor resolution.
+  See \code{\link{np.options}} for details. Calling \code{npbin}
+  neither fits a model nor changes \code{np.profile.compress}.
+
+  For example, suppose one million observations have 5,000 distinct
+  predictor profiles. At a fixed bandwidth, computing a kernel weight
+  for every ordered pair of training observations involves one trillion
+  pairs. Computing each weight once per ordered pair of profiles involves
+  25 million pairs. Actual time savings depend on the method and the work
+  still required for individual observations.
+}
+
 \subsection{How the grid is chosen}{
   For a marginal target, the function tries a small set of equal-width
   grids over the observed range. It first tries as many cells as the
@@ -164,11 +189,7 @@ npbin(formula,
   of \code{g} or \code{G} for regression with mixed predictors.
 
   Rounding can change cross-validated bandwidths, fitted values and
-  gradients. Compare resolutions when these differences matter. Use
-  the original data when repeated profiles already suffice. Exact
-  profile compression, where supported, operates on the data supplied
-  to the estimator. This function neither fits a model nor changes
-  \code{np.profile.compress}.
+  gradients. Compare resolutions when these differences matter.
 }
 
 \subsection{Reusing a grid}{
