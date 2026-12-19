@@ -371,6 +371,7 @@ static SEXP np_regression_fitted_execute(void *data)
       call->gradient_request->bootstrap;
     residual_preparation.training_profile = call->training_profile;
     residual_preparation.profile_extra = residual_preparation.profile_refused = 0;
+    residual_preparation.progress_rows = num_obs_train_extern;
     residual_preparation.response = vector_Y_extern;
     residual_preparation.evaluation_to_donor = training_identity;
     residual_preparation.num_obs_train = num_obs_train_extern;
@@ -559,7 +560,7 @@ static SEXP np_regression_fitted_execute(void *data)
         for(i = 0; i < num_obs_eval_extern; ++i)
           g[j*num_obs_eval_extern + ipe[i]] = eg[j][i];
 
-    np_progress_fit_set_offset(num_obs_train_extern);
+    np_progress_fit_set_offset(residual_preparation.progress_rows);
   }
 
   /* Dependency flags are separate from the finite partial covariance sums.

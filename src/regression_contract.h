@@ -55,7 +55,7 @@ typedef struct {
   int *information;
   struct NPSigtestLPBatch *bootstrap;
   const int *training_profile;
-  int profile_extra, profile_refused;
+  int profile_extra, profile_refused, progress_rows;
 } NPRegressionResidualPreparation;
 
 static inline NPRegressionGradientRange np_regression_gradient_range(

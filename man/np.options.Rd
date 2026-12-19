@@ -108,6 +108,14 @@
       requested order. Counts of unavailable standard errors include
       repeated evaluation rows. Mixed designs require categorical
       compression as well for this evaluation shortcut.
+      Fixed second-order Gaussian regression can also share the training
+      calculations for standard errors. Each observation retains its
+      own residual and self exclusion. Progress for a grouped local
+      constant fit counts training sites. Polynomial work still counts
+      the original rows within each work block. A precision warning
+      reports extra donor scans. If a block would require more than
+      one extra scan per affected site, the fit stops and explains how
+      to request uncompressed evaluation.
       Summaries distinguish a count of distinct design rows from actual
       evaluation reuse and grouped search evaluations. The training
       sample size is unchanged. Availability depends on the method,

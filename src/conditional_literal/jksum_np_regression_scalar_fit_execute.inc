@@ -220,6 +220,7 @@ static SEXP np_regression_scalar_fit_execute(void *data)
       if(gaussian && np_scalar_sites(&sites,preparation,owner->mean_columns)) {
         compact = *call;
         compact.num_obs_eval = sites.g;
+        preparation->progress_rows = sites.g;
         compact.matrix_X_unordered_eval = np_scalar_points(&sites,
           call->matrix_X_unordered_eval,call->num_reg_unordered);
         compact.matrix_X_ordered_eval = np_scalar_points(&sites,
