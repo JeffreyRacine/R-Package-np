@@ -1,5 +1,10 @@
 # npRmpi 0.80-4
 
+* Eligible local-constant least-squares bandwidth searches with profile
+  compression enabled now check the actual donors after leaving out a
+  singleton. A distant pair with negligible weight no longer prevents
+  grouped evaluation of the entire proposal.
+
 * Set `options(np.profile.compress = TRUE)` to reuse exact repeated
   profiles on eligible regression, density and distribution searches,
   fits and kernel sums. The option is off by default. The sample size
