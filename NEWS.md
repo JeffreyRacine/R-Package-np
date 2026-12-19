@@ -1,5 +1,9 @@
 # npRmpi 0.80-4
 
+* Corrected a loss of precision in derivatives and hat weights for
+  some highly concentrated, unpenalized local polynomial fits with
+  fixed Gaussian bandwidths.
+
 * New `npbin()` rounds selected numeric predictors while retaining every
   observation and response. Set marginal targets with `g`, limit distinct
   predictor rows with `G`, or specify spacings with `precision`. Inspect

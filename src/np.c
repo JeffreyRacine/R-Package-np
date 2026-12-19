@@ -9757,8 +9757,9 @@ static void np_regression_attach_precision(const NPRegressionFitProjection *fit,
 {
   for(int i=0; i<n; ++i) {
     if(REAL(policy)[n+i] <= 0.0) continue;
-    if(fit->center_affine || fit->local_cubic) {
+    if(fit->center_affine || fit->local_cubic || fit->balance_projection) {
       SEXP flag = PROTECT(ScalarLogical(TRUE));
+      if(fit->balance_projection) setAttrib(basis, install(".np.balance.projection"), flag);
       if(fit->center_affine) setAttrib(basis, install(".np.beta.center.affine"), flag);
       if(fit->local_cubic) setAttrib(basis, install(".np.beta.local.cubic"), flag);
       UNPROTECT(1);

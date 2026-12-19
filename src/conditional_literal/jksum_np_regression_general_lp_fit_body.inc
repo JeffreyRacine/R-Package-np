@@ -136,7 +136,10 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
   const int beta_affine = call->ordinary_response && !call->all_large_kernel_rows &&
     np_beta_affine_precision(call->kernel_route, num_reg_continuous, owner->nterms);
   owner->precision.center_affine = beta_affine ? NP_PRECISION_ORDINARY_AFFINE : 0;
-  if(call->fit_projection) call->fit_projection->center_affine = beta_affine;
+  if(call->fit_projection) {
+    call->fit_projection->center_affine = beta_affine;
+    call->fit_projection->balance_projection = np_regression_balance_scope(call);
+  }
   const int retain_precision_weights = beta_affine || pooled_gaussian || (precision_eligible && BANDWIDTH_reg == BW_ADAP_NN) || epa_ann || local_cubic ||
     ((pooled_beta || fixed_beta) && call->do_merr);
   /* The existing continuous GNN precision owner already has the weighted

@@ -13,6 +13,7 @@ static SEXP np_precision_replay(void *data)
 {
   NPPrecisionReplay *c=data;
   const int n=nrows(c->basis),p=ncols(c->basis),g=nrows(c->projection);
+  const int balance = getAttrib(c->basis,install(".np.balance.projection")) != R_NilValue;
   SEXP cubic = getAttrib(c->basis,install(".np.cubic.support"));
   c->q.center_affine = getAttrib(c->basis,install(".np.beta.center.affine")) != R_NilValue ? NP_PRECISION_ORDINARY_AFFINE : 0;
   c->q.local_cubic = p==4 && getAttrib(c->basis,install(".np.beta.local.cubic")) != R_NilValue;
@@ -32,7 +33,9 @@ static SEXP np_precision_replay(void *data)
     for(int k=0;k<p;++k)v[k]=REAL(c->projection)[j+(size_t)g*k];
     const double *w=REAL(c->kernel)+(size_t)n*j;
     if(anchor>0){
-      if(!np_regression_precision_factor(&c->q,b,w,n,p,ridge,anchor)||!np_regression_precision_row(&c->q,v))
+      if(!np_regression_precision_factor(&c->q,b,w,n,p,ridge,anchor) ||
+         (balance && ridge==0.0 && !np_regression_balance(&c->q,b)) ||
+         !np_regression_precision_row(&c->q,v))
         error("accepted precision row replay failed");
       for(int i=0;i<n;++i)REAL(out)[j+(size_t)g*i]=c->q.row[i];
     } else {
