@@ -64,3 +64,41 @@ test_that("off-diagonal uncertainty keeps individual responses at tied targets",
     }
   }
 })
+
+test_that("external NN reuse keeps training donors and reports physical uncertainty rows", {
+  old <- options(np.messages = FALSE, np.tree = FALSE, np.profile.compress = FALSE)
+  on.exit(options(old), add = TRUE)
+  i <- seq_len(192L)
+  x <- data.frame(u = sin(i * .317) + i / 195)
+  query <- transform(x, u = u + .001)
+  bw <- npudensbw(dat = x, bws = 19, bwtype = "adaptive_nn",
+                  ckertype = "uniform", bandwidth.compute = FALSE)
+  at <- function(q, on) {
+    options(np.profile.compress = on)
+    warnings <- character()
+    f <- withCallingHandlers(npudens(bws = bw, tdat = x, edat = q, se = TRUE),
+      warning = function(w) {
+        warnings <<- c(warnings, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      })
+    list(values = fitted(f), errors = f$derr, warnings = warnings,
+         counts = f[["profile.counts"]])
+  }
+  missing <- is.na(at(query, FALSE)$errors)
+  expect_true(any(missing) && !all(missing))
+  ids <- c(rep(which(missing)[1L], 91L), rep(which(!missing)[1L], 37L))
+  q <- query[ids, , drop = FALSE]
+  baseline <- at(q, FALSE)
+  shared <- at(q, TRUE)
+  expect_equal(shared$values, baseline$values, tolerance = 1e-10)
+  expect_equal(shared$errors, baseline$errors, tolerance = 1e-10)
+  expect_identical(shared$warnings, baseline$warnings)
+  expect_length(shared$warnings, 1L)
+  expect_match(shared$warnings, "91 evaluation", fixed = TRUE)
+  expect_equal(sum(is.na(shared$errors)), 91L)
+  expect_true(shared$counts[[1L]]$used)
+  expect_identical(shared$counts[[1L]]$distinct, 2L)
+  expect_false(.np_profile_query_type("generalized_nn", TRUE))
+  expect_false(.np_profile_query_type("adaptive_nn", TRUE))
+  expect_true(.np_profile_query_type("generalized_nn", FALSE))
+})
