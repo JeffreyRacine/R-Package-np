@@ -983,6 +983,7 @@ npreg.rbandwidth <-
     ## put the unordered, ordered, and continuous data in their own objects
     ## data that is not a factor is continuous.
     
+    profile.frame <- txdat
     txdat = toMatrix(txdat)
 
     tuno = txdat[, bws$iuno, drop = FALSE]
@@ -1124,7 +1125,7 @@ npreg.rbandwidth <-
         isTRUE(myopti$int_do_tree == DO_TREE_NO) &&
         !capture.inference && !isTRUE(attr(groups, "split", exact = TRUE)) &&
         as.double(tnrow)*ncol <= 1048576) {
-      training <- if (no.ex) candidate else .np_exact_profiles(txdat, tnrow %/% 2L)
+      training <- if (no.ex) candidate else .np_exact_profiles(profile.frame, tnrow %/% 2L)
       if (is.list(training) && !is.null(training))
         attr(native.output.request, ".np.training.profile") <- training$id
     }
