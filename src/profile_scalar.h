@@ -17,7 +17,7 @@ static int np_scalar_sites(NPScalarSites *s, NPRegressionResidualPreparation *p,
                            const double *sums)
 {
   const int n = p->num_obs_train;
-  if(!p->training_profile || p->bootstrap || n < 32 || n > 1048576 ||
+  if(!p->training_profile || p->bootstrap || n < 2 ||
      p->num_obs_eval != n) return 0;
   for(int i=0; i<n; ++i)
     if(p->evaluation_to_donor[i] != i) return 0;
@@ -25,15 +25,16 @@ static int np_scalar_sites(NPScalarSites *s, NPRegressionResidualPreparation *p,
   s->preparation = p;
   s->id = p->training_profile;
   s->sums = sums;
-  s->first = (int *)R_alloc(n/2,sizeof(int));
   s->next = (int *)R_alloc(n,sizeof(int));
   s->fills = (int *)R_alloc(n,sizeof(int));
   for(int i=0; i<n; ++i) {
     const int id = s->id[i];
-    if(id < 1 || id > n/2 || id > s->g+1) return 0;
-    if(id > s->g) s->first[s->g++] = -1;
+    if(id < 1 || id >= n || id > s->g+1) return 0;
+    if(id > s->g) ++s->g;
     s->fills[i] = 0;
   }
+  s->first = (int *)R_alloc(s->g,sizeof(int));
+  for(int j=0; j<s->g; ++j) s->first[j] = -1;
   for(int i=n-1; i>=0; --i) {
     const int g = s->id[i]-1;
     s->next[i] = s->first[g];
@@ -59,13 +60,13 @@ static void np_scalar_residuals(NPScalarSites *s, NPResidualOffDiagonal *states,
 {
   const int first = s->first[g];
   const int shared = s->next[first] >= 0;
-  const double self = w[first], B = s->sums[2*g+1];
+  const double self = w[first], B = s->sums[2*(size_t)g+1];
   NPProfileResidual moments = {0};
   /* A/B is only a center. Neither the fit nor the off-self denominator
    * is inferred from centered moments or rounded evaluation coordinates. */
   if(shared && self > 0.0 && R_FINITE(self) && B > 0.0 && R_FINITE(B) &&
      divisor > 0.0 && R_FINITE(divisor)) {
-    moments.centre = s->sums[2*g]/B;
+    moments.centre = s->sums[2*(size_t)g]/B;
     if(!np_profile_range(0.0L,moments.centre)) moments.unsafe = 1;
   } else moments.unsafe = 1;
   ++s->fills[first];

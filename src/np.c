@@ -20369,6 +20369,7 @@ static void np_regression_bw_mode(double *profile_usage, double * runo, double *
 
   int scale_cat;
   const char *bw_error_msg = NULL;
+  NPProfileSetupError profile_failure = {{0}};
   const char *support_error = NULL;
 
   np_cont_largeh_cache_clear_extern();
@@ -20940,7 +20941,9 @@ static void np_regression_bw_mode(double *profile_usage, double * runo, double *
     prepared_context->profile = np_profile_lc_prepare(num_obs_train_extern,
       num_reg_unordered_extern,num_reg_ordered_extern,num_reg_continuous_extern,
       matrix_X_unordered_train_extern,matrix_X_ordered_train_extern,
-      matrix_X_continuous_train_extern,vector_Y_extern,profile_usage,myopti[RBW_MI]);
+      matrix_X_continuous_train_extern,vector_Y_extern,profile_usage,myopti[RBW_MI],
+      &profile_failure);
+    if(profile_failure.message[0]) goto cleanup_np_regression_bw_mode;
     np_profile_lc_bind(prepared_context->profile);
   }
 
@@ -21602,6 +21605,8 @@ regression_powell_attempt:
 cleanup_np_regression_bw_mode:
   /* Free data objects */
   np_regression_prepared_context_destroy(prepared_context);
+  if(profile_failure.message[0])
+    error("%s",profile_failure.message);
 
   if (support_error != NULL)
     error("C_np_regression_bw: %s", support_error);

@@ -85,6 +85,16 @@
       individual residuals. AIC uses the full sample and smoother trace.
       Leave-one-out criteria remove one observation, even at a tied site.
 
+      For ordinary local-constant least-squares searches with fixed,
+      unbounded second-order Gaussian kernels, the workspace grows
+      with the number of distinct sites. Observation indices still
+      require storage proportional to the sample size on each process.
+      If a grouped score cannot be certified, for example because
+      the response offset is too large relative to the variation
+      within sites, the calculation stops. Check the response scale
+      and support. To request potentially costly full evaluation, set
+      \code{options(np.profile.compress = FALSE)} explicitly.
+
       Eligible fixed-bandwidth Gaussian density and distribution searches
       on continuous data can use the distinct sites and their counts.
       Conditional density compression applies only to likelihood.

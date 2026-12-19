@@ -10,7 +10,7 @@
 
 .np_expand_profile_result <- function(result, part, width) {
   expand <- function(x) {
-    stopifnot(length(x) == width*part$G)
+    stopifnot(length(x) == as.double(width)*part$G)
     as.vector(matrix(x,part$G,width)[part$id,,drop=FALSE])
   }
   for (field in c("mean","merr"))
@@ -22,4 +22,12 @@
   if (!is.null(empty)) attr(result,".np.empty.rows") <- empty[part$id]
   if (!is.null(zero)) attr(result,".np.gradient.structural.zero") <- expand(zero)
   result
+}
+
+# An unrestricted query asks for all repeated targets. Only a completed
+# distinct scan can establish that there is no row to reuse.
+.np_regression_profiles <- function(cols) {
+  part <- .Call("C_np_exact_profiles", cols, NULL, PACKAGE = "np")
+  if (is.list(part) || identical(part, "limit")) return(part)
+  stop(sprintf("npreg: np.profile.compress=TRUE cannot partition regression targets (%s). Check for finite numeric or factor columns. Set np.profile.compress=FALSE to request full evaluation.", part), call. = FALSE)
 }

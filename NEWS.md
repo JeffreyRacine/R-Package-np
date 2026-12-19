@@ -1,5 +1,11 @@
 # np 0.80-4
 
+* Ordinary local-constant CV least squares with fixed second-order
+  Gaussian kernels can use the observed number of profiles to size
+  the workspace. Eligible regression fits, predictions and training
+  residuals can reuse repeated sites in larger samples. When requested
+  grouping cannot certify the score, the search stops with guidance.
+
 * Corrected a loss of precision in derivatives and hat weights for
   some highly concentrated, unpenalized local polynomial fits with
   fixed Gaussian bandwidths.

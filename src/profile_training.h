@@ -22,16 +22,18 @@ static NPTrainingLink *np_training_links(const int *group, int n, int chunk,
                                         int rank, int stride)
 {
   NPTrainingLink *links = (NPTrainingLink *)R_alloc(n, sizeof(*links));
-  int *last = (int *)R_alloc(n/2, sizeof(*last));
-  for(int i=0; i<n/2; ++i) last[i] = -1;
-  for(int start=0; start<n; start+=chunk) {
-    const int limit = MIN(n,start+chunk);
-    for(int i=start+rank; i<limit; i+=stride) {
+  int groups = 0;
+  for(int i=0; i<n; ++i) if(group[i]>groups) groups=group[i];
+  int *last = (int *)R_alloc(groups, sizeof(*last));
+  for(int i=0; i<groups; ++i) last[i] = -1;
+  for(size_t start=0; start<(size_t)n; start+=chunk) {
+    const size_t limit = MIN((size_t)n,start+chunk);
+    for(size_t i=start+rank; i<limit; i+=stride) {
       const int g = group[i]-1;
       const int prev = last[g];
       links[i].next = -1;
-      links[i].follower = prev >= start;
-      if(prev >= start) links[prev].next = i;
+      links[i].follower = prev >= (int)start;
+      if(prev >= (int)start) links[prev].next = i;
       last[g] = i;
     }
   }

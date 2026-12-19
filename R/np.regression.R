@@ -868,16 +868,15 @@ npreg.rbandwidth <-
       identical(as.integer(bws[["ckerorder"]]), 2L) &&
       identical(bws[["ckerbound"]], "none")
     train.query <- profile.enabled && no.ex && no.ey && isTRUE(.np.context$public) &&
-      identical(bws[["type"]], "fixed") && enrow >= 32L &&
+      identical(bws[["type"]], "fixed") && enrow > 1L &&
       isTRUE(myopti$int_do_tree == DO_TREE_NO) &&
       (!se || fixed.gaussian)
     if (profile.enabled && (!no.ex || train.query) && no.ey &&
         (bws[["ncon"]] == ncol || npStrictLogicalOption("np.categorical.compress", TRUE)) &&
         .np_profile_query_type(bws[["type", exact = TRUE]], no.ex) && !beta.kernel &&
         bws[["ncon"]] > 0L && enrow > 1L &&
-        !isTRUE(attr(groups, "split", exact=TRUE)) &&
-        as.double(enrow)*ncol <= 1048576) {
-      part <- .np_exact_profiles(teval, enrow %/% 2L)
+        !isTRUE(attr(groups, "split", exact=TRUE))) {
+      part <- .np_regression_profiles(teval)
       if (is.list(part)) {
         candidate <- part
         if (train.query) {
@@ -894,12 +893,11 @@ npreg.rbandwidth <-
     # Keep individual donors in HC0. Pass the exact training partition,
     # never the external query partition, to the native preparation.
     if (fixed.gaussian && no.ey && isTRUE(.np.context$public) &&
-        bws[["ncon"]] > 0L && tnrow >= 32L &&
+        bws[["ncon"]] > 0L && tnrow > 1L &&
         (bws[["ncon"]] == ncol || npStrictLogicalOption("np.categorical.compress", TRUE)) &&
         isTRUE(myopti$int_do_tree == DO_TREE_NO) &&
-        !isTRUE(attr(groups, "split", exact = TRUE)) &&
-        as.double(tnrow)*ncol <= 1048576) {
-      training <- if (no.ex) candidate else .np_exact_profiles(profile.frame, tnrow %/% 2L)
+        !isTRUE(attr(groups, "split", exact = TRUE))) {
+      training <- if (no.ex) candidate else .np_regression_profiles(profile.frame)
       if (is.list(training) && !is.null(training))
         attr(native.output.request, ".np.training.profile") <- training$id
     }
