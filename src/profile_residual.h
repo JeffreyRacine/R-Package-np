@@ -12,7 +12,8 @@ typedef struct {
 typedef struct {
   NPProfileSum weight, square, product;
   long double centre, mass, magnitude;
-  int unsafe;
+  long double peak;
+  int unsafe, shift;
 } NPProfileResidual;
 
 static inline void np_profile_sum_add(NPProfileSum *s, long double x)
@@ -36,8 +37,15 @@ static inline void np_profile_residual_add(NPProfileResidual *m,
                                             long double w, double y)
 {
   if(w == 0.0L || m->unsafe) return;
+  if(m->shift){
+    const long double raw=w;
+    w=scalbnl(w,-m->shift);
+    if(!isnormal(w) || scalbnl(w,m->shift)!=raw ||
+       fabsl(w)<sqrtl(LDBL_MIN)) { m->unsafe=1; return; }
+  }
   if(!np_profile_range(w,y)) { m->unsafe = 1; return; }
   const long double h = w * ((long double)y - m->centre);
+  if(m->shift && y!=m->centre && !isnormal(h)) { m->unsafe=1; return; }
   np_profile_sum_add(&m->weight,w);
   np_profile_sum_add(&m->square,w*w);
   np_profile_sum_add(&m->product,h);

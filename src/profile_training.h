@@ -72,11 +72,26 @@ static int np_training_apply_links(const NPTrainingLink *links, int leader,
                 owner->solve_workspace.rhs_work,weights[self],self,&wi)) return 0;
       /* The projection already includes any ridge. The observed donor
        * influences, support and status determine shareability. */
-      route = np_profile_residual_value(memo,wr,wi,prep->response[pivot],
-                                       prep->response[self],prep->normalized_residual+self);
+      long double wp=wr, wj=wi;
+      /* Preserve the original exact-copy path. A range refusal still
+       * follows the existing per-follower disposition. */
+      int usable=1;
+      if(memo->shift) {
+        usable=0;
+        if(!(wr==wi && prep->response[pivot]==prep->response[self])){
+          const long double x=scalbnl(wr,-memo->shift), y=scalbnl(wi,-memo->shift);
+          if(isnormal(x) && isnormal(y) && scalbnl(x,memo->shift)==wr &&
+             scalbnl(y,memo->shift)==wi) {
+            wp=x; wj=y; usable=1;
+          }
+        }
+      }
+      route = usable ? np_profile_residual_value(memo,wp,wj,prep->response[pivot],
+                              prep->response[self],prep->normalized_residual+self) :
+                      NP_PROFILE_RANGE;
       if(route != NP_PROFILE_SHARED) {
         long double value;
-        if(np_profile_residual_shift(memo,route,wr,wr,wi,prep->response[pivot],
+        if(np_profile_residual_shift(memo,route,wp,wp,wj,prep->response[pivot],
                                     prep->response[self],prep->normalized_residual[pivot],&value)) {
           prep->normalized_residual[self] = (double)value;
           route = NP_PROFILE_SHARED;
@@ -102,9 +117,20 @@ static int np_training_apply_links(const NPTrainingLink *links, int leader,
       /* Use the original owner once, recentering the memo at this row.
        * The moment exclusions and normalization now have the same self. */
       ++prep->profile_extra;
+      /* Use the scale already measured by the physical off-diagonal pass.
+       * Restore the absent donor before choosing units for the single
+       * permitted recenter. The unscaled residual, solve and support stand. */
+      /* After changing the excluded observation, the old pivot enters
+       * the sum. A larger off-diagonal peak cannot be the new exclusion.
+       * Never change units on a previously usable second memo. */
+      const int still_unsafe=same && memo->unsafe && isfinite(wi) && isfinite(wr)
+           && (fabsl(wr)>2.0L || memo->peak>fabsl(wi));
+      const long double peak=still_unsafe ?
+        fmaxl(memo->peak,fmaxl(fabsl(wr),fabsl(wi))) : 0.0L;
       pivot = self;
       wr = wi;
       extra = (NPProfileResidual){.centre = prep->response[self],
+                                  .shift = peak>2.0L && isfinite(peak) ? ilogbl(peak) : 0,
                                   .unsafe = !np_profile_range(0.0L,prep->response[self])};
       if(!(precise ?
            np_regression_precision_residual(&owner->precision,prep,j,unregularized,&extra) :
