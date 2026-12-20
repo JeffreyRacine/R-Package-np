@@ -33,9 +33,8 @@ SEXP C_np_kernelsum(SEXP tuno,
   double * ckerub_p = NULL;
   np_continuous_kernel_descriptor descriptor;
 
-  if(n_ksum < 0) n_ksum = 0;
-  if(n_pksum < 0) n_pksum = 0;
-  if(n_kw < 0) n_kw = 0;
+  if(n_ksum < 0 || n_pksum < 0 || n_kw < 0)
+    error("C_np_kernelsum: invalid or unrepresentable result length");
 
   PROTECT(tuno_r = coerceVector(tuno, REALSXP));
   PROTECT(tord_r = coerceVector(tord, REALSXP));

@@ -150,11 +150,11 @@ static void np_kernelsum_common(double * tuno, double * tord, double * tcon,
       (double **)R_alloc((size_t)num_reg_continuous_extern, sizeof(double*)) : NULL;
 
     for(j = 0; j < num_reg_unordered_extern; j++)
-      matrix_X_unordered_train_extern[j] = tuno + j*num_obs_train_extern;
+      matrix_X_unordered_train_extern[j] = tuno + (size_t)j*num_obs_train_extern;
     for(j = 0; j < num_reg_ordered_extern; j++)
-      matrix_X_ordered_train_extern[j] = tord + j*num_obs_train_extern;
+      matrix_X_ordered_train_extern[j] = tord + (size_t)j*num_obs_train_extern;
     for(j = 0; j < num_reg_continuous_extern; j++)
-      matrix_X_continuous_train_extern[j] = tcon + j*num_obs_train_extern;
+      matrix_X_continuous_train_extern[j] = tcon + (size_t)j*num_obs_train_extern;
   }
   
   /* for the moment we will just allocate a vector of ones */
@@ -172,9 +172,9 @@ static void np_kernelsum_common(double * tuno, double * tord, double * tcon,
       (double **)R_alloc((size_t)ncol_W, sizeof(double*)) : NULL;
 
     for(j = 0; j < ncol_Y; j++)
-      matrix_Y_continuous_train_extern[j] = ty + j*num_obs_train_extern;
+      matrix_Y_continuous_train_extern[j] = ty + (size_t)j*num_obs_train_extern;
     for(j = 0; j < ncol_W; j++)
-      matrix_Y_ordered_train_extern[j] = weights + j*num_obs_train_extern;
+      matrix_Y_ordered_train_extern[j] = weights + (size_t)j*num_obs_train_extern;
   }
 
   num_categories_extern = alloc_vecu(num_reg_unordered_extern+num_reg_ordered_extern);
@@ -228,11 +228,11 @@ static void np_kernelsum_common(double * tuno, double * tord, double * tcon,
         (double **)R_alloc((size_t)num_reg_continuous_extern, sizeof(double*)) : NULL;
 
       for(j = 0; j < num_reg_unordered_extern; j++)
-        matrix_X_unordered_eval_extern[j] = euno + j*num_obs_eval_extern;
+        matrix_X_unordered_eval_extern[j] = euno + (size_t)j*num_obs_eval_extern;
       for(j = 0; j < num_reg_ordered_extern; j++)
-        matrix_X_ordered_eval_extern[j] = eord + j*num_obs_eval_extern;
+        matrix_X_ordered_eval_extern[j] = eord + (size_t)j*num_obs_eval_extern;
       for(j = 0; j < num_reg_continuous_extern; j++)
-        matrix_X_continuous_eval_extern[j] = econ + j*num_obs_eval_extern;
+        matrix_X_continuous_eval_extern[j] = econ + (size_t)j*num_obs_eval_extern;
     }
   } else {
     matrix_X_unordered_eval_extern = matrix_X_unordered_train_extern;
@@ -245,37 +245,37 @@ static void np_kernelsum_common(double * tuno, double * tord, double * tcon,
   if(use_tree){
     for( j=0;j<num_reg_unordered_extern;j++)
       for( i=0;i<num_obs_train_extern;i++ )
-        matrix_X_unordered_train_extern[j][i]=tuno[j*num_obs_train_extern+i];
+        matrix_X_unordered_train_extern[j][i]=tuno[(size_t)j*num_obs_train_extern+i];
 
     for( j=0;j<num_reg_ordered_extern;j++)
       for( i=0;i<num_obs_train_extern;i++ )
-        matrix_X_ordered_train_extern[j][i]=tord[j*num_obs_train_extern+i];
+        matrix_X_ordered_train_extern[j][i]=tord[(size_t)j*num_obs_train_extern+i];
 
     for( j=0;j<num_reg_continuous_extern;j++)
       for( i=0;i<num_obs_train_extern;i++ )
-        matrix_X_continuous_train_extern[j][i]=tcon[j*num_obs_train_extern+i];
+        matrix_X_continuous_train_extern[j][i]=tcon[(size_t)j*num_obs_train_extern+i];
 
     for( j = 0; j < ncol_Y; j++ )
       for( i = 0; i < num_obs_train_extern; i++ )
-        matrix_Y_continuous_train_extern[j][i] = ty[j*num_obs_train_extern+i];
+        matrix_Y_continuous_train_extern[j][i] = ty[(size_t)j*num_obs_train_extern+i];
 
     for( j = 0; j < ncol_W; j++ )
       for( i = 0; i < num_obs_train_extern; i++ )
-        matrix_Y_ordered_train_extern[j][i] = weights[j*num_obs_train_extern+i];
+        matrix_Y_ordered_train_extern[j][i] = weights[(size_t)j*num_obs_train_extern+i];
   }
 
   if(use_tree && !train_is_eval){
     for( j=0;j<num_reg_unordered_extern;j++)
       for( i=0;i<num_obs_eval_extern;i++ )
-        matrix_X_unordered_eval_extern[j][i]=euno[j*num_obs_eval_extern+i];
+        matrix_X_unordered_eval_extern[j][i]=euno[(size_t)j*num_obs_eval_extern+i];
 
     for( j=0;j<num_reg_ordered_extern;j++)
       for( i=0;i<num_obs_eval_extern;i++ )
-        matrix_X_ordered_eval_extern[j][i]=eord[j*num_obs_eval_extern+i];
+        matrix_X_ordered_eval_extern[j][i]=eord[(size_t)j*num_obs_eval_extern+i];
 
     for( j=0;j<num_reg_continuous_extern;j++)
       for( i=0;i<num_obs_eval_extern;i++ )
-        matrix_X_continuous_eval_extern[j][i]=econ[j*num_obs_eval_extern+i];
+        matrix_X_continuous_eval_extern[j][i]=econ[(size_t)j*num_obs_eval_extern+i];
   }
 
   if(use_tree){
@@ -330,24 +330,24 @@ static void np_kernelsum_common(double * tuno, double * tord, double * tcon,
 
       for( j=0;j<num_reg_unordered_extern;j++)
         for( i=0;i<num_obs_train_extern;i++ )
-          matrix_X_unordered_train_extern[j][i]=tuno[j*num_obs_train_extern+ipt[i]];
+          matrix_X_unordered_train_extern[j][i]=tuno[(size_t)j*num_obs_train_extern+ipt[i]];
     
     
       for( j=0;j<num_reg_ordered_extern;j++)
         for( i=0;i<num_obs_train_extern;i++ )
-          matrix_X_ordered_train_extern[j][i]=tord[j*num_obs_train_extern+ipt[i]];
+          matrix_X_ordered_train_extern[j][i]=tord[(size_t)j*num_obs_train_extern+ipt[i]];
 
       for( j=0;j<num_reg_continuous_extern;j++)
         for( i=0;i<num_obs_train_extern;i++ )
-          matrix_X_continuous_train_extern[j][i]=tcon[j*num_obs_train_extern+ipt[i]];
+          matrix_X_continuous_train_extern[j][i]=tcon[(size_t)j*num_obs_train_extern+ipt[i]];
 
       for( j = 0; j < ncol_Y; j++ )
         for( i = 0; i < num_obs_train_extern; i++ )
-          matrix_Y_continuous_train_extern[j][i] = ty[j*num_obs_train_extern+ipt[i]];
+          matrix_Y_continuous_train_extern[j][i] = ty[(size_t)j*num_obs_train_extern+ipt[i]];
 
       for( j = 0; j < ncol_W; j++ )
         for( i = 0; i < num_obs_train_extern; i++ )
-          matrix_Y_ordered_train_extern[j][i] = weights[j*num_obs_train_extern+ipt[i]];
+          matrix_Y_ordered_train_extern[j][i] = weights[(size_t)j*num_obs_train_extern+ipt[i]];
 
     } else {
       build_kdtree(matrix_X_continuous_eval_extern, num_obs_eval_extern, num_reg_continuous_extern, 
@@ -356,15 +356,15 @@ static void np_kernelsum_common(double * tuno, double * tord, double * tcon,
 
       for( j=0;j<num_reg_unordered_extern;j++)
         for( i=0;i<num_obs_eval_extern;i++ )
-          matrix_X_unordered_eval_extern[j][i]=euno[j*num_obs_eval_extern+ipe[i]];
+          matrix_X_unordered_eval_extern[j][i]=euno[(size_t)j*num_obs_eval_extern+ipe[i]];
 
       for( j=0;j<num_reg_ordered_extern;j++)
         for( i=0;i<num_obs_eval_extern;i++ )
-          matrix_X_ordered_eval_extern[j][i]=eord[j*num_obs_eval_extern+ipe[i]];
+          matrix_X_ordered_eval_extern[j][i]=eord[(size_t)j*num_obs_eval_extern+ipe[i]];
 
       for( j=0;j<num_reg_continuous_extern;j++)
         for( i=0;i<num_obs_eval_extern;i++ )
-          matrix_X_continuous_eval_extern[j][i]=econ[j*num_obs_eval_extern+ipe[i]];
+          matrix_X_continuous_eval_extern[j][i]=econ[(size_t)j*num_obs_eval_extern+ipe[i]];
 
     }
   }
@@ -380,8 +380,8 @@ static void np_kernelsum_common(double * tuno, double * tord, double * tcon,
   for(j=0; j<num_reg_unordered_extern; j++){
     i = 0;
     do { 
-      matrix_categorical_vals_extern[j][i] = mcv[j*max_lev+i];
-    } while(++i < max_lev && mcv[j*max_lev+i] != pad_num);
+      matrix_categorical_vals_extern[j][i] = mcv[(size_t)j*max_lev+i];
+    } while(++i < max_lev && mcv[(size_t)j*max_lev+i] != pad_num);
     num_categories_extern[j] = i;
   }
 
@@ -398,15 +398,15 @@ static void np_kernelsum_common(double * tuno, double * tord, double * tcon,
     if(tc == NULL)
       error("failed to allocate ordered index buffer");
     for(i = 0; i < num_reg_ordered_extern; i++)
-      matrix_ordered_indices[i] = tc + i*num_obs_eval_extern;
+      matrix_ordered_indices[i] = tc + (size_t)i*num_obs_eval_extern;
   }
 
   for(j=num_reg_unordered_extern, k = 0; j < (num_reg_unordered_extern+num_reg_ordered_extern); j++, k++){
     i = 0;
 
     do { 
-      matrix_categorical_vals_extern[j][i] = mcv[j*max_lev+i];
-    } while(++i < max_lev && mcv[j*max_lev+i] != pad_num);
+      matrix_categorical_vals_extern[j][i] = mcv[(size_t)j*max_lev+i];
+    } while(++i < max_lev && mcv[(size_t)j*max_lev+i] != pad_num);
     num_categories_extern[j] = i;
 
     if(do_ocg){

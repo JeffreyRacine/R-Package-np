@@ -526,7 +526,7 @@ npksum.default <-
       econ = data.frame()
     }
 
-    nkw <- (if (return.kernel.weights) tnrow*enrow else 0)
+    nkw <- (if (return.kernel.weights) as.double(tnrow)*enrow else 0)
 
     need.pkw <- isTRUE(return.derivative.kernel.weights) &&
       return.kernel.weights &&
@@ -614,6 +614,24 @@ npksum.default <-
       length.out <- length.out / enrow * query.map$G
       p.length.out <- p.length.out / enrow * query.map$G
       nkw <- nkw / enrow * query.map$G
+    }
+    # Only these reduced lengths cross the int ABI. The ordinary derivative
+    # scratch also has int offsets, even when its returned array is discarded.
+    if (length.out > .Machine$integer.max || p.length.out > .Machine$integer.max ||
+        nkw > .Machine$integer.max ||
+        (return.kernel.weights && has.pksum && !beta.kernel &&
+         npvar*nkw > .Machine$integer.max)) {
+      used <- if (is.null(query.map)) enrow else query.map$G
+      sizes <- c(sum=length.out, derivative=p.length.out, weights=nkw)
+      if (has.pksum && !beta.kernel)
+        sizes <- c(sizes, derivative.weights=npvar*nkw)
+      k <- which.max(sizes)
+      stop(sprintf(paste0("npksum: %d donors and %d evaluation sites (%d requested) ",
+                          "require %.0f elements for the native %s buffer. ",
+                          "The integer index limit is %d. Split external evaluation ",
+                          "requests into smaller batches or omit unused weights."),
+                   tnrow, used, enrow, sizes[k], names(sizes)[k], .Machine$integer.max),
+           call.=FALSE)
     }
     if (fold.geometry) myopti$leave.one.out <- FALSE
     myopti <- as.integer(myopti)

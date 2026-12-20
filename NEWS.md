@@ -1,5 +1,9 @@
 # np 0.80-4
 
+* Kernel sums check native result lengths before allocation and report
+  oversized weight or derivative requests with guidance on batching.
+  Input-column offsets now use the platform's address-sized arithmetic.
+
 * Ordinary local-constant CV least squares with fixed second-order
   Gaussian kernels can use the observed number of profiles to size
   the workspace. Eligible regression fits, predictions and training

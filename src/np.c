@@ -13085,7 +13085,7 @@ SEXP C_np_kernelsum_power12(SEXP tuno,
   np_continuous_kernel_descriptor descriptor;
 
   if(n_ksum < 0)
-    n_ksum = 0;
+    error("C_np_kernelsum_power12: invalid or unrepresentable result length");
 
   PROTECT(tuno_r = coerceVector(tuno, REALSXP));
   PROTECT(tord_r = coerceVector(tord, REALSXP));
