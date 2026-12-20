@@ -61,6 +61,7 @@ the estimator comes first, followed by the bandwidth selector (suffix
     \item Regression
     \itemize{
       \item Conditional mean specification \enc{–}{-} \code{\link{npcmstest}}
+      \item Mean exogeneity (experimental) \enc{–}{-} \code{\link{npexogtest}}
       \item Partial linearity \enc{–}{-} \code{\link{nppltest}}
       \item Quantile regression specification \enc{–}{-} \code{\link{npqcmstest}}
       \item Single-index specification \enc{–}{-} \code{\link{npindextest}}
