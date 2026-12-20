@@ -1,5 +1,9 @@
 # npRmpi 0.80-4
 
+* With profile compression enabled, repeated local-linear and polynomial
+  fits can now compute HC0 standard errors in cases where a common
+  kernel scale previously caused an unnecessary stop.
+
 * Kernel sums check native result lengths before allocation and report
   oversized weight or derivative requests with guidance on batching.
   Input-column offsets now use the platform's address-sized arithmetic.

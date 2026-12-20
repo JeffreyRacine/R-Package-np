@@ -26556,6 +26556,7 @@ static int np_regression_hc0_lp_prepare_row(
       (long double)preparation->response[self] -
         (long double)preparation->response[donor]);
   }
+  if(memo) memo->peak=state.scale;
   if(!state.invalid && support_count == nterms) {
     preparation->normalized_residual[self] = 0.0;
     preparation->information[self] = NP_RESIDUAL_UNIDENTIFIED;
@@ -27773,6 +27774,7 @@ static int np_regression_precision_residual(NPRegressionPrecision *q,
     if(i!=self)np_residual_offdiag_add(&state,q->row[i],
       (long double)preparation->response[self]-preparation->response[i]);
   }
+  if(memo) memo->peak=state.scale;
   if(q->uncertain_tail || (unregularized && q->weights[self]!=0 && support==q->p)) {
     preparation->normalized_residual[self]=0;
     preparation->information[self]=NP_RESIDUAL_UNIDENTIFIED;return 1;
