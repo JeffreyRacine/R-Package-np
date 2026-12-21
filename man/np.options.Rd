@@ -72,11 +72,14 @@
       \item \code{np.profile.compress} (logical, experimental, default
       \code{FALSE}): set \code{options(np.profile.compress = TRUE)} to
       allow exact matching of repeated numeric or mixed predictor rows.
-      Compression can save work on large samples with naturally
-      repeated profiles. It never rounds predictors. Optional predictor
-      quantization with \code{\link{npbin}} can create more repetitions
-      by reducing predictor resolution. In either case, compression
-      is lossless for the supplied data up to floating-point effects.
+      Use \code{summary(\link{npbin}(formula, data))} to see how many
+      distinct predictor profiles occur at the original resolution.
+      Exact compression reuses calculations for identical profiles.
+      It leaves the data unchanged, although summation order can
+      affect floating-point results. Binning with \code{g}, \code{G}
+      or \code{precision} can create more repeated profiles by rounding
+      numeric predictors. Rounding can change the fitted model.
+      Calling \code{npbin} leaves this option unchanged.
 
       Eligible Gaussian fixed-bandwidth regression searches can
       reuse kernel weights and local-constant, local-linear or

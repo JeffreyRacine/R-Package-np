@@ -625,6 +625,12 @@ or standard-deviation factors.
   data types will be detected automatically by the routine (see
   \code{\link{np}} for details).
 
+  When a bandwidth is very small, use
+  \code{summary(\link{npbin}(~ x, data))} to inspect exact ties and
+  the measurement scale of \code{x}. The flags describe the limiting
+  cross-validation criteria for a univariate second-order Gaussian
+  density. They do not predict a multivariate bandwidth choice.
+
   Data for which bandwidths are to be estimated may be specified
   symbolically. A typical description has the form \code{~ data}, where
   \code{data} is a series of variables specified by name, separated by
@@ -775,7 +781,8 @@ or standard-deviation factors.
 }
 
 \seealso{
-  \code{\link{np.kernels}}, \code{\link{np.options}}, \code{\link{plot}}, \code{\link{plot.np}}
+  \code{\link{npbin}}, \code{\link{np.kernels}}, \code{\link{np.options}},
+  \code{\link{plot}}, \code{\link{plot.np}},
   \code{\link{bw.nrd}}, \code{\link{bw.SJ}},  \code{\link{hist}},
   \code{\link{npudens}}, \code{\link{npudist}} }
 \examples{

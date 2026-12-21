@@ -6,10 +6,14 @@ The role of \code{data} depends on the selected interface. It is never a
 request to silently ignore a supplied training sample.
 }
 \details{
-For large samples, first use \code{\link{npbin}(formula, data)} to
-count distinct predictor rows without rounding. When predictor rows
-repeat naturally, eligible methods can use exact profile compression
-on the original data. See \code{np.profile.compress} in
+Before fitting a model, use \code{summary(\link{npbin}(~ x + z, data))}
+to inspect predictor types, distinct profiles and exact ties without
+rounding. A numeric code may represent an unordered or ordered category.
+Use the same observations you intend to fit. With a numeric response,
+\code{y ~ x + z} gives the same predictor inventory.
+
+When profiles repeat naturally, eligible methods can use exact profile
+compression on the original data. See \code{np.profile.compress} in
 \code{\link{np.options}}.
 
 To round selected numeric predictors before fitting, use

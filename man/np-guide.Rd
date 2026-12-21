@@ -104,7 +104,8 @@ the estimator comes first, followed by the bandwidth selector (suffix
 \section{Package configuration and data}{
   \itemize{
     \item Data interfaces \enc{–}{-} \code{\link{np-data-interfaces}}
-    \item Simple binning of numeric predictors \enc{–}{-} \code{\link{npbin}}
+    \item Inspect predictor types and ties or bin numeric predictors
+      \enc{–}{-} \code{\link{npbin}}
     \item Example datasets \enc{–}{-} \code{\link{cps71}}, \code{\link{Engel95}}, \code{\link{Italy}},
       \code{\link{Italy_Updated}}, \code{\link{oecdpanel}},
       \code{\link{wage1}}

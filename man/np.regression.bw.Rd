@@ -791,6 +791,12 @@ or standard-deviation factors.
   data types will be detected automatically by the routine (see
   \code{\link{np}} for details).
 
+  If a selected bandwidth is very small, use
+  \code{summary(\link{npbin}(y ~ x + z, data))} on the training rows
+  to inspect predictor types and exact ties. Check whether a numeric
+  code represents a category. The density flags in the inventory do
+  not predict regression bandwidth selection.
+
   Data for which bandwidths are to be estimated may be specified
   symbolically. A typical description has the form \code{dependent data
     ~ explanatory data},
@@ -1050,7 +1056,8 @@ or standard-deviation factors.
 }
 
 \seealso{
-  \code{\link{np.kernels}}, \code{\link{np.options}}, \code{\link{plot}}, \code{\link{plot.np}}
+  \code{\link{npbin}}, \code{\link{np.kernels}}, \code{\link{np.options}},
+  \code{\link{plot}}, \code{\link{plot.np}},
   \code{\link{npreg}}
 }
 \examples{

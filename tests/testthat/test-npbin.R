@@ -50,3 +50,41 @@ test_that("npbin reports newly constant strata and preserves repeated rows", {
   expect_identical(b$data$y, d$y)
   expect_identical(npbin(~ x, d, g = 2)$data, b$data)
 })
+
+test_that("numeric inventory distinguishes Gaussian LS and log likelihood limits", {
+  # With n = 1000 the first unbounded LS pair count is 274.
+  x <- function(k) c(rep(seq_len(k), each = 2L), seq_len(1000L - 2L*k) + k)
+  d <- data.frame(y = 1:1000, a = x(273L), b = x(274L), code = rep(0:1, 500),
+                  z = 1, f = factor(1), ord = ordered(1), skip = 0)
+  b <- npbin(y ~ b + a + code + z + f + ord + ordered(skip), d, preserve = "b")
+  s <- summary(b)
+  z <- s$concentration
+  expect_identical(z$predictor, c("b", "a", "code", "z"))
+  expect_equal(z$distinct, c(726, 727, 2, 1))
+  expect_equal(z$singletons, c(452, 454, 0, 0))
+  expect_equal(z$largest.mass, c(.002, .002, .5, 1))
+  expect_equal(z$tied.pairs, c(274, 273, 249500, 499500))
+  expect_equal(z$pair.probability, z$tied.pairs / choose(1000, 2))
+  expect_identical(z$cv.ls, c(TRUE, FALSE, TRUE, TRUE))
+  expect_identical(z$cv.ml, c(FALSE, FALSE, TRUE, TRUE))
+  expect_output(print(s), "Numeric predictor concentration")
+  expect_output(print(s), "Constant predictors")
+  expect_identical(summary(unserialize(serialize(b, NULL))), s)
+  b$report$concentration <- NULL
+  expect_false(any(grepl("Numeric predictor concentration", capture.output(print(summary(b))))))
+})
+
+test_that("concentration uses raw numeric roles only in inventory mode", {
+  d <- data.frame(x = c(-0, 0, 1, 1 + .Machine$double.eps, 2, 3), a = rep(1:2, 3))
+  z <- summary(npbin(~ x + factor(a), d))$concentration
+  expect_equal(z$tied.pairs, 1)
+  expect_equal(z$distinct, 5)
+  expect_false(z$cv.ls)
+  expect_null(summary(npbin(~ factor(a), d))[["concentration"]])
+  for (b in list(npbin(~ x, d, g = 3), npbin(~ x, d, G = 6),
+                 npbin(~ x, d, precision = c(x = .5))))
+    expect_null(summary(b)[["concentration"]])
+  one <- summary(npbin(~ x, d[1, , drop = FALSE]))$concentration
+  expect_equal(one$tied.pairs, 0)
+  expect_true(all(is.na(one[c("cv.ls", "cv.ml", "pair.probability")])))
+})
