@@ -22,8 +22,7 @@ npexogtest(y,
            random.seed = 42L,
            x = NULL,
            control = list(),
-           calibration = if (method == "hsiao-li-racine")
-             "refined" else "original")
+           calibration = NULL)
 }
 \arguments{
 \subsection{Data and formula interface}{
@@ -51,9 +50,8 @@ The roles below refer to retained observations after subsetting.
 Use full names. The function never switches methods on a support failure.
 }
   \item{calibration}{Choose \code{"original"} or \code{"refined"}.
-  The default is refined for Paired HLR and original otherwise.
-  The exact table accepts only original. See Details for the supported
-  combinations and reconstruction assumptions.}
+  Omit for the method-specific default described below. Explicit
+  \code{NULL} is invalid. Inspect \code{calibration$rule} in the result.}
   \item{control}{Named list of method-specific settings. For Paired
   HLR the default is equivalent to \code{list(scale = "range")}.
   Lapenta--Lavergne takes an empty list.}
@@ -71,7 +69,8 @@ These settings govern simulated reference distributions.
   \item{B}{Integer number of simulated reference draws, by default 399.
   Use at least two for Paired HLR and at least one otherwise. The
   smallest Monte Carlo p-value is \eqn{1/(B+1)}. Omit both simulation
-  settings for the analytic Blundell--Horowitz finite table.}
+  settings for the original analytic Blundell--Horowitz binary contrast.
+  Other analytic tails use no draws and report zero for the tail draw count.}
   \item{random.seed}{Nonnegative integer seed. The caller's restorable
   random number state is preserved.}
 
@@ -96,6 +95,25 @@ moment, bandwidth and identification conditions. Exact, mixed and ordered
 calculations extend those constructions. Calibration evidence is strongest
 for balanced finite tables. A returned p-value does not establish nominal
 size. Inspect warnings, the fitted support and sensitivity to smoothing.
+
+\subsection{Choosing a calibration}{
+\describe{
+  \item{Paired HLR}{The default method. Only \code{"refined"} applies.
+  Choose the coordinate scale separately.}
+  \item{Song--Yuan and Blundell--Horowitz}{Both default to
+  \code{"refined"} for numeric, mixed and categorical inputs. Specify
+  \code{calibration = "original"} for the deleted-mean rules, including
+  their bandwidth controls and schooling comparisons.}
+  \item{Lapenta--Lavergne}{Without X the only rule is \code{"original"}.
+  With one numeric X the only rule is \code{"refined"}. The same
+  convention applies to formulas and native inputs.}
+}
+An incompatible request fails. Neither the number of factor levels nor
+a control setting changes the selected rule. The names distinguish
+implementations. The categorical extensions and the Paired HLR test of
+exogeneity are adaptations. A refined calibration can change the statistic
+and the p-value and can still underreject in small samples.
+}
 
 \subsection{Paired HLR}{
 This adaptation of the kernel specification test of Hsiao, Li and
@@ -135,7 +153,7 @@ gave 977 rejections in 16000 samples at the five percent level.
 
 \subsection{Lapenta--Lavergne}{
 The original scalar reconstruction uses numeric Z and W without X.
-Specify \code{calibration = "refined"} with a single numeric X for
+A single numeric X selects the refined rule for
 the schooling convention. The authors also use a common control in
 their application. Here refined identifies our dimension-adjusted
 bandwidth rule and product of transformed instrument and control marks.
@@ -173,8 +191,7 @@ Both methods offer an original rule and an experimental refined
 general calculation. The latter retains the empirical markers
 or integrated density projection, changes the regression fit and uses
 the resulting score coefficients for inference. Categorical matches are
-exact unless smoothing is requested below. The finite table uses only
-the original rule.
+exact unless smoothing is requested below.
 
 By default the refined calculation fits a unit-penalty Gaussian kernel with a free
 affine trend within each exact categorical profile. On numeric sample
@@ -227,7 +244,7 @@ Smoothing can reduce power when departures from the null have
 opposite signs across groups.
 Obtaining a p-value does not establish adequate support.
 
-\strong{General Song--Yuan calculation.}
+\strong{Original Song--Yuan calculation.}
 Use deleted conditional means given Z and X and evaluate the process
 at observed instrument and control thresholds. Use cumulative indicators
 for numeric and ordered columns, equality for unordered factors, and
@@ -265,7 +282,7 @@ position in the retained sample. The conditional KS tail bound
 uses the largest marginal variance. It applies to the ideal Gaussian
 reference law. A simulation estimate can be lower.
 
-\strong{General Blundell--Horowitz calculation.}
+\strong{Original Blundell--Horowitz calculation.}
 The default \code{approximation = "integrated"} uses the squared
 integral of the deleted density projection and an estimated covariance
 that accounts for fitting the conditional mean. Use sample-range scaling
@@ -294,33 +311,33 @@ Use \code{B = 1000L} to reproduce the study draw count.
 The public description of the paper leaves some implementation choices
 unspecified. This calculation does not guarantee published p-values.
 
-\strong{Original finite-table reductions.}
-With no X, unordered Z with two or three levels and binary unordered
-W, use the following existing reductions. Each declared level needs
-at least two observations. Leave the control list empty.
+\subsection{Binary instrument with exact matches}{
+For unordered factors Z and W, binary W and no X, exact matching
+reduces both rules to a single contrast for any number of Z levels.
+This is a computational simplification. Exact matching does not imply
+an exact finite-sample p-value. Each Z level needs at least two rows.
+The original rule also requires at least two rows per W level.
 
-For each Z level with count \eqn{m}, let \eqn{e} be the residual from
-its leave-one-out mean, \eqn{J} the first W indicator and \eqn{p}
-its within-level average. Put \eqn{S=\sum eJ/\sqrt{n}}.
-The two centered marker processes have opposite signs, so CvM is
-\eqn{S^2} and KS is \eqn{|S|}. Both use Gaussian multipliers on
-\eqn{e(J-p)m/(m-1)} with the same normalization. The p-value is
-one plus the number of absolute draws at least as large as the observed
-absolute process, divided by \eqn{B+1}.
+Within a Z level of size \eqn{m}, let \eqn{r} be the centered response,
+\eqn{a=m/(m-1)}, \eqn{J} the first W indicator and \eqn{p} its group mean.
+Write \eqn{S=\sum eJ/\sqrt{n}}. The original rule uses \eqn{e=ar} and
+score \eqn{s=ae(J-p)} for Song--Yuan or \eqn{s=e(J-p)} for
+Blundell--Horowitz. The refined rule uses \eqn{e=r} and
+\eqn{s=\sqrt{a}|r|(J-p)} for either method.
 
-For the density extension let \eqn{d} be the difference between the
-two columns of the empirical joint mass table. The statistic is
-\eqn{\|d\|^2 S^2}. Its limiting law is a chi-squared variable with one
-degree of freedom scaled by the estimated eigenvalue
-\eqn{\|d\|^2\sum e^2(J-p)^2/n}. The reference requires a nonzero
-population contrast. A zero observed process with a resolved positive
-eigenvalue gives a p-value of one. The function refuses unresolved projections,
-variances or tails, including a density p-value within \eqn{10^{-6}}
-of 0.05. No smoothing or simulation controls apply to this exact density calculation.
+The two marker processes have opposite signs. Song--Yuan uses
+\eqn{S^2} for CvM or \eqn{|S|} for KS, with Gaussian multipliers on
+\eqn{s}. For Blundell--Horowitz let \eqn{d} be the difference between
+the columns of the joint mass table. The statistic is \eqn{\|d\|^2 S^2}.
+The reference is chi-squared with one degree of freedom scaled by
+\eqn{\|d\|^2\sum s^2/n}. This requires a nonzero population contrast.
+Unresolved scores and projections fail. The original density calculation
+also refuses a p-value within \eqn{10^{-6}} of 0.05.
+}
 
 Call from the controller after \code{\link{npRmpi.init}} or directly
 from the controller's startup profile session. The controller
-and workers share row calculations. In the exact binary table they
+and workers share row calculations. For the binary contrast they
 also split the Song--Yuan multiplier columns. For the two wild
 bootstrap tests the controller draws the multipliers, distributes
 whole columns and combines results in draw order. Ranks also share
@@ -347,7 +364,7 @@ projected diagonals or selected regression fits. Examine \code{support} and \cod
 bandwidths and the reference law. For positive mean smoothing,
 \code{support} includes \code{min.exact.count} and
 \code{singleton.profiles} before pooling. Inspect the supplied
-positive-bandwidth vectors in \code{calibration}. For the original exact table the object
+positive-bandwidth vectors in \code{calibration}. For the binary contrast the object
 also includes counts and numerical sample rank. Sample rank does not certify
 population identification. The \code{support} component reports exact
 count rank from reduced fractions, the smaller instrument count within
@@ -392,7 +409,11 @@ i <- seq_len(160)
 d <- data.frame(y = sin(i) + i \%\% 2,
                 z = factor(i \%\% 2),
                 w = factor((i \%\% 8) < 3))
-npexogtest(y ~ z | w, data = d, method = "song-yuan")
+# Factor inputs require an explicit method. Compare the two calibrations.
+ans <- npexogtest(y ~ z | w, data = d, method = "song-yuan")
+ans$calibration$rule
+npexogtest(y ~ z | w, data = d, method = "song-yuan",
+           calibration = "original")
 npexogtest(d$y, d$z, d$w, method = "blundell-horowitz")
 # Numeric regressors and instruments, including repeated profiles
 j <- 0:119
@@ -402,24 +423,25 @@ a <- data.frame(y = cos(0.7*j), z = ((17*v) \%\% 61)/61,
 npexogtest(y ~ z | w | x, data = a)
 npexogtest(y ~ z | w, data = a, method = "lapenta-lavergne",
            statistic = "lr")
-npexogtest(y ~ z | w | x, data = a, method = "lapenta-lavergne",
-           statistic = "bc", calibration = "refined")
+ll <- npexogtest(y ~ z | w | x, data = a, method = "lapenta-lavergne",
+                 statistic = "bc")
+ll$calibration$rule
 data(Engel95)
 ans <- npexogtest(food ~ logexp | logwages, data = Engel95,
                   method = "song-yuan")
 ans$support
 npexogtest(food ~ logexp | logwages, data = Engel95,
-           method = "song-yuan", calibration = "refined")
+           method = "song-yuan", calibration = "original")
 
 # One ordered predictor and one nominal control
 d$age <- 20 + i \%\% 13
 d$grade <- ordered(c(1, 2, 5)[1 + i \%\% 3])
 d$income <- exp(1 + sin(i))
 npexogtest(log(income) ~ age + grade | w | z, data = d,
-           method = "song-yuan", calibration = "refined",
+           method = "song-yuan",
            control = list(mean.lambda = c(0.2, 0)))
 npexogtest(log(income) ~ age + grade | w | z, data = d,
-           method = "blundell-horowitz", calibration = "refined",
+           method = "blundell-horowitz",
            control = list(mean.lambda = c(0.2, 0),
                           projection.lambda = c(0.2, 0.1, 0)))
 npRmpi.quit()

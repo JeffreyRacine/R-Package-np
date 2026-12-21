@@ -72,11 +72,15 @@
 * New experimental `npexogtest()` checks a conditional moment implied by
   mean exogeneity. Both `"song-yuan"` and `"blundell-horowitz"` support
   numeric and categorical variables, instrument blocks and included
-  controls. The original finite-table calculation is unchanged. General
-  tests offer `calibration = "refined"`. Paired HLR is the default
+  controls. Both default to `calibration = "refined"`, including for
+  purely categorical data. Use `calibration = "original"` for the
+  deleted-mean calculations. The binary instrument contrast now works
+  across Z cardinalities under either rule. Paired HLR is the default
   for scalar numeric regressors and instruments with adequate support.
   It uses sample ranges unless as-is coordinates are requested.
-  Lapenta-Lavergne offers BC, ICM and LR reconstructions. Use top-level
+  Lapenta-Lavergne offers BC, ICM and LR reconstructions. Its rule is
+  original without controls and refined with one numeric control.
+  Inspect `calibration$rule` for the resolved choice. Use top-level
   `B` (default 399) and `random.seed` for simulated tails.
   Inspect support and calibration limitations
   before interpreting the results. Nonrejection cannot establish exogeneity.

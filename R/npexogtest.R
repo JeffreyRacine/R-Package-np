@@ -2,7 +2,7 @@
 npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.fail,
                        method = "hsiao-li-racine", statistic = "cvm",
                        B = 399L, random.seed = 42L, x = NULL, control = list(),
-                       calibration = if (method == "hsiao-li-racine") "refined" else "original") {
+                       calibration = NULL) {
   .np_reject_unused_dots(substitute(list(...))[-1L], "npexogtest")
   method <- .np_exog_choice(method, c("song-yuan", "blundell-horowitz",
                                      "lapenta-lavergne", "hsiao-li-racine"), "method")
@@ -20,9 +20,11 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
   }
   B <- .np_iv_validate_integer(B, "B", if (paired) 2L else 1L, .Machine$integer.max - 1L)
   random.seed <- .np_iv_validate_integer(random.seed, "random.seed", 0L)
-  calibration <- .np_exog_choice(calibration, c("original", "refined"), "calibration")
-  if (paired && calibration != "refined")
-    stop("the HLR exogeneity adaptation requires refined calibration")
+  if (!missing(calibration)) {
+    calibration <- .np_exog_choice(calibration, c("original", "refined"), "calibration")
+    if (paired && calibration != "refined")
+      stop("the HLR exogeneity adaptation requires refined calibration")
+  }
   cl <- match.call()
   omitted <- NULL
   if (inherits(y, "formula")) {
@@ -67,38 +69,47 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
   if (!is.numeric(y) || is.object(y) || !is.null(dim(y)) ||
       !n || n > .Machine$integer.max || any(!is.finite(y)))
     stop("y must be a nonempty finite numeric vector", call. = FALSE)
-  nominal <- function(x) is.factor(x) && !is.ordered(x) && is.null(dim(x)) &&
-    length(x) == n && !anyNA(x) && !anyNA(levels(x))
-  if (is.data.frame(z) && ncol(z) == 1L) z <- z[[1L]]
-  if (is.data.frame(w) && ncol(w) == 1L) w <- w[[1L]]
-  if (ll || paired || !is.null(x) || !nominal(z) || !nominal(w) || !nlevels(z) %in% 2:3 || nlevels(w) != 2L)
-    return(.np_exog_general(y, z, w, x, method, statistic, B, random.seed, control, cl, ids, omitted, calibration))
-  if (calibration!="original") stop("finite table uses its original calibration")
-  if (!sy && seeded) stop("B and random.seed apply only to simulated tails, not the exact BH table")
-  if (!identical(control, list())) stop("exact nominal table accepts no smoothing controls")
+  # Resolve the method's rule only after the formula has supplied X.
+  if (missing(calibration))
+    calibration <- if (ll && is.null(x)) "original" else "refined"
+  .np_exog_general(y, z, w, x, method, statistic, B, random.seed, control, cl,
+                   ids, omitted, calibration, seeded)
+}
+
+# A binary equality marker has only one independent contrast after
+# exact conditioning. This identity has no restriction on the size of Z.
+.np_exog_binary <- function(z, w, x) {
+  nominal <- function(a) length(a) == 1L && is.factor(a[[1L]]) && !is.ordered(a[[1L]])
+  !length(x) && nominal(z) && nominal(w) && nlevels(w[[1L]]) == 2L
+}
+
+.np_exog_contrast <- function(y, z, w, sy, statistic, B, seed, size, session, refined) {
+  n <- length(y)
+  z <- z[[1L]]
+  w <- w[[1L]]
   freq <- table(z, w)
   m <- as.numeric(rowSums(freq))
-  if (any(m < 2) || any(colSums(freq) < 2))
-    stop("each declared level of z and w needs at least two observations", call. = FALSE)
-  # Within a level the deleted-mean residual equals m/(m-1) times the
-  # ordinary centered residual. Center on a local value before summation.
-  e <- numeric(n)
-  for (i in seq_along(m)) {
-    ix <- which(as.integer(z) == i)
-    v <- as.double(y[ix]) - y[ix[1L]]
-    e[ix] <- (v - mean(v)) * (m[i] / (m[i] - 1))
-  }
-  size <- .np_exog_pool()
-  # The second binary marker is the negative of the first after projection.
-  # The deletion adjustment applies twice for the multiplier but only once
-  # for the density eigenvalue. Global ordering is preserved across ranks.
+  if (any(m < 2) || (!refined && any(colSums(freq) < 2)))
+    stop("each conditioning cell and each original instrument level needs at least two observations",
+         call. = FALSE)
+  # The original fit deletes one observation. The refined residual
+  # projection is idempotent with diagonal (m-1)/m within each cell.
   idx <- as.integer(z)
+  a <- m / (m - 1)
+  e <- numeric(n)
+  for (ix in split(seq_len(n), z)) {
+    v <- as.double(y[ix]) - y[ix[1L]]
+    e[ix] <- v - mean(v)
+  }
+  if (!refined) e <- e * a[idx]
   j <- as.numeric(as.integer(w) == 1L)
   prob <- as.numeric(freq[, 1L]) / m
-  session <- .np_exog_session(size)
-  on.exit(session$end(), add = TRUE)
-  computed <- .np_exog_rows(e, j, prob[idx], if (sy) m[idx] / (m[idx] - 1)
-                            else rep(1, n), size, session)
+  # Refined multipliers use a nonnegative innovation standard deviation.
+  # Keeping the sign of e here would change the seeded multiplier stream.
+  adjust <- if (refined) sqrt(a) else if (sy) a else rep(1, length(m))
+  scale <- adjust[idx]
+  if (refined) scale <- scale * sign(e)
+  computed <- .np_exog_rows(e, j, prob[idx], scale, size, session)
   score <- computed$score
   total <- computed$total
   signal <- total / sqrt(n)
@@ -109,14 +120,21 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
   scale2 <- diff(range(as.double(y)))^2
   if (!is.finite(scale2) || !is.finite(v) || n * v <= 1e-24 * scale2)
     stop("unresolved conditional score variance", call. = FALSE)
+  support <- .np_exog_support(freq, score, v, adjust)
+  if (refined && support$max.score.share > .5)
+    warning("A single row contributes over half the refined reference variance", call. = FALSE)
   if (sy) {
-    res <- .np_exog_draws(score, signal, B, random.seed, size, session)
+    res <- .np_exog_draws(score, signal, B, seed, size, session)
     value <- if (statistic == "cvm") c(CvM = signal^2) else c(KS = abs(signal))
     p <- (1 + res$exceed) / (1 + B)
-    label <- "Song-Yuan finite-table extension"
-    calibration <- list(B = B, seed = random.seed, exceed = res$exceed,
+    label <- "Song-Yuan"
+    calibration <- list(B = B, seed = seed, exceed = res$exceed,
                         variance = v / n, multipliers.by.rank = res$allocation)
+    calibration$observed <- c(ks = abs(signal), cvm = signal^2)
+    calibration$both.exceed <- c(ks = res$exceed, cvm = res$exceed)
   } else {
+    # The deleted diagonal cancels because residuals sum to zero
+    # within each Z cell. Only the joint mass contrast remains.
     contrast <- sum(((freq[, 1L] - freq[, 2L]) / n)^2)
     lambda <- contrast * v / n
     value <- c(projection = contrast * signal^2)
@@ -129,21 +147,17 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
     p <- stats::pchisq(q, df = 1, lower.tail = FALSE)
     check <- 2 * stats::pnorm(-sqrt(q))
     if (!is.finite(q) || (q == 0 && value != 0) || !is.finite(p) ||
-        abs(p - check) >= 1e-6 || abs(p - .05) <= 1e-6)
+        abs(p - check) >= 1e-6 || (!refined && abs(p - .05) <= 1e-6))
       stop("unresolved density tail at the 5% reference", call. = FALSE)
-    label <- "Blundell-Horowitz finite-table extension"
-    calibration <- list(eigenvalue = lambda, tail.check = check)
+    label <- "Blundell-Horowitz"
+    calibration <- list(eigenvalue = lambda, tail.check = check,
+                        spectrum = list(values = lambda, trace = lambda, rank = 1L),
+                        tail = list(p = p, B = 0L, law = "scaled chi-squared"))
   }
-  test <- structure(list(statistic = value, p.value = p, method = label, call = cl,
-                 data.name = paste(n, "observations, exact nominal cells"),
-                 implication = "E[Y - E(Y | Z) | W] = 0",
-                 caveat = "Requires valid instruments. Nonrejection cannot establish exogeneity.",
-                 n = n, retained = ids, na.action = omitted, counts = freq,
-                 sample.rank = qr(unclass(freq) / n)$rank,
-                 support = .np_exog_support(freq, score, v, sy),
-                 rows.by.rank = computed$work,
-                 calibration = calibration), class = "htest")
-  .np_profile_exog(test, z, w, NULL)
+  label <- paste(label, if (refined) "refined" else "original", "binary contrast (experimental)")
+  list(statistic = value, p.value = p, method = label, counts = freq,
+       sample.rank = qr(unclass(freq) / n)$rank, support = support,
+       rows.by.rank = computed$work, calibration = calibration)
 }
 
 .np_exog_choice <- function(x, choices, name) {
@@ -157,7 +171,7 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
 
 # The two conditional probabilities suffice for the exact rank of
 # the count table. Reduce each proportion without cross-products.
-.np_exog_support <- function(freq, score, v, sy = FALSE) {
+.np_exog_support <- function(freq, score, v, adjust) {
   m <- rowSums(freq)
   first <- freq[, 1L]
   gcd <- function(a, b) {
@@ -177,8 +191,7 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
   both <- first > 0 & first < m
   a <- first[both]
   b <- m[both] - a
-  adjust <- if (sy) (a + b) / (a + b - 1) else 1
-  bound <- sum((a + b)^2 / (adjust^2 * (b^2 / a + a^2 / b)))
+  bound <- sum((a + b)^2 / (adjust[both]^2 * (b^2 / a + a^2 / b)))
   list(count.rank = if (equal) 1L else 2L,
        minority.counts = pmin(first, m - first),
        overlapping.rows = sum(m[both]),
@@ -418,7 +431,7 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
   a
 }
 
-.np_exog_general <- function(y, z, w, x, method, statistic, B, seed, control, cl, ids, omitted, calibration) {
+.np_exog_general <- function(y, z, w, x, method, statistic, B, seed, control, cl, ids, omitted, calibration, seeded) {
   n <- length(y)
   if (n < 3L) stop("too few observations for deleted means")
   if (!is.list(control) || is.object(control) ||
@@ -438,8 +451,9 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
       .np_exog_k2(y,z,w,x,method,statistic,B,seed,control,size,session) else if (method == "song-yuan")
       .np_exog_sy_general(y, z, w, x, statistic, B, seed, control, size, session)
     else
-      .np_exog_bh_general(y, z, w, x, control, size, session, B, seed)
+      .np_exog_bh_general(y, z, w, x, control, size, session, B, seed, seeded)
   }
+  test$calibration$rule <- calibration
   test$call <- cl
   test$data.name <- paste(n, "observations,", ncol(z), "regressors,",
                           ncol(w), "instruments,", if (is.null(x)) 0L else ncol(x), "controls")
@@ -756,6 +770,8 @@ summary.npexogtest <- function(object, ...) {
 }
 
 .np_exog_sy_general <- function(y, z, w, x, statistic, B, seed, control, size, session) {
+  if (!length(control) && .np_exog_binary(z, w, x))
+    return(.np_exog_contrast(y, z, w, TRUE, statistic, B, seed, size, session, FALSE))
   u <- .np_exog_sy_setup(y, z, w, x, control)
   u$spread <- diff(range(u$y))
   if (!is.finite(u$spread) || u$spread == 0)
@@ -1340,7 +1356,7 @@ summary.npexogtest <- function(object, ...) {
        resolution=1/(B+1),law="weighted chi-squared, plus-one tail")
 }
 
-.np_exog_bh_general <- function(y,z,w,x,control,size,session,draws,seed) {
+.np_exog_bh_general <- function(y,z,w,x,control,size,session,draws,seed,seeded) {
   n <- length(y)
   y <- as.double(y)
   scalar <- function(name,default) {
@@ -1356,6 +1372,10 @@ summary.npexogtest <- function(object, ...) {
   paper <- option=="schooling"
   allowed <- c("approximation",if (paper) "scale" else c("b","h"))
   if (length(setdiff(names(control),allowed))) stop("incompatible BH controls")
+  if (!paper && .np_exog_binary(z, w, x) && !any(c("h", "b") %in% names(control))) {
+    if (seeded) stop("B and random.seed apply only to simulated tails, not the analytic BH contrast")
+    return(.np_exog_contrast(y, z, w, FALSE, NULL, draws, seed, size, session, FALSE))
+  }
   unit <- function(a) {
     if (is.factor(a)) return(a)
     a <- as.double(a)
@@ -1698,6 +1718,11 @@ summary.npexogtest <- function(object, ...) {
   control[["mean.lambda"]] <- NULL
   if (method=="song-yuan" && length(control))
     stop("refined SY accepts no smoothing controls other than mean.lambda")
+  if (is.null(mean.lambda) && .np_exog_binary(z, w, x) &&
+      !length(setdiff(names(control), "projection.lambda")) &&
+      is.null(.np_exog_lambda(control, "projection.lambda", c(z, w))))
+    return(.np_exog_contrast(y, z, w, method == "song-yuan", statistic, B, seed,
+                             size, session, TRUE))
   scale <- function(a) {
     if (is.factor(a)) return(a)
     t <- (as.double(a)-min(as.double(a)))/diff(range(as.double(a)))
