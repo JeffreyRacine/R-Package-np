@@ -1,9 +1,9 @@
 # Conditional moment tests. There is no estimated structural regression.
 npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.fail,
-                       method, statistic = "cvm", B = 399L, random.seed = 42L, x = NULL, control = list(), calibration = "original") {
+                       method = "hsiao-li-racine", statistic = "cvm",
+                       B = 399L, random.seed = 42L, x = NULL, control = list(),
+                       calibration = if (method == "hsiao-li-racine") "refined" else "original") {
   .np_reject_unused_dots(substitute(list(...))[-1L], "npexogtest")
-  if (missing(method))
-    stop("choose method explicitly: song-yuan, blundell-horowitz, lapenta-lavergne or hsiao-li-racine", call. = FALSE)
   method <- .np_exog_choice(method, c("song-yuan", "blundell-horowitz",
                                      "lapenta-lavergne", "hsiao-li-racine"), "method")
   sy <- method == "song-yuan"
@@ -20,7 +20,6 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
   }
   B <- .np_iv_validate_integer(B, "B", if (paired) 2L else 1L, .Machine$integer.max - 1L)
   random.seed <- .np_iv_validate_integer(random.seed, "random.seed", 0L)
-  if (paired && missing(calibration)) calibration <- "refined"
   calibration <- .np_exog_choice(calibration, c("original", "refined"), "calibration")
   if (paired && calibration != "refined")
     stop("the HLR exogeneity adaptation requires refined calibration")

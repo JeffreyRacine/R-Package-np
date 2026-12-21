@@ -28,11 +28,15 @@
   A
 }
 
-.np_hlr_j <- function(b,i) {
-  G <- exp(-.5*.np_exog_dist2(b$d,i))
+.np_hlr_j <- function(b,i,j=seq_along(b$root)) {
+  d <- b$d
+  D <- outer(d[i,1L],d[j,1L],"-")^2
+  if (ncol(d)>1L)
+    for (k in 2:ncol(d)) D <- D+outer(d[i,k],d[j,k],"-")^2
+  G <- exp(-.5*D)
   for (v in b$axes)
-    G <- G+exp(-.5*outer(v[i],v,"-")^2)
-  G*tcrossprod(b$root[i],b$root)
+    G <- G+exp(-.5*outer(v[i],v[j],"-")^2)
+  if (b$reg$grouped) G*tcrossprod(b$root[i],b$root[j]) else G
 }
 
 .np_hlr_project <- function(b,x) x-b$Q %*% crossprod(b$Q,x)
@@ -63,9 +67,21 @@
 }
 
 .np_hlr_apply <- function(b,x) {
+  # Retain only fixed-width diagonal tiles. One off-diagonal panel
+  # contributes to both triangles before being released.
   out <- x
-  for (i in b$tiles)
-    out[i,] <- x[i,,drop=FALSE]+.np_hlr_j(b,i) %*% x
+  for (k in seq_along(b$tiles)) {
+    i <- b$tiles[[k]]
+    rhs <- x[i,,drop=FALSE]
+    value <- out[i,,drop=FALSE]+b$diagonal[[k]] %*% rhs
+    if (k>1L) {
+      j <- seq_len(i[1L]-1L)
+      G <- .np_hlr_j(b,i,j)
+      value <- value+G %*% x[j,,drop=FALSE]
+      out[j,] <- out[j,,drop=FALSE]+crossprod(G,rhs)
+    }
+    out[i,] <- value
+  }
   .np_hlr_project(b,out)
 }
 
@@ -169,7 +185,7 @@
   d <- cbind(z,x)
   p <- ncol(d)
   r <- choose(p+3,3)
-  if (!is.finite(r) || n<=r || n*r>.Machine$integer.max)
+  if (!is.finite(r) || n<=r || n*r>16*.np_exog_chunk())
     stop("insufficient support or excessive cubic trend dimension")
   reg <- .np_exog_partition(d,compress)
   v <- cbind(w,x)
@@ -205,6 +221,7 @@
             support=c(n=n,trend=r,smallest=min(S$d),cutoff=cutoff,
                       residual.w=sw,regression=length(root),marks=length(mark$at)))
   b$self <- if (p>1L) 1.25+.5*rowMeans(q^2)[mark$id] else rep(1.5,n)
+  b$diagonal <- lapply(b$tiles,function(i) .np_hlr_j(b,i,i))
   b$F <- .np_hlr_precondition(b)
   b
 }

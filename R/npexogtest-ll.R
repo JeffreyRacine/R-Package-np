@@ -10,14 +10,30 @@
   list(fit=result,norm=norm)
 }
 
-.np_exog_ll_loss <- function(u,j) {
-  h <- .np_exog_ll_fit(u,seq_len(nrow(u$d)),u$grid[j])
-  tr <- sum(u$reg$count/h$norm)
-  mse <- mean((u$y-h$fit[u$reg$id])^2)
+# Every local grid point uses the same row geometry. Retain only
+# two vectors per candidate, then score on the original observations.
+.np_exog_ll_loss <- function(u,ids) {
+  if (!length(ids)) return(numeric())
+  g <- nrow(u$d)
+  fit <- norm <- matrix(0,g,length(ids))
+  multiplier <- -.5/u$grid[ids]^2
+  vectors <- cbind(u$reg$count,u$sum)
+  for (i in .np_exog_tile(g)) {
+    D <- .np_exog_dist2(u$d,i)
+    for (k in seq_along(ids)) {
+      tmp <- exp(multiplier[k]*D) %*% vectors
+      norm[i,k] <- tmp[,1L]
+      fit[i,k] <- tmp[,2L]/tmp[,1L]
+    }
+  }
   n <- length(u$y)
-  if (!is.finite(tr) || tr>=n-2 || !is.finite(mse) || mse<=0)
-    stop("invalid AICc trace or residual variance at grid index ",j)
-  log(mse)+(n+tr)/(n-2-tr)
+  vapply(seq_along(ids), function(k) {
+    tr <- sum(u$reg$count/norm[,k])
+    mse <- mean((u$y-fit[u$reg$id,k])^2)
+    if (!is.finite(tr) || tr>=n-2 || !is.finite(mse) || mse<=0)
+      stop("invalid AICc trace or residual variance at grid index ",ids[k])
+    log(mse)+(n+tr)/(n-2-tr)
+  },0)
 }
 
 .np_exog_ll_action <- function(u, rhs, transpose=FALSE) {

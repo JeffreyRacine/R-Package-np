@@ -35,7 +35,6 @@ sed -i bak -f sed_run.scr np.regression.bw.Rd
 sed -i bak -f sed_run.scr np.regressioniv.Rd
 sed -i bak -f sed_run.scr np.regressionivderiv.Rd
 sed -i bak -f sed_run.scr np.sigtest.Rd
-sed -i bak -f sed_run.scr npexogtest.Rd
 sed -i bak -f sed_run.scr np.singleindex.Rd
 sed -i bak -f sed_run.scr np.singleindex.bw.Rd
 sed -i bak -f sed_run.scr np.smoothcoef.Rd
@@ -43,6 +42,8 @@ sed -i bak -f sed_run.scr np.smoothcoef.bw.Rd
 sed -i bak -f sed_run.scr np.symtest.Rd
 sed -i bak -f sed_run.scr np.unitest.Rd
 sed -i bak -f sed_run.scr np.sdeptest.Rd
+# Toggle all four exogeneity methods together.
+sed -i bak -f sed_run.scr npexogtest.Rd || exit 1
 sed -i bak -f sed_run.scr se.Rd
 sed -i bak -f sed_run.scr uocquantile.Rd
 sed -i bak -f sed_run.scr npuniden.boundary.Rd

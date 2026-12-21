@@ -76,7 +76,7 @@
   model <- state$model
   if (is.null(model)) stop("missing exogeneity calculation")
   if (a$type=="wild.aicc") {
-    ans$loss <- vapply(a$ids,function(j) .np_exog_ll_loss(model,j),0)
+    ans$loss <- .np_exog_ll_loss(model,a$ids)
   } else if (a$type=="wild.fit") {
     if (length(a$ids)) ans$fit <- .np_exog_ll_fit(model,a$ids,a$scale)
   } else if (a$type=="wild.diag") {
@@ -95,7 +95,9 @@
   n <- length(y)
   paired <- method=="hsiao-li-racine"
   if (ncol(z)!=1L || ncol(w)!=1L || !is.numeric(z[[1L]]) || !is.numeric(w[[1L]]))
-    stop("supply one numeric column each for z and w")
+    stop("supply one numeric column each for z and w or explicitly choose ",
+         "song-yuan or blundell-horowitz for factor or multivariate inputs")
+  if (paired && !length(control)) control <- list(scale="range")
   if (paired && !identical(names(control),"scale"))
     stop("Paired HLR requires control = list(scale = 'as-is') or list(scale = 'range')")
   if (!paired) {

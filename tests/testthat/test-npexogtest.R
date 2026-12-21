@@ -17,9 +17,9 @@ test_that("finite exogeneity tests reproduce literal deleted markers and density
   scope <- .np_rng_scope_capture()
   on.exit(.np_rng_scope_restore(scope), add = TRUE)
   set.seed(881L)
-  xi <- matrix(rnorm(length(i) * 199L), nrow = length(i))
+  xi <- matrix(rnorm(length(i) * 399L), nrow = length(i))
   reference <- t(Z) %*% (xi * e) / sqrt(length(i))
-  tail <- (1 + sum(apply(abs(reference), 2L, max) >= max(abs(S)))) / 200
+  tail <- (1 + sum(apply(abs(reference), 2L, max) >= max(abs(S)))) / 400
   before <- .Random.seed
   a <- npexogtest(y ~ z | w, data = d, method = "song-yuan", random.seed = 881L)
   b <- npexogtest(y, z, w, method = "song-yuan", statistic = "ks", random.seed = 881L)
@@ -41,7 +41,7 @@ test_that("finite exogeneity tests reproduce literal deleted markers and density
   expect_identical(a$p.value, tail)
   expect_identical(b$p.value, tail)
   expect_equal(sum(a$rows.by.rank), length(y))
-  expect_equal(sum(a$calibration$multipliers.by.rank), 199L)
+  expect_equal(sum(a$calibration$multipliers.by.rank), 399L)
   expect_equal(a$sample.rank, 2L)
 
   P <- crossprod(H, J) / length(i)
@@ -76,7 +76,7 @@ test_that("incompatible and unidentified routes fail before resampling", {
   z <- factor(i %% 2L)
   w <- factor(i %% 3L == 0L)
   sy <- "song-yuan"
-  expect_error(npexogtest(y, z, w), "choose method")
+  expect_error(npexogtest(y, z, w), "one numeric column")
   expect_error(npexogtest(y, z, w, method = "song"), "in full")
   expect_error(npexogtest(y, z, w, method = sy, stat = stop("forced")), "unused")
   expect_error(npexogtest(y, z, w, method = sy, B = 1.2), "integer")
@@ -108,7 +108,7 @@ test_that("incompatible and unidentified routes fail before resampling", {
   expect_error(npexogtest(yn, zn, wn, method = sy, calibration = "refined",
                           control = list(h = .4)), "no smoothing")
   expect_error(npexogtest(yn, zn, wn, method = sy, calibration = "paper"),
-               "scalar numeric")
+               "calibration|original")
 })
 
 test_that("overlap and exact support are distinct from numerical rank", {
