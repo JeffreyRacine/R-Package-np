@@ -23,6 +23,9 @@
   predictor rows with `G`, or specify spacings with `precision`. Inspect
   changes with `summary()` and reuse the grid with `predict()`. Rounding
   is optional and can change bandwidths and fits.
+  A faster search for `G` counts occupied cells directly. When at least
+  half the rows repeat, the final check can sort one representative per
+  original predictor profile. The grid and returned data are unchanged.
 
 * Eligible local-constant least-squares bandwidth searches with profile
   compression enabled now check the actual donors after leaving out a
