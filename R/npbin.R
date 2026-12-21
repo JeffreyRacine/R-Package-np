@@ -212,6 +212,9 @@
       for (nm in vars) supp[[nm]]$id <- supp[[nm]]$id[original$first]
     }
     u <- vapply(supp, function(s) s$u, integer(1))
+    # A varying axis needs at least two cells. The bitmap is at most 32 KiB.
+    probe <- fixed$G <= min(n, 262144L) / 2^length(vars)
+    if (probe) ids <- lapply(supp, function(s) s$id)
     top <- min(cap, max(u))
     lo <- 2
     hi <- top
@@ -234,7 +237,7 @@
       if (any(targets < 2 | targets > top) ||
           any(vapply(tried, identical, logical(1), y = targets))) return(invisible())
       tried[[length(tried)+1L]] <<- targets
-      codes <- list(fixed$id)
+      if (probe) digits <- vector("list", length(vars)) else codes <- list(fixed$id)
       maps <- list()
       scores <- setNames(numeric(length(vars)), vars)
       k <- used <- rep(NA_real_, length(vars))
@@ -249,15 +252,29 @@
         k[j] <- a$k
         used[j] <- a$used
         if (a$k == 0) {
-          codes[[j+1L]] <- s$id
+          if (!probe) codes[[j+1L]] <- s$id
         } else {
           # Strictly increasing centers make the cell indices exact keys.
           scores[j] <- score(s, a$map$center[a$idx])
-          codes[[j+1L]] <- a$idx[s$id]
+          if (probe) digits[[j]] <- a$idx else codes[[j+1L]] <- a$idx[s$id]
         }
       }
       ok <- length(maps) == length(vars)
-      count <- if (ok) partition(codes, n, TRUE) else NA_integer_
+      count <- NA_integer_
+      if (ok) {
+        count <- if (probe) .Call(C_npbin_grid, fixed$id, fixed$G, ids, digits, u, k)
+        if (is.null(count)) {
+          if (probe) {
+            codes <- list(fixed$id)
+            for (j in seq_along(vars))
+              codes[[j+1L]] <- if (k[j] == 0) ids[[j]] else digits[[j]][ids[[j]]]
+          }
+          if (n <= .Machine$integer.max) {
+            ix <- do.call(order, c(codes, list(method = 'radix')))
+            count <- .Call(C_npbin_adjacent, codes, ix)
+          } else count <- partition(codes, n, TRUE)
+        }
+      }
       record[[length(record)+1L]] <<- list(targets = targets, cells = k, occupied = used,
           profiles = count, rms.sd = if (ok) scores, trials = log)
       if (!ok || count > cap) return(invisible())
@@ -446,6 +463,12 @@
       if (original$G > request) {
         supports <- Map(function(v, a) support(v, a, joint = TRUE),
                         x[adjustable], axes[adjustable])
+        # Release marginal work arrays for large searches only.
+        # Keep the original array lifetimes on small supports.
+        if (original$G > 65536L) for (nm in adjustable) {
+          axes[[nm]]$first <- NULL
+          axes[[nm]]$freq <- NULL
+        }
         fit <- joint(supports, fixed, request, original)
         supports <- NULL
         maps[adjustable] <- fit$maps
@@ -479,7 +502,19 @@
     out <- x
     changed <- names(maps)[vapply(maps, function(m) m$method != "identity", logical(1))]
     for (nm in changed) out[[nm]] <- d[[nm]]
-    final <- if (length(changed)) partition(out, n) else original
+    if (length(changed) && !is.null(selected) && original$G <= n / 2) {
+      # Unchanged columns already agree within each original profile.
+      # Check the changed values row by row before sorting representatives.
+      rows <- original$first
+      for (nm in changed) {
+        z <- out[[nm]]
+        check(all(z == z[rows][original$id]), "Inconsistent training partition.")
+      }
+      final <- partition(lapply(out, function(v) v[rows]), original$G)
+      final$first <- rows[final$first]
+      final$id <- final$id[original$id]
+      final$counts <- tabulate(final$id, nbins = final$G)
+    } else final <- if (length(changed)) partition(out, n) else original
     check(final$G <= original$G && all(final$id == final$id[original$first][original$id]) &&
           sum(final$counts) == n && (is.null(selected) || same_partition(final, selected)),
           "Inconsistent training partition.")
