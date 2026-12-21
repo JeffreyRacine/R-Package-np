@@ -233,6 +233,15 @@
       g <- list(V=V,J=J)
       # R = I - VV', Q = R^2. diag(Q'Q) without forming either square.
       q <- 1+rowSums(V*(V%*%(J%*%D%*%J-2*J)))
+      # For a near-interpolated singleton the expansion subtracts
+      # nearly equal numbers. Re-evaluate its squared column norm.
+      small <- which(f==1 & q<sqrt(.Machine$double.eps))
+      if (length(small)) for (pos in .np_exog_tile(length(small),64L)) {
+        j <- small[pos]
+        I <- matrix(0,k,length(j))
+        I[cbind(j,seq_along(j))] <- 1
+        q[j] <- colSums(.np_bho_q(g,I)^2)
+      }
       solver[s] <- "certified factor"
     }
     qvar[i] <- (1-1/f+q/f)[id]
@@ -309,10 +318,11 @@
   L <- .np_bho_projection(s,i)
   # Form only these rows of the observation-space Gram, multiplying
   # the integrated Z kernel before the control kernel.
-  A <- .np_bho_times(if (s$refined) L$A else rbind(L$A,L$C),s$kz)
+  first <- isTRUE(a$first)
+  A <- .np_bho_times(if (s$refined) L$A else if (first) rbind(L$A,L$C) else L$C,s$kz)
   m <- length(i)
   rows <- seq_len(m)
-  if (!s$refined) {
+  if (first && !s$refined) {
     obs <- A[rows,,drop=FALSE]
     A <- A[m+rows,,drop=FALSE]
     ans$scale <- sum(obs*L$A)
@@ -330,8 +340,10 @@
       W <- .np_bh_rows(s$w,j,n,s$b)
       D <- .np_bh_rows(s$z,j,n,s$b)/s$d[j]
       G[,j] <- (tcrossprod(A,W)-tcrossprod(left,D))/n
-      W[cbind(seq_along(j),j)] <- 0
-      ans$signal <- ans$signal+drop(tcrossprod(obs,W)%*%s$e[j])/n
+      if (first) {
+        W[cbind(seq_along(j),j)] <- 0
+        ans$signal <- ans$signal+drop(tcrossprod(obs,W)%*%s$e[j])/n
+      }
       next
     }
     R <- .np_bho_projection(s,j)
@@ -346,11 +358,14 @@
     if (s$refined) {
       G[,j] <- tcrossprod(A,R$A)*X
     } else {
-      ans$signal <- ans$signal+drop((tcrossprod(obs,R$A)*X)%*%s$e[j])
+      if (first) ans$signal <- ans$signal+drop((tcrossprod(obs,R$A)*X)%*%s$e[j])
       G[,j] <- tcrossprod(A,R$C)*X
     }
   }
+  ans$draw <- colSums(s$panel[i,,drop=FALSE]*(G%*%s$panel))/n
+  if (!first) return(ans)
   if (s$refined) {
+    ans$scale <- sum(G[cbind(rows,i)])
     ans$signal <- drop(G%*%s$e)
     # Exact contributions to diag(Q G Q), including off-block terms.
     ans$energy <- numeric(n)
@@ -364,9 +379,25 @@
     ans$energy <- G[cbind(rows,i)]
   }
   ans$score <- s$e[i]*ans$signal/n
-  ans$draw <- colSums(s$panel[i,,drop=FALSE]*(G%*%s$panel))/n
   ans$signal <- NULL
   ans
+}
+
+.np_bho_step <- function(n) {
+  min(320L,max(1L,floor(2^19/n)),max(1L,floor(n/4)))
+}
+
+# A PSD quadratic form can accumulate a tiny negative sign. Restrict
+# recovery to roundoff small relative to BOTH the reference expectation
+# and an observed norm bound (trace of the Gram times squared norm).
+.np_bho_score <- function(value,trace,bound) {
+  if (!is.finite(value)) stop("unresolved BH operator score")
+  if (value>=0) return(value)
+  if (!is.finite(bound) || bound<=0 ||
+      -value>64*.Machine$double.eps*min(trace,bound))
+    stop("unresolved BH operator score")
+  warning("BH statistic rounded to zero within numerical precision",call.=FALSE)
+  0
 }
 
 .np_bho_normals <- function(s,B,seed,size,session) {
@@ -377,7 +408,7 @@
   done <- exceed <- 0
   width <- min(512L,max(1L,floor(2^21/n)))
   # Tiling is independent of rank count, including the reduction order.
-  s$step <- min(320L,max(1L,floor(2^19/n)),max(1L,floor(n/4)))
+  s$step <- .np_bho_step(n)
   batches <- .np_exog_tile(n,s$step)
   work <- integer(size)
   energy <- score <- numeric(n)
@@ -392,7 +423,7 @@
     for (j in seq.int(1L,length(batches),by=size)) {
       packets <- lapply(seq_len(size),function(k) {
         t <- j+k-1L
-        list(type="bh.operator",owner=k-1L,
+        list(type="bh.operator",owner=k-1L,first=done==0,
              ids=if (t<=length(batches)) batches[[t]] else integer())
       })
       for (part in session$exchange(packets)) {
@@ -401,9 +432,9 @@
         if (!done) {
           work[part$rank+1L] <- work[part$rank+1L]+length(i)
           score[i] <- part$score
+          scale <- scale+part$scale
           if (s$refined) energy <- energy+part$energy else {
             energy[i] <- part$energy
-            scale <- scale+part$scale
             raw <- raw+part$raw
           }
         }
@@ -412,8 +443,7 @@
     }
     if (!done) {
       if (sum(work)!=n) stop("incomplete BH operator rows")
-      value <- sum(score)
-      if (!is.finite(value) || value<0) stop("unresolved BH operator score")
+      computed <- sum(score)
       if (!s$refined && (!is.finite(raw) || !is.finite(scale) ||
              raw<=1e-24*scale*diff(range(s$y))^2)) stop("unresolved BH score variance")
       energy <- energy*s$v/n
@@ -421,6 +451,7 @@
       if (any(!is.finite(energy)) || !is.finite(trace) || trace<=0 ||
           (s$refined && trace<=1e-24*diff(range(s$y))^2) ||
           min(energy)< -1e-10*trace) stop("unresolved BH operator variance")
+      value <- .np_bho_score(computed,trace,scale*mean(s$e^2))
     }
     if (any(!is.finite(reference) | reference<0)) stop("unresolved BH operator draw")
     exceed <- exceed+sum(reference>=value)
@@ -429,7 +460,8 @@
   tail <- list(p=(1+exceed)/(B+1),B=B,seed=seed,exceed=exceed,
                resolution=1/(B+1),law="Gaussian quadratic form, plus-one tail")
   list(statistic=c(BH=value),p.value=tail$p,rows.by.rank=work,energy=energy,
-       calibration=list(engine="operator",row.width=s$step,draw.width=width,
+       calibration=list(engine="operator",row.width=s$step,panel.width=width,
+                        score.roundoff=computed-value,
                         spectrum=list(trace=trace),tail=tail))
 }
 
@@ -496,17 +528,34 @@
   engine <- if ("engine" %in% names(control))
     .np_exog_choice(control[["engine"]],c("auto","spectral","operator"),"engine") else "auto"
   control[["engine"]] <- NULL
-  if (identical(control[["approximation"]],"schooling") && engine=="operator")
+  if (rule=="refined") {
+    if (length(setdiff(names(control),c("mean.lambda","projection.lambda"))))
+      stop("refined BH only takes engine, mean.lambda and projection.lambda")
+    .np_exog_lambda(control,"projection.lambda",c(z,w,x))
+  }
+  paper <- identical(control[["approximation"]],"schooling")
+  if (paper && engine=="operator")
     stop("the schooling comparison uses the spectral engine")
   run <- function(op) {
     if (rule=="refined")
       .np_exog_k2(y,z,w,x,"blundell-horowitz",statistic,B,seed,control,size,session,op)
     else .np_exog_bh_general(y,z,w,x,control,size,session,B,seed,op)
   }
-  if (engine!="auto") return(run(engine=="operator"))
-  tryCatch(run(FALSE),np_bh_capacity=function(err) {
-    message("BH spectral workspace exceeded, using the Gaussian operator")
-    ans <- run(TRUE)
+  if (engine!="auto" || paper) return(run(engine=="operator"))
+  warned <- character()
+  attempt <- function(w) warned <<- c(warned,conditionMessage(w))
+  tryCatch(withCallingHandlers(run(FALSE),warning=attempt),np_bh_capacity=function(err) {
+    if (isTRUE(getOption("np.messages",TRUE))) {
+      n <- length(y)
+      profiles <- max(.np_exog_codes(c(z,x)))
+      message("BH spectral workspace exceeded, using the Gaussian operator (n = ",
+              n,", Z/X profiles = ",profiles,", row blocks per panel = ",
+              ceiling(n/.np_bho_step(n)),"). This can be slow.")
+    }
+    once <- function(w) {
+      if (conditionMessage(w) %in% warned) tryInvokeRestart("muffleWarning")
+    }
+    ans <- withCallingHandlers(run(TRUE),warning=once)
     ans$calibration$workspace <- conditionMessage(err)
     ans
   })

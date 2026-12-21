@@ -33,6 +33,37 @@ test_that("Paired HLR and Lapenta-Lavergne retain observation-level contribution
     expect_equal(sum(a2$rows.by.rank),length(y))
   }
   expect_error(npexogtest(y,z,w,method=bh,control=list(engine="op")),"in full")
+  expect_error(npexogtest(y,z,w,method=bh,control=list(eng="operator")),"engine")
+  # Wide kernels and both types of conditioning variable.
+  for (rule in c("refined","original")) for (ctrl in list(x,a$g)) {
+    ctl <- if (rule=="original") list(b=if (is.factor(ctrl)) .8 else 1.3, h=.6) else list()
+    run <- function(engine) npexogtest(y,z,w,x=ctrl,method=bh,B=29L,
+      calibration=rule,control=c(ctl,list(engine=engine)))
+    spec <- run("spectral")
+    op <- run("operator")
+    expect_equal(op$statistic,spec$statistic,tolerance=1e-9)
+    expect_equal(op$calibration$spectrum$trace,spec$calibration$spectrum$trace,
+                 tolerance=1e-9)
+  }
+  d <- list(z[1:30],x[1:30])
+  cg <- .np_bho_fit(d,30L,NULL,limit=0L)
+  direct <- .np_exog_k2_fit(d,30L)
+  expect_identical(cg$solver,"CG")
+  expect_equal(cg$qvar,direct$qvar,tolerance=1e-9)
+  expect_equal(.np_bho_apply(cg,diag(30)),.np_exog_k2_apply(direct,diag(30)),
+               tolerance=1e-9)
+  # Balanced cell means. The observed form is zero with positive variance.
+  cell <- expand.grid(z=1:3,w=1:3,rep=1:4)
+  for (rule in c("original","refined")) {
+    null <- suppressWarnings(npexogtest(c(-5,1,2,2)[cell$rep],cell$z,cell$w,
+      method=bh,calibration=rule,B=29L,control=list(engine="operator")))
+    expect_equal(null$p.value,1)
+    expect_gte(null$statistic,0)
+    expect_lt(null$statistic,1e-12*null$calibration$spectrum$trace)
+  }
+  expect_warning(expect_identical(.np_bho_score(-1e-16,1,1),0),"rounded to zero")
+  expect_error(.np_bho_score(-1e-11,1,1),"unresolved")
+  expect_error(.np_bho_score(-1e-16,1,1e-9),"unresolved")
   expect_identical(seed,.Random.seed)
   fit <- npexogtest(y ~ z | w | x, data = a)
   explicit <- npexogtest(y, z, w, x = x, method = hlr, B = 399L,
@@ -132,6 +163,20 @@ test_that("Paired HLR and Lapenta-Lavergne retain observation-level contribution
   expect_identical(plain$calibration$mark.scale,"as-is")
   expect_identical(adj$calibration$mark.scale,"standardized")
   expect_identical(plain$calibration$aicc,adj$calibration$aicc)
+  adjust <- function(v,rule="refined")
+    npexogtest(y,z,v,method=ll,statistic="bc",calibration=rule,B=9L)
+  for (v in list(-1000*w,w*1e-12,w+1e8)) {
+    h <- adjust(v)
+    expect_equal(adj$statistic,h$statistic,tolerance=1e-7)
+    expect_identical(adj$p.value,h$p.value)
+  }
+  binary <- as.numeric(w>.6)
+  expect_warning(o1 <- adjust(binary,"original"),"binary w")
+  expect_warning(o2 <- adjust(binary),"binary w")
+  expect_equal(o1$statistic,o2$statistic,tolerance=1e-10)
+  expect_identical(o1$p.value,o2$p.value)
+  expect_warning(adjust(c(w[-1],1e6)),"central half")
+  expect_error(adjust(w+1000,"original"),"refined")
   expect_error(npexogtest(y,z,w,x=data.frame(x,g=a$g),method=ll,
                           statistic="bc"), "one numeric control")
   expect_error(npexogtest(y, z, w, method = "blundell-horowitz",

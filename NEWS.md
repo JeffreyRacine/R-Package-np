@@ -96,7 +96,8 @@
   `B` (default 399) and `random.seed` for simulated tails.
   Integrated Blundell-Horowitz can apply the covariance in bounded
   panels using `control = list(engine = "operator")`. This also takes
-  over at spectral workspace limits. The Gaussian quadratic form has
+  over at integrated spectral workspace limits and can run for a
+  long time. The Gaussian quadratic form has
   the same reference law and can change simulated p-values at fixed seed.
   Inspect support and calibration limitations
   before interpreting the results. Nonrejection cannot establish exogeneity.
