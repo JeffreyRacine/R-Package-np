@@ -9,7 +9,6 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
   sy <- method == "song-yuan"
   ll <- method == "lapenta-lavergne"
   paired <- method == "hsiao-li-racine"
-  seeded <- !missing(B) || !missing(random.seed)
   if (sy) {
     statistic <- .np_exog_choice(statistic, c("cvm", "ks"), "statistic")
   } else if (ll) {
@@ -73,7 +72,7 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
   if (missing(calibration))
     calibration <- if (ll && is.null(x)) "original" else "refined"
   .np_exog_general(y, z, w, x, method, statistic, B, random.seed, control, cl,
-                   ids, omitted, calibration, seeded)
+                   ids, omitted, calibration)
 }
 
 # A binary equality marker has only one independent contrast after
@@ -89,9 +88,8 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
   w <- w[[1L]]
   freq <- table(z, w)
   m <- as.numeric(rowSums(freq))
-  if (any(m < 2) || (!refined && any(colSums(freq) < 2)))
-    stop("each conditioning cell and each original instrument level needs at least two observations",
-         call. = FALSE)
+  if (any(m < 2))
+    stop("each conditioning cell needs at least two observations", call. = FALSE)
   # The original fit deletes one observation. The refined residual
   # projection is idempotent with diagonal (m-1)/m within each cell.
   idx <- as.integer(z)
@@ -118,11 +116,17 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
     stop("unresolved residual moment", call. = FALSE)
   v <- sum(score^2)
   scale2 <- diff(range(as.double(y)))^2
-  if (!is.finite(scale2) || !is.finite(v) || n * v <= 1e-24 * scale2)
+  if (!is.finite(scale2) || !is.finite(v) || n * v <= 1e-24 * scale2 ||
+      (refined && v / n <= 1e-24 * scale2))
     stop("unresolved conditional score variance", call. = FALSE)
   support <- .np_exog_support(freq, score, v, adjust)
-  if (refined && support$max.score.share > .5)
-    warning("A single row contributes over half the refined reference variance", call. = FALSE)
+  # W supplies markers, not conditioning cells. A singleton can
+  # dominate the reference law even when the score is well defined.
+  if (any(colSums(freq) < 2))
+    warning("An instrument level has only one observation. Inspect overlap before inference.",
+            call. = FALSE)
+  if (support$max.score.share > .5)
+    warning("A single row contributes over half the reference variance", call. = FALSE)
   if (sy) {
     res <- .np_exog_draws(score, signal, B, seed, size, session)
     value <- if (statistic == "cvm") c(CvM = signal^2) else c(KS = abs(signal))
@@ -147,8 +151,10 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
     p <- stats::pchisq(q, df = 1, lower.tail = FALSE)
     check <- 2 * stats::pnorm(-sqrt(q))
     if (!is.finite(q) || (q == 0 && value != 0) || !is.finite(p) ||
-        abs(p - check) >= 1e-6 || (!refined && abs(p - .05) <= 1e-6))
+        abs(p - check) >= 1e-6 || (p <= .05) != (check <= .05))
       stop("unresolved density tail at the 5% reference", call. = FALSE)
+    if (abs(p - .05) <= 1e-6)
+      warning("The analytic density p-value is within 1e-6 of 0.05.", call. = FALSE)
     label <- "Blundell-Horowitz"
     calibration <- list(eigenvalue = lambda, tail.check = check,
                         spectrum = list(values = lambda, trace = lambda, rank = 1L),
@@ -431,7 +437,7 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
   a
 }
 
-.np_exog_general <- function(y, z, w, x, method, statistic, B, seed, control, cl, ids, omitted, calibration, seeded) {
+.np_exog_general <- function(y, z, w, x, method, statistic, B, seed, control, cl, ids, omitted, calibration) {
   n <- length(y)
   if (n < 3L) stop("too few observations for deleted means")
   if (!is.list(control) || is.object(control) ||
@@ -451,7 +457,7 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
       .np_exog_k2(y,z,w,x,method,statistic,B,seed,control,size,session) else if (method == "song-yuan")
       .np_exog_sy_general(y, z, w, x, statistic, B, seed, control, size, session)
     else
-      .np_exog_bh_general(y, z, w, x, control, size, session, B, seed, seeded)
+      .np_exog_bh_general(y, z, w, x, control, size, session, B, seed)
   }
   test$calibration$rule <- calibration
   test$call <- cl
@@ -1356,7 +1362,7 @@ summary.npexogtest <- function(object, ...) {
        resolution=1/(B+1),law="weighted chi-squared, plus-one tail")
 }
 
-.np_exog_bh_general <- function(y,z,w,x,control,size,session,draws,seed,seeded) {
+.np_exog_bh_general <- function(y,z,w,x,control,size,session,draws,seed) {
   n <- length(y)
   y <- as.double(y)
   scalar <- function(name,default) {
@@ -1372,10 +1378,8 @@ summary.npexogtest <- function(object, ...) {
   paper <- option=="schooling"
   allowed <- c("approximation",if (paper) "scale" else c("b","h"))
   if (length(setdiff(names(control),allowed))) stop("incompatible BH controls")
-  if (!paper && .np_exog_binary(z, w, x) && !any(c("h", "b") %in% names(control))) {
-    if (seeded) stop("B and random.seed apply only to simulated tails, not the analytic BH contrast")
+  if (!paper && .np_exog_binary(z, w, x) && !any(c("h", "b") %in% names(control)))
     return(.np_exog_contrast(y, z, w, FALSE, NULL, draws, seed, size, session, FALSE))
-  }
   unit <- function(a) {
     if (is.factor(a)) return(a)
     a <- as.double(a)
