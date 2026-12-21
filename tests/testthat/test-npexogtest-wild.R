@@ -36,7 +36,8 @@ test_that("Paired HLR and Lapenta-Lavergne retain observation-level contribution
     stats <- c(bc = 1.155602, lr = 1.150448, icm = 1.150290)
     for (s in names(stats)) {
       f <- npexogtest(y, z, w, x = x, method = ll, statistic = s,
-                      calibration = "refined", B = 73L)
+                      B = 73L)
+      expect_identical(f$calibration$rule, "refined")
       expect_equal(as.numeric(f$statistic), stats[[s]], tolerance = 1e-6)
       expect_equal(f$p.value, if (s == "icm") 2/74 else 1/74)
       expect_equal(sum(f$rows.by.rank), length(y))
@@ -52,11 +53,12 @@ test_that("Paired HLR and Lapenta-Lavergne retain observation-level contribution
   expect_error(npexogtest(y, z, w, x = z), "rank deficient")
   expect_error(npexogtest(y, z, w, x = w), "residual instrument")
   expect_error(npexogtest(y, z, w, method = ll), "choose statistic")
-  expect_error(npexogtest(y, z, w, x = x, method = ll, statistic = "bc"), "refined")
+  expect_error(npexogtest(y, z, w, x = x, method = ll, statistic = "bc",
+                          calibration = "original"), "refined")
   expect_error(npexogtest(y, z, w, method = ll, calibration = "refined",
                           statistic = "bc"), "one numeric control")
   expect_error(npexogtest(y, z, w, method = "blundell-horowitz",
-                          control = list(draws = 100L)), "incompatible")
+                          calibration = "original", control = list(draws = 100L)), "incompatible")
   # The finest candidate has insufficient residual degrees of freedom.
   # The error arises in a rank-owned task. Verify subsequent pool reuse.
   expect_error(npexogtest(y[1:20], 1:20, w[1:20], x = x[1:20],

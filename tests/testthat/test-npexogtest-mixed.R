@@ -48,7 +48,8 @@ test_that("exogeneity transformations, mixed controls and exact limits agree", {
     expect_error(fit(list(mean.lambda = lambda)), "mean.lambda")
     expect_error(fit(list(projection.lambda = lambda)), "projection.lambda")
   }
-  expect_error(npexogtest(y, z, w, x = x, method = bh, control = ctl), "incompatible")
+  expect_error(npexogtest(y, z, w, x = x, method = bh, calibration = "original",
+                          control = ctl), "incompatible")
   expect_error(npexogtest(y, z, w, method = sy, calibration = "refined",
                           control = list(projection.lambda = .2)), "mean.lambda")
   expect_error(npexogtest(y, z$a, w, method = sy, calibration = "refined",
