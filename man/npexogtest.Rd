@@ -3,9 +3,10 @@
 \alias{summary.npexogtest}
 \title{A Conditional Moment Check for Mean Exogeneity}
 \description{
-Experimental implementations of the Song--Yuan marker and
-Blundell--Horowitz density tests. Both use the ordinary conditional mean.
-Neither fits a structural regression.
+Experimental conditional mean tests based on a pair of Gaussian scores,
+an integrated conditional moment, an indicator process or a density
+projection. The tests use ordinary regression residuals. No structural
+regression is fitted.
 }
 \usage{
 npexogtest(y,
@@ -15,27 +16,23 @@ npexogtest(y,
            data = NULL,
            subset,
            na.action = stats::na.fail,
-           method,
+           method = "hsiao-li-racine",
            statistic = "cvm",
-           B = 199L,
+           B = 399L,
            random.seed = 42L,
            x = NULL,
            control = list(),
-           calibration = "original")
+           calibration = if (method == "hsiao-li-racine")
+             "refined" else "original")
 }
 \arguments{
-  \item{B}{Positive integer number of Gaussian draws for Song--Yuan.
-  The smallest possible Monte Carlo p-value is \eqn{1/(B+1)}.}
+\subsection{Data and formula interface}{
+The roles below refer to retained observations after subsetting.
+}
   \item{data}{Optional data frame for the formula. All named variables
   must be present when supplied.}
-  \item{method}{Required. Specify \code{"song-yuan"} or
-  \code{"blundell-horowitz"} in full.}
   \item{na.action}{Missing-value action for the common formula frame.
   Missing data fail by default. Native inputs must be complete.}
-  \item{random.seed}{Nonnegative integer R seed for Song--Yuan.
-  The caller's restorable RNG state is preserved.}
-  \item{statistic}{Song--Yuan only. Use \code{"cvm"} for the average
-  squared process or \code{"ks"} for the maximum absolute value.}
   \item{subset}{Optional row selection for the formula. Levels are retained.}
   \item{w}{Excluded instrument or block of instruments.}
   \item{x}{Optional included control or block of controls.}
@@ -49,9 +46,38 @@ npexogtest(y,
   \item{z}{Potentially endogenous regressor or block of regressors. For
   \code{z}, \code{w} and \code{x} use a numeric vector, factor,
   numeric matrix or data frame of varying numeric or factor columns.}
-  \item{calibration}{Use \code{"original"}, \code{"refined"} or
-  \code{"paper"} in full. See Details.}
-  \item{control}{Named list specific to the chosen method. See Details.}
+
+\subsection{Test specification}{
+Use full names. The function never switches methods on a support failure.
+}
+  \item{calibration}{Choose \code{"original"} or \code{"refined"}.
+  The default is refined for Paired HLR and original otherwise.
+  The exact table accepts only original. See Details for the supported
+  combinations and reconstruction assumptions.}
+  \item{control}{Named list of method-specific settings. For Paired
+  HLR the default is equivalent to \code{list(scale = "range")}.
+  Lapenta--Lavergne takes an empty list.}
+  \item{method}{The default \code{"hsiao-li-racine"} selects Paired HLR.
+  Alternatives are \code{"lapenta-lavergne"}, \code{"song-yuan"} and
+  \code{"blundell-horowitz"}.}
+  \item{statistic}{Required for Lapenta--Lavergne. Choose \code{"bc"},
+  \code{"icm"} or \code{"lr"}. For Song--Yuan choose \code{"cvm"}
+  (average squared process) or \code{"ks"} (maximum absolute process).
+  Omit for the other methods.}
+
+\subsection{Simulation}{
+These settings govern simulated reference distributions.
+}
+  \item{B}{Integer number of simulated reference draws, by default 399.
+  Use at least two for Paired HLR and at least one otherwise. The
+  smallest Monte Carlo p-value is \eqn{1/(B+1)}. Omit both simulation
+  settings for the analytic Blundell--Horowitz finite table.}
+  \item{random.seed}{Nonnegative integer seed. The caller's restorable
+  random number state is preserved.}
+
+\subsection{Other arguments}{
+Only the documented arguments are accepted.
+}
   \item{...}{Reserved. Additional arguments are rejected.
   Controls following the dots must be named.}
 }
@@ -71,15 +97,84 @@ calculations extend those constructions. Calibration evidence is strongest
 for balanced finite tables. A returned p-value does not establish nominal
 size. Inspect warnings, the fitted support and sensitivity to smoothing.
 
-\strong{Choosing a calibration.}
-Omission retains the original finite or general calculation described
-below. Specify \code{calibration = "refined"} for an experimental
-alternative to the general calculation. It retains the empirical markers
-or integrated density projection, changes the regression fit and uses the
-resulting score coefficients for inference. Categorical matches are
-exact unless smoothing is requested below.
-For the integrated projection, \code{draws} and \code{seed} remain
-available in \code{control}. The finite table uses only the original rule.
+\subsection{Paired HLR}{
+This adaptation of the kernel specification test of Hsiao, Li and
+Racine tests a different null and has only a refined version.
+It requires one numeric Z and one numeric W. Numeric controls enter
+the kernels. Each distinct combination of nominal and ordered controls
+defines a separate block. Every block must have more observations than
+the number of cubic trend terms, full column rank and residual variation.
+In particular a binary Z cannot support the cubic trend. Choose
+Song--Yuan or Blundell--Horowitz explicitly for factor Z or W.
+
+Each numeric coordinate of Z, W and X is rescaled over the retained
+sample to the unit interval before forming blocks. Use
+\code{control = list(scale = "as-is")} to keep the supplied units.
+The choice changes kernel distances and may change the decision.
+Choose it before examining the outcome. Results from simulations on
+fixed coordinates need not transfer to a sample range transformation.
+
+Within each block a unit-penalty Gaussian smoother has a free cubic
+trend. Write L for its symmetric residual operator. Take residuals
+\eqn{u=LY}, form \eqn{L K L^\top} for each marker kernel K and remove
+the diagonal of this projected matrix before taking the quadratic form
+in u. This second projection matters since L need not be idempotent.
+The broad score includes control contrasts when numeric controls
+are present. The fine score emphasizes rapid changes along the
+residualized instrument. Sum contributions across blocks before
+normalization. Both scores share Gaussian wild multipliers, a smoothed
+leverage adjustment and the residual operator. Standardize each score
+over the observation and all B replicates. Compare their observed
+maximum with the simulated maxima, counting ties in the upper tail.
+
+The two scores address different alternatives. Power can still be low
+for changes of sign across categories. The nominal level is approximate.
+On the original study coordinates one interaction null at 480 observations
+gave 977 rejections in 16000 samples at the five percent level.
+}
+
+\subsection{Lapenta--Lavergne}{
+The original scalar reconstruction uses numeric Z and W without X.
+Specify \code{calibration = "refined"} with a single numeric X for
+the schooling convention. The authors also use a common control in
+their application. Here refined identifies our dimension-adjusted
+bandwidth rule and product of transformed instrument and control marks.
+It makes no claim of better calibration or exact author replication.
+
+The Gaussian regression matrix H includes the diagonal. Use a common
+multiplier on each regression standard deviation times
+\eqn{n^{-1/(4+d)}} with d regression coordinates. Minimize corrected
+AIC on 31 log-spaced multipliers from 0.1 to 10. Every trial must
+have positive residual variance and \eqn{n>2+\mathrm{tr}(H)}.
+The function warns for an endpoint and refuses an unresolved minimum.
+For \eqn{e=Y-HY} integrate the marked process using e for
+\code{"icm"}, \eqn{e-He} for \code{"bc"} or \eqn{e-H^\top e}
+for \code{"lr"}. The product sinc kernel uses standardized logistic
+transforms. The transpose matters for the locally robust reconstruction.
+Use the fitted mean plus residuals times centered Mammen multipliers,
+reapplying H at the selected bandwidth in every draw.
+}
+
+\subsection{Cost and diagnostics}{
+Lapenta--Lavergne and Paired HLR process kernel rows and multiplier
+columns in bounded panels. Exact profile reuse under
+\code{np.profile.compress} preserves individual residuals and draws.
+Paired HLR uses iterative projected solves with a full residual check.
+Its diagonal calculation can be expensive with many distinct profiles.
+It refuses unresolved solves, score energies and rank failures.
+A single multiplier vector must fit the 524288-element packet budget.
+A block's observation count times its cubic trend dimension must
+not exceed 8388608. These workspace checks do not certify statistical
+support. Other methods have their own workspace checks.
+}
+
+\strong{Song--Yuan and Blundell--Horowitz calibrations.}
+Both methods offer an original rule and an experimental refined
+general calculation. The latter retains the empirical markers
+or integrated density projection, changes the regression fit and uses
+the resulting score coefficients for inference. Categorical matches are
+exact unless smoothing is requested below. The finite table uses only
+the original rule.
 
 By default the refined calculation fits a unit-penalty Gaussian kernel with a free
 affine trend within each exact categorical profile. On numeric sample
@@ -131,15 +226,6 @@ conditional mean and distort test size, particularly with sparse support.
 Smoothing can reduce power when departures from the null have
 opposite signs across groups.
 Obtaining a p-value does not establish adequate support.
-
-For the schooling application, \code{calibration = "paper"} requests
-the Song--Yuan common sensitivity grid at its baseline scale with
-1000 Gaussian draws if \code{B} is omitted, or the separate polynomial
-projection reconstruction with 1000 draws. Use one numeric Z, W and X.
-Leave \code{control} empty. Explicit Song--Yuan draw counts and seeds
-are honored. This preset describes reproducible conventions and does
-not promise agreement with published numbers. Use the original route
-for adjustments to the sensitivity scale or the general procedure.
 
 \strong{General Song--Yuan calculation.}
 Use deleted conditional means given Z and X and evaluate the process
@@ -195,15 +281,16 @@ are reported. Inspect \code{max.trace.share}, \code{trace.row} and
 \code{trace.effective.n} in \code{support} for dominance of individual
 rows in the fitted covariance. The reference uses a scaled chi-squared tail for equal
 positive eigenvalues, otherwise simulated weighted chi-squared draws
-with plus-one correction. Set \code{draws} and \code{seed} in this
-method's control list to change the latter defaults of 1000 and 42.
+with plus-one correction. Set the top-level simulation arguments to
+control the number of draws and seed.
 
 For the distinct Song--Yuan schooling comparator use
 \code{control = list(approximation = "schooling", scale = 1)}.
 It requires one numeric variable per block, including X. Use the
 common feasible CV menu above, the density bandwidth \eqn{c n^{-1/7}},
 the exponential control kernel, ten polynomial terms through total
-degree three, twelve quadrature nodes per axis and 1000 reference draws.
+degree three, twelve quadrature nodes per axis and \code{B} reference draws.
+Use \code{B = 1000L} to reproduce the study draw count.
 The public description of the paper leaves some implementation choices
 unspecified. This calculation does not guarantee published p-values.
 
@@ -234,7 +321,10 @@ of 0.05. No smoothing or simulation controls apply to this exact density calcula
 Call from the controller after \code{\link{npRmpi.init}} or directly
 from the controller's startup profile session. The controller
 and workers share row calculations. In the exact binary table they
-also split the Song--Yuan multiplier columns. A nested broadcast
+also split the Song--Yuan multiplier columns. For the two wild
+bootstrap tests the controller draws the multipliers, distributes
+whole columns and combines results in draw order. Ranks also share
+the projected diagonals or bandwidth candidates and fitted profiles. A nested broadcast
 is unsupported.
 }
 \value{
@@ -246,7 +336,14 @@ the test calibration. See \code{\link{np.options}}.
 
 The result is an \code{htest} object with statistic, p-value, method, call, retained
 row identifiers, missing-value action, calibration details and work counts
-by rank. Examine \code{support} and \code{calibration} for diagnostics,
+by rank. For Paired HLR, inspect \code{calibration$components},
+\code{calibration$standardized}, \code{calibration$scale} and
+\code{support$blocks}. For Lapenta--Lavergne inspect
+\code{calibration$aicc}, \code{calibration$index} (one-based),
+\code{calibration$bandwidth} and \code{calibration$trace}.
+For both tests, \code{calibration$multipliers.by.rank} counts completed
+draws and \code{rows.by.rank} counts observations represented by
+projected diagonals or selected regression fits. Examine \code{support} and \code{calibration} for diagnostics,
 bandwidths and the reference law. For positive mean smoothing,
 \code{support} includes \code{min.exact.count} and
 \code{singleton.profiles} before pooling. Inspect the supplied
@@ -267,6 +364,16 @@ paired with observations. The Gaussian reference law is invariant to
 this permutation.
 }
 \references{
+Hsiao, C., Li, Q. and Racine, J. S. (2007).
+A consistent model specification test with mixed discrete and continuous data.
+\emph{Journal of Econometrics}, 140, 802--826.
+\doi{10.1016/j.jeconom.2006.07.015}.
+
+Lapenta, E. and Lavergne, P. (2025).
+Encompassing tests for nonparametric regressions.
+\emph{Econometric Theory}, 41, 709--738.
+\doi{10.1017/S0266466624000100}.
+
 Song, X. and Yuan, J. (2026).
 Testing Exogeneity in Nonparametric Instrumental Variable Models.
 \url{https://arxiv.org/abs/2611.01806}.
@@ -287,6 +394,16 @@ d <- data.frame(y = sin(i) + i \%\% 2,
                 w = factor((i \%\% 8) < 3))
 npexogtest(y ~ z | w, data = d, method = "song-yuan")
 npexogtest(d$y, d$z, d$w, method = "blundell-horowitz")
+# Numeric regressors and instruments, including repeated profiles
+j <- 0:119
+v <- j \%\% 60
+a <- data.frame(y = cos(0.7*j), z = ((17*v) \%\% 61)/61,
+                w = ((19*j) \%\% 127)/127, x = ((13*v) \%\% 67)/67)
+npexogtest(y ~ z | w | x, data = a)
+npexogtest(y ~ z | w, data = a, method = "lapenta-lavergne",
+           statistic = "lr")
+npexogtest(y ~ z | w | x, data = a, method = "lapenta-lavergne",
+           statistic = "bc", calibration = "refined")
 data(Engel95)
 ans <- npexogtest(food ~ logexp | logwages, data = Engel95,
                   method = "song-yuan")

@@ -73,8 +73,12 @@
   mean exogeneity. Both `"song-yuan"` and `"blundell-horowitz"` support
   numeric and categorical variables, instrument blocks and included
   controls. The original finite-table calculation is unchanged. General
-  tests offer `calibration = "refined"` and a schooling reconstruction
-  via `calibration = "paper"`. Inspect support and calibration limitations
+  tests offer `calibration = "refined"`. Paired HLR is the default
+  for scalar numeric regressors and instruments with adequate support.
+  It uses sample ranges unless as-is coordinates are requested.
+  Lapenta-Lavergne offers BC, ICM and LR reconstructions. Use top-level
+  `B` (default 399) and `random.seed` for simulated tails.
+  Inspect support and calibration limitations
   before interpreting the results. Nonrejection cannot establish exogeneity.
   The IV formula now accepts additive transformations. With the refined
   calibration, fixed categorical bandwidths can smooth the conditional
