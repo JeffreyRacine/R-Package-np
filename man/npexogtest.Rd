@@ -54,7 +54,8 @@ Use full names. The function never switches methods on a support failure.
   \code{NULL} is invalid. Inspect \code{calibration$rule} in the result.}
   \item{control}{Named list of method-specific settings. For Paired
   HLR the default is equivalent to \code{list(scale = "range")}.
-  Lapenta--Lavergne takes an empty list.}
+  Lapenta--Lavergne takes an empty list. For integrated
+  Blundell--Horowitz see the engine options below.}
   \item{method}{The default \code{"hsiao-li-racine"} selects Paired HLR.
   Alternatives are \code{"lapenta-lavergne"}, \code{"song-yuan"} and
   \code{"blundell-horowitz"}.}
@@ -197,16 +198,34 @@ A block's observation count times its cubic trend dimension must
 not exceed 8388608. These workspace checks do not certify statistical
 support.
 
-The refined Song--Yuan and Blundell--Horowitz fits allow at most
-4096 distinct regression profiles per stratum. Refined Song--Yuan
+The refined Song--Yuan and spectral Blundell--Horowitz fits allow
+at most 4096 distinct regression profiles per stratum. Refined Song--Yuan
 also requires that the sample size times the number of distinct marker
-profiles be at most \eqn{2^{24}}. A Blundell--Horowitz kernel factor
+profiles be at most \eqn{2^{24}}. A spectral Blundell--Horowitz kernel factor
 must converge within a rank budget of \eqn{2^{22}/n}, rounded down.
 Even one continuous variable with 3000 distinct values can exhaust
 this budget. The function stops if the required accuracy is unattainable.
 The spectrum calculation has a separate limit of \eqn{2^{22}} entries
 for the original rule and \eqn{2^{24}} for the refined rule.
-These limits depend on the specific design and calculation. The MPI
+For integrated Blundell--Horowitz, \code{control = list(engine = "auto")}
+(the default) tries the spectral calculation and reports a switch to the
+operator calculation on a recognized workspace limit. Numerical failures
+propagate. Request \code{"spectral"} to stop at the limit.
+Use \code{control = list(engine = "operator")} to bypass spectral setup
+for either calibration. The exact binary contrast retains its analytic
+rule. The schooling comparator requires the spectral engine.
+
+The operator evaluates the score and covariance in row blocks and
+simulates Gaussian quadratic forms with the same reference distribution
+as the weighted chi-squared law. Individual draws and p-values can
+differ at the same seed. Its \code{calibration} reports the engine,
+covariance trace, panel widths and tail counts instead of individual
+eigenvalues. The refined fit uses a kernel factor with a residual
+trace check or conjugate gradients with per-column residual checks.
+The operator bounds panel storage. Work can still grow cubically or
+faster with many distinct profiles, especially for the corrected
+original covariance with controls. Failure to resolve support, a
+kernel integral or an iterative solve stops the calculation. The MPI
 implementation also limits the combined outgoing task payload to
 64 MiB per exchange.
 }
@@ -259,7 +278,7 @@ retained levels for each donor. For Z, integrated products sum over
 those levels. For W and X, evaluate the density kernel at the observed
 values. The separate test function of X continues to distinguish its
 categorical levels exactly. When either bandwidth is positive,
-simulated chi-squared draws
+simulated spectral chi-squared draws
 use a fixed width given by the smaller of the sample size and the product
 of distinct Z and X profile counts (one for absent X). This keeps the
 draws for large eigenvalues aligned across numerical rank changes.
@@ -321,7 +340,7 @@ default is \eqn{n^{-1/(4+q)}}. These experimental bandwidth rules do
 not guarantee calibration. Numerical workspace or spectral failures
 are reported. Inspect \code{max.trace.share}, \code{trace.row} and
 \code{trace.effective.n} in \code{support} for dominance of individual
-rows in the fitted covariance. The reference uses a scaled chi-squared tail for equal
+rows in the fitted covariance. The spectral method uses a scaled chi-squared tail for equal
 positive eigenvalues, otherwise simulated weighted chi-squared draws
 with plus-one correction. Set the top-level simulation arguments to
 control the number of draws and seed.
@@ -453,6 +472,8 @@ npexogtest(y ~ z | w, data = a, method = "lapenta-lavergne",
 ll <- npexogtest(y ~ z | w | x, data = a, method = "lapenta-lavergne",
                  statistic = "bc")
 ll$calibration$rule
+npexogtest(y ~ z | w, data = a, method = "blundell-horowitz",
+           control = list(engine = "operator"))
 data(Engel95)
 ans <- npexogtest(food ~ logexp | logwages, data = Engel95,
                   method = "song-yuan")
