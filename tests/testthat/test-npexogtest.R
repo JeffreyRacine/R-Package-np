@@ -104,8 +104,12 @@ test_that("incompatible and unidentified routes fail before resampling", {
   expect_error(npexogtest(y, z, w, method = "song"), "in full")
   expect_error(npexogtest(y, z, w, method = sy, stat = stop("forced")), "unused")
   expect_error(npexogtest(y, z, w, method = sy, B = 1.2), "integer")
-  expect_error(npexogtest(y, z, w, method = "blundell-horowitz",
-                          calibration = "original", B = 3), "only")
+  # A single density direction is analytic, even when simulation
+  # settings are supplied. They must not affect its reference law.
+  analytic <- npexogtest(y, z, w, method = "blundell-horowitz",
+                         calibration = "original", B = 3, random.seed = 7)
+  expect_identical(analytic$calibration$tail$B, 0L)
+  expect_equal(analytic$p.value, analytic$calibration$tail.check, tolerance = 1e-12)
   expect_s3_class(npexogtest(y, z, ordered(w), method = sy), "htest")
   expect_s3_class(npexogtest(y, i, w, method = sy), "htest")
   expect_error(npexogtest(y, factor(i == 1), w, method = sy), "at least two")
@@ -139,14 +143,16 @@ test_that("overlap and exact support are distinct from numerical rank", {
   z <- factor(rep(1:2, each = 60))
   w <- factor(rep(c(1, 2, 1, 2), c(59, 1, 1, 59)))
   y <- sin(seq_along(z))
-  a <- npexogtest(y, z, w, method = "song-yuan", calibration = "original", B = 7L)
+  expect_warning(a <- npexogtest(y, z, w, method = "song-yuan", calibration = "original", B = 7L),
+                 "over half the reference variance")
   expect_identical(a$support$count.rank, 2L)
   expect_equal(as.numeric(a$support$minority.counts), c(1, 1))
   expect_lt(a$support$score.effective.n, 3)
   expect_gt(a$support$max.score.share, 0.4)
   expect_equal(a$support$overlapping.rows, 120)
   expect_equal(a$support$gaussian.tail.floor, 0.15730, tolerance = 1e-4)
-  b <- npexogtest(y, z, w, method = "blundell-horowitz", calibration = "original")
+  expect_warning(b <- npexogtest(y, z, w, method = "blundell-horowitz", calibration = "original"),
+                 "over half the reference variance")
   expect_equal(b$support$gaussian.tail.floor, 0.15038, tolerance = 1e-4)
   expect_gte(b$p.value, b$support$gaussian.tail.floor)
   d <- data.frame(y, z, w)

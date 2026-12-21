@@ -75,7 +75,10 @@
   controls. Both default to `calibration = "refined"`, including for
   purely categorical data. Use `calibration = "original"` for the
   deleted-mean calculations. The binary instrument contrast now works
-  across Z cardinalities under either rule. Paired HLR is the default
+  across Z cardinalities under either rule. Analytic density tails
+  report zero draws even with simulation settings. Sparse instrument
+  levels and resolved tails close to 0.05 now trigger warnings.
+  Paired HLR is the default
   for scalar numeric regressors and instruments with adequate support.
   It uses sample ranges unless as-is coordinates are requested.
   Lapenta-Lavergne offers BC, ICM and LR reconstructions. Its rule is

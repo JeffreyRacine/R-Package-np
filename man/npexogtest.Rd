@@ -68,9 +68,9 @@ These settings govern simulated reference distributions.
 }
   \item{B}{Integer number of simulated reference draws, by default 399.
   Use at least two for Paired HLR and at least one otherwise. The
-  smallest Monte Carlo p-value is \eqn{1/(B+1)}. Omit both simulation
-  settings for the original analytic Blundell--Horowitz binary contrast.
-  Other analytic tails use no draws and report zero for the tail draw count.}
+  smallest Monte Carlo p-value is \eqn{1/(B+1)}. For an analytic
+  Blundell--Horowitz tail, both settings are validated but no draws are
+  made. The result reports \code{calibration$tail$B = 0}.}
   \item{random.seed}{Nonnegative integer seed. The caller's restorable
   random number state is preserved.}
 
@@ -316,7 +316,8 @@ For unordered factors Z and W, binary W and no X, exact matching
 reduces both rules to a single contrast for any number of Z levels.
 This is a computational simplification. Exact matching does not imply
 an exact finite-sample p-value. Each Z level needs at least two rows.
-The original rule also requires at least two rows per W level.
+A singleton W level triggers a warning. Inference with such sparse
+support can be unreliable even when the score has positive variance.
 
 Within a Z level of size \eqn{m}, let \eqn{r} be the centered response,
 \eqn{a=m/(m-1)}, \eqn{J} the first W indicator and \eqn{p} its group mean.
@@ -331,8 +332,9 @@ The two marker processes have opposite signs. Song--Yuan uses
 the columns of the joint mass table. The statistic is \eqn{\|d\|^2 S^2}.
 The reference is chi-squared with one degree of freedom scaled by
 \eqn{\|d\|^2\sum s^2/n}. This requires a nonzero population contrast.
-Unresolved scores and projections fail. The original density calculation
-also refuses a p-value within \eqn{10^{-6}} of 0.05.
+Unresolved scores or projections and conflicting five percent decisions
+from the Gaussian and chi-squared tails fail. A resolved p-value within
+\eqn{10^{-6}} of 0.05 triggers a warning.
 }
 
 }
