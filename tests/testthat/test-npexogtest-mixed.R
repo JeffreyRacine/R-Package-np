@@ -37,6 +37,10 @@ test_that("exogeneity transformations, mixed controls and exact limits agree", {
     expect_equal(sum(f$rows.by.rank), length(y))
     expect_identical(before, .Random.seed)
     if (m == bh) {
+      op <- fit(c(ctl,list(engine = "operator")))
+      expect_equal(op$statistic, f$statistic, tolerance = 1e-9)
+      expect_equal(op$calibration$spectrum$trace, f$calibration$spectrum$trace,
+                   tolerance = 1e-9)
       expect_equal(f$calibration$tail$draw.width, 78)
       expect_identical(f$calibration$projection.lambda, c(.1, .3, 0))
     }

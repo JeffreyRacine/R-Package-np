@@ -93,10 +93,16 @@
       if (!is.finite(m) || m==0) stop("unresolved mark scale")
       r <- r/m
       a <- (r-mean(r))/stats::sd(r)
+      spread <- stats::IQR(a)
+      if (spread>0 && spread<1e-3)
+        warning("very little spread in the central half of mark coordinate ",j,
+                " after standardization. Check for extreme observations.",call.=FALSE)
     }
     a <- stats::plogis(a)
     s <- stats::sd(a)
-    if (!is.finite(s) || s<=0) stop("logistic mark has no variation")
+    if (!is.finite(s) || s<=0)
+      stop("logistic mark has no variation",
+           if (rule=="original") ". Try calibration = 'refined'." else "")
     if (length(unique(a))!=length(unique(v[,j])))
       warning("partial logistic mark saturation on coordinate ",j,call.=FALSE)
     v[,j] <- (a-mean(a))/s

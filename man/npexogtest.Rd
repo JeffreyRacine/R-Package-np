@@ -177,7 +177,11 @@ and divides each mark coordinate by its sample standard deviation,
 then applies the logistic function and standardizes again. This
 changes the weights and can increase or decrease power. Shifts and
 nonzero changes of scale preserve the refined kernel up to numerical
-precision. Inspect \code{calibration$mark.scale} for the input scale.
+precision. Extreme observations can compress the other marks and
+reduce power. A warning flags a positive interquartile range below
+0.001 standard deviations before the logistic transform. This diagnostic
+does not change the weights. Inspect \code{calibration$mark.scale}
+for the input scale.
 The transpose matters for the locally robust reconstruction.
 Use the fitted mean plus residuals times centered Mammen multipliers,
 reapplying H at the selected bandwidth in every draw.
@@ -209,8 +213,11 @@ The spectrum calculation has a separate limit of \eqn{2^{22}} entries
 for the original rule and \eqn{2^{24}} for the refined rule.
 For integrated Blundell--Horowitz, \code{control = list(engine = "auto")}
 (the default) tries the spectral calculation and reports a switch to the
-operator calculation on a recognized workspace limit. Numerical failures
-propagate. Request \code{"spectral"} to stop at the limit.
+operator calculation on a recognized workspace limit. Automatic
+switching can start a long computation. Inspect \code{calibration$workspace}
+for the reason. Set \code{options(np.messages = FALSE)} to suppress
+the switch message. Numerical failures propagate. Request
+\code{"spectral"} to stop at the limit.
 Use \code{control = list(engine = "operator")} to bypass spectral setup
 for either calibration. The exact binary contrast retains its analytic
 rule. The schooling comparator requires the spectral engine.
@@ -220,7 +227,15 @@ simulates Gaussian quadratic forms with the same reference distribution
 as the weighted chi-squared law. Individual draws and p-values can
 differ at the same seed. Its \code{calibration} reports the engine,
 covariance trace, panel widths and tail counts instead of individual
-eigenvalues. The refined fit uses a kernel factor with a residual
+eigenvalues. The operator uses simulated tails even when equal spectral
+weights would allow an analytic tail. Its \code{panel.width} counts
+draws per panel. A spectral \code{tail$draw.width} counts coordinates
+per draw. A negative observed statistic within 64 machine epsilons
+of zero relative to both the covariance trace and an observed norm
+bound is reported as zero with a warning. The signed adjustment
+is recorded as \code{calibration$score.roundoff} (computed minus
+reported). Larger negative values stop the calculation.
+The refined fit uses a kernel factor with a residual
 trace check or conjugate gradients with per-column residual checks.
 The operator bounds panel storage. Work can still grow cubically or
 faster with many distinct profiles, especially for the corrected

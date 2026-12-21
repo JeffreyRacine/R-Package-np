@@ -1057,7 +1057,7 @@ summary.npexogtest <- function(object, ...) {
 
 .np_bh_blocks <- function(n,width) {
   block <- floor(2^18/width)
-  if (block < 1L) stop("BH single-row workspace exceeds budget")
+  if (block < 1L) .np_bho_capacity("BH single-row workspace exceeds budget")
   split(seq_len(n),(seq_len(n)-1L)%/%min(64,block))
 }
 
@@ -1103,7 +1103,10 @@ summary.npexogtest <- function(object, ...) {
   if (a$type %in% c("bh.operator","bh.deleted"))
     return(.np_bho_task(a,rank,state$model))
   if (a$type=="bh.init") {
-    state$bh <- a$input
+    if (isTRUE(a[["staged"]])) {
+      state$bh <- state$model
+      state$model <- NULL
+    } else state$bh <- a$input
     return(out)
   }
   s <- state$bh
@@ -1158,10 +1161,18 @@ summary.npexogtest <- function(object, ...) {
     init[chunks] <- NULL
   }
   width <- floor(bytes/(8*n))
-  if (as.double(utils::object.size(init))>bytes || width<1L)
-    stop("BH design exceeds exchange budget")
-  session$exchange(lapply(seq_len(size),function(k)
-    list(type="bh.init",owner=k-1L,ids=integer(),input=init)))
+  if (as.double(utils::object.size(init))>bytes || width<1L) {
+    if (size==1L || as.double(utils::object.size(init))>48*1024^2)
+      .np_bho_capacity("BH design exceeds exchange budget")
+    # A transport limit alone must not change the simulation basis.
+    .np_exog_stage(s,size,session)
+    chunks <- character()
+    session$exchange(lapply(seq_len(size),function(k)
+      list(type="bh.init",owner=k-1L,ids=integer(),staged=TRUE)))
+  } else {
+    session$exchange(lapply(seq_len(size),function(k)
+      list(type="bh.init",owner=k-1L,ids=integer(),input=init)))
+  }
   for (field in chunks) {
     columns <- seq_len(ncol(s[[field]]))
     parts <- split(columns,(columns-1)%/%width)
@@ -1237,7 +1248,7 @@ summary.npexogtest <- function(object, ...) {
   if (draw.width < length(weights)) stop("invalid BH draw dimension")
   block <- min(64L,floor(2^18/draw.width))
   remaining <- B
-  if (block<1L) stop("BH single reference draw exceeds workspace")
+  if (block<1L) .np_bho_capacity("BH single reference draw exceeds workspace")
   while (remaining>0L) {
     count <- min(remaining,block)
     draw <- matrix(stats::rchisq(count*draw.width,1L),nrow=draw.width)
@@ -1453,6 +1464,11 @@ summary.npexogtest <- function(object, ...) {
   if (rank != a$owner) stop("incorrect refined score owner")
   out <- list(ids=a$ids,rank=rank)
   if (a$type=="k2.store") {
+    if (isTRUE(a[["staged"]])) {
+      state$Z <- state$model
+      state$model <- NULL
+      return(out)
+    }
     if (a$first) state$Z <- vector("list",a$count)
     state$Z[[a$part]] <- a$Z
     if (a$part==a$count) state$Z <- do.call(cbind,state$Z)
@@ -1529,7 +1545,7 @@ summary.npexogtest <- function(object, ...) {
   axes <- c(z,w,x)
   lambda <- .np_exog_lambda(control, "projection.lambda", axes)
   control[["projection.lambda"]] <- NULL
-  if (length(control)) stop("refined BH only takes mean.lambda and projection.lambda")
+  if (length(control)) stop("refined BH only takes engine, mean.lambda and projection.lambda")
   b <- n^(-1/(4+sum(vapply(c(z,w,x),is.numeric,TRUE))))
   mz <- mwx <- NULL
   if (length(lambda)) {
@@ -1553,9 +1569,15 @@ summary.npexogtest <- function(object, ...) {
   cap <- .np_exog_chunk()
   width <- floor(cap/(as.double(size)*n))
   step <- floor(cap/max(n,p))
-  if (min(width,step)<1) stop("refined BH packet exceeds workspace. Request the operator engine")
+  if (step<1L) .np_bho_capacity("refined BH packet exceeds workspace")
   # Replicate only the Z factor, partition all observation rows over ranks.
-  starts <- seq.int(1L,p,by=width)
+  # Keep the same spectral stream if only the rank count limits transport.
+  if (width<1L) {
+    .np_exog_stage(Z,size,session)
+    session$exchange(lapply(seq_len(size),function(k)
+      list(type="k2.store",owner=k-1L,ids=integer(),staged=TRUE)))
+    starts <- integer()
+  } else starts <- seq.int(1L,p,by=width)
   for (j in seq_along(starts)) {
     cols <- starts[j]:min(p,starts[j]+width-1L)
     session$exchange(lapply(seq_len(size),function(k)
