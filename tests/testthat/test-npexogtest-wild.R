@@ -28,6 +28,10 @@ test_that("Paired HLR and Lapenta-Lavergne retain observation-level contribution
   expect_equal(sum(fit$rows.by.rank), length(y))
   expect_equal(npexogtest(y, 7*z + 3, 11*w, x = .2*x)$statistic,
                fit$statistic, tolerance = 1e-8)
+  # Changing response units must not change the joint calibration.
+  tiny <- npexogtest(y*1e-14, z, w, x = x)
+  expect_equal(tiny$statistic, fit$statistic, tolerance = 1e-9)
+  expect_identical(tiny$p.value, fit$p.value)
   # Equal D profiles have different instruments and outcomes.
   for (compress in c(FALSE, TRUE)) {
     options(np.profile.compress = compress)

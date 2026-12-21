@@ -90,7 +90,10 @@
 .np_hlr_solve <- function(b,Y) {
   if (ncol(b$Q)==nrow(Y)) return(matrix(0,nrow(Y),ncol(Y)))
   target <- .np_hlr_project(b,Y)
-  threshold <- 3e-13*pmax(1,sqrt(colSums(Y^2)))
+  # The projected action is linear. A unit floor here can truncate
+  # individual bootstrap columns when the response is in small units.
+  threshold <- 3e-13*sqrt(colSums(Y^2))
+  if (any(!is.finite(threshold))) stop("unresolved Paired HLR input norm")
   out <- matrix(0,nrow(Y),ncol(Y))
   active <- which(sqrt(colSums(target^2))>threshold)
   if (!length(active)) return(out)
