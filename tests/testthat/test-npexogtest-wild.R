@@ -2,7 +2,7 @@ test_that("Paired HLR and Lapenta-Lavergne retain observation-level contribution
   if (!isTRUE(.npRmpi_session_fact("npRmpi.profile.active", FALSE)) &&
       !.npRmpi_has_active_slave_pool()) {
     skip_if_not(spawn_mpi_slaves(1L), "MPI pool unavailable")
-    on.exit(close_mpi_slaves(), add = TRUE)
+    on.exit(close_mpi_slaves(force = TRUE), add = TRUE)
   }
   old <- options(np.messages = FALSE, np.profile.compress = FALSE)
   on.exit(options(old), add = TRUE)
