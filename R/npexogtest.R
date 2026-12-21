@@ -1,27 +1,29 @@
-# Finite-support extensions. There is no estimated structural regression.
+# Conditional moment tests. There is no estimated structural regression.
 npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.fail,
-                       method, statistic = "cvm", B = 199L, random.seed = 42L, x = NULL, control = list(), calibration = "original") {
+                       method, statistic = "cvm", B = 399L, random.seed = 42L, x = NULL, control = list(), calibration = "original") {
   .np_reject_unused_dots(substitute(list(...))[-1L], "npexogtest")
   if (missing(method))
-    stop("choose method = 'song-yuan' or 'blundell-horowitz'", call. = FALSE)
-  method <- .np_exog_choice(method, c("song-yuan", "blundell-horowitz"), "method")
-  b.omitted <- missing(B)
+    stop("choose method explicitly: song-yuan, blundell-horowitz, lapenta-lavergne or hsiao-li-racine", call. = FALSE)
+  method <- .np_exog_choice(method, c("song-yuan", "blundell-horowitz",
+                                     "lapenta-lavergne", "hsiao-li-racine"), "method")
   sy <- method == "song-yuan"
+  ll <- method == "lapenta-lavergne"
+  paired <- method == "hsiao-li-racine"
+  seeded <- !missing(B) || !missing(random.seed)
   if (sy) {
     statistic <- .np_exog_choice(statistic, c("cvm", "ks"), "statistic")
-    B <- .np_iv_validate_integer(B, "B", 1L, .Machine$integer.max - 1L)
-    random.seed <- .np_iv_validate_integer(random.seed, "random.seed", 0L)
-  } else if (!missing(statistic) || !missing(B) || !missing(random.seed)) {
-    stop("statistic, B and random.seed apply only to 'song-yuan'", call. = FALSE)
+  } else if (ll) {
+    if (missing(statistic)) stop("choose statistic: bc, lr or icm")
+    statistic <- .np_exog_choice(statistic, c("bc", "lr", "icm"), "statistic")
+  } else if (!missing(statistic)) {
+    stop("statistic applies only to Song-Yuan and Lapenta-Lavergne", call. = FALSE)
   }
-  calibration <- .np_exog_choice(calibration,c("original","refined","paper"),"calibration")
-  if (calibration=="paper") {
-    if (!identical(control,list())) stop("paper preset takes no additional controls")
-    if (sy) {
-      if (b.omitted) B <- 1000L
-      control <- list(cv="sensitivity")
-    } else control <- list(approximation="schooling")
-  }
+  B <- .np_iv_validate_integer(B, "B", if (paired) 2L else 1L, .Machine$integer.max - 1L)
+  random.seed <- .np_iv_validate_integer(random.seed, "random.seed", 0L)
+  if (paired && missing(calibration)) calibration <- "refined"
+  calibration <- .np_exog_choice(calibration, c("original", "refined"), "calibration")
+  if (paired && calibration != "refined")
+    stop("the HLR exogeneity adaptation requires refined calibration")
   cl <- match.call()
   omitted <- NULL
   if (inherits(y, "formula")) {
@@ -70,9 +72,10 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
     length(x) == n && !anyNA(x) && !anyNA(levels(x))
   if (is.data.frame(z) && ncol(z) == 1L) z <- z[[1L]]
   if (is.data.frame(w) && ncol(w) == 1L) w <- w[[1L]]
-  if (!is.null(x) || !nominal(z) || !nominal(w) || !nlevels(z) %in% 2:3 || nlevels(w) != 2L)
+  if (ll || paired || !is.null(x) || !nominal(z) || !nominal(w) || !nlevels(z) %in% 2:3 || nlevels(w) != 2L)
     return(.np_exog_general(y, z, w, x, method, statistic, B, random.seed, control, cl, ids, omitted, calibration))
   if (calibration!="original") stop("finite table uses its original calibration")
+  if (!sy && seeded) stop("B and random.seed apply only to simulated tails, not the exact BH table")
   if (!identical(control, list())) stop("exact nominal table accepts no smoothing controls")
   freq <- table(z, w)
   m <- as.numeric(rowSums(freq))
@@ -213,6 +216,7 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
 
 .np_exog_compute <- function(a, rank, state) {
   if (a$owner != rank) stop("incorrect score owner")
+  if (startsWith(a$type, "wild.")) return(.np_exog_wild_task(a,rank,state))
   if (startsWith(a$type, "k2.")) return(.np_exog_k2_task(a,rank,state))
   if (startsWith(a$type, "sy.")) return(.np_exog_sy_compute(a, rank, state))
   if (startsWith(a$type, "bh.")) return(.np_exog_bh_compute(a, rank, state))
@@ -353,17 +357,14 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
   size <- .np_exog_pool()
   session <- .np_exog_session(size)
   on.exit(session$end(), add = TRUE)
-  if (calibration=="paper" && (is.null(x) || ncol(z)!=1L || ncol(w)!=1L ||
-      ncol(x)!=1L || !all(vapply(c(z,w,x),is.numeric,TRUE))))
-    stop("paper preset requires scalar numeric z, w and x")
-  test <- if (calibration=="refined")
-    .np_exog_k2(y,z,w,x,method,statistic,B,seed,control,size,session) else if (method == "song-yuan")
-    .np_exog_sy_general(y, z, w, x, statistic, B, seed, control, size, session)
-  else
-    .np_exog_bh_general(y, z, w, x, control, size, session)
-  if (calibration=="paper") {
-    test$calibration$rule <- "paper"
-    test$method <- paste(test$method,"(schooling reconstruction)")
+  if (method == "lapenta-lavergne" || method == "hsiao-li-racine") {
+    test <- .np_exog_wild(y,z,w,x,method,statistic,B,seed,control,size,session,calibration)
+  } else {
+    test <- if (calibration=="refined")
+      .np_exog_k2(y,z,w,x,method,statistic,B,seed,control,size,session) else if (method == "song-yuan")
+      .np_exog_sy_general(y, z, w, x, statistic, B, seed, control, size, session)
+    else
+      .np_exog_bh_general(y, z, w, x, control, size, session, B, seed)
   }
   test$call <- cl
   test$data.name <- paste(n, "observations,", ncol(z), "regressors,",
@@ -372,6 +373,9 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
     "E[Y - E(Y | Z, X) | W, X] = 0"
   test$caveat <- paste("Experimental. Rejection also depends on instrument validity.",
                        "Nonrejection cannot establish exogeneity or identification.")
+  if (method == "hsiao-li-racine")
+    test$caveat <- paste(test$caveat, "Paired HLR is experimental. One interaction null",
+                         "at n=480 gave 6.106% rejection at 5% on the study coordinates.")
   test$n <- n
   test$variables <- lapply(list(z=z, w=w, x=x), function(block)
     vapply(block, function(v) if (is.ordered(v)) "ordered" else if (is.factor(v)) "nominal" else "numeric", ""))
@@ -1223,7 +1227,7 @@ summary.npexogtest <- function(object, ...) {
        resolution=1/(B+1),law="weighted chi-squared, plus-one tail")
 }
 
-.np_exog_bh_general <- function(y,z,w,x,control,size,session) {
+.np_exog_bh_general <- function(y,z,w,x,control,size,session,draws,seed) {
   n <- length(y)
   y <- as.double(y)
   scalar <- function(name,default) {
@@ -1237,7 +1241,7 @@ summary.npexogtest <- function(object, ...) {
   if (!identical(option,"integrated") && !identical(option,"schooling"))
     stop("unknown BH approximation")
   paper <- option=="schooling"
-  allowed <- c("approximation",if (paper) "scale" else c("b","h","draws","seed"))
+  allowed <- c("approximation",if (paper) "scale" else c("b","h"))
   if (length(setdiff(names(control),allowed))) stop("incompatible BH controls")
   unit <- function(a) {
     if (is.factor(a)) return(a)
@@ -1251,8 +1255,6 @@ summary.npexogtest <- function(object, ...) {
   x <- lapply(x,unit)
   w <- lapply(w,unit)
   dims <- vapply(list(z=z,x=x,w=w),function(v) sum(vapply(v,is.numeric,TRUE)),0L)
-  draws <- 1000L
-  seed <- 42L
   cv <- NULL
   gram <- NULL
   if (paper) {
@@ -1268,13 +1270,6 @@ summary.npexogtest <- function(object, ...) {
     X <- f$X
     fields <- f[c("Z","first","second")]
   } else {
-    for (field in intersect(names(control),c("seed","draws")))
-      if (is.object(control[[field]]) || !is.null(dim(control[[field]])))
-        stop("invalid BH integer control")
-    if ("draws" %in% names(control))
-      draws <- .np_iv_validate_integer(control[["draws"]],"draws",1L,.Machine$integer.max-1L)
-    if ("seed" %in% names(control))
-      seed <- .np_iv_validate_integer(control[["seed"]],"seed",0L)
     d <- unname(dims["z"]+dims["x"])
     order <- 2L*(floor(d/4)+1L)
     rate <- if (d<=3L) .30 else (1/(2*order)+1/d)/2
@@ -1499,19 +1494,12 @@ summary.npexogtest <- function(object, ...) {
        calibration=list(B=B,seed=seed,observed=obs,both.exceed=exceed,exceed=exceed[[statistic]]))
 }
 
-.np_exog_k2_bh <- function(y,z,w,x,fit,v,control,size,session,borrow=FALSE) {
+.np_exog_k2_bh <- function(y,z,w,x,fit,v,control,size,session,B,seed,borrow=FALSE) {
   n <- length(y)
   axes <- c(z,w,x)
   lambda <- .np_exog_lambda(control, "projection.lambda", axes)
   control[["projection.lambda"]] <- NULL
-  if (length(setdiff(names(control),c("draws","seed"))))
-    stop("refined BH only takes draws, seed, mean.lambda and projection.lambda")
-  if (any(vapply(control,function(u) !is.numeric(u) || is.object(u) || !is.null(dim(u)),TRUE)))
-    stop("invalid refined BH integer control")
-  B <- if ("draws" %in% names(control))
-    .np_iv_validate_integer(control[["draws"]],"draws",1L,.Machine$integer.max-1L) else 1000L
-  seed <- if ("seed" %in% names(control))
-    .np_iv_validate_integer(control[["seed"]],"seed",0L) else 42L
+  if (length(control)) stop("refined BH only takes mean.lambda and projection.lambda")
   b <- n^(-1/(4+sum(vapply(c(z,w,x),is.numeric,TRUE))))
   mz <- mwx <- NULL
   if (length(lambda)) {
@@ -1613,7 +1601,7 @@ summary.npexogtest <- function(object, ...) {
   if (any(!is.finite(v))) stop("nonfinite conditional variance")
   ans <- if (method=="song-yuan")
     .np_exog_k2_sy(y,w,x,fit,v,statistic,B,seed,size,session) else
-    .np_exog_k2_bh(y,z,w,x,fit,v,control,size,session,borrow=length(mean.lambda)>0L)
+    .np_exog_k2_bh(y,z,w,x,fit,v,control,size,session,B,seed,borrow=length(mean.lambda)>0L)
   share <- ans$energy/sum(ans$energy)
   ans$energy <- NULL
   ans$support <- c(ans$support,list(profiles=fit$profiles,min.row.variance=min(fit$qvar),
