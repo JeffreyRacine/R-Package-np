@@ -168,7 +168,10 @@ The function warns for an endpoint and refuses an unresolved minimum.
 For \eqn{e=Y-HY} integrate the marked process using e for
 \code{"icm"}, \eqn{e-He} for \code{"bc"} or \eqn{e-H^\top e}
 for \code{"lr"}. The product sinc kernel uses standardized logistic
-transforms. The transpose matters for the locally robust reconstruction.
+transforms. The logistic function acts on the marks in the units
+supplied, before standardization. Changing units can change the test,
+and saturation can erase differences between large values.
+The transpose matters for the locally robust reconstruction.
 Use the fitted mean plus residuals times centered Mammen multipliers,
 reapplying H at the selected bandwidth in every draw.
 }
@@ -178,12 +181,26 @@ Lapenta--Lavergne and Paired HLR process kernel rows and multiplier
 columns in bounded panels. Exact profile reuse under
 \code{np.profile.compress} preserves individual residuals and draws.
 Paired HLR uses iterative projected solves with a full residual check.
-Its diagonal calculation can be expensive with many distinct profiles.
+Computing its diagonal can take cubic work with many distinct
+profiles. The response origin is removed within each block before
+projection. Identical \code{z} and \code{w} provide no excluded
+instrument variation. Both wild bootstrap tests warn in this case.
 It refuses unresolved solves, score energies and rank failures.
 A single multiplier vector must fit the 524288-element packet budget.
 A block's observation count times its cubic trend dimension must
 not exceed 8388608. These workspace checks do not certify statistical
-support. Other methods have their own workspace checks.
+support.
+
+The refined Song--Yuan and Blundell--Horowitz fits allow at most
+4096 distinct regression profiles per stratum. Refined Song--Yuan
+also requires that the sample size times the number of distinct marker
+profiles be at most \eqn{2^{24}}. A Blundell--Horowitz kernel factor
+must converge within a rank budget of \eqn{2^{22}/n}, rounded down.
+Even one continuous variable with 3000 distinct values can exhaust
+this budget. The function stops if the required accuracy is unattainable.
+The spectrum calculation has a separate limit of \eqn{2^{22}} entries
+for the original rule and \eqn{2^{24}} for the refined rule.
+These limits depend on the specific design and calculation.
 }
 
 \strong{Song--Yuan and Blundell--Horowitz calibrations.}

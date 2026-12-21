@@ -81,6 +81,8 @@ test_that("ordered projection retains gaps and integrates over declared levels",
   for (j in 1:3)
     expect_equal(.np_exog_mass_pair(mass, 1:3, rep(j, 3)), crossprod(K)[,j])
   expect_equal(.np_exog_similarity(v, .3)[1,2], .3^1.5)
+  expect_error(.np_exog_mass(ordered(c(2,1), levels = c(2,1)), .3),
+               "increasing")
   expect_error(.np_exog_similarity(ordered(c(2,1), levels = c(2,1)), .3),
                "increasing")
   # An extra negligible eigenvalue leaves the dominant draws in place.
