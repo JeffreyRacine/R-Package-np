@@ -104,8 +104,8 @@
     if (length(control)) stop("Lapenta-Lavergne takes no extra controls")
     if (rule=="original" && !is.null(x))
       stop("use refined calibration for the Lapenta-Lavergne control extension")
-    if (rule=="refined" && (is.null(x) || ncol(x)!=1L || !is.numeric(x[[1L]])))
-      stop("refined Lapenta-Lavergne requires one numeric control")
+    if (!is.null(x) && (ncol(x)!=1L || !is.numeric(x[[1L]])))
+      stop("refined Lapenta-Lavergne accepts at most one numeric control")
   }
   if (all(w[[1L]]==z[[1L]]))
     warning("identical z and w give no excluded instrument variation",call.=FALSE)
@@ -123,7 +123,7 @@
   model <- if (paired) {
     scale <- .np_exog_choice(control[["scale"]], c("as-is","range"), "scale")
     .np_exog_hlr(y,z,w,x,scale,compress,size,session)
-  } else .np_exog_ll(y,z,w,x,statistic,compress,size,session)
+  } else .np_exog_ll(y,z,w,x,statistic,compress,size,session,rule)
   model$paired <- paired
   model$n <- n
   .np_exog_stage(model,size,session)

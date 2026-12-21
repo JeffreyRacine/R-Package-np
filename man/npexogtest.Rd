@@ -104,7 +104,8 @@ size. Inspect warnings, the fitted support and sensitivity to smoothing.
   \code{"refined"} for numeric, mixed and categorical inputs. Specify
   \code{calibration = "original"} for the deleted-mean rules, including
   their bandwidth controls and schooling comparisons.}
-  \item{Lapenta--Lavergne}{Without X the only rule is \code{"original"}.
+  \item{Lapenta--Lavergne}{Without X the default is \code{"original"}.
+  Request \code{"refined"} for invariance to measurement units.
   With one numeric X the only rule is \code{"refined"}. The same
   convention applies to formulas and native inputs.}
 }
@@ -153,10 +154,10 @@ gave 977 rejections in 16000 samples at the five percent level.
 
 \subsection{Lapenta--Lavergne}{
 The original scalar reconstruction uses numeric Z and W without X.
-A single numeric X selects the refined rule for
-the schooling convention. The authors also use a common control in
-their application. Here refined identifies our dimension-adjusted
-bandwidth rule and product of transformed instrument and control marks.
+The refined rule accepts zero or one numeric control X. With X it
+uses a dimension-adjusted bandwidth rule and a product of transformed
+instrument and control marks. The authors also use a common control in
+their application.
 It makes no claim of better calibration or exact author replication.
 
 The Gaussian regression matrix H includes the diagonal. Use a common
@@ -168,9 +169,14 @@ The function warns for an endpoint and refuses an unresolved minimum.
 For \eqn{e=Y-HY} integrate the marked process using e for
 \code{"icm"}, \eqn{e-He} for \code{"bc"} or \eqn{e-H^\top e}
 for \code{"lr"}. The product sinc kernel uses standardized logistic
-transforms. The logistic function acts on the marks in the units
-supplied, before standardization. Changing units can change the test,
-and saturation can erase differences between large values.
+transforms. In the original calculation the logistic function acts
+on W in supplied units. Changing units can change the test and
+saturation can erase differences. The refined rule first centers
+and divides each mark coordinate by its sample standard deviation,
+then applies the logistic function and standardizes again. This
+changes the weights and can increase or decrease power. Shifts and
+nonzero changes of scale preserve the refined kernel up to numerical
+precision. Inspect \code{calibration$mark.scale} for the input scale.
 The transpose matters for the locally robust reconstruction.
 Use the fitted mean plus residuals times centered Mammen multipliers,
 reapplying H at the selected bandwidth in every draw.
@@ -443,7 +449,7 @@ a <- data.frame(y = cos(0.7*j), z = ((17*v) \%\% 61)/61,
                 w = ((19*j) \%\% 127)/127, x = ((13*v) \%\% 67)/67)
 npexogtest(y ~ z | w | x, data = a)
 npexogtest(y ~ z | w, data = a, method = "lapenta-lavergne",
-           statistic = "lr")
+           statistic = "lr", calibration = "refined")
 ll <- npexogtest(y ~ z | w | x, data = a, method = "lapenta-lavergne",
                  statistic = "bc")
 ll$calibration$rule

@@ -78,13 +78,24 @@ test_that("Paired HLR and Lapenta-Lavergne retain observation-level contribution
     expect_equal(length(h$support$blocks), 2L)
     # Independent dense reference, including the projected diagonal
     # for HLR and transpose of the normalized smoother for LR.
-    stats <- c(bc = 1.155602, lr = 1.150448, icm = 1.150290)
-    for (s in names(stats)) {
+    for (s in c("bc","lr","icm")) {
       f <- npexogtest(y, z, w, x = x, method = ll, statistic = s,
                       B = 73L)
       expect_identical(f$calibration$rule, "refined")
-      expect_equal(as.numeric(f$statistic), stats[[s]], tolerance = 1e-6)
-      expect_equal(f$p.value, if (s == "icm") 2/74 else 1/74)
+      v <- plogis(scale(cbind(w,x)))
+      K <- Reduce("*",lapply(as.data.frame(scale(v)),function(a) {
+        u <- pi * outer(a,a,"-")
+        ifelse(u==0,1,sin(u)/u)
+      }))
+      a <- sweep(cbind(z,x),2L,f$calibration$bandwidth,"/")
+      H <- exp(-as.matrix(dist(a))^2/2)
+      H <- H/rowSums(H)
+      e <- y-H%*%y
+      q <- switch(s,bc=e-H%*%e,lr=e-crossprod(H,e),icm=e)
+      expect_equal(as.numeric(f$statistic),sum(q*(K%*%q))/length(y),tolerance=1e-10)
+      g <- npexogtest(y,z,1000*w+20,x=3-2*x,method=ll,statistic=s,B=73L)
+      expect_equal(f$statistic,g$statistic,tolerance=1e-10)
+      expect_identical(f$p.value,g$p.value)
       expect_equal(sum(f$rows.by.rank), length(y))
       expect_equal(sum(f$calibration$grid.by.rank), 31)
     }
@@ -100,8 +111,13 @@ test_that("Paired HLR and Lapenta-Lavergne retain observation-level contribution
   expect_error(npexogtest(y, z, w, method = ll), "choose statistic")
   expect_error(npexogtest(y, z, w, x = x, method = ll, statistic = "bc",
                           calibration = "original"), "refined")
-  expect_error(npexogtest(y, z, w, method = ll, calibration = "refined",
-                          statistic = "bc"), "one numeric control")
+  plain <- npexogtest(y,z,w,method=ll,statistic="bc",B=9L)
+  adj <- npexogtest(y,z,w,method=ll,statistic="bc",calibration="refined",B=9L)
+  expect_identical(plain$calibration$mark.scale,"as-is")
+  expect_identical(adj$calibration$mark.scale,"standardized")
+  expect_identical(plain$calibration$aicc,adj$calibration$aicc)
+  expect_error(npexogtest(y,z,w,x=data.frame(x,g=a$g),method=ll,
+                          statistic="bc"), "one numeric control")
   expect_error(npexogtest(y, z, w, method = "blundell-horowitz",
                           calibration = "original", control = list(draws = 100L)), "incompatible")
   # The finest candidate has insufficient residual degrees of freedom.
