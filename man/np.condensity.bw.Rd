@@ -965,6 +965,12 @@ or standard-deviation factors.
   entered in an arbitrary order and data types will be detected
   automatically by the routine (see \code{\link{npRmpi}} for details).
 
+  For a small bandwidth, use \code{summary(\link{npbin}(~ x, data))}
+  to inspect exact ties in a conditioning variable. To inspect a
+  response \code{y}, use \code{summary(npbin(~ y, data))} on the same
+  rows. Each flag refers to one variable's marginal density. It
+  does not predict conditional density bandwidth selection.
+
   Data for which bandwidths are to be estimated may be specified
   symbolically. A typical description has the form \code{dependent data
   ~ explanatory data},
@@ -1173,7 +1179,8 @@ or standard-deviation factors.
 }
 
 \seealso{
-  \code{\link{np.kernels}}, \code{\link{np.options}}, \code{\link{plot}}, \code{\link{plot.np}}
+  \code{\link{npbin}}, \code{\link{np.kernels}}, \code{\link{np.options}},
+  \code{\link{plot}}, \code{\link{plot.np}},
   \code{\link{bw.nrd}}, \code{\link{bw.SJ}}, \code{\link{hist}},
   \code{\link{npudens}}, \code{\link{npudist}}
 }

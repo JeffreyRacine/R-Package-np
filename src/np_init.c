@@ -7,6 +7,8 @@
 /* .Call calls */
 extern SEXP C_npbin_grid(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_npbin_adjacent(SEXP, SEXP);
+extern SEXP C_npbin_concentration(SEXP);
+extern SEXP C_npbin_runs(SEXP);
 extern SEXP C_np_sigtest_residual_block(SEXP, SEXP, SEXP);
 extern SEXP C_np_sigtest_contrast_block(SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_np_pljoint_powell(SEXP, SEXP, SEXP);
@@ -247,6 +249,8 @@ extern SEXP C_np_iv_gram_inverses(SEXP, SEXP);
 static const R_CallMethodDef CallEntries[] = {
     {"C_npbin_grid", (DL_FUNC) &C_npbin_grid, 6},
     {"C_npbin_adjacent", (DL_FUNC) &C_npbin_adjacent, 2},
+    {"C_npbin_concentration", (DL_FUNC) &C_npbin_concentration, 1},
+    {"C_npbin_runs", (DL_FUNC) &C_npbin_runs, 1},
     {"C_np_iv_tikh_retry", (DL_FUNC) &C_np_iv_tikh_retry, 2},
     {"C_np_iv_case_qr", (DL_FUNC) &C_np_iv_case_qr, 4},
     {"C_np_iv_gram_inverses", (DL_FUNC) &C_np_iv_gram_inverses, 2},

@@ -92,13 +92,27 @@
     starts <- c(1L, which(sorted[i] != sorted[i + 1L]) + 1L)
     list(first = starts, counts = diff(c(starts, length(sorted) + 1L)))
   }
-  axis_info <- function(x) {
+  # Use the compact path when starts and counts fit in n integers.
+  # Keep the original indexing rules for names and long vectors.
+  compact_runs <- function(sorted) {
+    if (!is.null(names(sorted)) || length(sorted) >= .Machine$integer.max)
+      return(runs(sorted))
+    z <- .Call(C_npbin_runs, sorted)
+    if (is.null(z)) return(runs(sorted))
+    list(first = z[[1L]], counts = z[[2L]])
+  }
+  axis_info <- function(x, inventory = FALSE) {
     if (is.factor(x)) {
       freq <- tabulate(as.integer(x), nbins = nlevels(x))
       return(list(u = sum(freq > 0L), largest = max(freq)))
     }
     ix <- order(x, method = "radix")
-    r <- runs(x[ix])
+    r <- compact_runs(x[ix])
+    if (inventory) {
+      z <- .Call(C_npbin_concentration, r$counts)
+      return(list(ix = ix, first = r$first, freq = r$counts,
+                  u = length(r$first), largest = as.integer(z[1L]), concentration = z))
+    }
     list(ix = ix, first = r$first, freq = r$counts,
          u = length(r$first), largest = max(r$counts))
   }
@@ -372,7 +386,7 @@
     if (moved > 0) {
       xs <- x[axis$ix]
       zs <- z[axis$ix]
-      r <- runs(zs)
+      r <- compact_runs(zs)
       start <- r$first
       lengths <- r$counts
       end <- start + lengths - 1L
@@ -435,7 +449,8 @@
       if (mode != "G" || G < n) fail(msg)
       message(msg, " The requested cap is already satisfied. Returning unchanged data.")
     }
-    axes <- lapply(x, axis_info)
+    axes <- if (mode == "inventory") lapply(x, axis_info, inventory = TRUE) else
+      lapply(x, axis_info)
     u <- vapply(axes, function(a) a$u, integer(1))
     adjustable <- setdiff(nums, preserve)
     adjustable <- adjustable[u[adjustable] > (if (mode == "G") 2L else 1L)]
@@ -550,6 +565,8 @@
         strata = cat.part$G, protected = fixed$G,
         unused = if (mode == "G") request - final$G else NA_real_,
         affected = sum(affected), warnings = warnings, trials = log, restoration = restored)
+    if (mode == "inventory" && length(nums))
+      report$concentration <- .npbin_concentration(axes, nums, u, n)
     if (length(warnings)) warning(structure(list(message = paste(warnings, collapse = "; "), call = NULL),
                                     class = c("npbin_loss", "warning", "condition")))
     structure(list(data = d, map = map, report = report), class = "npbin")
@@ -572,15 +589,19 @@ predict.npbin <- function(object, newdata, ...) {
 summary.npbin <- function(object, ...) structure(object[["report"]], class = "summary.npbin")
 
 print.summary.npbin <- function(x, ..., digits = getOption("digits")) {
-  cat("Simple binning at construction (", x$mode, ")\n", sep = "")
-  cat(x$n, "rows retained,", x$strata, "categorical combinations\n")
-  if (length(x$request)) {
-    cat("Requested",x$mode,"\n")
-    print(x$request, digits = digits)
+  if (x$mode == "inventory") {
+    .npbin_print_inventory(x, if (!missing(digits)) digits)
+  } else {
+    cat("Simple binning at construction (", x$mode, ")\n", sep = "")
+    cat(x$n, "rows retained,", x$strata, "categorical combinations\n")
+    if (length(x$request)) {
+      cat("Requested",x$mode,"\n")
+      print(x$request, digits = digits)
+    }
+    if (x$mode == "G") cat("Unused budget", x$unused, "\n")
+    print(x$profiles, digits = digits)
+    print(x$predictors, digits = digits, row.names = FALSE)
   }
-  if (x$mode == "G") cat("Unused budget", x$unused, "\n")
-  print(x$profiles, digits = digits)
-  print(x$predictors, digits = digits, row.names = FALSE)
   if (length(x$warnings)) cat(paste(x$warnings, collapse = "\n"), "\n")
   invisible(x)
 }
@@ -601,4 +622,77 @@ print.npbin <- function(x, ...) {
   }
   if (a$affected) cat("Rows affected by within-stratum loss of variation:", a$affected, "\n")
   invisible(x)
+}
+
+.npbin_concentration <- function(axes, nums, u, n) {
+  z <- vapply(axes[nums], function(a) a$concentration, numeric(4L))
+  data.frame(
+    predictor = nums, distinct = unname(u[nums]), singletons = as.integer(z[2L, ]),
+    largest.mass = z[1L, ] / n, tied.pairs = z[3L, ],
+    pair.probability = if (n > 1L) z[3L, ] / choose(n, 2) else NA_real_,
+    cv.ls = as.logical(z[4L, ]), cv.ml = if (n > 1L) z[2L, ] == 0 else NA,
+    row.names = NULL, stringsAsFactors = FALSE)
+}
+
+.npbin_mass <- function(p, digits) {
+  if (!is.null(digits))
+    return(paste0(format(100 * p, digits = digits, trim = TRUE), "%"))
+  # Keep rare and near-constant values distinguishable from 0 and 1.
+  pct <- round(100 * p, 2L)
+  out <- paste0(formatC(pct, format = "f", digits = 2L), "%")
+  out[pct == 0 & p > 0] <- "<0.01%"
+  out[pct == 100 & p < 1] <- ">99.99%"
+  out
+}
+
+.npbin_print_inventory <- function(x, digits) {
+  n <- x$n
+  g <- x$profiles["before", "G"]
+  m <- x$profiles["before", "singletons"]
+  cat("Predictor inventory\n")
+  cat(n, ngettext(n, " observation, ", " observations, "),
+      g, ngettext(g, " distinct profile (", " distinct profiles ("),
+      m, ngettext(m, " singleton)\n", " singletons)\n"), sep = "")
+
+  z <- x[["concentration"]]
+  p <- x$predictors
+  # Older objects have no table of numeric frequencies. Show their
+  # numeric predictors alongside the categorical ones without CV flags.
+  if (!is.null(z)) p <- p[p$type != "continuous", , drop = FALSE]
+  if (nrow(p)) {
+    if (any(p$type == "continuous")) {
+      cat("\nPredictors\n")
+    } else {
+      cat("\nCategorical predictors (", x$strata,
+          ngettext(x$strata, " observed combination)\n", " observed combinations)\n"),
+          sep = "")
+    }
+    tab <- data.frame(Variable = p$predictor, Type = p$type, Distinct = p$before,
+                      "Largest mass" = .npbin_mass(p$largest / n, digits),
+                      check.names = FALSE, stringsAsFactors = FALSE)
+    print(tab, row.names = FALSE)
+  }
+  if (is.null(z)) return(invisible(NULL))
+  cat("\nNumeric predictor concentration\n")
+  flag <- function(v) ifelse(v, "yes", "no")
+  tab <- data.frame(Variable = z$predictor, Distinct = z$distinct,
+                    Singletons = z$singletons,
+                    "Largest mass" = .npbin_mass(z$largest.mass, digits),
+                    "Tied pairs" = format(z$tied.pairs, scientific = FALSE, trim = TRUE),
+                    "CV-LS" = flag(z$cv.ls), "CV-ML" = flag(z$cv.ml),
+                    check.names = FALSE, stringsAsFactors = FALSE)
+  print(tab, row.names = FALSE)
+  if (n < 2L) {
+    cat("Leave-one-out criteria require at least two observations.\n")
+  } else {
+    cat("\nCV-LS and CV-ML indicate whether exact ties imply an\n",
+        "unbounded cross-validation criterion as h approaches zero\n",
+        "for univariate second-order Gaussian density estimation.\n",
+        "These flags do not predict regression bandwidth selection.\n", sep = "")
+    if (any(z$distinct == 1L))
+      cat("Constant predictors have no variation for bandwidth selection.\n")
+    if (any(z$cv.ls | z$cv.ml))
+      cat("\nConsider whether the measurement scale and variable\n",
+          "classification are appropriate.\n", sep = "")
+  }
 }

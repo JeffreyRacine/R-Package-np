@@ -4,6 +4,7 @@
 #include <Rinternals.h>
 #include <R_ext/Utils.h>
 #include <limits.h>
+#include <stdint.h>
 #include <string.h>
 
 enum { MAX_CELLS = 262144, MAX_AXES = 18 };
@@ -127,4 +128,93 @@ SEXP C_npbin_adjacent(SEXP codes, SEXP order)
         previous = row;
     }
     return Rf_ScalarInteger(count);
+}
+
+/* For n >= 2 the Gaussian LS coefficient is negative exactly when
+   (n + 2T)(n - 1) < sqrt(2) * 4Tn. Avoid rounding at the boundary.
+   For 0 < T < n <= INT_MAX both products fit in 64 bits. Compare the
+   rational to [1; 2, 2, ...] by Euclidean division. Each reciprocal
+   reverses the comparison. A terminating quotient is below the
+   irrational tail when the integer parts agree. */
+static int npbin_ls_unbounded(uint64_t n, uint64_t pairs)
+{
+    if (!pairs) return 0;
+    if (pairs >= n) return 1;
+    uint64_t a = (n + 2 * pairs) * (n - 1);
+    uint64_t b = 4 * pairs * n;
+    int reverse = 0;
+    for (uint64_t digit = 1; ; digit = 2) {
+        uint64_t q = a / b, r = a % b;
+        if (q != digit) return reverse ? q > digit : q < digit;
+        if (!r) return !reverse;
+        a = b;
+        b = r;
+        reverse = !reverse;
+    }
+}
+
+/* One pass in place of max(counts) for an unrounded numeric margin. */
+SEXP C_npbin_concentration(SEXP counts)
+{
+    const R_xlen_t m = XLENGTH(counts);
+    if (TYPEOF(counts) != INTSXP || !m || m > INT_MAX)
+        Rf_error("Invalid numeric frequencies.");
+    const int *freq = INTEGER(counts);
+    int largest = 0, singletons = 0;
+    uint64_t n = 0, pairs = 0;
+    for (R_xlen_t j = 0; j < m; ++j) {
+        if ((j & 65535) == 0) R_CheckUserInterrupt();
+        int k = freq[j];
+        if (k < 1 || n + k > INT_MAX)
+            Rf_error("Invalid numeric frequency or sample size.");
+        n += k;
+        if (k > largest) largest = k;
+        singletons += k == 1;
+        /* The partial sum is bounded by choose(n, 2). */
+        pairs += (uint64_t)k * (k - 1) / 2;
+    }
+    SEXP ans = PROTECT(Rf_allocVector(REALSXP, 4));
+    REAL(ans)[0] = largest;
+    REAL(ans)[1] = singletons;
+    REAL(ans)[2] = (double)pairs;
+    REAL(ans)[3] = n < 2 ? NA_REAL : npbin_ls_unbounded(n, pairs);
+    UNPROTECT(1);
+    return ans;
+}
+
+/* Exact runs of the already sorted finite values. Count first, then
+   allocate only the two integer vectors the caller retains. No tolerance
+   or discretization is applied here, including for adjacent doubles. */
+SEXP C_npbin_runs(SEXP sorted)
+{
+    if ((TYPEOF(sorted) != REALSXP && TYPEOF(sorted) != INTSXP) ||
+        !XLENGTH(sorted) || XLENGTH(sorted) >= INT_MAX)
+        Rf_error("Invalid numeric run input.");
+    const int n = LENGTH(sorted);
+    const int *iv = TYPEOF(sorted) == INTSXP ? INTEGER(sorted) : NULL;
+    const double *dv = iv ? NULL : REAL(sorted);
+    int m = 1;
+    for (int i = 1; i < n; ++i) {
+        if ((i & 65535) == 0) R_CheckUserInterrupt();
+        m += iv ? iv[i] != iv[i-1] : dv[i] != dv[i-1];
+    }
+    /* Bound both output payloads together by n integers. */
+    if (m > n / 2) return R_NilValue;
+    SEXP out = PROTECT(Rf_allocVector(VECSXP, 2));
+    SET_VECTOR_ELT(out, 0, Rf_allocVector(INTSXP, m));
+    SET_VECTOR_ELT(out, 1, Rf_allocVector(INTSXP, m));
+    int *first = INTEGER(VECTOR_ELT(out, 0));
+    int *counts = INTEGER(VECTOR_ELT(out, 1));
+    int start = 0, j = 0;
+    for (int i = 1; i < n; ++i) {
+        if ((i & 65535) == 0) R_CheckUserInterrupt();
+        if (iv ? iv[i] == iv[i-1] : dv[i] == dv[i-1]) continue;
+        first[j] = start + 1;
+        counts[j++] = i - start;
+        start = i;
+    }
+    first[j] = start + 1;
+    counts[j] = n - start;
+    UNPROTECT(1);
+    return out;
 }

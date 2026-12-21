@@ -7,14 +7,26 @@
 \alias{print.npbin}
 \alias{print.summary.npbin}
 
-\title{Simple Binning of Numeric Predictors in Mixed Data}
+\title{Predictor Diagnostics and Simple Binning for Mixed Data}
 
 \description{
-  \code{npbin} rounds numeric predictors to a regular grid while retaining
-  every observation and response. Target a number of distinct values
-  per predictor with \code{g}, limit the number of distinct predictor
-  rows with \code{G}, or specify the grid spacing in measurement units
-  with \code{precision}. Omit all three to inspect the data unchanged.
+  \code{npbin} inspects numeric and categorical predictors in mixed
+  data. It can also round numeric predictors to a regular grid.
+
+  \bold{Predictor diagnostics.} By default, \code{npbin} leaves the
+  data unchanged. Use \code{summary(npbin(formula, data))} to inspect
+  distinct predictor profiles, the concentration of observations at
+  individual values and the implications of exact ties for univariate
+  density bandwidth selection. These diagnostics can help you assess
+  the measurement scale and classification of each predictor before
+  fitting a nonparametric model.
+
+  \bold{Simple binning.} For computationally demanding applications,
+  round numeric predictors while retaining every observation and
+  response. Target a number of distinct values per predictor with
+  \code{g}, limit the number of distinct predictor profiles with
+  \code{G}, or specify the grid spacing in measurement units with
+  \code{precision}.
   \npGuideLinks}
 
 \usage{
@@ -46,7 +58,8 @@ npbin(formula,
 
 \arguments{
 \subsection{Variables and Observations}{
-  Select the training observations before calling \code{npbin}.
+  Select the observations to inspect before calling \code{npbin}.
+  For model fitting, use the same rows as the training sample.
 }
   \item{formula}{a one-sided or two-sided column selector such as
     \code{~ x + z} or \code{y ~ x + factor(z) + ordered(year)}.
@@ -56,7 +69,7 @@ npbin(formula,
     the source columns unchanged. Use an ordinary factor for character
     data before calling this function.
     An optional response must name a separate numeric column. Its
-    values play no part in choosing the grid.}
+    values play no part in the inventory or in choosing the grid.}
   \item{data}{a nonempty plain data frame with unique, nonempty names.
     Selected columns must be complete. Supply finite ordinary integer
     or double vectors, factors or ordered factors. Create transformed
@@ -67,9 +80,12 @@ npbin(formula,
     constant predictors are always protected. Other integer predictors
     are treated as numeric.}
 
-\subsection{Choice of Resolution}{
-  Supply at most one of the following controls. Name controls after
-  \code{...} exactly. Counts must be whole numbers in the R integer range.
+\subsection{Inventory and Choice of Resolution}{
+  Leave \code{g}, \code{G} and \code{precision} at their default
+  values of \code{NULL} to inspect the predictors without modifying
+  the data. Supply exactly one of these arguments to request binning.
+  Name controls after \code{...} exactly. Counts must be whole
+  numbers in the R integer range.
 }
   \item{g}{an unnamed count of at least two for each adjustable predictor,
     or a vector of such counts named for all adjustable predictors.
@@ -94,14 +110,68 @@ npbin(formula,
   \item{row.names, optional}{arguments of the data frame generic. Leave
     \code{row.names} at \code{NULL}. The method ignores \code{optional}
     and retains existing names.}
-  \item{digits}{number of significant digits used to print the summary.}
+  \item{digits}{number of significant digits used to print the summary.
+    If omitted, the inventory displays the largest observed shares as
+    percentages with two decimal places.}
   \item{...}{extra arguments are rejected by \code{npbin}, its data
     frame method and its prediction method. The summary and print
     methods ignore extra arguments.}
 }
 
 \details{
-\subsection{Counting distinct predictor rows}{
+\subsection{Assessing predictor classification}{
+  A numeric column can record an unordered category, an ordered
+  category, a count or a continuous measurement recorded to limited
+  precision. Its storage type alone cannot tell you which interpretation
+  is appropriate.
+
+  When a numeric predictor has many observations at just a few values,
+  a very small bandwidth may reflect that concentration. Use
+  \code{summary(npbin(formula, data))} to examine the number of distinct
+  values, the share at the most frequent value and the extent of ties.
+  Consider whether the predictor should be numeric, an unordered
+  factor (\code{\link[base]{factor}}) or an ordered factor
+  (\code{\link[base:factor]{ordered}}).
+
+  Years of education, for example, can be treated as numeric when
+  the distance in years matters or as ordered when the ranking of
+  schooling levels is of interest. The choice depends on what the
+  variable measures and the purpose of the analysis. The inventory
+  does not automatically reclassify predictors. Compare alternative
+  roles in the formula without changing the source columns.
+}
+
+\subsection{Numeric predictor concentration}{
+  With \code{g}, \code{G} and \code{precision} all \code{NULL},
+  use \code{summary(npbin(formula, data))} to inspect exact ties
+  before rounding. Each numeric predictor is considered separately,
+  including integer and preserved predictors. Responses, factors and
+  ordered factors are excluded, including categorical roles declared
+  in the formula.
+
+  For \eqn{n \ge 2}{n >= 2} observations with frequencies \eqn{c_j}, let
+  \eqn{T = \sum_j c_j(c_j-1)/2}{T = sum_j c_j (c_j - 1) / 2}.
+  The flags describe ordinary univariate density estimation on the
+  real line with a fixed second-order Gaussian kernel bandwidth
+  \eqn{h} tending to zero. Each observation is left out in turn.
+  Least-squares cross-validation (CV-LS) tends to minus infinity if
+  and only if
+  \deqn{T > \frac{n(n-1)}{2[1+(2\sqrt{2}-1)n]}.}{
+    T > n (n - 1) / (2 (1 + (2 sqrt(2) - 1) n)).}
+  The mean log likelihood (CV-ML) tends to plus infinity if and
+  only if every observed value occurs at least twice. The flags
+  describe these mathematical limits before numerical safeguards
+  or restrictions on the bandwidth. They apply even to constant
+  columns, which have no variation for bandwidth selection.
+
+  Rounding alone can produce either flag. A flag does not establish
+  a population point mass. These limits cannot predict the outcome
+  of a constrained search or the bandwidths selected for regression,
+  multivariate density estimation or conditional density estimation.
+  The flags have no effect on variable roles or search bounds.
+}
+
+\subsection{Counting distinct predictor profiles}{
   A profile is one observed combination of the selected predictors
   after applying their declared roles.
   For example, three occupied values of a numeric predictor and two
@@ -173,7 +243,7 @@ npbin(formula,
   constant over the full sample are rejected.
 }
 
-\subsection{Assessing the result}{
+\subsection{Assessing the effects of binning}{
   Inspect the achieved counts and movements in \code{summary}. A long
   tail can put many observations in one cell and move its midpoint
   outside the range of the observations it combines. A warning of class
@@ -209,8 +279,8 @@ npbin(formula,
 }
 
 \subsection{Use with npRmpi}{
-  Binning is a local data preparation step. It requires no slave pool
-  and sends no commands to workers. Prepare the frame on the master
+  Both inventory and binning run locally. They require no slave pool
+  and send no commands to workers. Prepare the frame on the master
   and use the usual \code{\link{npRmpi.init}} workflow for the fit.
   In manual broadcast mode make the prepared data available to all
   participating ranks before fitting.
@@ -245,6 +315,26 @@ npbin(formula,
   in the report counts rows in groups losing variation, counting
   each row once.
 
+  In inventory mode the printed summary shows the sample size,
+  distinct predictor profiles and singleton profiles once. It lists
+  categorical predictors separately from numeric predictors. A
+  singleton profile is a combination of predictor values observed
+  once. A singleton in the numeric table is a value observed once
+  for that predictor alone.
+  With \code{g}, \code{G} or \code{precision}, the summary prints
+  the full before and after diagnostics even if no values moved.
+  The returned report retains \code{profiles} and \code{predictors}
+  in every mode.
+
+  In inventory mode with numeric predictors, \code{concentration}
+  gives their names, distinct and singleton counts, the largest
+  observed share (\code{largest.mass}), \code{tied.pairs} (\eqn{T}),
+  the probability that two rows drawn without replacement agree
+  (\code{pair.probability}) and logical flags \code{cv.ls} and
+  \code{cv.ml}. The probability and flags are missing for one row.
+  Counts above \eqn{2^{53}} can be rounded in the returned numeric
+  pair count. The flags use exact integer comparisons.
+
   \code{predict} returns a transformed data frame, retaining extra
   columns. Printing the binning object shows the change in profile
   counts and the before and after counts for each changed predictor.
@@ -271,18 +361,35 @@ npbin(formula,
 }
 
 \seealso{
-  \code{\link{npregbw}}, \code{\link{npreg}}, \code{\link{np.options}},
-  \link{np-data-interfaces}
+  \link{np-data-interfaces}, \code{\link{np.options}},
+  \code{\link{npregbw}}, \code{\link{npreg}},
+  \code{\link{npudensbw}}, \code{\link{npcdensbw}},
+  \code{\link{wage1}}
 }
 
 \examples{
+## Inspect the predictors before selecting regression bandwidths.
+data("wage1")
+f <- lwage ~ married + female + nonwhite + educ + exper + tenure
+b <- npbin(f, data = wage1)
+summary(b)
+
+## Extract the diagnostics for the numeric predictors.
+summary(b)$concentration
+
+## Compare an ordered treatment of years of education.
+## The source column and the number of observations are unchanged.
+summary(npbin(lwage ~ married + female + nonwhite +
+              ordered(educ) + exper + tenure, data = wage1))
+
 \dontrun{
+## Simple binning on a mixed grid
 ## All six combinations of the two categorical predictors occur.
 d <- expand.grid(x1 = 0:7, x2 = 0:5, z = 0:1, year = 0:2,
                  KEEP.OUT.ATTRS = FALSE)
 d$y <- with(d, x1 + x2 + z + year)
 f <- y ~ x1 + x2 + factor(z) + ordered(year)
-npbin(f, data = d)
+summary(npbin(f, data = d))
 
 ## Keep every response and cap the number of distinct predictor rows.
 b <- npbin(f, data = d, G = 72)
