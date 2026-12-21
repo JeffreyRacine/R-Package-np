@@ -378,11 +378,11 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
   if (method == "lapenta-lavergne" || method == "hsiao-li-racine") {
     test <- .np_exog_wild(y,z,w,x,method,statistic,B,seed,control,size,session,calibration)
   } else {
-    test <- if (calibration=="refined")
-      .np_exog_k2(y,z,w,x,method,statistic,B,seed,control,size,session) else if (method == "song-yuan")
-      .np_exog_sy_general(y, z, w, x, statistic, B, seed, control, size, session)
-    else
-      .np_exog_bh_general(y, z, w, x, control, size, session, B, seed)
+    test <- if (method=="blundell-horowitz")
+      .np_bho_dispatch(y,z,w,x,statistic,B,seed,control,size,session,calibration)
+    else if (calibration=="refined")
+      .np_exog_k2(y,z,w,x,method,statistic,B,seed,control,size,session)
+    else .np_exog_sy_general(y, z, w, x, statistic, B, seed, control, size, session)
   }
   test$calibration$rule <- calibration
   test$call <- cl
@@ -959,7 +959,7 @@ summary.npexogtest <- function(object, ...) {
   at <- match(seq_len(max(id)),id)
   v <- lapply(cols,function(a) a[at])
   m <- length(at)
-  if (m > budget) stop("BH profile budget exhausted")
+  if (m > budget) .np_bho_capacity("BH profile budget exhausted")
   grid <- .np_bh_gl(24L)
   coarse <- .np_bh_gl(16L)
   pair <- function(i,j,gl) {
@@ -980,12 +980,12 @@ summary.npexogtest <- function(object, ...) {
   if (!is.finite(qerror) || qerror>1e-8 || any(diagonal<=0))
     stop("unresolved BH integral")
   cap <- min(m,floor(budget/n))
-  if (!cap) stop("BH factor budget exhausted")
+  if (!cap) .np_bho_capacity("BH factor budget exhausted")
   L <- matrix(0,m,cap)
   rest <- diagonal
   used <- 0L
   while (max(rest)>1e-12*max(diagonal)) {
-    if (used == cap) stop("BH factor budget exhausted before convergence: ",
+    if (used == cap) .np_bho_capacity("BH factor budget exhausted before convergence: ",
              "rank limit floor(2^22/n) reached")
     k <- which.max(rest)
     column <- pair(idx,rep.int(k,m),grid)
@@ -1100,6 +1100,8 @@ summary.npexogtest <- function(object, ...) {
 .np_exog_bh_compute <- function(a,rank,state) {
   if (a$owner!=rank) stop("incorrect BH owner")
   out <- list(rank=rank,ids=a$ids)
+  if (a$type %in% c("bh.operator","bh.deleted"))
+    return(.np_bho_task(a,rank,state$model))
   if (a$type=="bh.init") {
     state$bh <- a$input
     return(out)
@@ -1198,7 +1200,7 @@ summary.npexogtest <- function(object, ...) {
 .np_bh_spectrum <- function(C,X,budget=2^22) {
   n <- nrow(C)
   m <- ncol(C)*as.double(ncol(X))
-  if (min(m,n)^2 > budget) stop("BH spectrum exceeds the numerical workspace")
+  if (min(m,n)^2 > budget) .np_bho_capacity("BH spectrum exceeds the numerical workspace")
   if (m<n) {
     G <- matrix(0,m,m)
     for (i in .np_bh_blocks(n,m)) {
@@ -1249,7 +1251,7 @@ summary.npexogtest <- function(object, ...) {
        resolution=1/(B+1),law="weighted chi-squared, plus-one tail")
 }
 
-.np_exog_bh_general <- function(y,z,w,x,control,size,session,draws,seed) {
+.np_exog_bh_general <- function(y,z,w,x,control,size,session,draws,seed,operator=FALSE) {
   n <- length(y)
   y <- as.double(y)
   scalar <- function(name,default) {
@@ -1301,6 +1303,8 @@ summary.npexogtest <- function(object, ...) {
     if (sum(dims)==0L && "b" %in% names(control)) stop("no numeric axis for b")
     h <- scalar("h",1.25*n^(-rate))
     b <- scalar("b",n^(-1/(4+sum(dims))))
+    if (operator)
+      return(.np_bho_original(y,z,x,w,b,h,order,dims,draws,seed,size,session))
     fac <- list(z=.np_bh_factor(z,n,b),w=.np_bh_factor(w,n,b),x=.np_bh_factor(x,n,b,TRUE))
     gram <- lapply(fac,function(f) c(profiles=f$profiles,rank=ncol(f$L),
                                       diagonal.check=f$quadrature,residual=f$error))
@@ -1373,7 +1377,7 @@ summary.npexogtest <- function(object, ...) {
   a + (1-a) * outer(index, index, "==")
 }
 
-.np_exog_k2_fit <- function(d, n, lambda = NULL) {
+.np_exog_k2_fit <- function(d, n, lambda = NULL, capacity = stop) {
   numeric.axis <- !vapply(d, is.factor, TRUE)
   dims <- sum(numeric.axis)
   exact <- !numeric.axis
@@ -1395,7 +1399,7 @@ summary.npexogtest <- function(object, ...) {
     f <- as.double(tabulate(id))
     r <- sqrt(f)
     k <- length(f)
-    if (as.double(k)^2 > 2^24) stop("refined kernel workspace exceeded: ",
+    if (as.double(k)^2 > 2^24) capacity("refined kernel workspace exceeded: ",
              "more than 4096 distinct regression profiles in a stratum")
     h <- .5*m^(-1/(6+dims))
     T <- matrix(r,k,1L)
@@ -1520,7 +1524,7 @@ summary.npexogtest <- function(object, ...) {
        calibration=list(B=B,seed=seed,observed=obs,both.exceed=exceed,exceed=exceed[[statistic]]))
 }
 
-.np_exog_k2_bh <- function(y,z,w,x,fit,v,control,size,session,B,seed,borrow=FALSE) {
+.np_exog_k2_bh <- function(y,z,w,x,fit,v,control,size,session,B,seed,borrow=FALSE,operator=FALSE) {
   n <- length(y)
   axes <- c(z,w,x)
   lambda <- .np_exog_lambda(control, "projection.lambda", axes)
@@ -1533,6 +1537,11 @@ summary.npexogtest <- function(object, ...) {
     mz <- mass[seq_along(z)]
     mwx <- mass[length(z)+seq_along(c(w,x))]
   }
+  if (operator) {
+    ans <- .np_bho_refined(y,z,x,w,b,fit,v,mz,mwx,B,seed,size,session)
+    if (length(lambda)) ans$calibration$projection.lambda <- lambda[vapply(axes,is.factor,TRUE)]
+    return(ans)
+  }
   zf <- .np_bh_factor(z,n,b,mass=mz)
   # X enters the estimated joint density and the test function separately.
   # Keep the latter fixed, just as for the Song-Yuan control markers.
@@ -1544,7 +1553,7 @@ summary.npexogtest <- function(object, ...) {
   cap <- .np_exog_chunk()
   width <- floor(cap/(as.double(size)*n))
   step <- floor(cap/max(n,p))
-  if (min(width,step)<1) stop("refined BH packet exceeds workspace")
+  if (min(width,step)<1) stop("refined BH packet exceeds workspace. Request the operator engine")
   # Replicate only the Z factor, partition all observation rows over ranks.
   starts <- seq.int(1L,p,by=width)
   for (j in seq_along(starts)) {
@@ -1577,7 +1586,7 @@ summary.npexogtest <- function(object, ...) {
     S <- crossprod(H)/n
     energy <- rowSums(H^2)/n
   } else {
-    if (as.double(n)^2>2^24) stop("refined BH spectrum exceeds workspace")
+    if (as.double(n)^2>2^24) .np_bho_capacity("refined BH spectrum exceeds workspace")
     G <- tcrossprod(O)*tcrossprod(X)
     H <- .np_exog_k2_apply(fit,t(.np_exog_k2_apply(fit,G)))
     S <- H*tcrossprod(sqrt(v))/n
@@ -1605,7 +1614,7 @@ summary.npexogtest <- function(object, ...) {
        calibration=calibration)
 }
 
-.np_exog_k2 <- function(y,z,w,x,method,statistic,B,seed,control,size,session) {
+.np_exog_k2 <- function(y,z,w,x,method,statistic,B,seed,control,size,session,operator=FALSE) {
   mean.lambda <- .np_exog_lambda(control, "mean.lambda", c(z, x))
   control[["mean.lambda"]] <- NULL
   if (method=="song-yuan" && length(control))
@@ -1625,14 +1634,17 @@ summary.npexogtest <- function(object, ...) {
   w <- lapply(w,scale)
   x <- lapply(x,scale)
   n <- length(y)
-  fit <- .np_exog_k2_fit(c(z,x),n,mean.lambda)
+  fit <- if (operator) .np_bho_fit(c(z,x),n,mean.lambda) else
+    .np_exog_k2_fit(c(z,x),n,mean.lambda,
+      if (method=="song-yuan") stop else .np_bho_capacity)
   y <- as.double(y)-as.double(y[1L])
   if (any(!is.finite(y))) stop("nonfinite refined response range")
-  v <- drop(.np_exog_k2_apply(fit,y))^2/fit$qvar
+  residual <- if (operator) .np_bho_apply(fit,y) else .np_exog_k2_apply(fit,y)
+  v <- drop(residual)^2/fit$qvar
   if (any(!is.finite(v))) stop("nonfinite conditional variance")
   ans <- if (method=="song-yuan")
     .np_exog_k2_sy(y,w,x,fit,v,statistic,B,seed,size,session) else
-    .np_exog_k2_bh(y,z,w,x,fit,v,control,size,session,B,seed,borrow=length(mean.lambda)>0L)
+    .np_exog_k2_bh(y,z,w,x,fit,v,control,size,session,B,seed,borrow=length(mean.lambda)>0L,operator=operator)
   share <- ans$energy/sum(ans$energy)
   ans$energy <- NULL
   ans$support <- c(ans$support,list(profiles=fit$profiles,min.row.variance=min(fit$qvar),

@@ -94,6 +94,10 @@
   changing the weights with a control. It also works without a control.
   Inspect `calibration$rule` for the resolved choice. Use top-level
   `B` (default 399) and `random.seed` for simulated tails.
+  Integrated Blundell-Horowitz can apply the covariance in bounded
+  panels using `control = list(engine = "operator")`. This also takes
+  over at spectral workspace limits. The Gaussian quadratic form has
+  the same reference law and can change simulated p-values at fixed seed.
   Inspect support and calibration limitations
   before interpreting the results. Nonrejection cannot establish exogeneity.
   The IV formula now accepts additive transformations. With the refined

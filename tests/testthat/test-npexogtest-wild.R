@@ -13,6 +13,22 @@ test_that("Paired HLR and Lapenta-Lavergne retain observation-level contribution
   set.seed(449L)
   seed <- .Random.seed
   expect_identical(formals(npexogtest)$B, 399L)
+  bh <- "blundell-horowitz"
+  for (rule in c("original","refined")) {
+    a1 <- npexogtest(y,z,w,method=bh,calibration=rule,B=29L)
+    a2 <- npexogtest(y,z,w,method=bh,calibration=rule,B=29L,
+                     control=list(engine="operator"))
+    expect_equal(a1$statistic,a2$statistic,tolerance=1e-9)
+    expect_equal(a1$calibration$spectrum$trace,a2$calibration$spectrum$trace,
+                 tolerance=1e-9)
+    expect_equal(a1$support$max.trace.share,a2$support$max.trace.share,
+                 tolerance=1e-9)
+    expect_equal(a2$p.value,(1+a2$calibration$tail$exceed)/30)
+    expect_identical(a2$calibration$engine,"operator")
+    expect_equal(sum(a2$rows.by.rank),length(y))
+  }
+  expect_error(npexogtest(y,z,w,method=bh,control=list(engine="op")),"in full")
+  expect_identical(seed,.Random.seed)
   fit <- npexogtest(y ~ z | w | x, data = a)
   explicit <- npexogtest(y, z, w, x = x, method = hlr, B = 399L,
                          control = list(scale = "range"), calibration = "refined")
@@ -82,8 +98,8 @@ test_that("Paired HLR and Lapenta-Lavergne retain observation-level contribution
         u <- pi * outer(a,a,"-")
         ifelse(u==0,1,sin(u)/u)
       }))
-      a <- sweep(cbind(z,x),2L,f$calibration$bandwidth,"/")
-      H <- exp(-as.matrix(dist(a))^2/2)
+      design <- sweep(cbind(z,x),2L,f$calibration$bandwidth,"/")
+      H <- exp(-as.matrix(stats::dist(design))^2/2)
       H <- H/rowSums(H)
       e <- y-H%*%y
       q <- switch(s,bc=e-H%*%e,lr=e-crossprod(H,e),icm=e)
