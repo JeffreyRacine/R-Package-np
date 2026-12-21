@@ -71,7 +71,7 @@
   value
 }
 
-.np_exog_ll <- function(y,z,w,x,statistic,compress,size,session) {
+.np_exog_ll <- function(y,z,w,x,statistic,compress,size,session,rule) {
   n <- length(y)
   inc <- if (is.null(x)) NULL else as.double(x[[1L]])
   d <- cbind(z,inc)
@@ -84,7 +84,17 @@
   d <- sweep(sweep(d,2L,d[1L,],"-"),2L,h0,"/")
   if (any(!is.finite(d))) stop("loss of regression scale")
   for (j in seq_len(ncol(v))) {
-    a <- stats::plogis(v[,j])
+    # The published mark acts on supplied units. In the refinement
+    # scale centered differences first, before the nonlinear transform.
+    a <- v[,j]
+    if (rule=="refined") {
+      r <- a-a[1L]
+      m <- max(abs(r))
+      if (!is.finite(m) || m==0) stop("unresolved mark scale")
+      r <- r/m
+      a <- (r-mean(r))/stats::sd(r)
+    }
+    a <- stats::plogis(a)
     s <- stats::sd(a)
     if (!is.finite(s) || s<=0) stop("logistic mark has no variation")
     if (length(unique(a))!=length(unique(v[,j])))
@@ -130,6 +140,7 @@
   u$support <- list(compression=compress,regression.rows=g,mark.rows=nrow(u$v))
   u$calibration <- list(grid=u$grid, aicc=loss, index=j, gap=margin, scale=u$selected,
                         bandwidth=h0*u$selected, trace=sum(reg$count/norm),
-                        grid.by.rank=grid.work)
+                        grid.by.rank=grid.work,
+                        mark.scale=if (rule=="refined") "standardized" else "as-is")
   u
 }

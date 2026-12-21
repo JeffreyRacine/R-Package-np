@@ -89,7 +89,9 @@
   for scalar numeric regressors and instruments with adequate support.
   It uses sample ranges unless as-is coordinates are requested.
   Lapenta-Lavergne offers BC, ICM and LR reconstructions. Its rule is
-  original without controls and refined with one numeric control.
+  original by default without controls and refined with one numeric control.
+  The refined rule now standardizes each input before the logistic mark,
+  changing the weights with a control. It also works without a control.
   Inspect `calibration$rule` for the resolved choice. Use top-level
   `B` (default 399) and `random.seed` for simulated tails.
   Inspect support and calibration limitations
