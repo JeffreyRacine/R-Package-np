@@ -284,8 +284,11 @@
     b$ids <- ids
     b$diag <- diag[,-1L,drop=FALSE]
     b$support <- c(b$support,min.row.norm=sqrt(min(diag[,1L])))
-    b$a <- .np_hlr_L(b,matrix(y[ids],ncol=1L))
-    if (sqrt(sum(b$a^2))<=1e-12*sqrt(sum(y[ids]^2)))
+    # The unpenalized trend removes constants. Subtract a block origin
+    # before projection so a large intercept cannot set either tolerance.
+    response <- y[ids]-y[ids[1L]]
+    b$a <- .np_hlr_L(b,matrix(response,ncol=1L))
+    if (sqrt(sum(b$a^2))<=1e-12*sqrt(sum(response^2)))
       stop("unresolved response residual in Paired HLR block ",j)
     b$scale <- .np_hlr_scale(cbind(z[ids],X),w[ids],drop(b$a),diag[,1L],compress)
     blocks[[j]] <- b

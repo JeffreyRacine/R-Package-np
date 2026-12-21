@@ -32,9 +32,45 @@ test_that("Paired HLR and Lapenta-Lavergne retain observation-level contribution
   tiny <- npexogtest(y*1e-14, z, w, x = x)
   expect_equal(tiny$statistic, fit$statistic, tolerance = 1e-9)
   expect_identical(tiny$p.value, fit$p.value)
+  expect_warning(npexogtest(y, z, z, B = 39L), "no excluded instrument")
+  # Dense observation-space reference for the default no-control scores.
+  # Only some regression profiles repeat. The bootstrap is not the oracle.
+  id <- 0:39
+  zz <- (id %% 29)/28
+  ww <- ((17*id) %% 41)/40
+  yy <- cos(id*.31) + .3*ww
+  std <- function(t) {
+    t <- t - mean(t)
+    t/sqrt(mean(t^2))
+  }
+  gram <- function(t, h) exp(-.5*(outer(t, t, "-")/h)^2)
+  n <- length(yy)
+  Q <- qr.Q(qr(cbind(1, zz, zz^2, zz^3)))
+  P <- diag(n) - tcrossprod(Q)
+  J <- gram(zz, .5*n^(-.2)) + gram(std(zz), n^(-.2))
+  L <- P %*% solve(diag(n) + P %*% J %*% P, P)
+  a0 <- drop(L %*% yy)
+  kernels <- list(broad = gram(ww, .2) + .5*gram(std(ww), .5),
+                  fine = gram(std(ww), .2))
+  ref <- vapply(kernels, function(K) {
+    M <- L %*% K %*% t(L)
+    den <- sqrt(sum(diag(M)*a0^2))
+    diag(M) <- 0
+    sum(a0*(M %*% a0))/den
+  }, numeric(1L))
   # Equal D profiles have different instruments and outcomes.
   for (compress in c(FALSE, TRUE)) {
     options(np.profile.compress = compress)
+    gold <- npexogtest(yy, zz, ww, B = 39L)
+    expect_equal(gold$calibration$components, ref, tolerance = 1e-9)
+    small <- npexogtest(yy*1e-14, zz, ww, B = 39L)
+    expect_equal(small$statistic, gold$statistic, tolerance = 1e-9)
+    expect_identical(small$p.value, gold$p.value)
+    big <- yy + 1e10
+    shifted <- npexogtest(big, zz, ww, B = 39L)
+    rounded <- npexogtest(big - 1e10, zz, ww, B = 39L)
+    expect_equal(shifted$statistic, rounded$statistic, tolerance = 1e-9)
+    expect_identical(shifted$p.value, rounded$p.value)
     h <- npexogtest(y ~ z | w | x + g, data = a, B = 73L,
                     control = list(scale = "as-is"))
     expect_equal(h$p.value, 5/74)

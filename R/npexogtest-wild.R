@@ -107,6 +107,8 @@
     if (rule=="refined" && (is.null(x) || ncol(x)!=1L || !is.numeric(x[[1L]])))
       stop("refined Lapenta-Lavergne requires one numeric control")
   }
+  if (all(w[[1L]]==z[[1L]]))
+    warning("identical z and w give no excluded instrument variation",call.=FALSE)
   if (length(unique(w[[1L]]))==2L)
     warning("binary w limits the identifying content of this moment",call.=FALSE)
   if (!is.finite(diff(range(as.double(y)))) || max(y)==min(y))

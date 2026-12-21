@@ -387,7 +387,8 @@ npexogtest <- function(y, z, w, ..., data = NULL, subset, na.action = stats::na.
     prepared <- .npRmpi_scatter_prepare(parts, comm = 1L)
     bytes <- sum(as.double(prepared$lengths))
     if (!is.finite(bytes) || bytes > 64 * 1024^2 || bytes != length(prepared$bytes))
-      stop("invalid exogeneity packet size")
+      stop("invalid exogeneity packet size: ",
+             "maximum aggregate payload is 64 MiB")
     # Finish preparation before waking the workers. Drain a whole
     # collective before delivering a controller interrupt.
     ans <- suspendInterrupts({
@@ -1060,7 +1061,8 @@ summary.npexogtest <- function(object, ...) {
   rest <- diagonal
   used <- 0L
   while (max(rest)>1e-12*max(diagonal)) {
-    if (used == cap) stop("BH factor budget exhausted before convergence")
+    if (used == cap) stop("BH factor budget exhausted before convergence: ",
+             "rank limit floor(2^22/n) reached")
     k <- which.max(rest)
     column <- pair(idx,rep.int(k,m),grid)
     if (used) {
@@ -1508,7 +1510,8 @@ summary.npexogtest <- function(object, ...) {
     f <- as.double(tabulate(id))
     r <- sqrt(f)
     k <- length(f)
-    if (as.double(k)^2 > 2^24) stop("refined kernel workspace exceeded")
+    if (as.double(k)^2 > 2^24) stop("refined kernel workspace exceeded: ",
+             "more than 4096 distinct regression profiles in a stratum")
     h <- .5*m^(-1/(6+dims))
     T <- matrix(r,k,1L)
     distance <- matrix(0,k,k)
@@ -1585,7 +1588,8 @@ summary.npexogtest <- function(object, ...) {
   at <- which(!duplicated(groups))
   freq <- tabulate(groups)
   m <- length(at)
-  if (as.double(n)*m>2^24) stop("refined marker workspace exceeded")
+  if (as.double(n)*m>2^24) stop("refined marker workspace exceeded: ",
+             "n times the number of marker profiles exceeds 2^24")
   H <- vapply(at,function(k) as.double(.np_exog_mark(features,seq_len(n),k)),numeric(n))
   H <- .np_exog_k2_apply(fit,H)/sqrt(n)
   signal <- drop(crossprod(y,H))
