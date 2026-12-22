@@ -38,40 +38,75 @@
 # Include the full bank allowance even when it will not be used. This is
 # separate from the underlying fit, allocator overhead and per-rank RSS.
 .np_iv_tied_width <- function() 128L
+# Never pool an entire training matrix. The width is independent of the
+# number of local donors. Blocks of 32 remain the arithmetic unit.
+.np_iv_tied_span <- function(n) {
+  width <- .np_iv_tied_width()
+  width * if (n>=1024L) 4L else 2L
+}
+
 .np_iv_tied_bytes <- function(n, tracked) {
   n <- as.double(n)
-  panels <- n * (5 * 512 + 6 * 32 + 6 * tracked) + 8 * 32768
-  # Instrument and output blocks, one panel's work and four fixed products.
-  extra <- (2 * n + 12 * 512) * .np_iv_tied_width() + 4 * n
-  8 * (panels + extra + .np_iv_ad_bank_limit())
+  # The earlier check reserve is retained. Tie checking and scoring
+  # are disjoint: the score workspace dies before checking starts.
+  common <- n * (6 * 32 + 6 * tracked + 4) + 8 * 32768
+  check <- n * 5 * 512 + (2 * n + 12 * 512) * .np_iv_tied_width()
+  # Terminal differentials, scores and an assembly reserve. The training
+  # columns have already been released when output evaluation begins.
+  scores <- (3 * n + 12 * 512) * .np_iv_tied_span(n)
+  8 * (common + max(check,scores) + .np_iv_ad_bank_limit())
 }
 
 # Stream the original tiles once for several 32-donor right sides.
 # Keep the BLAS dimensions of each product, including the short tail.
 .np_iv_tied_apply <- function(H,du,donors,u) {
   columns <- matrix(0,H$m,length(donors))
-  parts <- lapply(du,function(x) matrix(0,H$m,ncol(x)))
+  product <- matrix(0,H$m,length(donors))
+  ends <- cumsum(vapply(du,ncol,integer(1)))
+  starts <- c(1L,ends[-length(ends)]+1L)
   for (i in .np_iv_chunks(seq_len(H$m),.np_iv_mf_width(H$n))) {
     rows <- H$rows(i)
     columns[i,] <- rows[,donors,drop=FALSE]
-    for (k in seq_along(du)) parts[[k]][i,] <- rows %*% du[[k]]
+    for (k in seq_along(du))
+      product[i,starts[k]:ends[k]] <- rows %*% du[[k]]
   }
-  H$panel(donors,columns=columns)(u)+do.call(cbind,parts)
+  H$panel(donors,columns=columns)(u)+product
 }
 
-.np_iv_tied_batch <- function(o,path,donors,targets) {
-  du <- lapply(.np_iv_chunks(donors,32L),function(j) {
+.np_iv_tied_terminal <- function(o,path,donors) {
+  # The raw marginal kernel returns all donors on each row visit. The
+  # reverse action is fixed, even though the vector acted on changes.
+  # Keep its requested columns for this batch only. Projected columns
+  # still use their own 32-column products and the original certificate.
+  if (o$d && length(donors)>32L &&
+      (is.null(o$C$L) || o$C$error>1e-14*o$C$size)) {
+    columns <- .np_iv_ad_columns(o$C,donors)
+    marginal <- o$C$panel
+    o$C$panel <- function(cases)
+      marginal(cases,columns=columns[,match(cases,donors),drop=FALSE])
+  }
+  lapply(.np_iv_chunks(donors,32L),function(j) {
     a <- .np_iv_ad_panel(o,path,j,terminal=TRUE)
     .np_iv_hat_pulse()
     a
   })
+}
+
+.np_iv_tied_batch <- function(o,path,donors,targets) {
+  du <- .np_iv_tied_terminal(o,path,donors)
   u <- drop(path$states[[1L]]$u)
   parent <- drop(path$inputs$parent)
-  block <- lapply(targets,function(e) {
+  # Fill consecutive evaluated rows directly. Do not hold a second
+  # list of all score panels while assembling the final donor block.
+  scores <- matrix(0,o$n,length(donors))
+  start <- 1L
+  for (e in targets) {
     d <- .np_iv_tied_apply(e$C,du,donors,u)
-    d+e$P$panel(donors)(parent)
-  })
-  do.call(rbind,block)
+    last <- start+nrow(d)-1L
+    scores[start:last,] <- d+e$P$panel(donors)(parent)
+    start <- last+1L
+  }
+  scores
 }
 
 .np_iv_tied_scores <- function(s, plan, cases) {
@@ -100,12 +135,13 @@
       !is.null(e$P$bind) && !is.null(e$C$bind) &&
       is.null(e$C$L) && is.null(e$C$sites),logical(1)))
   if (batch) path$fast <- .np_iv_ad_single_bank(o,path,cases,TRUE)
-  for (j in .np_iv_chunks(seq_along(cases), if (batch) .np_iv_tied_width() else 32L)) {
+  for (j in .np_iv_chunks(seq_along(cases), if (batch) .np_iv_tied_span(plan$n) else 32L)) {
     scores <- if (batch) .np_iv_tied_batch(o,path,cases[j],targets) else
       do.call(rbind, .np_iv_ad_panel(o, path, cases[j], targets))
     for (k in .np_iv_chunks(seq_along(j),32L))
       squares <- squares + rowSums(scores[,k,drop=FALSE]^2)
     ties[, j] <- scores[plan$tracked, , drop = FALSE]
+    scores <- NULL
     .np_iv_hat_pulse()
   }
   list(value = value, squares = squares, ties = ties,
