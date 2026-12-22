@@ -63,7 +63,11 @@
     (center-K)/den[i]
   })
   if (identical(z,at)) H <- .np_iv_ad_project(H,x,h)
-  H$panel <- function(cases) {
+  H$bind <- function(v) {
+    value <- drop(.np_iv_ad_action(H,v))
+    function(cases) H$panel(cases,value)
+  }
+  H$panel <- function(cases,frozen=NULL) {
     if (any(f==.Machine$double.eps)) stop("IV density is on its numerical floor")
     J <- .np_iv_ad_columns(H,cases)
     w <- stats::dnorm(outer(at,z[cases],"-")/h)/(h*den)
@@ -72,7 +76,7 @@
       D <- .np_iv_ad_rows(n,m,function(i)(kernel(i,list())-Fz[i])/den[i])
       extra <- .np_iv_ad_columns(D,cases)
     }
-    function(v,value=drop(.np_iv_ad_action(H,v))) {
+    function(v,value=if (is.null(frozen)) drop(.np_iv_ad_action(H,v)) else frozen) {
       direct <- if (same) sweep(J,2L,v[cases]-mean(v),"*") else
         sweep(J,2L,v[cases],"*")+extra*mean(v)
       direct-w*value
@@ -117,14 +121,22 @@
       .np_iv_ad_contract(L,if (p) G else NULL,x,left,inputs)
     }
   }
-  H$panel <- function(cases) {
+  # The same target and RHS are revisited once per donor block. Only
+  # freeze the polynomial products, never the case or ridge response.
+  if (p<=1L) H$bind <- function(v) {
+    level <- drop(.np_iv_ad_action(L,v))
+    slope <- if (p || g) drop(.np_iv_ad_action(G,v))
+    function(cases) H$panel(cases,level,slope)
+  }
+  H$panel <- function(cases,level=NULL,gradient=NULL) {
     a <- .np_iv_ad_columns(L,cases)
     if (g) b <- .np_iv_ad_columns(G,cases)
     if (p) diff <- outer(at,x[cases],function(u,v) v-u)
     ridge <- positive()
     function(v) {
-      residual <- rep(v[cases],each=m)-drop(.np_iv_ad_action(L,v))
-      if (p || g) slope <- drop(.np_iv_ad_action(G,v))
+      residual <- rep(v[cases],each=m)-
+        (if (is.null(level)) drop(.np_iv_ad_action(L,v)) else level)
+      if (p || g) slope <- if (is.null(gradient)) drop(.np_iv_ad_action(G,v)) else gradient
       if (p) residual <- residual-diff*slope
       if (p>=2L) {
         term <- diff
@@ -1335,6 +1347,15 @@
   if (!is.null(target$P)) value <- value+act(target$P,inputs$parent)
   else if (offset) value <- value+target$b
   value
+}
+
+# Bind only the output actions at a single realized solution. The
+# training recurrence has changing inputs and retains its own panels.
+.np_iv_ad_bind_output <- function(e,path) {
+  if (isTRUE(e$training) || isTRUE(e$integral)) return(e)
+  if (!is.null(e$C$bind)) e$C$panel <- e$C$bind(drop(path$states[[1L]]$u))
+  if (!is.null(e$P$bind)) e$P$panel <- e$P$bind(drop(path$inputs$parent))
+  e
 }
 
 .np_iv_ad_selected <- function(s,o) {

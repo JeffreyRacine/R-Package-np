@@ -50,6 +50,8 @@
   value <- unlist(lapply(targets, function(e)
     as.numeric(.np_iv_ad_evaluate(o, path$inputs, path$states[[1L]]$u, e))),
     use.names = FALSE)
+  if (length(cases)>32L)
+    targets <- lapply(targets,.np_iv_ad_bind_output,path=path)
   squares <- numeric(plan$n)
   ties <- matrix(0, length(plan$tracked), length(cases))
   for (j in .np_iv_chunks(seq_along(cases), 32L)) {
