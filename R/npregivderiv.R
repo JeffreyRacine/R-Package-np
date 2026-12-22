@@ -778,33 +778,37 @@ plot.npregivderiv <- function(x,
     if (output=="plot") return(invisible(NULL))
     return(result)
   }
-  if (!is.null(x[["iv.record"]][["strata"]]))
-    x <- .np_iv_strata_curve(x,supplied)
-  if (!is.null(x[["iv.record"]][["finite"]]))
-    return(.np_iv_fd_plot(x,gradients,data.overlay,data.rug,dots[!inference],
-      supplied,match.arg(output),neval))
-  if (identical(supplied$errors,"asymptotic")) {
-    if (identical(supplied$center,"bias-corrected"))
-      stop("Direct IV analytic uncertainty is available for the raw regularized fit. Use center = \"estimate\".",call.=FALSE)
-    graphics <- dots[!inference]
-    return(.np_iv_asymptotic_bands(x,
-      .np_iv_direct_band_spec(x, gradients, data.overlay, data.rug, graphics, neval),
-      supplied, graphics, match.arg(output)))
+  run <- function() {
+    if (!is.null(x[["iv.record"]][["strata"]]))
+      x <- .np_iv_strata_curve(x,supplied)
+    if (!is.null(x[["iv.record"]][["finite"]]))
+      return(.np_iv_fd_plot(x,gradients,data.overlay,data.rug,dots[!inference],
+        supplied,match.arg(output, c("plot", "data", "plot-data")),neval))
+    if (identical(supplied$errors,"asymptotic")) {
+      if (identical(supplied$center,"bias-corrected"))
+        stop("Direct IV analytic uncertainty is available for the raw regularized fit. Use center = \"estimate\".",call.=FALSE)
+      graphics <- dots[!inference]
+      return(.np_iv_asymptotic_bands(x,
+        .np_iv_direct_band_spec(x, gradients, data.overlay, data.rug, graphics, neval),
+        supplied, graphics, match.arg(output, c("plot", "data", "plot-data"))))
+    }
+    if (length(supplied))
+      return(.np_iv_continuous_bands(x, "npregivderiv", gradients, supplied, dots[!inference],
+        match.arg(output, c("plot", "data", "plot-data")), data.overlay, data.rug, neval))
+    if (!is.null(neval)) stop("neval requires continuous IV pairs bands for this estimator.", call. = FALSE)
+    spec <- .np_iv_plot_spec(
+      object = x,
+      family = "npregivderiv",
+      gradients = gradients,
+      data_overlay = data.overlay,
+      data_rug = data.rug,
+      dots = dots[!inference]
+    )
+    output <- match.arg(output, c("plot", "data", "plot-data"))
+    result <- .np_plot_data_from_iv(spec, spec$variable)
+    if (!identical(output, "data")) .np_iv_plot_render(spec)
+    if (identical(output, "plot")) invisible(NULL) else result
   }
-  if (length(supplied))
-    return(.np_iv_continuous_bands(x, "npregivderiv", gradients, supplied, dots[!inference],
-      match.arg(output), data.overlay, data.rug, neval))
-  if (!is.null(neval)) stop("neval requires continuous IV pairs bands for this estimator.", call. = FALSE)
-  spec <- .np_iv_plot_spec(
-    object = x,
-    family = "npregivderiv",
-    gradients = gradients,
-    data_overlay = data.overlay,
-    data_rug = data.rug,
-    dots = dots[!inference]
-  )
-  output <- match.arg(output)
-  result <- .np_plot_data_from_iv(spec, spec$variable)
-  if (!identical(output, "data")) .np_iv_plot_render(spec)
-  if (identical(output, "plot")) invisible(NULL) else result
+  if (!length(supplied)) return(run())
+  .np_iv_plot_progress(supplied$errors, run())
 }

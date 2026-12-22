@@ -100,6 +100,7 @@
     hessenberg <- lapply(seq_len(lanes), function(j) matrix(0, width + 1L, width))
     for (j in active) basis[[j]][, 1L] <- residual[, j] / lengths[j]
     for (step in seq_len(width)) {
+      .np_iv_hat_pulse()
       input <- matrix(0, n, lanes)
       for (j in active) input[, j] <- basis[[j]][, step]
       result <- operator(input)
@@ -237,6 +238,7 @@
   }
   steps <- if (adaptive) s$selection$value else path$num.iterations
   for (iter in seq_len(steps)) {
+    .np_iv_hat_pulse()
     level <- integrate(z)
     r <- if (s$controls$smooth.residuals) residual(y - level) else initial - residual(level)
     weight <- counts * r
@@ -323,6 +325,7 @@
     train <- seq_len(n)
     steps <- if (adaptive) s$selection$value else path$norm.index
     for (iteration in seq_len(steps)) {
+      .np_iv_hat_pulse()
       k <- if (adaptive) 1L else iteration
       h.w <- path$bw.resid.w[k, ]
       h.z <- path$bw.resid.fitted.w.z[k, ]

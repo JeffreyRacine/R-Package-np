@@ -1,3 +1,18 @@
+# One clock for the entire request, including preparation and rendering.
+# A nested operator advances time only. Its iteration count is local to
+# that solve and must never replace completed sites or replications.
+.np_iv_plot_progress <- function(errors, expr) {
+  if (!.np_plot_progress_enabled()) return(force(expr))
+  .np_plot_progress_run({
+    previous <- .np_progress_runtime$iv_hat
+    on.exit(.np_progress_runtime$iv_hat <- previous, add = TRUE)
+    .np_progress_runtime$iv_hat <- function(...) .np_plot_progress_notify()
+    .np_plot_progress_notify(if (identical(errors, "asymptotic"))
+      "IV standard errors" else "Preparing IV refits")
+    force(expr)
+  }, enabled = TRUE, label = "IV inference", defer = TRUE)
+}
+
 .np_iv_asymptotic_bands <- function(object, spec, supplied, graphics, output, slope.method = NULL) {
   if (!is.null(object[["iv.shape.display"]]))
     stop("IV asymptotic standard errors require an unrestricted fit", call. = FALSE)
