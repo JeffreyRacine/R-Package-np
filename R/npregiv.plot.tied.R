@@ -1,0 +1,159 @@
+# Marginal training grids with a few repeated coordinates. Each donor
+# follows the selected path just once. Keep the original output actions
+# and enough complete rows to make the literal panel-wise tie decision.
+.np_iv_tied_plan <- function(s, at, direct, gradient) {
+  n <- length(at)
+  if (n <= 512L || n > 2048L || n != length(s$response) ||
+      !identical(direct, gradient) ||
+      !identical(s[["selection"]][["method"]], "landweber-fridman") ||
+      !is.null(s[["finite"]]) || !is.null(s[["regression.stages"]]) ||
+      !is.null(s$grid$zeval) || !is.null(s$grid$xeval) ||
+      !is.null(s$design$x) || NCOL(s$design$z) != 1L ||
+      NCOL(s$design$w) != 1L || !is.numeric(at) || any(!is.finite(at)))
+    return(NULL)
+  # A single-site last panel uses mpi.apply's random scatter tag in
+  # the original calculation. Leave its dispatch and caller RNG intact.
+  if (n %% 512L == 1L) return(NULL)
+  distinct <- !duplicated(at)
+  excess <- n - sum(distinct)
+  if (excess == 0L || excess > 32L) return(NULL)
+  z <- as.data.frame(s$design$z)[[1L]]
+  if (!is.numeric(z) || !is.numeric(as.data.frame(s$design$w)[[1L]]))
+    return(NULL)
+  order.z <- order(z)
+  if (!identical(as.numeric(z[order.z]), as.numeric(at))) return(NULL)
+  tracked <- which(!distinct | duplicated(at, fromLast = TRUE))
+  # Budget panel comparisons, donor blocks, cached small actions and
+  # retained repetitions before constructing any operator.
+  bytes <- 8 * as.double(n) * (5 * 512 + 6 * 32 + 6 * length(tracked)) +
+    8 * 32768 * 8
+  if (bytes > 64 * 1024^2) return(NULL)
+  list(n = n, direct = direct, order = order.z, at = at, distinct = distinct, tracked = tracked,
+       lookup = match(at, at[distinct]), first = match(at, at),
+       panels = .np_iv_chunks(seq_len(n), 512L))
+}
+
+.np_iv_tied_scores <- function(s, plan, cases) {
+  o <- .np_iv_ad_build(s)
+  path <- .np_iv_ad_selected(s, o)
+  targets <- lapply(plan$panels, function(i) {
+    rows <- plan$order[i]
+    # The direct MPI scorer requests evaluated slope actions.
+    points <- if (o$d) as.data.frame(plan$at[i]) else o$z[rows, , drop = FALSE]
+    .np_iv_ad_target(o, points, as.integer(o$d), !o$d, rows)
+  })
+  value <- unlist(lapply(targets, function(e)
+    as.numeric(.np_iv_ad_evaluate(o, path$inputs, path$states[[1L]]$u, e))),
+    use.names = FALSE)
+  squares <- numeric(plan$n)
+  ties <- matrix(0, length(plan$tracked), length(cases))
+  for (j in .np_iv_chunks(seq_along(cases), 32L)) {
+    scores <- do.call(rbind, .np_iv_ad_panel(o, path, cases[j], targets))
+    squares <- squares + rowSums(scores^2)
+    ties[, j] <- scores[plan$tracked, , drop = FALSE]
+    .np_iv_hat_pulse()
+  }
+  list(value = value, squares = squares, ties = ties,
+       operator = .np_iv_tied_signature(o, path))
+}
+
+.np_iv_tied_check <- function(plan, result, displayed) {
+  se <- sqrt(result$squares)
+  for (i in plan$panels) {
+    if (!.np_iv_if_match(result$value[i], displayed[i]))
+      stop("The influence calculation could not reproduce this displayed IV target", call. = FALSE)
+    repeat.row <- !plan$distinct[i]
+    if (any(repeat.row)) {
+      # Equal entries drop out of all.equal.numeric (countEQ = FALSE).
+      # Preserve dimensions, donor order, and every non-self comparison,
+      # including a first occurrence in a preceding panel.
+      actual <- original <- matrix(0, length(i), plan$n)
+      rows <- i[repeat.row]
+      actual[repeat.row, ] <- result$ties[match(rows, plan$tracked), , drop = FALSE]
+      original[repeat.row, ] <- result$ties[match(plan$first[rows], plan$tracked), , drop = FALSE]
+      if (!isTRUE(all.equal(actual, original, tolerance = 1e-10)))
+        stop("The same IV plot coordinate has distinct case contributions", call. = FALSE)
+    }
+    first <- i[!repeat.row]
+    if (any(!is.finite(se[first])) || any(se[first] <= 0))
+      stop("structural plot covariance requires positive residual variation", call. = FALSE)
+  }
+  se[plan$distinct]
+}
+
+.np_iv_tied_grid <- function(s, plan, displayed, req, draws) {
+  result <- .np_iv_tied_parallel(s, plan)
+  se <- .np_iv_tied_check(plan, result, displayed)
+  # The direct MPI owner verifies the recomputed target, then reports
+  # the original display values verbatim.
+  if (plan$direct) result$value <- displayed
+  process <- list(center = result$value[plan$distinct], rows = matrix(se, ncol = 1L),
+                  residual = 1)
+  list(value = result$value, distinct = plan$distinct, lookup = plan$lookup,
+       limits = .np_plot_structural_gaussian(process, req$alpha, req$band, draws))
+}
+
+# A rank owns consecutive whole donor blocks. The final, shorter block
+# remains last. No operator closures are copied between processes.
+.np_iv_tied_partition <- function(n, ranks) {
+  blocks <- ceiling(n / 32)
+  count <- min(blocks, ranks)
+  sizes <- blocks %/% count + (seq_len(count) <= blocks %% count)
+  last <- cumsum(sizes)
+  lapply(seq_along(last), function(j)
+    seq.int(as.integer((last[j] - sizes[j]) * 32L + 1L), as.integer(min(n, last[j] * 32L))))
+}
+
+.np_iv_tied_signature <- function(o, path) {
+  probe <- sin(seq_len(o$n))
+  stage <- function(h) {
+    if (is.null(h)) return(NULL)
+    basis <- if (!is.null(h$Q)) list(ncol(h$Q), colSums(h$Q * probe),
+                                      colSums(h$L * probe), h$size, h$error,
+                                      h$error <= 1e-14 * h$size)
+    list(basis, drop(.np_iv_ad_action(h, probe)))
+  }
+  list(path$param, path$step, path$states[[1L]]$q, path$states[[1L]]$u,
+       stage(o$A), stage(o$S), stage(o$C), stage(o$P),
+       if (o$d) stage(o$AJ), o$joint$error)
+}
+
+.np_iv_tied_chunk <- function(task, s, plan, parts) {
+  previous <- options(npRmpi.autodispatch.context = TRUE)
+  on.exit(options(previous), add = TRUE)
+  i <- parts[[task$start]]
+  .np_plot_with_local_compiled_eval({
+    result <- .np_iv_tied_scores(s, plan, i)
+    structure(matrix(result$squares, nrow = 1L), cases = i,
+              ties = result$ties, primal = result$value, operator = result$operator)
+  })
+}
+
+.np_iv_tied_collect <- function(out, parts, tasks) {
+  get.field <- function(key) lapply(parts, attr, which = key, exact = TRUE)
+  cases <- get.field("cases")
+  values <- get.field("primal")
+  signature <- get.field("operator")
+  n <- ncol(out)
+  if (!identical(unlist(cases, use.names = FALSE), seq_len(n)))
+    stop("Incomplete IV donor partition", call. = FALSE)
+  same <- function(x) all(vapply(x, identical, logical(1L), x[[1L]]))
+  if (is.null(signature[[1L]]) || !same(signature) || !same(values))
+    stop("The IV plot operators disagree across ranks", call. = FALSE)
+  list(value = values[[1L]], squares = colSums(out),
+       ties = do.call(cbind, get.field("ties")))
+}
+
+.np_iv_tied_parallel <- function(s, plan) {
+  parts <- .np_iv_tied_partition(plan$n, .npRmpi_bootstrap_worker_count(comm = 1L) + 1L)
+  label <- if (plan$direct) "Evaluating direct IV case contributions" else
+    "Evaluating IV case contributions"
+  .npRmpi_bootstrap_fanout_enabled(n = plan$n, B = length(parts), chunk.size = 1L, what = label)
+  tasks <- .npRmpi_bootstrap_chunk_tasks(length(parts), 1L, with.seeds = FALSE)
+  .npRmpi_bootstrap_run_fanout(tasks, .np_iv_tied_chunk, ncol.out = plan$n,
+    what = label, progress.label = label, progress.unit = "block",
+    profile.where = if (plan$direct) "mpi.applyLB:direct-iv-case-scores" else
+      "mpi.applyLB:iv-case-scores",
+    metadata.reducer = .np_iv_tied_collect,
+    s = s, plan = plan, parts = parts)
+}

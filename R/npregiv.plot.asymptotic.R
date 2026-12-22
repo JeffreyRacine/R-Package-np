@@ -48,7 +48,10 @@
     (!is.null(s[["selection"]]) || direct || identical(s$method,"Landweber-Fridman")) &&
     is.null(s$grid$zeval) && is.null(s$grid$xeval) &&
     is.null(s$design$x) && NCOL(s$design$z)==1L
-  if (finite) calc <- .np_iv_fd_scores(s) else if (!direct && !marginal) calc <- .np_iv_if_plot_prepare(s)
+  tied <- if (!marginal && length(at) > 512L && !joint && is.null(site) &&
+              !isTRUE(spec$evaluated) && req$center == "estimate" && is.null(slope.method))
+    .np_iv_tied_plan(s, at, direct, spec$gradients)
+  if (finite) calc <- .np_iv_fd_scores(s) else if (!direct && !marginal && is.null(tied)) calc <- .np_iv_if_plot_prepare(s)
   contrast <- !is.null(spec[["contrast"]])
   if (contrast) {
     corrected <- differentiated <- FALSE
@@ -63,6 +66,14 @@
     lookup <- grid$lookup
     limits <- grid$limits
     if (is.null(limits$settings$draws)) joint <- FALSE
+  } else if (!is.null(tied)) {
+    corrected <- differentiated <- FALSE
+    pilot <- NULL
+    grid <- .np_iv_tied_grid(s, tied, spec$curve.args$y, req, draws)
+    raw <- center <- list(value = grid$value)
+    limits <- grid$limits
+    distinct <- grid$distinct
+    lookup <- grid$lookup
   } else if (marginal) {
     corrected <- differentiated <- FALSE
     pilot <- NULL

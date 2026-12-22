@@ -1,0 +1,29 @@
+test_that("tied IV scores keep all donors and reject mismatched rank operators", {
+  for (n in c(513L, 1025L, 1655L)) {
+    for (r in c(2L, 4L, 65L)) {
+      parts <- .np_iv_tied_partition(n, r)
+      expect_identical(unlist(parts, use.names = FALSE), seq_len(n))
+      expect_true(all(head(lengths(parts), -1L) %% 32L == 0L))
+      expect_true(diff(range(ceiling(lengths(parts) / 32))) <= 1)
+    }
+  }
+  x <- matrix(1, 2L, 4L)
+  part <- function(i) structure(matrix(1, 1L, 4L), cases = i,
+    primal = seq_len(4L), operator = list(1, 2), ties = matrix(1, 2L, 2L))
+  p <- list(part(1:2), part(3:4))
+  expect_identical(.np_iv_tied_collect(x, p, NULL)$squares, rep(2, 4L))
+  expect_error(.np_iv_tied_collect(x, rev(p), NULL), "partition")
+  attr(p[[2]], "operator") <- list(1, 3)
+  expect_error(.np_iv_tied_collect(x, p, NULL), "operators disagree")
+})
+
+test_that("a final singleton retains its original scatter and RNG owner", {
+  for (n in c(513L, 514L, 1025L, 1026L)) {
+    z <- seq_len(n)
+    z[513L] <- z[512L]
+    s <- list(design = list(z = rev(z), w = z), response = z,
+              selection = list(method = "landweber-fridman"))
+    for (d in c(FALSE, TRUE))
+      expect_identical(is.null(.np_iv_tied_plan(s, z, d, d)), n %% 512L == 1L)
+  }
+})
