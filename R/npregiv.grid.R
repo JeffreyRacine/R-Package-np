@@ -25,6 +25,7 @@
   # Equal sites are adjacent in this traversal, including across panel edges.
   for (i in .np_iv_chunks(if (g==length(at)) seq_along(at) else order(lookup),512L)) {
     item <- panel(i)
+    .np_iv_hat_pulse()
     value[i] <- item$value
     keep <- distinct[i]
     if (any(!keep)) {
@@ -49,6 +50,7 @@
         .np_rng_scope_restore(stream)
         for (start in seq.int(1L,draws,by=block)) {
           last <- min(draws,start+block-1L)
+          .np_plot_progress_notify("Gaussian plot calibration")
           normal <- matrix(stats::rnorm(n*(last-start+1L)),nrow=n)
           simulated <- (scores %*% normal) / divisor
           maxima[start:last] <- pmax(maxima[start:last],apply(abs(simulated),2L,max))

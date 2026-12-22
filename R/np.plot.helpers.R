@@ -238,7 +238,7 @@
 }
 
 .np_plot_progress_run <- function(expr, enabled = FALSE,
-                                  label = "Plot bootstrap") {
+                                  label = "Plot bootstrap", defer = FALSE) {
   if (!isTRUE(enabled) || !.np_plot_progress_enabled())
     return(force(expr))
   previous <- .np_plot_progress_runtime$context
@@ -302,7 +302,10 @@
   }, add = TRUE)
   .np_plot_progress_runtime$context <- context
   .np_progress_runtime$fit_forward <- function() .np_plot_progress_notify()
-  context$state <- .np_progress_show_now(context$state)
+  if (defer) {
+    # The first eligible pulse supplies elapsed time after the usual grace.
+    context$fields <- character()
+  } else context$state <- .np_progress_show_now(context$state)
   value <- withVisible(force(expr))
   context$finished <- TRUE
   context$stage <- "complete"

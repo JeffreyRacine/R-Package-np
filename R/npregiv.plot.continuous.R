@@ -155,6 +155,7 @@
     lanes <- which(!batch$valid)
   }
   for (b in lanes) {
+    .np_iv_hat_pulse()
     s <- .np_iv_plot_subset(tuning, indices[,b])
     value[b,] <- tryCatch(.np_iv_plot_curve_value(s, at, gradient, pilot, slice),
       error=function(e) stop(sprintf("IV resample %d: %s", first+b-1L, conditionMessage(e)),
@@ -238,6 +239,7 @@
     draws <- .np_plot_structural_refit_draws(length(z), length(at), request$B, "inid", 1L,
       .np_iv_plot_resample_chunk, list(tuning = tuning, at = at, gradient = gradient, pilot = pilot),
       "Refitting fixed-path IV pairs")
+    .np_plot_progress_notify("Constructing IV intervals")
     .np_plot_structural_boot_bounds(draws, original$center, request$band,
       if (sd) "symmetric-sd" else "percentile", request$alpha)
   })

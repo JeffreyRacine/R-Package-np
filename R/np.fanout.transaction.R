@@ -318,7 +318,7 @@
 
 .npRmpi_fanout_receive <- function(tx, discard = FALSE, poll = TRUE, sleep = 0.0005,
                                   timeout = 0, started = 0, what = "fan-out",
-                                  recovery = NULL) {
+                                  recovery = NULL, waiting = NULL) {
   terminal.wait <- !discard && is.finite(tx$terminal.started)
   # Blocking apply remains blocking during computation. Only its completed-
   # result handshake uses bounded, interruptible polling.
@@ -333,6 +333,7 @@
     # it can acknowledge a ready terminal and enable that rank's CLOSED stage.
   }
   if (poll) {
+    idle <- 0L
     while (!isTRUE(mpi.iprobe(mpi.any.source(), mpi.any.tag(), tx$comm))) {
       if (discard) .npRmpi_fanout_cleanup_boundary(tx)
       if (terminal.wait) .npRmpi_fanout_terminal_boundary(tx)
@@ -341,6 +342,15 @@
         stop(sprintf("MPI %s dispatch timeout waiting on worker results (timeout=%.3fs)",
                      what, timeout), call. = FALSE)
       if (discard) .npRmpi_fanout_recovery_step(recovery)
+      # Optional coordinator clock only. No receipt pump, task credits or
+      # callbacks during recovery or the terminal acknowledgement handshake.
+      if (!is.null(waiting) && !discard && !terminal.wait) {
+        idle <- idle + 1L
+        if (idle == 128L) {
+          idle <- 0L
+          waiting()
+        }
+      }
       Sys.sleep(sleep)
     }
   } else {
@@ -739,7 +749,8 @@
   timeout <- .npRmpi_bootstrap_dispatch_timeout_sec()
   started <- unname(proc.time()[["elapsed"]])
   receive <- function() {
-    message <- .npRmpi_fanout_receive(tx, timeout = timeout, started = started, what = what)
+    message <- .npRmpi_fanout_receive(tx, timeout = timeout, started = started,
+      what = what, waiting = .np_plot_progress_runtime$context$waiting)
     if (is.null(message)) return(invisible(NULL))
     if (identical(message$kind, "progress")) state$done <- state$done + message$boot
     if (identical(message$kind, "result")) {
