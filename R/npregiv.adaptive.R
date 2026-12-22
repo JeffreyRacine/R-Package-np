@@ -1301,7 +1301,7 @@
   .np_iv_ad_sequence(o,path)
 }
 
-.np_iv_ad_select <- function(s,o,grid) {
+.np_iv_ad_select <- function(s,o,grid,retain=FALSE) {
   tk <- grid$method=="tikhonov"
   x <- grid$grid
   k <- length(x)
@@ -1332,6 +1332,13 @@
   grid$value <- x[choice]
   grid$compared <- k>1L
   grid$exhausted <- grid$rule=="adaptive" && choice==k
+  if (retain) {
+    # Only this call's winner, never a penalty filter or a closure over
+    # losing paths. The full sequence has already passed the case check.
+    selected <- if (!tk) list(inputs=path$inputs,states=path$states[choice],
+      tk=FALSE,step=grid$step,param=grid$value)
+    return(list(selection=grid,selected=selected))
+  }
   grid
 }
 
@@ -1594,7 +1601,8 @@
     stop("starting.values with a separate zeval grid is not supported for npregivderiv")
   targets <- .np_iv_ad_outputs(o,z,TRUE,p,axes)
   if (external) targets <- c(targets,.np_iv_ad_outputs(o,at,FALSE,p,axes))
-  path <- .np_iv_ad_selected(s,o)
+  path <- o[["selected"]]
+  if (is.null(path)) path <- .np_iv_ad_selected(s,o)
   inputs <- path$inputs
   values <- lapply(targets,function(e)
     drop(.np_iv_ad_evaluate(o,inputs,path$states[[1L]]$u,e)))
@@ -1824,7 +1832,9 @@
       s$selection <- .np_iv_fd_select(s,o,grid)
     } else {
       o <- .np_iv_ad_checked(.np_iv_ad_comm(),.np_iv_ad_build(s))
-      s$selection <- .np_iv_ad_select(s,o,grid)
+      result <- .np_iv_ad_select(s,o,grid,retain=TRUE)
+      s$selection <- result$selection
+      o$selected <- result$selected
     }
     s$regularization <- s$selection$rule
     .np_iv_ad_replay(s,cl,args[flags],start,o)
