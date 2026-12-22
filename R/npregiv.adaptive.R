@@ -129,6 +129,8 @@
     function(cases,columns=NULL) H$panel(cases,level,slope,columns)
   }
   H$panel <- function(cases,level=NULL,gradient=NULL,columns=NULL) {
+    if (!is.null(columns) && g)
+      stop("Streamed level columns cannot replace IV gradient rows",call.=FALSE)
     if (!g || !p || is.null(level))
       a <- if (is.null(columns)) .np_iv_ad_columns(L,cases) else columns
     if (g) b <- .np_iv_ad_columns(G,cases)
@@ -1263,6 +1265,9 @@
   }
 }
 
+# Count doubles. The tied display reserves this same maximum.
+.np_iv_ad_bank_limit <- function() 300000
+
 # A single LF state. Bank the fixed primal right sides only. For an
 # evaluated output the whole instrument differential must be retained
 # for that block, not the coordinates sufficient for selection.
@@ -1273,7 +1278,7 @@
       is.null(o$P$bind) || !is.null(o$A$sites) || !is.null(o$C$sites))
     return(NULL)
   width <- o$A$terms+if (o$d) 0L else o$C$terms
-  if (as.double(o$n)*path$param*(width+3)>300000) return(NULL)
+  if (as.double(o$n)*path$param*(width+3)>.np_iv_ad_bank_limit()) return(NULL)
   if (o$d) o$J <- .np_iv_ad_steps(o$z[[1L]],o$J)
   .np_iv_ad_sequence(o,path,terminal)
 }
@@ -1642,7 +1647,12 @@
   targets <- .np_iv_ad_outputs(o,z,TRUE,p,axes)
   if (external) targets <- c(targets,.np_iv_ad_outputs(o,at,FALSE,p,axes))
   path <- o[["selected"]]
-  if (is.null(path)) path <- .np_iv_ad_selected(s,o)
+  if (is.null(path)) {
+    path <- .np_iv_ad_selected(s,o)
+  } else if (!identical(path$param,s$selection$value) ||
+             !identical(path$step,s$selection$step)) {
+    stop("Retained IV path disagrees with the selected regularization",call.=FALSE)
+  }
   inputs <- path$inputs
   values <- lapply(targets,function(e)
     drop(.np_iv_ad_evaluate(o,inputs,path$states[[1L]]$u,e)))

@@ -809,6 +809,12 @@ summary.npexogtest <- function(object, ...) {
 
 # Equivalent Epanechnikov kernel, truncated in the evaluation coordinate.
 .np_bh_kernel <- function(t, v, h, paired=FALSE, order=2L, pair=NULL, weight=NULL) {
+  if (!is.null(pair) || !is.null(weight)) {
+    if (!isTRUE(paired) || !isTRUE(order==2L) || is.factor(v) || is.factor(pair) ||
+        !length(v) || length(pair)!=length(v) || length(weight)!=length(t) ||
+        !length(t) || length(t)%%length(v)!=0L)
+      stop("Invalid paired BH quadrature tile",call.=FALSE)
+  }
   if (is.factor(v)) return(1 * outer(as.integer(t), as.integer(v), "=="))
   l <- pmax(-1,-t/h)
   r <- pmin(1,(1-t)/h)

@@ -78,3 +78,59 @@ test_that("near ties use the first ordinate and preserve the empirical anchor", 
     expect_identical(step(y, TRUE), original(y, TRUE))
   }
 })
+
+test_that("unbound and bound scalar products preserve row tiles and ridge donors", {
+  n <- 514L
+  x <- seq(-1, 1, length.out = n)
+  at <- seq(-.9, .9, length.out = 137L)
+  make <- function(g) {
+    force(g)
+    function(i) outer(at[i], x, function(a,b) (a + b + g) / n)
+  }
+  # Exercise the actual exceptional-row score at a specified positive ridge.
+  X <- cbind(1, x)
+  j <- c(2L, 135L)
+  A <- solve(crossprod(X) + diag(.01, 2L))
+  ridge <- .np_iv_ad_level_ridge(list(X=X, i=j, lambda=c(.01,.01),
+    inverse=array(A, c(2L, 2L, 2L)), kernel=function(i) rep(1, n),
+    mass=rep(n, 2L), level=cbind(1, at[j]), gradient=cbind(c(0,0), c(1,1))))
+  pos <- function() ridge
+  H <- .np_iv_ad_scalar(x, at, 1L, 0L, make, pos)
+  u <- sin(x)
+  ids <- c(1:95, 514L, 99:114)
+  du <- lapply(.np_iv_chunks(ids, 32L), function(i) outer(x, i, "*"))
+  expect_gt(length(at), .np_iv_mf_width(n))
+  expected <- H$panel(ids)(u) +
+    do.call(cbind, lapply(du, function(v) .np_iv_ad_action(H, v)))
+  expect_identical(.np_iv_tied_apply(H, du, ids, u), expected)
+  H$panel <- H$bind(u)
+  expect_identical(.np_iv_tied_apply(H, du, ids, u), expected)
+  G <- .np_iv_ad_scalar(x, at, 1L, 1L, make, pos)
+  expect_error(.np_iv_tied_apply(G, du, ids, u), "gradient rows")
+  expect_identical(G$bind(u)(ids)(u), G$panel(ids)(u))
+})
+
+test_that("uniform knots with many occurrences preserve the direct integral", {
+  z <- rep(c(4, 2, 0, 3, 1) / 4, c(19, 3, 249, 7, 236))
+  y <- outer(z, seq_len(32L), function(a,b) sin(a*b))
+  reference <- .np_iv_ad_integral(z)
+  expect_identical(.np_iv_ad_steps(z, reference)(y), reference(y))
+})
+
+test_that("paired BH products reject missing or incompatible second factors", {
+  x <- c(.25, .5)
+  w <- rep(.5, 2L)
+  expect_error(.np_bh_kernel(x, x, .2, TRUE, pair=x), "quadrature tile")
+  expect_error(.np_bh_kernel(x, x, .2, FALSE, pair=x, weight=w), "quadrature tile")
+  expect_error(.np_bh_kernel(x, x, .2, TRUE, 4L, x, w), "quadrature tile")
+  expect_error(.np_bh_kernel(x, x, .2, TRUE, pair=x[1], weight=w), "quadrature tile")
+  expect_error(.np_bh_kernel(x, x, .2, TRUE, pair=x, weight=w[1]), "quadrature tile")
+})
+
+test_that("tied workspace includes the full donor batch and primal bank", {
+  expect_identical(.np_iv_tied_width(), 128L)
+  expect_identical(.np_iv_ad_bank_limit(), 300000)
+  bytes <- .np_iv_tied_bytes(2048L, 64L)
+  expect_identical(bytes, 61 * 1024^2 + 8 * (4 * 2048 + 300000))
+  expect_lt(bytes, 64 * 1024^2)
+})
