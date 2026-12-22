@@ -1472,6 +1472,46 @@
   list(phi=phi,estimate=drop(.np_iv_ad_evaluate(o,path$inputs,state$u,e)))
 }
 
+# Resolve a single selected LF action once for these donors. The last
+# instrument differential suffices at external sites. Training and its
+# integral need the full training differential instead.
+.np_iv_ad_blocks <- function(o,path,targets,donors) {
+  literal <- function(j) .np_iv_ad_panel(o,path,j,targets)
+  if (length(donors)<=32L || o$nested || !is.null(o$fixed) || path$tk ||
+      is.null(o$P$bind) || length(path$param)!=1L) return(literal)
+  training <- all(vapply(targets,function(e)
+    isTRUE(e$training) || isTRUE(e$integral),logical(1)))
+  if (!training) {
+    if (length(targets)!=1L) return(literal)
+    e <- targets[[1L]]
+    if (is.null(e$C$bind) || is.null(e$P$bind) || e$C$m>512L)
+      return(literal)
+  }
+  path$fast <- .np_iv_ad_single_bank(o,path,donors,!training)
+  if (is.null(path$fast)) return(literal)
+  parent <- drop(path$inputs$parent)
+  o$P$panel <- o$P$bind(parent)
+  if (!training) {
+    e <- .np_iv_ad_bind_output(e,path)
+    u <- drop(path$states[[1L]]$u)
+    return(function(j) {
+      du <- .np_iv_ad_panel(o,path,j,terminal=TRUE)
+      d <- e$C$panel(j)(u)+.np_iv_ad_action(e$C,du)
+      stats::setNames(list(d+e$P$panel(j)(parent)),names(targets))
+    })
+  }
+  if (length(targets)==1L && isTRUE(targets[[1L]]$training))
+    return(function(j) stats::setNames(.np_iv_ad_panel(o,path,j),names(targets)))
+  y <- drop(path$inputs$y)
+  level <- drop(o$J(path$states[[1L]]$q))+mean(y)
+  function(j) {
+    z <- .np_iv_ad_panel(o,path,j)[[1L]]
+    lapply(targets,function(e) {
+      if (e$integral) sweep(e$integrate(z),2L,(y-level)[j]/o$n,"+") else z
+    })
+  }
+}
+
 .np_iv_ad_influence <- function(s) {
   o <- .np_iv_ad_build(s)
   path <- .np_iv_ad_selected(s,o)
@@ -1482,9 +1522,10 @@
       .np_iv_ad_target(o,at,as.integer(gradient),training,training.rows)
     compress <- if (is.null(left)) identity else function(x) left%*%x
     value <- compress(.np_iv_ad_evaluate(o,path$inputs,path$states[[1L]]$u,e))
+    blocks <- .np_iv_ad_blocks(o,path,list(e),seq_len(o$n))
     D <- matrix(0,length(value),o$n)
     for (cases in .np_iv_chunks(seq_len(o$n),32L)) {
-      block <- .np_iv_ad_panel(o,path,cases,list(e))[[1L]]
+      block <- blocks(cases)[[1L]]
       D[,cases] <- compress(block)
       .np_iv_hat_pulse()
     }
@@ -1550,11 +1591,10 @@
   }))
   total <- NULL
   .np_iv_hat_pulse("IV standard errors",total=length(cases))
-  training <- length(targets)==1L && isTRUE(targets[[1L]]$training)
-  if (training) path$fast <- .np_iv_ad_single_bank(o,path,cases)
+  blocks <- .np_iv_ad_blocks(o,path,targets,cases)
   completed <- 0L
   for (i in .np_iv_chunks(cases,32L)) {
-    block <- if (training) stats::setNames(.np_iv_ad_panel(o,path,i),names(targets)) else .np_iv_ad_panel(o,path,i,targets)
+    block <- blocks(i)
     var <- lapply(block,function(d) rowSums(d^2))
     total <- if (is.null(total)) var else Map("+",total,var)
     completed <- completed+length(i)
@@ -1996,8 +2036,9 @@
   path <- .np_iv_ad_selected(s,o)
   e <- .np_iv_ad_target(o,as.data.frame(at),as.integer(g),training,rows)
   value <- drop(.np_iv_ad_evaluate(o,path$inputs,path$states[[1L]]$u,e))
+  blocks <- .np_iv_ad_blocks(o,path,list(e),donors)
   D <- matrix(0,length(at),length(donors))
   for (j in .np_iv_chunks(seq_along(donors),32L))
-    D[,j] <- .np_iv_ad_panel(o,path,donors[j],list(e))[[1L]]
+    D[,j] <- blocks(donors[j])[[1L]]
   list(value=value,scores=D)
 }
