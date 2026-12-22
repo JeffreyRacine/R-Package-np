@@ -1237,16 +1237,27 @@
 .np_iv_ad_steps <- function(z,original) {
   force(original)
   g <- .np_quadrature_prepare(z)
-  if (g$n<3L || any(!g$keep)) return(original)
-  lower <- g$order[-g$n]
-  upper <- g$order[-1L]
+  knots <- g$order[g$keep]
+  m <- length(knots)
+  if (m<3L) return(original)
+  lower <- knots[-m]
+  upper <- knots[-1L]
+  scatter <- g$map[g$inverse]
+  if (m<g$n) first <- match(z,z)
   function(rhs,transpose=FALSE) {
     if (transpose || ncol(rhs)==1L || !is.numeric(rhs) || nrow(rhs)!=g$n)
       return(original(rhs,transpose))
+    # The original integral verifies repeated ordinates, then reads
+    # the first occurrence. Center after restoring all multiplicities.
+    if (m<g$n) {
+      canonical <- rhs[first,,drop=FALSE]
+      if (any(abs(rhs-canonical)>1e-8*(1+abs(canonical))))
+        stop("The fitted IV slope is inconsistent at repeated structural coordinates")
+    }
     edge <- g$dx*(rhs[lower,,drop=FALSE]+rhs[upper,,drop=FALSE])/2
     totals <- vapply(seq_len(ncol(edge)),function(j)cumsum(edge[,j]),
                      numeric(length(lower)))
-    v <- rbind(0,totals)[g$inverse,,drop=FALSE]
+    v <- rbind(0,totals)[scatter,,drop=FALSE]
     v-.np_iv_repeat_mean(v)
   }
 }
