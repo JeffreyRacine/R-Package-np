@@ -20,6 +20,11 @@
   z <- as.data.frame(s$design$z)[[1L]]
   if (!is.numeric(z) || !is.numeric(as.data.frame(s$design$w)[[1L]]))
     return(NULL)
+  # The shared scheduler assigns work to the coordinator only when
+  # tasks outnumber workers. Keep the panel schedule if whole donor
+  # blocks cannot give each rank a useful task.
+  if (.npRmpi_bootstrap_worker_count(comm = 1L) >= ceiling(n / 32))
+    return(NULL)
   order.z <- order(z)
   if (!identical(as.numeric(z[order.z]), as.numeric(at))) return(NULL)
   tracked <- which(!distinct | duplicated(at, fromLast = TRUE))

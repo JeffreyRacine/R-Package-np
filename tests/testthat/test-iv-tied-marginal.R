@@ -18,6 +18,8 @@ test_that("tied IV scores keep all donors and reject mismatched rank operators",
 })
 
 test_that("a final singleton retains its original scatter and RNG owner", {
+  local_mocked_bindings(.npRmpi_bootstrap_worker_count = function(comm) 1L,
+                        .package = "npRmpi")
   for (n in c(513L, 514L, 1025L, 1026L)) {
     z <- seq_len(n)
     z[513L] <- z[512L]
@@ -25,5 +27,21 @@ test_that("a final singleton retains its original scatter and RNG owner", {
               selection = list(method = "landweber-fridman"))
     for (d in c(FALSE, TRUE))
       expect_identical(is.null(.np_iv_tied_plan(s, z, d, d)), n %% 512L == 1L)
+  }
+})
+
+test_that("the donor schedule keeps a full task for rank zero", {
+  workers <- 16L
+  local_mocked_bindings(.npRmpi_bootstrap_worker_count = function(comm) workers,
+                        .package = "npRmpi")
+  z <- seq_len(514L)
+  z[513L] <- z[512L]
+  s <- list(response = z, design = list(w = z, z = rev(z)),
+            selection = list(method = "landweber-fridman"))
+  for (d in c(FALSE, TRUE)) {
+    workers <- 16L
+    expect_false(is.null(.np_iv_tied_plan(s, z, d, d)))
+    workers <- 17L
+    expect_null(.np_iv_tied_plan(s, z, d, d))
   }
 })
