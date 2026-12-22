@@ -79,6 +79,7 @@
     all(vapply(targets,function(e)
       !is.null(e$P$bind) && !is.null(e$C$bind) &&
       is.null(e$C$L) && is.null(e$C$sites),logical(1)))
+  if (batch) path$fast <- .np_iv_ad_single_bank(o,path,cases,TRUE)
   for (j in .np_iv_chunks(seq_along(cases), if (batch) 128L else 32L)) {
     scores <- if (batch) .np_iv_tied_batch(o,path,cases[j],targets) else
       do.call(rbind, .np_iv_ad_panel(o, path, cases[j], targets))
