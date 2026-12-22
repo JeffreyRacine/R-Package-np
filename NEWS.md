@@ -1,5 +1,9 @@
 # np 0.80-4
 
+* Long `npregiv` and `npregivderiv` plots report progress while computing
+  intervals. Eligible pointwise and Bonferroni asymptotic plots with
+  repeated training coordinates reuse case calculations across panels.
+
 * In inventory mode, `summary(npbin(...))` reports exact ties in numeric
   predictors and their implications for univariate Gaussian density
   cross-validation as the bandwidth tends to zero.
