@@ -65,11 +65,11 @@
   if (identical(z,at)) H <- .np_iv_ad_project(H,x,h)
   H$bind <- function(v) {
     value <- drop(.np_iv_ad_action(H,v))
-    function(cases) H$panel(cases,value)
+    function(cases,columns=NULL) H$panel(cases,value,columns)
   }
-  H$panel <- function(cases,frozen=NULL) {
+  H$panel <- function(cases,frozen=NULL,columns=NULL) {
     if (any(f==.Machine$double.eps)) stop("IV density is on its numerical floor")
-    J <- .np_iv_ad_columns(H,cases)
+    J <- if (is.null(columns)) .np_iv_ad_columns(H,cases) else columns
     w <- stats::dnorm(outer(at,z[cases],"-")/h)/(h*den)
     w[f<.Machine$double.eps,] <- 1/n
     if (!same) {
@@ -126,10 +126,11 @@
   if (p<=1L) H$bind <- function(v) {
     level <- drop(.np_iv_ad_action(L,v))
     slope <- if (p || g) drop(.np_iv_ad_action(G,v))
-    function(cases) H$panel(cases,level,slope)
+    function(cases,columns=NULL) H$panel(cases,level,slope,columns)
   }
-  H$panel <- function(cases,level=NULL,gradient=NULL) {
-    a <- .np_iv_ad_columns(L,cases)
+  H$panel <- function(cases,level=NULL,gradient=NULL,columns=NULL) {
+    if (!g || !p || is.null(level))
+      a <- if (is.null(columns)) .np_iv_ad_columns(L,cases) else columns
     if (g) b <- .np_iv_ad_columns(G,cases)
     if (p) diff <- outer(at,x[cases],function(u,v) v-u)
     ridge <- positive()

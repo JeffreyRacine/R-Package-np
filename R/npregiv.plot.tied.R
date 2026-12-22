@@ -40,13 +40,15 @@
 
 # Stream the original tiles once for several 32-donor right sides.
 # Keep the BLAS dimensions of each product, including the short tail.
-.np_iv_tied_apply <- function(H,du) {
+.np_iv_tied_apply <- function(H,du,donors,u) {
+  columns <- matrix(0,H$m,length(donors))
   parts <- lapply(du,function(x) matrix(0,H$m,ncol(x)))
   for (i in .np_iv_chunks(seq_len(H$m),.np_iv_mf_width(H$n))) {
     rows <- H$rows(i)
+    columns[i,] <- rows[,donors,drop=FALSE]
     for (k in seq_along(du)) parts[[k]][i,] <- rows %*% du[[k]]
   }
-  do.call(cbind,parts)
+  H$panel(donors,columns)(u)+do.call(cbind,parts)
 }
 
 .np_iv_tied_batch <- function(o,path,donors,targets) {
@@ -58,7 +60,7 @@
   u <- drop(path$states[[1L]]$u)
   parent <- drop(path$inputs$parent)
   block <- lapply(targets,function(e) {
-    d <- e$C$panel(donors)(u)+.np_iv_tied_apply(e$C,du)
+    d <- .np_iv_tied_apply(e$C,du,donors,u)
     d+e$P$panel(donors)(parent)
   })
   do.call(rbind,block)
