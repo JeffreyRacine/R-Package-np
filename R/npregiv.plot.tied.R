@@ -4,7 +4,7 @@
 .np_iv_tied_plan <- function(s, at, direct, gradient) {
   n <- length(at)
   if (n <= 512L || n > 2048L || n != length(s$response) ||
-      direct || gradient ||
+      !identical(direct, gradient) ||
       !identical(s[["selection"]][["method"]], "landweber-fridman") ||
       !is.null(s[["finite"]]) || !is.null(s[["regression.stages"]]) ||
       !is.null(s$grid$zeval) || !is.null(s$grid$xeval) ||
@@ -35,7 +35,9 @@
   path <- .np_iv_ad_selected(s, o)
   targets <- lapply(plan$panels, function(i) {
     rows <- plan$order[i]
-    .np_iv_ad_target(o, o$z[rows, , drop = FALSE], 0L, TRUE, rows)
+    # Direct plot scores use evaluated, not indexed training, actions.
+    points <- if (o$d) as.data.frame(plan$at[i]) else o$z[rows, , drop = FALSE]
+    .np_iv_ad_target(o, points, as.integer(o$d), !o$d, rows)
   })
   value <- unlist(lapply(targets, function(e)
     as.numeric(.np_iv_ad_evaluate(o, path$inputs, path$states[[1L]]$u, e))),
