@@ -98,6 +98,39 @@
        limits = .np_plot_structural_gaussian(process, req$alpha, req$band, draws))
 }
 
+# A complete row can be evaluated on a single rank even when different
+# machines or matrix products round differently. Sharing its donors needs
+# a common numerical environment. Test that before any score calculation.
+.np_iv_tied_environment <- function() {
+  list(host = Sys.info()[c("nodename", "machine", "release")],
+       version = R.version.string, blas = extSoftVersion()["BLAS"],
+       product = getOption("matprod"),
+       threads = Sys.getenv(c("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
+                              "VECLIB_MAXIMUM_THREADS", "OMP_NUM_THREADS")))
+}
+
+.np_iv_tied_probe <- function(task, reference) {
+  key <- .np_iv_tied_environment()
+  matrix(c(mpi.comm.rank(1L), as.integer(identical(key, reference))), nrow = 1L)
+}
+
+.np_iv_tied_compatible <- function() {
+  workers <- .npRmpi_bootstrap_worker_count(comm = 1L)
+  if (!workers) return(TRUE)
+  label <- "Checking IV plot arithmetic"
+  ranks <- workers + 1L
+  .npRmpi_bootstrap_fanout_enabled(B = ranks, chunk.size = 1L, what = label)
+  reference <- .np_iv_tied_environment()
+  if (!isTRUE(nzchar(reference$host[["nodename"]], keepNA = TRUE))) return(FALSE)
+  tasks <- .npRmpi_bootstrap_chunk_tasks(ranks, 1L, with.seeds = FALSE)
+  status <- .npRmpi_bootstrap_run_fanout(tasks, .np_iv_tied_probe,
+    ncol.out = 2L, what = label, progress.label = label, progress.unit = "rank",
+    profile.where = "mpi.applyLB:iv-plot-arithmetic", reference = reference)
+  if (nrow(status) != ranks || !all(status[, 1L] == seq_len(ranks) - 1L))
+    stop("Incomplete IV plot rank check", call. = FALSE)
+  all(status[, 2L] == 1)
+}
+
 # A rank owns consecutive whole donor blocks. The final, shorter block
 # remains last. No operator closures are copied between processes.
 .np_iv_tied_partition <- function(n, ranks) {

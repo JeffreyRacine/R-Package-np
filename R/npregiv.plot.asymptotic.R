@@ -51,6 +51,7 @@
   tied <- if (!marginal && length(at) > 512L && !joint && is.null(site) &&
               !isTRUE(spec$evaluated) && req$center == "estimate" && is.null(slope.method))
     .np_iv_tied_plan(s, at, direct, spec$gradients)
+  if (!is.null(tied) && !.np_iv_tied_compatible()) tied <- NULL
   if (finite) calc <- .np_iv_fd_scores(s) else if (!direct && !marginal && is.null(tied)) calc <- .np_iv_if_plot_prepare(s)
   contrast <- !is.null(spec[["contrast"]])
   if (contrast) {

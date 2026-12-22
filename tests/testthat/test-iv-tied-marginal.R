@@ -45,3 +45,18 @@ test_that("the donor schedule keeps a full task for rank zero", {
     expect_null(.np_iv_tied_plan(s, z, d, d))
   }
 })
+
+test_that("donor sharing checks every rank before the IV score calculation", {
+  status <- cbind(0:2, rep(1, 3L))
+  local_mocked_bindings(.npRmpi_bootstrap_worker_count = function(comm) 2L,
+    .npRmpi_bootstrap_fanout_enabled = function(...) TRUE,
+    .npRmpi_bootstrap_run_fanout = function(tasks, worker, ...) {
+      stopifnot(length(tasks) == 3L, identical(worker, .np_iv_tied_probe))
+      status
+    }, .package = "npRmpi")
+  expect_true(.np_iv_tied_compatible())
+  status[3L, 2L] <- 0
+  expect_false(.np_iv_tied_compatible())
+  status[2L, 1L] <- 0
+  expect_error(.np_iv_tied_compatible(), "Incomplete IV plot rank check")
+})
