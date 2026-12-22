@@ -162,3 +162,24 @@ test_that("full-grid work stays bounded and leaves short tails intact", {
   expect_identical(calls, 2L)
   expect_identical(z, mat[,ids]+do.call(cbind,lapply(du,function(v) .np_iv_ad_action(h,v))))
 })
+
+test_that("partial MPI donor groups minimize capacity at unchanged sweep count", {
+  for (n in c(513L, 1023L, 1024L, 1655L, 2048L)) {
+    local <- seq_len(n-1L)
+    cap <- .np_iv_tied_span(n)
+    width <- vapply(local, function(m) .np_iv_tied_rank_span(n, m), integer(1))
+    expect_true(all(width <= cap & width %% 32L == 0L))
+    expect_identical(ceiling(local/width), ceiling(local/cap))
+    several <- local > cap
+    expect_true(all((width[several]-32L) * ceiling(local[several]/cap) < local[several]))
+    expect_identical(.np_iv_tied_rank_span(n, n), cap)
+  }
+  for (m in c(832L, 823L)) {
+    ids <- seq.int(30L, length.out=m)
+    sets <- .np_iv_chunks(ids, .np_iv_tied_rank_span(1655L,m))
+    expect_identical(unname(lengths(sets)), c(416L,m-416L))
+    before <- .np_iv_chunks(ids,32L)
+    after <- unlist(lapply(sets,.np_iv_chunks,width=32L),recursive=FALSE)
+    expect_identical(unname(before),unname(after))
+  }
+})

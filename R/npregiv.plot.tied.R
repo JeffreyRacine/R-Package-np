@@ -45,6 +45,16 @@
   width * if (n>=1024L) 4L else 2L
 }
 
+# For a rank's partial donor assignment, minimize the largest group
+# while preserving the number of sweeps and the original 32-case units.
+.np_iv_tied_rank_span <- function(n, local) {
+  cap <- .np_iv_tied_span(n)
+  if (local >= n || local <= cap) return(cap)
+  blocks <- ceiling(local / 32)
+  groups <- ceiling(local / cap)
+  as.integer(32 * ceiling(blocks / groups))
+}
+
 .np_iv_tied_bytes <- function(n, tracked) {
   n <- as.double(n)
   # The earlier check reserve is retained. Tie checking and scoring
@@ -135,7 +145,8 @@
       !is.null(e$P$bind) && !is.null(e$C$bind) &&
       is.null(e$C$L) && is.null(e$C$sites),logical(1)))
   if (batch) path$fast <- .np_iv_ad_single_bank(o,path,cases,TRUE)
-  for (j in .np_iv_chunks(seq_along(cases), if (batch) .np_iv_tied_span(plan$n) else 32L)) {
+  width <- if (batch) .np_iv_tied_rank_span(plan$n, length(cases)) else 32L
+  for (j in .np_iv_chunks(seq_along(cases), width)) {
     scores <- if (batch) .np_iv_tied_batch(o,path,cases[j],targets) else
       do.call(rbind, .np_iv_ad_panel(o, path, cases[j], targets))
     for (k in .np_iv_chunks(seq_along(j),32L))
