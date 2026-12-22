@@ -884,7 +884,7 @@ summary.npexogtest <- function(object, ...) {
 }
 
 # Equivalent Epanechnikov kernel, truncated in the evaluation coordinate.
-.np_bh_kernel <- function(t, v, h, paired=FALSE, order=2L) {
+.np_bh_kernel <- function(t, v, h, paired=FALSE, order=2L, pair=NULL, weight=NULL) {
   if (is.factor(v)) return(1 * outer(as.integer(t), as.integer(v), "=="))
   l <- pmax(-1,-t/h)
   r <- pmin(1,(1-t)/h)
@@ -897,7 +897,14 @@ summary.npexogtest <- function(object, ...) {
   den <- m0*m2-m1^2
   if (any(!is.finite(den) | den <= 64*.Machine$double.eps*m0*m2))
     stop("unresolved kernel moment matrix")
-  if (order == 2L) return(base*((m2-u*m1)/den))
+  if (order == 2L) {
+    left <- base*((m2-u*m1)/den)
+    if (is.null(pair)) return(left)
+    # Both kernels are centered at t. Only the donor coordinate changes.
+    v <- (pair-t)/h
+    right <- (.75*pmax(1-v*v,0)/h)*((m2-v*m1)/den)
+    return(weight*left*right)
+  }
   # Higher even order is used only for the deleted structural mean.
   j <- seq_len(order)
   rhs <- as.double(j==1L)
@@ -1016,10 +1023,21 @@ summary.npexogtest <- function(object, ...) {
     id <- which(r>l)
     if (!length(id)) next
     dx <- r[id]-l[id]
+    # Batch independent nodes, but sum them in the original order.
+    # Bound temporary storage even for the largest supported profile set.
     value <- numeric(length(id))
-    for (k in seq_along(gl$t)) {
-      t <- l[id]+dx*gl$t[k]
-      value <- value+gl$wt[k]*.np_bh_kernel(t,a[id],h,TRUE)*.np_bh_kernel(t,b[id],h,TRUE)
+    nodes <- length(gl$t)
+    width <- max(1L,floor(65536/nodes))
+    for (first in seq.int(1L,length(id),by=width)) {
+      rows <- first:min(length(id),first+width-1L)
+      idx <- id[rows]
+      m <- length(idx)
+      t <- l[idx]+dx[rows]*rep(gl$t,each=m)
+      terms <- matrix(.np_bh_kernel(t,a[idx],h,TRUE,pair=b[idx],
+                                    weight=rep(gl$wt,each=m)),m,nodes)
+      v <- numeric(m)
+      for (k in seq_len(nodes)) v <- v+terms[,k]
+      value[rows] <- v
     }
     ans[ix[id]] <- ans[ix[id]]+dx*value
     l[id] <- r[id]
