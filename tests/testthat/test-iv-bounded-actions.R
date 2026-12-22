@@ -134,3 +134,31 @@ test_that("tied workspace includes the full donor batch and primal bank", {
   expect_identical(bytes, 61 * 1024^2 + 8 * (4 * 2048 + 300000))
   expect_lt(bytes, 64 * 1024^2)
 })
+
+test_that("full-grid work stays bounded and leaves short tails intact", {
+  n <- 513:2048
+  width <- vapply(n, .np_iv_tied_span, integer(1))
+  expect_true(all(width <= 512L & width <= n/2 & width %% 32L == 0L))
+  bytes <- vapply(n, .np_iv_tied_bytes, numeric(1), tracked=64L)
+  expect_true(all(bytes <= 64 * 1024^2))
+  expect_true(all(bytes >= 8 * ((3*n + 12*512)*width +
+                                  6*64*n + .np_iv_ad_bank_limit())))
+  expect_identical(unname(lengths(.np_iv_chunks(1:1655, .np_iv_tied_span(1655)))),
+                   c(512L, 512L, 512L, 119L))
+  # The output owner must make one pass even with 13 separate products.
+  ids <- c(400:780, 34:59)
+  x <- seq(0, 1, length.out=1026L)
+  mat <- outer(x[1:137], x, function(a, b) (a+b)/1026)
+  calls <- 0L
+  h <- list(m=nrow(mat), n=ncol(mat), rows=function(i) {
+    calls <<- calls+1L
+    mat[i,,drop=FALSE]
+  }, panel=function(cases,columns) {
+    expect_identical(columns, mat[,cases,drop=FALSE])
+    function(u) columns
+  })
+  du <- lapply(.np_iv_chunks(ids,32L), function(j) outer(x, x[j], "*"))
+  z <- .np_iv_tied_apply(h,du,ids,x)
+  expect_identical(calls, 2L)
+  expect_identical(z, mat[,ids]+do.call(cbind,lapply(du,function(v) .np_iv_ad_action(h,v))))
+})
