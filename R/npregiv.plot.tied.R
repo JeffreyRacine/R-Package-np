@@ -38,6 +38,32 @@
        panels = .np_iv_chunks(seq_len(n), 512L))
 }
 
+# Stream the original tiles once for several 32-donor right sides.
+# Keep the BLAS dimensions of each product, including the short tail.
+.np_iv_tied_apply <- function(H,du) {
+  parts <- lapply(du,function(x) matrix(0,H$m,ncol(x)))
+  for (i in .np_iv_chunks(seq_len(H$m),.np_iv_mf_width(H$n))) {
+    rows <- H$rows(i)
+    for (k in seq_along(du)) parts[[k]][i,] <- rows %*% du[[k]]
+  }
+  do.call(cbind,parts)
+}
+
+.np_iv_tied_batch <- function(o,path,donors,targets) {
+  du <- lapply(.np_iv_chunks(donors,32L),function(j) {
+    a <- .np_iv_ad_panel(o,path,j,terminal=TRUE)
+    .np_iv_hat_pulse()
+    a
+  })
+  u <- drop(path$states[[1L]]$u)
+  parent <- drop(path$inputs$parent)
+  block <- lapply(targets,function(e) {
+    d <- e$C$panel(donors)(u)+.np_iv_tied_apply(e$C,du)
+    d+e$P$panel(donors)(parent)
+  })
+  do.call(rbind,block)
+}
+
 .np_iv_tied_scores <- function(s, plan, cases) {
   o <- .np_iv_ad_build(s)
   path <- .np_iv_ad_selected(s, o)
@@ -54,9 +80,18 @@
     targets <- lapply(targets,.np_iv_ad_bind_output,path=path)
   squares <- numeric(plan$n)
   ties <- matrix(0, length(plan$tracked), length(cases))
-  for (j in .np_iv_chunks(seq_along(cases), 32L)) {
-    scores <- do.call(rbind, .np_iv_ad_panel(o, path, cases[j], targets))
-    squares <- squares + rowSums(scores^2)
+  # Only raw evaluated output actions are interchangeable here. Preserve
+  # projected, repeated-site, fixed and nested stages on their own paths.
+  batch <- length(cases)>32L && o$matched && !o$nested && is.null(o$fixed) &&
+    !path$tk && length(path$param)==1L && is.null(path$fast) &&
+    all(vapply(targets,function(e)
+      !is.null(e$P$bind) && !is.null(e$C$bind) &&
+      is.null(e$C$L) && is.null(e$C$sites),logical(1)))
+  for (j in .np_iv_chunks(seq_along(cases), if (batch) 128L else 32L)) {
+    scores <- if (batch) .np_iv_tied_batch(o,path,cases[j],targets) else
+      do.call(rbind, .np_iv_ad_panel(o, path, cases[j], targets))
+    for (k in .np_iv_chunks(seq_along(j),32L))
+      squares <- squares + rowSums(scores[,k,drop=FALSE]^2)
     ties[, j] <- scores[plan$tracked, , drop = FALSE]
     .np_iv_hat_pulse()
   }

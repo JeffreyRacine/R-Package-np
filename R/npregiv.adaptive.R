@@ -708,7 +708,7 @@
 # Differentiate u, keeping the pilot, both smoothers and the direct
 # centering term in the same empirical measure. The derivative of a
 # fixed supplied pilot is zero. No response-only covariance shortcut.
-.np_iv_ad_panel <- function(o,path,cases,output=NULL) {
+.np_iv_ad_panel <- function(o,path,cases,output=NULL,terminal=FALSE) {
   act <- .np_iv_ad_action
   inp <- path$inputs
   y <- drop(inp$y)
@@ -766,6 +766,9 @@
         stop("Projected LF updates disagree with the selected path")
       d0 <- dm+if (o$d) dc(drop(u),drop(fit$q-inp$m)) else dc(drop(u))
     }
+    # An external-only output consumes du, not the training differential.
+    # The caller supplies the single selected state and its original RHS.
+    if (terminal) return(du)
     out[[j]] <- d0+act(o$C,du)
   }
   if (is.null(output)) return(out)
