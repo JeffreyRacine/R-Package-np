@@ -28,14 +28,22 @@
   order.z <- order(z)
   if (!identical(as.numeric(z[order.z]), as.numeric(at))) return(NULL)
   tracked <- which(!distinct | duplicated(at, fromLast = TRUE))
-  # Budget panel comparisons, donor blocks, cached small actions and
-  # retained repetitions before constructing any operator.
-  bytes <- 8 * as.double(n) * (5 * 512 + 6 * 32 + 6 * length(tracked)) +
-    8 * 32768 * 8
-  if (bytes > 64 * 1024^2) return(NULL)
+  if (.np_iv_tied_bytes(n, length(tracked)) > 64 * 1024^2) return(NULL)
   list(n = n, direct = direct, order = order.z, at = at, distinct = distinct, tracked = tracked,
        lookup = match(at, at[distinct]), first = match(at, at),
        panels = .np_iv_chunks(seq_len(n), 512L))
+}
+
+# Account for the principal display arrays before any operator is built.
+# Include the full bank allowance even when it will not be used. This is
+# separate from the underlying fit, allocator overhead and per-rank RSS.
+.np_iv_tied_width <- function() 128L
+.np_iv_tied_bytes <- function(n, tracked) {
+  n <- as.double(n)
+  panels <- n * (5 * 512 + 6 * 32 + 6 * tracked) + 8 * 32768
+  # Instrument and output blocks, one panel's work and four fixed products.
+  extra <- (2 * n + 12 * 512) * .np_iv_tied_width() + 4 * n
+  8 * (panels + extra + .np_iv_ad_bank_limit())
 }
 
 # Stream the original tiles once for several 32-donor right sides.
@@ -48,7 +56,7 @@
     columns[i,] <- rows[,donors,drop=FALSE]
     for (k in seq_along(du)) parts[[k]][i,] <- rows %*% du[[k]]
   }
-  H$panel(donors,columns)(u)+do.call(cbind,parts)
+  H$panel(donors,columns=columns)(u)+do.call(cbind,parts)
 }
 
 .np_iv_tied_batch <- function(o,path,donors,targets) {
@@ -78,19 +86,21 @@
   value <- unlist(lapply(targets, function(e)
     as.numeric(.np_iv_ad_evaluate(o, path$inputs, path$states[[1L]]$u, e))),
     use.names = FALSE)
+  # Fixed output products can also serve the ordinary 32-donor recurrence.
+  # Binding leaves the pilot, ridge and case derivatives at their own stages.
   if (length(cases)>32L)
     targets <- lapply(targets,.np_iv_ad_bind_output,path=path)
   squares <- numeric(plan$n)
   ties <- matrix(0, length(plan$tracked), length(cases))
-  # Only raw evaluated output actions are interchangeable here. Preserve
-  # projected, repeated-site, fixed and nested stages on their own paths.
+  # Sharing output rows is independent of banking the training recurrence.
+  # Only batch raw evaluated actions for the matched, non-nested case.
   batch <- length(cases)>32L && o$matched && !o$nested && is.null(o$fixed) &&
     !path$tk && length(path$param)==1L && is.null(path$fast) &&
     all(vapply(targets,function(e)
       !is.null(e$P$bind) && !is.null(e$C$bind) &&
       is.null(e$C$L) && is.null(e$C$sites),logical(1)))
   if (batch) path$fast <- .np_iv_ad_single_bank(o,path,cases,TRUE)
-  for (j in .np_iv_chunks(seq_along(cases), if (batch) 128L else 32L)) {
+  for (j in .np_iv_chunks(seq_along(cases), if (batch) .np_iv_tied_width() else 32L)) {
     scores <- if (batch) .np_iv_tied_batch(o,path,cases[j],targets) else
       do.call(rbind, .np_iv_ad_panel(o, path, cases[j], targets))
     for (k in .np_iv_chunks(seq_along(j),32L))
