@@ -1157,7 +1157,7 @@
 
 # Unprojected propagation. Build the exact sequence of primal stage
 # inputs once on this rank. TK still solves and checks every donor RHS.
-.np_iv_ad_sequence <- function(o,path) {
+.np_iv_ad_sequence <- function(o,path,terminal=FALSE) {
   n <- o$n
   inp <- path$inputs
   tk <- path$tk
@@ -1221,6 +1221,7 @@
         du <- du+path$step*(rhs-.np_iv_ad_product(o,du))
         if (i%%16L==0L) .np_iv_hat_pulse()
         if (i!=path$param[j]) next
+        if (terminal) return(du)
         fit <- path$states[[j]]
         d0 <- dm+if (o$d) dc(drop(fit$u),drop(fit$q-inp$m)) else dc(drop(fit$u))
       }
@@ -1248,6 +1249,21 @@
     v <- rbind(0,totals)[g$inverse,,drop=FALSE]
     v-.np_iv_repeat_mean(v)
   }
+}
+
+# A single LF state. Bank the fixed primal right sides only. For an
+# evaluated output the whole instrument differential must be retained
+# for that block, not the coordinates sufficient for selection.
+.np_iv_ad_single_bank <- function(o,path,donors,terminal=FALSE) {
+  if (length(donors)<=32L || path$tk || length(path$param)!=1L ||
+      !o$matched || !is.null(o$fixed) || !is.null(o$S) ||
+      is.null(o$A$contract) || (!o$d && is.null(o$C$contract)) ||
+      is.null(o$P$bind) || !is.null(o$A$sites) || !is.null(o$C$sites))
+    return(NULL)
+  width <- o$A$terms+if (o$d) 0L else o$C$terms
+  if (as.double(o$n)*path$param*(width+3)>300000) return(NULL)
+  if (o$d) o$J <- .np_iv_ad_steps(o$z[[1L]],o$J)
+  .np_iv_ad_sequence(o,path,terminal)
 }
 
 .np_iv_ad_plan <- function(s,o,path,donors) {
@@ -1515,9 +1531,11 @@
   }))
   total <- NULL
   .np_iv_hat_pulse("IV standard errors",total=length(cases))
+  training <- length(targets)==1L && isTRUE(targets[[1L]]$training)
+  if (training) path$fast <- .np_iv_ad_single_bank(o,path,cases)
   completed <- 0L
   for (i in .np_iv_chunks(cases,32L)) {
-    block <- .np_iv_ad_panel(o,path,i,targets)
+    block <- if (training) stats::setNames(.np_iv_ad_panel(o,path,i),names(targets)) else .np_iv_ad_panel(o,path,i,targets)
     var <- lapply(block,function(d) rowSums(d^2))
     total <- if (is.null(total)) var else Map("+",total,var)
     completed <- completed+length(i)
