@@ -11,7 +11,10 @@ np.o jksum.o sigtest_batch.o: sigtest_lp_batch.h regression_contract.h regressio
 
 # Keep both consumers of the exact scan current on incremental installs.
 exact_profiles.o jksum.o: exact_scan.h
-jksum.o: profile_lc.inc
+jksum.o: profile_lc.inc profile_lp.inc profile_training.h
+continuous_kernel_row.o: regression_contract.h
+jksum.o reghat_fast.o: regression_action.h regression_refinement.h
+np_plot_projection.o: regression_refinement.h
 jksum.o np.o: profile_lc.h
 
 ifeq "$(WIN)" "64" 

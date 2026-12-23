@@ -2308,7 +2308,7 @@ double *vector_scale_factor)
 /* Check for admissible values */
         if(BANDWIDTH == 0)
         {
-            if( (vector_scale_factor[i] <= 0.0) || (vector_scale_factor[i] > DBL_MAX) )
+            if( !(vector_scale_factor[i] > 0.0) || !isfinite(vector_scale_factor[i]) )
             {
                 return(1);
             }
@@ -2335,7 +2335,7 @@ double *vector_scale_factor)
 /* Check for admissible values */
         if(BANDWIDTH == 0)
         {
-            if( (vector_scale_factor[i] <= 0.0) || (vector_scale_factor[i] > DBL_MAX) )
+            if( !(vector_scale_factor[i] > 0.0) || !isfinite(vector_scale_factor[i]) )
             {
                 return(1);
             }
@@ -2358,6 +2358,7 @@ double *vector_scale_factor)
     for(i = num_var_continuous+num_reg_continuous+1; i <= num_var_continuous+num_reg_continuous+num_var_unordered; i++)
     {
 /* Check for admissible value of lambda - in inadmissible, set to admissible */
+      if(!isfinite(vector_scale_factor[i])) return 1;
       if(KERNEL_var_unordered_liracine == 1) {
         /* If using the unordered li_racine kernel use ordered bounds */
         if(int_LARGE_SF == 0)
@@ -2399,6 +2400,7 @@ double *vector_scale_factor)
     for(i = num_var_continuous+num_reg_continuous+num_var_unordered+1; i <= num_var_continuous+num_reg_continuous+num_var_unordered+num_var_ordered; i++)
     {
 /* Check for admissible value of lambda - in inadmissible, set to admissible */
+      if(!isfinite(vector_scale_factor[i])) return 1;
         if(int_LARGE_SF == 0)
         {
             if( (vector_scale_factor[i]*temp_pow > 1.0) || (vector_scale_factor[i] < 0.0) )
@@ -2420,6 +2422,7 @@ double *vector_scale_factor)
     for(i = num_var_continuous+num_reg_continuous+num_var_unordered+num_var_ordered+1; i <= num_var_continuous+num_reg_continuous+num_var_unordered+num_var_ordered+num_reg_unordered; i++)
     {
 /* Check for admissible value of lambda - in inadmissible, set to admissible */
+      if(!isfinite(vector_scale_factor[i])) return 1;
       if(KERNEL_reg_unordered_liracine == 1) {
         /* If using the unordered li_racine kernel use ordered bounds */
         if(int_LARGE_SF == 0)
@@ -2461,6 +2464,7 @@ double *vector_scale_factor)
     for(i = num_var_continuous+num_reg_continuous+num_var_unordered+num_var_ordered+num_reg_unordered+1; i <= num_var_continuous+num_reg_continuous+num_var_unordered+num_var_ordered+num_reg_unordered+num_reg_ordered; i++)
     {
 /* Check for admissible value of lambda - in inadmissible, set to admissible */
+      if(!isfinite(vector_scale_factor[i])) return 1;
         if(int_LARGE_SF == 0)
         {
             if( (vector_scale_factor[i]*temp_pow > 1.0) || (vector_scale_factor[i] < 0.0) )
@@ -2481,12 +2485,14 @@ double *vector_scale_factor)
 
     if(REGRESSION_ML == 1)
     {
+        const double density_scale = vector_scale_factor[num_var_continuous+num_reg_continuous+num_var_unordered+num_var_ordered+num_reg_unordered+num_reg_ordered+1];
+        if(!isfinite(density_scale)) return 1;
         if(BANDWIDTH_den_ml == 0)
         {
 
 /* Check for admissible value of density scale factor */
-            if( (vector_scale_factor[num_var_continuous+num_reg_continuous+num_var_unordered+num_var_ordered+num_reg_unordered+num_reg_ordered+1] <= 0.0) ||
-                (vector_scale_factor[num_var_continuous+num_reg_continuous+num_var_unordered+num_var_ordered+num_reg_unordered+num_reg_ordered+1] > DBL_MAX))
+            if( (density_scale <= 0.0) ||
+                (density_scale > DBL_MAX))
             {
                 return(1);
             }
@@ -2494,8 +2500,8 @@ double *vector_scale_factor)
         }
         else if((BANDWIDTH_den_ml == 1)||(BANDWIDTH_den_ml == 2))
         {
-            if( (np_fround(vector_scale_factor[num_var_continuous+num_reg_continuous+num_var_unordered+num_var_ordered+num_reg_unordered+num_reg_ordered+1]) < 1) ||
-                (np_fround(vector_scale_factor[num_var_continuous+num_reg_continuous+num_var_unordered+num_var_ordered+num_reg_unordered+num_reg_ordered+1]) > (int) (num_obs-1) ))
+            if( (np_fround(density_scale) < 1) ||
+                (np_fround(density_scale) > (int) (num_obs-1) ))
             {
                 return(1);
             }

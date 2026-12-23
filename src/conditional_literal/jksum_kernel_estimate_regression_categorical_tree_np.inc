@@ -172,6 +172,9 @@ NPRegressionFitProjection *fit_projection){
        (!residual_preparing &&
         hc0_context->status == NP_REGRESSION_HC0_RESIDUAL_ALL_ZERO &&
         hc0_context->residual_scale != 0.0) ||
+       (hc0_context->training_mean_ready &&
+        (hc0_context->training_mean_ready != 1 || residual_preparing ||
+         num_obs_train != num_obs_eval)) ||
        (hc0_context->point_already_computed != 0 &&
         hc0_context->point_already_computed != 1))
       NP_REGRESSION_RETURN_FAILURE(NP_REGRESSION_FAILURE_VALIDATION, 12, "invalid internal ordinary-regression HC0 context");
@@ -1558,6 +1561,10 @@ finish_regression_estimation:
     NP_REGRESSION_RETURN_FAILURE(NP_REGRESSION_FAILURE_GENERAL, general_lp_fit_status, "failed to initialize glp Bernstein basis");
   if(general_lp_fit_status == NP_REGRESSION_GENERAL_LP_FIT_ERR_SOLVE)
     NP_REGRESSION_RETURN_FAILURE(NP_REGRESSION_FAILURE_GENERAL, general_lp_fit_status, "LP solve failed in glp path");
+  if(general_lp_fit_status == NP_REGRESSION_GENERAL_LP_FIT_ERR_PACKET_STORAGE)
+    NP_REGRESSION_RETURN_FAILURE(NP_REGRESSION_FAILURE_GENERAL, general_lp_fit_status, "npreg: MPI polynomial fit cannot reserve the first result packet or training kernel row on at least one rank. Check MPI count limits and available memory per rank.");
+  if(general_lp_fit_status == NP_REGRESSION_GENERAL_LP_FIT_ERR_PROFILE_STORAGE)
+    NP_REGRESSION_RETURN_FAILURE(NP_REGRESSION_FAILURE_GENERAL, general_lp_fit_status, "np.profile.compress=TRUE: insufficient memory for MPI training profiles. Provide more memory per rank for training links and target indices.");
   if(general_lp_fit_status == NP_REGRESSION_GENERAL_LP_FIT_ERR_OWNER_SOLVE)
     NP_REGRESSION_RETURN_FAILURE(NP_REGRESSION_FAILURE_GENERAL, general_lp_fit_status, "LP solve failed in MPI owner-row path");
   if(general_lp_fit_status == NP_REGRESSION_GENERAL_LP_FIT_ERR_HC0)

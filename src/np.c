@@ -69,6 +69,22 @@ extern MPI_Comm	*comm;
 #include "tree.h"
 #include "conditional_literal.h"
 
+/* The scale vector is in continuous X, then continuous Y order.
+ * Only inspect it after a failed fixed-bandwidth search and cleanup. */
+static void np_failed_scale_advice(const char *message, int bwtype,
+                                   const double *scale, int nx, int ny)
+{
+  if(bwtype != BW_FIXED || !scale ||
+     !strstr(message, "failed to produce a feasible bandwidth candidate"))
+    return;
+  for(int i = 0; i < nx + ny; ++i) {
+    if(!(scale[i] > 0.0) || !R_FINITE(scale[i]))
+      error("%s. Continuous %s %d has no finite positive scale. Check for constant values or rescale the data. To evaluate known physical bandwidths, use bandwidth.compute=FALSE with bwscaling=FALSE.",
+            message, ny ? (i < nx ? "predictor" : "response") : "variable",
+            (i < nx ? i : i - nx) + 1);
+  }
+}
+
 /* Failure-only advice, after the existing cleanup. Do not infer the cause of
  * every invalid candidate, or modify starts, objectives or successful paths. */
 static void np_bandwidth_candidate_error(const char *message, const int bwtype)
@@ -2070,6 +2086,7 @@ typedef struct {
   double *extendednn_upper;
   double **powell_directions;
   double *scale_factor;
+  double *scale_factor_multistart;
   double *scale_factor_startbest;
   double *powell_step;
   int *degree;
@@ -2137,6 +2154,39 @@ static void np_regression_bw_mode(
                                   const NPCategoricalSupport *support);
 
 static NPRegressionPreparedCtx np_regression_prepared = {0};
+
+#include <stdarg.h>
+/* Only for regression failures established on every participating rank.
+ * Never use this condition to recover an arbitrary transport or R error. */
+static void np_regression_signal_refusal(const char *message)
+{
+  if (!np_mpi_distributed_interrupt_active()) error("%s", message);
+  SEXP c = PROTECT(allocVector(VECSXP, 2));
+  SEXP names = PROTECT(allocVector(STRSXP, 2));
+  SEXP cls = PROTECT(allocVector(STRSXP, 3));
+  SET_VECTOR_ELT(c, 0, mkString(message));
+  SET_STRING_ELT(names, 0, mkChar("message"));
+  SET_STRING_ELT(names, 1, mkChar("call"));
+  SET_STRING_ELT(cls, 0, mkChar("np_regression_collective_refusal"));
+  SET_STRING_ELT(cls, 1, mkChar("error"));
+  SET_STRING_ELT(cls, 2, mkChar("condition"));
+  setAttrib(c, R_NamesSymbol, names);
+  setAttrib(c, R_ClassSymbol, cls);
+  np_nomad_condition_raise(c);
+  UNPROTECT(3);
+  error("%s", message);
+}
+
+double np_regression_profile_refuse(const char *fmt, ...)
+{
+  NPProfileSetupError failure = {{0}};
+  va_list args;
+  va_start(args, fmt);
+  vsnprintf(failure.message, sizeof(failure.message), fmt, args);
+  va_end(args);
+  np_regression_signal_refusal(failure.message);
+  return DBL_MAX;
+}
 
 typedef struct {
   int active;
@@ -8914,6 +8964,7 @@ static void np_regression_prepared_context_destroy(
   if (context->powell_directions != NULL)
     free_mat(context->powell_directions, context->num_search_var + 1);
   safe_free(context->scale_factor);
+  safe_free(context->scale_factor_multistart);
   safe_free(context->scale_factor_startbest);
   safe_free(context->powell_step);
   safe_free(context->degree);
@@ -9373,8 +9424,9 @@ static SEXP np_regression_call_run(void *data)
 static void np_regression_call_cleanup(void *data)
 {
   NPRegressionCall *c = data;
-  if(c->context.profile)
-    np_regression_prepared_context_destroy(&c->context);
+  /* A live owner can have no profile (including compression off).
+   * The ordinary exit already destroyed and cleared the context. */
+  np_regression_prepared_context_destroy(&c->context);
 }
 
 static SEXP C_np_regression_bw_common(SEXP runo,
@@ -9474,10 +9526,7 @@ static SEXP C_np_regression_bw_common(SEXP runo,
     .eval_only=eval_only,
     .support=&support, .enabled=np_regression_profile_option(myopti_i)
   };
-  if(call.enabled)
-    R_ExecWithCleanup(np_regression_call_run,&call,np_regression_call_cleanup,&call);
-  else
-    np_regression_call_run(&call);
+  R_ExecWithCleanup(np_regression_call_run,&call,np_regression_call_cleanup,&call);
   bwm_nn_cache_write_stats(REAL(out_nn_cache));
 
   PROTECT(out = allocVector(VECSXP, 8));
@@ -15340,8 +15389,10 @@ density_powell_attempt:
 cleanup_np_density_bw:
   np_density_prepared_context_destroy(prepared_context);
 
-  if (bw_error_msg != NULL)
+  if (bw_error_msg != NULL) {
+    np_failed_scale_advice(bw_error_msg, myopti[BW_DENI], mysd, myopti[BW_NCONI], 0);
     np_bandwidth_candidate_error(bw_error_msg, myopti[BW_DENI]);
+  }
 
   return ;
   
@@ -16371,8 +16422,10 @@ distribution_powell_attempt:
 cleanup_np_distribution_bw:
   np_distribution_prepared_context_destroy(prepared_context);
 
-  if (bw_error_msg != NULL)
+  if (bw_error_msg != NULL) {
+    np_failed_scale_advice(bw_error_msg, myopti[DBW_DENI], mysd, myopti[DBW_NCONI], 0);
     np_bandwidth_candidate_error(bw_error_msg, myopti[DBW_DENI]);
+  }
 
   return ;
   
@@ -17121,6 +17174,7 @@ cleanup_np_density_conditional_bw:
 
   if (bw_error_msg != NULL) {
     np_bwm_clear_deferred_error();
+    np_failed_scale_advice(bw_error_msg, myopti[CBW_DENI], mysd, myopti[CBW_UNCONI], myopti[CBW_CNCONI]);
     np_conditional_bandwidth_candidate_error(bw_error_msg, myopti[CBW_DENI]);
   }
 
@@ -19045,8 +19099,10 @@ conditional_distribution_powell_attempt:
 cleanup_np_distribution_conditional_bw:
   np_conditional_distribution_prepared_context_destroy(prepared_context);
 
-  if (bw_error_msg != NULL)
+  if (bw_error_msg != NULL) {
+    np_failed_scale_advice(bw_error_msg, myopti[CDBW_DENI], mysd, myopti[CDBW_UNCONI], myopti[CDBW_CNCONI]);
     np_conditional_bandwidth_candidate_error(bw_error_msg, myopti[CDBW_DENI]);
+  }
 
   return ;
 }
@@ -21967,7 +22023,7 @@ static void np_regression_bw_mode(double *profile_usage, double * runo, double *
 
 regression_powell_attempt:
   if(!eval_only){
-    powell(0,
+    np_conditional_powell(0,
            0,
            vector_scale_factor,
            vector_scale_factor,
@@ -22008,7 +22064,7 @@ regression_powell_attempt:
           0.25*(lsq_delta_upper - lsq_delta_lower);
       }
 
-      powell(0,
+      np_conditional_powell(0,
              0,
              vector_scale_factor,
              vector_scale_factor,
@@ -22134,6 +22190,7 @@ regression_powell_attempt:
       fret_best = fret;
     }
     vector_scale_factor_multistart = alloc_vecd(num_search_var + 1);
+    prepared_context->scale_factor_multistart=vector_scale_factor_multistart;
 
     for(i = 1; i <= num_search_var; i++)
       vector_scale_factor_multistart[i] = (double) vector_scale_factor[i];
@@ -22211,7 +22268,7 @@ regression_powell_attempt:
 
       bwm_reset_counters();
 
-      powell(0,
+      np_conditional_powell(0,
              0,
              vector_scale_factor,
              vector_scale_factor,
@@ -22253,7 +22310,7 @@ regression_powell_attempt:
         }
 
 						
-        powell(0,
+        np_conditional_powell(0,
                0,
                vector_scale_factor,
                vector_scale_factor,
@@ -22335,6 +22392,7 @@ regression_powell_attempt:
     }
 
     free(vector_scale_factor_multistart);
+    prepared_context->scale_factor_multistart=NULL;
 
   }
 
@@ -22532,10 +22590,12 @@ cleanup_np_regression_bw_mode:
   /* Free data objects */
   np_regression_prepared_context_destroy(prepared_context);
   if(profile_failure.message[0])
-    error("%s",profile_failure.message);
+    np_regression_signal_refusal(profile_failure.message);
 
-  if (bw_error_msg != NULL)
+  if (bw_error_msg != NULL) {
+    np_failed_scale_advice(bw_error_msg, myopti[RBW_REGI], mysd, myopti[RBW_NCONI], 0);
     np_bandwidth_candidate_error(bw_error_msg, myopti[RBW_REGI]);
+  }
 
   //fprintf(stderr,"\nNP TOASTY\n");
   return ;

@@ -310,13 +310,23 @@ static SEXP np_regression_fitted_execute(void *data)
   };
 
   memset(&ordinary_hc0_context, 0, sizeof(ordinary_hc0_context));
+  /* HC0 residuals require the level, never the gradient. Let the
+   * subsequent variance pass evaluate the gradient from its own row.
+   * Do not change timing for any other geometry or side consumer. */
+  const int final_gradient = ordinary_hc0_active && train_is_eval && do_gerr &&
+    np_lp_engine_extern == NP_LP_ENGINE_GENERAL &&
+    BANDWIDTH_reg_extern == BW_FIXED && !int_cker_bound_extern &&
+    !kernel_route && KERNEL_reg_extern == CK_GAUSS2 &&
+    num_reg_continuous_extern > 0 &&
+    !call->training_profile && !call->fit_projection &&
+    (!call->gradient_request || !call->gradient_request->bootstrap);
   if(ordinary_hc0_active) {
     const NPNNGeometryContext training_geometry_context = {
       .mode = NP_NN_QUERY_TRAINING_IDENTITY,
       .eval_to_train = NULL
     };
     double *training_mean = NULL;
-    double ** const training_gradient = train_is_eval ? eg : NULL;
+    double ** const training_gradient = train_is_eval && !final_gradient ? eg : NULL;
     long double residual_scale = 0.0L;
     int invalid_preparation = 0;
     const int temporary_training_tree =
@@ -371,6 +381,7 @@ static SEXP np_regression_fitted_execute(void *data)
       call->gradient_request->bootstrap;
     residual_preparation.training_profile = call->training_profile;
     residual_preparation.profile_extra = residual_preparation.profile_refused = 0;
+    residual_preparation.profile_order_failure = 0;
     residual_preparation.progress_rows = num_obs_train_extern;
     residual_preparation.response = vector_Y_extern;
     residual_preparation.evaluation_to_donor = training_identity;
@@ -462,8 +473,9 @@ static SEXP np_regression_fitted_execute(void *data)
         residual_scale = magnitude;
     }
 
-    double work[3] = {invalid_preparation, residual_preparation.profile_extra,
-                      residual_preparation.profile_refused};
+    double work[4] = {invalid_preparation, residual_preparation.profile_extra,
+                      residual_preparation.profile_refused,
+                      residual_preparation.profile_order_failure};
     /* A failed/incomplete producer must not strand a peer in the subsequent
      * covariance traversal. Local fanout work does not enter collectives. */
 #ifdef MPI2
@@ -472,7 +484,7 @@ static SEXP np_regression_fitted_execute(void *data)
       if(call->training_profile) {
         /* Each rank counts only physical passes on the targets it owns.
          * One collective, as for the ordinary producer. */
-        MPI_Allreduce(MPI_IN_PLACE,work,3,MPI_DOUBLE,MPI_SUM,comm[1]);
+        MPI_Allreduce(MPI_IN_PLACE,work,4,MPI_DOUBLE,MPI_SUM,comm[1]);
         invalid_preparation = work[0] != 0.0;
       } else {
         MPI_Allreduce(MPI_IN_PLACE, &invalid_preparation, 1, MPI_INT,
@@ -480,6 +492,8 @@ static SEXP np_regression_fitted_execute(void *data)
       }
     }
 #endif
+    if(work[3] > 0.0)
+      error("np.profile.compress=TRUE: MPI training target order mismatch. Verify identical data, row order and package builds on every rank.");
     if(work[2] > 0.0)
       error("np.profile.compress=TRUE: regression HC0 could not certify %.0f residual calculations after one extra donor scan per affected profile and work block. No full-sample retry. Use options(np.profile.compress=FALSE) to request uncompressed fitting.",work[2]);
     call->profile_extra = work[1];
@@ -497,7 +511,8 @@ static SEXP np_regression_fitted_execute(void *data)
     ordinary_hc0_context.donor_to_canonical = ipt;
     ordinary_hc0_context.num_obs_train = num_obs_train_extern;
     ordinary_hc0_context.residual_scale = (double)residual_scale;
-    ordinary_hc0_context.point_already_computed = train_is_eval;
+    ordinary_hc0_context.point_already_computed = train_is_eval && !final_gradient;
+    ordinary_hc0_context.training_mean_ready = train_is_eval;
     ordinary_hc0_context.gradient_request = call->gradient_request;
 
     if(residual_scale == 0.0L) {
@@ -555,7 +570,7 @@ static SEXP np_regression_fitted_execute(void *data)
      * this moves the ordinary output copy rather than allocating another
      * O(n p) workspace.
      */
-    if(train_is_eval && do_grad && do_gerr)
+    if(train_is_eval && do_grad && do_gerr && !final_gradient)
       for(j = gradient_range.begin; j < gradient_range.end; ++j)
         for(i = 0; i < num_obs_eval_extern; ++i)
           g[j*num_obs_eval_extern + ipe[i]] = eg[j][i];
@@ -726,7 +741,7 @@ static SEXP np_regression_fitted_execute(void *data)
 
 
   if(do_grad){
-    if(!(ordinary_hc0_active && train_is_eval && do_gerr))
+    if(!(ordinary_hc0_active && train_is_eval && do_gerr && !final_gradient))
       for(j=gradient_range.begin;j<gradient_range.end;j++)
         for(i=0;i<num_obs_eval_extern;i++)
           g[j*num_obs_eval_extern+ipe[i]]=eg[j][i];

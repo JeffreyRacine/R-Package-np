@@ -354,56 +354,39 @@ typedef struct {
   double *recvbuf;
 } NPRegMpiOwnerChunk;
 
-static void np_reg_mpi_owner_chunk_init(NPRegMpiOwnerChunk * const chunk,
-                                        const int chunk_start,
-                                        const int chunk_end,
-                                        const int row_width,
-                                        const char * const label){
-  size_t chunk_count;
-  int i;
+/* Cyclic owner counts restart at each packet. The first packet is
+ * largest, so every later rank count fits its original allocation. */
+static int np_reg_mpi_owner_rows(int rows, int rank) {
+  return rows / iNum_Processors + (rank < rows % iNum_Processors);
+}
 
-  if(chunk == NULL)
-    error("\n** Error: invalid MPI owner chunk.");
-  if((chunk_end < chunk_start) || (row_width <= 0))
-    error("\n** Error: invalid MPI owner chunk dimensions.");
+static int np_reg_mpi_owner_reserve(NPRegMpiOwnerChunk *chunk,
+                                    int rows, int width) {
+  const int local = np_reg_mpi_owner_rows(rows, my_rank);
+  if (rows < 1 || width < 1 || rows > INT_MAX / width ||
+      (size_t)iNum_Processors > SIZE_MAX / sizeof(int) ||
+      (size_t)(rows * width) > SIZE_MAX / sizeof(double))
+    return 0;
+  chunk->row_width = width;
+  chunk->recvcounts = (int *)malloc((size_t)iNum_Processors * sizeof(int));
+  chunk->displs = (int *)malloc((size_t)iNum_Processors * sizeof(int));
+  chunk->sendbuf = (double *)malloc((size_t)MAX(1, local) * width * sizeof(double));
+  chunk->recvbuf = (double *)malloc((size_t)rows * width * sizeof(double));
+  return chunk->recvcounts && chunk->displs && chunk->sendbuf && chunk->recvbuf;
+}
 
-  chunk->chunk_start = chunk_start;
-  chunk->chunk_end = chunk_end;
-  chunk->row_width = row_width;
-  chunk->local_rows = 0;
-  chunk->recvcounts = NULL;
-  chunk->displs = NULL;
-  chunk->sendbuf = NULL;
-  chunk->recvbuf = NULL;
-
-  chunk_count = (size_t)(chunk_end - chunk_start)*(size_t)row_width;
-  if(chunk_count > (size_t)INT_MAX)
-    error("%s MPI owner-chunk path exceeds MPI count limit",
-          (label == NULL) ? "npreg" : label);
-
-  chunk->recvcounts = (int *)malloc((size_t)iNum_Processors*sizeof(int));
-  chunk->displs = (int *)malloc((size_t)iNum_Processors*sizeof(int));
-  if((chunk->recvcounts == NULL) || (chunk->displs == NULL))
-    error("\n** Error: memory allocation failed.");
-
-  for(i = 0; i < iNum_Processors; i++){
-    int rows_i = 0;
-    int jj;
-    for(jj = chunk_start + i; jj < chunk_end; jj += iNum_Processors)
-      rows_i++;
-    if(((size_t)rows_i*(size_t)row_width) > (size_t)INT_MAX)
-      error("%s MPI owner-chunk local count exceeds MPI count limit",
-            (label == NULL) ? "npreg" : label);
-    chunk->recvcounts[i] = rows_i*row_width;
-    chunk->displs[i] = (i == 0) ? 0 : (chunk->displs[i-1] + chunk->recvcounts[i-1]);
-    if(i == my_rank)
-      chunk->local_rows = rows_i;
+static void np_reg_mpi_owner_set_packet(NPRegMpiOwnerChunk *chunk,
+                                         int start, int end) {
+  int offset = 0;
+  chunk->chunk_start = start;
+  chunk->chunk_end = end;
+  for (int i = 0; i < iNum_Processors; ++i) {
+    const int rows = np_reg_mpi_owner_rows(end - start, i);
+    chunk->recvcounts[i] = rows * chunk->row_width;
+    chunk->displs[i] = offset;
+    offset += chunk->recvcounts[i];
+    if (i == my_rank) chunk->local_rows = rows;
   }
-
-  chunk->sendbuf = (double *)malloc((size_t)MAX(1, chunk->local_rows)*(size_t)row_width*sizeof(double));
-  chunk->recvbuf = (double *)malloc(MAX((size_t)1, chunk_count)*sizeof(double));
-  if((chunk->sendbuf == NULL) || (chunk->recvbuf == NULL))
-    error("\n** Error: memory allocation failed.");
 }
 
 static void np_reg_mpi_owner_chunk_allgather(const NPRegMpiOwnerChunk * const chunk){
@@ -14747,6 +14730,107 @@ static double np_cv_constant_batch(const double *w, int n)
   return w[0];
 }
 
+/* Cardinal moments for raw affine fixed Gaussian CVLS. Store
+ * three cardinal moments per physical row. No profile map or row reuse. */
+typedef struct { double unit, mass, value, rem; } NPThreeCell;
+typedef struct { NPThreeCell cell[3]; } NPThreeRow;
+
+static int np_three_basis(int n,double **basis,const double *x,double z[3]){
+  int k=0,count[3]={0};
+  for(int i=0;i<n;i++){
+    if(basis[0][i]!=1. || basis[1][i]!=x[i] || !R_FINITE(x[i]))return 0;
+    int h=0;
+    while(h<k && x[i]!=z[h]) h++;
+    if(h==k){
+      if(k==3)return 0;
+      z[k++]=x[i];
+    }
+    count[h]++;
+  }
+  return k==3 && (count[0]==1 || count[1]==1 || count[2]==1);
+}
+static inline int np_three_id(const double *x,double y){
+  return y==x[0]?0:(y==x[1]?1:2);
+}
+static inline void np_three_add(double *v,double *r,double x){
+  const double s=*v+x;
+  *r+=fabs(*v)>=fabs(x)?(*v-s)+x:(x-s)+*v;
+  *v=s;
+}
+static inline void np_three_visit(NPThreeRow *r,int h,double w,double y){
+  NPThreeCell *c=&r->cell[h];
+  if(w==0.)return;
+  if(!c->unit)c->unit=w;
+  if(c->unit==w){
+    c->mass+=1.;
+    np_three_add(&c->value,&c->rem,y);
+  }else{
+    /* Preserve unequal evaluated weights, including changed scale in
+     * a short final kernel vector. */
+    if(w>c->unit){
+      const double f=c->unit/w;
+      c->mass*=f;c->value*=f;c->rem*=f;c->unit=w;
+    }
+    const double f=w/c->unit;
+    c->mass+=f;
+    np_three_add(&c->value,&c->rem,f*y);
+  }
+}
+static void np_three_moments(const NPThreeRow *r,double *u,double *v){
+  for(int h=0;h<3;h++){
+    const NPThreeCell *c=&r->cell[h];
+    u[h]=c->unit*c->mass;
+    v[h]=c->mass?(c->value+c->rem)/c->mass:0.;
+  }
+}
+/* Use the original basis for the first pivot and for the intercept
+ * correction. Positive pair products avoid subtracting two large moments. */
+static int np_three_action(int n,const double *x,const double *mass,int j,
+                           double *c,double *ridge,int *anchor){
+  int a=0;
+  for(int h=0;h<3;h++){
+    if(!R_FINITE(mass[h]) || mass[h]<0.)return -1;
+    if(mass[h]>mass[a])a=h;
+  }
+  if(!mass[a])return 2;
+  const double q=x[j];
+  double u[3],A=0.,B=0.,C=0.,D=0.;
+  for(int h=0;h<3;h++){
+    u[h]=mass[h]/mass[a];
+    A+=u[h];B+=u[h]*x[h];C+=(u[h]*x[h])*x[h];
+    for(int k=0;k<h;k++){
+      const double d=x[h]-x[k];
+      D+=u[h]*u[k]*d*d;
+    }
+  }
+  const double gamma=2.*DBL_EPSILON/(1.-2.*DBL_EPSILON);
+  const double p=fmax(A,fabs(B)),v=D/p,root=sqrt(A)*sqrt(C)+fabs(B);
+  const int penalized=fmin(p,v)<=gamma*fmax(p,v) && D<=gamma*root*root;
+  const double r=penalized?fmax(A,C)/n:0.;
+  const double denom=D+r*(A+C+r);
+  if(!(denom>0.) || !R_FINITE(denom))return -1;
+  *ridge=r;
+  *anchor=mass[j]?j:a;
+  double s=1.,low=0.;
+  for(int h=0;h<3;h++){
+    if(h==*anchor)continue;
+    double t=0.;
+    for(int k=0;k<3;k++)
+      t+=u[k]*(x[k]-x[h])*(x[k]-q);
+    c[h]=u[h]*(t+r*(1.+q*x[h]+(C+r-q*B)/A))/denom;
+    if(!R_FINITE(c[h]))return -1;
+    np_three_add(&s,&low,-c[h]);
+  }
+  c[*anchor]=s+low;
+  return 1;
+}
+static double np_three_eval(const double *c,const double *y,int a){
+  double s=y[a],low=0.;
+  for(int h=0;h<3;h++)if(h!=a)
+    np_three_add(&s,&low,c[h]*(y[h]-y[a]));
+  return s+low;
+}
+
 static int np_cv_gaussian_deleted_weights(double *x, int n, int target,
     double **bandwidth, double *vsf, int tree, double *weights,
     const double *constant_batch, const NP_OuterPackCtx *options)
@@ -14774,8 +14858,8 @@ static int np_cv_gaussian_deleted_weights(double *x, int n, int target,
 }
 
 /* A zero-ridge decision alone does not establish distinct polynomial support.
- * Restrict the precision evaluation to the univariate full-design case. The
- * ordinary solver has already made its rank/ridge decision for this row. */
+ * Fewer than p sites cannot span p columns. With enough sites the
+ * weighted factor still has to satisfy the numerical rank test. */
 static int np_cv_has_polynomial_support(const double *linear_basis,
     const double *weights, int n, int p, double *seen)
 {
@@ -14790,6 +14874,113 @@ static int np_cv_has_polynomial_support(const double *linear_basis,
     }
   }
   return 0;
+}
+
+static int np_lp_design_needs_ridge(NPRegressionPrecision *, NPLPSolveWorkspace *);
+
+static int np_objective_outer_preflight_failed(int use_parallel_rows,
+                                               int local_fail);
+
+/* Three distinct abscissae. Keep the original scaled basis even if
+ * deleting a singleton removes one endpoint. No fitted row is shared. */
+typedef struct { double b[3][3]; } NPThreeDesign;
+static int np_three_quadratic_basis(int n,double **basis,const double *x,
+                                    double z[3],NPThreeDesign *d){
+  int k=0,count[3]={0};
+  for(int i=0;i<n;i++){
+    if(basis[0][i]!=1. || !R_FINITE(basis[1][i]) ||
+       !R_FINITE(basis[2][i]) || !R_FINITE(x[i]))return 0;
+    int h=0;
+    while(h<k && x[i]!=z[h])h++;
+    if(h==k){
+      if(k==3)return 0;
+      z[k++]=x[i];
+      for(int a=0;a<3;a++)d->b[a][h]=basis[a][i];
+    }else if(d->b[1][h]!=basis[1][i] || d->b[2][h]!=basis[2][i])return 0;
+    count[h]++;
+  }
+  return k==3 && (count[0]==1 || count[1]==1 || count[2]==1);
+}
+
+static int np_lp_screen_pivots(int,double *,double *,double);
+static int np_three_quadratic_ridge(const NPThreeDesign *d,const double *w,
+                                     double peak,NPLPSolveWorkspace *s){
+  const double tol=3.*DBL_EPSILON/(1.-3.*DBL_EPSILON);
+  double B[9],D[9],E[9];
+  const double r=sqrt(peak);
+  for(int h=0;h<3;h++){
+    if(w[h]==0.)return 1;
+    const double root=sqrt(w[h])/r;
+    for(int k=0;k<3;k++)B[3*k+h]=root*d->b[k][h];
+  }
+  memcpy(D,B,sizeof(B));memcpy(E,B,sizeof(B));
+  const int pass=np_lp_screen_pivots(3,D,E,tol);
+  if(pass!=0)return pass>0?0:-1;
+  double norm[3]={0};
+  const int p=3,one=1;
+  for(int k=0;k<3;k++){
+    const double u=F77_CALL(dnrm2)(&p,B+3*k,&one);
+    if(!u)return 1;
+    if(!R_FINITE(u))return -1;
+    for(int h=0;h<3;h++){
+      double a=(B[3*k+h]/=u);
+      norm[h]+=a*a;
+    }
+  }
+  /* Each squared row norm bounds sigma_min^2 from above.
+   * With unit columns sigma_max >= 1. Keep the existing safety
+   * margin. Leave a close decision to the singular values. */
+  if(fmin(norm[0],fmin(norm[1],norm[2]))<.25*tol)return 1;
+  int info=0;
+  char no='N';
+  double left=0.,right=0.;
+  const int work=5*p;
+  F77_CALL(dgesvd)(&no,&no,&p,&p,B,&p,s->rank_values,&left,&one,&right,&one,
+                   s->rank_work,&work,&info FCONE FCONE);
+  if(info || !(s->rank_values[0]>0.) || !R_FINITE(s->rank_values[0]) ||
+     !R_FINITE(s->rank_values[2]))return -1;
+  const double ratio=s->rank_values[2]/s->rank_values[0];
+  return ratio*ratio<=tol;
+}
+
+static int np_three_quadratic(int n,NPThreeDesign *d,const NPThreeRow *row,int target,
+                              NPLPSolveWorkspace *s,NPRegressionPrecision *q,
+                              double *fit,int *penalty){
+  double w[3],y[3],peak=0.;
+  np_three_moments(row,w,y);
+  for(int h=0;h<3;h++){
+    if(!R_FINITE(w[h]) || w[h]<0. || !R_FINITE(y[h]))return -1;
+    peak=fmax(peak,w[h]);
+  }
+  if(!(peak>0.))return 2;
+  *penalty=np_three_quadratic_ridge(d,w,peak,s);
+  if(*penalty<0)return -1;
+  if(!*penalty){
+    /* Saturated original basis, with positive mass at the target. */
+    *fit=y[target];
+    return 1;
+  }
+  /* A common binary scale on a vanishing row keeps the penalty
+   * increment representable without changing the intercept correction. */
+  if(peak<1.){
+    const int e=-ilogb(peak);
+    for(int h=0;h<3;h++)w[h]=scalbn(w[h],e);
+  }
+  double v[3],diag=0.,least=DBL_MAX;
+  double *basis[3]={d->b[0],d->b[1],d->b[2]};
+  for(int k=0;k<3;k++){
+    double a=0.;
+    for(int h=0;h<3;h++)a+=w[h]*basis[k][h]*basis[k][h];
+    if(!R_FINITE(a))return -1;
+    diag=fmax(diag,a);
+    v[k]=basis[k][target];
+    if(w[k]>0.)least=fmin(least,w[k]);
+  }
+  const double ridge=diag/n,anchor=w[0]+w[1]+w[2];
+  if(!(ridge>0.) || !np_regression_precision_factor_grouped(q,basis,w,3,3,
+       ridge,anchor,least) || !np_regression_precision_row(q,v))return -1;
+  *fit=np_regression_precision_apply(q,y);
+  return R_FINITE(*fit)?1:-1;
 }
 
 static NPRegCvLpResult np_regression_cv_lp_basis_fixed(
@@ -14860,6 +15051,11 @@ static NPRegCvLpResult np_regression_cv_lp_basis_fixed(
 
   NPRegressionPrecision precision = {0};
   double *constant_batch = NULL;
+  NPThreeRow *tri_rows=NULL;
+  double tri_x[3];
+  NPThreeDesign tri_design;
+  const double *tri_arg=NULL;
+  int tri=0;
   const int gaussian_cv = bwm == RBWM_CVLS && nterms > 1 &&
     num_reg_continuous == 1 && !num_reg_unordered && !num_reg_ordered &&
     !int_cker_bound_extern && kernel_c[0] == CK_GAUSS2 && operator[0] == OP_NORMAL;
@@ -14900,6 +15096,18 @@ static NPRegCvLpResult np_regression_cv_lp_basis_fixed(
        kernel_o,lambda,matrix_X_ordered,num_categories,matrix_categorical_vals_extern,
        use_sparse_tree,&rly_log_normalizer)) NP_LP_CV_FAIL();
 
+  if(gaussian_cv && !absolute_loss && !use_sparse_tree && num_obs>3 &&
+     !np_partial_gate_features_enabled && np_gate_override_ctx.active!=NP_GATE_CTX_OVERRIDE){
+    tri_arg=matrix_X_continuous[0];
+    if(nterms==2)
+      tri=np_three_basis(num_obs,basis,tri_arg,tri_x);
+    else if(nterms==3 && int_glp_bernstein_extern)
+      tri=np_three_quadratic_basis(num_obs,basis,tri_arg,tri_x,&tri_design);
+  }
+  if(tri && !use_mpi_transport){
+    tri_rows=calloc((size_t)num_obs,sizeof(*tri_rows));
+    if(!tri_rows) NP_LP_CV_FAIL();
+  }
   if((!use_sparse_tree) || (bwm == RBWM_CVAIC))
     np_refresh_mseries_accelerate_option();
 
@@ -14914,8 +15122,12 @@ static NPRegCvLpResult np_regression_cv_lp_basis_fixed(
     vsf = vector_scale_factor;
   }
 
-  moments = (double *)calloc((size_t)num_obs, (size_t)nterms*(size_t)nterms*sizeof(double));
-  rhs = (double *)calloc((size_t)num_obs, (size_t)nterms*sizeof(double));
+  if(tri_rows) {
+    track_lowsupport=0; /* exact occupied support comes from the cell masses */
+  } else {
+    moments = (double *)calloc((size_t)num_obs, (size_t)nterms*(size_t)nterms*sizeof(double));
+    rhs = (double *)calloc((size_t)num_obs, (size_t)nterms*sizeof(double));
+  }
   if(track_lowsupport){
     support_count = (int *)calloc((size_t)num_obs, sizeof(int));
 #ifdef MPI2
@@ -14927,7 +15139,7 @@ static NPRegCvLpResult np_regression_cv_lp_basis_fixed(
 
   if(!use_sparse_tree){
     kw = alloc_vecd(MAX(1, num_obs));
-    if (gaussian_cv && !use_tree && !use_mpi_transport) {
+    if (!tri && gaussian_cv && !use_tree && !use_mpi_transport) {
       constant_batch = malloc((size_t)num_obs * sizeof(*constant_batch));
       if (constant_batch == NULL) NP_LP_CV_FAIL();
     }
@@ -14946,7 +15158,7 @@ static NPRegCvLpResult np_regression_cv_lp_basis_fixed(
   if(!np_lp_solve_workspace_reserve(&solve_workspace, nterms, solve_nrhs))
     NP_LP_CV_FAIL();
 
-  if((moments == NULL) || (rhs == NULL) ||
+  if((!tri_rows && ((moments == NULL) || (rhs == NULL))) ||
      (track_lowsupport &&
       ((support_count == NULL)
 #ifdef MPI2
@@ -15199,6 +15411,40 @@ static NPRegCvLpResult np_regression_cv_lp_basis_fixed(
       NP_LP_CV_FAIL();
     if (constant_batch != NULL)
       constant_batch[j] = np_cv_constant_batch(kw, nsub);
+    if(tri && use_mpi_transport){
+      NPThreeRow row={0};
+      for(int r=0;r<num_obs;r++)if(r!=j){
+        const int ii=use_tree?ipt_lookup_extern_X[r]:r;
+        np_three_visit(&row,np_three_id(tri_x,tri_arg[ii]),kw[ii],vector_Y[ii]);
+      }
+      if(nterms==3){
+        double fit=0.;
+        int penalty=-1;
+        const int status=np_three_quadratic(num_obs,&tri_design,&row,
+              np_three_id(tri_x,tri_arg[eval_idx]),&solve_workspace,&precision,&fit,&penalty);
+        if(status!=1)NP_LP_CV_FAIL();
+        /* The owner supplies the complete action before the collective.
+         * Preserve all message lengths and the existing failure gate. */
+        moments_acc[(size_t)j*9]=fit;
+        continue;
+      }
+      double *out=moments_acc+4*(size_t)j, v[3];
+      np_three_moments(&row,out,v);
+      out[3]=v[0];
+      rhs_acc[(size_t)j*2]=v[1];rhs_acc[(size_t)j*2+1]=v[2];
+      continue;
+    }
+    if(tri){
+      const int hj=np_three_id(tri_x,tri_arg[eval_idx]);
+      for(int r=j+1;r<num_obs;r++){
+        const int ii=use_tree?ipt_lookup_extern_X[r]:r;
+        const double w=kw[use_tree?ii:r-j-1];
+        const int hi=np_three_id(tri_x,tri_arg[ii]);
+        np_three_visit(tri_rows+j,hi,w,vector_Y[ii]);
+        np_three_visit(tri_rows+r,hj,w,vector_Y[eval_idx]);
+      }
+      continue;
+    }
 
     if(use_mpi_transport){
       double * const sj = moments_acc + (size_t)j*(size_t)nterms*(size_t)nterms;
@@ -15356,12 +15602,60 @@ lp_cv_collective_gate:
   if(local_fail)
     goto cleanup_lp_cv;
 
-  if((nterms == 3) && (use_sparse_tree || !use_mpi_transport))
+  if(!tri && (nterms == 3) && (use_sparse_tree || !use_mpi_transport))
     np_lp_mirror_dense_moments_row3(moments, num_obs);
   else if((use_sparse_tree && (nterms > 5)) ||
           (!use_sparse_tree && ((nterms == 5) || (nterms == 6))))
     np_lp_mirror_upper_moments_wide(moments, num_obs, nterms);
 
+  if(tri){
+    double total=0.,low=0.;
+    for(j=0;j<num_obs;j++){
+      if((j&31)==0)np_progress_bandwidth_loop_step();
+      const int eval_idx=use_tree?ipt_lookup_extern_X[j]:j;
+      const int hj=np_three_id(tri_x,tri_arg[eval_idx]);
+      if(nterms==3){
+        double fit=0.;
+        if(use_mpi_transport)fit=moments[(size_t)j*9];
+        else {
+          int penalty=-1;
+          const int status=np_three_quadratic(num_obs,&tri_design,tri_rows+j,hj,
+                    &solve_workspace,&precision,&fit,&penalty);
+          if(status!=1)goto cleanup_lp_cv;
+        }
+        total+=np_regression_cv_loss_value(bwm,absolute_loss,fit,vector_Y[eval_idx]);
+        continue;
+      }
+      double u[3],v[3],c[3],ridge=0.;
+      int anchor;
+      if(use_mpi_transport){
+        const double *in=moments+4*(size_t)j;
+        for(int h=0;h<3;h++)u[h]=in[h];
+        v[0]=in[3];v[1]=rhs[(size_t)j*2];v[2]=rhs[(size_t)j*2+1];
+      }else
+        np_three_moments(tri_rows+j,u,v);
+      int status=np_three_action(num_obs,tri_x,u,hj,c,&ridge,&anchor);
+      if(status!=1)goto cleanup_lp_cv;
+      const double fit=np_three_eval(c,v,anchor);
+      if(!R_FINITE(fit))goto cleanup_lp_cv;
+      np_three_add(&total,&low,np_regression_cv_loss_value(bwm,absolute_loss,fit,vector_Y[eval_idx]));
+    }
+    if(!R_FINITE(total+low))goto cleanup_lp_cv;
+    result.cv=total+low;result.traceH=0.;result.ok=1;
+    goto cleanup_lp_cv;
+  }
+  double residue = 0.0;
+  int accurate = 0;
+  if(gaussian_cv && nterms==2 && !absolute_loss && num_obs>=3){
+    const double *x=matrix_X_continuous[0];
+    int i=1;
+    while(i<num_obs && x[i]==x[0])++i;
+    if(i<num_obs){
+      int j=i+1;
+      while(j<num_obs && (x[j]==x[0] || x[j]==x[i]))++j;
+      accurate=(j==num_obs);
+    }
+  }
   result.cv = 0.0;
   result.traceH = 0.0;
 
@@ -15414,18 +15708,39 @@ lp_cv_collective_gate:
          &solve_diagnostics) != NP_LP_SOLVE_POLICY_OK)
       goto cleanup_lp_cv;
 
+    int full_support = 1;
     int use_precision = gaussian_cv && solve_diagnostics.ridge_steps == 0 &&
       np_regression_precision_needed(&solve_workspace, nterms);
     if (use_precision) {
       if (!np_cv_gaussian_deleted_weights(matrix_X_continuous[0], num_obs, eval_idx,
             matrix_bandwidth, vsf, use_tree, kw, constant_batch, &frozen_runtime_options))
         goto cleanup_lp_cv;
-      use_precision = np_cv_has_polynomial_support(basis[1], kw, num_obs, nterms,
+      full_support = np_cv_has_polynomial_support(basis[1], kw, num_obs, nterms,
                                                    solve_workspace.rank_values);
     }
     if (use_precision) {
-      if (!np_regression_precision_factor(&precision, basis, kw, num_obs, nterms, 0.0, 1.0) ||
-          !np_regression_precision_row(&precision, eval_basis))
+      if (full_support && !np_regression_precision_factor(&precision, basis, kw, num_obs, nterms, 0.0, 1.0))
+        goto cleanup_lp_cv;
+      /* Positive support does not certify the rank of the weighted design.
+       * The solved moment workspace is scratch again until the next row. */
+      const int penalty = !full_support ? 1 : np_lp_design_needs_ridge(&precision, &solve_workspace);
+      if (penalty < 0) goto cleanup_lp_cv;
+      if (penalty) {
+        double anchor = 0., scale = 0.;
+        for (int c = 0; c < nterms; ++c) {
+          double diag = 0.;
+          for (int obs = 0; obs < num_obs; ++obs)
+            diag += kw[obs] * basis[c][obs] * basis[c][obs];
+          if (!R_FINITE(diag)) goto cleanup_lp_cv;
+          if (!c) anchor = diag;
+          if (diag > scale) scale = diag;
+        }
+        const double ridge = scale / num_obs;
+        if (!(ridge > 0.) || !(anchor > 0.) ||
+            !np_regression_precision_factor(&precision, basis, kw, num_obs, nterms, ridge, anchor))
+          goto cleanup_lp_cv;
+      }
+      if (!np_regression_precision_row(&precision, eval_basis))
         goto cleanup_lp_cv;
       fit = np_regression_precision_apply(&precision, vector_Y);
       if (!R_FINITE(fit)) goto cleanup_lp_cv;
@@ -15439,7 +15754,14 @@ lp_cv_collective_gate:
         (bwm == RBWM_CVCHECK && vector_lsq_loss_extern != NULL) ?
         vector_lsq_loss_extern[eval_idx] :
         vector_Y[eval_idx];
-      result.cv += np_regression_cv_loss_value(bwm, absolute_loss, fit, loss_y);
+      if(accurate){
+        const double loss=np_regression_cv_loss_value(bwm, absolute_loss, fit, loss_y);
+        const double sum=result.cv+loss;
+        if(R_FINITE(sum))
+          residue += result.cv>=loss ? (result.cv-sum)+loss : (loss-sum)+result.cv;
+        result.cv=sum;
+      }else
+        result.cv += np_regression_cv_loss_value(bwm, absolute_loss, fit, loss_y);
     }
 
     if(bwm == RBWM_CVAIC){
@@ -15450,9 +15772,17 @@ lp_cv_collective_gate:
     }
   }
 
+  if(accurate && R_FINITE(result.cv))result.cv+=residue;
   result.ok = 1;
 
 cleanup_lp_cv:
+  /* The replicated precision solves may acquire more workspace
+   * after the shared moments. Agree once on trial validity, even
+   * on participants that never needed the enlarged factor. */
+  if (gaussian_cv && use_mpi_transport &&
+      np_objective_outer_preflight_failed(use_mpi_transport, !result.ok))
+    result.ok = 0;
+  free(tri_rows);
   free(constant_batch);
   np_regression_precision_clear(&precision);
   if(rly_log_normalizer != NULL) free(rly_log_normalizer);
@@ -16027,8 +16357,6 @@ static void np_objective_outer_owned_rows(int start,
 static int np_objective_outer_buffer_prepare(int use_parallel_rows,
                                              size_t count,
                                              double **buffer);
-static int np_objective_outer_preflight_failed(int use_parallel_rows,
-                                               int local_fail);
 static int np_objective_outer_buffer_finish(int use_parallel_rows,
                                             int count,
                                             int local_fail,
@@ -16815,6 +17143,7 @@ int * kernel_c = NULL, * kernel_u = NULL, * kernel_o = NULL;
   int *ov_cont_ok = NULL;
   double *ov_cont_hmin = NULL, *ov_cont_k0 = NULL;
   int ov_cont_from_cache = 0;
+  int projection_problem=0, projection_terms=0;
 
   const int leave_one_out = ((bwm == RBWM_CVLS) || (bwm == RBWM_CVCHECK) ||
                              (bwm == RBWM_CVKS))?1:0;
@@ -17117,8 +17446,8 @@ int * kernel_c = NULL, * kernel_u = NULL, * kernel_o = NULL;
        grouped->no==num_reg_ordered && grouped->xc==matrix_X_continuous &&
        (!num_reg_unordered || grouped->xu==matrix_X_unordered) &&
        (!num_reg_ordered || grouped->xo==matrix_X_ordered) &&
-       glp_nterms > 1 && glp_nterms < grouped->g &&
-       (size_t)glp_nterms*glp_nterms <= 1048576u &&
+       glp_nterms > 1 && (grouped->measured ||
+       (glp_nterms < grouped->g && (size_t)glp_nterms*glp_nterms <= 1048576u)) &&
        np_profile_lc_admit(grouped,kernel_c,kernel_u,kernel_o,operator,
                            matrix_bandwidth,lambda,num_categories)){
       int admitted=0;
@@ -17172,6 +17501,12 @@ int * kernel_c = NULL, * kernel_u = NULL, * kernel_o = NULL;
         int projection_block_rows = 0;
         int use_projection_blas = 0;
         int fast_ok;
+        int direct_count=0;
+        NPProfileLC *deletion=NULL;
+        const int check_projection=BANDWIDTH_reg==BW_FIXED && bwm==RBWM_CVLS &&
+          !absolute_loss && !int_cker_bound_extern && num_reg_continuous>0 &&
+          kernel_c[0]==CK_GAUSS2;
+        int failure=NP_PROJECTION_STORAGE;
 
         np_lp_full_row_workspace_init(&inverse_workspace);
         fast_ok = np_lp_full_row_workspace_reserve(&inverse_workspace, k, 1);
@@ -17247,6 +17582,7 @@ int * kernel_c = NULL, * kernel_u = NULL, * kernel_o = NULL;
             }
           }
 
+          failure=NP_PROJECTION_INVERSE;
           fast_ok = np_lp_full_row_workspace_invert_retryable(
             &inverse_workspace, k, ridge_eps, 64);
 
@@ -17322,16 +17658,28 @@ int * kernel_c = NULL, * kernel_u = NULL, * kernel_o = NULL;
                   vector_Y[i];
                 const double err = loss_y - yhat;
                 if((bwm == RBWM_CVLS) || (bwm == RBWM_CVCHECK)){
-                  double den;
-
-                  if(!np_lp_delete_denominator(hii, &den)){
-                    fast_ok = 0;
-                    break;
+                  double err_loo;
+                  if(check_projection && (hii>0.5 || !R_FINITE(hii))){
+                    /* At most 2k observations can have leverage above one half.
+                     * Avoid turning an invalid projection into a sequence of n solves. */
+                    failure=(++direct_count>2*k) ? NP_PROJECTION_LEVERAGE :
+                      np_project_deleted_residual(&deletion,grouped,num_obs,k,basis,
+                                                  vector_Y,i,&err_loo);
+                    if(failure){
+                      fast_ok=0;
+                      break;
+                    }
+                  } else {
+                    double den;
+                    if(!np_lp_delete_denominator(hii, &den)){
+                      failure=NP_PROJECTION_LEVERAGE;
+                      fast_ok=0;
+                      break;
+                    }
+                    err_loo=(bwm == RBWM_CVCHECK) ?
+                      np_regression_cv_target_aware_loo_residual(err,vector_Y[i],loss_y,hii,den) :
+                      err/den;
                   }
-                  const double err_loo = (bwm == RBWM_CVCHECK) ?
-                    np_regression_cv_target_aware_loo_residual(
-                      err, vector_Y[i], loss_y, hii, den) :
-                    err/den;
                   cv += (bwm == RBWM_CVCHECK) ?
                     np_check_loss_value(err_loo, np_lsq_tau_extern) :
                     np_regression_residual_loss(err_loo, absolute_loss);
@@ -17349,6 +17697,12 @@ int * kernel_c = NULL, * kernel_u = NULL, * kernel_o = NULL;
         free(yhat_all);
         if(beta != NULL) free(beta);
         np_lp_full_row_workspace_clear(&inverse_workspace);
+        if(deletion)np_profile_lc_release(deletion);
+        if(check_projection && np_profile_failed(!fast_ok)){
+          projection_problem=np_site_problem(fast_ok ? 0 : failure);
+          projection_terms=k;
+          goto finish_cv_path;
+        }
 
         if(fast_ok){
           np_fastcv_alllarge_hits++;
@@ -18502,6 +18856,12 @@ finish_cv_path:
   if((ov_cont_ok != NULL) && (!ov_cont_from_cache)) free(ov_cont_ok);
   if((ov_cont_hmin != NULL) && (!ov_cont_from_cache)) free(ov_cont_hmin);
   if((ov_cont_k0 != NULL) && (!ov_cont_from_cache)) free(ov_cont_k0);
+
+  if(projection_problem)
+    return np_regression_profile_refuse(
+      "npregbw: global polynomial %s (%d observations, %d terms): %s. No full-sample retry.",
+      "CVLS",
+      num_obs,projection_terms,np_projection_reason(projection_problem));
 
   if(!objective_storage_ok)
     return DBL_MAX;
@@ -26217,7 +26577,9 @@ enum {
   NP_REGRESSION_GENERAL_LP_FIT_ERR_ROUTE = -7,
   NP_REGRESSION_GENERAL_LP_FIT_ERR_SOLVE = -8,
   NP_REGRESSION_GENERAL_LP_FIT_ERR_OWNER_SOLVE = -9,
-  NP_REGRESSION_GENERAL_LP_FIT_ERR_HC0 = -10
+  NP_REGRESSION_GENERAL_LP_FIT_ERR_HC0 = -10,
+  NP_REGRESSION_GENERAL_LP_FIT_ERR_PROFILE_STORAGE = -11,
+  NP_REGRESSION_GENERAL_LP_FIT_ERR_PACKET_STORAGE = -12
 };
 
 static int np_glp_gradient_direction_active(const int coordinate)
@@ -27178,8 +27540,10 @@ typedef struct {
   double *power2_moments;
   double *retained_kernel_row;
   NPBetaScaledRowContext *affine_beta_rows;
+  int unpenalized_raw_gaussian;
   NPRegressionPrecision precision;
   double *precision_kernel;
+  double *pending_training_row;
   NPGLPBasisCtx *basis_context;
   double *coefficient;
   double *eval_basis;
@@ -27190,6 +27554,10 @@ typedef struct {
   double *categorical_base_kernel_row;
   double *categorical_alternate_kernel_row;
   NPLPSolveWorkspace solve_workspace;
+  NPLPSolveWorkspace rank_scratch;
+  double refinement_risk;
+  double *refinement_delta;
+  NPContrastNumber *refinement_accumulator;
   NPLPDesignSupport design_support;
   NPLPDesignSupport *active_design;
   NPInferenceReuse inference_reuse;
@@ -27201,6 +27569,7 @@ typedef struct {
 #ifdef MPI2
   NPRegMpiOwnerChunk mpi_owner_chunk;
   double *mpi_kernel_row;
+  void *training_schedule;
 #endif
 } NPRegressionGeneralLPFitOwner;
 
@@ -27394,6 +27763,7 @@ static void np_regression_general_lp_fit_owner_init(
   owner->affine_beta_rows = NULL;
   np_regression_precision_init(&owner->precision);
   owner->precision_kernel = NULL;
+  owner->pending_training_row = NULL;
   owner->basis_context = NULL;
   owner->coefficient = NULL;
   owner->eval_basis = NULL;
@@ -27404,6 +27774,8 @@ static void np_regression_general_lp_fit_owner_init(
   owner->categorical_base_kernel_row = NULL;
   owner->categorical_alternate_kernel_row = NULL;
   np_lp_solve_workspace_init(&owner->solve_workspace);
+  np_lp_solve_workspace_init(&owner->rank_scratch);
+  owner->refinement_risk=0;owner->refinement_delta=NULL;owner->refinement_accumulator=NULL;
   memset(&owner->design_support, 0, sizeof(owner->design_support));
   owner->active_design = &owner->design_support;
   memset(&owner->inference_reuse, 0, sizeof(owner->inference_reuse));
@@ -27415,6 +27787,7 @@ static void np_regression_general_lp_fit_owner_init(
   owner->mpi_owner_chunk.sendbuf = NULL;
   owner->mpi_owner_chunk.recvbuf = NULL;
   owner->mpi_kernel_row = NULL;
+  owner->training_schedule = NULL;
 #endif
 }
 
@@ -27430,6 +27803,8 @@ static void np_regression_general_lp_fit_owner_cleanup(
 
   (void)jump;
   np_lp_solve_workspace_clear(&owner->solve_workspace);
+  np_lp_solve_workspace_clear(&owner->rank_scratch);
+  free(owner->refinement_delta);free(owner->refinement_accumulator);
   np_inference_reuse_clear(&owner->inference_reuse);
   free_mat(owner->basis, owner->nterms);
   if(owner->matrix_bandwidth_eval != NULL)
@@ -27453,6 +27828,7 @@ static void np_regression_general_lp_fit_owner_cleanup(
   free(owner->retained_kernel_row);
   np_regression_precision_clear(&owner->precision);
   free(owner->precision_kernel);
+  free(owner->pending_training_row);
   free(owner->coefficient);
   free(owner->power2_projection);
   free(owner->categorical_point);
@@ -27474,6 +27850,7 @@ static void np_regression_general_lp_fit_owner_cleanup(
 #ifdef MPI2
   np_reg_mpi_owner_chunk_free(&owner->mpi_owner_chunk);
   free(owner->mpi_kernel_row);
+  free(owner->training_schedule);
 #endif
   if(jump && call->enclosing_owner != NULL)
     np_regression_fit_owner_clear(call->enclosing_owner);
@@ -27680,29 +28057,63 @@ static int np_affine_beta_moments(const NPRegressionGeneralLPFitCall *call,
   return 0;
 }
 
-static int np_beta_affine_contrast_endpoint(NPRegressionGeneralLPFitOwner *owner,
+/* Secondary bound for the retained LU. Solve A B = I, then use the actual
+ * stored matrix to certify ||A^-1|| <= ||B||/(1-||I-AB||). The residual
+ * is rounded up before the test. No formation of a training-row operator. */
+static int np_lp_certify_fit_factor(NPRegressionGeneralLPFitOwner *owner)
+{
+  const int p=owner->nterms;
+  NPLPSolveWorkspace *s=&owner->solve_workspace,*aux=&owner->rank_scratch;
+  return np_lp_certify_factor(s,aux,p);
+}
+
+static int np_lp_fit_action_row(NPRegressionGeneralLPFitOwner *owner, const double *direction)
+{
+  return np_lp_evaluate_direction(&owner->precision,owner->basis,direction,
+     owner->refinement_risk,&owner->refinement_delta,&owner->refinement_accumulator);
+}
+
+static const double *np_lp_fit_or_cubic_row(NPConditionalCubicTarget *target,
+                    NPRegressionGeneralLPFitOwner *owner,const double *f,int derivative)
+{
+  if(target)return np_conditional_cubic_row(target,&owner->precision,f,derivative);
+  return np_lp_fit_action_row(owner,f)?owner->precision.row:NULL;
+}
+
+static int np_lp_contrast_endpoint(NPRegressionGeneralLPFitOwner *owner,
                                             double *weights, double *projection)
 {
-  if(!np_regression_precision_row(&owner->precision, owner->eval_basis)) return 0;
+  if(!np_lp_fit_action_row(owner, owner->eval_basis)) return 0;
   memcpy(weights, owner->precision.row, (size_t)owner->precision.n*sizeof(double));
   memset(projection, 0, (size_t)owner->nterms*sizeof(double));
   projection[0] = 1.0;
   return 1;
 }
 
+static int np_training_mixed_eligible(const NPRegressionGeneralLPFitCall *call);
 static int np_regression_balance_scope(const NPRegressionGeneralLPFitCall *call)
 {
   if(call->bandwidth_mode!=BW_FIXED || int_cker_bound_extern ||
      call->kernel_route || call->conditional_cubic_qr ||
-     !np_regression_precision_eligible(call))return 0;
+     (!np_regression_precision_eligible(call) && !np_training_mixed_eligible(call)))return 0;
   for(int j=0;j<call->num_reg_continuous;++j)
     if(call->kernel_c[j]!=CK_GAUSS2)return 0;
   return 1;
 }
 
+/* W is the row in the same units as the moment operator. The retained
+ * LU, including its own corrected right hand side, remains independent. */
+static int np_lp_factor_fit_action(NPRegressionGeneralLPFitOwner *owner,
+     const double *weights,int n,int support,double anchor,double *applied) {
+  return np_lp_factor_action(&owner->precision,&owner->solve_workspace,
+      &owner->rank_scratch,owner->basis,owner->nterms,weights,n,support,anchor,
+      applied,&owner->refinement_risk);
+}
+
 static int np_regression_precision_prepare(
   const NPRegressionGeneralLPFitCall *call, NPRegressionGeneralLPFitOwner *owner,
-  const double *retained, double divisor, double ridge, double anchor)
+  const double *retained, double divisor, double ridge, double anchor,
+  int reconsider,int support,double *applied)
 {
   const int n=call->num_obs_train;
   /* Affine rows already carry the beta traversal's own scaled weights.
@@ -27740,7 +28151,7 @@ static int np_regression_precision_prepare(
       call->kernel_route_diagnostics,NULL))return 0;
   } else {
     if(kernel_weighted_sum_np_ctx_ex(call->kernel_c,call->kernel_u,call->kernel_o,
-      call->bandwidth_mode,n,1,0,0,call->num_reg_continuous,
+      call->bandwidth_mode,n,1,call->num_reg_unordered,call->num_reg_ordered,call->num_reg_continuous,
       0,0,1,1,1,0,0,0,0,call->operator,OP_NOOP,0,0,NULL,1,0,0,
       call->tree_enabled,0,kdt_extern_X,NULL,NULL,NULL,
       call->matrix_X_unordered_train,call->matrix_X_ordered_train,call->matrix_X_continuous_train,
@@ -27755,6 +28166,8 @@ static int np_regression_precision_prepare(
 #endif
       NULL,NULL)!=0)return 0;
   }
+  if(reconsider)
+    return np_lp_factor_fit_action(owner,owner->precision_kernel,n,support,anchor,applied);
   if(!np_regression_precision_factor(&owner->precision,owner->basis,
       owner->precision_kernel,n,owner->nterms,ridge,anchor))return 0;
   /* Apply the identical post-rank transform on the local and distributed
@@ -27762,6 +28175,90 @@ static int np_regression_precision_prepare(
   if(ridge!=0.0 || !np_regression_balance_scope(call))return 1;
   return np_regression_balance(&owner->precision,owner->basis);
 }
+/* The current action may be refined for a separate statistical
+ * purpose before the next target. Copy it while it is still live.
+ * Both dot products use exactly the original two-word recurrence. */
+static void np_lp_training_dot(NPRegressionGeneralLPFitOwner *owner,
+    const double *row, const double *y, int n, double *out,
+    double **pending, int *pair_training)
+{
+  if(!*pending) {
+    if(!owner->pending_training_row) {
+      owner->pending_training_row=(double *)malloc((size_t)n*sizeof(double));
+      if(!owner->pending_training_row) {
+        *pair_training=0;
+        *out=np_regression_precision_dot(row,y,n);
+        return;
+      }
+    }
+    memcpy(owner->pending_training_row,row,(size_t)n*sizeof(double));
+    *pending=out;
+    return;
+  }
+  const double *first=owner->pending_training_row;
+  NPContrastNumber a={0},b={0};
+  for(int i=0;i<n;++i) {
+    a=np_contrast_add(a,np_contrast_two_product(first[i],y[i]));
+    b=np_contrast_add(b,np_contrast_two_product(row[i],y[i]));
+  }
+  **pending=np_contrast_value(a);
+  *out=np_contrast_value(b);
+  *pending=NULL;
+}
+
+/* Raw univariate affine fit with a unique supported observation
+ * outside one other occupied site. For positive weights k, weighted
+ * moments A,B,C and accepted ridge r, each remote action is
+ * k*r*(A+r+z*B)/(A*((A+r)*(C+r)-B*B)). Never normalize the roundoff
+ * of a structural zero. Cancel the known positive common factor before
+ * accumulating the residual. The two signs are handled separately. */
+static int np_lp_remote_site(const double *x,const double *weights,int n,
+   NPRegressionResidualPreparation *prep,int j,double ridge)
+{
+  if(n<3 || !x || !weights || prep->bootstrap) return 0;
+  const int self=prep->evaluation_to_donor[j];
+  if(self<0 || self>=n || !(weights[self]>0.))return 0;
+  const double s=x[self],z=x[self?0:1];
+  if(s==z || !R_FINITE(s) || !R_FINITE(z))return 0;
+  for(int i=0;i<n;++i)
+    if(i!=self && (x[i]!=z || !(weights[i]>0.) || !R_FINITE(weights[i])))return 0;
+  if(ridge==0.) {
+    prep->normalized_residual[self]=0.;
+    prep->information[self]=NP_RESIDUAL_UNIDENTIFIED;
+    return 1;
+  }
+  if(!(ridge>0.) || !R_FINITE(ridge))return -1;
+  int sign=1;
+  if((s<0. && z>0.) || (s>0. && z<0.)){
+    /* Sign of the common transfer A+r+z*B. Use the existing
+     * exponent-tagged expansion so products need not fit in a double. */
+    NPAllLargeWideExpansion mass={0},first={0};
+    np_alllarge_wide_add_double(&mass,ridge);
+    for(int i=0;i<n;++i){
+      np_alllarge_wide_add_double(&mass,weights[i]);
+      np_alllarge_wide_product_add(&first,weights[i],x[i]);
+    }
+    const NPAllLargeWideExpansion product=np_alllarge_wide_scale(&first,z);
+    np_alllarge_wide_add(&mass,&product,1.);
+    if(mass.invalid)return -1;
+    sign=np_alllarge_wide_direction_sign(&mass);
+    if(!sign){
+      prep->normalized_residual[self]=0.;
+      prep->information[self]=NP_RESIDUAL_UNIDENTIFIED;
+      return 1;
+    }
+  }
+  NPResidualOffDiagonal state={0};
+  for(int i=0;i<n;++i)if(i!=self)
+    np_residual_offdiag_add(&state,weights[i],(long double)prep->response[self]-prep->response[i]);
+  long double value;
+  if(np_residual_offdiag_finish(&state,(long double)sign,&value)!=NP_RESIDUAL_IDENTIFIED ||
+     fabsl(value)>DBL_MAX)return -1;
+  prep->normalized_residual[self]=(double)value;
+  prep->information[self]=NP_RESIDUAL_IDENTIFIED;
+  return 1;
+}
+
 static int np_regression_precision_residual(NPRegressionPrecision *q,
   NPRegressionResidualPreparation *preparation, int evaluation, int unregularized,
   NPProfileResidual *memo)
@@ -27784,11 +28281,34 @@ static int np_regression_precision_residual(NPRegressionPrecision *q,
   preparation->normalized_residual[self]=(double)normalized;
   preparation->information[self]=information;return 1;
 }
-static int np_regression_precision_se(NPRegressionPrecision *q,
+/* The full row includes a diagonal absent from both the numerator
+ * and denominator of the standardized residual. Use the same transfer
+ * error criterion on the retained coordinates without subtracting squares.
+ * The fit is already computed. Only the training action needs checking. */
+static int np_lp_training_residual(NPRegressionGeneralLPFitOwner *owner,
+    NPRegressionResidualPreparation *prep,int eval,int ordinary,
+    NPProfileResidual *memo,int reconsider)
+{
+  NPRegressionPrecision *q=&owner->precision;
+  const double risk=owner->refinement_risk;
+  if(reconsider && ordinary && risk>0. && risk<1. && q->m==q->n){
+    const int self=prep->evaluation_to_donor[eval], last=q->n-self-1, one=1;
+    if(self<0 || last<0)return 0;
+    const double before=self?F77_CALL(dnrm2)(&self,q->row,&one):0.;
+    const double after=last?F77_CALL(dnrm2)(&last,q->row+self+1,&one):0.;
+    const double scale=F77_CALL(dnrm2)(&q->n,q->u,&one);
+    if(!(hypot(before,after)>risk*scale) &&
+       !np_lp_direction_needs_refinement(q,risk) &&
+       !np_lp_refine_row(q,owner->basis,owner->eval_basis,
+                             &owner->refinement_delta,&owner->refinement_accumulator,0))return 0;
+  }
+  return np_regression_precision_residual(q,prep,eval,ordinary,memo);
+}
+static int np_regression_precision_se_from_row(NPRegressionGeneralLPFitOwner *owner,
   const double *direction, const NPRegressionHC0Context *context,
   double *out, int *unavailable)
 {
-  if(!np_regression_precision_row(q,direction))return 0;
+  NPRegressionPrecision *q=&owner->precision;
   int zero=1;for(int k=0;k<q->p;++k)if(direction[k]!=0)zero=0;
   NPResidualVariance variance={0};long double result=0;
   for(int i=0;i<q->n;++i){
@@ -27796,8 +28316,10 @@ static int np_regression_precision_se(NPRegressionPrecision *q,
       context->residual_information[i]:NP_RESIDUAL_IDENTIFIED;
     const int structural_zero=zero || q->weights[i]==0 ||
       np_regression_precision_group_zero(q,direction,i) ||
-      (information==NP_RESIDUAL_UNIDENTIFIED && q->ordinary_basis!=NULL &&
-       np_affine_unknown_donor_zero(q->ordinary_basis,q->weights,q->n,q->p,direction,i));
+      (information==NP_RESIDUAL_UNIDENTIFIED &&
+       (q->ordinary_basis!=NULL || owner->unpenalized_raw_gaussian) &&
+       np_affine_unknown_donor_zero(q->ordinary_basis ? q->ordinary_basis : owner->basis,
+         q->weights,q->n,q->p,direction,i));
     if(information==NP_RESIDUAL_UNIDENTIFIED && !structural_zero) {
       *out=NA_REAL;if(unavailable!=NULL)*unavailable=1;return 1;
     }
@@ -27807,6 +28329,13 @@ static int np_regression_precision_se(NPRegressionPrecision *q,
   if(np_residual_variance_finish(&variance,&result)!=NP_RESIDUAL_IDENTIFIED)return 0;
   result*=context->residual_scale;if(!isfinite(result)||result>DBL_MAX)return 0;
   *out=(double)result;return 1;
+}
+static int np_regression_precision_se(NPRegressionGeneralLPFitOwner *owner,
+  const double *direction, const NPRegressionHC0Context *context,
+  double *out, int *unavailable)
+{
+  return np_lp_fit_action_row(owner,direction) &&
+    np_regression_precision_se_from_row(owner,direction,context,out,unavailable);
 }
 
 /* Fit-only transport: categorical frames share the same continuous ANN row.
@@ -31271,6 +31800,7 @@ int np_regression_lp_apply_matrix(double *vector_scale_factor,
   double *kw = NULL, *hat_block = NULL;
   double **matrix_bandwidth_x = NULL, **matrix_bandwidth_eval_one = NULL;
   double **TCON = NULL, **TUNO = NULL, **TORD = NULL;
+  NPLPActionWorkspace reader={0};
   NPLPSolveWorkspace solve_workspace;
   NPConditionalQRFast joint_qr = {0};
   NPLPDesignSupport design_support = {0};
@@ -31635,6 +32165,10 @@ int np_regression_lp_apply_matrix(double *vector_scale_factor,
     Wcols[l] = np_glp_cv_cache.source_basis[l];
   }
 
+  int reader_scope=!kernel_route && BANDWIDTH_den_extern==BW_FIXED &&
+      !int_cxker_bound_extern && !joint_prediction;
+  for(int l=0;reader_scope && l<num_reg_continuous_extern;++l)
+    if(kernel_cx[l]!=CK_GAUSS2)reader_scope=0;
   np_lp_design_support_prepare(&design_support, np_glp_cv_cache.source_basis,
                                 num_train, np_glp_cv_cache.nterms);
   for(j = 0; j < num_eval; j++){
@@ -31819,13 +32353,15 @@ int np_regression_lp_apply_matrix(double *vector_scale_factor,
         ] = out[base + n_rhs + l];
     }
 
+    NPLPSolvePolicyDiagnostics reader_diag;
+    const double reader_anchor=solve_workspace.gram_source[0];
     if(np_lp_solve_workspace_solve_response_ranked(
          &solve_workspace,
          np_glp_cv_cache.nterms,
          n_rhs,
          ridge_fraction,
          support_rank.count,
-         NULL) !=
+         reader_scope?&reader_diag:NULL) !=
        NP_LP_SOLVE_POLICY_OK) {
       if(empty_rows != NULL &&
          np_lp_failed_system_is_finite(&solve_workspace,
@@ -31894,6 +32430,45 @@ int np_regression_lp_apply_matrix(double *vector_scale_factor,
                                  eval_basis);
     }
 
+    if(reader_scope) {
+      const int p=np_glp_cv_cache.nterms;
+      int wanted=np_lp_action_needed(&reader,&solve_workspace,p,support_rank.count,
+         num_reg_unordered_extern || num_reg_ordered_extern,reader_diag.ridge_total);
+      if(wanted<0)goto cleanup_lp_apply;
+      if(wanted){
+        if(!kw)kw=malloc((size_t)num_train*sizeof(double));
+        if(!kw)goto cleanup_lp_apply;
+        double mean_row=0.;
+        NPConditionalBoundState bounds_state;
+        np_conditional_push_bounds(int_cxker_bound_extern,vector_cxkerlb_extern,
+                                   vector_cxkerub_extern,&bounds_state);
+        const int row_status=np_conditional_kernel_row(
+          kernel_cx,kernel_ux,kernel_ox,x_operator,BANDWIDTH_den_extern,
+          num_train,num_reg_unordered_extern,num_reg_ordered_extern,
+          num_reg_continuous_extern,matrix_X_unordered_train_extern,
+          matrix_X_ordered_train_extern,matrix_X_continuous_train_extern,
+          TUNO,TORD,TCON,vector_scale_factor,1,
+          matrix_bandwidth_x,matrix_bandwidth_eval_one,lambdax,
+          num_categories_extern_X,matrix_categorical_vals_extern_X,
+          int_TREE_X,kdt_extern_X,kw,&mean_row);
+        np_conditional_pop_bounds(&bounds_state);
+        if(row_status || !np_lp_action_row(&reader,&solve_workspace,
+              np_glp_cv_cache.source_basis,kw,num_train,p,support_rank.count,
+              reader_anchor,&reader_diag.ridge_total,eval_basis))goto cleanup_lp_apply;
+        const double *action=reader.q.row;
+        if(int_TREE_X==NP_TREE_TRUE){
+          for(int t=0;t<num_train;++t) kw[ipt_extern_X[t]]=action[t];
+          action=kw;
+        }
+        for(int col=0;col<n_rhs;++col){
+          const double z=np_regression_precision_dot(action,rhs_cols[col],num_train);
+          if(!R_FINITE(z))goto cleanup_lp_apply;
+          fitted_out[j+(size_t)num_eval*col]=z;
+        }
+        continue;
+      }
+    }
+
     for(int rhs_idx = 0; rhs_idx < n_rhs; rhs_idx++){
       double fit = 0.0;
       for(i = 0; i < np_glp_cv_cache.nterms; i++)
@@ -31907,6 +32482,7 @@ int np_regression_lp_apply_matrix(double *vector_scale_factor,
   status = NP_REGRESSION_LP_MATRIX_OK;
 
 cleanup_lp_apply:
+  np_lp_action_workspace_clear(&reader);
   np_cqr_fast_clear(&joint_qr);
   np_lp_solve_workspace_clear(&solve_workspace);
   np_reghat_lp_workspace_clear(&reghat_workspace);
@@ -38559,6 +39135,24 @@ static int np_conditional_lp_all_large_row_fit(const NPConditionalLpAllLargeCtx 
                                                double *beta,
                                                const int leave_one_out,
                                                double *fit_out){
+  /* With a constant predictor kernel the scalar basis is all ones.
+     Omit self before summing. Subtracting it from the full mean can
+     erase an otherwise representable likelihood contribution. */
+  if(leave_one_out && np_lp_engine_extern == NP_LP_ENGINE_SCALAR){
+    const int n = ctx->num_train;
+    double denominator;
+    if(n <= 1 || eval_pos < 0 || eval_pos >= n || fit_out == NULL ||
+       !np_lp_delete_denominator(ctx->hdiag[eval_pos], &denominator))
+      return 1;
+
+    const int next = eval_pos + 1;
+    const double *ones = ctx->basis[0];
+    const double left = np_blas_ddot_int(eval_pos, rhs_row, ones);
+    const double right = np_blas_ddot_int(n - next, rhs_row + next, ones + next);
+    *fit_out = (left + right)/(double)(n - 1);
+    return 0;
+  }
+
   if(ctx->stable) {
     NPConditionalQRGlobal *g=ctx->stable;
     if(!g || np_cqr_cross(g,rhs_row,cross_terms)) return 1;
@@ -39362,6 +39956,7 @@ static int np_conditional_distribution_cvls_lp_all_large_stream(double *vector_s
     goto cleanup_cdist_all_large;
   }
   for(j = 0; j < num_eval; j++){
+    double threshold_loss = 0.0;
     if(np_conditional_y_eval_row_stream_op_core(vector_scale_factor,
                                                 j,
                                                 OP_INTEGRAL,
@@ -39416,9 +40011,10 @@ static int np_conditional_distribution_cvls_lp_all_large_stream(double *vector_s
 
       {
         const double tvd = ((double)indy) - fit;
-        cv_accumulator += tvd*tvd;
+        threshold_loss += tvd*tvd;
       }
     }
+    cv_accumulator += threshold_loss;
   }
 
   if(np_distribution_cvls_finalize(
@@ -39576,10 +40172,12 @@ finish_cdist_global_rows:
        "NP_RMPI_INJECT_CDIST_CVLS_FAIL_RANK",
        "conditional distribution all-large CVLS rows MPI_Allreduce") != 0)
     goto cleanup_cdist_all_large_parallel;
-  *cv = 0.0;
+  double total = 0.0;
   for(j = 0; j < num_eval; ++j)
-    *cv += contributions[j];
-  *cv /= (double)ctx.num_train*(double)MAX(1, num_eval);
+    total += contributions[j];
+  if(np_distribution_cvls_finalize(total, ctx.num_train, num_eval,
+                                   cdfontrain_extern, cv) != NP_DISTRIBUTION_CVLS_FINALIZE_OK)
+    goto cleanup_cdist_all_large_parallel;
   status = NP_CONDITIONAL_ALL_LARGE_SUCCESS;
 
 cleanup_cdist_all_large_parallel:

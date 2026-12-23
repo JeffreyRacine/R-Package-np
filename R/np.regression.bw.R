@@ -1825,6 +1825,9 @@ npRmpiNomadEvalOnlyRegression <- function(runo,
       powell.elapsed <- proc.time()[3L] - powell.start
       hot.payload$num.feval <- as.numeric(direct.payload$num.feval[1L]) + as.numeric(hot.payload$num.feval[1L])
       hot.payload$num.feval.fast <- as.numeric(direct.payload$num.feval.fast[1L]) + as.numeric(hot.payload$num.feval.fast[1L])
+      # Count both stages even when the original MADS solution is retained.
+      direct.payload$num.feval <- hot.payload$num.feval
+      direct.payload$num.feval.fast <- hot.payload$num.feval.fast
       .np_nn_certify_raw_point(
         point = hot.payload$bw, raw.eval = raw_eval_bw,
         owner = "npreg MADS+Powell handoff"
@@ -3127,6 +3130,11 @@ npRmpiNomadPreparedSearchRegression <- function(template,
 
     if (is.list(payload_result) && !is.null(payload_result$payload)) {
       search.result$best_payload <- payload_result$payload
+      # The prepared totals cover NOMAD alone. Both payloads include Powell.
+      if (identical(degree.search$engine, "nomad+powell")) {
+        search.result$num.feval.total <- payload_result$payload[["num.feval"]]
+        search.result$num.feval.fast.total <- payload_result$payload[["num.feval.fast"]]
+      }
       if (!is.null(payload_result$powell.time))
         search.result$powell.time <- as.numeric(payload_result$powell.time[1L])
       if (!is.null(payload_result$objective) &&

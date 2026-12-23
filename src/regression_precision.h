@@ -14,6 +14,9 @@ typedef struct {
   int pivot_capacity;
   double *tau, *scale, *sw, *u, *row;
   double max_weight, root_ridge, anchor;
+  double *penalty_rotations;
+  size_t rotation_capacity;
+  int augmented;
   /* The seven-column cubic-by-linear GLP may have one algebraic alias
    * on three rounded abscissae. All other precision owners leave this off. */
   int check_cubic_support, cubic_alias;
@@ -30,14 +33,19 @@ typedef struct {
   double cubic_levels[3][4];
   const double *weights;
 } NPRegressionPrecision;
+int np_regression_precision_augment(NPRegressionPrecision *q,double ridge);
 void np_regression_precision_init(NPRegressionPrecision *q);
 void np_regression_precision_clear(NPRegressionPrecision *q);
+double np_action_relative_risk(NPRegressionPrecision *q);
 int np_profile_precision_certified(NPRegressionPrecision *q, int gram_check);
 int np_regression_precision_needed(NPLPSolveWorkspace *s, int p);
 int np_regression_balance(NPRegressionPrecision *q,double *const *basis);
 int np_regression_precision_factor(NPRegressionPrecision *q,
   double *const *basis, const double *weights, int n, int p,
   double ridge, double anchor);
+int np_regression_precision_factor_grouped(NPRegressionPrecision *q,
+  double *const *basis, const double *weights, int n, int p,
+  double ridge, double anchor, double least);
 int np_regression_precision_row(NPRegressionPrecision *q,
   const double *direction);
 int np_precision_small_affine_group(double *const *b, const double *weights, int n, int p, const double *v);

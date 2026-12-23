@@ -18,23 +18,104 @@ static int np_training_mixed_eligible(const NPRegressionGeneralLPFitCall *call)
   return 1;
 }
 
-static NPTrainingLink *np_training_links(const int *group, int n, int chunk,
-                                        int rank, int stride)
+#ifdef MPI2
+/* Each fixed-width slot retains its transport owner. Only the target
+ * indices visiting those slots can move. No donor array is permuted. */
+static int *np_training_schedule(const int *group, int n, int chunk,
+                                 int stride, NPTrainingLink *links,
+                                 int groups, int *last, int *order)
 {
-  NPTrainingLink *links = (NPTrainingLink *)R_alloc(n, sizeof(*links));
-  int groups = 0;
+  for(int g=0;g<groups;++g) last[g]=-1;
+  for(int i=n;i-- > 0;) {
+    const int g=group[i]-1;
+    links[i].next=last[g];
+    last[g]=i;
+  }
+  int g=0, next=last[0];
+  int total=0, busiest=0;
+  for(size_t a=0;a<(size_t)n;a+=chunk) {
+    size_t end=MIN(a+chunk,(size_t)n);
+    int peak=0;
+    for(int rank=0;rank<stride;++rank) {
+      int count=0, prev=-1;
+      for(size_t k=a+rank;k<end;k+=stride) {
+        if(g!=prev) { ++count; prev=g; }
+        order[k]=next;
+        next=links[next].next;
+        if(next<0 && ++g<groups) next=last[g];
+      }
+      total+=count;
+      if(count>peak) peak=count;
+    }
+    busiest+=peak;
+  }
+  for(int i=0;i<groups;++i) last[i]=-1;
+  int old_total=0, old_busiest=0;
+  for(size_t a=0;a<(size_t)n;a+=chunk) {
+    size_t end=MIN(a+chunk,(size_t)n);
+    int peak=0;
+    for(int rank=0;rank<stride;++rank) {
+      int count=0;
+      for(size_t k=a+rank;k<end;k+=stride) {
+        int id=group[k]-1;
+        if(last[id]!=(int)(a+rank)) ++count;
+        last[id]=(int)(a+rank);
+      }
+      old_total+=count;
+      if(count>peak) peak=count;
+    }
+    old_busiest+=peak;
+  }
+  return total<=old_total && busiest<old_busiest ? order : NULL;
+}
+#endif
+
+static NPTrainingLink *np_training_links(const int *group, int n, int chunk,
+                                        int rank, int stride, int **permutation,
+                                        void **storage)
+{
+  NPTrainingLink *links;
+  int *last, groups = 0;
+  const int *order = NULL;
   for(int i=0; i<n; ++i) if(group[i]>groups) groups=group[i];
-  int *last = (int *)R_alloc(groups, sizeof(*last));
+#ifdef MPI2
+  if(permutation) {
+    /* The public entry has checked the partition. One allocation is
+     * owned by the existing fit unwind handler. Reuse last for both
+     * schedules, then for the assigned lane's links. */
+    const size_t unit = sizeof(*links) + sizeof(int);
+    if((size_t)groups > SIZE_MAX/sizeof(int) ||
+       (size_t)n > (SIZE_MAX-(size_t)groups*sizeof(int))/unit)
+      return NULL;
+    size_t bytes = (size_t)n*unit + (size_t)groups*sizeof(int);
+    *storage = malloc(bytes);
+    if(!*storage) return NULL;
+    links = (NPTrainingLink *)*storage;
+    last = (int *)(links+n);
+    *permutation = np_training_schedule(group,n,chunk,stride,links,
+                                        groups,last,last+groups);
+    order = *permutation;
+  } else
+#endif
+  {
+    links = (NPTrainingLink *)R_alloc(n,sizeof(*links));
+    last = (int *)R_alloc(groups,sizeof(*last));
+  }
   for(int i=0; i<groups; ++i) last[i] = -1;
   for(size_t start=0; start<(size_t)n; start+=chunk) {
     const size_t limit = MIN((size_t)n,start+chunk);
     for(size_t i=start+rank; i<limit; i+=stride) {
-      const int g = group[i]-1;
+      const int row = order ? order[i] : (int)i;
+      const int g = group[row]-1;
       const int prev = last[g];
-      links[i].next = -1;
-      links[i].follower = prev >= (int)start;
-      if(prev >= (int)start) links[prev].next = i;
-      last[g] = i;
+      links[row].next = -1;
+      links[row].follower = 0;
+      if(prev >= (int)start) {
+        const int before = order ? order[prev] : prev;
+        links[before].next = row;
+        links[row].follower = links[before].follower + (int)((i-prev)/stride);
+      }
+      last[g] = (int)i;
     }
   }
   return links;
@@ -45,7 +126,7 @@ static NPTrainingLink *np_training_links(const int *group, int n, int chunk,
 static int np_training_apply_links(const NPTrainingLink *links, int leader,
     NPRegressionGeneralLPFitOwner *owner, NPRegressionResidualPreparation *prep,
     const double *weights, int precise, int unregularized, double *means,
-    double *packet, int width, int stride, const NPProfileResidual *memo)
+    double *packet, int width, const NPProfileResidual *memo)
 {
   if(packet != NULL && width != 4) return 0;
   if(links[leader].next < 0) return 1;
@@ -103,7 +184,7 @@ static int np_training_apply_links(const NPTrainingLink *links, int leader,
     } else if(pivot != first) {
       ++prep->profile_refused;
       if(packet != NULL) {
-        double *out = packet + (size_t)((j-leader)/stride)*width;
+        double *out = packet + (size_t)links[j].follower*width;
         out[0] = packet[0];
         out[1] = NA_REAL;
         out[2] = NP_RESIDUAL_INVALID;
@@ -140,11 +221,13 @@ static int np_training_apply_links(const NPTrainingLink *links, int leader,
       ready = same && prep->information[pivot] == NP_RESIDUAL_IDENTIFIED;
     }
     if(packet != NULL) {
-      double *out = packet + (size_t)((j-leader)/stride)*width;
+      double *out = packet + (size_t)links[j].follower*width;
       out[0] = packet[0];
       out[1] = prep->normalized_residual[self];
       out[2] = prep->information[self];
-      out[3] = 0.0;
+      /* Zero through two are reserved for the ordinary status.
+       * Exact integer target identity travels in that same slot. */
+      out[3] = (double)j + 3.0;
     } else {
       means[j] = means[leader];
     }

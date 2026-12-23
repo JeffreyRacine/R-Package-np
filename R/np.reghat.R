@@ -1161,6 +1161,10 @@ npreghat <-
   if (epa.ann) attr(kw, ".np.precision.zero.only") <- TRUE
   precision.eligible <- precision.eligible || epa.ann
   if(precision.eligible) attr(kw,".np.precision.eligible") <- TRUE
+  if (identical(bws[["type"]],"fixed") && identical(bws[["ckertype"]],"gaussian") &&
+      identical(as.integer(bws[["ckerorder"]]),2L) &&
+      identical(bws[["ckerbound"]],"none") && bws[["ncon"]]>0L)
+    attr(kw,".np.lp.action.policy") <- if (bws[["nuno"]]+bws[["nord"]]>0L) 2L else 1L
   if (report.ridge) attr(kw, ".np.report.ridge") <- TRUE
   matprod.mode <- getOption("matprod")
   H.fast <- if (ncol(W.train) == 1L ||
@@ -1185,6 +1189,8 @@ npreghat <-
   norms <- if (return.norm) matrix(NA_real_, neval, 3L) else NULL
   ridge <- if (report.ridge) rep.int(NA_real_, neval)
   empty.rows <- NULL
+  admission <- attr(kw, ".np.lp.action.policy", exact=TRUE)
+  if (!is.null(admission)) represented <- as.matrix(W.train)
   for (j in seq_len(neval)) {
     w <- kw[, j]
     A.base <- crossprod(W.train, W.train * w)
@@ -1196,7 +1202,9 @@ npreghat <-
       empty.rows[j] <- 1L
       next
     }
-    if(precision.eligible && !all(w==w[1L])) {
+    if (!is.null(admission) && !all(w==w[1L])) {
+      attr(A.base, ".np.lp.action.design") <- list(represented,w,admission)
+    } else if(precision.eligible && !all(w==w[1L])) {
       attr(A.base,".np.precision.eligible") <- TRUE
       if (epa.ann) attr(A.base,".np.precision.zero.only") <- TRUE
     }
@@ -1209,6 +1217,12 @@ npreghat <-
     } else {
       solved <- .Call("C_np_lp_adjoint_prepared", A.base, as.double(rhs),
                       as.integer(ntrain), support.rank, PACKAGE = "npRmpi")
+    }
+    accepted <- attr(solved,".np.lp.action.row",exact=TRUE)
+    if (!is.null(accepted)) {
+      H[j,] <- accepted
+      if (return.norm) norms[j,] <- .Call("C_np_reghat_row_norm",accepted,PACKAGE="npRmpi")
+      next
     }
     policy <- attr(solved,".np.fit.precision",exact=TRUE)
     if(!is.null(policy)) {

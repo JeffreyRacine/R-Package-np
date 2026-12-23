@@ -931,10 +931,11 @@
     options(npRmpi.autodispatch.disable = old.disable)
     options(npRmpi.manual.bcast.context = old)
   }, add = TRUE)
-  # Only received commands convert an already agreed RNG refusal into a value.
+  # Only received commands convert an already agreed refusal into a value.
   # Unwind the command first; the sender still signals the original condition.
   if (isTRUE(rng.refusal.as.value))
-    tryCatch(force(expr), np_rng_scope_refusal = function(e) e)
+    tryCatch(force(expr), np_rng_scope_refusal = function(e) e,
+             np_regression_collective_refusal = function(e) e)
   else
     force(expr)
 }

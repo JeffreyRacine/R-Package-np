@@ -55,7 +55,7 @@ typedef struct {
   int *information;
   struct NPSigtestLPBatch *bootstrap;
   const int *training_profile;
-  int profile_extra, profile_refused, progress_rows;
+  int profile_extra, profile_refused, progress_rows, profile_order_failure;
 } NPRegressionResidualPreparation;
 
 static inline NPRegressionGradientRange np_regression_gradient_range(
@@ -84,6 +84,8 @@ typedef struct {
   NPRegressionResidualPreparation *preparation;
   const int *residual_information;
   int unknown_count;
+  /* The training level is available even when gradients are pending. */
+  int training_mean_ready;
   int *mean_unavailable;
   int **gradient_unavailable;
   int **gradient_structural_zero;

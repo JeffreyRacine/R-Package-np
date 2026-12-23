@@ -36,6 +36,7 @@ void np_regression_precision_clear(NPRegressionPrecision *q)
     np_affine_clear(&q->affine_moments->full);
     np_affine_clear(&q->affine_moments->other);
   }
+  free(q->penalty_rotations);
   free(q->affine_moments);
   free(q->local_columns); free(q->active_donors); free(q->a); free(q->vectors); free(q->work); free(q->pivot);
   np_regression_precision_init(q);
@@ -77,6 +78,72 @@ static int reserve_double(double **x, size_t *capacity, size_t count)
   if(next==NULL)return 0;
   *x=next;*capacity=count;return 1;
 }
+/* Append the normalized identity penalty to a raw, pivoted, scaled QR.
+ * Only R (including the diagonal) may be touched. The original lower
+ * Householder vectors and tau are required by every subsequent action. */
+static int np_qr_append_penalty(int n,int p,double *A,const int *pivot,double *scale,
+                        double c,double *rot,double *v) {
+  if(!(c>0. && isfinite(c)))return 0;
+  for(int j=0;j<p;++j){
+    const int k=pivot[j]-1;
+    double s=scale[k],h=hypot(s,c);
+    if(!(h>0. && isfinite(h)))return 0;
+    double f=s/h;
+    if(!(f>0.))return 0;
+    for(int i=0;i<=j;++i)A[i+(size_t)j*n]*=f;
+    scale[k]=h;
+  }
+  for(int k=0;k<p;++k){
+    v[k]=c/scale[pivot[k]-1];
+    if(!(v[k]>0.))return 0;
+    for(int j=k+1;j<p;++j)v[j]=0.;
+    for(int j=k;j<p;++j){
+      double *r=A+j+(size_t)n*j;
+      double h=hypot(*r,v[j]);
+      if(!isfinite(h))return 0;
+      double ca=h?*r/h:1.,sa=h?v[j]/h:0.;
+      *rot++=ca;*rot++=sa;*r=h;
+      for(int l=j+1;l<p;++l){
+        double *a=A+j+(size_t)n*l,x=*a,y=v[l];
+        *a=ca*x+sa*y;v[l]=ca*y-sa*x;
+      }
+    }
+  }
+  return 1;
+}
+static double np_qr_reverse_penalty(int p,const int *pivot,const double *rot,double *u){
+  double intercept=0.;
+  rot+=(size_t)p*(p+1u);
+  for(int k=p-1;k>=0;--k){
+    double v=0.;
+    for(int j=p-1;j>=k;--j){
+      double sa=*--rot,ca=*--rot,x=u[j];
+      u[j]=ca*x-sa*v;
+      v=sa*x+ca*v;
+    }
+    if(pivot[k]==1)intercept=v;
+  }
+  return intercept;
+}
+
+int np_regression_precision_augment(NPRegressionPrecision *q,double ridge)
+{
+  const int p=q->p,n=q->n;
+  if(q->m!=n || n<p || p<1 || q->augmented || q->root_ridge ||
+     q->active_count || q->affine_origin || q->cubic_scale ||
+     q->fast_affine || q->balance_anchor || q->ordinary_basis ||
+     !(ridge>0.) || !isfinite(ridge) || (size_t)p>SIZE_MAX/(p+1u))return 0;
+  if(!reserve_double(&q->penalty_rotations,&q->rotation_capacity,
+                     (size_t)p*(p+1u)))return 0;
+  double c=sqrt(ridge/q->max_weight);
+  if(!np_qr_append_penalty(n,p,q->a,q->pivot,q->scale,c,q->penalty_rotations,q->row))
+    return 0;
+  q->augmented=1;
+  q->root_ridge=c;
+  q->cubic_alias=0;
+  return 1;
+}
+
 static int reserve_work(NPRegressionPrecision *q, double query)
 {
   if(!R_FINITE(query)||query<1||query>INT_MAX)return 0;
@@ -258,11 +325,12 @@ static int np_affine_moments_row(NPRegressionPrecision *q,const double *v)
   return np_affine_project(q,&c->full,q->scale,q->weights,v,q->row,NULL);
 }
 
-int np_regression_precision_factor(NPRegressionPrecision *q,
+static int np_precision_factor_core(NPRegressionPrecision *q,
   double *const *basis, const double *weights, int n, int p,
-  double ridge, double anchor)
+  double ridge, double anchor, double least)
 {
   q->weights=NULL;
+  q->augmented=0;
   q->balance_anchor = 0;
   q->fast_affine = 0;
   q->ordinary_basis = q->center_affine == NP_PRECISION_ORDINARY_AFFINE && ridge == 0.0
@@ -336,6 +404,18 @@ int np_regression_precision_factor(NPRegressionPrecision *q,
     if(p!=4 || !local_cubic_columns(q,basis[1],weights,n,maxw,local))return 0;
     basis=local;
   }
+  /* The grouped dual uses both sqrt(w / scale) and w / scale. A
+   * subnormal quotient can discard an independent polynomial direction.
+   * Shift the entire weighted design, including the diagonal augmentation,
+   * into ordinary exponent range before either operation. Grouped fixed
+   * Gaussian masses are at most the number of observations. The smallest
+   * binary64 mass then normalizes to at least 2^-818, and the largest
+   * to at most 2^287. The scale is exact, also for the residual correction.
+   * All other callers keep the maximum as the common divisor. */
+  if(least>0. && (least < DBL_MIN || least/maxw < DBL_MIN)) {
+    if(maxw>0x1p767)return 0;
+    maxw=fmin(0x1p-256,scalbn(1.,ilogb(maxw)));
+  }
   q->max_weight=maxw;q->anchor=anchor;q->root_ridge=sqrt(ridge/maxw);
   if(!R_FINITE(q->root_ridge))return 0;
   for(int i=0;i<n;++i)q->sw[i]=sqrt(weights[i]/maxw);
@@ -350,14 +430,14 @@ int np_regression_precision_factor(NPRegressionPrecision *q,
       }
     } else if(q->active_count) {
       for(int i=0;i<n;++i)
-        if(!R_FINITE(basis[k][i]))return 0;
+        if(!isfinite(basis[k][i]))return 0;
       for(int j=0;j<m;++j) {
         const int donor=q->active_donors[j];
         q->a[j+(size_t)m*k]=q->sw[donor]*basis[k][donor];
       }
     } else {
       for(int i=0;i<n;++i){
-        if(!R_FINITE(basis[k][i]))return 0;
+        if(!isfinite(basis[k][i]))return 0;
         double z=q->sw[i]*basis[k][i];q->a[i+(size_t)m*k]=z;
       }
     }
@@ -390,6 +470,21 @@ int np_regression_precision_factor(NPRegressionPrecision *q,
   q->cubic_alias = q->check_cubic_support && cubic_support_alias(q,basis);
   return 1;
 }
+
+int np_regression_precision_factor(NPRegressionPrecision *q,
+  double *const *basis, const double *weights, int n, int p,
+  double ridge, double anchor)
+{
+  return np_precision_factor_core(q,basis,weights,n,p,ridge,anchor,0.);
+}
+
+int np_regression_precision_factor_grouped(NPRegressionPrecision *q,
+  double *const *basis, const double *weights, int n, int p,
+  double ridge, double anchor, double least)
+{
+  return np_precision_factor_core(q,basis,weights,n,p,ridge,anchor,least);
+}
+
 /* For an evaluation at a supported training abscissa, the off-diagonal
  * influence is proportional to the influence with that occurrence omitted
  * at fixed kernel weights. When leverage exceeds one half, inserting that
@@ -405,7 +500,7 @@ static int np_precision_weight_order(const void *a, const void *b)
 
 /* Certify invertibility for the auxiliary identity only. An inconclusive
  * bound retains the accepted full-design row. */
-static int np_precision_triangular_bound(NPRegressionPrecision *q, double limit, int profile)
+static int np_precision_triangular_bound(NPRegressionPrecision *q, double limit, int profile, double *estimate)
 {
   double norm = 0.0, inverse = 0.0;
   for(int i = q->p - 1; i >= 0; --i) {
@@ -445,18 +540,28 @@ static int np_precision_triangular_bound(NPRegressionPrecision *q, double limit,
     const double bound = (eps/(1.0-eps))*(norm*inverse)*(norm1*inverse1);
     if (!R_FINITE(bound) || bound > 1e-10) return 0;
   }
-  return ((double)q->m*q->p*DBL_EPSILON)*norm*inverse < limit;
+  const double relative=((double)q->m*q->p*DBL_EPSILON)*norm*inverse;
+  if(estimate)*estimate=relative;
+  return relative < limit;
 }
 
 static int np_precision_certify_triangular(NPRegressionPrecision *q)
 {
-  return np_precision_triangular_bound(q,1.0,0);
+  return np_precision_triangular_bound(q,1.0,0,NULL);
 }
 
 /* Stronger proof for changing the representation of an entire design. */
+double np_action_relative_risk(NPRegressionPrecision *q)
+{
+  double e=0.;
+  const double limit=sqrt(DBL_EPSILON);
+  if(!np_precision_triangular_bound(q,limit,0,&e) || !(e>0.))return 1.;
+  return e/limit;
+}
+
 int np_profile_precision_certified(NPRegressionPrecision *q, int gram_check)
 {
-  return np_precision_triangular_bound(q,sqrt(DBL_EPSILON),gram_check);
+  return np_precision_triangular_bound(q,sqrt(DBL_EPSILON),gram_check,NULL);
 }
 static int np_precision_matches(double *const *basis, int p, const double *v, int row)
 {
@@ -807,6 +912,8 @@ int np_regression_precision_row(NPRegressionPrecision *q, const double *directio
     if(diag==0||!R_FINITE(z))return 0;
     q->u[i]=z/diag;if(!R_FINITE(q->u[i]))return 0;
   }
+  const double penalty_component=q->augmented?
+    np_qr_reverse_penalty(p,q->pivot,q->penalty_rotations,q->u):0.;
   int one=1,info;
   F77_CALL(dormqr)("L","N",&m,&one,&p,q->a,&m,q->tau,q->u,&m,
                   q->work,&q->work_capacity,&info FCONE FCONE);
@@ -819,10 +926,11 @@ int np_regression_precision_row(NPRegressionPrecision *q, const double *directio
     }
     return 1;
   }
-  const double correction=q->root_ridge>0?q->root_ridge*q->u[n]/q->anchor:0;
+  const double correction=q->root_ridge>0?
+    q->root_ridge*(q->augmented?penalty_component:q->u[n])/q->anchor:0;
   for(int i=0;i<n;++i){
     q->row[i]=q->sw[i]*q->u[i]+correction*q->weights[i];
-    if(!R_FINITE(q->row[i]))return 0;
+    if(!isfinite(q->row[i]))return 0;
   }
 check_training_tail:
   if(q->balance_anchor) {

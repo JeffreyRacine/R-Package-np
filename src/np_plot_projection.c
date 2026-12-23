@@ -5,6 +5,7 @@
 #include "headers.h"
 #include "regression_precision.h"
 #include "regression_contrast.h"
+#include "regression_refinement.h"
 
 typedef struct { SEXP basis,projection,kernel,policy; NPRegressionPrecision q; } NPPrecisionReplay;
 static void np_precision_replay_clear(void *data,Rboolean jump)
@@ -13,6 +14,7 @@ static SEXP np_precision_replay(void *data)
 {
   NPPrecisionReplay *c=data;
   const int n=nrows(c->basis),p=ncols(c->basis),g=nrows(c->projection);
+  double *delta=NULL; NPContrastNumber *acc=NULL;
   const int balance = getAttrib(c->basis,install(".np.balance.projection")) != R_NilValue;
   SEXP cubic = getAttrib(c->basis,install(".np.cubic.support"));
   c->q.center_affine = getAttrib(c->basis,install(".np.beta.center.affine")) != R_NilValue ? NP_PRECISION_ORDINARY_AFFINE : 0;
@@ -34,8 +36,21 @@ static SEXP np_precision_replay(void *data)
     const double *w=REAL(c->kernel)+(size_t)n*j;
     if(anchor>0){
       if(!np_regression_precision_factor(&c->q,b,w,n,p,ridge,anchor) ||
-         (balance && ridge==0.0 && !np_regression_balance(&c->q,b)) ||
-         !np_regression_precision_row(&c->q,v))
+         (balance && ridge==0.0 && !np_regression_balance(&c->q,b)))
+        error("accepted precision factor replay failed");
+      const double risk=(balance && ridge==0.0) ? np_lp_refinement_risk(&c->q) : 0.;
+      if(!np_regression_precision_row(&c->q,v))
+        error("accepted precision row replay failed");
+      const int step=np_lp_direction_needs_refinement(&c->q,risk);
+      if(step && !delta){
+        const size_t room=SIZE_MAX/sizeof(double);
+        if((size_t)n>room || (size_t)p>(room-(size_t)n)/2 ||
+           (size_t)p>SIZE_MAX/sizeof(NPContrastNumber))
+          error("precision replay workspace is not representable");
+        delta=(double *)R_alloc((size_t)n+2*(size_t)p,sizeof(double));
+        acc=(NPContrastNumber *)R_alloc((size_t)p,sizeof(NPContrastNumber));
+      }
+      if(step && !np_lp_refine_fit_action(&c->q,b,v,delta,acc))
         error("accepted precision row replay failed");
       for(int i=0;i<n;++i)REAL(out)[j+(size_t)g*i]=c->q.row[i];
     } else {

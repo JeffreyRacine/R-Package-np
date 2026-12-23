@@ -1,5 +1,28 @@
 # npRmpi 0.80-4
 
+* Conditional density cross-validation now excludes the observation
+  directly when predictor weights are constant. Conditional distribution
+  cross-validation sums the loss separately at each threshold. The
+  parallel calculation uses the number of off-diagonal pairs on the
+  training grid and all pairs on a separate evaluation grid.
+
+* Bandwidth searches skip nonfinite proposals and report when no
+  feasible starting point can be found.
+
+* At narrow fixed Gaussian bandwidths, local polynomial means,
+  derivatives, standard errors and hat matrices can be sensitive to
+  rounding in the weighted moments. The regression routines now check
+  sensitive systems using the weighted design. This can change a fitted
+  value or a ridge decision even with profile compression disabled.
+  Joint degree selection and other bandwidth criteria retain their
+  existing search paths.
+
+* With profile compression enabled, ordinary fixed-degree local-linear
+  and polynomial least-squares bandwidth searches can reuse repeated
+  numeric and mixed predictor combinations even when some combinations
+  occur only once. This applies to fixed, unbounded second-order Gaussian
+  kernels. The search deletes individual observations at each site.
+
 * Long `npregiv` and `npregivderiv` plots report progress while computing
   intervals. Eligible pointwise and Bonferroni asymptotic plots with
   repeated training coordinates reuse case calculations across panels.

@@ -144,6 +144,22 @@ static NP_ALWAYS_INLINE int np_regression_general_lp_point_at_frame(
     return 0;
   }
 
+  /* Preserve the actual alternate frame and its own support, anchor and row.
+   * The endpoint helper transfers the complete action with a unit projection. */
+  if(projection && kernel_row && np_regression_balance_scope(call) &&
+     (np_regression_precision_needed(&owner->solve_workspace,owner->nterms) ||
+       (solve_diagnostics.ridge_total>0. &&
+         (support_rank.count<0 || support_rank.count>=owner->nterms)))) {
+    int keep=solve_diagnostics.ridge_total==0. ? np_lp_certify_fit_factor(owner) : 0;
+    if(keep<0)return 0;
+    if(keep)goto retained_mixed;
+    double action=solve_diagnostics.ridge_total;
+    if(!np_lp_factor_fit_action(owner,kernel_row,call->num_obs_train,
+          support_rank.count,pristine_anchor,&action) ||
+       !np_lp_contrast_endpoint(owner,kernel_row,projection))return 0;
+    *point=np_regression_precision_dot(kernel_row,call->vector_Y,call->num_obs_train);
+    return R_FINITE(*point);
+  }
   if(owner->precision.center_affine && projection != NULL &&
      solve_diagnostics.ridge_total == 0.0 &&
      (np_regression_precision_needed(&owner->solve_workspace, owner->nterms) ||
@@ -151,10 +167,11 @@ static NP_ALWAYS_INLINE int np_regression_general_lp_point_at_frame(
                                       owner->nterms,owner->eval_basis))) {
     if(!np_regression_precision_factor(&owner->precision, owner->basis, kernel_row,
           call->num_obs_train, owner->nterms, 0.0, pristine_anchor) ||
-       !np_beta_affine_contrast_endpoint(owner, kernel_row, projection)) return 0;
+       !np_lp_contrast_endpoint(owner, kernel_row, projection)) return 0;
     *point = np_regression_precision_dot(kernel_row, call->vector_Y, call->num_obs_train);
     return R_FINITE(*point);
   }
+retained_mixed:
   *point = 0.0;
   for(i = 0; i < owner->nterms; ++i)
     *point += owner->eval_basis[i]*owner->solve_workspace.rhs_work[i];

@@ -13,6 +13,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
   const int num_reg_continuous = call->num_reg_continuous;
   const int use_bernstein = (int_glp_bernstein_extern != 0);
   const int precision_eligible = np_regression_precision_eligible(call);
+  const int reconsider = np_regression_balance_scope(call);
   const int epa_ann = BANDWIDTH_reg == BW_ADAP_NN && call->ordinary_response &&
     call->kernel_route == NULL && num_reg_continuous == 1 &&
     !num_reg_unordered && !num_reg_ordered && !int_cker_bound_extern &&
@@ -61,6 +62,8 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
     !hc0_residual_preparing;
   const int preserve_point = ordinary_hc0 &&
     call->hc0_context->point_already_computed;
+  const int preserve_mean = ordinary_hc0 &&
+    (preserve_point || call->hc0_context->training_mean_ready);
   /* The training point is already available in the HC0 variance pass.
    * Its SE consumer forms the identical mean row from this factor below. */
   const int defer_epa_mean_row = epa_ann && preserve_point && call->fit_projection == NULL;
@@ -376,20 +379,43 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
     return R_NilValue;
   }
   NPTrainingLink *links = NULL;
+#ifdef MPI2
+  int *schedule = NULL;
+  int schedule_failed = 0;
+#endif
   if(hc0_residual_preparing && BANDWIDTH_reg == BW_FIXED &&
      !fit_tree_active && !int_cker_bound_extern && !call->do_grad &&
      !call->fit_projection && !call->empty_rows && !preparation->bootstrap &&
      preparation->training_profile != NULL && num_obs_eval == num_obs_train &&
      (precision_eligible || np_training_mixed_eligible(call))) {
 #ifdef MPI2
-    if(use_mpi_owner_reduce_lp)
-      links = np_training_links(preparation->training_profile,num_obs_train,
-                                owner_chunk_rows_lp,my_rank,iNum_Processors);
+    if(use_mpi_owner_reduce_lp) {
+      /* A lane containing one target cannot share a solve. Otherwise
+       * every rank has a first packet slot, including a failing rank. */
+      if(MIN(num_obs_eval,owner_chunk_rows_lp) > iNum_Processors) {
+        links = np_training_links(preparation->training_profile,num_obs_train,
+                  owner_chunk_rows_lp,my_rank,iNum_Processors,&schedule,
+                  &owner->training_schedule);
+        schedule_failed = links == NULL;
+      }
+    }
     else
 #endif
       links = np_training_links(preparation->training_profile,num_obs_train,
-                                num_obs_eval,0,1);
+                                num_obs_eval,0,1,NULL,NULL);
   }
+  /* The unlinked preparation consumes responses and influence rows.
+   * Its output means are read only after this traversal has returned. */
+  int pair_training = hc0_residual_preparing && reconsider &&
+    call->ordinary_response && !call->do_grad && !call->fit_projection &&
+    !call->empty_rows && !links && !preparation->training_profile &&
+    !preparation->bootstrap && num_reg_continuous == 1 &&
+    !num_reg_unordered && !num_reg_ordered && num_obs_train > 0 &&
+    (size_t)num_obs_train <= SIZE_MAX/sizeof(double);
+#ifdef MPI2
+  if(use_mpi_owner_reduce_lp) pair_training=0;
+#endif
+  double *pending_mean=NULL;
   for(j = 0; j < num_obs_eval; ++j) {
     const int beta_edge_row = has_beta_edge && np_linear_beta_ann_edge(linear_range, call->matrix_X_continuous_eval[0][j]);
     NPLPSupportRankContext support_rank = {0, owner->nterms, owner->active_design};
@@ -412,8 +438,10 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 #ifdef MPI2
 	      if(use_mpi_owner_reduce_lp && ((j % owner_chunk_rows_lp) == 0)){
 	        const int chunk_start = j;
-	        const int chunk_end = MIN(num_obs_eval, chunk_start + owner_chunk_rows_lp);
-	        /* Last cell: 0=complete, 1=empty fit, 2=empty contrast, -1=failure.
+	        const int chunk_end = chunk_start + MIN(num_obs_eval - chunk_start, owner_chunk_rows_lp);
+	        /* Last cell: 0=complete, 1=empty fit, 2=empty contrast,
+             * -1=solve failure, -2=refusal, -3=profile storage failure.
+             * A successful linked training target carries 3+row.
 	         * Chunk ownership/size retains the incumbent numeric-width policy. */
 	        const int structural_width = ordinary_hc0 && call->do_gerr &&
 	          call->hc0_context->gradient_structural_zero != NULL ?
@@ -428,25 +456,37 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	           (num_reg_unordered + num_reg_ordered)*
 	             (1 + (call->do_gerr ? 1 : 0)) : 0);
 	        int local_pos = 0;
-	        int owner_solve_failed = 0;
+	        int owner_solve_failed = schedule_failed;
+            int allocation_failure = 0;
 
-	        np_reg_mpi_owner_chunk_init(&owner->mpi_owner_chunk,
-	                                    chunk_start,
-	                                    chunk_end,
-	                                    owner_row_width_lp,
-	                                    "npreg LP");
 	        /* Beta needs a retained row only for residual preparation/availability;
 	         * its ordinary power-two moments still come from the native provider. */
 	        const int need_mpi_kernel_row = !categorical_pair &&
 	          (retain_precision_weights || (call->do_merr && call->kernel_route == NULL) || hc0_information_row);
-	        if(need_mpi_kernel_row || has_beta_edge)
-	          owner->mpi_kernel_row = (double *)malloc(
-	            (size_t)num_obs_train*sizeof(double));
-	        if((need_mpi_kernel_row || has_beta_edge) && owner->mpi_kernel_row == NULL)
-	          error("\n** Error: memory allocation failed.");
+	        if(chunk_start == 0) {
+              /* Every participant reaches the same first packet, even
+               * with no local rows. No further allocation for transport
+               * occurs after agreement. Cleanup also owns partial state. */
+              int failed = !np_reg_mpi_owner_reserve(&owner->mpi_owner_chunk,
+                                                       chunk_end, owner_row_width_lp);
+              if(!failed && (need_mpi_kernel_row || has_beta_edge)) {
+                if((size_t)num_obs_train > SIZE_MAX / sizeof(double))
+                  failed = 1;
+                else {
+                  owner->mpi_kernel_row = (double *)malloc((size_t)num_obs_train * sizeof(double));
+                  failed = owner->mpi_kernel_row == NULL;
+                }
+              }
+              if(np_objective_outer_preflight_failed(1, failed)) {
+                execution->status = NP_REGRESSION_GENERAL_LP_FIT_ERR_PACKET_STORAGE;
+                return R_NilValue;
+              }
+            }
+            np_reg_mpi_owner_set_packet(&owner->mpi_owner_chunk, chunk_start, chunk_end);
 
-	        local_pos = 0;
-	        for(int jj = chunk_start + my_rank; jj < chunk_end; jj += iNum_Processors){
+            local_pos = 0;
+	        for(size_t slot = (size_t)chunk_start + my_rank; !schedule_failed && slot < (size_t)chunk_end; slot += iNum_Processors){
+              const int jj = schedule ? schedule[slot] : (int)slot;
               if(links && links[jj].follower) {
                 ++local_pos;
                 continue;
@@ -651,7 +691,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	                                       call->matrix_X_continuous_eval,
 	                                       jj,
 	                                       owner->eval_basis);
-              precise_owner = (precision_eligible ||
+              precise_owner = (reconsider || precision_eligible ||
                 ((beta_affine || pooled_gaussian || pooled_beta || fixed_beta || extrapolated_owner || epa_ann || (local_cubic && support_rank.count == owner->nterms)) &&
                  solve_diagnostics_owner.ridge_total == 0.0)) &&
                 ((extrapolated_owner && np_linear_beta_ann_at_training_limit(linear_range, call->matrix_X_continuous_eval[0][jj])) ||
@@ -659,9 +699,17 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
               if(!precise_owner && beta_affine && solve_diagnostics_owner.ridge_total==0.0)
                 precise_owner=np_precision_small_affine_group(owner->basis,owner_kernel_row,num_obs_train,
                                                               owner->nterms,owner->eval_basis);
+              if(reconsider && precise_owner && solve_diagnostics_owner.ridge_total==0. &&
+       (num_reg_unordered || num_reg_ordered)) {
+      int keep=np_lp_certify_fit_factor(owner);
+      if(keep<0){owner_solve_failed=1;break;}
+      if(keep)precise_owner=0;
+    }
+    double action_ridge_owner=solve_diagnostics_owner.ridge_total;
+              if(reconsider && action_ridge_owner>0. && (support_rank.count<0 || support_rank.count>=owner->nterms))precise_owner=1;
               if(precise_owner && !np_regression_precision_prepare(call,owner,
                    owner_kernel_row,1.0,solve_diagnostics_owner.ridge_total,
-                   pristine_anchor_owner)) {
+                   pristine_anchor_owner,reconsider,support_rank.count,&action_ridge_owner)) {
                 owner_solve_failed=1;break;
               }
 	          for(i = 0; i < owner->nterms; i++)
@@ -669,18 +717,24 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 
 
 
-	          out_owner[0] = preserve_point ? call->mean[jj] : 0.0;
-	          if(!preserve_point)
+	          out_owner[0] = preserve_mean ? call->mean[jj] : 0.0;
+	          if(!preserve_mean)
 	            for(i = 0; i < owner->nterms; i++)
 	              out_owner[0] += owner->eval_basis[i]*owner->coefficient[i];
+              const int raw_owner = reconsider && !use_bernstein && num_reg_continuous==1 &&
+                !num_reg_unordered && !num_reg_ordered && owner->nterms==2;
+              owner->unpenalized_raw_gaussian=raw_owner && action_ridge_owner==0.;
               if(precise_owner && !defer_epa_mean_row) {
-                if(!np_regression_precision_row(&owner->precision,owner->eval_basis)) {
+                if(!np_lp_fit_action_row(owner,owner->eval_basis)) {
                   owner_solve_failed=1;break;
                 }
-                if(!preserve_point)out_owner[0]=np_regression_precision_apply(
+                if(!preserve_mean)out_owner[0]=np_regression_precision_apply(
                   &owner->precision,call->vector_Y);
               }
 	          if(hc0_residual_preparing) {
+              const int remote_owner=raw_owner ?
+                np_lp_remote_site(owner->basis[1],precise_owner ? owner->precision.weights : owner_kernel_row,
+                                  num_obs_train,preparation,jj,action_ridge_owner) : 0;
               NPProfileResidual shared_row;
               NPProfileResidual *memo = NULL;
               if(links && links[jj].next >= 0 && np_profile_range(0.0L,out_owner[0])) {
@@ -692,11 +746,12 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	            if(np_lp_solve_workspace_solve_adjoint_factored(
 	                 &owner->solve_workspace, owner->nterms, 1,
 	                 pristine_anchor_owner, &solve_diagnostics_owner) != NP_LP_SOLVE_POLICY_OK ||
-	               !(precise_owner ? np_regression_precision_residual(&owner->precision,
-                     preparation,jj,solve_diagnostics_owner.ridge_total==0.0,memo) :
+	               remote_owner<0 ||
+                   (!remote_owner && !(precise_owner ? np_lp_training_residual(owner,
+                     preparation,jj,action_ridge_owner==0.0,memo,reconsider) :
                    np_regression_hc0_lp_prepare_row(owner->basis, owner->nterms,
 	                 owner->solve_workspace.rhs_work, owner_kernel_row, preparation, jj,
-	                 solve_diagnostics_owner.ridge_total == 0.0,memo))) {
+	                 action_ridge_owner == 0.0,memo)))) {
 	              owner_solve_failed = 1;
 	              break;
 	            }
@@ -704,15 +759,20 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	            out_owner[1 + call->do_merr] = preparation->normalized_residual[donor];
 	            out_owner[2 + call->do_merr] = preparation->information[donor];
               if(links && !np_training_apply_links(links,jj,owner,preparation,
-                   owner_kernel_row,precise_owner,solve_diagnostics_owner.ridge_total == 0.0,
-                   NULL,out_owner,owner_row_width_lp,iNum_Processors,memo)) {
+                   owner_kernel_row,precise_owner,action_ridge_owner == 0.0,
+                   NULL,out_owner,owner_row_width_lp,memo)) {
                 owner_solve_failed = 1;
                 break;
               }
 	          }
 
 	          sigma2_owner = 0.0;
-	          if(call->do_merr && !ordinary_hc0) {
+	          /* The accepted mean row is live until the next direction.
+               * The SE accumulator reads that row without changing it. Keep
+               * the ordinary factor, replay and packet checks below. */
+              const int live_owner_se = precise_owner && reconsider && ordinary_hc0 &&
+                call->do_merr && !defer_epa_mean_row && !pooled_beta;
+              if(call->do_merr && !ordinary_hc0) {
 	            sk_owner = copysign(DBL_MIN,
 	              owner->moments[response_basis_offset]) +
 	              owner->moments[response_basis_offset];
@@ -731,6 +791,11 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	            sigma2_owner = (sigma2_owner <= 0.0) ? 0.0 : sigma2_owner;
 	          } else if(call->do_merr) {
 	            out_owner[1] = 0.0;
+                if(live_owner_se && !np_regression_precision_se_from_row(
+                     owner,owner->eval_basis,call->hc0_context,&out_owner[1],NULL)) {
+                  owner_solve_failed = 1;
+                  break;
+                }
 	          }
 
 	          if(moment_errors && call->kernel_route == NULL) {
@@ -795,7 +860,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	                  for(i = 0; i < owner->nterms; i++)
 	                    grad_value += direction[i]*owner->coefficient[i];
                     if(precise_owner && !pooled_beta && active && !preserve_point) {
-                      if(!np_regression_precision_row(&owner->precision,direction)) {
+                      if(!np_lp_fit_action_row(owner,direction)) {
                         owner_solve_failed=1;break;
                       }
                       grad_value=np_regression_precision_apply(&owner->precision,call->vector_Y);
@@ -806,6 +871,12 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	                if(call->do_gerr){
 	                  out_owner[output_offset + 1] =
 	                    active ? 0.0 : NA_REAL;
+                      if(active && live_owner_se && !preserve_point &&
+                         !np_regression_precision_se_from_row(owner,direction,
+                           call->hc0_context,&out_owner[output_offset + 1],NULL)) {
+                        owner_solve_failed = 1;
+                        break;
+                      }
 	                  if(active)
 	                    variance_rhs++;
 	                }
@@ -842,7 +913,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
                                (size_t)owner->nterms * sizeof(double));
                         ++rhs;
                       }
-                  capture[capture_width - 2] = solve_diagnostics_owner.ridge_total;
+                  capture[capture_width - 2] = action_ridge_owner;
                   capture[capture_width - 1] = precise_owner ? pristine_anchor_owner : 0.0;
                 }
 	                have_vcov_owner = 1;
@@ -869,14 +940,14 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	                    &owner->inference_reuse, owner->basis, call->hc0_context,
 	                    owner_kernel_row, num_obs_train, 1.0,
 	                    np_progress_fit_heartbeat);
-	                if(!(precise_owner ? np_regression_precision_se(&owner->precision,
+	                if(!live_owner_se && !(precise_owner ? np_regression_precision_se(owner,
                          owner->eval_basis,call->hc0_context,&out_owner[1],NULL) :
                        np_regression_hc0_lp_standard_error_reuse(
 	                     &owner->inference_reuse, 0,
 	                     owner->solve_workspace.rhs_work,
 	                     owner->basis, owner->nterms, owner_kernel_row, 1.0,
 	                     call->hc0_context, &out_owner[1], NULL,
-                     beta_affine && solve_diagnostics_owner.ridge_total==0.0 ? owner->eval_basis : NULL))) {
+                     ((beta_affine && action_ridge_owner==0.0) || owner->unpenalized_raw_gaussian) ? owner->eval_basis : NULL))) {
 	                  owner_solve_failed = 1;
 	                  break;
 	                }
@@ -898,7 +969,8 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	                      owner->solve_workspace.rhs_work +
 	                        (size_t)rhs*(size_t)owner->nterms;
 	                    if(ordinary_hc0) {
-	                      if(!((precise_owner && !pooled_beta) ? np_regression_precision_se(&owner->precision,
+	                      if((!live_owner_se || preserve_point) &&
+                         !((precise_owner && !pooled_beta) ? np_regression_precision_se(owner,
                                owner->solve_workspace.rhs_source+(size_t)rhs*owner->nterms,
                                call->hc0_context,&out_owner[2 + call->do_merr + l*2],NULL) :
                              np_regression_hc0_lp_standard_error_reuse(
@@ -907,7 +979,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	                           owner->basis, owner->nterms, owner_kernel_row, 1.0,
 	                           call->hc0_context,
 	                           &out_owner[2 + call->do_merr + l*2], NULL,
-                     beta_affine && solve_diagnostics_owner.ridge_total==0.0 ? owner->solve_workspace.rhs_source+(size_t)rhs*owner->nterms : NULL))) {
+                     ((beta_affine && action_ridge_owner==0.0) || owner->unpenalized_raw_gaussian) ? owner->solve_workspace.rhs_source+(size_t)rhs*owner->nterms : NULL))) {
 	                        owner_solve_failed = 1;
 	                        break;
 	                      }
@@ -929,8 +1001,8 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	            }
 
 	            if(categorical_pair && !call->categorical_base_requires_refit &&
-	               precise_owner && owner->precision.center_affine && owner->precision.root_ridge == 0.0) {
-	              if(!np_beta_affine_contrast_endpoint(owner, owner->categorical_base_kernel_row,
+	               precise_owner && (reconsider || (owner->precision.center_affine && owner->precision.root_ridge == 0.0))) {
+	              if(!np_lp_contrast_endpoint(owner, owner->categorical_base_kernel_row,
 	                                                  owner->power2_projection)) {
 	                owner_solve_failed = 1; break;
 	              }
@@ -1008,6 +1080,8 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	            call->empty_rows->row_map[jj] : jj;
 	          out_owner[owner_row_width_lp - 1] = call->empty_rows != NULL &&
 	            call->empty_rows->flags[caller_row] ? 2.0 : 0.0;
+              if(links)
+                out_owner[owner_row_width_lp - 1] = (double)jj + 3.0;
 	          local_pos++;
 	        }
 
@@ -1018,7 +1092,8 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	            for(int col = 0; col < owner_row_width_lp; col++)
 	              failed_row[col] = 0.0;
 	          }
-	          owner->mpi_owner_chunk.sendbuf[owner_row_width_lp - 1] = -1.0;
+	          owner->mpi_owner_chunk.sendbuf[owner_row_width_lp - 1] =
+                schedule_failed ? -3.0 : -1.0;
 	        }
 
 	        np_reg_mpi_owner_chunk_allgather(&owner->mpi_owner_chunk);
@@ -1028,6 +1103,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	          if(owner->mpi_owner_chunk.recvcounts[i] > 0) {
 	            const double *first = np_reg_mpi_owner_chunk_recv_ptr(&owner->mpi_owner_chunk, i, 0);
 	            const double status = first[owner_row_width_lp - 1];
+                if(status == -3.0) allocation_failure = 1;
 	            if(status < 0.0 || (!isfinite(first[0]) &&
 	               !(status == 1.0 && ISNA(first[0]))))
 	              owner_solve_failed = 1;
@@ -1037,7 +1113,8 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	        if(!owner_solve_failed){
 	          for(i = 0; i < iNum_Processors; i++){
 	            int pos_i = 0;
-	            for(int jj = chunk_start + i; jj < chunk_end; jj += iNum_Processors){
+	            for(size_t slot = (size_t)chunk_start + i; slot < (size_t)chunk_end; slot += iNum_Processors){
+              const int jj = schedule ? schedule[slot] : (int)slot;
 	              const double * const in =
 	                np_reg_mpi_owner_chunk_recv_ptr(&owner->mpi_owner_chunk, i, pos_i);
 	              if(call->empty_rows != NULL && in[owner_row_width_lp - 1] > 0.0) {
@@ -1072,6 +1149,13 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	                }
 	                preparation->normalized_residual[donor] = in[ipos++];
 	                preparation->information[donor] = (int)in[ipos++];
+                  /* Each target is written exactly once. A mismatch must
+                   * reach the existing collective residual validity vote.
+                   * Never break out of the packet loop on a local mismatch. */
+                  if(links && in[owner_row_width_lp-1] != (double)jj + 3.0) {
+                    preparation->profile_order_failure = 1;
+                    preparation->information[donor] = NP_RESIDUAL_INVALID;
+                  }
 	              }
 	              if(call->do_grad){
 	                for(l = 0; l < num_reg_continuous; l++){
@@ -1122,11 +1206,10 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
 	          }
 	        }
 
-	        np_reg_mpi_owner_chunk_free(&owner->mpi_owner_chunk);
-	        free(owner->mpi_kernel_row);
-	        owner->mpi_kernel_row = NULL;
 	        if(owner_solve_failed){
-	          execution->status = NP_REGRESSION_GENERAL_LP_FIT_ERR_OWNER_SOLVE;
+	          execution->status = allocation_failure ?
+                NP_REGRESSION_GENERAL_LP_FIT_ERR_PROFILE_STORAGE :
+                NP_REGRESSION_GENERAL_LP_FIT_ERR_OWNER_SOLVE;
 	          return R_NilValue;
 	        }
 	      }
@@ -1326,7 +1409,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
                                  call->matrix_X_continuous_eval,
                                  j,
                                  owner->eval_basis);
-    precise = (precision_eligible || ((beta_affine || pooled_gaussian || pooled_beta || fixed_beta || beta_edge_row || epa_ann ||
+    precise = (reconsider || precision_eligible || ((beta_affine || pooled_gaussian || pooled_beta || fixed_beta || beta_edge_row || epa_ann ||
         (local_cubic && support_rank.count == owner->nterms)) && solve_diagnostics.ridge_total == 0.0)) &&
       ((beta_edge_row && np_linear_beta_ann_at_training_limit(linear_range, call->matrix_X_continuous_eval[0][j])) ||
        np_regression_precision_needed(&owner->solve_workspace,owner->nterms));
@@ -1344,37 +1427,58 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
       };
       reuse = &cubic_target;
     }
+    if(reconsider && precise && solve_diagnostics.ridge_total==0. &&
+       (num_reg_unordered || num_reg_ordered)) {
+      int keep=np_lp_certify_fit_factor(owner);
+      if(keep<0){execution->status=NP_REGRESSION_GENERAL_LP_FIT_ERR_SOLVE;return R_NilValue;}
+      if(keep)precise=0;
+    }
+    double action_ridge=solve_diagnostics.ridge_total;
+    if(reconsider && action_ridge>0. && (support_rank.count<0 || support_rank.count>=owner->nterms))precise=1;
     if(precise && !np_regression_precision_prepare(call,owner,hc0_kernel_row,
-         hc0_kernel_divisor,solve_diagnostics.ridge_total,pristine_anchor)) {
+         hc0_kernel_divisor,solve_diagnostics.ridge_total,pristine_anchor,reconsider,support_rank.count,&action_ridge)) {
       execution->status=NP_REGRESSION_GENERAL_LP_FIT_ERR_SOLVE;return R_NilValue;
     }
     precise = precise || cubic_qr;
+    const int raw_gaussian = reconsider && !use_bernstein && num_reg_continuous==1 &&
+      !num_reg_unordered && !num_reg_ordered && owner->nterms==2 && !cubic_qr;
+    owner->unpenalized_raw_gaussian=raw_gaussian && action_ridge==0.;
     for(i = 0; i < owner->nterms; ++i)
       owner->coefficient[i] = owner->solve_workspace.rhs_work[i];
 
     const double *level_row = NULL;
     if(precise && !defer_epa_mean_row) {
-      level_row = np_conditional_cubic_row(reuse, &owner->precision, owner->eval_basis, 0);
+      level_row = np_lp_fit_or_cubic_row(reuse, owner, owner->eval_basis, 0);
       if(!level_row) {
         execution->status=NP_REGRESSION_GENERAL_LP_FIT_ERR_SOLVE;return R_NilValue;
       }
     }
     if(cubic_qr && call->do_merr)
       cubic_mean_norm2 = np_regression_precision_dot(level_row, level_row, num_obs_train);
-    if(!preserve_point) {
+    if(!preserve_mean) {
       call->mean[j] = 0.0;
       for(i = 0; i < owner->nterms; ++i)
         call->mean[j] += owner->eval_basis[i]*owner->coefficient[i];
-      if(precise)call->mean[j]=np_regression_precision_dot(level_row, call->vector_Y, num_obs_train);
+      if(precise) {
+        if(pair_training && (pending_mean || j+1 < num_obs_eval))
+          np_lp_training_dot(owner,level_row,call->vector_Y,num_obs_train,
+                             &call->mean[j],&pending_mean,&pair_training);
+        else
+          call->mean[j]=np_regression_precision_dot(level_row,call->vector_Y,num_obs_train);
+      }
     }
+    /* Use the accepted linear functional before the next direction
+     * overwrites it. No influence rows survive this call or target. */
+    const int live_se=precise && reconsider && ordinary_hc0 && call->do_merr &&
+                      level_row && level_row==owner->precision.row && !cubic_qr && !pooled_beta;
     if((precise || call->conditional_cubic_qr) && call->fit_projection!=NULL) {
       NPRegressionFitProjection *out=call->fit_projection;
-      out->precision_policy[out->eval_map[j]]=solve_diagnostics.ridge_total;
+      out->precision_policy[out->eval_map[j]]=action_ridge;
       out->precision_policy[out->eval_map[j]+out->neval]=pristine_anchor;
     }
     if(call->fit_projection != NULL && call->fit_projection->inference_residual == NULL) {
       if(call->fit_projection->inference_ridge != NULL)
-        call->fit_projection->inference_ridge[call->fit_projection->eval_map[j]]=solve_diagnostics.ridge_total;
+        call->fit_projection->inference_ridge[call->fit_projection->eval_map[j]]=action_ridge;
       for(i = 0; i < owner->nterms; ++i)
         owner->solve_workspace.rhs_source[i] = owner->eval_basis[i];
       if(np_lp_solve_workspace_solve_adjoint_factored(
@@ -1385,6 +1489,9 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
                             precise && !cubic_qr ? owner->eval_basis : owner->solve_workspace.rhs_work, j);
     }
     if(hc0_residual_preparing) {
+      const int remote_status=raw_gaussian ?
+        np_lp_remote_site(owner->basis[1],precise ? owner->precision.weights : hc0_kernel_row,
+                          num_obs_train,preparation,j,action_ridge) : 0;
       NPProfileResidual shared_row;
       NPProfileResidual *memo = NULL;
       if(links && links[j].next >= 0 && np_profile_range(0.0L,call->mean[j])) {
@@ -1396,13 +1503,14 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
       if(np_lp_solve_workspace_solve_adjoint_factored(
            &owner->solve_workspace, owner->nterms, 1,
            pristine_anchor, &solve_diagnostics) != NP_LP_SOLVE_POLICY_OK ||
-         !(precise ? np_regression_precision_residual(&owner->precision,preparation,j,
-             solve_diagnostics.ridge_total==0.0,memo) : np_regression_hc0_lp_prepare_row(
+         remote_status<0 ||
+         (!remote_status && !(precise ? np_lp_training_residual(owner,preparation,j,
+             action_ridge==0.0,memo,reconsider) : np_regression_hc0_lp_prepare_row(
            owner->basis, owner->nterms, owner->solve_workspace.rhs_work,
            hc0_kernel_row, preparation, j,
-           solve_diagnostics.ridge_total == 0.0,memo)) ||
+           action_ridge == 0.0,memo))) ||
          (links && !np_training_apply_links(links,j,owner,preparation,hc0_kernel_row,
-             precise,solve_diagnostics.ridge_total == 0.0,call->mean,NULL,0,1,memo))) {
+             precise,action_ridge == 0.0,call->mean,NULL,0,memo))) {
         execution->status = NP_REGRESSION_GENERAL_LP_FIT_ERR_HC0;
         return R_NilValue;
       }
@@ -1422,6 +1530,11 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
         call->conditional_variance[j] = sigma2hat;
     } else if(call->do_merr) {
       call->mean_stderr[j] = 0.0;
+      if(live_se && !np_regression_precision_se_from_row(owner,owner->eval_basis,
+         call->hc0_context,&call->mean_stderr[j],call->hc0_context->mean_unavailable?
+         &call->hc0_context->mean_unavailable[j]:NULL)){
+        execution->status=NP_REGRESSION_GENERAL_LP_FIT_ERR_HC0;return R_NilValue;
+      }
     }
 
     for(l = 0; l < owner->nterms; ++l) {
@@ -1527,7 +1640,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
             for(i = 0; i < owner->nterms; ++i)
               call->gradient[l][j] += direction[i]*owner->coefficient[i];
             if(precise && !pooled_beta) {
-              const double *slope_row = np_conditional_cubic_row(reuse, &owner->precision, direction, 1);
+              const double *slope_row = np_lp_fit_or_cubic_row(reuse, owner, direction, 1);
               if(!slope_row) {
                 execution->status=NP_REGRESSION_GENERAL_LP_FIT_ERR_SOLVE;return R_NilValue;
               }
@@ -1555,6 +1668,13 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
           }
           if(call->do_gerr) {
             call->gradient_stderr[l][j] = active ? 0.0 : NA_REAL;
+            if(active && live_se && !preserve_point &&
+               l>=call->continuous_range.begin && l<call->continuous_range.end &&
+               !np_regression_precision_se_from_row(owner,direction,call->hc0_context,
+                  &call->gradient_stderr[l][j],call->hc0_context->gradient_unavailable?
+                  &call->hc0_context->gradient_unavailable[l][j]:NULL)){
+              execution->status=NP_REGRESSION_GENERAL_LP_FIT_ERR_HC0;return R_NilValue;
+            }
             if(active)
               ++variance_rhs;
           }
@@ -1598,7 +1718,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
            call->fit_projection->inference_residual != NULL) {
           NPRegressionFitProjection *out=call->fit_projection;
           np_fit_projection_row(out,precise ? owner->solve_workspace.rhs_source : owner->solve_workspace.rhs_work,j);
-          out->inference_ridge[out->eval_map[j]]=solve_diagnostics.ridge_total;
+          out->inference_ridge[out->eval_map[j]]=action_ridge;
           int rhs=1;
           if(call->do_grad && call->do_gerr)
             for(int d=0;d<num_reg_continuous;++d)
@@ -1615,7 +1735,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
               &owner->inference_reuse, owner->basis, call->hc0_context,
               hc0_kernel_row, num_obs_train, hc0_kernel_divisor,
               np_progress_fit_heartbeat);
-          if(!(precise ? np_regression_precision_se(&owner->precision,owner->eval_basis,
+          if(!live_se && !(precise ? np_regression_precision_se(owner,owner->eval_basis,
                call->hc0_context,&call->mean_stderr[j],call->hc0_context->mean_unavailable!=NULL?
                &call->hc0_context->mean_unavailable[j]:NULL) : np_regression_hc0_lp_standard_error_reuse(
                &owner->inference_reuse, 0,
@@ -1624,7 +1744,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
                call->hc0_context, &call->mean_stderr[j],
                call->hc0_context->mean_unavailable != NULL ?
                  &call->hc0_context->mean_unavailable[j] : NULL,
-                     beta_affine && solve_diagnostics.ridge_total==0.0 ? owner->eval_basis : NULL))) {
+                     ((beta_affine && action_ridge==0.0) || owner->unpenalized_raw_gaussian) ? owner->eval_basis : NULL))) {
             execution->status = NP_REGRESSION_GENERAL_LP_FIT_ERR_HC0;
             return R_NilValue;
           }
@@ -1647,7 +1767,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
                 owner->solve_workspace.rhs_work +
                   (size_t)rhs*(size_t)owner->nterms;
               if(ordinary_hc0) {
-                if(!((precise && !pooled_beta) ? np_regression_precision_se(&owner->precision,
+                if((!live_se || preserve_point) && !((precise && !pooled_beta) ? np_regression_precision_se(owner,
                      owner->solve_workspace.rhs_source+(size_t)rhs*owner->nterms,
                      call->hc0_context,&call->gradient_stderr[l][j],call->hc0_context->gradient_unavailable!=NULL?
                      &call->hc0_context->gradient_unavailable[l][j]:NULL) : np_regression_hc0_lp_standard_error_reuse(
@@ -1657,7 +1777,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
                      call->hc0_context, &call->gradient_stderr[l][j],
                      call->hc0_context->gradient_unavailable != NULL ?
                        &call->hc0_context->gradient_unavailable[l][j] : NULL,
-                     beta_affine && solve_diagnostics.ridge_total==0.0 ? owner->solve_workspace.rhs_source+(size_t)rhs*owner->nterms : NULL))) {
+                     ((beta_affine && action_ridge==0.0) || owner->unpenalized_raw_gaussian) ? owner->solve_workspace.rhs_source+(size_t)rhs*owner->nterms : NULL))) {
                   execution->status = NP_REGRESSION_GENERAL_LP_FIT_ERR_HC0;
                   return R_NilValue;
                 }
@@ -1710,7 +1830,7 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
             if(cubic_qr) {
               const double *direction = owner->solve_workspace.rhs_source +
                 (size_t)rhs*(size_t)owner->nterms;
-              const double *se_row = np_conditional_cubic_row(reuse, &owner->precision, direction, 1);
+              const double *se_row = np_lp_fit_or_cubic_row(reuse, owner, direction, 1);
               if(!se_row) {
                 execution->status=NP_REGRESSION_GENERAL_LP_FIT_ERR_SOLVE;return R_NilValue;
               }
@@ -1727,8 +1847,8 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
       }
 
       if(categorical_pair && !call->categorical_base_requires_refit &&
-         precise && owner->precision.center_affine && owner->precision.root_ridge == 0.0) {
-        if(!np_beta_affine_contrast_endpoint(owner, owner->categorical_base_kernel_row,
+         precise && (reconsider || (owner->precision.center_affine && owner->precision.root_ridge == 0.0))) {
+        if(!np_lp_contrast_endpoint(owner, owner->categorical_base_kernel_row,
                                             owner->power2_projection)) {
           execution->status = NP_REGRESSION_GENERAL_LP_FIT_ERR_SOLVE; return R_NilValue;
         }
@@ -1806,6 +1926,9 @@ static NP_ALWAYS_INLINE SEXP np_regression_general_lp_fit_body(
       np_progress_fit_loop_step(j + 1, call->fit_progress_total);
   }
 
+  if(pending_mean)
+    *pending_mean=np_regression_precision_dot(owner->pending_training_row,
+                                               call->vector_Y,num_obs_train);
   execution->status = NP_REGRESSION_GENERAL_LP_FIT_OK;
   return R_NilValue;
 }
