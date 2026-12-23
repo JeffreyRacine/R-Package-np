@@ -307,13 +307,23 @@ static SEXP np_regression_fitted_execute(void *data)
   };
 
   memset(&ordinary_hc0_context, 0, sizeof(ordinary_hc0_context));
+  /* HC0 residuals require the level, never the gradient. Let the
+   * subsequent variance pass evaluate the gradient from its own row.
+   * Do not change timing for any other geometry or side consumer. */
+  const int final_gradient = ordinary_hc0_active && train_is_eval && do_gerr &&
+    np_lp_engine_extern == NP_LP_ENGINE_GENERAL &&
+    BANDWIDTH_reg_extern == BW_FIXED && !int_cker_bound_extern &&
+    !kernel_route && KERNEL_reg_extern == CK_GAUSS2 &&
+    num_reg_continuous_extern > 0 &&
+    !call->training_profile && !call->fit_projection &&
+    (!call->gradient_request || !call->gradient_request->bootstrap);
   if(ordinary_hc0_active) {
     const NPNNGeometryContext training_geometry_context = {
       .mode = NP_NN_QUERY_TRAINING_IDENTITY,
       .eval_to_train = NULL
     };
     double *training_mean = NULL;
-    double ** const training_gradient = train_is_eval ? eg : NULL;
+    double ** const training_gradient = train_is_eval && !final_gradient ? eg : NULL;
     long double residual_scale = 0.0L;
     int invalid_preparation = 0;
     const int temporary_training_tree =
@@ -480,7 +490,8 @@ static SEXP np_regression_fitted_execute(void *data)
     ordinary_hc0_context.donor_to_canonical = ipt;
     ordinary_hc0_context.num_obs_train = num_obs_train_extern;
     ordinary_hc0_context.residual_scale = (double)residual_scale;
-    ordinary_hc0_context.point_already_computed = train_is_eval;
+    ordinary_hc0_context.point_already_computed = train_is_eval && !final_gradient;
+    ordinary_hc0_context.training_mean_ready = train_is_eval;
     ordinary_hc0_context.gradient_request = call->gradient_request;
 
     if(residual_scale == 0.0L) {
@@ -538,7 +549,7 @@ static SEXP np_regression_fitted_execute(void *data)
      * this moves the ordinary output copy rather than allocating another
      * O(n p) workspace.
      */
-    if(train_is_eval && do_grad && do_gerr)
+    if(train_is_eval && do_grad && do_gerr && !final_gradient)
       for(j = gradient_range.begin; j < gradient_range.end; ++j)
         for(i = 0; i < num_obs_eval_extern; ++i)
           g[j*num_obs_eval_extern + ipe[i]] = eg[j][i];
@@ -683,7 +694,7 @@ static SEXP np_regression_fitted_execute(void *data)
 
 
   if(do_grad){
-    if(!(ordinary_hc0_active && train_is_eval && do_gerr))
+    if(!(ordinary_hc0_active && train_is_eval && do_gerr && !final_gradient))
       for(j=gradient_range.begin;j<gradient_range.end;j++)
         for(i=0;i<num_obs_eval_extern;i++)
           g[j*num_obs_eval_extern+ipe[i]]=eg[j][i];

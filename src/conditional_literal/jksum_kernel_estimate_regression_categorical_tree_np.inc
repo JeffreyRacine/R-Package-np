@@ -167,6 +167,9 @@ NPRegressionFitProjection *fit_projection){
        (!residual_preparing &&
         hc0_context->status == NP_REGRESSION_HC0_RESIDUAL_ALL_ZERO &&
         hc0_context->residual_scale != 0.0) ||
+       (hc0_context->training_mean_ready &&
+        (hc0_context->training_mean_ready != 1 || residual_preparing ||
+         num_obs_train != num_obs_eval)) ||
        (hc0_context->point_already_computed != 0 &&
         hc0_context->point_already_computed != 1))
       NP_REGRESSION_RETURN_FAILURE(NP_REGRESSION_FAILURE_VALIDATION, 11, "invalid internal ordinary-regression HC0 context");

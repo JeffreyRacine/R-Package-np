@@ -12,6 +12,7 @@
 #include "jksum_lp_solve.h"
 #include "reghat_fast.h"
 #include "regression_precision.h"
+#include "regression_action.h"
 
 /*
  * Exact compiled counterpart of the R loop in
@@ -92,7 +93,29 @@ static SEXP np_lp_adjoint_prepared(SEXP gram, SEXP rhs, SEXP ntrain_arg,
      XLENGTH(rhs) != p || ntrain == NA_INTEGER || ntrain <= 0 ||
      rank == NA_INTEGER || rank < 0 || rank > p)
     error("invalid prepared LP adjoint input");
+  SEXP context=getAttrib(gram,install(".np.lp.action.design"));
+  SEXP material=R_NilValue;
+  const double *weight=NULL;
+  double **basis=NULL;
+  int mixed=0;
+  int transferred=0;
   SEXP out = PROTECT(allocVector(REALSXP, p));
+  if(context!=R_NilValue){
+    int n=0,k=0;
+    if(TYPEOF(context)!=VECSXP || XLENGTH(context)!=3 ||
+       TYPEOF(VECTOR_ELT(context,0))!=REALSXP ||
+       !np_matrix_dims(VECTOR_ELT(context,0),&n,&k) || n!=ntrain || k!=p ||
+       TYPEOF(VECTOR_ELT(context,1))!=REALSXP || XLENGTH(VECTOR_ELT(context,1))!=ntrain ||
+       TYPEOF(VECTOR_ELT(context,2))!=INTSXP || XLENGTH(VECTOR_ELT(context,2))!=1 ||
+       (INTEGER(VECTOR_ELT(context,2))[0]!=1 && INTEGER(VECTOR_ELT(context,2))[0]!=2))
+       error("invalid prepared weighted LP design");
+    mixed=INTEGER(VECTOR_ELT(context,2))[0]==2;
+    basis=(double **)R_alloc((size_t)p,sizeof(*basis));
+    double *data=REAL(VECTOR_ELT(context,0));
+    for(int i=0;i<p;++i)basis[i]=data+(size_t)i*ntrain;
+    weight=REAL(VECTOR_ELT(context,1));
+    material=PROTECT(allocVector(REALSXP,ntrain));
+  }
   np_lp_solve_workspace_init(&workspace);
   if(!np_lp_solve_workspace_reserve(&workspace, p, 1)) {
     np_lp_solve_workspace_clear(&workspace);
@@ -106,8 +129,19 @@ static SEXP np_lp_adjoint_prepared(SEXP gram, SEXP rhs, SEXP ntrain_arg,
     &workspace, p, 1, 1.0/ntrain, rank, &diagnostics);
   if(status == NP_LP_SOLVE_POLICY_OK)
     memcpy(REAL(out), workspace.rhs_work, (size_t)p*sizeof(double));
+  if(basis && status==NP_LP_SOLVE_POLICY_OK){
+    NPLPActionWorkspace reader={0};
+    transferred=np_lp_action_needed(&reader,&workspace,p,rank,mixed,diagnostics.ridge_total);
+    if(transferred>0){
+      if(np_lp_action_row(&reader,&workspace,basis,weight,ntrain,p,rank,
+         anchor,&diagnostics.ridge_total,workspace.rhs_source))
+        memcpy(REAL(material),reader.q.row,(size_t)ntrain*sizeof(double));
+      else transferred=-1;
+    }
+    np_lp_action_workspace_clear(&reader);
+  }
   SEXP admission=getAttrib(gram,install(".np.precision.eligible"));
-  if(status==NP_LP_SOLVE_POLICY_OK && admission!=R_NilValue && TYPEOF(admission)==LGLSXP &&
+  if(!basis && status==NP_LP_SOLVE_POLICY_OK && admission!=R_NilValue && TYPEOF(admission)==LGLSXP &&
      XLENGTH(admission)==1 && LOGICAL(admission)[0]==TRUE &&
      (diagnostics.ridge_total == 0.0 || getAttrib(gram,install(".np.precision.zero.only")) == R_NilValue) &&
      np_regression_precision_needed(&workspace,p)) {
@@ -117,6 +151,11 @@ static SEXP np_lp_adjoint_prepared(SEXP gram, SEXP rhs, SEXP ntrain_arg,
     setAttrib(out,install(".np.fit.precision"),policy);UNPROTECT(1);
   }
   np_lp_solve_workspace_clear(&workspace);
+  if(basis){
+    if(transferred<0)error("weighted projection failed for prepared LP design");
+    if(transferred)setAttrib(out,install(".np.lp.action.row"),material);
+    UNPROTECT(1);
+  }
   if(status == NP_LP_SOLVE_POLICY_NONFINITE)
     error("LP solve failed in R hat-matrix path: non-finite system");
   if(status != NP_LP_SOLVE_POLICY_OK)
@@ -441,6 +480,7 @@ typedef struct {
   int nterms;
   NPReghatLPWorkspace workspace;
   NPRegressionPrecision precision;
+  NPLPActionWorkspace reader;
 } NPReghatMatrixExecution;
 
 /* Requested-only scaled Euclidean norm. Keep response values out of this
@@ -487,6 +527,7 @@ static void np_reghat_matrix_execution_cleanup(void *data, Rboolean jump)
     (NPReghatMatrixExecution *)data;
   (void)jump;
   np_reghat_lp_workspace_clear(&execution->workspace);
+  np_lp_action_workspace_clear(&execution->reader);
   np_regression_precision_clear(&execution->precision);
 }
 
@@ -515,6 +556,9 @@ static SEXP np_reghat_matrix_execution_run(void *data)
     columns[term] = workspace->design + (size_t)ntrain * term;
   np_lp_design_support_prepare(&design_support, columns, ntrain, nterms);
 
+  SEXP policy=getAttrib(execution->kw,install(".np.lp.action.policy"));
+  const int trial=TYPEOF(policy)==INTSXP && XLENGTH(policy)==1 &&
+     (INTEGER(policy)[0]==1 || INTEGER(policy)[0]==2) ? INTEGER(policy)[0] : 0;
   SEXP admission=getAttrib(execution->kw,install(".np.precision.eligible"));
   const int precision_eligible=admission!=R_NilValue && TYPEOF(admission)==LGLSXP &&
     XLENGTH(admission)==1 && LOGICAL(admission)[0]==TRUE;
@@ -530,12 +574,13 @@ static SEXP np_reghat_matrix_execution_run(void *data)
     for(int term = 0; term < nterms; term++)
       workspace->solve_workspace.rhs_work[term] =
         REAL(execution->weval)[j + (size_t)neval*(size_t)term];
+    const int reader_support=np_lp_rank_upper_bound_from_design(weights, ntrain, nterms, &design_support);
     double anchor=0,ridge=0;
     row_status = np_reghat_lp_prediction_raw(
       ntrain, nterms, workspace->design, weights,
       workspace->solve_workspace.rhs_work, workspace->weighted_design,
       &workspace->solve_workspace, workspace->prediction, 0,
-      np_lp_rank_upper_bound_from_design(weights, ntrain, nterms, &design_support),&anchor,&ridge);
+      reader_support,&anchor,&ridge);
     if(execution->allow_empty && row_status != NP_REGHAT_LP_ROW_OK &&
        row_status != NP_REGHAT_LP_ROW_NONFINITE &&
        np_lp_complete_weights_are_zero(weights, ntrain)) {
@@ -566,7 +611,23 @@ static SEXP np_reghat_matrix_execution_run(void *data)
       error("LP solve failed in compiled hat-matrix path after bounded ridging");
     if(row_status != NP_REGHAT_LP_ROW_OK)
       error("invalid wider-LP compiled hat-matrix input");
-    if(ridge_values != R_NilValue) REAL(ridge_values)[j] = ridge;
+    const double *accepted=NULL;
+    if(trial){
+      int wanted=np_lp_action_needed(&execution->reader,&workspace->solve_workspace,
+              nterms,reader_support,trial==2,ridge);
+      if(wanted<0)error("LP sensitivity assessment failed");
+      if(wanted){
+        int same=1;
+        for(int i=1;i<ntrain && same;++i)same=weights[i]==weights[0];
+        if(!same){
+          if(!np_lp_action_row(&execution->reader,&workspace->solve_workspace,
+               columns,weights,ntrain,nterms,reader_support,anchor,&ridge,
+               workspace->solve_workspace.rhs_source))
+             error("LP projection from weighted design failed");
+          accepted=execution->reader.q.row;
+        }
+      }
+    } else {
     int precise=precision_eligible && (!zero_only || ridge==0.0) && np_regression_precision_needed(&workspace->solve_workspace,nterms);
     if(precise) {
       int constant=1;for(int i=1;i<ntrain && constant;++i)constant=weights[i]==weights[0];
@@ -575,10 +636,13 @@ static SEXP np_reghat_matrix_execution_run(void *data)
     if(precise && (!np_regression_precision_factor(&execution->precision,columns,weights,ntrain,nterms,ridge,anchor) ||
         !np_regression_precision_row(&execution->precision,workspace->solve_workspace.rhs_source)))
       error("accepted LP precision row failed");
+    if(precise)accepted=execution->precision.row;
+    }
+    if(ridge_values != R_NilValue) REAL(ridge_values)[j] = ridge;
     if(execution->return_norm) {
       NPReghatRowNorm norm = {0.0, 1.0, 0};
       for(int i = 0; i < ntrain; ++i) {
-        const double value = precise ? execution->precision.row[i] : weights[i]*workspace->prediction[i];
+        const double value = accepted ? accepted[i] : weights[i]*workspace->prediction[i];
         REAL(out)[j + (size_t)neval*(size_t)i] = value;
         np_reghat_row_norm_add(&norm, value);
       }
@@ -588,7 +652,7 @@ static SEXP np_reghat_matrix_execution_run(void *data)
     } else {
       for(int i = 0; i < ntrain; i++)
         REAL(out)[j + (size_t)neval*(size_t)i] =
-          precise ? execution->precision.row[i] : weights[i]*workspace->prediction[i];
+          accepted ? accepted[i] : weights[i]*workspace->prediction[i];
     }
   }
 

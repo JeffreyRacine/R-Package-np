@@ -88,9 +88,13 @@
       individual residuals. AIC uses the full sample and smoother trace.
       Leave-one-out criteria remove one observation, even at a tied site.
 
-      For ordinary local-constant least-squares searches with fixed,
-      unbounded second-order Gaussian kernels, the workspace grows
-      with the number of distinct sites. Observation indices still
+      For ordinary least-squares searches with fixed bandwidths,
+      unbounded second-order Gaussian kernels and fixed degree,
+      the workspace grows with the number of distinct sites and
+      polynomial terms. Local-linear and local-polynomial searches
+      retain the original basis when deleting an observation, including
+      the only observation at a site. An ill-conditioned system can
+      require a weighted QR factorization. Observation indices still
       require storage proportional to the sample size on each process.
       If a grouped score cannot be certified, for example because
       the response offset is too large relative to the variation

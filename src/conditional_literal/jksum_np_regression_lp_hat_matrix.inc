@@ -25,6 +25,7 @@ int np_regression_lp_hat_matrix(double *vector_scale_factor,
   double *out2 = NULL;
   double **matrix_bandwidth_x = NULL, **matrix_bandwidth_eval_one = NULL;
   double **eval_xuno_one = NULL, **eval_xord_one = NULL, **eval_xcon_one = NULL;
+  NPLPActionWorkspace reader={0};
   NPLPSolveWorkspace solve_workspace;
   NPLPDesignSupport design_support = {0};
   NPReghatLPWorkspace reghat_workspace;
@@ -352,6 +353,10 @@ int np_regression_lp_hat_matrix(double *vector_scale_factor,
 
   np_lp_design_support_prepare(&design_support, np_glp_cv_cache.basis,
                                 num_train, np_glp_cv_cache.nterms);
+  int reader_scope=!kernel_route && BANDWIDTH_den_extern==BW_FIXED &&
+      !int_cxker_bound_extern;
+  for(int l=0;reader_scope && l<num_reg_continuous_extern;++l)
+    if(kernel_cx[l]!=CK_GAUSS2)reader_scope=0;
   const int pooled_gaussian = kernel_route == NULL && num_reg_continuous_extern == 1 &&
     np_pooled_gaussian_quadratic(BANDWIDTH_den_extern, int_cxker_bound_extern, kernel_cx[0],
       num_reg_continuous_extern, num_reg_unordered_extern, num_reg_ordered_extern,
@@ -582,12 +587,13 @@ int np_regression_lp_hat_matrix(double *vector_scale_factor,
           out2[base + j];
     }
 
+    const int reader_support=np_lp_rank_upper_bound_from_design(kw, num_train, np_glp_cv_cache.nterms, &design_support);
     if(np_lp_solve_workspace_solve_adjoint_ranked(
          &solve_workspace,
          np_glp_cv_cache.nterms,
          1,
          ridge_fraction,
-         np_lp_rank_upper_bound_from_design(kw, num_train, np_glp_cv_cache.nterms, &design_support),
+         reader_support,
          &solve_diagnostics) !=
        NP_LP_SOLVE_POLICY_OK) {
       if(empty_rows != NULL &&
@@ -600,6 +606,23 @@ int np_regression_lp_hat_matrix(double *vector_scale_factor,
     }
     if(ridge_used_out != NULL)
       ridge_used_out[i] = solve_diagnostics.ridge_total;
+    if(reader_scope){
+      const int p=np_glp_cv_cache.nterms;
+      int wanted=np_lp_action_needed(&reader,&solve_workspace,p,reader_support,
+           num_reg_unordered_extern || num_reg_ordered_extern,solve_diagnostics.ridge_total);
+      if(wanted<0)goto cleanup_lp_hat;
+      if(wanted){
+        if(!np_lp_action_row(&reader,&solve_workspace,np_glp_cv_cache.basis,kw,
+           num_train,p,reader_support,out2[0],&solve_diagnostics.ridge_total,
+           eval_basis))goto cleanup_lp_hat;
+        if(ridge_used_out)ridge_used_out[i]=solve_diagnostics.ridge_total;
+        for(j=0;j<num_train;++j){
+          const int orig=int_TREE_X==NP_TREE_TRUE ? ipt_extern_X[j] : j;
+          weights_out[i+(size_t)num_eval*orig]=reader.q.row[j];
+        }
+        continue;
+      }
+    }
     if(pooled_gaussian && solve_diagnostics.ridge_total == 0.0 &&
        np_regression_precision_needed(&solve_workspace, np_glp_cv_cache.nterms)) {
       if(!np_regression_precision_factor(&precision, np_glp_cv_cache.basis, kw,
@@ -626,6 +649,7 @@ int np_regression_lp_hat_matrix(double *vector_scale_factor,
   status = NP_REGRESSION_LP_MATRIX_OK;
 
 cleanup_lp_hat:
+  np_lp_action_workspace_clear(&reader);
   free(affine_tile);
   np_regression_precision_clear(&precision);
   np_lp_solve_workspace_clear(&solve_workspace);

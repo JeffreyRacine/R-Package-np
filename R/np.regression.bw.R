@@ -1453,6 +1453,9 @@ npregbw.rbandwidth <-
       powell.elapsed <- proc.time()[3L] - powell.start
       hot.payload$num.feval <- as.numeric(direct.payload$num.feval[1L]) + as.numeric(hot.payload$num.feval[1L])
       hot.payload$num.feval.fast <- as.numeric(direct.payload$num.feval.fast[1L]) + as.numeric(hot.payload$num.feval.fast[1L])
+      # Count both stages even when the original MADS solution is retained.
+      direct.payload$num.feval <- hot.payload$num.feval
+      direct.payload$num.feval.fast <- hot.payload$num.feval.fast
       .npregbw_certify_raw_bandwidth(
         bws = hot.payload, xdat = xdat, ydat = ydat, opt.args = opt.args,
         owner = "npreg MADS+Powell handoff"
