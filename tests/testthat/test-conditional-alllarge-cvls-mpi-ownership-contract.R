@@ -126,7 +126,9 @@ test_that("local distribution all-large CVLS remains ownership-free", {
     )
   )
 
-  expect_match(local, "cv_accumulator += tvd*tvd;", fixed = TRUE)
+  expect_match(local, "double threshold_loss = 0.0;", fixed = TRUE)
+  expect_match(local, "threshold_loss += tvd*tvd;", fixed = TRUE)
+  expect_match(local, "cv_accumulator += threshold_loss;", fixed = TRUE)
   expect_match(local, "np_conditional_lp_all_large_row_fit(", fixed = TRUE)
   expect_false(grepl("np_objective_outer_", local, fixed = TRUE))
   expect_false(grepl("num_train*num_train", local, fixed = TRUE))
@@ -156,6 +158,9 @@ test_that("MPI distribution all-large CVLS owns complete evaluation rows", {
   expect_match(parallel, '"NP_RMPI_INJECT_CDIST_CVLS_FAIL_RANK"',
                fixed = TRUE)
   expect_match(parallel, "row_loss += difference*difference;", fixed = TRUE)
+  expect_match(parallel, "total += contributions[j];", fixed = TRUE)
+  expect_match(parallel, "np_distribution_cvls_finalize(total, ctx.num_train, num_eval,", fixed = TRUE)
+  expect_match(parallel, "cdfontrain_extern, cv) != NP_DISTRIBUTION_CVLS_FINALIZE_OK", fixed = TRUE)
   expect_match(parallel, "committed = 1;", fixed = TRUE)
   expect_match(parallel, "NP_CONDITIONAL_ALL_LARGE_FAILURE", fixed = TRUE)
   expect_false(grepl("num_train*num_train", parallel, fixed = TRUE))

@@ -33,7 +33,9 @@ test_that("all-large conditional-distribution CVLS keeps its objective resident"
 
   expect_match(body, "double cv_accumulator = 0.0;", fixed = TRUE)
   expect_match(body, "int cv_started = 0;", fixed = TRUE)
-  expect_match(body, "cv_accumulator += tvd*tvd;", fixed = TRUE)
+  expect_match(body, "double threshold_loss = 0.0;", fixed = TRUE)
+  expect_match(body, "threshold_loss += tvd*tvd;", fixed = TRUE)
+  expect_match(body, "cv_accumulator += threshold_loss;", fixed = TRUE)
   expect_match(
     body,
     "if(np_distribution_cvls_finalize(\n       cv_accumulator,",
