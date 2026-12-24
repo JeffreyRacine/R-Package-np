@@ -776,7 +776,7 @@ plot.npregivderiv <- function(x,
         if (!is.null(x[["iv.record"]][["strata"]]))
           x <- .np_iv_strata_curve(x,supplied)
         if (identical(supplied$errors,"bootstrap")) {
-          if (!identical(supplied[["center"]],"estimate"))
+          if (!.np_iv_estimate_center(supplied))
             stop("Conditional IV resampling requires center = 'estimate'",call.=FALSE)
           return(.np_iv_ordinary_bands(x,"npregivderiv",gradients,supplied,graphics,
             how,data.overlay,data.rug,neval,NULL,NULL))

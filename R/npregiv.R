@@ -2680,6 +2680,15 @@ summary.npregiv <- function(object, ...) {
   supplied
 }
 
+# Resolve omissions without adding controls to the recorded user call.
+.np_iv_estimate_center <- function(supplied) {
+  !"center" %in% names(supplied) || identical(supplied[["center"]], "estimate")
+}
+
+.np_iv_bootstrap_law <- function(supplied) {
+  if ("bootstrap" %in% names(supplied)) supplied[["bootstrap"]] else "inid"
+}
+
 # Match the analytic provider before checking eligibility. Factor levels
 # and factor contrasts have their own exact center requirements.
 .np_iv_analytic_center <- function(supplied) {
@@ -2775,7 +2784,7 @@ plot.npregiv <- function(x,
     stop("Differentiating a continuous IV level requires gradients=TRUE.",call.=FALSE)
   if (!difference && slope.method == "differentiated" &&
       !(continuous && (identical(supplied$bootstrap, "inid") ||
-          identical(supplied[["center"]],"estimate") && identical(supplied$errors,"bootstrap"))) && !analytic)
+          .np_iv_estimate_center(supplied) && identical(supplied$errors,"bootstrap"))) && !analytic)
     stop("The differentiated slope requires continuous IV independent pairs bands.", call. = FALSE)
   if (analytic && .np_iv_analytic_center(supplied) == "bias-corrected")
     stop("Analytic bands for the moment-corrected continuous IV curve are unavailable: weaker-instrument validation failed. Use center = \"estimate\" for the regularized fit.", call. = FALSE)
@@ -2801,7 +2810,7 @@ plot.npregiv <- function(x,
       stop("IV factor contrasts refer to the regularized fit. Use center = 'estimate' without slope.method.", call.=FALSE)
     # A level slice and a first difference have different comparison
     # families. Only a typed slice carries its complete evaluation profile.
-    slice <- !contrast && !is.null(spec$sites) && identical(supplied[["center"]],"estimate")
+    slice <- !contrast && !is.null(spec$sites) && .np_iv_estimate_center(supplied)
     if (slice && identical(supplied$errors,"bootstrap"))
       return(.np_iv_ordinary_bands(x,"npregiv",gradients,supplied,graphics,output,
         data.overlay,data.rug,neval,plot.vars,if (explicit.slope) slope.method,spec))

@@ -118,7 +118,7 @@
   req$interval <- if (is.null(supplied$interval)) "sd" else
     match.arg(supplied$interval,c("sd","percentile"))
   req$B <- .np_iv_validate_integer(req$B,"B",2L)
-  law <- if (is.null(supplied$bootstrap)) "wild" else supplied$bootstrap
+  law <- .np_iv_bootstrap_law(supplied)
   if (!law %in% c("wild","inid","fixed","geom"))
     stop("categorical IV bootstrap must be wild, inid, fixed or geom",call.=FALSE)
   req$bootstrap <- law

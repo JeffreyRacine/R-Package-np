@@ -1,5 +1,9 @@
 # np 0.80-4
 
+* For npregiv and npregivderiv, plot(fit, errors="bootstrap") now uses
+  independent cases at the regularized estimate, including factor effects.
+  Explicit bias correction retains its own requirements.
+
 * IV plots support explicit complete-case resampling at frozen tuning
   with `center="estimate"` and `bootstrap="inid"`, `"fixed"` or `"geom"`.
   This includes regularized slices, conditional direct levels and slopes,
