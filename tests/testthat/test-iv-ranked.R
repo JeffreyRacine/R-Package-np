@@ -173,3 +173,24 @@ test_that("IV training reuse preserves donor order and score contributions", {
     expect_equal(repeated(v,g,ids,J),original(v,g,ids,J),tolerance=1e-10)
   expect_identical(repeated(v,left=t(J)),original(v,left=t(J)))
 })
+
+test_that("A small ranked IV cache can span multiple kernel tiles", {
+  if (!spawn_mpi_slaves(1L)) skip("requires a private MPI pool")
+  on.exit(close_mpi_slaves(force=TRUE), add=TRUE)
+  old <- options(np.messages=FALSE, np.tree=FALSE, np.profile.compress=FALSE)
+  on.exit(options(old), add=TRUE)
+  w0 <- seq(-1, 1, length.out=65L)
+  z0 <- .7*w0 + .23*sin(seq_along(w0))
+  i <- rep(seq_along(w0), 2L)
+  w <- w0[i]
+  z <- z0[i]
+  y <- cos(1.4*z) + .2*sin(seq_along(w))
+  # 130 squared fits in the cache, but requires more than one 128-column tile.
+  s <- npregivbw(y=y, z=z, w=w, method="tikhonov", regtype="lp",
+                 degree=2L, bwmethod="cv.aic", nmulti=1L, random.seed=42L)
+  expect_identical(s[["projection"]], "ranked")
+  phi <- as.numeric(npregiv(s)$phi)
+  expect_length(phi, 130L)
+  expect_true(all(is.finite(phi)))
+  expect_equal(phi[seq_along(w0)], phi[65L+seq_along(w0)], tolerance=1e-10)
+})
