@@ -1,5 +1,14 @@
 # np 0.80-4
 
+* IV regression reuses polynomial projections for fitting, tuning and
+  case contributions, including high-degree raw and Bernstein requests.
+  More accurate unpenalized projections can change selected bandwidths.
+  Existing rank decisions and positive penalties remain in effect.
+
+* Large pointwise empirical IV bootstrap bands can retain the exact
+  ordered tail and running moments without storing the complete draw
+  matrix. The requested draw count and calibration are preserved.
+
 * Regression bandwidth searches use the algebraic midpoint for an
   accepted parabolic step with equal scores on nearest-neighbour
   plateaus. This can change the local minimum selected by a search,

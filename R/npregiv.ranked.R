@@ -204,7 +204,7 @@
     a <- stage(x,x[i,,drop=FALSE],h,0L,list(remaining=0L))
     drop(a(y))[match(x[[1L]],x[[1L]][i])]
   }
-  list(cv=new.env(parent=emptyenv()),panel=panel,get=get.rows,rows=rows,stage=stage,mean=mean.fit)
+  list(cv=new.env(parent=emptyenv()),layout=layout,panel=panel,get=get.rows,rows=rows,stage=stage,mean=mean.fit)
 }
 
 # The ordinary regression fit can treat a broad Gaussian as constant.
@@ -290,7 +290,7 @@
 # support. A pivot at the largest remaining weighted product keeps the
 # Newton columns bounded. At repeated sites all equal donors must have
 # identical weights, even when very few observations support a slope.
-.np_iv_rank_local <- function(x, at, w, p, check.only=FALSE) {
+.np_iv_rank_local <- function(x, at, w, p, check.only=FALSE,compact=FALSE) {
   fail <- function()
     stop("IV influence requires a resolved, unregularized local polynomial projection",
          call.=FALSE)
@@ -300,11 +300,16 @@
   E <- matrix(0, 3L, p+1L)
   sw <- sqrt(w)
   b <- sw
+  if (compact) shift <- scales <- numeric(p+1L)
   e <- c(1,0,0)
   for (j in seq_len(p+1L)) {
     pivot <- which.max(abs(b))
     scale <- abs(b[pivot])
     if (!is.finite(scale) || scale <= .Machine$double.xmin) fail()
+    if (compact) {
+      shift[j] <- x[pivot]
+      scales[j] <- scale
+    }
     b <- b/scale
     e <- e/scale
     B[,j] <- b
@@ -320,6 +325,7 @@
   G <- crossprod(B)
   if (!isTRUE(rcond(G) > .Machine$double.eps*max(dim(B)))) fail()
   inv <- chol2inv(chol(G))
+  if (compact) return(list(shift=shift,scale=scales,inv=inv,coeff=inv%*%t(E)))
   dual <- B %*% (inv %*% t(E))
   if (any(!is.finite(dual))) fail()
   list(sw=sw, B=B, inv=inv, dual=dual)

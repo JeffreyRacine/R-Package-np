@@ -564,6 +564,11 @@ Supply further options for estimation or plotting.
   (\code{center="estimate"}). The default is a pointwise 95 percent
   interval with \code{interval="sd"} and \code{B=9999}. Refitting
   can be expensive. Set a smaller \code{B} for exploratory plots.
+  With nearest-neighbour bandwidths, repeated observations in a
+  resample can give a zero distance at the selected neighbour count.
+  The plot then stops at the failed draw. No draw is replaced or
+  discarded. Increasing \code{B} gives more opportunities for this
+  failure. A fixed bandwidth avoids this particular distance problem.
   For observations in chronological order use \code{bootstrap="fixed"}
   for circular blocks or \code{bootstrap="geom"} for stationary blocks
   with geometrically distributed lengths. Set the length or mean length
@@ -594,6 +599,10 @@ Supply further options for estimation or plotting.
   the same draw. Results from \code{output="data"} record the law,
   tuning assumptions, calibration and number of draws. A request that
   exceeds the display memory allowance fails before resampling.
+  For a large pointwise empirical SD request the calculation can
+  retain just the required ordered tail and running moments at each
+  site. This uses all requested refits and the same empirical rank.
+  Other band types can require more storage.
 
     For a single continuous endogenous predictor and one continuous instrument,
     an experimental complete-case pairs band is available for the direct

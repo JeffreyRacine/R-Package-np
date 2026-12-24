@@ -153,13 +153,19 @@
     # moments. Reuse is local to a stage, including its coordinate system.
     key <- if (identical(x,e)) "training.inverse" else "external.inverse"
     inputs <- list(x,e,h,kernel,degree,.np_iv_level_basis(dots),certify.response)
+    project <- rows.only && isTRUE(cache$polynomial)
     saved <- if (rows.only && order && p && !is.null(cache)) cache[[key]]
     reuse <- !is.null(saved) && identical(saved$inputs,inputs)
     if (reuse) {
       W <- saved$W
       bw <- saved$bw
     } else {
-      W <- .np_iv_level_design(dots,xdat=x,degree=degree)
+      spec <- list(x,degree,inputs[[6L]])
+      prior <- if (project) cache$designs[[cache$role]]
+      W <- if (!is.null(prior) && identical(prior$spec,spec)) prior$W else
+        .np_iv_level_design(dots,xdat=x,degree=degree)
+      if (project && !identical(prior$spec,spec))
+        cache$designs[[cache$role]] <- list(spec=spec,W=W)
       if (p && qr(W, tol=.Machine$double.eps * max(dim(W)))$rank < ncol(W))
         .np_iv_unresolved("IV response weights are numerically unresolved: the training support ",
            "does not identify the requested polynomial basis")
@@ -168,7 +174,8 @@
         kernel[setdiff(names(kernel),"bandwidth.divide")]))
     }
     target <- if (order) .np_iv_partial_orders(length(degree), order)[, variable]
-    E <- .np_iv_level_design(dots,xdat=x,exdat=e,degree=degree,gradient.vec=target)
+    E <- if (project && !order && identical(x,e)) W else
+      .np_iv_level_design(dots,xdat=x,exdat=e,degree=degree,gradient.vec=target)
     divided <- isTRUE(kernel$bandwidth.divide)
     # Returning individual kernel weights can select a different native
     # accumulation order. Obtain the local normal equations from the exact
@@ -189,7 +196,7 @@
     if (!reuse && .np_iv_glp_centerable(x, W, kernel, order))
       sensitive[.np_iv_glp_sensitive(grams)] <- TRUE
     reuse.inverse <- rows.only && p>0L && !is.null(cache) && !order &&
-      ((p==1L && ncol(W)==2L) ||
+      (project || (p==1L && ncol(W)==2L) ||
        (isTRUE(cache$derivatives) && as.double(nrow(e))*ncol(W)^2<=262144))
     positive <- NULL
     if (reuse) {
@@ -197,21 +204,46 @@
       if (length(certify)) certify <- saved$certify
       if (!is.null(cache$level.ridge))
         cache$level.ridge$gradient <- E[cache$level.ridge$i,,drop=FALSE]
-      for (j in seq_len(nrow(e))) C[j,] <- drop(saved$inv[,,j] %*% E[j,])
+      if (project) {
+        # The unpenalised rows come from the shared design. Only the
+        # selected positive equations need an inverse for later targets.
+        index <- cache$level.ridge$i
+        for (l in seq_along(index)) {
+          j <- index[l]
+          C[j,] <- drop(cache$level.ridge$inverse[,,l] %*% E[j,])
+        }
+      } else for (j in seq_len(nrow(e))) C[j,] <- drop(saved$inv[,,j] %*% E[j,])
       rm(saved)
     } else if (p) {
-      if (reuse.inverse) inv <- array(0,dim(grams))
+      if (reuse.inverse) {
+        inv <- if (!project) array(0,dim(grams))
+        if (project) penalized <- vector("list",nrow(e))
+      }
       ridge <- npRidgeSequenceAdditive(n.train=n,cap=1.0)
       I <- diag(ncol(W))
       factor.at <- .np_iv_factor_at(grams,ridge,I)
       for (j in seq_len(nrow(e))) {
         G <- grams[,,j]
         factor <- factor.at(j)
-        if (is.null(factor)) stop("no linear response map for an exhausted IV ridge sequence")
+        if (is.null(factor))
+          stop(sprintf(paste0("no linear response map for an exhausted IV ridge sequence",
+                              " at local row %d (maximum ridge %g). ",
+                              "Check signed kernel weights and local support."),
+                       j, max(ridge)), call.=FALSE)
         lambda <- factor$ridge
         if (lambda > 0) sensitive[j] <- FALSE
         amplification <- norm(G+lambda*I,"1") * norm(factor$inverse,"1")
+        if (project && !lambda && (!is.finite(amplification) ||
+            amplification*.Machine$double.eps>=sqrt(.Machine$double.eps))) {
+          if (is.null(cache$condition)) cache$condition <- logical(nrow(e))
+          cache$condition[j] <- TRUE
+        }
         if (!is.finite(amplification) || amplification*.Machine$double.eps >= 1) {
+          if (project && !lambda) {
+            # Certify this row using the weighted design in the same
+            # polynomial space, before any response action is applied.
+            next
+          }
           if (length(certify) && sensitive[j]) {
             # The raw Gram is unstable. Check the centered response weights
             # before using this zero-ridge row for levels or slopes.
@@ -221,10 +253,13 @@
           .np_iv_unresolved("IV response weights are numerically unresolved at evaluation row ",
                             j, "; the selected local polynomial system is singular to working precision")
         }
-        if (reuse.inverse) inv[,,j] <- factor$inverse
+        if (reuse.inverse) {
+          if (!project) inv[,,j] <- factor$inverse
+          else if (lambda>0) penalized[[j]] <- factor$inverse
+        }
         C[j,] <- drop(factor$inverse %*% E[j,])
         if (!order && lambda > 0) {
-          if (reuse.inverse && certify.response) {
+          if (reuse.inverse && (certify.response || project)) {
             if (is.null(positive)) positive <- numeric(nrow(e))
             positive[j] <- lambda
           }
@@ -240,8 +275,11 @@
           # Keep the exact factor, basis and mass behind the blended fit.
           idx <- which(positive>0)
           cache$level.ridge <- list(i=idx,lambda=positive[idx],mass=grams[1L,1L,idx],
-            inverse=inv[,,idx,drop=FALSE],X=W,level=E[idx,,drop=FALSE])
+            inverse=if (project) array(unlist(penalized[idx],use.names=FALSE),
+              c(ncol(W),ncol(W),length(idx))) else inv[,,idx,drop=FALSE],
+            X=W,level=E[idx,,drop=FALSE])
         }
+        if (project) rm(penalized)
         rm(inv,saved)
       }
       rm(moments,grams,G,factor)
@@ -258,6 +296,19 @@
       matrix(kw, nrow=n)
     }
     if (!is.null(positive)) cache$level.ridge$kernel <- kernel.rows
+    if (project && !any(sensitive)) {
+      basis <- cache$designs[[cache$role]]
+      if (is.null(basis$frame)) {
+        basis$frame <- .np_iv_glp_frame(W, scalar=ncol(x)==1L &&
+          is.numeric(x[[1L]]) && ncol(W)==p+1L)
+        cache$designs[[cache$role]] <- basis
+      }
+      symmetric <- all(numeric.cols) && identical(x,e) &&
+        !length(setdiff(names(kernel),c("ukertype","okertype","bandwidth.divide")))
+      cache$map <- .np_iv_glp_dual(x,e,p,if (order==2L) -variable else order*variable,
+                                   W,E,kernel.rows,basis$frame,symmetric,cache,C)
+      return(cache$map$rows)
+    }
     rows <- function(i) {
       if (!p && !streaming) {
         out <- npksum.default(txdat=x, exdat=e[i,,drop=FALSE], bws=bw,

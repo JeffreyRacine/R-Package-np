@@ -306,6 +306,8 @@ npregiv.default <- function(y,
   if (!is.null(basis)) lp.controls$basis <- npValidateLpBasis("lp",basis)
   if (!is.null(bernstein.basis))
     lp.controls$bernstein.basis <- npValidateScalarLogical(bernstein.basis,"bernstein.basis")
+  design <- .np_iv_design_cache(lp.controls)
+  calibration <- .np_iv_calibration_cache()
   mapped <- if (.iv.calibrate) .np_iv_degree_map(degree,z,w,x,basis)
   smoothing.spec <- .np_iv_resolve_npregiv_smoothing(
     regtype = if (missing(regtype)) NULL else regtype,
@@ -645,10 +647,10 @@ npregiv.default <- function(y,
 
     } else {
 
-      W <- .np_iv_level_design(lp.controls,xdat=txdat,
+      W <- design(xdat=txdat,
                        degree=degree)
 
-      W.eval <- .np_iv_level_design(lp.controls,xdat=txdat,
+      W.eval <- design(xdat=txdat,
                             exdat=exdat,
                             degree=degree)
 
@@ -656,7 +658,7 @@ npregiv.default <- function(y,
       W.eval.deriv <- lapply(seq_len(num.numeric), function(variable) {
         if (!is.null(mapped) && deriv > degree[variable])
           return(matrix(0,n.eval,ncol(W)))
-        .np_iv_level_design(lp.controls,xdat=txdat,
+        design(xdat=txdat,
              exdat=exdat,
              degree=degree,
              gradient.vec=partial.orders[,variable])
@@ -705,6 +707,10 @@ npregiv.default <- function(y,
       coef.mat <- matrix(0, nc, n.eval)
       ridge.grid <- npRidgeSequenceAdditive(n.train=NROW(txdat), cap=1.0)
       ridge <- numeric(n.eval)
+      polish <- if (.iv.calibrate && !ranked && identical(txdat,exdat) && deriv==1L)
+        calibration(txdat,W,list(bandwidth.divide=bandwidth.divide,
+          ukertype=ukertype,okertype=okertype,...))
+      if (!is.null(polish)) refine <- logical(n.eval)
       ridge.lc.mean <- tyw[1,] / NZD(as.numeric(tww[1,1,]))
       factor.at <- .np_iv_factor_at(tww,ridge.grid,I.nc)
 for (i in seq_len(n.eval)) {
@@ -712,6 +718,9 @@ for (i in seq_len(n.eval)) {
         if (is.null(factor))
           stop("IV local polynomial exhausted its ridge sequence at evaluation row ", i)
         ridge[i] <- factor$ridge
+        if (!is.null(polish) && !factor$ridge)
+          refine[i] <- max(abs(tww[,,i])) * max(abs(factor$inverse)) >=
+            1/sqrt(.Machine$double.eps)
         coef.mat[,i] <- factor$inverse %*% tyw[,i]
       }
 
@@ -741,6 +750,9 @@ for (i in seq_len(n.eval)) {
                okertype = okertype, ...), slope = grad, loo = leave.one.out)
         mhat <- updated$fit
         grad <- updated$slope
+      } else if (!is.null(polish) && any(refine)) {
+        # Only means enter the subsequent bandwidth objectives.
+        mhat[refine] <- polish(bws,tydat,which(refine),loo=leave.one.out)$fit
       }
 
       return(list(mean = mhat,
@@ -758,7 +770,7 @@ for (i in seq_len(n.eval)) {
                              bandwidth.divide=TRUE,
                              ukertype="liracine",
                              okertype="liracine",
-                             ...) {
+                             ..., polish=NULL) {
 
     if (ranked) return(.np_iv_rank_cv(xdat,ydat,bws,p,"cv.ls",projection$cv))
 
@@ -826,6 +838,7 @@ for (i in seq_len(n.eval)) {
 
         centerable <- .np_iv_glp_centerable(xdat, W, list(...))
         if (centerable) ridge.used <- numeric(n)
+        if (!is.null(polish)) refine <- logical(n)
         ridge.grid <- npRidgeSequenceAdditive(n.train=n, cap=1.0)
         I.nc <- diag(ncol(W))
         mean.loo <- numeric(n)
@@ -834,6 +847,9 @@ for (i in seq_len(n)) {
           factor <- factor.at(i)
           if (is.null(factor)) return(maxPenalty)
           if (centerable) ridge.used[i] <- factor$ridge
+          if (!is.null(polish) && !factor$ridge)
+            refine[i] <- max(abs(tww[,,i])) * max(abs(factor$inverse)) >=
+              1/sqrt(.Machine$double.eps)
           mean.i <- W[i,,drop=FALSE] %*% (factor$inverse %*% tyw[,i])
           alpha.i <- min(1, factor$ridge)
           mean.loo[i] <- (1-alpha.i)*mean.i + alpha.i*tyw[1,i]/NZD(tww[1,1,i])
@@ -844,6 +860,8 @@ for (i in seq_len(n)) {
             list(bandwidth.divide = bandwidth.divide, ukertype = ukertype,
                  okertype = okertype, ...), loo = TRUE)
           mean.loo <- updated$fit
+        } else if (!is.null(polish) && any(refine)) {
+          mean.loo[refine] <- polish(bws,ydat,which(refine),loo=TRUE)$fit
         }
 
         if (!any(is.nan(mean.loo)) && !any(mean.loo == maxPenalty)){
@@ -868,7 +886,7 @@ for (i in seq_len(n)) {
                               bandwidth.divide=TRUE,
                               ukertype="liracine",
                               okertype="liracine",
-                              ...) {
+                              ..., polish=NULL) {
 
     if (ranked) return(.np_iv_rank_cv(xdat,ydat,bws,p,"cv.aic",projection$cv))
 
@@ -949,6 +967,7 @@ for (i in seq_len(n)) {
 
         centerable <- .np_iv_glp_centerable(xdat, W, list(...))
         if (centerable) ridge.used <- numeric(n)
+        if (!is.null(polish)) refine <- logical(n)
         ridge.grid <- npRidgeSequenceAdditive(n.train=n, cap=1.0)
         I.nc <- diag(ncol(W))
         ghat <- trH.comp <- numeric(n)
@@ -957,6 +976,9 @@ for (i in seq_len(n)) {
           factor <- factor.at(i)
           if (is.null(factor)) return(maxPenalty)
           if (centerable) ridge.used[i] <- factor$ridge
+          if (!is.null(polish) && !factor$ridge)
+            refine[i] <- max(abs(tww[,,i])) * max(abs(factor$inverse)) >=
+              1/sqrt(.Machine$double.eps)
           inverse <- factor$inverse
           alpha.i <- min(1, factor$ridge)
           ghat.i <- W[i,,drop=FALSE] %*% (inverse %*% tyw[,i])
@@ -970,6 +992,10 @@ for (i in seq_len(n)) {
             list(bandwidth.divide = bandwidth.divide, ukertype = ukertype,
                  okertype = okertype, ...), leverage = kernel.i.eq.j * trH.comp)
           ghat <- updated$fit
+        } else if (!is.null(polish) && any(refine)) {
+          resolved <- polish(bws,ydat,which(refine),trace=TRUE)
+          ghat[refine] <- resolved$fit
+          trH.comp[refine] <- resolved$lev/kernel.i.eq.j
         }
 
         if (any(ghat == maxPenalty))
@@ -1093,8 +1119,10 @@ for (i in seq_len(n)) {
     ## Pass in the local polynomial weight matrix rather than
     ## recomputing with each iteration.
 
-    W <- .np_iv_level_design(lp.controls,xdat=xdat,
+    W <- design(xdat=xdat,
                      degree=degree)
+    polish <- if (.iv.calibrate && !ranked) calibration(xdat,W,list(
+      bandwidth.divide=bandwidth.divide,ukertype=ukertype,okertype=okertype,...))
     objective.cache.enabled <- npObjectiveCacheEnabled() && !isTRUE(debug)
     lscv.cache <- .np_objective_exact_cache_new(objective.cache.enabled)
     aicc.cache <- .np_objective_exact_cache_new(objective.cache.enabled)
@@ -1117,7 +1145,7 @@ for (i in seq_len(n)) {
       if(all(bw.gamma>=0)&&
          all(bw.gamma[!xdat.numeric]<=bandwidth.upper[!xdat.numeric])) {
         lscv <- if (!is.null(profile.cv)) profile.cv(bw.gamma) else
-          minimand.cv.ls(bws=bw.gamma,ydat=ydat,xdat=xdat,
+          minimand.cv.ls(bws=bw.gamma,polish=polish,ydat=ydat,xdat=xdat,
                                bandwidth.divide=bandwidth.divide,
                                ukertype=ukertype,okertype=okertype,...)
       } else {
@@ -1142,7 +1170,7 @@ for (i in seq_len(n)) {
       if(all(bw.gamma>=0)&&
          all(bw.gamma[!xdat.numeric]<=bandwidth.upper[!xdat.numeric])) {
         aicc <- if (!is.null(profile.cv)) profile.cv(bw.gamma) else
-          minimand.cv.aic(bws=bw.gamma,ydat=ydat,xdat=xdat,
+          minimand.cv.aic(bws=bw.gamma,polish=polish,ydat=ydat,xdat=xdat,
                                 bandwidth.divide=bandwidth.divide,
                                 ukertype=ukertype,okertype=okertype,...)
       } else {
@@ -2037,7 +2065,7 @@ for (i in seq_len(n)) {
 
       phi.0 <- g$mean
       phi.0.deriv.1 <- g$grad
-      if(p >= 2 && is.null(mapped)) {
+      if(!.iv.calibrate && p >= 2 && is.null(mapped)) {
           phi.0.deriv.2 <- .np_progress_with_legacy_suppressed(glpreg(tydat=if(start.from=="Eyz") y else E.y.w,
                                                                       txdat=z,
                                                                       bws=bw.E.y.z,
@@ -2056,7 +2084,7 @@ for (i in seq_len(n)) {
 
           phi.eval.0 <- g$mean
           phi.eval.0.deriv.1 <- g$grad
-          if(p >= 2 && is.null(mapped)) {
+          if(!.iv.calibrate && p >= 2 && is.null(mapped)) {
               phi.eval.0.deriv.2 <- .np_progress_with_legacy_suppressed(glpreg(tydat=if(start.from=="Eyz") y else E.y.w,
                                                                                txdat=z,
                                                                                exdat=zeval,
@@ -2109,7 +2137,7 @@ for (i in seq_len(n)) {
         degree=deg.z,
         ...))
       phi.0.deriv.1 <- g$grad
-      if(p >= 2 && is.null(mapped)) {
+      if(!.iv.calibrate && p >= 2 && is.null(mapped)) {
         phi.0.deriv.2 <- .np_progress_with_legacy_suppressed(glpreg(
           tydat=phi.0,
           txdat=z,
@@ -2129,7 +2157,7 @@ for (i in seq_len(n)) {
           ...))
         phi.eval.0 <- g.eval$mean
         phi.eval.0.deriv.1 <- g.eval$grad
-        if(p >= 2 && is.null(mapped)) {
+        if(!.iv.calibrate && p >= 2 && is.null(mapped)) {
           phi.eval.0.deriv.2 <- .np_progress_with_legacy_suppressed(glpreg(
             tydat=phi.0,
             txdat=z,
@@ -2847,4 +2875,145 @@ plot.npregiv <- function(x,
   }
   if (!length(supplied)) return(run())
   .np_iv_plot_progress(supplied$errors, run())
+}
+
+# One invocation owns its training designs. The response and bandwidth
+# do not enter the basis. Cache only the training roles and derivative
+# orders used in this invocation. External evaluation remains streamed.
+.np_iv_design_cache <- function(controls) {
+  force(controls)
+  saved <- list()
+  function(xdat,degree,exdat=NULL,gradient.vec=NULL) {
+    if (!is.null(exdat) && !identical(xdat,exdat))
+      return(.np_iv_level_design(controls,xdat=xdat,exdat=exdat,
+                                  degree=degree,gradient.vec=gradient.vec))
+    key <- list(xdat,degree,gradient.vec)
+    for (entry in saved)
+      if (identical(entry$key,key)) return(entry$W)
+    W <- .np_iv_level_design(controls,xdat=xdat,degree=degree,gradient.vec=gradient.vec)
+    saved[[length(saved)+1L]] <<- list(key=key,W=W)
+    W
+  }
+}
+
+# Use the same zero-ridge fitted space for the search and the estimate.
+# Reweight the original observations, dropping only the requested LOO
+# occurrence. The original positive-ridge equation remains untouched.
+.np_iv_polynomial_repair <- function(x, W, kernel) {
+  if (ncol(W)<3L || ncol(x)!=1L || !is.numeric(x[[1L]]) ||
+      (!is.null(kernel[["bwtype"]]) && !identical(kernel$bwtype,"fixed")) ||
+      (!is.null(kernel[["ckerorder"]]) && kernel$ckerorder!=2L) ||
+      (!is.null(kernel[["ckertype"]]) && kernel$ckertype!="gaussian") ||
+      (!is.null(kernel[["ckerbound"]]) && kernel$ckerbound!="none")) return(NULL)
+  # Stage preparation stays lazy. A regularized row must never require
+  # an independently identifiable full-rank unregularized system.
+  compute <- NULL
+  function(h,y,at,loo=FALSE,trace=FALSE) {
+    if (!length(at)) return(NULL)
+    if (is.null(compute)) compute <<- .np_iv_calibration_frame(x,W,kernel)
+    compute(h,y,at,loo,trace)
+  }
+}
+
+.np_iv_calibration_frame <- function(x,W,kernel) {
+  n <- nrow(W)
+  p <- ncol(W)-1L
+  z <- x[[1L]]
+  span <- diff(range(z))
+  if (!is.finite(span) || span<=0)
+    .np_iv_unresolved("Unresolved IV polynomial basis")
+  # Precondition the unpenalised complete univariate span only. Scaling
+  # by the training range avoids cancellation from a distant origin.
+  t <- (z-mean(range(z)))*(2/span)
+  # Three-term Chebyshev recurrence, followed by a discrete QR.
+  # This is an internal coordinate change in the complete scalar span.
+  Z <- matrix(1,n,p+1L)
+  Z[,2L] <- t
+  for (k in 2:p) Z[,k+1L] <- 2*t*Z[,k]-Z[,k-1L]
+  frame <- .np_iv_glp_frame(Z)
+  rm(Z)
+  X <- frame$X
+  # Pack just the distinct upper triangle once. BLAS can then form
+  # a full panel of transformed moments at once, without changing
+  # the original rank decision. Rank-sensitive cells use weighted QR.
+  q <- ncol(X)
+  tri <- which(upper.tri(matrix(FALSE,q,q),diag=TRUE),arr.ind=TRUE)
+  id <- matrix(0L,q,q)
+  id[tri] <- seq_len(nrow(tri))
+  id[lower.tri(id)] <- t(id)[lower.tri(id)]
+  packed <- if (as.double(n)*nrow(tri)<=524288)
+    X[,tri[,1L],drop=FALSE]*X[,tri[,2L],drop=FALSE]
+  schema <- list(xdati=untangle(x),xnames=names(x),ydati=untangle(as.data.frame(W)))
+  kernel.args <- c(schema,kernel[setdiff(names(kernel),"bandwidth.divide")])
+  function(h,y,at,loo,trace) {
+    fit <- numeric(length(at))
+    lev <- if (trace) numeric(length(at))
+    if (!is.null(packed)) rhs <- X*drop(y)
+    bw <- do.call(kbandwidth,c(list(bw=h),kernel.args))
+    for (i in .np_iv_chunks(seq_along(at),.np_iv_mf_width(n))) {
+      ix <- at[i]
+      K <- npksum.default(txdat=x,exdat=x[ix,,drop=FALSE],bws=bw,
+        return.kernel.weights=TRUE,bandwidth.divide=kernel$bandwidth.divide,
+        .np.internal.bandwidth.divide.weights=kernel$bandwidth.divide)$kw
+      K <- matrix(K,n)
+      if (loo) K[cbind(ix,seq_along(i))] <- 0
+      need <- rep(TRUE,length(i))
+      local <- logical(length(i))
+      B <- matrix(0,q,length(i))
+      if (!is.null(packed)) {
+        G <- array(crossprod(packed,K)[id,,drop=FALSE],c(q,q,length(i)))
+        b <- crossprod(rhs,K)
+        get <- .np_iv_factor_at(G,0,diag(q))
+        for (j in seq_along(i)) {
+          f <- get(j)
+          size <- if (is.null(f)) Inf else max(abs(G[,,j]))*max(abs(f$inverse))*q*q
+          if (size>=1/(n*.Machine$double.eps)) local[j] <- TRUE
+          if (size>=1/sqrt(.Machine$double.eps)) next
+          need[j] <- FALSE
+          B[,j] <- f$inverse%*%b[,j]
+          if (trace) lev[i[j]] <- K[ix[j],j]*drop(X[ix[j],]%*%f$inverse%*%X[ix[j],])
+        }
+      }
+      if (is.null(packed)) {
+        # Without the product bank check one small Gram at a time.
+        for (j in seq_along(i)) {
+          rc <- rcond(crossprod(X,X*K[,j]))
+          local[j] <- !isTRUE(rc>n*.Machine$double.eps)
+        }
+      }
+      need[local] <- FALSE
+      if (any(need)) {
+        B[,need] <- .Call(C_np_iv_case_qr,X,K[,need,drop=FALSE],as.double(y),rep(FALSE,sum(need)))
+        if (trace) for (j in which(need)) {
+          b <- qr(X*sqrt(K[,j]),LAPACK=TRUE)
+          lev[i[j]] <- sum(qr.Q(b)[ix[j],]^2)
+        }
+      }
+      fit[i] <- rowSums(X[ix,,drop=FALSE]*t(B))
+      # The requested scalar span is unchanged. Use exactly the local
+      # pivots and independent rank checks used for influence rows.
+      for (j in which(local)) {
+        cell <- .np_iv_rank_local(z,z[ix[j]],K[,j],p)
+        row <- cell$sw*cell$dual[,1L]
+        fit[i[j]] <- sum(row*y)
+        if (trace) lev[i[j]] <- row[ix[j]]
+      }
+      .np_iv_hat_pulse()
+    }
+    list(fit=fit,lev=lev)
+  }
+}
+
+# Share the preconditioner and distinct products across all calibration
+# objectives on this design. Do not retain responses or fitted systems.
+.np_iv_calibration_cache <- function() {
+  frames <- list()
+  function(x,W,kernel) {
+    key <- list(x,W,kernel)
+    for (entry in frames)
+      if (identical(key,entry$key)) return(entry$fn)
+    fn <- .np_iv_polynomial_repair(x,W,kernel)
+    frames[[length(frames)+1L]] <<- list(key=key,fn=fn)
+    fn
+  }
 }
