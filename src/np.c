@@ -10118,6 +10118,12 @@ static SEXP np_density_conditional_call(SEXP tyuno,
   PROTECT(out_cderr = do_merr ? allocVector(REALSXP, en) : R_NilValue);
   PROTECT(out_grad = allocVector(REALSXP, gsize));
   PROTECT(out_gerr = do_merr ? allocVector(REALSXP, gsize) : R_NilValue);
+  /* Unrequested components can still be gathered for repeated evaluation rows. */
+  if (gsize > 0) {
+    memset(REAL(out_grad), 0, (size_t)gsize * sizeof(double));
+    if (do_merr)
+      memset(REAL(out_gerr), 0, (size_t)gsize * sizeof(double));
+  }
   PROTECT(out_ll = allocVector(REALSXP, 1));
   if(export_variance) {
     if(np_lp_engine_extern != NP_LP_ENGINE_GENERAL || ncon_x <= 0 ||
