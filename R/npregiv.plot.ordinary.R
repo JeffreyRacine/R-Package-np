@@ -55,7 +55,7 @@
 # Bound local display storage separately from the fitted IV operator.
 # Allow room for the sampler, replay seeds and task results, assembly
 # and tail ranks, including the common IV bank and scratch reserves.
-.np_iv_ordinary_span <- function(n, m, displayed, B, interval) {
+.np_iv_ordinary_span <- function(n, m, displayed, B, interval, band=NULL, alpha=NULL) {
   room <- 64 * 1024^2 / 8 - .np_iv_ad_bank_limit() - 8 * 32768 -
     64 * as.double(n) - 48 * as.double(displayed)
   # The refit owner attaches one replay state per task. For a
@@ -70,6 +70,23 @@
     left <- room - (2 * as.double(m) + 32) * B
     span <- floor(left / (6 * as.double(m) + 1024))
     if (span >= chunk) span <- chunk * floor(span / chunk)
+  }
+  if (span < 2 && interval == "sd" && identical(band, "pointwise") &&
+      length(alpha)==1L && room > 32*as.double(B)) {
+    # A type-one marginal order is unchanged by division by a common
+    # positive SD. Keep the shorter tail, including its boundary. Ask
+    # quantile for the rank so its endpoint and rounding rules agree.
+    rank <- as.integer(stats::quantile(seq_len(B), 1-alpha, type=1L, names=FALSE))
+    upper <- B-rank+1L
+    keep <- min(rank,upper)
+    left <- room-32*as.double(B)-2*as.double(m)*keep
+    span <- floor(left/(6*as.double(m)+1024))
+    if (span >= chunk) span <- chunk*floor(span/chunk)
+    if (span >= 2) {
+      span <- min(B-1,span)
+      if (span >= 2)
+        return(structure(span, retained=keep, direction=if (upper<=rank) 1 else -1))
+    }
   }
   if (span < 2)
     stop("IV bootstrap display exceeds its memory budget. Specify fewer sites or draws.",
@@ -126,7 +143,14 @@
     return(.np_plot_structural_boot_bounds(values, mu, req$band,
       if (req$interval == "sd") "symmetric-sd" else req$interval, req$alpha))
   }
-  if (req$interval != "normal-sd") {
+  keep <- attr(span,"retained",exact=TRUE)
+  if (!is.null(keep)) {
+    direction <- attr(span,"direction",exact=TRUE)
+    span <- as.integer(span)
+    tails <- vector("list",length(at))
+    boundary <- rep(-Inf,length(at))
+  }
+  if (req$interval != "normal-sd" && is.null(keep)) {
     values <- matrix(0, req$B, length(at))
     for (first in seq.int(1L, req$B, by = span)) {
       last <- min(req$B, first + span - 1L)
@@ -138,14 +162,28 @@
     width <- max(1, floor(as.double(length(at)) * span / req$B))
     return(.np_iv_ordinary_empirical(values, mu, req, width))
   }
-  # Only normal times SD needs no order statistics. Merge centered
-  # finite-sample sums of squares in draw order without resampling.
+  # Both the normal multiple and the marginal empirical interval
+  # admit one pass in draw order. Keep the actual ranked distances
+  # for the latter and merge centered sums of squares for both.
   count <- 0L
   total <- avg <- numeric(length(at))
   while (count < req$B) {
     size <- min(span, req$B - count)
     if (size > 2 && req$B - count == size + 1) size <- size - 1
     x <- draw(as.integer(size), as.integer(count))
+    if (!is.null(keep)) {
+      for (j in seq_along(mu)) {
+        values <- direction*abs(x[,j]-mu[j])
+        if (any(!is.finite(values)))
+          stop("Nonfinite IV bootstrap deviation",call.=FALSE)
+        if (max(values)<=boundary[j]) next
+        v <- c(tails[[j]],values)
+        start <- length(v)-keep+1L
+        tails[[j]] <- if (start>1L)
+          sort.int(v,partial=start)[start:length(v)] else v
+        if (start>=1L) boundary[j] <- min(tails[[j]])
+      }
+    }
     if (!count) origin <- x[1L, ]
     x <- sweep(x, 2L, origin)
     local.mean <- colMeans(x)
@@ -160,6 +198,16 @@
   se <- sqrt(total / (count - 1))
   if (any(!is.finite(se)) || any(se <= 0))
     stop("structural bootstrap needs positive resampled variation", call. = FALSE)
+  if (!is.null(keep)) {
+    if (any(lengths(tails)!=keep)) stop("Incomplete IV bootstrap ranks",call.=FALSE)
+    critical <- direction*boundary/se
+    lim <- list(pointwise=array(c(-critical,critical),c(length(mu),2L,1L)))
+    bands <- lapply(.np_band_rank_invert(mu,se,lim),function(x)
+      cbind(lower=x[,1L,1L],upper=x[,2L,1L]))
+    resolution <- .np_band_resolution(req$B,rep.int(1L,length(mu)),req$alpha,
+      rep.int(TRUE,length(mu)),"pointwise",signed=FALSE,simultaneous.index=NULL)
+    return(list(center=mu,se=se,bands=bands,resolution=resolution))
+  }
   width <- stats::qnorm(req$alpha / 2, lower.tail = FALSE) * se
   list(se = se, bands = list(pointwise = cbind(lower = mu - width, upper = mu + width)))
 }
@@ -237,7 +285,7 @@
   if (!length(at) || any(!is.finite(at)) || !.np_iv_ordinary_match(mu[idx],values))
     stop("Repeated IV sites need identical fitted targets",call.=FALSE)
   m <- length(at)
-  span <- .np_iv_ordinary_span(n, m, length(x), req$B, req$interval)
+  span <- .np_iv_ordinary_span(n, m, length(x), req$B, req$interval, req$band, req$alpha)
   limits <- .np_with_seed(seed, .np_iv_ordinary_limits(s, at, mu, gradient, req, span, sites, step, block))
   scopes <- names(limits$bands)
   if (req$interval=="sd") .np_band_resolution_warn(limits$resolution)

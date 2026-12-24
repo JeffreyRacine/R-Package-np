@@ -369,6 +369,30 @@
     # map and all score blocks. Only replace streamed row construction.
     sites <- if (nc && !direct && !ranked && n*as.double(m)>32768)
       .np_iv_site_map(at,n)
+    if (!direct && p) {
+      if (ranked) {
+        key <- paste0("rank.",if (missing(role)) "design" else role,if (identical(h,s$path$bw.E.y.z)) ".initial" else ".residual")
+        saved <- geometry[[key]]
+        if (is.null(saved) || !identical(saved$x,x) || !identical(saved$at,at) || !identical(saved$h,h))
+          saved <- list(x=x,at=at,h=h,data=new.env(parent=emptyenv()))
+        geometry[[key]] <- saved
+        map <- .np_iv_rank_map(x,at,h,p,g,owner,saved$data)
+      } else {
+        cache$polynomial <- TRUE
+        cache$designs <- geometry
+        cache$role <- if (missing(role)) "design" else paste0("design.",role)
+        key <- if (identical(x,at)) "training.inverse" else "external.inverse"
+        if (g && is.null(cache[[key]])) make(0L)
+        make(g)
+        map <- cache$map
+      }
+      if (!is.null(map)) {
+        H <- if (!is.null(sites)) .np_iv_site_rows(n,sites,map$rows) else
+          .np_iv_ad_rows(n,m,map$rows)
+        if (actions.only) return(H)
+        return(.np_iv_glp_scores(H,map,sites,g,identical(x,at)))
+      }
+    }
     if (!is.null(sites)) H <- .np_iv_site_rows(n,sites,make(g))
     if (is.null(H)) H <- .np_iv_ad_rows(n,m,make(g))
     if (!p) {
@@ -426,17 +450,6 @@
         function(v) geometry()$score(v,g,cases)[sites$index,,drop=FALSE]
       }
       return(H)
-    }
-    if (!ranked && !direct && !g && identical(x,at)) {
-      # A polynomial in the recorded coordinates can have unequal degrees.
-      # Count the columns of that design, never powers of a scalar proxy.
-      H$terms <- ncol(.np_iv_level_design(dots,xdat=x,
-        degree=rep_len(local.degree,nc)))
-      H$bank <- function(V) {
-        if (is.null(saved) && n*as.double(m)<=32768) saved <<- lapply(groups,build)
-        .np_iv_ad_poly_bank(V,H,groups,function(k)
-          if (is.null(saved)) build(groups[[k]]) else saved[[k]])
-      }
     }
     if (ranked && !g && identical(x,at)) {
       H$terms <- p+1L
@@ -847,6 +860,8 @@
 }
 
 .np_iv_ad_partial <- function(o,path,donors) {
+  if (length(donors) && !is.null(o$P$bind) && is.null(o$fixed))
+    o$P$panel <- o$P$bind(drop(path$inputs$parent))
   if (!is.null(path$plan)) path$fast <- .np_iv_ad_plan(path$plan,o,path,donors)
   if (length(donors) && is.null(path$fast) && !is.null(o$C$sites))
     path$fast <- .np_iv_site_plan(o,path)
@@ -977,39 +992,6 @@
   }
 }
 
-# Bank coefficients across the selected right sides, discarding each
-# kernel tile before advancing. Case derivatives always use the original
-# unprojected response row, even when the primal has a certified factor.
-.np_iv_ad_poly_bank <- function(V,H,groups,build) {
-  q <- H$terms
-  n <- nrow(V)
-  if (as.double(n)*q*ncol(V)>2097152) return(NULL)
-  B <- array(0,c(n,q,ncol(V)))
-  for (k in seq_along(groups)) {
-    i <- groups[[k]]
-    b <- build(k)
-    if (k==1L) X <- b$X
-    for (j in seq_along(i)) {
-      for (t in seq_len(ncol(V)))
-        B[i[j],,t] <- b$inverse[[j]] %*% crossprod(X,b$weights[j,]*V[,t])
-      if (j%%16L==0L) .np_iv_hat_pulse()
-    }
-  }
-  rm(b)
-  function(cases) {
-    U <- X[cases,,drop=FALSE]
-    a <- matrix(0,n,length(cases))
-    for (i in groups) a[i,] <- H$rows(i)[,cases,drop=FALSE]
-    function(t) {
-      beta <- matrix(B[,,t],n,q)
-      a*(rep(V[cases,t],each=n)-tcrossprod(beta,U))
-    }
-  }
-}
-
-# Keep the original local equations. The coefficient for an ordinary
-# row is in the fitted design, the one for a refined row is in its
-# normalized pivot basis. A ridge also needs its moving intercept.
 .np_iv_ad_coefficients <- function(V,b) {
   X <- b$X
   m <- ncol(b$K)
@@ -1153,6 +1135,10 @@
     if (!is.null(compact)) return(compact)
   }
   if (is.null(H$bank)) return(NULL)
+  if (!is.null(H$project.scores)) {
+    prepared <- H$project.scores(H,T,V)
+    if (!is.null(prepared)) return(prepared)
+  }
   bank <- H$bank(V)
   if (is.null(bank)) return(NULL)
   function(cases) {
@@ -1212,7 +1198,10 @@
     R <- if (incumbent) C$contract(A$Q,A$L) else .np_iv_ad_left(C,A$Q,A$L)
     if (is.null(R)) return(NULL)
   }
+  terminal <- if (isTRUE(C$polynomial))
+    C$bank(do.call(cbind,lapply(path$states,function(z) drop(z$u))))
   function(da,dc,dm,cases) {
+    last <- if (!is.null(terminal)) terminal(cases)
     columns <- ncol(dm)
     dz <- L(cases)
     if (o$d)
@@ -1234,7 +1223,8 @@
       }
       begin <- path$param[j]
       fit <- path$states[[j]]
-      d <- if (o$d) dc(drop(fit$u),drop(fit$q-path$inputs$m)) else dc(drop(fit$u))
+      d <- if (o$d) dc(drop(fit$u),drop(fit$q-path$inputs$m)) else
+        if (!is.null(last)) last(j) else dc(drop(fit$u))
       out[[j]] <- dm+d+C$L%*%state
     }
     out
@@ -1405,6 +1395,10 @@
   if (o$d) {
     previous <- o$J
     o$J <- .np_iv_ad_steps(o$z[[1L]],previous)
+  }
+  if (!o$d && !path$tk && is.null(o$joint) && o$A$terms>1L && o$C$terms>1L) {
+    plan <- .np_iv_ad_level_coords(o,path)
+    if (!is.null(plan)) return(plan)
   }
   # The public LL alias has already resolved to LP of degree one.
   # Dispatch on certified polynomial actions, independent of its label.
@@ -1600,7 +1594,10 @@
     isTRUE(e$training) || isTRUE(e$integral),logical(1))
   both <- any(training) && !all(training)
   terminal <- if (both) "both" else !any(training)
-  path$fast <- .np_iv_ad_single_bank(o,path,donors,terminal)
+  if (!o$d && o$matched && is.null(o$joint) && !is.null(o$A$bank) &&
+      !is.null(o$C$bank) && o$A$terms>1L && o$C$terms>1L)
+    path$fast <- .np_iv_ad_level_coords(o,path,terminal)
+  if (is.null(path$fast)) path$fast <- .np_iv_ad_single_bank(o,path,donors,terminal)
   if (is.null(path$fast)) return(literal)
   parent <- drop(path$inputs$parent)
   if (!is.null(o$P$bind)) o$P$panel <- o$P$bind(parent)
@@ -2146,4 +2143,564 @@
   for (j in .np_iv_chunks(seq_along(donors),32L))
     D[,j] <- blocks(donors[j])[[1L]]
   list(value=value,scores=D)
+}
+
+# Transport a zero-ridge response map into an orthogonal coordinate
+# system spanning exactly the requested design. Ridge decisions are
+# already made using the original moments. Never transform a penalty.
+.np_iv_glp_frame <- function(X, scalar=FALSE) {
+  f <- qr(X,LAPACK=TRUE)
+  R <- qr.R(f)
+  if (!isTRUE(rcond(R)>.Machine$double.eps*max(dim(X)))) {
+    if (scalar) return(list(X=X,local=TRUE))
+    .np_iv_unresolved("Unresolved IV polynomial basis")
+  }
+  list(X=qr.Q(f),evaluate=function(E)
+    t(forwardsolve(t(R),t(E[,f$pivot,drop=FALSE]))))
+}
+
+# Retain only the local pivots, scales and small solves. In particular
+# a precision request at every site must not retain n-by-n kernel rows.
+.np_iv_glp_map <- function(x,at,p,g,X,C,kernel,symmetric,refine,ranked=FALSE,
+                           ridge=NULL,prepared=NULL,weighted=NULL) {
+  force(C); force(kernel); force(X); force(symmetric); force(ridge); force(prepared)
+  n <- nrow(X)
+  m <- nrow(C)
+  order <- if (g<0L) 2L else as.integer(g)
+  q <- ncol(X)
+  if (as.double(n)*m<=32768) {
+    block <- kernel(seq_len(m))
+    kernel <- function(i) block[,i,drop=FALSE]
+  }
+  pen <- ridge$i
+  extra <- weighted$i
+  if (is.null(prepared) && length(refine)) {
+    shift <- scale <- matrix(0,m,q)
+    coef <- array(0,c(m,q,3L))
+    inv <- vector("list",m)
+    for (i in .np_iv_chunks(refine,.np_iv_mf_width(n))) {
+      K <- kernel(i)
+      for (j in seq_along(i)) {
+        z <- .np_iv_rank_local(x[[1L]],at[[1L]][i[j]],K[,j],p,compact=TRUE)
+        shift[i[j],] <- z$shift
+        scale[i[j],] <- z$scale
+        coef[i[j],,] <- z$coeff
+        inv[[i[j]]] <- z$inv
+      }
+      .np_iv_hat_pulse()
+    }
+    prepared <- list(shift=shift,scale=scale,coef=coef,inv=inv)
+  }
+  if (length(refine)) {
+    shift <- prepared$shift
+    scale <- prepared$scale
+    coeff <- matrix(prepared$coef[,,order+1L],m,q)
+  }
+  product <- function(D,T,K) {
+    if (!ranked) return(tcrossprod(T,D)*t(K))
+    attr(T,".np.fit.accepted") <- TRUE
+    .Call(C_np_plot_projection_apply,D,T,K)
+  }
+  # K is in query-by-donor order, even for a transposed kernel query.
+  apply <- function(i,cases,K,score=FALSE) {
+    r <- which(i%in%refine)
+    out <- matrix(0,length(i),length(cases))
+    ordinary <- which(!i%in%c(refine,pen,extra))
+    if (length(ordinary)) {
+      D <- X[cases,,drop=FALSE]
+      T <- .np_plot_projection_slice(C,i[ordinary])
+      out[ordinary,] <- product(D,T,t(K[ordinary,,drop=FALSE]))
+    }
+    if (length(extra)) {
+      R <- which(i%in%extra)
+      if (length(R)) out[R,] <- weighted$rows(i[R],cases)
+    }
+    if (length(pen)) {
+      R <- which(i%in%pen)
+      if (length(R)) out[R,] <- ridge$rows(match(i[R],pen),cases,K[R,,drop=FALSE])
+    }
+    if (length(r)) {
+      rows <- i[r]
+      sw <- sqrt(K[r,,drop=FALSE])
+      u <- sw
+      value <- 0
+      if (score) basis <- vector("list",q)
+      for (k in seq_len(q)) {
+        u <- u/scale[rows,k]
+        value <- value+u*coeff[rows,k]
+        if (score) basis[[k]] <- u
+        if (k<q) u <- u*outer(shift[rows,k],x[[1L]][cases],function(z,v) v-z)
+      }
+      out[r,] <- sw*value
+    }
+    if (!score) return(out)
+    list(H=out,local=if (length(r)) list(basis=basis,sw=sw,dual=value))
+  }
+  rows <- function(i) apply(i,seq_len(n),t(kernel(i)))
+  columns <- function(cases) {
+    if (symmetric) K <- kernel(cases)
+    else {
+      K <- matrix(0,m,length(cases))
+      for (i in .np_iv_chunks(seq_len(m),.np_iv_mf_width(n)))
+        K[i,] <- t(kernel(i)[cases,,drop=FALSE])
+    }
+    apply(seq_len(m),cases,K,TRUE)
+  }
+  list(X=X,z=x[[1L]],rows=rows,columns=columns,kernel=kernel,refine=refine,order=order,
+       prepared=prepared,ridge=ridge,qr=extra)
+}
+
+# The native fit supplies the accepted projections in sorted training
+# order. Capture once for this geometry, restore the donor order and
+# query only a bounded kernel tile at a time.
+.np_iv_rank_map <- function(x,at,h,p,g,owner,cache) {
+  item <- owner$layout(x,h)
+  bw <- item$bw
+  n <- nrow(x)
+  order <- if (g<0L) 2L else as.integer(g)
+  cap <- .np_plot_lsq_gradient_projection(bw,item$x,numeric(n),at,
+    gradient.order=if (g) order else 1L,capture.gradient=TRUE,
+    capture.mean.only=!g,training=FALSE)
+  if (isTRUE(cap$fit.projection[[3L]])) {
+    # The IV operator uses literal Gaussian weights even where the
+    # ordinary regression selector certifies a pooled mean.
+    X <- cap$fit.projection[[1L]]
+    if (!is.null(item$inverse)) X <- X[item$inverse,,drop=FALSE]
+    E <- W.lp(xdat=x,exdat=at,degree=p,gradient.vec=if (g) order)
+    kernel <- function(i) stats::dnorm(outer(x[[1L]],at[[1L]][i],"-")/h)/h
+    out <- .np_iv_glp_dual(x,at,p,g,X,E,kernel,.np_iv_glp_frame(X),
+                           identical(x,at),new.env(),NULL)
+    for (i in .np_iv_chunks(seq_len(nrow(at)),.np_iv_mf_width(n))) {
+      a <- owner$get(x,at[i,,drop=FALSE],h,order)
+      if (any(a$ridge>0)) return(NULL)
+      if (!.np_iv_if_match(out$rows(i),a$H))
+        stop("IV uncertainty could not reproduce the fitted polynomial response weights")
+    }
+    return(out)
+  }
+  X <- cap$fit.projection[[1L]]
+  C <- cap$fit.projection[[2L]]
+  policy <- attr(C,".np.fit.precision",exact=TRUE)
+  refine <- if (!is.null(policy)) which(policy[,2L]>0 & cap$ridge==0) else integer()
+  if (g) C <- .np_plot_projection_slice(cap$gradient.projection,
+                                       seq_len(nrow(at)),seq_len(ncol(X)))
+  # Precision rows use the Newton solve above. Never replay a factor
+  # from a subset of donors.
+  if (!is.null(policy)) {
+    policy[,2L] <- 0
+    attr(C,".np.fit.precision") <- policy
+  }
+  # Reserve the original linear geometry plus a bounded kernel tile.
+  # No training-by-evaluation product is part of this allowance.
+  budget <- 128*(as.double(n)+nrow(at))+64*128*as.double(n)
+  geo <- .np_plot_lsq_gate_geometry(bw,item$x,at,max.bytes=budget)
+  attr(geo,".np.fit.gate") <- cap$gate
+  inverse <- item$inverse
+  if (!is.null(inverse)) X <- X[inverse,,drop=FALSE]
+  kernel <- function(i) {
+    K <- .np_plot_lsq_gate_weights(bw,geo,i,training=FALSE,max.bytes=budget)
+    if (is.null(inverse)) K else K[inverse,,drop=FALSE]
+  }
+  pen <- which(cap$ridge>0)
+  ridge <- if (length(pen)) {
+    .np_iv_rank_penalties(x,at,h,p,g,owner,pen,cap$ridge[pen])
+  }
+  if (!identical(cache$ref,refine)) cache$prepared <- NULL
+  map <- .np_iv_glp_map(x,at,p,g,X,C,kernel,identical(x,at),refine,TRUE,ridge,
+                        prepared=cache$prepared)
+  map$check <- X
+  map$target <- if (!g && identical(x,at)) X else
+    W.lp(xdat=x,exdat=at,degree=p,gradient.vec=if (g) order)
+  cache$ref <- refine
+  cache$prepared <- map$prepared
+  map
+}
+
+# Bank the fitted polynomial coefficients for all fixed right sides
+# together. A donor panel then needs only its own columns and residuals.
+.np_iv_glp_scores <- function(H, info, sites, g, training) {
+  force(H); force(info); force(g)
+  X <- info$X
+  n <- nrow(X)
+  m <- H$m
+  q <- ncol(X)
+  index <- if (is.null(sites)) seq_len(m) else sites$first
+  tile <- .np_iv_chunks(index, .np_iv_mf_width(n))
+  restore <- function(x) if (is.null(sites)) x else x[sites$index,,drop=FALSE]
+  ref <- info$refine
+  pen <- info$ridge$i
+  checked <- FALSE
+  coefficients <- function(v) {
+    width <- ncol(v)
+    B <- array(0,c(m,q,width))
+    for (i in tile) {
+      K <- info$kernel(i)
+      if (any(!is.finite(K)) ||
+          any(!i%in%pen & colSums(K)<=.Machine$double.eps*colSums(abs(K))))
+        stop("IV inference cannot resolve the local kernel mass",call.=FALSE)
+      # Check the actual shared row against every requested polynomial
+      # term once. A penalised row uses its recorded equation instead.
+      if (!checked) {
+        id <- i[!i%in%pen]
+        if (length(id) && !.np_iv_if_match(H$rows(id)%*%info$check,
+                                            info$target[id,,drop=FALSE]))
+          stop("IV uncertainty could not reproduce the fitted polynomial response weights",
+               call.=FALSE)
+      }
+      use <- !i%in%c(ref,pen)
+      if (any(use)) {
+        # Select the arithmetic per site. A signed neighbour in the
+        # same tile must not change another site's projection.
+        unsigned <- use
+        if (any(K<0)) unsigned <- use & colSums(K<0)==0L
+        if (any(unsigned)) {
+          if (q<=101L) {
+            b <- .Call(C_np_iv_case_qr,X,K[,unsigned,drop=FALSE],v,rep(FALSE,sum(unsigned)))
+            B[i[unsigned],,] <- aperm(array(b,c(q,sum(unsigned),width)),c(2L,1L,3L))
+          } else {
+            # The native scalar workspace has 101 columns. A product
+            # space of any width uses the same pivoted weighted QR.
+            for (j in which(unsigned)) {
+              sw <- sqrt(K[,j])
+              f <- qr(X*sw,LAPACK=TRUE)
+              if (!isTRUE(rcond(qr.R(f))>nrow(X)*.Machine$double.eps))
+                .np_iv_unresolved("IV influence requires a resolved, unregularized local polynomial projection")
+              B[i[j],,] <- qr.coef(f,v*sw)
+            }
+          }
+        }
+        # Signed weights require the full signed normal equations.
+        for (j in which(use & !unsigned)) {
+          W <- X*K[,j]
+          G <- crossprod(X,W)
+          if (!isTRUE(rcond(G)>.Machine$double.eps))
+            .np_iv_unresolved("Unresolved IV polynomial score")
+          B[i[j],,] <- chol2inv(chol(G))%*%crossprod(W,v)
+        }
+      }
+      for (j in which(i%in%ref)) {
+        a <- i[j]
+        sw <- sqrt(K[,j])
+        D <- matrix(0,n,q)
+        u <- sw
+        for (k in seq_len(q)) {
+          u <- u/info$prepared$scale[a,k]
+          D[,k] <- u
+          if (k<q) u <- u*(info$z-info$prepared$shift[a,k])
+        }
+        B[a,,] <- info$prepared$inv[[a]]%*%crossprod(D,sw*v)
+      }
+      .np_iv_hat_pulse()
+    }
+    checked <<- TRUE
+    B
+  }
+  prepare <- function(V) {
+    V <- as.matrix(V)
+    storage.mode(V) <- "double"
+    B <- coefficients(V)
+    function(cases) {
+      part <- info$columns(cases)
+      a <- part$H
+      D <- X[cases,,drop=FALSE]
+      function(t) {
+        if (length(ref)+length(pen)==m) {
+          out <- matrix(0,length(index),length(cases))
+        } else {
+          fit <- tcrossprod(matrix(B[index,,t],length(index),q),D)
+          out <- a[index,,drop=FALSE]*(rep(V[cases,t],each=length(index))-fit)
+        }
+        if (length(ref)) {
+          j <- which(index%in%ref)
+          loc <- part$local
+          fitted <- 0
+          ix <- match(index[j],ref)
+          for (k in seq_len(q))
+            fitted <- fitted+loc$basis[[k]][ix,,drop=FALSE]*B[index[j],k,t]
+          out[j,] <- loc$dual[ix,,drop=FALSE]*(loc$sw[ix,,drop=FALSE]*
+            rep(V[cases,t],each=length(j))-fitted)
+        }
+        if (length(pen)) {
+          j <- which(index%in%pen)
+          out[j,] <- info$ridge$score(V[,t],g,cases)[match(index[j],pen),,drop=FALSE]
+        }
+        restore(out)
+      }
+    }
+  }
+  H$panel <- function(cases) {
+    force(cases)
+    function(v) prepare(v)(cases)(1L)
+  }
+  H$bind <- function(v) {
+    bank <- prepare(v)
+    function(cases) {
+      one <- bank(cases)
+      function(v) one(1L)
+    }
+  }
+  if (!g && !is.null(sites) && is.null(H$tiles) &&
+      !length(ref) && !length(pen) && !length(info$qr)) {
+    H$geometry <- function() {
+      weights <- t(info$kernel(index))
+      list(level=H$rows(index),X=X,weights=weights,
+        inverse=lapply(seq_along(index),function(i)
+          chol2inv(chol(crossprod(X,weights[i,]*X)))))
+    }
+  }
+  H$polynomial <- TRUE
+  if (!g && training) {
+    H$terms <- q
+    if (!length(ref) && !length(pen)) H$project.scores <- function(stage,test,V) {
+      if (!isTRUE(stage$error<=1e-14*stage$size)) return(NULL)
+      if (as.double(q)*ncol(V)*max(n,ncol(test)*ncol(stage$Q))>2097152)
+        return(NULL)
+      B <- coefficients(V)
+      if (!is.null(sites))
+        B <- B[index[sites$index],,,drop=FALSE]
+      .np_iv_glp_contract(stage,test,V,X,B)
+    }
+    H$bank <- function(V) {
+      if (as.double(m)*q*NCOL(V)>2097152) return(NULL)
+      prepare(V)
+    }
+  }
+  H
+}
+
+.np_iv_glp_dual <- function(x,e,p,g,W,E,kernel,frame,symmetric,cache,original) {
+  X <- frame$X
+  local <- isTRUE(frame$local)
+  if (!local) T <- if (!g && identical(x,e)) X else frame$evaluate(E)
+  C <- matrix(0,nrow(e),ncol(X))
+  ref <- needs.qr <- logical(nrow(e))
+  pen <- cache$level.ridge$i
+  ridge <- if (length(pen)) {
+    response <- function(i,cases,K)
+      tcrossprod(original[pen[i],,drop=FALSE],W[cases,,drop=FALSE])*K
+    list(i=pen,rows=response,score=.np_iv_ad_level_ridge(cache$level.ridge)$score)
+  }
+  scalar <- ncol(x)==1L && is.numeric(x[[1L]])
+  for (i in .np_iv_chunks(seq_len(nrow(e)),.np_iv_mf_width(nrow(x)))) {
+    K <- kernel(i)
+    for (j in seq_along(i)) {
+      if (i[j]%in%pen) next
+      k <- K[,j]
+      if (local) {
+        if (!scalar || any(k<0)) .np_iv_unresolved("Unresolved IV polynomial basis")
+        ref[i[j]] <- TRUE
+        next
+      }
+      G <- crossprod(X,k*X)
+      if (all(k>=0) && (isTRUE(cache$condition[i[j]]) ||
+          rcond(G)<sqrt(.Machine$double.eps))) {
+        if (scalar) ref[i[j]] <- TRUE else needs.qr[i[j]] <- TRUE
+      } else {
+        if (!isTRUE(rcond(G)>.Machine$double.eps))
+          .np_iv_unresolved("IV influence requires a resolved, unregularized local polynomial projection")
+        C[i[j],] <- chol2inv(chol(G))%*%T[i[j],]
+      }
+    }
+    .np_iv_hat_pulse()
+  }
+  weighted <- if (any(needs.qr)) {
+    idx <- which(needs.qr)
+    one <- function(j) {
+      sw <- sqrt(drop(kernel(j)))
+      f <- qr(X*sw,LAPACK=TRUE)
+      R <- qr.R(f)
+      if (!isTRUE(rcond(R)>nrow(X)*.Machine$double.eps))
+        .np_iv_unresolved("IV influence requires a resolved, unregularized local polynomial projection")
+      sw*drop(qr.Q(f)%*%forwardsolve(t(R),T[j,f$pivot]))
+    }
+    saved <- if (length(idx)*as.double(nrow(X))<=262144) lapply(idx,one)
+    rows <- function(i,cases) {
+      out <- matrix(0,length(i),length(cases))
+      for (j in seq_along(i)) {
+        a <- if (is.null(saved)) one(i[j]) else saved[[match(i[j],idx)]]
+        out[j,] <- a[cases]
+      }
+      out
+    }
+    list(i=idx,rows=rows)
+  }
+  map <- .np_iv_glp_map(x,e,p,g,X,C,kernel,symmetric,which(ref),ridge=ridge,
+                        prepared=cache$prepared,weighted=weighted)
+  map$check <- W
+  map$target <- E
+  cache$prepared <- map$prepared
+  map
+}
+
+# Contract the response derivative before splitting donor columns.
+# For every basis column k, T' diag(beta[k]) L is reused by every block.
+# Nothing in the calculation depends on a particular polynomial degree.
+.np_iv_glp_contract <- function(H,test,V,X,B) {
+  u <- ncol(V)
+  q <- ncol(X)
+  r <- ncol(test)
+  z <- ncol(H$L)
+  left <- crossprod(test,H$L)
+  weights <- matrix(0,r*u,q*z)
+  for (j in seq_len(u)) {
+    rows <- (j-1L)*r+seq_len(r)
+    for (k in seq_len(q)) {
+      cols <- (k-1L)*z+seq_len(z)
+      weights[rows,cols] <- crossprod(test,H$L*B[,k,j])
+    }
+  }
+  function(cases) {
+    b <- H$Q[cases,,drop=FALSE]
+    raw <- tcrossprod(left,b)
+    factors <- matrix(0,length(cases),q*z)
+    for (k in seq_len(q))
+      factors[,(k-1L)*z+seq_len(z)] <- b*X[cases,k]
+    fitted <- tcrossprod(weights,factors)
+    out <- matrix(0,r*length(cases),u)
+    for (j in seq_len(u)) {
+      rows <- (j-1L)*r+seq_len(r)
+      out[,j] <- as.vector(raw*rep(V[cases,j],each=r)-fitted[rows,,drop=FALSE])
+    }
+    out
+  }
+}
+
+# Write the level iteration as u = A [v, L] a, with C = L Q'.
+# Only Q' du reaches the next iteration. Contract the two score maps
+# once in these coordinates, irrespective of degree and instrument rank.
+.np_iv_ad_level_coords <- function(o,path,output=FALSE) {
+  A <- o$A
+  C <- o$C
+  n <- o$n
+  r <- ncol(C$L)
+  steps <- as.double(max(path$param))
+  if ((!identical(output,FALSE) && (is.null(A$bind) || is.null(C$bind))) ||
+      !r || !isTRUE(C$error<=1e-14*C$size) ||
+      32*r*(steps+r+1)>2097152 ||
+      4*as.double(n)*(r+1)>4194304) return(NULL)
+  V <- cbind(drop(path$inputs$y-path$inputs$m),C$L)
+  U <- .np_iv_ad_action(A,V)
+  T <- .np_iv_ad_action(A,C$Q,TRUE)
+  M <- crossprod(C$Q,U)
+  K <- M[,-1L,drop=FALSE]
+  step <- path$step
+  alpha <- matrix(0,r+1L,steps)
+  beta <- matrix(0,r,steps)
+  a <- numeric(r+1L)
+  b <- numeric(r)
+  next.state <- 1L
+  for (i in seq_len(steps)) {
+    alpha[,i] <- a
+    beta[,i] <- b
+    a <- a+step*c(1,-b)
+    b <- b+step*(M[,1L]-drop(K%*%b))
+    if (i==path$param[next.state]) {
+      selected <- path$states[[next.state]]
+      u <- drop(U%*%a)
+      q0 <- drop(path$inputs$m)+drop(C$L%*%b)
+      if (!isTRUE(max(abs(u-drop(selected$u)))<=1e-8*(1+max(abs(selected$u))) &&
+                  max(abs(q0-drop(selected$q)))<=1e-8*(1+max(abs(selected$q)))))
+        stop("Projected LF updates disagree with the selected path",call.=FALSE)
+      next.state <- next.state+1L
+    }
+  }
+  # The trajectory generally spans fewer directions than the smoother.
+  # Factor only the small coordinate matrices, checking every column.
+  split <- function(B) {
+    f <- qr(B,LAPACK=TRUE)
+    d <- abs(diag(qr.R(f)))
+    k <- max(1L,sum(d>max(d)*4*.Machine$double.eps))
+    if (k<nrow(B)) {
+      Q <- qr.Q(f)[,seq_len(k),drop=FALSE]
+      Z <- crossprod(Q,B)
+      if (all(colSums((B-Q%*%Z)^2)<=1e-28*colSums(B^2)))
+        return(list(map=Q,coef=Z))
+    }
+    list(map=diag(nrow(B)),coef=B)
+  }
+  l <- split(beta)
+  h <- split(alpha)
+  left <- .np_iv_ad_left(A,C$Q,cbind(V[,1L],C$L%*%l$map))
+  if (is.null(left)) return(NULL)
+  right <- .np_iv_ad_left(C,T,U%*%h$map)
+  if (is.null(right)) return(NULL)
+  # External-only output consumes du, never the terminal training
+  # derivative. Avoid preparing and applying that score bank.
+  training <- !isTRUE(output)
+  if (training) {
+    terminal <- C$bank(do.call(cbind,lapply(path$states,function(z) drop(z$u))))
+    if (is.null(terminal)) return(NULL)
+  }
+  if (!identical(output,FALSE)) {
+    # The derivative of the final instrument vector is the sum of
+    # the increments. Linearity permits one cumulative RHS per stage.
+    vbar <- steps*V[,1L]-drop(C$L%*%rowSums(beta))
+    ubar <- drop(U%*%rowSums(alpha))
+    dv <- A$bind(vbar)
+    dx <- C$bind(ubar)
+  }
+  function(da,dc,dm,cases) {
+    d <- left(cases)
+    start <- matrix(d[,1L],r,length(cases))-crossprod(T,dm)
+    terms <- d[,-1L,drop=FALSE]%*%l$coef+right(cases)%*%h$coef
+    if (training) last <- terminal(cases)
+    state <- accumulated <- start*0
+    begin <- 0L
+    out <- vector("list",length(path$param))
+    for (j in seq_along(path$param)) {
+      for (i in seq_len(path$param[j]-begin)) {
+        if (!identical(output,FALSE)) accumulated <- accumulated+state
+        state <- state+step*(start-terms[,begin+i]-K%*%state)
+        if (i%%16L==0L) .np_iv_hat_pulse()
+      }
+      begin <- path$param[j]
+      if (training) out[[j]] <- dm+last(j)+C$L%*%state
+    }
+    if (!identical(output,FALSE)) {
+      du <- step*(dv(cases)(vbar)-.np_iv_ad_action(A,
+        steps*dm+dx(cases)(ubar)+C$L%*%accumulated))
+      if (isTRUE(output)) return(du)
+      return(list(value=out[[1L]],du=du))
+    }
+    out
+  }
+}
+
+# Keep one equation per distinct penalised target. The fitted owner
+# supplies both the native row and the derivative of its ridge rule.
+# A large exceptional set must not allocate all targets by all donors.
+.np_iv_rank_penalties <- function(x,at,h,p,g,owner,pen,lambda) {
+  force(lambda); force(g)
+  target <- at[pen,,drop=FALSE]
+  first <- which(!duplicated(target[[1L]]))
+  index <- match(target[[1L]],target[[1L]][first])
+  if (!identical(as.numeric(lambda),as.numeric(lambda[first[index]])))
+    stop("IV inference cannot reproduce the selected local ridge",call.=FALSE)
+  n <- nrow(x)
+  get <- function(k) {
+    b <- .np_iv_rank_score_stage(x,target[first[k],,drop=FALSE],h,p,owner)
+    if (!identical(as.numeric(b$parts()$r),as.numeric(lambda[first[k]])))
+      stop("IV inference cannot reproduce the selected local ridge",call.=FALSE)
+    b
+  }
+  ids <- seq_along(first)
+  cached <- if (as.double(n)*length(ids)<=131072) get(ids)
+  rows <- function(i,cases,K) {
+    k <- index[i]
+    if (!is.null(cached)) return(cached$rows(g)[k,cases,drop=FALSE])
+    u <- unique(k)
+    values <- matrix(0,length(u),length(cases))
+    for (j in .np_iv_chunks(seq_along(u),.np_iv_mf_width(n)))
+      values[j,] <- get(u[j])$rows(g)[,cases,drop=FALSE]
+    values[match(k,u),,drop=FALSE]
+  }
+  score <- function(v,g,cases) {
+    if (!is.null(cached))
+      return(cached$score(v,g,cases)[index,,drop=FALSE])
+    out <- matrix(0,length(ids),length(cases))
+    for (j in .np_iv_chunks(ids,.np_iv_mf_width(n)))
+      out[j,] <- get(j)$score(v,g,cases)
+    out[index,,drop=FALSE]
+  }
+  list(i=pen,rows=rows,score=score)
 }

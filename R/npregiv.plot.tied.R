@@ -122,6 +122,26 @@
 .np_iv_tied_scores <- function(s, plan, cases) {
   o <- .np_iv_ad_build(s)
   path <- .np_iv_ad_selected(s, o)
+  # A marginal level plot only permutes the training sites. Use the
+  # selected training action once per donor block, then apply the
+  # permutation. Keep every repeated case row for the equality test.
+  if (!o$d && o$matched && !o$nested && is.null(o$fixed) && !path$tk &&
+      !is.null(o$A$bank) && !is.null(o$C$bank) &&
+      o$A$terms>1L && o$C$terms>1L) {
+    e <- .np_iv_ad_target(o,o$z,0L,TRUE)
+    value <- drop(.np_iv_ad_evaluate(o,path$inputs,path$states[[1L]]$u,e))
+    blocks <- .np_iv_ad_blocks(o,path,list(e),cases)
+    squares <- numeric(plan$n)
+    ties <- matrix(0,length(plan$tracked),length(cases))
+    for (j in .np_iv_chunks(seq_along(cases),32L)) {
+      scores <- blocks(cases[j])[[1L]]
+      squares <- squares + rowSums(scores^2)
+      ties[,j] <- scores[plan$order[plan$tracked],,drop=FALSE]
+      .np_iv_hat_pulse()
+    }
+    return(list(value=value[plan$order],squares=squares[plan$order],ties=ties,
+                operator=.np_iv_tied_signature(o,path)))
+  }
   targets <- lapply(plan$panels, function(i) {
     rows <- plan$order[i]
     # The direct MPI scorer requests evaluated slope actions.
