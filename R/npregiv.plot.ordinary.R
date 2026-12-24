@@ -270,6 +270,7 @@
   if (length(spec$conditioning)) req$conditioning <- spec$conditioning
   if (!spec$continuous) {
     display <- .np_iv_effect_display(spec, graphics)
+    display <- .np_iv_factor_room(display, panel)
     display$caption <- panel$display$caption
     panel$display <- display
   }

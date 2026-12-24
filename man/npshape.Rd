@@ -875,7 +875,11 @@ For a shape-constrained IV fit, \code{plot()} displays the enforced level or
 derivative on its enforcement coordinates. The segment between adjacent
 coordinates is a graphical connection. An explicit \code{gradients} argument
 can display the complementary quantity of the tilted fit. A response overlay
-uses the observed outcomes. These displays provide fitted curves only.
+uses the observed outcomes. For a simultaneous band on an eligible
+enforced target see the IV grid restrictions above. The tilted estimate
+can lie outside the intersection. Connecting lines and shading between
+nodes have no coverage guarantee. A nonempty intersection does not
+validate the restrictions.
 }
 \examples{
 \dontrun{

@@ -208,7 +208,7 @@ plot.npivshape <- function(x, gradients = identical(x$target, "derivative"), ...
   limits <- .np_shape_band_limits(parent, grid, rules)
   state <- unique(limits$status)
   if (length(state) != 1L) stop("Inconsistent simultaneous IV family status.", call. = FALSE)
-  label <- sprintf("%s%% simultaneous band for the constrained structural %s",
+  label <- sprintf("%s%% simultaneous constrained %s band at grid nodes",
                    format(100 * (1 - saved$request$alpha), trim = TRUE), x$target)
   if (state != "available") label <- paste0(label, " (", state, ")")
   panel$intervals <- limits
@@ -217,7 +217,9 @@ plot.npivshape <- function(x, gradients = identical(x$target, "derivative"), ...
   if (!"ylim" %in% supplied) {
     lim <- .np_plot_data_limits(c(panel$values$estimate, panel$values$bias_corrected,
                                   limits$lower, limits$upper, x$values, panel$display$overlay$value))
-    panel$display$graphics_defaults$ylim <- panel$display$graphics$ylim <- lim
+    panel$display <- .np_iv_legend_limits(panel$display, lim, 4L)
+    if (is.null(panel$display$graphics$ylim))
+      panel$display$graphics_defaults$ylim <- panel$display$graphics$ylim <- lim
   }
   saved$panels[[1L]] <- panel
   owner <- saved$targets$inference_id[1L]

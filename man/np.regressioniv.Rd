@@ -425,7 +425,9 @@ Choose the displayed quantity, evaluation sites, data overlays and plot output.
     the same centered difference of levels. The step is fixed at
     \code{0.001} times the predictor interquartile range divided by
     \code{1.349}. The analytic calculation differences the case
-    contributions before forming their covariance.
+    contributions before forming their covariance. The predictor must
+    have positive interquartile range. Near a boundary the two evaluations
+    can straddle the edge of the observed support.
   }
 
 \subsection{Additional Arguments}{
@@ -580,10 +582,12 @@ in a retained finite-sample study.
   for circular blocks or \code{bootstrap="geom"} for stationary blocks
   with geometrically distributed lengths. Set the length or mean length
   with \code{boot.control=np_boot_control(blocklen=4L)}, for example.
-  The default is the cube root of the number of complete cases rounded
-  up. A fixed block must be shorter than the sample. Keep observations
-  in their time order. A subset selected by stratum cannot preserve
-  blocks spanning more than one stratum.
+  The default rounds up the cube root of the fitted case count
+  (within the selected stratum where applicable). It ignores dependence
+  strength. Check sensitivity to block length. A fixed block must be
+  shorter than the sample. Keep observations in time order. The method
+  treats consecutive retained rows as neighbours, even across gaps
+  left by omissions or stratum selection.
 
   Each draw refits the unrestricted curve on complete cases at the
   original tuning and displayed sites. Supplied starting curves are

@@ -2234,10 +2234,12 @@ slope bands covered 50 and 46 of their respective 50 coordinates.
   for circular blocks or \code{bootstrap="geom"} for stationary blocks
   with geometrically distributed lengths. Set the length or mean length
   with \code{boot.control=np_boot_control(blocklen=4L)}, for example.
-  The default is the cube root of the number of complete cases rounded
-  up. A fixed block must be shorter than the sample. Keep observations
-  in their time order. A subset selected by stratum cannot preserve
-  blocks spanning more than one stratum.
+  The default rounds up the cube root of the fitted case count
+  (within the selected stratum where applicable). It ignores dependence
+  strength. Check sensitivity to block length. A fixed block must be
+  shorter than the sample. Keep observations in time order. The method
+  treats consecutive retained rows as neighbours, even across gaps
+  left by omissions or stratum selection.
 
   Each draw refits the unrestricted curve on complete cases at the
   original tuning and displayed sites. Supplied starting curves are

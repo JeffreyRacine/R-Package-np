@@ -79,3 +79,23 @@
     expected=expected,progress.unit="case"))
   list(value=expected,scores=t(rows))
 }
+
+# Keep the automatic top legends clear of the highest cap or boundary.
+# Explicit limits and user-positioned legends belong to the caller.
+.np_iv_legend_limits <- function(display, limits, rows) {
+  style <- display$graphics
+  if (!isTRUE(display[["legend"]]) || "ylim" %in% names(style) ||
+      any(grepl("y", style[["log"]], fixed = TRUE))) return(display)
+  upper <- limits[2L] + diff(limits) * (0.06 * rows)
+  if (is.finite(upper) && upper > limits[2L]) {
+    limits[2L] <- upper
+    display$graphics_defaults$ylim <- display$graphics$ylim <- limits
+  }
+  display
+}
+
+.np_iv_factor_room <- function(display, panel) {
+  limits <- .np_plot_data_limits(c(panel$values$estimate, panel$intervals$lower,
+                                   panel$intervals$upper))
+  .np_iv_legend_limits(display, limits, 1L + length(unique(panel$intervals$band)))
+}

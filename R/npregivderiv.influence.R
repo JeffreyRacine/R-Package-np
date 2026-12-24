@@ -399,6 +399,12 @@ se.npregivderiv <- function(x) {
   label <- "Evaluating direct IV case contributions"
   .npRmpi_bootstrap_fanout_enabled(n = n, B = work, chunk.size = chunk, what = label)
   tasks <- .npRmpi_bootstrap_chunk_tasks(work, chunk, with.seeds = FALSE)
+  # A one-site panel still sends a random transport tag. Its scores
+  # are deterministic. Restore the caller's RNG even on a failed task.
+  if (length(tasks)==1L) {
+    rng <- .np_rng_scope_capture(uniform.only=TRUE)
+    on.exit(.np_rng_scope_restore(rng),add=TRUE)
+  }
   M <- .npRmpi_bootstrap_run_fanout(tasks, .np_iv_direct_plot_chunk,
     ncol.out = if (by.site) n else length(at),
     what = label, progress.label = label, profile.where = "mpi.applyLB:direct-iv-case-scores",
