@@ -7,7 +7,7 @@ test_that("a frozen direct pilot requests only the needed polynomial order", {
     visited <<- c(visited, order)
     function(i) outer(at[i], x, function(a, b) a + b * (order + 1))
   }
-  for (p in 1:2) for (g in 0:1) {
+  for (p in c(1:5, .np_glp_degree_hard_max)) for (g in 0:1) {
     visited <- integer()
     action <- .np_iv_ad_scalar(x, at, p, g, make, function() NULL,
                                actions.only = TRUE)
@@ -33,7 +33,7 @@ test_that("only supported frozen scalar direct operators omit other orders", {
     s <- list(family = "npregivderiv", smoothing = list(degree = p), dots = dots)
     stage(s, a)(tx, tx, utils::modifyList(h, list(...)), 1L, "z")
   }
-  for (p in 1:2) {
+  for (p in c(1:5, .np_glp_degree_hard_max)) {
     expect_true(action(p, TRUE))
     expect_false(action(p, FALSE))
     expect_false(action(p, TRUE, type = "adaptive_nn"))
@@ -43,6 +43,6 @@ test_that("only supported frozen scalar direct operators omit other orders", {
     expect_false(action(p, TRUE, ckerbound = "fixed"))
     expect_false(action(p, TRUE, dots = list(ckerorder = 2L)))
   }
-  expect_false(action(2L, TRUE, bernstein.basis = FALSE))
-  expect_false(action(3L, TRUE))
+  for (p in c(2:5, .np_glp_degree_hard_max))
+    expect_false(action(p, TRUE, bernstein.basis = FALSE))
 })

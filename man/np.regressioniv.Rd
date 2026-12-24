@@ -562,14 +562,38 @@ in a retained finite-sample study.
   sparsely supported points and with weak instruments. They do not
   correct regularization bias.
 
+  For experimental variation bands around the level or reported slope,
+  request \code{errors="bootstrap"}, \code{center="estimate"} and
+  \code{bootstrap="inid"} together. This continuous IV option requires
+  independent observations, one continuous endogenous predictor, one
+  continuous instrument and an unrestricted fit without exogenous
+  predictors or a supplied starting curve. Each ordered resample retains
+  complete cases and recomputes the fit at the original tuning and sites.
+  It can be expensive. These bands leave regularization bias in place.
+  Coverage of the underlying structural curve can be poor.
+
+  The default \code{interval="sd"} uses empirical absolute standardized
+  deviations. Use \code{interval="percentile"} for bootstrap quantiles
+  or joint ranks. Both support \code{band="pointwise"},
+  \code{"simultaneous"}, \code{"bonferroni"} or \code{"all"}.
+  The pointwise option \code{interval="normal-sd"} multiplies the sample
+  standard deviation from all \code{B} draws by a normal critical value.
+  A joint band concerns the displayed sites. Repeated coordinates share
+  the same draw. Results from \code{output="data"} record the law,
+  tuning assumptions, calibration and number of draws. A request that
+  exceeds the display memory allowance fails before resampling.
+
     For a single continuous endogenous predictor and one continuous instrument,
     an experimental complete-case pairs band is available for the structural
     function and its derivative. Request \code{errors="bootstrap"},
     \code{center="bias-corrected"} and \code{bootstrap="inid"} together.
     Each resample refits the structural function and its residual moment
     correction with the original bandwidths, regularization path and pilot
-    coordinate scales. Use \code{interval="sd"} (default) or
-    \code{interval="percentile"}, and \code{band="pointwise"},
+    coordinate scales. For the level and the reported slope, use
+    \code{interval="sd"} (default) or \code{interval="percentile"}.
+    To differentiate the corrected level instead, use \code{gradients=TRUE},
+    \code{slope.method="differentiated"} and \code{interval="sd"}.
+    For all three targets, use \code{band="pointwise"},
     \code{"simultaneous"}, \code{"bonferroni"} or \code{"all"}.
     Simultaneous coverage concerns the displayed evaluation sites. Structural
     slopes on curved designs can undercover even with informative instruments.

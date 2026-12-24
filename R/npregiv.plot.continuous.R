@@ -175,6 +175,9 @@
 .np_iv_continuous_bands <- function(object, family, gradient, supplied, graphics,
                                     output, data.overlay, data.rug, neval, plot.vars = NULL,
                                     slope.method = NULL) {
+  if (identical(supplied[["errors"]],"bootstrap") && identical(supplied[["center"]],"estimate"))
+    return(.np_iv_ordinary_bands(object,family,gradient,supplied,graphics,output,
+                                  data.overlay,data.rug,neval,plot.vars,slope.method))
   if (!identical(supplied$errors, "bootstrap") ||
       !identical(supplied$center, "bias-corrected") ||
       !identical(supplied$bootstrap, "inid"))

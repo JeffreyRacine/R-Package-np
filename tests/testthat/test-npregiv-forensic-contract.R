@@ -26,6 +26,13 @@ test_that("IV scalar controls fail early and deterministically", {
   )
   expect_error(
     flag(c(TRUE, FALSE), "stop.on.increase"),
+    "stop.on.increase must be TRUE or FALSE", fixed = TRUE
+  )
+  # The generic rejects obsolete arguments before any fit is dispatched.
+  dat <- iv_forensic_fixture(8L)
+  expect_error(
+    npregivderiv(y = dat$y, z = dat$z, w = dat$w,
+                 stop.on.increase = c(TRUE, FALSE)),
     "Obsolete IV controls for new fits: stop.on.increase", fixed = TRUE
   )
 })

@@ -45,6 +45,19 @@
   structure(s, class = c(paste0(family, "bandwidth"), "npivbandwidth"))
 }
 
+# Ask for selection through the existing formula and native dispatch.
+# An internal function token survives MPI serialization and is stripped
+# before calibration. Replays, other S3 methods and explicit fitted-output
+# requests retain their original processing.
+.np_iv_selection_call <- function(cl,y) {
+  if ((is.numeric(y) && !is.object(y) || inherits(y,"formula")) &&
+      !any(names(cl) %in% c("bw","bws","zeval","xeval","weval","newdata",
+         "return.weights.phi","return.weights.phi.deriv.1","return.weights.phi.deriv.2",
+         ".iv.selection")) && all(nzchar(names(cl)[-1L])))
+    cl$.iv.selection <- .np_iv_tuning
+  cl
+}
+
 npregivbw <- function(y, ...) {
   .np_profile_enabled()
   if (inherits(y, "npregiv")) {
@@ -54,6 +67,7 @@ npregivbw <- function(y, ...) {
   cl <- match.call()
   if ("se" %in% names(cl)) cl$se <- NULL
   cl[[1L]] <- npregiv
+  cl <- .np_iv_selection_call(cl,y)
   cl$y <- quote(.iv.input)
   caller <- list2env(list(.iv.input=y),parent=parent.frame())
   .np_iv_tuning(eval(cl, caller), "npregiv")
@@ -68,6 +82,7 @@ npregivderivbw <- function(y, ...) {
   cl <- match.call()
   if ("se" %in% names(cl)) cl$se <- NULL
   cl[[1L]] <- npregivderiv
+  cl <- .np_iv_selection_call(cl,y)
   cl$y <- quote(.iv.input)
   caller <- list2env(list(.iv.input=y),parent=parent.frame())
   .np_iv_tuning(eval(cl, caller), "npregivderiv")

@@ -951,6 +951,20 @@
   if (identical(construction, "pairs-score"))
     candidates <- c(sprintf("%s %s sharp-score band with inid pairs companion; jackknife-corrected center", level, band),
       sprintf("%s %s score and pairs band; corrected center", level, band))
+  if (identical(construction, "iv-pairs-sd") ||
+      identical(construction, "iv-pairs-normal-sd") ||
+      identical(construction, "iv-pairs-percentile")) {
+    scope <- switch(band, all="bands", bonferroni="Bonferroni band", paste(band, "band"))
+    label <- switch(construction,
+      "iv-pairs-sd" = "empirical critical value x SD",
+      "iv-pairs-normal-sd" = "normal critical value x SD",
+      "iv-pairs-percentile" = if (band == "simultaneous") "joint ranks" else
+        if (band == "all") "percentiles and joint ranks" else "percentiles")
+    compact <- switch(construction, "iv-pairs-sd" = "empirical SD calibration",
+                      "iv-pairs-normal-sd" = "normal x SD", "iv-pairs-percentile" = label)
+    candidates <- c(sprintf("%s %s from IV pairs (%s)", level, scope, label),
+                    sprintf("%s %s (IV pairs, %s)", level, scope, compact))
+  }
   if (identical(construction, "structural-sd"))
     candidates <- sprintf("%s %s band using corrected structural %s SD", level, band, method)
   if (identical(construction, "index-polynomial-wild"))
@@ -13417,6 +13431,14 @@ plotFactor <- function(f, y, ..., .np.background = NULL){
     return(c(pointwise = "Pointwise (sharp score and basic pairs)",
       simultaneous = "Simultaneous (score and pairs, finite grid)",
       bonferroni = "Bonferroni (basic pairs tails and joint envelope)"))
+  if (identical(construction, "iv-pairs-sd"))
+    return(c(pointwise = "Pointwise (empirical critical value x SD)",
+             simultaneous = "Simultaneous (standardized maximum)",
+             bonferroni = "Bonferroni (joint-protected SD)"))
+  if (identical(construction, "iv-pairs-percentile"))
+    return(c(pointwise = "Pointwise (percentiles)",
+             simultaneous = "Simultaneous (joint ranks)",
+             bonferroni = "Bonferroni (adjusted percentiles)"))
   if (identical(construction, "structural-sd"))
     return(c(pointwise = "Pointwise (corrected structural SD)",
              simultaneous = "Simultaneous (standardized maximum)",

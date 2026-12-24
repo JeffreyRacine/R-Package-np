@@ -6,12 +6,8 @@
   numeric <- vapply(x, is.numeric, logical(1))
   nc <- sum(numeric)
   h <- bw$bandwidth$x
-  degree <- switch(bw$regtype,
-    lc = 0L,
-    ll = 1L,
-    lp = bw$degree
-  )
-  if (!nc) degree <- 0L
+  spec <- npValidatedConditionalRegSpec(bw,where="direct IV projection",ncon.field="ncon")
+  degree <- if (nc) spec$degree.engine else 0L
   if (!identical(bw$type, "fixed") || identical(bw$ckerbound, "range")) {
     stop("Direct IV inference needs fixed bandwidths and fixed kernel support bounds.", call. = FALSE)
   }
@@ -40,8 +36,8 @@
       K <- t(matrix(weights$kw, nrow(x), nrow(at)))
     }
     X <- W.lp(
-      xdat = x, degree = rep_len(degree, nc), basis = if (bw$regtype == "ll") "glp" else bw$basis,
-      bernstein.basis = isTRUE(bw$bernstein.basis)
+      xdat = x, degree = rep_len(degree, nc), basis = spec$basis.engine,
+      bernstein.basis = spec$bernstein.basis.engine
     )
     inverse <- lapply(seq_len(nrow(at)), function(j) {
       gram <- crossprod(X, K[j, ] * X)
@@ -51,8 +47,8 @@
       solve(gram)
     })
     E <- W.lp(
-      xdat = x, exdat = at, degree = rep_len(degree, nc), basis = if (bw$regtype == "ll") "glp" else bw$basis,
-      bernstein.basis = isTRUE(bw$bernstein.basis)
+      xdat = x, exdat = at, degree = rep_len(degree, nc), basis = spec$basis.engine,
+      bernstein.basis = spec$bernstein.basis.engine
     )
     for (j in seq_len(nrow(at))) {
       ordinary <- K[j, ] * drop(X %*% (inverse[[j]] %*% E[j, ]))
@@ -133,7 +129,8 @@
 .np_iv_direct_action <- function(x, at, bw, slope=FALSE) {
   x <- as.data.frame(x)
   at <- as.data.frame(at)
-  d <- switch(bw$regtype, lc=0L, ll=1L, lp=bw$degree)
+  spec <- npValidatedConditionalRegSpec(bw,where="direct IV scores",ncon.field="ncon")
+  d <- spec$degree.engine
   scalar <- ncol(x)==1L && is.numeric(x[[1L]]) && length(d)==1L &&
     d %in% 0:1 && identical(bw$type,"fixed") && bw$ckertype=="gaussian" &&
     bw$ckerorder==2L && bw$ckerbound=="none"

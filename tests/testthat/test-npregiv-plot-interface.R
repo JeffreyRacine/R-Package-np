@@ -245,6 +245,32 @@ test_that("retired IV plot controls fail with canonical migration guidance", {
                fixed = TRUE)
 })
 
+test_that("IV analytic eligibility uses the resolved center", {
+  for (fit in list(iv_plot_object(), iv_deriv_plot_object())) {
+    for (value in list("bias-corrected", "bias", c(label = "bias-corrected"))) {
+      expect_error(plot(fit, errors = "asymptotic", center = value, output = "data"),
+                   'Use center = "estimate"', fixed = TRUE)
+    }
+    expect_error(plot(fit, errors = "asymptotic",
+                      center = c("estimate", "bias-corrected"), output = "data"),
+                 "center must specify one value", fixed = TRUE)
+  }
+})
+
+test_that("direct IV plot controls require an explicit interval method", {
+  fit <- iv_deriv_plot_object()
+  fit$iv.record <- list(finite = TRUE)
+  expect_error(plot(fit, B = 17L, output = "data"), "IV interval controls")
+  for (method in list("none", "boot", "invalid", NULL)) {
+    expect_error(plot(fit, errors = method, B = 17L, output = "data"),
+                 "IV interval controls")
+  }
+  for (value in list("bias", c(label = "bias-corrected"), "invalid", NULL)) {
+    expect_error(plot(fit, errors = "bootstrap", center = value, output = "data"),
+                 "Direct categorical IV intervals require center")
+  }
+})
+
 test_that("all IV plot flags are validated before object fields or devices", {
   empty.iv <- structure(list(), class = "npregiv")
   expect_error(plot(empty.iv, gradients = NA), "'gradients' must be TRUE or FALSE",

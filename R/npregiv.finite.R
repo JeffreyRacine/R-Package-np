@@ -535,8 +535,6 @@
     if (output=="plot") return(invisible(NULL))
     return(result)
   }
-  if (identical(supplied$center,"bias-corrected"))
-    stop("Direct categorical IV intervals require center = 'estimate'",call.=FALSE)
   if (identical(supplied$errors,"asymptotic"))
     return(.np_iv_asymptotic_bands(x,spec,supplied,graphics,output))
   .np_iv_effect_boot(x,spec,supplied,graphics,output)

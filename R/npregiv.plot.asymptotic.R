@@ -271,6 +271,12 @@
     label <- "Evaluating IV case contributions"
     .npRmpi_bootstrap_fanout_enabled(n=length(s$response),B=m,chunk.size=chunk,what=label)
     tasks <- .npRmpi_bootstrap_chunk_tasks(m,chunk,with.seeds=FALSE)
+    # The one-task scatter uses a random transport tag. These unseeded
+    # score tasks are deterministic, including the final one-site panel.
+    if (length(tasks)==1L) {
+      rng <- .np_rng_scope_capture(uniform.only=TRUE)
+      on.exit(.np_rng_scope_restore(rng),add=TRUE)
+    }
     M <- .npRmpi_bootstrap_run_fanout(tasks,.np_iv_if_plot_chunk,
       ncol.out=1L+length(s$response),what=label,progress.label=label,
       profile.where="mpi.applyLB:iv-case-scores",s=s,shared=shared,sites=at,

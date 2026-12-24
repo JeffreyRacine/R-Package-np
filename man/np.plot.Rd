@@ -2223,11 +2223,46 @@ slope bands covered 50 and 46 of their respective 50 coordinates.
   conditional quantiles, omitting the interval selects a supported score,
   inversion or envelope construction. See \code{\link{npqreg}} for limits
   by probability, kernel, derivative and bandwidth type. Score inversion
-  can return infinite endpoints. Copula
-  \code{npcopula} and instrumental-variable \code{npregiv}
-  bias-corrected bootstrap plot routes are not claimed in this release
-  tranche and fail clearly when unsupported bias-corrected bootstrap
-  controls are requested. Partially linear
+  can return infinite endpoints. Copula plots (\code{npcopula}) reject
+  unsupported bias-corrected bootstrap requests.
+
+  For experimental variation bands around the regularized fit from
+  \code{\link{npregiv}} or \code{\link{npregivderiv}},
+  request \code{errors="bootstrap"}, \code{center="estimate"} and
+  \code{bootstrap="inid"} together. This continuous IV option requires
+  independent observations, one continuous endogenous predictor, one
+  continuous instrument and an unrestricted fit without exogenous
+  predictors or a supplied starting curve. Each ordered resample retains
+  complete cases and recomputes the fit at the original tuning and sites.
+  It can be expensive. These bands leave regularization bias in place.
+  Coverage of the underlying structural curve can be poor.
+
+  The default \code{interval="sd"} uses empirical absolute standardized
+  deviations. Use \code{interval="percentile"} for bootstrap quantiles
+  or joint ranks. Both support \code{band="pointwise"},
+  \code{"simultaneous"}, \code{"bonferroni"} or \code{"all"}.
+  The pointwise option \code{interval="normal-sd"} multiplies the sample
+  standard deviation from all \code{B} draws by a normal critical value.
+  A joint band concerns the displayed sites. Repeated coordinates share
+  the same draw. Results from \code{output="data"} record the law,
+  tuning assumptions, calibration and number of draws. A request that
+  exceeds the display memory allowance fails before resampling.
+
+  For \code{\link{npregiv}} and \code{\link{npregivderiv}}, an experimental
+  pairs bootstrap is available for unrestricted fits with one continuous
+  endogenous predictor, one continuous instrument, no exogenous predictors
+  and independent observations. Specify \code{errors="bootstrap"},
+  \code{center="bias-corrected"} and \code{bootstrap="inid"} together.
+  Each draw resamples complete cases and refits the curve and its residual
+  moment correction at the original bandwidths, regularization path and
+  pilot coordinate scales. Simultaneous coverage concerns the
+  displayed sites. Slope coverage can be poor on curved designs.
+  Analytic intervals for these continuous curves use \code{center="estimate"}
+  and describe variation around the regularized fit at fixed tuning.
+  See the two estimator help pages for slope choices, reconstructed levels
+  and the separate rules for factors and conditional fits.
+
+  Partially linear
   \code{npplreg} level plots support the regression-family bootstrap
   methods above; \code{gradients=TRUE} is not a partially linear plot
   route and fails clearly.

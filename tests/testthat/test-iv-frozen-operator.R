@@ -175,16 +175,16 @@ test_that("stable scalar IV weights respect units, ties, and support", {
   x <- c(-1, 0, 0, 2)
   kernel <- c(2^-42, 1, 1, 2^-44)
   at <- .25
-  w <- .np_iv_ll_centered_row(x, at, kernel)
+  w <- .np_iv_glp_centered_row(x, at, kernel)
   expect_equal(c(sum(w$level), sum(w$slope), sum(w$level*x), sum(w$slope*x)),
                c(1, 0, at, 1), tolerance = 1e-13)
   p <- c(3, 1, 4, 2)
-  v <- .np_iv_ll_centered_row(4096 + 4*x[p], 4096 + 4*at, kernel[p])
+  v <- .np_iv_glp_centered_row(4096 + 4*x[p], 4096 + 4*at, kernel[p])
   expect_equal(v$level, w$level[p], tolerance = 1e-13)
   expect_equal(v$slope, w$slope[p]/4, tolerance = 1e-13)
-  expect_null(.np_iv_ll_centered_row(x, at, c(0, 1, 0, 0)))
-  expect_null(.np_iv_ll_centered_row(x, at, c(1, -1, 1, 0)))
-  expect_null(.np_iv_ll_centered_row(x, at, c(.Machine$double.xmin/4, 1, 0, 0)))
+  expect_null(.np_iv_glp_centered_row(x, at, c(0, 1, 0, 0)))
+  expect_null(.np_iv_glp_centered_row(x, at, c(1, -1, 1, 0)))
+  expect_null(.np_iv_glp_centered_row(x, at, c(.Machine$double.xmin/4, 1, 0, 0)))
 })
 
 test_that("categorical Tikhonov fits retain levels and their response operator", {

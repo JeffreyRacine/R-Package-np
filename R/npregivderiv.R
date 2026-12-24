@@ -769,13 +769,20 @@ plot.npregivderiv <- function(x,
     method_args = c("gradients", "data.overlay", "data.rug", "output", "neval", .np_iv_continuous_controls()),
     context = "plot.npregivderiv",
     dots_call = matched.call[["..."]],
-    interval.errors = if (!is.null(x[["iv.record"]][["finite"]]))
-      ...elt(match("errors", names(matched.call[["..."]])))
+    interval.errors = {
+      keys <- names(matched.call[["..."]])
+      if (!is.null(x[["iv.record"]][["finite"]]))
+        ...elt(match("errors", keys))
+      else if (all(c("center", "bootstrap") %in% keys) &&
+               identical(...elt(match("errors", keys)), "bootstrap") &&
+               identical(...elt(match("center", keys)), "estimate") &&
+               identical(...elt(match("bootstrap", keys)), "inid"))
+        "bootstrap"
+    }
   )
   dots <- list(...)
   inference <- names(dots) %in% .np_iv_continuous_controls()
-  supplied <- dots[inference]
-  if (identical(supplied, list(errors = "none"))) supplied <- list()
+  supplied <- .np_iv_plot_inference(dots[inference])
   if (!is.null(x[["conditional.support"]])) {
     if (length(supplied))
       stop("Conditional IV plot intervals are not available. Use se=TRUE on a fit for regularized variability.",call.=FALSE)
@@ -787,15 +794,22 @@ plot.npregivderiv <- function(x,
     if (output=="plot") return(invisible(NULL))
     return(result)
   }
+  finite <- !is.null(x[["iv.record"]][["finite"]])
+  if ("center" %in% names(supplied)) {
+    analytic <- identical(supplied[["errors"]], "asymptotic")
+    center <- if (analytic) .np_iv_analytic_center(supplied) else supplied[["center"]]
+    if (finite && !identical(center, "estimate"))
+      stop("Direct categorical IV intervals require center = 'estimate'", call. = FALSE)
+    if (analytic && center == "bias-corrected")
+      stop("Direct IV analytic uncertainty is available for the raw regularized fit. Use center = \"estimate\".", call. = FALSE)
+  }
   run <- function() {
     if (!is.null(x[["iv.record"]][["strata"]]))
       x <- .np_iv_strata_curve(x,supplied)
-    if (!is.null(x[["iv.record"]][["finite"]]))
+    if (finite)
       return(.np_iv_fd_plot(x,gradients,data.overlay,data.rug,dots[!inference],
         supplied,match.arg(output, c("plot", "data", "plot-data")),neval))
     if (identical(supplied$errors,"asymptotic")) {
-      if (identical(supplied$center,"bias-corrected"))
-        stop("Direct IV analytic uncertainty is available for the raw regularized fit. Use center = \"estimate\".",call.=FALSE)
       graphics <- dots[!inference]
       return(.np_iv_asymptotic_bands(x,
         .np_iv_direct_band_spec(x, gradients, data.overlay, data.rug, graphics, neval),

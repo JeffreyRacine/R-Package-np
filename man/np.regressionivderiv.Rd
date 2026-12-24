@@ -529,6 +529,11 @@ Supply further options for estimation or plotting.
     the fitted conditional response mean as its anchor. Otherwise
     it integrates interpolated slopes within the training profile.
 
+    For plot intervals, specify \code{errors="asymptotic"} or
+    \code{errors="bootstrap"} explicitly. Supplying \code{B} alone does
+    not request a bootstrap. Omit all interval controls for a plain plot
+    or supply only \code{errors="none"}.
+
     The following interval options apply only without numeric controls.
     For an unrestricted fit under independent sampling, use
     \code{plot(fit,errors="asymptotic")} with \code{center="estimate"}.
@@ -549,9 +554,31 @@ Supply further options for estimation or plotting.
     support without replacing an available derivative evaluation curve.
 
 
+  For experimental variation bands around the direct slope or integrated level,
+  request \code{errors="bootstrap"}, \code{center="estimate"} and
+  \code{bootstrap="inid"} together. This continuous IV option requires
+  independent observations, one continuous endogenous predictor, one
+  continuous instrument and an unrestricted fit without exogenous
+  predictors or a supplied starting curve. Each ordered resample retains
+  complete cases and recomputes the fit at the original tuning and sites.
+  It can be expensive. These bands leave regularization bias in place.
+  Coverage of the underlying structural curve can be poor.
+
+  The default \code{interval="sd"} uses empirical absolute standardized
+  deviations. Use \code{interval="percentile"} for bootstrap quantiles
+  or joint ranks. Both support \code{band="pointwise"},
+  \code{"simultaneous"}, \code{"bonferroni"} or \code{"all"}.
+  The pointwise option \code{interval="normal-sd"} multiplies the sample
+  standard deviation from all \code{B} draws by a normal critical value.
+  A joint band concerns the displayed sites. Repeated coordinates share
+  the same draw. Results from \code{output="data"} record the law,
+  tuning assumptions, calibration and number of draws. A request that
+  exceeds the display memory allowance fails before resampling.
+
     For a single continuous endogenous predictor and one continuous instrument,
-    an experimental complete-case pairs band is available for the structural
-    function and its derivative. Request \code{errors="bootstrap"},
+    an experimental complete-case pairs band is available for the direct
+    slope (the default) and the reconstructed level (\code{gradients=FALSE}).
+    Request \code{errors="bootstrap"},
     \code{center="bias-corrected"} and \code{bootstrap="inid"} together.
     Each resample refits the structural function and its residual moment
     correction with the original bandwidths, regularization path and pilot
@@ -646,6 +673,10 @@ Supply further options for estimation or plotting.
   With little instrument variation a contrast can remain close to its
   starting value even when the reported standard error is small.
   The default plot conditions on the most frequent observed control profile.
+  For this finite support, analytic and bootstrap intervals use the
+  regularized estimate. Omit \code{center} or specify \code{center="estimate"}.
+  To request the default wild bootstrap, use \code{errors="bootstrap"}
+  and set \code{B} to the desired number of replicates.
 }
 
 \seealso{
