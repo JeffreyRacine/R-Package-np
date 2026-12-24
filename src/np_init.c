@@ -145,6 +145,7 @@ extern SEXP C_np_iv_weight_product(SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_np_iv_integrate(SEXP, SEXP, SEXP, SEXP);
 
 extern SEXP C_np_iv_tikh_retry(SEXP, SEXP);
+extern SEXP C_np_iv_projection(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_np_iv_case_qr(SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_np_iv_taylor_scores(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP C_np_iv_gram_inverses(SEXP, SEXP);
@@ -155,6 +156,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"C_npbin_concentration", (DL_FUNC) &C_npbin_concentration, 1},
     {"C_npbin_runs", (DL_FUNC) &C_npbin_runs, 1},
     {"C_np_iv_tikh_retry", (DL_FUNC) &C_np_iv_tikh_retry, 2},
+    {"C_np_iv_projection", (DL_FUNC) &C_np_iv_projection, 7},
     {"C_np_iv_case_qr", (DL_FUNC) &C_np_iv_case_qr, 4},
     {"C_np_iv_taylor_scores", (DL_FUNC) &C_np_iv_taylor_scores, 6},
     {"C_np_iv_gram_inverses", (DL_FUNC) &C_np_iv_gram_inverses, 2},
