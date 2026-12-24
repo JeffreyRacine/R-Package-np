@@ -248,6 +248,7 @@
   }
   if (contrast || finite || !spec$continuous) {
     display <- .np_iv_effect_display(spec, graphics)
+    if (!contrast && !finite) display <- .np_iv_factor_room(display, panel)
     display$caption <- panel$display$caption
     panel$display <- display
   }

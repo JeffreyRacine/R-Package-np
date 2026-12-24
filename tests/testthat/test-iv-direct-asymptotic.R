@@ -14,5 +14,12 @@ test_that("direct IV errors follow their fitted level, slope and evaluation site
   expect_equal(gradients(f, se = TRUE), f$phi.prime.se)
   panel <- plot(f, errors = "asymptotic", output = "data")$panels[[1L]]
   expect_equal(panel$values$std_error, as.numeric(f$phi.prime.eval.se)[order(at)])
+  set.seed(461L)
+  for (g in c(FALSE, TRUE)) {
+    before <- .Random.seed
+    one <- plot(f, gradients = g, errors = "asymptotic", neval = 1L, output = "data")
+    expect_identical(.Random.seed, before)
+    expect_true(is.finite(one$panels[[1L]]$values$std_error))
+  }
   expect_error(plot(f, errors = "asymptotic", center = "bias-corrected", output = "data"), "raw regularized")
 })
