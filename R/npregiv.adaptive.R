@@ -2080,14 +2080,23 @@
 # Retain only the local pivots, scales and small solves. In particular
 # a precision request at every site must not retain n-by-n kernel rows.
 .np_iv_glp_map <- function(x,at,p,g,X,C,kernel,symmetric,refine,ranked=FALSE,
-                           ridge=NULL,prepared=NULL,weighted=NULL) {
+                           ridge=NULL,prepared=NULL,weighted=NULL,
+                           kernel.width=NULL) {
   force(C); force(kernel); force(X); force(symmetric); force(ridge); force(prepared)
   n <- nrow(X)
   m <- nrow(C)
   order <- if (g<0L) 2L else as.integer(g)
   q <- ncol(X)
   if (as.double(n)*m<=32768) {
-    block <- kernel(seq_len(m))
+    # The cache bounds total entries. Its provider may have a smaller
+    # column budget for one native request, including on a training grid.
+    if (is.null(kernel.width) || m<=kernel.width) {
+      block <- kernel(seq_len(m))
+    } else {
+      block <- matrix(0,n,m)
+      for (i in .np_iv_chunks(seq_len(m),kernel.width))
+        block[,i] <- kernel(i)
+    }
     kernel <- function(i) block[,i,drop=FALSE]
   }
   pen <- ridge$i
@@ -2210,7 +2219,8 @@
   }
   # Reserve the original linear geometry plus a bounded kernel tile.
   # No training-by-evaluation product is part of this allowance.
-  budget <- 128*(as.double(n)+nrow(at))+64*128*as.double(n)
+  kernel.width <- 128L
+  budget <- 128*(as.double(n)+nrow(at))+64*kernel.width*as.double(n)
   geo <- .np_plot_lsq_gate_geometry(bw,item$x,at,max.bytes=budget)
   attr(geo,".np.fit.gate") <- cap$gate
   inverse <- item$inverse
@@ -2225,7 +2235,7 @@
   }
   if (!identical(cache$ref,refine)) cache$prepared <- NULL
   map <- .np_iv_glp_map(x,at,p,g,X,C,kernel,identical(x,at),refine,TRUE,ridge,
-                        prepared=cache$prepared)
+                        prepared=cache$prepared,kernel.width=kernel.width)
   map$check <- X
   map$target <- if (!g && identical(x,at)) X else
     W.lp(xdat=x,exdat=at,degree=p,gradient.vec=if (g) order)
