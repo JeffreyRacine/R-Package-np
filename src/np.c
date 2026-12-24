@@ -21436,6 +21436,8 @@ static void np_regression_bw_mode(double *profile_usage, double * runo, double *
   int_LARGE_SF=myopti[RBW_LSFI];
 
   BANDWIDTH_reg_extern=myopti[RBW_REGI];
+  const int nn_midpoint = myopti[RBW_REGI] == BW_GEN_NN ||
+                          myopti[RBW_REGI] == BW_ADAP_NN;
   BANDWIDTH_den_extern=0;
   enforce_fixed_feasibility = (((BANDWIDTH_reg_extern == BW_FIXED) ||
                                 (BANDWIDTH_reg_extern == BW_GEN_NN) ||
@@ -22029,7 +22031,7 @@ static void np_regression_bw_mode(double *profile_usage, double * runo, double *
 
 regression_powell_attempt:
   if(!eval_only){
-    np_conditional_powell(0,
+    np_powell_search(nn_midpoint, 0,
            0,
            vector_scale_factor,
            vector_scale_factor,
@@ -22070,7 +22072,7 @@ regression_powell_attempt:
           0.25*(lsq_delta_upper - lsq_delta_lower);
       }
 
-      np_conditional_powell(0,
+      np_powell_search(nn_midpoint, 0,
              0,
              vector_scale_factor,
              vector_scale_factor,
@@ -22274,7 +22276,7 @@ regression_powell_attempt:
 
       bwm_reset_counters();
 
-      np_conditional_powell(0,
+      np_powell_search(nn_midpoint, 0,
              0,
              vector_scale_factor,
              vector_scale_factor,
@@ -22316,7 +22318,7 @@ regression_powell_attempt:
         }
 
 						
-        np_conditional_powell(0,
+        np_powell_search(nn_midpoint, 0,
                0,
                vector_scale_factor,
                vector_scale_factor,

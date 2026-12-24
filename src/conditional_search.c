@@ -1,6 +1,5 @@
-/* Conditional-only ownership around the unchanged Numerical Recipes source.
- * The shared nr.c object and every regression caller remain unchanged.
- * Private names keep line-search state and RNG symbols separate. */
+/* The private Powell instance owns its allocations and line-search
+ * policy for one call. Nested calls restore the previous arena. */
 #include <R.h>
 #include <Rinternals.h>
 #include <stdlib.h>
@@ -11,7 +10,7 @@ union NPCSearchBlock {
   max_align_t alignment;
   struct { NPCSearchBlock *previous, *next; } links;
 };
-typedef struct { NPCSearchBlock *first; } NPCSearchArena;
+typedef struct { NPCSearchBlock *first; int nn_midpoint; } NPCSearchArena;
 static NPCSearchArena *npc_search_arena;
 static void *npc_search_allocate(size_t bytes) {
   if(!npc_search_arena || bytes>SIZE_MAX-sizeof(NPCSearchBlock))
@@ -52,7 +51,9 @@ static void npc_search_release(void *pointer) {
 #define iff npc_private_iff
 #define malloc npc_search_allocate
 #define free npc_search_release
+#define NP_NN_MIDPOINT (npc_search_arena->nn_midpoint)
 #include "nr.c"
+#undef NP_NN_MIDPOINT
 #undef malloc
 #undef free
 #undef sort
@@ -101,7 +102,15 @@ static void npc_search_cleanup(void *raw) {
 void np_conditional_powell(int restrict_search,int integer,double *restricted,
   double *point,double **directions,int n,double ftol,double tol,double small,
   int itmax,int *iterations,double *value,double (*objective)(double *)) {
-  NPCSearchCall c={.previous=npc_search_arena,.restrict_search=restrict_search,
+  np_powell_search(0, restrict_search, integer, restricted, point, directions,
+                   n, ftol, tol, small, itmax, iterations, value, objective);
+}
+
+void np_powell_search(int nn_midpoint, int restrict_search,int integer,double *restricted,
+  double *point,double **directions,int n,double ftol,double tol,double small,
+  int itmax,int *iterations,double *value,double (*objective)(double *)) {
+  NPCSearchCall c={.arena={.nn_midpoint=nn_midpoint},
+    .previous=npc_search_arena,.restrict_search=restrict_search,
     .integer=integer,.n=n,.itmax=itmax,.iterations=iterations,
     .restricted=restricted,.point=point,.directions=directions,
     .ftol=ftol,.tol=tol,.small=small,.value=value,.objective=objective,
