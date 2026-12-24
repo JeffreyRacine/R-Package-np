@@ -292,9 +292,10 @@ Choose the displayed quantity, evaluation sites, data overlays and plot output.
   }
 
   \item{neval}{
-    Number of evaluation sites for continuous IV bands. Analytic bands
-    use the displayed points by default. Pairs bands use the supplied
-    evaluation grid or 50 equally spaced sites over the observed range.
+    Number of evaluation sites for continuous IV plots. With no
+    explicit count, analytic and estimate-centered bands use the
+    displayed sites. Corrected pairs use the stored evaluation grid
+    or 50 equally spaced sites over the observed range.
   }
 
   \item{output}{
@@ -439,7 +440,11 @@ Supply further options for estimation or plotting.
     even when the structural equation has no disturbance.
     These standard errors describe variability of a regularized estimate.
     Plotting holds numeric controls at their medians within the most
-    frequent factor profile. Interval plots are unavailable for this path.
+    frequent factor profile. At \code{center="estimate"}, the
+    analytic band uses the full case derivative and bootstrap draws
+    refit both the conditional slope and its level anchor. The fitted
+    slope space and selected tuning stay fixed. When there are several
+    strata, independent resampling uses the displayed stratum.
 
     Inspect \code{conditional.support} or its \code{strata} entries
     for the pilot, scale, singular values, numerical rank and the norm
@@ -534,10 +539,9 @@ Supply further options for estimation or plotting.
     not request a bootstrap. Omit all interval controls for a plain plot
     or supply only \code{errors="none"}.
 
-    The following interval options apply only without numeric controls.
     For an unrestricted fit under independent sampling, use
     \code{plot(fit,errors="asymptotic")} with \code{center="estimate"}.
-    The analytic covariance includes the estimated instrument projections,
+    Without numeric controls the covariance includes instrument projections,
     marginal density, adjoint, initialization, integration and empirical
     centering. It measures variation around the fitted regularized target
     at fixed tuning. Smoothing and regularization bias can be large relative
@@ -556,13 +560,24 @@ Supply further options for estimation or plotting.
 
   For experimental variation bands around the direct slope or integrated level,
   request \code{errors="bootstrap"}, \code{center="estimate"} and
-  \code{bootstrap="inid"} together. This continuous IV option requires
-  independent observations, one continuous endogenous predictor, one
-  continuous instrument and an unrestricted fit without exogenous
-  predictors or a supplied starting curve. Each ordered resample retains
-  complete cases and recomputes the fit at the original tuning and sites.
-  It can be expensive. These bands leave regularization bias in place.
-  Coverage of the underlying structural curve can be poor.
+  \code{bootstrap="inid"} together for independent cases.
+  For observations in chronological order use \code{bootstrap="fixed"}
+  for circular blocks or \code{bootstrap="geom"} for stationary blocks
+  with geometrically distributed lengths. Set the length or mean length
+  with \code{boot.control=np_boot_control(blocklen=4L)}, for example.
+  The default is the cube root of the number of complete cases rounded
+  up. A fixed block must be shorter than the sample. Keep observations
+  in their time order. A subset selected by stratum cannot preserve
+  blocks spanning more than one stratum.
+
+  Each draw refits the unrestricted curve on complete cases at the
+  original tuning and displayed sites. Supplied starting curves are
+  excluded. The bands leave regularization bias in place, so coverage
+  of the structural curve can be poor. For eligible continuous levels
+  without controls, the same block laws are available with
+  \code{center="bias-corrected"} and \code{interval="sd"}. Each draw
+  also refits the residual moment correction. This corrected block
+  option excludes slopes and percentiles.
 
   The default \code{interval="sd"} uses empirical absolute standardized
   deviations. Use \code{interval="percentile"} for bootstrap quantiles

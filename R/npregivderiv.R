@@ -762,28 +762,37 @@ plot.npregivderiv <- function(x,
     dots_call = matched.call[["..."]],
     interval.errors = {
       keys <- names(matched.call[["..."]])
-      if (!is.null(x[["iv.record"]][["finite"]]))
-        ...elt(match("errors", keys))
-      else if (all(c("center", "bootstrap") %in% keys) &&
-               identical(...elt(match("errors", keys)), "bootstrap") &&
-               identical(...elt(match("center", keys)), "estimate") &&
-               identical(...elt(match("bootstrap", keys)), "inid"))
-        "bootstrap"
+      if ("errors" %in% keys) ...elt(match("errors", keys))
     }
   )
   dots <- list(...)
   inference <- names(dots) %in% .np_iv_continuous_controls()
   supplied <- .np_iv_plot_inference(dots[inference])
   if (!is.null(x[["conditional.support"]])) {
-    if (length(supplied))
-      stop("Conditional IV plot intervals are not available. Use se=TRUE on a fit for regularized variability.",call.=FALSE)
-    spec <- .np_iv_plot_spec(x,"npregivderiv",gradients,data.overlay,data.rug,
-                            dots[!inference],neval=neval,keep.sites=TRUE)
-    result <- .np_iv_saved_slice(spec)
-    output <- match.arg(output)
-    if (output!="data") .np_iv_plot_render(spec)
-    if (output=="plot") return(invisible(NULL))
-    return(result)
+    run <- function() {
+      graphics <- dots[!inference]
+      how <- match.arg(output,c("plot","data","plot-data"))
+      if (length(supplied)) {
+        if (!is.null(x[["iv.record"]][["strata"]]))
+          x <- .np_iv_strata_curve(x,supplied)
+        if (identical(supplied$errors,"bootstrap")) {
+          if (!identical(supplied[["center"]],"estimate"))
+            stop("Conditional IV resampling requires center = 'estimate'",call.=FALSE)
+          return(.np_iv_ordinary_bands(x,"npregivderiv",gradients,supplied,graphics,
+            how,data.overlay,data.rug,neval,NULL,NULL))
+        }
+        if (.np_iv_analytic_center(supplied)!="estimate")
+          stop("Conditional IV analytic bands require center = 'estimate'",call.=FALSE)
+      }
+      spec <- .np_iv_plot_spec(x,"npregivderiv",gradients,data.overlay,data.rug,
+                                graphics,neval=neval,keep.sites=TRUE)
+      if (length(supplied)) return(.np_iv_asymptotic_bands(x,spec,supplied,graphics,how))
+      result <- .np_iv_saved_slice(spec)
+      if (how!="data") .np_iv_plot_render(spec)
+      if (how=="plot") return(invisible(NULL))
+      result
+    }
+    return(.np_iv_plot_progress(supplied$errors,run()))
   }
   finite <- !is.null(x[["iv.record"]][["finite"]])
   if ("center" %in% names(supplied)) {
@@ -809,15 +818,10 @@ plot.npregivderiv <- function(x,
     if (length(supplied))
       return(.np_iv_continuous_bands(x, "npregivderiv", gradients, supplied, dots[!inference],
         match.arg(output, c("plot", "data", "plot-data")), data.overlay, data.rug, neval))
-    if (!is.null(neval)) stop("neval requires continuous IV pairs bands for this estimator.", call. = FALSE)
-    spec <- .np_iv_plot_spec(
-      object = x,
-      family = "npregivderiv",
-      gradients = gradients,
-      data_overlay = data.overlay,
-      data_rug = data.rug,
-      dots = dots[!inference]
-    )
+    if (!is.null(neval) && !is.null(x[["iv.shape.display"]]))
+      stop("IV shape displays use the fitted enforcement coordinates",call.=FALSE)
+    spec <- .np_iv_direct_band_spec(x, gradients, data.overlay, data.rug,
+                                    dots[!inference], neval)
     output <- match.arg(output, c("plot", "data", "plot-data"))
     result <- .np_plot_data_from_iv(spec, spec$variable)
     if (!identical(output, "data")) .np_iv_plot_render(spec)

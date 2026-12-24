@@ -2,20 +2,30 @@
 # selected path and one requested response action, without constructing
 # case derivatives or unused output panels. Historical tuning objects
 # follow their own estimator replay, including all original ridge rules.
-.np_iv_ordinary_value <- function(s, at, gradient) {
+.np_iv_ordinary_value <- function(s, at, gradient, sites = NULL, step = NULL) {
+  if (!is.null(step)) {
+    value <- .np_iv_ordinary_value(s, c(at - step, at + step), FALSE)
+    return(.np_iv_difference(value, step))
+  }
   .np_iv_ad_local({
-    if (!is.null(s[["selection"]])) {
+    if (!is.null(s[["conditional"]])) {
+      value <- .np_iv_x_plot(s,sites,gradient)
+    } else if (!is.null(s[["selection"]])) {
       owner <- .np_iv_ad_build(s, actions.only = TRUE)
-      sites <- data.frame(z = at)
-      names(sites) <- names(owner$z)
-      target <- .np_iv_ad_target(owner, sites, as.integer(gradient))
+      points <- if (is.null(sites)) data.frame(z = at) else
+        .np_iv_plot_columns(sites$zeval,sites$xeval)
+      names(points) <- names(owner$z)
+      order <- if (!gradient) 0L else if (is.null(sites)) 1L else sites$partial
+      target <- .np_iv_ad_target(owner, points, order)
       path <- .np_iv_ad_selected(s, owner)
       value <- .np_iv_ad_evaluate(owner, path$inputs, path$states[[1L]]$u, target)
     } else {
-      fit <- .np_iv_refit(s, s$family, args = list(zeval = at), call = sys.call())
+      args <- if (is.null(sites)) list(zeval=at) else sites[c("zeval","xeval")]
+      fit <- .np_iv_refit(s, s$family, args = args, call = sys.call())
       key <- if (!gradient) "phi.eval" else if (s$family == "npregivderiv")
         "phi.prime.eval" else "phi.deriv.eval.1"
       value <- fit[[key]]
+      if (is.matrix(value) && !is.null(sites) && gradient) value <- value[,sites$partial]
     }
     if (length(value) != length(at) || any(!is.finite(value)))
       stop("The ordered IV refit failed to reproduce all requested sites", call. = FALSE)
@@ -23,12 +33,14 @@
   })
 }
 
-.np_iv_ordinary_chunk <- function(tuning, at, gradient, indices, first, offset) {
+.np_iv_ordinary_chunk <- function(tuning, at, gradient, indices, first, offset, sites = NULL, step = NULL) {
+  if (tuning$family == "npregivderiv" && is.null(sites) && !is.null(tuning[["selection"]]))
+    return(.np_iv_plot_resample_chunk(tuning,at,gradient,NULL,indices,first+offset))
   out <- matrix(0, ncol(indices), length(at))
   for (j in seq_len(ncol(indices))) {
     .np_iv_hat_pulse()
     sample <- .np_iv_plot_subset(tuning, indices[,j])
-    out[j,] <- tryCatch(.np_iv_ordinary_value(sample, at, gradient),
+    out[j,] <- tryCatch(.np_iv_ordinary_value(sample, at, gradient, sites, step),
       error=function(e) stop(sprintf("IV resample %d: %s", offset+first+j-1L,
         conditionMessage(e)), call.=FALSE))
   }
@@ -98,13 +110,14 @@
   list(center = mu, se = se, bands = bands, resolution = resolution)
 }
 
-.np_iv_ordinary_limits <- function(s, at, mu, gradient, req, span) {
-  check <- .np_iv_ordinary_value(s, at, gradient)
+.np_iv_ordinary_limits <- function(s, at, mu, gradient, req, span, sites, step, block) {
+  check <- if (!is.null(step)) mu else .np_iv_ordinary_value(s, at, gradient, sites)
   if (!.np_iv_ordinary_match(check, mu))
     stop("Frozen IV refit cannot reproduce the displayed curve", call. = FALSE)
   draw <- function(count, offset) {
-    .np_plot_structural_refit_draws(length(s$response), length(at), count, "inid", 1L,
-      .np_iv_ordinary_chunk, list(tuning = s, at = at, gradient = gradient, offset = offset),
+    .np_plot_structural_refit_draws(length(s$response), length(at), count, req$bootstrap, block,
+      .np_iv_ordinary_chunk, list(tuning = s, at = at, gradient = gradient, offset = offset,
+        sites = sites, step = step),
       "Refitting ordered IV pairs")
   }
   if (span == req$B) {
@@ -152,17 +165,18 @@
 }
 
 .np_iv_ordinary_bands <- function(object, family, gradient, supplied, graphics,
-                                  output, data.overlay, data.rug, neval, plot.vars, slope.method) {
+                                  output, data.overlay, data.rug, neval, plot.vars, slope.method, spec = NULL) {
   law <- supplied[["bootstrap"]]
-  if (!identical(law,"inid"))
-    stop('Ordinary continuous IV bands require explicit bootstrap="inid".', call.=FALSE)
-  if (!is.null(object[["iv.shape.display"]]) || !is.null(object[["iv.conditioning"]]))
-    stop("Ordinary IV bands require an unrestricted continuous fit", call.=FALSE)
+  if (!any(vapply(c("inid","fixed","geom"),identical,logical(1L),law)))
+    stop('Ordinary IV bands require explicit bootstrap="inid", "fixed" or "geom".',call.=FALSE)
+  if (!is.null(object[["iv.shape.display"]]))
+    stop("Ordinary IV bands require an unrestricted fit",call.=FALSE)
+  ctrl <- supplied[["boot.control"]]
+  if (is.null(ctrl)) ctrl <- np_boot_control()
   if ("gaussian.draws" %in% names(supplied) ||
-      (!is.null(supplied[["boot.control"]]) && !identical(supplied$boot.control,np_boot_control())))
-    stop("Ordinary IV bands require independent observations and default bootstrap controls",call.=FALSE)
-  if (identical(slope.method,"differentiated"))
-    stop("Ordinary IV uncertainty is available for the reported slope only",call.=FALSE)
+      !inherits(ctrl, "np_boot_control") ||
+      !identical(ctrl, np_boot_control(blocklen=if (law!="inid") ctrl[["blocklen"]])))
+    stop("Incompatible controls for IV pairs resampling",call.=FALSE)
   for (key in intersect(c("interval","band","alpha","B"),names(supplied)))
     if (length(supplied[[key]])!=1L || anyNA(supplied[[key]]) ||
         !is.null(dim(supplied[[key]])) || is.object(supplied[[key]]))
@@ -188,29 +202,43 @@
   if (!is.null(seed)) seed <- .np_iv_validate_integer(seed,"random.seed",0L)
   req["random_seed"] <- list(seed)
   s <- .np_iv_tuning(object,family)
-  scalar <- function(z) NCOL(z)==1L && is.numeric(as.data.frame(z)[[1L]])
-  if (!scalar(s$design$z) || !scalar(s$design$w) || !is.null(s$design$x) ||
-      !is.null(s[["strata"]]) || !is.null(s[["conditional"]]) || !is.null(s[["finite"]]))
-    stop("Ordinary IV bands require scalar continuous Z and W without exogenous predictors",call.=FALSE)
   direct <- identical(family,"npregivderiv")
+  conditional <- !is.null(s[["conditional"]])
+  n <- length(s$response)
+  req$bootstrap <- law
+  block <- 1L
+  if (law!="inid") {
+    block <- if (is.null(ctrl$blocklen)) as.integer(ceiling(n^(1/3))) else
+      .np_iv_validate_integer(ctrl$blocklen,"blocklen",1L,n)
+    if (law=="fixed" && block==n)
+      stop("A full-length IV block only rotates the observations",call.=FALSE)
+    req$block_length <- block
+  }
   if (!is.null(s$controls$starting.values))
     stop("This IV band is unavailable for a supplied starting curve",call.=FALSE)
   if (!direct && gradient && .np_iv_if_last_slope(s,object))
     stop("The stored IV slope and the selected level come from different updates",call.=FALSE)
-  spec <- if (direct) .np_iv_direct_band_spec(object,gradient,data.overlay,data.rug,graphics,neval) else
+  if (is.null(spec)) spec <- if (direct && !conditional) .np_iv_direct_band_spec(object,gradient,data.overlay,data.rug,graphics,neval) else
     .np_iv_plot_spec(object,family,gradient,data.overlay,data.rug,graphics,plot.vars,neval,keep.sites=TRUE)
-  x <- as.numeric(spec$curve.args$x)
+  x <- spec$curve.args$x
+  if (is.numeric(x)) x <- as.numeric(x)
   values <- as.numeric(spec$curve.args$y)
   unique <- !duplicated(x)
   at <- x[unique]
   idx <- match(x,at)
+  sites <- .np_iv_display_sites(spec$sites,which(unique))
+  step <- NULL
+  if (identical(slope.method,"differentiated")) {
+    step <- .np_iv_difference_step(s,at,gradient)
+    sites <- NULL
+    values <- .np_iv_ordinary_value(s,at,TRUE,step=step)[idx]
+  }
   mu <- values[unique]
   if (!length(at) || any(!is.finite(at)) || !.np_iv_ordinary_match(mu[idx],values))
     stop("Repeated IV sites need identical fitted targets",call.=FALSE)
-  n <- length(s$response)
   m <- length(at)
   span <- .np_iv_ordinary_span(n, m, length(x), req$B, req$interval)
-  limits <- .np_with_seed(seed, .np_iv_ordinary_limits(s, at, mu, gradient, req, span))
+  limits <- .np_with_seed(seed, .np_iv_ordinary_limits(s, at, mu, gradient, req, span, sites, step, block))
   scopes <- names(limits$bands)
   if (req$interval=="sd") .np_band_resolution_warn(limits$resolution)
   if (req$interval=="percentile") {
@@ -225,6 +253,9 @@
   target$label <- if (direct) {
     if (gradient) "Regularized direct IV slope" else "Integrated regularized IV level"
   } else if (gradient) "Slope of the regularized IV fit" else "Regularized IV level"
+  if (conditional) target$label <- if (gradient)
+    "Conditional regularized IV slope" else "Conditional regularized IV level"
+  if (!is.null(step)) target$label <- "Differentiated regularized IV level"
   panel <- saved$panels[[1L]]
   panel$values <- .np_plot_data_values(values,target$target_id,rep(NA_real_,length(x)),limits$se[idx])
   panel$intervals <- .np_plot_data_intervals(lapply(limits$bands,function(v) v[idx,,drop=FALSE]),
@@ -237,7 +268,13 @@
     overlay=if (spec$overlay) list(grid=data.frame(z=spec$overlay.x),value=spec$overlay.y),
     points_args=spec$overlay.args,rug=if (spec$rug) data.frame(z=spec$rug.x))
   if (length(spec$conditioning)) req$conditioning <- spec$conditioning
-  description <- "Ordered independent complete-case refits"
+  if (!spec$continuous) {
+    display <- .np_iv_effect_display(spec, graphics)
+    display$caption <- panel$display$caption
+    panel$display <- display
+  }
+  description <- switch(law, inid="Ordered independent complete-case refits",
+    fixed="Fixed-length chronological block refits", geom="Geometric-length chronological block refits")
   component <- function(scope) list(interval=req$interval,calibration=switch(req$interval,
     sd="empirical absolute standardized deviations",
     "normal-sd"="normal critical value times bootstrap SD",
@@ -246,9 +283,11 @@
       limits$resolution[limits$resolution$band==scope,,drop=FALSE])
   owner <- list(experimental=TRUE,errors="bootstrap",center="estimate",target=target$label,
     construction=description,reference_law=description,resampling_law=law,law_source="explicit",
-    conditioning="Independent cases with fixed bandwidths, regularization path and display sites",
+    conditioning="Bandwidths, regularization path and display sites held fixed",
     draws=req$B,sites=at,calibration=req$interval,resolution=limits$resolution,
     components=stats::setNames(lapply(scopes,component),scopes))
+  if (!is.null(step)) owner$derivative_step <- step
+  if (law!="inid") owner$block_length <- block
   out <- .np_plot_data(family,req,list(panel_1=panel),target,list(iv_ordinary=owner))
   if (output!="data") plot(out)
   if (output=="plot") invisible(NULL) else out
@@ -258,6 +297,8 @@
 # calibration. None of these estimated curves uses a corrected center.
 .np_iv_ordinary_caption <- function(req, graphics) {
   caption <- list(band=req$band, construction=paste0("iv-pairs-",req$interval))
+  if (identical(req$bootstrap,"fixed") || identical(req$bootstrap,"geom"))
+    caption$construction <- paste0("iv-",req$bootstrap,"-",req$interval)
   if ("sub" %in% names(graphics)) caption$suppressed <- TRUE
   caption
 }

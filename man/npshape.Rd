@@ -160,6 +160,20 @@ sites can be expensive; use \code{at="grid"} to enforce restrictions at a
 chosen set of sites. These restrictions certify
 point estimates at the stated nodes. See \code{\link{npregivhat}}.
 
+For an eligible continuous IV fit with \code{at="grid"}, use
+\code{plot(fit, band.target="constrained", errors="bootstrap",
+center="bias-corrected", bootstrap="inid", band="simultaneous")}.
+This intersects the unrestricted structural band with certified bounds
+and monotonicity restrictions on the selected target at those nodes.
+Repeat any numerical limits in \code{band.bounds}, for example
+\code{band.bounds=list(lower=0)}. Limits must reproduce the recorded
+slacks exactly. Use scalar limits or one entry per ordered node.
+The displayed restricted fit and the unrestricted interval calculation
+are distinct. The intersection inherits the latter's coverage limitations
+and assumes the restrictions hold for the target. An empty intersection
+gives a warning and missing endpoints. With \code{output="data"},
+\code{diagnostics$shape$band} records the status and unrestricted intervals.
+
 \subsection{Conditional density at a fixed predictor}{
 With one continuous response and one continuous or categorical predictor,
 \code{npshape(fit, x = x0, ...)} restricts the density as a function of

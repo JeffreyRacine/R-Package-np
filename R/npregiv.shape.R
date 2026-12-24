@@ -119,9 +119,117 @@ print.npivshape <- function(x, ...) {
   invisible(x)
 }
 plot.npivshape <- function(x, gradients = identical(x$target, "derivative"), ...) {
+  if (any(c("band.target", "band.bounds") %in% names(substitute(list(...))[-1L])))
+    return(.np_plot_iv_shape_band(x, gradients, list(...), !missing(gradients)))
   copy <- x$fit
   copy$y <- x$unrestricted$y
   copy$iv.shape.display <- list(target = x$target, at = x$at,
                                 nodes = x$nodes, values = x$values)
   plot(copy, gradients = gradients, ...)
+}
+
+# Saved fits contain certified slacks. Subtracting them to infer the original
+# numerical limits can lose significant digits. Require the original limits
+# again and check their slacks at their exact coordinates.
+.np_plot_iv_restrictions <- function(x, bounds) {
+  nodes <- x[["nodes"]]
+  value <- x[["values"]]
+  cert <- x[["diagnostics"]]
+  shapes <- c("nondecreasing", "nonincreasing")
+  if (!identical(x[["at"]], "grid") || !is.numeric(nodes) || !length(nodes) ||
+      is.unsorted(nodes, strictly = TRUE) || !is.numeric(value) || length(value) != length(nodes) ||
+      !is.data.frame(cert) || !nrow(cert) ||
+      !all(c("type", "x", "slack", "tolerance", "roundoff") %in% names(cert)) ||
+      any(!cert$type %in% c(shapes, "lower", "upper")) ||
+      any(!is.finite(c(nodes, value, cert$x, cert$slack, cert$tolerance, cert$roundoff))) ||
+      any(cert$slack < -cert$tolerance - cert$roundoff))
+    stop("IV shape bands require certified grid bounds or monotonicity on the plotted target", call. = FALSE)
+  selected <- intersect(shapes, cert$type)
+  for (shape in selected) {
+    a <- cert[cert$type == shape, , drop = FALSE]
+    gap <- if (shape == "nondecreasing") diff(value) else -diff(value)
+    if (!identical(as.numeric(a$x), as.numeric(nodes[-1L])) ||
+        !identical(as.numeric(gap), as.numeric(a$slack)))
+      stop("the IV monotonicity certificate does not match the fitted grid", call. = FALSE)
+  }
+  if (!is.null(bounds) && (!is.list(bounds) || !length(bounds) ||
+      is.null(names(bounds)) || anyDuplicated(names(bounds)) ||
+      any(!names(bounds) %in% c("lower", "upper"))))
+    stop("supply band.bounds as a list with lower or upper limits", call. = FALSE)
+  tab <- data.frame(x = as.numeric(nodes), lower = -Inf, upper = Inf)
+  for (side in c("lower", "upper")) {
+    a <- cert[cert$type == side, , drop = FALSE]
+    b <- bounds[[side]]
+    if (!nrow(a) && is.null(b)) next
+    if (!is.numeric(b) || !is.null(dim(b)) || !length(b) ||
+        !length(b) %in% c(1L, length(nodes)) || anyNA(b) ||
+        any(b == if (side == "lower") Inf else -Inf))
+      stop("repeat the fitted limits in band.bounds on the ordered enforcement grid", call. = FALSE)
+    b <- rep_len(b, length(nodes))
+    i <- which(is.finite(b))
+    gap <- if (side == "lower") value[i] - b[i] else b[i] - value[i]
+    if (!length(i) || !identical(as.numeric(a$x), as.numeric(nodes[i])) ||
+        !identical(as.numeric(a$slack), as.numeric(gap)))
+      stop("band.bounds does not reproduce the IV shape certificate", call. = FALSE)
+    tab[[side]] <- b
+  }
+  if (any(tab$lower > tab$upper)) stop("reversed IV limits", call. = FALSE)
+  list(nodes = tab, shapes = selected)
+}
+
+.np_plot_iv_shape_band <- function(x, gradients, dots, explicit.gradient) {
+  dots <- .np_plot_unique_args(dots)
+  if (!identical(dots[["band.target"]], "constrained"))
+    stop("select band.target='constrained' for an IV shape intersection", call. = FALSE)
+  rules <- .np_plot_iv_restrictions(x, dots[["band.bounds"]])
+  supplied <- names(dots)
+  if (explicit.gradient) supplied <- c(supplied, "gradients")
+  dots[c("band.bounds", "band.target")] <- NULL
+  if (!identical(npValidateScalarLogical(gradients, "gradients"), x$target == "derivative"))
+    stop("Select the structural target used for shape enforcement.", call. = FALSE)
+  if (identical(dots[["slope.method"]],"differentiated"))
+    stop("The saved IV derivative certificate applies to the reported slope.",call.=FALSE)
+  if (!is.null(dots[["neval"]]) || !is.null(dots[["plot.vars"]]))
+    stop("IV shape bands are calibrated jointly at the saved enforcement nodes.", call. = FALSE)
+  if (!identical(dots[["band"]], "simultaneous") ||
+      !identical(dots[["errors"]], "bootstrap") || !identical(dots[["bootstrap"]], "inid") ||
+      !identical(dots[["center"]], "bias-corrected"))
+    stop('IV shape bands require band="simultaneous", errors="bootstrap", bootstrap="inid" and center="bias-corrected".', call. = FALSE)
+  output <- if (is.null(dots[["output"]])) "plot" else match.arg(dots[["output"]], c("plot", "data", "plot-data"))
+  original <- x$unrestricted
+  original$iv.record$grid$zeval <- x$nodes
+  dots$output <- "data"
+  saved <- do.call(plot, .np_plot_literal_labels(c(list(x = original, gradients = gradients), dots)))
+  panel <- saved$panels[[1L]]
+  grid <- as.numeric(panel$grid[[1L]])
+  if (!identical(grid, x$nodes) || !identical(grid, rules$nodes$x))
+    stop("The IV confidence and enforcement grids differ.", call. = FALSE)
+  parent <- panel$intervals
+  limits <- .np_shape_band_limits(parent, grid, rules)
+  state <- unique(limits$status)
+  if (length(state) != 1L) stop("Inconsistent simultaneous IV family status.", call. = FALSE)
+  label <- sprintf("%s%% simultaneous band for the constrained structural %s",
+                   format(100 * (1 - saved$request$alpha), trim = TRUE), x$target)
+  if (state != "available") label <- paste0(label, " (", state, ")")
+  panel$intervals <- limits
+  panel$display$shape <- list(estimate = x$values, interval_owner = "constrained",
+    band_label = label, legend = panel$display[["legend"]], gradient.label = "Structural slope")
+  if (!"ylim" %in% supplied) {
+    lim <- .np_plot_data_limits(c(panel$values$estimate, panel$values$bias_corrected,
+                                  limits$lower, limits$upper, x$values, panel$display$overlay$value))
+    panel$display$graphics_defaults$ylim <- panel$display$graphics$ylim <- lim
+  }
+  saved$panels[[1L]] <- panel
+  owner <- saved$targets$inference_id[1L]
+  saved$inference[[owner]]$projection <- list(method = "grid-band intersection", status = state,
+    applied = rules$shapes, target = x$target)
+  saved$inference[[owner]]$components$simultaneous$status <- state
+  saved$diagnostics$shape <- list(band = list(status = state, unrestricted_intervals = parent,
+    restrictions = rules))
+  saved$request$band.target <- "constrained"
+  saved$request$supplied <- .np_plot_data_supplied_names(supplied)
+  saved$request$argument_origin$supplied <- saved$request$supplied
+  if (state == "empty")
+    warning("The simultaneous IV band contains no curve satisfying the restrictions on this grid.", call. = FALSE)
+  .np_plot_adjacent_return(saved, output, dots[["layout"]])
 }

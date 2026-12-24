@@ -940,6 +940,13 @@
   if (identical(construction, "pairs-score"))
     candidates <- c(sprintf("%s %s sharp-score band with inid pairs companion; jackknife-corrected center", level, band),
       sprintf("%s %s score and pairs band; corrected center", level, band))
+  blocks <- is.character(construction) && length(construction)==1L &&
+    construction %in% c("iv-fixed-sd","iv-fixed-normal-sd","iv-fixed-percentile",
+                         "iv-geom-sd","iv-geom-normal-sd","iv-geom-percentile")
+  if (blocks) {
+    law <- if (startsWith(construction,"iv-fixed-")) "fixed blocks" else "geometric blocks"
+    construction <- sub("^iv-(fixed|geom)-","iv-pairs-",construction)
+  }
   if (identical(construction, "iv-pairs-sd") ||
       identical(construction, "iv-pairs-normal-sd") ||
       identical(construction, "iv-pairs-percentile")) {
@@ -953,6 +960,7 @@
                       "iv-pairs-normal-sd" = "normal x SD", "iv-pairs-percentile" = label)
     candidates <- c(sprintf("%s %s from IV pairs (%s)", level, scope, label),
                     sprintf("%s %s (IV pairs, %s)", level, scope, compact))
+    if (blocks) candidates <- sub("IV pairs",paste("IV",law),candidates,fixed=TRUE)
   }
   if (identical(construction, "structural-sd"))
     candidates <- sprintf("%s %s band using corrected structural %s SD", level, band, method)
@@ -8947,6 +8955,9 @@ plotFactor <- function(f, y, ..., .np.background = NULL){
     return(c(pointwise = "Pointwise (sharp score and basic pairs)",
       simultaneous = "Simultaneous (score and pairs, finite grid)",
       bonferroni = "Bonferroni (basic pairs tails and joint envelope)"))
+  if (is.character(construction) && length(construction)==1L && !is.na(construction) &&
+      (startsWith(construction,"iv-fixed-") || startsWith(construction,"iv-geom-")))
+    construction <- sub("^iv-(fixed|geom)-","iv-pairs-",construction)
   if (identical(construction, "iv-pairs-sd"))
     return(c(pointwise = "Pointwise (empirical critical value x SD)",
              simultaneous = "Simultaneous (standardized maximum)",

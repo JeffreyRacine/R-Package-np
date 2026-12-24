@@ -2209,13 +2209,24 @@ slope bands covered 50 and 46 of their respective 50 coordinates.
   For experimental variation bands around the regularized fit from
   \code{\link{npregiv}} or \code{\link{npregivderiv}},
   request \code{errors="bootstrap"}, \code{center="estimate"} and
-  \code{bootstrap="inid"} together. This continuous IV option requires
-  independent observations, one continuous endogenous predictor, one
-  continuous instrument and an unrestricted fit without exogenous
-  predictors or a supplied starting curve. Each ordered resample retains
-  complete cases and recomputes the fit at the original tuning and sites.
-  It can be expensive. These bands leave regularization bias in place.
-  Coverage of the underlying structural curve can be poor.
+  \code{bootstrap="inid"} together for independent cases.
+  For observations in chronological order use \code{bootstrap="fixed"}
+  for circular blocks or \code{bootstrap="geom"} for stationary blocks
+  with geometrically distributed lengths. Set the length or mean length
+  with \code{boot.control=np_boot_control(blocklen=4L)}, for example.
+  The default is the cube root of the number of complete cases rounded
+  up. A fixed block must be shorter than the sample. Keep observations
+  in their time order. A subset selected by stratum cannot preserve
+  blocks spanning more than one stratum.
+
+  Each draw refits the unrestricted curve on complete cases at the
+  original tuning and displayed sites. Supplied starting curves are
+  excluded. The bands leave regularization bias in place, so coverage
+  of the structural curve can be poor. For eligible continuous levels
+  without controls, the same block laws are available with
+  \code{center="bias-corrected"} and \code{interval="sd"}. Each draw
+  also refits the residual moment correction. This corrected block
+  option excludes slopes and percentiles.
 
   The default \code{interval="sd"} uses empirical absolute standardized
   deviations. Use \code{interval="percentile"} for bootstrap quantiles

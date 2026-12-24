@@ -461,8 +461,8 @@
   colors <- if (n > 1L) unname(.np_plot_all_band_colors()[scopes]) else "black"
   col <- if (is.null(style[["col"]])) graphics::par("col") else style[["col"]][1L]
   pch <- if (is.null(style[["pch"]])) .np_plot_pch("factor_estimate") else style[["pch"]][1L]
-  if (identical(request[["center"]], "estimate") && !is.null(request[["contrast"]])) {
-    args <- list(x = "topleft", legend = c("Regularized IV difference", unname(labels)),
+  if (identical(request[["center"]], "estimate")) {
+    args <- list(x = "topleft", legend = c(if (is.null(request[["contrast"]])) "Regularized IV level" else "Regularized IV difference", unname(labels)),
       pch = c(pch, rep(NA_integer_, n)), lty = c(0L, rep(.np_plot_lty("interval"), n)),
       col = c(col, colors), lwd = .np_plot_lwd("band_all_1d"), cex = .np_plot_cex("legend"), bty = "n")
     return(.np_plot_keyed_legend(.np_plot_legend_args(args, legend, "legend"), NULL, NULL))
