@@ -76,3 +76,36 @@ test_that("the differentiated structural slope is an explicit SD choice", {
   expect_error(draw(slope.method = "differentiated", gradients = FALSE), "gradients")
   expect_error(plot(fit, slope.method = "differentiated", output = "data"), "continuous IV")
 })
+
+test_that("corrected direct resamples share the realized polynomial projection", {
+  x <- seq(-2, 2, length.out = 36L)
+  y <- sin(x) + .5 * x
+  cases <- list(seq_along(x), c(2:35, 2L, 30L))
+  counts <- vapply(cases, tabulate, integer(length(x)), nbins = length(x))
+  for (degree in 1:3) {
+    for (type in if (degree == 1L) c("ll", "lp") else "lp") {
+      b <- if (type == "ll")
+        npregbw(xdat = data.frame(x), ydat = y, bws = .75, regtype = type,
+                bandwidth.compute = FALSE) else
+        npregbw(xdat = data.frame(x), ydat = y, bws = .75, regtype = type,
+                degree = degree, bandwidth.compute = FALSE)
+      A <- .np_iv_plot_projection(x, x, counts, b, cases, slope = TRUE)
+      expect_false(is.null(A))
+      v <- A$apply(y)
+      expect_true(all(A$valid()))
+      for (j in seq_along(cases)) {
+        i <- cases[[j]]
+        ref <- vapply(x[i], function(t) {
+          u <- x[i] - t
+          sw <- exp(-.25 * (u / .75)^2)
+          qr.coef(qr(outer(u, 0:degree, "^") * sw), y[i] * sw)[2L]
+        }, numeric(1L))
+        expect_true(all(abs(v[i, j] - ref) <= 1e-12 * (1 + abs(ref))))
+      }
+    }
+  }
+  one <- rep(1L, length(x))
+  A <- .np_iv_plot_projection(x, x, matrix(tabulate(one, length(x)), ncol = 1L),
+                              b, list(one), reuse = TRUE)
+  expect_false(A$valid()[1L])
+})

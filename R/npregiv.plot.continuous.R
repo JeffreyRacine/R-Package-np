@@ -15,21 +15,30 @@
 # The direct derivative fit identifies a level through its empirical mean.
 # Integrate its linearly interpolated slopes from the left observed knot.
 .np_iv_plot_integrated <- function(z, slope, y, at) {
+  .np_iv_plot_integrator(z, y, at)(slope)
+}
+
+.np_iv_plot_integrator <- function(z, y, at) {
   o <- order(z)
   unique.rows <- o[!duplicated(z[o])]
   knots <- z[unique.rows]
-  slopes <- slope[unique.rows]
-  if (length(knots) < 2L) stop("integrated IV levels require distinct structural coordinates")
+  m <- length(knots)
+  if (m < 2L) stop("integrated IV levels require distinct structural coordinates")
   dx <- diff(knots)
-  area <- c(0, cumsum(dx * (head(slopes, -1L) + tail(slopes, -1L)) / 2))
   j <- findInterval(at, knots, all.inside = TRUE)
   d <- at - knots[j]
-  v <- area[j] + d*slopes[j] + d^2 * (slopes[j+1L]-slopes[j])/(2*dx[j])
   left <- at < knots[1L]
-  right <- at > tail(knots, 1L)
-  v[left] <- (at[left]-knots[1L])*slopes[1L]
-  v[right] <- tail(area,1L) + (at[right]-tail(knots,1L))*tail(slopes,1L)
-  mean(y) + v - mean(area[match(z,knots)])
+  right <- at > knots[m]
+  where <- match(z, knots)
+  mu <- mean(y)
+  function(slope) {
+    slopes <- slope[unique.rows]
+    area <- c(0, cumsum(dx * (slopes[-m] + slopes[-1L]) / 2))
+    v <- area[j] + d*slopes[j] + d^2 * (slopes[j+1L]-slopes[j])/(2*dx[j])
+    v[left] <- (at[left]-knots[1L])*slopes[1L]
+    v[right] <- area[m] + (at[right]-knots[m])*slopes[m]
+    mu + v - mean(area[where])
+  }
 }
 
 # Fixed dictionary in the pilot coordinate system, conditional on the
@@ -146,7 +155,8 @@
 
 .np_iv_plot_resample_chunk <- function(tuning, at, gradient, pilot, indices, first, slice = NULL) {
   lanes <- seq_len(ncol(indices))
-  batch <- if (is.null(slice) && length(lanes) > 1L)
+  batch <- if (is.null(slice) &&
+      (length(lanes) > 1L || identical(tuning$family, "npregivderiv")))
     .np_iv_plot_batch(tuning, at, gradient, pilot, indices)
   if (is.null(batch)) {
     value <- matrix(0, length(lanes), length(at))

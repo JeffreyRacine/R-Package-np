@@ -84,11 +84,11 @@
 # Counts define the inner product induced by the actual resampled rows.
 # The repeated donor values have identical Krylov iterates. A lane that
 # fails its original residual tolerance returns to the ordinary solver.
-.np_iv_plot_batch_solve <- function(operator, rhs, counts, eligible) {
+.np_iv_plot_batch_solve <- function(operator, rhs, counts, eligible, accuracy = 32 * .Machine$double.eps^.8) {
   n <- nrow(rhs)
   lanes <- ncol(rhs)
   x <- matrix(0, n, lanes)
-  tol <- 32 * .Machine$double.eps^.8 * pmax(1, sqrt(colSums(counts * rhs^2)))
+  tol <- accuracy * pmax(1, sqrt(colSums(counts * rhs^2)))
   width <- min(40L, colSums(counts))
   # More demanding systems use the existing fully restarted per-case path.
   for (cycle in seq_len(2L)) {
@@ -165,16 +165,112 @@
   list(train = fit[trained, , drop = FALSE], value = value, valid = solution$valid)
 }
 
+# Refit the realized polynomial on a count panel. Training ranges define
+# the fitted basis in each draw, even for common evaluation sites. Cache
+# only a bounded panel for a repeatedly used instrument operator.
+.np_iv_plot_projection <- function(x, at, counts, bw, cases, slope = FALSE, reuse = FALSE) {
+  n <- length(x)
+  lanes <- seq_along(cases)
+  spec <- npValidatedConditionalRegSpec(bw, where = "IV projection", ncon.field = "ncon")
+  degree <- spec$degree.engine
+  if (!identical(spec$regtype.engine, "lp") || length(degree) != 1L ||
+      degree < 1L || degree >= n) return(NULL)
+  storage.mode(counts) <- "double"
+  train <- data.frame(x = x)
+  eval <- data.frame(x = at)
+  design <- function(i) {
+    sample <- train[i, , drop = FALSE]
+    basis <- function(points, g = NULL)
+      W.lp(xdat = sample, exdat = points, degree = degree, gradient.vec = g,
+           basis = spec$basis.engine, bernstein.basis = spec$bernstein.basis.engine)
+    list(X = basis(train), E = basis(eval, if (slope) 1L))
+  }
+  # Raw columns need no training range. Other coordinates use the
+  # actual donor bounds, never those of the unsampled population.
+  fits <- if (spec$bernstein.basis.engine) lapply(cases, design) else
+    rep(list(design(cases[[1L]])), length(lanes))
+  X <- lapply(fits, "[[", "X")
+  groups <- matrix(FALSE, length(at), length(lanes))
+  for (j in lanes) {
+    id <- .np_regression_global_groups(bw, x[cases[[j]]], at)
+    if (length(id)) groups[, j] <- id > 0L
+  }
+  width <- max(1, floor(1048576 / (as.double(n) * max(16L, length(lanes)))))
+  panels <- .np_iv_chunks(seq_along(at), width)
+  compact <- reuse && length(panels) > 1L
+  rows <- function(i) {
+    K <- .np_kernel_weights_direct(bw, train, eval[i, , drop = FALSE], fitted.units = TRUE)
+    E <- lapply(fits, function(b) b$E[i, , drop = FALSE])
+    .Call(C_np_iv_projection, X, E, K, counts, groups[i, , drop = FALSE], i, compact)
+  }
+  valid <- rep(TRUE, length(lanes))
+  saved <- NULL
+  if (compact) {
+    # Only the polynomial coefficients are persistent. Reuse the kernel
+    # summation owner to apply them to each new block of responses.
+    terms <- seq_len(degree + 1L)
+    coeff <- lapply(terms, function(k) matrix(0, length(at), length(lanes)))
+    for (i in panels) {
+      H <- rows(i)
+      valid <- valid & lengths(H) > 0L
+      for (j in which(valid))
+        for (k in terms) coeff[[k]][i, j] <- H[[j]][k, ]
+    }
+    kbw <- kbandwidth(bw)
+    pooled <- any(groups)
+    columns <- lapply(terms, function(k)
+      counts * vapply(X, function(v) v[, k], numeric(n)))
+    project <- function(response) {
+      rhs <- do.call(cbind, lapply(columns, function(B) B * response))
+      sums <- matrix(.np_local_operator_ksum(kbw, train, eval, "normal", rhs,
+        where = "IV repeated polynomial projection")$ksum, length(at))
+      if (pooled) {
+        totals <- colSums(rhs)
+        for (j in which(colSums(groups) > 0L))
+          for (k in j + (terms - 1L) * length(lanes)) sums[groups[, j], k] <- totals[k]
+      }
+      value <- matrix(0, length(at), length(lanes))
+      for (k in terms) {
+        index <- lanes + (k - 1L) * length(lanes)
+        value <- value + coeff[[k]] * sums[, index, drop = FALSE]
+      }
+      value
+    }
+    return(list(apply = project, valid = function() valid))
+  }
+  if (reuse) {
+    saved <- rows(panels[[1L]])
+    valid <- lengths(saved) > 0L
+  }
+  project <- function(response) {
+    value <- matrix(0, length(at), length(lanes))
+    for (i in panels) {
+      H <- if (is.null(saved)) rows(i) else saved
+      for (j in which(valid)) {
+        if (is.null(H[[j]])) {
+          valid[j] <<- FALSE
+        } else {
+          y <- if (is.matrix(response)) response[, j] else response
+          value[i, j] <- drop(crossprod(H[[j]], y))
+        }
+      }
+    }
+    value
+  }
+  list(apply = project, valid = function() valid)
+}
+
 .np_iv_plot_batch_derivative <- function(s, z, w, at, counts, indices, gradient) {
   path <- s$path
   stages <- path[c("E.y.z", "E.y.w", "residual.w")]
   eligible <- function(bw) {
-    inherits(bw, "rbandwidth") && identical(bw[["regtype"]], "ll") &&
+    inherits(bw, "rbandwidth") &&
       identical(bw[["ckertype"]], "gaussian") && identical(bw[["ckerbound"]], "none") &&
       isTRUE(bw[["ckerorder"]] == 2L) && identical(bw[["type"]], "fixed") &&
       identical(bw[["scaling"]], FALSE)
   }
-  if (!all(vapply(stages, eligible, logical(1L)))) {
+  if (!is.null(s[["regression.stages"]]) || !is.null(s[["stage.bounds"]]) ||
+      !all(vapply(stages, eligible, logical(1L)))) {
     return(NULL)
   }
   n <- length(z)
@@ -182,27 +278,29 @@
   eval <- n + seq_along(at)
   locations <- if (gradient) c(z, at) else z
   adaptive <- !is.null(s[["selection"]])
-  reg <- function(x,e,bw) if (adaptive) .np_iv_ad_batch_reg(x,e,counts,bw,indices) else
-    .np_iv_plot_batch_stage(x,e,counts,bw$bw)
-  Z <- reg(z,locations,path$E.y.z)
-  residual <- reg(w,w,path$residual.w)
-  if (is.null(Z) || is.null(residual)) {
-    return(NULL)
-  }
-  valid <- attr(Z, "valid") & attr(residual, "valid")
+  omit <- nrow(indices) == 1L && all(indices < 0L)
+  cases <- lapply(seq_len(ncol(counts)), function(j) {
+    if (omit) train[indices[1L, j]] else indices[, j]
+  })
   nested <- identical(s$controls$start.from, "EEywz")
   y <- as.numeric(s$response)
+  valid <- rep(TRUE, ncol(counts))
   if (nested || !s$controls$smooth.residuals) {
-    W <- reg(w,w,path$E.y.w)
-    if (is.null(W)) {
-      return(NULL)
-    }
-    valid <- valid & attr(W, "valid")
-    initial <- W(y)
+    W <- .np_iv_plot_projection(w, w, counts, path$E.y.w, cases)
+    if (is.null(W)) return(NULL)
+    initial <- W$apply(y)
+    valid <- W$valid()
   }
-  if (!any(valid)) {
-    return(NULL)
-  }
+  Z <- .np_iv_plot_projection(z, locations, counts, path$E.y.z, cases, slope = TRUE)
+  if (is.null(Z)) return(NULL)
+  slope <- Z$apply(if (nested) initial else y)
+  valid <- valid & Z$valid()
+  if (!any(valid)) return(NULL)
+  A <- .np_iv_plot_projection(w, w, counts, path$residual.w, cases, reuse = TRUE)
+  if (is.null(A)) return(NULL)
+  residual <- A$apply
+  valid <- valid & A$valid()
+  if (!any(valid)) return(NULL)
   source <- data.frame(z = z)
   destination <- data.frame(z = locations)
   marginal <- kbandwidth(path$marginal, xdati = untangle(source), xnames = names(source))
@@ -214,16 +312,18 @@
   n.rows <- colSums(counts)
   density <- sweep(sum.rows(counts, "normal"), 2L, n.rows, "/")
   cdf <- sweep(sum.rows(counts, "integral"), 2L, n.rows, "/")
-  slope <- Z(if (nested) initial else y, "slope")
-  omit <- nrow(indices) == 1L && all(indices < 0L)
-  cases <- lapply(seq_len(ncol(counts)), function(j) {
-    if (omit) train[indices[1L, j]] else indices[, j]
-  })
+  # The ordered integration grid stays fixed over every update.
+  integrators <- vector("list", length(cases))
+  for (j in which(valid)) {
+    i <- cases[[j]]
+    integrators[[j]] <- .np_iv_plot_integrator(z[i], y[i], z)
+  }
   integrate <- function(at,state=slope) {
     mat <- matrix(0, length(at), ncol(counts))
     for (j in which(valid)) {
       i <- cases[[j]]
-      mat[, j] <- .np_iv_plot_integrated(z[i], state[i, j], y[i], at)
+      mat[, j] <- if (identical(at, z)) integrators[[j]](state[i, j]) else
+        .np_iv_plot_integrated(z[i], state[i, j], y[i], at)
     }
     mat
   }
@@ -233,8 +333,10 @@
       integral <- sweep(sum.rows(weight,"integral"),2L,n.rows,"/")
       (sweep(cdf,2L,colSums(weight)/n.rows,"*")-integral)/NZD(density)
     }
-    return(.np_iv_ad_batch_direct(s,counts,integrate,adjoint,residual,initial,slope,valid,
-                                   z,y,at,gradient,eval))
+    result <- .np_iv_ad_batch_direct(s,counts,integrate,adjoint,residual,initial,slope,valid,
+                                   z,y,at,gradient,eval)
+    if (!is.null(result)) result$valid <- result$valid & A$valid()
+    return(result)
   }
   steps <- if (adaptive) s$selection$value else path$num.iterations
   for (iter in seq_len(steps)) {
@@ -246,7 +348,7 @@
     integral <- sweep(sum.rows(weight, "integral"), 2L, n.rows, "/")
     slope <- slope + s$controls$constant * (sweep(cdf, 2L, mean.r, "*") - integral) / NZD(density)
   }
-  list(train = integrate(z), value = if (gradient) slope[eval, , drop = FALSE] else integrate(at), valid = valid)
+  list(train = integrate(z), value = if (gradient) slope[eval, , drop = FALSE] else integrate(at), valid = valid & A$valid())
 }
 .np_iv_plot_batch <- function(s, at, gradient, pilot, indices) {
   direct <- identical(s$family, "npregivderiv")
@@ -254,8 +356,11 @@
   tikh <- identical(s$method, "Tikhonov") || (adaptive && s$method=="tikhonov")
   if ((!adaptive && !direct && !tikh && !identical(s$method, "Landweber-Fridman")) ||
     !is.null(s$design$x) || NCOL(s$design$z) != 1L ||
-    length(s$smoothing$degree) != 1L || s$smoothing$degree != 1L ||
-    NCOL(s$design$w) != 1L || length(s$dots) || !is.null(s$controls$starting.values)) {
+    (!direct && (length(s$smoothing$degree) != 1L || s$smoothing$degree != 1L)) ||
+    NCOL(s$design$w) != 1L ||
+    (length(s$dots) && (!direct || is.null(names(s$dots)) ||
+      any(!names(s$dots) %in% c("basis", "bernstein.basis")))) ||
+    !is.null(s$controls$starting.values)) {
     return(NULL)
   }
   z <- as.data.frame(s$design$z)[[1L]]

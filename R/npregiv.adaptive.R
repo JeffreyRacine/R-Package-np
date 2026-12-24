@@ -2043,38 +2043,6 @@
   list(train=result[tr,,drop=FALSE],value=value[ev,,drop=FALSE],valid=sol$valid)
 }
 
-# When the native affine projection groups a site into a global fit, use that
-# group's empirical coefficients. The original lane order stays intact.
-.np_iv_ad_batch_reg <- function(x,at,counts,bw,indices) {
-  stage <- .np_iv_plot_batch_stage(x,at,counts,bw$bw)
-  if (is.null(stage)) return(NULL)
-  omit <- nrow(indices)==1L && all(indices<0L)
-  rows <- lapply(seq_len(ncol(counts)),function(j) {
-    ix <- if (omit) seq_along(x)[indices[1L,j]] else indices[,j]
-    group <- .np_regression_global_groups(bw,x[ix],at)
-    which(group>0L)
-  })
-  lanes <- which(lengths(rows)>0L)
-  if (!length(lanes)) return(stage)
-  center <- colSums(counts*x)/colSums(counts)
-  dev <- x-rep(center,each=length(x))
-  dim(dev) <- dim(counts)
-  gram <- colSums(counts*dev^2)
-  valid <- attr(stage,"valid") & gram>0
-  apply <- function(response,which="level") {
-    fit <- stage(response,which)
-    slope <- colSums(counts*response*dev)/gram
-    mu <- colSums(counts*response)/colSums(counts)
-    for (j in lanes) {
-      i <- rows[[j]]
-      fit[i,j] <- if (which=="slope") slope[j] else mu[j]+(at[i]-center[j])*slope[j]
-    }
-    fit
-  }
-  attr(apply,"valid") <- valid
-  apply
-}
-
 .np_iv_ad_batch_direct <- function(s,counts,integrate,adjoint,residual,initial,slope,valid,
                                    z,y,at,gradient,ev) {
   level <- integrate(z,slope)
@@ -2084,7 +2052,8 @@
     centered <- sweep(integrate(z,adjoint(v)),2L,mu,"-")
     s$selection$value*v+residual(centered)
   }
-  solution <- .np_iv_plot_batch_solve(B,r,counts,valid)
+  # Resolve the corrected response in the original case metric.
+  solution <- .np_iv_plot_batch_solve(B,r,counts,valid,accuracy=32*.Machine$double.eps)
   if (!any(solution$valid)) return(NULL)
   result <- slope+adjoint(solution$value)
   list(train=integrate(z,result),value=if (gradient)result[ev,,drop=FALSE] else integrate(at,result),
