@@ -2780,8 +2780,14 @@ plot.npregiv <- function(x,
        (is.character(axis) && axis %in% names(z))) && is.numeric(z[[axis]])
   }
   analytic <- continuous && identical(supplied$errors, "asymptotic")
-  if (slope.method == "differentiated" &&
-      !(continuous && identical(supplied$bootstrap, "inid")) && !analytic)
+  difference <- slope.method == "differentiated" && !length(supplied)
+  if (difference && !is.null(x[["iv.shape.display"]]))
+    stop("The saved IV shape certificate does not apply to a differentiated curve.",call.=FALSE)
+  if (difference && !isTRUE(gradients))
+    stop("Differentiating a continuous IV level requires gradients=TRUE.",call.=FALSE)
+  if (!difference && slope.method == "differentiated" &&
+      !(continuous && (identical(supplied$bootstrap, "inid") ||
+          identical(supplied[["center"]],"estimate") && identical(supplied$errors,"bootstrap"))) && !analytic)
     stop("The differentiated slope requires continuous IV independent pairs bands.", call. = FALSE)
   if (analytic && .np_iv_analytic_center(supplied) == "bias-corrected")
     stop("Analytic bands for the moment-corrected continuous IV curve are unavailable: weaker-instrument validation failed. Use center = \"estimate\" for the regularized fit.", call. = FALSE)
@@ -2805,16 +2811,34 @@ plot.npregiv <- function(x,
     if (contrast && (explicit.slope ||
         ("center" %in% names(supplied) && !identical(supplied$center, "estimate"))))
       stop("IV factor contrasts refer to the regularized fit. Use center = 'estimate' without slope.method.", call.=FALSE)
+    # A level slice and a first difference have different comparison
+    # families. Only a typed slice carries its complete evaluation profile.
+    slice <- !contrast && !is.null(spec$sites) && identical(supplied[["center"]],"estimate")
+    if (slice && identical(supplied$errors,"bootstrap"))
+      return(.np_iv_ordinary_bands(x,"npregiv",gradients,supplied,graphics,output,
+        data.overlay,data.rug,neval,plot.vars,if (explicit.slope) slope.method,spec))
     if (contrast && identical(supplied$errors,"bootstrap"))
       return(.np_iv_effect_boot(x, spec, supplied, graphics, output))
-    if (identical(supplied$errors, "asymptotic") && (isTRUE(spec$continuous) || contrast)) {
+    if (identical(supplied$errors, "asymptotic") && (isTRUE(spec$continuous) || contrast || slice)) {
       if (!analytic && !contrast && .np_iv_analytic_center(supplied) == "bias-corrected")
         stop("Analytic bands for the moment-corrected continuous IV curve are unavailable: weaker-instrument validation failed. Use center = \"estimate\" for the regularized fit.", call. = FALSE)
       return(.np_iv_asymptotic_bands(x, spec, supplied, graphics, output,
         if (explicit.slope) slope.method))
     }
     if (length(supplied)) return(.np_iv_factor_bands(x, spec, supplied, graphics, output))
+    if (difference) {
+      s <- .np_iv_tuning(x,"npregiv")
+      at <- spec$curve.args$x
+      h <- .np_iv_difference_step(s,at,gradients)
+      spec$curve.args$y <- .np_iv_ordinary_value(s,at,TRUE,step=h)
+    }
     result <- .np_iv_saved_slice(spec)
+    if (difference) {
+      result$request$slope_method <- slope.method
+      result$request$supplied <- unique(c(result$request$supplied,"slope.method"))
+      result$request$argument_origin$supplied <- result$request$supplied
+      result$targets$label <- "Differentiated regularized IV level"
+    }
     if (contrast) {
       result$panels[[1L]]$display <- .np_iv_effect_display(spec, graphics)
       if (!identical(output, "data")) plot(result)

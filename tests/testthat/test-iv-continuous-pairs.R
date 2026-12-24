@@ -109,3 +109,61 @@ test_that("corrected direct resamples share the realized polynomial projection",
                               b, list(one), reuse = TRUE)
   expect_false(A$valid()[1L])
 })
+
+test_that("IV interval families respect the target and chronology", {
+  i <- 1:64
+  w <- sin(i/8)
+  z <- w + .24*cos(i)
+  y <- sin(z) + .15*cos(2*i)
+  f <- npregiv(y,z,w,nmulti=1L,random.seed=203L)
+  plain <- plot(f,gradients=TRUE,slope.method="differentiated",neval=5L,output="data")
+  a <- plot(f,gradients=TRUE,slope.method="differentiated",neval=5L,
+            errors="asymptotic",center="estimate",output="data")
+  expect_equal(a$panels[[1]]$values$estimate,plain$panels[[1]]$values$estimate,
+               tolerance=1e-12)
+  expect_true(a$inference$iv_asymptotic$derivative_step > 0)
+  for (law in c("fixed","geom")) {
+    draw <- function(center, g=FALSE, block=4L)
+      suppressWarnings(plot(f,errors="bootstrap",center=center,bootstrap=law,
+        neval=5L,gradients=g,output="data",B=17L,
+        boot.control=np_boot_control(blocklen=block)))
+    for (center in c("estimate","bias-corrected")) {
+      v <- draw(center)
+      expect_identical(v$inference[[1]]$resampling_law,law)
+      expect_equal(v$inference[[1]]$block_length,4L)
+      expect_true(all(is.finite(v$panels[[1]]$values$std_error)))
+    }
+    expect_error(draw("bias-corrected",TRUE),"structural level")
+    if (law=="fixed") expect_error(draw("estimate",block=64L),"rotates")
+  }
+  shape <- npshape(f,lower=-100,at="grid",ngrid=5L)
+  draw <- function(lo) suppressWarnings(plot(shape,errors="bootstrap",bootstrap="inid",
+    center="bias-corrected",band="simultaneous",band.target="constrained",
+    band.bounds=list(lower=lo),B=17L,output="data"))
+  expect_error(draw(-99),"certificate")
+  restricted <- draw(-100)
+  expect_identical(restricted$panels[[1]]$grid[[1]],shape$nodes)
+  expect_equal(restricted$panels[[1]]$intervals$lower,
+    pmax(-100,restricted$diagnostics$shape$band$unrestricted_intervals$lower))
+})
+
+test_that("conditional slope and level intervals retain the fitted anchor", {
+  i <- 1:64
+  w <- sin(i/8)
+  z <- w + .24*cos(i)
+  y <- sin(z) + .15*cos(2*i)
+  x <- cos(i/3)
+  f <- npregivderiv(y,z,w,x=x,nmulti=1L,regularization="rule-of-thumb",random.seed=203L)
+  for (g in c(FALSE,TRUE)) {
+    a <- plot(f,gradients=g,neval=5L,errors="asymptotic",output="data")
+    p <- a$panels[[1]]
+    q <- npregivderiv(.np_iv_tuning(f,"npregivderiv"),zeval=p$grid[[1L]],
+                      xeval=rep(stats::median(x),5),se=TRUE)
+    expect_equal(p$values$std_error,as.numeric(if(g) q$phi.prime.eval.se else q$phi.eval.se),
+                 tolerance=1e-12)
+    u <- suppressWarnings(plot(f,gradients=g,neval=5L,errors="bootstrap",
+      center="estimate",bootstrap="inid",interval="percentile",B=17L,output="data"))
+    expect_identical(u$panels[[1L]]$grid,p$grid)
+    expect_equal(u$panels[[1L]]$values$estimate,p$values$estimate,tolerance=1e-12)
+  }
+})

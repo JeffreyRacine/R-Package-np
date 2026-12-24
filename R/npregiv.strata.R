@@ -183,6 +183,10 @@
     z=u$design$z,w=u$design$w,y=u$response,trainiseval=TRUE,
     smoothing.spec=u$smoothing.spec,method=u$method,regularization=u$regularization,
     selection=u$selection,iv.conditioning=as.list(layout$x[i[1L],,drop=FALSE]))
+  if (any(layout$continuous)) {
+    child$conditional.support <- fit$conditional.support$strata[[h]]
+    child$iv.conditioning <- as.list(layout$x[i[1L],!layout$continuous,drop=FALSE])
+  }
   child$zeval <- child$z
   child$weval <- child$w
   if (u$method=="tikhonov") child$alpha <- u$selection$value

@@ -817,12 +817,12 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
     if (!is.null(x)) names(x) <- labels[ncol(z) + seq_along(x)]
   }
   schema <- s[["effects"]]
-  data <- if (is.null(schema)) z else .np_iv_plot_columns(z, x)
+  data <- .np_iv_plot_columns(z, x)
   if (!is.null(schema)) names(data) <- schema$labels
   j <- if (is.null(plot.vars)) 1L else if (is.character(plot.vars) && length(plot.vars) == 1L)
     match(plot.vars, names(data)) else .np_iv_validate_integer(plot.vars, "plot.vars", 1L)
   if (is.na(j) || j > ncol(data))
-    stop(if (is.null(schema)) "plot.vars must identify an endogenous Z coordinate" else
+    stop(if (!nx) "plot.vars must identify an endogenous Z coordinate" else
       "plot.vars must identify a structural Z or X coordinate", call. = FALSE)
   effect <- gradients && j %in% schema$categorical
   if (gradients && !effect && !is.numeric(data[[j]]))
@@ -927,6 +927,8 @@ npregivderiv.formula <- function(y, data = NULL, subset, na.action,
   }
 
   fixed <- if (!is.null(slice)) slice$fixed else object[["iv.conditioning"]]
+  if (!is.null(slice) && length(object[["iv.conditioning"]]))
+    fixed <- c(object[["iv.conditioning"]], fixed)
   if (!"sub" %in% names(dots)) {
     if (length(fixed)) dots$sub <- paste(names(fixed),
       vapply(fixed, function(v) format(v, digits=4L), character(1L)),

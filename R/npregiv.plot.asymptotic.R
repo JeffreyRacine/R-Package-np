@@ -54,7 +54,37 @@
   if (!is.null(tied) && !.np_iv_tied_compatible()) tied <- NULL
   if (finite) calc <- .np_iv_fd_scores(s) else if (!direct && !marginal && is.null(tied)) calc <- .np_iv_if_plot_prepare(s)
   contrast <- !is.null(spec[["contrast"]])
-  if (contrast) {
+  conditional <- direct && !is.null(s[["conditional"]])
+  difference <- identical(slope.method, "differentiated") && req$center == "estimate"
+  if (conditional || difference) {
+    corrected <- differentiated <- FALSE
+    pilot <- NULL
+    seed <- if ("random.seed" %in% names(supplied)) supplied[["random.seed"]] else 42L
+    if (difference) {
+      step <- .np_iv_difference_step(s,at,spec$gradients)
+      req$slope_method <- slope.method
+      req$supplied <- c(req$supplied,"slope.method")
+    }
+    if (conditional) profile <- .np_iv_display_sites(site,seq_along(at))
+    panel <- function(i) {
+      if (difference) {
+        z <- at[i]
+        rows <- calc(c(z-step,z+step), FALSE)
+        return(list(value=.np_iv_difference(rows$value,step),
+                    scores=.np_iv_difference(rows$scores,step)))
+      }
+      sites <- list(zeval=profile$zeval[i,,drop=FALSE],xeval=profile$xeval[i,,drop=FALSE])
+      result <- .np_iv_x_plot_scores(s,sites,spec$gradients,spec$curve.args$y[i])
+      if (!.np_iv_if_match(result$value,spec$curve.args$y[i]))
+        stop("Conditional IV scores do not reproduce the displayed curve",call.=FALSE)
+      result
+    }
+    grid <- .np_iv_grid_limits(at,length(s$response),panel,req$alpha,req$band,draws,seed)
+    raw <- center <- list(value=grid$value)
+    distinct <- grid$distinct
+    lookup <- grid$lookup
+    limits <- grid$limits
+  } else if (contrast) {
     corrected <- differentiated <- FALSE
     pilot <- NULL
     seed <- if ("random.seed" %in% names(supplied)) supplied[["random.seed"]] else 42L
@@ -202,6 +232,9 @@
   if (direct) target$label <- if (spec$gradients) "Regularized direct IV slope" else "Integrated regularized IV level"
   if (contrast) target$label <- saved$targets$label
   if (finite) target$label <- if (spec$gradients) "Direct IV first difference" else "Reconstructed IV level"
+  if (conditional) target$label <- if (spec$gradients)
+    "Conditional regularized IV slope" else "Conditional regularized IV level"
+  if (difference) target$label <- "Differentiated regularized IV level"
   if (corrected) target$label <- paste("Moment-corrected", tolower(target$label))
   panel <- saved$panels[[1L]]
   panel$values <- .np_plot_data_values(raw$value, target$target_id,
@@ -218,7 +251,7 @@
   if (contrast) {
     req$contrast <- saved$request$contrast
   }
-  if (contrast || finite) {
+  if (contrast || finite || !spec$continuous) {
     display <- .np_iv_effect_display(spec, graphics)
     display$caption <- panel$display$caption
     panel$display <- display
@@ -238,6 +271,10 @@
     sampling = "independent observations, fixed tuning and evaluation sites",
     pilot_coordinates = pilot, settings = limits$settings, sites = at,
     critical = critical)
+  if (difference) {
+    owner$target <- target$label
+    owner$derivative_step <- step
+  }
   if (contrast) {
     owner$target <- target$label
     owner$contrast <- spec$contrast

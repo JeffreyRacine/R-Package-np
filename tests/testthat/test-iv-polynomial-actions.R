@@ -30,7 +30,7 @@ test_that("ordered IV pairs respect the finite draw and display budgets", {
   expect_false(.np_iv_ordinary_match(1 + 3e-12, 1))
   expect_false(.np_iv_ordinary_match(c(1, 2), 1))
   expect_true(.np_iv_ordinary_match(1 + 1e-12, 1))
-  for (law in list(NULL, "wild", "fixed", "geom")) {
+  for (law in list(NULL, "wild", "fixedx", "geometric")) {
     request <- list(bootstrap = law)
     expect_error(.np_iv_ordinary_bands(NULL, "npregiv", FALSE, request,
       list(), "data", FALSE, FALSE, NULL, NULL, NULL), "explicit bootstrap")

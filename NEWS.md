@@ -1,10 +1,16 @@
 # npRmpi 0.80-4
 
-* For unrestricted continuous IV models with one endogenous regressor
-  and one instrument, explicit independent pairs can quantify variation
-  of the regularized fit at frozen tuning. Request `errors="bootstrap"`,
-  `center="estimate"` and `bootstrap="inid"` together. These experimental
-  bands leave regularization bias in place.
+* IV plots support explicit complete-case resampling at frozen tuning
+  with `center="estimate"` and `bootstrap="inid"`, `"fixed"` or `"geom"`.
+  This includes regularized slices, conditional direct levels and slopes,
+  and differentiated levels. Analytic bands use the case covariance.
+  Regularization bias can be substantial. The resampling law must suit
+  the observations, and blocks require their original order.
+
+* For eligible scalar IV levels, fixed and geometric blocks can refit
+  the moment correction with SD calibration. On a certified enforcement
+  grid, `plot.npivshape` can intersect the simultaneous independent-pairs
+  band with the declared bounds and monotonicity constraints.
 
 * IV polynomial calculations share local factors across response columns.
   Frozen stage calculations can reuse repeated evaluation sites in tiles.

@@ -188,14 +188,22 @@
   if (identical(supplied[["errors"]],"bootstrap") && identical(supplied[["center"]],"estimate"))
     return(.np_iv_ordinary_bands(object,family,gradient,supplied,graphics,output,
                                   data.overlay,data.rug,neval,plot.vars,slope.method))
+  law <- supplied[["bootstrap"]]
+  blocks <- identical(law, "fixed") || identical(law, "geom")
   if (!identical(supplied$errors, "bootstrap") ||
       !identical(supplied$center, "bias-corrected") ||
-      !identical(supplied$bootstrap, "inid"))
-    stop('Continuous IV bands require errors="bootstrap", center="bias-corrected" and bootstrap="inid".', call. = FALSE)
+      (!identical(law, "inid") && !blocks))
+    stop('For continuous IV pairs bands use errors="bootstrap" and center="bias-corrected". Use bootstrap="inid" for independent cases. Chronological levels allow bootstrap="fixed" or "geom" with interval="sd".', call. = FALSE)
   if ("gaussian.draws" %in% names(supplied))
     stop("gaussian.draws is unavailable with bootstrap errors", call. = FALSE)
-  if (!is.null(supplied$boot.control) && !identical(supplied$boot.control, np_boot_control()))
-    stop("Continuous IV independent pairs use the ordinary complete-case sampling law.", call. = FALSE)
+  control <- supplied[["boot.control"]]
+  if (!is.null(control)) {
+    if (!blocks && !identical(control, np_boot_control()))
+      stop("Continuous IV independent pairs use the ordinary complete-case sampling law.", call. = FALSE)
+    if (blocks && (!inherits(control, "np_boot_control") ||
+        !identical(control, np_boot_control(blocklen = control[["blocklen"]]))))
+      stop("Continuous IV block inference accepts only the block length control.", call. = FALSE)
+  }
   if (!is.null(object[["iv.shape.display"]]))
     stop("Continuous IV pairs bands require an unrestricted structural fit.", call. = FALSE)
   tuning <- .np_iv_tuning(object, family)
@@ -208,6 +216,8 @@
       (identical(plot.vars, names(Z)[1L]) || identical(plot.vars, 1) || identical(plot.vars, 1L))))
     stop("plot.vars must select the endogenous predictor", call. = FALSE)
   gradient <- npValidateScalarLogical(gradient, "gradients")
+  if (blocks && (gradient || (!is.null(supplied$interval) && !identical(supplied$interval, "sd"))))
+    stop('Continuous IV block bands currently require a structural level and interval="sd".', call. = FALSE)
   spec <- .np_iv_plot_spec(object, family, gradient, data.overlay, data.rug, graphics)
   request <- .np_plot_data_request(supplied)
   for (key in intersect(c("interval", "band", "alpha", "B"), names(supplied)))
@@ -233,6 +243,15 @@
   seed <- if ("random.seed" %in% names(supplied)) supplied$random.seed else 42L
   request["random_seed"] <- list(seed)
   z <- Z[[1L]]
+  block <- 1L
+  if (blocks) {
+    n <- length(z)
+    block <- if (is.null(control[["blocklen"]])) ceiling(n^(1/3)) else
+      .np_iv_validate_integer(control[["blocklen"]], "blocklen", 1L, n)
+    if (identical(law, "fixed") && block == n)
+      stop("a full circular block only rotates the observed cases; choose a block shorter than the sample", call. = FALSE)
+    request$block_length <- block
+  }
   if (is.null(neval) && !is.null(tuning$grid$zeval)) {
     at <- sort(as.numeric(.np_iv_plot_column(tuning$grid$zeval, "zeval")))
   } else {
@@ -249,9 +268,9 @@
     stop("The frozen IV plot path did not reproduce the fitted structural curve.", call. = FALSE)
   sd <- identical(request$interval, "sd")
   result <- .np_with_seed(seed, {
-    draws <- .np_plot_structural_refit_draws(length(z), length(at), request$B, "inid", 1L,
+    draws <- .np_plot_structural_refit_draws(length(z), length(at), request$B, law, block,
       .np_iv_plot_resample_chunk, list(tuning = tuning, at = at, gradient = gradient, pilot = pilot),
-      "Refitting fixed-path IV pairs")
+      if (blocks) "Refitting chronological IV blocks" else "Refitting fixed-path IV pairs")
     .np_plot_progress_notify("Constructing IV intervals")
     .np_plot_structural_boot_bounds(draws, original$center, request$band,
       if (sd) "symmetric-sd" else "percentile", request$alpha)
@@ -302,6 +321,12 @@
     reference_law = "independent complete-case pairs", draws = request$B,
     calibration = request$interval, resolution = result$resolution,
     components = setNames(lapply(scopes, component), scopes))
+  if (blocks) {
+    owner$resampling_law <- law
+    owner$block_length <- block
+    owner$reference_law <- if (identical(law, "fixed")) "circular fixed-length complete-case blocks" else
+      "stationary geometric-length complete-case blocks"
+  }
   if (!is.null(pilot[["slope_step"]])) {
     owner$construction <- paste(owner$construction,
       "with a centered difference of the fitted level and the analytic derivative of its moment correction")
