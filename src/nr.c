@@ -335,7 +335,15 @@ double brent(double ax, double bx, double cx, double (*f)(double), double tol, d
                 d=(double) (CGOLD*(e=(x >= xm ? a-x : b-x)));
             else
             {
-                d=p/q;
+#ifdef NP_NN_MIDPOINT
+                /* The accepted parabola through equal ordinates has
+                   its vertex midway between the two abscissae. Avoid
+                   letting cancellation select a side of an NN plateau. */
+                if (fx == fw && NP_NN_MIDPOINT)
+                    d=0.5*(w-x);
+                else
+#endif
+                    d=p/q;
                 u=x+d;
                 if (u-a < tol2 || b-u < tol2)
                     d=(double)SIGN(tol1,xm-x);

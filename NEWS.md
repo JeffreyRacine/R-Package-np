@@ -1,5 +1,10 @@
 # np 0.80-4
 
+* Regression bandwidth searches use the algebraic midpoint for an
+  accepted parabolic step with equal scores on nearest-neighbour
+  plateaus. This can change the local minimum selected by a search,
+  including regression stages within other estimators.
+
 * For npregiv and npregivderiv, plot(fit, errors="bootstrap") now uses
   independent cases at the regularized estimate, including factor effects.
   Explicit bias correction retains its own requirements.
