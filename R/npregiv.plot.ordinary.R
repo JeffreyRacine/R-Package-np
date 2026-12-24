@@ -166,9 +166,9 @@
 
 .np_iv_ordinary_bands <- function(object, family, gradient, supplied, graphics,
                                   output, data.overlay, data.rug, neval, plot.vars, slope.method, spec = NULL) {
-  law <- supplied[["bootstrap"]]
+  law <- .np_iv_bootstrap_law(supplied)
   if (!any(vapply(c("inid","fixed","geom"),identical,logical(1L),law)))
-    stop('Ordinary IV bands require explicit bootstrap="inid", "fixed" or "geom".',call.=FALSE)
+    stop('For an explicit bootstrap law, choose bootstrap="inid", "fixed" or "geom".',call.=FALSE)
   if (!is.null(object[["iv.shape.display"]]))
     stop("Ordinary IV bands require an unrestricted fit",call.=FALSE)
   ctrl <- supplied[["boot.control"]]

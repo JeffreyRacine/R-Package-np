@@ -559,8 +559,11 @@ Supply further options for estimation or plotting.
 
 
   For experimental variation bands around the direct slope or integrated level,
-  request \code{errors="bootstrap"}, \code{center="estimate"} and
-  \code{bootstrap="inid"} together for independent cases.
+  use \code{plot(fit, errors="bootstrap")}. This resamples independent
+  cases (\code{bootstrap="inid"}) around the regularized estimate
+  (\code{center="estimate"}). The default is a pointwise 95 percent
+  interval with \code{interval="sd"} and \code{B=9999}. Refitting
+  can be expensive. Set a smaller \code{B} for exploratory plots.
   For observations in chronological order use \code{bootstrap="fixed"}
   for circular blocks or \code{bootstrap="geom"} for stationary blocks
   with geometrically distributed lengths. Set the length or mean length
@@ -692,8 +695,8 @@ Supply further options for estimation or plotting.
   The default plot conditions on the most frequent observed control profile.
   For this finite support, analytic and bootstrap intervals use the
   regularized estimate. Omit \code{center} or specify \code{center="estimate"}.
-  To request the default wild bootstrap, use \code{errors="bootstrap"}
-  and set \code{B} to the desired number of replicates.
+  With \code{errors="bootstrap"}, independent cases are the default.
+  Specify \code{bootstrap="wild"} to use wild multipliers.
 }
 
 \seealso{

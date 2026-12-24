@@ -576,8 +576,11 @@ in a retained finite-sample study.
   categorical levels have separate rules below.
 
   For experimental variation bands around the level or slope,
-  request \code{errors="bootstrap"}, \code{center="estimate"} and
-  \code{bootstrap="inid"} together for independent cases.
+  use \code{plot(fit, errors="bootstrap")}. This resamples independent
+  cases (\code{bootstrap="inid"}) around the regularized estimate
+  (\code{center="estimate"}). The default is a pointwise 95 percent
+  interval with \code{interval="sd"} and \code{B=9999}. Refitting
+  can be expensive. Set a smaller \code{B} for exploratory plots.
   For observations in chronological order use \code{bootstrap="fixed"}
   for circular blocks or \code{bootstrap="geom"} for stationary blocks
   with geometrically distributed lengths. Set the length or mean length
@@ -634,7 +637,8 @@ in a retained finite-sample study.
   levels solve the empirical instrument moment equations. Separate markers
   show the regularized fit and the corrected levels. Case deletion
   propagates uncertainty in the outcome totals and estimated category
-  probabilities. The bootstrap defaults to wild Mammen multipliers and
+  probabilities. For these corrected levels the default is wild Mammen
+  multipliers and
   \code{interval="sd"}. Selecting \code{interval="percentile"} uses bootstrap
   quantiles. The default \code{band="pointwise"} gives marginal intervals.
   \code{band="simultaneous"} and \code{band="bonferroni"} target all
@@ -713,8 +717,8 @@ in a retained finite-sample study.
   includes covariance between both predictions. For factor differences
   use \code{center="estimate"} and \code{errors="asymptotic"} or
   \code{errors="bootstrap"}. Bootstrap draws pair the endpoints using
-  common wild multipliers by default or the same resampled observations
-  with \code{bootstrap="inid"}, \code{"fixed"} or \code{"geom"}.
+  the same independent cases by default. Specify \code{bootstrap="fixed"}
+  or \code{"geom"} for blocks, or \code{"wild"} for common multipliers.
   A repeated ordered comparison counts once. An unordered reference has
   zero effect and uncertainty by definition. These intervals describe
   the regularized fit. They do not establish instrument relevance or
