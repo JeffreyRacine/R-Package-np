@@ -1,5 +1,20 @@
 # np 0.80-4
 
+* For unrestricted continuous IV models with one endogenous regressor
+  and one instrument, explicit independent pairs can quantify variation
+  of the regularized fit at frozen tuning. Request `errors="bootstrap"`,
+  `center="estimate"` and `bootstrap="inid"` together. These experimental
+  bands leave regularization bias in place.
+
+* IV polynomial calculations share local factors across response columns.
+  Frozen stage calculations can reuse repeated evaluation sites in tiles.
+
+* Continuous IV plots now reject abbreviated and named requests for
+  bias-corrected analytic intervals. Direct IV plots require an explicit
+  interval method when interval controls are supplied. On finite support,
+  `B` alone no longer starts a wild bootstrap. Plot help describes the
+  experimental bias-corrected pairs bootstrap and its slope restrictions.
+
 * Conditional density cross-validation now excludes the observation
   directly when predictor weights are constant. Conditional distribution
   cross-validation sums the loss separately at each threshold.

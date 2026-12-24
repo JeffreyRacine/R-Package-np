@@ -1,4 +1,4 @@
-test_that("exact profile keys preserve both existing reuse cutoffs", {
+test_that("IV exact profiles are independent of the row storage allowance", {
   saved <- options(np.profile.compress = FALSE)
   on.exit(options(saved), add = TRUE)
   for (g in 17:19) {
@@ -14,7 +14,7 @@ test_that("exact profile keys preserve both existing reuse cutoffs", {
     a <- run(FALSE)
     expect_identical(run(TRUE), a)
     expect_identical(is.null(a$bh), g > 18L)
-    expect_identical(is.null(a$iv), g > 18L)
+    expect_identical(a$iv$index, match(j, unique(j)))
     if (g <= 18L) {
       expect_identical(a$bh$at, which(!duplicated(dat)))
       expect_identical(a$bh$key, match(j, unique(j)))

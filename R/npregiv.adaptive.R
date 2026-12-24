@@ -15,7 +15,10 @@
   if (!npUseCategoricalCompress(0L,ncol(at)) || !all(vapply(at,is.factor,logical(1)))) return(NULL)
   groups <- .np_plot_exact_row_groups(at)
   k <- length(groups$first)
-  if (k>=nrow(at) || k>min(192L,n%/%2L)) return(NULL)
+  if (k>=nrow(at)) return(NULL)
+  # Keep the certified low-rank representation where previously available.
+  # A larger partition still serves exact row actions in bounded tiles.
+  if (k>min(192L,n%/%2L)) return(.np_iv_site_rows(n,groups,rows))
   B <- rows(groups$first)
   index <- groups$index
   Q <- qr.Q(qr(t(B),LAPACK=TRUE))
@@ -107,54 +110,64 @@
   # exactly its finite Taylor expansion around the evaluation coordinate.
   # Retain derivative rows from the very same native regression owner.
   if (p>=2L) higher <- lapply(2:p,stage)
-  H <- if (g) G else L
-  if (!g && identical(x,at)) {
-    H$terms <- p+1L
-    H$bank <- function(V) {
-      ops <- list(L)
-      if (p) ops <- c(ops,list(G))
-      if (p>=2L) ops <- c(ops,higher)
-      .np_iv_ad_taylor_bank(V,x,ops,positive)
-    }
-    if (p<=1L) H$contract <- function(left,inputs) {
-      if (!is.null(positive())) return(NULL)
-      .np_iv_ad_contract(L,if (p) G else NULL,x,left,inputs)
-    }
-  }
-  # The same target and RHS are revisited once per donor block. Only
-  # freeze the polynomial products, never the case or ridge response.
-  if (p<=1L) H$bind <- function(v) {
-    level <- drop(.np_iv_ad_action(L,v))
-    slope <- if (p || g) drop(.np_iv_ad_action(G,v))
-    function(cases,columns=NULL) H$panel(cases,level,slope,columns)
-  }
-  H$panel <- function(cases,level=NULL,gradient=NULL,columns=NULL) {
-    if (!is.null(columns) && g)
-      stop("Streamed level columns cannot replace IV gradient rows",call.=FALSE)
-    if (!g || !p || is.null(level))
-      a <- if (is.null(columns)) .np_iv_ad_columns(L,cases) else columns
-    if (g) b <- .np_iv_ad_columns(G,cases)
-    if (p) diff <- outer(at,x[cases],function(u,v) v-u)
-    ridge <- positive()
-    function(v) {
-      residual <- rep(v[cases],each=m)-
-        (if (is.null(level)) drop(.np_iv_ad_action(L,v)) else level)
-      if (p || g) slope <- if (is.null(gradient)) drop(.np_iv_ad_action(G,v)) else gradient
-      if (p) residual <- residual-diff*slope
-      if (p>=2L) {
-        term <- diff
-        for (k in 2:p) {
-          term <- term*diff/k
-          residual <- residual-term*drop(.np_iv_ad_action(higher[[k-1L]],v))
-        }
+  # Both targets use the same selected ridge and Taylor operators. Build
+  # the score closure around the requested target without projecting twice.
+  target <- function(g) {
+    force(g)
+    H <- if (g) G else L
+    if (!g && identical(x,at)) {
+      H$terms <- p+1L
+      H$bank <- function(V) {
+        ops <- list(L)
+        if (p) ops <- c(ops,list(G))
+        if (p>=2L) ops <- c(ops,higher)
+        .np_iv_ad_taylor_bank(V,x,ops,positive)
       }
-      ans <- if (g) b*residual else a*residual
-      if (g && !p) ans <- ans-a*slope
-      if (!is.null(ridge)) ans[ridge$i,] <- ridge$score(v,g,cases)
-      ans
+      if (p<=1L) H$contract <- function(left,inputs) {
+        if (!is.null(positive())) return(NULL)
+        .np_iv_ad_contract(L,if (p) G else NULL,x,left,inputs)
+      }
     }
+    # The same target and RHS are revisited once per donor block. Only
+    # freeze the polynomial products, never the case or ridge response.
+    H$bind <- function(v) {
+      level <- drop(.np_iv_ad_action(L,v))
+      slope <- if (p || g) drop(.np_iv_ad_action(G,v))
+      jets <- if (p>=2L) lapply(higher,function(h) drop(.np_iv_ad_action(h,v)))
+      function(cases,columns=NULL) H$panel(cases,level,slope,columns,jets)
+    }
+    H$panel <- function(cases,level=NULL,gradient=NULL,columns=NULL,jets=NULL) {
+      if (!is.null(columns) && g)
+        stop("Streamed level columns cannot replace IV gradient rows",call.=FALSE)
+      if (!g || !p || is.null(level))
+        a <- if (is.null(columns)) .np_iv_ad_columns(L,cases) else columns
+      if (g) b <- .np_iv_ad_columns(G,cases)
+      if (p) diff <- outer(at,x[cases],function(u,v) v-u)
+      ridge <- positive()
+      function(v) {
+        residual <- rep(v[cases],each=m)-
+          (if (is.null(level)) drop(.np_iv_ad_action(L,v)) else level)
+        if (p || g) slope <- if (is.null(gradient)) drop(.np_iv_ad_action(G,v)) else gradient
+        if (p) residual <- residual-diff*slope
+        if (p>=2L) {
+          term <- diff
+          for (k in 2:p) {
+            term <- term*diff/k
+            product <- if (is.null(jets)) drop(.np_iv_ad_action(higher[[k-1L]],v)) else jets[[k-1L]]
+            residual <- residual-term*product
+          }
+        }
+        ans <- if (g) b*residual else a*residual
+        if (g && !p) ans <- ans-a*slope
+        if (!is.null(ridge)) ans[ridge$i,] <- ridge$score(v,g,cases)
+        ans
+      }
+    }
+    H
   }
-  H
+  result <- target(g)
+  if (!g && p && identical(x,at)) result$first <- function() target(1L)
+  result
 }
 
 # Level GLP uses an additive ridge and blends the fitted level with a
@@ -193,7 +206,7 @@
   list(i=info$i,score=score)
 }
 
-# The native direct LL projection uses raw coordinates for the ridge.
+# The native direct affine projection uses raw coordinates for the ridge.
 # Its intercept receives a local-constant correction. Differentiate the
 # scale of lambda at fixed step count, just as in the ranked LP owner.
 .np_iv_ad_ridge <- function(x,at,h,r,make) {
@@ -261,6 +274,9 @@
   deg <- s$smoothing$degree
   ranked <- .np_iv_ranked(s)
   if (ranked) owner <- .np_iv_rank_owner(max(deg))
+  # Two structural stages, each with one current target in addition to
+  # its training geometry. Never share a cached decision across fits.
+  geometry <- new.env(parent=emptyenv())
   function(x,at,h,g,role) {
     force(x); force(at); force(h); force(g)
     names(at) <- names(x)
@@ -278,6 +294,17 @@
     # rows.only must pass the streamed-action branch. This call returns
     # the row closure and never asks the helper to materialize all rows.
     cache$remaining <- Inf
+    if (p && !direct && !ranked && !missing(role) && identical(role,"z")) {
+      key <- if (identical(h,s$path$bw.E.y.z)) "pilot" else "reverse"
+      key <- paste0(key,if (identical(x,at)) ".training" else ".evaluated")
+      if (g && !is.null(geometry[[key]])) {
+        old <- geometry[[key]]
+        if (identical(old$at,at) && identical(old$h,h)) cache <- old$cache
+      } else if (!g) {
+        cache$derivatives <- TRUE
+        geometry[[key]] <- list(at=at,h=h,cache=cache)
+      }
+    }
     make <- function(target) {
       force(target)
       ord <- if (direct) as.integer(target) else if (target<0L) 2L else as.integer(target>0L)
@@ -327,7 +354,7 @@
            (p<=1L || (p>1L && isTRUE(h$bernstein.basis))) &&
            identical(h$type,"fixed") && identical(h$ckertype,"gaussian") &&
            isTRUE(h$ckerorder==2L) && identical(h$ckerbound,"none"))
-      # A frozen structural LL level already owns the training inverse.
+      # A frozen affine level already owns the training inverse.
       # Defer the slope until requested. Selection and SE need full scores.
       if (action && !direct && !ranked && !missing(role) && identical(role,"z") &&
           is.null(s$controls[["starting.values"]]) && identical(x,at)) {
@@ -345,7 +372,7 @@
     if (!is.null(sites)) H <- .np_iv_site_rows(n,sites,make(g))
     if (is.null(H)) H <- .np_iv_ad_rows(n,m,make(g))
     if (!p) {
-      if (!g && !is.null(sites))
+      if (!g && !is.null(sites) && is.null(H$tiles))
         H$geometry <- function() list(level=H$rows(sites$first))
       L <- if (g) .np_iv_ad_rows(n,m,make(0L)) else H
       H$panel <- function(cases) {
@@ -374,6 +401,20 @@
     }
     groups <- .np_iv_chunks(seq_len(m),.np_iv_mf_width(n))
     saved <- NULL
+    if (!is.null(H$tiles)) {
+      H$panel <- function(cases) {
+        force(cases)
+        function(v) {
+          a <- matrix(0,length(sites$first),length(cases))
+          for (i in H$tiles) {
+            b <- build(sites$first[i])
+            a[i,] <- b$score(v,g,cases)
+          }
+          a[sites$index,,drop=FALSE]
+        }
+      }
+      return(H)
+    }
     if (!is.null(sites)) {
       geometry <- function() {
         if (is.null(saved)) saved <<- build(sites$first)
@@ -385,6 +426,17 @@
         function(v) geometry()$score(v,g,cases)[sites$index,,drop=FALSE]
       }
       return(H)
+    }
+    if (!ranked && !direct && !g && identical(x,at)) {
+      # A polynomial in the recorded coordinates can have unequal degrees.
+      # Count the columns of that design, never powers of a scalar proxy.
+      H$terms <- ncol(.np_iv_level_design(dots,xdat=x,
+        degree=rep_len(local.degree,nc)))
+      H$bank <- function(V) {
+        if (is.null(saved) && n*as.double(m)<=32768) saved <<- lapply(groups,build)
+        .np_iv_ad_poly_bank(V,H,groups,function(k)
+          if (is.null(saved)) build(groups[[k]]) else saved[[k]])
+      }
     }
     if (ranked && !g && identical(x,at)) {
       H$terms <- p+1L
@@ -415,7 +467,10 @@
 .np_iv_ad_action <- function(H, v, transpose=FALSE) {
   if (!transpose && !is.null(H$sites) && (is.null(H$L) || H$error>1e-14*H$size)) {
     b <- .np_iv_rhs(as.matrix(v),H$n)
-    y <- H$rows(H$sites$first)%*%b
+    if (is.null(H$tiles)) y <- H$rows(H$sites$first)%*%b else {
+      y <- matrix(0,length(H$sites$first),ncol(b))
+      for (i in H$tiles) y[i,] <- H$rows(H$sites$first[i])%*%b
+    }
     return(y[H$sites$index,,drop=FALSE])
   }
   .np_iv_mf_apply(H, as.matrix(v), transpose)
@@ -908,16 +963,46 @@
     terms <- list()
     if (order) {
       dx <- outer(x,x[cases],function(u,v) v-u)
+      if (!is.double(dx)) storage.mode(dx) <- "double"
       terms[[1L]] <- dx
       if (order>1L)
         for (j in 2:order) terms[[j]] <- terms[[j-1L]]*dx/j
     }
     function(i) {
-      r <- rep(V[cases,i],each=n)-B[[1L]][,i]
-      for (j in seq_len(order)) r <- r-terms[[j]]*B[[j+1L]][,i]
-      ans <- a*r
+      ans <- .Call(C_np_iv_taylor_scores, a, V, as.integer(cases),
+                   as.integer(i), B, terms)
       if (!is.null(ridge)) ans[ridge$i,] <- ridge$score(V[,i],0L,cases)
       ans
+    }
+  }
+}
+
+# Bank coefficients across the selected right sides, discarding each
+# kernel tile before advancing. Case derivatives always use the original
+# unprojected response row, even when the primal has a certified factor.
+.np_iv_ad_poly_bank <- function(V,H,groups,build) {
+  q <- H$terms
+  n <- nrow(V)
+  if (as.double(n)*q*ncol(V)>2097152) return(NULL)
+  B <- array(0,c(n,q,ncol(V)))
+  for (k in seq_along(groups)) {
+    i <- groups[[k]]
+    b <- build(k)
+    if (k==1L) X <- b$X
+    for (j in seq_along(i)) {
+      for (t in seq_len(ncol(V)))
+        B[i[j],,t] <- b$inverse[[j]] %*% crossprod(X,b$weights[j,]*V[,t])
+      if (j%%16L==0L) .np_iv_hat_pulse()
+    }
+  }
+  rm(b)
+  function(cases) {
+    U <- X[cases,,drop=FALSE]
+    a <- matrix(0,n,length(cases))
+    for (i in groups) a[i,] <- H$rows(i)[,cases,drop=FALSE]
+    function(t) {
+      beta <- matrix(B[,,t],n,q)
+      a*(rep(V[cases,t],each=n)-tcrossprod(beta,U))
     }
   }
 }
@@ -930,13 +1015,11 @@
   m <- ncol(b$K)
   l <- ncol(X)
   N <- ncol(V)
-  out <- matrix(0,l*m,N)
   mu <- matrix(0,m,N)
-  if (!all(b$prepared))
-    for (i in seq_len(N)) {
-      out[,i] <- .Call(C_np_iv_case_qr,X,b$K,V[,i],b$prepared)
-      if (i%%16L==0L) .np_iv_hat_pulse()
-    }
+  if (!all(b$prepared)) {
+    out <- .Call(C_np_iv_case_qr,X,b$K,V,b$prepared)
+    .np_iv_hat_pulse()
+  } else out <- matrix(0,l*m,N)
   for (j in b$refine) {
     cell <- b$local(j)
     rows <- (j-1L)*l+seq_len(l)
@@ -1203,6 +1286,7 @@
   }
   A <- o$A$bank(v)
   if (is.null(A)) return(NULL)
+  anchored <- if (o$d) attr(o$J, "anchored", exact=TRUE)
   if (!o$d) {
     C <- o$C$bank(x)
     if (is.null(C)) return(NULL)
@@ -1217,18 +1301,24 @@
       d <- if (!o$d) cscore(i) else if (tk)
         dc(x[,i],drop(path$states[[i]]$q-inp$m)) else dc(x[,i],reverse[,i])
       d0 <- dm+d
-      level <- o$J(d0)
-      if (o$d) level <- sweep(level,2L,v[cases,i]/n,"+")
+      if (!is.null(anchored) && is.double(d0) && is.null(dimnames(d0)) &&
+          ncol(d0) <= 512L) {
+        level <- anchored(d0,v[cases,i]/n)
+      } else {
+        level <- o$J(d0)
+        if (o$d) level <- sweep(level,2L,v[cases,i]/n,"+")
+      }
       rhs <- a(i)-act(o$A,level)
       if (tk) du <- path$states[[i]]$filter(rhs) else {
         du <- du+path$step*(rhs-.np_iv_ad_product(o,du))
         if (i%%16L==0L) .np_iv_hat_pulse()
         if (i!=path$param[j]) next
-        if (terminal) return(du)
+        if (isTRUE(terminal)) return(du)
         fit <- path$states[[j]]
         d0 <- dm+if (o$d) dc(drop(fit$u),drop(fit$q-inp$m)) else dc(drop(fit$u))
       }
       out[[j]] <- d0+act(o$C,du)
+      if (identical(terminal,"both")) return(list(value=out[[j]],du=du))
       j <- j+1L
     }
     out
@@ -1247,9 +1337,31 @@
   upper <- knots[-1L]
   scatter <- g$map[g$inverse]
   if (m<g$n) first <- match(z,z)
-  function(rhs,transpose=FALSE) {
+  # Use the full ordered sample for centering. Consecutive copies of
+  # a knot have zero integration width and the same first ordinate.
+  dx <- numeric(g$n-1L)
+  dx[g$keep[-1L]] <- g$dx
+  if (m<g$n) {
+    repeated <- which(first!=seq_len(g$n))
+    originals <- first[repeated]
+  }
+  integral <- function(rhs, shift) {
+    if (m<g$n) {
+      ref <- rhs[originals,,drop=FALSE]
+      if (any(abs(rhs[repeated,,drop=FALSE]-ref)>1e-8*(1+abs(ref))))
+        stop("The fitted IV slope is inconsistent at repeated structural coordinates")
+      # A zero-width edge must not add overflowing duplicate ordinates.
+      if (any(abs(ref)>.Machine$double.xmax/2))
+        return(sweep(original(rhs),2L,shift,"+"))
+      rhs[repeated,] <- ref
+    }
+    .Call(C_np_iv_integrate,rhs,g$order,dx,shift)
+  }
+  step <- function(rhs,transpose=FALSE) {
     if (transpose || ncol(rhs)==1L || !is.numeric(rhs) || nrow(rhs)!=g$n)
       return(original(rhs,transpose))
+    if (is.double(rhs) && is.null(dimnames(rhs)) && ncol(rhs)<=512L)
+      return(integral(rhs,numeric(ncol(rhs))))
     # The original integral verifies repeated ordinates, then reads
     # the first occurrence. Center after restoring all multiplicities.
     if (m<g$n) {
@@ -1263,6 +1375,8 @@
     v <- rbind(0,totals)[scatter,,drop=FALSE]
     v-.np_iv_repeat_mean(v)
   }
+  attr(step, "anchored") <- integral
+  step
 }
 
 # Count doubles. The tied display reserves this same maximum.
@@ -1274,8 +1388,8 @@
 .np_iv_ad_single_bank <- function(o,path,donors,terminal=FALSE) {
   if (length(donors)<=32L || path$tk || length(path$param)!=1L ||
       !o$matched || !is.null(o$fixed) || !is.null(o$S) ||
-      is.null(o$A$contract) || (!o$d && is.null(o$C$contract)) ||
-      is.null(o$P$bind) || !is.null(o$A$sites) || !is.null(o$C$sites))
+      is.null(o$A$bank) || (!o$d && is.null(o$C$bank)) ||
+      !is.null(o$A$sites) || !is.null(o$C$sites))
     return(NULL)
   width <- o$A$terms+if (o$d) 0L else o$C$terms
   if (as.double(o$n)*path$param*(width+3)>.np_iv_ad_bank_limit()) return(NULL)
@@ -1286,23 +1400,19 @@
 .np_iv_ad_plan <- function(s,o,path,donors) {
   if (!length(donors) || !o$matched || is.null(o$A$bank) ||
       (!o$d && is.null(o$C$bank)) || !is.null(s[["regression.stages"]]) ||
-      !is.null(s[["stage.bounds"]]) || !is.null(s$design$x) ||
-      NCOL(s$design$z)!=1L || NCOL(s$design$w)!=1L ||
-      !is.numeric(as.data.frame(s$design$z)[[1L]]) ||
-      !is.numeric(as.data.frame(s$design$w)[[1L]]) ||
+      !is.null(s[["stage.bounds"]]) ||
       length(setdiff(names(s$dots),c("bernstein.basis","basis")))) return(NULL)
   if (o$d) {
     previous <- o$J
     o$J <- .np_iv_ad_steps(o$z[[1L]],previous)
   }
-  if (!o$d && identical(s$smoothing$regtype,"ll")) {
-    if (.np_iv_ranked(s) || !isTRUE(s$smoothing$degree==1L) ||
-        !is.null(s$smoothing.spec$requested$degree)) return(NULL)
-    return(.np_iv_ad_coords(o,path,incumbent=TRUE))
-  }
-  fast <- .np_iv_ad_coords(o,path)
+  # The public LL alias has already resolved to LP of degree one.
+  # Dispatch on certified polynomial actions, independent of its label.
+  compact <- !o$d && !is.null(o$A$contract) && !is.null(o$C$contract) &&
+    o$A$terms>1L && o$C$terms>1L
+  fast <- .np_iv_ad_coords(o,path,incumbent=compact)
   if (!is.null(fast)) return(fast)
-  if (length(donors)<=32L) return(NULL)
+  if (compact || length(donors)<=32L) return(NULL)
   .np_iv_ad_sequence(o,path)
 }
 
@@ -1313,7 +1423,7 @@
   path <- .np_iv_ad_checked(.np_iv_ad_comm(),.np_iv_ad_path(o,s$response,tk,x,grid$step))
   choice <- 1L
   if (k>1L) {
-    if (!tk || o$d || !identical(s$smoothing$regtype,"ll")) path$plan <- s
+    path$plan <- s
     result <- .np_iv_ad_reduce(s,o,path)
     unit <- max(abs(s$response))/sqrt(grid$scale)
     if (!is.null(o$fixed)) unit <- max(unit,abs(o$fixed))
@@ -1483,36 +1593,34 @@
 .np_iv_ad_blocks <- function(o,path,targets,donors) {
   literal <- function(j) .np_iv_ad_panel(o,path,j,targets)
   if (length(donors)<=32L || o$nested || !is.null(o$fixed) || path$tk ||
-      is.null(o$P$bind) || length(path$param)!=1L) return(literal)
-  training <- all(vapply(targets,function(e)
-    isTRUE(e$training) || isTRUE(e$integral),logical(1)))
-  if (!training) {
-    if (length(targets)!=1L) return(literal)
-    e <- targets[[1L]]
-    if (is.null(e$C$bind) || is.null(e$P$bind) || e$C$m>512L)
-      return(literal)
-  }
-  path$fast <- .np_iv_ad_single_bank(o,path,donors,!training)
+      length(path$param)!=1L) return(literal)
+  # A selected LF state supplies the same training and instrument
+  # differentials to every output, including all physical partials.
+  training <- vapply(targets,function(e)
+    isTRUE(e$training) || isTRUE(e$integral),logical(1))
+  both <- any(training) && !all(training)
+  terminal <- if (both) "both" else !any(training)
+  path$fast <- .np_iv_ad_single_bank(o,path,donors,terminal)
   if (is.null(path$fast)) return(literal)
   parent <- drop(path$inputs$parent)
-  o$P$panel <- o$P$bind(parent)
-  if (!training) {
-    e <- .np_iv_ad_bind_output(e,path)
-    u <- drop(path$states[[1L]]$u)
-    return(function(j) {
-      du <- .np_iv_ad_panel(o,path,j,terminal=TRUE)
-      d <- e$C$panel(j)(u)+.np_iv_ad_action(e$C,du)
-      stats::setNames(list(d+e$P$panel(j)(parent)),names(targets))
-    })
-  }
+  if (!is.null(o$P$bind)) o$P$panel <- o$P$bind(parent)
   if (length(targets)==1L && isTRUE(targets[[1L]]$training))
     return(function(j) stats::setNames(.np_iv_ad_panel(o,path,j),names(targets)))
+  u <- drop(path$states[[1L]]$u)
   y <- drop(path$inputs$y)
-  level <- drop(o$J(path$states[[1L]]$q))+mean(y)
+  if (o$d) level <- drop(o$J(path$states[[1L]]$q))+mean(y)
+  targets <- lapply(targets,.np_iv_ad_bind_output,path=path)
   function(j) {
-    z <- .np_iv_ad_panel(o,path,j)[[1L]]
+    block <- .np_iv_ad_panel(o,path,j)
+    if (both) {
+      z <- block$value
+      du <- block$du
+    } else if (terminal) du <- block else z <- block[[1L]]
     lapply(targets,function(e) {
-      if (e$integral) sweep(e$integrate(z),2L,(y-level)[j]/o$n,"+") else z
+      if (e$integral) return(sweep(e$integrate(z),2L,(y-level)[j]/o$n,"+"))
+      if (e$training) return(z)
+      d <- e$C$panel(j)(u)+.np_iv_ad_action(e$C,du)
+      d+e$P$panel(j)(parent)
     })
   }
 }
@@ -1789,6 +1897,11 @@
 }
 
 .np_iv_ad_call <- function(family,cl,args,dots) {
+  selection <- identical(dots[[".iv.selection"]],.np_iv_tuning)
+  if (selection) {
+    dots[[".iv.selection"]] <- NULL
+    cl[[".iv.selection"]] <- NULL
+  }
   start <- proc.time()
   d <- family=="npregivderiv"
   base <- if (d) .np_iv_original_direct else .np_iv_original_level
@@ -1882,12 +1995,25 @@
       s$selection <- .np_iv_fd_select(s,o,grid)
     } else {
       o <- .np_iv_ad_checked(.np_iv_ad_comm(),.np_iv_ad_build(s))
-      result <- .np_iv_ad_select(s,o,grid,retain=TRUE)
-      s$selection <- result$selection
-      o$selected <- result$selected
+      selection <- selection && !length(flags) && is.null(s$grid$zeval) &&
+        is.null(s$grid$xeval) && is.null(s$design$x) &&
+        NCOL(s$design$z)==1L && NCOL(s$design$w)==1L &&
+        is.numeric(as.data.frame(s$design$z)[[1L]]) &&
+        is.numeric(as.data.frame(s$design$w)[[1L]]) &&
+        is.null(s[["regression.stages"]]) && is.null(s[["stage.bounds"]])
+      if (selection) s$selection <- .np_iv_ad_select(s,o,grid) else {
+        result <- .np_iv_ad_select(s,o,grid,retain=TRUE)
+        s$selection <- result$selection
+        o$selected <- result$selected
+      }
     }
     s$regularization <- s$selection$rule
-    .np_iv_ad_replay(s,cl,args[flags],start,o)
+    if (selection && is.null(s[["conditional"]]) && is.null(s[["finite"]])) {
+      # Formula processing adds the same omission and role metadata before
+      # extraction. No state, derivative row or evaluated curve is requested.
+      structure(list(iv.record=unclass(s),method=s$method,
+                     smoothing.spec=s$smoothing.spec),class=family)
+    } else .np_iv_ad_replay(s,cl,args[flags],start,o)
   })
 }
 
@@ -1923,7 +2049,7 @@
   list(train=result[tr,,drop=FALSE],value=value[ev,,drop=FALSE],valid=sol$valid)
 }
 
-# When the native LL owner groups a site into a global fit, use that
+# When the native affine projection groups a site into a global fit, use that
 # group's empirical coefficients. The original lane order stays intact.
 .np_iv_ad_batch_reg <- function(x,at,counts,bw,indices) {
   stage <- .np_iv_plot_batch_stage(x,at,counts,bw$bw)

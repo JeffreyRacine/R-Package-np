@@ -162,3 +162,40 @@ test_that("full-grid work stays bounded and leaves short tails intact", {
   expect_identical(calls, 2L)
   expect_identical(z, mat[,ids]+do.call(cbind,lapply(du,function(v) .np_iv_ad_action(h,v))))
 })
+
+test_that("direct score panels keep the quadrature order and empirical anchor", {
+  for (z in list(c(.4, .1, .5, .3), c(4L, 2L, 1L, 3L),
+                 rev(seq(-1, 1, length.out = 37)), sin(seq_len(79)))) {
+    literal <- .np_iv_ad_integral(z)
+    integral <- .np_iv_ad_steps(z, literal)
+    apply.shift <- attr(integral, "anchored", exact = TRUE)
+    expect_true(is.function(apply.shift))
+    for (k in c(1L, 2L, 32L, 512L)) {
+      rhs <- outer(z, seq_len(k), function(a, b) sin(a * b))
+      shift <- cos(seq_len(k)) / k
+      expect_identical(apply.shift(rhs, shift), sweep(literal(rhs), 2L, shift, "+"))
+      expect_identical(integral(rhs, TRUE), literal(rhs, TRUE))
+    }
+  }
+  z <- c(.1, .1, .4, .3, .4, .1)
+  literal <- .np_iv_ad_integral(z)
+  integral <- .np_iv_ad_steps(z, literal)
+  apply.shift <- attr(integral, "anchored", exact = TRUE)
+  expect_true(is.function(apply.shift))
+  for (k in c(1L, 2L, 32L, 512L, 513L)) {
+    rhs <- outer(z, seq_len(k), function(a, b) sin(a * b))
+    rhs[duplicated(z), ] <- rhs[duplicated(z), ] + 1e-10
+    shift <- cos(seq_len(k)) / k
+    if (k <= 512L)
+      expect_identical(apply.shift(rhs, shift), sweep(literal(rhs), 2L, shift, "+"))
+    expect_identical(integral(rhs), literal(rhs))
+    expect_identical(integral(rhs, TRUE), literal(rhs, TRUE))
+    rhs[2L, 1L] <- 5
+    expect_error(integral(rhs), "inconsistent")
+    if (k <= 512L)
+      expect_error(apply.shift(rhs, shift), "inconsistent")
+  }
+  z <- c(1, 2)
+  integral <- .np_iv_ad_steps(z, .np_iv_ad_integral(z))
+  expect_null(attr(integral, "anchored", exact = TRUE))
+})

@@ -3,8 +3,7 @@
 .np_iv_site_map <- function(at,n) {
   m <- nrow(at)
   if (m<2L || anyNA(at)) return(NULL)
-  limit <- min(m-1L, floor(1048576/n))
-  if (limit<1L) return(NULL)
+  limit <- m-1L
   if (.np_profile_enabled()) {
     part <- .np_exact_profiles(at, limit)
     if (is.list(part)) return(list(first=part$first, index=part$id))
@@ -17,7 +16,15 @@
     if (!is.numeric(x) || is.object(x) || !is.null(dim(x))) return(NULL)
     ix <- match(x,unique(x))
     if (max(ix)>limit) return(NULL)
-    # Each operand has at most 2^20 levels, so the key is exact in double.
+    # Use radix ordering when a mixed-radix key could lose a bit.
+    if (as.double(max(index))*max(ix)>2^53) {
+      o <- order(index,ix,method="radix")
+      group <- integer(m)
+      group[o] <- cumsum(c(TRUE,diff(index[o])!=0L | diff(ix[o])!=0L))
+      index <- match(group,unique(group))
+      if (max(index)>limit) return(NULL)
+      next
+    }
     pair <- (as.double(index)-1)*max(ix)+ix
     levels <- unique(pair)
     if (length(levels)>limit) return(NULL)
@@ -30,6 +37,17 @@
 # only requested response rows, retaining n columns in their original order.
 .np_iv_site_rows <- function(n,map,rows) {
   i <- map$first
+  # The storage allowance affects persistence only, never the partition.
+  if (as.double(n)*length(i)>1048576) {
+    force(rows)
+    select <- function(j) {
+      g <- map$index[j]
+      levels <- unique(g)
+      rows(i[levels])[match(g,levels),,drop=FALSE]
+    }
+    return(list(n=n,m=length(map$index),sites=map,rows=select,
+      tiles=.np_iv_chunks(seq_along(i),.np_iv_mf_width(n))))
+  }
   b <- matrix(0,length(i),n)
   for (a in .np_iv_chunks(seq_along(i),.np_iv_mf_width(n)))
     b[a,] <- rows(i[a])

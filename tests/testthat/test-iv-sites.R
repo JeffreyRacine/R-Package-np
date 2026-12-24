@@ -5,7 +5,7 @@ test_that("exact site keys preserve types, order and the row budget", {
   z <- .np_iv_site_map(at, 6L)
   expect_identical(z$index, c(1L, 2L, 1L, 3L, 2L, 4L))
   expect_null(.np_iv_site_map(at[z$first, ], 6L))
-  expect_null(.np_iv_site_map(at, 262145L))
+  expect_identical(.np_iv_site_map(at, 262145L), z)
   expect_identical(.np_iv_site_map(at, 262144L), z)
 })
 

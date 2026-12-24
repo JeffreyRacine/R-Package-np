@@ -39,7 +39,7 @@ test_that("finite LF scores equal independent restarts for both factor types", {
   }
 })
 
-test_that("frozen LL training slopes use both saved level stages", {
+test_that("training slopes use both saved polynomial stages", {
   z <- seq(-1, 1, length.out = 24L)
   s <- list(family = "npregiv", smoothing = list(degree = 1L), dots = list(),
             design = list(z = data.frame(z), w = data.frame(w = z + z^3)),
@@ -48,9 +48,20 @@ test_that("frozen LL training slopes use both saved level stages", {
                         bw.resid.fitted.w.z = matrix(.7)))
   .np_iv_ad_local({
     full <- .np_iv_ad_build(s)
-    expect_null(full$P[["first"]])
-    expect_null(full$C[["first"]])
-    ref <- .np_iv_ad_target(full, full$z, 1L, TRUE)
+    expect_true(is.function(full$P[["first"]]))
+    expect_true(is.function(full$C[["first"]]))
+    rebuild <- full
+    rebuild$P$first <- rebuild$C$first <- NULL
+    ref <- .np_iv_ad_target(rebuild, rebuild$z, 1L, TRUE)
+    full$pilot <- full$reverse <- function(...) stop("unexpected rebuild")
+    score <- .np_iv_ad_target(full, full$z, 1L, TRUE)
+    for (stage in c("P", "C")) {
+      j <- c(4L, 2L, 4L)
+      expect_identical(score[[stage]]$rows(j), ref[[stage]]$rows(j))
+      expect_identical(score[[stage]]$panel(j)(z^2), ref[[stage]]$panel(j)(z^2))
+    }
+    full$C$first <- NULL
+    expect_error(.np_iv_ad_target(full, full$z, 1L, TRUE), "unexpected rebuild")
 
     frozen <- .np_iv_ad_build(s, actions.only = TRUE)
     frozen$pilot <- frozen$reverse <- function(...) stop("unexpected rebuild")

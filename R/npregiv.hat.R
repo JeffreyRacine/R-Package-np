@@ -103,7 +103,7 @@
 # The weights are formed from a positive kernel times an affine function.
 # Test reproduction and sensitivity in unitless coordinates. The extra
 # factor allows for cancellation in both affine moment identities.
-.np_iv_ll_certified <- function(row, x, at) {
+.np_iv_glp_certified <- function(row, x, at) {
   if (is.null(row)) return(FALSE)
   dx <- x - at
   span <- max(abs(dx))
@@ -149,21 +149,32 @@
     s <- .np_iv_partial_orders(length(degree), order)[, variable]
     rows <- function(i) unclass(npreghat(reg, txdat=x, exdat=e[i,,drop=FALSE], s=s))
   } else {
-    W <- .np_iv_level_design(dots,xdat=x,degree=degree)
-    if (p && qr(W, tol=.Machine$double.eps * max(dim(W)))$rank < ncol(W))
-       .np_iv_unresolved("IV response weights are numerically unresolved: the training support ",
+    # Verify the problem before constructing a basis or accumulating any
+    # moments. Reuse is local to a stage, including its coordinate system.
+    key <- if (identical(x,e)) "training.inverse" else "external.inverse"
+    inputs <- list(x,e,h,kernel,degree,.np_iv_level_basis(dots),certify.response)
+    saved <- if (rows.only && order && p && !is.null(cache)) cache[[key]]
+    reuse <- !is.null(saved) && identical(saved$inputs,inputs)
+    if (reuse) {
+      W <- saved$W
+      bw <- saved$bw
+    } else {
+      W <- .np_iv_level_design(dots,xdat=x,degree=degree)
+      if (p && qr(W, tol=.Machine$double.eps * max(dim(W)))$rank < ncol(W))
+        .np_iv_unresolved("IV response weights are numerically unresolved: the training support ",
            "does not identify the requested polynomial basis")
+      bw <- do.call(kbandwidth, c(list(bw=h, xdati=untangle(x),
+        xnames=names(x), ydati=untangle(as.data.frame(W))),
+        kernel[setdiff(names(kernel),"bandwidth.divide")]))
+    }
     target <- if (order) .np_iv_partial_orders(length(degree), order)[, variable]
     E <- .np_iv_level_design(dots,xdat=x,exdat=e,degree=degree,gradient.vec=target)
     divided <- isTRUE(kernel$bandwidth.divide)
-    bw <- do.call(kbandwidth, c(list(bw=h, xdati=untangle(x),
-      xnames=names(x), ydati=untangle(as.data.frame(W))),
-      kernel[setdiff(names(kernel),"bandwidth.divide")]))
     # Returning individual kernel weights can select a different native
     # accumulation order. Obtain the local normal equations from the exact
     # scalar-fit owner with its full grid and original response-column layout.
     # Its Gram columns are independent of the dummy response column.
-    if (p) {
+    if (p && !reuse) {
       moments <- do.call(npksum,c(list(txdat=x,exdat=e,bws=h,
         tydat=cbind(0,W),weights=W),kernel))$ksum
       grams <- array(moments,c(ncol(W),ncol(W)+1L,nrow(e)))[,-1L,,drop=FALSE]
@@ -175,24 +186,19 @@
     streaming <- !dense && !order && n * as.double(nrow(e)) > cache$remaining
     certify <- if (certify.response && (dense || rows.only)) logical(nrow(e))
     sensitive <- logical(nrow(e))
-    if (p == 1L && ncol(x) == 1L && all(numeric.cols) && order <= 1L &&
-        .np_iv_ll_kernel(kernel))
-      sensitive[.np_iv_ll_sensitive(grams)] <- TRUE
-    reuse.inverse <- rows.only && p==1L && ncol(W)==2L && !is.null(cache)
+    if (!reuse && .np_iv_glp_centerable(x, W, kernel, order))
+      sensitive[.np_iv_glp_sensitive(grams)] <- TRUE
+    reuse.inverse <- rows.only && p>0L && !is.null(cache) && !order &&
+      ((p==1L && ncol(W)==2L) ||
+       (isTRUE(cache$derivatives) && as.double(nrow(e))*ncol(W)^2<=262144))
     positive <- NULL
-    if (reuse.inverse) {
-      key <- if (identical(x,e)) "training.inverse" else "external.inverse"
-      saved <- cache[[key]]
-      inputs <- list(x,e,h,kernel)
-      reuse <- order && !is.null(saved) && identical(saved$inputs,inputs)
-    }
-    if (reuse.inverse && reuse) {
+    if (reuse) {
       sensitive <- saved$sensitive
       if (length(certify)) certify <- saved$certify
       if (!is.null(cache$level.ridge))
         cache$level.ridge$gradient <- E[cache$level.ridge$i,,drop=FALSE]
       for (j in seq_len(nrow(e))) C[j,] <- drop(saved$inv[,,j] %*% E[j,])
-      rm(moments,grams,saved)
+      rm(saved)
     } else if (p) {
       if (reuse.inverse) inv <- array(0,dim(grams))
       ridge <- npRidgeSequenceAdditive(n.train=n,cap=1.0)
@@ -228,9 +234,9 @@
         }
       }
       if (reuse.inverse) {
-        cache[[key]] <- list(inputs=inputs,inv=inv,sensitive=sensitive,certify=certify)
+        cache[[key]] <- list(inputs=inputs,W=W,bw=bw,inv=inv,sensitive=sensitive,certify=certify)
         if (!is.null(positive)) {
-          # Only adaptive scalar LL asks for the conditional derivative.
+          # The adaptive affine stage asks for the conditional derivative.
           # Keep the exact factor, basis and mass behind the blended fit.
           idx <- which(positive>0)
           cache$level.ridge <- list(i=idx,lambda=positive[idx],mass=grams[1L,1L,idx],
@@ -262,9 +268,9 @@
       K <- kernel.rows(i)
       out <- tcrossprod(C[i,,drop=FALSE], W) * t(K)
       for (j in which(sensitive[i])) {
-        row <- .np_iv_ll_centered_row(x[[1L]], e[[1L]][i[j]], K[, j])
+        row <- .np_iv_glp_centered_row(x[[1L]], e[[1L]][i[j]], K[, j])
         if (length(certify) && certify[i[j]] &&
-            !.np_iv_ll_certified(row, x[[1L]], e[[1L]][i[j]]))
+            !.np_iv_glp_certified(row, x[[1L]], e[[1L]][i[j]]))
           .np_iv_unresolved(if (dense) "IV plot" else "IV",
                             " cannot resolve a bounded local-linear response row at evaluation row ", i[j])
         if (!is.null(row)) out[j, ] <- if (order) row$slope else row$level
@@ -292,7 +298,7 @@
           i <- candidates[k]
           K <- kernel.rows(i)
           for (b in seq_along(i)) {
-            row <- .np_iv_ll_centered_row(x[[1L]], e[[1L]][i[b]], K[,b])
+            row <- .np_iv_glp_centered_row(x[[1L]], e[[1L]][i[b]], K[,b])
             if (is.null(row)) sensitive[i[b]] <- FALSE
             else if (!is.null(saved)) saved[k[b],] <- row$level
           }

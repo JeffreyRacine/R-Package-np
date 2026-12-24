@@ -30,7 +30,7 @@
 # A raw intercept/slope Gram can lose precision when nearly all kernel mass
 # falls on one distant observation. Preserve the selected unregularized fit
 # and evaluate its linear response weights in centered coordinates.
-.np_iv_ll_sensitive <- function(grams) {
+.np_iv_glp_sensitive <- function(grams) {
   a <- grams[1L, 1L, ]
   b <- grams[1L, 2L, ]
   c <- grams[2L, 2L, ]
@@ -44,7 +44,7 @@
           a * c - b * b <= sqrt(.Machine$double.eps) * (a + c)^2)
 }
 
-.np_iv_ll_centered_row <- function(x, at, kernel) {
+.np_iv_glp_centered_row <- function(x, at, kernel) {
   if (any(!is.finite(kernel)) || any(kernel < 0)) return(NULL)
   mass <- max(kernel)
   if (mass < .Machine$double.xmin) return(NULL)
@@ -70,9 +70,9 @@
 
 # Replace only successfully resolved zero-ridge rows. The same kernel-weight
 # units and scalar moment row define the fitted curve, CV and AIC leverage.
-.np_iv_ll_repair_fit <- function(fit, ridge, grams, x, ex, y, h, kernel,
+.np_iv_glp_repair_fit <- function(fit, ridge, grams, x, ex, y, h, kernel,
                                  slope = NULL, leverage = NULL, loo = FALSE) {
-  sites <- .np_iv_ll_sensitive(grams)
+  sites <- .np_iv_glp_sensitive(grams)
   sites <- sites[ridge[sites] == 0]
   changed <- FALSE
   if (length(sites)) {
@@ -87,7 +87,7 @@
       if (loo) weights[cbind(ix, seq_along(ix))] <- 0
       for (j in seq_along(ix)) {
         i <- ix[j]
-        row <- .np_iv_ll_centered_row(x[[1L]], ex[[1L]][i], weights[, j])
+        row <- .np_iv_glp_centered_row(x[[1L]], ex[[1L]][i], weights[, j])
         if (is.null(row)) next
         changed <- TRUE
         fit[i] <- sum(row$level * y)
@@ -99,10 +99,13 @@
   list(fit = fit, slope = slope, leverage = leverage, changed = changed)
 }
 
-.np_iv_ll_kernel <- function(dots) {
+# The centered identity needs precisely the intercept and one linear
+# term. Determine it from the fitted design, independently of spelling.
+.np_iv_glp_centerable <- function(x, W, dots, order = 0L) {
   # Deleting a donor from fixed-bandwidth kernel rows is literal LOO.
   # Adaptive weights and signed higher-order kernels keep their own owner.
-  (is.null(dots[["bwtype"]]) || identical(dots[["bwtype"]], "fixed")) &&
+  ncol(W) == 2L && ncol(x) == 1L && is.numeric(x[[1L]]) && order <= 1L &&
+    (is.null(dots[["bwtype"]]) || identical(dots[["bwtype"]], "fixed")) &&
     (is.null(dots[["ckerorder"]]) || isTRUE(dots[["ckerorder"]] == 2L))
 }
 
@@ -732,9 +735,8 @@ for (i in seq_len(n.eval)) {
       grad <- matrix(grad, nrow=n.eval, ncol=num.numeric)
       if(num.numeric > 1L) colnames(grad) <- names(txdat)[txdat.numeric]
 
-      if (identical(as.integer(degree),1L) && deriv == 1L && num.numeric == 1L && ncol(txdat) == 1L &&
-          .np_iv_ll_kernel(list(...))) {
-        updated <- .np_iv_ll_repair_fit(mhat, ridge, tww, txdat, exdat, tydat, bws,
+      if (deriv == 1L && .np_iv_glp_centerable(txdat, W, list(...), deriv)) {
+        updated <- .np_iv_glp_repair_fit(mhat, ridge, tww, txdat, exdat, tydat, bws,
           list(bandwidth.divide = bandwidth.divide, ukertype = ukertype,
                okertype = okertype, ...), slope = grad, loo = leave.one.out)
         mhat <- updated$fit
@@ -822,9 +824,8 @@ for (i in seq_len(n.eval)) {
         tyw <- matrix(tww[,1,,drop=FALSE], nrow=ncol(W), ncol=n)
         tww <- tww[,-1,,drop=FALSE]
 
-        scalar.ll <- length(degree) == 1L && degree == 1L && ncol(xdat) == 1L &&
-          is.numeric(xdat[[1L]]) && .np_iv_ll_kernel(list(...))
-        if (scalar.ll) ridge.used <- numeric(n)
+        centerable <- .np_iv_glp_centerable(xdat, W, list(...))
+        if (centerable) ridge.used <- numeric(n)
         ridge.grid <- npRidgeSequenceAdditive(n.train=n, cap=1.0)
         I.nc <- diag(ncol(W))
         mean.loo <- numeric(n)
@@ -832,14 +833,14 @@ for (i in seq_len(n.eval)) {
 for (i in seq_len(n)) {
           factor <- factor.at(i)
           if (is.null(factor)) return(maxPenalty)
-          if (scalar.ll) ridge.used[i] <- factor$ridge
+          if (centerable) ridge.used[i] <- factor$ridge
           mean.i <- W[i,,drop=FALSE] %*% (factor$inverse %*% tyw[,i])
           alpha.i <- min(1, factor$ridge)
           mean.loo[i] <- (1-alpha.i)*mean.i + alpha.i*tyw[1,i]/NZD(tww[1,1,i])
         }
 
-        if (scalar.ll) {
-          updated <- .np_iv_ll_repair_fit(mean.loo, ridge.used, tww, xdat, xdat, ydat, bws,
+        if (centerable) {
+          updated <- .np_iv_glp_repair_fit(mean.loo, ridge.used, tww, xdat, xdat, ydat, bws,
             list(bandwidth.divide = bandwidth.divide, ukertype = ukertype,
                  okertype = okertype, ...), loo = TRUE)
           mean.loo <- updated$fit
@@ -946,9 +947,8 @@ for (i in seq_len(n)) {
         tyw <- matrix(tww[,1,,drop=FALSE], nrow=ncol(W), ncol=n)
         tww <- tww[,-1,,drop=FALSE]
 
-        scalar.ll <- length(degree) == 1L && degree == 1L && ncol(xdat) == 1L &&
-          is.numeric(xdat[[1L]]) && .np_iv_ll_kernel(list(...))
-        if (scalar.ll) ridge.used <- numeric(n)
+        centerable <- .np_iv_glp_centerable(xdat, W, list(...))
+        if (centerable) ridge.used <- numeric(n)
         ridge.grid <- npRidgeSequenceAdditive(n.train=n, cap=1.0)
         I.nc <- diag(ncol(W))
         ghat <- trH.comp <- numeric(n)
@@ -956,7 +956,7 @@ for (i in seq_len(n)) {
 for (i in seq_len(n)) {
           factor <- factor.at(i)
           if (is.null(factor)) return(maxPenalty)
-          if (scalar.ll) ridge.used[i] <- factor$ridge
+          if (centerable) ridge.used[i] <- factor$ridge
           inverse <- factor$inverse
           alpha.i <- min(1, factor$ridge)
           ghat.i <- W[i,,drop=FALSE] %*% (inverse %*% tyw[,i])
@@ -965,8 +965,8 @@ for (i in seq_len(n)) {
             t(W[i,,drop=FALSE]) + alpha.i/NZD(tww[1,1,i])
         }
 
-        if (scalar.ll) {
-          updated <- .np_iv_ll_repair_fit(ghat, ridge.used, tww, xdat, xdat, ydat, bws,
+        if (centerable) {
+          updated <- .np_iv_glp_repair_fit(ghat, ridge.used, tww, xdat, xdat, ydat, bws,
             list(bandwidth.divide = bandwidth.divide, ukertype = ukertype,
                  okertype = okertype, ...), leverage = kernel.i.eq.j * trH.comp)
           ghat <- updated$fit
@@ -977,7 +977,7 @@ for (i in seq_len(n)) {
 
         if (any(trH.comp == maxPenalty))
           return(maxPenalty)
-        trH <- if (scalar.ll && updated$changed)
+        trH <- if (centerable && updated$changed)
           sum(updated$leverage) else kernel.i.eq.j * sum(trH.comp)
 
         aic.penalty <- (1+trH/n)/(1-(trH+2)/n)
@@ -2672,6 +2672,25 @@ summary.npregiv <- function(object, ...) {
   identical(errors, "asymptotic") || identical(errors, "bootstrap")
 }
 
+# Interval controls never select a method implicitly.
+.np_iv_plot_inference <- function(supplied) {
+  if (identical(supplied, list(errors = "none"))) return(list())
+  if (length(supplied) && !.np_iv_interval_errors(supplied[["errors"]]))
+    stop("IV interval controls require asymptotic or bootstrap errors", call. = FALSE)
+  supplied
+}
+
+# Match the analytic provider before checking eligibility. Factor levels
+# and factor contrasts have their own exact center requirements.
+.np_iv_analytic_center <- function(supplied) {
+  if (!"center" %in% names(supplied)) return("estimate")
+  center <- supplied[["center"]]
+  if (!is.character(center) || is.object(center) || !is.null(dim(center)) ||
+      length(center) != 1L || is.na(center))
+    stop("center must specify one value", call. = FALSE)
+  match.arg(center[[1L]], c("estimate", "bias-corrected"))
+}
+
 .np_plot_validate_npregiv_call <- function(call,
                                            method_args,
                                            context,
@@ -2735,12 +2754,9 @@ plot.npregiv <- function(x,
     interval.errors = ...elt(match("errors", names(matched.call[["..."]])))
   )
   dots <- list(...)
-  supplied <- dots[names(dots) %in% inference.args]
+  supplied <- .np_iv_plot_inference(dots[names(dots) %in% inference.args])
   graphics <- dots[!names(dots) %in% inference.args]
   if (!length(graphics)) graphics <- list()
-  if (identical(supplied, list(errors = "none"))) supplied <- list()
-  if (length(supplied) && !.np_iv_interval_errors(supplied$errors))
-    stop("IV interval controls require asymptotic or bootstrap errors", call. = FALSE)
   if (!identical(slope.method, "reported") && !identical(slope.method, "differentiated"))
     stop('slope.method must be "reported" or "differentiated".', call. = FALSE)
   continuous <- FALSE
@@ -2755,7 +2771,7 @@ plot.npregiv <- function(x,
   if (slope.method == "differentiated" &&
       !(continuous && identical(supplied$bootstrap, "inid")) && !analytic)
     stop("The differentiated slope requires continuous IV independent pairs bands.", call. = FALSE)
-  if (analytic && identical(supplied$center, "bias-corrected"))
+  if (analytic && .np_iv_analytic_center(supplied) == "bias-corrected")
     stop("Analytic bands for the moment-corrected continuous IV curve are unavailable: weaker-instrument validation failed. Use center = \"estimate\" for the regularized fit.", call. = FALSE)
   explicit.slope <- !missing(slope.method)
   run <- function() {
@@ -2780,7 +2796,7 @@ plot.npregiv <- function(x,
     if (contrast && identical(supplied$errors,"bootstrap"))
       return(.np_iv_effect_boot(x, spec, supplied, graphics, output))
     if (identical(supplied$errors, "asymptotic") && (isTRUE(spec$continuous) || contrast)) {
-      if (identical(supplied$center, "bias-corrected"))
+      if (!analytic && !contrast && .np_iv_analytic_center(supplied) == "bias-corrected")
         stop("Analytic bands for the moment-corrected continuous IV curve are unavailable: weaker-instrument validation failed. Use center = \"estimate\" for the regularized fit.", call. = FALSE)
       return(.np_iv_asymptotic_bands(x, spec, supplied, graphics, output,
         if (explicit.slope) slope.method))
