@@ -1,6 +1,6 @@
 test_that("namespace hygiene scanner distinguishes defects from allowed patterns", {
   mkroot <- function() {
-    root <- tempfile("np-namespace-hygiene-")
+    root <- tempfile("np+[test].namespace-hygiene-")
     dir.create(root, recursive = TRUE, showWarnings = FALSE)
     writeLines(c("Package: np", "Version: 0.0.0"), file.path(root, "DESCRIPTION"))
     root
@@ -16,6 +16,7 @@ test_that("namespace hygiene scanner distinguishes defects from allowed patterns
     file.path(good, "R", "good.R")
   )
   good.scan <- np_namespace_hygiene_scan(good)
+  expect_identical(good.scan$files$rel, "R/good.R")
   expect_identical(nrow(good.scan$runtime_same_package), 0L)
   expect_identical(nrow(good.scan$runtime_external_triple), 0L)
   expect_identical(nrow(good.scan$runtime_external_double), 1L)
@@ -44,6 +45,8 @@ test_that("namespace hygiene scanner distinguishes defects from allowed patterns
 
 test_that("runtime package surfaces avoid forbidden namespace qualification", {
   scan <- np_namespace_hygiene_scan()
+  expect_true(any(scan$files$surface == "runtime"))
+  expect_true(any(scan$files$surface == "tests"))
 
   expect_identical(
     nrow(scan$runtime_same_package),

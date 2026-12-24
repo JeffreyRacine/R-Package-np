@@ -28,10 +28,10 @@ np_test_read_incumbent_c_source <- function(con, ...) {
   # Keep the clone wiring visible, without counting macro-renamed bodies as
   # duplicate incumbent definitions. Existing raw-source wiring tests stay raw.
   out <- as.list(lines)
-  source.dir <- normalizePath(dirname(con), mustWork = TRUE)
+  source.dir <- normalizePath(dirname(con), winslash = "/", mustWork = TRUE)
   for (i in seq_along(before)) {
     fragment <- normalizePath(file.path(source.dir, names.before[[i]]),
-                              mustWork = TRUE)
+                              winslash = "/", mustWork = TRUE)
     if (!startsWith(fragment, paste0(source.dir, "/conditional_literal/")))
       stop("Conditional fragment escaped source directory", call. = FALSE)
     body <- base::readLines(fragment, ...)

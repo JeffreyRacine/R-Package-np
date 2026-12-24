@@ -116,7 +116,7 @@ np_test_compact_source <- function(source) {
 }
 
 np_namespace_hygiene_scan <- function(root = np_namespace_hygiene_root(), pkg = "np") {
-  root <- normalizePath(root, mustWork = TRUE)
+  root <- normalizePath(root, winslash = "/", mustWork = TRUE)
 
   surface_for <- function(rel) {
     if (grepl("^tests/", rel))
@@ -130,15 +130,26 @@ np_namespace_hygiene_scan <- function(root = np_namespace_hygiene_root(), pkg = 
     grepl("\\.R$", rel) | basename(rel) %in% c("Rprofile", ".Rprofile")
   }
 
-  all <- list.files(root, recursive = TRUE, full.names = TRUE, all.files = FALSE, no.. = TRUE)
-  all <- all[file.info(all)$isdir %in% FALSE]
-  rel <- sub(paste0("^", root, "/?"), "", normalizePath(all, mustWork = TRUE))
-  keep <- is_r_like_file(rel) & grepl("^(R|inst|demo|tests)/", rel)
+  # Classify the relative names directly. Checkout names can contain regex operators.
+  rel <- list.files(root, recursive = TRUE, all.files = FALSE, no.. = TRUE)
+  if (.Platform$OS.type == "windows")
+    rel <- chartr("\\", "/", rel)
+  rel <- rel[is_r_like_file(rel) & grepl("^(R|inst|demo|tests)/", rel)]
+  if (!length(rel))
+    stop("No R source files found for namespace checks", call. = FALSE)
+
+  # Restrict only the sources we will parse, including any linked files.
+  prefix <- if (endsWith(root, "/")) root else paste0(root, "/")
+  paths <- normalizePath(file.path(root, rel), winslash = "/", mustWork = TRUE)
+  if (any(!startsWith(paths, prefix)))
+    stop("Namespace scan path escaped package root", call. = FALSE)
+  if (anyDuplicated(paths))
+    stop("Duplicate namespace scan path", call. = FALSE)
 
   files <- data.frame(
-    path = normalizePath(all[keep], mustWork = TRUE),
-    rel = rel[keep],
-    surface = vapply(rel[keep], surface_for, character(1L)),
+    path = paths,
+    rel = rel,
+    surface = vapply(rel, surface_for, character(1L)),
     stringsAsFactors = FALSE
   )
 
