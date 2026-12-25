@@ -18,6 +18,7 @@ typedef struct {
   const int *parsed_counts;
   const double *const *parsed_support;
   NP_GateOverrideCtx saved, gate;
+  NP_DiscProfileCache saved_profiles;
   int *codes, *op, *cont_ok, *uno_ok, *ord_ok, *counts;
   double *cont_hmin, *cont_k0, *uno_const, *ord_const, *lambda;
   double **train_con, **eval_con, **support;
@@ -41,6 +42,8 @@ static void np_plot_gate_cleanup(void *data, Rboolean jump)
   NPPlotGateCall *c = (NPPlotGateCall *)data;
   (void)jump;
   if(c->installed) {
+    np_disc_profile_cache_clear();
+    np_disc_profile_cache = c->saved_profiles;
     np_gate_override_ctx = c->saved;
     c->installed = 0;
   }

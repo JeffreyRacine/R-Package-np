@@ -3162,6 +3162,9 @@ static inline void np_cont_largeh_cache_clear(void){
 
 void np_cont_largeh_cache_clear_extern(void){
   np_cont_largeh_cache_clear();
+  /* Both caches borrow positions from the same immutable search.
+   * The allocator may recycle these column addresses on the next call. */
+  np_disc_profile_cache_clear();
 }
 
 static int np_disc_profile_cache_match(const int num_xt,
