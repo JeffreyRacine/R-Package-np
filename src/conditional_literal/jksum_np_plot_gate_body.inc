@@ -2,6 +2,10 @@ static SEXP np_plot_gate_body(void *data)
 {
   NPPlotGateCall *c = (NPPlotGateCall *)data;
   np_plot_gate_prepare(c);
+  /* Column addresses can recur across calls. Give this request an
+   * empty table while retaining any arrays borrowed by its caller. */
+  c->saved_profiles = np_disc_profile_cache;
+  memset(&np_disc_profile_cache, 0, sizeof(np_disc_profile_cache));
   c->saved = np_gate_override_ctx;
   c->installed = 1;
   np_gate_override_ctx = c->gate;
