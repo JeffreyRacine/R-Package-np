@@ -1,7 +1,7 @@
 # Complete, exact within-frame partition or a scalar structural reason.
 # A class that requires the original representation stays with its owner.
 .np_exact_profiles <- function(cols, limit) {
-  .Call("C_np_exact_profiles", cols, as.integer(limit), PACKAGE = "npRmpi")
+  .Call("C_np_exact_profiles", cols, if (!is.null(limit)) as.integer(limit), PACKAGE = "npRmpi")
 }
 
 # The root's scalar travels with the existing command. A bad setting is

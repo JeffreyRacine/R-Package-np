@@ -291,29 +291,41 @@
   if (group) out[,gram$id,drop=FALSE] else out
 }
 
+# Retain even the NULL decisions. The model is replaced at every stage.
+.np_bho_maps <- function(s) {
+  if (s$refined) return(list(wx=.np_bh_profiles(c(s$w,s$x),s$n)))
+  list(x=.np_bh_profiles(s$x,s$n),w=.np_bh_profiles(s$w,s$n),
+       z=.np_bh_profiles(s$z,s$n))
+}
+
 .np_bho_projection <- function(s,i) {
   n <- s$n
   if (s$refined) {
-    A <- .np_bh_rows(c(s$w,s$x),i,n,s$b,mass=s$mwx)/n
+    A <- .np_bh_rows(c(s$w,s$x),i,n,s$b,mass=s$mwx,map=s$maps$wx)/n
     A[cbind(seq_along(i),i)] <- 0
     return(list(A=A))
   }
-  X <- .np_bh_rows(s$x,i,n,s$b)
-  W <- .np_bh_rows(s$w,i,n,s$b)
-  D <- X*.np_bh_rows(s$z,i,n,s$b)
+  X <- .np_bh_rows(s$x,i,n,s$b,map=s$maps$x)
+  W <- .np_bh_rows(s$w,i,n,s$b,map=s$maps$w)
+  D <- X*.np_bh_rows(s$z,i,n,s$b,map=s$maps$z)
   C <- X*(W-.np_bho_times(D/(n*s$d[i]),s$kw))/n
   A <- X*W/n
   A[cbind(seq_along(i),i)] <- 0
   list(A=A,C=C)
 }
 
-.np_bho_task <- function(a,rank,s) {
+.np_bho_task <- function(a,rank,state) {
   i <- a$ids
   ans <- list(ids=i,rank=rank)
   if (!length(i)) return(ans)
+  s <- state$model
   if (a$type=="bh.deleted")
     return(c(ans,.np_bh_loo(s$y,c(s$z,s$x),i,s$h,s$order)))
   if (a$type!="bh.operator") stop("unknown BH operator request")
+  if (is.null(s[["maps"]])) {
+    s$maps <- .np_bho_maps(s)
+    state$model <- s
+  }
   n <- s$n
   L <- .np_bho_projection(s,i)
   # Form only these rows of the observation-space Gram, multiplying
@@ -337,8 +349,8 @@
   if (adjoint) left <- .np_bho_times(A,s$kw)/n
   for (j in .np_exog_tile(n,s$step)) {
     if (adjoint) {
-      W <- .np_bh_rows(s$w,j,n,s$b)
-      D <- .np_bh_rows(s$z,j,n,s$b)/s$d[j]
+      W <- .np_bh_rows(s$w,j,n,s$b,map=s$maps$w)
+      D <- .np_bh_rows(s$z,j,n,s$b,map=s$maps$z)/s$d[j]
       G[,j] <- (tcrossprod(A,W)-tcrossprod(left,D))/n
       if (first) {
         W[cbind(seq_along(j),j)] <- 0
