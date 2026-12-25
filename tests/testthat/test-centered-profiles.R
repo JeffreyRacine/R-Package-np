@@ -1,4 +1,4 @@
-test_that("IV exact profiles are independent of the row storage allowance", {
+test_that("enabled BH reuse preserves physical keys and independent IV selection", {
   saved <- options(np.profile.compress = FALSE)
   on.exit(options(saved), add = TRUE)
   for (g in 17:19) {
@@ -12,7 +12,10 @@ test_that("IV exact profiles are independent of the row storage allowance", {
            iv = .np_iv_site_map(dat, 57000L))
     }
     a <- run(FALSE)
-    expect_identical(run(TRUE), a)
+    enabled <- run(TRUE)
+    expect_identical(enabled$iv, a$iv)
+    expect_identical(enabled$bh$at, which(!duplicated(dat)))
+    expect_identical(enabled$bh$key, match(j, unique(j)))
     expect_identical(is.null(a$bh), g > 18L)
     expect_identical(a$iv$index, match(j, unique(j)))
     if (g <= 18L) {

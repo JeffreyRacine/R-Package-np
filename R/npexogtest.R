@@ -889,21 +889,24 @@ summary.npexogtest <- function(object, ...) {
 .np_bh_profiles <- function(cols, n) {
   if (!length(cols) || !any(vapply(cols,is.numeric,TRUE))) return(NULL)
   for (v in cols) if (!is.null(names(v)) || !anyDuplicated(v)) return(NULL)
-  if (length(cols)>1L && .np_profile_enabled()) {
-    part <- .np_exact_profiles(cols, floor(n/2))
+  # Profile requests share the occupied-key index. The original
+  # opportunistic reuse policy applies only without a request.
+  requested <- .np_profile_enabled()
+  if (requested) {
+    part <- .np_exact_profiles(cols, NULL)
     if (is.list(part)) return(list(at=part$first, key=part$id))
     if (identical(part, "limit")) return(NULL)
   }
   key <- if (length(cols)==1L) match(cols[[1L]],unique(cols[[1L]])) else
     .np_exog_codes(cols)
   at <- which(!duplicated(key))
-  if (length(at)<=n/2) list(at=at,key=key)
+  if (length(at)<n && (requested || length(at)<=n/2)) list(at=at,key=key)
 }
 
-.np_bh_rows <- function(cols,i,n,h,order=2L,mass=NULL) {
+.np_bh_rows <- function(cols,i,n,h,order=2L,mass=NULL,
+                        map=.np_bh_profiles(cols,n)) {
   # Compute once per identical tuple. Restore the original matrix before
   # deleting the observation, normalizing weights or multiplying responses.
-  map <- .np_bh_profiles(cols,n)
   if (!is.null(map)) {
     cols <- lapply(cols,function(v) v[map$at])
     n <- length(map$at)
@@ -1125,7 +1128,7 @@ summary.npexogtest <- function(object, ...) {
   if (a$owner!=rank) stop("incorrect BH owner")
   out <- list(rank=rank,ids=a$ids)
   if (a$type %in% c("bh.operator","bh.deleted"))
-    return(.np_bho_task(a,rank,state$model))
+    return(.np_bho_task(a,rank,state))
   if (a$type=="bh.init") {
     if (isTRUE(a[["staged"]])) {
       state$bh <- state$model
