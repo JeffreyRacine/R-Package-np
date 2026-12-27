@@ -95,3 +95,80 @@
     if (!is.null(values[[name]])) values[[name]] <- take(values[[name]])
   values
 }
+
+# Keep ordinary columns and factor identities. A classed numeric variable
+# can define its own representation. Use the coordinate already supplied
+# to the kernel. Arguments stay lazy until grouping is requested.
+.np_fit_columns <- function(frame, coordinates) {
+  columns <- unclass(frame)
+  for (j in seq_along(columns)) {
+    x <- columns[[j]]
+    if (is.object(x) && !is.factor(x))
+      columns[[j]] <- coordinates[, j]
+  }
+  columns
+}
+
+# With a NULL limit only a completed all-distinct scan returns "limit".
+.np_fit_partition <- function(columns, fit, role) {
+  part <- .np_exact_profiles(columns, NULL)
+  if (is.list(part) || identical(part, "limit")) return(part)
+  n <- if (length(columns)) length(columns[[1L]]) else 0L
+  stop(sprintf(paste0("%s: np.profile.compress=TRUE cannot partition %d %s rows (%s). ",
+                      "Check the numeric and factor coordinates or set ",
+                      "np.profile.compress=FALSE to request full evaluation."),
+               fit, n, role, part), call. = FALSE)
+}
+
+# A fixed kernel value depends only on the coordinates, not the weight
+# or multiplicity of the observation. Keep the existing sum in case order.
+.np_ordered_fit <- function(bws, opt, conditional = FALSE) {
+  if (opt$int_do_tree != DO_TREE_NO || opt$BANDWIDTH_den_extern != BW_FIXED)
+    return(FALSE)
+  if (conditional) {
+    opt$num_xcon > 0L && opt$num_ycon > 0L &&
+      !(opt$num_xuno || opt$num_xord || opt$num_yuno || opt$num_yord) &&
+      identical(bws$cxkertype, "gaussian") && bws$cxkerorder == 2L &&
+      identical(bws$cykertype, "gaussian") && bws$cykerorder == 2L &&
+      identical(bws$cxkerbound, "none") && identical(bws$cykerbound, "none")
+  } else {
+    opt$num_con > 0L && !(opt$num_uno || opt$num_ord) &&
+      identical(bws$ckertype, "gaussian") && bws$ckerorder == 2L &&
+      identical(bws$ckerbound, "none")
+  }
+}
+
+.np_marginal_rows <- function(bws, opt, training, evaluation, original) {
+  if (!.np_ordered_fit(bws, opt) || !.np_profile_enabled())
+    return(list(query = original))
+  fit <- if (opt$densOrDist == NP_DO_DENS) "npudens" else "npudist"
+  donors <- .np_fit_partition(training, fit, "donor")
+  query <- if (opt$no.e) donors else .np_fit_partition(evaluation, fit, "evaluation")
+  list(query = if (is.list(query)) query,
+       donor = if (is.list(donors)) donors$id)
+}
+
+.np_conditional_rows <- function(bws, opt, engine, x, y, ex, ey, original) {
+  if (engine != REGTYPE_LP0 || opt$gradients ||
+      !.np_ordered_fit(bws, opt, conditional = TRUE) || !.np_profile_enabled())
+    return(list(query = original))
+  fit <- if (opt$densOrDist == NP_DO_DENS) "npcdens" else "npcdist"
+  # Joint repeats imply X repeats. For a separate evaluation frame the
+  # target partition is independent of both training partitions.
+  den <- .np_fit_partition(x, fit, "explanatory donor")
+  if (is.list(den)) {
+    joint <- .np_fit_partition(c(x, y), fit, "joint donor")
+    donor <- list(den$id, if (is.list(joint)) joint$id)
+  } else {
+    donor <- joint <- NULL
+  }
+  query <- if (opt$no.exy) joint else .np_fit_partition(c(ex, ey), fit, "evaluation")
+  list(query = if (is.list(query)) query, donor = donor)
+}
+
+.np_fit_options <- function(opt, rows, attribute) {
+  options <- as.integer(opt)
+  donor <- rows[["donor", exact = TRUE]]
+  if (!is.null(donor)) attr(options, attribute) <- donor
+  options
+}

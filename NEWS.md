@@ -1,5 +1,12 @@
 # np 0.80-4
 
+* With profile compression enabled, fixed second-order Gaussian
+  density and distribution fits on continuous variables can reuse kernel
+  values for repeated observations. This applies to unbounded fits without
+  a tree, including ordinary local-constant conditional fits without
+  gradients. Each observation retains its contribution in the original
+  summation order.
+
 * IV regression reuses polynomial projections for fitting, tuning and
   case contributions, including high-degree raw and Bernstein requests.
   More accurate unpenalized projections can change selected bandwidths.
