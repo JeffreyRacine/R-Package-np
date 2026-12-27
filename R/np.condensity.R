@@ -377,6 +377,8 @@ npcdens.conbandwidth <- function(bws,
   ## at this stage, data to be sent to the c routines must be converted to
   ## numeric type.
   
+  training.x <- txdat
+  training.y <- tydat
   tydat = toMatrix(tydat)
 
   tyuno = tydat[, bws$iyuno, drop = FALSE]
@@ -572,9 +574,14 @@ npcdens.conbandwidth <- function(bws,
   cxker.bounds.c <- npKernelBoundsMarshal(bws$cxkerlb[bws$ixcon], bws$cxkerub[bws$ixcon])
   cyker.bounds.c <- npKernelBoundsMarshal(bws$cykerlb[bws$iycon], bws$cykerub[bws$iycon])
 
-  query.map <- .np_profile_query(enrow, bws$xncon + bws$yncon, txeval, tyeval,
-    eligible = (!no.exy || (enrow >= 32L && isTRUE(myopti$int_do_tree == DO_TREE_NO))) && is.null(higher.se.request) &&
-      .np_profile_query_type(bws[["type", exact = TRUE]], no.exy) && !beta.kernel)
+  rows.plan <- .np_conditional_rows(bws, myopti, reg.c$code,
+    .np_fit_columns(training.x, txdat), .np_fit_columns(training.y, tydat),
+    .np_fit_columns(txeval, if (no.exy) txdat else exdat),
+    .np_fit_columns(tyeval, if (no.exy) tydat else eydat),
+    original = .np_profile_query(enrow, bws$xncon + bws$yncon, txeval, tyeval,
+      eligible = (!no.exy || (enrow >= 32L && isTRUE(myopti$int_do_tree == DO_TREE_NO))) && is.null(higher.se.request) &&
+        .np_profile_query_type(bws[["type", exact = TRUE]], no.exy) && !beta.kernel))
+  query.map <- rows.plan[["query", exact = TRUE]]
   query.n <- enrow
   if (!is.null(query.map)) {
     query.n <- query.map$G
@@ -611,7 +618,7 @@ npcdens.conbandwidth <- function(bws,
           as.double(bws$ymcv), as.double(attr(bws$ymcv, "pad.num")),
           as.double(bws$xmcv), as.double(attr(bws$xmcv, "pad.num")),
           as.double(bws$nconfac), as.double(bws$ncatfac), as.double(bws$sdev),
-          as.integer(myopti),
+          .np_fit_options(myopti, rows.plan, ".np.conditional.donors"),
           as.integer(query.n),
           as.integer(bws$xndim),
           as.double(cxker.bounds.c$lb),

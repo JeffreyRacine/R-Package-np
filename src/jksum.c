@@ -5918,7 +5918,7 @@ static int NP_NOINLINE np_accel_gauss_product_try(
   const int ni = n;
 
   if((xt == NULL) || (xeval == NULL) || (bandwidth == NULL) ||
-     (out == NULL) || (ndim < 2) || (n < 256))
+     (out == NULL) || (ndim < 2) || (n < 1))
     return 0;
 
   for(int d = 0; d < ndim; d++){
@@ -6689,13 +6689,14 @@ static int NP_NOINLINE np_ckernelv_accel_try(const int KERNEL,
                                              const double invnorm,
                                              double * const xw,
                                              double * const result,
-                                             const XL * const xl)
+                                             const XL * const xl,
+                                             const int dispatch_width)
 {
 #if NP_ACCEL_GAUSS_COMPILED
   if(np_mseries_accelerate_enabled_cache &&
      ((KERNEL >= 0 && KERNEL <= 3) || KERNEL == 30) &&
      xl == NULL &&
-     num_xt >= 256 &&
+     dispatch_width >= 256 && num_xt > 0 &&
      np_accel_gauss_resolve() &&
      np_accel_gauss_scratch_ensure(num_xt)) {
     const double coef = (KERNEL == 30) ? invnorm : invnorm*ONE_OVER_SQRT_TWO_PI;
@@ -6834,7 +6835,7 @@ void np_ckernelv(const int KERNEL,
   }
 
   if(np_ckernelv_accel_try(KERNEL, xt, num_xt, bin_do_xw, x, zscale,
-                           invnorm, xw, result, xl))
+                           invnorm, xw, result, xl, num_xt))
     return;
 
   /*
@@ -8880,6 +8881,7 @@ typedef struct {
   int runtime_options_frozen;
   int tree_outer_blas;
   NP_KernelRowTileSink *row_tile_sink;
+  const NPOrderedDonor *ordered_donors;
   NPCategoricalDensityMomentCtx *categorical_density_moments;
   NPCategoricalLeadingMomentCtx *categorical_leading_moments;
   NPConditionalLeadingRatioCtx *conditional_leading_ratio;
@@ -49051,6 +49053,7 @@ void kernel_estimate_dens_dist_categorical_np(int KERNEL_den,
                                               const NPContinuousKernelRoute *kernel_route,
                                               NPContinuousKernelDerivativeDiagnostics *kernel_route_diagnostics,
                                               int categorical_compress,
+                                              const NPOrderedDonor *ordered,
                                               const NPNNGeometryContext *nn_geometry_context){
   /* R owns this optional O(neval) scratch before any call-local native
    * allocations are acquired, including on interruption or allocation error. */
@@ -49449,6 +49452,7 @@ void kernel_estimate_dens_dist_categorical_np(int KERNEL_den,
         categorical_scratch + 2*(size_t)num_obs_eval
     };
     const NP_OuterPackCtx categorical_execution = {
+      .ordered_donors = ordered,
       .categorical_density_moments = compute_categorical_moments ?
         &categorical_moments : NULL,
       .categorical_leading_moments = compute_leading_moments ?
@@ -49458,7 +49462,7 @@ void kernel_estimate_dens_dist_categorical_np(int KERNEL_den,
                                kernel_u,
                                kernel_o,
                                BANDWIDTH_den,
-                               num_obs_train,
+                               ordered ? ordered->n : num_obs_train,
                                num_obs_eval,
                                num_reg_unordered,
                                num_reg_ordered,
@@ -49486,7 +49490,7 @@ void kernel_estimate_dens_dist_categorical_np(int KERNEL_den,
                                NULL, NULL, NULL,
                                matrix_X_unordered_train,
                                matrix_X_ordered_train,
-                               matrix_X_continuous_train,
+                               ordered ? ordered->cols : matrix_X_continuous_train,
                                matrix_X_unordered_eval,
                                matrix_X_ordered_eval,
                                matrix_X_continuous_eval,
@@ -49503,13 +49507,13 @@ void kernel_estimate_dens_dist_categorical_np(int KERNEL_den,
                                NULL, // do not return kernel weights
                                &gate_ctx_local,
                                NULL,
-                               (compute_categorical_moments || compute_leading_moments) ?
+                               (ordered || compute_categorical_moments || compute_leading_moments) ?
                                  &categorical_execution : NULL,
                                NULL, NULL, 0,
                                NULL,
                                NULL); // no permutation kernel weights
 
-    if((compute_categorical_moments || compute_leading_moments) &&
+    if((ordered || compute_categorical_moments || compute_leading_moments) &&
        categorical_moment_status != 0)
       goto cleanup_density_fit;
     categorical_moment_status = 0;
@@ -49571,7 +49575,8 @@ cleanup_density_fit:
   np_cont_largeh_cache_clear();
 
   if(categorical_moment_status != 0)
-    error("categorical density contribution moments could not be computed");
+    error("%s", ordered ? "ordered marginal sum could not be computed" :
+          "categorical density contribution moments could not be computed");
 
   if(beta_route_status != 0) {
     if(kernel_route_diagnostics != NULL &&
@@ -51311,7 +51316,7 @@ const NPNNGeometryContext *nn_geometry_context,
 const int *cat_se_mask,
 int cat_se_distributed,
 int *cat_se_status,
-NPRegressionLPEmptyRows *empty_rows
+NPRegressionLPEmptyRows *empty_rows, const NPConditionalMass *mass
 ){
 
   /* Ordinary generalized-NN callers supply explicit query identity; fixed,
@@ -51768,16 +51773,18 @@ NPRegressionLPEmptyRows *empty_rows
   // xy
   np_progress_fit_set_offset(0);
   np_activate_bounds_xy();
+  const NPOrderedDonor * const donor_xy = mass && mass->xy.n ? &mass->xy : NULL;
   const NP_OuterPackCtx xy_execution = {
+    .ordered_donors = donor_xy,
     .tree_outer_blas = int_TREE_OUTER_BLAS,
     .categorical_leading_moments = leading_density ? &leading_moment : NULL
   };
   int_TREE_OUTER_BLAS = 0;
-  kernel_weighted_sum_np_ctx_ex_conditional_literal(kernel_cXY,
+  const int ordered_xy = kernel_weighted_sum_np_ctx_ex_conditional_literal(kernel_cXY,
                          kernel_uXY,
                          kernel_oXY,
                          BANDWIDTH_den,
-                         num_obs_train,
+                         donor_xy ? donor_xy->n : num_obs_train,
                          num_obs_eval,
                          num_uXY,
                          num_oXY,
@@ -51805,7 +51812,7 @@ NPRegressionLPEmptyRows *empty_rows
                          NULL, NULL, NULL, // partial tree data
                          matrix_XY_unordered_train,
                          matrix_XY_ordered_train,
-                         matrix_XY_continuous_train,
+                         donor_xy ? donor_xy->cols : matrix_XY_continuous_train,
                          matrix_XY_unordered_eval,
                          matrix_XY_ordered_eval,
                          matrix_XY_continuous_eval,
@@ -51824,19 +51831,25 @@ NPRegressionLPEmptyRows *empty_rows
                          permn, // permutations
                          NULL, // do not return kernel weights
                          NULL, NULL,
-                         leading_density || xy_execution.tree_outer_blas ?
+                         leading_density || donor_xy || xy_execution.tree_outer_blas ?
                            &xy_execution : NULL,
                          NULL, NULL,
                          0, // preserve the wrapper's kernel-weight ownership
                          NULL,
                          NULL);
+  if(mass && ordered_xy != 0) {
+    *cat_se_status = 1;
+    goto cleanup_con_dens_dist_categorical;
+  }
 
   //x - we assume x is in xy tree order
   //  - we also reuse kernels and operators because we can
 
   np_progress_fit_set_offset((BANDWIDTH_den == BW_ADAP_NN) ? num_obs_train : num_obs_eval);
   np_activate_bounds_xy();
+  const NPOrderedDonor * const donor_x = mass && mass->x.n ? &mass->x : NULL;
   const NP_OuterPackCtx x_execution = {
+    .ordered_donors = donor_x,
     .tree_outer_blas = int_TREE_OUTER_BLAS,
     .conditional_leading_ratio = leading_ratio ? &ratio_moment : NULL
   };
@@ -51849,11 +51862,11 @@ NPRegressionLPEmptyRows *empty_rows
   }
 #endif
   int_TREE_OUTER_BLAS = 0;
-  kernel_weighted_sum_np_ctx_ex_conditional_literal(kernel_cXY,
+  const int ordered_x = kernel_weighted_sum_np_ctx_ex_conditional_literal(kernel_cXY,
                          kernel_uXY,
                          kernel_oXY,
                          BANDWIDTH_den,
-                         num_obs_train,
+                         donor_x ? donor_x->n : num_obs_train,
                          num_obs_eval,
                          num_X_unordered,
                          num_X_ordered,
@@ -51881,7 +51894,7 @@ NPRegressionLPEmptyRows *empty_rows
                          &nls, icX, NULL,
                          matrix_XY_unordered_train,
                          matrix_XY_ordered_train,
-                         matrix_XY_continuous_train,
+                         donor_x ? donor_x->cols : matrix_XY_continuous_train,
                          matrix_XY_unordered_eval,
                          matrix_XY_ordered_eval,
                          matrix_XY_continuous_eval,
@@ -51900,12 +51913,16 @@ NPRegressionLPEmptyRows *empty_rows
                          permd, // no permutations
                          NULL, // do not return kernel weights
                          NULL, NULL,
-                         leading_ratio || x_execution.tree_outer_blas ?
+                         leading_ratio || donor_x || x_execution.tree_outer_blas ?
                            &x_execution : NULL,
                          NULL, NULL,
                          0, // preserve the wrapper's kernel-weight ownership
                          NULL,
                          NULL);
+  if(mass && ordered_x != 0) {
+    *cat_se_status = 1;
+    goto cleanup_con_dens_dist_categorical;
+  }
 #ifdef NP_ANN_DIRECT_DIAGNOSTIC
   if(ann_uncertainty) ann_radius_equal=np_ann_direct_radius_equal;
 #endif
@@ -52391,7 +52408,7 @@ double ** kdf_deriv,
 double ** kdf_deriv_stderr,
 double * log_likelihood,
 const int *cat_se_mask,
-NPRegressionLPEmptyRows *empty_rows
+NPRegressionLPEmptyRows *empty_rows, const NPConditionalMass *mass
 ){
 #ifdef MPI2
   int *counts = NULL, *displs = NULL;
@@ -52505,10 +52522,10 @@ NPRegressionLPEmptyRows *empty_rows
                                                  0,
                                                  NULL,
                                                  cat_se_mask, 0, &cat_se_status,
-                                                 empty_rows != NULL ? &local_empty : NULL);
+                                                 empty_rows != NULL ? &local_empty : NULL, mass);
   }
 
-  if(cat_se_mask != NULL) {
+  if(cat_se_mask != NULL || mass != NULL) {
     MPI_Allreduce(MPI_IN_PLACE, &cat_se_status, 1, MPI_INT, MPI_MAX, comm[1]);
     if(cat_se_status != 0) {
       status = 2;

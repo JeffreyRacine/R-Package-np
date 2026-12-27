@@ -676,6 +676,10 @@ NPPermutationWeightOutput * const pkw_output,
   int fused_gaussian_fixed_higher_convolution_eligible = 0;
 #if NP_ACCEL_GAUSS_COMPILED
   /* 0 = none, 1 = ordinary Gaussian, 2 = higher-order Gaussian. */
+  /* Preserve the physical call's acceleration decision. Every vector,
+     scratch buffer and reduction below still uses the occupied length. */
+  const int compact_vector = num_xt < 256 && outer_pack_ctx != NULL &&
+    outer_pack_ctx->ordered_donors && outer_pack_ctx->ordered_donors->physical >= 256;
   int fused_gaussian_product_eligible = 0;
   int fused_gaussian_convolution_kind = 0;
   double fused_gaussian_product_coef = 1.0;
@@ -1149,7 +1153,7 @@ NPPermutationWeightOutput * const pkw_output,
      ((BANDWIDTH_reg == BW_FIXED) || (BANDWIDTH_reg == BW_GEN_NN) ||
       (BANDWIDTH_reg == BW_ADAP_NN)) &&
      (num_reg_continuous >= 2) &&
-     (num_xt >= 256) &&
+     (num_xt >= 256 || compact_vector) &&
      (pxl == NULL) &&
      ((BANDWIDTH_reg != BW_FIXED) || (!cont_largeh_any_fixed)) &&
      np_mseries_accelerate_enabled_cache &&
@@ -1647,6 +1651,15 @@ NPPermutationWeightOutput * const pkw_output,
 
   const int interrupt_total = (je >= js) ? (je - js + 1) : 0;
   const int interrupt_stride = np_hot_loop_interrupt_stride(interrupt_total);
+  const NPOrderedDonor * const ordered_donors =
+    outer_pack_ctx ? outer_pack_ctx->ordered_donors : NULL;
+  if(ordered_donors && (BANDWIDTH_reg != BW_FIXED || np_ks_tree_use ||
+      ordered_donors->n != num_xt || ordered_donors->physical <= num_xt ||
+      do_dual_power || p_nvar || ncol_W || ncol_Y || leave_one_out ||
+      drop_one_train || gather_scatter || symmetric || kw || nws)) {
+    status = KWSNP_ERR_BADINVOC;
+    goto cleanup;
+  }
   NP_KernelRowTileSink * const row_tile_sink =
     (outer_pack_ctx == NULL) ? NULL : outer_pack_ctx->row_tile_sink;
 
@@ -1961,10 +1974,19 @@ NPPermutationWeightOutput * const pkw_output,
             deferred_const *= cont_largeh_k0[i];
             deferred_const_active = 1;
           } else {
-            np_ckernelv(KERNEL_reg_np[i], xtc[i], num_xt, tprod_has_vals,
-                        xc[i][j], m[i][jbw], tprod, pxl, swap_xxt,
-                        BANDWIDTH_reg != BW_FIXED, 1, 1.0,
-                        0, R_NegInf, R_PosInf, NULL, NULL);
+#if NP_ACCEL_GAUSS_COMPILED
+            /* The crossed case is fixed, unbounded, unswapped and uses
+               unit normalization. Retain scalar fallback on a declined row. */
+            if(!compact_vector ||
+               !np_ckernelv_accel_try(KERNEL_reg_np[i], xtc[i], num_xt,
+                                      tprod_has_vals, xc[i][j], 1.0/m[i][jbw],
+                                      1.0, tprod, tprod, pxl,
+                                      outer_pack_ctx->ordered_donors->physical))
+#endif
+              np_ckernelv(KERNEL_reg_np[i], xtc[i], num_xt, tprod_has_vals,
+                          xc[i][j], m[i][jbw], tprod, pxl, swap_xxt,
+                          BANDWIDTH_reg != BW_FIXED, 1, 1.0,
+                          0, R_NegInf, R_PosInf, NULL, NULL);
             tprod_has_vals = 1;
           }
 
@@ -2359,9 +2381,19 @@ NPPermutationWeightOutput * const pkw_output,
         }
       }
       if(!nws){
+        double *physical_weights = tprod;
+        int physical_rows = num_xt;
+        /* Evaluate at occupied points. Retain the exact original donor
+         * order and summation owner, including at saturated CDF tails. */
+        if(NP_UNLIKELY(ordered_donors != NULL)) {
+          physical_weights = ordered_donors->weights;
+          physical_rows = ordered_donors->physical;
+          for(int r=0; r<physical_rows; ++r)
+            physical_weights[r] = tprod[ordered_donors->id[r]-1];
+        }
         np_outer_weighted_sum(matrix_W, sgn, ncol_W,
                               matrix_Y, ncol_Y,
-                              tprod, num_xt,
+                              physical_weights, physical_rows,
                               leave_or_drop, lod,
                               kernel_pow,
                               do_psum, j,

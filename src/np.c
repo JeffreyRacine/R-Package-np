@@ -9269,7 +9269,7 @@ void np_density(double * tuno, double * tord, double * tcon,
                 double * ckerlb, double * ckerub,
                 const NPContinuousKernelRoute *kernel_route,
                 NPContinuousKernelDerivativeDiagnostics *kernel_route_diagnostics,
-                int categorical_compress);
+                int categorical_compress, const NPOrderedDonor *ordered);
 
 void np_density_conditional(double * tyuno, double * tyord, double * tycon,
                             double * txuno, double * txord, double * txcon,
@@ -9295,7 +9295,7 @@ void np_density_conditional(double * tyuno, double * tyord, double * tycon,
                             int gnn_lp_fit_tree,
                             NPRegressionFitProjection *fit_projection,
                             int *projection_constant, NPConditionalPlotCapture *plot_capture,
-                            int cubic_cdf_qr);
+                            int cubic_cdf_qr, const NPConditionalMass *mass);
 void np_density_bw(double * myuno, double * myord, double * mycon,
                    double * mysd, int * myopti, double * myoptd, double * myans, double * fval,
                    double * objective_function_values, double * objective_function_evals,
@@ -9838,6 +9838,41 @@ SEXP C_np_profile_likelihood(SEXP fitted)
 #include "conditional_literal/entry_C_np_regression.inc"
 #line 9875 "np.c"
 
+/* All columns and ids are in physical (original) row order. The
+ * column checks precede every use of a compact kernel input. */
+static void np_ordered_donors(NPOrderedDonor *d, SEXP ids, int n,
+                              int px, const double *xcols,
+                              int py, const double *ycols, double *weights)
+{
+  const int p = px+py;
+  if(TYPEOF(ids) != INTSXP || XLENGTH(ids) != n)
+    error("ordered rows: invalid donor mapping");
+  const int * const id = INTEGER(ids);
+  int g = 0;
+  for(int i=0; i<n; ++i) {
+    if(id[i] < 1 || id[i] > g+1 || id[i] >= n)
+      error("ordered rows: invalid ordered donor id");
+    if(id[i] > g) ++g;
+  }
+  d->n=g;
+  d->physical=n;
+  d->id=id;
+  d->weights=weights;
+  d->cols=(double **)R_alloc((size_t)p,sizeof(double *));
+  for(int j=0; j<p; ++j) {
+    const double * const x = j<px ? xcols+(size_t)j*n :
+                               ycols+(size_t)(j-px)*n;
+    double * const col = (double *)R_alloc((size_t)g,sizeof(double));
+    int seen=0;
+    for(int i=0; i<n; ++i) {
+      if(id[i] > seen) col[seen++]=x[i];
+      if(!R_FINITE(x[i]) || col[id[i]-1] != x[i])
+        error("ordered rows: unequal donors share a profile");
+    }
+    d->cols[j]=col;
+  }
+}
+
 SEXP C_np_density(SEXP tuno,
                   SEXP tord,
                   SEXP tcon,
@@ -9908,6 +9943,29 @@ SEXP C_np_density(SEXP tuno,
     categorical_compress = INTEGER(myopti_i)[DEN_CATCOMPI];
   if(categorical_compress != 0 && categorical_compress != 1)
     error("C_np_density: categorical compression must be TRUE or FALSE");
+
+  NPOrderedDonor donor = {0};
+  SEXP ids = getAttrib(myopti_i, install(".np.marginal.donors"));
+  if(ids != R_NilValue) {
+    const int *o = INTEGER(myopti_i);
+    const int n = o[DEN_TNOBSI];
+    if(XLENGTH(myopti_i) != DEN_CKORDERI + 1 || ncon <= 0 ||
+       n < 2 || en < 1 || en != o[DEN_ENOBSI] ||
+       (o[DEN_DODENI] != NP_DO_DIST && o[DEN_DODENI] != NP_DO_DENS) ||
+       o[DEN_TISEI] || o[DEN_TREEI] || o[DEN_DENI] != BW_FIXED ||
+       o[DEN_LSFI] != SF_ARB || o[DEN_CKRNEVI] != CK_GAUSS2 ||
+       o[DEN_CKORDERI] != 2 || descriptor.family == NP_CKERNEL_FAMILY_BETA ||
+       o[DEN_NUNOI] || o[DEN_NORDI] ||
+       XLENGTH(tcon_r) != (int64_t)n*ncon || XLENGTH(econ_r) != (int64_t)en*ncon ||
+       XLENGTH(ckerlb_r) != XLENGTH(ckerub_r) ||
+       (XLENGTH(ckerlb_r) && XLENGTH(ckerlb_r) != ncon))
+      error("C_np_density: inconsistent ordered marginal dimensions");
+    for(int j=0; j<ncon; ++j)
+      if(!(ckerlb_p[j] <= -DBL_MAX && ckerub_p[j] >= DBL_MAX))
+        error("C_np_density: ordered marginal requires unbounded coordinates");
+    np_ordered_donors(&donor, ids, n, ncon, REAL(tcon_r), 0, NULL,
+                      (double *)R_alloc((size_t)n,sizeof(double)));
+  }
 
   PROTECT(out_dens = allocVector(REALSXP, en));
   PROTECT(out_derr = allocVector(REALSXP, compute_se ? en : 0));
@@ -9981,7 +10039,8 @@ SEXP C_np_density(SEXP tuno,
              INTEGER(myopti_i),
              REAL(out_dens), compute_se ? REAL(out_derr) : NULL, REAL(out_ll),
              ckerlb_p, ckerub_p,
-             active_route, active_diagnostics, categorical_compress);
+             active_route, active_diagnostics, categorical_compress,
+             donor.n ? &donor : NULL);
 
   PROTECT(out = allocVector(VECSXP, 3));
   SET_VECTOR_ELT(out, 0, out_dens);
@@ -10802,6 +10861,46 @@ static SEXP np_density_conditional_call(SEXP tyuno,
     active_y_diagnostics = &beta_y_diagnostics;
   }
 
+  NPConditionalMass donors = {0};
+  const NPConditionalMass *donor_ptr = NULL;
+  SEXP ordered = getAttrib(myopti_i, install(".np.conditional.donors"));
+  if(ordered != R_NilValue) {
+    const int *o = INTEGER(myopti_i);
+    const int n = o[CD_TNOBSI];
+    const int px = ncon_x, py = ncon_y;
+    const int base = CD_GNNLPFIT_TREEI + 1;
+    if(TYPEOF(ordered) != VECSXP || XLENGTH(ordered) != 2 ||
+       XLENGTH(myopti_i) != base || px < 1 || py < 1 || px > INT_MAX-py ||
+       n < 2 || en < 1 || en != o[CD_ENOBSI] || o[CD_DENI] != BW_FIXED ||
+       o[CD_TREEI] || o[CD_GRAD] || o[CD_LSFI] != SF_ARB ||
+       o[CD_UNUNOI] || o[CD_UNORDI] || o[CD_CNUNOI] || o[CD_CNORDI] ||
+       asInteger(regtype_i) != NP_LP_ENGINE_SCALAR ||
+       active_x_route || active_y_route ||
+       o[CD_CXKRNEVI] != CK_GAUSS2 || o[CD_CYKRNEVI] != CK_GAUSS2 ||
+       o[CD_CXORDERI] != 2 || o[CD_CYORDERI] != 2 ||
+       XLENGTH(txcon_r) != (int64_t)n*px || XLENGTH(tycon_r) != (int64_t)n*py ||
+       (o[CD_TISEI] ? en != n :
+        (XLENGTH(excon_r) != (int64_t)en*px || XLENGTH(eycon_r) != (int64_t)en*py)) ||
+       XLENGTH(ckerlbx_r) != px || XLENGTH(ckerubx_r) != px ||
+       XLENGTH(ckerlby_r) != py || XLENGTH(ckeruby_r) != py)
+      error("C_np_density_conditional: inconsistent numeric donor dimensions");
+    for(int j=0; j<px+py; ++j) {
+      const double lo = j<px ? cxkerlb_p[j] : cykerlb_p[j-px];
+      const double hi = j<px ? cxkerub_p[j] : cykerub_p[j-px];
+      if(!(lo <= -DBL_MAX && hi >= DBL_MAX))
+        error("C_np_density_conditional: bounded numeric donor request");
+    }
+    /* Both sides use the same temporary row, never concurrently. */
+    double * const weights = (double *)R_alloc((size_t)n,sizeof(double));
+    for(int both=0; both<=1; ++both) {
+      SEXP ids = VECTOR_ELT(ordered,both);
+      if(both && ids == R_NilValue) break;
+      np_ordered_donors(both ? &donors.xy : &donors.x, ids, n,
+                        px, REAL(txcon_r), both ? py : 0, REAL(tycon_r), weights);
+    }
+    donor_ptr=&donors;
+  }
+
   np_lp_engine_extern = np_regression_engine_or_error(
     asInteger(regtype_i), "C_np_conditional_density_bw");
   vector_glp_gradient_order_extern = NULL;
@@ -11039,7 +11138,7 @@ static SEXP np_density_conditional_call(SEXP tyuno,
                            allow_empty ? &external_rows : NULL,
                            gnn_lp_fit_tree, fit_projection_ptr,
                            projection_constant != R_NilValue ? INTEGER(projection_constant) : NULL,
-                           projection_constant != R_NilValue ? &plot_capture : NULL, cubic_cdf_qr);
+                           projection_constant != R_NilValue ? &plot_capture : NULL, cubic_cdf_qr, donor_ptr);
 
   PROTECT(out = allocVector(VECSXP, export_variance ? 6 : 5));
   SET_VECTOR_ELT(out, 0, out_cond);
@@ -19329,7 +19428,7 @@ void np_density_conditional(double * tc_uno, double * tc_ord, double * tc_con,
                             int gnn_lp_fit_tree,
                             NPRegressionFitProjection *fit_projection,
                             int *projection_constant, NPConditionalPlotCapture *plot_capture,
-                            int cubic_cdf_qr){
+                            int cubic_cdf_qr, const NPConditionalMass *mass){
   /* Likelihood bandwidth selection for density estimation */
   int cat_se_status = 0;
   NPRegressionFailure row_failure = {0};
@@ -19529,63 +19628,63 @@ void np_density_conditional(double * tc_uno, double * tc_ord, double * tc_con,
 
   for(j=0;j<num_reg_unordered_extern;j++)
     for(i=0;i<num_obs_train_extern;i++)
-      matrix_XY_unordered_train_extern[j][i]=tu_uno[j*num_obs_train_extern+i];
+      matrix_XY_unordered_train_extern[j][i]=tu_uno[(size_t)j*num_obs_train_extern+i];
 
   for( j=0;j<num_reg_ordered_extern;j++)
     for( i=0;i<num_obs_train_extern;i++ )
-      matrix_XY_ordered_train_extern[j][i]=tu_ord[j*num_obs_train_extern+i];
+      matrix_XY_ordered_train_extern[j][i]=tu_ord[(size_t)j*num_obs_train_extern+i];
 
   for( j=0;j<num_reg_continuous_extern;j++)
     for( i=0;i<num_obs_train_extern;i++ )
-      matrix_XY_continuous_train_extern[j][i]=tu_con[j*num_obs_train_extern+i];
+      matrix_XY_continuous_train_extern[j][i]=tu_con[(size_t)j*num_obs_train_extern+i];
 
   // y data
   for(j=0;j<num_var_unordered_extern;j++)
     for(i=0;i<num_obs_train_extern;i++)
-      matrix_XY_unordered_train_extern[j+num_reg_unordered_extern][i]=tc_uno[j*num_obs_train_extern+i];
+      matrix_XY_unordered_train_extern[j+num_reg_unordered_extern][i]=tc_uno[(size_t)j*num_obs_train_extern+i];
 
   for(j=0;j<num_var_ordered_extern;j++)
     for(i=0;i<num_obs_train_extern;i++)
-      matrix_XY_ordered_train_extern[j+num_reg_ordered_extern][i]=tc_ord[j*num_obs_train_extern+i];
+      matrix_XY_ordered_train_extern[j+num_reg_ordered_extern][i]=tc_ord[(size_t)j*num_obs_train_extern+i];
 
   for(j=0;j<num_var_continuous_extern;j++)
     for(i=0;i<num_obs_train_extern;i++)
-      matrix_XY_continuous_train_extern[j+num_reg_continuous_extern][i]=tc_con[j*num_obs_train_extern+i];
+      matrix_XY_continuous_train_extern[j+num_reg_continuous_extern][i]=tc_con[(size_t)j*num_obs_train_extern+i];
 
   /* eval */
   if(!train_is_eval){
     for(j=0;j<num_reg_unordered_extern;j++)
       for(i=0;i<num_obs_eval_extern;i++)
-        matrix_XY_unordered_eval_extern[j][i]=eu_uno[j*num_obs_eval_extern+i];
+        matrix_XY_unordered_eval_extern[j][i]=eu_uno[(size_t)j*num_obs_eval_extern+i];
 
     for( j=0;j<num_reg_ordered_extern;j++)
       for( i=0;i<num_obs_eval_extern;i++ )
-        matrix_XY_ordered_eval_extern[j][i]=eu_ord[j*num_obs_eval_extern+i];
+        matrix_XY_ordered_eval_extern[j][i]=eu_ord[(size_t)j*num_obs_eval_extern+i];
 
     for( j=0;j<num_reg_continuous_extern;j++)
       for( i=0;i<num_obs_eval_extern;i++ )
-        matrix_XY_continuous_eval_extern[j][i]=eu_con[j*num_obs_eval_extern+i];
+        matrix_XY_continuous_eval_extern[j][i]=eu_con[(size_t)j*num_obs_eval_extern+i];
 
     // y data
     for(j=0;j<num_var_unordered_extern;j++)
       for(i=0;i<num_obs_eval_extern;i++)
-        matrix_XY_unordered_eval_extern[j+num_reg_unordered_extern][i]=ec_uno[j*num_obs_eval_extern+i];
+        matrix_XY_unordered_eval_extern[j+num_reg_unordered_extern][i]=ec_uno[(size_t)j*num_obs_eval_extern+i];
 
     for(j=0;j<num_var_ordered_extern;j++)
       for(i=0;i<num_obs_eval_extern;i++)
-        matrix_XY_ordered_eval_extern[j+num_reg_ordered_extern][i]=ec_ord[j*num_obs_eval_extern+i];
+        matrix_XY_ordered_eval_extern[j+num_reg_ordered_extern][i]=ec_ord[(size_t)j*num_obs_eval_extern+i];
 
     for(j=0;j<num_var_continuous_extern;j++)
       for(i=0;i<num_obs_eval_extern;i++)
-        matrix_XY_continuous_eval_extern[j+num_reg_continuous_extern][i]=ec_con[j*num_obs_eval_extern+i];
+        matrix_XY_continuous_eval_extern[j+num_reg_continuous_extern][i]=ec_con[(size_t)j*num_obs_eval_extern+i];
   }
 
   /* fix up categories */
   for(j=0; j < (num_var_unordered_extern + num_var_ordered_extern); j++){
     i = 0;
     do { 
-      matrix_categorical_vals_extern[j][i] = ymcv[j*ymax_lev+i];
-    } while(++i < ymax_lev && ymcv[j*ymax_lev+i] != ypad_num);
+      matrix_categorical_vals_extern[j][i] = ymcv[(size_t)j*ymax_lev+i];
+    } while(++i < ymax_lev && ymcv[(size_t)j*ymax_lev+i] != ypad_num);
     num_categories_extern[j] = i;
   }
 
@@ -19594,8 +19693,8 @@ void np_density_conditional(double * tc_uno, double * tc_ord, double * tc_con,
   for(j=0; j < (num_reg_unordered_extern+num_reg_ordered_extern); j++){
     i = 0;
     do { 
-      matrix_categorical_vals_extern[j+t_num][i] = xmcv[j*xmax_lev+i];
-    } while(++i < xmax_lev && xmcv[j*xmax_lev+i] != xpad_num);
+      matrix_categorical_vals_extern[j+t_num][i] = xmcv[(size_t)j*xmax_lev+i];
+    } while(++i < xmax_lev && xmcv[(size_t)j*xmax_lev+i] != xpad_num);
     num_categories_extern[j+t_num] = i;
   }
 
@@ -19650,28 +19749,28 @@ void np_density_conditional(double * tc_uno, double * tc_ord, double * tc_con,
       // x
       for(j = 0; j < num_reg_unordered_extern; j++)
         for(i = 0; i < num_obs_train_extern; i++)
-          matrix_XY_unordered_train_extern[j][i]=tu_uno[j*num_obs_train_extern+ipt_XY[i]];
+          matrix_XY_unordered_train_extern[j][i]=tu_uno[(size_t)j*num_obs_train_extern+ipt_XY[i]];
         
       for(j = 0; j < num_reg_ordered_extern; j++)
         for(i = 0; i < num_obs_train_extern; i++)
-          matrix_XY_ordered_train_extern[j][i]=tu_ord[j*num_obs_train_extern+ipt_XY[i]];
+          matrix_XY_ordered_train_extern[j][i]=tu_ord[(size_t)j*num_obs_train_extern+ipt_XY[i]];
 
       for(j = 0; j < num_reg_continuous_extern; j++)
         for(i = 0; i < num_obs_train_extern; i++)
-          matrix_XY_continuous_train_extern[j][i]=tu_con[j*num_obs_train_extern+ipt_XY[i]];
+          matrix_XY_continuous_train_extern[j][i]=tu_con[(size_t)j*num_obs_train_extern+ipt_XY[i]];
     
       // y
       for(j = 0; j < num_var_unordered_extern; j++)
         for(i = 0; i < num_obs_train_extern; i++)
-          matrix_XY_unordered_train_extern[j+num_reg_unordered_extern][i]=tc_uno[j*num_obs_train_extern+ipt_XY[i]];
+          matrix_XY_unordered_train_extern[j+num_reg_unordered_extern][i]=tc_uno[(size_t)j*num_obs_train_extern+ipt_XY[i]];
         
       for(j = 0; j < num_var_ordered_extern; j++)
         for(i = 0; i < num_obs_train_extern; i++)
-          matrix_XY_ordered_train_extern[j+num_reg_ordered_extern][i]=tc_ord[j*num_obs_train_extern+ipt_XY[i]];
+          matrix_XY_ordered_train_extern[j+num_reg_ordered_extern][i]=tc_ord[(size_t)j*num_obs_train_extern+ipt_XY[i]];
 
       for(j = 0; j < num_var_continuous_extern; j++)
         for(i = 0; i < num_obs_train_extern; i++)
-          matrix_XY_continuous_train_extern[j+num_reg_continuous_extern][i]=tc_con[j*num_obs_train_extern+ipt_XY[i]];
+          matrix_XY_continuous_train_extern[j+num_reg_continuous_extern][i]=tc_con[(size_t)j*num_obs_train_extern+ipt_XY[i]];
     } else {
       build_kdtree(matrix_XY_continuous_eval_extern, num_obs_eval_extern, num_all_cvar, 
                    4*num_all_cvar, ipe_XY, &kdt_extern_XY);
@@ -19679,28 +19778,28 @@ void np_density_conditional(double * tc_uno, double * tc_ord, double * tc_con,
       // x
       for(j = 0; j < num_reg_unordered_extern; j++)
         for(i = 0; i < num_obs_eval_extern; i++)
-          matrix_XY_unordered_eval_extern[j][i]=eu_uno[j*num_obs_eval_extern+ipe_XY[i]];
+          matrix_XY_unordered_eval_extern[j][i]=eu_uno[(size_t)j*num_obs_eval_extern+ipe_XY[i]];
         
       for(j = 0; j < num_reg_ordered_extern; j++)
         for(i = 0; i < num_obs_eval_extern; i++)
-          matrix_XY_ordered_eval_extern[j][i]=eu_ord[j*num_obs_eval_extern+ipe_XY[i]];
+          matrix_XY_ordered_eval_extern[j][i]=eu_ord[(size_t)j*num_obs_eval_extern+ipe_XY[i]];
 
       for(j = 0; j < num_reg_continuous_extern; j++)
         for(i = 0; i < num_obs_eval_extern; i++)
-          matrix_XY_continuous_eval_extern[j][i]=eu_con[j*num_obs_eval_extern+ipe_XY[i]];
+          matrix_XY_continuous_eval_extern[j][i]=eu_con[(size_t)j*num_obs_eval_extern+ipe_XY[i]];
     
       // y
       for(j = 0; j < num_var_unordered_extern; j++)
         for(i = 0; i < num_obs_eval_extern; i++)
-          matrix_XY_unordered_eval_extern[j+num_reg_unordered_extern][i]=ec_uno[j*num_obs_eval_extern+ipe_XY[i]];
+          matrix_XY_unordered_eval_extern[j+num_reg_unordered_extern][i]=ec_uno[(size_t)j*num_obs_eval_extern+ipe_XY[i]];
         
       for(j = 0; j < num_var_ordered_extern; j++)
         for(i = 0; i < num_obs_eval_extern; i++)
-          matrix_XY_ordered_eval_extern[j+num_reg_ordered_extern][i]=ec_ord[j*num_obs_eval_extern+ipe_XY[i]];
+          matrix_XY_ordered_eval_extern[j+num_reg_ordered_extern][i]=ec_ord[(size_t)j*num_obs_eval_extern+ipe_XY[i]];
 
       for(j = 0; j < num_var_continuous_extern; j++)
         for(i = 0; i < num_obs_eval_extern; i++)
-          matrix_XY_continuous_eval_extern[j+num_reg_continuous_extern][i]=ec_con[j*num_obs_eval_extern+ipe_XY[i]];
+          matrix_XY_continuous_eval_extern[j+num_reg_continuous_extern][i]=ec_con[(size_t)j*num_obs_eval_extern+ipe_XY[i]];
 
     }
   }
@@ -19751,7 +19850,7 @@ void np_density_conditional(double * tc_uno, double * tc_ord, double * tc_con,
                                                                    pdf_deriv,
                                                                    pdf_deriv_stderr,
                                                                    &log_likelihood,
-                                                                   cat_se_mask, empty_rows);
+                                                                   cat_se_mask, empty_rows, mass);
       if(lc_owner_status == 2) {
         cat_se_status = 2;
         goto cleanup_np_density_conditional;
@@ -19798,7 +19897,7 @@ void np_density_conditional(double * tc_uno, double * tc_ord, double * tc_con,
                                                    NULL,
                                                    0,
                                                    full_fit_nn_geometry_context_ptr,
-                                                   cat_se_mask, 1, &cat_se_status, empty_rows);
+                                                   cat_se_mask, 1, &cat_se_status, empty_rows, mass);
   } else {
     int status = 0;
     int lp_eval_alloc = 1;
@@ -20707,12 +20806,12 @@ void np_density_conditional(double * tc_uno, double * tc_ord, double * tc_con,
   if (do_gerr) {
     for(j=0;j<num_var;j++)
       for(i=0;i<num_obs_eval_extern;i++)
-        cgerr[j*num_obs_eval_extern+ipe_XY[i]]=pdf_deriv_stderr[j][i];
+        cgerr[(size_t)j*num_obs_eval_extern+ipe_XY[i]]=pdf_deriv_stderr[j][i];
   }
   if (do_grad) {
     for(j=0;j<num_var;j++)
       for(i=0;i<num_obs_eval_extern;i++)
-        cg[j*num_obs_eval_extern+ipe_XY[i]]=pdf_deriv[j][i];
+        cg[(size_t)j*num_obs_eval_extern+ipe_XY[i]]=pdf_deriv[j][i];
   }
 
 
@@ -20784,6 +20883,8 @@ cleanup_np_density_conditional:
   if(row_failure.family != NP_REGRESSION_FAILURE_NONE)
     np_regression_failure_publish(&row_failure);
 
+  if(mass && cat_se_status != 0)
+    error("np_density_conditional: numeric donor sum failed");
   if(cat_se_status != 0)
     error("np_density_conditional: categorical-SE contribution pass failed (status %d)",
           cat_se_status);
@@ -20821,7 +20922,7 @@ void np_density(double * tuno, double * tord, double * tcon,
                 double * ckerlb, double * ckerub,
                 const NPContinuousKernelRoute *kernel_route,
                 NPContinuousKernelDerivativeDiagnostics *kernel_route_diagnostics,
-                int categorical_compress){
+                int categorical_compress, const NPOrderedDonor *ordered){
 
 
   double * vector_scale_factor, * pdf, * pdf_stderr, log_likelihood = 0.0;
@@ -20949,34 +21050,34 @@ void np_density(double * tuno, double * tord, double * tcon,
     for( j=0;j<num_reg_unordered_extern;j++)
       for( i=0;i<num_obs_train_extern;i++ )
         matrix_X_unordered_train_extern[j][i]=
-          tuno[j*num_obs_train_extern+i];
+          tuno[(size_t)j*num_obs_train_extern+i];
 
     for( j=0;j<num_reg_ordered_extern;j++)
       for( i=0;i<num_obs_train_extern;i++ )
         matrix_X_ordered_train_extern[j][i]=
-          tord[j*num_obs_train_extern+i];
+          tord[(size_t)j*num_obs_train_extern+i];
 
     for( j=0;j<num_reg_continuous_extern;j++)
       for( i=0;i<num_obs_train_extern;i++ )
         matrix_X_continuous_train_extern[j][i]=
-          tcon[j*num_obs_train_extern+i];
+          tcon[(size_t)j*num_obs_train_extern+i];
 
     /* eval */
     if (!train_is_eval) {
       for( j=0;j<num_reg_unordered_extern;j++)
         for( i=0;i<num_obs_eval_extern;i++ )
           matrix_X_unordered_eval_extern[j][i]=
-            euno[j*num_obs_eval_extern+i];
+            euno[(size_t)j*num_obs_eval_extern+i];
 
       for( j=0;j<num_reg_ordered_extern;j++)
         for( i=0;i<num_obs_eval_extern;i++ )
           matrix_X_ordered_eval_extern[j][i]=
-            eord[j*num_obs_eval_extern+i];
+            eord[(size_t)j*num_obs_eval_extern+i];
 
       for( j=0;j<num_reg_continuous_extern;j++)
         for( i=0;i<num_obs_eval_extern;i++ )
           matrix_X_continuous_eval_extern[j][i]=
-            econ[j*num_obs_eval_extern+i];
+            econ[(size_t)j*num_obs_eval_extern+i];
     }
   }
 
@@ -20991,8 +21092,8 @@ void np_density(double * tuno, double * tord, double * tcon,
     i = 0;
     do {
       if(!canonical_beta_views)
-        matrix_categorical_vals_extern[j][i] = mcv[j*max_lev+i];
-    } while(++i < max_lev && mcv[j*max_lev+i] != pad_num);
+        matrix_categorical_vals_extern[j][i] = mcv[(size_t)j*max_lev+i];
+    } while(++i < max_lev && mcv[(size_t)j*max_lev+i] != pad_num);
     num_categories_extern[j] = i;
   }
 
@@ -21029,16 +21130,16 @@ void np_density(double * tuno, double * tord, double * tcon,
 
       for( j=0;j<num_reg_unordered_extern;j++)
         for( i=0;i<num_obs_train_extern;i++ )
-          matrix_X_unordered_train_extern[j][i]=tuno[j*num_obs_train_extern+ipt[i]];
+          matrix_X_unordered_train_extern[j][i]=tuno[(size_t)j*num_obs_train_extern+ipt[i]];
     
     
       for( j=0;j<num_reg_ordered_extern;j++)
         for( i=0;i<num_obs_train_extern;i++ )
-          matrix_X_ordered_train_extern[j][i]=tord[j*num_obs_train_extern+ipt[i]];
+          matrix_X_ordered_train_extern[j][i]=tord[(size_t)j*num_obs_train_extern+ipt[i]];
 
       for( j=0;j<num_reg_continuous_extern;j++)
         for( i=0;i<num_obs_train_extern;i++ )
-          matrix_X_continuous_train_extern[j][i]=tcon[j*num_obs_train_extern+ipt[i]];
+          matrix_X_continuous_train_extern[j][i]=tcon[(size_t)j*num_obs_train_extern+ipt[i]];
 
     } else {
       build_kdtree(matrix_X_continuous_eval_extern, num_obs_eval_extern, num_reg_continuous_extern, 
@@ -21047,15 +21148,15 @@ void np_density(double * tuno, double * tord, double * tcon,
 
       for( j=0;j<num_reg_unordered_extern;j++)
         for( i=0;i<num_obs_eval_extern;i++ )
-          matrix_X_unordered_eval_extern[j][i]=euno[j*num_obs_eval_extern+ipe[i]];
+          matrix_X_unordered_eval_extern[j][i]=euno[(size_t)j*num_obs_eval_extern+ipe[i]];
 
       for( j=0;j<num_reg_ordered_extern;j++)
         for( i=0;i<num_obs_eval_extern;i++ )
-          matrix_X_ordered_eval_extern[j][i]=eord[j*num_obs_eval_extern+ipe[i]];
+          matrix_X_ordered_eval_extern[j][i]=eord[(size_t)j*num_obs_eval_extern+ipe[i]];
 
       for( j=0;j<num_reg_continuous_extern;j++)
         for( i=0;i<num_obs_eval_extern;i++ )
-          matrix_X_continuous_eval_extern[j][i]=econ[j*num_obs_eval_extern+ipe[i]];
+          matrix_X_continuous_eval_extern[j][i]=econ[(size_t)j*num_obs_eval_extern+ipe[i]];
     }
 
   }
@@ -21098,7 +21199,7 @@ void np_density(double * tuno, double * tord, double * tcon,
                                              &log_likelihood,
                                              kernel_route,
                                              kernel_route_diagnostics,
-                                             categorical_compress,
+                                             categorical_compress, ordered,
                                              &nn_geometry_context);
   }
   

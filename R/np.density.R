@@ -233,6 +233,7 @@ npudens.bandwidth <-
   ## data that is not a factor is continuous.
   
   if (ann.se) ann.training <- tdat
+  profile.training <- tdat
   tdat = toMatrix(tdat)
 
   tuno = tdat[, bws$iuno, drop = FALSE]
@@ -296,9 +297,13 @@ npudens.bandwidth <-
     )
   cker.bounds.c <- npKernelBoundsMarshal(bws$ckerlb[bws$icon], bws$ckerub[bws$icon])
 
-  query.map <- .np_profile_query(enrow, bws$ncon, teval,
-    eligible = (!no.e || (enrow >= 32L && isTRUE(myopti$int_do_tree == DO_TREE_NO))) &&
-      .np_profile_query_type(bws[["type", exact = TRUE]], no.e) && !beta.kernel)
+  rows.plan <- .np_marginal_rows(bws, myopti,
+    .np_fit_columns(profile.training, tdat),
+    .np_fit_columns(teval, if (no.e) tdat else edat),
+    original = .np_profile_query(enrow, bws$ncon, teval,
+      eligible = (!no.e || (enrow >= 32L && isTRUE(myopti$int_do_tree == DO_TREE_NO))) &&
+        .np_profile_query_type(bws[["type", exact = TRUE]], no.e) && !beta.kernel))
+  query.map <- rows.plan[["query", exact = TRUE]]
   query.n <- enrow
   if (!is.null(query.map)) {
     query.n <- query.map$G
@@ -324,7 +329,7 @@ npudens.bandwidth <-
           as.double(c(physical.bw[bws$icon], physical.bw[bws$iuno], physical.bw[bws$iord])),
           as.double(bws$xmcv), as.double(attr(bws$xmcv, "pad.num")),
           as.double(bws$nconfac), as.double(bws$ncatfac), as.double(bws$sdev),
-          as.integer(myopti),
+          .np_fit_options(myopti, rows.plan, ".np.marginal.donors"),
           as.integer(query.n),
           as.double(cker.bounds.c$lb),
           as.double(cker.bounds.c$ub),
