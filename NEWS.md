@@ -1,5 +1,15 @@
 # np 0.80-4
 
+* Fixed continuous bandwidth searches now respect the lower scale factor
+  even when the data use very small units. Smooth coefficient searches
+  apply this bound independently of the starting bandwidth. Bandwidth
+  summaries mark continuous coordinates at the lower search bound.
+
+* Large categorical density and distribution calculations can stream
+  a full row even when it exceeds the cache target. Ordered density
+  corrections use bounded blocks, and exact ordered intervals reuse
+  repeated counts within the same calculation.
+
 * With profile compression enabled, fixed second-order Gaussian
   density and distribution fits on continuous variables can reuse kernel
   values for repeated observations. This applies to unbounded fits without

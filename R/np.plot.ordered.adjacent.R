@@ -60,6 +60,7 @@
   targets <- parent$targets
   inference <- parent$inference
   method <- "Projected exact binomial"
+  invert <- .np_count_inverter(rate)
   for (j in seq_along(panels)) {
     p <- panels[[j]]
     rec <- inference[[j]]
@@ -78,7 +79,7 @@
       if (s == "pointwise") {
         v <- t(vapply(seq_along(tab$size), function(i) {
           if (isTRUE(tab[["known"]][i])) return(c(1, 1))
-          .np_cdf_binomial_limits(tab$success[i], tab$size[i], rate)
+          invert(tab$success[i], tab$size[i], rate)
         }, numeric(2L)))
         limits[[s]] <- .np_plot_adjacent_bounds(v[, 1L], v[, 2L])
         info$coordinate_alpha <- rate

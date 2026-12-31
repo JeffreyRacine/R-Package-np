@@ -163,8 +163,8 @@ SEXP C_np_categorical_profile_kernel_tile(
                                              &bytes);
   if(status != NP_PROFILE_TILE_OK)
     Rf_error("%s", np_categorical_profile_tile_status_message(status));
-  if(bytes > NP_CATEGORICAL_PROFILE_TILE_MAX_BYTES)
-    Rf_error("categorical-profile tile exceeds the 64 MiB output ceiling");
+  /* Matrix explicitly requested by the caller. Tile scratch belongs
+   * to the consumer. Check both native size and the R length limit. */
   if(elements > (size_t)R_XLEN_T_MAX)
     Rf_error("categorical-profile tile exceeds the R vector-length limit");
 

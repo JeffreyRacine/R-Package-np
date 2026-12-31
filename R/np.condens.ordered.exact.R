@@ -1,11 +1,11 @@
 # Conditional on group sizes, disjoint groups have independent multinomial
 # rows. Within a row, use a union bound or the binary complement identity.
-.np_conditional_mass_limits <- function(counts, size, alpha) {
+.np_conditional_mass_limits <- function(counts, size, alpha, invert = .np_cdf_binomial_limits) {
   k <- ncol(counts)
   index <- if (k == 2L) 1L else seq_len(k)
   limits <- lapply(index, function(j)
     t(vapply(seq_along(size), function(i)
-      .np_cdf_binomial_limits(counts[i, j], size[i], alpha), numeric(2L))))
+      invert(counts[i, j], size[i], alpha), numeric(2L))))
   if (k == 2L) limits[[2L]] <- 1 - limits[[1L]][, 2:1, drop = FALSE]
   limits
 }
@@ -82,7 +82,8 @@
   if (band != "all") error <- error[band]
   if (any(error == 0))
     stop("the per-cell error probability is too small to represent", call. = FALSE)
-  limits <- lapply(error, function(a) .np_conditional_mass_limits(counts, size, a))
+  invert <- .np_count_inverter(error)
+  limits <- lapply(error, function(a) .np_conditional_mass_limits(counts, size, a, invert))
   method <- "Probability-ordered binomial inversion"
   within <- if (k == 2L) "binary complements" else "Bonferroni over response labels"
   allocation <- c(pointwise = "single group and response label",

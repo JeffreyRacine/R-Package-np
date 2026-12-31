@@ -382,6 +382,15 @@ lsqregression <-
 
   cat("Dep. Var. Name:", paste(bws$ynames, collapse = ", "), "\n\n")
   .nplsqreg_bandwidth_display(bws)
+  # Each quantile owns its bandwidth search, possibly with a shared pilot.
+  children <- if (length(bws$tau) > 1L) bws[["tau.bws"]] else list(bws)
+  for (i in seq_along(children)) {
+    r <- children[[i]][["reg.bws"]]
+    at <- .np_bw_lower_hits(r, r[["sumNum"]][["x"]], r[["icon"]])
+    if (any(at))
+      cat("Tau ", format(bws$tau[i], trim = TRUE), "  ",
+          paste(r[["xnames"]][at], collapse = ", "), " [at lower search bound]\n", sep = "")
+  }
   .nplsqreg_delta_objective_display(bws)
   .nplsqreg_degree_display(bws)
 

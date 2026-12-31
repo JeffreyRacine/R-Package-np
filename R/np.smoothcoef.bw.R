@@ -1538,7 +1538,10 @@ npscoefbw.scbandwidth <-
           })
           fixed.lower <- if (identical(bws$type, "fixed")) {
             out <- rep.int(0, length(x.scale))
-            out[dati$icon] <- x.scale[dati$icon] * start.controls$scale.factor.search.lower
+            # The normal-reference multiplier sets starts only. Use the
+            # same scale unit as the returned factors and NOMAD bounds.
+            unit <- if (bws$scaling) 1.0 else mysd * nconfac
+            out[dati$icon] <- unit * start.controls$scale.factor.search.lower
             out
           } else {
             NULL

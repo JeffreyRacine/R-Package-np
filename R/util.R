@@ -4419,6 +4419,25 @@ genBwSelStr <- function(x, nn.reference = "n-1"){
         sep = "")
 }
 
+# Mark genuine active constraints at reporting time. Avoid matching
+# printed strings, categorical maxima, NN counts and stored-only widths.
+.np_bw_lower_hits <- function(x, factor, continuous) {
+  none <- rep.int(FALSE, length(continuous))
+  lower <- x[["scale.factor.search.lower"]]
+  if (is.null(lower)) lower <- x[["scale.factor.lower.bound"]]
+  count <- x[["num.feval"]]
+  loss <- x[["fval"]]
+  if (!identical(x[["type"]], "fixed") || identical(x[["pmethod"]], "Manual") ||
+      !is.numeric(lower) || length(lower) != 1L || !is.finite(lower) || lower <= 0 ||
+      !is.numeric(count) || length(count) != 1L || !is.finite(count) || count <= 0 ||
+      !is.numeric(loss) || length(loss) != 1L || !is.finite(loss) ||
+      !is.numeric(factor) || length(factor) != length(continuous))
+    return(none)
+  # Allow only rounding from conversion between scale and data units.
+  !is.na(continuous) & continuous & is.finite(factor) & factor > 0 &
+    abs(factor - lower) <= 8 * .Machine$double.eps * lower
+}
+
 genBwScaleStrs <- function(x){
   ## approach is to take metadata and flatten it so it then can be
   ## processed into a single string
@@ -4452,6 +4471,7 @@ genBwScaleStrs <- function(x){
 
   nn.sample.max <- .np_nn_sample_max(x)
   flat_sum_display <- flat_sum
+  lower.hit <- .np_bw_lower_hits(x, flat_sum, flat_icon)
   if (!identical(x$type, "fixed") && is.finite(nn.sample.max)) {
     for (i in seq_along(flat_sum_display)) {
       if (isTRUE(flat_icon[[i]]))
@@ -4500,6 +4520,7 @@ genBwScaleStrs <- function(x){
                        sep = " ")
     paste(vatText[[j]], " ", value.str,
           if (nzchar(sum.str)) paste0("  ", sum.str) else "",
+          if (lower.hit[[j]]) " [at lower search bound]" else "",
           sep = "", collapse = "")
   }))
 }

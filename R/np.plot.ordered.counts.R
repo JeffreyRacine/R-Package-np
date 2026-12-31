@@ -63,13 +63,13 @@
   list(size = size, counts = counts, curve = curve, grid = grid, response = names(y)[1L])
 }
 
-.np_ordered_cdf_limits <- function(counts, size, alpha, joint) {
+.np_ordered_cdf_limits <- function(counts, size, alpha, joint, invert = .np_cdf_binomial_limits) {
   k <- ncol(counts)
   ans <- matrix(1, nrow(counts) * k, 2L)
   for (i in seq_along(size)) {
     total <- counts[i, -k]
     distinct <- unique(total)
-    tab <- t(vapply(distinct, .np_cdf_binomial_limits, numeric(2L),
+    tab <- t(vapply(distinct, invert, numeric(2L),
                     size = size[i], alpha = alpha))
     z <- tab[match(total, distinct), , drop = FALSE]
     # Monotone closure preserves precisely the same joint coverage event.
@@ -118,9 +118,11 @@
     bonferroni = "Bonferroni over all nonterminal cells")
   limits <- components <- vector("list", length(rates))
   names(limits) <- names(components) <- names(rates)
+  invert <- if (length(rates) == 1L && !anyDuplicated(z$size))
+    .np_cdf_binomial_limits else .np_count_inverter(rates)
   for (s in names(rates)) {
     limits[[s]] <- if (s == "bonferroni" && g == 1L && band == "all") limits[["simultaneous"]] else
-      .np_ordered_cdf_limits(z$counts, z$size, rates[[s]], s != "pointwise")
+      .np_ordered_cdf_limits(z$counts, z$size, rates[[s]], s != "pointwise", invert)
     components[[s]] <- list(interval = "exact-binomial", calibration = allocation[[s]],
       endpoint_construction = method, studentization = NULL, coordinate_alpha = rates[[s]], terminal_alpha = 0)
   }

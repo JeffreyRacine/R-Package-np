@@ -230,7 +230,7 @@
         # avoiding a cubic scan of all donor/evaluation/support triples.
         bounds <- c(min(tile(cats, cats[c(1L, nc)])), -Inf)
         for (first in seq.int(1L, nc, by = 512L)) {
-          ix <- seq.int(first, min(nc, first + 511L))
+          ix <- seq.int(first, min(nc, as.double(first) + 511))
           bounds[2L] <- max(bounds[2L], diag(tile(cats[ix], cats[ix])))
         }
       } else bounds <- as.vector(tile(cats[1L], cats[c(1L, nc)]))
@@ -238,8 +238,25 @@
         next
       tx <- as.double(toMatrix(x[j]))
       eq <- as.double(toMatrix(ex[j]))
-      raw <- t(tile(tx, eq))
-      K <- K * (mean(bounds)/raw)
+      # Correct the existing kernel matrix. Keep one ordinary tile, or
+      # bound temporary factors on both axes without changing support.
+      target <- 64 * 1024^2 / 8
+      if (length(K) <= target) {
+        raw <- t(tile(tx, eq))
+        K <- K * (mean(bounds)/raw)
+      } else {
+        rows <- min(length(eq), target)
+        cols <- floor(target / rows)
+        midpoint <- mean(bounds)
+        for (start in seq.int(1, length(tx), by = cols)) {
+          donors <- seq.int(start, min(length(tx), start + cols - 1))
+          for (first in seq.int(1, length(eq), by = rows)) {
+            queries <- seq.int(first, min(length(eq), first + rows - 1))
+            raw <- t(tile(tx[donors], eq[queries]))
+            K[queries, donors] <- K[queries, donors, drop = FALSE] * (midpoint/raw)
+          }
+        }
+      }
     }
   }
   K
