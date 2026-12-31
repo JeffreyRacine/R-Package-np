@@ -5048,9 +5048,9 @@ static double np_fixed_continuous_temp_pow_cv(
 
 static int np_fixed_continuous_below_floor_cv(double candidate, double floor)
 {
-  /* NOMAD/Powell handoffs can land exactly on this floor up to roundoff. */
-  const double scale = fmax(1.0, fmax(fabs(candidate), fabs(floor)));
-  const double tol = 64.0 * DBL_EPSILON * scale;
+  /* Allow NOMAD/Powell conversion roundoff relative to the bound.
+   * Absolute slack can erase a positive floor in small physical units. */
+  const double tol = 64.0 * DBL_EPSILON * fabs(floor);
 
   return candidate < (floor - tol);
 }

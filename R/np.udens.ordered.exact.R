@@ -61,13 +61,15 @@
 
   distinct <- unique(counts)
   invert <- function(a) {
-    tab <- t(vapply(distinct, .np_cdf_binomial_limits, numeric(2L), size = n, alpha = a))
+    tab <- t(vapply(distinct, lookup, numeric(2L), size = n, alpha = a))
     tab[match(counts, distinct), , drop = FALSE]
   }
   allocation <- c(pointwise = alpha, simultaneous = alpha / k, bonferroni = alpha / k)
   if (band != "all") allocation <- allocation[band]
   if (any(allocation == 0))
     stop("the per-category error probability is too small to represent", call. = FALSE)
+  lookup <- if (length(allocation) == 1L) .np_cdf_binomial_limits else
+    .np_count_inverter(allocation)
   if (band != "pointwise") joint <- invert(alpha / k)
   bands <- lapply(names(allocation), function(s) if (s == "pointwise") invert(alpha) else joint)
   names(bands) <- names(allocation)

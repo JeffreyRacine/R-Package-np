@@ -22061,11 +22061,10 @@ static int np_distribution_nn_exact_grid(
 
 
 /*
- * Keep the compressed ordered-profile CVLS workspace absolutely bounded.
- * Serial/rank-one execution uses the 64 MiB budget qualified across q = 1..5.
- * Active MPI uses 256 MiB because the smaller tile caused a reproducible
- * coordination penalty in the large-profile sentinel. Both bounds are
- * independent of n, p, and the number of profiles.
+ * The ordered-profile CVLS stream holds at least one complete donor row.
+ * Keep the qualified 64 MiB serial target for ordinary rows.
+ * Active MPI retains 256 MiB to avoid the measured coordination penalty
+ * with smaller batches.
  */
 static const size_t np_distribution_profile_cv_serial_tile_max_bytes =
   (size_t)64U*(size_t)1024U*(size_t)1024U;
@@ -22309,7 +22308,7 @@ double * cv){
   double *cdf_sum = NULL, *kw_tile = NULL;
   size_t row_elements = 0U, row_bytes = 0U;
   size_t tile_elements = 0U, tile_bytes = 0U;
-  const size_t tile_max_bytes =
+  const size_t target_bytes =
     ((iNum_Processors > 1) && !np_mpi_local_regression_active()) ?
     np_distribution_profile_cv_mpi_tile_max_bytes :
     np_distribution_profile_cv_serial_tile_max_bytes;
@@ -22383,12 +22382,12 @@ double * cv){
                                       &row_elements,
                                       &row_bytes);
   if((tile_status != NP_PROFILE_TILE_OK) ||
-     (row_elements != (size_t)nprof_train) ||
-     (row_bytes > tile_max_bytes)){
+     (row_elements != (size_t)nprof_train) || (row_bytes == 0U)){
     local_preflight_status =
       (int)NP_DISTRIBUTION_PROFILE_CV_NOT_APPLICABLE;
     goto preflight_profile_cdf;
   }
+  const size_t tile_max_bytes = row_bytes > target_bytes ? row_bytes : target_bytes;
   tile_capacity_rows = tile_max_bytes/row_bytes;
   if(tile_capacity_rows > (size_t)nprof_eval)
     tile_capacity_rows = (size_t)nprof_eval;
@@ -23766,6 +23765,21 @@ static const size_t np_conditional_profile_cv_serial_kernel_max_bytes =
   NP_CONDITIONAL_PROFILE_CV_KERNEL_MAX_BYTES;
 static const size_t np_conditional_profile_cv_mpi_kernel_max_bytes =
   NP_CONDITIONAL_PROFILE_CV_MPI_KERNEL_MAX_BYTES;
+
+/* Price a hypothetical complete cache in cells only. An oversize
+ * product selects the streaming plan. Actual allocations below still
+ * require checked cell counts, bytes, and at least one row per axis. */
+static inline int
+np_conditional_profile_full_cache_fits(size_t x, size_t y, size_t eval_y,
+                                       int convolution, size_t target)
+{
+  size_t cells, rows;
+  return np_size_mul_checked(x, x, &cells) &&
+    np_size_mul_checked(y, eval_y, &rows) &&
+    np_size_add_checked(cells, rows, &cells) &&
+    (!convolution || np_size_add_checked(cells, rows, &cells)) &&
+    cells <= target;
+}
 
 typedef struct {
   int profile_id;
@@ -44909,7 +44923,6 @@ double *cv){
   NPConditionalProfileCachePriority *y_cache_priority = NULL;
   int *op_x = NULL, *op_y_norm = NULL, *op_y_conv = NULL;
   int *kernel_ux = NULL, *kernel_ox = NULL, *kernel_uy = NULL, *kernel_oy = NULL;
-  size_t kx_cells = 0U, kyn_cells = 0U, kyc_cells = 0U;
   size_t kx_alloc_cells = 0U, kyn_alloc_cells = 0U, kyc_alloc_cells = 0U;
   size_t kernel_cells = 0U, kernel_bytes = 0U, max_kernel_cells = 0U;
   const size_t kernel_max_bytes =
@@ -44991,47 +45004,28 @@ double *cv){
     goto preflight_cat_cvls;
   }
 
-  if(!np_size_mul_checked((size_t)nprof_x,
-                          (size_t)nprof_x,
-                          &kx_cells) ||
-     !np_size_mul_checked((size_t)nprof_y,
-                          (size_t)nprof_y,
-                          &kyn_cells) ||
-     !np_size_mul_checked((size_t)nprof_y,
-                          (size_t)nprof_y,
-                          &kyc_cells) ||
-     !np_size_add_checked(kx_cells, kyn_cells, &kernel_cells) ||
-     !np_size_add_checked(kernel_cells, kyc_cells, &kernel_cells) ||
-     !np_size_array_bytes_checked(kernel_cells,
-                                  sizeof(double),
-                                  &kernel_bytes)){
-    local_preflight_status =
-      (int)NP_CONDITIONAL_PROFILE_CV_NOT_APPLICABLE;
-    goto preflight_cat_cvls;
-  }
-
+  max_kernel_cells = kernel_max_bytes/sizeof(double);
   x_cache_rows = nprof_x;
   yn_cache_rows = nprof_y;
   yc_cache_rows = nprof_y;
-  if(kernel_bytes > kernel_max_bytes){
+  if(!np_conditional_profile_full_cache_fits(nprof_x, nprof_y, nprof_y, 1,
+                                              max_kernel_cells)){
     size_t cells_used;
     size_t cells_remaining;
     size_t extra_rows;
 
-    max_kernel_cells =
-      kernel_max_bytes/sizeof(double);
     if(!np_size_add_checked((size_t)nprof_x,
                             (size_t)nprof_y,
                             &cells_used) ||
        !np_size_add_checked(cells_used,
                             (size_t)nprof_y,
-                            &cells_used) ||
-       (cells_used > max_kernel_cells)){
+                            &cells_used)){
       local_preflight_status =
         (int)NP_CONDITIONAL_PROFILE_CV_NOT_APPLICABLE;
       goto preflight_cat_cvls;
     }
 
+    max_kernel_cells = MAX(max_kernel_cells, cells_used);
     x_cache_rows = 1;
     yn_cache_rows = 1;
     yc_cache_rows = 1;
@@ -45153,7 +45147,7 @@ double *cv){
      !np_size_array_bytes_checked(kernel_cells,
                                   sizeof(double),
                                   &kernel_bytes) ||
-     (kernel_bytes > kernel_max_bytes)){
+     (kernel_cells > max_kernel_cells)){
     local_preflight_status =
       (int)NP_CONDITIONAL_PROFILE_CV_NOT_APPLICABLE;
     goto preflight_cat_cvls;
@@ -46078,7 +46072,6 @@ double *cv){
   NPConditionalProfileCachePriority *x_cache_priority = NULL;
   int *op_x = NULL, *op_y_int = NULL;
   int *kernel_ux = NULL, *kernel_ox = NULL, *kernel_uy = NULL, *kernel_oy = NULL;
-  size_t kx_cells = 0U, kyi_cells = 0U;
   size_t kx_alloc_cells = 0U, kyi_alloc_cells = 0U;
   size_t kernel_cells = 0U, kernel_bytes = 0U, max_kernel_cells = 0U;
   const size_t kernel_max_bytes =
@@ -46173,37 +46166,23 @@ double *cv){
       int_conditional_prepared_context_extern) &&
     (nprof_xy >= iNum_Processors);
 
-  if(!np_size_mul_checked((size_t)nprof_x,
-                          (size_t)nprof_x,
-                          &kx_cells) ||
-     !np_size_mul_checked((size_t)nprof_ey,
-                          (size_t)nprof_ty,
-                          &kyi_cells) ||
-     !np_size_add_checked(kx_cells, kyi_cells, &kernel_cells) ||
-     !np_size_array_bytes_checked(kernel_cells,
-                                  sizeof(double),
-                                  &kernel_bytes)){
-    local_preflight_status =
-      (int)NP_CONDITIONAL_PROFILE_CV_NOT_APPLICABLE;
-    goto preflight_cat_cdist;
-  }
+  max_kernel_cells = kernel_max_bytes/sizeof(double);
   x_cache_rows = nprof_x;
   y_cache_rows = nprof_ey;
-  if(kernel_bytes > kernel_max_bytes){
+  if(!np_conditional_profile_full_cache_fits(nprof_x, nprof_ty, nprof_ey, 0,
+                                              max_kernel_cells)){
     size_t cells_used;
     size_t cells_remaining;
     size_t extra_rows;
 
-    max_kernel_cells = kernel_max_bytes/sizeof(double);
-    if(((size_t)nprof_x > max_kernel_cells) ||
-       ((size_t)nprof_ty > max_kernel_cells - (size_t)nprof_x)){
+    if(!np_size_add_checked((size_t)nprof_x, (size_t)nprof_ty, &cells_used)){
       local_preflight_status =
         (int)NP_CONDITIONAL_PROFILE_CV_NOT_APPLICABLE;
       goto preflight_cat_cdist;
     }
     x_cache_rows = 1;
     y_cache_rows = 1;
-    cells_used = (size_t)nprof_x + (size_t)nprof_ty;
+    max_kernel_cells = MAX(max_kernel_cells, cells_used);
     cells_remaining = max_kernel_cells - cells_used;
 
     extra_rows =
@@ -46230,7 +46209,7 @@ double *cv){
      !np_size_array_bytes_checked(kernel_cells,
                                   sizeof(double),
                                   &kernel_bytes) ||
-     (kernel_bytes > kernel_max_bytes)){
+     (kernel_cells > max_kernel_cells)){
     local_preflight_status =
       (int)NP_CONDITIONAL_PROFILE_CV_NOT_APPLICABLE;
     goto preflight_cat_cdist;

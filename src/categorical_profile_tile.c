@@ -254,8 +254,8 @@ np_categorical_profile_tile_fill_prevalidated(
                                              &required_bytes);
   if(status != NP_PROFILE_TILE_OK)
     return status;
-  if((output == NULL) || (output_elements < required_elements) ||
-     (required_bytes > NP_CATEGORICAL_PROFILE_TILE_MAX_BYTES))
+  /* Caller owns storage. A complete row can exceed a cache target. */
+  if((output == NULL) || (output_elements < required_elements))
     return NP_PROFILE_TILE_ERR_CAPACITY;
 
   for(row = 0; row < eval_count; row++) {

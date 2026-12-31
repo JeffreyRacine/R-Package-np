@@ -243,7 +243,9 @@ npscoefbw.NULL <-
 
   on.exit(options(np.messages = old.messages), add = TRUE)
 
-  .npRmpi_with_local_regression(
+  # The local scope restores native mode before the completion vote.
+  # Do not let a local calculation error terminate the worker command loop.
+  value <- .npRmpi_capture_local_work(.npRmpi_with_local_regression(
     .npscoefbw_run_fixed_degree(
       xdat = xdat,
       ydat = ydat,
@@ -252,7 +254,35 @@ npscoefbw.NULL <-
       reg.args = reg.args,
       opt.args = opt.args
     )
+  ))
+  .npscoefbw_complete_local_refinement(value, rank)
+}
+
+.npscoefbw_complete_local_refinement <- function(value, rank, comm = 1L) {
+  size <- as.integer(mpi.comm.size(comm))
+  first <- mpi.allreduce(
+    if (inherits(value, "npRmpi_local_failure")) rank else size,
+    type = 1L, op = "min", comm = comm
   )
+  # Root already has its own original condition. No other result is published.
+  if (first == size || first == 0L)
+    return(value)
+
+  # Never transport an arbitrary worker condition or the objects it captures.
+  message <- NULL
+  if (rank == first)
+    message <- tryCatch({
+      text <- conditionMessage(value[["condition", exact = TRUE]])
+      if (is.character(text) && length(text) && !is.na(text[[1L]]))
+        substr(text[[1L]], 1L, 512L)
+      else "no condition message"
+    }, error = function(e) "unavailable condition message")
+  received <- mpi.bcast.Robj(message, rank = first, comm = comm)
+  if (rank != 0L)
+    return(value)
+  cause <- simpleError(sprintf("npscoefbw refinement failed on rank %d (%s)",
+                               first, received), call = NULL)
+  structure(list(condition = cause), class = "npRmpi_local_failure")
 }
 
 .npscoefbw_run_fixed_degree_collective <- function(xdat,
@@ -286,6 +316,8 @@ npscoefbw.NULL <-
     )
     result <- .npRmpi_bcast_cmd_expr(mc, comm = comm, caller.execute = TRUE)
     if (inherits(result, "np_rng_scope_refusal")) stop(result)
+    if (inherits(result, "npRmpi_local_failure"))
+      .npRmpi_raise_completed_failure(result)
     return(result)
   }
 
@@ -3418,7 +3450,10 @@ npscoefbw.scbandwidth <-
           })
           fixed.lower <- if (identical(bws$type, "fixed")) {
             out <- rep.int(0, length(x.scale))
-            out[dati$icon] <- x.scale[dati$icon] * start.controls$scale.factor.search.lower
+            # The normal-reference multiplier sets starts only. Use the
+            # same scale unit as the returned factors and NOMAD bounds.
+            unit <- if (bws$scaling) 1.0 else mysd * nconfac
+            out[dati$icon] <- unit * start.controls$scale.factor.search.lower
             out
           } else {
             NULL

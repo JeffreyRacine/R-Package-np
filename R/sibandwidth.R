@@ -249,6 +249,9 @@ summary.sibandwidth <- function(object, ...){
 
   print(matrix(object$beta,ncol=object$ndim,dimnames=list(paste("Beta",":",sep=""),object$xnames)))
   cat("Bandwidth: ",object$bw)
+  index.scale <- object[["sfactor"]][["index"]]
+  if (.np_bw_lower_hits(object, index.scale, TRUE))
+    cat(" [at lower search bound]")
   cat("\nOptimisation Method: ", object$pomethod)
 
   cat(genOmitStr(object))

@@ -2503,6 +2503,10 @@ npindexbw.NULL <-
       service.ctx = service.ctx,
       eval_id = service.eval.counter
     )
+    if (fixed.nomad && !isTRUE(opt.args$only.optimize.beta)) {
+      selected.payload$sfactor$index <- selected.payload$bw / fixed.setup$h.scale
+      selected.payload$sumNum$index <- selected.payload$sfactor$index
+    }
     selected.payload$fval <- as.numeric(certificate$objective[1L])
     selected.payload$num.feval <- as.numeric(selected.payload$num.feval[1L]) + 1
     selected.payload$num.feval.fast <-
@@ -3695,6 +3699,9 @@ npindexbw.sibandwidth <-
               fit <- .npindex_index_from_beta_tail(xmat, beta)
               fixed.h.lower <- if (identical(bws$type, "fixed")) {
                 start.scale <- .npindex_start_bandwidth_scale(fit = fit, nobs = nobs)
+                # Freeze the initial index unit across restarts. NOMAD
+                # refinement instead inherits the parent's physical floor.
+                search.unit <- start.scale
                 # Refinement inherits the physical domain of its NOMAD owner.
                 if (!is.null(.fixed.h.lower)) {
                   .fixed.h.lower
@@ -3919,6 +3926,9 @@ npindexbw.sibandwidth <-
                        ydati = bws$ydati,
                        xnames = bws$xnames,
                        ynames = bws$ynames,
+                       sfactor = if (bandwidth.compute && !only.optimize.beta &&
+                                     identical(bws$type, "fixed") && is.null(.fixed.h.lower))
+                         bws$bw / search.unit else NA_real_,
                        bandwidth = bws$bw,
                        rows.omit = rows.omit,
                        bandwidth.compute = bandwidth.compute,

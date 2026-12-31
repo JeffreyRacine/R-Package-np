@@ -3,9 +3,6 @@
 
 #include <stddef.h>
 
-#define NP_CATEGORICAL_PROFILE_TILE_MAX_BYTES \
-  ((size_t)64U*(size_t)1024U*(size_t)1024U)
-
 typedef enum {
   NP_PROFILE_TILE_OK = 0,
   NP_PROFILE_TILE_ERR_ARGUMENT = 1,

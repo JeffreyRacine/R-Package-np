@@ -26,10 +26,46 @@
     pvalue[index] <- stats::pbinom(count, size, prob) +
       stats::pbinom(right - 1, size, prob, lower.tail = FALSE)
   }
-  side <- c(as.integer(success > 0), ifelse(pvalue >= alpha - 1e-14, 0, sign(success - mode)),
-            -as.integer(success < size))
-  cells <- which(side[-1L] * side[-length(side)] <= 0)
-  c(knots[min(cells)], knots[max(cells) + 1L])
+  endpoints <- function(alpha) {
+    side <- c(as.integer(success > 0), ifelse(pvalue >= alpha - 1e-14, 0, sign(success - mode)),
+              -as.integer(success < size))
+    cells <- which(side[-1L] * side[-length(side)] <= 0)
+    c(knots[min(cells)], knots[max(cells) + 1L])
+  }
+  if (length(alpha) == 1L) endpoints(alpha) else lapply(alpha, endpoints)
+}
+
+# For a fixed count and size the knot probabilities are identical
+# across all requested bands. Keep only the resulting endpoint pairs.
+.np_count_inverter <- function(rates) {
+  if (!isTRUE(getOption("np.categorical.compress", TRUE)))
+    return(.np_cdf_binomial_limits)
+  rates <- unique(unname(rates))
+  cache <- new.env(parent = emptyenv())
+  function(success, size, alpha) {
+    # Counts are nonnegative integers. Whole keys as environment
+    # names would intern new symbols for the entire R session.
+    # Only intern short blocks, with a distinct tag for a leaf.
+    key <- sprintf("%.0f/%.0f", as.double(size), as.double(success))
+    node <- cache
+    while (nchar(key) > 3L) {
+      block <- substr(key, 1L, 3L)
+      child <- node[[block]]
+      if (is.null(child)) {
+        child <- new.env(parent = emptyenv(), size = 7L)
+        node[[block]] <- child
+      }
+      node <- child
+      key <- substring(key, 4L)
+    }
+    key <- paste0("=", key)
+    z <- node[[key]]
+    if (is.null(z)) {
+      z <- .np_cdf_binomial_limits(success, size, rates)
+      node[[key]] <- z
+    }
+    if (length(rates) == 1L) z else z[[match(alpha, rates)]]
+  }
 }
 
 .np_cdf_exact_plot <- function(object, dots, project = FALSE) {
@@ -112,10 +148,11 @@
   style <- dots[intersect(names(dots), graphics.names)]
   labels <- as.character(threshold)
   if (anyDuplicated(labels)) labels <- sprintf("%.17g", threshold)
+  invert <- .np_count_inverter(error)
   for (j in seq_along(threshold)) {
     success <- tabulate(as.integer(group[y[[1L]] <= threshold[j]]), K)
     bands <- lapply(error, function(a) t(vapply(seq_len(K), function(i)
-      .np_cdf_binomial_limits(success[i], size[i], a), numeric(2L))))
+      invert(success[i], size[i], a), numeric(2L))))
     id <- paste0("target_", j)
     owner <- paste0("inference_", j)
     label <- paste0("Pr(Y <= ", labels[j], ")")

@@ -418,6 +418,20 @@ test_that("high-cardinality profiles stream through bounded tiles", {
   }
 })
 
+test_that("an explicit categorical result may cross a cache target", {
+  skip_on_cran()
+  n <- 8193L
+  m <- 1024L
+  train <- matrix(rep_len(c(1, 2), n), ncol = 1L)
+  eval <- matrix(rep_len(c(1, 2), m), ncol = 1L)
+  actual <- profile_tile_call(
+    train, profile_empty_matrix(n), eval, profile_empty_matrix(m),
+    0L, integer(), 0L, 0.2, 2L, list(NULL), eval_count = m
+  )
+  expect_identical(dim(actual), c(n, m))
+  expect_equal(actual[, m], ifelse(train[, 1L] == 2, 0.8, 0.2))
+})
+
 test_that("categorical profile tile failures are explicit and bounded", {
   train <- matrix(as.double(rep(1:2, 5000L)), ncol = 1L)
   eval <- matrix(as.double(rep(1:2, 500L)), ncol = 1L)
@@ -430,7 +444,8 @@ test_that("categorical profile tile failures are explicit and bounded", {
     )
   }
 
-  expect_error(call(eval_count = nrow(eval)), "64 MiB", fixed = TRUE)
+  # Legal output depends on dimensions, not a private cache size.
+  expect_identical(dim(call(eval_count = 2L)), c(nrow(train), 2L))
   expect_error(call(eval_start = 0L, eval_count = 1L), "start must be positive")
   expect_error(call(eval_start = 1001L, eval_count = 1L), "range is invalid")
   expect_error(
@@ -527,7 +542,7 @@ test_that("categorical profile implementation and native sink are bounded", {
     collapse = "\n"
   )
 
-  expect_match(header, "NP_CATEGORICAL_PROFILE_TILE_MAX_BYTES", fixed = TRUE)
+  expect_false(grepl("NP_CATEGORICAL_PROFILE_TILE_MAX_BYTES", header, fixed = TRUE))
   expect_match(header, "np_categorical_profile_spec_validate", fixed = TRUE)
   expect_match(
     header,
